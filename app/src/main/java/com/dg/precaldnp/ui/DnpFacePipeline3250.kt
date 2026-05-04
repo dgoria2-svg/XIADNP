@@ -710,9 +710,32 @@ logPreDetectorAudit3250(
             minPoints = 6,
             approxEpsilonPx = 0.0
         )
+        val filteredOd3250 = filterRimLikePolylines3250(
+            eyeLabel3250 = "OD",
+            src3250 = dbgOd3250,
+            roiW3250 = edgePackOd3250.w3250,
+            roiH3250 = edgePackOd3250.h3250
+        )
+        EdgeMapPolylineDebugRenderer3250.dump3250(
+            context = ctx,
+            edgeU8 = filteredOd3250.filteredEdgeU83250,
+            w = edgePackOd3250.w3250,
+            h = edgePackOd3250.h3250,
+            result = filteredOd3250.result3250,
+            name = "EDGE3250_OD_03_filtered_allpoly",
+            drawIndex = true,
+            maxItemsToLog = 0
+        )
+        saveDebugEdgeU83250(
+            ctx = ctx,
+            edgeU83250 = filteredOd3250.filteredEdgeU83250,
+            w3250 = edgePackOd3250.w3250,
+            h3250 = edgePackOd3250.h3250,
+            name3250 = "EDGE3250_OD_03_filtered_candidate_polyline"
+        )
 
         val topPolyOd3250 = TopPolylineSelector3250.pickTopPolyline3250(
-            polys = dbgOd3250.polylines,
+            polys = filteredOd3250.result3250.polylines,
             minPoints = 20
         )
 
@@ -749,9 +772,32 @@ EdgeMapPolylineDebugRenderer3250.dump3250(
             minPoints = 6,
             approxEpsilonPx = 0.0
         )
+        val filteredOi3250 = filterRimLikePolylines3250(
+            eyeLabel3250 = "OI",
+            src3250 = dbgOi3250,
+            roiW3250 = edgePackOi3250.w3250,
+            roiH3250 = edgePackOi3250.h3250
+        )
+        EdgeMapPolylineDebugRenderer3250.dump3250(
+            context = ctx,
+            edgeU8 = filteredOi3250.filteredEdgeU83250,
+            w = edgePackOi3250.w3250,
+            h = edgePackOi3250.h3250,
+            result = filteredOi3250.result3250,
+            name = "EDGE3250_OI_03_filtered_allpoly",
+            drawIndex = true,
+            maxItemsToLog = 0
+        )
+        saveDebugEdgeU83250(
+            ctx = ctx,
+            edgeU83250 = filteredOi3250.filteredEdgeU83250,
+            w3250 = edgePackOi3250.w3250,
+            h3250 = edgePackOi3250.h3250,
+            name3250 = "EDGE3250_OI_03_filtered_candidate_polyline"
+        )
 
         val topPolyOi3250 = TopPolylineSelector3250.pickTopPolyline3250(
-            polys = dbgOi3250.polylines,
+            polys = filteredOi3250.result3250.polylines,
             minPoints = 20
         )
 
@@ -3340,6 +3386,88 @@ private fun logTopPolylines3250(
         )
     }
 }
+    private data class PolylineFilterResult3250(
+        val result3250: EdgeMapPolylineDebug3250.Result3250,
+        val filteredEdgeU83250: ByteArray
+    )
+
+    private fun filterRimLikePolylines3250(
+        eyeLabel3250: String,
+        src3250: EdgeMapPolylineDebug3250.Result3250,
+        roiW3250: Int,
+        roiH3250: Int
+    ): PolylineFilterResult3250 {
+        val kept = ArrayList<EdgeMapPolylineDebug3250.Polyline3250>(src3250.polylines.size)
+        var rejectedSmall = 0
+        var rejectedTinyBBox = 0
+        var rejectedTexture = 0
+
+        val minWidePx = (roiW3250 * 0.15f)
+        val minVeryWidePx = (roiW3250 * 0.35f)
+
+        for (poly in src3250.polylines) {
+            val bbox = poly.bboxLocal
+            val bboxW = bbox.width.toFloat()
+            val bboxH = bbox.height.toFloat()
+            val pts = poly.pointCount
+
+            if (pts < 120) {
+                rejectedSmall++
+                continue
+            }
+
+            val lateralLike = bboxH >= (roiH3250 * 0.22f)
+            if (bboxW < minWidePx && !lateralLike) {
+                rejectedTinyBBox++
+                continue
+            }
+
+            if (bboxH < 3f && bboxW < minVeryWidePx) {
+                rejectedTinyBBox++
+                continue
+            }
+
+            val yTopFrac = bbox.y.toFloat() / roiH3250.coerceAtLeast(1).toFloat()
+            val likelyTexture =
+                yTopFrac < 0.40f &&
+                        bboxH <= 6f &&
+                        bboxW < (roiW3250 * 0.45f) &&
+                        pts < 210 &&
+                        !lateralLike
+            if (likelyTexture) {
+                rejectedTexture++
+                continue
+            }
+
+            kept.add(poly)
+        }
+
+        val filteredEdge = ByteArray(roiW3250 * roiH3250)
+        for (poly in kept) {
+            for (p in poly.pointsLocal) {
+                val x = p.x.toInt()
+                val y = p.y.toInt()
+                if (x in 0 until roiW3250 && y in 0 until roiH3250) {
+                    filteredEdge[y * roiW3250 + x] = 0xFF.toByte()
+                }
+            }
+        }
+
+        Log.d(
+            TAG,
+            "POLYFILTER3250[$eyeLabel3250] in=${src3250.polylines.size} kept=${kept.size} " +
+                    "rejectedSmall=$rejectedSmall rejectedTinyBBox=$rejectedTinyBBox rejectedTexture=$rejectedTexture"
+        )
+
+        return PolylineFilterResult3250(
+            result3250 = EdgeMapPolylineDebug3250.Result3250(
+                polylines = kept,
+                width = src3250.width,
+                height = src3250.height
+            ),
+            filteredEdgeU83250 = filteredEdge
+        )
+    }
     private fun bottomYFromPlaced3250(pts: List<PointF>?): Float? {
         if (pts.isNullOrEmpty()) return null
         var maxY = Float.NEGATIVE_INFINITY
