@@ -58,8 +58,9 @@ import kotlin.math.roundToInt
 object DnpFacePipeline3250 {
 
     private const val TAG = "DnpFacePipeline3250"
-
-    fun interface StageCb3250 {
+	private const val PREDET_AUDIT_TAG3250 = "PREDET_AUDIT3250"
+    
+	fun interface StageCb3250 {
         fun onStage(@StringRes resId: Int)
     }
 
@@ -555,7 +556,29 @@ fun mapRectHintPreviewToStill3250(r: RectF?): RectF? {
                 reason3250 = "ROI edge OI failed: ${t.javaClass.simpleName}"
             )
         }
+logPreDetectorAudit3250(
+    stillW3250 = stillBmp.width,
+    stillH3250 = stillBmp.height,
+    roiRect3250 = roiOdEdgeGlobal3250,
+    eyeLabel3250 = "OD",
+    pupilGlobal3250 = pm.pupilOdForRoi,
+    polyGlobal3250 = packOd?.polylineGlobal3250,
+    edgeNonZero3250 = edgePackOd3250.nonZeroPost3250,
+    edgeW3250 = edgePackOd3250.w3250,
+    edgeH3250 = edgePackOd3250.h3250
+)
 
+logPreDetectorAudit3250(
+    stillW3250 = stillBmp.width,
+    stillH3250 = stillBmp.height,
+    roiRect3250 = roiOiEdgeGlobal3250,
+    eyeLabel3250 = "OI",
+    pupilGlobal3250 = pm.pupilOiForRoi,
+    polyGlobal3250 = packOi?.polylineGlobal3250,
+    edgeNonZero3250 = edgePackOi3250.nonZeroPost3250,
+    edgeW3250 = edgePackOi3250.w3250,
+    edgeH3250 = edgePackOi3250.h3250
+)
 // Componemos FULL solo para no tocar detectFitAndRefine3250 hoy.
 // Lo que entra al detector sigue siendo EXACTAMENTE el 05_detector_input de cada ROI.
 
@@ -1525,6 +1548,32 @@ fun mapRectHintPreviewToStill3250(r: RectF?): RectF? {
         val bb = ceil(r.bottom).toInt().coerceIn(t, h)
         return android.graphics.Rect(l, t, rr, bb) // right/bottom EXCLUSIVOS
     }
+private fun logPreDetectorAudit3250(
+    stillW3250: Int,
+    stillH3250: Int,
+    roiRect3250: android.graphics.Rect,
+    eyeLabel3250: String,
+    pupilGlobal3250: PointF?,
+    polyGlobal3250: List<PointF>?,
+    edgeNonZero3250: Int,
+    edgeW3250: Int,
+    edgeH3250: Int
+) {
+    val roiW3250 = roiRect3250.width().coerceAtLeast(1)
+    val roiH3250 = roiRect3250.height().coerceAtLeast(1)
+    val edgeFrac3250 = edgeNonZero3250.toDouble() / (roiW3250 * roiH3250).toDouble()
+    val pupilRoiX3250 = pupilGlobal3250?.x?.minus(roiRect3250.left.toFloat())
+    val pupilRoiY3250 = pupilGlobal3250?.y?.minus(roiRect3250.top.toFloat())
+
+    Log.d(
+        PREDET_AUDIT_TAG3250,
+        "eye=$eyeLabel3250 still=${stillW3250}x${stillH3250} " +
+                "roiGlobal=$roiRect3250 roiLocal=${roiW3250}x${roiH3250} " +
+                "pupilGlobal=$pupilGlobal3250 pupilRoi=(${pupilRoiX3250},${pupilRoiY3250}) " +
+                "polyGlobalPts=${polyGlobal3250?.size ?: 0} edgeNZ=$edgeNonZero3250 " +
+                "edgeFrac=$edgeFrac3250 edgeSize=${edgeW3250}x${edgeH3250}"
+    )
+}
 
     private fun buildRoiAndRimSource3250(
         ctx: Context,
