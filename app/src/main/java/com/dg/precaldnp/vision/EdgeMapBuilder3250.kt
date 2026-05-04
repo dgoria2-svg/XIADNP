@@ -43,7 +43,8 @@ object EdgeMapBuilder3250 {
         val vScoreU83250: ByteArray,
         val cannyU83250: ByteArray,
         val edgeRawU83250: ByteArray,
-        val edgePostU83250: ByteArray,
+        val edgePostU83250: ByteArray, // candidate_before_anatomy
+        val detectorInputU83250: ByteArray, // after anatomy masks
         val dirU83250: ByteArray,
         val thrScore3250: Int,
         val pctlScore3250: Double,
@@ -170,13 +171,10 @@ object EdgeMapBuilder3250 {
         )
         Log.d(
             TAG,
-            "EDGE_MASKS[$debugTag3250] " +
-                    "work=${countNonZero3250(workMaskRoiU83250 ?: ByteArray(0))} " +
-                    "rim=${countNonZero3250(rimBodyMaskRoiU83250 ?: ByteArray(0))} " +
-                    "inner=${countNonZero3250(innerBoundaryMaskRoiU83250 ?: ByteArray(0))} " +
-                    "flatten=${countNonZero3250(flattenMaskRoiU83250 ?: ByteArray(0))} " +
-                   "veto=${countNonZero3250(vetoMaskRoiU83250 ?: ByteArray(0))} " +
-		"diagNoFil=${params3250.diagnosticNoFilGuidance3250}"
+            "EDGE_MASKS[$debugTag3250] flatten=${countNonZero3250(flattenMaskRoiU83250 ?: ByteArray(0))} " +
+                    "eyeBrow=${countNonZero3250(softVetoMaskRoiU83250 ?: ByteArray(0))} " +
+                    "nose=${countNonZero3250(vetoMaskRoiU83250 ?: ByteArray(0))} " +
+                    "appliedBeforePolyline=false"
         )
         val roiBmp = Bitmap.createBitmap(
             stillBmp,
@@ -363,7 +361,7 @@ object EdgeMapBuilder3250 {
         val combinedVetoU83250 = mergeVetoMasks3250(vetoRoiU83250, conditionedSoftVetoU83250)
         val cannyU8 = applyVeto3250(cannyPreHardU8, combinedVetoU83250, zeroValue3250 = 0)
         val edgeRawU8 = applyVeto3250(edgeRawPreHardU8, combinedVetoU83250, zeroValue3250 = 0)
-        val edgePostU8 = applyVeto3250(edgePostPreHardU8, combinedVetoU83250, zeroValue3250 = 0)
+        val detectorInputU8 = applyVeto3250(edgePostPreHardU8, combinedVetoU83250, zeroValue3250 = 0)
         val dirU8Clean = applyVeto3250(dirU8, combinedVetoU83250, zeroValue3250 = 255)
         val pack = RoiEdgePack3250(
             roiRectGlobal3250 = roi,
@@ -375,12 +373,13 @@ object EdgeMapBuilder3250 {
             vScoreU83250 = vScoreU8,
             cannyU83250 = cannyU8,
             edgeRawU83250 = edgeRawU8,
-            edgePostU83250 = edgePostU8,
+            edgePostU83250 = edgePostPreHardU8,
+            detectorInputU83250 = detectorInputU8,
             dirU83250 = dirU8Clean,
             thrScore3250 = scoreThr,
             pctlScore3250 = params3250.scorePercentile3250,
             nonZeroRaw3250 = countNonZero3250(edgeRawU8),
-            nonZeroPost3250 = countNonZero3250(edgePostU8),
+            nonZeroPost3250 = countNonZero3250(detectorInputU8),
             rimMaskU83250 = rimBodyMaskRoiU83250,
             innerMaskU83250 = innerBoundaryMaskRoiU83250,
             flattenMaskU83250 = flattenMaskRoiU83250,
@@ -404,7 +403,11 @@ object EdgeMapBuilder3250 {
                 pack.nonZeroPost3250,
                 cannyLow,
                 cannyHigh
+            )
         )
+        Log.d(
+            TAG,
+            "PREDET_ORDER3250[$debugTag3250] candidateBeforeAnatomy=true edgeCandidateNZ=${countNonZero3250(edgePostPreHardU8)} detectorInputNZ=${countNonZero3250(detectorInputU8)}"
         )
 
         if (params3250.debugSaveToGallery3250 && ctx != null) {
@@ -450,17 +453,19 @@ object EdgeMapBuilder3250 {
         filGeometryPtsGlobal3250: List<PointF>? = null
     ) {
         val labels = listOf(
-            "detector_input"
+            "candidate_before_anatomy",
+            "detector_input_after_anatomy"
         )
 
         val data = listOf(
-            pack3250.edgePostU83250
+            pack3250.edgePostU83250,
+            pack3250.detectorInputU83250
         )
         var postBmp: Bitmap? = null
 
         data.forEachIndexed { i, bytes ->
             val bmp = u8ToBitmap3250(bytes, pack3250.w3250, pack3250.h3250)
-            if (labels[i] == "detector_input") postBmp = bmp
+            if (labels[i] == "detector_input_after_anatomy") postBmp = bmp
             saveBitmapPng3250(
                 ctx = ctx,
                 bmp = bmp,

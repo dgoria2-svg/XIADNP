@@ -625,7 +625,7 @@ logPreDetectorAudit3250(
             wFull = w,
             hFull = h,
             roiGlobal = edgePackOd3250.roiRectGlobal3250,
-            srcRoi = edgePackOd3250.edgePostU83250,
+            srcRoi = edgePackOd3250.detectorInputU83250,
             wRoi = edgePackOd3250.w3250,
             hRoi = edgePackOd3250.h3250
         )
@@ -662,7 +662,7 @@ logPreDetectorAudit3250(
             wFull = w,
             hFull = h,
             roiGlobal = edgePackOi3250.roiRectGlobal3250,
-            srcRoi = edgePackOi3250.edgePostU83250,
+            srcRoi = edgePackOi3250.detectorInputU83250,
             wRoi = edgePackOi3250.w3250,
             hRoi = edgePackOi3250.h3250
         )
