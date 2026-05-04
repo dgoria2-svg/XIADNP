@@ -60,8 +60,9 @@ object DnpFacePipeline3250 {
 
     private const val TAG = "DnpFacePipeline3250"
 	private const val PREDET_AUDIT_TAG3250 = "PREDET_AUDIT3250"
-    
-	fun interface StageCb3250 {
+        private const val EDGE_DIAG_NO_FIL_GUIDANCE_3250 = true
+	
+        fun interface StageCb3250 {
         fun onStage(@StringRes resId: Int)
     }
 
@@ -509,12 +510,14 @@ fun mapRectHintPreviewToStill3250(r: RectF?): RectF? {
                     bridgeGapPx3250 = 5,
                     bridgeMinRunPx3250 = 2,
                     dilateIters3250 = 1,
+                    diagnosticNoFilGuidance3250 = EDGE_DIAG_NO_FIL_GUIDANCE_3250,
                     debugSaveToGallery3250 = true
                 ),
                 debugTag3250 = "OD",
 
                 // 👇 ACA VAN (fuera de Params)
-                filGeometryPtsGlobal3250 = packOd?.polylineGlobal3250,
+                filGeometryPtsGlobal3250 =
+    if (EDGE_DIAG_NO_FIL_GUIDANCE_3250) null else packOd?.polylineGlobal3250,
                 vetoMaskFullU83250 = maskFull3250
             )
 
@@ -542,12 +545,14 @@ fun mapRectHintPreviewToStill3250(r: RectF?): RectF? {
                     bridgeGapPx3250 = 5,
                     bridgeMinRunPx3250 = 2,
                     dilateIters3250 = 1,
+                    diagnosticNoFilGuidance3250 = EDGE_DIAG_NO_FIL_GUIDANCE_3250,
                     debugSaveToGallery3250 = true
                 ),
                 debugTag3250 = "OI",
 
                 // 👇 ACA VAN (fuera de Params)
-                filGeometryPtsGlobal3250 = packOi?.polylineGlobal3250,
+                filGeometryPtsGlobal3250 =
+    if (EDGE_DIAG_NO_FIL_GUIDANCE_3250) null else packOi?.polylineGlobal3250,
                 vetoMaskFullU83250 = maskFull3250
             )
         } catch (t: Throwable) {

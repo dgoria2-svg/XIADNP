@@ -72,7 +72,8 @@ object EdgeMapBuilder3250 {
         val cannyLowFrac3250: Double = 0.50,
         val scoreMixWeight3250: Double = 0.85,
         val cannyMixWeight3250: Double = 0.15,
-        val debugSaveToGallery3250: Boolean = false
+       val debugSaveToGallery3250: Boolean = false,
+	val diagnosticNoFilGuidance3250: Boolean = false
     )
     class FrontMaskPackRoi3250(
         val workMaskRoiU83250: ByteArray,
@@ -100,10 +101,13 @@ object EdgeMapBuilder3250 {
         require(roi.width() > 4 && roi.height() > 4) {
             "EDGE3250: ROI invalido ${roi.width()}x${roi.height()}"
         }
+	val filGeometryEffective3250 =
+    if (params3250.diagnosticNoFilGuidance3250) null else filGeometryPtsGlobal3250
+
         val frontMasksRoi3250 = buildFilMasksRoiLocal3250(
             w3250 = roi.width(),
             h3250 = roi.height(),
-            filGeometryPtsGlobal3250 = filGeometryPtsGlobal3250,
+           filGeometryPtsGlobal3250 = filGeometryEffective3250,
             roiRectGlobal3250 = roi
         )
 
@@ -164,7 +168,8 @@ object EdgeMapBuilder3250 {
                     "rim=${countNonZero3250(rimBodyMaskRoiU83250 ?: ByteArray(0))} " +
                     "inner=${countNonZero3250(innerBoundaryMaskRoiU83250 ?: ByteArray(0))} " +
                     "flatten=${countNonZero3250(flattenMaskRoiU83250 ?: ByteArray(0))} " +
-                    "veto=${countNonZero3250(vetoMaskRoiU83250 ?: ByteArray(0))}"
+                   "veto=${countNonZero3250(vetoMaskRoiU83250 ?: ByteArray(0))} " +
+		"diagNoFil=${params3250.diagnosticNoFilGuidance3250}"
         )
         val roiBmp = Bitmap.createBitmap(
             stillBmp,
@@ -387,7 +392,7 @@ object EdgeMapBuilder3250 {
                 ctx = ctx,
                 pack3250 = pack,
                 debugTag3250 = debugTag3250,
-                filGeometryPtsGlobal3250 = filGeometryPtsGlobal3250
+                filGeometryPtsGlobal3250 = filGeometryEffective3250
             )
         }
 
