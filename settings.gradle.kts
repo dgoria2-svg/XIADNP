@@ -24,5 +24,5 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "PrecalDNP"
+rootProject.name = "XIADNP"
 include(":app")
