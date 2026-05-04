@@ -37,7 +37,10 @@ data class DnpMeasurementResult3250(
     val maskPolysGlobal3250: List<List<PointF>>? = null,
     val eyeEllipsesGlobal3250: List<EyeEllipseMask3250>? = null,
     val leftBrowPtsPx3250: List<PointF>? = null,
-    val rightBrowPtsPx3250: List<PointF>? = null
+    val rightBrowPtsPx3250: List<PointF>? = null,
+    val eyePolysFineGlobal3250: List<List<PointF>> = emptyList(),
+    val browPolysFineGlobal3250: List<List<PointF>> = emptyList(),
+    val nosePolyFineGlobal3250: List<PointF> = emptyList()
 )
 
 class IrisDnpLandmarker3250(
@@ -267,6 +270,19 @@ class IrisDnpLandmarker3250(
 
         // ✅ ojos como elipses (global px)  ← ESTA es la fuente “eyes”
         val eyes = buildEyeEllipsesGlobal3250(landmarks, w, h)
+	val eyePolysFineGlobal3250 = listOf(
+    	closePoly3250(ptsPxFromIdx3250(landmarks, LEFT_EYE, w, h)),
+    	closePoly3250(ptsPxFromIdx3250(landmarks, RIGHT_EYE, w, h))
+).filter { it.size >= 3 }
+
+	val browPolysFineGlobal3250 = listOf(
+    	closePoly3250(ptsPxFromIdx3250(landmarks, LEFT_BROW_FULL, w, h)),
+    	closePoly3250(ptsPxFromIdx3250(landmarks, RIGHT_BROW_FULL, w, h))
+).filter { it.size >= 3 }
+
+	val nosePolyFineGlobal3250 = closePoly3250(
+    ptsPxFromIdx3250(landmarks, NOSE_FULL, w, h)
+)
 
         // ---------- ESCALA ----------
         val scale = pxPerMmOverride3250 ?: pxPerMm3250
@@ -295,7 +311,10 @@ class IrisDnpLandmarker3250(
             leftBrowBottomYpx = leftBrow,
             rightBrowBottomYpx = rightBrow,
             leftBrowPtsPx3250 = browLeftPtsOrdered,
-            rightBrowPtsPx3250 = browRightPtsOrdered
+            rightBrowPtsPx3250 = browRightPtsOrdered,
+            eyePolysFineGlobal3250 = eyePolysFineGlobal3250,
+            browPolysFineGlobal3250 = browPolysFineGlobal3250,
+            nosePolyFineGlobal3250 = nosePolyFineGlobal3250
         )
     }
 
@@ -442,6 +461,22 @@ class IrisDnpLandmarker3250(
             ellipseFrom(RIGHT_EYE)
         )
     }
+private fun closePoly3250(src3250: List<PointF>): List<PointF> {
+    if (src3250.size < 3) return emptyList()
+
+    val first3250 = src3250.first()
+    val last3250 = src3250.last()
+
+    val alreadyClosed3250 =
+        abs(first3250.x - last3250.x) < 0.5f &&
+                abs(first3250.y - last3250.y) < 0.5f
+
+    return if (alreadyClosed3250) {
+        src3250
+    } else {
+        src3250 + PointF(first3250.x, first3250.y)
+    }
+}
     private fun ptsPxFromIdx3250(
         landmarks: List<NormalizedLandmark>,
         indices: IntArray,

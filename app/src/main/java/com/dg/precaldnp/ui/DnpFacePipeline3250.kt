@@ -84,8 +84,11 @@ object DnpFacePipeline3250 {
         val browRightBottomYpx: Float?,
         val eyeEllipsesGlobal3250: List<EyeEllipseMask3250>? = null,
         val maskPolysGlobal3250: List<List<PointF>>?,
-        val browLeftPts3250: List<PointF>? = null,
-        val browRightPts3250: List<PointF>? = null
+	val browLeftPts3250: List<PointF>? = null,
+	val browRightPts3250: List<PointF>? = null,
+	val eyePolysFineGlobal3250: List<List<PointF>> = emptyList(),
+	val browPolysFineGlobal3250: List<List<PointF>> = emptyList(),
+	val nosePolyFineGlobal3250: List<PointF> = emptyList()
     )
 
     data class BoxesPack3250(
@@ -349,11 +352,25 @@ fun mapRectHintPreviewToStill3250(r: RectF?): RectF? {
         val boxes = resolveBoxesStill3250(stillBmp, sp, filHboxMm, filVboxMm)
 
         // 3) topKill + máscara full simple
-        val maskFull3250 = buildMaskFullEyesAndBrows3250(
-            w = stillBmp.width,
-            h = stillBmp.height,
-            iris = iris
-        )
+        val faceTextureMask3250 = buildMaskFullEyesAndBrows3250(
+    w = stillBmp.width,
+    h = stillBmp.height,
+    iris = iris
+)
+
+val hardAnatomyVetoMask3250 = buildHardAnatomyVetoMask3250(
+    w = stillBmp.width,
+    h = stillBmp.height,
+    iris = iris,
+    dilatePx3250 = 1
+)
+
+Log.d(
+    TAG,
+    "MASK3250 hardVetoNZ=${countNzU83250(hardAnatomyVetoMask3250)} " +
+            "faceTextureNZ=${countNzU83250(faceTextureMask3250)} " +
+            "dilatePx=1"
+)
 
         // 4) Pupilas + midline ANTES del edge map
         val pm = resolvePupilsAndMidline3250(
@@ -518,7 +535,7 @@ fun mapRectHintPreviewToStill3250(r: RectF?): RectF? {
                 // 👇 ACA VAN (fuera de Params)
                 filGeometryPtsGlobal3250 =
     if (EDGE_DIAG_NO_FIL_GUIDANCE_3250) null else packOd?.polylineGlobal3250,
-                vetoMaskFullU83250 = maskFull3250
+                vetoMaskFullU83250 = hardAnatomyVetoMask3250
             )
 
         } catch (t: Throwable) {
@@ -553,7 +570,7 @@ fun mapRectHintPreviewToStill3250(r: RectF?): RectF? {
                 // 👇 ACA VAN (fuera de Params)
                 filGeometryPtsGlobal3250 =
     if (EDGE_DIAG_NO_FIL_GUIDANCE_3250) null else packOi?.polylineGlobal3250,
-                vetoMaskFullU83250 = maskFull3250
+                vetoMaskFullU83250 = hardAnatomyVetoMask3250
             )
         } catch (t: Throwable) {
             Log.e(TAG, "CHK3250 FAIL ROI EDGE OI", t)
@@ -753,7 +770,7 @@ EdgeMapPolylineDebugRenderer3250.dump3250(
             probeFromPolyline3250(
                 poly = it.polylineGlobal3250,
                 midlineX = roiSrc.midXBridgeGlobal3250,
-                mask = maskFull3250,
+                mask = hardAnatomyVetoMask3250,
                 edge = edgeFullU8,
                 w = stillBmp.width,
                 h = stillBmp.height
@@ -764,7 +781,7 @@ EdgeMapPolylineDebugRenderer3250.dump3250(
             probeFromPolyline3250(
                 poly = it.polylineGlobal3250,
                 midlineX = roiSrc.midXBridgeGlobal3250,
-                mask = maskFull3250,
+                mask = hardAnatomyVetoMask3250,
                 edge = edgeFullU8,
                 w = stillBmp.width,
                 h = stillBmp.height
@@ -793,7 +810,7 @@ EdgeMapPolylineDebugRenderer3250.dump3250(
             hscorefullu83250 = hScoreFullU8,
             vscorefullu83250 = vScoreFullU8,
             dirfullu83250 = dirFullU8,
-            maskFull3250 = maskFull3250,
+            maskFull3250 = hardAnatomyVetoMask3250,
             saveEdgeArcfitDebugToGallery3250 = saveEdgeArcfitDebugToGallery3250,
             stage = stage
                 )
@@ -1039,7 +1056,10 @@ EdgeMapPolylineDebugRenderer3250.dump3250(
                 eyeEllipsesGlobal3250 = irisRaw.eyeEllipsesGlobal3250,
                 maskPolysGlobal3250 = irisRaw.maskPolysGlobal3250,
                 browLeftPts3250 = irisRaw.leftBrowPtsPx3250,
-                browRightPts3250 = irisRaw.rightBrowPtsPx3250
+                browRightPts3250 = irisRaw.rightBrowPtsPx3250,
+		eyePolysFineGlobal3250 = irisRaw.eyePolysFineGlobal3250,
+		browPolysFineGlobal3250 = irisRaw.browPolysFineGlobal3250,
+		nosePolyFineGlobal3250 = irisRaw.nosePolyFineGlobal3250
             )
         } else {
             IrisPack3250(
@@ -1480,6 +1500,67 @@ EdgeMapPolylineDebugRenderer3250.dump3250(
 
         return mask
     }
+private fun buildHardAnatomyVetoMask3250(
+    w: Int,
+    h: Int,
+    iris: IrisPack3250,
+    dilatePx3250: Int
+): ByteArray? {
+    if (w <= 0 || h <= 0) return null
+
+    val mask3250 = org.opencv.core.Mat.zeros(
+        h,
+        w,
+        org.opencv.core.CvType.CV_8UC1
+    )
+
+    fun fillPoly3250(poly3250: List<PointF>) {
+        if (poly3250.size < 3) return
+
+        val pts3250 = poly3250.map { p3250 ->
+            org.opencv.core.Point(
+                p3250.x.roundToInt().coerceIn(0, w - 1).toDouble(),
+                p3250.y.roundToInt().coerceIn(0, h - 1).toDouble()
+            )
+        }
+
+        val mop3250 = org.opencv.core.MatOfPoint()
+        mop3250.fromList(pts3250)
+
+        org.opencv.imgproc.Imgproc.fillPoly(
+            mask3250,
+            listOf(mop3250),
+            org.opencv.core.Scalar(255.0)
+        )
+
+        mop3250.release()
+    }
+
+    iris.eyePolysFineGlobal3250.forEach { fillPoly3250(it) }
+    iris.browPolysFineGlobal3250.forEach { fillPoly3250(it) }
+    fillPoly3250(iris.nosePolyFineGlobal3250)
+
+    val d3250 = dilatePx3250.coerceIn(0, 2)
+
+    if (d3250 > 0) {
+        val k3250 = org.opencv.imgproc.Imgproc.getStructuringElement(
+            org.opencv.imgproc.Imgproc.MORPH_ELLIPSE,
+            org.opencv.core.Size(
+                (d3250 * 2 + 1).toDouble(),
+                (d3250 * 2 + 1).toDouble()
+            )
+        )
+
+        org.opencv.imgproc.Imgproc.dilate(mask3250, mask3250, k3250)
+        k3250.release()
+    }
+
+    val out3250 = ByteArray(w * h)
+    mask3250.get(0, 0, out3250)
+    mask3250.release()
+
+    return out3250.takeIf { countNzU83250(it) > 0 }
+}
     // ============================================================
 
     private fun roiFromMidline40603250(
@@ -3265,4 +3346,18 @@ private fun logTopPolylines3250(
         }
         return if (minY.isFinite()) minY else null
     }
+private fun countNzU83250(src3250: ByteArray?): Int {
+    if (src3250 == null) return 0
+
+    var n3250 = 0
+
+    for (b3250 in src3250) {
+        if ((b3250.toInt() and 0xFF) != 0) {
+            n3250++
+        }
+    }
+
+    return n3250
+}
+
 }
