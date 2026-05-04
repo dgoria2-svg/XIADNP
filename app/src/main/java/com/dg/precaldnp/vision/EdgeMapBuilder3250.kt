@@ -199,10 +199,17 @@ object EdgeMapBuilder3250 {
         Imgproc.cvtColor(bgr, gray, Imgproc.COLOR_BGR2GRAY)
         val grayRawU83250 = matU8ToByteArray3250(gray)
 
+        val rawCannyLooseU83250 = buildRawCannyLooseU83250(
+            grayRawU83250 = grayRawU83250,
+            w3250 = roi.width(),
+            h3250 = roi.height()
+        )
+
         if (params3250.debugSaveToGallery3250 && ctx != null) {
             debugDumpRawDiagnostics3250(
                 ctx = ctx,
                 grayRawU83250 = grayRawU83250,
+                rawCannyLooseU83250 = rawCannyLooseU83250,
                 w3250 = roi.width(),
                 h3250 = roi.height(),
                 debugTag3250 = debugTag3250
@@ -358,7 +365,7 @@ object EdgeMapBuilder3250 {
 
         val cannyPreHardU8 = matU8ToByteArray3250(canny)
         val edgeRawPreHardU8 = matU8ToByteArray3250(edgeRaw)
-        val edgePostPreHardU8 = matU8ToByteArray3250(edgePost)
+        val edgePostPreHardU8 = rawCannyLooseU83250
         val conditionedSoftVetoU83250 = buildConditionedSoftVetoMask3250(
             softVetoMaskRoiU83250 = softVetoMaskRoiU83250,
             hardVetoMaskRoiU83250 = vetoRoiU83250,
@@ -540,6 +547,7 @@ object EdgeMapBuilder3250 {
     private fun debugDumpRawDiagnostics3250(
         ctx: Context,
         grayRawU83250: ByteArray,
+        rawCannyLooseU83250: ByteArray,
         w3250: Int,
         h3250: Int,
         debugTag3250: String
@@ -571,17 +579,14 @@ object EdgeMapBuilder3250 {
             baseName3250 = "EDGE3250_${debugTag3250}_00_raw_scharr_score"
         )
 
-        val rawCanny = Mat()
-        Imgproc.Canny(grayMat, rawCanny, 20.0, 60.0, 3, false)
-        val rawCannyU8 = matU8ToByteArray3250(rawCanny)
         saveBitmapPng3250(
             ctx = ctx,
-            bmp = u8ToBitmap3250(rawCannyU8, w3250, h3250),
+            bmp = u8ToBitmap3250(rawCannyLooseU83250, w3250, h3250),
             baseName3250 = "EDGE3250_${debugTag3250}_00_raw_canny_loose"
         )
 
         val rawAllPoly = EdgeMapPolylineDebug3250.extractAll3250(
-            edgeU8 = rawCannyU8,
+            edgeU8 = rawCannyLooseU83250,
             w = w3250,
             h = h3250,
             roiLeft = 0,
@@ -593,7 +598,7 @@ object EdgeMapBuilder3250 {
         )
         EdgeMapPolylineDebugRenderer3250.dump3250(
             context = ctx,
-            edgeU8 = rawCannyU8,
+            edgeU8 = rawCannyLooseU83250,
             w = w3250,
             h = h3250,
             result = rawAllPoly,
@@ -603,9 +608,23 @@ object EdgeMapBuilder3250 {
         )
         Log.d(
             TAG,
-            "RAW_EDGE3250[$debugTag3250] gray=${countNonZero3250(grayRawU83250)} rawCannyNZ=${countNonZero3250(rawCannyU8)} rawAllPolyCount=${rawAllPoly.polylines.size}"
+            "RAW_EDGE3250[$debugTag3250] gray=${countNonZero3250(grayRawU83250)} rawCannyNZ=${countNonZero3250(rawCannyLooseU83250)} rawAllPolyCount=${rawAllPoly.polylines.size}"
         )
-        listOf(grayMat, gx16, gy16, absGx, absGy, score, rawCanny).forEach { it.release() }
+        listOf(grayMat, gx16, gy16, absGx, absGy, score).forEach { it.release() }
+    }
+    private fun buildRawCannyLooseU83250(
+        grayRawU83250: ByteArray,
+        w3250: Int,
+        h3250: Int
+    ): ByteArray {
+        val grayMat = Mat(h3250, w3250, CvType.CV_8UC1)
+        grayMat.put(0, 0, grayRawU83250)
+        val rawCanny = Mat()
+        Imgproc.Canny(grayMat, rawCanny, 20.0, 60.0, 3, false)
+        val out = matU8ToByteArray3250(rawCanny)
+        grayMat.release()
+        rawCanny.release()
+        return out
     }
 
     private fun postProcessEdgeU83250(
