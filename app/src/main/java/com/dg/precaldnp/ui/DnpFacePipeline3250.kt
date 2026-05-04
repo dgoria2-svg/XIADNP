@@ -27,6 +27,7 @@ import com.dg.precaldnp.vision.EdgeMapPolylineDebug3250
 import com.dg.precaldnp.vision.EdgeMapTopGuide3250
 import com.dg.precaldnp.vision.EyeEllipseMask3250
 import com.dg.precaldnp.vision.FilContourBuilder3250
+import com.dg.precaldnp.vision.EdgeMapPolylineDebugRenderer3250
 import com.dg.precaldnp.vision.FilGeometry3250
 import com.dg.precaldnp.vision.IrisDnpLandmarker3250
 import com.dg.precaldnp.vision.PupilFrameEngine3250
@@ -692,6 +693,19 @@ logPreDetectorAudit3250(
             "TOPPOLY OD pts=${topPolyOd3250?.pointCount} seedY=$topSeedYObservedOd3250 bbox=${topPolyOd3250?.bboxLocal}"
         )
 
+	logTopPolylines3250("OD_PRE", dbgOd3250, topPolyOd3250, topN3250 = 5)
+
+EdgeMapPolylineDebugRenderer3250.dump3250(
+    context = ctx,
+    edgeU8 = edgePackOd3250.edgePostU83250,
+    w = edgePackOd3250.w3250,
+    h = edgePackOd3250.h3250,
+    result = dbgOd3250,
+    name = "${orderId3250}_OD_PRE_ALLPOLY3250",
+    drawIndex = true,
+    maxItemsToLog = 0
+)
+
         val dbgOi3250 = EdgeMapPolylineDebug3250.extractAll3250(
             edgeU8 = edgePackOi3250.edgePostU83250,
             w = edgePackOi3250.w3250,
@@ -718,6 +732,18 @@ logPreDetectorAudit3250(
             "TOPPOLY OI pts=${topPolyOi3250?.pointCount} seedY=$topSeedYObservedOi3250 bbox=${topPolyOi3250?.bboxLocal}"
         )
 
+logTopPolylines3250("OI_PRE", dbgOi3250, topPolyOi3250, topN3250 = 5)
+
+EdgeMapPolylineDebugRenderer3250.dump3250(
+    context = ctx,
+    edgeU8 = edgePackOi3250.edgePostU83250,
+    w = edgePackOi3250.w3250,
+    h = edgePackOi3250.h3250,
+    result = dbgOi3250,
+    name = "${orderId3250}_OI_PRE_ALLPOLY3250",
+    drawIndex = true,
+    maxItemsToLog = 0
+)
         val probeOd = packOd?.let {
             probeFromPolyline3250(
                 poly = it.polylineGlobal3250,
@@ -3199,6 +3225,25 @@ private fun logPreDetectorAudit3250(
 
         return best
     }
+private fun logTopPolylines3250(
+    eyeLabel3250: String,
+    result3250: EdgeMapPolylineDebug3250.Result3250,
+    topPoly3250: EdgeMapPolylineDebug3250.Polyline3250?,
+    topN3250: Int = 5
+) {
+    Log.d(
+        PREDET_AUDIT_TAG3250,
+        "TOPN eye=$eyeLabel3250 total=${result3250.polylines.size} topN=$topN3250"
+    )
+    result3250.polylines.take(topN3250).forEachIndexed { i, poly ->
+        val isSelected = (topPoly3250 != null && poly === topPoly3250)
+        Log.d(
+            PREDET_AUDIT_TAG3250,
+            "TOPN eye=$eyeLabel3250 i=$i selected=$isSelected " +
+                    "pts=${poly.pointCount} per=${poly.perimeterPx} area=${poly.areaPx} bbox=${poly.bboxLocal}"
+        )
+    }
+}
     private fun bottomYFromPlaced3250(pts: List<PointF>?): Float? {
         if (pts.isNullOrEmpty()) return null
         var maxY = Float.NEGATIVE_INFINITY
