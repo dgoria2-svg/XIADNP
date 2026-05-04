@@ -1,0 +1,10 @@
+.idea/
+.gradle/
+build/
+app/build/
+local.properties
+*.iml
+hs_err_pid*.log
+replay_pid*.log
+DBG_*.png
+.kotlin/
