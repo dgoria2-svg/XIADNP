@@ -364,12 +364,18 @@ val hardAnatomyVetoMask3250 = buildHardAnatomyVetoMask3250(
     iris = iris,
     dilatePx3250 = 1
 )
+val eyeBrowSuspicionMask3250 = buildMaskFullEyesAndBrows3250(
+    w = stillBmp.width,
+    h = stillBmp.height,
+    iris = iris
+)
 
 Log.d(
     TAG,
-    "MASK3250 hardVetoNZ=${countNzU83250(hardAnatomyVetoMask3250)} " +
+    "MASK3250 eyeBrowSoftNZ=${countNzU83250(eyeBrowSuspicionMask3250)} " +
+            "noseHardNZ=${countNzU83250(hardAnatomyVetoMask3250)} " +
             "faceTextureNZ=${countNzU83250(faceTextureMask3250)} " +
-            "dilatePx=1"
+            "eyeBrowDilatePx=0 noseDilatePx=1"
 )
 
         // 4) Pupilas + midline ANTES del edge map
@@ -535,6 +541,8 @@ Log.d(
                 // 👇 ACA VAN (fuera de Params)
                 filGeometryPtsGlobal3250 =
     if (EDGE_DIAG_NO_FIL_GUIDANCE_3250) null else packOd?.polylineGlobal3250,
+                flattenMaskFullU83250 = faceTextureMask3250,
+                softVetoMaskFullU83250 = eyeBrowSuspicionMask3250,
                 vetoMaskFullU83250 = hardAnatomyVetoMask3250
             )
 
@@ -570,6 +578,8 @@ Log.d(
                 // 👇 ACA VAN (fuera de Params)
                 filGeometryPtsGlobal3250 =
     if (EDGE_DIAG_NO_FIL_GUIDANCE_3250) null else packOi?.polylineGlobal3250,
+                flattenMaskFullU83250 = faceTextureMask3250,
+                softVetoMaskFullU83250 = eyeBrowSuspicionMask3250,
                 vetoMaskFullU83250 = hardAnatomyVetoMask3250
             )
         } catch (t: Throwable) {

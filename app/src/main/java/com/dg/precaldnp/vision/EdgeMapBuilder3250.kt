@@ -95,6 +95,7 @@ object EdgeMapBuilder3250 {
         lensInteriorMaskFullU83250: ByteArray? = null,
         innerBoundaryMaskFullU83250: ByteArray? = null,
         flattenMaskFullU83250: ByteArray? = null,
+        softVetoMaskFullU83250: ByteArray? = null,
         vetoMaskFullU83250: ByteArray? = null
     ): RoiEdgePack3250 {
         val roi = clampRect3250(roiRectGlobal3250, stillBmp.width, stillBmp.height)
@@ -157,6 +158,12 @@ object EdgeMapBuilder3250 {
                 )
         val vetoMaskRoiU83250 = cropFullMaskToRoi3250(
             full = vetoMaskFullU83250,
+            fullW = stillBmp.width,
+            fullH = stillBmp.height,
+            roi = roi
+        )
+        val softVetoMaskRoiU83250 = cropFullMaskToRoi3250(
+            full = softVetoMaskFullU83250,
             fullW = stillBmp.width,
             fullH = stillBmp.height,
             roi = roi
@@ -281,7 +288,6 @@ object EdgeMapBuilder3250 {
         Core.convertScaleAbs(vScore32, vScore)
 
              val vetoRoiU83250 = buildVetoRoi3250(
-            flattenMaskU83250 = flattenMaskRoiU83250,
             lensInteriorMaskU83250 = lensInteriorMaskRoiU83250,
             rimBodyMaskU83250 = rimBodyMaskRoiU83250,
             innerBoundaryMaskU83250 = innerBoundaryMaskRoiU83250,
@@ -341,10 +347,24 @@ object EdgeMapBuilder3250 {
 
         val dirU8 = buildDirMap3250(gx16, gy16)
 
-        val cannyU8 = applyVeto3250(matU8ToByteArray3250(canny), vetoRoiU83250, zeroValue3250 = 0)
-        val edgeRawU8 = applyVeto3250(matU8ToByteArray3250(edgeRaw), vetoRoiU83250, zeroValue3250 = 0)
-        val edgePostU8 = applyVeto3250(matU8ToByteArray3250(edgePost), vetoRoiU83250, zeroValue3250 = 0)
-        val dirU8Clean = applyVeto3250(dirU8, vetoRoiU83250, zeroValue3250 = 255)
+        val cannyPreHardU8 = matU8ToByteArray3250(canny)
+        val edgeRawPreHardU8 = matU8ToByteArray3250(edgeRaw)
+        val edgePostPreHardU8 = matU8ToByteArray3250(edgePost)
+        val conditionedSoftVetoU83250 = buildConditionedSoftVetoMask3250(
+            softVetoMaskRoiU83250 = softVetoMaskRoiU83250,
+            hardVetoMaskRoiU83250 = vetoRoiU83250,
+            edgePostPreHardU83250 = edgePostPreHardU8,
+            scorePreHardU83250 = scoreU8,
+            scoreThr3250 = scoreThr,
+            w3250 = roi.width(),
+            h3250 = roi.height(),
+            debugTag3250 = debugTag3250
+        )
+        val combinedVetoU83250 = mergeVetoMasks3250(vetoRoiU83250, conditionedSoftVetoU83250)
+        val cannyU8 = applyVeto3250(cannyPreHardU8, combinedVetoU83250, zeroValue3250 = 0)
+        val edgeRawU8 = applyVeto3250(edgeRawPreHardU8, combinedVetoU83250, zeroValue3250 = 0)
+        val edgePostU8 = applyVeto3250(edgePostPreHardU8, combinedVetoU83250, zeroValue3250 = 0)
+        val dirU8Clean = applyVeto3250(dirU8, combinedVetoU83250, zeroValue3250 = 255)
         val pack = RoiEdgePack3250(
             roiRectGlobal3250 = roi,
             w3250 = roi.width(),
@@ -876,14 +896,12 @@ object EdgeMapBuilder3250 {
         return out
     }
     private fun buildVetoRoi3250(
-        flattenMaskU83250: ByteArray?,
         lensInteriorMaskU83250: ByteArray?,
         rimBodyMaskU83250: ByteArray?,
         innerBoundaryMaskU83250: ByteArray?,
         vetoMaskRoiU83250: ByteArray?
     ): ByteArray? {
-        val n = flattenMaskU83250?.size
-            ?: lensInteriorMaskU83250?.size
+        val n = lensInteriorMaskU83250?.size
             ?: vetoMaskRoiU83250?.size
             ?: return null
 
@@ -898,11 +916,6 @@ object EdgeMapBuilder3250 {
         var cVetoOut = 0
 
         for (i in 0 until n) {
-            val inFlatten =
-                flattenMaskU83250 != null &&
-                        flattenMaskU83250.size > i &&
-                        ((flattenMaskU83250[i].toInt() and 0xFF) != 0)
-
             val inLensInterior =
                 lensInteriorMaskU83250 != null &&
                         lensInteriorMaskU83250.size > i &&
@@ -926,7 +939,6 @@ object EdgeMapBuilder3250 {
             val protectedRim =
                 inRim || inInner
 
-            if (inFlatten) cFlatten++
             if (inLensInterior) cLensInterior++
             if (inDetectorVeto) cDetectorVeto++
             if (inRim) cRim++
@@ -935,7 +947,7 @@ object EdgeMapBuilder3250 {
 
             if (
                 !protectedRim &&
-                (inFlatten || inLensInterior || inDetectorVeto)
+                (inLensInterior || inDetectorVeto)
             ) {
                 out[i] = 0xFF.toByte()
                 cVetoOut++
@@ -967,6 +979,61 @@ object EdgeMapBuilder3250 {
         }
 
 
+        return out
+    }
+    private fun buildConditionedSoftVetoMask3250(
+        softVetoMaskRoiU83250: ByteArray?,
+        hardVetoMaskRoiU83250: ByteArray?,
+        edgePostPreHardU83250: ByteArray,
+        scorePreHardU83250: ByteArray,
+        scoreThr3250: Int,
+        w3250: Int,
+        h3250: Int,
+        debugTag3250: String
+    ): ByteArray? {
+        if (softVetoMaskRoiU83250 == null || softVetoMaskRoiU83250.size < edgePostPreHardU83250.size) return null
+        val n = edgePostPreHardU83250.size
+        val out = ByteArray(n)
+        var soft = 0
+        var keep = 0
+        var conditioned = 0
+        var hard = 0
+        for (i in 0 until n) {
+            if (hardVetoMaskRoiU83250 != null && i < hardVetoMaskRoiU83250.size && (hardVetoMaskRoiU83250[i].toInt() and 0xFF) != 0) hard++
+            if ((softVetoMaskRoiU83250[i].toInt() and 0xFF) == 0) continue
+            soft++
+            val edgeStrong = (edgePostPreHardU83250[i].toInt() and 0xFF) != 0 &&
+                    (scorePreHardU83250[i].toInt() and 0xFF) >= scoreThr3250
+            val y = i / w3250
+            val x = i - y * w3250
+            var neigh = 0
+            for (dy in -1..1) for (dx in -1..1) {
+                if (dx == 0 && dy == 0) continue
+                val xx = x + dx
+                val yy = y + dy
+                if (xx < 0 || yy < 0 || xx >= w3250 || yy >= h3250) continue
+                val j = yy * w3250 + xx
+                if ((edgePostPreHardU83250[j].toInt() and 0xFF) != 0) neigh++
+            }
+            val continuous = neigh >= 2
+            if (edgeStrong || continuous) {
+                keep++
+            } else {
+                out[i] = 0xFF.toByte()
+                conditioned++
+            }
+        }
+        Log.d(TAG, "EDGE_SOFT_VETO[$debugTag3250] soft=$soft keep=$keep conditioned=$conditioned hard=$hard")
+        return out
+    }
+    private fun mergeVetoMasks3250(hard: ByteArray?, conditioned: ByteArray?): ByteArray? {
+        val n = hard?.size ?: conditioned?.size ?: return null
+        val out = ByteArray(n)
+        for (i in 0 until n) {
+            val h = hard != null && i < hard.size && (hard[i].toInt() and 0xFF) != 0
+            val c = conditioned != null && i < conditioned.size && (conditioned[i].toInt() and 0xFF) != 0
+            if (h || c) out[i] = 0xFF.toByte()
+        }
         return out
     }
     private fun drawPolylineOnBitmap3250(
@@ -1308,4 +1375,3 @@ object EdgeMapBuilder3250 {
         return Color.rgb(r, g, b)
     }
 }
-
