@@ -31,6 +31,7 @@ import com.dg.precaldnp.vision.EdgeMapPolylineDebugRenderer3250
 import com.dg.precaldnp.vision.FilGeometry3250
 import com.dg.precaldnp.vision.IrisDnpLandmarker3250
 import com.dg.precaldnp.vision.PupilFrameEngine3250
+import com.dg.precaldnp.vision.PupilFilStage3250
 import com.dg.precaldnp.vision.RimArcSeed3250
 import com.dg.precaldnp.vision.RimDetectPack3250
 import com.dg.precaldnp.vision.RimDetectProfilePick3250
@@ -634,6 +635,50 @@ logPreDetectorAudit3250(
             minPoints = 6,
             approxEpsilonPx = 0.0
         )
+
+        val pupilOdLocal3250 = PointF(
+            pm.pupilOdForRoi.x - edgePackOd3250.roiRectGlobal3250.left,
+            pm.pupilOdForRoi.y - edgePackOd3250.roiRectGlobal3250.top
+        )
+        val pupilOiLocal3250 = PointF(
+            pm.pupilOiForRoi.x - edgePackOi3250.roiRectGlobal3250.left,
+            pm.pupilOiForRoi.y - edgePackOi3250.roiRectGlobal3250.top
+        )
+
+        val filOdLocal3250 = (packOd?.polylineGlobal3250 ?: emptyList()).map {
+            PointF(it.x - edgePackOd3250.roiRectGlobal3250.left, it.y - edgePackOd3250.roiRectGlobal3250.top)
+        }
+        val filOiLocal3250 = (packOi?.polylineGlobal3250 ?: emptyList()).map {
+            PointF(it.x - edgePackOi3250.roiRectGlobal3250.left, it.y - edgePackOi3250.roiRectGlobal3250.top)
+        }
+
+        val pupilFilOd3250 = PupilFilStage3250.runPupilFilMatch3250(
+            PupilFilStage3250.PupilFilInput3250(
+                eyeLabel3250 = "OD",
+                rawPolylines3250 = rawPolysOd3250.polylines,
+                vetoMaskU83250 = edgePackOd3250.vetoMaskU83250,
+                roiW3250 = edgePackOd3250.w3250,
+                roiH3250 = edgePackOd3250.h3250,
+                pupilLocal = pupilOdLocal3250,
+                pupilGlobal = pm.pupilOdForRoi,
+                filPolylineLocal3250 = filOdLocal3250
+            )
+        )
+        val pupilFilOi3250 = PupilFilStage3250.runPupilFilMatch3250(
+            PupilFilStage3250.PupilFilInput3250(
+                eyeLabel3250 = "OI",
+                rawPolylines3250 = rawPolysOi3250.polylines,
+                vetoMaskU83250 = edgePackOi3250.vetoMaskU83250,
+                roiW3250 = edgePackOi3250.w3250,
+                roiH3250 = edgePackOi3250.h3250,
+                pupilLocal = pupilOiLocal3250,
+                pupilGlobal = pm.pupilOiForRoi,
+                filPolylineLocal3250 = filOiLocal3250
+            )
+        )
+
+        Log.d(TAG, "PUPILFIL3250[OD] rawPolys=${rawPolysOd3250.polylines.size} cleanPolys=${pupilFilOd3250.cleanPolys3250.size} rejectedPolys=${pupilFilOd3250.rejectedPolys3250.size} pupilLocal=(${pupilOdLocal3250.x},${pupilOdLocal3250.y}) centroidPupilFilXLocal3250=${pupilFilOd3250.centroidPupilFilXLocal3250} centroidPupilFilYLocal3250=${pupilFilOd3250.centroidPupilFilYLocal3250} centroidDxFromPupil3250=${pupilFilOd3250.centroidDxFromPupil3250} centroidDyFromPupil3250=${pupilFilOd3250.centroidDyFromPupil3250} centroidConfidence3250=${pupilFilOd3250.centroidConfidence3250} coverage=${pupilFilOd3250.coverage} bottomSupport=${pupilFilOd3250.bottomSupport} lateralSupport=${pupilFilOd3250.lateralSupport} topSupport=${pupilFilOd3250.topSupport} medianDist=${pupilFilOd3250.medianDist} scoreFinal=${pupilFilOd3250.scoreFinal}")
+        Log.d(TAG, "PUPILFIL3250[OI] rawPolys=${rawPolysOi3250.polylines.size} cleanPolys=${pupilFilOi3250.cleanPolys3250.size} rejectedPolys=${pupilFilOi3250.rejectedPolys3250.size} pupilLocal=(${pupilOiLocal3250.x},${pupilOiLocal3250.y}) centroidPupilFilXLocal3250=${pupilFilOi3250.centroidPupilFilXLocal3250} centroidPupilFilYLocal3250=${pupilFilOi3250.centroidPupilFilYLocal3250} centroidDxFromPupil3250=${pupilFilOi3250.centroidDxFromPupil3250} centroidDyFromPupil3250=${pupilFilOi3250.centroidDyFromPupil3250} centroidConfidence3250=${pupilFilOi3250.centroidConfidence3250} coverage=${pupilFilOi3250.coverage} bottomSupport=${pupilFilOi3250.bottomSupport} lateralSupport=${pupilFilOi3250.lateralSupport} topSupport=${pupilFilOi3250.topSupport} medianDist=${pupilFilOi3250.medianDist} scoreFinal=${pupilFilOi3250.scoreFinal}")
 
         val rimBarrierOd3250 = buildRawPolylineBarrierMask3250(
             polys3250 = rawPolysOd3250.polylines,
