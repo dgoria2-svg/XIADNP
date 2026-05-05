@@ -3386,6 +3386,85 @@ private fun logTopPolylines3250(
         )
     }
 }
+private fun saveDebugEdgeU83250(
+    ctx: Context,
+    edgeU83250: ByteArray,
+    w3250: Int,
+    h3250: Int,
+    name3250: String
+) {
+    if (w3250 <= 0 || h3250 <= 0) return
+    if (edgeU83250.size < w3250 * h3250) return
+
+    val bmp3250 = Bitmap.createBitmap(
+        w3250,
+        h3250,
+        Bitmap.Config.ARGB_8888
+    )
+
+    val pixels3250 = IntArray(w3250 * h3250)
+
+    for (i3250 in pixels3250.indices) {
+        val v3250 = edgeU83250[i3250].toInt() and 0xFF
+        pixels3250[i3250] =
+            if (v3250 != 0) {
+                0xFFFFFFFF.toInt()
+            } else {
+                0xFF000000.toInt()
+            }
+    }
+
+    bmp3250.setPixels(
+        pixels3250,
+        0,
+        w3250,
+        0,
+        0,
+        w3250,
+        h3250
+    )
+
+    try {
+        val ts3250 = SimpleDateFormat(
+            "yyyyMMdd_HHmmss_SSS",
+            Locale.US
+        ).format(Date())
+
+        val values3250 = ContentValues().apply {
+            put(
+                MediaStore.Images.Media.DISPLAY_NAME,
+                "${name3250}_$ts3250.png"
+            )
+            put(
+                MediaStore.Images.Media.MIME_TYPE,
+                "image/png"
+            )
+            put(
+                MediaStore.Images.Media.RELATIVE_PATH,
+                Environment.DIRECTORY_PICTURES + "/PrecalDNP"
+            )
+        }
+
+        val uri3250 = ctx.contentResolver.insert(
+            MediaStore.Images.Media.EXTERNAL_CONTENT_URI,
+            values3250
+        )
+
+        if (uri3250 != null) {
+            ctx.contentResolver.openOutputStream(uri3250)?.use { out3250 ->
+                bmp3250.compress(
+                    Bitmap.CompressFormat.PNG,
+                    100,
+                    out3250
+                )
+            }
+        }
+    } catch (t3250: Throwable) {
+        Log.w(TAG, "saveDebugEdgeU83250 failed name=$name3250", t3250)
+    } finally {
+        bmp3250.recycle()
+    }
+}
     private data class PolylineFilterResult3250(
         val result3250: EdgeMapPolylineDebug3250.Result3250,
         val filteredEdgeU83250: ByteArray
