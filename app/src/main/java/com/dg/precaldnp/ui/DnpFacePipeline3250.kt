@@ -535,7 +535,7 @@ Log.d(
                     bridgeMinRunPx3250 = 2,
                     dilateIters3250 = 1,
                     diagnosticNoFilGuidance3250 = EDGE_DIAG_NO_FIL_GUIDANCE_3250,
-                    debugSaveToGallery3250 = true
+                    debugSaveToGallery3250 = false
                 ),
                 debugTag3250 = "OD",
 
@@ -572,7 +572,7 @@ Log.d(
                     bridgeMinRunPx3250 = 2,
                     dilateIters3250 = 1,
                     diagnosticNoFilGuidance3250 = EDGE_DIAG_NO_FIL_GUIDANCE_3250,
-                    debugSaveToGallery3250 = true
+                    debugSaveToGallery3250 = false
                 ),
                 debugTag3250 = "OI",
 
@@ -796,8 +796,23 @@ logPreDetectorAudit3250(
             "EDGE3250 FULL_FROM_ROI odNZ=${edgePackOd3250.nonZeroPost3250} oiNZ=${edgePackOi3250.nonZeroPost3250} fullN=${edgeFullU8.size}"
         )
 
-        val dbgOd3250 = EdgeMapPolylineDebug3250.extractAll3250(
-            edgeU8 = edgePackOd3250.edgePostU83250,
+        saveDebugEdgeU83250(
+            ctx = ctx,
+            edgeU83250 = detectorInputOd3250,
+            w3250 = edgePackOd3250.w3250,
+            h3250 = edgePackOd3250.h3250,
+            name3250 = "EDGE3250_OD_01_INPUT_TO_DETECTOR"
+        )
+        saveDebugEdgeU83250(
+            ctx = ctx,
+            edgeU83250 = detectorInputOi3250,
+            w3250 = edgePackOi3250.w3250,
+            h3250 = edgePackOi3250.h3250,
+            name3250 = "EDGE3250_OI_01_INPUT_TO_DETECTOR"
+        )
+
+        val detectorPolysOd3250 = EdgeMapPolylineDebug3250.extractAll3250(
+            edgeU8 = detectorInputOd3250,
             w = edgePackOd3250.w3250,
             h = edgePackOd3250.h3250,
             roiLeft = edgePackOd3250.roiRectGlobal3250.left,
@@ -807,59 +822,8 @@ logPreDetectorAudit3250(
             minPoints = 6,
             approxEpsilonPx = 0.0
         )
-        val filteredOd3250 = filterRimLikePolylines3250(
-            eyeLabel3250 = "OD",
-            src3250 = dbgOd3250,
-            roiW3250 = edgePackOd3250.w3250,
-            roiH3250 = edgePackOd3250.h3250
-        )
-        EdgeMapPolylineDebugRenderer3250.dump3250(
-            context = ctx,
-            edgeU8 = filteredOd3250.filteredEdgeU83250,
-            w = edgePackOd3250.w3250,
-            h = edgePackOd3250.h3250,
-            result = filteredOd3250.result3250,
-            name = "EDGE3250_OD_03_filtered_allpoly",
-            drawIndex = true,
-            maxItemsToLog = 0
-        )
-        saveDebugEdgeU83250(
-            ctx = ctx,
-            edgeU83250 = filteredOd3250.filteredEdgeU83250,
-            w3250 = edgePackOd3250.w3250,
-            h3250 = edgePackOd3250.h3250,
-            name3250 = "EDGE3250_OD_03_filtered_candidate_polyline"
-        )
-
-        val topPolyOd3250 = TopPolylineSelector3250.pickTopPolyline3250(
-            polys = filteredOd3250.result3250.polylines,
-            minPoints = 20
-        )
-
-            val topSeedYObservedOd3250 = topPolyOd3250?.let {
-            EdgeMapTopGuide3250.meanY3250(it.pointsLocal)
-        }
-
-        Log.d(
-            TAG,
-            "TOPPOLY OD pts=${topPolyOd3250?.pointCount} seedY=$topSeedYObservedOd3250 bbox=${topPolyOd3250?.bboxLocal}"
-        )
-
-	logTopPolylines3250("OD_PRE", dbgOd3250, topPolyOd3250, topN3250 = 5)
-
-EdgeMapPolylineDebugRenderer3250.dump3250(
-    context = ctx,
-    edgeU8 = edgePackOd3250.edgePostU83250,
-    w = edgePackOd3250.w3250,
-    h = edgePackOd3250.h3250,
-    result = dbgOd3250,
-    name = "${orderId3250}_OD_PRE_ALLPOLY3250",
-    drawIndex = true,
-    maxItemsToLog = 0
-)
-
-        val dbgOi3250 = EdgeMapPolylineDebug3250.extractAll3250(
-            edgeU8 = edgePackOi3250.edgePostU83250,
+        val detectorPolysOi3250 = EdgeMapPolylineDebug3250.extractAll3250(
+            edgeU8 = detectorInputOi3250,
             w = edgePackOi3250.w3250,
             h = edgePackOi3250.h3250,
             roiLeft = edgePackOi3250.roiRectGlobal3250.left,
@@ -869,56 +833,49 @@ EdgeMapPolylineDebugRenderer3250.dump3250(
             minPoints = 6,
             approxEpsilonPx = 0.0
         )
-        val filteredOi3250 = filterRimLikePolylines3250(
-            eyeLabel3250 = "OI",
-            src3250 = dbgOi3250,
-            roiW3250 = edgePackOi3250.w3250,
-            roiH3250 = edgePackOi3250.h3250
-        )
+
         EdgeMapPolylineDebugRenderer3250.dump3250(
             context = ctx,
-            edgeU8 = filteredOi3250.filteredEdgeU83250,
-            w = edgePackOi3250.w3250,
-            h = edgePackOi3250.h3250,
-            result = filteredOi3250.result3250,
-            name = "EDGE3250_OI_03_filtered_allpoly",
+            edgeU8 = detectorInputOd3250,
+            w = edgePackOd3250.w3250,
+            h = edgePackOd3250.h3250,
+            result = detectorPolysOd3250,
+            name = "EDGE3250_OD_02_POLYLINES_INPUT_TO_DETECTOR",
             drawIndex = true,
             maxItemsToLog = 0
         )
-        saveDebugEdgeU83250(
-            ctx = ctx,
-            edgeU83250 = filteredOi3250.filteredEdgeU83250,
-            w3250 = edgePackOi3250.w3250,
-            h3250 = edgePackOi3250.h3250,
-            name3250 = "EDGE3250_OI_03_filtered_candidate_polyline"
+        EdgeMapPolylineDebugRenderer3250.dump3250(
+            context = ctx,
+            edgeU8 = detectorInputOi3250,
+            w = edgePackOi3250.w3250,
+            h = edgePackOi3250.h3250,
+            result = detectorPolysOi3250,
+            name = "EDGE3250_OI_02_POLYLINES_INPUT_TO_DETECTOR",
+            drawIndex = true,
+            maxItemsToLog = 0
         )
 
-        val topPolyOi3250 = TopPolylineSelector3250.pickTopPolyline3250(
-            polys = filteredOi3250.result3250.polylines,
-            minPoints = 20
+        EdgeMapPolylineDebugRenderer3250.dump3250(
+            context = ctx,
+            edgeU8 = edgePackOd3250.edgeRawColdU83250,
+            w = edgePackOd3250.w3250,
+            h = edgePackOd3250.h3250,
+            result = rawPolysOd3250,
+            name = "PUPILFIL_OD_03_POLYLINES_AND_CENTERS",
+            drawIndex = true,
+            maxItemsToLog = 0
+        )
+        EdgeMapPolylineDebugRenderer3250.dump3250(
+            context = ctx,
+            edgeU8 = edgePackOi3250.edgeRawColdU83250,
+            w = edgePackOi3250.w3250,
+            h = edgePackOi3250.h3250,
+            result = rawPolysOi3250,
+            name = "PUPILFIL_OI_03_POLYLINES_AND_CENTERS",
+            drawIndex = true,
+            maxItemsToLog = 0
         )
 
-        val topSeedYObservedOi3250 = topPolyOi3250?.let {
-            EdgeMapTopGuide3250.meanY3250(it.pointsLocal)
-        }
-
-        Log.d(
-            TAG,
-            "TOPPOLY OI pts=${topPolyOi3250?.pointCount} seedY=$topSeedYObservedOi3250 bbox=${topPolyOi3250?.bboxLocal}"
-        )
-
-logTopPolylines3250("OI_PRE", dbgOi3250, topPolyOi3250, topN3250 = 5)
-
-EdgeMapPolylineDebugRenderer3250.dump3250(
-    context = ctx,
-    edgeU8 = edgePackOi3250.edgePostU83250,
-    w = edgePackOi3250.w3250,
-    h = edgePackOi3250.h3250,
-    result = dbgOi3250,
-    name = "${orderId3250}_OI_PRE_ALLPOLY3250",
-    drawIndex = true,
-    maxItemsToLog = 0
-)
         val probeOd = packOd?.let {
             probeFromPolyline3250(
                 poly = it.polylineGlobal3250,
