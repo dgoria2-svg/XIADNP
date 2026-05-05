@@ -612,8 +612,60 @@ logPreDetectorAudit3250(
     edgeW3250 = edgePackOi3250.w3250,
     edgeH3250 = edgePackOi3250.h3250
 )
+        val rawPolysOd3250 = EdgeMapPolylineDebug3250.extractAll3250(
+            edgeU8 = edgePackOd3250.edgeRawColdU83250,
+            w = edgePackOd3250.w3250,
+            h = edgePackOd3250.h3250,
+            roiLeft = edgePackOd3250.roiRectGlobal3250.left,
+            roiTop = edgePackOd3250.roiRectGlobal3250.top,
+            minAreaPx = 1.0,
+            minPerimeterPx = 10.0,
+            minPoints = 6,
+            approxEpsilonPx = 0.0
+        )
+        val rawPolysOi3250 = EdgeMapPolylineDebug3250.extractAll3250(
+            edgeU8 = edgePackOi3250.edgeRawColdU83250,
+            w = edgePackOi3250.w3250,
+            h = edgePackOi3250.h3250,
+            roiLeft = edgePackOi3250.roiRectGlobal3250.left,
+            roiTop = edgePackOi3250.roiRectGlobal3250.top,
+            minAreaPx = 1.0,
+            minPerimeterPx = 10.0,
+            minPoints = 6,
+            approxEpsilonPx = 0.0
+        )
+
+        val rimBarrierOd3250 = buildRawPolylineBarrierMask3250(
+            polys3250 = rawPolysOd3250.polylines,
+            w3250 = edgePackOd3250.w3250,
+            h3250 = edgePackOd3250.h3250
+        )
+        val rimBarrierOi3250 = buildRawPolylineBarrierMask3250(
+            polys3250 = rawPolysOi3250.polylines,
+            w3250 = edgePackOi3250.w3250,
+            h3250 = edgePackOi3250.h3250
+        )
+
+        val rimSafeAnatomyMaskOd3250 = andMaskU83250(
+            edgePackOd3250.vetoMaskU83250,
+            invertMaskU83250(rimBarrierOd3250)
+        )
+        val rimSafeAnatomyMaskOi3250 = andMaskU83250(
+            edgePackOi3250.vetoMaskU83250,
+            invertMaskU83250(rimBarrierOi3250)
+        )
+
+        val detectorInputOd3250 = applyMaskZeroU83250(
+            srcU83250 = edgePackOd3250.edgePostU83250,
+            maskU83250 = rimSafeAnatomyMaskOd3250
+        )
+        val detectorInputOi3250 = applyMaskZeroU83250(
+            srcU83250 = edgePackOi3250.edgePostU83250,
+            maskU83250 = rimSafeAnatomyMaskOi3250
+        )
+
 // Componemos FULL solo para no tocar detectFitAndRefine3250 hoy.
-// Lo que entra al detector sigue siendo EXACTAMENTE el 05_detector_input de cada ROI.
+// Lo que entra al detector sigue siendo un input censurado por anatomía segura por ROI.
 
         val edgeFullU8 = ByteArray(nFullL.toInt())
         val hScoreFullU8 = ByteArray(nFullL.toInt())
@@ -625,7 +677,7 @@ logPreDetectorAudit3250(
             wFull = w,
             hFull = h,
             roiGlobal = edgePackOd3250.roiRectGlobal3250,
-            srcRoi = edgePackOd3250.detectorInputU83250,
+            srcRoi = detectorInputOd3250,
             wRoi = edgePackOd3250.w3250,
             hRoi = edgePackOd3250.h3250
         )
@@ -662,7 +714,7 @@ logPreDetectorAudit3250(
             wFull = w,
             hFull = h,
             roiGlobal = edgePackOi3250.roiRectGlobal3250,
-            srcRoi = edgePackOi3250.detectorInputU83250,
+            srcRoi = detectorInputOi3250,
             wRoi = edgePackOi3250.w3250,
             hRoi = edgePackOi3250.h3250
         )
@@ -1427,8 +1479,53 @@ EdgeMapPolylineDebugRenderer3250.dump3250(
      * Máscara simple (U8): marca zonas de ojos/cejas para que EdgeMapBuilder haga flattening (anti-halo)
      * y no compute edges adentro. mascara parche pirata
      * Si no hay iris/brows => null (queda sin máscara).
-     */
+    */
     private const val MASK_ON: Byte = 0xFF.toByte()
+
+    private fun buildRawPolylineBarrierMask3250(
+        polys3250: List<EdgeMapPolylineDebug3250.Polyline3250>,
+        w3250: Int,
+        h3250: Int
+    ): ByteArray {
+        if (w3250 <= 0 || h3250 <= 0) return ByteArray(0)
+        val mask3250 = ByteArray(w3250 * h3250)
+        for (poly3250 in polys3250) {
+            for (p3250 in poly3250.pointsLocal) {
+                val x3250 = p3250.x.toInt().coerceIn(0, w3250 - 1)
+                val y3250 = p3250.y.toInt().coerceIn(0, h3250 - 1)
+                mask3250[y3250 * w3250 + x3250] = MASK_ON
+            }
+        }
+        return mask3250
+    }
+
+    private fun invertMaskU83250(src3250: ByteArray): ByteArray {
+        val out3250 = ByteArray(src3250.size)
+        for (i3250 in src3250.indices) {
+            out3250[i3250] = if ((src3250[i3250].toInt() and 0xFF) != 0) 0 else MASK_ON
+        }
+        return out3250
+    }
+
+    private fun andMaskU83250(a3250: ByteArray?, b3250: ByteArray?): ByteArray? {
+        if (a3250 == null || b3250 == null || a3250.size != b3250.size) return null
+        val out3250 = ByteArray(a3250.size)
+        for (i3250 in a3250.indices) {
+            val av3250 = a3250[i3250].toInt() and 0xFF
+            val bv3250 = b3250[i3250].toInt() and 0xFF
+            out3250[i3250] = if (av3250 != 0 && bv3250 != 0) MASK_ON else 0
+        }
+        return out3250
+    }
+
+    private fun applyMaskZeroU83250(srcU83250: ByteArray, maskU83250: ByteArray?): ByteArray {
+        if (maskU83250 == null || maskU83250.size != srcU83250.size) return srcU83250.copyOf()
+        val out3250 = srcU83250.copyOf()
+        for (i3250 in out3250.indices) {
+            if ((maskU83250[i3250].toInt() and 0xFF) != 0) out3250[i3250] = 0
+        }
+        return out3250
+    }
 
     private fun buildMaskFullEyesAndBrows3250(
         w: Int,

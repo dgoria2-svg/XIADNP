@@ -42,6 +42,7 @@ object EdgeMapBuilder3250 {
         val hScoreU83250: ByteArray,
         val vScoreU83250: ByteArray,
         val cannyU83250: ByteArray,
+        val edgeRawColdU83250: ByteArray,
         val edgeRawU83250: ByteArray,
         val edgePostU83250: ByteArray, // candidate_before_anatomy
         val detectorInputU83250: ByteArray, // after anatomy masks
@@ -365,6 +366,7 @@ object EdgeMapBuilder3250 {
 
         val cannyPreHardU8 = matU8ToByteArray3250(canny)
         val edgeRawPreHardU8 = matU8ToByteArray3250(edgeRaw)
+        val edgeRawColdU8 = edgeRawPreHardU8.copyOf()
         val edgePostPreHardU8 = rawCannyLooseU83250
         val conditionedSoftVetoU83250 = buildConditionedSoftVetoMask3250(
             softVetoMaskRoiU83250 = softVetoMaskRoiU83250,
@@ -390,6 +392,7 @@ object EdgeMapBuilder3250 {
             hScoreU83250 = hScoreU8,
             vScoreU83250 = vScoreU8,
             cannyU83250 = cannyU8,
+            edgeRawColdU83250 = edgeRawColdU8,
             edgeRawU83250 = edgeRawU8,
             edgePostU83250 = edgePostPreHardU8,
             detectorInputU83250 = detectorInputU8,
