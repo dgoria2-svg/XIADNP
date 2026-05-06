@@ -33,6 +33,7 @@ import com.dg.precaldnp.vision.EyeEllipseMask3250
 import com.dg.precaldnp.vision.FilContourBuilder3250
 import com.dg.precaldnp.vision.EdgeMapPolylineDebugRenderer3250
 import com.dg.precaldnp.vision.FilGeometry3250
+import com.dg.precaldnp.vision.FilPriorMatch3250
 import com.dg.precaldnp.vision.IrisDnpLandmarker3250
 import com.dg.precaldnp.vision.LandmarkPolylineVeto3250
 import com.dg.precaldnp.vision.PupilFrameEngine3250
@@ -695,6 +696,58 @@ logPreDetectorAudit3250(
             pupilLocal3250 = pupilOiLocal3250,
             dumpName3250 = "PUPILFIL_OI_03A_POLYLINES_PLUS_ANATOMY"
         )
+
+        val filPriorMatchOd3250 = FilPriorMatch3250.matchByTranslation3250(
+            FilPriorMatch3250.Input3250(
+                eyeLabel3250 = "OD",
+                filPriorLocal3250 = filOdLocal3250,
+                observedPolylines3250 = rawPolysOd3250.polylines,
+                roiW3250 = edgePackOd3250.w3250,
+                roiH3250 = edgePackOd3250.h3250
+            )
+        )
+        val filPriorMatchOi3250 = FilPriorMatch3250.matchByTranslation3250(
+            FilPriorMatch3250.Input3250(
+                eyeLabel3250 = "OI",
+                filPriorLocal3250 = filOiLocal3250,
+                observedPolylines3250 = rawPolysOi3250.polylines,
+                roiW3250 = edgePackOi3250.w3250,
+                roiH3250 = edgePackOi3250.h3250
+            )
+        )
+        Log.d(
+            TAG,
+            "FIL_PRIOR_MATCH3250[OD] dx=${filPriorMatchOd3250.dx3250} dy=${filPriorMatchOd3250.dy3250} scoreBefore=${filPriorMatchOd3250.scoreBefore3250} scoreAfter=${filPriorMatchOd3250.scoreAfter3250} accepted=${filPriorMatchOd3250.accepted3250}"
+        )
+        Log.d(
+            TAG,
+            "FIL_PRIOR_MATCH3250[OI] dx=${filPriorMatchOi3250.dx3250} dy=${filPriorMatchOi3250.dy3250} scoreBefore=${filPriorMatchOi3250.scoreBefore3250} scoreAfter=${filPriorMatchOi3250.scoreAfter3250} accepted=${filPriorMatchOi3250.accepted3250}"
+        )
+        dumpPupilFilPriorMatch3250(
+            ctx = ctx,
+            edgeU83250 = edgePackOd3250.edgeRawColdU83250,
+            roiW3250 = edgePackOd3250.w3250,
+            roiH3250 = edgePackOd3250.h3250,
+            rawPolys3250 = rawPolysOd3250.polylines,
+            anatomyCurvesLocal3250 = anatomyCurvesOdLocal3250,
+            filPriorLocal3250 = filOdLocal3250,
+            filReanchoredLocal3250 = filPriorMatchOd3250.filReanchoredLocal3250,
+            pupilLocal3250 = pupilOdLocal3250,
+            dumpName3250 = "PUPILFIL_OD_03B_FIL_PRIOR_MATCH"
+        )
+        dumpPupilFilPriorMatch3250(
+            ctx = ctx,
+            edgeU83250 = edgePackOi3250.edgeRawColdU83250,
+            roiW3250 = edgePackOi3250.w3250,
+            roiH3250 = edgePackOi3250.h3250,
+            rawPolys3250 = rawPolysOi3250.polylines,
+            anatomyCurvesLocal3250 = anatomyCurvesOiLocal3250,
+            filPriorLocal3250 = filOiLocal3250,
+            filReanchoredLocal3250 = filPriorMatchOi3250.filReanchoredLocal3250,
+            pupilLocal3250 = pupilOiLocal3250,
+            dumpName3250 = "PUPILFIL_OI_03B_FIL_PRIOR_MATCH"
+        )
+
         val pupilFilOd3250 = PupilFilStage3250.runPupilFilMatch3250(
             PupilFilStage3250.PupilFilInput3250(
                 eyeLabel3250 = "OD",
@@ -3996,6 +4049,75 @@ private fun countNzU83250(src3250: ByteArray?): Int {
             3.5f,
             pupilPaint3250
         )
+
+        EdgeMapPolylineDebugRenderer3250.saveBitmapToGallery3250(
+            context = ctx,
+            bitmap = base3250,
+            name = dumpName3250
+        )
+    }
+
+    private fun dumpPupilFilPriorMatch3250(
+        ctx: Context,
+        edgeU83250: ByteArray,
+        roiW3250: Int,
+        roiH3250: Int,
+        rawPolys3250: List<EdgeMapPolylineDebug3250.Polyline3250>,
+        anatomyCurvesLocal3250: List<LandmarkPolylineVeto3250.AnatomyCurve3250>,
+        filPriorLocal3250: List<PointF>,
+        filReanchoredLocal3250: List<PointF>,
+        pupilLocal3250: PointF,
+        dumpName3250: String
+    ) {
+        val base3250 = EdgeMapPolylineDebugRenderer3250.renderToBitmap3250(
+            edgeU8 = edgeU83250,
+            w = roiW3250,
+            h = roiH3250,
+            result = EdgeMapPolylineDebug3250.Result3250(
+                polylines = rawPolys3250,
+                width = roiW3250,
+                height = roiH3250
+            ),
+            drawIndex = false,
+            strokePx = 2f
+        ).copy(Bitmap.Config.ARGB_8888, true)
+        val canvas3250 = Canvas(base3250)
+
+        val anatomyPaint3250 = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
+            strokeWidth = 2.5f
+            color = Color.CYAN
+        }
+        anatomyCurvesLocal3250.forEach { curve3250 ->
+            val pts3250 = curve3250.pointsLocal3250
+            for (i3250 in 1 until pts3250.size) {
+                canvas3250.drawLine(pts3250[i3250 - 1].x, pts3250[i3250 - 1].y, pts3250[i3250].x, pts3250[i3250].y, anatomyPaint3250)
+            }
+        }
+
+        val priorPaint3250 = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
+            strokeWidth = 1.5f
+            color = Color.LTGRAY
+        }
+        for (i3250 in 1 until filPriorLocal3250.size) {
+            canvas3250.drawLine(filPriorLocal3250[i3250 - 1].x, filPriorLocal3250[i3250 - 1].y, filPriorLocal3250[i3250].x, filPriorLocal3250[i3250].y, priorPaint3250)
+        }
+
+        val reanchoredPaint3250 = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
+            strokeWidth = 2f
+            color = Color.GREEN
+        }
+        for (i3250 in 1 until filReanchoredLocal3250.size) {
+            canvas3250.drawLine(filReanchoredLocal3250[i3250 - 1].x, filReanchoredLocal3250[i3250 - 1].y, filReanchoredLocal3250[i3250].x, filReanchoredLocal3250[i3250].y, reanchoredPaint3250)
+        }
+
+        val pupilPaint3250 = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.FILL
+            color = Color.WHITE
+        }
+        canvas3250.drawCircle(pupilLocal3250.x, pupilLocal3250.y, 3.5f, pupilPaint3250)
 
         EdgeMapPolylineDebugRenderer3250.saveBitmapToGallery3250(
             context = ctx,
