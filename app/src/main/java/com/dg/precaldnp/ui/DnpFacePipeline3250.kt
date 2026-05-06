@@ -36,6 +36,7 @@ import com.dg.precaldnp.vision.FilGeometry3250
 import com.dg.precaldnp.vision.FilPriorMatch3250
 import com.dg.precaldnp.vision.IrisDnpLandmarker3250
 import com.dg.precaldnp.vision.LandmarkPolylineVeto3250
+import com.dg.precaldnp.vision.PolyArcFilFit3250
 import com.dg.precaldnp.vision.PupilFrameEngine3250
 import com.dg.precaldnp.vision.PupilFilStage3250
 import com.dg.precaldnp.vision.RimArcSeed3250
@@ -746,6 +747,52 @@ logPreDetectorAudit3250(
             filReanchoredLocal3250 = filPriorMatchOi3250.filReanchoredLocal3250,
             pupilLocal3250 = pupilOiLocal3250,
             dumpName3250 = "PUPILFIL_OI_03B_FIL_PRIOR_MATCH"
+        )
+
+        val polyArcFitOd3250 = PolyArcFilFit3250.fit3250(
+            PolyArcFilFit3250.Input3250(
+                filLocal3250 = filOdLocal3250,
+                observedPolys3250 = rawPolysOd3250.polylines,
+                roiW3250 = edgePackOd3250.w3250,
+                roiH3250 = edgePackOd3250.h3250,
+                isLeftEyeInPhoto3250 = pm.pupilOdForRoi.x < roiSrc.midXBridgeGlobal3250
+            )
+        )
+        val polyArcFitOi3250 = PolyArcFilFit3250.fit3250(
+            PolyArcFilFit3250.Input3250(
+                filLocal3250 = filOiLocal3250,
+                observedPolys3250 = rawPolysOi3250.polylines,
+                roiW3250 = edgePackOi3250.w3250,
+                roiH3250 = edgePackOi3250.h3250,
+                isLeftEyeInPhoto3250 = pm.pupilOiForRoi.x < roiSrc.midXBridgeGlobal3250
+            )
+        )
+        Log.d(TAG, "POLY_ARC_FIL_FIT3250[OD] sourcePolys=rawPolys polys=${rawPolysOd3250.polylines.size} filPts=${filOdLocal3250.size} dx=${polyArcFitOd3250.dx3250} dy=${polyArcFitOd3250.dy3250} theta=${polyArcFitOd3250.thetaDeg3250} global=${polyArcFitOd3250.supportGlobal3250} top=${polyArcFitOd3250.supportTop3250} bottom=${polyArcFitOd3250.supportBottom3250} nasal=${polyArcFitOd3250.supportNasal3250} temporal=${polyArcFitOd3250.supportTemporal3250} median=${polyArcFitOd3250.medianDist3250} p90=${polyArcFitOd3250.p90Dist3250} maxGap=${polyArcFitOd3250.maxGapDeg3250} accepted=${polyArcFitOd3250.accepted3250} partial=${polyArcFitOd3250.partial3250} reason=${polyArcFitOd3250.reason3250}")
+        Log.d(TAG, "POLY_ARC_FIL_FIT3250[OI] sourcePolys=rawPolys polys=${rawPolysOi3250.polylines.size} filPts=${filOiLocal3250.size} dx=${polyArcFitOi3250.dx3250} dy=${polyArcFitOi3250.dy3250} theta=${polyArcFitOi3250.thetaDeg3250} global=${polyArcFitOi3250.supportGlobal3250} top=${polyArcFitOi3250.supportTop3250} bottom=${polyArcFitOi3250.supportBottom3250} nasal=${polyArcFitOi3250.supportNasal3250} temporal=${polyArcFitOi3250.supportTemporal3250} median=${polyArcFitOi3250.medianDist3250} p90=${polyArcFitOi3250.p90Dist3250} maxGap=${polyArcFitOi3250.maxGapDeg3250} accepted=${polyArcFitOi3250.accepted3250} partial=${polyArcFitOi3250.partial3250} reason=${polyArcFitOi3250.reason3250}")
+
+        dumpPupilFilPolyArcFit3250(
+            ctx = ctx,
+            edgeU83250 = edgePackOd3250.edgeRawColdU83250,
+            roiW3250 = edgePackOd3250.w3250,
+            roiH3250 = edgePackOd3250.h3250,
+            rawPolys3250 = rawPolysOd3250.polylines,
+            anatomyCurvesLocal3250 = anatomyCurvesOdLocal3250,
+            filPriorLocal3250 = filOdLocal3250,
+            fitResult3250 = polyArcFitOd3250,
+            pupilLocal3250 = pupilOdLocal3250,
+            dumpName3250 = "PUPILFIL_OD_03C_POLY_ARC_FIL_FIT"
+        )
+        dumpPupilFilPolyArcFit3250(
+            ctx = ctx,
+            edgeU83250 = edgePackOi3250.edgeRawColdU83250,
+            roiW3250 = edgePackOi3250.w3250,
+            roiH3250 = edgePackOi3250.h3250,
+            rawPolys3250 = rawPolysOi3250.polylines,
+            anatomyCurvesLocal3250 = anatomyCurvesOiLocal3250,
+            filPriorLocal3250 = filOiLocal3250,
+            fitResult3250 = polyArcFitOi3250,
+            pupilLocal3250 = pupilOiLocal3250,
+            dumpName3250 = "PUPILFIL_OI_03C_POLY_ARC_FIL_FIT"
         )
 
         val pupilFilOd3250 = PupilFilStage3250.runPupilFilMatch3250(
@@ -4125,4 +4172,38 @@ private fun countNzU83250(src3250: ByteArray?): Int {
             name = dumpName3250
         )
     }
+    private fun dumpPupilFilPolyArcFit3250(
+        ctx: Context,
+        edgeU83250: ByteArray,
+        roiW3250: Int,
+        roiH3250: Int,
+        rawPolys3250: List<EdgeMapPolylineDebug3250.Polyline3250>,
+        anatomyCurvesLocal3250: List<LandmarkPolylineVeto3250.AnatomyCurve3250>,
+        filPriorLocal3250: List<PointF>,
+        fitResult3250: PolyArcFilFit3250.Result3250,
+        pupilLocal3250: PointF,
+        dumpName3250: String
+    ) {
+        val base3250 = EdgeMapPolylineDebugRenderer3250.renderToBitmap3250(edgeU8 = edgeU83250, w = roiW3250, h = roiH3250, result = EdgeMapPolylineDebug3250.Result3250(rawPolys3250, roiW3250, roiH3250), drawIndex = false, strokePx = 2f).copy(Bitmap.Config.ARGB_8888, true)
+        val canvas3250 = Canvas(base3250)
+        val anatomyPaint3250 = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = 2f; color = Color.CYAN }
+        anatomyCurvesLocal3250.forEach { c -> for (i in 1 until c.pointsLocal3250.size) canvas3250.drawLine(c.pointsLocal3250[i-1].x,c.pointsLocal3250[i-1].y,c.pointsLocal3250[i].x,c.pointsLocal3250[i].y,anatomyPaint3250) }
+        val priorPaint3250 = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = 1.3f; color = Color.GRAY }
+        for (i in 1 until filPriorLocal3250.size) canvas3250.drawLine(filPriorLocal3250[i-1].x,filPriorLocal3250[i-1].y,filPriorLocal3250[i].x,filPriorLocal3250[i].y,priorPaint3250)
+        val segPaint3250 = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = 2.4f }
+        fitResult3250.samples3250.zipWithNext().forEach { (a,b) ->
+            val dist = (a.dist3250 + b.dist3250) * 0.5f
+            segPaint3250.color = when {
+                a.supported3250 && b.supported3250 -> Color.GREEN
+                dist <= 16f -> Color.rgb(255,165,0)
+                dist <= 24f -> Color.GRAY
+                else -> Color.RED
+            }
+            canvas3250.drawLine(a.pFit3250.x,a.pFit3250.y,b.pFit3250.x,b.pFit3250.y,segPaint3250)
+        }
+        val pupilPaint3250 = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL; color = Color.WHITE }
+        canvas3250.drawCircle(pupilLocal3250.x,pupilLocal3250.y,3.5f,pupilPaint3250)
+        EdgeMapPolylineDebugRenderer3250.saveBitmapToGallery3250(context = ctx, bitmap = base3250, name = dumpName3250)
+    }
+
 }
