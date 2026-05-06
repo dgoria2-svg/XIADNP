@@ -20,6 +20,7 @@ import com.dg.precaldnp.model.MeasurementResult
 import com.dg.precaldnp.model.ShapeTraceResult
 import com.dg.precaldnp.model.WorkEye3250
 import com.dg.precaldnp.vision.ArcFitAdapter3250
+import com.dg.precaldnp.vision.ArcFilDetector3250
 import com.dg.precaldnp.vision.DebugDump3250
 import com.dg.precaldnp.vision.DebugDumpFace3250
 import com.dg.precaldnp.vision.EdgeMapBuilder3250
@@ -679,6 +680,91 @@ logPreDetectorAudit3250(
 
         Log.d(TAG, "PUPILFIL_AUDIT_V0_3250[OD] rawPolys=${rawPolysOd3250.polylines.size} cleanPolys=${pupilFilOd3250.cleanPolys3250.size} rejectedPolys=${pupilFilOd3250.rejectedPolys3250.size} supportPoints=${pupilFilOd3250.supportPoints3250} medianDistAll=${pupilFilOd3250.medianDist} medianDistSupport=${pupilFilOd3250.medianDistSupport3250} nearFilFrac=${pupilFilOd3250.nearFilFrac3250} centroidDx=${pupilFilOd3250.centroidDxFromPupil3250} centroidDy=${pupilFilOd3250.centroidDyFromPupil3250} scoreFinal=${pupilFilOd3250.scoreFinal} reason=${pupilFilOd3250.centroidReason3250}")
         Log.d(TAG, "PUPILFIL_AUDIT_V0_3250[OI] rawPolys=${rawPolysOi3250.polylines.size} cleanPolys=${pupilFilOi3250.cleanPolys3250.size} rejectedPolys=${pupilFilOi3250.rejectedPolys3250.size} supportPoints=${pupilFilOi3250.supportPoints3250} medianDistAll=${pupilFilOi3250.medianDist} medianDistSupport=${pupilFilOi3250.medianDistSupport3250} nearFilFrac=${pupilFilOi3250.nearFilFrac3250} centroidDx=${pupilFilOi3250.centroidDxFromPupil3250} centroidDy=${pupilFilOi3250.centroidDyFromPupil3250} scoreFinal=${pupilFilOi3250.scoreFinal} reason=${pupilFilOi3250.centroidReason3250}")
+        val arcFilOd3250 = ArcFilDetector3250.evaluate3250(
+            ArcFilDetector3250.ArcFilInput3250(
+                cleanPolys3250 = pupilFilOd3250.cleanPolys3250,
+                supportPoints3250 = pupilFilOd3250.supportPointsLocal3250,
+                filPolylineLocal3250 = filOdLocal3250,
+                pupilLocal3250 = pupilOdLocal3250,
+                pxPerMmSeed3250 = roiSrc.pxPerMmGuessFace
+            )
+        )
+
+        val arcFilOi3250 = ArcFilDetector3250.evaluate3250(
+            ArcFilDetector3250.ArcFilInput3250(
+                cleanPolys3250 = pupilFilOi3250.cleanPolys3250,
+                supportPoints3250 = pupilFilOi3250.supportPointsLocal3250,
+                filPolylineLocal3250 = filOiLocal3250,
+                pupilLocal3250 = pupilOiLocal3250,
+                pxPerMmSeed3250 = roiSrc.pxPerMmGuessFace
+            )
+        )
+
+        Log.d(
+            TAG,
+            "ARCFIL3250[OD] rawPolys=${rawPolysOd3250.polylines.size} " +
+                "segmentsAfterSplit=${pupilFilOd3250.anatomyCleanSegments3250.size} " +
+                "cleanPolys=${pupilFilOd3250.cleanPolys3250.size} " +
+                "supportPoints=${pupilFilOd3250.supportPoints3250} " +
+                "coverage=${arcFilOd3250.coverage3250} " +
+                "medianDist=${arcFilOd3250.medianDist3250} " +
+                "p90Dist=${arcFilOd3250.p90Dist3250} " +
+                "dx=${arcFilOd3250.dx3250} " +
+                "dy=${arcFilOd3250.dy3250} " +
+                "scale=${arcFilOd3250.scale3250} " +
+                "rot=${arcFilOd3250.rotation3250} " +
+                "score=${arcFilOd3250.score3250} " +
+                "valid=${arcFilOd3250.valid3250} " +
+                "reason=${arcFilOd3250.reason3250}"
+        )
+
+        Log.d(
+            TAG,
+            "ARCFIL3250[OI] rawPolys=${rawPolysOi3250.polylines.size} " +
+                "segmentsAfterSplit=${pupilFilOi3250.anatomyCleanSegments3250.size} " +
+                "cleanPolys=${pupilFilOi3250.cleanPolys3250.size} " +
+                "supportPoints=${pupilFilOi3250.supportPoints3250} " +
+                "coverage=${arcFilOi3250.coverage3250} " +
+                "medianDist=${arcFilOi3250.medianDist3250} " +
+                "p90Dist=${arcFilOi3250.p90Dist3250} " +
+                "dx=${arcFilOi3250.dx3250} " +
+                "dy=${arcFilOi3250.dy3250} " +
+                "scale=${arcFilOi3250.scale3250} " +
+                "rot=${arcFilOi3250.rotation3250} " +
+                "score=${arcFilOi3250.score3250} " +
+                "valid=${arcFilOi3250.valid3250} " +
+                "reason=${arcFilOi3250.reason3250}"
+        )
+
+        EdgeMapPolylineDebugRenderer3250.dump3250(
+            context = ctx,
+            edgeU8 = edgePackOd3250.edgeRawColdU83250,
+            w = edgePackOd3250.w3250,
+            h = edgePackOd3250.h3250,
+            result = EdgeMapPolylineDebug3250.Result3250(
+                polylines = pupilFilOd3250.cleanPolys3250,
+                width = edgePackOd3250.w3250,
+                height = edgePackOd3250.h3250
+            ),
+            name = "ARCFIL_OD_04_FIT",
+            drawIndex = true,
+            maxItemsToLog = 0
+        )
+
+        EdgeMapPolylineDebugRenderer3250.dump3250(
+            context = ctx,
+            edgeU8 = edgePackOi3250.edgeRawColdU83250,
+            w = edgePackOi3250.w3250,
+            h = edgePackOi3250.h3250,
+            result = EdgeMapPolylineDebug3250.Result3250(
+                polylines = pupilFilOi3250.cleanPolys3250,
+                width = edgePackOi3250.w3250,
+                height = edgePackOi3250.h3250
+            ),
+            name = "ARCFIL_OI_04_FIT",
+            drawIndex = true,
+            maxItemsToLog = 0
+        )
 
         val rimBarrierOd3250 = buildRawPolylineBarrierMask3250(
             polys3250 = rawPolysOd3250.polylines,
