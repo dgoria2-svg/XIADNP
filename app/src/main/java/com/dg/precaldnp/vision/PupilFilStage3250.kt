@@ -2,6 +2,7 @@ package com.dg.precaldnp.vision
 
 import android.graphics.PointF
 import kotlin.math.hypot
+import org.opencv.core.Rect
 
 object PupilFilStage3250 {
     private const val SPLIT_GROW_RADIUS_3250 = 2
@@ -94,68 +95,7 @@ object PupilFilStage3250 {
         )
     }
 
-    fun splitPolylinesOutsideVeto3250(
-        rawPolys3250: List<EdgeMapPolylineDebug3250.Polyline3250>,
-        vetoMaskU83250: ByteArray?,
-        roiW3250: Int,
-        roiH3250: Int
-    ): List<EdgeMapPolylineDebug3250.Polyline3250> {
-        if (rawPolys3250.isEmpty()) return emptyList()
-        val canUseVeto = vetoMaskU83250 != null && vetoMaskU83250.size >= roiW3250 * roiH3250
-        val out = ArrayList<EdgeMapPolylineDebug3250.Polyline3250>()
-        var nextId = 0
-
-        for (poly in rawPolys3250) {
-            val seg = ArrayList<PointF>()
-
-            fun flushSegment() {
-                if (seg.size < MIN_SEGMENT_POINTS_3250) {
-                    seg.clear()
-                    return
-                }
-
-                var len = 0f
-                for (i in 1 until seg.size) {
-                    len += hypot(seg[i].x - seg[i - 1].x, seg[i].y - seg[i - 1].y)
-                }
-
-                if (len < MIN_SEGMENT_LENGTH_PX_3250) {
-                    seg.clear()
-                    return
-                }
-
-                out.add(
-                    EdgeMapPolylineDebug3250.Polyline3250(
-                        nextId++,
-                        seg.toList(),
-                        poly.roiLeft,
-                        poly.roiTop
-                    )
-                )
-                seg.clear()
-            }
-
-            for (p in poly.pointsLocal) {
-                val inVeto = canUseVeto && isPointInVetoWithGrow3250(
-                    p = p,
-                    mask = vetoMaskU83250!!,
-                    w = roiW3250,
-                    h = roiH3250,
-                    growRadius = SPLIT_GROW_RADIUS_3250
-                )
-
-                if (inVeto) {
-                    flushSegment()
-                } else {
-                    seg.add(PointF(p.x, p.y))
-                }
-            }
-
-            flushSegment()
-        }
-
-        return out
-    }
+   
 
     private fun isPointInVetoWithGrow3250(
         p: PointF,
@@ -178,7 +118,94 @@ object PupilFilStage3250 {
 
         return false
     }
+fun splitPolylinesOutsideVeto3250(
+    rawPolys3250: List<EdgeMapPolylineDebug3250.Polyline3250>,
+    vetoMaskU83250: ByteArray?,
+    roiW3250: Int,
+    roiH3250: Int
+): List<EdgeMapPolylineDebug3250.Polyline3250> {
+    if (rawPolys3250.isEmpty()) return emptyList()
 
+    val canUseVeto = vetoMaskU83250 != null && vetoMaskU83250.size >= roiW3250 * roiH3250
+    val out = ArrayList<EdgeMapPolylineDebug3250.Polyline3250>()
+
+    for (poly in rawPolys3250) {
+        val seg = ArrayList<PointF>()
+
+        val baseLocal = poly.pointsLocal.firstOrNull()
+        val baseGlobal = poly.pointsGlobal.firstOrNull()
+        val globalDx = if (baseLocal != null && baseGlobal != null) baseGlobal.x - baseLocal.x else 0f
+        val globalDy = if (baseLocal != null && baseGlobal != null) baseGlobal.y - baseLocal.y else 0f
+
+        fun flushSegment() {
+            if (seg.size < MIN_SEGMENT_POINTS_3250) {
+                seg.clear()
+                return
+            }
+
+            var len = 0f
+            for (i in 1 until seg.size) {
+                len += hypot(seg[i].x - seg[i - 1].x, seg[i].y - seg[i - 1].y)
+            }
+
+            if (len < MIN_SEGMENT_LENGTH_PX_3250) {
+                seg.clear()
+                return
+            }
+
+            val minX = seg.minOf { it.x }
+            val minY = seg.minOf { it.y }
+            val maxX = seg.maxOf { it.x }
+            val maxY = seg.maxOf { it.y }
+
+            val left = kotlin.math.floor(minX.toDouble()).toInt()
+            val top = kotlin.math.floor(minY.toDouble()).toInt()
+            val right = kotlin.math.ceil(maxX.toDouble()).toInt()
+            val bottom = kotlin.math.ceil(maxY.toDouble()).toInt()
+
+            val pointsLocal = seg.map { PointF(it.x, it.y) }
+            val pointsGlobal = seg.map { PointF(it.x + globalDx, it.y + globalDy) }
+
+            out.add(
+                EdgeMapPolylineDebug3250.Polyline3250(
+                    pointsLocal = pointsLocal,
+                    pointsGlobal = pointsGlobal,
+                    areaPx = 0.0,
+                    perimeterPx = len.toDouble(),
+                    bboxLocal = Rect(
+                        left,
+                        top,
+                        (right - left + 1).coerceAtLeast(1),
+                        (bottom - top + 1).coerceAtLeast(1)
+                    ),
+                    pointCount = pointsLocal.size
+                )
+            )
+
+            seg.clear()
+        }
+
+        for (p in poly.pointsLocal) {
+            val inVeto = canUseVeto && isPointInVetoWithGrow3250(
+                p = p,
+                mask = vetoMaskU83250!!,
+                w = roiW3250,
+                h = roiH3250,
+                growRadius = SPLIT_GROW_RADIUS_3250
+            )
+
+            if (inVeto) {
+                flushSegment()
+            } else {
+                seg.add(PointF(p.x, p.y))
+            }
+        }
+
+        flushSegment()
+    }
+
+    return out
+}
     private fun collectSupportPoints3250(
         polys: List<EdgeMapPolylineDebug3250.Polyline3250>,
         fil: List<PointF>
