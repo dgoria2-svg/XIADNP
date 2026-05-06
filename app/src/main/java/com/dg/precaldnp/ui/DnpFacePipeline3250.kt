@@ -749,26 +749,38 @@ logPreDetectorAudit3250(
             dumpName3250 = "PUPILFIL_OI_03B_FIL_PRIOR_MATCH"
         )
 
+        val polyArcFitOdStartMs3250 = System.currentTimeMillis()
         val polyArcFitOd3250 = PolyArcFilFit3250.fit3250(
             PolyArcFilFit3250.Input3250(
                 filLocal3250 = filOdLocal3250,
                 observedPolys3250 = rawPolysOd3250.polylines,
                 roiW3250 = edgePackOd3250.w3250,
                 roiH3250 = edgePackOd3250.h3250,
-                isLeftEyeInPhoto3250 = pm.pupilOdForRoi.x < roiSrc.midXBridgeGlobal3250
+                isLeftEyeInPhoto3250 = pm.pupilOdForRoi.x < roiSrc.midXBridgeGlobal3250,
+                seedDx3250 = filPriorMatchOd3250.dx3250,
+                seedDy3250 = filPriorMatchOd3250.dy3250,
+                seedAccepted3250 = filPriorMatchOd3250.accepted3250
             )
         )
+        val polyArcFitOdElapsedMs3250 = System.currentTimeMillis() - polyArcFitOdStartMs3250
+        val polyArcFitOiStartMs3250 = System.currentTimeMillis()
         val polyArcFitOi3250 = PolyArcFilFit3250.fit3250(
             PolyArcFilFit3250.Input3250(
                 filLocal3250 = filOiLocal3250,
                 observedPolys3250 = rawPolysOi3250.polylines,
                 roiW3250 = edgePackOi3250.w3250,
                 roiH3250 = edgePackOi3250.h3250,
-                isLeftEyeInPhoto3250 = pm.pupilOiForRoi.x < roiSrc.midXBridgeGlobal3250
+                isLeftEyeInPhoto3250 = pm.pupilOiForRoi.x < roiSrc.midXBridgeGlobal3250,
+                seedDx3250 = filPriorMatchOi3250.dx3250,
+                seedDy3250 = filPriorMatchOi3250.dy3250,
+                seedAccepted3250 = filPriorMatchOi3250.accepted3250
             )
         )
-        Log.d(TAG, "POLY_ARC_FIL_FIT3250[OD] sourcePolys=rawPolys polys=${rawPolysOd3250.polylines.size} filPts=${filOdLocal3250.size} dx=${polyArcFitOd3250.dx3250} dy=${polyArcFitOd3250.dy3250} theta=${polyArcFitOd3250.thetaDeg3250} global=${polyArcFitOd3250.supportGlobal3250} top=${polyArcFitOd3250.supportTop3250} bottom=${polyArcFitOd3250.supportBottom3250} nasal=${polyArcFitOd3250.supportNasal3250} temporal=${polyArcFitOd3250.supportTemporal3250} median=${polyArcFitOd3250.medianDist3250} p90=${polyArcFitOd3250.p90Dist3250} maxGap=${polyArcFitOd3250.maxGapDeg3250} accepted=${polyArcFitOd3250.accepted3250} partial=${polyArcFitOd3250.partial3250} reason=${polyArcFitOd3250.reason3250}")
-        Log.d(TAG, "POLY_ARC_FIL_FIT3250[OI] sourcePolys=rawPolys polys=${rawPolysOi3250.polylines.size} filPts=${filOiLocal3250.size} dx=${polyArcFitOi3250.dx3250} dy=${polyArcFitOi3250.dy3250} theta=${polyArcFitOi3250.thetaDeg3250} global=${polyArcFitOi3250.supportGlobal3250} top=${polyArcFitOi3250.supportTop3250} bottom=${polyArcFitOi3250.supportBottom3250} nasal=${polyArcFitOi3250.supportNasal3250} temporal=${polyArcFitOi3250.supportTemporal3250} median=${polyArcFitOi3250.medianDist3250} p90=${polyArcFitOi3250.p90Dist3250} maxGap=${polyArcFitOi3250.maxGapDeg3250} accepted=${polyArcFitOi3250.accepted3250} partial=${polyArcFitOi3250.partial3250} reason=${polyArcFitOi3250.reason3250}")
+        val polyArcFitOiElapsedMs3250 = System.currentTimeMillis() - polyArcFitOiStartMs3250
+        val polyArcFitSupportPtsOd3250 = rawPolysOd3250.polylines.sumOf { it.pointsLocal.size }
+        val polyArcFitSupportPtsOi3250 = rawPolysOi3250.polylines.sumOf { it.pointsLocal.size }
+        Log.d(TAG, "POLY_ARC_FIL_FIT3250[OD] sourcePolys=rawPolys polys=${rawPolysOd3250.polylines.size} filPts=${filOdLocal3250.size} seedDx=${filPriorMatchOd3250.dx3250} seedDy=${filPriorMatchOd3250.dy3250} seedAccepted=${filPriorMatchOd3250.accepted3250} supportPts=${polyArcFitSupportPtsOd3250} elapsedMs=${polyArcFitOdElapsedMs3250} dx=${polyArcFitOd3250.dx3250} dy=${polyArcFitOd3250.dy3250} theta=${polyArcFitOd3250.thetaDeg3250} global=${polyArcFitOd3250.supportGlobal3250} top=${polyArcFitOd3250.supportTop3250} bottom=${polyArcFitOd3250.supportBottom3250} nasal=${polyArcFitOd3250.supportNasal3250} temporal=${polyArcFitOd3250.supportTemporal3250} median=${polyArcFitOd3250.medianDist3250} p90=${polyArcFitOd3250.p90Dist3250} maxGap=${polyArcFitOd3250.maxGapDeg3250} accepted=${polyArcFitOd3250.accepted3250} partial=${polyArcFitOd3250.partial3250} reason=${polyArcFitOd3250.reason3250}")
+        Log.d(TAG, "POLY_ARC_FIL_FIT3250[OI] sourcePolys=rawPolys polys=${rawPolysOi3250.polylines.size} filPts=${filOiLocal3250.size} seedDx=${filPriorMatchOi3250.dx3250} seedDy=${filPriorMatchOi3250.dy3250} seedAccepted=${filPriorMatchOi3250.accepted3250} supportPts=${polyArcFitSupportPtsOi3250} elapsedMs=${polyArcFitOiElapsedMs3250} dx=${polyArcFitOi3250.dx3250} dy=${polyArcFitOi3250.dy3250} theta=${polyArcFitOi3250.thetaDeg3250} global=${polyArcFitOi3250.supportGlobal3250} top=${polyArcFitOi3250.supportTop3250} bottom=${polyArcFitOi3250.supportBottom3250} nasal=${polyArcFitOi3250.supportNasal3250} temporal=${polyArcFitOi3250.supportTemporal3250} median=${polyArcFitOi3250.medianDist3250} p90=${polyArcFitOi3250.p90Dist3250} maxGap=${polyArcFitOi3250.maxGapDeg3250} accepted=${polyArcFitOi3250.accepted3250} partial=${polyArcFitOi3250.partial3250} reason=${polyArcFitOi3250.reason3250}")
 
         dumpPupilFilPolyArcFit3250(
             ctx = ctx,

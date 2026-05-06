@@ -23,7 +23,14 @@ object PolyArcFilFit3250 {
         val thetaStepDeg3250: Float = 2f,
         val fineThetaRadiusDeg3250: Float = 2f,
         val fineThetaStepDeg3250: Float = 0.5f,
-        val hitDistPx3250: Float = 12f
+        val hitDistPx3250: Float = 12f,
+        val seedDx3250: Float = 0f,
+        val seedDy3250: Float = 0f,
+        val seedAccepted3250: Boolean = true,
+        val localSearchRadiusPx3250: Int = 18,
+        val localShiftStepPx3250: Int = 3,
+        val maxSupportPoints3250: Int = 1800,
+        val maxFilSamples3250: Int = 180
     )
 
     data class Sample3250(
@@ -57,17 +64,29 @@ object PolyArcFilFit3250 {
 
     fun fit3250(input3250: Input3250): Result3250 {
         if (input3250.filLocal3250.size < 8) return emptyResult3250("not_enough_fil_points")
-        val supportPoints3250 = input3250.observedPolys3250.flatMap { it.pointsLocal }
+        val supportPoints3250 = downsample3250(input3250.observedPolys3250.flatMap { it.pointsLocal }, input3250.maxSupportPoints3250)
         if (supportPoints3250.size < 8) return emptyResult3250("not_enough_support_points")
 
         val center3250 = bboxCenter3250(input3250.filLocal3250)
-        var best3250: Candidate3250? = null
+        val filForScore3250 = downsampleByStride3250(input3250.filLocal3250, input3250.maxFilSamples3250)
 
-        for (dx3250 in -input3250.maxShiftPx3250..input3250.maxShiftPx3250 step input3250.shiftStepPx3250) {
-            for (dy3250 in -input3250.maxShiftPx3250..input3250.maxShiftPx3250 step input3250.shiftStepPx3250) {
+        if (!input3250.seedAccepted3250) {
+            val seedOnly3250 = evalCandidate3250(input3250, supportPoints3250, center3250, filForScore3250, input3250.seedDx3250, input3250.seedDy3250, 0f)
+            val seedResult3250 = toResult3250(seedOnly3250, input3250)
+            return if (seedResult3250.accepted3250 || seedResult3250.partial3250) seedResult3250 else seedResult3250.copy(reason3250 = "seed_not_accepted")
+        }
+
+        var best3250: Candidate3250? = null
+        val coarseMinDx3250 = (input3250.seedDx3250 - input3250.localSearchRadiusPx3250).toInt()
+        val coarseMaxDx3250 = (input3250.seedDx3250 + input3250.localSearchRadiusPx3250).toInt()
+        val coarseMinDy3250 = (input3250.seedDy3250 - input3250.localSearchRadiusPx3250).toInt()
+        val coarseMaxDy3250 = (input3250.seedDy3250 + input3250.localSearchRadiusPx3250).toInt()
+
+        for (dx3250 in coarseMinDx3250..coarseMaxDx3250 step input3250.localShiftStepPx3250) {
+            for (dy3250 in coarseMinDy3250..coarseMaxDy3250 step input3250.localShiftStepPx3250) {
                 var theta3250 = -input3250.maxThetaDeg3250
                 while (theta3250 <= input3250.maxThetaDeg3250 + 1e-3f) {
-                    val c3250 = evalCandidate3250(input3250, supportPoints3250, center3250, dx3250.toFloat(), dy3250.toFloat(), theta3250)
+                    val c3250 = evalCandidate3250(input3250, supportPoints3250, center3250, filForScore3250, dx3250.toFloat(), dy3250.toFloat(), theta3250)
                     if (best3250 == null || c3250.score3250 > best3250!!.score3250) best3250 = c3250
                     theta3250 += input3250.thetaStepDeg3250
                 }
@@ -76,13 +95,13 @@ object PolyArcFilFit3250 {
 
         val coarse3250 = best3250 ?: return emptyResult3250("not_enough_support_points")
         var fineBest3250 = coarse3250
-        for (dx3250 in (coarse3250.dx3250.toInt() - input3250.fineShiftRadiusPx3250)..(coarse3250.dx3250.toInt() + input3250.fineShiftRadiusPx3250) step input3250.fineShiftStepPx3250) {
-            for (dy3250 in (coarse3250.dy3250.toInt() - input3250.fineShiftRadiusPx3250)..(coarse3250.dy3250.toInt() + input3250.fineShiftRadiusPx3250) step input3250.fineShiftStepPx3250) {
-                var theta3250 = coarse3250.thetaDeg3250 - input3250.fineThetaRadiusDeg3250
-                while (theta3250 <= coarse3250.thetaDeg3250 + input3250.fineThetaRadiusDeg3250 + 1e-3f) {
-                    val c3250 = evalCandidate3250(input3250, supportPoints3250, center3250, dx3250.toFloat(), dy3250.toFloat(), theta3250)
+        for (dx3250 in (coarse3250.dx3250.toInt() - 6)..(coarse3250.dx3250.toInt() + 6) step 2) {
+            for (dy3250 in (coarse3250.dy3250.toInt() - 6)..(coarse3250.dy3250.toInt() + 6) step 2) {
+                var theta3250 = coarse3250.thetaDeg3250 - 2f
+                while (theta3250 <= coarse3250.thetaDeg3250 + 2f + 1e-3f) {
+                    val c3250 = evalCandidate3250(input3250, supportPoints3250, center3250, filForScore3250, dx3250.toFloat(), dy3250.toFloat(), theta3250)
                     if (c3250.score3250 > fineBest3250.score3250) fineBest3250 = c3250
-                    theta3250 += input3250.fineThetaStepDeg3250
+                    theta3250 += 0.5f
                 }
             }
         }
@@ -91,8 +110,9 @@ object PolyArcFilFit3250 {
 
     private data class Candidate3250(val dx3250: Float, val dy3250: Float, val thetaDeg3250: Float, val score3250: Float, val samples3250: List<Sample3250>, val supportGlobal3250: Float, val supportTop3250: Float, val supportBottom3250: Float, val supportNasal3250: Float, val supportTemporal3250: Float, val medianDist3250: Float, val p90Dist3250: Float, val maxGapDeg3250: Float, val fitted3250: List<PointF>)
 
-    private fun evalCandidate3250(input3250: Input3250, supportPoints3250: List<PointF>, center3250: PointF, dx3250: Float, dy3250: Float, thetaDeg3250: Float): Candidate3250 {
-        val fitted3250 = input3250.filLocal3250.map { rotateShift3250(it, center3250, thetaDeg3250, dx3250, dy3250) }
+    private fun evalCandidate3250(input3250: Input3250, supportPoints3250: List<PointF>, center3250: PointF, filForScore3250: List<PointF>, dx3250: Float, dy3250: Float, thetaDeg3250: Float): Candidate3250 {
+        val fittedFull3250 = input3250.filLocal3250.map { rotateShift3250(it, center3250, thetaDeg3250, dx3250, dy3250) }
+        val fitted3250 = filForScore3250.map { rotateShift3250(it, center3250, thetaDeg3250, dx3250, dy3250) }
         val bbox3250 = bbox3250(fitted3250)
         val dists3250 = ArrayList<Float>(fitted3250.size)
         val samples3250 = ArrayList<Sample3250>(fitted3250.size)
@@ -110,7 +130,7 @@ object PolyArcFilFit3250 {
             val sec3250 = sector3250(pFit3250, bbox3250, input3250.isLeftEyeInPhoto3250)
             val supported3250 = minD3250 <= input3250.hitDistPx3250
             dists3250 += minD3250
-            samples3250 += Sample3250(input3250.filLocal3250[i], pFit3250, nearest3250, minD3250, sec3250, supported3250)
+            samples3250 += Sample3250(filForScore3250[i], pFit3250, nearest3250, minD3250, sec3250, supported3250)
         }
         val supportGlobal3250 = fracSupported3250(samples3250)
         val supportTop3250 = fracSupported3250(samples3250.filter { it.sector3250 == "TOP" })
@@ -121,7 +141,7 @@ object PolyArcFilFit3250 {
         val p903250 = percentile3250(dists3250, 0.9f)
         val maxGap3250 = maxGapDeg3250(fitted3250, samples3250)
         val score3250 = supportGlobal3250 * 0.35f + supportBottom3250 * 0.25f + supportNasal3250 * 0.15f + supportTemporal3250 * 0.15f + (1f - med3250 / 30f).coerceIn(0f, 1f) * 0.10f
-        return Candidate3250(dx3250, dy3250, thetaDeg3250, score3250, samples3250, supportGlobal3250, supportTop3250, supportBottom3250, supportNasal3250, supportTemporal3250, med3250, p903250, maxGap3250, fitted3250)
+        return Candidate3250(dx3250, dy3250, thetaDeg3250, score3250, samples3250, supportGlobal3250, supportTop3250, supportBottom3250, supportNasal3250, supportTemporal3250, med3250, p903250, maxGap3250, fittedFull3250)
     }
 
     private fun toResult3250(c3250: Candidate3250, input3250: Input3250): Result3250 {
@@ -138,6 +158,17 @@ object PolyArcFilFit3250 {
             else -> "weak_global_support"
         }
         return Result3250(c3250.dx3250, c3250.dy3250, c3250.thetaDeg3250, c3250.score3250, c3250.supportGlobal3250, c3250.supportTop3250, c3250.supportBottom3250, c3250.supportNasal3250, c3250.supportTemporal3250, c3250.medianDist3250, c3250.p90Dist3250, c3250.maxGapDeg3250, accepted3250, partial3250, reason3250, c3250.fitted3250, c3250.samples3250)
+    }
+
+
+    private fun downsample3250(points3250: List<PointF>, maxCount3250: Int): List<PointF> = downsampleByStride3250(points3250, maxCount3250)
+    private fun downsampleByStride3250(points3250: List<PointF>, maxCount3250: Int): List<PointF> {
+        if (maxCount3250 <= 0 || points3250.size <= maxCount3250) return points3250
+        val step3250 = kotlin.math.ceil(points3250.size / maxCount3250.toFloat()).toInt().coerceAtLeast(1)
+        val out3250 = ArrayList<PointF>((points3250.size / step3250) + 1)
+        var i3250 = 0
+        while (i3250 < points3250.size) { out3250 += points3250[i3250]; i3250 += step3250 }
+        return out3250
     }
 
     private fun emptyResult3250(reason3250: String) = Result3250(0f, 0f, 0f, 0f, 0f, 0f, 0f, 0f, 0f, 999f, 999f, 360f, false, false, reason3250, emptyList(), emptyList())
