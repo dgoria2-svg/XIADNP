@@ -1,4 +1,4 @@
-﻿package com.dg.precaldnp.vision
+package com.dg.precaldnp.vision
 
 import android.graphics.PointF
 import kotlin.math.abs
