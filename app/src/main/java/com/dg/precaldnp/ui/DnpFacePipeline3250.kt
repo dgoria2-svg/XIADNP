@@ -4,6 +4,9 @@ import android.content.ContentValues
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.Paint
 import android.graphics.Matrix
 import android.graphics.PointF
 import android.graphics.RectF
@@ -664,6 +667,33 @@ logPreDetectorAudit3250(
             iris3250 = iris,
             roiLeft3250 = edgePackOi3250.roiRectGlobal3250.left,
             roiTop3250 = edgePackOi3250.roiRectGlobal3250.top
+        )
+        dumpPupilFilPolylinesPlusAnatomy3250(
+            ctx = ctx,
+            eyeLabel3250 = "OD",
+            edgeU83250 = edgePackOd3250.edgeRawColdU83250,
+            roiW3250 = edgePackOd3250.w3250,
+            roiH3250 = edgePackOd3250.h3250,
+            rawPolys3250 = rawPolysOd3250.polylines,
+            anatomyMaskRoiU83250 = edgePackOd3250.vetoMaskU83250,
+            anatomyCurvesLocal3250 = anatomyCurvesOdLocal3250,
+            filLocal3250 = filOdLocal3250,
+            pupilLocal3250 = pupilOdLocal3250,
+            dumpName3250 = "PUPILFIL_OD_03A_POLYLINES_PLUS_ANATOMY"
+        )
+
+        dumpPupilFilPolylinesPlusAnatomy3250(
+            ctx = ctx,
+            eyeLabel3250 = "OI",
+            edgeU83250 = edgePackOi3250.edgeRawColdU83250,
+            roiW3250 = edgePackOi3250.w3250,
+            roiH3250 = edgePackOi3250.h3250,
+            rawPolys3250 = rawPolysOi3250.polylines,
+            anatomyMaskRoiU83250 = edgePackOi3250.vetoMaskU83250,
+            anatomyCurvesLocal3250 = anatomyCurvesOiLocal3250,
+            filLocal3250 = filOiLocal3250,
+            pupilLocal3250 = pupilOiLocal3250,
+            dumpName3250 = "PUPILFIL_OI_03A_POLYLINES_PLUS_ANATOMY"
         )
         val pupilFilOd3250 = PupilFilStage3250.runPupilFilMatch3250(
             PupilFilStage3250.PupilFilInput3250(
@@ -3857,5 +3887,120 @@ private fun countNzU83250(src3250: ByteArray?): Int {
         add3250("nose_bridge", iris3250.nosePolyFineGlobal3250)
 
         return out3250
+    }
+
+    private fun dumpPupilFilPolylinesPlusAnatomy3250(
+        ctx: Context,
+        eyeLabel3250: String,
+        edgeU83250: ByteArray,
+        roiW3250: Int,
+        roiH3250: Int,
+        rawPolys3250: List<EdgeMapPolylineDebug3250.Polyline3250>,
+        anatomyMaskRoiU83250: ByteArray?,
+        anatomyCurvesLocal3250: List<LandmarkPolylineVeto3250.AnatomyCurve3250>,
+        filLocal3250: List<PointF>,
+        pupilLocal3250: PointF,
+        dumpName3250: String
+    ) {
+        val maskNz3250 = anatomyMaskRoiU83250?.count { (it.toInt() and 0xFF) != 0 } ?: 0
+
+        Log.d(
+            TAG,
+            "ANATOMY_DEBUG3250[$eyeLabel3250] rawPolys=${rawPolys3250.size} curves=${anatomyCurvesLocal3250.size} maskNZ=$maskNz3250 filPts=${filLocal3250.size} roi=${roiW3250}x${roiH3250}"
+        )
+
+        val base3250 = EdgeMapPolylineDebugRenderer3250.renderToBitmap3250(
+            edgeU8 = edgeU83250,
+            w = roiW3250,
+            h = roiH3250,
+            result = EdgeMapPolylineDebug3250.Result3250(
+                polylines = rawPolys3250,
+                width = roiW3250,
+                height = roiH3250
+            ),
+            drawIndex = true,
+            strokePx = 2f
+        ).copy(Bitmap.Config.ARGB_8888, true)
+
+        val canvas3250 = Canvas(base3250)
+
+        if (anatomyMaskRoiU83250 != null && anatomyMaskRoiU83250.size == roiW3250 * roiH3250) {
+            val overlay3250 = IntArray(roiW3250 * roiH3250)
+
+            for (i3250 in overlay3250.indices) {
+                if ((anatomyMaskRoiU83250[i3250].toInt() and 0xFF) != 0) {
+                    overlay3250[i3250] = Color.argb(70, 255, 80, 80)
+                }
+            }
+
+            val overlayBmp3250 = Bitmap.createBitmap(
+                overlay3250,
+                roiW3250,
+                roiH3250,
+                Bitmap.Config.ARGB_8888
+            )
+
+            canvas3250.drawBitmap(overlayBmp3250, 0f, 0f, null)
+        }
+
+        val curvePaint3250 = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
+            strokeWidth = 2.5f
+        }
+
+        anatomyCurvesLocal3250.forEach { curve3250 ->
+            curvePaint3250.color = when (curve3250.kind3250) {
+                "eye" -> Color.CYAN
+                "brow" -> Color.MAGENTA
+                "nose_bridge" -> Color.YELLOW
+                else -> Color.GREEN
+            }
+
+            val pts3250 = curve3250.pointsLocal3250
+
+            for (i3250 in 1 until pts3250.size) {
+                canvas3250.drawLine(
+                    pts3250[i3250 - 1].x,
+                    pts3250[i3250 - 1].y,
+                    pts3250[i3250].x,
+                    pts3250[i3250].y,
+                    curvePaint3250
+                )
+            }
+        }
+
+        val filPaint3250 = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
+            strokeWidth = 1.5f
+            color = Color.LTGRAY
+        }
+
+        for (i3250 in 1 until filLocal3250.size) {
+            canvas3250.drawLine(
+                filLocal3250[i3250 - 1].x,
+                filLocal3250[i3250 - 1].y,
+                filLocal3250[i3250].x,
+                filLocal3250[i3250].y,
+                filPaint3250
+            )
+        }
+
+        val pupilPaint3250 = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.FILL
+            color = Color.WHITE
+        }
+
+        canvas3250.drawCircle(
+            pupilLocal3250.x,
+            pupilLocal3250.y,
+            3.5f,
+            pupilPaint3250
+        )
+
+        EdgeMapPolylineDebugRenderer3250.saveBitmapToGallery3250(
+            context = ctx,
+            bitmap = base3250,
+            name = dumpName3250
+        )
     }
 }
