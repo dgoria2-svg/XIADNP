@@ -1,4 +1,4 @@
-﻿package com.dg.precaldnp.ui
+package com.dg.precaldnp.ui
 
 import android.content.ContentValues
 import android.content.Context
@@ -73,7 +73,7 @@ object DnpFacePipeline3250 {
         val originalUriStr: String,
         val dbgPath3250: String?,
         val metrics: DnpMetrics3250,
-        val finalAnnotatedUriStr3250: String? = null   // âœ… nuevo (no rompe)
+        val finalAnnotatedUriStr3250: String? = null   // ✅ nuevo (no rompe)
     )
 
     data class IrisPack3250(
@@ -354,7 +354,7 @@ fun mapRectHintPreviewToStill3250(r: RectF?): RectF? {
         // 2) Boxes still
         val boxes = resolveBoxesStill3250(stillBmp, sp, filHboxMm, filVboxMm)
 
-        // 3) topKill + mÃ¡scara full simple
+        // 3) topKill + máscara full simple
         val faceTextureMask3250 = buildMaskFullEyesAndBrows3250(
     w = stillBmp.width,
     h = stillBmp.height,
@@ -541,7 +541,7 @@ Log.d(
                 ),
                 debugTag3250 = "OD",
 
-                // ðŸ‘‡ ACA VAN (fuera de Params)
+                // 👇 ACA VAN (fuera de Params)
                 filGeometryPtsGlobal3250 =
     if (EDGE_DIAG_NO_FIL_GUIDANCE_3250) null else packOd?.polylineGlobal3250,
                 flattenMaskFullU83250 = faceTextureMask3250,
@@ -578,7 +578,7 @@ Log.d(
                 ),
                 debugTag3250 = "OI",
 
-                // ðŸ‘‡ ACA VAN (fuera de Params)
+                // 👇 ACA VAN (fuera de Params)
                 filGeometryPtsGlobal3250 =
     if (EDGE_DIAG_NO_FIL_GUIDANCE_3250) null else packOi?.polylineGlobal3250,
                 flattenMaskFullU83250 = faceTextureMask3250,
@@ -653,7 +653,6 @@ logPreDetectorAudit3250(
         val filOiLocal3250 = (packOi?.polylineGlobal3250 ?: emptyList()).map {
             PointF(it.x - edgePackOi3250.roiRectGlobal3250.left, it.y - edgePackOi3250.roiRectGlobal3250.top)
         }
-
 
         val anatomyCurvesOdLocal3250 = buildAnatomyCurvesForRoi3250(
             iris3250 = iris,
@@ -809,7 +808,7 @@ logPreDetectorAudit3250(
         )
 
 // Componemos FULL solo para no tocar detectFitAndRefine3250 hoy.
-// Lo que entra al detector sigue siendo un input censurado por anatomÃ­a segura por ROI.
+// Lo que entra al detector sigue siendo un input censurado por anatomía segura por ROI.
 
         val edgeFullU8 = ByteArray(nFullL.toInt())
         val hScoreFullU8 = ByteArray(nFullL.toInt())
@@ -1158,7 +1157,7 @@ EdgeMapPolylineDebugRenderer3250.dump3250(
             rightBoxReal3250 = true,
             midlineXPreview3250 = midX,
             midlineEstimated3250 = true,
-            pxPerMmFace3250 = pxPerMm, // âœ… ya no gris
+            pxPerMmFace3250 = pxPerMm, // ✅ ya no gris
             rotationDegPreview3250 = rotationDeg,
             isMirrored3250 = false,
             workEye3250 = WorkEye3250.RIGHT_OD
@@ -1249,7 +1248,7 @@ EdgeMapPolylineDebugRenderer3250.dump3250(
         val right0 = max(l, rr)
         val bottom0 = max(t, bb)
 
-        // asegurar tamaÃ±o mÃ­nimo (right/bottom EXCLUSIVOS)
+        // asegurar tamaño mínimo (right/bottom EXCLUSIVOS)
         val right = right0.coerceIn(left + 1f, w.toFloat())
         val bottom = bottom0.coerceIn(top + 1f, h.toFloat())
 
@@ -1362,7 +1361,7 @@ EdgeMapPolylineDebugRenderer3250.dump3250(
             boxOdPreviewNN, sp.previewWidth, sp.previewHeight, stillBmp.width, stillBmp.height
         )
 
-        // Sanity: si el hint vino â€œcruzadoâ€, lo corregimos SOLO si la separaciÃ³n es clara.
+        // Sanity: si el hint vino “cruzado”, lo corregimos SOLO si la separación es clara.
         val expectedOdLeft = !sp.isMirrored3250
         val odLeftOfOi = boxOdStill0.centerX() < boxOiStill0.centerX()
         val sep = abs(boxOdStill0.centerX() - boxOiStill0.centerX())
@@ -1469,7 +1468,7 @@ EdgeMapPolylineDebugRenderer3250.dump3250(
         val odInOi = boxOi.contains(pOd.x, pOd.y)
         val oiInOd = boxOd.contains(pOi.x, pOi.y)
 
-        // Swap SOLO si estÃ¡n claramente cruzadas.
+        // Swap SOLO si están claramente cruzadas.
         return if (odInOi && oiInOd) {
             Log.w(TAG, "PUPILS3250: swap SAFE by boxes (crossed)")
             pOi to pOd
@@ -1506,7 +1505,7 @@ EdgeMapPolylineDebugRenderer3250.dump3250(
         var pupilOdDet = pupilPick.od
         var pupilOiDet = pupilPick.oi
 
-        // 2) ÃšNICO swap permitido: por boxes (cruce claro)
+        // 2) ÚNICO swap permitido: por boxes (cruce claro)
         run {
             val (od1, oi1) = swapPupilsIfCrossedByBoxes3250(
                 pupilOdDet,
@@ -1615,14 +1614,14 @@ EdgeMapPolylineDebugRenderer3250.dump3250(
     }
 
     // ============================================================
-    // âœ… FULL edge map: topKill + mask helpers (para que compile y sea consistente)
+    // ✅ FULL edge map: topKill + mask helpers (para que compile y sea consistente)
     // ============================================================
 
 
     /**
-     * MÃ¡scara simple (U8): marca zonas de ojos/cejas para que EdgeMapBuilder haga flattening (anti-halo)
+     * Máscara simple (U8): marca zonas de ojos/cejas para que EdgeMapBuilder haga flattening (anti-halo)
      * y no compute edges adentro. mascara parche pirata
-     * Si no hay iris/brows => null (queda sin mÃ¡scara).
+     * Si no hay iris/brows => null (queda sin máscara).
     */
     private const val MASK_ON: Byte = 0xFF.toByte()
 
@@ -1709,7 +1708,7 @@ EdgeMapPolylineDebugRenderer3250.dump3250(
                     val pi = pts[i]
                     val pj = pts[j]
 
-                    // FIX divisiÃ³n por 0
+                    // FIX división por 0
                     if (abs(pj.y - pi.y) < 1e-3f) {
                         j = i
                         continue
@@ -1791,7 +1790,7 @@ EdgeMapPolylineDebugRenderer3250.dump3250(
         // 2. agrandar FUERTE hacia arriba (clave)
         dilateXY(
             radiusX = 18,
-            radiusUp = 55,   // ðŸ”¥ esto mata el ruido superior
+            radiusUp = 55,   // 🔥 esto mata el ruido superior
             radiusDown = 20
         )
 
@@ -1898,7 +1897,7 @@ private fun buildHardAnatomyVetoMask3250(
         val top = (pupil.y - roiH * pupilYFracFromTop).coerceIn(0f, h - 2f)
         val bottom = (top + roiH).coerceIn(top + 2f, h)
 
-        val overlap = gapPx.coerceIn(0f, 60f)   // (si querÃ©s, despuÃ©s renombrÃ¡s param a overlapPx)
+        val overlap = gapPx.coerceIn(0f, 60f)   // (si querés, después renombrás param a overlapPx)
 
         val midTop = mid.xAt(top, bmpW)
         val midBot = mid.xAt(bottom, bmpW)
@@ -1910,11 +1909,11 @@ private fun buildHardAnatomyVetoMask3250(
         val right: Float
 
         if (isLeftSide) {
-            // âœ… ojo izq.: el ROI TIENE que cruzar la midline hacia la derecha
+            // ✅ ojo izq.: el ROI TIENE que cruzar la midline hacia la derecha
             right = (seamMax + overlap).coerceIn(2f, w)
             left = (right - roiW).coerceIn(0f, right - 2f)
         } else {
-            // âœ… ojo der: el ROI TIENE que cruzar la midline hacia la izquierda
+            // ✅ ojo der: el ROI TIENE que cruzar la midline hacia la izquierda
             left = (seamMin - overlap).coerceIn(0f, w - 2f)
             right = (left + roiW).coerceIn(left + 2f, w)
         }
@@ -1938,8 +1937,8 @@ private fun buildHardAnatomyVetoMask3250(
         val hh = h.toFloat()
         val l = r.left.coerceIn(0f, ww - 2f)
         val t = r.top.coerceIn(0f, hh - 2f)
-        val rr = r.right.coerceIn(l + 2f, ww)   // âœ… permite rr==w
-        val bb = r.bottom.coerceIn(t + 2f, hh)  // âœ… permite bb==h
+        val rr = r.right.coerceIn(l + 2f, ww)   // ✅ permite rr==w
+        val bb = r.bottom.coerceIn(t + 2f, hh)  // ✅ permite bb==h
         return RectF(l, t, rr, bb)
     }
 
@@ -2162,7 +2161,7 @@ private fun logPreDetectorAudit3250(
 
 
         // ============================================================
-        // Crop canÃ³nico (una sola verdad)
+        // Crop canónico (una sola verdad)
         // ============================================================
          val maskFullCanon: ByteArray? = maskFull3250?.takeIf { it.size == nFull }
         val hScoreFullCanon: ByteArray? = hscorefullu83250?.takeIf { it.size == nFull }
@@ -2262,7 +2261,7 @@ private fun logPreDetectorAudit3250(
         )
 
         // ============================================================
-        // RimDetector: edge map crudo + mÃ¡scara + profile
+        // RimDetector: edge map crudo + máscara + profile
         // ============================================================
          val dbgOd3250 = EdgeMapPolylineDebug3250.extractAll3250(
              edgeU8 = edgesOdU8,
@@ -2966,7 +2965,7 @@ private fun logPreDetectorAudit3250(
         )
 // ============================================================
 // Escala final: usar ArcFit si entrega algo sano.
-// Detector / rim base queda como comparaciÃ³n y fallback.
+// Detector / rim base queda como comparación y fallback.
 // ============================================================
         val detectorBasePxPerMm = pxPerMmOfficialClamped
 
@@ -3200,7 +3199,7 @@ private fun logPreDetectorAudit3250(
         originalUriStr: String,
         dbgUriStr: String? = null,
 
-        // imagen FINAL (ROI + overlays). Si no la pasÃ¡s, cae a dbg.
+        // imagen FINAL (ROI + overlays). Si no la pasás, cae a dbg.
         finalAnnotatedUriStr: String? = null,
 
         // medidas legacy / fallback
@@ -3208,11 +3207,11 @@ private fun logPreDetectorAudit3250(
         altoMm: Double = Double.NaN,
         diagMayorMm: Double = Double.NaN,
 
-        // mÃ©tricas del FIL
+        // métricas del FIL
         filHboxMm: Double = Double.NaN,
         filVboxMm: Double = Double.NaN,
         filDblMm: Double = Double.NaN,
-        filEyeSizeMm: Double = Double.NaN, // LEGACY: usar FED acÃ¡
+        filEyeSizeMm: Double = Double.NaN, // LEGACY: usar FED acá
         filCircMm: Double = Double.NaN,
 
         // stats arcfit (opcional)
@@ -3230,7 +3229,7 @@ private fun logPreDetectorAudit3250(
             ?: dbgUriStr?.takeIf { it.isNotBlank() }
             ?: ""
 
-        // VERDAD semÃ¡ntica: en este flujo DIAG = FED
+        // VERDAD semántica: en este flujo DIAG = FED
         val filFedMm = dd(filEyeSizeMm)
 
         // VERDAD para Results: primero FIL, luego fallback legacy
@@ -3242,12 +3241,12 @@ private fun logPreDetectorAudit3250(
             annotatedPath = annotated,
             originalPath = originalUriStr,
 
-            // A / B / Diag que verÃ¡ ResultsActivity
+            // A / B / Diag que verá ResultsActivity
             anchoMm = outHboxMm,
             altoMm = outVboxMm,
             diagMayorMm = outFedMm,
 
-            // Ã˜ Ãºtil
+            // Ø útil
             diamUtilOdMm = dd(m.diamUtilOdMm),
             diamUtilOiMm = dd(m.diamUtilOiMm),
 
@@ -3297,7 +3296,7 @@ private fun logPreDetectorAudit3250(
         val fallback = seed.originPxRoi.y + 0.40f * (vboxInnerMm * pxPerMmOfficial).toFloat()
 
         val yLocal = if (rim?.ok == true && rim.bottomYpx.isFinite()) {
-            // âœ… GLOBAL -> ROI-local usando el roiPx del RESULT (no odT/oiT)
+            // ✅ GLOBAL -> ROI-local usando el roiPx del RESULT (no odT/oiT)
             (rim.bottomYpx - rim.roiPx.top)
         } else fallback
 
@@ -3860,4 +3859,3 @@ private fun countNzU83250(src3250: ByteArray?): Int {
         return out3250
     }
 }
-
