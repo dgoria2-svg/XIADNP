@@ -1,4 +1,4 @@
-package com.dg.precaldnp.vision
+﻿package com.dg.precaldnp.vision
 
 import android.graphics.PointF
 import kotlin.math.hypot
@@ -13,7 +13,7 @@ object PupilFilStage3250 {
     data class PupilFilInput3250(
         val eyeLabel3250: String,
         val rawPolylines3250: List<EdgeMapPolylineDebug3250.Polyline3250>,
-        val vetoMaskU83250: ByteArray?,
+        val anatomyCurvesLocal3250: List<LandmarkPolylineVeto3250.AnatomyCurve3250>,
         val roiW3250: Int,
         val roiH3250: Int,
         val pupilLocal: PointF,
@@ -44,15 +44,14 @@ object PupilFilStage3250 {
     )
 
     fun runPupilFilMatch3250(input3250: PupilFilInput3250): PupilFilFit3250 {
-        val anatomyCleanSegments = splitPolylinesOutsideVeto3250(
+        val vetoResult = LandmarkPolylineVeto3250.filter3250(
             rawPolys3250 = input3250.rawPolylines3250,
-            vetoMaskU83250 = input3250.vetoMaskU83250,
-            roiW3250 = input3250.roiW3250,
-            roiH3250 = input3250.roiH3250
+            anatomyCurves3250 = input3250.anatomyCurvesLocal3250
         )
 
-        val clean = anatomyCleanSegments
-        val rejected = emptyList<EdgeMapPolylineDebug3250.Polyline3250>()
+        val anatomyCleanSegments = vetoResult.keptPolys3250
+        val clean = vetoResult.keptPolys3250
+        val rejected = vetoResult.rejectedPolys3250
         val supportPoints = collectSupportPoints3250(clean, input3250.filPolylineLocal3250)
         val centroid = centroidFromPoints3250(supportPoints) ?: input3250.pupilLocal
         val dx = centroid.x - input3250.pupilLocal.x
@@ -245,3 +244,4 @@ fun splitPolylinesOutsideVeto3250(
         return if (best.isFinite()) best else 999f
     }
 }
+
