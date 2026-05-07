@@ -817,99 +817,6 @@ saveDebugEdgeU83250(
     h3250 = edgePackOi3250.h3250,
     name3250 = "SEM_PRIOR3250_OI_02_EYEGLASS_PROTECT"
 )
-val filPtsOdLocalForSemantic3250 =
-    packOd?.polylineGlobal3250
-        ?.map {
-            PointF(
-                it.x - edgePackOd3250.roiRectGlobal3250.left,
-                it.y - edgePackOd3250.roiRectGlobal3250.top
-            )
-        }
-        ?: emptyList()
-
-val filPtsOiLocalForSemantic3250 =
-    packOi?.polylineGlobal3250
-        ?.map {
-            PointF(
-                it.x - edgePackOi3250.roiRectGlobal3250.left,
-                it.y - edgePackOi3250.roiRectGlobal3250.top
-            )
-        }
-        ?: emptyList()
-
-val semPriorOd3250 =
-    com.dg.precaldnp.vision.SemanticPolylinePrior3250.filter3250(
-        eyeLabel3250 = "OD",
-        polylines3250 = rawPolysOd3250.polylines,
-        pointsOf3250 = { it.pointsLocal },
-        w3250 = edgePackOd3250.w3250,
-        h3250 = edgePackOd3250.h3250,
-        skinU83250 = semOd3250?.skinU83250,
-        eyeglassU83250 = semOd3250?.eyeglassU83250,
-        filPtsLocal3250 = filPtsOdLocalForSemantic3250
-    )
-
-val semPriorOi3250 =
-    com.dg.precaldnp.vision.SemanticPolylinePrior3250.filter3250(
-        eyeLabel3250 = "OI",
-        polylines3250 = rawPolysOi3250.polylines,
-        pointsOf3250 = { it.pointsLocal },
-        w3250 = edgePackOi3250.w3250,
-        h3250 = edgePackOi3250.h3250,
-        skinU83250 = semOi3250?.skinU83250,
-        eyeglassU83250 = semOi3250?.eyeglassU83250,
-        filPtsLocal3250 = filPtsOiLocalForSemantic3250
-    )
-
-val arcSourcePolysOd3250 = semPriorOd3250.polylines3250
-val arcSourcePolysOi3250 = semPriorOi3250.polylines3250
-
-Log.d(
-    TAG,
-    "SEM_PRIOR3250[OD] raw=${semPriorOd3250.rawCount3250} keep=${semPriorOd3250.keepCount3250} " +
-            "dropSkin=${semPriorOd3250.dropSkinCount3250} fallback=${semPriorOd3250.fallback3250} " +
-            "reason=${semPriorOd3250.reason3250}"
-)
-
-Log.d(
-    TAG,
-    "SEM_PRIOR3250[OI] raw=${semPriorOi3250.rawCount3250} keep=${semPriorOi3250.keepCount3250} " +
-            "dropSkin=${semPriorOi3250.dropSkinCount3250} fallback=${semPriorOi3250.fallback3250} " +
-            "reason=${semPriorOi3250.reason3250}"
-)
-
-saveDebugEdgeU83250(
-    ctx = ctx,
-    edgeU83250 = semPriorOd3250.skinOnlyU83250,
-    w3250 = edgePackOd3250.w3250,
-    h3250 = edgePackOd3250.h3250,
-    name3250 = "SEM_PRIOR3250_OD_01_SKIN_ONLY"
-)
-
-saveDebugEdgeU83250(
-    ctx = ctx,
-    edgeU83250 = semPriorOd3250.eyeglassProtectU83250,
-    w3250 = edgePackOd3250.w3250,
-    h3250 = edgePackOd3250.h3250,
-    name3250 = "SEM_PRIOR3250_OD_02_EYEGLASS_PROTECT"
-)
-
-saveDebugEdgeU83250(
-    ctx = ctx,
-    edgeU83250 = semPriorOi3250.skinOnlyU83250,
-    w3250 = edgePackOi3250.w3250,
-    h3250 = edgePackOi3250.h3250,
-    name3250 = "SEM_PRIOR3250_OI_01_SKIN_ONLY"
-)
-
-saveDebugEdgeU83250(
-    ctx = ctx,
-    edgeU83250 = semPriorOi3250.eyeglassProtectU83250,
-    w3250 = edgePackOi3250.w3250,
-    h3250 = edgePackOi3250.h3250,
-    name3250 = "SEM_PRIOR3250_OI_02_EYEGLASS_PROTECT"
-)
-
         EdgeMapPolylineDebugRenderer3250.dump3250(
             context = ctx,
             edgeU8 = edgePackOd3250.edgeRawColdU83250,
@@ -1076,8 +983,8 @@ saveDebugEdgeU83250(
         val polyArcFitOiElapsedMs3250 = System.currentTimeMillis() - polyArcFitOiStartMs3250
         val polyArcFitSupportPtsOd3250 = arcSourcePolysOd3250.sumOf { it.pointsLocal.size }
         val polyArcFitSupportPtsOi3250 = arcSourcePolysOi3250.sumOf { it.pointsLocal.size }
-        Log.d(TAG, "POLY_ARC_FIL_FIT3250[OD] sourcePolys=semanticPrior polys=${arcSourcePolysOd3250.size} raw=${rawPolysOd3250.polylines.size} filPts=${filOdLocal3250.size} seedDx=${filPriorMatchOd3250.dx3250} seedDy=${filPriorMatchOd3250.dy3250} seedAccepted=${filPriorMatchOd3250.accepted3250} supportPts=${polyArcFitSupportPtsOd3250} elapsedMs=${polyArcFitOdElapsedMs3250} dx=${polyArcFitOd3250.dx3250} dy=${polyArcFitOd3250.dy3250} theta=${polyArcFitOd3250.thetaDeg3250} global=${polyArcFitOd3250.supportGlobal3250} top=${polyArcFitOd3250.supportTop3250} bottom=${polyArcFitOd3250.supportBottom3250} nasal=${polyArcFitOd3250.supportNasal3250} temporal=${polyArcFitOd3250.supportTemporal3250} median=${polyArcFitOd3250.medianDist3250} p90=${polyArcFitOd3250.p90Dist3250} maxGap=${polyArcFitOd3250.maxGapDeg3250} accepted=${polyArcFitOd3250.accepted3250} partial=${polyArcFitOd3250.partial3250} reason=${polyArcFitOd3250.reason3250}")
-        Log.d(TAG, "POLY_ARC_FIL_FIT3250[OI] sourcePolys=semanticPrior polys=${arcSourcePolysOi3250.size} raw=${rawPolysOi3250.polylines.size} filPts=${filOiLocal3250.size} seedDx=${filPriorMatchOi3250.dx3250} seedDy=${filPriorMatchOi3250.dy3250} seedAccepted=${filPriorMatchOi3250.accepted3250} supportPts=${polyArcFitSupportPtsOi3250} elapsedMs=${polyArcFitOiElapsedMs3250} dx=${polyArcFitOi3250.dx3250} dy=${polyArcFitOi3250.dy3250} theta=${polyArcFitOi3250.thetaDeg3250} global=${polyArcFitOi3250.supportGlobal3250} top=${polyArcFitOi3250.supportTop3250} bottom=${polyArcFitOi3250.supportBottom3250} nasal=${polyArcFitOi3250.supportNasal3250} temporal=${polyArcFitOi3250.supportTemporal3250} median=${polyArcFitOi3250.medianDist3250} p90=${polyArcFitOi3250.p90Dist3250} maxGap=${polyArcFitOi3250.maxGapDeg3250} accepted=${polyArcFitOi3250.accepted3250} partial=${polyArcFitOi3250.partial3250} reason=${polyArcFitOi3250.reason3250}")
+        Log.d(TAG, "POLY_ARC_FIL_FIT3250[OD] sourcePolys=semPrior used=${arcSourcePolysOd3250.size} raw=${rawPolysOd3250.polylines.size} filPts=${filOdLocal3250.size} seedDx=${filPriorMatchOd3250.dx3250} seedDy=${filPriorMatchOd3250.dy3250} seedAccepted=${filPriorMatchOd3250.accepted3250} supportPts=${polyArcFitSupportPtsOd3250} elapsedMs=${polyArcFitOdElapsedMs3250} dx=${polyArcFitOd3250.dx3250} dy=${polyArcFitOd3250.dy3250} theta=${polyArcFitOd3250.thetaDeg3250} global=${polyArcFitOd3250.supportGlobal3250} top=${polyArcFitOd3250.supportTop3250} bottom=${polyArcFitOd3250.supportBottom3250} nasal=${polyArcFitOd3250.supportNasal3250} temporal=${polyArcFitOd3250.supportTemporal3250} median=${polyArcFitOd3250.medianDist3250} p90=${polyArcFitOd3250.p90Dist3250} maxGap=${polyArcFitOd3250.maxGapDeg3250} accepted=${polyArcFitOd3250.accepted3250} partial=${polyArcFitOd3250.partial3250} reason=${polyArcFitOd3250.reason3250}")
+        Log.d(TAG, "POLY_ARC_FIL_FIT3250[OI] sourcePolys=semPrior used=${arcSourcePolysOi3250.size} raw=${rawPolysOi3250.polylines.size} filPts=${filOiLocal3250.size} seedDx=${filPriorMatchOi3250.dx3250} seedDy=${filPriorMatchOi3250.dy3250} seedAccepted=${filPriorMatchOi3250.accepted3250} supportPts=${polyArcFitSupportPtsOi3250} elapsedMs=${polyArcFitOiElapsedMs3250} dx=${polyArcFitOi3250.dx3250} dy=${polyArcFitOi3250.dy3250} theta=${polyArcFitOi3250.thetaDeg3250} global=${polyArcFitOi3250.supportGlobal3250} top=${polyArcFitOi3250.supportTop3250} bottom=${polyArcFitOi3250.supportBottom3250} nasal=${polyArcFitOi3250.supportNasal3250} temporal=${polyArcFitOi3250.supportTemporal3250} median=${polyArcFitOi3250.medianDist3250} p90=${polyArcFitOi3250.p90Dist3250} maxGap=${polyArcFitOi3250.maxGapDeg3250} accepted=${polyArcFitOi3250.accepted3250} partial=${polyArcFitOi3250.partial3250} reason=${polyArcFitOi3250.reason3250}")
 
         dumpPupilFilPolyArcFit3250(
             ctx = ctx,
@@ -1153,7 +1060,7 @@ saveDebugEdgeU83250(
 
         Log.d(
             TAG,
-            "ARCFIL3250[OD] rawPolys=${rawPolysOd3250.polylines.size} " +
+            "ARCFIL3250[OD] sourcePolys=semPrior used=${arcSourcePolysOd3250.size} raw=${rawPolysOd3250.polylines.size} " +
                 "segmentsAfterSplit=${pupilFilOd3250.anatomyCleanSegments3250.size} " +
                 "cleanPolys=${pupilFilOd3250.cleanPolys3250.size} " +
                 "supportPoints=${pupilFilOd3250.supportPoints3250} " +
@@ -1171,7 +1078,7 @@ saveDebugEdgeU83250(
 
         Log.d(
             TAG,
-            "ARCFIL3250[OI] rawPolys=${rawPolysOi3250.polylines.size} " +
+            "ARCFIL3250[OI] sourcePolys=semPrior used=${arcSourcePolysOi3250.size} raw=${rawPolysOi3250.polylines.size} " +
                 "segmentsAfterSplit=${pupilFilOi3250.anatomyCleanSegments3250.size} " +
                 "cleanPolys=${pupilFilOi3250.cleanPolys3250.size} " +
                 "supportPoints=${pupilFilOi3250.supportPoints3250} " +
