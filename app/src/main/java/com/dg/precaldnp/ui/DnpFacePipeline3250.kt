@@ -725,6 +725,30 @@ try {
             minPoints = 6,
             approxEpsilonPx = 0.0
         )
+
+        val semSourcePolysOd3250 = EdgeMapPolylineDebug3250.extractAll3250(
+            edgeU8 = edgePackOd3250.edgePostU83250,
+            w = edgePackOd3250.w3250,
+            h = edgePackOd3250.h3250,
+            roiLeft = edgePackOd3250.roiRectGlobal3250.left,
+            roiTop = edgePackOd3250.roiRectGlobal3250.top,
+            minAreaPx = 1.0,
+            minPerimeterPx = 10.0,
+            minPoints = 6,
+            approxEpsilonPx = 0.0
+        )
+
+        val semSourcePolysOi3250 = EdgeMapPolylineDebug3250.extractAll3250(
+            edgeU8 = edgePackOi3250.edgePostU83250,
+            w = edgePackOi3250.w3250,
+            h = edgePackOi3250.h3250,
+            roiLeft = edgePackOi3250.roiRectGlobal3250.left,
+            roiTop = edgePackOi3250.roiRectGlobal3250.top,
+            minAreaPx = 1.0,
+            minPerimeterPx = 10.0,
+            minPoints = 6,
+            approxEpsilonPx = 0.0
+        )
 val filPtsOdLocalForSemantic3250 =
     packOd?.polylineGlobal3250
         ?.map {
@@ -748,7 +772,7 @@ val filPtsOiLocalForSemantic3250 =
 val semPriorOd3250 =
     com.dg.precaldnp.vision.SemanticPolylinePrior3250.filter3250(
         eyeLabel3250 = "OD",
-        polylines3250 = rawPolysOd3250.polylines,
+        polylines3250 = semSourcePolysOd3250.polylines,
         pointsOf3250 = { it.pointsLocal },
         w3250 = edgePackOd3250.w3250,
         h3250 = edgePackOd3250.h3250,
@@ -760,7 +784,7 @@ val semPriorOd3250 =
 val semPriorOi3250 =
     com.dg.precaldnp.vision.SemanticPolylinePrior3250.filter3250(
         eyeLabel3250 = "OI",
-        polylines3250 = rawPolysOi3250.polylines,
+        polylines3250 = semSourcePolysOi3250.polylines,
         pointsOf3250 = { it.pointsLocal },
         w3250 = edgePackOi3250.w3250,
         h3250 = edgePackOi3250.h3250,
@@ -771,6 +795,15 @@ val semPriorOi3250 =
 
 val arcSourcePolysOd3250 = semPriorOd3250.polylines3250
 val arcSourcePolysOi3250 = semPriorOi3250.polylines3250
+
+Log.d(
+    TAG,
+    "SEM_PRIOR3250_SOURCE3250[OD] preHardRaw=${rawPolysOd3250.polylines.size} preAnatomyRaw=${semSourcePolysOd3250.polylines.size}"
+)
+Log.d(
+    TAG,
+    "SEM_PRIOR3250_SOURCE3250[OI] preHardRaw=${rawPolysOi3250.polylines.size} preAnatomyRaw=${semSourcePolysOi3250.polylines.size}"
+)
 
 Log.d(
     TAG,
