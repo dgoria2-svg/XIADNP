@@ -3421,30 +3421,30 @@ private fun logPreDetectorAudit3250(
         placedOiUsed: List<PointF>?
     ): Bitmap {
         val out = stillBmp.copy(Bitmap.Config.ARGB_8888, true)
-        val c = android.graphics.Canvas(out)
+        val c = Canvas(out)
 
-        val pOd = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
-            style = android.graphics.Paint.Style.STROKE
+        val pOd = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
             strokeWidth = 6f
             color = 0xFFFF0000.toInt()
         }
-        val pOi = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
-            style = android.graphics.Paint.Style.STROKE
+        val pOi = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
             strokeWidth = 6f
             color = 0xFF0000FF.toInt()
         }
-        val pRoi = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
-            style = android.graphics.Paint.Style.STROKE
+        val pRoi = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
             strokeWidth = 4f
             color = 0xFF00FF00.toInt()
         }
-        val pMid = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
-            style = android.graphics.Paint.Style.STROKE
+        val pMid = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
             strokeWidth = 4f
             color = 0xFF00FF00.toInt()
         }
-        val pPupil = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
-            style = android.graphics.Paint.Style.FILL
+        val pPupil = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.FILL
             color = 0xFF00BCD4.toInt()
         }
 
@@ -3458,7 +3458,7 @@ private fun logPreDetectorAudit3250(
         c.drawRect(roiSrc.roiOdRectF, pRoi)
         c.drawRect(roiSrc.roiOiRectF, pRoi)
 
-        fun drawPolyline(pts: List<PointF>?, paint: android.graphics.Paint) {
+        fun drawPolyline(pts: List<PointF>?, paint: Paint) {
             if (pts.isNullOrEmpty()) return
             for (i in 1 until pts.size) {
                 val aa = pts[i - 1]
@@ -4222,7 +4222,7 @@ private fun countNzU83250(src3250: ByteArray?): Int {
 
         Log.d(
             TAG,
-            "ANATOMY_DEBUG3250[$eyeLabel3250] rawPolys=${arcSourcePolysOd3250.size} curves=${anatomyCurvesLocal3250.size} maskNZ=$maskNz3250 filPts=${filLocal3250.size} roi=${roiW3250}x${roiH3250}"
+            "ANATOMY_DEBUG3250[$eyeLabel3250] rawPolys=${rawPolys3250.size} curves=${anatomyCurvesLocal3250.size} maskNZ=$maskNz3250 filPts=${filLocal3250.size} roi=${roiW3250}x${roiH3250}"
         )
 
         val base3250 = EdgeMapPolylineDebugRenderer3250.renderToBitmap3250(
