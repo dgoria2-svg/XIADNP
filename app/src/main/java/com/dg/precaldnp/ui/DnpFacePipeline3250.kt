@@ -70,6 +70,12 @@ object DnpFacePipeline3250 {
     private const val TAG = "DnpFacePipeline3250"
 	private const val PREDET_AUDIT_TAG3250 = "PREDET_AUDIT3250"
         private const val EDGE_DIAG_NO_FIL_GUIDANCE_3250 = true
+    private const val DEBUG_EDGE_DUMPS_3250 = false
+    private const val DEBUG_PRE_ALLPOLY_DUMPS_3250 = false
+    private const val DEBUG_PUPILFIL_POLY_DUMPS_3250 = false
+    private const val DEBUG_SEM_PRIOR_MASK_DUMPS_3250 = false
+    private const val DEBUG_BISENET_MASK_DUMPS_3250 = false
+    private const val DEBUG_ARCFIL_GRAY_FIT_DUMP_3250 = true
 	
         fun interface StageCb3250 {
         fun onStage(@StringRes resId: Int)
@@ -655,7 +661,7 @@ try {
                         "elapsedMs=$semElapsedMs3250"
             )
 
-            saveDebugEdgeU83250(
+            if (DEBUG_BISENET_MASK_DUMPS_3250) saveDebugEdgeU83250(
                 ctx = ctx,
                 edgeU83250 = od3250.skinU83250,
                 w3250 = od3250.w3250,
@@ -663,7 +669,7 @@ try {
                 name3250 = "BISENET3250_OD_MASK_SKIN"
             )
 
-            saveDebugEdgeU83250(
+            if (DEBUG_BISENET_MASK_DUMPS_3250) saveDebugEdgeU83250(
                 ctx = ctx,
                 edgeU83250 = od3250.eyeglassU83250,
                 w3250 = od3250.w3250,
@@ -681,7 +687,7 @@ try {
                         "elapsedMs=$semElapsedMs3250"
             )
 
-            saveDebugEdgeU83250(
+            if (DEBUG_BISENET_MASK_DUMPS_3250) saveDebugEdgeU83250(
                 ctx = ctx,
                 edgeU83250 = oi3250.skinU83250,
                 w3250 = oi3250.w3250,
@@ -689,7 +695,7 @@ try {
                 name3250 = "BISENET3250_OI_MASK_SKIN"
             )
 
-            saveDebugEdgeU83250(
+            if (DEBUG_BISENET_MASK_DUMPS_3250) saveDebugEdgeU83250(
                 ctx = ctx,
                 edgeU83250 = oi3250.eyeglassU83250,
                 w3250 = oi3250.w3250,
@@ -769,8 +775,16 @@ val semPriorOi3250 =
         filPtsLocal3250 = filPtsOiLocalForSemantic3250
     )
 
-val arcSourcePolysOd3250 = semPriorOd3250.polylines3250
-val arcSourcePolysOi3250 = semPriorOi3250.polylines3250
+val arcSourcePolysOd3250 = limitTopCandidatePolylines3250(
+    eyeLabel3250 = "OD",
+    input3250 = semPriorOd3250.polylines3250
+)
+val arcSourcePolysOi3250 = limitTopCandidatePolylines3250(
+    eyeLabel3250 = "OI",
+    input3250 = semPriorOi3250.polylines3250
+)
+
+Log.d(TAG, "DEBUG_DUMPS3250 edge=$DEBUG_EDGE_DUMPS_3250 preAllpoly=$DEBUG_PRE_ALLPOLY_DUMPS_3250 pupilFil=$DEBUG_PUPILFIL_POLY_DUMPS_3250 semMasks=$DEBUG_SEM_PRIOR_MASK_DUMPS_3250 bisenetMasks=$DEBUG_BISENET_MASK_DUMPS_3250 arcGrayFit=$DEBUG_ARCFIL_GRAY_FIT_DUMP_3250")
 
 Log.d(
     TAG,
@@ -786,7 +800,7 @@ Log.d(
             "reason=${semPriorOi3250.reason3250}"
 )
 
-saveDebugEdgeU83250(
+if (DEBUG_SEM_PRIOR_MASK_DUMPS_3250) saveDebugEdgeU83250(
     ctx = ctx,
     edgeU83250 = semPriorOd3250.skinOnlyU83250,
     w3250 = edgePackOd3250.w3250,
@@ -794,7 +808,7 @@ saveDebugEdgeU83250(
     name3250 = "SEM_PRIOR3250_OD_01_SKIN_ONLY"
 )
 
-saveDebugEdgeU83250(
+if (DEBUG_SEM_PRIOR_MASK_DUMPS_3250) saveDebugEdgeU83250(
     ctx = ctx,
     edgeU83250 = semPriorOd3250.eyeglassProtectU83250,
     w3250 = edgePackOd3250.w3250,
@@ -802,7 +816,7 @@ saveDebugEdgeU83250(
     name3250 = "SEM_PRIOR3250_OD_02_EYEGLASS_PROTECT"
 )
 
-saveDebugEdgeU83250(
+if (DEBUG_SEM_PRIOR_MASK_DUMPS_3250) saveDebugEdgeU83250(
     ctx = ctx,
     edgeU83250 = semPriorOi3250.skinOnlyU83250,
     w3250 = edgePackOi3250.w3250,
@@ -810,14 +824,14 @@ saveDebugEdgeU83250(
     name3250 = "SEM_PRIOR3250_OI_01_SKIN_ONLY"
 )
 
-saveDebugEdgeU83250(
+if (DEBUG_SEM_PRIOR_MASK_DUMPS_3250) saveDebugEdgeU83250(
     ctx = ctx,
     edgeU83250 = semPriorOi3250.eyeglassProtectU83250,
     w3250 = edgePackOi3250.w3250,
     h3250 = edgePackOi3250.h3250,
     name3250 = "SEM_PRIOR3250_OI_02_EYEGLASS_PROTECT"
 )
-        EdgeMapPolylineDebugRenderer3250.dump3250(
+        if (DEBUG_PUPILFIL_POLY_DUMPS_3250) EdgeMapPolylineDebugRenderer3250.dump3250(
             context = ctx,
             edgeU8 = edgePackOd3250.edgeRawColdU83250,
             w = edgePackOd3250.w3250,
@@ -832,7 +846,7 @@ saveDebugEdgeU83250(
             maxItemsToLog = 0
         )
 
-        EdgeMapPolylineDebugRenderer3250.dump3250(
+        if (DEBUG_PUPILFIL_POLY_DUMPS_3250) EdgeMapPolylineDebugRenderer3250.dump3250(
             context = ctx,
             edgeU8 = edgePackOi3250.edgeRawColdU83250,
             w = edgePackOi3250.w3250,
@@ -874,7 +888,7 @@ saveDebugEdgeU83250(
             roiLeft3250 = edgePackOi3250.roiRectGlobal3250.left,
             roiTop3250 = edgePackOi3250.roiRectGlobal3250.top
         )
-        dumpPupilFilPolylinesPlusAnatomy3250(
+        if (DEBUG_PUPILFIL_POLY_DUMPS_3250) dumpPupilFilPolylinesPlusAnatomy3250(
             ctx = ctx,
             eyeLabel3250 = "OD",
             edgeU83250 = edgePackOd3250.edgeRawColdU83250,
@@ -888,7 +902,7 @@ saveDebugEdgeU83250(
             dumpName3250 = "PUPILFIL_OD_03A_POLYLINES_PLUS_ANATOMY"
         )
 
-        dumpPupilFilPolylinesPlusAnatomy3250(
+        if (DEBUG_PUPILFIL_POLY_DUMPS_3250) dumpPupilFilPolylinesPlusAnatomy3250(
             ctx = ctx,
             eyeLabel3250 = "OI",
             edgeU83250 = edgePackOi3250.edgeRawColdU83250,
@@ -928,7 +942,7 @@ saveDebugEdgeU83250(
             TAG,
             "FIL_PRIOR_MATCH3250[OI] dx=${filPriorMatchOi3250.dx3250} dy=${filPriorMatchOi3250.dy3250} scoreBefore=${filPriorMatchOi3250.scoreBefore3250} scoreAfter=${filPriorMatchOi3250.scoreAfter3250} accepted=${filPriorMatchOi3250.accepted3250}"
         )
-        dumpPupilFilPriorMatch3250(
+        if (DEBUG_PUPILFIL_POLY_DUMPS_3250) dumpPupilFilPriorMatch3250(
             ctx = ctx,
             edgeU83250 = edgePackOd3250.edgeRawColdU83250,
             roiW3250 = edgePackOd3250.w3250,
@@ -940,7 +954,7 @@ saveDebugEdgeU83250(
             pupilLocal3250 = pupilOdLocal3250,
             dumpName3250 = "PUPILFIL_OD_03B_FIL_PRIOR_MATCH"
         )
-        dumpPupilFilPriorMatch3250(
+        if (DEBUG_PUPILFIL_POLY_DUMPS_3250) dumpPupilFilPriorMatch3250(
             ctx = ctx,
             edgeU83250 = edgePackOi3250.edgeRawColdU83250,
             roiW3250 = edgePackOi3250.w3250,
@@ -983,10 +997,10 @@ saveDebugEdgeU83250(
         val polyArcFitOiElapsedMs3250 = System.currentTimeMillis() - polyArcFitOiStartMs3250
         val polyArcFitSupportPtsOd3250 = arcSourcePolysOd3250.sumOf { it.pointsLocal.size }
         val polyArcFitSupportPtsOi3250 = arcSourcePolysOi3250.sumOf { it.pointsLocal.size }
-        Log.d(TAG, "POLY_ARC_FIL_FIT3250[OD] sourcePolys=semPrior used=${arcSourcePolysOd3250.size} raw=${rawPolysOd3250.polylines.size} filPts=${filOdLocal3250.size} seedDx=${filPriorMatchOd3250.dx3250} seedDy=${filPriorMatchOd3250.dy3250} seedAccepted=${filPriorMatchOd3250.accepted3250} supportPts=${polyArcFitSupportPtsOd3250} elapsedMs=${polyArcFitOdElapsedMs3250} dx=${polyArcFitOd3250.dx3250} dy=${polyArcFitOd3250.dy3250} theta=${polyArcFitOd3250.thetaDeg3250} global=${polyArcFitOd3250.supportGlobal3250} top=${polyArcFitOd3250.supportTop3250} bottom=${polyArcFitOd3250.supportBottom3250} nasal=${polyArcFitOd3250.supportNasal3250} temporal=${polyArcFitOd3250.supportTemporal3250} median=${polyArcFitOd3250.medianDist3250} p90=${polyArcFitOd3250.p90Dist3250} maxGap=${polyArcFitOd3250.maxGapDeg3250} accepted=${polyArcFitOd3250.accepted3250} partial=${polyArcFitOd3250.partial3250} reason=${polyArcFitOd3250.reason3250}")
-        Log.d(TAG, "POLY_ARC_FIL_FIT3250[OI] sourcePolys=semPrior used=${arcSourcePolysOi3250.size} raw=${rawPolysOi3250.polylines.size} filPts=${filOiLocal3250.size} seedDx=${filPriorMatchOi3250.dx3250} seedDy=${filPriorMatchOi3250.dy3250} seedAccepted=${filPriorMatchOi3250.accepted3250} supportPts=${polyArcFitSupportPtsOi3250} elapsedMs=${polyArcFitOiElapsedMs3250} dx=${polyArcFitOi3250.dx3250} dy=${polyArcFitOi3250.dy3250} theta=${polyArcFitOi3250.thetaDeg3250} global=${polyArcFitOi3250.supportGlobal3250} top=${polyArcFitOi3250.supportTop3250} bottom=${polyArcFitOi3250.supportBottom3250} nasal=${polyArcFitOi3250.supportNasal3250} temporal=${polyArcFitOi3250.supportTemporal3250} median=${polyArcFitOi3250.medianDist3250} p90=${polyArcFitOi3250.p90Dist3250} maxGap=${polyArcFitOi3250.maxGapDeg3250} accepted=${polyArcFitOi3250.accepted3250} partial=${polyArcFitOi3250.partial3250} reason=${polyArcFitOi3250.reason3250}")
+        Log.d(TAG, "POLY_ARC_FIL_FIT3250[OD] sourcePolys=semPriorTop20 used=${arcSourcePolysOd3250.size} raw=${rawPolysOd3250.polylines.size} filPts=${filOdLocal3250.size} seedDx=${filPriorMatchOd3250.dx3250} seedDy=${filPriorMatchOd3250.dy3250} seedAccepted=${filPriorMatchOd3250.accepted3250} supportPts=${polyArcFitSupportPtsOd3250} elapsedMs=${polyArcFitOdElapsedMs3250} dx=${polyArcFitOd3250.dx3250} dy=${polyArcFitOd3250.dy3250} theta=${polyArcFitOd3250.thetaDeg3250} global=${polyArcFitOd3250.supportGlobal3250} top=${polyArcFitOd3250.supportTop3250} bottom=${polyArcFitOd3250.supportBottom3250} nasal=${polyArcFitOd3250.supportNasal3250} temporal=${polyArcFitOd3250.supportTemporal3250} median=${polyArcFitOd3250.medianDist3250} p90=${polyArcFitOd3250.p90Dist3250} maxGap=${polyArcFitOd3250.maxGapDeg3250} accepted=${polyArcFitOd3250.accepted3250} partial=${polyArcFitOd3250.partial3250} reason=${polyArcFitOd3250.reason3250}")
+        Log.d(TAG, "POLY_ARC_FIL_FIT3250[OI] sourcePolys=semPriorTop20 used=${arcSourcePolysOi3250.size} raw=${rawPolysOi3250.polylines.size} filPts=${filOiLocal3250.size} seedDx=${filPriorMatchOi3250.dx3250} seedDy=${filPriorMatchOi3250.dy3250} seedAccepted=${filPriorMatchOi3250.accepted3250} supportPts=${polyArcFitSupportPtsOi3250} elapsedMs=${polyArcFitOiElapsedMs3250} dx=${polyArcFitOi3250.dx3250} dy=${polyArcFitOi3250.dy3250} theta=${polyArcFitOi3250.thetaDeg3250} global=${polyArcFitOi3250.supportGlobal3250} top=${polyArcFitOi3250.supportTop3250} bottom=${polyArcFitOi3250.supportBottom3250} nasal=${polyArcFitOi3250.supportNasal3250} temporal=${polyArcFitOi3250.supportTemporal3250} median=${polyArcFitOi3250.medianDist3250} p90=${polyArcFitOi3250.p90Dist3250} maxGap=${polyArcFitOi3250.maxGapDeg3250} accepted=${polyArcFitOi3250.accepted3250} partial=${polyArcFitOi3250.partial3250} reason=${polyArcFitOi3250.reason3250}")
 
-        dumpPupilFilPolyArcFit3250(
+        if (DEBUG_PUPILFIL_POLY_DUMPS_3250) dumpPupilFilPolyArcFit3250(
             ctx = ctx,
             edgeU83250 = edgePackOd3250.edgeRawColdU83250,
             roiW3250 = edgePackOd3250.w3250,
@@ -998,7 +1012,7 @@ saveDebugEdgeU83250(
             pupilLocal3250 = pupilOdLocal3250,
             dumpName3250 = "PUPILFIL_OD_03C_POLY_ARC_FIL_FIT"
         )
-        dumpPupilFilPolyArcFit3250(
+        if (DEBUG_PUPILFIL_POLY_DUMPS_3250) dumpPupilFilPolyArcFit3250(
             ctx = ctx,
             edgeU83250 = edgePackOi3250.edgeRawColdU83250,
             roiW3250 = edgePackOi3250.w3250,
@@ -1060,7 +1074,7 @@ saveDebugEdgeU83250(
 
         Log.d(
             TAG,
-            "ARCFIL3250[OD] sourcePolys=semPrior used=${arcSourcePolysOd3250.size} raw=${rawPolysOd3250.polylines.size} " +
+            "ARCFIL3250[OD] sourcePolys=semPriorTop20 used=${arcSourcePolysOd3250.size} raw=${rawPolysOd3250.polylines.size} " +
                 "segmentsAfterSplit=${pupilFilOd3250.anatomyCleanSegments3250.size} " +
                 "cleanPolys=${pupilFilOd3250.cleanPolys3250.size} " +
                 "supportPoints=${pupilFilOd3250.supportPoints3250} " +
@@ -1078,7 +1092,7 @@ saveDebugEdgeU83250(
 
         Log.d(
             TAG,
-            "ARCFIL3250[OI] sourcePolys=semPrior used=${arcSourcePolysOi3250.size} raw=${rawPolysOi3250.polylines.size} " +
+            "ARCFIL3250[OI] sourcePolys=semPriorTop20 used=${arcSourcePolysOi3250.size} raw=${rawPolysOi3250.polylines.size} " +
                 "segmentsAfterSplit=${pupilFilOi3250.anatomyCleanSegments3250.size} " +
                 "cleanPolys=${pupilFilOi3250.cleanPolys3250.size} " +
                 "supportPoints=${pupilFilOi3250.supportPoints3250} " +
@@ -1093,8 +1107,30 @@ saveDebugEdgeU83250(
                 "valid=${arcFilOi3250.valid3250} " +
                 "reason=${arcFilOi3250.reason3250}"
         )
+        if (DEBUG_ARCFIL_GRAY_FIT_DUMP_3250) {
+            dumpArcFilGrayFit3250(
+                ctx = ctx,
+                grayRoiU83250 = edgePackOd3250.grayU83250,
+                roiW3250 = edgePackOd3250.w3250,
+                roiH3250 = edgePackOd3250.h3250,
+                filLocal3250 = filOdLocal3250,
+                arcFil3250 = arcFilOd3250,
+                pupilLocal3250 = pupilOdLocal3250,
+                name3250 = "ARCFIL3250_OD_GRAY_FIT"
+            )
+            dumpArcFilGrayFit3250(
+                ctx = ctx,
+                grayRoiU83250 = edgePackOi3250.grayU83250,
+                roiW3250 = edgePackOi3250.w3250,
+                roiH3250 = edgePackOi3250.h3250,
+                filLocal3250 = filOiLocal3250,
+                arcFil3250 = arcFilOi3250,
+                pupilLocal3250 = pupilOiLocal3250,
+                name3250 = "ARCFIL3250_OI_GRAY_FIT"
+            )
+        }
 
-        EdgeMapPolylineDebugRenderer3250.dump3250(
+        if (DEBUG_PUPILFIL_POLY_DUMPS_3250) EdgeMapPolylineDebugRenderer3250.dump3250(
             context = ctx,
             edgeU8 = edgePackOd3250.edgeRawColdU83250,
             w = edgePackOd3250.w3250,
@@ -1109,7 +1145,7 @@ saveDebugEdgeU83250(
             maxItemsToLog = 0
         )
 
-        EdgeMapPolylineDebugRenderer3250.dump3250(
+        if (DEBUG_PUPILFIL_POLY_DUMPS_3250) EdgeMapPolylineDebugRenderer3250.dump3250(
             context = ctx,
             edgeU8 = edgePackOi3250.edgeRawColdU83250,
             w = edgePackOi3250.w3250,
@@ -1257,7 +1293,7 @@ saveDebugEdgeU83250(
             roiW3250 = edgePackOd3250.w3250,
             roiH3250 = edgePackOd3250.h3250
         )
-        EdgeMapPolylineDebugRenderer3250.dump3250(
+        if (DEBUG_EDGE_DUMPS_3250) EdgeMapPolylineDebugRenderer3250.dump3250(
             context = ctx,
             edgeU8 = filteredOd3250.filteredEdgeU83250,
             w = edgePackOd3250.w3250,
@@ -1267,7 +1303,7 @@ saveDebugEdgeU83250(
             drawIndex = true,
             maxItemsToLog = 0
         )
-        saveDebugEdgeU83250(
+        if (DEBUG_EDGE_DUMPS_3250) saveDebugEdgeU83250(
             ctx = ctx,
             edgeU83250 = filteredOd3250.filteredEdgeU83250,
             w3250 = edgePackOd3250.w3250,
@@ -1291,7 +1327,7 @@ saveDebugEdgeU83250(
 
 	logTopPolylines3250("OD_PRE", dbgOd3250, topPolyOd3250, topN3250 = 5)
 
-EdgeMapPolylineDebugRenderer3250.dump3250(
+if (DEBUG_PRE_ALLPOLY_DUMPS_3250) EdgeMapPolylineDebugRenderer3250.dump3250(
     context = ctx,
     edgeU8 = edgePackOd3250.edgePostU83250,
     w = edgePackOd3250.w3250,
@@ -1319,7 +1355,7 @@ EdgeMapPolylineDebugRenderer3250.dump3250(
             roiW3250 = edgePackOi3250.w3250,
             roiH3250 = edgePackOi3250.h3250
         )
-        EdgeMapPolylineDebugRenderer3250.dump3250(
+        if (DEBUG_EDGE_DUMPS_3250) EdgeMapPolylineDebugRenderer3250.dump3250(
             context = ctx,
             edgeU8 = filteredOi3250.filteredEdgeU83250,
             w = edgePackOi3250.w3250,
@@ -1329,7 +1365,7 @@ EdgeMapPolylineDebugRenderer3250.dump3250(
             drawIndex = true,
             maxItemsToLog = 0
         )
-        saveDebugEdgeU83250(
+        if (DEBUG_EDGE_DUMPS_3250) saveDebugEdgeU83250(
             ctx = ctx,
             edgeU83250 = filteredOi3250.filteredEdgeU83250,
             w3250 = edgePackOi3250.w3250,
@@ -1353,7 +1389,7 @@ EdgeMapPolylineDebugRenderer3250.dump3250(
 
 logTopPolylines3250("OI_PRE", dbgOi3250, topPolyOi3250, topN3250 = 5)
 
-EdgeMapPolylineDebugRenderer3250.dump3250(
+if (DEBUG_PRE_ALLPOLY_DUMPS_3250) EdgeMapPolylineDebugRenderer3250.dump3250(
     context = ctx,
     edgeU8 = edgePackOi3250.edgePostU83250,
     w = edgePackOi3250.w3250,
@@ -4420,6 +4456,165 @@ private fun countNzU83250(src3250: ByteArray?): Int {
         val pupilPaint3250 = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL; color = Color.WHITE }
         canvas3250.drawCircle(pupilLocal3250.x,pupilLocal3250.y,3.5f,pupilPaint3250)
         EdgeMapPolylineDebugRenderer3250.saveBitmapToGallery3250(context = ctx, bitmap = base3250, name = dumpName3250)
+    }
+
+    private data class CandidateRank3250(
+        val poly3250: EdgeMapPolylineDebug3250.Polyline3250,
+        val continuityRatio3250: Float,
+        val arcLengthPx3250: Float,
+        val bboxSpanPx3250: Float
+    )
+
+    private fun limitTopCandidatePolylines3250(
+        eyeLabel3250: String,
+        input3250: List<EdgeMapPolylineDebug3250.Polyline3250>,
+        maxKeep3250: Int = 20
+    ): List<EdgeMapPolylineDebug3250.Polyline3250> {
+        if (input3250.size <= maxKeep3250) {
+            Log.d(TAG, "CAND_LIMIT3250[$eyeLabel3250] input=${input3250.size} kept=${input3250.size}")
+            return input3250
+        }
+        val ranked3250 = input3250.map { poly3250 ->
+            CandidateRank3250(
+                poly3250 = poly3250,
+                continuityRatio3250 = continuityRatio3250(poly3250.pointsLocal),
+                arcLengthPx3250 = arcLengthPx3250(poly3250.pointsLocal),
+                bboxSpanPx3250 = bboxSpanPx3250(poly3250.pointsLocal)
+            )
+        }.sortedWith(
+            compareByDescending<CandidateRank3250> { it.continuityRatio3250 }
+                .thenByDescending { it.arcLengthPx3250 }
+                .thenByDescending { it.bboxSpanPx3250 }
+        )
+        val kept3250 = ranked3250.take(maxKeep3250)
+        Log.d(TAG, "CAND_LIMIT3250[$eyeLabel3250] input=${input3250.size} kept=${kept3250.size}")
+        kept3250.take(3).forEachIndexed { idx3250, rank3250 ->
+            Log.d(
+                TAG,
+                "CAND_LIMIT3250_TOP[$eyeLabel3250] rank=${idx3250 + 1} cont=${rank3250.continuityRatio3250} arc=${rank3250.arcLengthPx3250} span=${rank3250.bboxSpanPx3250}"
+            )
+        }
+        return kept3250.map { it.poly3250 }
+    }
+
+    private fun continuityRatio3250(pts3250: List<PointF>): Float {
+        if (pts3250.size < 3) return 1f
+        val steps3250 = mutableListOf<Float>()
+        for (i in 1 until pts3250.size) {
+            val dx = pts3250[i].x - pts3250[i - 1].x
+            val dy = pts3250[i].y - pts3250[i - 1].y
+            steps3250 += kotlin.math.hypot(dx, dy)
+        }
+        val avg3250 = (steps3250.sum() / steps3250.size).coerceAtLeast(1e-3f)
+        var coherent3250 = 0
+        for (d3250 in steps3250) if (d3250 <= avg3250 * 2.5f) coherent3250++
+        return coherent3250.toFloat() / steps3250.size.toFloat()
+    }
+
+    private fun arcLengthPx3250(pts3250: List<PointF>): Float {
+        if (pts3250.size < 2) return 0f
+        var sum3250 = 0f
+        for (i in 1 until pts3250.size) {
+            val dx = pts3250[i].x - pts3250[i - 1].x
+            val dy = pts3250[i].y - pts3250[i - 1].y
+            sum3250 += kotlin.math.hypot(dx, dy)
+        }
+        return sum3250
+    }
+
+    private fun bboxSpanPx3250(pts3250: List<PointF>): Float {
+        if (pts3250.isEmpty()) return 0f
+        var minX = Float.POSITIVE_INFINITY
+        var minY = Float.POSITIVE_INFINITY
+        var maxX = Float.NEGATIVE_INFINITY
+        var maxY = Float.NEGATIVE_INFINITY
+        for (p in pts3250) {
+            minX = min(minX, p.x)
+            minY = min(minY, p.y)
+            maxX = max(maxX, p.x)
+            maxY = max(maxY, p.y)
+        }
+        return max(maxX - minX, maxY - minY)
+    }
+
+    private fun dumpArcFilGrayFit3250(
+        ctx: Context,
+        grayRoiU83250: ByteArray,
+        roiW3250: Int,
+        roiH3250: Int,
+        filLocal3250: List<PointF>,
+        arcFil3250: ArcFilDetector3250.ArcFilResult3250,
+        pupilLocal3250: PointF?,
+        name3250: String
+    ) {
+        if (grayRoiU83250.size < roiW3250 * roiH3250 || roiW3250 <= 0 || roiH3250 <= 0) return
+        val bmp = Bitmap.createBitmap(roiW3250, roiH3250, Bitmap.Config.ARGB_8888)
+        val px = IntArray(roiW3250 * roiH3250)
+        for (i in px.indices) {
+            val g = grayRoiU83250[i].toInt() and 0xFF
+            px[i] = Color.argb(255, g, g, g)
+        }
+        bmp.setPixels(px, 0, roiW3250, 0, 0, roiW3250, roiH3250)
+        val c = Canvas(bmp)
+        val pFit = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.GREEN; style = Paint.Style.STROKE; strokeWidth = 2f }
+        val pBox = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.RED; style = Paint.Style.STROKE; strokeWidth = 2f }
+        val pCenter = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.YELLOW; style = Paint.Style.FILL }
+        val pPupil = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE; style = Paint.Style.FILL }
+
+        val fitPts = transformPolylineLocal3250(filLocal3250, arcFil3250)
+        drawPolylineLocal3250(c, fitPts, pFit)
+        val box = bboxOf3250(fitPts)
+        if (box != null) c.drawRect(box, pBox)
+        if (fitPts.isNotEmpty()) {
+            val cx = fitPts.sumOf { it.x.toDouble() }.toFloat() / fitPts.size
+            val cy = fitPts.sumOf { it.y.toDouble() }.toFloat() / fitPts.size
+            c.drawCircle(cx, cy, 4f, pCenter)
+        }
+        pupilLocal3250?.let { c.drawCircle(it.x, it.y, 3.5f, pPupil) }
+        EdgeMapPolylineDebugRenderer3250.saveBitmapToGallery3250(context = ctx, bitmap = bmp, name = name3250)
+    }
+
+    private fun transformPolylineLocal3250(
+        pts3250: List<PointF>,
+        arcFil3250: ArcFilDetector3250.ArcFilResult3250
+    ): List<PointF> {
+        if (pts3250.isEmpty()) return emptyList()
+        val cx = pts3250.sumOf { it.x.toDouble() }.toFloat() / pts3250.size
+        val cy = pts3250.sumOf { it.y.toDouble() }.toFloat() / pts3250.size
+        val cosT = kotlin.math.cos(arcFil3250.rotation3250)
+        val sinT = kotlin.math.sin(arcFil3250.rotation3250)
+        return pts3250.map { p ->
+            val x = p.x - cx
+            val y = p.y - cy
+            val xr = x * cosT - y * sinT
+            val yr = x * sinT + y * cosT
+            PointF(
+                cx + xr * arcFil3250.scale3250 + arcFil3250.dx3250,
+                cy + yr * arcFil3250.scale3250 + arcFil3250.dy3250
+            )
+        }
+    }
+
+    private fun drawPolylineLocal3250(canvas3250: Canvas, pts3250: List<PointF>, p3250: Paint) {
+        if (pts3250.size < 2) return
+        for (i in 1 until pts3250.size) {
+            val a = pts3250[i - 1]
+            val b = pts3250[i]
+            canvas3250.drawLine(a.x, a.y, b.x, b.y, p3250)
+        }
+    }
+
+    private fun bboxOf3250(pts3250: List<PointF>): RectF? {
+        if (pts3250.isEmpty()) return null
+        var minX = Float.POSITIVE_INFINITY
+        var minY = Float.POSITIVE_INFINITY
+        var maxX = Float.NEGATIVE_INFINITY
+        var maxY = Float.NEGATIVE_INFINITY
+        for (p in pts3250) {
+            minX = min(minX, p.x); minY = min(minY, p.y)
+            maxX = max(maxX, p.x); maxY = max(maxY, p.y)
+        }
+        return RectF(minX, minY, maxX, maxY)
     }
 
 }
