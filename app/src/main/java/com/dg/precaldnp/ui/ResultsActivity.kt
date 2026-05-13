@@ -47,6 +47,7 @@ class ResultsActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_results)
+        UiInsets3250.applySystemBarsPadding3250(findViewById(R.id.rootResults))
 
         iv = findViewById(R.id.ivResult)
         tvMetrics = findViewById(R.id.tvMetrics)

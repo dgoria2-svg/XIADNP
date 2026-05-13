@@ -7,6 +7,7 @@ import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.os.SystemClock
+import android.hardware.camera2.CameraCharacteristics
 import android.util.Log
 import android.util.Rational
 import android.view.Surface
@@ -23,6 +24,8 @@ import androidx.camera.core.ImageCapture
 import androidx.camera.core.Preview
 import androidx.camera.core.UseCaseGroup
 import androidx.camera.core.ViewPort
+import androidx.camera.camera2.interop.Camera2CameraInfo
+import androidx.camera.camera2.interop.ExperimentalCamera2Interop
 import androidx.camera.core.resolutionselector.AspectRatioStrategy
 import androidx.camera.core.resolutionselector.ResolutionSelector
 import androidx.camera.lifecycle.ProcessCameraProvider
@@ -120,6 +123,7 @@ class DnpFaceCaptureActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_dnp_face_capture)
+        UiInsets3250.applySystemBarsPadding3250(findViewById(R.id.rootDnp))
 
         previewView = findViewById(R.id.previewView)
         overlay = findViewById(R.id.overlayFrame)
@@ -211,6 +215,7 @@ class DnpFaceCaptureActivity : ComponentActivity() {
     // ============================================================
     // CameraX
     // ============================================================
+    @OptIn(ExperimentalCamera2Interop::class)
     private fun startCamera() {
         previewView.post {
             val providerFuture = ProcessCameraProvider.getInstance(this)
@@ -299,6 +304,7 @@ class DnpFaceCaptureActivity : ComponentActivity() {
                 imageCapture = ic
 
                 try { camera?.cameraControl?.setZoomRatio(1.0f) } catch (_: Throwable) {}
+                logCamera2ControlAudit3250(camera)
 
                 // orden de Z por las dudas post-bind
                 overlay.bringToFront()
@@ -306,6 +312,35 @@ class DnpFaceCaptureActivity : ComponentActivity() {
                 showProcessing(false)
 
             }, ContextCompat.getMainExecutor(this))
+        }
+    }
+
+    @OptIn(ExperimentalCamera2Interop::class)
+    private fun logCamera2ControlAudit3250(camera3250: Camera?) {
+        val cam3250 = camera3250 ?: return
+        runCatching {
+            val info3250 = Camera2CameraInfo.from(cam3250.cameraInfo)
+            val cameraId3250 = info3250.cameraId
+            val isoRange3250 = info3250.getCameraCharacteristic(CameraCharacteristics.SENSOR_INFO_SENSITIVITY_RANGE)
+            val exposureRange3250 = info3250.getCameraCharacteristic(CameraCharacteristics.SENSOR_INFO_EXPOSURE_TIME_RANGE)
+            val apertures3250 = info3250.getCameraCharacteristic(CameraCharacteristics.LENS_INFO_AVAILABLE_APERTURES)
+            val focalLengths3250 = info3250.getCameraCharacteristic(CameraCharacteristics.LENS_INFO_AVAILABLE_FOCAL_LENGTHS)
+            val minFocus3250 = info3250.getCameraCharacteristic(CameraCharacteristics.LENS_INFO_MINIMUM_FOCUS_DISTANCE)
+            val afModes3250 = info3250.getCameraCharacteristic(CameraCharacteristics.CONTROL_AF_AVAILABLE_MODES)?.joinToString(",")
+            val aeModes3250 = info3250.getCameraCharacteristic(CameraCharacteristics.CONTROL_AE_AVAILABLE_MODES)?.joinToString(",")
+            val exposureState3250 = cam3250.cameraInfo.exposureState
+            val zoomState3250 = cam3250.cameraInfo.zoomState.value
+            Log.d(
+                TAG,
+                "CAMERA2_CONTROL_AUDIT3250 cameraId=$cameraId3250 isoRange=$isoRange3250 exposureRange=$exposureRange3250 " +
+                    "apertures=${apertures3250?.joinToString()} focalLengths=${focalLengths3250?.joinToString()} " +
+                    "minFocusDistance=$minFocus3250 afModes=$afModes3250 aeModes=$aeModes3250 " +
+                    "exposureCompRange=${exposureState3250.exposureCompensationRange} exposureCompStep=${exposureState3250.exposureCompensationStep} " +
+                    "zoomRatio=${zoomState3250?.zoomRatio} minZoom=${zoomState3250?.minZoomRatio} maxZoom=${zoomState3250?.maxZoomRatio} " +
+                    "policy=no_af_no_dynamic_zoom_no_manual_override"
+            )
+        }.onFailure {
+            Log.w(TAG, "CAMERA2_CONTROL_AUDIT3250 failed=${it.javaClass.simpleName}:${it.message}")
         }
     }
 
@@ -398,8 +433,8 @@ class DnpFaceCaptureActivity : ComponentActivity() {
                 }
                 val ancho = (shapeTrace3250.bboxWidthMm ?: Float.NaN).toDouble()
                 val alto  = (shapeTrace3250.bboxHeightMm ?: Float.NaN).toDouble()
-                val diag  = kotlin.math.hypot(ancho, alto)
                 val filEyeSizeMm = intent.getFloatExtra("EXTRA_FIL_EYESIZE_MM", Float.NaN).toDouble()
+                val diag = filEyeSizeMm.takeIf { it.isFinite() } ?: Double.NaN
 
                 val result = DnpFacePipeline3250.metricsToMeasurementResult3250(
                     m = out.metrics,

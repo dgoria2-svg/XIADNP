@@ -27,6 +27,7 @@ class CompareLineView @JvmOverloads constructor(
 
     // Rotación SOLO para la curva derecha (en grados)
     private var rotationDeg: Float = 0f
+    private var axisRadiiHundredths: IntArray = IntArray(0)
 
     private val paintLeft = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         color = Color.RED
@@ -61,6 +62,11 @@ class CompareLineView @JvmOverloads constructor(
      */
     fun setRotationDegrees(degrees: Float) {
         rotationDeg = degrees
+        invalidate()
+    }
+
+    fun setAxisRadiiHundredths(radiiHundredths: IntArray) {
+        axisRadiiHundredths = radiiHundredths.clone()
         invalidate()
     }
 
@@ -170,16 +176,16 @@ class CompareLineView @JvmOverloads constructor(
             val ny0 = ry0 * rightScale
             pathRight.lineTo(rightCenterX + nx0, centerY - ny0)
         }
-// ===== 5) Raya horizontal guía (solo lado derecho, “eje de grados”) =====
+        // Guia R1-R180 transformada, siempre horizontal.
+        val half = axisRadiiHundredths.size / 2
+        val r1Mm = axisRadiiHundredths.getOrNull(0)?.toFloat()?.div(100f) ?: (rW * 0.5f)
+        val r180Mm = axisRadiiHundredths.getOrNull(half)?.toFloat()?.div(100f) ?: (rW * 0.5f)
+        val axisOverhangPx = 8f
 
-// Tomamos un ancho basado en el tamaño de la lente en pantalla
-        val lensHalfWidthPx = 0.5f * min(rW, rH) * rightScale
-        val axisHalfWidth = lensHalfWidthPx * 0.9f
-
-        val axisStartX = rightCenterX - axisHalfWidth
-        val axisEndX   = rightCenterX + axisHalfWidth
-
-        canvas.drawLine(axisStartX, centerY, axisEndX, centerY, paintAxis)
+        val axisStartX = rightCenterX + (-r180Mm - rCx) * rightScale - axisOverhangPx
+        val axisEndX = rightCenterX + (r1Mm - rCx) * rightScale + axisOverhangPx
+        val axisY = centerY - (0f - rCy) * rightScale
+        canvas.drawLine(axisStartX, axisY, axisEndX, axisY, paintAxis)
         canvas.drawPath(pathRight, paintRight)
     }
 

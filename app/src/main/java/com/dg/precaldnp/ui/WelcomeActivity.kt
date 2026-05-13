@@ -3,6 +3,7 @@ package com.dg.precaldnp.ui
 
 import android.content.Intent
 import android.os.Bundle
+import android.os.SystemClock
 import android.widget.Button
 import android.widget.TextView
 import androidx.activity.ComponentActivity
@@ -12,8 +13,15 @@ import com.dg.precaldnp.util.PrefsTerms
 
 class WelcomeActivity : ComponentActivity() {
 
+    private companion object {
+        private const val SPLASH_MIN_DURATION_MS_3250 = 1400L
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
-        installSplashScreen()
+        val splashStartMs3250 = SystemClock.elapsedRealtime()
+        installSplashScreen().setKeepOnScreenCondition {
+            SystemClock.elapsedRealtime() - splashStartMs3250 < SPLASH_MIN_DURATION_MS_3250
+        }
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_welcome)
 

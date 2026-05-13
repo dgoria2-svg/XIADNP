@@ -147,8 +147,8 @@ object DnpFaceMetrics3250 {
         // yCommonRef: SOLO para NO_PUPIL
         val yCommonRef = run {
             val y0 = listOfNotNull(
-                fit.rimOd?.bottomYpx,
-                fit.rimOi?.bottomYpx
+                fit.finalBottomOdYpx3250,
+                fit.finalBottomOiYpx3250
             ).minOrNull()
 
             val guess = if (y0 != null && y0.isFinite()) (y0 - 0.20f * h) else (0.55f * h)
@@ -183,9 +183,9 @@ object DnpFaceMetrics3250 {
         // - Si te falta el placed de un ojo, lo espejamos sobre la midline para poder sacar nasal-nasal
         // - Esto te evita "Puente: -" cuando ArcFit te dio sólo 1 ojo en ese frame
         val placedOdEff: List<PointF>? =
-            fit.placedOdUsed ?: fit.placedOiUsed?.let { mirrorPlacedAroundX3250(it, midRef) }
+            fit.placedOdUsed ?: fit.placedOiUsed?.takeIf { fit.allowMirrorFallback3250 }?.let { mirrorPlacedAroundX3250(it, midRef) }
         val placedOiEff: List<PointF>? =
-            fit.placedOiUsed ?: fit.placedOdUsed?.let { mirrorPlacedAroundX3250(it, midRef) }
+            fit.placedOiUsed ?: fit.placedOdUsed?.takeIf { fit.allowMirrorFallback3250 }?.let { mirrorPlacedAroundX3250(it, midRef) }
 
         val nasalOdX = nasalFromPlacedTowardMidline3250(
             placedPtsGlobal = placedOdEff,
@@ -256,8 +256,8 @@ object DnpFaceMetrics3250 {
         // ============================================================
         // 3) Alturas (pupila -> bottom rim) si rim disponible
         // ============================================================
-        val heightOdMm = computeHeightMm(odPupil, fit.rimOd?.bottomYpx, pxPerMmFaceD)
-        val heightOiMm = computeHeightMm(oiPupil, fit.rimOi?.bottomYpx, pxPerMmFaceD)
+        val heightOdMm = computeHeightMm(odPupil, fit.finalBottomOdYpx3250, pxPerMmFaceD)
+        val heightOiMm = computeHeightMm(oiPupil, fit.finalBottomOiYpx3250, pxPerMmFaceD)
 
         // ============================================================
         // 4) Ø útil (pupila -> placed FIL) +2mm

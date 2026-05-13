@@ -34,6 +34,7 @@ class ResultsPrecalActivity : ComponentActivity() {
     companion object {
         const val EXTRA_SHAPE_TRACE = "extra_shape_trace"
         const val EXTRA_PRECAL_METRICS = "extra_precal_metrics"
+        private const val ROTATION_SLIDER_HALF_RANGE_DEG = 180
 
         private const val STATE_LAST_PNG = "state_last_png"
         private const val STATE_LAST_FIL = "state_last_fil"
@@ -66,6 +67,7 @@ class ResultsPrecalActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_results_precal)
+        UiInsets3250.applySystemBarsPadding3250(findViewById(R.id.rootResultsPrecal))
 
         ivPhoto      = findViewById(R.id.ivPhoto)
         traceView    = findViewById(R.id.traceView)
@@ -131,12 +133,12 @@ class ResultsPrecalActivity : ComponentActivity() {
         })
 
 
-        // Rotación del FIL en el preview; HBOX/VBOX cambian con el eje; FED (2·Rmax) no.
-        seekRotate.max = 360
-        seekRotate.progress = 0
+        // Rotación del FIL en el preview; HBOX/VBOX cambian con el eje; FED/calibre no.
+        seekRotate.max = ROTATION_SLIDER_HALF_RANGE_DEG * 2
+        seekRotate.progress = ROTATION_SLIDER_HALF_RANGE_DEG
         seekRotate.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
             override fun onProgressChanged(sb: SeekBar?, progress: Int, fromUser: Boolean) {
-                currentRotationDeg = progress.toFloat() // sentido directo (tu CompareLineView gira la derecha)
+                currentRotationDeg = (progress - ROTATION_SLIDER_HALF_RANGE_DEG).toFloat()
                 compareView.setRotationDegrees(currentRotationDeg)
                 updateMetricsUI()
             }
@@ -229,6 +231,16 @@ class ResultsPrecalActivity : ComponentActivity() {
         outState.putString(STATE_LAST_FIL, lastFilUri?.toString())
     }
 
+    override fun onDestroy() {
+        super.onDestroy()
+        if (isChangingConfigurations) return
+        lastPngUri?.let { uri ->
+            if (uri.scheme == "file" && uri.path?.contains("precal_capture") == true) {
+                runCatching { File(uri.path.orEmpty()).delete() }
+            }
+        }
+    }
+
     private fun bindPreview(st: ShapeTraceResult) {
         st.imageUri?.let { uri ->
             ivPhoto.setImageURI(uri)
@@ -251,7 +263,7 @@ class ResultsPrecalActivity : ComponentActivity() {
         val hboxMm: Float,
         val vboxMm: Float,
         val circMm: Float, // perímetro
-        val fedMm: Float   // EYESIZ = 2·Rmax
+        val fedMm: Float   // Calibre/FED: mayor suma de radios opuestos
     ) {
         override fun equals(other: Any?): Boolean {
             if (this === other) return true
@@ -276,7 +288,7 @@ class ResultsPrecalActivity : ComponentActivity() {
     private data class GeoFromR(
         val hboxMm: Float,
         val vboxMm: Float,
-        val fedMm: Float // 2·Rmax
+        val fedMm: Float // Calibre/FED: mayor suma de radios opuestos
     )
 
     private fun computeGeoFromRadiiHundredths(radiiHundredths: IntArray): GeoFromR {
@@ -290,7 +302,7 @@ class ResultsPrecalActivity : ComponentActivity() {
         var maxX = -1e9
         var minY = 1e9
         var maxY = -1e9
-        var maxR = 0.0
+        var maxOppositeSum = 0.0
 
         for (i in 0 until n) {
             val rMm = radiiHundredths[i] / 100.0
@@ -301,13 +313,18 @@ class ResultsPrecalActivity : ComponentActivity() {
             if (x > maxX) maxX = x
             if (y < minY) minY = y
             if (y > maxY) maxY = y
-            val rr = hypot(x, y)
-            if (rr > maxR) maxR = rr
+        }
+
+        val half = n / 2
+        for (i in 0 until half) {
+            val opposite = (i + half) % n
+            val sumMm = (radiiHundredths[i] + radiiHundredths[opposite]) / 100.0
+            if (sumMm > maxOppositeSum) maxOppositeSum = sumMm
         }
 
         val hbox = (maxX - minX).toFloat()
         val vbox = (maxY - minY).toFloat()
-        val fed  = (2.0 * maxR).toFloat()
+        val fed  = maxOppositeSum.toFloat()
 
         return GeoFromR(hbox, vbox, fed)
     }
@@ -397,6 +414,7 @@ class ResultsPrecalActivity : ComponentActivity() {
         val rightMm = rToPolylineMm(geo.radiiHundredths)
 
         compareView.setTraces(leftMm, rightMm)
+        compareView.setAxisRadiiHundredths(rotateR(geo.radiiHundredths, currentRotationDeg))
         compareView.setRotationDegrees(-currentRotationDeg)
     }
 
@@ -441,6 +459,7 @@ class ResultsPrecalActivity : ComponentActivity() {
         val geo = simpleGeo ?: return
         val R = rotateR(geo.radiiHundredths, currentRotationDeg)
         val g = computeGeoFromRadiiHundredths(R)
+        compareView.setAxisRadiiHundredths(R)
         tvStatus.text = "OK - HBOX %.2f VBOX %.2f FED %.2f".format(
             Locale.US, g.hboxMm, g.vboxMm, g.fedMm
         )
@@ -531,6 +550,7 @@ class ResultsPrecalActivity : ComponentActivity() {
             } else if (!line.startsWith("HBOX=") &&
                 !line.startsWith("VBOX=") &&
                 !line.startsWith("FED=")  &&
+                !line.startsWith("EYESIZ=") &&
                 !line.startsWith("CIRC=") &&
                 line.isNotEmpty()) {
                 passthrough.add(line)
@@ -565,6 +585,7 @@ class ResultsPrecalActivity : ComponentActivity() {
         out.appendLine("FED=%.2f;?".format(Locale.US, geo.fedMm))
         out.appendLine("HBOX=%.2f;?".format(Locale.US, geo.hboxMm))
         out.appendLine("VBOX=%.2f;?".format(Locale.US, geo.vboxMm))
+        out.appendLine("EYESIZ=%.2f".format(Locale.US, geo.fedMm))
         out.appendLine()
         return out.toString()
     }

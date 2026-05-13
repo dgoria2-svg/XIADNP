@@ -298,7 +298,6 @@ object OutlineToFil {
         var minY = Double.POSITIVE_INFINITY
         var maxY = Double.NEGATIVE_INFINITY
 
-        var maxR = 0.0
         var circ = 0.0
 
         var prevX = 0.0
@@ -312,7 +311,6 @@ object OutlineToFil {
 
             minX = min(minX, x); maxX = max(maxX, x)
             minY = min(minY, y); maxY = max(maxY, y)
-            if (rMm > maxR) maxR = rMm
 
             if (i > 0) circ += hypot(x - prevX, y - prevY)
             prevX = x
@@ -325,11 +323,17 @@ object OutlineToFil {
             val y0 = r0 * sin(0.0)
             circ += hypot(x0 - prevX, y0 - prevY)
         }
+        var fed = 0.0
+        val half = N_SAMPLES / 2
+        for (i in 0 until half) {
+            val sum = (rHund[i] + rHund[(i + half) % N_SAMPLES]).toDouble() / 100.0
+            if (sum > fed) fed = sum
+        }
 
         return FilSimpleGeo(
             hboxMm = (maxX - minX).toFloat(),
             vboxMm = (maxY - minY).toFloat(),
-            fedMm = (2.0 * maxR).toFloat(),
+            fedMm = fed.toFloat(),
             circMm = circ.toFloat()
         )
     }

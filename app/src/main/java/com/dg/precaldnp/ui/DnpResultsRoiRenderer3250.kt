@@ -193,7 +193,7 @@ object DnpResultsRoiRenderer3250 {
             bmp = bmpOd,
             pupil = odPupil,
             placed = fit.placedOdUsed,
-            rimBottomY = fit.rimOd?.bottomYpx,
+            rimBottomY = fit.finalBottomOdYpx3250,
             eyeCenterX = odPupil?.x ?: rOd.exactCenterX()
         )
 
@@ -203,7 +203,7 @@ object DnpResultsRoiRenderer3250 {
             bmp = bmpOi,
             pupil = oiPupil,
             placed = fit.placedOiUsed,
-            rimBottomY = fit.rimOi?.bottomYpx,
+            rimBottomY = fit.finalBottomOiYpx3250,
             eyeCenterX = oiPupil?.x ?: rOi.exactCenterX()
         )
 

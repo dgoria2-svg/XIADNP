@@ -2,7 +2,6 @@ package com.dg.precaldnp.ui
 
 import android.Manifest
 import android.annotation.SuppressLint
-import android.content.ContentValues
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
@@ -10,7 +9,6 @@ import android.graphics.ImageDecoder
 import android.graphics.ImageFormat
 import android.net.Uri
 import android.os.Bundle
-import android.provider.MediaStore
 import android.util.Log
 import android.util.Size
 import android.view.Gravity
@@ -44,11 +42,15 @@ import com.dg.precaldnp.model.ShapeTraceResult
 import com.dg.precaldnp.overlay.OverlayGuide75View
 import com.dg.precaldnp.vision.LensTracer
 import com.dg.precaldnp.vision.RefCalibrator75
+import com.dg.precaldnp.vision.TemplateGeometryRectifier3250
+import com.dg.precaldnp.vision.TemplateGeometryResult3250
 import org.opencv.android.Utils
 import org.opencv.core.CvType
 import org.opencv.core.Mat
 import org.opencv.core.Scalar
 import org.opencv.imgproc.Imgproc
+import java.io.File
+import java.io.FileOutputStream
 import java.text.SimpleDateFormat
 import java.util.Locale
 import java.util.concurrent.Executor
@@ -96,6 +98,7 @@ class StillCaptureActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_still_capture)
+        UiInsets3250.applySystemBarsPadding3250(findViewById(R.id.root))
 
         previewView = findViewById(R.id.previewView)
         overlay = findViewById(R.id.overlayGuide)
@@ -251,17 +254,9 @@ class StillCaptureActivity : ComponentActivity() {
         val name = "PRECAL_" + SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US)
             .format(System.currentTimeMillis())
 
-        val contentValues = ContentValues().apply {
-            put(MediaStore.Images.Media.DISPLAY_NAME, "$name.jpg")
-            put(MediaStore.Images.Media.MIME_TYPE, "image/jpeg")
-            put(MediaStore.Images.Media.RELATIVE_PATH, "Pictures/medirDNP")
-        }
-
-        val output = ImageCapture.OutputFileOptions.Builder(
-            contentResolver,
-            MediaStore.Images.Media.EXTERNAL_CONTENT_URI,
-            contentValues
-        ).build()
+        val captureDir = File(cacheDir, "precal_capture").apply { mkdirs() }
+        val captureFile = File(captureDir, "$name.jpg")
+        val output = ImageCapture.OutputFileOptions.Builder(captureFile).build()
 
         capture.takePicture(output, exec, object : ImageCapture.OnImageSavedCallback {
             override fun onError(exc: ImageCaptureException) {
@@ -273,14 +268,7 @@ class StillCaptureActivity : ComponentActivity() {
             }
 
             override fun onImageSaved(outputFileResults: ImageCapture.OutputFileResults) {
-                val uri = outputFileResults.savedUri ?: run {
-                    Toast.makeText(
-                        this@StillCaptureActivity,
-                        getString(R.string.msg_error_captura),
-                        Toast.LENGTH_LONG
-                    ).show()
-                    return
-                }
+                val uri = Uri.fromFile(captureFile)
 
                 // ====== ACA SOLO: cartelito de espera mientras procesa ======
                 showProcessing(true, getString(R.string.precal_processing))
@@ -304,35 +292,56 @@ class StillCaptureActivity : ComponentActivity() {
                 finish()
             }
 
-        // 1) Calibrador pro (preferido)
-        val ref = RefCalibrator75.detect(bmp)
-        val pxPerMm = if (ref != null) {
-            Log.d(TAG, "PX/MM=%.4f (RefCalibrator75)".format(ref.pxPerMm))
-            ref.pxPerMm
-        } else {
-            // 2) Fallback Hough con anti-brillos y guardas
-            val g = detectGuide75(bmp)
-            val accepted = g?.let { acceptFallback(it, bmp.width, bmp.height) } ?: false
-            if (accepted) {
-                Log.d(TAG, "PX/MM=%.4f (Fallback Hough) score=%.1f".format(g.pxPerMm, g.score))
-                g.pxPerMm
-            } else {
-                Log.w(TAG, "Fallback Hough rechazado (score/centro/rango).")
-                null
+        val templateGeometry = TemplateGeometryRectifier3250.rectify(bmp)
+        val rectifiedBmp = templateGeometry.rectifiedBitmap
+
+        if (!templateGeometry.ok || rectifiedBmp == null) {
+            Log.w(TAG, "TemplateGeometryRectifier3250 rechazado: ${templateGeometry.reason}")
+            return runOnUi {
+                showProcessing(false)
+                Toast.makeText(this, getString(R.string.precal_toast_no_ref75), Toast.LENGTH_LONG)
+                    .show()
+                finish()
             }
-        } ?: return runOnUi {
+        }
+
+        val pxPerMm = templateGeometry.pxPerMmUsed.toFloat()
+        val ref = templateGeometry.toRef75()
+        val rectifiedUri = saveRectifiedBitmap(rectifiedBmp)
+
+        Log.d(
+            TAG,
+            "PAPER_SCALE_SAVE3250 pxPerMm=%.4f pxPerMmX=%.4f pxPerMmY=%.4f " +
+                    "templateVersion=%s cameraId=%s zoom=%.3f imageW=%d imageH=%d " +
+                    "orientation=rectified confidence=%.4f"
+                .format(
+                    templateGeometry.pxPerMmUsed,
+                    templateGeometry.pxPerMmMarkersX,
+                    templateGeometry.pxPerMmMarkersY,
+                    templateGeometry.templateVersion,
+                    cameraId,
+                    zoomRatio,
+                    rectifiedBmp.width,
+                    rectifiedBmp.height,
+                    templateGeometry.confidence
+                )
+        )
+
+        if (!pxPerMm.isFinite() || pxPerMm <= 0f) {
+            return runOnUi {
             showProcessing(false)
             Toast.makeText(this, getString(R.string.precal_toast_no_ref75), Toast.LENGTH_LONG)
                 .show()
             finish()
+            }
         }
 
         val metrics = LensTracer.trace(
-            bitmap = bmp,
+            bitmap = rectifiedBmp,
             pxPerMm = pxPerMm,
             cameraId = cameraId,
             zoom = zoomRatio,
-            refCircle = ref     // <-- ESTA es la clave
+            refCircle = ref
 
         ) ?: return runOnUi {
             showProcessing(false)
@@ -351,7 +360,7 @@ class StillCaptureActivity : ComponentActivity() {
             bboxWidthMm = null,
             bboxHeightMm = null,
             sharpness = metrics.sharpness,
-            imageUri = uri
+            imageUri = rectifiedUri ?: uri
         )
 
         runOnUi {
@@ -361,6 +370,54 @@ class StillCaptureActivity : ComponentActivity() {
                 .putExtra(ResultsPrecalActivity.EXTRA_PRECAL_METRICS, metrics)
             startActivity(intent)
             finish()
+        }
+    }
+
+    private fun TemplateGeometryResult3250.toRef75(): RefCalibrator75.Ref75 {
+        val c = circleCenterRectified ?: android.graphics.PointF(
+            rectifiedBitmap?.width?.times(0.5f) ?: 0f,
+            rectifiedBitmap?.height?.times(0.5f) ?: 0f
+        )
+        val r = (circleDiameterPx * 0.5).takeIf { it.isFinite() && it > 0.0 }
+            ?: (0.5 * TemplateGeometryRectifier3250.CIRCLE_DIAMETER_MM * pxPerMmUsed)
+        val barMid = barEndpointsRectified?.let { (a, b) ->
+            android.graphics.PointF((a.x + b.x) * 0.5f, (a.y + b.y) * 0.5f)
+        }
+        val barLenMm = if (barLengthPx.isFinite() && pxPerMmUsed > 1e-6) {
+            (barLengthPx / pxPerMmUsed).toFloat()
+        } else {
+            null
+        }
+        return RefCalibrator75.Ref75(
+            pxPerMm = pxPerMmUsed.toFloat(),
+            cx = c.x,
+            cy = c.y,
+            rPx = r.toFloat(),
+            thetaPageDeg = 0f,
+            barMidX = barMid?.x,
+            barMidY = barMid?.y,
+            barLenMm = barLenMm,
+            coverageCircle = confidence.toFloat(),
+            sharpness = 0f,
+            confidence = confidence.toFloat(),
+            pxPerMmX = pxPerMmMarkersX.toFloat(),
+            pxPerMmY = pxPerMmMarkersY.toFloat()
+        )
+    }
+
+    private fun saveRectifiedBitmap(bmp: Bitmap): Uri? {
+        return try {
+            val name = "PRECAL_RECTIFIED_" + SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US)
+                .format(System.currentTimeMillis()) + ".png"
+            val dir = File(cacheDir, "precal_rectified").apply { mkdirs() }
+            val file = File(dir, name)
+            FileOutputStream(file).use { out ->
+                bmp.compress(Bitmap.CompressFormat.PNG, 100, out)
+            }
+            Uri.fromFile(file)
+        } catch (t: Throwable) {
+            Log.w(TAG, "No se pudo guardar rectificada: ${t.message}")
+            null
         }
     }
 

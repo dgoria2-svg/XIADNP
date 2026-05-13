@@ -139,7 +139,7 @@ object DnpBurstOrchestrator3250 {
                             val qualifies = (bestK.size < k) || (sharp > minSharp)
 
                             if (qualifies) {
-                                // Persistimos como PNG lossless (ya rotado). Esto es lo que alimenta RimDetector.
+                                // Persistimos como PNG lossless (ya rotado). Esto alimenta el pipeline de medicion.
                                 val bmp = imageProxyToBitmapArgb88883250(image)
                                 if (bmp == null) {
                                     Log.w(TAG, "skip frame: cannot decode to bitmap (fmt=${image.format} planes=${image.planes.size})")
