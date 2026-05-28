@@ -24,7 +24,14 @@ data class DnpMetrics3250(
     val heightOiMm: Double,
 
     val diamUtilOdMm: Double,       // Ø útil desde pupila->FIL (+2mm)
-    val diamUtilOiMm: Double
+    val diamUtilOiMm: Double,
+
+    val metricStatusOd3250: String = "",
+    val metricStatusOi3250: String = "",
+    val metricSourceOd3250: String = "",
+    val metricSourceOi3250: String = "",
+    val metricReasonOd3250: String = "",
+    val metricReasonOi3250: String = ""
 )
 
 object DnpFaceMetrics3250 {
@@ -69,7 +76,13 @@ object DnpFaceMetrics3250 {
                     heightOdMm = Double.NaN,
                     heightOiMm = Double.NaN,
                     diamUtilOdMm = Double.NaN,
-                    diamUtilOiMm = Double.NaN
+                    diamUtilOiMm = Double.NaN,
+                    metricStatusOd3250 = fit.metricStatusOd3250,
+                    metricStatusOi3250 = fit.metricStatusOi3250,
+                    metricSourceOd3250 = fit.fitSourceOd3250,
+                    metricSourceOi3250 = fit.fitSourceOi3250,
+                    metricReasonOd3250 = fit.metricReasonOd3250,
+                    metricReasonOi3250 = fit.metricReasonOi3250
                 )
             }
 
@@ -314,7 +327,13 @@ object DnpFaceMetrics3250 {
             heightOiMm = heightOiMm,
 
             diamUtilOdMm = diamUtilOdMm,
-            diamUtilOiMm = diamUtilOiMm
+            diamUtilOiMm = diamUtilOiMm,
+            metricStatusOd3250 = fit.metricStatusOd3250,
+            metricStatusOi3250 = fit.metricStatusOi3250,
+            metricSourceOd3250 = fit.fitSourceOd3250,
+            metricSourceOi3250 = fit.fitSourceOi3250,
+            metricReasonOd3250 = fit.metricReasonOd3250,
+            metricReasonOi3250 = fit.metricReasonOi3250
         )
     }
 

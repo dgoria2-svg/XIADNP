@@ -47,7 +47,14 @@ data class MeasurementResult(
     // Stats útiles para depurar ARC-FIT
     val arcFitRotDeg3250: Double = Double.NaN,
     val arcFitRmsPx3250: Double = Double.NaN,
-    val arcFitUsedSamples3250: Int = 0
+    val arcFitUsedSamples3250: Int = 0,
+
+    val metricStatusOd3250: String = "",
+    val metricStatusOi3250: String = "",
+    val metricSourceOd3250: String = "",
+    val metricSourceOi3250: String = "",
+    val metricReasonOd3250: String = "",
+    val metricReasonOi3250: String = ""
 ) : Parcelable {
 
     // Alias semántico correcto

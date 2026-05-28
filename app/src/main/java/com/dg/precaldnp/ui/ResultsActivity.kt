@@ -265,7 +265,14 @@ class ResultsActivity : ComponentActivity() {
             appendLine(getString(R.string.results_line_alt_fmt, f(r.altOdMm), f(r.altOiMm)))
 
             // Ø útil
-            append(getString(R.string.results_line_diam_fmt, f(r.diamUtilOdMm), f(r.diamUtilOiMm)))
+            appendLine(getString(R.string.results_line_diam_fmt, f(r.diamUtilOdMm), f(r.diamUtilOiMm)))
+
+            val statusOd = r.metricStatusOd3250.takeIf { it.isNotBlank() } ?: "not reported"
+            val statusOi = r.metricStatusOi3250.takeIf { it.isNotBlank() } ?: "not reported"
+            val sourceOd = r.metricSourceOd3250.takeIf { it.isNotBlank() } ?: "unknown"
+            val sourceOi = r.metricSourceOi3250.takeIf { it.isNotBlank() } ?: "unknown"
+            appendLine("Metrica OD: $statusOd | $sourceOd")
+            append("Metrica OI: $statusOi | $sourceOi")
         }
     }
 }

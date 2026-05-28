@@ -33,6 +33,7 @@ object DnpResultsRoiRenderer3250 {
         val pupil: PointF?,
         val placed: List<PointF>?,
         val rimBottomY: Float?,
+        val source3250: String,
         val eyeCenterX: Float,
         var dstX: Float = 0f,
         var dstY: Float = 0f
@@ -203,6 +204,7 @@ object DnpResultsRoiRenderer3250 {
             pupil = odPupil,
             placed = fit.placedOdUsed,
             rimBottomY = fit.finalBottomOdYpx3250,
+            source3250 = fit.fitSourceOd3250,
             eyeCenterX = odPupil?.x ?: rOd.exactCenterX()
         )
 
@@ -213,6 +215,7 @@ object DnpResultsRoiRenderer3250 {
             pupil = oiPupil,
             placed = fit.placedOiUsed,
             rimBottomY = fit.finalBottomOiYpx3250,
+            source3250 = fit.fitSourceOi3250,
             eyeCenterX = oiPupil?.x ?: rOi.exactCenterX()
         )
 
@@ -265,6 +268,16 @@ object DnpResultsRoiRenderer3250 {
             color = ORANGE
             strokeWidth = baseStroke * 1.10f
         }
+        val paintFilRadial = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
+            color = Color.rgb(255, 35, 35)
+            strokeWidth = baseStroke * 1.20f
+        }
+        val paintFilOther = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
+            color = Color.rgb(0, 255, 110)
+            strokeWidth = baseStroke
+        }
         val paintDot = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             style = Paint.Style.FILL
             color = CYAN
@@ -283,6 +296,18 @@ object DnpResultsRoiRenderer3250 {
         }
         drawPupil(tileOd.pupil, tileOd)
         drawPupil(tileOi.pupil, tileOi)
+
+        fun drawPlacedFil(tile: Tile3250) {
+            val pts = tile.placed ?: return
+            if (pts.size < 2) return
+            val paint = if (tile.source3250.contains("iris_radial", ignoreCase = true)) paintFilRadial else paintFilOther
+            for (i in 1 until pts.size) {
+                c.drawLine(mapX(pts[i - 1].x, tile), mapY(pts[i - 1].y, tile), mapX(pts[i].x, tile), mapY(pts[i].y, tile), paint)
+            }
+            c.drawLine(mapX(pts.last().x, tile), mapY(pts.last().y, tile), mapX(pts.first().x, tile), mapY(pts.first().y, tile), paint)
+        }
+        drawPlacedFil(tileOd)
+        drawPlacedFil(tileOi)
 
         // Altura (pupila -> bottom rim)
         fun drawHeight(p: PointF?, bottomY: Float?, tile: Tile3250) {
