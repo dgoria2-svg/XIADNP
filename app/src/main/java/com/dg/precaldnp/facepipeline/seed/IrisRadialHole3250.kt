@@ -87,6 +87,9 @@ object IrisRadialHole3250 {
         val roiH3250: Int,
         val grayRoiU83250: ByteArray,
         val edgeU83250: ByteArray,
+        val radialSourcePolys3250: List<EdgeMapPolylineDebug3250.Polyline3250> = emptyList(),
+        val radialSourceMaskU83250: ByteArray? = null,
+        val edgeFallbackAllowed3250: Boolean = false,
         val hardEyeMaskU83250: ByteArray?,
         val softEyeMaskU83250: ByteArray?,
         val pupilLocal3250: PointF?,
@@ -113,6 +116,13 @@ object IrisRadialHole3250 {
 
         val pupil3250 = input3250.pupilLocal3250!!
         val filBox3250 = bboxOf3250(input3250.filSeedPtsLocal3250)!!
+        Log.d(
+            TAG,
+            "IRIS_RADIAL_SOURCE3250[${input3250.side3250}] source=radial_hole_source " +
+                "edgeFallbackAllowed=${input3250.edgeFallbackAllowed3250} " +
+                "inputPolys=${input3250.radialSourcePolys3250.size} " +
+                "inputPts=${input3250.radialSourcePolys3250.sumOf { it.pointsLocal.size }}"
+        )
         val pxmm3250 = input3250.pxPerMmSeed3250.takeIf { it.isFinite() && it > 1e-3f } ?: run {
             val wPx3250 = filBox3250.width().coerceAtLeast(1f)
             val hMm3250 = input3250.hboxMm3250.takeIf { it.isFinite() && it > 1f } ?: 55f
@@ -320,7 +330,9 @@ object IrisRadialHole3250 {
                 exitR3250 = r3250
             }
             val canSeeEdge3250 = exitR3250?.let { r3250 >= it + minMaskExitGap3250 } == true
-            if (canSeeEdge3250 && edgeNear3250(input3250.edgeU83250, input3250.roiW3250, input3250.roiH3250, p3250, 1)) {
+            val edgeHit3250 = edgeNear3250(input3250.edgeU83250, input3250.roiW3250, input3250.roiH3250, p3250, 1)
+            val sourceHit3250 = edgeNear3250(input3250.radialSourceMaskU83250, input3250.roiW3250, input3250.roiH3250, p3250, 2)
+            if (canSeeEdge3250 && edgeHit3250 && (sourceHit3250 || input3250.edgeFallbackAllowed3250)) {
                 if (first3250 == null) {
                     first3250 = p3250
                     r3250 += minOuterGap3250
@@ -594,7 +606,8 @@ object IrisRadialHole3250 {
         return (mask3250[y3250 * w3250 + x3250].toInt() and 0xFF) != 0
     }
 
-    private fun edgeNear3250(edge3250: ByteArray, w3250: Int, h3250: Int, p3250: PointF, rad3250: Int): Boolean {
+    private fun edgeNear3250(edge3250: ByteArray?, w3250: Int, h3250: Int, p3250: PointF, rad3250: Int): Boolean {
+        if (edge3250 == null || edge3250.size < w3250 * h3250) return false
         val cx3250 = p3250.x.roundToInt()
         val cy3250 = p3250.y.roundToInt()
         for (yy3250 in cy3250 - rad3250..cy3250 + rad3250) {

@@ -1250,6 +1250,44 @@ fun preSeedDistancePointSegmentPx3250(
         val irisRadialPxmmOi3250 = observedRimSeedOi3250.pxPerMmSeed3250
             .takeIf { it.isFinite() && it > 1e-3f }
             ?: roiSrc.pxPerMmGuessFace
+        val radialHoleSourceOd3250 = buildRadialHoleSource3250(
+            ctx3250 = ctx,
+            eyeLabel3250 = "OD",
+            grayRoiU83250 = edgePackOd3250.grayU83250,
+            rawPolys3250 = holeRawPolysOd3250.polylines,
+            semanticGuide3250 = semanticGuides3250.first,
+            eyeHardMaskU83250 = edgeAnatomyMasksOd3250.hardVetoU83250,
+            pupilLocal3250 = preSeedPupilOdLocal3250,
+            filSeedLocal3250 = filOdLocal3250,
+            roiW3250 = edgePackOd3250.w3250,
+            roiH3250 = edgePackOd3250.h3250,
+            pxPerMmSeed3250 = irisRadialPxmmOd3250,
+            dumpName3250 = "RADIAL_HOLE_SOURCE_POLYS_OD"
+        )
+        val radialHoleSourceOi3250 = buildRadialHoleSource3250(
+            ctx3250 = ctx,
+            eyeLabel3250 = "OI",
+            grayRoiU83250 = edgePackOi3250.grayU83250,
+            rawPolys3250 = holeRawPolysOi3250.polylines,
+            semanticGuide3250 = semanticGuides3250.second,
+            eyeHardMaskU83250 = edgeAnatomyMasksOi3250.hardVetoU83250,
+            pupilLocal3250 = preSeedPupilOiLocal3250,
+            filSeedLocal3250 = filOiLocal3250,
+            roiW3250 = edgePackOi3250.w3250,
+            roiH3250 = edgePackOi3250.h3250,
+            pxPerMmSeed3250 = irisRadialPxmmOi3250,
+            dumpName3250 = "RADIAL_HOLE_SOURCE_POLYS_OI"
+        )
+        val radialSourceEdgeOd3250 = rasterizePolysToEdgeU83250(
+            radialHoleSourceOd3250.radialSourcePolys3250,
+            edgePackOd3250.w3250,
+            edgePackOd3250.h3250
+        )
+        val radialSourceEdgeOi3250 = rasterizePolysToEdgeU83250(
+            radialHoleSourceOi3250.radialSourcePolys3250,
+            edgePackOi3250.w3250,
+            edgePackOi3250.h3250
+        )
         val irisRadialInputOd3250 = IrisRadialHole3250.Input3250(
             ctx3250 = ctx,
             side3250 = "OD",
@@ -1257,6 +1295,9 @@ fun preSeedDistancePointSegmentPx3250(
             roiH3250 = edgePackOd3250.h3250,
             grayRoiU83250 = edgePackOd3250.grayU83250,
             edgeU83250 = edgePackOd3250.detectorInputU83250,
+            radialSourcePolys3250 = radialHoleSourceOd3250.radialSourcePolys3250,
+            radialSourceMaskU83250 = radialSourceEdgeOd3250,
+            edgeFallbackAllowed3250 = false,
             hardEyeMaskU83250 = edgeAnatomyMasksOd3250.hardVetoU83250,
             softEyeMaskU83250 = edgeAnatomyMasksOd3250.softVetoU83250,
             pupilLocal3250 = preSeedPupilOdLocal3250,
@@ -1274,6 +1315,9 @@ fun preSeedDistancePointSegmentPx3250(
             roiH3250 = edgePackOi3250.h3250,
             grayRoiU83250 = edgePackOi3250.grayU83250,
             edgeU83250 = edgePackOi3250.detectorInputU83250,
+            radialSourcePolys3250 = radialHoleSourceOi3250.radialSourcePolys3250,
+            radialSourceMaskU83250 = radialSourceEdgeOi3250,
+            edgeFallbackAllowed3250 = false,
             hardEyeMaskU83250 = edgeAnatomyMasksOi3250.hardVetoU83250,
             softEyeMaskU83250 = edgeAnatomyMasksOi3250.softVetoU83250,
             pupilLocal3250 = preSeedPupilOiLocal3250,
@@ -1725,13 +1769,21 @@ fun preSeedDistancePointSegmentPx3250(
             eyeFitResultOd3250.pxPerMm3250?.toDouble()?.takeIf { it.isFinite() && it > 1e-6 },
             eyeFitResultOi3250.pxPerMm3250?.toDouble()?.takeIf { it.isFinite() && it > 1e-6 }
         )
+        val officialPxMmCandidates3250 = listOfNotNull(
+            eyeFitResultOd3250.pxPerMm3250?.toDouble()?.takeIf {
+                it.isFinite() && it > 1e-6 && metricStateOd3250.official3250
+            },
+            eyeFitResultOi3250.pxPerMm3250?.toDouble()?.takeIf {
+                it.isFinite() && it > 1e-6 && metricStateOi3250.official3250
+            }
+        )
         val officialPxPerMm3250 =
             if (finalPxMmCandidates3250.isNotEmpty()) finalPxMmCandidates3250.average() else Double.NaN
         Log.d(
             TAG,
-            "METRIC_FALLBACK_65_AUDIT3250 metricSource=${if (finalPxMmCandidates3250.isNotEmpty()) "FINAL_FIT_PXMM" else "NO_OFFICIAL_FIT_PXMM"} " +
-                "official=${finalPxMmCandidates3250.isNotEmpty()} fallback65Used=false " +
-                "metricStatus=${if (finalPxMmCandidates3250.isNotEmpty()) "OFFICIAL_FIT_SCALE" else "NO_SCALE_AUTHORITY"} " +
+            "METRIC_FALLBACK_65_AUDIT3250 metricSource=${if (finalPxMmCandidates3250.isNotEmpty()) "FINAL_FIT_PXMM" else "NO_FIT_PXMM"} " +
+                "official=${officialPxMmCandidates3250.isNotEmpty()} fallback65Used=false " +
+                "metricStatus=${if (officialPxMmCandidates3250.isNotEmpty()) "OFFICIAL_FIT_SCALE" else if (finalPxMmCandidates3250.isNotEmpty()) "ESTIMATED_FIT_SCALE" else "NO_SCALE_AUTHORITY"} " +
                 "pxmmGuessUsedAsTruth=false basePxmm=${fmt33250(baseFit3250.pxPerMmFaceD.toFloat())} " +
                 "officialPxmm=${fmt33250(officialPxPerMm3250.toFloat())} odCandidates=${eyeFitResultOd3250.pxPerMm3250} oiCandidates=${eyeFitResultOi3250.pxPerMm3250}"
         )
@@ -4795,6 +4847,27 @@ private fun countNzU83250(src3250: ByteArray?): Int {
         val rejectReason3250: String
     )
 
+    private data class RadialHoleSourceDecision3250(
+        val poly3250: EdgeMapPolylineDebug3250.Polyline3250,
+        val kept3250: Boolean,
+        val reason3250: String,
+        val support3250: String,
+        val color3250: Int
+    )
+
+    private data class RadialHoleSourceResult3250(
+        val radialSourcePolys3250: List<EdgeMapPolylineDebug3250.Polyline3250>,
+        val decisions3250: List<RadialHoleSourceDecision3250>,
+        val rejectedTiny3250: Int,
+        val rejectedOrphan3250: Int,
+        val rejectedEyeInterior3250: Int,
+        val rejectedPeriocular3250: Int,
+        val keptEyeglassSupport3250: Int,
+        val keptBoundarySupport3250: Int,
+        val keptStructural3250: Int,
+        val reason3250: String
+    )
+
     private fun preFitBottomCount3250(
         polys3250: List<EdgeMapPolylineDebug3250.Polyline3250>,
         filPtsLocal3250: List<PointF>
@@ -4806,6 +4879,269 @@ private fun countNzU83250(src3250: ByteArray?): Int {
             val arc3250 = arcLengthPx3250(poly3250.pointsLocal)
             pBox3250.centerY() >= bottomY3250 && arc3250 >= max(10f, box3250.width() * 0.035f)
         }
+    }
+
+    private fun buildRadialHoleSource3250(
+        ctx3250: Context,
+        eyeLabel3250: String,
+        grayRoiU83250: ByteArray,
+        rawPolys3250: List<EdgeMapPolylineDebug3250.Polyline3250>,
+        semanticGuide3250: SemanticSeedGuide3250?,
+        eyeHardMaskU83250: ByteArray?,
+        pupilLocal3250: PointF,
+        filSeedLocal3250: List<PointF>,
+        roiW3250: Int,
+        roiH3250: Int,
+        pxPerMmSeed3250: Float,
+        dumpName3250: String
+    ): RadialHoleSourceResult3250 {
+        val roiShort3250 = min(roiW3250, roiH3250).toFloat().coerceAtLeast(1f)
+        val pxmm3250 = pxPerMmSeed3250.takeIf { it.isFinite() && it > 1e-3f } ?: 5f
+        val filBox3250 = bboxOf3250(filSeedLocal3250)
+        val filBandTol3250 = max(pxmm3250 * 3.0f, (filBox3250?.width() ?: roiShort3250) * 0.075f)
+        val pupilRx3250 = max(pxmm3250 * 15f, roiW3250 * 0.17f)
+        val pupilRy3250 = max(pxmm3250 * 9f, roiH3250 * 0.10f)
+        val decisions3250 = ArrayList<RadialHoleSourceDecision3250>(rawPolys3250.size)
+        val kept3250 = ArrayList<EdgeMapPolylineDebug3250.Polyline3250>()
+        var rejectedTiny3250 = 0
+        var rejectedOrphan3250 = 0
+        var rejectedEyeInterior3250 = 0
+        var rejectedPeriocular3250 = 0
+        var keptEyeglassSupport3250 = 0
+        var keptBoundarySupport3250 = 0
+        var keptStructural3250 = 0
+
+        rawPolys3250.forEachIndexed { idx3250, poly3250 ->
+            val pts3250 = poly3250.pointsLocal
+            val box3250 = bboxOf3250(pts3250)
+            val arc3250 = arcLengthPx3250(pts3250)
+            val span3250 = box3250?.let { max(it.width(), it.height()) } ?: 0f
+            val tiny3250 = pts3250.size < 6 || arc3250 < max(12f, roiShort3250 * 0.032f) || span3250 < max(7f, roiShort3250 * 0.020f)
+            val role3250 = classifyPrePolylineRole3250(eyeLabel3250, poly3250, roiW3250, roiH3250)
+            val semantic3250 = FilSeedBuilder3250.classifySeedPolylineBySemanticEyeglass3250(idx3250, poly3250, semanticGuide3250)
+            val support3250 = when {
+                semantic3250.boundaryFrac3250 >= 0.08f || semantic3250.bandFrac3250 >= 0.12f -> "boundary"
+                semantic3250.protectFrac3250 >= 0.18f || semantic3250.eyeglassFrac3250 >= 0.08f -> "eyeglass"
+                else -> preSeedEyeglassSupport3250(poly3250, semanticGuide3250) ?: "none"
+            }
+            val hardOverlap3250 = ratioOnMask3250(pts3250, eyeHardMaskU83250, roiW3250, roiH3250)
+            val center3250 = box3250?.let { PointF(it.centerX(), it.centerY()) }
+            val nearPupil3250 = center3250?.let {
+                val dx3250 = (it.x - pupilLocal3250.x) / pupilRx3250
+                val dy3250 = (it.y - pupilLocal3250.y) / pupilRy3250
+                dx3250 * dx3250 + dy3250 * dy3250 <= 1f
+            } ?: true
+            val inPupilBandRatio3250 = pts3250.count { p3250 ->
+                val dx3250 = (p3250.x - pupilLocal3250.x) / pupilRx3250
+                val dy3250 = (p3250.y - pupilLocal3250.y) / pupilRy3250
+                dx3250 * dx3250 + dy3250 * dy3250 <= 1f
+            }.toFloat() / pts3250.size.coerceAtLeast(1).toFloat()
+            val medianDistToFil3250 = medianDistToPolyline3250(pts3250, filSeedLocal3250)
+            val nearFilBand3250 = medianDistToFil3250.isFinite() && medianDistToFil3250 <= filBandTol3250
+            val structural3250 = role3250.structural3250 && role3250.sector3250 != "NOISE"
+            val protectedBySupport3250 = support3250 == "boundary" || support3250 == "eyeglass"
+            val eyeInterior3250 =
+                (hardOverlap3250 >= 0.14f || semantic3250.interiorFrac3250 >= 0.55f) &&
+                    !protectedBySupport3250 &&
+                    !nearFilBand3250
+            val periocular3250 =
+                nearPupil3250 &&
+                    inPupilBandRatio3250 >= 0.30f &&
+                    !protectedBySupport3250 &&
+                    !structural3250
+            val orphanInterior3250 =
+                nearPupil3250 &&
+                    !nearFilBand3250 &&
+                    !protectedBySupport3250 &&
+                    !structural3250
+            val keepReason3250 = when {
+                protectedBySupport3250 && nearFilBand3250 -> "kept_${support3250}_support"
+                protectedBySupport3250 && !eyeInterior3250 && !periocular3250 -> "kept_${support3250}_support_low_weight"
+                structural3250 && nearFilBand3250 -> "kept_structural"
+                structural3250 && role3250.sector3250 == "BOTTOM" -> "kept_structural_bottom"
+                else -> null
+            }
+            val rejectReason3250 = when {
+                tiny3250 && !protectedBySupport3250 -> "rejectedTiny"
+                eyeInterior3250 -> "rejectedEyeInterior"
+                periocular3250 -> "rejectedPeriocular"
+                orphanInterior3250 -> "rejectedOrphan"
+                keepReason3250 == null -> "rejectedOrphan"
+                else -> null
+            }
+            if (keepReason3250 != null && rejectReason3250 == null) {
+                kept3250 += poly3250
+                when {
+                    support3250 == "boundary" -> keptBoundarySupport3250++
+                    support3250 == "eyeglass" -> keptEyeglassSupport3250++
+                    else -> keptStructural3250++
+                }
+                decisions3250 += RadialHoleSourceDecision3250(
+                    poly3250 = poly3250,
+                    kept3250 = true,
+                    reason3250 = keepReason3250,
+                    support3250 = support3250,
+                    color3250 = when (support3250) {
+                        "boundary" -> Color.rgb(0, 180, 255)
+                        "eyeglass" -> Color.rgb(0, 255, 80)
+                        else -> Color.rgb(255, 220, 0)
+                    }
+                )
+            } else {
+                val reason3250 = rejectReason3250 ?: "rejectedOrphan"
+                when (reason3250) {
+                    "rejectedTiny" -> rejectedTiny3250++
+                    "rejectedEyeInterior" -> rejectedEyeInterior3250++
+                    "rejectedPeriocular" -> rejectedPeriocular3250++
+                    else -> rejectedOrphan3250++
+                }
+                decisions3250 += RadialHoleSourceDecision3250(
+                    poly3250 = poly3250,
+                    kept3250 = false,
+                    reason3250 = reason3250,
+                    support3250 = support3250,
+                    color3250 = when (reason3250) {
+                        "rejectedTiny" -> Color.rgb(150, 150, 150)
+                        "rejectedEyeInterior" -> Color.rgb(30, 120, 255)
+                        "rejectedPeriocular" -> Color.rgb(255, 130, 0)
+                        else -> Color.rgb(255, 40, 40)
+                    }
+                )
+            }
+        }
+        val reason3250 = if (kept3250.isNotEmpty()) "ok" else "no_radial_source_after_cleanup"
+        Log.d(
+            TAG,
+            "RADIAL_HOLE_SOURCE3250[$eyeLabel3250] rawPolys=${rawPolys3250.size} rawPts=${rawPolys3250.sumOf { it.pointsLocal.size }} " +
+                "keptPolys=${kept3250.size} keptPts=${kept3250.sumOf { it.pointsLocal.size }} " +
+                "rejectedTiny=$rejectedTiny3250 rejectedOrphan=$rejectedOrphan3250 " +
+                "rejectedEyeInterior=$rejectedEyeInterior3250 rejectedPeriocular=$rejectedPeriocular3250 " +
+                "keptEyeglassSupport=$keptEyeglassSupport3250 keptBoundarySupport=$keptBoundarySupport3250 " +
+                "keptStructural=$keptStructural3250 sourcePolicy=seed_logic_reused_not_seed_output reason=$reason3250"
+        )
+        dumpRadialHoleSourcePolys3250(
+            ctx3250 = ctx3250,
+            grayRoiU83250 = grayRoiU83250,
+            roiW3250 = roiW3250,
+            roiH3250 = roiH3250,
+            decisions3250 = decisions3250,
+            filSeedLocal3250 = filSeedLocal3250,
+            pupilLocal3250 = pupilLocal3250,
+            eyeLabel3250 = eyeLabel3250,
+            name3250 = dumpName3250
+        )
+        return RadialHoleSourceResult3250(
+            radialSourcePolys3250 = kept3250,
+            decisions3250 = decisions3250,
+            rejectedTiny3250 = rejectedTiny3250,
+            rejectedOrphan3250 = rejectedOrphan3250,
+            rejectedEyeInterior3250 = rejectedEyeInterior3250,
+            rejectedPeriocular3250 = rejectedPeriocular3250,
+            keptEyeglassSupport3250 = keptEyeglassSupport3250,
+            keptBoundarySupport3250 = keptBoundarySupport3250,
+            keptStructural3250 = keptStructural3250,
+            reason3250 = reason3250
+        )
+    }
+
+    private fun dumpRadialHoleSourcePolys3250(
+        ctx3250: Context,
+        grayRoiU83250: ByteArray,
+        roiW3250: Int,
+        roiH3250: Int,
+        decisions3250: List<RadialHoleSourceDecision3250>,
+        filSeedLocal3250: List<PointF>,
+        pupilLocal3250: PointF,
+        eyeLabel3250: String,
+        name3250: String
+    ) {
+        if (!DEBUG_IRIS_RADIAL_HOLE_DUMP_3250 || roiW3250 <= 0 || roiH3250 <= 0 || grayRoiU83250.size < roiW3250 * roiH3250) return
+        val bmp3250 = createBitmap(roiW3250, roiH3250)
+        val c3250 = Canvas(bmp3250)
+        val pixels3250 = IntArray(roiW3250 * roiH3250)
+        for (i3250 in pixels3250.indices) {
+            val g3250 = grayRoiU83250[i3250].toInt() and 0xFF
+            pixels3250[i3250] = Color.rgb(g3250, g3250, g3250)
+        }
+        bmp3250.setPixels(pixels3250, 0, roiW3250, 0, 0, roiW3250, roiH3250)
+        val pFil3250 = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
+            color = Color.rgb(0, 120, 255)
+            strokeWidth = 2.0f
+        }
+        val pPupil3250 = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
+            color = Color.CYAN
+            strokeWidth = 2.0f
+        }
+        decisions3250.forEach { decision3250 ->
+            val p3250 = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                style = Paint.Style.STROKE
+                color = decision3250.color3250
+                strokeWidth = if (decision3250.kept3250) 2.1f else 1.2f
+            }
+            drawPolylineLocal3250(c3250, decision3250.poly3250.pointsLocal, p3250)
+        }
+        drawPolylineLocal3250(c3250, filSeedLocal3250, pFil3250)
+        c3250.drawCircle(pupilLocal3250.x, pupilLocal3250.y, 5f, pPupil3250)
+        val pText3250 = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.FILL
+            color = Color.WHITE
+            textSize = max(12f, min(roiW3250, roiH3250) / 34f)
+        }
+        c3250.drawText(
+            "RADIAL_HOLE_SOURCE $eyeLabel3250 kept=${decisions3250.count { it.kept3250 }}/${decisions3250.size}",
+            8f,
+            18f,
+            pText3250
+        )
+        val uri3250 = EdgeMapPolylineDebugRenderer3250.saveBitmapToGallery3250(ctx3250, bmp3250, name3250)
+        Log.d(TAG, "RADIAL_HOLE_SOURCE_DUMP3250[$eyeLabel3250] name=$name3250 uri=$uri3250")
+    }
+
+    private fun ratioOnMask3250(
+        pts3250: List<PointF>,
+        maskU83250: ByteArray?,
+        roiW3250: Int,
+        roiH3250: Int
+    ): Float {
+        val mask3250 = maskU83250 ?: return 0f
+        if (mask3250.size < roiW3250 * roiH3250 || pts3250.isEmpty()) return 0f
+        var samples3250 = 0
+        var hits3250 = 0
+        val step3250 = max(1, pts3250.size / 96)
+        var i3250 = 0
+        while (i3250 < pts3250.size) {
+            val p3250 = pts3250[i3250]
+            val x3250 = p3250.x.roundToInt()
+            val y3250 = p3250.y.roundToInt()
+            if (x3250 in 0 until roiW3250 && y3250 in 0 until roiH3250) {
+                samples3250++
+                if ((mask3250[y3250 * roiW3250 + x3250].toInt() and 0xFF) != 0) hits3250++
+            }
+            i3250 += step3250
+        }
+        return hits3250.toFloat() / samples3250.coerceAtLeast(1).toFloat()
+    }
+
+    private fun medianDistToPolyline3250(
+        pts3250: List<PointF>,
+        filPts3250: List<PointF>
+    ): Float {
+        if (pts3250.isEmpty() || filPts3250.isEmpty()) return Float.NaN
+        val dists3250 = ArrayList<Float>()
+        val step3250 = max(1, pts3250.size / 80)
+        var i3250 = 0
+        while (i3250 < pts3250.size) {
+            var best3250 = Float.POSITIVE_INFINITY
+            for (q3250 in filPts3250) {
+                val d3250 = distPoints3250(pts3250[i3250], q3250)
+                if (d3250 < best3250) best3250 = d3250
+            }
+            dists3250 += best3250
+            i3250 += step3250
+        }
+        return medianFloat3250(dists3250)
     }
 
     private fun dumpSeedGuideMaskRoi3250(
