@@ -834,8 +834,10 @@ object DebugPieceInHole3250 {
                 filBox3250 = filBox3250
             )
         }
-        val dists3250 = pairs3250.map { it.dist3250 }
-        val signed3250 = pairs3250.map { it.signedResidual3250 }
+        val scoringPairs3250 =
+            if (physicalInnerEdgeMode3250) pairs3250.filter { it.usedForFit3250 } else pairs3250
+        val dists3250 = scoringPairs3250.map { it.dist3250 }
+        val signed3250 = scoringPairs3250.map { it.signedResidual3250 }
         val coverage3250 = dists3250.count { it <= tubePx3250 }.toFloat() / greenSamples3250.size.coerceAtLeast(1).toFloat()
         val median3250 = percentile3250(dists3250, 0.50f)
         val p903250 = percentile3250(dists3250, 0.90f)
@@ -866,6 +868,7 @@ object DebugPieceInHole3250 {
         val physicalScore3250 = if (physicalInnerEdgeMode3250) {
             computePhysicalScore3250(
                 pairs3250 = pairs3250,
+                scoringPairs3250 = scoringPairs3250,
                 oldScore3250 = oldScore3250,
                 dx3250 = dx3250,
                 dy3250 = dy3250,
@@ -1237,6 +1240,7 @@ object DebugPieceInHole3250 {
 
     private fun computePhysicalScore3250(
         pairs3250: List<CorrespondencePair3250>,
+        scoringPairs3250: List<CorrespondencePair3250>,
         oldScore3250: Float,
         dx3250: Float,
         dy3250: Float,
@@ -1246,16 +1250,33 @@ object DebugPieceInHole3250 {
         median3250: Float,
         p903250: Float
     ): CorrPhysicalScore3250 {
-        if (pairs3250.isEmpty()) {
+        if (pairs3250.isEmpty() || scoringPairs3250.isEmpty()) {
             return CorrPhysicalScore3250(
                 enabled3250 = true,
                 oldScore3250 = oldScore3250,
                 physicalAdjustedScore3250 = oldScore3250 - 1f,
                 accepted3250 = false,
-                reason3250 = "no_correspondence_pairs"
+                reason3250 = if (pairs3250.isEmpty()) "no_correspondence_pairs" else "no_inner_edge_pairs"
             )
         }
-        val usable3250 = pairs3250.filter { it.dist3250 <= 18f && it.tangentAgreementWithFil3250 >= 0.35f }
+        val usable3250 = scoringPairs3250.filter {
+            it.dist3250 <= 18f &&
+                it.tangentAgreementWithFil3250 >= 0.35f &&
+                it.eyeMaskOverlap3250 <= 0f &&
+                it.innerEdgeLikelihood3250 >= 0.18f
+        }
+        if (usable3250.isEmpty()) {
+            return CorrPhysicalScore3250(
+                enabled3250 = true,
+                oldScore3250 = oldScore3250,
+                eyeMaskPenalty3250 = mean3250(pairs3250.map { it.eyeMaskOverlap3250 }).coerceIn(0f, 1f),
+                eyelidBandPenalty3250 = mean3250(pairs3250.map { it.eyelidBandOverlap3250 }).coerceIn(0f, 1f),
+                scalePenalty3250 = (abs(scale3250 - 1f) / 0.006f).coerceIn(0f, 1f),
+                physicalAdjustedScore3250 = oldScore3250 * 0.35f - 1f,
+                accepted3250 = false,
+                reason3250 = "no_inner_edge_pairs"
+            )
+        }
         val weightSum3250 = usable3250.sumOf { it.innerEdgeLikelihood3250.toDouble() }.toFloat().coerceAtLeast(1e-3f)
         fun sectorSupport3250(name3250: String): Float =
             (usable3250.filter { it.sector3250 == name3250 }.sumOf { it.innerEdgeLikelihood3250.toDouble() }.toFloat() / weightSum3250).coerceIn(0f, 1f)
@@ -1283,7 +1304,7 @@ object DebugPieceInHole3250 {
             ).coerceIn(0f, 1.5f) / 1.5f
         val scalePenalty3250 = (abs(scale3250 - 1f) / 0.006f).coerceIn(0f, 1f)
         val adjusted3250 =
-            oldScore3250 +
+            oldScore3250 * 0.35f +
                 innerEdgePreference3250 * 0.28f +
                 tangentScore3250 * 0.16f +
                 nasalTemporalBottomSupport3250 * 0.30f -
@@ -1362,8 +1383,8 @@ object DebugPieceInHole3250 {
         val box3250 = filBox3250 ?: return 0f
         val pupilDist3250 = pupil3250?.let { dist3250(p3250, it) } ?: return 0.25f
         val filToPupil3250 = pupil3250?.let { dist3250(filPoint3250, it) } ?: pupilDist3250
-        val innerSideScore3250 = ((filToPupil3250 - pupilDist3250) / max(10f, box.width() * 0.09f)).coerceIn(-1f, 1f)
-        val eyeNear3250 = (1f - ((pupilDist3250 - box.width() * 0.12f) / max(1f, box.width() * 0.58f))).coerceIn(0f, 1f)
+        val innerSideScore3250 = ((filToPupil3250 - pupilDist3250) / max(10f, box3250.width() * 0.09f)).coerceIn(-1f, 1f)
+        val eyeNear3250 = (1f - ((pupilDist3250 - box3250.width() * 0.12f) / max(1f, box3250.width() * 0.58f))).coerceIn(0f, 1f)
         val distScore3250 = (1f - distToFil3250 / 24f).coerceIn(0f, 1f)
         val sectorScore3250 = when (sector3250) {
             "nasal", "temporal", "bottom" -> 1f
@@ -1390,7 +1411,7 @@ object DebugPieceInHole3250 {
     ): Float {
         val box3250 = filBox3250 ?: return 0f
         val pupilDist3250 = pupil3250?.let { dist3250(p3250, it) } ?: return 0f
-        val farFromEye3250 = ((pupilDist3250 - box.width() * 0.40f) / max(1f, box.width() * 0.35f)).coerceIn(0f, 1f)
+        val farFromEye3250 = ((pupilDist3250 - box3250.width() * 0.40f) / max(1f, box3250.width() * 0.35f)).coerceIn(0f, 1f)
         val temporalBoost3250 = if (sector3250 == "temporal") 0.18f else 0f
         val topBoost3250 = if (sector3250 == "top") 0.12f else 0f
         val tangentWeak3250 = (1f - tangentAgreement3250).coerceIn(0f, 1f) * 0.20f
