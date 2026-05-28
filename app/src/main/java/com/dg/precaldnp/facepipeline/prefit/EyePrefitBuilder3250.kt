@@ -17,11 +17,15 @@ object EyePrefitBuilder3250 {
         roiLeft3250: Float,
         roiTop3250: Float,
         pxPerMmSeed3250: Float,
+        filHboxMm3250: Float = Float.NaN,
         isLeftEyeInPhoto3250: Boolean,
         pupilLocal3250: PointF?,
         seedAccepted3250: Boolean,
         stageSource3250: String,
-        reason3250: String
+        reason3250: String,
+        usedInnerOnly3250: Boolean = false,
+        usedLockedLocal3250: Boolean = false,
+        gateReleaseReason3250: String = "not_evaluated"
     ): EyePrefit3250 =
         EyePrefit3250(
             eyeLabel3250 = eyeLabel3250,
@@ -35,10 +39,14 @@ object EyePrefitBuilder3250 {
             roiLeft3250 = roiLeft3250,
             roiTop3250 = roiTop3250,
             pxPerMmSeed3250 = pxPerMmSeed3250,
+            filHboxMm3250 = filHboxMm3250,
             isLeftEyeInPhoto3250 = isLeftEyeInPhoto3250,
             pupilLocal3250 = pupilLocal3250,
             seedAccepted3250 = seedAccepted3250,
             stageSource3250 = stageSource3250,
-            reason3250 = reason3250
+            reason3250 = reason3250,
+            usedInnerOnly3250 = usedInnerOnly3250,
+            usedLockedLocal3250 = usedLockedLocal3250,
+            gateReleaseReason3250 = gateReleaseReason3250
         )
 }

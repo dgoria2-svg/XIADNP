@@ -16,6 +16,7 @@ object PostFusionAnatomyPolylineVeto3250 {
     private const val MAX_BRIDGE_GAP_PX_3250 = 10f
     private const val MAX_CORRIDOR_DIST_PX_3250 = 12f
     private const val MIN_SAFE_NEIGHBOR_LEN_PX_3250 = 14f
+    private const val TAG_ONLY_3250 = true
 
     data class Result3250(
         val polylines3250: List<EdgeMapPolylineDebug3250.Polyline3250>,
@@ -41,7 +42,61 @@ object PostFusionAnatomyPolylineVeto3250 {
             )
             return Result3250(polylines3250, polylines3250.size, polylines3250.size, 0, pts3250, 0)
         }
+        if (TAG_ONLY_3250) {
+            var suspectRuns3250 = 0
+            var suspectPts3250 = 0
+            var keptThroughAnatomy3250 = 0
+            var rejectedTangentMismatch3250 = 0
+            val pts3250 = polylines3250.sumOf { it.pointsLocal.size }
 
+            polylines3250.forEachIndexed { polyId3250, poly3250 ->
+                val runs3250 = buildRuns3250(poly3250.pointsLocal, anatomyPolysLocal3250)
+                runs3250.forEachIndexed { runIdx3250, run3250 ->
+                    if (!run3250.suspect3250) return@forEachIndexed
+
+                    suspectRuns3250++
+                    suspectPts3250 += run3250.end3250 - run3250.start3250 + 1
+
+                    val decision3250 = classifySuspectRun3250(
+                        poly3250 = poly3250,
+                        runs3250 = runs3250,
+                        runIndex3250 = runIdx3250,
+                        filPtsLocal3250 = filPtsLocal3250
+                    )
+
+                    if (decision3250.keep3250) {
+                        keptThroughAnatomy3250++
+                    } else {
+                        rejectedTangentMismatch3250++
+                    }
+
+                    Log.d(
+                        TAG,
+                        "ANATOMY_TANGENT_VETO3250 side=$side3250 polyId=$polyId3250 runId=$runIdx3250 suspect=true kept=true " +
+                                "mode=TAG_ONLY decisionWouldKeep=${decision3250.keep3250} reasonWouldBe=${decision3250.reason3250} " +
+                                "anglePrev=${fmt13250(decision3250.anglePrev3250)} angleNext=${fmt13250(decision3250.angleNext3250)} " +
+                                "angleFil=${fmt13250(decision3250.angleFil3250)} gapPrev=${fmt13250(decision3250.gapPrev3250)} " +
+                                "gapNext=${fmt13250(decision3250.gapNext3250)} corridorDist=${fmt13250(decision3250.corridorDist3250)}"
+                    )
+                }
+            }
+
+            Log.d(
+                TAG,
+                "POST_FUSION_ANATOMY_VETO3250 side=$side3250 mode=TAG_ONLY beforePolys=${polylines3250.size} afterPolys=${polylines3250.size} " +
+                        "suspectRuns=$suspectRuns3250 keptThroughAnatomy=$keptThroughAnatomy3250 rejectedTangentMismatch=$rejectedTangentMismatch3250 " +
+                        "suspectPts=$suspectPts3250 removedPts=0 keptPts=$pts3250 splitPolys=0"
+            )
+
+            return Result3250(
+                polylines3250 = polylines3250,
+                beforePolys3250 = polylines3250.size,
+                afterPolys3250 = polylines3250.size,
+                removedPts3250 = 0,
+                keptPts3250 = pts3250,
+                splitPolys3250 = 0
+            )
+        }
         val out3250 = ArrayList<EdgeMapPolylineDebug3250.Polyline3250>()
         var removedPts3250 = 0
         var keptPts3250 = 0

@@ -21,6 +21,7 @@ import com.dg.precaldnp.R
 import com.dg.precaldnp.io.OutlineToFil
 import com.dg.precaldnp.model.PrecalMetrics
 import com.dg.precaldnp.model.ShapeTraceResult
+import com.dg.precaldnp.vision.FilReconstruction3250
 import java.io.File
 import java.io.FileOutputStream
 import java.util.Locale
@@ -411,11 +412,18 @@ class ResultsPrecalActivity : ComponentActivity() {
         val leftMm = outlinePxToMmCentered(st)
 
         // DERECHA (azul): polilínea desde R (mm, centro 0,0)
-        val rightMm = rToPolylineMm(geo.radiiHundredths)
+        val filRecon = FilReconstruction3250.reconstructHundredths3250(
+            radiiHundredths = geo.radiiHundredths,
+            hboxMm = geo.hboxMm.toDouble(),
+            vboxMm = geo.vboxMm.toDouble(),
+            circMm = geo.circMm.toDouble()
+        )
 
-        compareView.setTraces(leftMm, rightMm)
-        compareView.setAxisRadiiHundredths(rotateR(geo.radiiHundredths, currentRotationDeg))
-        compareView.setRotationDegrees(-currentRotationDeg)
+        compareView.setTraces(leftMm, filRecon.ptsMm)
+        compareView.setRightReferenceLineMm(
+            FilReconstruction3250.referenceDiameterLineMm3250(filRecon.ptsMm)
+        )
+        compareView.setRotationDegrees(currentRotationDeg)
     }
 
     private fun outlinePxToMmCentered(st: ShapeTraceResult): List<PointF> {
@@ -459,7 +467,6 @@ class ResultsPrecalActivity : ComponentActivity() {
         val geo = simpleGeo ?: return
         val R = rotateR(geo.radiiHundredths, currentRotationDeg)
         val g = computeGeoFromRadiiHundredths(R)
-        compareView.setAxisRadiiHundredths(R)
         tvStatus.text = "OK - HBOX %.2f VBOX %.2f FED %.2f".format(
             Locale.US, g.hboxMm, g.vboxMm, g.fedMm
         )
@@ -490,34 +497,22 @@ class ResultsPrecalActivity : ComponentActivity() {
     }
 
     private fun buildFilFromR(orderNum: String, R: IntArray): String {
-        val n = R.size
-        val geo = computeGeoFromRadiiHundredths(R)
+        val recon = FilReconstruction3250.reconstructHundredths3250(R)
+        val trace = FilReconstruction3250.omaTraceFromPts3250(recon.ptsMm)
         val sb = StringBuilder()
         sb.appendLine("REQ=FIL")
         sb.appendLine("JOB=\"$orderNum\"")
         sb.appendLine("STATUS=0")
-        sb.appendLine("TRCFMT=1;$n;E;R;F")
-        val group = 8
-        var i = 0
-        while (i < n) {
-            val end = minOf(i + group, n)
-            sb.append("R=")
-            for (k in i until end) {
-                sb.append(R[k])
-                if (k < end - 1) sb.append(';')
-            }
-            sb.appendLine()
-            i = end
-        }
+        appendOmaTrace3250(sb, trace)
         sb.appendLine()
-        sb.appendLine("CIRC=%.2f;?".format(Locale.US, geoCircMm(R)))
-        sb.appendLine("FED=%.2f;?".format(Locale.US, geo.fedMm))
-        sb.appendLine("HBOX=%.2f;?".format(Locale.US, geo.hboxMm))
-        sb.appendLine("VBOX=%.2f;?".format(Locale.US, geo.vboxMm))
+        sb.appendLine("CIRC=%.2f;?".format(Locale.US, trace.circMm))
+        sb.appendLine("FED=%.2f;?".format(Locale.US, trace.fedMm))
+        sb.appendLine("HBOX=%.2f;?".format(Locale.US, trace.hboxMm))
+        sb.appendLine("VBOX=%.2f;?".format(Locale.US, trace.vboxMm))
         sb.appendLine()
         sb.appendLine("FMFR=PRECAL")
         sb.appendLine("FRAM=$orderNum")
-        sb.appendLine("EYESIZ=%.2f".format(Locale.US, geo.fedMm))
+        sb.appendLine("EYESIZ=%.2f".format(Locale.US, trace.fedMm))
         sb.appendLine()
         return sb.toString()
     }
@@ -547,7 +542,9 @@ class ResultsPrecalActivity : ComponentActivity() {
                     val v = t.trim()
                     if (v.isNotEmpty()) v.toIntOrNull()?.let(R::add)
                 }
-            } else if (!line.startsWith("HBOX=") &&
+            } else if (!line.startsWith("TRCFMT=") &&
+                !line.startsWith("A=") &&
+                !line.startsWith("HBOX=") &&
                 !line.startsWith("VBOX=") &&
                 !line.startsWith("FED=")  &&
                 !line.startsWith("EYESIZ=") &&
@@ -559,35 +556,65 @@ class ResultsPrecalActivity : ComponentActivity() {
 
         if (R.isEmpty()) return base // nada que rotar
 
-        val rotated = rotateR(R.toIntArray(), angleDeg)
-        val geo = computeGeoFromRadiiHundredths(rotated)
-        val circ = geoCircMm(rotated)
+        val recon = FilReconstruction3250.reconstructHundredths3250(R.toIntArray())
+        val trace = FilReconstruction3250.omaTraceFromPts3250(
+            ptsMm = recon.ptsMm,
+            rotationDeg = angleDeg.toDouble()
+        )
 
         val out = StringBuilder()
         // 1) encabezado y todo lo que no sea R/HBOX/VBOX/FED/CIRC
         for (l in passthrough) out.appendLine(l)
         // 2) R= reescritos
+        appendOmaTrace3250(out, trace)
+        out.appendLine()
+        // 3) métricas recalculadas
+        out.appendLine("CIRC=%.2f;?".format(Locale.US, trace.circMm))
+        out.appendLine("FED=%.2f;?".format(Locale.US, trace.fedMm))
+        out.appendLine("HBOX=%.2f;?".format(Locale.US, trace.hboxMm))
+        out.appendLine("VBOX=%.2f;?".format(Locale.US, trace.vboxMm))
+        out.appendLine("EYESIZ=%.2f".format(Locale.US, trace.fedMm))
+        out.appendLine()
+        return out.toString()
+    }
+
+    private fun appendOmaTrace3250(
+        out: StringBuilder,
+        trace: FilReconstruction3250.OmaTrace3250
+    ) {
+        out.appendLine("TRCFMT=1;${trace.radiiHundredths.size};U;R;D")
+        appendIntChunks3250(out, "R", trace.radiiHundredths)
+        appendAngleChunks3250(out, trace.angleHundredths)
+    }
+
+    private fun appendIntChunks3250(out: StringBuilder, key: String, values: IntArray) {
         val group = 8
         var i = 0
-        while (i < rotated.size) {
-            val end = minOf(i + group, rotated.size)
-            out.append("R=")
+        while (i < values.size) {
+            val end = minOf(i + group, values.size)
+            out.append(key).append("=")
             for (k in i until end) {
-                out.append(rotated[k])
+                out.append(values[k])
                 if (k < end - 1) out.append(';')
             }
             out.appendLine()
             i = end
         }
-        out.appendLine()
-        // 3) métricas recalculadas
-        out.appendLine("CIRC=%.2f;?".format(Locale.US, circ))
-        out.appendLine("FED=%.2f;?".format(Locale.US, geo.fedMm))
-        out.appendLine("HBOX=%.2f;?".format(Locale.US, geo.hboxMm))
-        out.appendLine("VBOX=%.2f;?".format(Locale.US, geo.vboxMm))
-        out.appendLine("EYESIZ=%.2f".format(Locale.US, geo.fedMm))
-        out.appendLine()
-        return out.toString()
+    }
+
+    private fun appendAngleChunks3250(out: StringBuilder, anglesHundredths: IntArray) {
+        val group = 8
+        var i = 0
+        while (i < anglesHundredths.size) {
+            val end = minOf(i + group, anglesHundredths.size)
+            out.append("A=")
+            for (k in i until end) {
+                out.append("%.2f".format(Locale.US, anglesHundredths[k] / 100.0))
+                if (k < end - 1) out.append(';')
+            }
+            out.appendLine()
+            i = end
+        }
     }
 
     private fun saveFilToDocuments(orderNum: String, st: ShapeTraceResult): Uri? {

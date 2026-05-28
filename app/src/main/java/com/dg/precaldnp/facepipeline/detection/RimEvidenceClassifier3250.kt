@@ -282,6 +282,7 @@ object RimEvidenceClassifier3250 {
                     "outerPenalty=${fmt33250(if (cand3250.role3250 == "OUTER_RIM") 1f else 0f)} corridorPenalty=0.000 supportScore=${fmt33250(cand3250.supportScore3250)} usedForPose=true"
             )
         }
+        val innerCandidates3250 = candidates3250.filter { it.role3250 == "INNER_RIM" }
         return EyeRimEvidence3250(
             eyeLabel3250 = eyeLabel3250,
             rawPolys3250 = input3250,
@@ -289,7 +290,9 @@ object RimEvidenceClassifier3250 {
             supportPolys3250 = supportCandidates3250.map { it.poly3250 },
             rejectedPolys3250 = rejected3250.map { it.poly3250 },
             drawPolys3250 = draw3250.map { it.poly3250 },
-            innerAuditPolys3250 = candidates3250.filter { it.role3250 == "INNER_RIM" }.map { it.poly3250 },
+            innerAuditPolys3250 = innerCandidates3250.map { it.poly3250 },
+            innerNasalPolys3250 = innerCandidates3250.filter { it.sector3250 == "NASAL" }.map { it.poly3250 },
+            innerTemporalPolys3250 = innerCandidates3250.filter { it.sector3250 == "TEMPORAL" }.map { it.poly3250 },
             poseTopCount3250 = poseCandidates3250.count { it.sector3250 == "TOP" },
             poseBottomCount3250 = poseCandidates3250.count { it.sector3250 == "BOTTOM" },
             poseNasalCount3250 = poseCandidates3250.count { it.sector3250 == "NASAL" },

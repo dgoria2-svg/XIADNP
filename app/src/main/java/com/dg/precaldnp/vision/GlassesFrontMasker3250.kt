@@ -1,6 +1,7 @@
 package com.dg.precaldnp.vision
 
 import android.graphics.Bitmap
+import android.graphics.Color
 import android.graphics.PointF
 import android.graphics.RectF
 import org.opencv.android.Utils
@@ -60,6 +61,17 @@ data class FrontMaskResult3250(
         return result
     }
 }
+
+data class FrontMaskRoiResult3250(
+    val ok: Boolean,
+    val workMaskRoiU83250: ByteArray,
+    val rimBodyMaskRoiU83250: ByteArray,
+    val innerBoundaryMaskRoiU83250: ByteArray,
+    val lensInteriorMaskRoiU83250: ByteArray,
+    val flattenMaskRoiU83250: ByteArray,
+    val w3250: Int,
+    val h3250: Int
+)
 
 @Suppress("REDUNDANT_CALL_OF_CONVERSION_METHOD")
 object GlassesFrontMasker3250 {
@@ -407,6 +419,180 @@ object GlassesFrontMasker3250 {
             roi = roiRect
         )
     }
+
+    fun buildFromFilPolysRoi3250(
+        roiW3250: Int,
+        roiH3250: Int,
+        filPolysRoiLocal3250: List<List<PointF>>,
+        growPx3250: Int
+    ): FrontMaskRoiResult3250 {
+        val n3250 = (roiW3250 * roiH3250).coerceAtLeast(0)
+        val empty3250 = ByteArray(n3250)
+        val validPolys3250 = filPolysRoiLocal3250.filter { it.size >= 8 }
+
+        if (roiW3250 <= 0 || roiH3250 <= 0 || validPolys3250.isEmpty()) {
+            return FrontMaskRoiResult3250(
+                ok = false,
+                workMaskRoiU83250 = empty3250,
+                rimBodyMaskRoiU83250 = empty3250,
+                innerBoundaryMaskRoiU83250 = empty3250,
+                lensInteriorMaskRoiU83250 = empty3250,
+                flattenMaskRoiU83250 = empty3250,
+                w3250 = roiW3250,
+                h3250 = roiH3250
+            )
+        }
+
+        val contours3250 = ArrayList<MatOfPoint>()
+        var minX3250 = Float.POSITIVE_INFINITY
+        var minY3250 = Float.POSITIVE_INFINITY
+        var maxX3250 = Float.NEGATIVE_INFINITY
+        var maxY3250 = Float.NEGATIVE_INFINITY
+
+        for (poly3250 in validPolys3250) {
+            val pts3250 = poly3250.map { p3250 ->
+                if (p3250.x < minX3250) minX3250 = p3250.x
+                if (p3250.y < minY3250) minY3250 = p3250.y
+                if (p3250.x > maxX3250) maxX3250 = p3250.x
+                if (p3250.y > maxY3250) maxY3250 = p3250.y
+                Point(
+                    p3250.x.roundToInt().coerceIn(0, roiW3250 - 1).toDouble(),
+                    p3250.y.roundToInt().coerceIn(0, roiH3250 - 1).toDouble()
+                )
+            }
+            if (pts3250.size >= 3) {
+                val contour3250 = MatOfPoint()
+                contour3250.fromList(pts3250)
+                contours3250 += contour3250
+            }
+        }
+
+        if (contours3250.isEmpty()) {
+            return FrontMaskRoiResult3250(
+                ok = false,
+                workMaskRoiU83250 = empty3250,
+                rimBodyMaskRoiU83250 = empty3250,
+                innerBoundaryMaskRoiU83250 = empty3250,
+                lensInteriorMaskRoiU83250 = empty3250,
+                flattenMaskRoiU83250 = empty3250,
+                w3250 = roiW3250,
+                h3250 = roiH3250
+            )
+        }
+
+        val polyW3250 = (maxX3250 - minX3250).coerceAtLeast(1f)
+        val polyH3250 = (maxY3250 - minY3250).coerceAtLeast(1f)
+        val base3250 = min(polyW3250, polyH3250)
+        val rimThicknessPx3250 = max(4, (base3250 * 0.040f).roundToInt())
+        val innerBandPx3250 = max(2, (base3250 * 0.018f).roundToInt())
+        val lensInsetPx3250 = max(rimThicknessPx3250 + 2, (base3250 * 0.075f).roundToInt())
+
+        val lensFill3250 = Mat.zeros(roiH3250, roiW3250, CvType.CV_8U)
+        val rimBody3250 = Mat.zeros(roiH3250, roiW3250, CvType.CV_8U)
+        Imgproc.fillPoly(lensFill3250, contours3250, Scalar(255.0))
+        Imgproc.drawContours(rimBody3250, contours3250, -1, Scalar(255.0), rimThicknessPx3250 * 2 + 1)
+
+        val work3250 = Mat()
+        Core.bitwise_or(lensFill3250, rimBody3250, work3250)
+        if (growPx3250 > 0) {
+            val growK3250 = Imgproc.getStructuringElement(
+                Imgproc.MORPH_ELLIPSE,
+                Size((growPx3250 * 2 + 1).toDouble(), (growPx3250 * 2 + 1).toDouble())
+            )
+            Imgproc.dilate(work3250, work3250, growK3250)
+            growK3250.release()
+        }
+
+        val lensK3250 = Imgproc.getStructuringElement(
+            Imgproc.MORPH_ELLIPSE,
+            Size((lensInsetPx3250 * 2 + 1).toDouble(), (lensInsetPx3250 * 2 + 1).toDouble())
+        )
+        val innerK3250 = Imgproc.getStructuringElement(
+            Imgproc.MORPH_ELLIPSE,
+            Size((innerBandPx3250 * 2 + 1).toDouble(), (innerBandPx3250 * 2 + 1).toDouble())
+        )
+
+        val lensInterior3250 = Mat()
+        Imgproc.erode(lensFill3250, lensInterior3250, lensK3250)
+        val dilatedInner3250 = Mat()
+        Imgproc.dilate(lensFill3250, dilatedInner3250, innerK3250)
+        val erodedInner3250 = Mat()
+        Imgproc.erode(lensFill3250, erodedInner3250, innerK3250)
+        val innerBoundary3250 = Mat()
+        Core.subtract(dilatedInner3250, erodedInner3250, innerBoundary3250)
+        Core.bitwise_and(innerBoundary3250, work3250, innerBoundary3250)
+        Core.bitwise_or(rimBody3250, innerBoundary3250, rimBody3250)
+        val flatten3250 = buildFlattenWeightFromLensInterior3250(lensInterior3250)
+
+        val workOut3250 = ByteArray(n3250)
+        val rimBodyOut3250 = ByteArray(n3250)
+        val innerBoundaryOut3250 = ByteArray(n3250)
+        val lensInteriorOut3250 = ByteArray(n3250)
+        val flattenOut3250 = ByteArray(n3250)
+        work3250.get(0, 0, workOut3250)
+        rimBody3250.get(0, 0, rimBodyOut3250)
+        innerBoundary3250.get(0, 0, innerBoundaryOut3250)
+        lensInterior3250.get(0, 0, lensInteriorOut3250)
+        flatten3250.get(0, 0, flattenOut3250)
+
+        for (contour3250 in contours3250) contour3250.release()
+        flatten3250.release()
+        innerBoundary3250.release()
+        erodedInner3250.release()
+        dilatedInner3250.release()
+        lensInterior3250.release()
+        innerK3250.release()
+        lensK3250.release()
+        work3250.release()
+        rimBody3250.release()
+        lensFill3250.release()
+
+        return FrontMaskRoiResult3250(
+            ok = true,
+            workMaskRoiU83250 = workOut3250,
+            rimBodyMaskRoiU83250 = rimBodyOut3250,
+            innerBoundaryMaskRoiU83250 = innerBoundaryOut3250,
+            lensInteriorMaskRoiU83250 = lensInteriorOut3250,
+            flattenMaskRoiU83250 = flattenOut3250,
+            w3250 = roiW3250,
+            h3250 = roiH3250
+        )
+    }
+
+    fun renderFrontMaskRoiDebug3250(mask3250: FrontMaskRoiResult3250): Bitmap {
+        val w3250 = mask3250.w3250.coerceAtLeast(1)
+        val h3250 = mask3250.h3250.coerceAtLeast(1)
+        val n3250 = w3250 * h3250
+        val pixels3250 = IntArray(n3250)
+        for (i3250 in 0 until n3250) {
+            val work3250 = u8At3250(mask3250.workMaskRoiU83250, i3250)
+            val rim3250 = u8At3250(mask3250.rimBodyMaskRoiU83250, i3250)
+            val inner3250 = u8At3250(mask3250.innerBoundaryMaskRoiU83250, i3250)
+            val lens3250 = u8At3250(mask3250.lensInteriorMaskRoiU83250, i3250)
+            val flatten3250 = u8At3250(mask3250.flattenMaskRoiU83250, i3250)
+
+            var r3250 = if (work3250 > 0) 34 else 0
+            var g3250 = if (work3250 > 0) 34 else 0
+            var b3250 = if (work3250 > 0) 34 else 0
+            if (lens3250 > 0) b3250 = max(b3250, 145)
+            if (rim3250 > 0) r3250 = max(r3250, 220)
+            if (inner3250 > 0) g3250 = max(g3250, 245)
+            if (flatten3250 > 0) {
+                r3250 = max(r3250, 90 + flatten3250 / 2)
+                b3250 = max(b3250, 90 + flatten3250 / 2)
+            }
+            pixels3250[i3250] = Color.rgb(
+                r3250.coerceIn(0, 255),
+                g3250.coerceIn(0, 255),
+                b3250.coerceIn(0, 255)
+            )
+        }
+        return Bitmap.createBitmap(pixels3250, w3250, h3250, Bitmap.Config.ARGB_8888)
+    }
+
+    private fun u8At3250(src3250: ByteArray, i3250: Int): Int =
+        if (i3250 in src3250.indices) src3250[i3250].toInt() and 0xFF else 0
+
     private fun buildFromFilPolys3250(
         w: Int,
         h: Int,

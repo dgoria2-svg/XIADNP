@@ -90,7 +90,8 @@ private fun DnpShotHint3250.toStillSpace(stillWidth: Int, stillHeight: Int): Dnp
  * Si solo hay box REAL del ojo de trabajo (p.ej. OD), genera ROI de pupila del ojo contrario.
  * NO crea leftBoxPreview; crea leftPupilRoiPreview (ESTIMADA) como guía.
  *
- * dxMm suele ser ~65mm (2*32.50) o el valor que quieras.
+ * dxMm suele ser ~65mm (2*32.50) solo como guia ROI estimada.
+ * DEBUG_FALLBACK_65_NOT_OFFICIAL: no es metrica oficial ni resultado DNP.
  * roiScale reduce ROI para evitar “comerse” ceja/nariz.
  */
 @JvmOverloads

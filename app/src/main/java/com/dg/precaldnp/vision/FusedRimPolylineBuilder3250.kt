@@ -19,7 +19,7 @@ import kotlin.math.roundToInt
 object FusedRimPolylineBuilder3250 {
     private const val TAG = "FusedRimPolyline3250"
 
-    enum class Profile3250 { NORMAL, LOW_CONTRAST, ULTRA_LOW }
+    enum class Profile3250 { NORMAL }
 
     data class ProfileInput3250(
         val profile3250: Profile3250,
@@ -30,9 +30,7 @@ object FusedRimPolylineBuilder3250 {
         val fusedPolys3250: List<EdgeMapPolylineDebug3250.Polyline3250>,
         val fusedCount3250: Int,
         val discardedCount3250: Int,
-        val mergedPairs3250: Int,
-        val extendedByLowContrast3250: Int,
-        val extendedByUltraLow3250: Int
+        val mergedPairs3250: Int
     )
 
     private data class FusedMutable3250(
@@ -40,9 +38,7 @@ object FusedRimPolylineBuilder3250 {
         val pointsGlobal3250: ArrayList<PointF>,
         val sourceProfiles3250: LinkedHashSet<Profile3250>,
         val sourceIds3250: ArrayList<String>,
-        var supportNormal3250: Int,
-        var supportLowContrast3250: Int,
-        var supportUltraLow3250: Int
+        var supportNormal3250: Int
     )
 
     private data class FusedCandidate3250(
@@ -67,12 +63,9 @@ object FusedRimPolylineBuilder3250 {
     ): Result3250 {
         val startNs3250 = System.nanoTime()
         val normal3250 = inputs3250.firstOrNull { it.profile3250 == Profile3250.NORMAL }?.polylines3250.orEmpty()
-        val low3250 = inputs3250.firstOrNull { it.profile3250 == Profile3250.LOW_CONTRAST }?.polylines3250.orEmpty()
-        val ultra3250 = inputs3250.firstOrNull { it.profile3250 == Profile3250.ULTRA_LOW }?.polylines3250.orEmpty()
         Log.d(
             TAG,
-            "RIM_FUSION_INPUT3250[$eyeLabel3250] normalPolys=${normal3250.size} lowContrastPolys=${low3250.size} ultraLowPolys=${ultra3250.size} " +
-                "normalPts=${normal3250.sumOf { it.pointsLocal.size }} lowContrastPts=${low3250.sumOf { it.pointsLocal.size }} ultraLowPts=${ultra3250.sumOf { it.pointsLocal.size }}"
+            "RIM_FUSION_INPUT3250[$eyeLabel3250] normalPolys=${normal3250.size} normalPts=${normal3250.sumOf { it.pointsLocal.size }}"
         )
 
         val roiShort3250 = min(roiW3250, roiH3250).toFloat().coerceAtLeast(1f)
@@ -81,20 +74,22 @@ object FusedRimPolylineBuilder3250 {
         val fused3250 = ArrayList<FusedMutable3250>()
         var discarded3250 = 0
         var merged3250 = 0
-        var extendedLow3250 = 0
-        var extendedUltra3250 = 0
+        var normalBase3250 = 0
 
         fun addProfile3250(profile3250: Profile3250, polys3250: List<EdgeMapPolylineDebug3250.Polyline3250>) {
             polys3250.forEachIndexed { idx3250, poly3250 ->
                 val pts3250 = poly3250.pointsLocal
                 val length3250 = arcLength3250(pts3250)
                 val continuity3250 = continuity3250(pts3250)
+                val recoveryScanline3250 = false
                 val minLength3250 = when (profile3250) {
                     Profile3250.NORMAL -> minSeedLength3250
-                    Profile3250.LOW_CONTRAST -> minRecoverLength3250
-                    Profile3250.ULTRA_LOW -> minRecoverLength3250 * 1.25f
                 }
                 if (pts3250.size < 5 || length3250 < minLength3250 || continuity3250 < 0.20f) {
+                    discarded3250++
+                    return@forEachIndexed
+                }
+                if (recoveryScanline3250) {
                     discarded3250++
                     return@forEachIndexed
                 }
@@ -107,24 +102,18 @@ object FusedRimPolylineBuilder3250 {
                 if (best3250 != null) {
                     mergeInto3250(best3250, poly3250, profile3250, idx3250)
                     merged3250++
-                    if (profile3250 == Profile3250.LOW_CONTRAST) extendedLow3250++
-                    if (profile3250 == Profile3250.ULTRA_LOW) extendedUltra3250++
                     return@forEachIndexed
                 }
-                val canSeed3250 = profile3250 == Profile3250.NORMAL ||
-                    (profile3250 == Profile3250.LOW_CONTRAST && length3250 >= minRecoverLength3250 * 1.15f && continuity3250 >= 0.32f) ||
-                    (profile3250 == Profile3250.ULTRA_LOW && length3250 >= minRecoverLength3250 * 1.70f && continuity3250 >= 0.42f)
-                if (!canSeed3250) {
+                if (profile3250 != Profile3250.NORMAL) {
                     discarded3250++
                     return@forEachIndexed
                 }
                 fused3250 += newFused3250(poly3250, profile3250, idx3250)
+                normalBase3250++
             }
         }
 
         addProfile3250(Profile3250.NORMAL, normal3250)
-        addProfile3250(Profile3250.LOW_CONTRAST, low3250)
-        addProfile3250(Profile3250.ULTRA_LOW, ultra3250)
 
         val beforeDedup3250 = fused3250
             .map { toCandidate3250(it, filPtsLocal3250, roiW3250, roiH3250) }
@@ -152,10 +141,14 @@ object FusedRimPolylineBuilder3250 {
         Log.d(
             TAG,
             "RIM_FUSION3250[$eyeLabel3250] fusedCount=${fusedPolys3250.size} discardedCount=${discarded3250 + rejected3250.size} mergedPairs=$merged3250 " +
-                "extendedByLowContrast=$extendedLow3250 extendedByUltraLow=$extendedUltra3250 avgContinuity=${fmt3_3250(avgContinuity3250)} " +
+                "avgContinuity=${fmt3_3250(avgContinuity3250)} " +
                 "maxGap=${fmt1_3250(maxGap3250)} elapsedMs=${(System.nanoTime() - startNs3250) / 1_000_000L}"
         )
-        val inputPolyCount3250 = normal3250.size + low3250.size + ultra3250.size
+        Log.d(
+            TAG,
+            "PROFILE_CONTINUITY_CONTRACT3250[$eyeLabel3250] normalBase=$normalBase3250"
+        )
+        val inputPolyCount3250 = normal3250.size
         if (fusedPolys3250.size >= 64 || (inputPolyCount3250 > 0 && fusedPolys3250.size >= (inputPolyCount3250 * 0.85f).roundToInt())) {
             Log.d(TAG, "FUSED_RIM_FAIL3250[$eyeLabel3250] reason=no_visual_reduction_or_no_poly_reduction input=$inputPolyCount3250 final=${fusedPolys3250.size}")
         }
@@ -164,7 +157,7 @@ object FusedRimPolylineBuilder3250 {
             Log.d(
                 TAG,
                 "FUSED_POLY3250[$eyeLabel3250] id=$id3250 hash=${polyHash3250(cand3250.poly3250)} src=${src3250.sourceProfiles3250.joinToString(",")} " +
-                    "len=${fmt1_3250(arcLength3250(cand3250.poly3250.pointsLocal))} support=${src3250.supportNormal3250}/${src3250.supportLowContrast3250}/${src3250.supportUltraLow3250} " +
+                    "len=${fmt1_3250(arcLength3250(cand3250.poly3250.pointsLocal))} support=${src3250.supportNormal3250} " +
                     "mergedFrom=${src3250.sourceIds3250.size} deduped=${cand3250.deduped3250} kept=true rejectReason=${cand3250.rejectReason3250} " +
                     "sectorHint=${cand3250.sectorHint3250} continuity=${fmt3_3250(continuity3250(cand3250.poly3250.pointsLocal))} " +
                     "maxGap=${fmt1_3250(maxGap3250(cand3250.poly3250.pointsLocal))} confidence=${fmt3_3250(cand3250.confidence3250)}"
@@ -175,7 +168,7 @@ object FusedRimPolylineBuilder3250 {
             Log.d(
                 TAG,
                 "FUSED_POLY3250[$eyeLabel3250] id=rej$id3250 hash=${polyHash3250(cand3250.poly3250)} src=${src3250.sourceProfiles3250.joinToString(",")} " +
-                    "len=${fmt1_3250(arcLength3250(cand3250.poly3250.pointsLocal))} support=${src3250.supportNormal3250}/${src3250.supportLowContrast3250}/${src3250.supportUltraLow3250} " +
+                    "len=${fmt1_3250(arcLength3250(cand3250.poly3250.pointsLocal))} support=${src3250.supportNormal3250} " +
                     "mergedFrom=${src3250.sourceIds3250.size} deduped=${cand3250.deduped3250} kept=false rejectReason=${cand3250.rejectReason3250} " +
                     "sectorHint=${cand3250.sectorHint3250} continuity=${fmt3_3250(continuity3250(cand3250.poly3250.pointsLocal))} " +
                     "maxGap=${fmt1_3250(maxGap3250(cand3250.poly3250.pointsLocal))} confidence=${fmt3_3250(cand3250.confidence3250)}"
@@ -193,9 +186,7 @@ object FusedRimPolylineBuilder3250 {
             fusedPolys3250 = fusedPolys3250,
             fusedCount3250 = fusedPolys3250.size,
             discardedCount3250 = discarded3250,
-            mergedPairs3250 = merged3250,
-            extendedByLowContrast3250 = extendedLow3250,
-            extendedByUltraLow3250 = extendedUltra3250
+            mergedPairs3250 = merged3250
         )
     }
 
@@ -207,8 +198,6 @@ object FusedRimPolylineBuilder3250 {
     ): FusedMutable3250? {
         val maxGap3250 = when (profile3250) {
             Profile3250.NORMAL -> max(8f, roiShort3250 * 0.032f)
-            Profile3250.LOW_CONTRAST -> max(12f, roiShort3250 * 0.048f)
-            Profile3250.ULTRA_LOW -> max(16f, roiShort3250 * 0.060f)
         }
         var best3250: FusedMutable3250? = null
         var bestScore3250 = Float.POSITIVE_INFINITY
@@ -232,9 +221,7 @@ object FusedRimPolylineBuilder3250 {
             pointsGlobal3250 = ArrayList(poly3250.pointsGlobal),
             sourceProfiles3250 = linkedSetOf(profile3250),
             sourceIds3250 = arrayListOf("${profile3250.name}:$idx3250"),
-            supportNormal3250 = if (profile3250 == Profile3250.NORMAL) poly3250.pointsLocal.size else 0,
-            supportLowContrast3250 = if (profile3250 == Profile3250.LOW_CONTRAST) poly3250.pointsLocal.size else 0,
-            supportUltraLow3250 = if (profile3250 == Profile3250.ULTRA_LOW) poly3250.pointsLocal.size else 0
+            supportNormal3250 = if (profile3250 == Profile3250.NORMAL) poly3250.pointsLocal.size else 0
         )
     }
 
@@ -249,8 +236,6 @@ object FusedRimPolylineBuilder3250 {
         target3250.sourceIds3250 += "${profile3250.name}:$idx3250"
         when (profile3250) {
             Profile3250.NORMAL -> target3250.supportNormal3250 += poly3250.pointsLocal.size
-            Profile3250.LOW_CONTRAST -> target3250.supportLowContrast3250 += poly3250.pointsLocal.size
-            Profile3250.ULTRA_LOW -> target3250.supportUltraLow3250 += poly3250.pointsLocal.size
         }
     }
 
@@ -535,9 +520,7 @@ object FusedRimPolylineBuilder3250 {
     private fun confidence3250(points3250: List<PointF>, fused3250: FusedMutable3250?): Float {
         val sourceBoost3250 = when {
             fused3250 == null -> 0f
-            fused3250.sourceProfiles3250.contains(Profile3250.NORMAL) && fused3250.sourceProfiles3250.contains(Profile3250.LOW_CONTRAST) -> 0.20f
             fused3250.sourceProfiles3250.contains(Profile3250.NORMAL) -> 0.12f
-            fused3250.sourceProfiles3250.contains(Profile3250.LOW_CONTRAST) -> 0.06f
             else -> 0f
         }
         return (continuity3250(points3250) * 0.55f + (arcLength3250(points3250) / 180f).coerceIn(0f, 1f) * 0.25f + sourceBoost3250).coerceIn(0f, 1f)
@@ -672,6 +655,20 @@ object FusedRimPolylineBuilder3250 {
             if (p3250.y > b3250) b3250 = p3250.y
         }
         return android.graphics.RectF(l3250, t3250, r3250, b3250)
+    }
+
+    private fun likelySyntheticHorizontal3250(points3250: List<PointF>, roiW3250: Int, roiH3250: Int): Boolean {
+        val box3250 = bbox3250(points3250) ?: return false
+        val spanX3250 = box3250.width()
+        val spanY3250 = box3250.height()
+        val roiShort3250 = min(roiW3250, roiH3250).toFloat().coerceAtLeast(1f)
+        val length3250 = arcLength3250(points3250)
+        val maxGapPx3250 = maxGap3250(points3250)
+        val longFlat3250 = spanX3250 >= max(22f, roiShort3250 * 0.12f) &&
+            spanY3250 <= max(2.5f, spanX3250 * 0.035f) &&
+            length3250 >= spanX3250 * 0.92f
+        val regular3250 = maxGapPx3250 <= max(5f, roiShort3250 * 0.025f)
+        return longFlat3250 && regular3250
     }
 
     private fun fmt1_3250(v3250: Float): String = String.format(Locale.US, "%.1f", v3250)

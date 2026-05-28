@@ -40,7 +40,8 @@ data class DnpMeasurementResult3250(
     val rightBrowPtsPx3250: List<PointF>? = null,
     val eyePolysFineGlobal3250: List<List<PointF>> = emptyList(),
     val browPolysFineGlobal3250: List<List<PointF>> = emptyList(),
-    val nosePolyFineGlobal3250: List<PointF> = emptyList()
+    val nosePolyFineGlobal3250: List<PointF> = emptyList(),
+    val earPolysFineGlobal3250: List<List<PointF>> = emptyList()
 )
 
 class IrisDnpLandmarker3250(
@@ -80,6 +81,14 @@ class IrisDnpLandmarker3250(
             362, 398, 384, 385, 386, 387, 388, 466
         )
 
+        private val LEFT_EAR_PROXY = intArrayOf(
+            127, 234, 93, 132, 58, 172, 136, 150
+        )
+
+        private val RIGHT_EAR_PROXY = intArrayOf(
+            356, 454, 323, 361, 288, 397, 365, 379
+        )
+
         private const val IDX_NOSE_TIP = 1
         private const val IDX_UPPER_LIP = 13
         private const val IDX_LOWER_LIP = 14
@@ -102,6 +111,7 @@ class IrisDnpLandmarker3250(
             LEFT_EYE, RIGHT_EYE,
             LEFT_BROW_FULL, RIGHT_BROW_FULL,
             NOSE_FULL,
+            LEFT_EAR_PROXY, RIGHT_EAR_PROXY,
             intArrayOf(IDX_NOSE_TIP, IDX_UPPER_LIP, IDX_LOWER_LIP, IDX_NOSE_BRIDGE, IDX_CHIN)
         )
     }
@@ -284,6 +294,11 @@ class IrisDnpLandmarker3250(
     ptsPxFromIdx3250(landmarks, NOSE_FULL, w, h)
 )
 
+        val earPolysFineGlobal3250 = listOf(
+            ptsPxFromIdx3250(landmarks, LEFT_EAR_PROXY, w, h),
+            ptsPxFromIdx3250(landmarks, RIGHT_EAR_PROXY, w, h)
+        ).filter { it.size >= 3 }
+
         // ---------- ESCALA ----------
         val scale = pxPerMmOverride3250 ?: pxPerMm3250
         val distMm = scale?.takeIf { it > 0f }?.let { distPxH / it }
@@ -314,7 +329,8 @@ class IrisDnpLandmarker3250(
             rightBrowPtsPx3250 = browRightPtsOrdered,
             eyePolysFineGlobal3250 = eyePolysFineGlobal3250,
             browPolysFineGlobal3250 = browPolysFineGlobal3250,
-            nosePolyFineGlobal3250 = nosePolyFineGlobal3250
+            nosePolyFineGlobal3250 = nosePolyFineGlobal3250,
+            earPolysFineGlobal3250 = earPolysFineGlobal3250
         )
     }
 

@@ -57,6 +57,8 @@ class DnpFaceCaptureActivity : ComponentActivity() {
         private const val FIL_INNER_REDUCTION_TOTAL_MM_3250 = 0.5
         private const val FIL_OVER_INNER_MM_PER_SIDE_3250 =
             FIL_INNER_REDUCTION_TOTAL_MM_3250 / 2.0 // = 0.25 mm por lado
+        private const val DNP_TORCH_FILL_MS_3250 = 3000L
+        private const val DNP_TORCH_WARMUP_MS_3250 = 250L
 
         const val EXTRA_CLEANUP_ON_EXIT_3250 = "extra_cleanup_on_exit_3250"
     }
@@ -100,6 +102,8 @@ class DnpFaceCaptureActivity : ComponentActivity() {
 
     @Volatile
     private var busyCapture3250 = false
+    private var torchFillActive3250 = false
+    private var torchFillOffRunnable3250: Runnable? = null
 
     private val reqCam = registerForActivityResult(
         ActivityResultContracts.RequestPermission()
@@ -172,9 +176,9 @@ class DnpFaceCaptureActivity : ComponentActivity() {
         }
 
         val parsed = FilParser3250.parseFromText(filText)
-        overlay.setFilRadiiMm3250(parsed.radiiMm, shiftSteps3250 = 0)
+        overlay.setFilParsed3250(parsed)
 
-        val od = FilContourBuilder3250.buildOdAsIs3250(parsed.radiiMm)
+        val od = FilContourBuilder3250.buildOdFromParsed3250(parsed)
         val oi = FilContourBuilder3250.flipOdToOi3250(od)
         filOdMm3250 = od
         filOiMm3250 = oi
@@ -202,11 +206,13 @@ class DnpFaceCaptureActivity : ComponentActivity() {
 
     override fun onStop() {
         super.onStop()
+        stopTorchFill3250("activity_stop")
         cameraProvider?.unbindAll()
     }
 
     override fun onDestroy() {
         super.onDestroy()
+        stopTorchFill3250("activity_destroy")
         try { analysisExecutor.shutdown() } catch (_: Throwable) {}
         try { measureExecutor.shutdown() } catch (_: Throwable) {}
         try { irisEngine3250?.close() } catch (_: Throwable) {}
@@ -365,6 +371,11 @@ class DnpFaceCaptureActivity : ComponentActivity() {
             return
         }
 
+        Log.d(
+            TAG,
+            "DEBUG_FALLBACK_65_NOT_OFFICIAL metricSource=DEBUG_FALLBACK_65_NOT_OFFICIAL " +
+                "official=false reason=opposite_pupil_roi_guidance_only dxMm=65.0"
+        )
         val snapFixed = snap.withOppositePupilRoiGuidance3250(dxMm = 65f, roiScale = 0.90f)
 
         busyCapture3250 = true
@@ -380,88 +391,134 @@ class DnpFaceCaptureActivity : ComponentActivity() {
             topK = 3
         )
 
-        DnpBurstOrchestrator3250.run3250(
-            ctx = this,
-            imageCapture = ic,
-            authority = "${packageName}.fileprovider",
-            orderId = orderId3250,
-            cfg = cfg,
-            bgExecutor = measureExecutor,
+        startTorchFillForDnpShot3250 {
+            DnpBurstOrchestrator3250.run3250(
+                ctx = this,
+                imageCapture = ic,
+                authority = "${packageName}.fileprovider",
+                orderId = orderId3250,
+                cfg = cfg,
+                bgExecutor = measureExecutor,
 
-            measure = { u ->
-                DnpFacePipeline3250.measureArcFitOnlyCore3250(
-                    ctx = this,
-                    savedUri = u,
-                    st = shapeTrace3250,
-                    sp = snapFixed,
-                    orderId3250 = orderId3250,
-                    filHboxMm = filHboxMm3250,
-                    filVboxMm = filVboxMm3250,
-                    filOdMm = filOdMm3250,
-                    filOiMm = filOiMm3250,
-                    irisEngine = irisEngine3250,
-                    pupilEngine = pupilEngine3250,
-                    filOverInnerMmPerSide = FIL_OVER_INNER_MM_PER_SIDE_3250,
-                    saveRingRoiDebug = false,
-                    stage = DnpFacePipeline3250.StageCb3250 { resId ->
-                        runOnUiThread {
-                            tvInfo.text = getString(resId)
+                measure = { u ->
+                    DnpFacePipeline3250.measureArcFitOnlyCore3250(
+                        ctx = this,
+                        savedUri = u,
+                        st = shapeTrace3250,
+                        sp = snapFixed,
+                        orderId3250 = orderId3250,
+                        filHboxMm = filHboxMm3250,
+                        filVboxMm = filVboxMm3250,
+                        filOdMm = filOdMm3250,
+                        filOiMm = filOiMm3250,
+                        irisEngine = irisEngine3250,
+                        pupilEngine = pupilEngine3250,
+                        filOverInnerMmPerSide = FIL_OVER_INNER_MM_PER_SIDE_3250,
+                        saveRingRoiDebug = false,
+                        stage = DnpFacePipeline3250.StageCb3250 { resId ->
+                            runOnUiThread {
+                                tvInfo.text = getString(resId)
+                            }
                         }
-                    }
-                )
-            },
-
-            score = { _, sharpness -> sharpness },
-
-            cleanupTokens = { out ->
-                val toks = ArrayList<String>(2)
-                val dbg = out.dbgPath3250
-                if (!dbg.isNullOrBlank()) toks.add(dbg)
-                toks
-            }
-
-        ) { res ->
-            runOnUiThread {
-                busyCapture3250 = false
-                btnCapture.isEnabled = true
-                showProcessing(false)
-
-                val out = res.bestOut
-                if (out == null) {
-                    Toast.makeText(this, getString(R.string.dnp_measure_failed), Toast.LENGTH_LONG).show()
-                    return@runOnUiThread
-                }
-                val ancho = (shapeTrace3250.bboxWidthMm ?: Float.NaN).toDouble()
-                val alto  = (shapeTrace3250.bboxHeightMm ?: Float.NaN).toDouble()
-                val filEyeSizeMm = intent.getFloatExtra("EXTRA_FIL_EYESIZE_MM", Float.NaN).toDouble()
-                val diag = filEyeSizeMm.takeIf { it.isFinite() } ?: Double.NaN
-
-                val result = DnpFacePipeline3250.metricsToMeasurementResult3250(
-                    m = out.metrics,
-                    originalUriStr = out.originalUriStr,
-                    dbgUriStr = out.dbgPath3250,
-                    finalAnnotatedUriStr = out.finalAnnotatedUriStr3250,
-                    anchoMm = ancho,
-                    altoMm = alto,
-                    diagMayorMm = diag,
-                    filHboxMm = filHboxMm3250,
-                    filVboxMm = filVboxMm3250,
-                    filEyeSizeMm = filEyeSizeMm
-                )
-                val intent = Intent(this, ResultsActivity::class.java).apply {
-                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                    putExtra(ResultsActivity.KEY_RESULT, result)
-                    putExtra(ResultsActivity.KEY_IMAGE_URI, out.originalUriStr)
-                    putExtra(ResultsActivity.EXTRA_DEBUG_URI_3250, out.dbgPath3250)
-                    putStringArrayListExtra(
-                        EXTRA_CLEANUP_ON_EXIT_3250,
-                        ArrayList(res.cleanupOnExit)
                     )
+                },
+
+                score = { _, sharpness -> sharpness },
+
+                cleanupTokens = { out ->
+                    val toks = ArrayList<String>(2)
+                    val dbg = out.dbgPath3250
+                    if (!dbg.isNullOrBlank()) toks.add(dbg)
+                    toks
                 }
 
-                startActivity(intent)
-                finish()
+            ) { res ->
+                runOnUiThread {
+                    stopTorchFill3250("burst_done")
+                    busyCapture3250 = false
+                    btnCapture.isEnabled = true
+                    showProcessing(false)
+
+                    val out = res.bestOut
+                    if (out == null) {
+                        Toast.makeText(this, getString(R.string.dnp_measure_failed), Toast.LENGTH_LONG).show()
+                        return@runOnUiThread
+                    }
+                    val ancho = (shapeTrace3250.bboxWidthMm ?: Float.NaN).toDouble()
+                    val alto  = (shapeTrace3250.bboxHeightMm ?: Float.NaN).toDouble()
+                    val filEyeSizeMm = intent.getFloatExtra("EXTRA_FIL_EYESIZE_MM", Float.NaN).toDouble()
+                    val diag = filEyeSizeMm.takeIf { it.isFinite() } ?: Double.NaN
+
+                    val result = DnpFacePipeline3250.metricsToMeasurementResult3250(
+                        m = out.metrics,
+                        originalUriStr = out.originalUriStr,
+                        dbgUriStr = out.dbgPath3250,
+                        finalAnnotatedUriStr = out.finalAnnotatedUriStr3250,
+                        anchoMm = ancho,
+                        altoMm = alto,
+                        diagMayorMm = diag,
+                        filHboxMm = filHboxMm3250,
+                        filVboxMm = filVboxMm3250,
+                        filEyeSizeMm = filEyeSizeMm
+                    )
+                    val intent = Intent(this, ResultsActivity::class.java).apply {
+                        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                        putExtra(ResultsActivity.KEY_RESULT, result)
+                        putExtra(ResultsActivity.KEY_IMAGE_URI, out.originalUriStr)
+                        putExtra(ResultsActivity.EXTRA_DEBUG_URI_3250, out.dbgPath3250)
+                        putStringArrayListExtra(
+                            EXTRA_CLEANUP_ON_EXIT_3250,
+                            ArrayList(res.cleanupOnExit)
+                        )
+                    }
+
+                    startActivity(intent)
+                    finish()
+                }
             }
+        }
+    }
+
+    private fun startTorchFillForDnpShot3250(startCapture3250: () -> Unit) {
+        val cam3250 = camera
+        val hasFlash3250 = runCatching { cam3250?.cameraInfo?.hasFlashUnit() == true }.getOrDefault(false)
+        Log.d(
+            TAG,
+            "DNP_TORCH_FILL3250 requested=true hasFlash=$hasFlash3250 " +
+                "durationMs=$DNP_TORCH_FILL_MS_3250 warmupMs=$DNP_TORCH_WARMUP_MS_3250"
+        )
+        if (cam3250 == null || !hasFlash3250) {
+            Log.d(TAG, "DNP_TORCH_FILL3250 enabled=false reason=no_flash_or_camera action=capture_without_torch")
+            startCapture3250()
+            return
+        }
+        stopTorchFill3250("restart")
+        torchFillActive3250 = true
+        val off3250 = Runnable { stopTorchFill3250("timer_${DNP_TORCH_FILL_MS_3250}ms") }
+        torchFillOffRunnable3250 = off3250
+        runCatching {
+            cam3250.cameraControl.enableTorch(true)
+        }.onSuccess {
+            Log.d(TAG, "DNP_TORCH_FILL3250 enabled=true reason=fill_light_before_burst")
+        }.onFailure {
+            torchFillActive3250 = false
+            Log.w(TAG, "DNP_TORCH_FILL3250 enabled=false reason=${it.javaClass.simpleName}:${it.message}")
+        }
+        previewView.postDelayed({ startCapture3250() }, DNP_TORCH_WARMUP_MS_3250)
+        previewView.postDelayed(off3250, DNP_TORCH_FILL_MS_3250)
+    }
+
+    private fun stopTorchFill3250(reason3250: String) {
+        torchFillOffRunnable3250?.let { previewView.removeCallbacks(it) }
+        torchFillOffRunnable3250 = null
+        if (!torchFillActive3250) return
+        torchFillActive3250 = false
+        runCatching {
+            camera?.cameraControl?.enableTorch(false)
+        }.onSuccess {
+            Log.d(TAG, "DNP_TORCH_FILL3250 enabled=false reason=$reason3250")
+        }.onFailure {
+            Log.w(TAG, "DNP_TORCH_FILL3250 offFailed reason=$reason3250 error=${it.javaClass.simpleName}:${it.message}")
         }
     }
 

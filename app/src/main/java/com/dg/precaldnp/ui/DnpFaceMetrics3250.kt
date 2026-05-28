@@ -48,8 +48,29 @@ object DnpFaceMetrics3250 {
             .takeIf { it.isFinite() && it > 1e-6 }
             ?.coerceIn(1.5, 20.0)
             ?: run {
-                Log.e(TAG, "pxPerMmFaceD inválido=${fit.pxPerMmFaceD} -> fallback=6.0")
-                6.0
+                val invalidMode3250 = if (pm.odOkReal || pm.oiOkReal) "NO_SCALE_AUTHORITY" else "NO_RESULT"
+                Log.e(
+                    TAG,
+                    "METRICS_INVALID_PXMM3250 pxPerMmFaceD=${fit.pxPerMmFaceD} " +
+                        "metricSource=NO_OFFICIAL_FIT_PXMM official=false " +
+                        "fallback65Used=false action=return_nan mode=$invalidMode3250"
+                )
+                return DnpMetrics3250(
+                    mode3250 = invalidMode3250,
+                    pupilSrc = "$pupilSrc:no_official_pxmm",
+                    pxPerMmFaceD = Double.NaN,
+                    dnpOdMm = Double.NaN,
+                    dnpOiMm = Double.NaN,
+                    dnpTotalMm = Double.NaN,
+                    npdMm = Double.NaN,
+                    bridgeMm = Double.NaN,
+                    pnOdMm = Double.NaN,
+                    pnOiMm = Double.NaN,
+                    heightOdMm = Double.NaN,
+                    heightOiMm = Double.NaN,
+                    diamUtilOdMm = Double.NaN,
+                    diamUtilOiMm = Double.NaN
+                )
             }
 
         val odPupil: PointF? = if (pm.odOkReal) pm.pupilOdDet else null

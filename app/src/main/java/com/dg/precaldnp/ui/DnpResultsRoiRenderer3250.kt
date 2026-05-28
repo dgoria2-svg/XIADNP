@@ -62,7 +62,16 @@ object DnpResultsRoiRenderer3250 {
         val hFull = stillBmp.height
         if (wFull <= 8 || hFull <= 8) return null
 
-        val pxPerMm = metrics.pxPerMmFaceD.takeIf { it.isFinite() && it > 1e-6 } ?: fit.pxPerMmFaceD
+        val pxPerMm = metrics.pxPerMmFaceD.takeIf { it.isFinite() && it > 1e-6 }
+            ?: fit.pxPerMmFaceD.takeIf { it.isFinite() && it > 1e-6 }
+            ?: run {
+                Log.w(
+                    TAG,
+                    "RENDER_NO_SCALE_AUTHORITY3250 metricPxmm=${metrics.pxPerMmFaceD} " +
+                        "fitPxmm=${fit.pxPerMmFaceD} action=use_safe_roi_padding_only"
+                )
+                4.7
+            }
         val padPx = ((10.0 * pxPerMm).coerceIn(30.0, 160.0)).toFloat()
 
         val odPupil = if (pm.odOkReal) pm.pupilOdDet else null

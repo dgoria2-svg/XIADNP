@@ -12,6 +12,8 @@ import android.util.AttributeSet
 import android.view.View
 import com.dg.precaldnp.model.DnpShotHint3250
 import com.dg.precaldnp.model.WorkEye3250
+import com.dg.precaldnp.vision.FilContourBuilder3250
+import com.dg.precaldnp.vision.FilParser3250
 import kotlin.math.cos
 import kotlin.math.max
 import kotlin.math.min
@@ -106,10 +108,26 @@ class DnpFilOverlayFrame3250 @JvmOverloads constructor(
         }
 
         val r = radiiMm3250 ?: return
-        odContourMm3250 = buildContourMm3250(r, mirrorX = false)
-        oiContourMm3250 = buildContourMm3250(r, mirrorX = true)
+        val odVision = FilContourBuilder3250.buildOdAsIs3250(r)
+        val oiVision = FilContourBuilder3250.flipOdToOi3250(odVision)
+        odContourMm3250 = contourFromVision3250(odVision)
+        oiContourMm3250 = contourFromVision3250(oiVision)
 
         // R1 (index 0) de ambos (para unir con línea roja)
+        odR1Mm3250 = odContourMm3250?.ptsMm?.firstOrNull() ?: PointF()
+        oiR1Mm3250 = oiContourMm3250?.ptsMm?.firstOrNull() ?: PointF()
+
+        layoutDirty3250 = true
+        postInvalidateOnAnimation()
+    }
+
+    fun setFilParsed3250(parsed: FilParser3250.FilRadii3250) {
+        radiiMm3250 = parsed.radiiMm.copyOf()
+        val odVision = FilContourBuilder3250.buildOdFromParsed3250(parsed)
+        val oiVision = FilContourBuilder3250.flipOdToOi3250(odVision)
+        odContourMm3250 = contourFromVision3250(odVision)
+        oiContourMm3250 = contourFromVision3250(oiVision)
+
         odR1Mm3250 = odContourMm3250?.ptsMm?.firstOrNull() ?: PointF()
         oiR1Mm3250 = oiContourMm3250?.ptsMm?.firstOrNull() ?: PointF()
 
@@ -214,6 +232,13 @@ class DnpFilOverlayFrame3250 @JvmOverloads constructor(
         val hboxMm: Float,
         val vboxMm: Float
     )
+
+    private fun contourFromVision3250(src: FilContourBuilder3250.ContourMm3250): ContourMm3250 =
+        ContourMm3250(
+            ptsMm = src.ptsMm,
+            hboxMm = src.hboxFromPts.toFloat(),
+            vboxMm = src.vboxFromPts.toFloat()
+        )
 
     private fun buildContourMm3250(radiiMm: DoubleArray, mirrorX: Boolean): ContourMm3250 {
         val n = radiiMm.size.coerceAtLeast(1)

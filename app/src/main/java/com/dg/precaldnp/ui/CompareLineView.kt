@@ -19,15 +19,10 @@ class CompareLineView @JvmOverloads constructor(
     defStyleAttr: Int = 0
 ) : View(context, attrs, defStyleAttr) {
 
-    // Curva izquierda (outline de la cámara, en mm)
     private var leftShape: List<PointF> = emptyList()
-
-    // Curva derecha (forma reconstruida desde los radios del FIL, en mm)
     private var rightShape: List<PointF> = emptyList()
-
-    // Rotación SOLO para la curva derecha (en grados)
+    private var showFixedAxis: Boolean = false
     private var rotationDeg: Float = 0f
-    private var axisRadiiHundredths: IntArray = IntArray(0)
 
     private val paintLeft = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         color = Color.RED
@@ -40,33 +35,26 @@ class CompareLineView @JvmOverloads constructor(
         style = Paint.Style.STROKE
         strokeWidth = 2f * resources.displayMetrics.density
     }
+
     private val paintAxis = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         color = Color.GREEN
         style = Paint.Style.STROKE
         strokeWidth = 1.5f * resources.displayMetrics.density
     }
 
-    /**
-     * Setea las dos curvas a comparar.
-     * Ambas listas están en "mm" (o unidades de trabajo), NO en píxeles de pantalla.
-     */
     fun setTraces(leftPx: List<PointF>, rightPx: List<PointF>) {
         leftShape = leftPx
         rightShape = rightPx
         invalidate()
     }
 
-    /**
-     * Rotación (en grados) de la curva derecha (FIL).
-     * Esto es lo que te pedía el compilador: setRotationDegrees(...)
-     */
     fun setRotationDegrees(degrees: Float) {
         rotationDeg = degrees
         invalidate()
     }
 
-    fun setAxisRadiiHundredths(radiiHundredths: IntArray) {
-        axisRadiiHundredths = radiiHundredths.clone()
+    fun setRightReferenceLineMm(lineMm: Pair<PointF, PointF>?) {
+        showFixedAxis = lineMm != null
         invalidate()
     }
 
@@ -83,42 +71,33 @@ class CompareLineView @JvmOverloads constructor(
         val halfW = w / 2f
         val margin = 16f * resources.displayMetrics.density
 
-        // ===== 1) Bounding boxes de cada forma (en su sistema propio, mm) =====
-        val (lMinX, lMaxX, lMinY, lMaxY) = boundsOf(leftShape)
-        val (rMinX, rMaxX, rMinY, rMaxY) = boundsOf(rightShape)
+        val lBounds = boundsOf(leftShape)
+        val rBounds = boundsOf(rightShape)
 
-        val lW = lMaxX - lMinX
-        val lH = lMaxY - lMinY
-        val rW = rMaxX - rMinX
-        val rH = rMaxY - rMinY
+        val lW = lBounds.maxX - lBounds.minX
+        val lH = lBounds.maxY - lBounds.minY
+        val rW = rBounds.maxX - rBounds.minX
+        val rH = rBounds.maxY - rBounds.minY
 
         if (lW <= 0f || lH <= 0f || rW <= 0f || rH <= 0f) return
 
-        // ===== 2) Escalas para que entren en su mitad y respeten aspecto =====
         val leftScale = 0.9f * min((halfW - 2 * margin) / lW, (h - 2 * margin) / lH)
         val rightScale = 0.9f * min((halfW - 2 * margin) / rW, (h - 2 * margin) / rH)
 
-        // Centros de cada mitad en pantalla
         val leftCenterX = halfW / 2f
         val rightCenterX = halfW + halfW / 2f
         val centerY = h / 2f
 
-        // Centros geométricos (en mm)
-        val lCx = (lMinX + lMaxX) / 2f
-        val lCy = (lMinY + lMaxY) / 2f
-        val rCx = (rMinX + rMaxX) / 2f
-        val rCy = (rMinY + rMaxY) / 2f
+        val lCx = (lBounds.minX + lBounds.maxX) / 2f
+        val lCy = (lBounds.minY + lBounds.maxY) / 2f
+        val rCx = (rBounds.minX + rBounds.maxX) / 2f
+        val rCy = (rBounds.minY + rBounds.maxY) / 2f
 
-        // ===== 3) Path izquierda (sin rotación, rojo) =====
         val pathLeft = Path()
         var first = true
         for (p in leftShape) {
-            val nx = (p.x - lCx) * leftScale
-            val ny = (p.y - lCy) * leftScale
-
-            val sx = leftCenterX + nx
-            val sy = centerY - ny // invertimos Y para coord. de pantalla
-
+            val sx = leftCenterX + (p.x - lCx) * leftScale
+            val sy = centerY - (p.y - lCy) * leftScale
             if (first) {
                 pathLeft.moveTo(sx, sy)
                 first = false
@@ -126,67 +105,58 @@ class CompareLineView @JvmOverloads constructor(
                 pathLeft.lineTo(sx, sy)
             }
         }
-        // Cerramos por las dudas
-        if (!leftShape.isEmpty()) {
-            val p0 = leftShape[0]
-            val nx0 = (p0.x - lCx) * leftScale
-            val ny0 = (p0.y - lCy) * leftScale
-            pathLeft.lineTo(leftCenterX + nx0, centerY - ny0)
+        leftShape.firstOrNull()?.let { p0 ->
+            pathLeft.lineTo(
+                leftCenterX + (p0.x - lCx) * leftScale,
+                centerY - (p0.y - lCy) * leftScale
+            )
         }
-
         canvas.drawPath(pathLeft, paintLeft)
 
-        // ===== 4) Path derecha (con rotación, azul) =====
         val rad = Math.toRadians(rotationDeg.toDouble()).toFloat()
         val cosA = cos(rad)
         val sinA = sin(rad)
 
-        val pathRight = Path()
-        first = true
-        for (p in rightShape) {
-            // centramos
+        fun mapRightMmToScreen3250(p: PointF): PointF {
             val dx = p.x - rCx
             val dy = p.y - rCy
-
-            // rotación 2D
             val rx = dx * cosA - dy * sinA
             val ry = dx * sinA + dy * cosA
+            return PointF(rightCenterX + rx * rightScale, centerY - ry * rightScale)
+        }
 
-            val nx = rx * rightScale
-            val ny = ry * rightScale
-
-            val sx = rightCenterX + nx
-            val sy = centerY - ny
-
+        val pathRight = Path()
+        var rightScreenMinX = Float.POSITIVE_INFINITY
+        var rightScreenMaxX = Float.NEGATIVE_INFINITY
+        first = true
+        for (p in rightShape) {
+            val sp = mapRightMmToScreen3250(p)
+            if (sp.x < rightScreenMinX) rightScreenMinX = sp.x
+            if (sp.x > rightScreenMaxX) rightScreenMaxX = sp.x
             if (first) {
-                pathRight.moveTo(sx, sy)
+                pathRight.moveTo(sp.x, sp.y)
                 first = false
             } else {
-                pathRight.lineTo(sx, sy)
+                pathRight.lineTo(sp.x, sp.y)
             }
         }
-        // cerrar
-        if (!rightShape.isEmpty()) {
-            val p0 = rightShape[0]
-            val dx0 = p0.x - rCx
-            val dy0 = p0.y - rCy
-            val rx0 = dx0 * cosA - dy0 * sinA
-            val ry0 = dx0 * sinA + dy0 * cosA
-            val nx0 = rx0 * rightScale
-            val ny0 = ry0 * rightScale
-            pathRight.lineTo(rightCenterX + nx0, centerY - ny0)
+        rightShape.firstOrNull()?.let { p0 ->
+            val sp = mapRightMmToScreen3250(p0)
+            pathRight.lineTo(sp.x, sp.y)
         }
-        // Guia R1-R180 transformada, siempre horizontal.
-        val half = axisRadiiHundredths.size / 2
-        val r1Mm = axisRadiiHundredths.getOrNull(0)?.toFloat()?.div(100f) ?: (rW * 0.5f)
-        val r180Mm = axisRadiiHundredths.getOrNull(half)?.toFloat()?.div(100f) ?: (rW * 0.5f)
-        val axisOverhangPx = 8f
 
-        val axisStartX = rightCenterX + (-r180Mm - rCx) * rightScale - axisOverhangPx
-        val axisEndX = rightCenterX + (r1Mm - rCx) * rightScale + axisOverhangPx
-        val axisY = centerY - (0f - rCy) * rightScale
-        canvas.drawLine(axisStartX, axisY, axisEndX, axisY, paintAxis)
         canvas.drawPath(pathRight, paintRight)
+
+        if (showFixedAxis && rightScreenMinX.isFinite() && rightScreenMaxX.isFinite()) {
+            val overhangPx = 8f * resources.displayMetrics.density
+            canvas.drawLine(
+                rightScreenMinX - overhangPx,
+                centerY,
+                rightScreenMaxX + overhangPx,
+                centerY,
+                paintAxis
+            )
+        }
     }
 
     private data class Bounds(

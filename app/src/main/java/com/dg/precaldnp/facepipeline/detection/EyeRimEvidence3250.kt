@@ -11,6 +11,8 @@ data class EyeRimEvidence3250(
     val rejectedPolys3250: List<EdgeMapPolylineDebug3250.Polyline3250>,
     val drawPolys3250: List<EdgeMapPolylineDebug3250.Polyline3250> = posePolys3250,
     val innerAuditPolys3250: List<EdgeMapPolylineDebug3250.Polyline3250> = posePolys3250,
+    val innerNasalPolys3250: List<EdgeMapPolylineDebug3250.Polyline3250> = emptyList(),
+    val innerTemporalPolys3250: List<EdgeMapPolylineDebug3250.Polyline3250> = emptyList(),
     val poseTopCount3250: Int = 0,
     val poseBottomCount3250: Int = 0,
     val poseNasalCount3250: Int = 0,
