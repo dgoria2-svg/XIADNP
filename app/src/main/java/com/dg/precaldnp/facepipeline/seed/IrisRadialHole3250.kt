@@ -30,6 +30,7 @@ object IrisRadialHole3250 {
         val sector: String,
         val firstHit: PointF?,
         val secondHit: PointF?,
+        val expectedFilPoint: PointF?,
         val firstHitDistPx: Float,
         val secondHitDistPx: Float,
         val gapPx: Float,
@@ -55,6 +56,15 @@ object IrisRadialHole3250 {
         val coverageLike3250: Float,
         val medianResidual3250: Float,
         val p90Residual3250: Float,
+        val nasalResidual3250: Float,
+        val temporalResidual3250: Float,
+        val bottomResidual3250: Float,
+        val topResidual3250: Float,
+        val targetCoverPx3250: Float,
+        val medianCoverPx3250: Float,
+        val underCoverPts3250: Int,
+        val overCoverPts3250: Int,
+        val coverValid3250: Boolean,
         val fitValid3250: Boolean,
         val metricValid3250: Boolean,
         val official3250: Boolean,
@@ -106,6 +116,32 @@ object IrisRadialHole3250 {
         val r3250: Float
     )
 
+    private data class PosePair3250(
+        val expected3250: PointF,
+        val observed3250: PointF,
+        val outwardX3250: Float,
+        val outwardY3250: Float,
+        val sector3250: String
+    )
+
+    private data class PoseFit3250(
+        val dx3250: Float,
+        val dy3250: Float,
+        val rotDeg3250: Float,
+        val medianResidual3250: Float,
+        val p90Residual3250: Float,
+        val nasalResidual3250: Float,
+        val temporalResidual3250: Float,
+        val bottomResidual3250: Float,
+        val topResidual3250: Float,
+        val targetCoverPx3250: Float,
+        val medianCoverPx3250: Float,
+        val underCoverPts3250: Int,
+        val overCoverPts3250: Int,
+        val coverValid3250: Boolean,
+        val reason3250: String
+    )
+
     fun run3250(input3250: Input3250): IrisRadialHoleResult3250 {
         val invalid3250 = invalidReason3250(input3250)
         if (invalid3250 != null) {
@@ -139,7 +175,7 @@ object IrisRadialHole3250 {
         val accepted3250 = ArrayList<PointF>()
         val outer3250 = ArrayList<PointF>()
         val rejected3250 = ArrayList<PointF>()
-        val deltas3250 = ArrayList<PointF>()
+        val posePairs3250 = ArrayList<PosePair3250>()
         val residuals3250 = ArrayList<Float>()
 
         for (i3250 in 0 until rayCount3250) {
@@ -152,6 +188,9 @@ object IrisRadialHole3250 {
                 pupil3250 = pupil3250,
                 dirX3250 = dx3250,
                 dirY3250 = dy3250,
+                expectedR3250 = expected3250?.r3250 ?: Float.NaN,
+                expectedInnerKillPx3250 = max(6f, expectedTol3250 * 0.80f),
+                expectedOuterWindowPx3250 = max(10f, expectedTol3250 * 1.25f),
                 minStartR3250 = minStartR3250,
                 minMaskExitGap3250 = minMaskExitGap3250,
                 minOuterGap3250 = minOuterGap3250,
@@ -178,7 +217,13 @@ object IrisRadialHole3250 {
             val acceptedInner3250 = rejectReason3250 == "ok"
             if (acceptedInner3250 && first3250 != null && expected3250 != null) {
                 accepted3250 += first3250
-                deltas3250 += PointF(first3250.x - expected3250.p3250.x, first3250.y - expected3250.p3250.y)
+                posePairs3250 += PosePair3250(
+                    expected3250 = expected3250.p3250,
+                    observed3250 = first3250,
+                    outwardX3250 = dx3250,
+                    outwardY3250 = dy3250,
+                    sector3250 = sector3250
+                )
                 residuals3250 += distToFil3250
             } else {
                 first3250?.let { rejected3250 += it }
@@ -189,6 +234,7 @@ object IrisRadialHole3250 {
                 sector = sector3250,
                 firstHit = first3250,
                 secondHit = second3250,
+                expectedFilPoint = expected3250?.p3250,
                 firstHitDistPx = firstR3250,
                 secondHitDistPx = secondR3250,
                 gapPx = gap3250,
@@ -234,8 +280,7 @@ object IrisRadialHole3250 {
             input3250 = input3250,
             pass3250 = pass3250,
             reason3250 = reason3250,
-            deltas3250 = deltas3250,
-            residuals3250 = residuals3250,
+            posePairs3250 = posePairs3250,
             rayCount3250 = rays3250.size
         )
         val metricStatus3250 = when {
@@ -312,6 +357,9 @@ object IrisRadialHole3250 {
         pupil3250: PointF,
         dirX3250: Float,
         dirY3250: Float,
+        expectedR3250: Float,
+        expectedInnerKillPx3250: Float,
+        expectedOuterWindowPx3250: Float,
         minStartR3250: Float,
         minMaskExitGap3250: Float,
         minOuterGap3250: Float,
@@ -333,6 +381,17 @@ object IrisRadialHole3250 {
             val edgeHit3250 = edgeNear3250(input3250.edgeU83250, input3250.roiW3250, input3250.roiH3250, p3250, 1)
             val sourceHit3250 = edgeNear3250(input3250.radialSourceMaskU83250, input3250.roiW3250, input3250.roiH3250, p3250, 2)
             if (canSeeEdge3250 && edgeHit3250 && (sourceHit3250 || input3250.edgeFallbackAllowed3250)) {
+                if (expectedR3250.isFinite()) {
+                    val innerKillLimit3250 = expectedR3250 - expectedInnerKillPx3250
+                    val outerSearchLimit3250 = expectedR3250 + expectedOuterWindowPx3250
+                    if (first3250 == null && r3250 < innerKillLimit3250) {
+                        r3250 += 1f
+                        continue
+                    }
+                    if (first3250 == null && r3250 > outerSearchLimit3250) {
+                        break
+                    }
+                }
                 if (first3250 == null) {
                     first3250 = p3250
                     r3250 += minOuterGap3250
@@ -373,39 +432,202 @@ object IrisRadialHole3250 {
         input3250: Input3250,
         pass3250: Boolean,
         reason3250: String,
-        deltas3250: List<PointF>,
-        residuals3250: List<Float>,
+        posePairs3250: List<PosePair3250>,
         rayCount3250: Int
     ): PlacedFilSuggestion3250? {
         if (input3250.filSeedPtsLocal3250.isEmpty()) return null
-        val dxRaw3250 = median3250(deltas3250.map { it.x })
-        val dyRaw3250 = median3250(deltas3250.map { it.y })
         val filBox3250 = bboxOf3250(input3250.filSeedPtsLocal3250)
-        val maxMove3250 = max(6f, (filBox3250?.width() ?: 80f) * 0.08f)
-        val dx3250 = if (pass3250 && dxRaw3250.isFinite()) dxRaw3250.coerceIn(-maxMove3250, maxMove3250) else 0f
-        val dy3250 = if (pass3250 && dyRaw3250.isFinite()) dyRaw3250.coerceIn(-maxMove3250, maxMove3250) else 0f
-        val pts3250 = input3250.filSeedPtsLocal3250.map { PointF(it.x + dx3250, it.y + dy3250) }
-        val coverage3250 = if (rayCount3250 > 0) deltas3250.size.toFloat() / rayCount3250.toFloat() else 0f
-        val medianResidual3250 = median3250(residuals3250)
-        val p90Residual3250 = percentile3250(residuals3250, 0.90f)
+        val center3250 = filBox3250?.let { PointF(it.centerX(), it.centerY()) } ?: input3250.pupilLocal3250 ?: PointF(0f, 0f)
+        val pose3250 = fitRadialPose3250(posePairs3250, center3250, input3250.pxPerMmSeed3250)
+        val pts3250 = input3250.filSeedPtsLocal3250.map { p3250 ->
+            transformPoint3250(p3250, center3250, pose3250.dx3250, pose3250.dy3250, pose3250.rotDeg3250)
+        }
+        val coverage3250 = if (rayCount3250 > 0) posePairs3250.size.toFloat() / rayCount3250.toFloat() else 0f
         val fitReason3250 = when {
-            pass3250 -> "estimated_from_radial_support"
-            deltas3250.isNotEmpty() -> "invalid_physically_but_drawable"
+            pass3250 -> "estimated_from_radial_pose_fit"
+            posePairs3250.isNotEmpty() -> "invalid_physically_but_drawable_radial_pose_fit"
             else -> reason3250
         }
+        Log.d(
+            TAG,
+            "RADIAL_POSE_FIT3250[${input3250.side3250}] " +
+                "acceptedHits=${posePairs3250.size} usedPairs=${posePairs3250.size} " +
+                "dx=${fmt13250(pose3250.dx3250)} dy=${fmt13250(pose3250.dy3250)} " +
+                "rotDeg=${fmt13250(pose3250.rotDeg3250)} scale=1.000 " +
+                "medianResidual=${fmt13250(pose3250.medianResidual3250)} p90Residual=${fmt13250(pose3250.p90Residual3250)} " +
+                "nasalResidual=${fmt13250(pose3250.nasalResidual3250)} temporalResidual=${fmt13250(pose3250.temporalResidual3250)} " +
+                "bottomResidual=${fmt13250(pose3250.bottomResidual3250)} topResidual=${fmt13250(pose3250.topResidual3250)} " +
+                "targetCoverPx=${fmt13250(pose3250.targetCoverPx3250)} medianCoverPx=${fmt13250(pose3250.medianCoverPx3250)} " +
+                "underCoverPts=${pose3250.underCoverPts3250} overCoverPts=${pose3250.overCoverPts3250} coverValid=${pose3250.coverValid3250} " +
+                "fitValid=${posePairs3250.isNotEmpty()} " +
+                "metricValid=${pass3250 && input3250.pxPerMmSeed3250.isFinite() && input3250.pxPerMmSeed3250 > 1e-3f} " +
+                "reason=${pose3250.reason3250}"
+        )
         return PlacedFilSuggestion3250(
             ptsLocal3250 = pts3250,
-            dx3250 = dx3250,
-            dy3250 = dy3250,
-            rotDeg3250 = 0f,
+            dx3250 = pose3250.dx3250,
+            dy3250 = pose3250.dy3250,
+            rotDeg3250 = pose3250.rotDeg3250,
             scale3250 = 1f,
             coverageLike3250 = coverage3250,
-            medianResidual3250 = medianResidual3250,
-            p90Residual3250 = p90Residual3250,
-            fitValid3250 = pass3250 || deltas3250.isNotEmpty(),
+            medianResidual3250 = pose3250.medianResidual3250,
+            p90Residual3250 = pose3250.p90Residual3250,
+            nasalResidual3250 = pose3250.nasalResidual3250,
+            temporalResidual3250 = pose3250.temporalResidual3250,
+            bottomResidual3250 = pose3250.bottomResidual3250,
+            topResidual3250 = pose3250.topResidual3250,
+            targetCoverPx3250 = pose3250.targetCoverPx3250,
+            medianCoverPx3250 = pose3250.medianCoverPx3250,
+            underCoverPts3250 = pose3250.underCoverPts3250,
+            overCoverPts3250 = pose3250.overCoverPts3250,
+            coverValid3250 = pose3250.coverValid3250,
+            fitValid3250 = pass3250 || posePairs3250.isNotEmpty(),
             metricValid3250 = pass3250 && input3250.pxPerMmSeed3250.isFinite() && input3250.pxPerMmSeed3250 > 1e-3f,
             official3250 = false,
             reason3250 = fitReason3250
+        )
+    }
+
+    private fun fitRadialPose3250(
+        pairs3250: List<PosePair3250>,
+        center3250: PointF,
+        pxPerMmSeed3250: Float
+    ): PoseFit3250 {
+        val pxmm3250 = pxPerMmSeed3250.takeIf { it.isFinite() && it > 1e-3f } ?: 5f
+        val targetCoverPx3250 = (pxmm3250 * 0.65f).coerceIn(2.0f, 6.0f)
+        val minCoverPx3250 = (pxmm3250 * 0.30f).coerceAtLeast(1.2f)
+        val maxCoverPx3250 = (pxmm3250 * 1.00f).coerceAtLeast(minCoverPx3250 + 0.5f)
+        val maxMovePx3250 = max(30f, pxmm3250 * 10.0f)
+        if (pairs3250.isEmpty()) {
+            return PoseFit3250(
+                dx3250 = 0f,
+                dy3250 = 0f,
+                rotDeg3250 = 0f,
+                medianResidual3250 = Float.NaN,
+                p90Residual3250 = Float.NaN,
+                nasalResidual3250 = Float.NaN,
+                temporalResidual3250 = Float.NaN,
+                bottomResidual3250 = Float.NaN,
+                topResidual3250 = Float.NaN,
+                targetCoverPx3250 = targetCoverPx3250,
+                medianCoverPx3250 = Float.NaN,
+                underCoverPts3250 = 0,
+                overCoverPts3250 = 0,
+                coverValid3250 = false,
+                reason3250 = "no_accepted_radial_pairs"
+            )
+        }
+        var best3250: PoseFit3250? = null
+        var bestScore3250 = Float.POSITIVE_INFINITY
+        val rotSteps3250 = if (pairs3250.size >= 3) (-6..6).map { it * 0.5f } else listOf(0f)
+        for (rot3250 in rotSteps3250) {
+            val rotated3250 = pairs3250.map { pair3250 ->
+                pair3250 to rotatePoint3250(pair3250.expected3250, center3250, rot3250)
+            }
+            val dx3250 = median3250(rotated3250.map { (pair3250, expected3250) ->
+                pair3250.observed3250.x - expected3250.x
+            }).let { if (it.isFinite()) it.coerceIn(-maxMovePx3250, maxMovePx3250) else 0f }
+            val dy3250 = median3250(rotated3250.map { (pair3250, expected3250) ->
+                pair3250.observed3250.y - expected3250.y
+            }).let { if (it.isFinite()) it.coerceIn(-maxMovePx3250, maxMovePx3250) else 0f }
+            val residuals3250 = rotated3250.map { (pair3250, expected3250) ->
+                dist3250(pair3250.observed3250, PointF(expected3250.x + dx3250, expected3250.y + dy3250))
+            }
+            val covers3250 = rotated3250.map { (pair3250, expected3250) ->
+                val placed3250 = PointF(expected3250.x + dx3250, expected3250.y + dy3250)
+                (placed3250.x - pair3250.observed3250.x) * pair3250.outwardX3250 +
+                    (placed3250.y - pair3250.observed3250.y) * pair3250.outwardY3250
+            }
+            val median3250 = median3250(residuals3250)
+            val p903250 = percentile3250(residuals3250, 0.90f)
+            val medianCover3250 = median3250(covers3250)
+            val underCover3250 = covers3250.count { it.isFinite() && it < minCoverPx3250 }
+            val overCover3250 = covers3250.count { it.isFinite() && it > maxCoverPx3250 }
+            val coverValid3250 =
+                medianCover3250.isFinite() &&
+                    medianCover3250 in minCoverPx3250..maxCoverPx3250 &&
+                    underCover3250 <= max(1, pairs3250.size / 5) &&
+                    overCover3250 <= max(1, pairs3250.size / 4)
+            val score3250 =
+                (if (median3250.isFinite()) median3250 else 999f) +
+                    (if (p903250.isFinite()) p903250 * 0.12f else 99f) +
+                    abs(rot3250) * 0.08f
+            if (score3250 < bestScore3250) {
+                bestScore3250 = score3250
+                best3250 = PoseFit3250(
+                    dx3250 = dx3250,
+                    dy3250 = dy3250,
+                    rotDeg3250 = rot3250,
+                    medianResidual3250 = median3250,
+                    p90Residual3250 = p903250,
+                    nasalResidual3250 = sectorPoseResidual3250(pairs3250, center3250, dx3250, dy3250, rot3250, "nasal"),
+                    temporalResidual3250 = sectorPoseResidual3250(pairs3250, center3250, dx3250, dy3250, rot3250, "temporal"),
+                    bottomResidual3250 = sectorPoseResidual3250(pairs3250, center3250, dx3250, dy3250, rot3250, "bottom"),
+                    topResidual3250 = sectorPoseResidual3250(pairs3250, center3250, dx3250, dy3250, rot3250, "top"),
+                    targetCoverPx3250 = targetCoverPx3250,
+                    medianCoverPx3250 = medianCover3250,
+                    underCoverPts3250 = underCover3250,
+                    overCoverPts3250 = overCover3250,
+                    coverValid3250 = coverValid3250,
+                    reason3250 = if (pairs3250.size >= 3) "ok_radial_pose_grid_dxdyrot_large_delta_cover_audit" else "ok_radial_pose_dxdy_large_delta_cover_audit"
+                )
+            }
+        }
+        return best3250 ?: PoseFit3250(
+            dx3250 = 0f,
+            dy3250 = 0f,
+            rotDeg3250 = 0f,
+            medianResidual3250 = Float.NaN,
+            p90Residual3250 = Float.NaN,
+            nasalResidual3250 = Float.NaN,
+            temporalResidual3250 = Float.NaN,
+            bottomResidual3250 = Float.NaN,
+            topResidual3250 = Float.NaN,
+            targetCoverPx3250 = targetCoverPx3250,
+            medianCoverPx3250 = Float.NaN,
+            underCoverPts3250 = 0,
+            overCoverPts3250 = 0,
+            coverValid3250 = false,
+            reason3250 = "pose_grid_failed"
+        )
+    }
+
+    private fun sectorPoseResidual3250(
+        pairs3250: List<PosePair3250>,
+        center3250: PointF,
+        dx3250: Float,
+        dy3250: Float,
+        rotDeg3250: Float,
+        sector3250: String
+    ): Float {
+        val residuals3250 = pairs3250.filter { it.sector3250 == sector3250 }.map { pair3250 ->
+            val expected3250 = transformPoint3250(pair3250.expected3250, center3250, dx3250, dy3250, rotDeg3250)
+            dist3250(pair3250.observed3250, expected3250)
+        }
+        return median3250(residuals3250)
+    }
+
+    private fun transformPoint3250(
+        p3250: PointF,
+        center3250: PointF,
+        dx3250: Float,
+        dy3250: Float,
+        rotDeg3250: Float
+    ): PointF {
+        val rotated3250 = rotatePoint3250(p3250, center3250, rotDeg3250)
+        return PointF(rotated3250.x + dx3250, rotated3250.y + dy3250)
+    }
+
+    private fun rotatePoint3250(p3250: PointF, center3250: PointF, rotDeg3250: Float): PointF {
+        if (!rotDeg3250.isFinite() || abs(rotDeg3250) < 1e-4f) return PointF(p3250.x, p3250.y)
+        val a3250 = Math.toRadians(rotDeg3250.toDouble())
+        val c3250 = cos(a3250).toFloat()
+        val s3250 = sin(a3250).toFloat()
+        val x3250 = p3250.x - center3250.x
+        val y3250 = p3250.y - center3250.y
+        return PointF(
+            center3250.x + x3250 * c3250 - y3250 * s3250,
+            center3250.y + x3250 * s3250 + y3250 * c3250
         )
     }
 
@@ -471,6 +693,7 @@ object IrisRadialHole3250 {
         val pRay3250 = stroke3250(Color.argb(70, 0, 255, 180), 0.8f)
         val pSeed3250 = stroke3250(Color.rgb(0, 120, 255), 2.3f)
         val pFit3250 = stroke3250(Color.rgb(255, 30, 30), 2.8f)
+        val pResidual3250 = stroke3250(Color.argb(150, 255, 255, 255), 1.1f)
         val pGreen3250 = fill3250(Color.rgb(0, 255, 80))
         val pYellow3250 = fill3250(Color.rgb(255, 220, 0))
         val pRed3250 = fill3250(Color.rgb(255, 40, 40))
@@ -497,6 +720,21 @@ object IrisRadialHole3250 {
         drawPath3250(canvas3250, input3250.filSeedPtsLocal3250, pSeed3250, close3250 = true)
         if (finalMode3250) {
             result3250.placedFilSuggestion?.ptsLocal3250?.let { drawPath3250(canvas3250, it, pFit3250, close3250 = true) }
+            val fit3250 = result3250.placedFilSuggestion
+            val filCenter3250 = bboxOf3250(input3250.filSeedPtsLocal3250)?.let { PointF(it.centerX(), it.centerY()) }
+            if (fit3250 != null && filCenter3250 != null) {
+                result3250.rays.filter { it.acceptedInner && it.firstHit != null && it.expectedFilPoint != null }.forEach { ray3250 ->
+                    val expected3250 = transformPoint3250(
+                        ray3250.expectedFilPoint!!,
+                        filCenter3250,
+                        fit3250.dx3250,
+                        fit3250.dy3250,
+                        fit3250.rotDeg3250
+                    )
+                    val hit3250 = ray3250.firstHit!!
+                    canvas3250.drawLine(hit3250.x, hit3250.y, expected3250.x, expected3250.y, pResidual3250)
+                }
+            }
         }
         result3250.rays.forEach { ray3250 ->
             ray3250.firstHit?.let { canvas3250.drawCircle(it.x, it.y, 2.2f, if (ray3250.acceptedInner) pGreen3250 else pRed3250) }
@@ -513,6 +751,16 @@ object IrisRadialHole3250 {
         for (line3250 in summary3250) {
             canvas3250.drawText(line3250, 8f, y3250, pText3250)
             y3250 += pText3250.textSize + 2f
+        }
+        if (finalMode3250) {
+            result3250.placedFilSuggestion?.let { fit3250 ->
+                canvas3250.drawText(
+                    "pose dx=${fmt13250(fit3250.dx3250)} dy=${fmt13250(fit3250.dy3250)} rot=${fmt13250(fit3250.rotDeg3250)} med=${fmt13250(fit3250.medianResidual3250)} p90=${fmt13250(fit3250.p90Residual3250)}",
+                    8f,
+                    y3250,
+                    pText3250
+                )
+            }
         }
         val uri3250 = EdgeMapPolylineDebugRenderer3250.saveBitmapToGallery3250(ctx3250, bmp3250, name3250)
         Log.d(TAG, "IRIS_RADIAL_HOLE_DUMP3250[${input3250.side3250}] name=$name3250 uri=$uri3250 finalMode=$finalMode3250")
@@ -538,9 +786,11 @@ object IrisRadialHole3250 {
         Log.d(
             TAG,
             "IRIS_RADIAL_FIT3250[$side3250] " +
+                "source=radial_pose_fit " +
                 "seedDx=0.0 seedDy=0.0 appliedDx=${fmt13250(fit3250?.dx3250)} appliedDy=${fmt13250(fit3250?.dy3250)} " +
                 "appliedRot=${fmt13250(fit3250?.rotDeg3250)} appliedScale=${fmt33250(fit3250?.scale3250)} " +
                 "coverageLike=${fmt33250(fit3250?.coverageLike3250)} medianResidual=${fmt13250(fit3250?.medianResidual3250)} " +
+                "p90Residual=${fmt13250(fit3250?.p90Residual3250)} " +
                 "structuralGate=${result3250.passStructural} fitValid=${fit3250?.fitValid3250 == true} " +
                 "metricValid=${fit3250?.metricValid3250 == true} official=${fit3250?.official3250 == true} " +
                 "reason=${fit3250?.reason3250 ?: result3250.reason}"

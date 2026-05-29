@@ -42,6 +42,7 @@ import com.dg.precaldnp.vision.FilGeometry3250
 import com.dg.precaldnp.vision.IrisDnpLandmarker3250
 import com.dg.precaldnp.vision.PolyArcFilFit3250
 import com.dg.precaldnp.vision.PupilFrameEngine3250
+import com.dg.precaldnp.vision.RimScoreRadialLab3250
 import com.dg.precaldnp.vision.SemanticEyeglassPrior3250
 import org.opencv.core.Rect
 import java.io.ByteArrayInputStream
@@ -80,6 +81,7 @@ object DnpFacePipeline3250 {
     private const val DEBUG_PRINCIPAL_INNER_AUDIT_DUMP_3250 = false
     private const val DEBUG_HOLE_EVIDENCE_FIT_DUMP_3250 = true
     private const val DEBUG_IRIS_RADIAL_HOLE_DUMP_3250 = true
+    private const val DEBUG_RIM_SCORE_RADIAL_LAB_3250 = true
     private const val USE_RAW_FILTERED_TO_SEED_3250 = false
     private const val MAX_FINAL_FIT_CANDIDATES_3250 = 80
     private const val MAX_FINAL_FIT_POINTS_3250 = 700
@@ -1250,6 +1252,42 @@ fun preSeedDistancePointSegmentPx3250(
         val irisRadialPxmmOi3250 = observedRimSeedOi3250.pxPerMmSeed3250
             .takeIf { it.isFinite() && it > 1e-3f }
             ?: roiSrc.pxPerMmGuessFace
+        if (DEBUG_RIM_SCORE_RADIAL_LAB_3250) {
+            traceStage3250("rim_score_radial_lab_od") {
+                RimScoreRadialLab3250.run3250(
+                    RimScoreRadialLab3250.Input3250(
+                        ctx3250 = ctx,
+                        side3250 = "OD",
+                        roiW3250 = edgePackOd3250.w3250,
+                        roiH3250 = edgePackOd3250.h3250,
+                        grayRoiU83250 = edgePackOd3250.grayU83250,
+                        pupilLocal3250 = preSeedPupilOdLocal3250,
+                        filSeedLocal3250 = filOdLocal3250,
+                        pxPerMmSeed3250 = irisRadialPxmmOd3250,
+                        hardMaskU83250 = edgeAnatomyMasksOd3250.hardVetoU83250,
+                        softMaskU83250 = edgeAnatomyMasksOd3250.softVetoU83250,
+                        detectorInputU83250 = edgePackOd3250.detectorInputU83250
+                    )
+                )
+            }
+            traceStage3250("rim_score_radial_lab_oi") {
+                RimScoreRadialLab3250.run3250(
+                    RimScoreRadialLab3250.Input3250(
+                        ctx3250 = ctx,
+                        side3250 = "OI",
+                        roiW3250 = edgePackOi3250.w3250,
+                        roiH3250 = edgePackOi3250.h3250,
+                        grayRoiU83250 = edgePackOi3250.grayU83250,
+                        pupilLocal3250 = preSeedPupilOiLocal3250,
+                        filSeedLocal3250 = filOiLocal3250,
+                        pxPerMmSeed3250 = irisRadialPxmmOi3250,
+                        hardMaskU83250 = edgeAnatomyMasksOi3250.hardVetoU83250,
+                        softMaskU83250 = edgeAnatomyMasksOi3250.softVetoU83250,
+                        detectorInputU83250 = edgePackOi3250.detectorInputU83250
+                    )
+                )
+            }
+        }
         val radialHoleSourceOd3250 = buildRadialHoleSource3250(
             ctx3250 = ctx,
             eyeLabel3250 = "OD",
@@ -4898,7 +4936,20 @@ private fun countNzU83250(src3250: ByteArray?): Int {
         val roiShort3250 = min(roiW3250, roiH3250).toFloat().coerceAtLeast(1f)
         val pxmm3250 = pxPerMmSeed3250.takeIf { it.isFinite() && it > 1e-3f } ?: 5f
         val filBox3250 = bboxOf3250(filSeedLocal3250)
-        val filBandTol3250 = max(pxmm3250 * 3.0f, (filBox3250?.width() ?: roiShort3250) * 0.075f)
+        val filWidth3250 = filBox3250?.width() ?: roiShort3250
+        val filHeight3250 = filBox3250?.height() ?: roiShort3250
+        val filBandTol3250 = max(pxmm3250 * 2.0f, filWidth3250 * 0.055f)
+        val looseFilBandTol3250 = max(pxmm3250 * 4.0f, filWidth3250 * 0.120f)
+        val expandedFilBox3250 = filBox3250?.let { box3250 ->
+            val expandX3250 = max(pxmm3250 * 8.0f, filWidth3250 * 0.18f)
+            val expandY3250 = max(pxmm3250 * 6.0f, filHeight3250 * 0.16f)
+            RectF(
+                box3250.left - expandX3250,
+                box3250.top - expandY3250,
+                box3250.right + expandX3250,
+                box3250.bottom + expandY3250
+            )
+        }
         val pupilRx3250 = max(pxmm3250 * 15f, roiW3250 * 0.17f)
         val pupilRy3250 = max(pxmm3250 * 9f, roiH3250 * 0.10f)
         val decisions3250 = ArrayList<RadialHoleSourceDecision3250>(rawPolys3250.size)
@@ -4938,6 +4989,27 @@ private fun countNzU83250(src3250: ByteArray?): Int {
             }.toFloat() / pts3250.size.coerceAtLeast(1).toFloat()
             val medianDistToFil3250 = medianDistToPolyline3250(pts3250, filSeedLocal3250)
             val nearFilBand3250 = medianDistToFil3250.isFinite() && medianDistToFil3250 <= filBandTol3250
+            val outsideLooseFilBand3250 = !medianDistToFil3250.isFinite() || medianDistToFil3250 > looseFilBandTol3250
+            val centerOutsideExpandedFil3250 = center3250?.let { center ->
+                expandedFilBox3250?.contains(center.x, center.y) == false
+            } ?: false
+            val boxOutsideExpandedFil3250 = box3250?.let { box ->
+                expandedFilBox3250?.let { expanded ->
+                    box.right < expanded.left ||
+                        box.left > expanded.right ||
+                        box.bottom < expanded.top ||
+                        box.top > expanded.bottom
+                } ?: false
+            } ?: false
+            val verticalExterior3250 = box3250?.let { box ->
+                box.height() > box.width() * 1.35f &&
+                    (box.left <= roiW3250 * 0.06f ||
+                        box.right >= roiW3250 * 0.94f ||
+                        centerOutsideExpandedFil3250)
+            } ?: false
+            val exteriorFarFromFil3250 =
+                !nearFilBand3250 &&
+                    (outsideLooseFilBand3250 || centerOutsideExpandedFil3250 || boxOutsideExpandedFil3250 || verticalExterior3250)
             val structural3250 = role3250.structural3250 && role3250.sector3250 != "NOISE"
             val protectedBySupport3250 = support3250 == "boundary" || support3250 == "eyeglass"
             val eyeInterior3250 =
@@ -4956,12 +5028,11 @@ private fun countNzU83250(src3250: ByteArray?): Int {
                     !structural3250
             val keepReason3250 = when {
                 protectedBySupport3250 && nearFilBand3250 -> "kept_${support3250}_support"
-                protectedBySupport3250 && !eyeInterior3250 && !periocular3250 -> "kept_${support3250}_support_low_weight"
                 structural3250 && nearFilBand3250 -> "kept_structural"
-                structural3250 && role3250.sector3250 == "BOTTOM" -> "kept_structural_bottom"
                 else -> null
             }
             val rejectReason3250 = when {
+                exteriorFarFromFil3250 -> "rejectedPeriocular"
                 tiny3250 && !protectedBySupport3250 -> "rejectedTiny"
                 eyeInterior3250 -> "rejectedEyeInterior"
                 periocular3250 -> "rejectedPeriocular"
