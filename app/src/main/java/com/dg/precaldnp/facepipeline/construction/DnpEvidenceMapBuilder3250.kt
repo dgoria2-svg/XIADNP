@@ -6,7 +6,9 @@ import android.util.Log
 import com.dg.precaldnp.facepipeline.common.DnpCoordinateContract3250
 import com.dg.precaldnp.facepipeline.common.DnpEyeLabel3250
 import com.dg.precaldnp.vision.EdgeMapPolylineDebug3250
-
+import com.dg.precaldnp.facepipeline.common.DnpAuthority3250
+import com.dg.precaldnp.facepipeline.common.DnpPipelineStage3250
+import com.dg.precaldnp.facepipeline.common.DnpStageTrace3250
 object DnpEvidenceMapBuilder3250 {
     private const val TAG = "DnpEvidenceMapBuilder3250"
 
@@ -32,9 +34,11 @@ object DnpEvidenceMapBuilder3250 {
             pupilGlobal3250.x - roiGlobal3250.left,
             pupilGlobal3250.y - roiGlobal3250.top
         )
+
         val filLocal3250 = filGlobal3250.map {
             PointF(it.x - roiGlobal3250.left, it.y - roiGlobal3250.top)
         }
+
         val evidence3250 = EyeEvidenceMap3250(
             eyeLabel3250 = eyeLabel3250,
             roiGlobal3250 = roiGlobal3250,
@@ -53,15 +57,24 @@ object DnpEvidenceMapBuilder3250 {
                 height3250 = roiH3250,
                 source3250 = source3250
             ),
-            source3250 = source3250
+            source3250 = source3250,
+            reason3250 = "resolved_pipeline_inputs",
+            trace3250 = DnpStageTrace3250(
+                stage3250 = DnpPipelineStage3250.CONSTRUCTION,
+                authority3250 = DnpAuthority3250.OBSERVED_EVIDENCE,
+                source3250 = source3250,
+                reason3250 = "common_hole_resolved_roi_edge_raw_polys_no_inner_no_scale"
+            )
         )
+
         Log.d(
             TAG,
             "CONSTRUCTION_CONTRACT3250[${eyeLabel3250.wireName3250}] stage=construction source=$source3250 " +
-                "reason=resolved_pipeline_inputs fitState=NA roi=${formatRectF3250(roiGlobal3250)} " +
-                "rawPolys=${rawPolys3250.size} filPts=${filLocal3250.size} pupil=${formatPointF3250(pupilLocal3250)} " +
-                "coord=${evidence3250.coordinateContract3250.space3250}"
+                    "reason=resolved_pipeline_inputs fitState=NA roi=${formatRectF3250(roiGlobal3250)} " +
+                    "rawPolys=${rawPolys3250.size} filPts=${filLocal3250.size} pupil=${formatPointF3250(pupilLocal3250)} " +
+                    "coord=${evidence3250.coordinateContract3250.space3250}"
         )
+
         return evidence3250
     }
 
@@ -79,3 +92,4 @@ object DnpEvidenceMapBuilder3250 {
     private fun formatPointF3250(p3250: PointF?): String =
         p3250?.let { "(%.1f,%.1f)".format(java.util.Locale.US, it.x, it.y) } ?: "null"
 }
+

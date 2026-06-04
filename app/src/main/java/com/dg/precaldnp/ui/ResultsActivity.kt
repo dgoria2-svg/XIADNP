@@ -111,15 +111,15 @@ class ResultsActivity : ComponentActivity() {
                 type = contentResolver.getType(shareable) ?: "image/*"
                 putExtra(Intent.EXTRA_STREAM, shareable)
                 putExtra(Intent.EXTRA_TEXT, text)
-                putExtra(Intent.EXTRA_SUBJECT, getString(R.string.share_annotated_title))
+                putExtra(Intent.EXTRA_SUBJECT, getString(R.string.results_share_annotated_title))
                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                clipData = ClipData.newRawUri("measurement", shareable)
+                clipData = ClipData.newRawUri(getString(R.string.common_clipdata_measurement_label), shareable)
             }
 
             startActivity(
                 Intent.createChooser(
                     shareIntent,
-                    getString(R.string.share_annotated_title)
+                    getString(R.string.results_share_annotated_title)
                 )
             )
         }
@@ -175,7 +175,7 @@ class ResultsActivity : ComponentActivity() {
     private fun copyToClipboard(text: String) {
         try {
             val cm = getSystemService(CLIPBOARD_SERVICE) as ClipboardManager
-            cm.setPrimaryClip(ClipData.newPlainText("results", text))
+            cm.setPrimaryClip(ClipData.newPlainText(getString(R.string.common_clipboard_results_label), text))
         } catch (_: Throwable) { }
     }
 
@@ -206,22 +206,22 @@ class ResultsActivity : ComponentActivity() {
             return when (u.scheme) {
                 "file", null -> {
                     val p = u.path
-                    if (p.isNullOrBlank()) "file:? (no path)" else "file exists=${File(p).exists()}"
+                    if (p.isNullOrBlank()) getString(R.string.results_debug_file_no_path) else getString(R.string.results_debug_file_exists_fmt, File(p).exists().toString())
                 }
-                "content" -> "content:// (ok)"
-                else -> "${u.scheme}://"
+                "content" -> getString(R.string.results_debug_content_ok)
+                else -> getString(R.string.results_debug_scheme_fmt, u.scheme.orEmpty())
             }
         }
 
         return buildString {
-            appendLine("DEBUG RESULT MODE (result=null)")
-            if (!orderId.isNullOrBlank()) appendLine("orderId=$orderId")
-            appendLine("rawExtra=${rawExtra ?: "null"}")
-            appendLine("dbgExtra=${dbgExtra ?: "null"}")
-            appendLine("viewUri=${viewUri ?: "null"} -> ${exists(viewUri)}")
-            appendLine("shareUri=${shareUri ?: "null"} -> ${exists(shareUri)}")
+            appendLine(getString(R.string.results_debug_mode))
+            if (!orderId.isNullOrBlank()) appendLine(getString(R.string.results_debug_order_id_fmt, orderId))
+            appendLine(getString(R.string.results_debug_raw_extra_fmt, rawExtra ?: "null"))
+            appendLine(getString(R.string.results_debug_dbg_extra_fmt, dbgExtra ?: "null"))
+            appendLine(getString(R.string.results_debug_view_uri_fmt, viewUri ?: "null", exists(viewUri)))
+            appendLine(getString(R.string.results_debug_share_uri_fmt, shareUri ?: "null", exists(shareUri)))
             appendLine()
-            appendLine("Tip: mandame EXTRA_DEBUG_URI_3250 como String content:// o file:// y se ve igual.")
+            appendLine(getString(R.string.results_debug_tip))
         }
     }
 
@@ -267,12 +267,12 @@ class ResultsActivity : ComponentActivity() {
             // Ø útil
             appendLine(getString(R.string.results_line_diam_fmt, f(r.diamUtilOdMm), f(r.diamUtilOiMm)))
 
-            val statusOd = r.metricStatusOd3250.takeIf { it.isNotBlank() } ?: "not reported"
-            val statusOi = r.metricStatusOi3250.takeIf { it.isNotBlank() } ?: "not reported"
-            val sourceOd = r.metricSourceOd3250.takeIf { it.isNotBlank() } ?: "unknown"
-            val sourceOi = r.metricSourceOi3250.takeIf { it.isNotBlank() } ?: "unknown"
-            appendLine("Metrica OD: $statusOd | $sourceOd")
-            append("Metrica OI: $statusOi | $sourceOi")
+            val statusOd = r.metricStatusOd3250.takeIf { it.isNotBlank() } ?: getString(R.string.common_not_reported)
+            val statusOi = r.metricStatusOi3250.takeIf { it.isNotBlank() } ?: getString(R.string.common_not_reported)
+            val sourceOd = r.metricSourceOd3250.takeIf { it.isNotBlank() } ?: getString(R.string.common_unknown)
+            val sourceOi = r.metricSourceOi3250.takeIf { it.isNotBlank() } ?: getString(R.string.common_unknown)
+            appendLine(getString(R.string.results_metric_od_fmt, statusOd, sourceOd))
+            append(getString(R.string.results_metric_oi_fmt, statusOi, sourceOi))
         }
     }
 }

@@ -37,12 +37,12 @@
         android:id="@+id/btnLeft"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:text="@string/btn_ver_instr" />
+        android:text="@string/welcome_view_instructions" />
 
     <Button
         android:id="@+id/btnRight"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_marginTop="10dp"
-        android:text="@string/btn_continuar" />
+        android:text="@string/common_continue" />
 </LinearLayout>

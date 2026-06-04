@@ -1,0 +1,86 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Precal DNP</string>
+    <string name="common_back">Volver</string>
+    <string name="common_continue">Continuar</string>
+    <string name="common_share">Compartir</string>
+    <string name="common_not_reported">No informado</string>
+    <string name="common_unknown">Desconocido</string>
+    <string name="common_clipboard_results_label">resultados</string>
+    <string name="common_clipdata_measurement_label">medicion</string>
+    <string name="welcome_title">Precal DNP</string>
+    <string name="welcome_sub">Mediremos el trazado del contorno del lente y la distancia nasopupilar (DNP) usando IA</string>
+    <string name="welcome_view_instructions">Ver instrucciones</string>
+    <string name="instructions_title">Instrucciones (resumen)</string>
+    <string name="instructions_body" formatted="false">Imprima la guía A4 al 100% (círculo 100 mm). Verifique que la medida guía (100 mm) esté en escala. Coloque la Demolens dentro del círculo y tome la foto. La app usará esa referencia para trazar la forma. Es muy importante utilizar iluminación indirecta y evitar reflejos. Luces o sombras sobre la Demolens no permiten su trazado. Verifique la información visible de la Demolens para chequear sus medidas y, si es necesario, corrija la orientación horizontal con el ajuste del eje en la barra deslizable. Luego podrá medir distancia nasopupilar (DNP), altura de montaje, puente y diámetro útil necesarios para procesar la lente.</string>
+    <string name="instructions_download_pdf">Ver / imprimir PDF</string>
+    <string name="instructions_share_pdf">Compartir PDF</string>
+    <string name="instructions_accept">Aceptar</string>
+    <string name="instructions_download_failed">No se pudo abrir el PDF</string>
+    <string name="permissions_camera_required">Se requiere permiso de cámara</string>
+    <string name="permissions_dnp_camera_required">Se necesita la cámara para capturar la cara del paciente.</string>
+    <string name="capture_hint">Alineá el aro con el círculo de 100 mm y la barra de 100 mm debajo. Cuando esté centrado, tocá el botón para capturar.</string>
+    <string name="capture_cd_capture_photo">Capturar foto para trazar la lente</string>
+    <string name="capture_processing">Procesando trazado…</string>
+    <string name="capture_no_ref_guide">No se detectó la guía de 100 mm.</string>
+    <string name="capture_trace_failed">No se pudo trazar la lente.</string>
+    <string name="capture_face_hint">Colocá al paciente a 1 m, con mirada al frente. Cuando veas el aro del armazón calzado con el contorno verde, capturá.</string>
+    <string name="capture_face_cd_capture">Capturar foto de cara</string>
+    <string name="capture_face_order_label">Orden: %1$s</string>
+    <string name="capture_face_debug_placeholder">Acá se va a mostrar la información de la lente y la escala (modo debug).</string>
+    <string name="capture_dnp_capturing_best_frames">Capturando…</string>
+    <string name="results_precal_title">Resultados</string>
+    <string name="results_precal_status_ok">Trazado OK</string>
+    <string name="results_precal_status_missing">Sin trazado</string>
+    <string name="results_precal_calculating_preview">Calculando comparación…</string>
+    <string name="results_precal_rotate_label">Rotación del eje</string>
+    <string name="results_precal_order_label">Número de orden (sólo números)</string>
+    <string name="results_precal_save">Guardar</string>
+    <string name="results_precal_share">Compartir</string>
+    <string name="results_precal_measure_dnp">Medir distancia nasopupilar (DNP) en cara</string>
+    <string name="results_trace_share_title">Compartir trazado</string>
+    <string name="results_image_cd">Imagen de resultados</string>
+    <string name="results_metrics_title">Métricas de la medición</string>
+    <string name="results_share_annotated_title">Compartir imagen anotada</string>
+    <string name="results_ai_processing">Calculando sus medidas con IA…</string>
+    <string name="results_precal_metrics_status_fmt">OK - HBOX %1$.2f VBOX %2$.2f FED %3$.2f</string>
+    <string name="results_line_order_fmt">Orden: %1$s</string>
+    <string name="results_line_main_fmt">A: %1$s mm   B: %2$s mm   Diag: %3$s mm</string>
+    <string name="results_line_bridge_fmt">Puente: %1$s mm</string>
+    <string name="results_line_dnp_fmt">DNP OD (ojo derecho): %1$s mm   OI (ojo izquierdo): %2$s mm</string>
+    <string name="results_line_dnp_total_fmt">DNP total: %1$s mm</string>
+    <string name="results_line_alt_fmt">Altura de montaje OD: %1$s mm   OI: %2$s mm</string>
+    <string name="results_line_diam_fmt">Diám. útil OD: %1$s mm   OI: %2$s mm</string>
+    <string name="results_metric_od_fmt">Métrica OD (ojo derecho): %1$s | %2$s</string>
+    <string name="results_metric_oi_fmt">Métrica OI (ojo izquierdo): %1$s | %2$s</string>
+    <string name="results_debug_file_no_path">file:? (sin ruta)</string>
+    <string name="results_debug_file_exists_fmt">file exists=%1$s</string>
+    <string name="results_debug_content_ok">content:// (ok)</string>
+    <string name="results_debug_scheme_fmt">%1$s://</string>
+    <string name="results_debug_mode">DEBUG RESULT MODE (result=null)</string>
+    <string name="results_debug_order_id_fmt">orderId=%1$s</string>
+    <string name="results_debug_raw_extra_fmt">rawExtra=%1$s</string>
+    <string name="results_debug_dbg_extra_fmt">dbgExtra=%1$s</string>
+    <string name="results_debug_view_uri_fmt">viewUri=%1$s -&gt; %2$s</string>
+    <string name="results_debug_share_uri_fmt">shareUri=%1$s -&gt; %2$s</string>
+    <string name="results_debug_tip">Tip: enviá EXTRA_DEBUG_URI_3250 como String content:// o file:// y se ve igual.</string>
+    <string name="errors_capture">Error en la captura</string>
+    <string name="errors_load_photo">Error al cargar la foto.</string>
+    <string name="errors_dnp_missing_inputs">Faltan entradas para medir (imagen o FIL).</string>
+    <string name="errors_dnp_cannot_read_fil">No se pudo leer el archivo .FIL.</string>
+    <string name="errors_dnp_camera_start_failed">No se pudo iniciar la cámara.</string>
+    <string name="errors_dnp_overlay_not_ready">Overlay aún no está listo.</string>
+    <string name="errors_dnp_overlay_missing_box">Falta el encuadre del ojo en el overlay.</string>
+    <string name="errors_dnp_measure_failed">Falló la medición.</string>
+    <string name="results_toast_missing_trace">No tengo datos de trazado</string>
+    <string name="results_toast_invalid_order">Número de orden inválido</string>
+    <string name="results_toast_saved_ok">Trazado guardado</string>
+    <string name="results_toast_saved_error">Error al guardar trazado</string>
+    <string name="results_toast_enter_valid_order_before_dnp">Ingresá un número de orden válido antes de medir DNP</string>
+    <string name="results_toast_save_fil_before_dnp">Guardá el FIL antes de medir DNP</string>
+    <string name="dnp_stage_rim_detecting">Detectando aro…</string>
+    <string name="dnp_stage_arc_fit">Ajustando calce del armazón…</string>
+    <string name="dnp_stage_sampler">Refinando ajuste…</string>
+    <string name="dnp_stage_render">Renderizando resultado…</string>
+    <string name="dnp_stage_debug">Generando debug…</string>
+</resources>

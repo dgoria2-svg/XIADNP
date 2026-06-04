@@ -64,7 +64,7 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="8dp"
-                android:text="@string/precal_calculando_preview"
+                android:text="@string/results_precal_calculating_preview"
                 android:textColor="@android:color/white" />
         </LinearLayout>
 
@@ -75,7 +75,7 @@
             android:layout_height="wrap_content"
             android:layout_margin="16dp"
             android:background="@drawable/btn_dnp_primary"
-            android:text="@string/precal_btn_dnp"
+            android:text="@string/results_precal_measure_dnp"
             android:textColor="@android:color/white"
             android:textAllCaps="false"
             android:enabled="true"
@@ -92,7 +92,7 @@
         android:layout_height="wrap_content"
         android:layout_marginHorizontal="16dp"
         android:layout_marginTop="8dp"
-        android:text="@string/precal_status_ok"
+        android:text="@string/results_precal_status_ok"
         android:textAppearance="?attr/textAppearanceBodyMedium"
         app:layout_constraintTop_toBottomOf="@id/framePreview"
         app:layout_constraintStart_toStartOf="parent"
@@ -115,7 +115,7 @@
             android:id="@+id/tvRotateLabel"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:text="@string/precal_rotate_label"
+            android:text="@string/results_precal_rotate_label"
             android:textAppearance="?attr/textAppearanceBodySmall" />
 
         <SeekBar
@@ -132,7 +132,7 @@
         android:layout_marginHorizontal="16dp"
         android:layout_marginTop="8dp"
         android:autofillHints="1234"
-        android:hint="@string/precal_order_label"
+        android:hint="@string/results_precal_order_label"
         android:inputType="number"
         android:minHeight="48dp"
         app:layout_constraintEnd_toEndOf="parent"
@@ -162,7 +162,7 @@
             android:background="@drawable/btn_primary"
             android:textColor="@android:color/white"
             android:paddingVertical="10dp"
-            android:text="@string/precal_btn_save"
+            android:text="@string/results_precal_save"
             android:enabled="false" />
 
         <Button
@@ -174,7 +174,7 @@
             android:background="@drawable/btn_primary"
             android:textColor="@android:color/white"
             android:paddingVertical="10dp"
-            android:text="@string/precal_btn_share"
+            android:text="@string/results_precal_share"
             android:enabled="false" />
 
         <Button
@@ -186,7 +186,7 @@
             android:background="@drawable/btn_outline"
             android:textColor="?attr/colorPrimary"
             android:paddingVertical="10dp"
-            android:text="@string/btn_volver" />
+            android:text="@string/common_back" />
     </LinearLayout>
 
 </androidx.constraintlayout.widget.ConstraintLayout>

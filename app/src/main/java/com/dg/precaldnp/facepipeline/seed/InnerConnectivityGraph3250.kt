@@ -1,13 +1,13 @@
 package com.dg.precaldnp.facepipeline.seed
 
 import android.content.Context
-import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.PointF
 import android.graphics.RectF
 import android.util.Log
+import androidx.core.graphics.createBitmap
 import com.dg.precaldnp.vision.EdgeMapPolylineDebug3250
 import com.dg.precaldnp.vision.EdgeMapPolylineDebugRenderer3250
 import java.util.Locale
@@ -100,6 +100,28 @@ object InnerConnectivityGraph3250 {
         val score3250: Float
     )
 
+    private data class ClusterFilSupport3250(
+        val clusterId3250: Int,
+        val nearPts3250: Int,
+        val totalPts3250: Int,
+        val nearRatio3250: Float,
+        val medianDist3250: Float,
+        val p90Dist3250: Float,
+        val xSpanNearPx3250: Float,
+        val bottomContact3250: Float,
+        val topContact3250: Float,
+        val nasalContact3250: Float,
+        val temporalContact3250: Float,
+        val lateralContact3250: Float,
+        val topDominance3250: Float,
+        val score3250: Float,
+        val signedMeanDeltaPx3250: Float,
+        val signedMedianDeltaPx3250: Float,
+        val signedP90AbsDeltaPx3250: Float,
+        val accepted3250: Boolean,
+        val reason3250: String
+    )
+
     private data class ConnectivityWindow3250(
         val gapThreshold3250: Float,
         val tangentThreshold3250: Float,
@@ -121,6 +143,7 @@ object InnerConnectivityGraph3250 {
         roiH3250: Int,
         inputPolys3250: List<EdgeMapPolylineDebug3250.Polyline3250>,
         center3250: PointF,
+        filPlacedLocal3250: List<PointF>? = null,
         debugDumps3250: Boolean = false
     ): Result3250 {
         val roiShort3250 = min(roiW3250, roiH3250).toFloat().coerceAtLeast(1f)
@@ -213,83 +236,172 @@ object InnerConnectivityGraph3250 {
             .mapIndexed { clusterIdx3250, ids3250 ->
                 buildCluster3250(clusterIdx3250, ids3250, nodes3250, edges3250, center3250)
             }
-        val selected3250 = clusters3250
+
+        val legacySelected3250 = clusters3250
             .filter { it.coverageAngularDeg3250 >= 28f && it.continuityScore3250 >= 0.45f }
             .maxByOrNull { it.score3250 }
+
+        val filSupportByCluster3250 =
+            if (!filPlacedLocal3250.isNullOrEmpty()) {
+                clusters3250.associate { cluster3250 ->
+                    cluster3250.id3250 to clusterFilSupport3250(
+                        cluster3250 = cluster3250,
+                        nodes3250 = nodes3250,
+                        center3250 = center3250,
+                        filPlacedLocal3250 = filPlacedLocal3250,
+                        roiShort3250 = roiShort3250
+                    )
+                }
+            } else {
+                emptyMap()
+            }
+
+        filSupportByCluster3250.values.forEach { support3250 ->
+            Log.d(
+                TAG,
+                "INNER_FIL_SUPPORT3250[$side3250] " +
+                        "cluster=${support3250.clusterId3250} accepted=${support3250.accepted3250} reason=${support3250.reason3250} " +
+                        "near=${support3250.nearPts3250}/${support3250.totalPts3250} ratio=${fmt33250(support3250.nearRatio3250)} " +
+                        "median=${fmt13250(support3250.medianDist3250)} p90=${fmt13250(support3250.p90Dist3250)} " +
+                        "xSpan=${fmt13250(support3250.xSpanNearPx3250)} N=${fmt33250(support3250.nasalContact3250)} " +
+                        "T=${fmt33250(support3250.temporalContact3250)} B=${fmt33250(support3250.bottomContact3250)} Top=${fmt33250(support3250.topContact3250)} " +
+                        "deltaMean=${fmt13250(support3250.signedMeanDeltaPx3250)} " +
+                        "deltaMed=${fmt13250(support3250.signedMedianDeltaPx3250)} " +
+                        "deltaP90Abs=${fmt13250(support3250.signedP90AbsDeltaPx3250)} " +
+                        "topDom=${fmt33250(support3250.topDominance3250)} score=${fmt13250(support3250.score3250)}"
+            )
+        }
+
+        val filSelected3250 = filSupportByCluster3250.values
+            .filter { it.accepted3250 }
+            .maxByOrNull { it.score3250 }
+            ?.let { support3250 ->
+                clusters3250.firstOrNull { it.id3250 == support3250.clusterId3250 }
+            }
+
+        val selected3250 = filSelected3250 ?: legacySelected3250
+
+        val selectedSource3250 =
+            if (filSelected3250 != null) {
+                "fil_corridor_inner_support"
+            } else {
+                "legacy_radial_connectivity"
+            }
+
+        Log.d(
+            TAG,
+            "INNER_SELECTED_SOURCE3250[$side3250] source=$selectedSource3250 " +
+                    "selected=${selected3250?.id3250 ?: -1} legacy=${legacySelected3250?.id3250 ?: -1} " +
+                    "fil=${filSelected3250?.id3250 ?: -1}"
+        )
+
         val selectedNodeIds3250 = selected3250?.nodeIds3250?.toSet() ?: emptySet()
-        val selectedPolys3250 = nodes3250.filterIndexed { idx3250, _ -> idx3250 in selectedNodeIds3250 }.map { it.poly3250 }
+
+        val selectedPolys3250 = nodes3250
+            .filterIndexed { idx3250, _ -> idx3250 in selectedNodeIds3250 }
+            .map { it.poly3250 }
+
         val selectedRadialMean3250 = selected3250?.radialMeanPx3250 ?: Float.NaN
+
         val compatibleFitClusters3250 = clusters3250.filter { cluster3250 ->
             cluster3250.id3250 == selected3250?.id3250 ||
-                isCompatibleFitEvidenceCluster3250(
-                    cluster3250 = cluster3250,
-                    selectedRadialMean3250 = selectedRadialMean3250,
-                    roiShort3250 = roiShort3250
-                )
+                    isCompatibleFitEvidenceCluster3250(
+                        cluster3250 = cluster3250,
+                        selectedRadialMean3250 = selectedRadialMean3250,
+                        roiShort3250 = roiShort3250
+                    )
         }
-        val fitEvidenceNodeIds3250 = compatibleFitClusters3250.flatMap { it.nodeIds3250 }.toSet()
-        val fitEvidencePolys3250 = nodes3250.filterIndexed { idx3250, _ -> idx3250 in fitEvidenceNodeIds3250 }.map { it.poly3250 }
-        val rejectedPolys3250 = nodes3250.filterIndexed { idx3250, _ -> idx3250 !in fitEvidenceNodeIds3250 }.map { it.poly3250 }
+
+        val fitEvidenceNodeIds3250 = compatibleFitClusters3250
+            .flatMap { it.nodeIds3250 }
+            .toSet()
+
+        val fitEvidencePolys3250 = nodes3250
+            .filterIndexed { idx3250, _ -> idx3250 in fitEvidenceNodeIds3250 }
+            .map { it.poly3250 }
+
+        val rejectedPolys3250 = nodes3250
+            .filterIndexed { idx3250, _ -> idx3250 !in fitEvidenceNodeIds3250 }
+            .map { it.poly3250 }
+
         val compatibleSecondaryPolys3250 = compatibleFitClusters3250
             .filter { it.id3250 != selected3250?.id3250 }
             .flatMap { cluster3250 -> cluster3250.nodeIds3250.map { nodes3250[it].poly3250 } }
+
+        val compatibleClusterIds3250 = compatibleFitClusters3250
+            .map { it.id3250 }
+            .toSet()
+
         val islandPolys3250 = clusters3250
-            .filter { it.id3250 != selected3250?.id3250 && it.id3250 !in compatibleFitClusters3250.map { compatible3250 -> compatible3250.id3250 } && it.coverageAngularDeg3250 < 18f }
+            .filter {
+                it.id3250 != selected3250?.id3250 &&
+                        it.id3250 !in compatibleClusterIds3250 &&
+                        it.coverageAngularDeg3250 < 18f
+            }
             .flatMap { cluster3250 -> cluster3250.nodeIds3250.map { nodes3250[it].poly3250 } }
 
         Log.d(
             TAG,
             "INNER_CONNECTIVITY_GRAPH3250[$side3250] inputPolys=${inputPolys3250.size} nodes=${nodes3250.size} " +
-                "edges=${edges3250.size} clusters=${clusters3250.size} selected=${selected3250?.id3250 ?: -1} " +
-                "selectedPolys=${selectedPolys3250.size} fitEvidencePolys=${fitEvidencePolys3250.size} rejectedPolys=${rejectedPolys3250.size} " +
-                "gapThreshold=${fmt13250(gapThreshold3250)} tangentThreshold=${fmt13250(tangentThreshold3250)} " +
-                "radialThreshold=${fmt13250(radialThreshold3250)} policy=principal_for_width_compatible_clusters_for_fit"
+                    "edges=${edges3250.size} clusters=${clusters3250.size} selected=${selected3250?.id3250 ?: -1} " +
+                    "selectedPolys=${selectedPolys3250.size} fitEvidencePolys=${fitEvidencePolys3250.size} rejectedPolys=${rejectedPolys3250.size} " +
+                    "gapThreshold=${fmt13250(gapThreshold3250)} tangentThreshold=${fmt13250(tangentThreshold3250)} " +
+                    "radialThreshold=${fmt13250(radialThreshold3250)} policy=fil_corridor_when_available_else_legacy_connectivity"
         )
+
         clusters3250.forEach { cluster3250 ->
             val selectedCluster3250 = cluster3250.id3250 == selected3250?.id3250
             val usedForFit3250 = cluster3250 in compatibleFitClusters3250
+            val filSupport3250 = filSupportByCluster3250[cluster3250.id3250]
+
             val fitDecision3250 = when {
-                selectedCluster3250 -> "PRINCIPAL_FOR_WIDTH_AND_FIT"
+                selectedCluster3250 && filSelected3250 != null -> "PRINCIPAL_FIL_CORRIDOR_INNER"
+                selectedCluster3250 -> "PRINCIPAL_LEGACY_VISUAL_CLUSTER"
                 usedForFit3250 -> "COMPATIBLE_FIT_EVIDENCE"
+                filSupport3250 != null && !filSupport3250.accepted3250 -> "REJECT_FIL_SUPPORT_${filSupport3250.reason3250}"
                 cluster3250.coverageAngularDeg3250 < 18f -> "REJECT_LOW_ANGULAR_COVERAGE"
                 cluster3250.continuityScore3250 < 0.38f -> "REJECT_LOW_CONTINUITY"
                 abs(cluster3250.radialMeanPx3250 - selectedRadialMean3250) > max(34f, roiShort3250 * 0.11f) -> "REJECT_RADIAL_MISMATCH"
                 else -> "REJECT_NOT_COMPATIBLE_FIT_EVIDENCE"
             }
+
             Log.d(
                 TAG,
                 "INNER_CLUSTER3250[$side3250] id=${cluster3250.id3250} polys=${cluster3250.nodeIds3250.joinToString("|") { nodes3250[it].id3250.toString() }} " +
-                    "coverageAngularDeg=${fmt13250(cluster3250.coverageAngularDeg3250)} coverageBottomDeg=${fmt13250(cluster3250.coverageBottomDeg3250)} " +
-                    "coverageTopDeg=${fmt13250(cluster3250.coverageTopDeg3250)} coverageNasalDeg=${fmt13250(cluster3250.coverageNasalDeg3250)} " +
-                    "coverageTemporalDeg=${fmt13250(cluster3250.coverageTemporalDeg3250)} continuityScore=${fmt33250(cluster3250.continuityScore3250)} " +
-                    "arcLen=${fmt13250(cluster3250.arcLenPx3250)} radialMean=${fmt13250(cluster3250.radialMeanPx3250)} " +
-                    "radialDriftScore=${fmt13250(cluster3250.radialDriftScore3250)} gapCount=${cluster3250.gapCount3250} " +
-                    "score=${fmt13250(cluster3250.score3250)} selected=$selectedCluster3250 usedForFit=$usedForFit3250 decision=$fitDecision3250"
+                        "coverageAngularDeg=${fmt13250(cluster3250.coverageAngularDeg3250)} coverageBottomDeg=${fmt13250(cluster3250.coverageBottomDeg3250)} " +
+                        "coverageTopDeg=${fmt13250(cluster3250.coverageTopDeg3250)} coverageNasalDeg=${fmt13250(cluster3250.coverageNasalDeg3250)} " +
+                        "coverageTemporalDeg=${fmt13250(cluster3250.coverageTemporalDeg3250)} continuityScore=${fmt33250(cluster3250.continuityScore3250)} " +
+                        "arcLen=${fmt13250(cluster3250.arcLenPx3250)} radialMean=${fmt13250(cluster3250.radialMeanPx3250)} " +
+                        "radialDriftScore=${fmt13250(cluster3250.radialDriftScore3250)} gapCount=${cluster3250.gapCount3250} " +
+                        "score=${fmt13250(cluster3250.score3250)} selected=$selectedCluster3250 usedForFit=$usedForFit3250 decision=$fitDecision3250"
             )
+
             if (!usedForFit3250) {
                 val tag3250 = if (cluster3250.coverageAngularDeg3250 < 28f) "INNER_ISLAND_REJECT3250" else "INNER_CLUSTER_REJECT3250"
                 Log.d(
                     TAG,
                     "$tag3250[$side3250] id=${cluster3250.id3250} coverageAngularDeg=${fmt13250(cluster3250.coverageAngularDeg3250)} " +
-                        "continuityScore=${fmt33250(cluster3250.continuityScore3250)} radialDriftScore=${fmt13250(cluster3250.radialDriftScore3250)} " +
-                        "reason=$fitDecision3250"
+                            "continuityScore=${fmt33250(cluster3250.continuityScore3250)} radialDriftScore=${fmt13250(cluster3250.radialDriftScore3250)} " +
+                            "reason=$fitDecision3250"
                 )
             }
         }
+
         if (selected3250 != null) {
             Log.d(
                 TAG,
                 "INNER_CLUSTER_SELECTED3250[$side3250] id=${selected3250.id3250} polys=${selected3250.nodeIds3250.joinToString("|") { nodes3250[it].id3250.toString() }} " +
-                    "coverageAngularDeg=${fmt13250(selected3250.coverageAngularDeg3250)} continuityScore=${fmt33250(selected3250.continuityScore3250)} " +
-                    "radialDriftScore=${fmt13250(selected3250.radialDriftScore3250)} officialPolys=${selectedPolys3250.size}"
+                        "coverageAngularDeg=${fmt13250(selected3250.coverageAngularDeg3250)} continuityScore=${fmt33250(selected3250.continuityScore3250)} " +
+                        "radialDriftScore=${fmt13250(selected3250.radialDriftScore3250)} officialPolys=${selectedPolys3250.size} source=$selectedSource3250"
             )
         }
+
         Log.d(
             TAG,
             "INNER_FIT_EVIDENCE3250[$side3250] principalCluster=${selected3250?.id3250 ?: -1} " +
-                "principalPolys=${selectedPolys3250.size} compatibleClusters=${compatibleFitClusters3250.joinToString("|") { it.id3250.toString() }} " +
-                "fitEvidencePolys=${fitEvidencePolys3250.size} rejectedPolys=${rejectedPolys3250.size} " +
-                "source=principal_for_width_compatible_clusters_for_piece_in_hole"
+                    "principalPolys=${selectedPolys3250.size} compatibleClusters=${compatibleFitClusters3250.joinToString("|") { it.id3250.toString() }} " +
+                    "fitEvidencePolys=${fitEvidencePolys3250.size} rejectedPolys=${rejectedPolys3250.size} " +
+                    "source=$selectedSource3250"
         )
 
         val selectedBridgeEdges3250 = edges3250.filter { it.a3250 in selectedNodeIds3250 && it.b3250 in selectedNodeIds3250 }
@@ -635,7 +747,7 @@ object InnerConnectivityGraph3250 {
         shapeSuspect3250: List<EdgeMapPolylineDebug3250.Polyline3250> = emptyList()
     ) {
         if (w3250 <= 0 || h3250 <= 0) return
-        val bmp3250 = Bitmap.createBitmap(w3250, h3250, Bitmap.Config.ARGB_8888)
+        val bmp3250 = createBitmap(w3250, h3250)
         val pixels3250 = IntArray(w3250 * h3250)
         for (i3250 in pixels3250.indices) {
             val g3250 = if (i3250 in grayU83250.indices) grayU83250[i3250].toInt() and 0xFF else 0
@@ -794,7 +906,237 @@ object InnerConnectivityGraph3250 {
         if (out3250 < 0f) out3250 += 360f
         return out3250
     }
+    private fun clusterFilSupport3250(
+        cluster3250: Cluster3250,
+        nodes3250: List<Node3250>,
+        center3250: PointF,
+        filPlacedLocal3250: List<PointF>,
+        roiShort3250: Float
+    ): ClusterFilSupport3250 {
+        val pts3250 = cluster3250.nodeIds3250.flatMap { nodes3250[it].public3250.pts }
 
+        if (pts3250.isEmpty() || filPlacedLocal3250.size < 8) {
+            return ClusterFilSupport3250(
+                clusterId3250 = cluster3250.id3250,
+                nearPts3250 = 0,
+                totalPts3250 = pts3250.size,
+                nearRatio3250 = 0f,
+                medianDist3250 = Float.NaN,
+                p90Dist3250 = Float.NaN,
+                xSpanNearPx3250 = Float.NaN,
+                bottomContact3250 = 0f,
+                topContact3250 = 0f,
+                nasalContact3250 = 0f,
+                temporalContact3250 = 0f,
+                lateralContact3250 = 0f,
+                topDominance3250 = 1f,
+                signedMeanDeltaPx3250 = Float.NaN,
+                signedMedianDeltaPx3250 = Float.NaN,
+                signedP90AbsDeltaPx3250 = Float.NaN,
+                score3250 = Float.NEGATIVE_INFINITY,
+                accepted3250 = false,
+                reason3250 = "empty_cluster_or_fil"
+            )
+        }
+
+        val distGate3250 = max(8f, roiShort3250 * 0.022f)
+        val sampledPts3250 = downsamplePoints3250(pts3250, 900)
+
+        val eval3250 = sampledPts3250.map { p3250 ->
+            val d3250 = distToPolylineSamples3250(p3250, filPlacedLocal3250)
+            p3250 to d3250
+        }
+
+        val near3250 = eval3250.filter { it.second <= distGate3250 }
+        val nearRatio3250 = near3250.size.toFloat() / sampledPts3250.size.toFloat().coerceAtLeast(1f)
+
+        val dists3250 = eval3250.map { it.second }.sorted()
+        val medianDist3250 = percentileSorted3250(dists3250, 0.50f)
+        val p90Dist3250 = percentileSorted3250(dists3250, 0.90f)
+
+        val nearPts3250 = near3250.map { it.first }
+        val signedDeltas3250 = near3250.mapNotNull { pair3250 ->
+            val p3250 = pair3250.first
+            val nearest3250 = nearestPointOnPolylineSamples3250(p3250, filPlacedLocal3250) ?: return@mapNotNull null
+
+            val rp3250 = hypot(p3250.x - center3250.x, p3250.y - center3250.y)
+            val rf3250 = hypot(nearest3250.x - center3250.x, nearest3250.y - center3250.y)
+
+            rp3250 - rf3250
+        }.sorted()
+
+        val signedMeanDeltaPx3250 =
+            if (signedDeltas3250.isNotEmpty()) signedDeltas3250.average().toFloat() else Float.NaN
+
+        val signedMedianDeltaPx3250 =
+            percentileSorted3250(signedDeltas3250, 0.50f)
+
+        val signedP90AbsDeltaPx3250 =
+            percentileSorted3250(signedDeltas3250.map { abs(it) }.sorted(), 0.90f)
+        val xSpanNearPx3250 =
+            if (nearPts3250.size >= 2) {
+                nearPts3250.maxOf { it.x } - nearPts3250.minOf { it.x }
+            } else {
+                Float.NaN
+            }
+
+        val nearAngles3250 = nearPts3250.map { pointAngle3250(it, center3250) }
+
+        val bottomContact3250 = sectorPointRatio3250(nearAngles3250, 45f, 135f)
+        val topContact3250 = sectorPointRatio3250(nearAngles3250, 225f, 315f)
+        val nasalContact3250 = sectorPointRatio3250(nearAngles3250, 315f, 45f)
+        val temporalContact3250 = sectorPointRatio3250(nearAngles3250, 135f, 225f)
+        val lateralContact3250 = min(1f, nasalContact3250 + temporalContact3250)
+
+        val topDominance3250 =
+            if (nearAngles3250.isNotEmpty()) topContact3250 else 1f
+
+        val enoughNear3250 = near3250.size >= 18 && nearRatio3250 >= 0.22f
+        val enoughWall3250 = lateralContact3250 >= 0.18f || bottomContact3250 >= 0.10f
+        val notTopOnly3250 = !(topDominance3250 >= 0.58f && lateralContact3250 < 0.22f && bottomContact3250 < 0.12f)
+        val spanOk3250 = !xSpanNearPx3250.isFinite() || xSpanNearPx3250 >= roiShort3250 * 0.12f
+
+        val accepted3250 = enoughNear3250 && enoughWall3250 && notTopOnly3250 && spanOk3250
+
+        val reason3250 = when {
+            !enoughNear3250 -> "low_fil_corridor_support"
+            !enoughWall3250 -> "missing_lateral_or_bottom_support"
+            !notTopOnly3250 -> "top_dominant_not_inner"
+            !spanOk3250 -> "near_fil_span_too_small"
+            else -> "ok_fil_corridor_inner"
+        }
+
+        val spanNorm3250 =
+            if (xSpanNearPx3250.isFinite()) {
+                min(1f, xSpanNearPx3250 / (roiShort3250 * 0.55f))
+            } else {
+                0f
+            }
+
+        val score3250 =
+            nearRatio3250 * 220f +
+                    lateralContact3250 * 90f +
+                    bottomContact3250 * 70f +
+                    spanNorm3250 * 45f -
+                    topDominance3250 * 75f -
+                    medianDist3250.coerceAtMost(60f) * 3.5f -
+                    p90Dist3250.coerceAtMost(90f) * 0.8f
+
+        return ClusterFilSupport3250(
+            clusterId3250 = cluster3250.id3250,
+            nearPts3250 = near3250.size,
+            totalPts3250 = sampledPts3250.size,
+            nearRatio3250 = nearRatio3250,
+            medianDist3250 = medianDist3250,
+            p90Dist3250 = p90Dist3250,
+            xSpanNearPx3250 = xSpanNearPx3250,
+            bottomContact3250 = bottomContact3250,
+            topContact3250 = topContact3250,
+            nasalContact3250 = nasalContact3250,
+            temporalContact3250 = temporalContact3250,
+            lateralContact3250 = lateralContact3250,
+            topDominance3250 = topDominance3250,
+            signedMeanDeltaPx3250 = signedMeanDeltaPx3250,
+            signedMedianDeltaPx3250 = signedMedianDeltaPx3250,
+            signedP90AbsDeltaPx3250 = signedP90AbsDeltaPx3250,
+            score3250 = score3250,
+            accepted3250 = accepted3250,
+            reason3250 = reason3250
+        )
+    }
+
+    private fun downsamplePoints3250(
+        pts3250: List<PointF>,
+        maxPts3250: Int
+    ): List<PointF> {
+        if (pts3250.size <= maxPts3250) return pts3250
+
+        val step3250 = (pts3250.size.toFloat() / maxPts3250.toFloat()).coerceAtLeast(1f)
+        val out3250 = ArrayList<PointF>()
+        var i3250 = 0f
+
+        while (i3250 < pts3250.size) {
+            out3250 += pts3250[i3250.toInt().coerceIn(0, pts3250.lastIndex)]
+            i3250 += step3250
+        }
+
+        return out3250
+    }
+
+    private fun distToPolylineSamples3250(
+        p3250: PointF,
+        poly3250: List<PointF>
+    ): Float {
+        var best3250 = Float.POSITIVE_INFINITY
+        val step3250 = if (poly3250.size > 360) 2 else 1
+        var i3250 = 0
+
+        while (i3250 < poly3250.size) {
+            val q3250 = poly3250[i3250]
+            val d3250 = hypot(p3250.x - q3250.x, p3250.y - q3250.y)
+            if (d3250 < best3250) best3250 = d3250
+            i3250 += step3250
+        }
+
+        return best3250
+    }
+
+    private fun percentileSorted3250(
+        sorted3250: List<Float>,
+        p3250: Float
+    ): Float {
+        if (sorted3250.isEmpty()) return Float.NaN
+
+        val idx3250 = ((sorted3250.size - 1) * p3250)
+            .toInt()
+            .coerceIn(0, sorted3250.lastIndex)
+
+        return sorted3250[idx3250]
+    }
+
+    private fun sectorPointRatio3250(
+        angles3250: List<Float>,
+        start3250: Float,
+        end3250: Float
+    ): Float {
+        if (angles3250.isEmpty()) return 0f
+
+        val n3250 = angles3250.count {
+            if (start3250 <= end3250) {
+                it in start3250..end3250
+            } else {
+                it >= start3250 || it <= end3250
+            }
+        }
+
+        return n3250.toFloat() / angles3250.size.toFloat()
+    }
+    private fun nearestPointOnPolylineSamples3250(
+        p3250: PointF,
+        poly3250: List<PointF>
+    ): PointF? {
+        if (poly3250.isEmpty()) return null
+
+        var best3250: PointF? = null
+        var bestDist3250 = Float.POSITIVE_INFINITY
+
+        val step3250 = if (poly3250.size > 360) 2 else 1
+        var i3250 = 0
+
+        while (i3250 < poly3250.size) {
+            val q3250 = poly3250[i3250]
+            val d3250 = hypot(p3250.x - q3250.x, p3250.y - q3250.y)
+
+            if (d3250 < bestDist3250) {
+                bestDist3250 = d3250
+                best3250 = q3250
+            }
+
+            i3250 += step3250
+        }
+
+        return best3250
+    }
     private fun fmt13250(v3250: Float?): String = if (v3250 != null && v3250.isFinite()) String.format(Locale.US, "%.1f", v3250) else "NaN"
     private fun fmt33250(v3250: Float?): String = if (v3250 != null && v3250.isFinite()) String.format(Locale.US, "%.3f", v3250) else "NaN"
 }

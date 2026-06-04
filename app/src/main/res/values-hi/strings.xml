@@ -1,0 +1,86 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Precal DNP</string>
+    <string name="common_back">वापस</string>
+    <string name="common_continue">जारी रखें</string>
+    <string name="common_share">साझा करें</string>
+    <string name="common_not_reported">रिपोर्ट नहीं किया गया</string>
+    <string name="common_unknown">अज्ञात</string>
+    <string name="common_clipboard_results_label">results</string>
+    <string name="common_clipdata_measurement_label">measurement</string>
+    <string name="welcome_title">Precal DNP</string>
+    <string name="welcome_sub">हम AI से लेंस कंटूर ट्रेस और नासोप्यूपिलरी दूरी (DNP) मापेंगे</string>
+    <string name="welcome_view_instructions">निर्देश देखें</string>
+    <string name="instructions_title">निर्देश (सारांश)</string>
+    <string name="instructions_body" formatted="false">A4 गाइड को 100% पर प्रिंट करें (100 mm वृत्त)। जांचें कि गाइड माप (100 mm) स्केल पर है। Demolens को वृत्त के अंदर रखें और फोटो लें। ऐप इसी संदर्भ से आकार ट्रेस करेगा। अप्रत्यक्ष रोशनी का उपयोग करना और प्रतिबिंबों से बचना बहुत महत्वपूर्ण है। Demolens पर रोशनी या छाया सही ट्रेसिंग रोकती है। मापों की जांच के लिए Demolens पर दिख रही जानकारी देखें और जरूरत होने पर अक्ष स्लाइडर से क्षैतिज दिशा ठीक करें। इसके बाद आप नासोप्यूपिलरी दूरी (DNP), फिटिंग हाइट, ब्रिज और लेंस प्रोसेस करने के लिए जरूरी उपयोगी व्यास माप सकेंगे।</string>
+    <string name="instructions_download_pdf">PDF देखें / प्रिंट करें</string>
+    <string name="instructions_share_pdf">PDF साझा करें</string>
+    <string name="instructions_accept">स्वीकार करें</string>
+    <string name="instructions_download_failed">PDF नहीं खुल सका</string>
+    <string name="permissions_camera_required">कैमरा अनुमति आवश्यक है</string>
+    <string name="permissions_dnp_camera_required">रोगी का चेहरा कैप्चर करने के लिए कैमरा आवश्यक है।</string>
+    <string name="capture_hint">रिम को 100 mm वृत्त और नीचे की 100 mm पट्टी के साथ मिलाएं। केंद्रित होने पर कैप्चर बटन दबाएं।</string>
+    <string name="capture_cd_capture_photo">लेंस ट्रेस करने के लिए फोटो कैप्चर करें</string>
+    <string name="capture_processing">ट्रेस प्रोसेस हो रहा है…</string>
+    <string name="capture_no_ref_guide">100 mm गाइड नहीं मिला।</string>
+    <string name="capture_trace_failed">लेंस ट्रेस नहीं हो सका।</string>
+    <string name="capture_face_hint">रोगी को 1 m दूरी पर सामने देखने दें। जब फ्रेम रिम हरे कंटूर से मिल जाए, कैप्चर करें।</string>
+    <string name="capture_face_cd_capture">चेहरे की फोटो कैप्चर करें</string>
+    <string name="capture_face_order_label">ऑर्डर: %1$s</string>
+    <string name="capture_face_debug_placeholder">लेंस और स्केल की जानकारी यहां दिखाई जाएगी (debug mode)।</string>
+    <string name="capture_dnp_capturing_best_frames">कैप्चर हो रहा है…</string>
+    <string name="results_precal_title">परिणाम</string>
+    <string name="results_precal_status_ok">ट्रेस OK</string>
+    <string name="results_precal_status_missing">कोई ट्रेस नहीं</string>
+    <string name="results_precal_calculating_preview">तुलना की गणना हो रही है…</string>
+    <string name="results_precal_rotate_label">अक्ष घुमाव</string>
+    <string name="results_precal_order_label">ऑर्डर नंबर (सिर्फ अंक)</string>
+    <string name="results_precal_save">सेव करें</string>
+    <string name="results_precal_share">साझा करें</string>
+    <string name="results_precal_measure_dnp">चेहरे पर नासोप्यूपिलरी दूरी (DNP) मापें</string>
+    <string name="results_trace_share_title">ट्रेस साझा करें</string>
+    <string name="results_image_cd">परिणाम चित्र</string>
+    <string name="results_metrics_title">मापन मेट्रिक्स</string>
+    <string name="results_share_annotated_title">एनोटेटेड चित्र साझा करें</string>
+    <string name="results_ai_processing">AI से आपके मापों की गणना हो रही है…</string>
+    <string name="results_precal_metrics_status_fmt">OK - HBOX %1$.2f VBOX %2$.2f FED %3$.2f</string>
+    <string name="results_line_order_fmt">ऑर्डर: %1$s</string>
+    <string name="results_line_main_fmt">A: %1$s mm   B: %2$s mm   Diag: %3$s mm</string>
+    <string name="results_line_bridge_fmt">ब्रिज: %1$s mm</string>
+    <string name="results_line_dnp_fmt">DNP OD (दायां आंख): %1$s mm   OI (बायां आंख): %2$s mm</string>
+    <string name="results_line_dnp_total_fmt">कुल DNP: %1$s mm</string>
+    <string name="results_line_alt_fmt">फिटिंग हाइट OD: %1$s mm   OI: %2$s mm</string>
+    <string name="results_line_diam_fmt">उपयोगी व्यास OD: %1$s mm   OI: %2$s mm</string>
+    <string name="results_metric_od_fmt">OD मेट्रिक (दायां आंख): %1$s | %2$s</string>
+    <string name="results_metric_oi_fmt">OI मेट्रिक (बायां आंख): %1$s | %2$s</string>
+    <string name="results_debug_file_no_path">file:? (कोई पथ नहीं)</string>
+    <string name="results_debug_file_exists_fmt">file exists=%1$s</string>
+    <string name="results_debug_content_ok">content:// (ok)</string>
+    <string name="results_debug_scheme_fmt">%1$s://</string>
+    <string name="results_debug_mode">DEBUG RESULT MODE (result=null)</string>
+    <string name="results_debug_order_id_fmt">orderId=%1$s</string>
+    <string name="results_debug_raw_extra_fmt">rawExtra=%1$s</string>
+    <string name="results_debug_dbg_extra_fmt">dbgExtra=%1$s</string>
+    <string name="results_debug_view_uri_fmt">viewUri=%1$s -&gt; %2$s</string>
+    <string name="results_debug_share_uri_fmt">shareUri=%1$s -&gt; %2$s</string>
+    <string name="results_debug_tip">टिप: EXTRA_DEBUG_URI_3250 को String content:// या file:// के रूप में भेजें और यह उसी तरह दिखाई देगा।</string>
+    <string name="errors_capture">कैप्चर त्रुटि</string>
+    <string name="errors_load_photo">फोटो लोड करने में त्रुटि।</string>
+    <string name="errors_dnp_missing_inputs">मापन के लिए इनपुट गायब हैं (चित्र या FIL)।</string>
+    <string name="errors_dnp_cannot_read_fil">.FIL फाइल पढ़ी नहीं जा सकी।</string>
+    <string name="errors_dnp_camera_start_failed">कैमरा शुरू नहीं हो सका।</string>
+    <string name="errors_dnp_overlay_not_ready">ओवरले अभी तैयार नहीं है।</string>
+    <string name="errors_dnp_overlay_missing_box">ओवरले में आंख का फ्रेम गायब है।</string>
+    <string name="errors_dnp_measure_failed">मापन विफल रहा।</string>
+    <string name="results_toast_missing_trace">कोई ट्रेस डेटा उपलब्ध नहीं</string>
+    <string name="results_toast_invalid_order">अमान्य ऑर्डर नंबर</string>
+    <string name="results_toast_saved_ok">ट्रेस सेव हुआ</string>
+    <string name="results_toast_saved_error">ट्रेस सेव करने में त्रुटि</string>
+    <string name="results_toast_enter_valid_order_before_dnp">DNP मापने से पहले वैध ऑर्डर नंबर दर्ज करें</string>
+    <string name="results_toast_save_fil_before_dnp">DNP मापने से पहले FIL सेव करें</string>
+    <string name="dnp_stage_rim_detecting">रिम का पता लगाया जा रहा है…</string>
+    <string name="dnp_stage_arc_fit">फ्रेम फिट समायोजित हो रहा है…</string>
+    <string name="dnp_stage_sampler">फिट को सुधारा जा रहा है…</string>
+    <string name="dnp_stage_render">परिणाम रेंडर हो रहा है…</string>
+    <string name="dnp_stage_debug">debug जनरेट हो रहा है…</string>
+</resources>

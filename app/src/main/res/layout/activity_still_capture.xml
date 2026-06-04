@@ -63,7 +63,7 @@
             android:layout_gravity="center_horizontal"
             android:background="@drawable/bg_shutter_button"
             android:src="@android:color/transparent"
-            android:contentDescription="@string/cd_capturar" />
+            android:contentDescription="@string/capture_cd_capture_photo" />
     </LinearLayout>
 
 </androidx.constraintlayout.widget.ConstraintLayout>

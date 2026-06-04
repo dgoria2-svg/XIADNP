@@ -1,0 +1,86 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Precal DNP</string>
+    <string name="common_back">返回</string>
+    <string name="common_continue">继续</string>
+    <string name="common_share">分享</string>
+    <string name="common_not_reported">未报告</string>
+    <string name="common_unknown">未知</string>
+    <string name="common_clipboard_results_label">results</string>
+    <string name="common_clipdata_measurement_label">measurement</string>
+    <string name="welcome_title">Precal DNP</string>
+    <string name="welcome_sub">我们将使用 AI 测量镜片轮廓轨迹和鼻瞳距 (DNP)</string>
+    <string name="welcome_view_instructions">查看说明</string>
+    <string name="instructions_title">说明（摘要）</string>
+    <string name="instructions_body" formatted="false">请以 100% 打印 A4 指南（100 mm 圆）。确认指南测量值（100 mm）符合比例。将 Demolens 放在圆内并拍照。应用将使用该参考来追踪形状。请务必使用间接照明并避免反光。Demolens 上的强光或阴影会影响正确追踪。请检查 Demolens 上可见的信息以核对测量值；如有需要，请使用轴位滑块校正水平方向。之后可测量鼻瞳距 (DNP)、装配高度、鼻梁和处理镜片所需的有效直径。</string>
+    <string name="instructions_download_pdf">查看 / 打印 PDF</string>
+    <string name="instructions_share_pdf">分享 PDF</string>
+    <string name="instructions_accept">接受</string>
+    <string name="instructions_download_failed">无法打开 PDF</string>
+    <string name="permissions_camera_required">需要相机权限</string>
+    <string name="permissions_dnp_camera_required">需要相机来采集患者面部。</string>
+    <string name="capture_hint">将镜圈与 100 mm 圆和下方 100 mm 标尺对齐。居中后点击按钮拍摄。</string>
+    <string name="capture_cd_capture_photo">拍照以追踪镜片</string>
+    <string name="capture_processing">正在处理轨迹…</string>
+    <string name="capture_no_ref_guide">未检测到 100 mm 指南。</string>
+    <string name="capture_trace_failed">无法追踪镜片。</string>
+    <string name="capture_face_hint">让患者距离 1 m 并直视前方。当镜架镜圈与绿色轮廓吻合时拍摄。</string>
+    <string name="capture_face_cd_capture">采集面部照片</string>
+    <string name="capture_face_order_label">订单：%1$s</string>
+    <string name="capture_face_debug_placeholder">镜片和比例信息将显示在这里（debug 模式）。</string>
+    <string name="capture_dnp_capturing_best_frames">正在拍摄…</string>
+    <string name="results_precal_title">结果</string>
+    <string name="results_precal_status_ok">轨迹 OK</string>
+    <string name="results_precal_status_missing">无轨迹</string>
+    <string name="results_precal_calculating_preview">正在计算比较…</string>
+    <string name="results_precal_rotate_label">轴位旋转</string>
+    <string name="results_precal_order_label">订单号（仅数字）</string>
+    <string name="results_precal_save">保存</string>
+    <string name="results_precal_share">分享</string>
+    <string name="results_precal_measure_dnp">在面部测量鼻瞳距 (DNP)</string>
+    <string name="results_trace_share_title">分享轨迹</string>
+    <string name="results_image_cd">结果图像</string>
+    <string name="results_metrics_title">测量指标</string>
+    <string name="results_share_annotated_title">分享标注图像</string>
+    <string name="results_ai_processing">正在用 AI 计算您的测量值…</string>
+    <string name="results_precal_metrics_status_fmt">OK - HBOX %1$.2f VBOX %2$.2f FED %3$.2f</string>
+    <string name="results_line_order_fmt">订单：%1$s</string>
+    <string name="results_line_main_fmt">A：%1$s mm   B：%2$s mm   Diag：%3$s mm</string>
+    <string name="results_line_bridge_fmt">鼻梁：%1$s mm</string>
+    <string name="results_line_dnp_fmt">DNP OD（右眼）：%1$s mm   OI（左眼）：%2$s mm</string>
+    <string name="results_line_dnp_total_fmt">DNP 总计：%1$s mm</string>
+    <string name="results_line_alt_fmt">装配高度 OD：%1$s mm   OI：%2$s mm</string>
+    <string name="results_line_diam_fmt">有效直径 OD：%1$s mm   OI：%2$s mm</string>
+    <string name="results_metric_od_fmt">OD 指标（右眼）：%1$s | %2$s</string>
+    <string name="results_metric_oi_fmt">OI 指标（左眼）：%1$s | %2$s</string>
+    <string name="results_debug_file_no_path">file:?（无路径）</string>
+    <string name="results_debug_file_exists_fmt">file exists=%1$s</string>
+    <string name="results_debug_content_ok">content:// (ok)</string>
+    <string name="results_debug_scheme_fmt">%1$s://</string>
+    <string name="results_debug_mode">DEBUG RESULT MODE (result=null)</string>
+    <string name="results_debug_order_id_fmt">orderId=%1$s</string>
+    <string name="results_debug_raw_extra_fmt">rawExtra=%1$s</string>
+    <string name="results_debug_dbg_extra_fmt">dbgExtra=%1$s</string>
+    <string name="results_debug_view_uri_fmt">viewUri=%1$s -&gt; %2$s</string>
+    <string name="results_debug_share_uri_fmt">shareUri=%1$s -&gt; %2$s</string>
+    <string name="results_debug_tip">提示：将 EXTRA_DEBUG_URI_3250 作为 String content:// 或 file:// 发送，显示方式相同。</string>
+    <string name="errors_capture">拍摄错误</string>
+    <string name="errors_load_photo">加载照片出错。</string>
+    <string name="errors_dnp_missing_inputs">缺少测量输入（图像或 FIL）。</string>
+    <string name="errors_dnp_cannot_read_fil">无法读取 .FIL 文件。</string>
+    <string name="errors_dnp_camera_start_failed">无法启动相机。</string>
+    <string name="errors_dnp_overlay_not_ready">叠加层尚未准备好。</string>
+    <string name="errors_dnp_overlay_missing_box">叠加层中缺少眼部框。</string>
+    <string name="errors_dnp_measure_failed">测量失败。</string>
+    <string name="results_toast_missing_trace">没有可用的轨迹数据</string>
+    <string name="results_toast_invalid_order">订单号无效</string>
+    <string name="results_toast_saved_ok">轨迹已保存</string>
+    <string name="results_toast_saved_error">保存轨迹出错</string>
+    <string name="results_toast_enter_valid_order_before_dnp">测量 DNP 前请输入有效订单号</string>
+    <string name="results_toast_save_fil_before_dnp">测量 DNP 前请保存 FIL</string>
+    <string name="dnp_stage_rim_detecting">正在检测镜圈…</string>
+    <string name="dnp_stage_arc_fit">正在调整镜架贴合…</string>
+    <string name="dnp_stage_sampler">正在细化贴合…</string>
+    <string name="dnp_stage_render">正在渲染结果…</string>
+    <string name="dnp_stage_debug">正在生成 debug…</string>
+</resources>

@@ -100,12 +100,12 @@ class ResultsPrecalActivity : ComponentActivity() {
 
         val st = shapeTrace
         if (st == null) {
-            Toast.makeText(this, getString(R.string.precal_toast_missing_trace), Toast.LENGTH_LONG).show()
-            tvStatus.setText(R.string.precal_status_missing)
+            Toast.makeText(this, getString(R.string.results_toast_missing_trace), Toast.LENGTH_LONG).show()
+            tvStatus.setText(R.string.results_precal_status_missing)
             disableActions()
         } else {
             bindPreview(st)
-            tvStatus.setText(R.string.precal_status_ok)
+            tvStatus.setText(R.string.results_precal_status_ok)
             disableActions()
             btnDnp.isEnabled = true
 
@@ -151,15 +151,15 @@ class ResultsPrecalActivity : ComponentActivity() {
             val stLocal = shapeTrace ?: return@setOnClickListener
             val orderNum = etOrder.text.toString().trim()
             if (!orderNum.matches(Regex("^[0-9]+$"))) {
-                Toast.makeText(this, getString(R.string.precal_toast_invalid_order), Toast.LENGTH_SHORT).show()
+                Toast.makeText(this, getString(R.string.results_toast_invalid_order), Toast.LENGTH_SHORT).show()
                 return@setOnClickListener
             }
             val uri = saveFilToDocuments(orderNum, stLocal)
             if (uri != null) {
                 lastFilUri = uri
-                Toast.makeText(this, getString(R.string.precal_toast_saved_ok), Toast.LENGTH_LONG).show()
+                Toast.makeText(this, getString(R.string.results_toast_saved_ok), Toast.LENGTH_LONG).show()
             } else {
-                Toast.makeText(this, getString(R.string.precal_toast_saved_error), Toast.LENGTH_LONG).show()
+                Toast.makeText(this, getString(R.string.results_toast_saved_error), Toast.LENGTH_LONG).show()
             }
         }
 
@@ -167,7 +167,7 @@ class ResultsPrecalActivity : ComponentActivity() {
             val stLocal = shapeTrace ?: return@setOnClickListener
             val orderNum = etOrder.text.toString().trim()
             if (!orderNum.matches(Regex("^[0-9]+$"))) {
-                Toast.makeText(this, getString(R.string.precal_toast_invalid_order), Toast.LENGTH_SHORT).show()
+                Toast.makeText(this, getString(R.string.results_toast_invalid_order), Toast.LENGTH_SHORT).show()
                 return@setOnClickListener
             }
             shareFil(orderNum, stLocal)
@@ -184,7 +184,7 @@ class ResultsPrecalActivity : ComponentActivity() {
             if (stLocal == null) {
                 Toast.makeText(
                     this,
-                    getString(R.string.precal_toast_missing_trace),
+                    getString(R.string.results_toast_missing_trace),
                     Toast.LENGTH_LONG
                 ).show()
                 return@setOnClickListener
@@ -194,7 +194,7 @@ class ResultsPrecalActivity : ComponentActivity() {
             if (!orderNum.matches(Regex("^[0-9]+$"))) {
                 Toast.makeText(
                     this,
-                    "Ingresá un número de orden válido antes de medir DNP",
+                    getString(R.string.results_toast_enter_valid_order_before_dnp),
                     Toast.LENGTH_LONG
                 ).show()
                 return@setOnClickListener
@@ -204,7 +204,7 @@ class ResultsPrecalActivity : ComponentActivity() {
             if (filUriLocal == null) {
                 Toast.makeText(
                     this,
-                    "Guardá el FIL antes de medir DNP",
+                    getString(R.string.results_toast_save_fil_before_dnp),
                     Toast.LENGTH_LONG
                 ).show()
                 return@setOnClickListener
@@ -465,11 +465,9 @@ class ResultsPrecalActivity : ComponentActivity() {
 
     private fun updateMetricsUI() {
         val geo = simpleGeo ?: return
-        val R = rotateR(geo.radiiHundredths, currentRotationDeg)
-        val g = computeGeoFromRadiiHundredths(R)
-        tvStatus.text = "OK - HBOX %.2f VBOX %.2f FED %.2f".format(
-            Locale.US, g.hboxMm, g.vboxMm, g.fedMm
-        )
+        val rotatedR = rotateR(geo.radiiHundredths, currentRotationDeg)
+        val g = computeGeoFromRadiiHundredths(rotatedR)
+        tvStatus.text = getString(R.string.results_precal_metrics_status_fmt, g.hboxMm, g.vboxMm, g.fedMm)
     }
 
     private fun rotateR(src: IntArray, angleDeg: Float): IntArray {
@@ -638,7 +636,7 @@ class ResultsPrecalActivity : ComponentActivity() {
         try {
             FileOutputStream(file).use { it.write(text.toByteArray(Charsets.UTF_8)) }
         } catch (_: Throwable) {
-            Toast.makeText(this, getString(R.string.precal_toast_saved_error), Toast.LENGTH_LONG).show()
+            Toast.makeText(this, getString(R.string.results_toast_saved_error), Toast.LENGTH_LONG).show()
             return
         }
         val uri = FileProvider.getUriForFile(this, "$packageName.fileprovider", file)
@@ -647,6 +645,6 @@ class ResultsPrecalActivity : ComponentActivity() {
             putExtra(Intent.EXTRA_STREAM, uri)
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         }
-        startActivity(Intent.createChooser(send, getString(R.string.trace_share_title)))
+        startActivity(Intent.createChooser(send, getString(R.string.results_trace_share_title)))
     }
 }

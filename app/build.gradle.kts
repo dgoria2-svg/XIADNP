@@ -13,6 +13,7 @@ android {
     compileSdk = rootProject.extra["compileSdkVersion"] as Int
 
     androidResources {
+        generateLocaleConfig = true
         noCompress += "onnx"
     }
 

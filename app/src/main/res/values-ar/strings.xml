@@ -1,0 +1,86 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Precal DNP</string>
+    <string name="common_back">رجوع</string>
+    <string name="common_continue">متابعة</string>
+    <string name="common_share">مشاركة</string>
+    <string name="common_not_reported">غير مذكور</string>
+    <string name="common_unknown">غير معروف</string>
+    <string name="common_clipboard_results_label">النتائج</string>
+    <string name="common_clipdata_measurement_label">القياس</string>
+    <string name="welcome_title">Precal DNP</string>
+    <string name="welcome_sub">سنقيس أثر محيط العدسة والمسافة الأنفية الحدقية (DNP) باستخدام الذكاء الاصطناعي</string>
+    <string name="welcome_view_instructions">عرض التعليمات</string>
+    <string name="instructions_title">التعليمات (ملخص)</string>
+    <string name="instructions_body" formatted="false">اطبع دليل A4 بنسبة 100% (دائرة 100 مم). تحقق من أن قياس الدليل (100 مم) مطابق للمقياس. ضع Demolens داخل الدائرة والتقط الصورة. سيستخدم التطبيق هذه الإشارة لتتبع الشكل. من المهم جدا استخدام إضاءة غير مباشرة وتجنب الانعكاسات. تمنع الإضاءة أو الظلال على Demolens التتبع الصحيح. تحقق من المعلومات المرئية على Demolens لمراجعة القياسات، وإذا لزم الأمر صحح الاتجاه الأفقي باستخدام منزلق المحور. بعد ذلك يمكنك قياس المسافة الأنفية الحدقية (DNP)، وارتفاع التركيب، والجسر، والقطر المفيد اللازم لمعالجة العدسة.</string>
+    <string name="instructions_download_pdf">عرض / طباعة PDF</string>
+    <string name="instructions_share_pdf">مشاركة PDF</string>
+    <string name="instructions_accept">قبول</string>
+    <string name="instructions_download_failed">تعذر فتح PDF</string>
+    <string name="permissions_camera_required">يلزم إذن الكاميرا</string>
+    <string name="permissions_dnp_camera_required">الكاميرا مطلوبة لالتقاط وجه المريض.</string>
+    <string name="capture_hint">حاذ الحلقة مع دائرة 100 مم والشريط 100 مم في الأسفل. عند التوسيط، المس الزر للالتقاط.</string>
+    <string name="capture_cd_capture_photo">التقاط صورة لتتبع العدسة</string>
+    <string name="capture_processing">جار معالجة التتبع…</string>
+    <string name="capture_no_ref_guide">لم يتم اكتشاف دليل 100 مم.</string>
+    <string name="capture_trace_failed">تعذر تتبع العدسة.</string>
+    <string name="capture_face_hint">ضع المريض على بعد 1 م، مع النظر إلى الأمام. عندما تتطابق حلقة الإطار مع المحيط الأخضر، التقط الصورة.</string>
+    <string name="capture_face_cd_capture">التقاط صورة الوجه</string>
+    <string name="capture_face_order_label">الطلب: %1$s</string>
+    <string name="capture_face_debug_placeholder">ستظهر هنا معلومات العدسة والمقياس (وضع debug).</string>
+    <string name="capture_dnp_capturing_best_frames">جار الالتقاط…</string>
+    <string name="results_precal_title">النتائج</string>
+    <string name="results_precal_status_ok">التتبع OK</string>
+    <string name="results_precal_status_missing">لا يوجد تتبع</string>
+    <string name="results_precal_calculating_preview">جار حساب المقارنة…</string>
+    <string name="results_precal_rotate_label">دوران المحور</string>
+    <string name="results_precal_order_label">رقم الطلب (أرقام فقط)</string>
+    <string name="results_precal_save">حفظ</string>
+    <string name="results_precal_share">مشاركة</string>
+    <string name="results_precal_measure_dnp">قياس المسافة الأنفية الحدقية (DNP) على الوجه</string>
+    <string name="results_trace_share_title">مشاركة التتبع</string>
+    <string name="results_image_cd">صورة النتائج</string>
+    <string name="results_metrics_title">مقاييس القياس</string>
+    <string name="results_share_annotated_title">مشاركة الصورة المعلّمة</string>
+    <string name="results_ai_processing">جار حساب قياساتك بالذكاء الاصطناعي…</string>
+    <string name="results_precal_metrics_status_fmt">OK - HBOX %1$.2f VBOX %2$.2f FED %3$.2f</string>
+    <string name="results_line_order_fmt">الطلب: %1$s</string>
+    <string name="results_line_main_fmt">A: %1$s مم   B: %2$s مم   Diag: %3$s مم</string>
+    <string name="results_line_bridge_fmt">الجسر: %1$s مم</string>
+    <string name="results_line_dnp_fmt">DNP OD (العين اليمنى): %1$s مم   OI (العين اليسرى): %2$s مم</string>
+    <string name="results_line_dnp_total_fmt">إجمالي DNP: %1$s مم</string>
+    <string name="results_line_alt_fmt">ارتفاع التركيب OD: %1$s مم   OI: %2$s مم</string>
+    <string name="results_line_diam_fmt">القطر المفيد OD: %1$s مم   OI: %2$s مم</string>
+    <string name="results_metric_od_fmt">مقياس OD (العين اليمنى): %1$s | %2$s</string>
+    <string name="results_metric_oi_fmt">مقياس OI (العين اليسرى): %1$s | %2$s</string>
+    <string name="results_debug_file_no_path">file:? (بلا مسار)</string>
+    <string name="results_debug_file_exists_fmt">file exists=%1$s</string>
+    <string name="results_debug_content_ok">content:// (ok)</string>
+    <string name="results_debug_scheme_fmt">%1$s://</string>
+    <string name="results_debug_mode">DEBUG RESULT MODE (result=null)</string>
+    <string name="results_debug_order_id_fmt">orderId=%1$s</string>
+    <string name="results_debug_raw_extra_fmt">rawExtra=%1$s</string>
+    <string name="results_debug_dbg_extra_fmt">dbgExtra=%1$s</string>
+    <string name="results_debug_view_uri_fmt">viewUri=%1$s -&gt; %2$s</string>
+    <string name="results_debug_share_uri_fmt">shareUri=%1$s -&gt; %2$s</string>
+    <string name="results_debug_tip">نصيحة: أرسل EXTRA_DEBUG_URI_3250 كـ String content:// أو file:// وسيظهر بالطريقة نفسها.</string>
+    <string name="errors_capture">خطأ في الالتقاط</string>
+    <string name="errors_load_photo">خطأ في تحميل الصورة.</string>
+    <string name="errors_dnp_missing_inputs">مدخلات القياس ناقصة (صورة أو FIL).</string>
+    <string name="errors_dnp_cannot_read_fil">تعذرت قراءة ملف .FIL.</string>
+    <string name="errors_dnp_camera_start_failed">تعذر بدء الكاميرا.</string>
+    <string name="errors_dnp_overlay_not_ready">الطبقة ليست جاهزة بعد.</string>
+    <string name="errors_dnp_overlay_missing_box">إطار العين مفقود في الطبقة.</string>
+    <string name="errors_dnp_measure_failed">فشل القياس.</string>
+    <string name="results_toast_missing_trace">لا توجد بيانات تتبع</string>
+    <string name="results_toast_invalid_order">رقم الطلب غير صالح</string>
+    <string name="results_toast_saved_ok">تم حفظ التتبع</string>
+    <string name="results_toast_saved_error">خطأ في حفظ التتبع</string>
+    <string name="results_toast_enter_valid_order_before_dnp">أدخل رقم طلب صالحا قبل قياس DNP</string>
+    <string name="results_toast_save_fil_before_dnp">احفظ FIL قبل قياس DNP</string>
+    <string name="dnp_stage_rim_detecting">جار اكتشاف الحلقة…</string>
+    <string name="dnp_stage_arc_fit">جار ضبط ملاءمة الإطار…</string>
+    <string name="dnp_stage_sampler">جار تحسين الضبط…</string>
+    <string name="dnp_stage_render">جار عرض النتيجة…</string>
+    <string name="dnp_stage_debug">جار إنشاء debug…</string>
+</resources>

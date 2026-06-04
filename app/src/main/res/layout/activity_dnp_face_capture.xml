@@ -53,7 +53,7 @@
             android:ellipsize="end"
             android:gravity="center"
             android:maxLines="2"
-            android:text="@string/dnp_face_hint"
+            android:text="@string/capture_face_hint"
             android:textAppearance="?attr/textAppearanceBodySmall"
             android:textColor="?attr/colorOnSurface" />
 
@@ -68,7 +68,7 @@
             android:gravity="center"
             android:maxLines="3"
             android:ellipsize="end"
-            android:text="@string/dnp_face_debug_placeholder" />
+            android:text="@string/capture_face_debug_placeholder" />
 
         <!-- Botón de captura -->
         <ImageButton
@@ -79,7 +79,7 @@
             android:layout_marginTop="8dp"
             android:background="@drawable/bg_shutter_button"
             android:src="@android:color/transparent"
-            android:contentDescription="@string/dnp_face_cd_capture" />
+            android:contentDescription="@string/capture_face_cd_capture" />
     </LinearLayout>
 
     <!-- Overlay de procesamiento IA: cubre toda la pantalla -->
@@ -110,7 +110,7 @@
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:layout_marginTop="24dp"
-            android:text="@string/calculando_con_ia_sus_medidas"
+            android:text="@string/results_ai_processing"
             android:textColor="@android:color/white"
             android:textSize="18sp" />
     </LinearLayout>

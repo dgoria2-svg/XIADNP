@@ -96,7 +96,7 @@ class InstructionsActivity : ComponentActivity() {
             e.printStackTrace()
             Toast.makeText(
                 this,
-                getString(R.string.instr_download_failed),
+                getString(R.string.instructions_download_failed),
                 Toast.LENGTH_SHORT
             ).show()
             null
@@ -119,7 +119,7 @@ class InstructionsActivity : ComponentActivity() {
         } catch (_: ActivityNotFoundException) {
             Toast.makeText(
                 this,
-                getString(R.string.instr_download_failed),
+                getString(R.string.instructions_download_failed),
                 Toast.LENGTH_LONG
             ).show()
         }
@@ -140,7 +140,7 @@ class InstructionsActivity : ComponentActivity() {
         startActivity(
             Intent.createChooser(
                 shareIntent,
-                getString(R.string.instr_share_pdf)
+                getString(R.string.instructions_share_pdf)
             )
         )
     }

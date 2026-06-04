@@ -5,6 +5,7 @@ enum class DnpPipelineStage3250 {
     SEED,
     DETECTION,
     PREFIT,
+    ARC_COMPATIBILITY,
     FIT,
     METRICS,
     RENDER_DEBUG

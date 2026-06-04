@@ -34,8 +34,8 @@ class WelcomeActivity : ComponentActivity() {
         tvSub.text   = getString(R.string.welcome_sub)
 
         // Etiquetas fijas: Ver instrucciones / Continuar
-        btnLeft.text  = getString(R.string.btn_ver_instr)
-        btnRight.text = getString(R.string.btn_continuar)
+        btnLeft.text  = getString(R.string.welcome_view_instructions)
+        btnRight.text = getString(R.string.common_continue)
 
         // Ver instrucciones (el usuario acepta ahí)
         btnLeft.setOnClickListener {

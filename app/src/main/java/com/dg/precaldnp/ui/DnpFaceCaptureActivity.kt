@@ -111,7 +111,7 @@ class DnpFaceCaptureActivity : ComponentActivity() {
         if (granted) startCamera() else {
             Toast.makeText(
                 this,
-                getString(R.string.dnp_camera_permission_required),
+                getString(R.string.permissions_dnp_camera_required),
                 Toast.LENGTH_LONG
             ).show()
             finish()
@@ -159,7 +159,7 @@ class DnpFaceCaptureActivity : ComponentActivity() {
         }
 
         if (filUri == null || orderId.isNullOrBlank() || shapeTrace == null) {
-            Toast.makeText(this, getString(R.string.dnp_missing_inputs), Toast.LENGTH_LONG).show()
+            Toast.makeText(this, getString(R.string.errors_dnp_missing_inputs), Toast.LENGTH_LONG).show()
             finish()
             return
         }
@@ -170,7 +170,7 @@ class DnpFaceCaptureActivity : ComponentActivity() {
 
         // ===== parse FIL
         val filText = DnpFacePipeline3250.readTextFromUri(this, filUri3250) ?: run {
-            Toast.makeText(this, getString(R.string.dnp_cannot_read_fil), Toast.LENGTH_LONG).show()
+            Toast.makeText(this, getString(R.string.errors_dnp_cannot_read_fil), Toast.LENGTH_LONG).show()
             finish()
             return
         }
@@ -194,7 +194,7 @@ class DnpFaceCaptureActivity : ComponentActivity() {
             null
         }
 
-        tvInfo.text = getString(R.string.dnp_face_order_label, orderId3250)
+        tvInfo.text = getString(R.string.capture_face_order_label, orderId3250)
 
         btnCapture.setOnClickListener { startBurstAndMeasure3250() }
     }
@@ -232,7 +232,7 @@ class DnpFaceCaptureActivity : ComponentActivity() {
                     Log.e(TAG, "CameraProvider get() error", t)
                     Toast.makeText(
                         this,
-                        getString(R.string.dnp_camera_start_failed),
+                        getString(R.string.errors_dnp_camera_start_failed),
                         Toast.LENGTH_LONG
                     ).show()
                     finish()
@@ -358,7 +358,7 @@ class DnpFaceCaptureActivity : ComponentActivity() {
         if (busyCapture3250) return
 
         val snap = lastShotHint3250 ?: run {
-            Toast.makeText(this, getString(R.string.dnp_overlay_not_ready), Toast.LENGTH_LONG).show()
+            Toast.makeText(this, getString(R.string.errors_dnp_overlay_not_ready), Toast.LENGTH_LONG).show()
             return
         }
 
@@ -367,7 +367,7 @@ class DnpFaceCaptureActivity : ComponentActivity() {
             WorkEye3250.LEFT_OI -> snap.leftBoxPreview != null && snap.leftBoxReal3250
         }
         if (!okWorkBox) {
-            Toast.makeText(this, getString(R.string.dnp_overlay_missing_box), Toast.LENGTH_LONG).show()
+            Toast.makeText(this, getString(R.string.errors_dnp_overlay_missing_box), Toast.LENGTH_LONG).show()
             return
         }
 
@@ -382,7 +382,7 @@ class DnpFaceCaptureActivity : ComponentActivity() {
         btnCapture.isEnabled = false
         showProcessing(true)
 
-        Toast.makeText(this, getString(R.string.dnp_capturing_best_frames), Toast.LENGTH_SHORT).show()
+        Toast.makeText(this, getString(R.string.capture_dnp_capturing_best_frames), Toast.LENGTH_SHORT).show()
 
         val cfg = DnpBurstOrchestrator3250.BurstConfig3250(
             durationMs = 1000L,
@@ -441,7 +441,7 @@ class DnpFaceCaptureActivity : ComponentActivity() {
 
                     val out = res.bestOut
                     if (out == null) {
-                        Toast.makeText(this, getString(R.string.dnp_measure_failed), Toast.LENGTH_LONG).show()
+                        Toast.makeText(this, getString(R.string.errors_dnp_measure_failed), Toast.LENGTH_LONG).show()
                         return@runOnUiThread
                     }
                     val ancho = (shapeTrace3250.bboxWidthMm ?: Float.NaN).toDouble()

@@ -91,7 +91,7 @@ class StillCaptureActivity : ComponentActivity() {
         ActivityResultContracts.RequestPermission()
     ) { granted ->
         if (granted) startCamera() else {
-            Toast.makeText(this, getString(R.string.msg_permiso_cam), Toast.LENGTH_LONG).show()
+            Toast.makeText(this, getString(R.string.permissions_camera_required), Toast.LENGTH_LONG).show()
         }
     }
 
@@ -153,7 +153,7 @@ class StillCaptureActivity : ComponentActivity() {
         }
 
         processingText = TextView(this).apply {
-            text = getString(R.string.precal_processing)
+            text = getString(R.string.capture_processing)
             setTextColor(0xFFFFFFFF.toInt())
             textSize = 16f
             gravity = Gravity.CENTER
@@ -173,7 +173,7 @@ class StillCaptureActivity : ComponentActivity() {
         processingOverlay.bringToFront()
     }
 
-    private fun showProcessing(show: Boolean, message: String = getString(R.string.precal_processing)) {
+    private fun showProcessing(show: Boolean, message: String = getString(R.string.capture_processing)) {
         runOnUiThread {
             processingText.text = message
             processingOverlay.visibility = if (show) View.VISIBLE else View.GONE
@@ -262,7 +262,7 @@ class StillCaptureActivity : ComponentActivity() {
             override fun onError(exc: ImageCaptureException) {
                 Toast.makeText(
                     this@StillCaptureActivity,
-                    getString(R.string.msg_error_captura),
+                    getString(R.string.errors_capture),
                     Toast.LENGTH_LONG
                 ).show()
             }
@@ -271,7 +271,7 @@ class StillCaptureActivity : ComponentActivity() {
                 val uri = Uri.fromFile(captureFile)
 
                 // ====== ACA SOLO: cartelito de espera mientras procesa ======
-                showProcessing(true, getString(R.string.precal_processing))
+                showProcessing(true, getString(R.string.capture_processing))
 
                 bgExec.execute { processPhoto(uri) }
             }
@@ -286,7 +286,7 @@ class StillCaptureActivity : ComponentActivity() {
                 showProcessing(false)
                 Toast.makeText(
                     this,
-                    getString(R.string.msg_error_load_photo),
+                    getString(R.string.errors_load_photo),
                     Toast.LENGTH_LONG
                 ).show()
                 finish()
@@ -299,7 +299,7 @@ class StillCaptureActivity : ComponentActivity() {
             Log.w(TAG, "TemplateGeometryRectifier3250 rechazado: ${templateGeometry.reason}")
             return runOnUi {
                 showProcessing(false)
-                Toast.makeText(this, getString(R.string.precal_toast_no_ref75), Toast.LENGTH_LONG)
+                Toast.makeText(this, getString(R.string.capture_no_ref_guide), Toast.LENGTH_LONG)
                     .show()
                 finish()
             }
@@ -330,7 +330,7 @@ class StillCaptureActivity : ComponentActivity() {
         if (!pxPerMm.isFinite() || pxPerMm <= 0f) {
             return runOnUi {
             showProcessing(false)
-            Toast.makeText(this, getString(R.string.precal_toast_no_ref75), Toast.LENGTH_LONG)
+            Toast.makeText(this, getString(R.string.capture_no_ref_guide), Toast.LENGTH_LONG)
                 .show()
             finish()
             }
@@ -345,7 +345,7 @@ class StillCaptureActivity : ComponentActivity() {
 
         ) ?: return runOnUi {
             showProcessing(false)
-            Toast.makeText(this, getString(R.string.precal_toast_trace_fail), Toast.LENGTH_LONG)
+            Toast.makeText(this, getString(R.string.capture_trace_failed), Toast.LENGTH_LONG)
                 .show()
             finish()
         }

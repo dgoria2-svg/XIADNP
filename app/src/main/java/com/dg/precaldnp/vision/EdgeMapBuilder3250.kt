@@ -33,7 +33,7 @@ object EdgeMapBuilder3250 {
 
     private const val TAG = "EdgeMapBuilder3250"
 
-    fun officialEdgeMode3250(): String = "FULL_BUILDER_DETECTOR_INPUT"
+    fun officialEdgeMode3250(): String = "EDGE_BASE_3250"
 
     class RoiEdgePack3250(
         val roiRectGlobal3250: Rect,
@@ -60,6 +60,19 @@ object EdgeMapBuilder3250 {
         val vetoMaskU83250: ByteArray?
     )
 
+    data class BaseEdgeMapResult3250(
+        val w3250: Int,
+        val h3250: Int,
+        val edgeRawU83250: ByteArray,
+        val edgeFinalU83250: ByteArray,
+        val scoreSupportU83250: ByteArray,
+        val scoreTransU83250: ByteArray,
+        val scoreDarkU83250: ByteArray,
+        val edgeTransU83250: ByteArray,
+        val edgeDarkGatedU83250: ByteArray,
+        val vetoMaskU83250: ByteArray?
+    )
+
     data class Params3250(
         val blurK3250: Int = 3,
         val detectorToneMap3250: Boolean = true,
@@ -79,8 +92,8 @@ object EdgeMapBuilder3250 {
         val cannyLowFrac3250: Double = 0.50,
         val scoreMixWeight3250: Double = 0.85,
         val cannyMixWeight3250: Double = 0.15,
-       val debugSaveToGallery3250: Boolean = false,
-	val diagnosticNoFilGuidance3250: Boolean = false,
+        val debugSaveToGallery3250: Boolean = false,
+        val diagnosticNoFilGuidance3250: Boolean = false,
         val captureProfile3250: String = "GOOD",
         val pxPerMmGuess3250: Float = Float.NaN,
         val lapVar3250: Double = Double.NaN,
@@ -93,6 +106,209 @@ object EdgeMapBuilder3250 {
         val lensInteriorMaskRoiU83250: ByteArray,
         val flattenMaskRoiU83250: ByteArray
     )
+
+    fun buildBaseEdgeMapFromRoiMat3250(
+        roiMat3250: Mat,
+        hardVetoMaskRoiU83250: ByteArray? = null,
+        softVetoMaskRoiU83250: ByteArray? = null,
+        debugTag3250: String = "ROI"
+    ): BaseEdgeMapResult3250 {
+        require(!roiMat3250.empty()) { "BASE_EDGE3250: roiMat vacio" }
+
+        val bgr3250 = Mat()
+        when (roiMat3250.channels()) {
+            4 -> Imgproc.cvtColor(roiMat3250, bgr3250, Imgproc.COLOR_RGBA2BGR)
+            3 -> roiMat3250.copyTo(bgr3250)
+            1 -> Imgproc.cvtColor(roiMat3250, bgr3250, Imgproc.COLOR_GRAY2BGR)
+            else -> error("BASE_EDGE3250: channels inesperados=${roiMat3250.channels()}")
+        }
+
+        val w3250 = bgr3250.cols()
+        val h3250 = bgr3250.rows()
+        val n3250 = w3250 * h3250
+        require(n3250 > 0) { "BASE_EDGE3250: ROI invalido ${w3250}x${h3250}" }
+        validateMaskSize3250(hardVetoMaskRoiU83250, n3250, "hardVetoMaskRoiU83250")
+        validateMaskSize3250(softVetoMaskRoiU83250, n3250, "softVetoMaskRoiU83250")
+
+        val gray3250 = Mat()
+        val claheGray3250 = Mat()
+        val small3250 = Mat()
+        val large3250 = Mat()
+        val dog3250 = Mat()
+        val gx3250 = Mat()
+        val gy3250 = Mat()
+        val scoreTrans3250 = Mat(h3250, w3250, CvType.CV_8UC1)
+        val scoreDark3250 = Mat(h3250, w3250, CvType.CV_8UC1)
+        val edgeTrans3250 = Mat()
+        val edgeDark3250 = Mat()
+        val transSupport3250 = Mat(h3250, w3250, CvType.CV_8UC1)
+        val darkSupport3250 = Mat(h3250, w3250, CvType.CV_8UC1)
+        val transOrSupport3250 = Mat()
+        val halo3250 = Mat()
+        val edgeDarkGated3250 = Mat()
+        val edgeRawMat3250 = Mat()
+        val kernel3250 = Imgproc.getStructuringElement(
+            Imgproc.MORPH_ELLIPSE,
+            Size(3.0, 3.0)
+        )
+
+        try {
+            Imgproc.cvtColor(bgr3250, gray3250, Imgproc.COLOR_BGR2GRAY)
+            val clahe3250 = Imgproc.createCLAHE(1.5, Size(8.0, 8.0))
+            clahe3250.apply(gray3250, claheGray3250)
+            clahe3250.collectGarbage()
+
+            Imgproc.GaussianBlur(claheGray3250, small3250, Size(0.0, 0.0), 1.0)
+            Imgproc.GaussianBlur(claheGray3250, large3250, Size(0.0, 0.0), 6.0)
+            Core.absdiff(small3250, large3250, dog3250)
+
+            Imgproc.Scharr(claheGray3250, gx3250, CvType.CV_32F, 1, 0)
+            Imgproc.Scharr(claheGray3250, gy3250, CvType.CV_32F, 0, 1)
+
+            val dogU83250 = matU8ToByteArray3250(dog3250)
+            val gxF3250 = FloatArray(n3250)
+            val gyF3250 = FloatArray(n3250)
+            gx3250.get(0, 0, gxF3250)
+            gy3250.get(0, 0, gyF3250)
+
+            val gradF3250 = FloatArray(n3250)
+            val vForceF3250 = FloatArray(n3250)
+            val hForceF3250 = FloatArray(n3250)
+            for (i3250 in 0 until n3250) {
+                val gxV3250 = gxF3250[i3250]
+                val gyV3250 = gyF3250[i3250]
+                val ax3250 = kotlin.math.abs(gxV3250)
+                val ay3250 = kotlin.math.abs(gyV3250)
+                gradF3250[i3250] = kotlin.math.sqrt(gxV3250 * gxV3250 + gyV3250 * gyV3250)
+                vForceF3250[i3250] = (ax3250 - 0.60f * ay3250).coerceAtLeast(0f)
+                hForceF3250[i3250] = (ay3250 - 0.60f * ax3250).coerceAtLeast(0f)
+            }
+
+            val gradU83250 = normalizeFloatToU8Pctl3250(gradF3250, 99.5)
+            val vForceU83250 = normalizeFloatToU8Pctl3250(vForceF3250, 99.5)
+            val hForceU83250 = normalizeFloatToU8Pctl3250(hForceF3250, 99.5)
+            val scoreTransU83250 = ByteArray(n3250)
+            val scoreDarkU83250 = ByteArray(n3250)
+            val scoreSupportU83250 = ByteArray(n3250)
+
+            for (i3250 in 0 until n3250) {
+                val dogV3250 = dogU83250[i3250].toInt() and 0xFF
+                val gradV3250 = gradU83250[i3250].toInt() and 0xFF
+                val vfV3250 = vForceU83250[i3250].toInt() and 0xFF
+                val hfV3250 = hForceU83250[i3250].toInt() and 0xFF
+                val trans3250 = (0.70f * dogV3250 + 0.22f * vfV3250 + 0.08f * hfV3250)
+                    .roundToInt()
+                    .coerceIn(0, 255)
+                val dark3250 = (0.10f * dogV3250 + 0.42f * gradV3250 + 0.16f * vfV3250 + 0.02f * hfV3250)
+                    .roundToInt()
+                    .coerceIn(0, 255)
+                scoreTransU83250[i3250] = trans3250.toByte()
+                scoreDarkU83250[i3250] = dark3250.toByte()
+                scoreSupportU83250[i3250] = max(trans3250, (0.75f * dark3250).roundToInt()).coerceIn(0, 255).toByte()
+            }
+
+            scoreTrans3250.put(0, 0, scoreTransU83250)
+            scoreDark3250.put(0, 0, scoreDarkU83250)
+            Imgproc.Canny(scoreTrans3250, edgeTrans3250, 50.0, 100.0, 3, true)
+            Imgproc.Canny(scoreDark3250, edgeDark3250, 92.0, 180.0, 3, true)
+
+            val transThr3250 = percentileNonZeroU83250(scoreTransU83250, 75.0)
+            val darkThr3250 = percentileNonZeroU83250(scoreDarkU83250, 78.0)
+            thresholdSupportU83250(scoreTransU83250, transSupport3250, transThr3250)
+            thresholdSupportU83250(scoreDarkU83250, darkSupport3250, darkThr3250)
+
+            Core.bitwise_or(edgeTrans3250, transSupport3250, transOrSupport3250)
+            Imgproc.dilate(transOrSupport3250, halo3250, kernel3250, Point(-1.0, -1.0), 2)
+            Core.bitwise_and(edgeDark3250, halo3250, edgeDarkGated3250)
+            Core.bitwise_and(edgeDarkGated3250, darkSupport3250, edgeDarkGated3250)
+            Core.bitwise_or(edgeTrans3250, edgeDarkGated3250, edgeRawMat3250)
+
+            val edgeRawU83250 = cleanBaseComponents3250(
+                matU8ToByteArray3250(edgeRawMat3250),
+                w3250,
+                h3250,
+                minArea3250 = 3,
+                minSpan3250 = 7
+            )
+            val combinedVetoU83250 = mergeBaseVetoMasks3250(
+                hardVetoMaskRoiU83250,
+                softVetoMaskRoiU83250,
+                n3250
+            )
+            val edgeFinalU83250 = cleanBaseComponents3250(
+                applyVeto3250(edgeRawU83250, combinedVetoU83250, zeroValue3250 = 0),
+                w3250,
+                h3250,
+                minArea3250 = 3,
+                minSpan3250 = 7
+            )
+
+            Log.d(
+                TAG,
+                "BASE_EDGE3250[$debugTag3250] w=$w3250 h=$h3250 " +
+                        "rawNZ=${countNonZero3250(edgeRawU83250)} finalNZ=${countNonZero3250(edgeFinalU83250)} " +
+                        "transThr=$transThr3250 darkThr=$darkThr3250 " +
+                        "hardVetoNZ=${countNonZero3250(hardVetoMaskRoiU83250 ?: ByteArray(0))} " +
+                        "softVetoNZ=${countNonZero3250(softVetoMaskRoiU83250 ?: ByteArray(0))} " +
+                        "mode=base_dark_strict_3x3x2_post_veto"
+            )
+
+            return BaseEdgeMapResult3250(
+                w3250 = w3250,
+                h3250 = h3250,
+                edgeRawU83250 = edgeRawU83250,
+                edgeFinalU83250 = edgeFinalU83250,
+                scoreSupportU83250 = scoreSupportU83250,
+                scoreTransU83250 = scoreTransU83250,
+                scoreDarkU83250 = scoreDarkU83250,
+                edgeTransU83250 = matU8ToByteArray3250(edgeTrans3250),
+                edgeDarkGatedU83250 = matU8ToByteArray3250(edgeDarkGated3250),
+                vetoMaskU83250 = combinedVetoU83250
+            )
+        } finally {
+            listOf(
+                bgr3250,
+                gray3250,
+                claheGray3250,
+                small3250,
+                large3250,
+                dog3250,
+                gx3250,
+                gy3250,
+                scoreTrans3250,
+                scoreDark3250,
+                edgeTrans3250,
+                edgeDark3250,
+                transSupport3250,
+                darkSupport3250,
+                transOrSupport3250,
+                halo3250,
+                edgeDarkGated3250,
+                edgeRawMat3250,
+                kernel3250
+            ).forEach { it.release() }
+        }
+    }
+
+    fun buildBaseEdgeMapFromRoiBitmap3250(
+        roiBmp3250: Bitmap,
+        hardVetoMaskRoiU83250: ByteArray? = null,
+        softVetoMaskRoiU83250: ByteArray? = null,
+        debugTag3250: String = "ROI"
+    ): BaseEdgeMapResult3250 {
+        val rgba3250 = Mat()
+        return try {
+            Utils.bitmapToMat(roiBmp3250, rgba3250)
+            buildBaseEdgeMapFromRoiMat3250(
+                roiMat3250 = rgba3250,
+                hardVetoMaskRoiU83250 = hardVetoMaskRoiU83250,
+                softVetoMaskRoiU83250 = softVetoMaskRoiU83250,
+                debugTag3250 = debugTag3250
+            )
+        } finally {
+            rgba3250.release()
+        }
+    }
 
     fun buildRoiEdgePackFromBitmap3250(
         ctx: Context?,
@@ -109,12 +325,12 @@ object EdgeMapBuilder3250 {
             "EDGE3250: ROI invalido ${roi.width()}x${roi.height()}"
         }
         val filGeometryEffective3250 =
-    if (params3250.diagnosticNoFilGuidance3250) null else filGeometryPtsGlobal3250
+            if (params3250.diagnosticNoFilGuidance3250) null else filGeometryPtsGlobal3250
 
         val frontMasksRoi3250 = buildFilMasksRoiLocal3250(
             w3250 = roi.width(),
             h3250 = roi.height(),
-           filGeometryPtsGlobal3250 = filGeometryEffective3250,
+            filGeometryPtsGlobal3250 = filGeometryEffective3250,
             roiRectGlobal3250 = roi
         )
 
@@ -155,10 +371,6 @@ object EdgeMapBuilder3250 {
         val gray = Mat()
         Imgproc.cvtColor(bgr, gray, Imgproc.COLOR_BGR2GRAY)
         val grayRawU83250 = matU8ToByteArray3250(gray)
-        val scoreGuideMaskU83250 = buildScoreGuideMask3250(
-            rimBodyMaskU83250 = rimBodyMaskRoiU83250,
-            innerBoundaryMaskU83250 = innerBoundaryMaskRoiU83250
-        )
 
         val rawCannyLooseU83250 = buildRawCannyLooseU83250(
             grayRawU83250 = grayRawU83250,
@@ -177,240 +389,56 @@ object EdgeMapBuilder3250 {
             )
         }
 
-        val blurSoft = Mat()
-        val blurStrong = Mat()
-
-        val blurKSoft = ensureOdd3250(max(1, params3250.blurK3250))
-        val blurKStrong = ensureOdd3250(max(blurKSoft + 6, 11))
-
-        if (blurKSoft > 1) {
-            Imgproc.GaussianBlur(
-                gray,
-                blurSoft,
-                Size(blurKSoft.toDouble(), blurKSoft.toDouble()),
-                0.0
-            )
-        } else {
-            gray.copyTo(blurSoft)
-        }
-
-        Imgproc.GaussianBlur(
-            gray,
-            blurStrong,
-            Size(blurKStrong.toDouble(), blurKStrong.toDouble()),
-            0.0
+        val baseEdge3250 = buildBaseEdgeMapFromRoiMat3250(
+            roiMat3250 = bgr,
+            hardVetoMaskRoiU83250 = hardAnatomyMaskRoiU83250,
+            softVetoMaskRoiU83250 = softAnatomyMaskRoiU83250,
+            debugTag3250 = debugTag3250
         )
-
-        val graySrcU83250 = grayRawU83250
-        val blurSoftU83250 = matU8ToByteArray3250(blurSoft)
-        val blurStrongU83250 = matU8ToByteArray3250(blurStrong)
-
-        val guidedGrayU83250 = buildGuidedGray3250(
-            graySrcU83250 = graySrcU83250,
-            blurSoftU83250 = blurSoftU83250,
-            blurStrongU83250 = blurStrongU83250,
-            workMaskU83250 = workMaskRoiU83250,
-            rimBodyMaskU83250 = rimBodyMaskRoiU83250,
-            innerBoundaryMaskU83250 = innerBoundaryMaskRoiU83250,
-            lensInteriorMaskU83250 = lensInteriorMaskRoiU83250,
-            flattenMaskU83250 = flattenMaskRoiU83250
-        )
-
-        val blur = Mat(gray.rows(), gray.cols(), CvType.CV_8UC1)
-        blur.put(0, 0, guidedGrayU83250)
-
-        val gx16 = Mat()
-        val gy16 = Mat()
-        Imgproc.Scharr(blur, gx16, CvType.CV_16S, 1, 0, params3250.scharrWeight3250, 0.0)
-        Imgproc.Scharr(blur, gy16, CvType.CV_16S, 0, 1, params3250.scharrWeight3250, 0.0)
-
-        val absGx = Mat()
-        val absGy = Mat()
-        Core.convertScaleAbs(gx16, absGx)
-        Core.convertScaleAbs(gy16, absGy)
-
-        val score = Mat()
-        Core.max(absGx, absGy, score)
-
-        val absGx32 = Mat()
-        val absGy32 = Mat()
-        absGx.convertTo(absGx32, CvType.CV_32F)
-        absGy.convertTo(absGy32, CvType.CV_32F)
-
-        val hScore32 = Mat()
-        val vScore32 = Mat()
-        Core.addWeighted(
-            absGy32,
-            1.0,
-            absGx32,
-            -params3250.hvSuppressCross3250,
-            0.0,
-            hScore32
-        )
-        Core.addWeighted(
-            absGx32,
-            1.0,
-            absGy32,
-            -params3250.hvSuppressCross3250,
-            0.0,
-            vScore32
-        )
-
-        Imgproc.threshold(hScore32, hScore32, 0.0, 0.0, Imgproc.THRESH_TOZERO)
-        Imgproc.threshold(vScore32, vScore32, 0.0, 0.0, Imgproc.THRESH_TOZERO)
-
-        val hScore = Mat()
-        val vScore = Mat()
-        Core.convertScaleAbs(hScore32, hScore)
-        Core.convertScaleAbs(vScore32, vScore)
-
-        val vetoRoiU83250 = buildVetoRoi3250(
-            vetoMaskRoiU83250 = hardAnatomyMaskRoiU83250,
-            log3250 = true
-        )
-        val scorePreHardU8 = matU8ToByteArray3250(score)
-        val hScorePreHardU8 = matU8ToByteArray3250(hScore)
-        val vScorePreHardU8 = matU8ToByteArray3250(vScore)
-        val scoreThrPreHard3250 = computeScoreThreshold3250(
-            scoreU83250 = scorePreHardU8,
-            percentile3250 = params3250.scorePercentile3250,
-            minFrac3250 = params3250.scoreMinFrac3250,
-            guideMaskU83250 = scoreGuideMaskU83250
-        )
-
-        val scoreBinPreHard3250 = Mat(score.rows(), score.cols(), CvType.CV_8UC1)
-        Imgproc.threshold(score, scoreBinPreHard3250, scoreThrPreHard3250.toDouble(), 255.0, Imgproc.THRESH_BINARY)
-
-        val cannyHighBasePreHard3250 = computePercentileU83250(
-            valuesU83250 = scorePreHardU8,
-            percentile3250 = params3250.cannyHighPercentile3250,
-            ignoreZeros3250 = params3250.cannyIgnoreZeros3250
-        ).coerceAtLeast(10.0)
-        val cannyHighPreHard3250 = (cannyHighBasePreHard3250 * params3250.cannyHighFrac3250).coerceAtLeast(10.0)
-        val cannyLowPreHard3250 = (cannyHighPreHard3250 * params3250.cannyLowFrac3250).coerceAtLeast(5.0)
-
-        val cannyPreHard3250 = Mat()
-        Imgproc.Canny(blur, cannyPreHard3250, cannyLowPreHard3250, cannyHighPreHard3250, 3, false)
-
-        val edgeRawPreHard3250 = Mat()
-        Core.addWeighted(
-            scoreBinPreHard3250,
-            params3250.scoreMixWeight3250,
-            cannyPreHard3250,
-            params3250.cannyMixWeight3250,
-            0.0,
-            edgeRawPreHard3250
-        )
-
-        val edgePostPreHard3250 = postProcessEdgeU83250(
-            srcU83250 = edgeRawPreHard3250,
-            closeRadius3250 = params3250.closeRadius3250,
-            bridgeGapPx3250 = params3250.bridgeGapPx3250,
-            bridgeMinRunPx3250 = params3250.bridgeMinRunPx3250,
-            dilateIters3250 = params3250.dilateIters3250
-        )
-
-        val dirU8 = buildDirMap3250(gx16, gy16)
-        val cannyPreHardU8 = matU8ToByteArray3250(cannyPreHard3250)
-        val edgeRawPreHardU8 = matU8ToByteArray3250(edgeRawPreHard3250)
-        val edgeRawColdU8 = edgeRawPreHardU8.copyOf()
-        val edgePostPreHardU8 = matU8ToByteArray3250(edgePostPreHard3250)
-        val scoreU8 = applyVeto3250(scorePreHardU8, vetoRoiU83250, zeroValue3250 = 0)
-        val hScoreU8 = applyVeto3250(hScorePreHardU8, vetoRoiU83250, zeroValue3250 = 0)
-        val vScoreU8 = applyVeto3250(vScorePreHardU8, vetoRoiU83250, zeroValue3250 = 0)
-
-        score.put(0, 0, scoreU8)
-        hScore.put(0, 0, hScoreU8)
-        vScore.put(0, 0, vScoreU8)
-
+        val dirU8Clean = ByteArray(baseEdge3250.w3250 * baseEdge3250.h3250) { 255.toByte() }
         val scoreThr = computeScoreThreshold3250(
-            scoreU83250 = scoreU8,
-            percentile3250 = params3250.scorePercentile3250,
-            minFrac3250 = params3250.scoreMinFrac3250,
-            guideMaskU83250 = scoreGuideMaskU83250
+            scoreU83250 = baseEdge3250.scoreSupportU83250,
+            percentile3250 = 75.0,
+            minFrac3250 = 0.0
         )
 
-        val scoreBin = Mat(score.rows(), score.cols(), CvType.CV_8UC1)
-        Imgproc.threshold(score, scoreBin, scoreThr.toDouble(), 255.0, Imgproc.THRESH_BINARY)
+        // El gradiente oficial NO lee máscaras, cajas ni polígonos de construcción.
+        // Las máscaras sólo borran después del score. Para evitar bordes artificiales
+        // de máscaras/vetos, el Scharr trabaja sobre gris real suavizado.
 
-        val cannyHighBase = computePercentileU83250(
-            valuesU83250 = scoreU8,
-            percentile3250 = params3250.cannyHighPercentile3250,
-            ignoreZeros3250 = params3250.cannyIgnoreZeros3250
-        ).coerceAtLeast(10.0)
-
-        val cannyHigh = (cannyHighBase * params3250.cannyHighFrac3250).coerceAtLeast(10.0)
-        val cannyLow = (cannyHigh * params3250.cannyLowFrac3250).coerceAtLeast(5.0)
-
-        val canny = Mat()
-        Imgproc.Canny(blur, canny, cannyLow, cannyHigh, 3, false)
-
-        val edgeRaw = Mat()
-        Core.addWeighted(
-            scoreBin,
-            params3250.scoreMixWeight3250,
-            canny,
-            params3250.cannyMixWeight3250,
-            0.0,
-            edgeRaw
-        )
-
-        val edgePost = postProcessEdgeU83250(
-            srcU83250 = edgeRaw,
-            closeRadius3250 = params3250.closeRadius3250,
-            bridgeGapPx3250 = params3250.bridgeGapPx3250,
-            bridgeMinRunPx3250 = params3250.bridgeMinRunPx3250,
-            dilateIters3250 = params3250.dilateIters3250
-        )
-
-        val conditionedSoftVetoU83250 =
-            buildConditionedSoftVetoMask3250(
-                softVetoMaskRoiU83250 = softAnatomyMaskRoiU83250,
-                hardVetoMaskRoiU83250 = vetoRoiU83250,
-                edgePostPreHardU83250 = edgePostPreHardU8,
-                scorePreHardU83250 = scorePreHardU8,
-                hScorePreHardU83250 = hScorePreHardU8,
-                vScorePreHardU83250 = vScorePreHardU8,
-                scoreThr3250 = scoreThr,
-                w3250 = roi.width(),
-                h3250 = roi.height(),
-                debugTag3250 = debugTag3250
-            )
-        val combinedVetoU83250 = mergeVetoMasks3250(vetoRoiU83250, conditionedSoftVetoU83250)
-        val cannyU8 = applyVeto3250(cannyPreHardU8, combinedVetoU83250, zeroValue3250 = 0)
-        val edgeRawU8 = applyVeto3250(edgeRawPreHardU8, combinedVetoU83250, zeroValue3250 = 0)
-        val detectorInputU8 = applyVeto3250(edgePostPreHardU8, combinedVetoU83250, zeroValue3250 = 0)
-        val dirU8Clean = applyVeto3250(dirU8, combinedVetoU83250, zeroValue3250 = 255)
+        // V3: lensInterior/fil masks NO son veto hard del edge divino.
+        // El lente/interior se combate por score y continuidad, no borrándolo.
+        // El veto anatómico se aplica recién después del Scharr.
         val pack = RoiEdgePack3250(
             roiRectGlobal3250 = roi,
             w3250 = roi.width(),
             h3250 = roi.height(),
-            grayU83250 = graySrcU83250,
-            scoreU83250 = scoreU8,
-            hScoreU83250 = hScoreU8,
-            vScoreU83250 = vScoreU8,
-            cannyU83250 = cannyU8,
-            edgeRawColdU83250 = edgeRawColdU8,
-            edgeRawU83250 = edgeRawU8,
-            edgePostU83250 = edgePostPreHardU8,
-            detectorInputU83250 = detectorInputU8,
+            grayU83250 = grayRawU83250,
+            scoreU83250 = baseEdge3250.scoreSupportU83250,
+            hScoreU83250 = baseEdge3250.scoreTransU83250,
+            vScoreU83250 = baseEdge3250.scoreDarkU83250,
+            cannyU83250 = baseEdge3250.edgeFinalU83250,
+            edgeRawColdU83250 = baseEdge3250.edgeRawU83250,
+            edgeRawU83250 = baseEdge3250.edgeRawU83250,
+            edgePostU83250 = baseEdge3250.edgeFinalU83250,
+            detectorInputU83250 = baseEdge3250.edgeFinalU83250,
             dirU83250 = dirU8Clean,
             thrScore3250 = scoreThr,
             pctlScore3250 = params3250.scorePercentile3250,
-            nonZeroRaw3250 = countNonZero3250(edgeRawU8),
-            nonZeroPost3250 = countNonZero3250(detectorInputU8),
+            nonZeroRaw3250 = countNonZero3250(baseEdge3250.edgeRawU83250),
+            nonZeroPost3250 = countNonZero3250(baseEdge3250.edgeFinalU83250),
             rimMaskU83250 = rimBodyMaskRoiU83250,
             innerMaskU83250 = innerBoundaryMaskRoiU83250,
             flattenMaskU83250 = flattenMaskRoiU83250,
             lensInteriorMaskU83250 = lensInteriorMaskRoiU83250,
-            vetoMaskU83250 = vetoRoiU83250
+            vetoMaskU83250 = baseEdge3250.vetoMaskU83250
         )
 
         Log.d(
             TAG,
             String.format(
                 Locale.US,
-                "EDGE3250[%s] roi=(%d,%d %dx%d) thr=%d pctl=%.1f rawNZ=%d postNZ=%d cannyLow=%.1f cannyHigh=%.1f",
+                "EDGE3250[%s] mode=BASE_EDGE roi=(%d,%d %dx%d) thr=%d pctl=%.1f rawNZ=%d postNZ=%d",
                 debugTag3250,
                 roi.left,
                 roi.top,
@@ -419,14 +447,12 @@ object EdgeMapBuilder3250 {
                 pack.thrScore3250,
                 pack.pctlScore3250,
                 pack.nonZeroRaw3250,
-                pack.nonZeroPost3250,
-                cannyLow,
-                cannyHigh
+                pack.nonZeroPost3250
             )
         )
         Log.d(
             TAG,
-            "PREDET_ORDER3250[$debugTag3250] candidateBeforeAnatomy=true edgeCandidateNZ=${countNonZero3250(edgePostPreHardU8)} detectorInputNZ=${countNonZero3250(detectorInputU8)}"
+            "PREDET_ORDER3250[$debugTag3250] uniqueTruth=EDGE_BASE_3250 edgeCandidateNZ=${countNonZero3250(pack.edgePostU83250)} detectorInputNZ=${countNonZero3250(pack.detectorInputU83250)}"
         )
 
         if (params3250.debugSaveToGallery3250 && ctx != null) {
@@ -441,30 +467,9 @@ object EdgeMapBuilder3250 {
         listOf(
             rgba,
             bgr,
-            gray,
-            blur,
-            gx16,
-            gy16,
-            absGx,
-            absGy,
-            score,
-            scoreBin,
-            canny,
-            edgeRaw,
-            edgePost,
-            absGx32,
-            absGy32,
-            hScore32,
-            vScore32,
-            hScore,
-            vScore,
-            blurSoft,
-            blurStrong,
-            scoreBinPreHard3250,
-            cannyPreHard3250,
-            edgeRawPreHard3250,
-            edgePostPreHard3250
+            gray
         ).forEach { it.release() }
+        roiBmp.recycle()
 
         return pack
     }
@@ -570,6 +575,385 @@ object EdgeMapBuilder3250 {
         }
     }
 
+    private data class DivineRimEdge3250(
+        val edgePreVetoU83250: ByteArray,
+        val edgeFinalU83250: ByteArray,
+        val vValidU83250: ByteArray,
+        val hValidU83250: ByteArray,
+        val rejectedAmbiguousU83250: ByteArray,
+        val vThr3250: Int,
+        val hThr3250: Int
+    )
+
+    private fun buildDivineRimEdge3250(
+        hScoreU83250: ByteArray,
+        vScoreU83250: ByteArray,
+        absGxU83250: ByteArray,
+        absGyU83250: ByteArray,
+        vetoU83250: ByteArray?,
+        w3250: Int,
+        h3250: Int,
+        percentile3250: Double,
+        minFrac3250: Double,
+        debugTag3250: String
+    ): DivineRimEdge3250 {
+        val n3250 = w3250 * h3250
+        require(hScoreU83250.size >= n3250 && vScoreU83250.size >= n3250) {
+            "EDGE_DIVINO3250: score size inválido"
+        }
+        require(absGxU83250.size >= n3250 && absGyU83250.size >= n3250) {
+            "EDGE_DIVINO3250: grad size inválido"
+        }
+
+        // No cerrar tanto el percentil: si queda demasiado alto se corta la continuidad.
+        val pctl3250 = percentile3250.coerceIn(90.0, 96.0)
+        val vThr3250 = computeScoreThreshold3250(
+            scoreU83250 = vScoreU83250,
+            percentile3250 = pctl3250,
+            minFrac3250 = minFrac3250.coerceIn(0.08, 0.45)
+        )
+        val hThr3250 = computeScoreThreshold3250(
+            scoreU83250 = hScoreU83250,
+            percentile3250 = pctl3250,
+            minFrac3250 = minFrac3250.coerceIn(0.08, 0.45)
+        )
+
+        val vRaw3250 = ByteArray(n3250)
+        val hRaw3250 = ByteArray(n3250)
+        val ambiguous3250 = ByteArray(n3250)
+
+        var vCandidates3250 = 0
+        var hCandidates3250 = 0
+        var ambiguousRejected3250 = 0
+        var vetoRejected3250 = 0
+
+        // Dominancia direccional moderada: suficiente para sacar diagonales,
+        // pero no tan dura como para destruir laterales/bottom del aro translúcido.
+        val dominanceNum3250 = 14
+        val dominanceDen3250 = 10
+        val weakStrongThr3250 = min(vThr3250, hThr3250)
+
+        for (i3250 in 0 until n3250) {
+            val vetoed3250 = vetoU83250 != null &&
+                    i3250 < vetoU83250.size &&
+                    ((vetoU83250[i3250].toInt() and 0xFF) != 0)
+
+            val ax3250 = absGxU83250[i3250].toInt() and 0xFF
+            val ay3250 = absGyU83250[i3250].toInt() and 0xFF
+            val v3250 = vScoreU83250[i3250].toInt() and 0xFF
+            val hh3250 = hScoreU83250[i3250].toInt() and 0xFF
+
+            val vertical3250 =
+                v3250 >= vThr3250 &&
+                        ax3250 * dominanceDen3250 >= ay3250 * dominanceNum3250 &&
+                        v3250 >= hh3250
+
+            val horizontal3250 =
+                hh3250 >= hThr3250 &&
+                        ay3250 * dominanceDen3250 >= ax3250 * dominanceNum3250 &&
+                        hh3250 >= v3250
+
+            val strongButAmbiguous3250 =
+                max(v3250, hh3250) >= weakStrongThr3250 &&
+                        !vertical3250 &&
+                        !horizontal3250
+
+            if (vetoed3250) {
+                if (vertical3250 || horizontal3250 || strongButAmbiguous3250) vetoRejected3250++
+                continue
+            }
+
+            if (vertical3250) {
+                vRaw3250[i3250] = 0xFF.toByte()
+                vCandidates3250++
+            }
+
+            if (horizontal3250) {
+                hRaw3250[i3250] = 0xFF.toByte()
+                hCandidates3250++
+            }
+
+            if (strongButAmbiguous3250) {
+                ambiguous3250[i3250] = 0xFF.toByte()
+                ambiguousRejected3250++
+            }
+        }
+
+        val vPost3250 = postProcessDirectionalMask3250(
+            srcU83250 = vRaw3250,
+            w3250 = w3250,
+            h3250 = h3250,
+            vertical3250 = true
+        )
+        val hPost3250 = postProcessDirectionalMask3250(
+            srcU83250 = hRaw3250,
+            w3250 = w3250,
+            h3250 = h3250,
+            vertical3250 = false
+        )
+
+        val finalRaw3250 = ByteArray(n3250)
+        var finalRawNz3250 = 0
+        for (i3250 in 0 until n3250) {
+            val on3250 =
+                ((vPost3250[i3250].toInt() and 0xFF) != 0) ||
+                        ((hPost3250[i3250].toInt() and 0xFF) != 0)
+            if (on3250) {
+                finalRaw3250[i3250] = 0xFF.toByte()
+                finalRawNz3250++
+            }
+        }
+
+        val final3250 = keepStructuralComponents3250(
+            srcU83250 = finalRaw3250,
+            w3250 = w3250,
+            h3250 = h3250,
+            minArea3250 = 5,
+            minSpan3250 = 8
+        )
+        val finalNz3250 = countNonZero3250(final3250)
+
+        Log.d(
+            TAG,
+            "EDGE_DIVINO3250[$debugTag3250] " +
+                    "vThr=$vThr3250 hThr=$hThr3250 " +
+                    "vRaw=$vCandidates3250 hRaw=$hCandidates3250 " +
+                    "ambiguousRejected=$ambiguousRejected3250 vetoRejected=$vetoRejected3250 " +
+                    "rawFinalNZ=$finalRawNz3250 finalNZ=$finalNz3250 " +
+                    "source=hscore_vscore_directional_no_mask_gradient_post_veto"
+        )
+
+        return DivineRimEdge3250(
+            edgePreVetoU83250 = finalRaw3250,
+            edgeFinalU83250 = final3250,
+            vValidU83250 = vPost3250,
+            hValidU83250 = hPost3250,
+            rejectedAmbiguousU83250 = ambiguous3250,
+            vThr3250 = vThr3250,
+            hThr3250 = hThr3250
+        )
+    }
+
+    private fun postProcessDirectionalMask3250(
+        srcU83250: ByteArray,
+        w3250: Int,
+        h3250: Int,
+        vertical3250: Boolean
+    ): ByteArray {
+        val bridged3250 = bridgeDirectionalGapsU83250(
+            srcU83250 = srcU83250,
+            w3250 = w3250,
+            h3250 = h3250,
+            vertical3250 = vertical3250,
+            maxGapPx3250 = 7,
+            minRunPx3250 = 2
+        )
+
+        val mat3250 = Mat(h3250, w3250, CvType.CV_8UC1)
+        mat3250.put(0, 0, bridged3250)
+
+        val kernelClose3250 = if (vertical3250) {
+            Imgproc.getStructuringElement(Imgproc.MORPH_RECT, Size(1.0, 5.0))
+        } else {
+            Imgproc.getStructuringElement(Imgproc.MORPH_RECT, Size(5.0, 1.0))
+        }
+        Imgproc.morphologyEx(mat3250, mat3250, Imgproc.MORPH_CLOSE, kernelClose3250)
+        kernelClose3250.release()
+
+        // Espesor leve, orientado: no engorda todo el mapa.
+        val kernelThick3250 = if (vertical3250) {
+            Imgproc.getStructuringElement(Imgproc.MORPH_RECT, Size(3.0, 1.0))
+        } else {
+            Imgproc.getStructuringElement(Imgproc.MORPH_RECT, Size(1.0, 3.0))
+        }
+        Imgproc.dilate(mat3250, mat3250, kernelThick3250, Point(-1.0, -1.0), 1)
+        kernelThick3250.release()
+
+        val out3250 = matU8ToByteArray3250(mat3250)
+        mat3250.release()
+        return out3250
+    }
+
+    private fun bridgeDirectionalGapsU83250(
+        srcU83250: ByteArray,
+        w3250: Int,
+        h3250: Int,
+        vertical3250: Boolean,
+        maxGapPx3250: Int,
+        minRunPx3250: Int
+    ): ByteArray {
+        val n3250 = w3250 * h3250
+        if (srcU83250.size < n3250) return srcU83250
+        val out3250 = srcU83250.copyOf()
+
+        if (vertical3250) {
+            for (x3250 in 0 until w3250) {
+                var y3250 = 0
+                while (y3250 < h3250) {
+                    if ((out3250[y3250 * w3250 + x3250].toInt() and 0xFF) == 0) {
+                        y3250++
+                        continue
+                    }
+                    var run1End3250 = y3250
+                    while (run1End3250 + 1 < h3250 &&
+                        (out3250[(run1End3250 + 1) * w3250 + x3250].toInt() and 0xFF) != 0
+                    ) {
+                        run1End3250++
+                    }
+                    val run1Len3250 = run1End3250 - y3250 + 1
+                    val gapStart3250 = run1End3250 + 1
+                    var gapEnd3250 = gapStart3250
+                    while (gapEnd3250 < h3250 &&
+                        (out3250[gapEnd3250 * w3250 + x3250].toInt() and 0xFF) == 0
+                    ) {
+                        gapEnd3250++
+                    }
+                    if (gapEnd3250 >= h3250) {
+                        y3250 = run1End3250 + 1
+                        continue
+                    }
+                    val run2Start3250 = gapEnd3250
+                    var run2End3250 = run2Start3250
+                    while (run2End3250 + 1 < h3250 &&
+                        (out3250[(run2End3250 + 1) * w3250 + x3250].toInt() and 0xFF) != 0
+                    ) {
+                        run2End3250++
+                    }
+                    val run2Len3250 = run2End3250 - run2Start3250 + 1
+                    val gapLen3250 = run2Start3250 - gapStart3250
+                    if (run1Len3250 >= minRunPx3250 && run2Len3250 >= minRunPx3250 && gapLen3250 in 1..maxGapPx3250) {
+                        for (yy3250 in gapStart3250 until run2Start3250) {
+                            out3250[yy3250 * w3250 + x3250] = 0xFF.toByte()
+                        }
+                    }
+                    y3250 = run2End3250 + 1
+                }
+            }
+        } else {
+            for (y3250 in 0 until h3250) {
+                val rowOff3250 = y3250 * w3250
+                var x3250 = 0
+                while (x3250 < w3250) {
+                    if ((out3250[rowOff3250 + x3250].toInt() and 0xFF) == 0) {
+                        x3250++
+                        continue
+                    }
+                    var run1End3250 = x3250
+                    while (run1End3250 + 1 < w3250 &&
+                        (out3250[rowOff3250 + run1End3250 + 1].toInt() and 0xFF) != 0
+                    ) {
+                        run1End3250++
+                    }
+                    val run1Len3250 = run1End3250 - x3250 + 1
+                    val gapStart3250 = run1End3250 + 1
+                    var gapEnd3250 = gapStart3250
+                    while (gapEnd3250 < w3250 &&
+                        (out3250[rowOff3250 + gapEnd3250].toInt() and 0xFF) == 0
+                    ) {
+                        gapEnd3250++
+                    }
+                    if (gapEnd3250 >= w3250) {
+                        x3250 = run1End3250 + 1
+                        continue
+                    }
+                    val run2Start3250 = gapEnd3250
+                    var run2End3250 = run2Start3250
+                    while (run2End3250 + 1 < w3250 &&
+                        (out3250[rowOff3250 + run2End3250 + 1].toInt() and 0xFF) != 0
+                    ) {
+                        run2End3250++
+                    }
+                    val run2Len3250 = run2End3250 - run2Start3250 + 1
+                    val gapLen3250 = run2Start3250 - gapStart3250
+                    if (run1Len3250 >= minRunPx3250 && run2Len3250 >= minRunPx3250 && gapLen3250 in 1..maxGapPx3250) {
+                        for (xx3250 in gapStart3250 until run2Start3250) {
+                            out3250[rowOff3250 + xx3250] = 0xFF.toByte()
+                        }
+                    }
+                    x3250 = run2End3250 + 1
+                }
+            }
+        }
+
+        return out3250
+    }
+
+    private fun keepStructuralComponents3250(
+        srcU83250: ByteArray,
+        w3250: Int,
+        h3250: Int,
+        minArea3250: Int,
+        minSpan3250: Int
+    ): ByteArray {
+        val n3250 = w3250 * h3250
+        if (srcU83250.size < n3250) return srcU83250
+
+        val labels3250 = IntArray(n3250)
+        val queue3250 = IntArray(n3250)
+        val out3250 = ByteArray(n3250)
+        var label3250 = 0
+
+        for (start3250 in 0 until n3250) {
+            if ((srcU83250[start3250].toInt() and 0xFF) == 0) continue
+            if (labels3250[start3250] != 0) continue
+
+            label3250++
+            var qHead3250 = 0
+            var qTail3250 = 0
+            queue3250[qTail3250++] = start3250
+            labels3250[start3250] = label3250
+
+            var area3250 = 0
+            var minX3250 = w3250
+            var maxX3250 = 0
+            var minY3250 = h3250
+            var maxY3250 = 0
+
+            while (qHead3250 < qTail3250) {
+                val i3250 = queue3250[qHead3250++]
+                area3250++
+
+                val y3250 = i3250 / w3250
+                val x3250 = i3250 - y3250 * w3250
+
+                if (x3250 < minX3250) minX3250 = x3250
+                if (x3250 > maxX3250) maxX3250 = x3250
+                if (y3250 < minY3250) minY3250 = y3250
+                if (y3250 > maxY3250) maxY3250 = y3250
+
+                for (dy3250 in -1..1) {
+                    val yy3250 = y3250 + dy3250
+                    if (yy3250 < 0 || yy3250 >= h3250) continue
+
+                    for (dx3250 in -1..1) {
+                        if (dx3250 == 0 && dy3250 == 0) continue
+                        val xx3250 = x3250 + dx3250
+                        if (xx3250 < 0 || xx3250 >= w3250) continue
+
+                        val j3250 = yy3250 * w3250 + xx3250
+                        if (labels3250[j3250] != 0) continue
+                        if ((srcU83250[j3250].toInt() and 0xFF) == 0) continue
+
+                        labels3250[j3250] = label3250
+                        queue3250[qTail3250++] = j3250
+                    }
+                }
+            }
+
+            val spanX3250 = maxX3250 - minX3250 + 1
+            val spanY3250 = maxY3250 - minY3250 + 1
+            val keep3250 = area3250 >= minArea3250 && max(spanX3250, spanY3250) >= minSpan3250
+
+            if (keep3250) {
+                for (q3250 in 0 until qTail3250) {
+                    out3250[queue3250[q3250]] = 0xFF.toByte()
+                }
+            }
+        }
+
+        return out3250
+    }
+
     private fun ensureOddClamped3250(value3250: Int, min3250: Int, max3250: Int): Int {
         var out3250 = value3250.coerceIn(min3250, max3250)
         if (out3250 % 2 == 0) out3250++
@@ -621,8 +1005,8 @@ object EdgeMapBuilder3250 {
         Log.d(
             TAG,
             "RAW_EDGE3250[$debugTag3250] gray=${countNonZero3250(grayRawU83250)} " +
-                "rawCannyNZ=${countNonZero3250(rawCannyLooseU83250)} rawAllPolyDump=false " +
-                "reason=preseed_binary_is_official_debug"
+                    "rawCannyNZ=${countNonZero3250(rawCannyLooseU83250)} rawAllPolyDump=false " +
+                    "reason=preseed_binary_is_official_debug"
         )
         listOf(grayMat, gx16, gy16, absGx, absGy, score).forEach { it.release() }
     }
@@ -908,6 +1292,163 @@ object EdgeMapBuilder3250 {
         return c
     }
 
+    private fun validateMaskSize3250(maskU83250: ByteArray?, n3250: Int, name3250: String) {
+        require(maskU83250 == null || maskU83250.size == n3250) {
+            "BASE_EDGE3250: $name3250 size mismatch expected=$n3250 actual=${maskU83250?.size}"
+        }
+    }
+
+    private fun normalizeFloatToU8Pctl3250(values3250: FloatArray, percentile3250: Double): ByteArray {
+        val nonZero3250 = FloatArray(values3250.size)
+        var count3250 = 0
+        for (v3250 in values3250) {
+            if (v3250 > 0f) {
+                nonZero3250[count3250++] = v3250
+            }
+        }
+        if (count3250 == 0) return ByteArray(values3250.size)
+
+        val trimmed3250 = nonZero3250.copyOf(count3250)
+        java.util.Arrays.sort(trimmed3250)
+        val p3250 = percentile3250.coerceIn(0.0, 100.0)
+        val idx3250 = kotlin.math.ceil((count3250 - 1) * (p3250 / 100.0))
+            .toInt()
+            .coerceIn(0, count3250 - 1)
+        val q3250 = trimmed3250[idx3250].coerceAtLeast(1e-6f)
+        val out3250 = ByteArray(values3250.size)
+
+        for (i3250 in values3250.indices) {
+            val scaled3250 = (values3250[i3250] * 255.0f / q3250)
+                .roundToInt()
+                .coerceIn(0, 255)
+            out3250[i3250] = scaled3250.toByte()
+        }
+
+        return out3250
+    }
+
+    private fun percentileNonZeroU83250(valuesU83250: ByteArray, percentile3250: Double): Int {
+        val hist3250 = IntArray(256)
+        var total3250 = 0
+        for (b3250 in valuesU83250) {
+            val v3250 = b3250.toInt() and 0xFF
+            if (v3250 == 0) continue
+            hist3250[v3250]++
+            total3250++
+        }
+        if (total3250 == 0) return 256
+
+        val p3250 = percentile3250.coerceIn(0.0, 100.0)
+        val target3250 = kotlin.math.ceil(total3250 * (p3250 / 100.0))
+            .toInt()
+            .coerceIn(1, total3250)
+        var acc3250 = 0
+        for (v3250 in 1..255) {
+            acc3250 += hist3250[v3250]
+            if (acc3250 >= target3250) return v3250
+        }
+        return 255
+    }
+
+    private fun thresholdSupportU83250(srcU83250: ByteArray, dst3250: Mat, threshold3250: Int) {
+        val out3250 = ByteArray(srcU83250.size)
+        if (threshold3250 <= 255) {
+            for (i3250 in srcU83250.indices) {
+                if ((srcU83250[i3250].toInt() and 0xFF) >= threshold3250) {
+                    out3250[i3250] = 0xFF.toByte()
+                }
+            }
+        }
+        dst3250.put(0, 0, out3250)
+    }
+
+    private fun mergeBaseVetoMasks3250(
+        hardVetoU83250: ByteArray?,
+        softVetoU83250: ByteArray?,
+        n3250: Int
+    ): ByteArray? {
+        if (hardVetoU83250 == null && softVetoU83250 == null) return null
+        validateMaskSize3250(hardVetoU83250, n3250, "hardVetoMaskRoiU83250")
+        validateMaskSize3250(softVetoU83250, n3250, "softVetoMaskRoiU83250")
+
+        val out3250 = ByteArray(n3250)
+        for (i3250 in 0 until n3250) {
+            val hard3250 = hardVetoU83250 != null && ((hardVetoU83250[i3250].toInt() and 0xFF) != 0)
+            val soft3250 = softVetoU83250 != null && ((softVetoU83250[i3250].toInt() and 0xFF) != 0)
+            if (hard3250 || soft3250) out3250[i3250] = 0xFF.toByte()
+        }
+        return out3250
+    }
+
+    private fun cleanBaseComponents3250(
+        srcU83250: ByteArray,
+        w3250: Int,
+        h3250: Int,
+        minArea3250: Int,
+        minSpan3250: Int
+    ): ByteArray {
+        val n3250 = w3250 * h3250
+        require(srcU83250.size == n3250) {
+            "BASE_EDGE3250: component input size mismatch expected=$n3250 actual=${srcU83250.size}"
+        }
+        val labels3250 = IntArray(n3250)
+        val queue3250 = IntArray(n3250)
+        val out3250 = ByteArray(n3250)
+        var label3250 = 0
+
+        for (start3250 in 0 until n3250) {
+            if ((srcU83250[start3250].toInt() and 0xFF) == 0 || labels3250[start3250] != 0) continue
+
+            label3250++
+            var qHead3250 = 0
+            var qTail3250 = 0
+            queue3250[qTail3250++] = start3250
+            labels3250[start3250] = label3250
+            var area3250 = 0
+            var minX3250 = w3250
+            var maxX3250 = 0
+            var minY3250 = h3250
+            var maxY3250 = 0
+
+            while (qHead3250 < qTail3250) {
+                val i3250 = queue3250[qHead3250++]
+                area3250++
+                val y3250 = i3250 / w3250
+                val x3250 = i3250 - y3250 * w3250
+                if (x3250 < minX3250) minX3250 = x3250
+                if (x3250 > maxX3250) maxX3250 = x3250
+                if (y3250 < minY3250) minY3250 = y3250
+                if (y3250 > maxY3250) maxY3250 = y3250
+
+                for (dy3250 in -1..1) {
+                    val yy3250 = y3250 + dy3250
+                    if (yy3250 < 0 || yy3250 >= h3250) continue
+                    for (dx3250 in -1..1) {
+                        if (dx3250 == 0 && dy3250 == 0) continue
+                        val xx3250 = x3250 + dx3250
+                        if (xx3250 < 0 || xx3250 >= w3250) continue
+                        val j3250 = yy3250 * w3250 + xx3250
+                        if (labels3250[j3250] != 0) continue
+                        if ((srcU83250[j3250].toInt() and 0xFF) == 0) continue
+                        labels3250[j3250] = label3250
+                        queue3250[qTail3250++] = j3250
+                    }
+                }
+            }
+
+            val spanX3250 = maxX3250 - minX3250 + 1
+            val spanY3250 = maxY3250 - minY3250 + 1
+            val keep3250 = area3250 >= minArea3250 || max(spanX3250, spanY3250) >= minSpan3250
+            if (keep3250) {
+                for (q3250 in 0 until qTail3250) {
+                    out3250[queue3250[q3250]] = 0xFF.toByte()
+                }
+            }
+        }
+
+        return out3250
+    }
+
     private fun clampRect3250(r: Rect, maxW: Int, maxH: Int): Rect {
         val l = r.left.coerceIn(0, maxW - 1)
         val t = r.top.coerceIn(0, maxH - 1)
@@ -1009,7 +1550,7 @@ object EdgeMapBuilder3250 {
             Log.d(
                 TAG,
                 "EDGE_VETO hardAnatomy=$cDetectorVeto out=$cDetectorVeto " +
-                    "policy=hard_eyeInterior_iris_immediateNose_only noLensInterior=true noFilProtection=true"
+                        "policy=hard_eyeInterior_iris_immediateNose_only noLensInterior=true noFilProtection=true"
             )
         }
         return out
