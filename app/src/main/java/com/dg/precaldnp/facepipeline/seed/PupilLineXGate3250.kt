@@ -235,6 +235,37 @@ internal object PupilLineXGate3250 {
             return out3250
         }
 
+        val singleNasal3250 = findSingleNasalProjected3250(
+            isNasalRight3250 = isNasalRight3250,
+            nasalCandidates3250 = nasalCandidates3250,
+            filNasalX3250 = filNasalX3250,
+            filWidthPx3250 = expectedFilWidthPx3250
+        )
+        if (singleNasal3250 != null) {
+            val out3250 = PupilLineXGateResult3250(
+                mode3250 = PupilLineXGateMode3250.SINGLE_SIDE_PROJECTED,
+                acceptedForArcSearch3250 = true,
+                reason3250 = "single_nasal_projected_temporal",
+                pupilX3250 = pupilLocal3250.x,
+                pupilY3250 = pupilLocal3250.y,
+                seedX3250 = seedX3250,
+                seedY3250 = seedY3250,
+                filNasalX3250 = filNasalX3250,
+                filTemporalX3250 = filTemporalX3250,
+                filWidthPx3250 = expectedFilWidthPx3250,
+                observedNasalX3250 = singleNasal3250.observedNasalX3250,
+                observedTemporalX3250 = null,
+                expectedNasalX3250 = singleNasal3250.expectedNasalX3250,
+                expectedTemporalX3250 = singleNasal3250.expectedTemporalX3250,
+                observedWidthPx3250 = null,
+                widthErrPx3250 = null,
+                searchLeftX3250 = singleNasal3250.searchLeftX3250,
+                searchRightX3250 = singleNasal3250.searchRightX3250
+            )
+            log3250(eyeLabel3250, out3250, nasalCandidates3250, temporalCandidates3250)
+            return out3250
+        }
+
         val out3250 = resultNone3250(
             reason3250 = "no_exact_or_bracketed_width_pair",
             pupilLocal3250 = pupilLocal3250,
@@ -378,6 +409,45 @@ internal object PupilLineXGate3250 {
         }
 
         return null
+    }
+
+    private fun findSingleNasalProjected3250(
+        isNasalRight3250: Boolean,
+        nasalCandidates3250: List<Float>,
+        filNasalX3250: Float,
+        filWidthPx3250: Float
+    ): Bracket3250? {
+        if (nasalCandidates3250.isEmpty() || !filNasalX3250.isFinite() || !filWidthPx3250.isFinite()) {
+            return null
+        }
+
+        val tolerance3250 = max(12f, filWidthPx3250 * 0.16f)
+        var bestNasal3250 = Float.NaN
+        var bestErr3250 = Float.POSITIVE_INFINITY
+
+        for (n3250 in nasalCandidates3250) {
+            val err3250 = abs(n3250 - filNasalX3250)
+            if (err3250 < bestErr3250) {
+                bestErr3250 = err3250
+                bestNasal3250 = n3250
+            }
+        }
+
+        if (!bestNasal3250.isFinite() || bestErr3250 > tolerance3250) return null
+
+        val expectedTemporal3250 =
+            if (isNasalRight3250) bestNasal3250 - filWidthPx3250 else bestNasal3250 + filWidthPx3250
+
+        return Bracket3250(
+            observedNasalX3250 = bestNasal3250,
+            observedTemporalX3250 = null,
+            expectedNasalX3250 = bestNasal3250,
+            expectedTemporalX3250 = expectedTemporal3250,
+            observedWidthPx3250 = null,
+            widthErrPx3250 = null,
+            searchLeftX3250 = min(bestNasal3250, expectedTemporal3250),
+            searchRightX3250 = max(bestNasal3250, expectedTemporal3250)
+        )
     }
 
     private fun resultNone3250(

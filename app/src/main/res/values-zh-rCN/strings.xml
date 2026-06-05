@@ -37,7 +37,7 @@
     <string name="results_precal_order_label">订单号（仅数字）</string>
     <string name="results_precal_save">保存</string>
     <string name="results_precal_share">分享</string>
-    <string name="results_precal_measure_dnp">在面部测量鼻瞳距 (DNP)</string>
+    <string name="results_precal_measure_dnp">测量 DNP</string>
     <string name="results_trace_share_title">分享轨迹</string>
     <string name="results_image_cd">结果图像</string>
     <string name="results_metrics_title">测量指标</string>

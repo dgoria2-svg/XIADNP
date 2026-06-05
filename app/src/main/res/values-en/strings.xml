@@ -37,7 +37,7 @@
     <string name="results_precal_order_label">Order number (digits only)</string>
     <string name="results_precal_save">Save</string>
     <string name="results_precal_share">Share</string>
-    <string name="results_precal_measure_dnp">Measure nasopupillary distance (DNP) on face</string>
+    <string name="results_precal_measure_dnp">Measure DNP</string>
     <string name="results_trace_share_title">Share trace</string>
     <string name="results_image_cd">Results image</string>
     <string name="results_metrics_title">Measurement metrics</string>

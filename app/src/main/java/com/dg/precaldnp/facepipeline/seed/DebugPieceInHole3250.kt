@@ -692,9 +692,7 @@ object DebugPieceInHole3250 {
         val dxs3250 = floatArrayOf(-8f, -4f, 0f, 4f, 8f)
         val dys3250 = floatArrayOf(-8f, -4f, 0f, 4f, 8f)
         val rots3250 = floatArrayOf(-3f, -1.5f, 0f, 1.5f, 3f)
-        val scales3250 =
-            if (scaleLocked3250) floatArrayOf(1.00f)
-            else floatArrayOf(1.00f, 1.01f, 1.02f, 1.03f, 1.04f)
+        val scales3250 = floatArrayOf(1.00f)
         var best3250: CorrespondenceResult3250? = null
         var bestCoverageOnly3250: CorrespondenceResult3250? = null
 
@@ -933,7 +931,7 @@ object DebugPieceInHole3250 {
             score3250 = score3250,
             reason3250 = reason3250,
             scaleLocked3250 = scaleLocked3250,
-            usedForScale3250 = !scaleLocked3250,
+            usedForScale3250 = false,
             coverageOnly3250 = CorrespondencePose3250(dx3250, dy3250, rotDeg3250, scale3250, coverage3250, median3250, p903250, oldScore3250),
             physicalScore3250 = physicalScore3250
         )
@@ -968,7 +966,7 @@ object DebugPieceInHole3250 {
             score3250 = 0f,
             reason3250 = reason3250,
             scaleLocked3250 = scaleLocked3250,
-            usedForScale3250 = !scaleLocked3250,
+            usedForScale3250 = false,
             coverageOnly3250 = CorrespondencePose3250(0f, 0f, 0f, 1f, 0f, 999f, 999f, 0f)
         )
 

@@ -37,7 +37,7 @@
     <string name="results_precal_order_label">Número da ordem (somente números)</string>
     <string name="results_precal_save">Salvar</string>
     <string name="results_precal_share">Compartilhar</string>
-    <string name="results_precal_measure_dnp">Medir distância nasopupilar (DNP) no rosto</string>
+    <string name="results_precal_measure_dnp">Medir DNP</string>
     <string name="results_trace_share_title">Compartilhar traçado</string>
     <string name="results_image_cd">Imagem de resultados</string>
     <string name="results_metrics_title">Métricas da medição</string>

@@ -37,7 +37,7 @@
     <string name="results_precal_order_label">Numéro de commande (chiffres uniquement)</string>
     <string name="results_precal_save">Enregistrer</string>
     <string name="results_precal_share">Partager</string>
-    <string name="results_precal_measure_dnp">Mesurer la distance nasopupillaire (DNP) sur le visage</string>
+    <string name="results_precal_measure_dnp">Mesurer DNP</string>
     <string name="results_trace_share_title">Partager le tracé</string>
     <string name="results_image_cd">Image des résultats</string>
     <string name="results_metrics_title">Métriques de mesure</string>

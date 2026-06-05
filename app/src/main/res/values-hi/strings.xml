@@ -37,7 +37,7 @@
     <string name="results_precal_order_label">ऑर्डर नंबर (सिर्फ अंक)</string>
     <string name="results_precal_save">सेव करें</string>
     <string name="results_precal_share">साझा करें</string>
-    <string name="results_precal_measure_dnp">चेहरे पर नासोप्यूपिलरी दूरी (DNP) मापें</string>
+    <string name="results_precal_measure_dnp">DNP मापें</string>
     <string name="results_trace_share_title">ट्रेस साझा करें</string>
     <string name="results_image_cd">परिणाम चित्र</string>
     <string name="results_metrics_title">मापन मेट्रिक्स</string>

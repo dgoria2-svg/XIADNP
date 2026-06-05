@@ -37,7 +37,7 @@
     <string name="results_precal_order_label">رقم الطلب (أرقام فقط)</string>
     <string name="results_precal_save">حفظ</string>
     <string name="results_precal_share">مشاركة</string>
-    <string name="results_precal_measure_dnp">قياس المسافة الأنفية الحدقية (DNP) على الوجه</string>
+    <string name="results_precal_measure_dnp">قياس DNP</string>
     <string name="results_trace_share_title">مشاركة التتبع</string>
     <string name="results_image_cd">صورة النتائج</string>
     <string name="results_metrics_title">مقاييس القياس</string>
