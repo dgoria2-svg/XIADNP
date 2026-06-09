@@ -15,15 +15,6 @@ import kotlin.math.min
 object ObservedHoleBuilder3250 {
     private const val TAG = "ObservedHoleBuilder3250"
 
-    enum class AroState3250 {
-        SEMANTIC_ARO_INNER_CONFIRMED,
-        SEMANTIC_ARO_OUTER_CONFIRMED,
-        SEMANTIC_ARO_OBSERVED,
-        INTERIOR_REJECTED,
-        OUTSIDE_REJECTED,
-        UNKNOWN_REJECTED
-    }
-
     data class ContinuityGroup3250(
         val id3250: Int,
         val polys3250: List<EdgeMapPolylineDebug3250.Polyline3250>,
@@ -54,18 +45,18 @@ object ObservedHoleBuilder3250 {
         val strongInnerCount3250: Int,
         val observedCount3250: Int,
         val rejectedCount3250: Int,
-        val source3250: String = "SEMANTIC_POLYLINE_CONTINUITY"
+        val source3250: String = "GEOMETRY_POLYLINE_CONTINUITY"
     )
 
     fun build3250(
         eyeLabel3250: DnpEyeLabel3250,
-        semanticAroPolys3250: List<EdgeMapPolylineDebug3250.Polyline3250>,
+        observedCandidatePolys3250: List<EdgeMapPolylineDebug3250.Polyline3250>,
         rejectedPolys3250: Int,
         roiW3250: Int,
         roiH3250: Int,
         expectedFilBox3250: RectF?
     ): Result3250 {
-        val observedPolys3250 = semanticAroPolys3250.filter { isObservedArcPolyline3250(it, roiW3250, roiH3250) }
+        val observedPolys3250 = observedCandidatePolys3250.filter { isObservedArcPolyline3250(it, roiW3250, roiH3250) }
         val groups3250 = continuityGroups3250(observedPolys3250, roiW3250, roiH3250)
         val bbox3250 = bboxOf3250(observedPolys3250.flatMap { it.pointsLocal })
         val expectedW3250 = expectedFilBox3250?.width()?.takeIf { it.isFinite() && it > 1f }
@@ -114,7 +105,7 @@ object ObservedHoleBuilder3250 {
             bboxDebugOnly3250 = bbox3250,
             strongInnerCount3250 = strongInnerPolys3250.size,
             observedCount3250 = observedPolys3250.size,
-            rejectedCount3250 = rejectedPolys3250 + (semanticAroPolys3250.size - observedPolys3250.size).coerceAtLeast(0)
+            rejectedCount3250 = rejectedPolys3250 + (observedCandidatePolys3250.size - observedPolys3250.size).coerceAtLeast(0)
         )
         logResult3250(eyeLabel3250, result3250)
         return result3250

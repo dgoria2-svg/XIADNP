@@ -28,10 +28,15 @@ data class MeasurementResult(
 
     // Puente
     val puenteMm: Double,
+    val puenteOmaMm3250: Double = Double.NaN,
+    val puentePupilLineMm3250: Double = Double.NaN,
+    val puenteDnpMm3250: Double = Double.NaN,
 
     // ---------------- 3250 extras ----------------
     // Escala FINAL usada para el render (mm -> px)
     val pxPerMmFace3250: Double = Double.NaN,
+    val pxPerMmOd3250: Double = Double.NaN,
+    val pxPerMmOi3250: Double = Double.NaN,
 
     // Métricas del FIL
     val filHboxMm3250: Double = Double.NaN,

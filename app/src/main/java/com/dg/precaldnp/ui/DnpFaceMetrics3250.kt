@@ -5,18 +5,25 @@ import android.graphics.PointF
 import android.util.Log
 import kotlin.math.abs
 import kotlin.math.hypot
+import kotlin.math.max
+import kotlin.math.min
 
 data class DnpMetrics3250(
     val mode3250: String,           // BINOC / MONO_OD / MONO_OI / NO_PUPIL
     val pupilSrc: String,           // "iris" / "cascade" / etc
-    val pxPerMmFaceD: Double,
+    val pxPerMmFaceD: Double,       // LEGACY: render/export/debug only
+    val pxPerMmOd3250: Double,
+    val pxPerMmOi3250: Double,
 
     val dnpOdMm: Double,
     val dnpOiMm: Double,
     val dnpTotalMm: Double,
     val npdMm: Double,              // si monocular
 
-    val bridgeMm: Double,           // siempre que se pueda (fallback nasal-nasal)
+    val bridgeMm: Double,           // LEGACY/UI: prefer OMA, then pupil line, then DNP diagnostic
+    val bridgeOmaMm: Double,
+    val bridgePupilLineMm: Double,
+    val bridgeDnpMm: Double,
     val pnOdMm: Double,             // NaN si no aplica/no hay pupila OD
     val pnOiMm: Double,             // NaN si no aplica/no hay pupila OI
 
@@ -42,49 +49,23 @@ object DnpFaceMetrics3250 {
         stillBmp: Bitmap,
         pm: DnpFacePipeline3250.PupilsMidPack3250,
         fit: DnpFacePipeline3250.FitPack3250,
-        pupilSrc: String
+        pupilSrc: String,
+        filOverInnerMmPerSide3250: Double = 0.0
     ): DnpMetrics3250 {
 
         val w = stillBmp.width
         val h = stillBmp.height
 
-        // ------------------------------------------------------------
-        // px/mm (si viene inválido, no dejemos que rompa todo: fallback)
-        // ------------------------------------------------------------
         val pxPerMmFaceD = fit.pxPerMmFaceD
             .takeIf { it.isFinite() && it > 1e-6 }
             ?.coerceIn(1.5, 20.0)
-            ?: run {
-                val invalidMode3250 = if (pm.odOkReal || pm.oiOkReal) "NO_SCALE_AUTHORITY" else "NO_RESULT"
-                Log.e(
-                    TAG,
-                    "METRICS_INVALID_PXMM3250 pxPerMmFaceD=${fit.pxPerMmFaceD} " +
-                        "metricSource=NO_OFFICIAL_FIT_PXMM official=false " +
-                        "fallback65Used=false action=return_nan mode=$invalidMode3250"
-                )
-                return DnpMetrics3250(
-                    mode3250 = invalidMode3250,
-                    pupilSrc = "$pupilSrc:no_official_pxmm",
-                    pxPerMmFaceD = Double.NaN,
-                    dnpOdMm = Double.NaN,
-                    dnpOiMm = Double.NaN,
-                    dnpTotalMm = Double.NaN,
-                    npdMm = Double.NaN,
-                    bridgeMm = Double.NaN,
-                    pnOdMm = Double.NaN,
-                    pnOiMm = Double.NaN,
-                    heightOdMm = Double.NaN,
-                    heightOiMm = Double.NaN,
-                    diamUtilOdMm = Double.NaN,
-                    diamUtilOiMm = Double.NaN,
-                    metricStatusOd3250 = fit.metricStatusOd3250,
-                    metricStatusOi3250 = fit.metricStatusOi3250,
-                    metricSourceOd3250 = fit.fitSourceOd3250,
-                    metricSourceOi3250 = fit.fitSourceOi3250,
-                    metricReasonOd3250 = fit.metricReasonOd3250,
-                    metricReasonOi3250 = fit.metricReasonOi3250
-                )
-            }
+            ?: Double.NaN
+        val pxPerMmOd3250 = metricScale3250(fit.pxPerMmOd3250)
+        val pxPerMmOi3250 = metricScale3250(fit.pxPerMmOi3250)
+
+        Log.d(TAG, "METRIC_SCALE_SOURCE3250[OD] pxmm=${fmt43250(pxPerMmOd3250)} src=${fit.fitSourceOd3250}")
+        Log.d(TAG, "METRIC_SCALE_SOURCE3250[OI] pxmm=${fmt43250(pxPerMmOi3250)} src=${fit.fitSourceOi3250}")
+        Log.d(TAG, "METRIC_SCALE_LEGACY3250 pxPerMmFaceD=${fmt43250(pxPerMmFaceD)} usedForMetrics=false")
 
         val odPupil: PointF? = if (pm.odOkReal) pm.pupilOdDet else null
         val oiPupil: PointF? = if (pm.oiOkReal) pm.pupilOiDet else null
@@ -118,20 +99,21 @@ object DnpFaceMetrics3250 {
                 val dnpOdPx = abs(odPupil.x - midOd)
                 val dnpOiPx = abs(oiPupil.x - midOi)
 
-                dnpOdMm = dnpOdPx.toDouble() / pxPerMmFaceD
-                dnpOiMm = dnpOiPx.toDouble() / pxPerMmFaceD
+                dnpOdMm = pxToMm3250(dnpOdPx.toDouble(), pxPerMmOd3250)
+                dnpOiMm = pxToMm3250(dnpOiPx.toDouble(), pxPerMmOi3250)
                 dnpTotalMm = dnpOdMm + dnpOiMm
 
                 Log.d(
                     TAG,
-                    "DNP3250 BINOC midOd=%.1f midOi=%.1f od=(%.1f,%.1f) oi=(%.1f,%.1f) dPx=(%.1f,%.1f) mm=(%.2f,%.2f) tot=%.2f pxmm=%.4f"
+                    "DNP3250 BINOC midOd=%.1f midOi=%.1f od=(%.1f,%.1f) oi=(%.1f,%.1f) dPx=(%.1f,%.1f) mm=(%.2f,%.2f) tot=%.2f pxmmOd=%.4f pxmmOi=%.4f"
                         .format(
                             midOd, midOi,
                             odPupil.x, odPupil.y,
                             oiPupil.x, oiPupil.y,
                             dnpOdPx, dnpOiPx,
                             dnpOdMm, dnpOiMm, dnpTotalMm,
-                            pxPerMmFaceD
+                            pxPerMmOd3250,
+                            pxPerMmOi3250
                         )
                 )
             }
@@ -139,22 +121,22 @@ object DnpFaceMetrics3250 {
             "MONO_OD" -> {
                 val mid = midXAt(odPupil!!.y)
                 val npdPx = abs(odPupil.x - mid)
-                npdMm = npdPx.toDouble() / pxPerMmFaceD
+                npdMm = pxToMm3250(npdPx.toDouble(), pxPerMmOd3250)
                 Log.d(
                     TAG,
-                    "DNP3250 MONO_OD mid=%.1f odX=%.1f npdPx=%.1f npdMm=%.2f"
-                        .format(mid, odPupil.x, npdPx, npdMm)
+                    "DNP3250 MONO_OD mid=%.1f odX=%.1f npdPx=%.1f npdMm=%.2f pxmmOd=%.4f"
+                        .format(mid, odPupil.x, npdPx, npdMm, pxPerMmOd3250)
                 )
             }
 
             "MONO_OI" -> {
                 val mid = midXAt(oiPupil!!.y)
                 val npdPx = abs(oiPupil.x - mid)
-                npdMm = npdPx.toDouble() / pxPerMmFaceD
+                npdMm = pxToMm3250(npdPx.toDouble(), pxPerMmOi3250)
                 Log.d(
                     TAG,
-                    "DNP3250 MONO_OI mid=%.1f oiX=%.1f npdPx=%.1f npdMm=%.2f"
-                        .format(mid, oiPupil.x, npdPx, npdMm)
+                    "DNP3250 MONO_OI mid=%.1f oiX=%.1f npdPx=%.1f npdMm=%.2f pxmmOi=%.4f"
+                        .format(mid, oiPupil.x, npdPx, npdMm, pxPerMmOi3250)
                 )
             }
 
@@ -169,14 +151,12 @@ object DnpFaceMetrics3250 {
         // ============================================================
         // 2) PN y PUENTE (TODO en yRef = línea pupilar)
         // ============================================================
-        val bridgeOffsetMm = 0.3
-
         val bandHalfMm = 3.0
-        val pnBandHalfPx = (bandHalfMm * pxPerMmFaceD).toFloat()
+        val pnBandHalfOdPx = bandHalfPx3250(bandHalfMm, pxPerMmOd3250)
+        val pnBandHalfOiPx = bandHalfPx3250(bandHalfMm, pxPerMmOi3250)
 
         var pnOdMm = Double.NaN
         var pnOiMm = Double.NaN
-        var bridgeMm: Double
 
         // yCommonRef: SOLO para NO_PUPIL
         val yCommonRef = run {
@@ -226,7 +206,7 @@ object DnpFaceMetrics3250 {
             sideSign = odSideSign,              // OD = derecha
             midXAtRef = midRef,
             yRefGlobal = yRef,
-            bandHalfPx = pnBandHalfPx,
+            bandHalfPx = pnBandHalfOdPx,
             pupilXOrNull = odPupil?.x
         )
         val nasalOiX = nasalFromPlacedTowardMidline3250(
@@ -234,64 +214,83 @@ object DnpFaceMetrics3250 {
             sideSign = oiSideSign,              // OI = izquierda
             midXAtRef = midRef,
             yRefGlobal = yRef,
-            bandHalfPx = pnBandHalfPx,
+            bandHalfPx = pnBandHalfOiPx,
             pupilXOrNull = oiPupil?.x
         )
 
         // PN (solo si hay pupila en ese ojo y nasal salió)
         if (odPupil != null && nasalOdX != null) {
             val pnOdPx = pupilToNasalTowardMidlinePx3250(odPupil, nasalOdX, midRef)
-            if (pnOdPx != null) pnOdMm = pnOdPx.toDouble() / pxPerMmFaceD
+            if (pnOdPx != null) pnOdMm = pxToMm3250(pnOdPx.toDouble(), pxPerMmOd3250)
         }
         if (oiPupil != null && nasalOiX != null) {
             val pnOiPx = pupilToNasalTowardMidlinePx3250(oiPupil, nasalOiX, midRef)
-            if (pnOiPx != null) pnOiMm = pnOiPx.toDouble() / pxPerMmFaceD
+            if (pnOiPx != null) pnOiMm = pxToMm3250(pnOiPx.toDouble(), pxPerMmOi3250)
         }
 
-        // Puente fallback nasal-nasal (aunque NO haya pupilas)
-        val bridgeNasalMm = if (nasalOdX != null && nasalOiX != null) {
-            val bridgeInnerPx = abs(nasalOdX - nasalOiX)
-            bridgeInnerPx.toDouble() / pxPerMmFaceD + bridgeOffsetMm
-        } else Double.NaN
+        val bridgePupilLineMm = bridgeAcrossMidlineMm3250(
+            nasalOdX = nasalOdX,
+            nasalOiX = nasalOiX,
+            midX = midRef,
+            pxPerMmOd3250 = pxPerMmOd3250,
+            pxPerMmOi3250 = pxPerMmOi3250
+        )
+        val bridgeOmaMm = bridgeOmaMmFromPlacedFil3250(
+            placedOd = placedOdEff,
+            placedOi = placedOiEff,
+            sideSignOd = odSideSign,
+            sideSignOi = oiSideSign,
+            pxPerMmOd3250 = pxPerMmOd3250,
+            pxPerMmOi3250 = pxPerMmOi3250,
+            h = h,
+            midXAt = { y3250 -> midXAt(y3250) },
+            filOverInnerMmPerSide3250 = filOverForInnerFitMm3250(fit, filOverInnerMmPerSide3250)
+        )
 
         // Puente preferido (solo si BINOC y tenemos todo)
         val bridgeDnpMm =
             if (mode == "BINOC" && dnpTotalMm.isFinite() && pnOdMm.isFinite() && pnOiMm.isFinite()) {
-                (dnpTotalMm - pnOdMm - pnOiMm + bridgeOffsetMm).takeIf { it.isFinite() }
+                (dnpTotalMm - pnOdMm - pnOiMm).takeIf { it.isFinite() }
                     ?: Double.NaN
             } else Double.NaN
 
-        bridgeMm = if (bridgeDnpMm.isFinite()) bridgeDnpMm else bridgeNasalMm
-
-        if (bridgeMm.isFinite()) {
-            Log.d(
-                TAG,
-                "BRIDGE3250 mode=$mode yRef=%.1f mid=%.1f nasal(od/oi)=(%s,%s) pn(od/oi)=(%s,%s) dnpTot=%s bridge(DNP)=%s bridge(nasal)=%s -> used=%s pxmm=%.4f"
-                    .format(
-                        yRef, midRef,
-                        nasalOdX?.let { "%.1f".format(it) } ?: "null",
-                        nasalOiX?.let { "%.1f".format(it) } ?: "null",
-                        pnOdMm.takeIf { it.isFinite() }?.let { "%.2f".format(it) } ?: "NaN",
-                        pnOiMm.takeIf { it.isFinite() }?.let { "%.2f".format(it) } ?: "NaN",
-                        dnpTotalMm.takeIf { it.isFinite() }?.let { "%.2f".format(it) } ?: "NaN",
-                        bridgeDnpMm.takeIf { it.isFinite() }?.let { "%.2f".format(it) } ?: "NaN",
-                        bridgeNasalMm.takeIf { it.isFinite() }?.let { "%.2f".format(it) } ?: "NaN",
-                        "%.2f".format(bridgeMm),
-                        pxPerMmFaceD
-                    )
-            )
-        } else {
-            Log.w(
-                TAG,
-                "BRIDGE3250 FAIL mode=$mode yRef=$yRef mid=$midRef nasalOdX=$nasalOdX nasalOiX=$nasalOiX bandPx=$pnBandHalfPx yCommonRef=$yCommonRef"
-            )
+        val bridgeMm = when {
+            bridgeOmaMm.isFinite() -> bridgeOmaMm
+            bridgePupilLineMm.isFinite() -> bridgePupilLineMm
+            else -> bridgeDnpMm
         }
+        val bridgeSrc3250 = when {
+            bridgeOmaMm.isFinite() -> "OMA"
+            bridgePupilLineMm.isFinite() -> "PUPIL_LINE"
+            bridgeDnpMm.isFinite() -> "DNP_DIAGNOSTIC"
+            else -> "NO_BRIDGE"
+        }
+
+        Log.d(
+            TAG,
+            "METRIC_BRIDGE3250 oma=${fmt23250(bridgeOmaMm)} pupilLine=${fmt23250(bridgePupilLineMm)} dnp=${fmt23250(bridgeDnpMm)} src=$bridgeSrc3250"
+        )
+        Log.d(
+            TAG,
+            "BRIDGE3250 mode=$mode yRef=%.1f mid=%.1f nasal(od/oi)=(%s,%s) pn(od/oi)=(%s,%s) dnpTot=%s bridgeUsed=%s src=$bridgeSrc3250 pxmmOd=%.4f pxmmOi=%.4f"
+                .format(
+                    yRef, midRef,
+                    nasalOdX?.let { "%.1f".format(it) } ?: "null",
+                    nasalOiX?.let { "%.1f".format(it) } ?: "null",
+                    pnOdMm.takeIf { it.isFinite() }?.let { "%.2f".format(it) } ?: "NaN",
+                    pnOiMm.takeIf { it.isFinite() }?.let { "%.2f".format(it) } ?: "NaN",
+                    dnpTotalMm.takeIf { it.isFinite() }?.let { "%.2f".format(it) } ?: "NaN",
+                    bridgeMm.takeIf { it.isFinite() }?.let { "%.2f".format(it) } ?: "NaN",
+                    pxPerMmOd3250,
+                    pxPerMmOi3250
+                )
+        )
 
         // ============================================================
         // 3) Alturas (pupila -> bottom rim) si rim disponible
         // ============================================================
-        val heightOdMm = computeHeightMm(odPupil, fit.finalBottomOdYpx3250, pxPerMmFaceD)
-        val heightOiMm = computeHeightMm(oiPupil, fit.finalBottomOiYpx3250, pxPerMmFaceD)
+        val heightOdMm = computeHeightMm(odPupil, fit.finalBottomOdYpx3250, pxPerMmOd3250)
+        val heightOiMm = computeHeightMm(oiPupil, fit.finalBottomOiYpx3250, pxPerMmOi3250)
 
         // ============================================================
         // 4) Ø útil (pupila -> placed FIL) +2mm
@@ -300,19 +299,21 @@ object DnpFaceMetrics3250 {
             if (odPupil != null) diameterUtilMmFromPlacedFil(
                 odPupil,
                 placedOdEff,
-                pxPerMmFaceD
+                pxPerMmOd3250
             ) else Double.NaN
         val diamUtilOiMm =
             if (oiPupil != null) diameterUtilMmFromPlacedFil(
                 oiPupil,
                 placedOiEff,
-                pxPerMmFaceD
+                pxPerMmOi3250
             ) else Double.NaN
 
         return DnpMetrics3250(
             mode3250 = mode,
             pupilSrc = pupilSrc,
             pxPerMmFaceD = pxPerMmFaceD,
+            pxPerMmOd3250 = pxPerMmOd3250,
+            pxPerMmOi3250 = pxPerMmOi3250,
 
             dnpOdMm = dnpOdMm,
             dnpOiMm = dnpOiMm,
@@ -320,6 +321,9 @@ object DnpFaceMetrics3250 {
             npdMm = npdMm,
 
             bridgeMm = bridgeMm,
+            bridgeOmaMm = bridgeOmaMm,
+            bridgePupilLineMm = bridgePupilLineMm,
+            bridgeDnpMm = bridgeDnpMm,
             pnOdMm = pnOdMm,
             pnOiMm = pnOiMm,
 
@@ -343,6 +347,25 @@ object DnpFaceMetrics3250 {
         return out
     }
 
+    private fun metricScale3250(pxPerMm3250: Float): Double =
+        pxPerMm3250.toDouble()
+            .takeIf { it.isFinite() && it > 1e-6 }
+            ?.coerceIn(1.5, 20.0)
+            ?: Double.NaN
+
+    private fun pxToMm3250(px3250: Double, pxPerMm3250: Double): Double {
+        if (!px3250.isFinite() || px3250 < 0.0) return Double.NaN
+        if (!pxPerMm3250.isFinite() || pxPerMm3250 <= 1e-9) return Double.NaN
+        return px3250 / pxPerMm3250
+    }
+
+    private fun bandHalfPx3250(bandHalfMm3250: Double, pxPerMm3250: Double): Float =
+        (bandHalfMm3250 * pxPerMm3250)
+            .takeIf { it.isFinite() && it > 0.0 }
+            ?.toFloat()
+            ?.coerceIn(4f, 80f)
+            ?: 12f
+
     private fun computeHeightMm(pupil: PointF?, bottomYpx: Float?, pxPerMm: Double): Double {
         if (pupil == null || bottomYpx == null) return Double.NaN
         if (!pupil.x.isFinite() || !pupil.y.isFinite() || !bottomYpx.isFinite()) return Double.NaN
@@ -360,7 +383,8 @@ object DnpFaceMetrics3250 {
         midXAtRef: Float,
         yRefGlobal: Float,
         bandHalfPx: Float,
-        pupilXOrNull: Float?
+        pupilXOrNull: Float?,
+        log3250: Boolean = true
     ): Float? {
         val pts = placedPtsGlobal ?: return null
         if (pts.size < 6) return null
@@ -392,20 +416,122 @@ object DnpFaceMetrics3250 {
         val i2 = (idx + 1).coerceAtMost(xs.size - 1)
         val picked = (xs[i0] + xs[idx] + xs[i2]) / 3f
 
-        Log.d(
-            TAG,
-            "NASAL3250 n=${xs.size} side=${if (sideSign > 0f) "OD_RIGHT" else "OI_LEFT"} q=$q idx=$idx " +
-                    "x=%.1f bandPx=%.1f yRef=%.1f midX=%.1f maxFromMid=%.1f pupilDist=%.1f"
-                        .format(
-                            picked,
-                            bandHalfPx,
-                            yRefGlobal,
-                            midXAtRef,
-                            maxFromMid,
-                            (pupilDistToMid ?: -1f)
-                        )
-        )
+        if (log3250) {
+            Log.d(
+                TAG,
+                "NASAL3250 n=${xs.size} side=${if (sideSign > 0f) "OD_RIGHT" else "OI_LEFT"} q=$q idx=$idx " +
+                        "x=%.1f bandPx=%.1f yRef=%.1f midX=%.1f maxFromMid=%.1f pupilDist=%.1f"
+                            .format(
+                                picked,
+                                bandHalfPx,
+                                yRefGlobal,
+                                midXAtRef,
+                                maxFromMid,
+                                (pupilDistToMid ?: -1f)
+                            )
+            )
+        }
         return picked
+    }
+
+    private fun bridgeOmaMmFromPlacedFil3250(
+        placedOd: List<PointF>?,
+        placedOi: List<PointF>?,
+        sideSignOd: Float,
+        sideSignOi: Float,
+        pxPerMmOd3250: Double,
+        pxPerMmOi3250: Double,
+        h: Int,
+        midXAt: (Float) -> Float,
+        filOverInnerMmPerSide3250: Double
+    ): Double {
+        if (placedOd.isNullOrEmpty() || placedOi.isNullOrEmpty()) return Double.NaN
+        if (!pxPerMmOd3250.isFinite() || !pxPerMmOi3250.isFinite()) return Double.NaN
+
+        fun yRange(pts: List<PointF>): Pair<Float, Float>? {
+            var minY = Float.POSITIVE_INFINITY
+            var maxY = Float.NEGATIVE_INFINITY
+            for (p in pts) {
+                if (!p.y.isFinite()) continue
+                if (p.y < minY) minY = p.y
+                if (p.y > maxY) maxY = p.y
+            }
+            return if (minY.isFinite() && maxY.isFinite()) minY to maxY else null
+        }
+
+        val odRange = yRange(placedOd) ?: return Double.NaN
+        val oiRange = yRange(placedOi) ?: return Double.NaN
+        val top = max(0f, max(odRange.first, oiRange.first))
+        val bottom = min((h - 1).toFloat(), min(odRange.second, oiRange.second))
+        if (!top.isFinite() || !bottom.isFinite() || bottom <= top) return Double.NaN
+
+        val steps = 56
+        val bandOd = bandHalfPx3250(2.0, pxPerMmOd3250)
+        val bandOi = bandHalfPx3250(2.0, pxPerMmOi3250)
+        var best = Double.NaN
+        for (i in 0..steps) {
+            val y = top + (bottom - top) * (i.toFloat() / steps.toFloat())
+            val mid = midXAt(y)
+            val nasalOd = nasalFromPlacedTowardMidline3250(
+                placedPtsGlobal = placedOd,
+                sideSign = sideSignOd,
+                midXAtRef = mid,
+                yRefGlobal = y,
+                bandHalfPx = bandOd,
+                pupilXOrNull = null,
+                log3250 = false
+            )
+            val nasalOi = nasalFromPlacedTowardMidline3250(
+                placedPtsGlobal = placedOi,
+                sideSign = sideSignOi,
+                midXAtRef = mid,
+                yRefGlobal = y,
+                bandHalfPx = bandOi,
+                pupilXOrNull = null,
+                log3250 = false
+            )
+            val mm = bridgeAcrossMidlineMm3250(nasalOd, nasalOi, mid, pxPerMmOd3250, pxPerMmOi3250)
+            if (mm.isFinite() && (!best.isFinite() || mm < best)) best = mm
+        }
+        val filOverTotalMm3250 =
+            (filOverInnerMmPerSide3250.takeIf { it.isFinite() && it > 0.0 } ?: 0.0) * 2.0
+        return if (best.isFinite()) (best - filOverTotalMm3250).coerceAtLeast(0.0) else best
+    }
+
+    private fun filOverForInnerFitMm3250(
+        fit3250: DnpFacePipeline3250.FitPack3250,
+        filOverInnerMmPerSide3250: Double
+    ): Double {
+        if (!filOverInnerMmPerSide3250.isFinite() || filOverInnerMmPerSide3250 <= 0.0) return 0.0
+        val sources3250 = listOf(fit3250.fitSourceOd3250, fit3250.fitSourceOi3250)
+        val fitAgainstInner3250 = sources3250.any { source3250 ->
+            source3250.contains("inner", ignoreCase = true) ||
+                source3250.contains("piece_in_hole", ignoreCase = true) ||
+                source3250.contains("green_to_fil", ignoreCase = true)
+        }
+        return if (fitAgainstInner3250) filOverInnerMmPerSide3250 else 0.0
+    }
+
+    private fun bridgeAcrossMidlineMm3250(
+        nasalOdX: Float?,
+        nasalOiX: Float?,
+        midX: Float,
+        pxPerMmOd3250: Double,
+        pxPerMmOi3250: Double
+    ): Double {
+        val odX = nasalOdX ?: return Double.NaN
+        val oiX = nasalOiX ?: return Double.NaN
+        if (!odX.isFinite() || !oiX.isFinite() || !midX.isFinite()) return Double.NaN
+        if (!pxPerMmOd3250.isFinite() || pxPerMmOd3250 <= 1e-9) return Double.NaN
+        if (!pxPerMmOi3250.isFinite() || pxPerMmOi3250 <= 1e-9) return Double.NaN
+
+        val odSigned = odX - midX
+        val oiSigned = oiX - midX
+        if (odSigned * oiSigned > 0f) return Double.NaN
+
+        val odPx = abs(odSigned).toDouble()
+        val oiPx = abs(oiSigned).toDouble()
+        return odPx / pxPerMmOd3250 + oiPx / pxPerMmOi3250
     }
 
     private fun pupilToNasalTowardMidlinePx3250(
@@ -425,10 +551,10 @@ object DnpFaceMetrics3250 {
     private fun diameterUtilMmFromPlacedFil(
         pupilPx: PointF,
         placedFilPx: List<PointF>?,
-        pxPerMmFaceD: Double
+        pxPerMm3250: Double
     ): Double {
         if (placedFilPx.isNullOrEmpty()) return Double.NaN
-        if (!pxPerMmFaceD.isFinite() || pxPerMmFaceD <= 1e-9) return Double.NaN
+        if (!pxPerMm3250.isFinite() || pxPerMm3250 <= 1e-9) return Double.NaN
 
         var maxDistPx = Double.NaN
 
@@ -442,7 +568,13 @@ object DnpFaceMetrics3250 {
 
         if (!maxDistPx.isFinite()) return Double.NaN
 
-        val diamMm = (2.0 * maxDistPx) / pxPerMmFaceD
+        val diamMm = (2.0 * maxDistPx) / pxPerMm3250
         return (diamMm + 2.0).coerceAtLeast(0.0)
     }
+
+    private fun fmt23250(v: Double): String =
+        if (!v.isFinite()) "NaN" else "%.2f".format(v)
+
+    private fun fmt43250(v: Double): String =
+        if (!v.isFinite()) "NaN" else "%.4f".format(v)
 }

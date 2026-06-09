@@ -24,6 +24,7 @@ import kotlin.math.sqrt
 internal object AgwsSeedRunner3250 {
 
     private const val TAG = "DnpFacePipeline3250"
+    private const val DEBUG_AGWS_SEED_DUMP_3250 = false
 
     fun run(
         ctx3250: Context,
@@ -534,6 +535,7 @@ internal object AgwsSeedRunner3250 {
         hits3250: List<AgwsHit3250>,
         result3250: AgwsSeedResult3250
     ) {
+        if (!DEBUG_AGWS_SEED_DUMP_3250) return
         val bmp3250 = bitmapFromBinaryInput3250(commonU83250, roiW3250, roiH3250)
         val c3250 = Canvas(bmp3250)
         val pMask3250 = Paint(Paint.ANTI_ALIAS_FLAG).apply {

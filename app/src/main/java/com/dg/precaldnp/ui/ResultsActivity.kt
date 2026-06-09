@@ -240,11 +240,7 @@ class ResultsActivity : ComponentActivity() {
             if (r.dnpOdMm.isFinite() && r.dnpOiMm.isFinite()) (r.dnpOdMm + r.dnpOiMm) else Double.NaN
 
         return buildString {
-            if (!orderId.isNullOrBlank()) {
-                appendLine(getString(R.string.results_line_order_fmt, orderId))
-            }
-
-            // A / B / Diag desde FIL
+            // 1) A / B / Diag desde FIL
             appendLine(
                 getString(
                     R.string.results_line_main_fmt,
@@ -254,25 +250,27 @@ class ResultsActivity : ComponentActivity() {
                 )
             )
 
-            // Puente desde foto
-            appendLine(getString(R.string.results_line_bridge_fmt, f(r.puenteMm)))
+            // 2) Puentes desde foto
+            appendLine(getString(R.string.results_line_bridge_fmt, f(prefer(r.puenteOmaMm3250, r.puenteMm))))
+            appendLine(getString(R.string.results_line_bridge_dnp_fmt, f(r.puenteDnpMm3250)))
 
-            // DNP desde foto
-            appendLine(getString(R.string.results_line_dnp_fmt, f(r.dnpOdMm), f(r.dnpOiMm)))
+            // 3) DNP total desde foto
             appendLine(getString(R.string.results_line_dnp_total_fmt, f(dnpTotalMm)))
 
-            // Alturas desde foto
+            // 4-5) DNP por ojo desde foto
+            appendLine(getString(R.string.results_line_dnp_od_fmt, f(r.dnpOdMm)))
+            appendLine(getString(R.string.results_line_dnp_oi_fmt, f(r.dnpOiMm)))
+
+            // 6) Alturas desde foto
             appendLine(getString(R.string.results_line_alt_fmt, f(r.altOdMm), f(r.altOiMm)))
 
-            // Ø útil
+            // 7) Diametros utiles
             appendLine(getString(R.string.results_line_diam_fmt, f(r.diamUtilOdMm), f(r.diamUtilOiMm)))
 
-            val statusOd = r.metricStatusOd3250.takeIf { it.isNotBlank() } ?: getString(R.string.common_not_reported)
-            val statusOi = r.metricStatusOi3250.takeIf { it.isNotBlank() } ?: getString(R.string.common_not_reported)
-            val sourceOd = r.metricSourceOd3250.takeIf { it.isNotBlank() } ?: getString(R.string.common_unknown)
-            val sourceOi = r.metricSourceOi3250.takeIf { it.isNotBlank() } ?: getString(R.string.common_unknown)
-            appendLine(getString(R.string.results_metric_od_fmt, statusOd, sourceOd))
-            append(getString(R.string.results_metric_oi_fmt, statusOi, sourceOi))
+            // 8) Numero guardado al guardar el FIL
+            if (!orderId.isNullOrBlank()) {
+                append(getString(R.string.results_line_saved_number_fmt, orderId))
+            }
         }
     }
 }

@@ -29,8 +29,7 @@ object FilSeedBuilder3250 {
         pxPerMmGuess3250: Float,
         filHboxMm3250: Double,
         filVboxMm3250: Double,
-        pupilLocal3250: PointF? = null,
-        semanticGuide3250: SemanticSeedGuide3250? = null
+        pupilLocal3250: PointF? = null
     ): EyeSeed3250 {
         val eyeWire3250 = eyeLabel3250.wireName3250
         val fallbackBox3250 = bboxOf3250(filGeomLocal3250)
@@ -43,50 +42,26 @@ object FilSeedBuilder3250 {
             ?: 1f
         val seedCorridorPx3250 = max(18f, min(roiW3250, roiH3250).toFloat() * 0.075f)
         val expectedRatio3250 = (vboxMm3250 / hboxMm3250).takeIf { it.isFinite() && it > 0f } ?: 0.80f
-        val semanticClassifications3250 = rawPolys3250.mapIndexed { idx3250, poly3250 ->
-            classifySeedPolylineBySemanticEyeglass3250(
-                id3250 = idx3250,
-                poly3250 = poly3250,
-                semanticGuide3250 = semanticGuide3250
-            )
-        }
-        semanticClassifications3250.forEach { classification3250 ->
-            Log.d(
-                TAG,
-                "SEED_SEMANTIC_POLY3250[$eyeWire3250] id=${classification3250.id3250} " +
-                    "state=${classification3250.state3250} eyeglassFrac=${fmt33250(classification3250.eyeglassFrac3250)} " +
-                    "protectFrac=${fmt33250(classification3250.protectFrac3250)} boundaryFrac=${fmt33250(classification3250.boundaryFrac3250)} " +
-                    "bandFrac=${fmt33250(classification3250.bandFrac3250)} interiorFrac=${fmt33250(classification3250.interiorFrac3250)} " +
-                    "outsideFrac=${fmt33250(classification3250.outsideFrac3250)} pointCount=${classification3250.pointCount3250} " +
-                    "arcLen=${fmt13250(classification3250.arcLen3250)} reason=${classification3250.reason3250}"
-            )
-        }
-        val authorityStates3250 = rawPolys3250.zip(semanticClassifications3250).map { (poly3250, semantic3250) ->
-            semanticAuthorityForSeed3250(poly3250, semantic3250, roiW3250, roiH3250)
+        val authorityStates3250 = rawPolys3250.map { poly3250 ->
+            geometryAuthorityForSeed3250(poly3250, roiW3250, roiH3250)
         }
         val rimStructural3250 = rawPolys3250.zip(authorityStates3250)
             .filter { it.second == InnerSeedAuthorityState3250.INNER_VALIDATED_FOR_SEED }
             .map { it.first }
-        val semanticRejectedPolys3250 = rawPolys3250.zip(semanticClassifications3250)
-            .filter {
-                it.second.state3250 != SeedSemanticState3250.SEMANTIC_ARO_INNER_CONFIRMED &&
-                    it.second.state3250 != SeedSemanticState3250.SEMANTIC_ARO_OBSERVED
-            }
-            .map { it.first }
+        val geometryRejectedPolys3250 = rawPolys3250.size - rimStructural3250.size
         val structuralRejectedFarSeed3250 =
             authorityStates3250.count { it == InnerSeedAuthorityState3250.EXTERIOR_REJECTED || it == InnerSeedAuthorityState3250.UNKNOWN_REJECTED }
-        val semanticAroPolys3250 = rimStructural3250
         val observedHole3250 = ObservedHoleBuilder3250.build3250(
             eyeLabel3250 = eyeLabel3250,
-            semanticAroPolys3250 = semanticAroPolys3250,
-            rejectedPolys3250 = semanticRejectedPolys3250.size,
+            observedCandidatePolys3250 = rimStructural3250,
+            rejectedPolys3250 = geometryRejectedPolys3250,
             roiW3250 = roiW3250,
             roiH3250 = roiH3250,
             expectedFilBox3250 = fallbackBox3250
         )
         val observedArcPolys3250 = observedHole3250.observedArcPolys3250
         val strongInnerPolys3250 = observedHole3250.strongInnerPolys3250
-        val semanticScalePolys3250 = observedHole3250.scaleAuthorityPolys3250
+        val geometryScalePolys3250 = observedHole3250.scaleAuthorityPolys3250
         val wallAuthority3250 = WallAuthority3250(
             leftWallFound3250 = false,
             rightWallFound3250 = false,
@@ -107,7 +82,6 @@ object FilSeedBuilder3250 {
             filPtsLocal3250 = filGeomLocal3250,
             rawPolys3250 = rawPolys3250,
             filHboxInnerMm3250 = hboxMm3250,
-            semanticGuide3250 = semanticGuide3250,
             seedCenter3250 = fallbackCenter3250
         )
         val seedOrigin3250 = if (
@@ -165,7 +139,6 @@ object FilSeedBuilder3250 {
             filGeomLocal3250 = filGeomLocal3250,
             observedArcPolys3250 = observedArcPolysForMatch3250,
             origin3250 = seedOrigin3250,
-            semanticGuide3250 = semanticGuide3250,
             scaleFactor3250 = scaleFromSeed3250,
             rotDeg3250 = 0f,
             dx3250 = 0f,
@@ -175,7 +148,6 @@ object FilSeedBuilder3250 {
             filGeomLocal3250 = filGeomLocal3250,
             observedArcPolys3250 = observedArcPolysForMatch3250,
             origin3250 = seedOrigin3250,
-            semanticGuide3250 = semanticGuide3250,
             baseScaleFactor3250 = scaleFromSeed3250,
             initial3250 = initialMatch3250,
             enabled3250 = scanlineAuthority3250.valid && observedArcPolysForMatch3250.isNotEmpty()
@@ -229,7 +201,6 @@ object FilSeedBuilder3250 {
             !windowTooLarge3250 &&
             hasArc3250 &&
             seedFilLocal3250.size >= 8
-        val usedInnerSeedScale3250 = false
         val usedScanlineSeedScale3250 = seedScaleSource3250 == "INNER_SCANLINE_WIDTH_SEED"
         val source3250 = if (usedScanlineSeedScale3250) {
             "inner_scanline_width_seed"
@@ -311,32 +282,14 @@ object FilSeedBuilder3250 {
                 "interiorRejected=${authorityStates3250.count { it == InnerSeedAuthorityState3250.INTERIOR_REJECTED }} " +
                 "exteriorRejected=${authorityStates3250.count { it == InnerSeedAuthorityState3250.EXTERIOR_REJECTED }} " +
                 "unknownRejected=${authorityStates3250.count { it == InnerSeedAuthorityState3250.UNKNOWN_REJECTED }} " +
-                "pxmmSeed=${fmt33250(seedPxmmVisual3250)} usedForScale=${usedInnerSeedScale3250 || usedScanlineSeedScale3250} usedForRotation=false " +
-                "usedOuter=false usedInterior=false usedUnknown=false guideOk=${semanticGuide3250?.ok3250 == true} " +
-                "reason=${if (usedScanlineSeedScale3250) "inner_scanline_width_authority" else if (usedInnerSeedScale3250) "semantic_width_authority" else scaleReason3250}"
+                "pxmmSeed=${fmt33250(seedPxmmVisual3250)} usedForScale=$usedScanlineSeedScale3250 usedForRotation=false " +
+                "usedOuter=false usedInterior=false usedUnknown=false semanticUsed=false " +
+                "reason=${if (usedScanlineSeedScale3250) "inner_scanline_width_authority" else scaleReason3250}"
         )
         Log.d(
             TAG,
-            "SEED_SEMANTIC_GUIDE3250[$eyeWire3250] roi=${roiW3250}x${roiH3250} " +
-                "eyeglassNZ=${countNz3250(semanticGuide3250?.eyeglassU83250)} " +
-                "protectNZ=${countNz3250(semanticGuide3250?.eyeglassProtectU83250)} " +
-                "boundaryNZ=${countNz3250(semanticGuide3250?.eyeglassBoundaryU83250)} " +
-                "bandNZ=${countNz3250(semanticGuide3250?.eyeglassBandU83250)} " +
-                "interiorNZ=${countNz3250(semanticGuide3250?.eyeglassInteriorU83250)} " +
-                "polyInput=${rawPolys3250.size} " +
-                "confirmedInner=${semanticClassifications3250.count { it.state3250 == SeedSemanticState3250.SEMANTIC_ARO_INNER_CONFIRMED }} " +
-                "observedAro=${semanticClassifications3250.count { it.state3250 == SeedSemanticState3250.SEMANTIC_ARO_OBSERVED }} " +
-                "rejectedInterior=${semanticClassifications3250.count { it.state3250 == SeedSemanticState3250.INTERIOR_REJECTED }} " +
-                "rejectedOutside=${semanticClassifications3250.count { it.state3250 == SeedSemanticState3250.OUTSIDE_REJECTED }} " +
-                "unknown=${semanticClassifications3250.count { it.state3250 == SeedSemanticState3250.UNKNOWN_REJECTED }} " +
-                "semanticInnerSeedPolys=${strongInnerPolys3250.size} semanticObservedPolys=${observedArcPolys3250.size} semanticRejectedPolys=${semanticRejectedPolys3250.size} " +
-                "usedForSeedClassification=true edgeTouched=false usesFil=false usesSeededFil=false usesFinalFit=false skinGate=false " +
-                "policy=bisenet_eyeglass_preseed_polyline_authority_no_skin_gate"
-        )
-        Log.d(
-            TAG,
-            "SEED_SCALE_AUTHORITY3250[$eyeWire3250] semanticAroPolys=${semanticAroPolys3250.size} " +
-                "semanticScalePolys=${semanticScalePolys3250.size} hasHorizontalArc=${observedHole3250.hasHorizontalArc3250} " +
+            "SEED_SCALE_AUTHORITY3250[$eyeWire3250] geometryAroPolys=${rimStructural3250.size} " +
+                "geometryScalePolys=${geometryScalePolys3250.size} hasHorizontalArc=${observedHole3250.hasHorizontalArc3250} " +
                 "hasVerticalArc=${observedHole3250.hasVerticalArc3250} hasWidthAuthority=${observedHole3250.hasWidthAuthority3250} " +
                 "hasHeightAuthority=${observedHole3250.hasHeightAuthority3250} pxmmCandidate=${fmt33250(pxmmCandidate3250)} " +
                 "pxmmUsed=${fmt33250(seedPxmmVisual3250)} scaleSource=$scaleSource3250 reason=$scaleReason3250 noFallback=true"
@@ -352,8 +305,8 @@ object FilSeedBuilder3250 {
             TAG,
             "SEED_AUTHORITY3250[$eyeWire3250] scaleSource=$scaleSource3250 " +
                 "rotationSource=LOCKED_ZERO pxmmSeed=${fmt33250(seedPxmmVisual3250)} seedRotDeg=0.0 " +
-                "officialSeedPolys=${officialEvidencePolys3250.size} strongInnerPolys=${strongInnerPolys3250.size} rejectedSemanticPolys=${semanticRejectedPolys3250.size} " +
-                "reason=${if (usedScanlineSeedScale3250) "inner_scanline_width_authority" else if (usedInnerSeedScale3250) "semantic_width_authority" else scaleReason3250}"
+                "officialSeedPolys=${officialEvidencePolys3250.size} strongInnerPolys=${strongInnerPolys3250.size} rejectedGeometryPolys=$geometryRejectedPolys3250 " +
+                "reason=${if (usedScanlineSeedScale3250) "inner_scanline_width_authority" else scaleReason3250}"
         )
         Log.d(
             TAG,
@@ -372,7 +325,7 @@ object FilSeedBuilder3250 {
         Log.d(
             TAG,
             "SEED_ARO_CONTRACT3250[$eyeWire3250] rawPolys=${rawPolys3250.size} " +
-                "semanticObservedPolys=${semanticAroPolys3250.size} observedArcPolys=${observedArcPolys3250.size} " +
+                "geometryObservedPolys=${rimStructural3250.size} observedArcPolys=${observedArcPolys3250.size} " +
                 "seedFitPolys=${officialEvidencePolys3250.size} " +
                 "rejectedInterior=${authorityStates3250.count { it == InnerSeedAuthorityState3250.INTERIOR_REJECTED }} " +
                 "rejectedOutside=${authorityStates3250.count { it == InnerSeedAuthorityState3250.EXTERIOR_REJECTED || it == InnerSeedAuthorityState3250.OUTER_REJECTED }} " +
@@ -554,7 +507,6 @@ object FilSeedBuilder3250 {
         filGeomLocal3250: List<PointF>,
         observedArcPolys3250: List<EdgeMapPolylineDebug3250.Polyline3250>,
         origin3250: PointF,
-        semanticGuide3250: SemanticSeedGuide3250?,
         scaleFactor3250: Float,
         rotDeg3250: Float,
         dx3250: Float,
@@ -572,16 +524,13 @@ object FilSeedBuilder3250 {
         val median3250 = medianFloat3250(obsDists3250)
         val p903250 = percentileFloat3250(obsDists3250, 0.90f)
         val filMedian3250 = medianFloat3250(filDists3250)
-        val protectFrac3250 = protectFraction3250(filPts3250, semanticGuide3250)
         val singleLinePenalty3250 = if (observedArcPolys3250.size < 2) 0.18f else 0f
-        val protectPenalty3250 = if (protectFrac3250.isFinite()) (1f - protectFrac3250).coerceIn(0f, 1f) * 0.16f else 0f
         val transformPenalty3250 = abs(scaleFactor3250 - 1f) * 0.80f + abs(rotDeg3250) * 0.025f + hypot(dx3250, dy3250) * 0.010f
         val score3250 = coverage3250 * 1.20f -
             (median3250 / 36f).coerceAtMost(1.4f) * 0.42f -
             (p903250 / 68f).coerceAtMost(1.4f) * 0.22f -
             (filMedian3250 / 44f).coerceAtMost(1.2f) * 0.16f -
             singleLinePenalty3250 -
-            protectPenalty3250 -
             transformPenalty3250
         return ArcMatch3250(scaleFactor3250, rotDeg3250, dx3250, dy3250, score3250, coverage3250, median3250, p903250, false)
     }
@@ -590,7 +539,6 @@ object FilSeedBuilder3250 {
         filGeomLocal3250: List<PointF>,
         observedArcPolys3250: List<EdgeMapPolylineDebug3250.Polyline3250>,
         origin3250: PointF,
-        semanticGuide3250: SemanticSeedGuide3250?,
         baseScaleFactor3250: Float,
         initial3250: ArcMatch3250,
         enabled3250: Boolean
@@ -619,7 +567,6 @@ object FilSeedBuilder3250 {
                             filGeomLocal3250 = filGeomLocal3250,
                             observedArcPolys3250 = observedArcPolys3250,
                             origin3250 = origin3250,
-                            semanticGuide3250 = semanticGuide3250,
                             scaleFactor3250 = scale3250,
                             rotDeg3250 = rot3250,
                             dx3250 = dx3250,
@@ -818,202 +765,16 @@ object FilSeedBuilder3250 {
         return sorted3250[idx3250]
     }
 
-    private fun protectFraction3250(points3250: List<PointF>, semanticGuide3250: SemanticSeedGuide3250?): Float {
-        if (semanticGuide3250?.ok3250 != true || points3250.isEmpty()) return Float.NaN
-        var samples3250 = 0
-        var protect3250 = 0
-        val step3250 = max(1, points3250.size / 120)
-        var i3250 = 0
-        while (i3250 < points3250.size) {
-            val p3250 = points3250[i3250]
-            val x3250 = p3250.x.roundToInt()
-            val y3250 = p3250.y.roundToInt()
-            if (x3250 in 0 until semanticGuide3250.w3250 && y3250 in 0 until semanticGuide3250.h3250) {
-                val idx3250 = y3250 * semanticGuide3250.w3250 + x3250
-                if (u8At3250(semanticGuide3250.eyeglassProtectU83250, idx3250) > 0) protect3250++
-            }
-            samples3250++
-            i3250 += step3250
-        }
-        return protect3250.toFloat() / samples3250.coerceAtLeast(1).toFloat()
-    }
-
-    private fun semanticAuthorityForSeed3250(
+    private fun geometryAuthorityForSeed3250(
         poly3250: EdgeMapPolylineDebug3250.Polyline3250,
-        semantic3250: SeedSemanticPolyline3250,
         roiW3250: Int,
         roiH3250: Int
-    ): InnerSeedAuthorityState3250 {
-        return when (semantic3250.state3250) {
-            SeedSemanticState3250.SEMANTIC_ARO_INNER_CONFIRMED -> {
-                if (isRimStructuralForSeed3250(poly3250, roiW3250, roiH3250)) {
-                    InnerSeedAuthorityState3250.INNER_VALIDATED_FOR_SEED
-                } else {
-                    InnerSeedAuthorityState3250.UNKNOWN_REJECTED
-                }
-            }
-            SeedSemanticState3250.SEMANTIC_ARO_OBSERVED -> {
-                if (isRimStructuralForSeed3250(poly3250, roiW3250, roiH3250)) {
-                    InnerSeedAuthorityState3250.INNER_VALIDATED_FOR_SEED
-                } else {
-                    InnerSeedAuthorityState3250.UNKNOWN_REJECTED
-                }
-            }
-            SeedSemanticState3250.SEMANTIC_ARO_OUTER_CONFIRMED -> InnerSeedAuthorityState3250.OUTER_REJECTED
-            SeedSemanticState3250.INTERIOR_REJECTED -> InnerSeedAuthorityState3250.INTERIOR_REJECTED
-            SeedSemanticState3250.OUTSIDE_REJECTED -> InnerSeedAuthorityState3250.EXTERIOR_REJECTED
-            SeedSemanticState3250.UNKNOWN_REJECTED -> InnerSeedAuthorityState3250.UNKNOWN_REJECTED
+    ): InnerSeedAuthorityState3250 =
+        if (isRimStructuralForSeed3250(poly3250, roiW3250, roiH3250)) {
+            InnerSeedAuthorityState3250.INNER_VALIDATED_FOR_SEED
+        } else {
+            InnerSeedAuthorityState3250.UNKNOWN_REJECTED
         }
-    }
-
-    enum class SeedSemanticState3250 {
-        SEMANTIC_ARO_INNER_CONFIRMED,
-        SEMANTIC_ARO_OUTER_CONFIRMED,
-        SEMANTIC_ARO_OBSERVED,
-        INTERIOR_REJECTED,
-        OUTSIDE_REJECTED,
-        UNKNOWN_REJECTED
-    }
-
-    data class SeedSemanticPolyline3250(
-        val id3250: Int,
-        val state3250: SeedSemanticState3250,
-        val eyeglassFrac3250: Float,
-        val protectFrac3250: Float,
-        val boundaryFrac3250: Float,
-        val bandFrac3250: Float,
-        val interiorFrac3250: Float,
-        val outsideFrac3250: Float,
-        val pointCount3250: Int,
-        val arcLen3250: Float,
-        val reason3250: String
-    )
-
-    fun classifySeedPolylineBySemanticEyeglass3250(
-        id3250: Int,
-        poly3250: EdgeMapPolylineDebug3250.Polyline3250,
-        semanticGuide3250: SemanticSeedGuide3250?
-    ): SeedSemanticPolyline3250 {
-        fun result3250(
-            state3250: SeedSemanticState3250,
-            eyeglassFrac3250: Float,
-            protectFrac3250: Float,
-            boundaryFrac3250: Float,
-            bandFrac3250: Float,
-            interiorFrac3250: Float,
-            outsideFrac3250: Float,
-            reason3250: String
-        ) = SeedSemanticPolyline3250(
-            id3250 = id3250,
-            state3250 = state3250,
-            eyeglassFrac3250 = eyeglassFrac3250,
-            protectFrac3250 = protectFrac3250,
-            boundaryFrac3250 = boundaryFrac3250,
-            bandFrac3250 = bandFrac3250,
-            interiorFrac3250 = interiorFrac3250,
-            outsideFrac3250 = outsideFrac3250,
-            pointCount3250 = poly3250.pointCount,
-            arcLen3250 = poly3250.perimeterPx.toFloat(),
-            reason3250 = reason3250
-        )
-
-        if (semanticGuide3250?.ok3250 != true) {
-            return result3250(SeedSemanticState3250.UNKNOWN_REJECTED, 0f, 0f, 0f, 0f, 0f, 1f, "semantic_guide_missing")
-        }
-        var samples3250 = 0
-        var eyeglass3250 = 0
-        var protect3250 = 0
-        var boundary3250 = 0
-        var band3250 = 0
-        var interior3250 = 0
-        var outside3250 = 0
-        val pts3250 = poly3250.pointsLocal
-        val step3250 = max(1, pts3250.size / 96)
-        var i3250 = 0
-        while (i3250 < pts3250.size) {
-            val p3250 = pts3250[i3250]
-            val x3250 = p3250.x.roundToInt()
-            val y3250 = p3250.y.roundToInt()
-            if (x3250 !in 0 until semanticGuide3250.w3250 || y3250 !in 0 until semanticGuide3250.h3250) {
-                outside3250++
-                samples3250++
-                i3250 += step3250
-                continue
-            }
-            val idx3250 = y3250 * semanticGuide3250.w3250 + x3250
-            val e3250 = u8At3250(semanticGuide3250.eyeglassU83250, idx3250) > 0
-            val pProtect3250 = u8At3250(semanticGuide3250.eyeglassProtectU83250, idx3250) > 0
-            val bBoundary3250 = u8At3250(semanticGuide3250.eyeglassBoundaryU83250, idx3250) > 0
-            val bBand3250 = u8At3250(semanticGuide3250.eyeglassBandU83250, idx3250) > 0
-            val iInterior3250 = u8At3250(semanticGuide3250.eyeglassInteriorU83250, idx3250) > 0
-            if (e3250) eyeglass3250++
-            if (pProtect3250) protect3250++
-            if (bBoundary3250) boundary3250++
-            if (bBand3250) band3250++
-            if (iInterior3250) interior3250++
-            if (!pProtect3250 && !bBand3250 && !e3250) {
-                outside3250++
-            }
-            samples3250++
-            i3250 += step3250
-        }
-        if (samples3250 <= 0) {
-            return result3250(SeedSemanticState3250.UNKNOWN_REJECTED, 0f, 0f, 0f, 0f, 0f, 1f, "semantic_no_samples")
-        }
-        val denom3250 = samples3250.toFloat()
-        val eyeglassFrac3250 = eyeglass3250 / denom3250
-        val protectFrac3250 = protect3250 / denom3250
-        val boundaryFrac3250 = boundary3250 / denom3250
-        val bandFrac3250 = band3250 / denom3250
-        val interiorFrac3250 = interior3250 / denom3250
-        val outsideFrac3250 = outside3250 / denom3250
-        val state3250: SeedSemanticState3250
-        val reason3250: String
-        when {
-            interiorFrac3250 >= 0.55f && boundaryFrac3250 < 0.08f && bandFrac3250 < 0.12f -> {
-                state3250 = SeedSemanticState3250.INTERIOR_REJECTED
-                reason3250 = "semantic_lens_interior"
-            }
-            boundaryFrac3250 >= 0.10f -> {
-                state3250 = SeedSemanticState3250.SEMANTIC_ARO_OBSERVED
-                reason3250 = "semantic_eyeglass_boundary_observed"
-            }
-            bandFrac3250 >= 0.16f || (protectFrac3250 >= 0.28f && eyeglassFrac3250 >= 0.10f) -> {
-                state3250 = SeedSemanticState3250.SEMANTIC_ARO_OBSERVED
-                reason3250 = "semantic_eyeglass_band_observed"
-            }
-            outsideFrac3250 >= 0.72f || (protectFrac3250 < 0.10f && eyeglassFrac3250 < 0.08f && bandFrac3250 < 0.08f) -> {
-                state3250 = SeedSemanticState3250.OUTSIDE_REJECTED
-                reason3250 = "semantic_outside_eyeglass"
-            }
-            else -> {
-                state3250 = SeedSemanticState3250.UNKNOWN_REJECTED
-                reason3250 = "semantic_unknown"
-            }
-        }
-        return result3250(
-            state3250 = state3250,
-            eyeglassFrac3250 = eyeglassFrac3250,
-            protectFrac3250 = protectFrac3250,
-            boundaryFrac3250 = boundaryFrac3250,
-            bandFrac3250 = bandFrac3250,
-            interiorFrac3250 = interiorFrac3250,
-            outsideFrac3250 = outsideFrac3250,
-            reason3250 = reason3250
-        )
-    }
-
-    private fun u8At3250(src3250: ByteArray, idx3250: Int): Int =
-        if (idx3250 in src3250.indices) src3250[idx3250].toInt() and 0xFF else 0
-
-    private fun countNz3250(src3250: ByteArray?): Int {
-        if (src3250 == null) return 0
-        var n3250 = 0
-        for (b3250 in src3250) {
-            if ((b3250.toInt() and 0xFF) != 0) n3250++
-        }
-        return n3250
-    }
 
     private fun isRimStructuralForSeed3250(
         poly3250: EdgeMapPolylineDebug3250.Polyline3250,

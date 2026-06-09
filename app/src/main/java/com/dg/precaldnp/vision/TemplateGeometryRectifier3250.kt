@@ -53,6 +53,7 @@ data class TemplateGeometryResult3250(
 object TemplateGeometryRectifier3250 {
 
     private const val TAG = "TemplateRect3250"
+    private const val PRECAL_TAG = "Precal/StillBlend"
 
     const val TEMPLATE_VERSION = "3250_a4_100mm"
     const val MARKER_SPAN_MM = 150.0
@@ -351,6 +352,15 @@ object TemplateGeometryRectifier3250 {
         val scale = if (wFull > DETECT_MAX_W) DETECT_MAX_W.toDouble() / wFull else 1.0
         val wS = (wFull * scale).roundToInt().coerceAtLeast(64)
         val hS = (hFull * scale).roundToInt().coerceAtLeast(64)
+        val actualScaleX = wS.toDouble() / wFull.toDouble()
+        val actualScaleY = hS.toDouble() / hFull.toDouble()
+        Log.i(
+            PRECAL_TAG,
+            "PRECAL_RESIZE_SCALE_AUDIT3250 " +
+                "idealScale=${scale.fmt3250()} actualScaleX=${actualScaleX.fmt3250()} " +
+                "actualScaleY=${actualScaleY.fmt3250()} errX=${(actualScaleX - scale).fmt3250()} " +
+                "errY=${(actualScaleY - scale).fmt3250()}"
+        )
 
         val rgbaS = Mat()
         if (scale != 1.0) {
@@ -451,7 +461,7 @@ object TemplateGeometryRectifier3250 {
             }
 
             val centerF =
-                if (scale != 1.0) Point(centerS.x / scale, centerS.y / scale) else Point(centerS.x, centerS.y)
+                if (scale != 1.0) Point(centerS.x / actualScaleX, centerS.y / actualScaleY) else Point(centerS.x, centerS.y)
             val cornerBoost = (hypot(centerS.x - wS * 0.5, centerS.y - hS * 0.5) /
                 hypot(wS * 0.5, hS * 0.5)).coerceIn(0.0, 1.0)
             val score = area *

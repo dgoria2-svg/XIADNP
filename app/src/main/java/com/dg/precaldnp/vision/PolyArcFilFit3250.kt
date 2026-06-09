@@ -205,7 +205,7 @@ object PolyArcFilFit3250 {
             .takeIf { it.isFinite() && it > 0f }
             ?: max(seedShortSide3250 * SEED_LOCK_MAX_DY_FACTOR_3250, TRANSFORM_MIN_DY_RANGE_PX_3250)
         val maxRotFromSeed3250 = input3250.maxRotFromSeedDeg3250.coerceIn(0.25f, SEED_LOCK_MAX_ROT_DEG_3250)
-        val maxScaleDelta3250 = input3250.maxScaleDelta3250.coerceIn(0.001f, SEED_LOCK_MAX_SCALE_DELTA_3250)
+        val maxScaleDelta3250 = 0f
         Log.d(
             TAG,
             "SEED_LOCK3250[${input3250.eyeLabel3250}] seedX=${fmt1_3250(center3250.x + input3250.seedDx3250)} " +
@@ -280,8 +280,8 @@ object PolyArcFilFit3250 {
             val fineSeeds3250 = coarseRanked3250
                 .sortedByDescending { it.second.score3250 }
                 .take(TRANSFORM_FINE_TOP_HYPOTHESES_3250)
-            val minScaleFromSeed3250 = (1f - maxScaleDelta3250).coerceAtLeast(TRANSFORM_SCALE_MIN_3250)
-            val maxScaleFromSeed3250 = (1f + maxScaleDelta3250).coerceAtMost(TRANSFORM_SCALE_MAX_3250)
+            val minScaleFromSeed3250 = 1f
+            val maxScaleFromSeed3250 = 1f
             fineSeeds3250.forEachIndexed { seedRank3250, pair3250 ->
                 val coarseCandidate3250 = pair3250.second
                 val fineDx3250 = floatRange3250(
@@ -299,11 +299,7 @@ object PolyArcFilFit3250 {
                     (coarseCandidate3250.thetaDeg3250 + TRANSFORM_FINE_ROT_RADIUS_3250).coerceAtMost(maxRotFromSeed3250),
                     TRANSFORM_FINE_ROT_STEP_3250
                 )
-                val fineScale3250 = floatRange3250(
-                    (coarseCandidate3250.scale3250 - TRANSFORM_FINE_SCALE_RADIUS_3250).coerceAtLeast(minScaleFromSeed3250),
-                    (coarseCandidate3250.scale3250 + TRANSFORM_FINE_SCALE_RADIUS_3250).coerceAtMost(maxScaleFromSeed3250),
-                    TRANSFORM_FINE_SCALE_STEP_3250
-                )
+                val fineScale3250 = listOf(1f)
                 for (dx3250 in fineDx3250) {
                     for (dy3250 in fineDy3250) {
                         for (theta3250 in fineRot3250) {
@@ -483,13 +479,7 @@ object PolyArcFilFit3250 {
         maxRotFromSeed3250: Float
     ): List<TransformHypothesis3250> {
         val evidence3250 = buildSectorEvidence3250(input3250, posePolys3250, center3250)
-        val scaleCandidates3250 = if (input3250.usedLockedLocal3250) {
-            listOf(1f - input3250.maxScaleDelta3250, 1f, 1f + input3250.maxScaleDelta3250)
-                .filter { it.isFinite() && it in TRANSFORM_SCALE_MIN_3250..TRANSFORM_SCALE_MAX_3250 }
-                .distinctBy { (it * 1000f).roundToInt() }
-        } else {
-            scaleCandidatesFromEvidence3250(input3250, evidence3250)
-        }
+        val scaleCandidates3250 = listOf(1f)
         val rotCandidates3250 = if (input3250.usedLockedLocal3250) {
             listOf(-maxRotFromSeed3250, -maxRotFromSeed3250 * 0.5f, 0f, maxRotFromSeed3250 * 0.5f, maxRotFromSeed3250)
                 .distinctBy { (it * 4f).roundToInt() }
@@ -499,8 +489,8 @@ object PolyArcFilFit3250 {
         }
         val out3250 = ArrayList<TransformHypothesis3250>()
         val centerSources3250 = linkedSetOf("seed")
-        val minScaleFromSeed3250 = (1f - input3250.maxScaleDelta3250).coerceAtLeast(TRANSFORM_SCALE_MIN_3250)
-        val maxScaleFromSeed3250 = (1f + input3250.maxScaleDelta3250).coerceAtMost(TRANSFORM_SCALE_MAX_3250)
+        val minScaleFromSeed3250 = 1f
+        val maxScaleFromSeed3250 = 1f
 
         fun add3250(source3250: String, dx3250: Float, dy3250: Float, rot3250: Float, scale3250: Float, mask3250: String, reason3250: String) {
             if (abs(dx3250 - input3250.seedDx3250) > maxDxFromSeed3250) return
@@ -1146,13 +1136,13 @@ object PolyArcFilFit3250 {
         val legacyMetricValid3250 = metricValidBeforeAnchor3250 && innerGateOk3250 && anchorGateOk3250 && inputCoverage3250.validByInputCoverage3250
         val legacyAccepted3250 = acceptedBeforeAnchor3250 && anchorGateOk3250 && inputCoverage3250.validByInputCoverage3250
         val greenCoverageFitOk3250 = greenToFilCoverageFitOk3250(input3250, c3250)
-        val metricValid3250 = greenCoverageFitOk3250
+        val metricValid3250 = false
         val accepted3250 = greenCoverageFitOk3250
         val partialVotes3250 = listOf(c3250.supportBottom3250 >= 0.20f, c3250.supportNasal3250 >= 0.18f, c3250.supportTemporal3250 >= 0.18f).count { it }
         val partialBeforeAnchor3250 = !acceptedBeforeAnchor3250 && metricValidBeforeAnchor3250 && finalInnerWeightedScore3250(c3250) >= 0.16f && partialVotes3250 >= 2
         val partial3250 = !greenCoverageFitOk3250 && partialBeforeAnchor3250 && anchorGateOk3250
         val reason3250 = when {
-            greenCoverageFitOk3250 -> "green_to_fil_coverage_fit_3250"
+            greenCoverageFitOk3250 -> "legacy_green_visual_fit_seed_guess_only"
             accepted3250 -> "ok"
             partial3250 -> "partial_support"
             !innerGateOk3250 -> innerGateReason3250
@@ -1173,16 +1163,17 @@ object PolyArcFilFit3250 {
                 "top=${fmt3_3250(c3250.supportTop3250)} bottom=${fmt3_3250(c3250.supportBottom3250)} " +
                 "nasal=${fmt3_3250(c3250.supportNasal3250)} temporal=${fmt3_3250(c3250.supportTemporal3250)} " +
                 "acceptedBeforeAnchorGate=$acceptedBeforeAnchor3250 acceptedAfterAnchorGate=$accepted3250 " +
-                "metricValid=$metricValid3250 rejectReason=$reason3250"
+                "metricValid=$metricValid3250 scaleAuthority=SEED_GUESS_ONLY official=false rejectReason=$reason3250"
         )
         Log.d(
             TAG,
-            "GREEN_TO_FIL_COVERAGE_FIT3250[${input3250.eyeLabel3250}] source=green_to_fil_coverage_fit_3250 " +
+            "LEGACY_GREEN_VISUAL_FIT3250[${input3250.eyeLabel3250}] source=SEED_GUESS_ONLY " +
                 "greenPts=${c3250.greenToFilCount3250} covered=${c3250.greenToFilCovered3250} " +
                 "coverage=${fmt3_3250(c3250.greenToFilCoverage3250)} median=${fmt1_3250(c3250.greenToFilMedianDist3250)} " +
                 "p90=${fmt1_3250(c3250.greenToFilP90Dist3250)} tubePx=${fmt1_3250(input3250.hitDistPx3250)} " +
                 "dx=${fmt1_3250(c3250.dx3250)} dy=${fmt1_3250(c3250.dy3250)} rot=${fmt1_3250(c3250.thetaDeg3250)} " +
                 "scale=${fmt3_3250(c3250.scale3250)} acceptedByGreen=$greenCoverageFitOk3250 " +
+                "metricValid=false official=false scaleAuthority=SEED_GUESS_ONLY " +
                 "legacyAccepted=$legacyAccepted3250 legacyMetricValid=$legacyMetricValid3250"
         )
         Log.d(
@@ -1249,38 +1240,21 @@ object PolyArcFilFit3250 {
     }
 
     private fun buildFinalFilFit3250(input3250: Input3250, c3250: Candidate3250, valid3250: Boolean, reason3250: String, metricValid3250: Boolean): FinalFilFit3250 {
-        val rawLocalBox3250 = rectFromBbox3250(bbox3250(c3250.fitted3250))
-        val greenCoverageSource3250 = reason3250 == "green_to_fil_coverage_fit_3250"
-        val pxmm3250 = if (input3250.pxPerMmSeed3250.isFinite() && input3250.pxPerMmSeed3250 > 0f) {
-            input3250.pxPerMmSeed3250 * if (greenCoverageSource3250) c3250.scale3250 else 1f
-        } else {
-            Float.NaN
+        val center3250 = bboxCenter3250(input3250.filLocal3250)
+        val fittedOfficialLocal3250 = input3250.filLocal3250.map {
+            rotateShift3250(it, center3250, c3250.thetaDeg3250, c3250.dx3250, c3250.dy3250, 1f)
         }
+        val rawLocalBox3250 = rectFromBbox3250(bbox3250(fittedOfficialLocal3250))
+        val seedGuessPxmm3250 = input3250.pxPerMmSeed3250.takeIf { it.isFinite() && it > 0f } ?: Float.NaN
+        val pxmm3250 = Float.NaN
         val targetWidthPx3250 = if (pxmm3250.isFinite() && pxmm3250 > 0f && input3250.filHboxMm3250.isFinite() && input3250.filHboxMm3250 > 1f) {
             pxmm3250 * input3250.filHboxMm3250
         } else {
             Float.NaN
         }
         val rawWidthPx3250 = rawLocalBox3250.width()
-        val metricProjectionScale3250 = if (greenCoverageSource3250) {
-            1f
-        } else if (targetWidthPx3250.isFinite() && targetWidthPx3250 > 1f && rawWidthPx3250.isFinite() && rawWidthPx3250 > 1f) {
-            targetWidthPx3250 / rawWidthPx3250
-        } else {
-            1f
-        }
-        val fittedLocal3250 = if (metricProjectionScale3250 != 1f) {
-            val cx3250 = rawLocalBox3250.centerX()
-            val cy3250 = rawLocalBox3250.centerY()
-            c3250.fitted3250.map { p3250 ->
-                PointF(
-                    cx3250 + (p3250.x - cx3250) * metricProjectionScale3250,
-                    cy3250 + (p3250.y - cy3250) * metricProjectionScale3250
-                )
-            }
-        } else {
-            c3250.fitted3250
-        }
+        val metricProjectionScale3250 = 1f
+        val fittedLocal3250 = fittedOfficialLocal3250
         val localBox3250 = rectFromBbox3250(bbox3250(fittedLocal3250))
         val globalPts3250 = fittedLocal3250.map { PointF(it.x + input3250.roiLeft3250, it.y + input3250.roiTop3250) }
         val globalBox3250 = rectFromBbox3250(bbox3250(globalPts3250))
@@ -1288,7 +1262,8 @@ object PolyArcFilFit3250 {
         val centerGlobal3250 = PointF(globalBox3250.centerX(), globalBox3250.centerY())
         Log.d(
             TAG,
-            "FINAL_FIL_SCALE_FROM_SEED3250 side=${input3250.eyeLabel3250} pxmm=${fmt3_3250(pxmm3250)} " +
+            "FINAL_FIL_SCALE_BLOCKED3250 side=${input3250.eyeLabel3250} pxmm=NaN " +
+                "seedGuessPxmm=${fmt3_3250(seedGuessPxmm3250)} source=SEED_GUESS_ONLY official=false " +
                 "hboxMm=${fmt3_3250(input3250.filHboxMm3250)} rawW=${fmt1_3250(rawWidthPx3250)} " +
                 "targetW=${fmt1_3250(targetWidthPx3250)} projectionScale=${fmt3_3250(metricProjectionScale3250)} " +
                 "finalW=${fmt1_3250(localBox3250.width())}"
@@ -1304,13 +1279,13 @@ object PolyArcFilFit3250 {
             dx3250 = c3250.dx3250,
             dy3250 = c3250.dy3250,
             rotDeg3250 = c3250.thetaDeg3250,
-            scale3250 = c3250.scale3250 * metricProjectionScale3250,
+            scale3250 = 1f,
             pxPerMm3250 = pxmm3250,
             score3250 = c3250.score3250,
             valid3250 = valid3250 && fittedLocal3250.size >= 8,
             reason3250 = reason3250,
-            metricValid3250 = metricValid3250,
-            source3250 = if (greenCoverageSource3250) "green_to_fil_coverage_fit_3250" else "poly_arc_fil_fit_seed_pxmm_projection"
+            metricValid3250 = false,
+            source3250 = "SEED_GUESS_ONLY"
         )
     }
 
@@ -1543,9 +1518,7 @@ object PolyArcFilFit3250 {
         val filAngle3250 = principalAngle3250(filZonePts3250)
         val candAngle3250 = principalAngle3250(candPts3250)
         val rotDeg3250 = normalizeDeg3250(candAngle3250 - filAngle3250).coerceIn(-SEED_LOCK_MAX_ROT_DEG_3250, SEED_LOCK_MAX_ROT_DEG_3250)
-        val filLen3250 = arcLength3250(filZonePts3250).coerceAtLeast(1f)
-        val candLen3250 = arcLength3250(candPts3250).coerceAtLeast(1f)
-        val scale3250 = (candLen3250 / filLen3250).coerceIn(TRANSFORM_SCALE_MIN_3250, TRANSFORM_SCALE_MAX_3250)
+        val scale3250 = 1f
         val movedFilCentroid3250 = rotateShift3250(filCentroid3250, center3250, rotDeg3250, 0f, 0f, scale3250)
         val innerAudit3250 = innerCandidateAudit3250(input3250, candPts3250, filZonePts3250)
         return PoseHypothesis3250(

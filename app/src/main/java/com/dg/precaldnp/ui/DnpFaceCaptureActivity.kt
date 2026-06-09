@@ -54,9 +54,9 @@ class DnpFaceCaptureActivity : ComponentActivity() {
         const val EXTRA_ORDER_ID = "extra_order_id"
         const val EXTRA_SHAPE_TRACE = "extra_shape_trace"
 
-        private const val FIL_INNER_REDUCTION_TOTAL_MM_3250 = 0.5
+        private const val FIL_INNER_REDUCTION_TOTAL_MM_3250 = 0.6
         private const val FIL_OVER_INNER_MM_PER_SIDE_3250 =
-            FIL_INNER_REDUCTION_TOTAL_MM_3250 / 2.0 // = 0.25 mm por lado
+            FIL_INNER_REDUCTION_TOTAL_MM_3250 / 2.0 // = 0.30 mm por lado
         private const val DNP_TORCH_FILL_MS_3250 = 3000L
         private const val DNP_TORCH_WARMUP_MS_3250 = 250L
 
@@ -466,6 +466,7 @@ class DnpFaceCaptureActivity : ComponentActivity() {
                         putExtra(ResultsActivity.KEY_RESULT, result)
                         putExtra(ResultsActivity.KEY_IMAGE_URI, out.originalUriStr)
                         putExtra(ResultsActivity.EXTRA_DEBUG_URI_3250, out.dbgPath3250)
+                        putExtra(ResultsActivity.EXTRA_ORDER_ID_3250, orderId3250)
                         putStringArrayListExtra(
                             EXTRA_CLEANUP_ON_EXIT_3250,
                             ArrayList(res.cleanupOnExit)

@@ -30,7 +30,6 @@ import androidx.camera.core.Camera
 import androidx.camera.core.CameraSelector
 import androidx.camera.core.ImageAnalysis
 import androidx.camera.core.ImageCapture
-import androidx.camera.core.ImageCaptureException
 import androidx.camera.core.ImageProxy
 import androidx.camera.core.Preview
 import androidx.camera.lifecycle.ProcessCameraProvider
@@ -209,7 +208,7 @@ class StillCaptureActivity : ComponentActivity() {
             imageCapture = ImageCapture.Builder()
                 .setTargetRotation(previewView.display?.rotation ?: Surface.ROTATION_0)
                 // .setTargetResolution(Size(2048, 1536)) // <- si querés forzar 4:3 alta
-                .setCaptureMode(ImageCapture.CAPTURE_MODE_MAXIMIZE_QUALITY)
+                .setCaptureMode(ImageCapture.CAPTURE_MODE_MINIMIZE_LATENCY)
                 .setJpegQuality(100)
                 .build()
 
@@ -251,31 +250,27 @@ class StillCaptureActivity : ComponentActivity() {
     private fun takePhoto() {
         val capture = imageCapture ?: return
 
-        val name = "PRECAL_" + SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US)
-            .format(System.currentTimeMillis())
-
-        val captureDir = File(cacheDir, "precal_capture").apply { mkdirs() }
-        val captureFile = File(captureDir, "$name.jpg")
-        val output = ImageCapture.OutputFileOptions.Builder(captureFile).build()
-
-        capture.takePicture(output, exec, object : ImageCapture.OnImageSavedCallback {
-            override fun onError(exc: ImageCaptureException) {
-                Toast.makeText(
-                    this@StillCaptureActivity,
-                    getString(R.string.errors_capture),
-                    Toast.LENGTH_LONG
-                ).show()
+        showProcessing(true, getString(R.string.capture_processing))
+        PrecalBurst3250.run3250(
+            ctx3250 = this,
+            imageCapture3250 = capture,
+            callbackExecutor3250 = exec,
+            bgExecutor3250 = bgExec,
+            cfg3250 = PrecalBurst3250.Config3250(maxShots3250 = 3, delayMs3250 = 180L, maxDecodeDim3250 = 2800)
+        ) { result3250 ->
+            val selected3250 = result3250.selected3250
+            if (selected3250 == null) {
+                showProcessing(false)
+                Toast.makeText(this, getString(R.string.errors_capture), Toast.LENGTH_LONG).show()
+                return@run3250
             }
-
-            override fun onImageSaved(outputFileResults: ImageCapture.OutputFileResults) {
-                val uri = Uri.fromFile(captureFile)
-
-                // ====== ACA SOLO: cartelito de espera mientras procesa ======
-                showProcessing(true, getString(R.string.capture_processing))
-
-                bgExec.execute { processPhoto(uri) }
+            bgExec.execute {
+                processTemplateGeometry(
+                    uri = selected3250.uri3250,
+                    templateGeometry = selected3250.geometry3250
+                )
             }
-        })
+        }
     }
 
     // ===== Pipeline: guía 75 → px/mm (RefCalibrator75 o fallback Hough con guardas) → trazo → Results
@@ -293,6 +288,11 @@ class StillCaptureActivity : ComponentActivity() {
             }
 
         val templateGeometry = TemplateGeometryRectifier3250.rectify(bmp)
+        runCatching { bmp.recycle() }
+        processTemplateGeometry(uri, templateGeometry)
+    }
+
+    private fun processTemplateGeometry(uri: Uri, templateGeometry: TemplateGeometryResult3250) {
         val rectifiedBmp = templateGeometry.rectifiedBitmap
 
         if (!templateGeometry.ok || rectifiedBmp == null) {

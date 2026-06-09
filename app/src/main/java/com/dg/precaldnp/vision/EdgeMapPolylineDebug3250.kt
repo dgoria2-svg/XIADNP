@@ -114,33 +114,4 @@ object EdgeMapPolylineDebug3250 {
             height = h
         )
     }
-
-    fun extractAllFromMat3250(
-        edgeMatU8: Mat,
-        roiLeft: Int = 0,
-        roiTop: Int = 0,
-        minAreaPx: Double = 1.0,
-        minPerimeterPx: Double = 8.0,
-        minPoints: Int = 8,
-        approxEpsilonPx: Double = 0.0
-    ): Result3250 {
-        require(edgeMatU8.type() == CvType.CV_8UC1)
-
-        val w = edgeMatU8.cols()
-        val h = edgeMatU8.rows()
-        val buf = ByteArray(w * h)
-        edgeMatU8.get(0, 0, buf)
-
-        return extractAll3250(
-            edgeU8 = buf,
-            w = w,
-            h = h,
-            roiLeft = roiLeft,
-            roiTop = roiTop,
-            minAreaPx = minAreaPx,
-            minPerimeterPx = minPerimeterPx,
-            minPoints = minPoints,
-            approxEpsilonPx = approxEpsilonPx
-        )
-    }
 }

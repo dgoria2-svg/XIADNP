@@ -77,7 +77,6 @@ data class SeedInnerWidthPair3250(
 
 object SeedInnerScanlineAuthority3250 {
     private const val TAG = "SeedInnerAuthority3250"
-    private const val GUIDE_TOL_PX_3250 = 6
     private const val SAME_POLY_SEGMENT_MERGE_GAP_PX_3250 = 2f
 
     fun build3250(
@@ -87,23 +86,14 @@ object SeedInnerScanlineAuthority3250 {
         filPtsLocal3250: List<PointF>,
         rawPolys3250: List<EdgeMapPolylineDebug3250.Polyline3250>,
         filHboxInnerMm3250: Float,
-        semanticGuide3250: SemanticSeedGuide3250?,
         seedCenter3250: PointF
     ): SeedInnerAuthority3250 {
         val axis3250 = buildAxis3250(filPtsLocal3250, seedCenter3250)
         val filHboxPx3250 = hypot(axis3250.r13250.x - axis3250.r4013250.x, axis3250.r13250.y - axis3250.r4013250.y)
         val sameRailClusterGapPx3250 = max(5f, 0.015f * filHboxPx3250)
-        val guideOk3250 = semanticGuide3250?.ok3250 == true &&
-            semanticGuide3250.w3250 == roiW3250 &&
-            semanticGuide3250.h3250 == roiH3250
-        val activeGuide3250 = if (guideOk3250) semanticGuide3250 else null
         val guidePolys3250 = rawPolys3250.mapIndexedNotNull { id3250, poly3250 ->
             val pts3250 = poly3250.pointsLocal
-            val nearCount3250 = if (activeGuide3250 != null) {
-                pts3250.count { nearGuide3250(it, activeGuide3250, GUIDE_TOL_PX_3250) }
-            } else {
-                pts3250.count { distToPolyline3250(it, filPtsLocal3250, close3250 = true) <= 12f }
-            }
+            val nearCount3250 = pts3250.count { distToPolyline3250(it, filPtsLocal3250, close3250 = true) <= 12f }
             val nearRatio3250 = if (pts3250.isEmpty()) 0f else nearCount3250.toFloat() / pts3250.size.toFloat()
             val keep3250 = nearCount3250 >= 6 && nearRatio3250 >= 0.12f
             if (keep3250) IndexedPoly3250(id3250, poly3250) else null
@@ -713,22 +703,6 @@ object SeedInnerScanlineAuthority3250 {
     private fun tangentOk3250(tangent3250: Float, scanType3250: String): Boolean =
         if (scanType3250 == "HORIZONTAL_Y") angleDiff1803250(tangent3250, 90f) <= 55f else min(angleDiff1803250(tangent3250, 0f), angleDiff1803250(tangent3250, 180f)) <= 55f
 
-    private fun nearGuide3250(p3250: PointF, guide3250: SemanticSeedGuide3250, tolPx3250: Int): Boolean {
-        val x03250 = (p3250.x.roundToInt() - tolPx3250).coerceAtLeast(0)
-        val x13250 = (p3250.x.roundToInt() + tolPx3250).coerceAtMost(guide3250.w3250 - 1)
-        val y03250 = (p3250.y.roundToInt() - tolPx3250).coerceAtLeast(0)
-        val y13250 = (p3250.y.roundToInt() + tolPx3250).coerceAtMost(guide3250.h3250 - 1)
-        for (y3250 in y03250..y13250) {
-            val row3250 = y3250 * guide3250.w3250
-            for (x3250 in x03250..x13250) {
-                val idx3250 = row3250 + x3250
-                if (isOn3250(guide3250.eyeglassProtectU83250, idx3250) || isOn3250(guide3250.eyeglassBoundaryU83250, idx3250) || isOn3250(guide3250.eyeglassBandU83250, idx3250)) return true
-            }
-        }
-        return false
-    }
-
-    private fun isOn3250(mask3250: ByteArray, idx3250: Int): Boolean = idx3250 in mask3250.indices && (mask3250[idx3250].toInt() and 0xFF) > 0
     private fun lateralSector3250(side3250: String, left3250: Boolean): String = when (side3250.uppercase(Locale.US)) {
         "OD" -> if (left3250) "temporal" else "nasal"
         "OI" -> if (left3250) "nasal" else "temporal"

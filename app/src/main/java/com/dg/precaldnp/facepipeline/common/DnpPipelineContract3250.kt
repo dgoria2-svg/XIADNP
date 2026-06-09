@@ -144,6 +144,8 @@ data class PolylineContainment3250(
 
 enum class MetricAuthorityStatus3250 {
     OFFICIAL_VALID,
+    SCALE_GUESS_ONLY,
+    OUTER_DOMINATED_FIT,
     ESTIMATED,
     DEBUG_ONLY,
     INVALID_PHYSICAL

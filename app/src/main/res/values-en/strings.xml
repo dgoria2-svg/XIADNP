@@ -47,10 +47,13 @@
     <string name="results_line_order_fmt">Order: %1$s</string>
     <string name="results_line_main_fmt">A: %1$s mm   B: %2$s mm   Diag: %3$s mm</string>
     <string name="results_line_bridge_fmt">Bridge: %1$s mm</string>
-    <string name="results_line_dnp_fmt">DNP OD (right eye): %1$s mm   OI (left eye): %2$s mm</string>
+    <string name="results_line_dnp_fmt">DNP OD: %1$s mm   OI: %2$s mm</string>
     <string name="results_line_dnp_total_fmt">Total DNP: %1$s mm</string>
-    <string name="results_line_alt_fmt">Fitting height OD: %1$s mm   OI: %2$s mm</string>
+    <string name="results_line_dnp_od_fmt">DNP OD: %1$s mm</string>
+    <string name="results_line_dnp_oi_fmt">DNP OI: %1$s mm</string>
+    <string name="results_line_alt_fmt">ALT OD: %1$s mm   ALT OI: %2$s mm</string>
     <string name="results_line_diam_fmt">Useful diam. OD: %1$s mm   OI: %2$s mm</string>
+    <string name="results_line_saved_number_fmt">Saved number: %1$s</string>
     <string name="results_metric_od_fmt">OD metric (right eye): %1$s | %2$s</string>
     <string name="results_metric_oi_fmt">OI metric (left eye): %1$s | %2$s</string>
     <string name="results_debug_file_no_path">file:? (no path)</string>
