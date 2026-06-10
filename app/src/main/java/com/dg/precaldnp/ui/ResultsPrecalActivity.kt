@@ -1,6 +1,7 @@
 package com.dg.precaldnp.ui
 
 import android.content.Intent
+import android.graphics.Color
 import android.graphics.PointF
 import android.net.Uri
 import android.os.Build
@@ -8,6 +9,8 @@ import android.os.Bundle
 import android.os.Environment
 import android.text.Editable
 import android.text.TextWatcher
+import android.util.Log
+import android.view.View
 import android.widget.Button
 import android.widget.EditText
 import android.widget.ImageView
@@ -21,6 +24,8 @@ import com.dg.precaldnp.R
 import com.dg.precaldnp.io.OutlineToFil
 import com.dg.precaldnp.model.PrecalMetrics
 import com.dg.precaldnp.model.ShapeTraceResult
+import com.dg.precaldnp.vision.FilCurveProfile3250
+import com.dg.precaldnp.vision.FilMechanicalCompensator3250
 import com.dg.precaldnp.vision.FilReconstruction3250
 import java.io.File
 import java.io.FileOutputStream
@@ -35,10 +40,12 @@ class ResultsPrecalActivity : ComponentActivity() {
     companion object {
         const val EXTRA_SHAPE_TRACE = "extra_shape_trace"
         const val EXTRA_PRECAL_METRICS = "extra_precal_metrics"
-        private const val ROTATION_SLIDER_HALF_RANGE_DEG = 180
+        private const val ROTATION_SLIDER_HALF_RANGE_DEG = 45
 
         private const val STATE_LAST_PNG = "state_last_png"
         private const val STATE_LAST_FIL = "state_last_fil"
+        private const val STATE_CURVE_PROFILE_3250 = "state_curve_profile_3250"
+        private const val TAG = "ResultsPrecalActivity"
     }
 
     // UI
@@ -52,12 +59,19 @@ class ResultsPrecalActivity : ComponentActivity() {
     private lateinit var compareView: CompareLineView
     private lateinit var seekRotate: SeekBar
     private lateinit var btnDnp: Button
+    private lateinit var cardCurveNormal3250: View
+    private lateinit var cardCurveWrap3250: View
+    private lateinit var tvCurveNormalTitle3250: TextView
+    private lateinit var tvCurveNormalSubtitle3250: TextView
+    private lateinit var tvCurveWrapTitle3250: TextView
+    private lateinit var tvCurveWrapSubtitle3250: TextView
 
     // Estado
     private var lastPngUri: Uri? = null
     private var lastFilUri: Uri? = null
     private var shapeTrace: ShapeTraceResult? = null
     private var precalMetrics: PrecalMetrics? = null
+    private var selectedCurveProfile3250: FilCurveProfile3250 = FilCurveProfile3250.BASE4_DEFAULT
 
     // Geometría para preview / FIL
     private var simpleGeo: SimpleGeo? = null
@@ -80,11 +94,21 @@ class ResultsPrecalActivity : ComponentActivity() {
         compareView  = findViewById(R.id.compareView)
         seekRotate   = findViewById(R.id.seekRotate)
         btnDnp = findViewById(R.id.btnDnp)
+        cardCurveNormal3250 = findViewById(R.id.cardCurveNormal3250)
+        cardCurveWrap3250 = findViewById(R.id.cardCurveWrap3250)
+        tvCurveNormalTitle3250 = findViewById(R.id.tvCurveNormalTitle3250)
+        tvCurveNormalSubtitle3250 = findViewById(R.id.tvCurveNormalSubtitle3250)
+        tvCurveWrapTitle3250 = findViewById(R.id.tvCurveWrapTitle3250)
+        tvCurveWrapSubtitle3250 = findViewById(R.id.tvCurveWrapSubtitle3250)
 
         if (savedInstanceState != null) {
             lastPngUri = savedInstanceState.getString(STATE_LAST_PNG)?.toUri()
             lastFilUri = savedInstanceState.getString(STATE_LAST_FIL)?.toUri()
+            selectedCurveProfile3250 = savedInstanceState.getString(STATE_CURVE_PROFILE_3250)
+                ?.let { runCatching { FilCurveProfile3250.valueOf(it) }.getOrNull() }
+                ?: FilCurveProfile3250.BASE4_DEFAULT
         }
+        updateCurveProfileCards3250()
 
         // ShapeTrace para preview visual
         shapeTrace = if (Build.VERSION.SDK_INT >= 33) {
@@ -140,12 +164,20 @@ class ResultsPrecalActivity : ComponentActivity() {
         seekRotate.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
             override fun onProgressChanged(sb: SeekBar?, progress: Int, fromUser: Boolean) {
                 currentRotationDeg = (progress - ROTATION_SLIDER_HALF_RANGE_DEG).toFloat()
+                if (fromUser) lastFilUri = null
                 compareView.setRotationDegrees(currentRotationDeg)
                 updateMetricsUI()
             }
             override fun onStartTrackingTouch(sb: SeekBar?) {}
             override fun onStopTrackingTouch(sb: SeekBar?) {}
         })
+
+        cardCurveNormal3250.setOnClickListener {
+            selectCurveProfile3250(FilCurveProfile3250.BASE4_DEFAULT)
+        }
+        cardCurveWrap3250.setOnClickListener {
+            selectCurveProfile3250(FilCurveProfile3250.BASE8_WRAP)
+        }
 
         btnSave.setOnClickListener {
             val stLocal = shapeTrace ?: return@setOnClickListener
@@ -214,7 +246,8 @@ class ResultsPrecalActivity : ComponentActivity() {
                 putExtra(DnpFaceCaptureActivity.EXTRA_SHAPE_TRACE, stLocal)
                 putExtra(DnpFaceCaptureActivity.EXTRA_FIL_URI, filUriLocal)
                 putExtra(DnpFaceCaptureActivity.EXTRA_ORDER_ID, orderNum)
-                putExtra("EXTRA_FIL_EYESIZE_MM", simpleGeo?.fedMm ?: Float.NaN)
+                putExtra("EXTRA_FIL_EYESIZE_MM", currentFinalFilTrace3250(currentRotationDeg)?.fedMm?.toFloat() ?: Float.NaN)
+                putExtra(DnpFaceCaptureActivity.EXTRA_FIL_CURVE_PROFILE_3250, selectedCurveProfile3250.name)
             }
 
             android.util.Log.d(
@@ -230,6 +263,7 @@ class ResultsPrecalActivity : ComponentActivity() {
         super.onSaveInstanceState(outState)
         outState.putString(STATE_LAST_PNG, lastPngUri?.toString())
         outState.putString(STATE_LAST_FIL, lastFilUri?.toString())
+        outState.putString(STATE_CURVE_PROFILE_3250, selectedCurveProfile3250.name)
     }
 
     override fun onDestroy() {
@@ -255,6 +289,33 @@ class ResultsPrecalActivity : ComponentActivity() {
         btnSave.isEnabled = false
         btnShare.isEnabled = false
 
+    }
+
+    private fun selectCurveProfile3250(profile3250: FilCurveProfile3250) {
+        if (selectedCurveProfile3250 == profile3250) {
+            updateCurveProfileCards3250()
+            return
+        }
+        selectedCurveProfile3250 = profile3250
+        lastFilUri = null
+        updateCurveProfileCards3250()
+        buildPreviewCompare()
+        updateMetricsUI()
+    }
+
+    private fun updateCurveProfileCards3250() {
+        val normalSelected3250 = selectedCurveProfile3250 == FilCurveProfile3250.BASE4_DEFAULT
+        val wrapSelected3250 = selectedCurveProfile3250 == FilCurveProfile3250.BASE8_WRAP
+        cardCurveNormal3250.isSelected = normalSelected3250
+        cardCurveWrap3250.isSelected = wrapSelected3250
+
+        val active3250 = Color.rgb(25, 118, 210)
+        val title3250 = Color.rgb(32, 36, 40)
+        val subtitle3250 = Color.rgb(96, 104, 112)
+        tvCurveNormalTitle3250.setTextColor(if (normalSelected3250) active3250 else title3250)
+        tvCurveNormalSubtitle3250.setTextColor(if (normalSelected3250) active3250 else subtitle3250)
+        tvCurveWrapTitle3250.setTextColor(if (wrapSelected3250) active3250 else title3250)
+        tvCurveWrapSubtitle3250.setTextColor(if (wrapSelected3250) active3250 else subtitle3250)
     }
 
     // ============================ Geometría simple / mm ============================
@@ -290,6 +351,12 @@ class ResultsPrecalActivity : ComponentActivity() {
         val hboxMm: Float,
         val vboxMm: Float,
         val fedMm: Float // Calibre/FED: mayor suma de radios opuestos
+    )
+
+    private data class FinalFilTraceBuild3250(
+        val trace3250: FilReconstruction3250.OmaTrace3250,
+        val marker3250: String?,
+        val alreadyCompensated3250: Boolean
     )
 
     private fun computeGeoFromRadiiHundredths(radiiHundredths: IntArray): GeoFromR {
@@ -406,22 +473,18 @@ class ResultsPrecalActivity : ComponentActivity() {
 
     private fun buildPreviewCompare() {
         val st = shapeTrace ?: return
-        val geo = simpleGeo ?: return
+        simpleGeo ?: return
 
         // IZQUIERDA (rojo): contorno de la foto → mm centrado (y-up)
         val leftMm = outlinePxToMmCentered(st)
 
-        // DERECHA (azul): polilínea desde R (mm, centro 0,0)
-        val filRecon = FilReconstruction3250.reconstructHundredths3250(
-            radiiHundredths = geo.radiiHundredths,
-            hboxMm = geo.hboxMm.toDouble(),
-            vboxMm = geo.vboxMm.toDouble(),
-            circMm = geo.circMm.toDouble()
-        )
+        // DERECHA (azul): FIL visual ya compensado mecánicamente.
+        // La rotación visual la sigue aplicando CompareLineView con setRotationDegrees().
+        val visualFilPtsMm3250 = currentVisualFilPtsMm3250() ?: return
 
-        compareView.setTraces(leftMm, filRecon.ptsMm)
+        compareView.setTraces(leftMm, visualFilPtsMm3250)
         compareView.setRightReferenceLineMm(
-            FilReconstruction3250.referenceDiameterLineMm3250(filRecon.ptsMm)
+            FilReconstruction3250.referenceDiameterLineMm3250(visualFilPtsMm3250)
         )
         compareView.setRotationDegrees(currentRotationDeg)
     }
@@ -464,10 +527,13 @@ class ResultsPrecalActivity : ComponentActivity() {
     // ============================ Métricas UI (derivadas de R) ============================
 
     private fun updateMetricsUI() {
-        val geo = simpleGeo ?: return
-        val rotatedR = rotateR(geo.radiiHundredths, currentRotationDeg)
-        val g = computeGeoFromRadiiHundredths(rotatedR)
-        tvStatus.text = getString(R.string.results_precal_metrics_status_fmt, g.hboxMm, g.vboxMm, g.fedMm)
+        val trace3250 = currentFinalFilTrace3250(currentRotationDeg) ?: return
+        tvStatus.text = getString(
+            R.string.results_precal_metrics_status_fmt,
+            trace3250.hboxMm.toFloat(),
+            trace3250.vboxMm.toFloat(),
+            trace3250.fedMm.toFloat()
+        )
     }
 
     private fun rotateR(src: IntArray, angleDeg: Float): IntArray {
@@ -483,16 +549,18 @@ class ResultsPrecalActivity : ComponentActivity() {
     // ============================ Guardar / Compartir FIL ============================
 
     private fun buildFilContent(orderNum: String, st: ShapeTraceResult): String {
-        // Base desde métricas si hay; si no, generamos desde simpleGeo (R)
-        val base: String = precalMetrics?.let { m ->
-            runCatching { OutlineToFil.buildFilFromPrecal(orderNum, m) }.getOrElse {
-                buildFilFromR(orderNum, simpleGeo?.radiiHundredths ?: IntArray(0))
-            }
-        } ?: buildFilFromR(orderNum, simpleGeo?.radiiHundredths ?: IntArray(0))
+        val base = buildBaseFilContent3250(orderNum)
 
         // Aplicar giro actual a R= y recalcular métricas
         return applyAxisRotationToFilText(base, currentRotationDeg)
     }
+
+    private fun buildBaseFilContent3250(orderNum: String): String =
+        precalMetrics?.let { m ->
+            runCatching { OutlineToFil.buildFilFromPrecal(orderNum, m) }.getOrElse {
+                buildFilFromR(orderNum, simpleGeo?.radiiHundredths ?: IntArray(0))
+            }
+        } ?: buildFilFromR(orderNum, simpleGeo?.radiiHundredths ?: IntArray(0))
 
     private fun buildFilFromR(orderNum: String, R: IntArray): String {
         val recon = FilReconstruction3250.reconstructHundredths3250(R)
@@ -528,19 +596,12 @@ class ResultsPrecalActivity : ComponentActivity() {
     /** Parsea R=..., los rota con el ángulo y reescribe R/HBOX/VBOX/FED/CIRC. */
     private fun applyAxisRotationToFilText(base: String, angleDeg: Float): String {
         val lines = base.split("\n")
-        val R = ArrayList<Int>()
         val passthrough = ArrayList<String>()
 
         for (raw in lines) {
             val line = raw.trim()
-            if (line.startsWith("R=")) {
-                val body = line.substring(2)
-                val toks = body.split(';')
-                for (t in toks) {
-                    val v = t.trim()
-                    if (v.isNotEmpty()) v.toIntOrNull()?.let(R::add)
-                }
-            } else if (!line.startsWith("TRCFMT=") &&
+            if (!line.startsWith("R=") &&
+                !line.startsWith("TRCFMT=") &&
                 !line.startsWith("A=") &&
                 !line.startsWith("HBOX=") &&
                 !line.startsWith("VBOX=") &&
@@ -552,17 +613,14 @@ class ResultsPrecalActivity : ComponentActivity() {
             }
         }
 
-        if (R.isEmpty()) return base // nada que rotar
-
-        val recon = FilReconstruction3250.reconstructHundredths3250(R.toIntArray())
-        val trace = FilReconstruction3250.omaTraceFromPts3250(
-            ptsMm = recon.ptsMm,
-            rotationDeg = angleDeg.toDouble()
-        )
+        val final3250 = buildFinalFilTraceFromText3250(base, angleDeg, selectedCurveProfile3250, logEnabled3250 = true)
+            ?: return base
+        val trace = final3250.trace3250
 
         val out = StringBuilder()
         // 1) encabezado y todo lo que no sea R/HBOX/VBOX/FED/CIRC
         for (l in passthrough) out.appendLine(l)
+        final3250.marker3250?.let { out.appendLine(it) }
         // 2) R= reescritos
         appendOmaTrace3250(out, trace)
         out.appendLine()
@@ -574,6 +632,78 @@ class ResultsPrecalActivity : ComponentActivity() {
         out.appendLine("EYESIZ=%.2f".format(Locale.US, trace.fedMm))
         out.appendLine()
         return out.toString()
+    }
+
+    private fun currentFinalFilTrace3250(rotationDeg3250: Float): FilReconstruction3250.OmaTrace3250? {
+        val base3250 = buildBaseFilContent3250(orderNum = "PREVIEW")
+        return buildFinalFilTraceFromText3250(
+            base3250 = base3250,
+            rotationDeg3250 = rotationDeg3250,
+            profile3250 = selectedCurveProfile3250,
+            logEnabled3250 = false
+        )?.trace3250
+    }
+    private fun currentVisualFilPtsMm3250(): List<PointF>? {
+        val base3250 = buildBaseFilContent3250(orderNum = "PREVIEW")
+        val r3250 = parseRFromFilText3250(base3250)
+        if (r3250.isEmpty()) return null
+
+        val recon3250 = FilReconstruction3250.reconstructHundredths3250(r3250)
+
+        val alreadyCompensated3250 =
+            FilMechanicalCompensator3250.hasFinalCompMarker3250(base3250)
+
+        return if (alreadyCompensated3250) {
+            recon3250.ptsMm
+        } else {
+            FilMechanicalCompensator3250
+                .apply3250(recon3250.ptsMm, selectedCurveProfile3250)
+                .ptsMmCompensated3250
+        }
+    }
+    private fun buildFinalFilTraceFromText3250(
+        base3250: String,
+        rotationDeg3250: Float,
+        profile3250: FilCurveProfile3250,
+        logEnabled3250: Boolean
+    ): FinalFilTraceBuild3250? {
+        val r3250 = parseRFromFilText3250(base3250)
+        if (r3250.isEmpty()) return null
+        val alreadyCompensated3250 = FilMechanicalCompensator3250.hasFinalCompMarker3250(base3250)
+        val recon3250 = FilReconstruction3250.reconstructHundredths3250(r3250)
+        var marker3250: String? = null
+        val ptsMm3250 = if (alreadyCompensated3250) {
+            if (logEnabled3250) Log.d(TAG, "FIL_FINAL_COMP3250 guardrail=already_applied_skip")
+            recon3250.ptsMm
+        } else {
+            val comp3250 = FilMechanicalCompensator3250.apply3250(recon3250.ptsMm, profile3250)
+            if (logEnabled3250) {
+                Log.d(TAG, "FIL_FINAL_COMP3250 enabled=true ${comp3250.audit3250.logFields3250()}")
+            }
+            marker3250 = comp3250.audit3250.marker3250()
+            comp3250.ptsMmCompensated3250
+        }
+        return FinalFilTraceBuild3250(
+            trace3250 = FilReconstruction3250.omaTraceFromPts3250(
+                ptsMm = ptsMm3250,
+                rotationDeg = rotationDeg3250.toDouble()
+            ),
+            marker3250 = marker3250,
+            alreadyCompensated3250 = alreadyCompensated3250
+        )
+    }
+
+    private fun parseRFromFilText3250(text3250: String): IntArray {
+        val out3250 = ArrayList<Int>()
+        text3250.lineSequence().forEach { raw3250 ->
+            val line3250 = raw3250.trim()
+            if (line3250.startsWith("R=")) {
+                line3250.substring(2).split(';').forEach { token3250 ->
+                    token3250.trim().takeIf { it.isNotEmpty() }?.toIntOrNull()?.let(out3250::add)
+                }
+            }
+        }
+        return out3250.toIntArray()
     }
 
     private fun appendOmaTrace3250(

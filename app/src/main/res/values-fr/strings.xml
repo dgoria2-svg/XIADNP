@@ -34,6 +34,15 @@
     <string name="results_precal_status_missing">Aucun tracé</string>
     <string name="results_precal_calculating_preview">Calcul de la comparaison…</string>
     <string name="results_precal_rotate_label">Rotation de l’axe</string>
+    <string name="results_precal_curve_profile_label">Type de monture :</string>
+    <string name="results_precal_curve_profile_normal">Normal</string>
+    <string name="results_precal_curve_profile_wrap">Enveloppante</string>
+    <string name="fil_profile_normal">Normal</string>
+    <string name="fil_profile_normal_subtitle">Base 4</string>
+    <string name="fil_profile_wrap">Enveloppante</string>
+    <string name="fil_profile_wrap_subtitle">Base 8 / wrap</string>
+    <string name="fil_profile_normal_cd">Monture normale base 4</string>
+    <string name="fil_profile_wrap_cd">Monture enveloppante base 8</string>
     <string name="results_precal_order_label">Numéro de commande (chiffres uniquement)</string>
     <string name="results_precal_save">Enregistrer</string>
     <string name="results_precal_share">Partager</string>

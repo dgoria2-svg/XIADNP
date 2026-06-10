@@ -34,6 +34,15 @@
     <string name="results_precal_status_missing">无轨迹</string>
     <string name="results_precal_calculating_preview">正在计算比较…</string>
     <string name="results_precal_rotate_label">轴位旋转</string>
+    <string name="results_precal_curve_profile_label">镜架类型：</string>
+    <string name="results_precal_curve_profile_normal">普通</string>
+    <string name="results_precal_curve_profile_wrap">包覆式</string>
+    <string name="fil_profile_normal">普通</string>
+    <string name="fil_profile_normal_subtitle">Base 4</string>
+    <string name="fil_profile_wrap">包覆式</string>
+    <string name="fil_profile_wrap_subtitle">Base 8 / wrap</string>
+    <string name="fil_profile_normal_cd">普通镜架 base 4</string>
+    <string name="fil_profile_wrap_cd">包覆式镜架 base 8</string>
     <string name="results_precal_order_label">订单号（仅数字）</string>
     <string name="results_precal_save">保存</string>
     <string name="results_precal_share">分享</string>

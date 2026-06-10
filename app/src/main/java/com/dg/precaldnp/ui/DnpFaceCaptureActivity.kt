@@ -53,6 +53,7 @@ class DnpFaceCaptureActivity : ComponentActivity() {
         const val EXTRA_FIL_URI = "extra_fil_uri"
         const val EXTRA_ORDER_ID = "extra_order_id"
         const val EXTRA_SHAPE_TRACE = "extra_shape_trace"
+        const val EXTRA_FIL_CURVE_PROFILE_3250 = "extra_fil_curve_profile_3250"
 
         private const val FIL_INNER_REDUCTION_TOTAL_MM_3250 = 0.6
         private const val FIL_OVER_INNER_MM_PER_SIDE_3250 =
@@ -67,6 +68,7 @@ class DnpFaceCaptureActivity : ComponentActivity() {
     private lateinit var filUri3250: Uri
     private lateinit var orderId3250: String
     private lateinit var shapeTrace3250: ShapeTraceResult
+    private var filCurveProfile3250: String = "BASE4_DEFAULT"
 
     // --- FIL
     private lateinit var filOdMm3250: FilContourBuilder3250.ContourMm3250
@@ -167,6 +169,8 @@ class DnpFaceCaptureActivity : ComponentActivity() {
         filUri3250 = filUri
         orderId3250 = orderId
         shapeTrace3250 = shapeTrace
+        filCurveProfile3250 = intent.getStringExtra(EXTRA_FIL_CURVE_PROFILE_3250) ?: "BASE4_DEFAULT"
+        Log.d(TAG, "FIL_CURVE_PROFILE3250 profile=$filCurveProfile3250 source=intent")
 
         // ===== parse FIL
         val filText = DnpFacePipeline3250.readTextFromUri(this, filUri3250) ?: run {

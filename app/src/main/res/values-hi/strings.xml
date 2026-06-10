@@ -34,6 +34,15 @@
     <string name="results_precal_status_missing">कोई ट्रेस नहीं</string>
     <string name="results_precal_calculating_preview">तुलना की गणना हो रही है…</string>
     <string name="results_precal_rotate_label">अक्ष घुमाव</string>
+    <string name="results_precal_curve_profile_label">फ्रेम का प्रकार:</string>
+    <string name="results_precal_curve_profile_normal">सामान्य</string>
+    <string name="results_precal_curve_profile_wrap">रैप</string>
+    <string name="fil_profile_normal">सामान्य</string>
+    <string name="fil_profile_normal_subtitle">Base 4</string>
+    <string name="fil_profile_wrap">रैप</string>
+    <string name="fil_profile_wrap_subtitle">Base 8 / wrap</string>
+    <string name="fil_profile_normal_cd">सामान्य फ्रेम base 4</string>
+    <string name="fil_profile_wrap_cd">रैप फ्रेम base 8</string>
     <string name="results_precal_order_label">ऑर्डर नंबर (सिर्फ अंक)</string>
     <string name="results_precal_save">सेव करें</string>
     <string name="results_precal_share">साझा करें</string>

@@ -34,6 +34,15 @@
     <string name="results_precal_status_missing">No trace</string>
     <string name="results_precal_calculating_preview">Calculating comparison…</string>
     <string name="results_precal_rotate_label">Axis rotation</string>
+    <string name="results_precal_curve_profile_label">Frame type:</string>
+    <string name="results_precal_curve_profile_normal">Normal</string>
+    <string name="results_precal_curve_profile_wrap">Wrap</string>
+    <string name="fil_profile_normal">Normal</string>
+    <string name="fil_profile_normal_subtitle">Base 4</string>
+    <string name="fil_profile_wrap">Wrap</string>
+    <string name="fil_profile_wrap_subtitle">Base 8 / wrap</string>
+    <string name="fil_profile_normal_cd">Normal frame base 4</string>
+    <string name="fil_profile_wrap_cd">Wrap frame base 8</string>
     <string name="results_precal_order_label">Order number (digits only)</string>
     <string name="results_precal_save">Save</string>
     <string name="results_precal_share">Share</string>

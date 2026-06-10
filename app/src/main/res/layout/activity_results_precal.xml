@@ -137,7 +137,116 @@
         android:minHeight="48dp"
         app:layout_constraintEnd_toEndOf="parent"
         app:layout_constraintStart_toStartOf="parent"
-        app:layout_constraintTop_toBottomOf="@id/layoutRotate" />
+        app:layout_constraintTop_toBottomOf="@id/layoutCurveProfile" />
+
+    <LinearLayout
+        android:id="@+id/layoutCurveProfile"
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:layout_marginHorizontal="16dp"
+        android:layout_marginTop="8dp"
+        android:orientation="vertical"
+        app:layout_constraintTop_toBottomOf="@id/layoutRotate"
+        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintEnd_toEndOf="parent">
+
+        <TextView
+            android:id="@+id/tvCurveProfileLabel"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="@string/results_precal_curve_profile_label"
+            android:textAppearance="?attr/textAppearanceBodySmall" />
+
+        <LinearLayout
+            android:id="@+id/layoutCurveProfileCards3250"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
+            android:orientation="horizontal">
+
+            <LinearLayout
+                android:id="@+id/cardCurveNormal3250"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:minHeight="116dp"
+                android:layout_marginEnd="6dp"
+                android:layout_weight="1"
+                android:background="@drawable/bg_fil_profile_card_3250"
+                android:clickable="true"
+                android:contentDescription="@string/fil_profile_normal_cd"
+                android:focusable="true"
+                android:foreground="?attr/selectableItemBackground"
+                android:gravity="center"
+                android:orientation="vertical"
+                android:padding="8dp">
+
+                <ImageView
+                    android:id="@+id/imgCurveNormal3250"
+                    android:layout_width="match_parent"
+                    android:layout_height="58dp"
+                    android:adjustViewBounds="true"
+                    android:importantForAccessibility="no"
+                    android:scaleType="fitCenter"
+                    android:src="@drawable/ic_frame_normal_base4_3250" />
+
+                <TextView
+                    android:id="@+id/tvCurveNormalTitle3250"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="4dp"
+                    android:text="@string/fil_profile_normal"
+                    android:textAppearance="?attr/textAppearanceBodyMedium" />
+
+                <TextView
+                    android:id="@+id/tvCurveNormalSubtitle3250"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="@string/fil_profile_normal_subtitle"
+                    android:textAppearance="?attr/textAppearanceBodySmall" />
+            </LinearLayout>
+
+            <LinearLayout
+                android:id="@+id/cardCurveWrap3250"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:minHeight="116dp"
+                android:layout_marginStart="6dp"
+                android:layout_weight="1"
+                android:background="@drawable/bg_fil_profile_card_3250"
+                android:clickable="true"
+                android:contentDescription="@string/fil_profile_wrap_cd"
+                android:focusable="true"
+                android:foreground="?attr/selectableItemBackground"
+                android:gravity="center"
+                android:orientation="vertical"
+                android:padding="8dp">
+
+                <ImageView
+                    android:id="@+id/imgCurveWrap3250"
+                    android:layout_width="match_parent"
+                    android:layout_height="58dp"
+                    android:adjustViewBounds="true"
+                    android:importantForAccessibility="no"
+                    android:scaleType="fitCenter"
+                    android:src="@drawable/ic_frame_wrap_base8_3250" />
+
+                <TextView
+                    android:id="@+id/tvCurveWrapTitle3250"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="4dp"
+                    android:text="@string/fil_profile_wrap"
+                    android:textAppearance="?attr/textAppearanceBodyMedium" />
+
+                <TextView
+                    android:id="@+id/tvCurveWrapSubtitle3250"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="@string/fil_profile_wrap_subtitle"
+                    android:textAppearance="?attr/textAppearanceBodySmall" />
+            </LinearLayout>
+        </LinearLayout>
+    </LinearLayout>
 
     <!-- Botonera inferior -->
     <LinearLayout

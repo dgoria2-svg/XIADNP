@@ -34,6 +34,15 @@
     <string name="results_precal_status_missing">لا يوجد تتبع</string>
     <string name="results_precal_calculating_preview">جار حساب المقارنة…</string>
     <string name="results_precal_rotate_label">دوران المحور</string>
+    <string name="results_precal_curve_profile_label">نوع الإطار:</string>
+    <string name="results_precal_curve_profile_normal">عادي</string>
+    <string name="results_precal_curve_profile_wrap">ملتّف</string>
+    <string name="fil_profile_normal">عادي</string>
+    <string name="fil_profile_normal_subtitle">Base 4</string>
+    <string name="fil_profile_wrap">ملتّف</string>
+    <string name="fil_profile_wrap_subtitle">Base 8 / wrap</string>
+    <string name="fil_profile_normal_cd">إطار عادي base 4</string>
+    <string name="fil_profile_wrap_cd">إطار ملتّف base 8</string>
     <string name="results_precal_order_label">رقم الطلب (أرقام فقط)</string>
     <string name="results_precal_save">حفظ</string>
     <string name="results_precal_share">مشاركة</string>

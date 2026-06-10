@@ -34,6 +34,15 @@
     <string name="results_precal_status_missing">Sem traçado</string>
     <string name="results_precal_calculating_preview">Calculando comparação…</string>
     <string name="results_precal_rotate_label">Rotação do eixo</string>
+    <string name="results_precal_curve_profile_label">Tipo de armação:</string>
+    <string name="results_precal_curve_profile_normal">Normal</string>
+    <string name="results_precal_curve_profile_wrap">Envolvente</string>
+    <string name="fil_profile_normal">Normal</string>
+    <string name="fil_profile_normal_subtitle">Base 4</string>
+    <string name="fil_profile_wrap">Envolvente</string>
+    <string name="fil_profile_wrap_subtitle">Base 8 / wrap</string>
+    <string name="fil_profile_normal_cd">Armação normal base 4</string>
+    <string name="fil_profile_wrap_cd">Armação envolvente base 8</string>
     <string name="results_precal_order_label">Número da ordem (somente números)</string>
     <string name="results_precal_save">Salvar</string>
     <string name="results_precal_share">Compartilhar</string>
