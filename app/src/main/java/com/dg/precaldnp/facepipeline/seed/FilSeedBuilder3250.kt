@@ -7,7 +7,6 @@ import com.dg.precaldnp.facepipeline.common.DnpEyeLabel3250
 import com.dg.precaldnp.vision.EdgeMapPolylineDebug3250
 import java.util.Locale
 import kotlin.math.abs
-import kotlin.math.atan2
 import kotlin.math.cos
 import kotlin.math.hypot
 import kotlin.math.max
@@ -179,7 +178,13 @@ object FilSeedBuilder3250 {
         } else {
             "NO_SCALE_AUTHORITY"
         }
-        val metricOfficial3250 = false
+
+        val metricOfficial3250 =
+            seedScaleSource3250 == "INNER_SCANLINE_WIDTH_SEED" &&
+                    pxPerMmSeed3250.isFinite() &&
+                    pxPerMmSeed3250 > 0.1f &&
+                    seedFilLocal3250.size >= 8
+
         val scaleSource3250 = seedScaleSource3250
         val scaleReason3250 = when (seedScaleSource3250) {
             "INNER_SCANLINE_WIDTH_SEED" -> "scanline_inner_hits_nasal_temporal_width"

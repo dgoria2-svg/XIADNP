@@ -1245,8 +1245,10 @@ object PolyArcFilFit3250 {
             rotateShift3250(it, center3250, c3250.thetaDeg3250, c3250.dx3250, c3250.dy3250, 1f)
         }
         val rawLocalBox3250 = rectFromBbox3250(bbox3250(fittedOfficialLocal3250))
-        val seedGuessPxmm3250 = input3250.pxPerMmSeed3250.takeIf { it.isFinite() && it > 0f } ?: Float.NaN
-        val pxmm3250 = Float.NaN
+        val seedOfficialPxmm3250 =
+            input3250.pxPerMmSeed3250.takeIf { it.isFinite() && it > 0f } ?: Float.NaN
+
+        val pxmm3250 = seedOfficialPxmm3250
         val targetWidthPx3250 = if (pxmm3250.isFinite() && pxmm3250 > 0f && input3250.filHboxMm3250.isFinite() && input3250.filHboxMm3250 > 1f) {
             pxmm3250 * input3250.filHboxMm3250
         } else {
@@ -1262,11 +1264,8 @@ object PolyArcFilFit3250 {
         val centerGlobal3250 = PointF(globalBox3250.centerX(), globalBox3250.centerY())
         Log.d(
             TAG,
-            "FINAL_FIL_SCALE_BLOCKED3250 side=${input3250.eyeLabel3250} pxmm=NaN " +
-                "seedGuessPxmm=${fmt3_3250(seedGuessPxmm3250)} source=SEED_GUESS_ONLY official=false " +
-                "hboxMm=${fmt3_3250(input3250.filHboxMm3250)} rawW=${fmt1_3250(rawWidthPx3250)} " +
-                "targetW=${fmt1_3250(targetWidthPx3250)} projectionScale=${fmt3_3250(metricProjectionScale3250)} " +
-                "finalW=${fmt1_3250(localBox3250.width())}"
+            "FINAL_FIL_SCALE_AUTHORITY3250 side=${input3250.eyeLabel3250} pxmm=${fmt3_3250(pxmm3250)} " +
+                    "seedOfficialPxmm=${fmt3_3250(seedOfficialPxmm3250)} source=INNER_SCANLINE_WIDTH_SEED official=${pxmm3250.isFinite()} "
         )
         return FinalFilFit3250(
             eye3250 = input3250.eyeLabel3250,
@@ -1284,8 +1283,12 @@ object PolyArcFilFit3250 {
             score3250 = c3250.score3250,
             valid3250 = valid3250 && fittedLocal3250.size >= 8,
             reason3250 = reason3250,
-            metricValid3250 = false,
-            source3250 = "SEED_GUESS_ONLY"
+            metricValid3250 = valid3250 && pxmm3250.isFinite() && pxmm3250 > 0f,
+            source3250 = if (pxmm3250.isFinite() && pxmm3250 > 0f) {
+                "INNER_SCANLINE_WIDTH_SEED"
+            } else {
+                "NO_SCALE_AUTHORITY"
+            }
         )
     }
 

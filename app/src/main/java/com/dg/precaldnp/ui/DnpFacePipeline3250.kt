@@ -1568,9 +1568,18 @@ fun preSeedDistancePointSegmentPx3250(
         val filForPieceOd3250 = if (useAgwsOd3250) agwsFilOdLocal3250 else filValidatedXShiftedOdLocal3250
         val filForPieceOi3250 = if (useAgwsOi3250) agwsFilOiLocal3250 else filValidatedXShiftedOiLocal3250
         val pxmmSeedForPieceOd3250 =
-            if (useSeedValidatedOd3250) seedValidatedOd3250.pxPerMmSeed3250 else Float.NaN
+            if (useSeedValidatedOd3250 && seedValidatedOd3250.metricOfficial3250) {
+                seedValidatedOd3250.pxPerMmSeed3250
+            } else {
+                Float.NaN
+            }
+
         val pxmmSeedForPieceOi3250 =
-            if (useSeedValidatedOi3250) seedValidatedOi3250.pxPerMmSeed3250 else Float.NaN
+            if (useSeedValidatedOi3250 && seedValidatedOi3250.metricOfficial3250) {
+                seedValidatedOi3250.pxPerMmSeed3250
+            } else {
+                Float.NaN
+            }
         val pieceFilPresentedSourceOd3250 = when {
             useAgwsOd3250 && useSeedValidatedOd3250 -> "AGWS_REFINED_SEED_VALIDATED"
             useSeedValidatedOd3250 -> "SEED_VALIDATED_XGATE"
