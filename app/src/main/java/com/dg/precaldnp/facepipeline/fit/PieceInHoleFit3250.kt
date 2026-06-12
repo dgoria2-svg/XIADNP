@@ -1,5 +1,6 @@
 package com.dg.precaldnp.facepipeline.fit
 
+import android.content.ContentValues
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Canvas
@@ -7,14 +8,12 @@ import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.PointF
 import android.graphics.RectF
-import android.content.ContentValues
 import android.provider.MediaStore
 import android.util.Log
 import com.dg.precaldnp.facepipeline.common.CommonHole3250
 import com.dg.precaldnp.facepipeline.common.DnpEyeLabel3250
 import com.dg.precaldnp.facepipeline.common.MetricAuthorityStatus3250
 import com.dg.precaldnp.vision.EdgeMapPolylineDebug3250
-import org.opencv.core.Rect as CvRect3250
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -25,6 +24,7 @@ import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
 import kotlin.math.sin
+import org.opencv.core.Rect as CvRect3250
 
 data class PieceInHoleSeedPose3250(
     val dx3250: Float,
@@ -449,30 +449,39 @@ object PieceInHoleFit3250 {
             } else {
                 Float.NaN
             }
-        val pxmm3250 =
-            if (innerScale3250.valid3250 &&
-                physicalAuthority3250.usedForOfficial3250 &&
-                innerScale3250.pxmmOfficial3250.isFinite() &&
-                innerScale3250.pxmmOfficial3250 > 1e-6f
-            ) {
-                innerScale3250.pxmmOfficial3250
-            } else {
-                Float.NaN
-            }
-        val pxmmSource3250 =
-            if (pxmm3250.isFinite()) "INNER_PHYSICAL_XPAIR" else "SEED_GUESS_ONLY"
+        val innerPhysicalPxmmAllowed3250 =
+            innerScale3250.valid3250 &&
+                    physicalAuthority3250.usedForOfficial3250 &&
+                    innerScale3250.pxmmOfficial3250.isFinite() &&
+                    innerScale3250.pxmmOfficial3250 > 1e-6f
+
+        val seedPxmmAllowed3250 =
+            input3250.pxPerMmSeed3250.isFinite() &&
+                    input3250.pxPerMmSeed3250 > 1e-6f
+
+        val pxmm3250 = when {
+            innerPhysicalPxmmAllowed3250 -> innerScale3250.pxmmOfficial3250
+            seedPxmmAllowed3250 -> input3250.pxPerMmSeed3250
+            else -> Float.NaN
+        }
+
+        val pxmmSource3250 = when {
+            innerPhysicalPxmmAllowed3250 -> "INNER_PHYSICAL_XPAIR"
+            seedPxmmAllowed3250 -> "INNER_SCANLINE_WIDTH_SEED"
+            else -> "NO_SCALE_AUTHORITY"
+        }
         logPieceInnerScale3250(
             input3250 = input3250,
             innerScale3250 = innerScale3250,
             bboxFilPxmmDebug3250 = bboxFilPxmmDebug3250,
             selectedPxmm3250 = pxmm3250,
             selectedScale3250 = c3250.scale3250,
-            usedForOfficial3250 = pxmm3250.isFinite() && physicalAuthority3250.usedForOfficial3250
+            usedForOfficial3250 = innerPhysicalPxmmAllowed3250 || seedPxmmAllowed3250
         )
         logPieceScaleAuthority3250(
             input3250 = input3250,
             source3250 = pxmmSource3250,
-            official3250 = pxmm3250.isFinite() && physicalAuthority3250.usedForOfficial3250
+            official3250 = innerPhysicalPxmmAllowed3250 || seedPxmmAllowed3250
         )
         val drawableFitDebug3250 =
             fittedLocal3250.size >= 8 &&
@@ -480,7 +489,9 @@ object PieceInHoleFit3250 {
                 observedSelected3250.observedCoverage3250 >= 0.25f &&
                 observedSelected3250.observedMedian3250 <= 32f &&
                 observedSelected3250.observedP903250 <= 70f
-        val coverageOfficialOk3250 = physicalAuthority3250.usedForOfficial3250
+        val coverageOfficialOk3250 =
+            physicalAuthority3250.usedForOfficial3250 ||
+                    seedPxmmAllowed3250
         val pxmmOk3250 = pxmm3250.isFinite() && pxmm3250 > 1e-6f
         val officialByCoverage3250 =
             coverageOfficialOk3250 &&
@@ -499,19 +510,21 @@ object PieceInHoleFit3250 {
         val metricValid3250 = officialFitOk3250
         val status3250 = when {
             officialFitOk3250 -> MetricAuthorityStatus3250.OFFICIAL_VALID
-            drawableFitDebug3250 && !innerScale3250.valid3250 -> MetricAuthorityStatus3250.SCALE_GUESS_ONLY
+            drawableFitDebug3250 && !innerScale3250.valid3250 && !seedPxmmAllowed3250 -> MetricAuthorityStatus3250.SCALE_GUESS_ONLY
             physicalAuthority3250.outerDominated3250 -> MetricAuthorityStatus3250.OUTER_DOMINATED_FIT
-            scaleGuessOnly3250 -> MetricAuthorityStatus3250.SCALE_GUESS_ONLY
+            scaleGuessOnly3250 && !seedPxmmAllowed3250 -> MetricAuthorityStatus3250.SCALE_GUESS_ONLY
             estimatedFit3250 -> MetricAuthorityStatus3250.ESTIMATED
             drawableFitDebug3250 -> MetricAuthorityStatus3250.DEBUG_ONLY
             else -> MetricAuthorityStatus3250.INVALID_PHYSICAL
         }
         val reason3250 = when {
-            officialFitOk3250 -> "ok_inner_physical_xpair_piece_in_hole"
+            officialFitOk3250 && innerPhysicalPxmmAllowed3250 -> "ok_inner_physical_xpair_piece_in_hole"
+            officialFitOk3250 && seedPxmmAllowed3250 -> "ok_seed_inner_scanline_width_piece_in_hole"
             !pupilOk3250 -> "no_pupil_landmark"
-            !innerScale3250.valid3250 -> "no_inner_width_for_scale"
+            !innerScale3250.valid3250 && !seedPxmmAllowed3250 -> "no_inner_width_for_scale"
+            !innerScale3250.valid3250 && seedPxmmAllowed3250 -> "seed_inner_scanline_width_scale"
             physicalAuthority3250.outerDominated3250 -> "inner_physical_not_authoritative_outer_dominated"
-            scaleGuessOnly3250 -> "inner_physical_not_authoritative"
+            scaleGuessOnly3250 && !seedPxmmAllowed3250 -> "inner_physical_not_authoritative"
             !pxmmOk3250 -> "no_metric_scale"
             observedSelected3250.observedCoverage3250 < 0.70f -> "estimated_observed_coverage_below_official"
             !drawableFitDebug3250 -> "debug_drawable_fit_failed"

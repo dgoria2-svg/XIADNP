@@ -112,6 +112,7 @@
 
     <!-- DNP stages -->
     <string name="dnp_stage_rim_detecting">Detectando aro…</string>
+    <string name="error_smart_rim_scan">Error en escaneo inteligente del aro</string>
     <string name="dnp_stage_arc_fit">Ajustando calce del armazón…</string>
     <string name="dnp_stage_sampler">Refinando ajuste…</string>
     <string name="dnp_stage_render">Renderizando resultado…</string>

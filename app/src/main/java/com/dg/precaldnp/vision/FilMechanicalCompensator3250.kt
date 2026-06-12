@@ -54,10 +54,10 @@ object FilMechanicalCompensator3250 {
 
         fun logFields3250(): String =
             "profile=$profile3250 curveBase=${fmt23250(curveBase3250)} radiusCurveMm=${fmt33250(radiusCurveMm3250)} " +
+                "offsetX=${fmt23250(offsetX3250)} offsetY=${fmt23250(offsetY3250)} " +
                 "hboxBefore=${fmt23250(hboxBefore3250)} hboxAfter=${fmt23250(hboxAfter3250)} " +
                 "vboxBefore=${fmt23250(vboxBefore3250)} vboxAfter=${fmt23250(vboxAfter3250)} " +
-                "sagittaX=${fmt33250(sagittaX3250)} heightY=${fmt33250(heightY3250)} relY=${fmt33250(relY3250)} " +
-                "offsetX=${fmt23250(offsetX3250)} offsetY=${fmt23250(offsetY3250)}"
+                "sagittaX=${fmt33250(sagittaX3250)} heightY=${fmt33250(heightY3250)} relY=${fmt33250(relY3250)}"
     }
 
     fun hasFinalCompMarker3250(text3250: String): Boolean =
@@ -170,19 +170,19 @@ object FilMechanicalCompensator3250 {
             FilCurveProfile3250.BASE4_DEFAULT -> ProfileParams3250(
                 curveBase3250 = 4.0,
                 offsetXRef3250 = 0.40,
-                offsetYRef3250 = -0.10,
+                offsetYRef3250 = -0.16,
                 offsetXMin3250 = 0.25,
                 offsetXMax3250 = 0.55,
-                offsetYMin3250 = -0.16,
-                offsetYMax3250 = -0.05
+                offsetYMin3250 = -0.22,
+                offsetYMax3250 = -0.08
             )
             FilCurveProfile3250.BASE8_WRAP -> ProfileParams3250(
                 curveBase3250 = 8.0,
-                offsetXRef3250 = 0.65,
-                offsetYRef3250 = -0.20,
-                offsetXMin3250 = 0.45,
-                offsetXMax3250 = 0.85,
-                offsetYMin3250 = -0.30,
+                offsetXRef3250 = 0.55,
+                offsetYRef3250 = -0.22,
+                offsetXMin3250 = 0.38,
+                offsetXMax3250 = 0.70,
+                offsetYMin3250 = -0.34,
                 offsetYMax3250 = -0.12
             )
         }
