@@ -45,11 +45,11 @@ import com.dg.precaldnp.facepipeline.seed.AgwsSeedResult3250
 import com.dg.precaldnp.facepipeline.seed.AgwsSeedRunner3250
 import com.dg.precaldnp.facepipeline.seed.InnerConnectivityGraph3250
 import com.dg.precaldnp.facepipeline.seed.PupilLineXGate3250
+import com.dg.precaldnp.facepipeline.seed.SeedFilXLineMatcher3250
 import com.dg.precaldnp.facepipeline.seed.SeedObservedLateralScanner3250
 import com.dg.precaldnp.model.DnpShotHint3250
 import com.dg.precaldnp.model.MeasurementResult
 import com.dg.precaldnp.model.ShapeTraceResult
-import com.dg.precaldnp.model.WorkEye3250
 import com.dg.precaldnp.vision.EdgeMapBuilder3250
 import com.dg.precaldnp.vision.EdgeMapPolylineDebug3250
 import com.dg.precaldnp.vision.EdgeMapPolylineDebugRenderer3250
@@ -273,8 +273,6 @@ object DnpFacePipeline3250 {
         savedUri: Uri,
         st: ShapeTraceResult,
         sp: DnpShotHint3250,
-        filHboxMm: Double,
-        filVboxMm: Double,
         filOdMm: FilContourBuilder3250.ContourMm3250,
         filOiMm: FilContourBuilder3250.ContourMm3250,
         orderId3250: String,
@@ -291,6 +289,8 @@ object DnpFacePipeline3250 {
                 savedUri = savedUri,
                 reason3250 = "No se pudo leer la foto."
             )
+        val filHboxMm = filOdMm.hboxFromPts
+        val filVboxMm = filOdMm.vboxFromPts
         val pipelineTiming3250 = linkedMapOf<String, Long>()
         val pipelineStartMs3250 = android.os.SystemClock.elapsedRealtime()
         stageTimingsLocal3250.set(pipelineTiming3250)
@@ -363,7 +363,7 @@ fun mapRectHintPreviewToStill3250(r: RectF?): RectF? {
 
         // 2) Boxes still
         val boxes = traceStage3250("resolve_boxes_mapping") {
-            resolveBoxesStill3250(stillBmp, sp, filHboxMm, filVboxMm)
+            resolveBoxesStill3250(stillBmp, sp)
         }
 
         // 3) topKill + máscara full simple
@@ -856,6 +856,51 @@ fun preSeedDistancePointSegmentPx3250(
         val agwsMidlineOiX3250 = pm.midline3250
             .xAt(pm.pupilOiForRoi.y, stillBmp.width)
             .let { it - edgePackOi3250.roiRectGlobal3250.left }
+        val filHboxLineForScannerOd3250 =
+            SeedFilXLineMatcher3250.findHboxXLine3250(
+                ptsMm3250 = filSeedOd3250.ptsMm3250,
+                eye3250 = DnpEyeLabel3250.OD,
+                hboxInnerMm3250 = filHboxMm.toFloat()
+            )
+
+        val filHboxLineForScannerOi3250 =
+            SeedFilXLineMatcher3250.findHboxXLine3250(
+                ptsMm3250 = filSeedOi3250.ptsMm3250,
+                eye3250 = DnpEyeLabel3250.OI,
+                hboxInnerMm3250 = filHboxMm.toFloat()
+            )
+
+        val filAxisYmmForScanner3250 = 0f
+
+        val filAxisToHboxDyOd3250 =
+            filHboxLineForScannerOd3250?.let { hboxLine3250 ->
+                hboxLine3250.yMm3250 - filAxisYmmForScanner3250
+            } ?: Float.NaN
+
+        val filAxisToHboxDyOi3250 =
+            filHboxLineForScannerOi3250?.let { hboxLine3250 ->
+                hboxLine3250.yMm3250 - filAxisYmmForScanner3250
+            } ?: Float.NaN
+
+        Log.d(
+            TAG,
+            "SEED_SCANNER_FIL_BRIDGE_INPUT3250[OD] " +
+                    "axisYmm=$filAxisYmmForScanner3250 " +
+                    "hboxYmm=${filHboxLineForScannerOd3250?.yMm3250 ?: Float.NaN} " +
+                    "dyMm=$filAxisToHboxDyOd3250 " +
+                    "hboxWidthMm=${filHboxLineForScannerOd3250?.widthMm3250 ?: Float.NaN} " +
+                    "hboxCenterMm=${filHboxLineForScannerOd3250?.centerMm3250 ?: Float.NaN}"
+        )
+
+        Log.d(
+            TAG,
+            "SEED_SCANNER_FIL_BRIDGE_INPUT3250[OI] " +
+                    "axisYmm=$filAxisYmmForScanner3250 " +
+                    "hboxYmm=${filHboxLineForScannerOi3250?.yMm3250 ?: Float.NaN} " +
+                    "dyMm=$filAxisToHboxDyOi3250 " +
+                    "hboxWidthMm=${filHboxLineForScannerOi3250?.widthMm3250 ?: Float.NaN} " +
+                    "hboxCenterMm=${filHboxLineForScannerOi3250?.centerMm3250 ?: Float.NaN}"
+        )
         val lateralScannerOd3250 = traceStage3250("seed_lateral_scanner_od") {
             SeedObservedLateralScanner3250.run3250(
                 eye3250 = "OD",
@@ -870,6 +915,7 @@ fun preSeedDistancePointSegmentPx3250(
                 pxPerMmGuess3250 = roiSrc.pxPerMmGuessFace,
                 hboxInnerMm3250 = filHboxMm.toFloat(),
                 vboxInnerMm3250 = filVboxMm.toFloat(),
+                filAxisToHboxDyMm3250 = filAxisToHboxDyOd3250,
                 ctx3250 = ctx,
                 grayRoiU83250 = edgePackOd3250.grayU83250,
                 dump3250 = true
@@ -890,6 +936,7 @@ fun preSeedDistancePointSegmentPx3250(
                 pxPerMmGuess3250 = roiSrc.pxPerMmGuessFace,
                 hboxInnerMm3250 = filHboxMm.toFloat(),
                 vboxInnerMm3250 = filVboxMm.toFloat(),
+                filAxisToHboxDyMm3250 = filAxisToHboxDyOi3250,
                 ctx3250 = ctx,
                 grayRoiU83250 = edgePackOi3250.grayU83250,
                 dump3250 = true
@@ -912,25 +959,35 @@ fun preSeedDistancePointSegmentPx3250(
             eyeLabel3250 = "OD",
             rawPolys3250 = normalRawPolysOd3250.polylines,
             filGeomLocal3250 = filSeedOd3250.ptsLocal3250,
+            filPtsMm3250 = filSeedOd3250.ptsMm3250,
+            filCenterMm3250 = filSeedOd3250.centerMm3250,
             roiW3250 = edgePackOd3250.w3250,
             roiH3250 = edgePackOd3250.h3250,
             pxPerMmGuess3250 = roiSrc.pxPerMmGuessFace,
             filHboxMm3250 = filHboxMm,
             filVboxMm3250 = filVboxMm,
             pupilLocal3250 = preSeedPupilOdLocal3250,
-            lateralArcSeed3250 = lateralScannerOd3250
+            lateralArcSeed3250 = lateralScannerOd3250,
+            ctx3250 = ctx,
+            grayRoiU83250 = edgePackOd3250.grayU83250,
+            dumpSeedApplied3250 = true
         )
         val seedValidatedOi3250 = buildObservedRimSeedBox3250(
             eyeLabel3250 = "OI",
             rawPolys3250 = normalRawPolysOi3250.polylines,
             filGeomLocal3250 = filSeedOi3250.ptsLocal3250,
+            filPtsMm3250 = filSeedOi3250.ptsMm3250,
+            filCenterMm3250 = filSeedOi3250.centerMm3250,
             roiW3250 = edgePackOi3250.w3250,
             roiH3250 = edgePackOi3250.h3250,
             pxPerMmGuess3250 = roiSrc.pxPerMmGuessFace,
             filHboxMm3250 = filHboxMm,
             filVboxMm3250 = filVboxMm,
             pupilLocal3250 = preSeedPupilOiLocal3250,
-            lateralArcSeed3250 = lateralScannerOi3250
+            lateralArcSeed3250 = lateralScannerOi3250,
+            ctx3250 = ctx,
+            grayRoiU83250 = edgePackOi3250.grayU83250,
+            dumpSeedApplied3250 = true
         )
         val useSeedValidatedOd3250 =
             seedValidatedOd3250.seedValid3250 &&
@@ -2238,52 +2295,6 @@ fun preSeedDistancePointSegmentPx3250(
         } catch (_: Throwable) {
             null
         }
-
-    fun buildBaselineShotHint3250(
-        viewW: Int,
-        viewH: Int,
-        rotationDeg: Int,
-        filHboxMm: Double,
-        filVboxMm: Double
-    ): DnpShotHint3250 {
-
-        val midX = viewW * 0.5f
-        val vboxMm = filVboxMm.takeIf { it.isFinite() && it > 1.0 } ?: 60.0
-        val hboxMm = filHboxMm.takeIf { it.isFinite() && it > 1.0 } ?: (vboxMm * 1.20)
-        val ratio = (hboxMm / vboxMm).coerceIn(0.85, 1.60).toFloat()
-
-        val boxH = (viewH * 0.26f).coerceIn(120f, viewH * 0.60f)
-        val boxW = (boxH * ratio).coerceIn(140f, viewW * 0.70f)
-
-        val cy = (viewH * 0.40f).coerceIn(boxH * 0.6f, viewH - boxH * 0.6f)
-        val cxOd = viewW * 0.35f
-        val cxOi = viewW * 0.65f
-
-        val boxOd =
-            RectF(cxOd - boxW * 0.5f, cy - boxH * 0.5f, cxOd + boxW * 0.5f, cy + boxH * 0.5f)
-        val boxOi =
-            RectF(cxOi - boxW * 0.5f, cy - boxH * 0.5f, cxOi + boxW * 0.5f, cy + boxH * 0.5f)
-
-        val odC = clampRectF3250(boxOd, viewW, viewH)
-        val oiC = clampRectF3250(boxOi, viewW, viewH)
-
-        val pxPerMm = (odC.height() / vboxMm.toFloat()).coerceAtLeast(0.0001f)
-
-        return DnpShotHint3250(
-            previewWidth = viewW,
-            previewHeight = viewH,
-            leftBoxPreview = oiC,
-            rightBoxPreview = odC,
-            leftBoxReal3250 = true,
-            rightBoxReal3250 = true,
-            midlineXPreview3250 = midX,
-            midlineEstimated3250 = true,
-            pxPerMmFace3250 = pxPerMm, // ✅ ya no gris
-            rotationDegPreview3250 = rotationDeg,
-            isMirrored3250 = false,
-            workEye3250 = WorkEye3250.RIGHT_OD
-        )
-    }
 
     // ============================================================
     private fun splitPolylinesOnTangentBreak3250(
@@ -3652,27 +3663,24 @@ fun preSeedDistancePointSegmentPx3250(
     @Suppress("DEPRECATION")
     private fun resolveBoxesStill3250(
         stillBmp: Bitmap,
-        sp: DnpShotHint3250,
-        filHboxMm: Double,
-        filVboxMm: Double
+        sp: DnpShotHint3250
     ): BoxesPack3250 {
 
-        val base = buildBaselineShotHint3250(
-            sp.previewWidth,
-            sp.previewHeight,
-            sp.rotationDegPreview3250,
-            filHboxMm,
-            filVboxMm
-        )
-
-        // Contrato 3250: LEFT = OI, RIGHT = OD (ojo del paciente), independientemente de mirroring.
+        // Contrato 3250: LEFT = OI, RIGHT = OD.
+        // No hay baseline inventado. Si no hay box real ni pupil ROI, falla el contrato.
         val boxOiPreviewNN =
-            sp.leftBoxPreview ?: sp.leftPupilRoiPreview ?: requireNotNull(base.leftBoxPreview)
+            sp.leftBoxPreview ?: sp.leftPupilRoiPreview ?: error(
+                "BOX_CONTRACT_FAIL3250[OI] missing leftBoxPreview/leftPupilRoiPreview"
+            )
+
         val boxOdPreviewNN =
-            sp.rightBoxPreview ?: sp.rightPupilRoiPreview ?: requireNotNull(base.rightBoxPreview)
+            sp.rightBoxPreview ?: sp.rightPupilRoiPreview ?: error(
+                "BOX_CONTRACT_FAIL3250[OD] missing rightBoxPreview/rightPupilRoiPreview"
+            )
 
         val leftIsReal = (sp.leftBoxPreview != null && sp.leftBoxReal3250)     // OI
         val rightIsReal = (sp.rightBoxPreview != null && sp.rightBoxReal3250) // OD
+
         val mappingContract3250 = logMappingContract3250(
             viewW3250 = sp.previewWidth,
             viewH3250 = sp.previewHeight,
@@ -3681,19 +3689,42 @@ fun preSeedDistancePointSegmentPx3250(
         )
 
         val boxOiStillLegacyLinear0 = mapRectPreviewToStillLinearF(
-            boxOiPreviewNN, sp.previewWidth, sp.previewHeight, stillBmp.width, stillBmp.height
+            boxOiPreviewNN,
+            sp.previewWidth,
+            sp.previewHeight,
+            stillBmp.width,
+            stillBmp.height
         )
-        val boxOdStillLegacyLinear0 = mapRectPreviewToStillLinearF(
-            boxOdPreviewNN, sp.previewWidth, sp.previewHeight, stillBmp.width, stillBmp.height
-        )
-        val boxOiStill0 = requireNotNull(previewRectToStillCenterCrop3250(
-            boxOiPreviewNN, sp.previewWidth, sp.previewHeight, stillBmp.width, stillBmp.height
-        ))
-        val boxOdStill0 = requireNotNull(previewRectToStillCenterCrop3250(
-            boxOdPreviewNN, sp.previewWidth, sp.previewHeight, stillBmp.width, stillBmp.height
-        ))
 
-        // Sanity: si el hint vino “cruzado”, lo corregimos SOLO si la separación es clara.
+        val boxOdStillLegacyLinear0 = mapRectPreviewToStillLinearF(
+            boxOdPreviewNN,
+            sp.previewWidth,
+            sp.previewHeight,
+            stillBmp.width,
+            stillBmp.height
+        )
+
+        val boxOiStill0 = requireNotNull(
+            previewRectToStillCenterCrop3250(
+                boxOiPreviewNN,
+                sp.previewWidth,
+                sp.previewHeight,
+                stillBmp.width,
+                stillBmp.height
+            )
+        )
+
+        val boxOdStill0 = requireNotNull(
+            previewRectToStillCenterCrop3250(
+                boxOdPreviewNN,
+                sp.previewWidth,
+                sp.previewHeight,
+                stillBmp.width,
+                stillBmp.height
+            )
+        )
+
+        // Sanity: si el hint vino cruzado, lo corregimos sólo si la separación es clara.
         val expectedOdLeft = !sp.isMirrored3250
         val odLeftOfOi = boxOdStill0.centerX() < boxOiStill0.centerX()
         val sep = abs(boxOdStill0.centerX() - boxOiStill0.centerX())
@@ -3701,24 +3732,31 @@ fun preSeedDistancePointSegmentPx3250(
 
         val boxOdF = if (!needSwap) boxOdStill0 else boxOiStill0
         val boxOiF = if (!needSwap) boxOiStill0 else boxOdStill0
-        val boxOdLegacyLinearF = if (!needSwap) boxOdStillLegacyLinear0 else boxOiStillLegacyLinear0
-        val boxOiLegacyLinearF = if (!needSwap) boxOiStillLegacyLinear0 else boxOdStillLegacyLinear0
+
+        val boxOdLegacyLinearF =
+            if (!needSwap) boxOdStillLegacyLinear0 else boxOiStillLegacyLinear0
+
+        val boxOiLegacyLinearF =
+            if (!needSwap) boxOiStillLegacyLinear0 else boxOdStillLegacyLinear0
+
         logMappingCompare3250(
             side3250 = "OD",
             officialCenterCrop3250 = boxOdF,
             legacyLinear3250 = boxOdLegacyLinearF,
             aspectDelta3250 = mappingContract3250.aspectDelta3250
         )
+
         logMappingCompare3250(
             side3250 = "OI",
             officialCenterCrop3250 = boxOiF,
             legacyLinear3250 = boxOiLegacyLinearF,
             aspectDelta3250 = mappingContract3250.aspectDelta3250
         )
+
         Log.d(
             TAG,
             "MAPPING_OFFICIAL3250 mode=CENTER_CROP source=PreviewViewHint " +
-                "boxes=OD:${formatRectF3250(boxOdF)} OI:${formatRectF3250(boxOiF)}"
+                    "boxes=OD:${formatRectF3250(boxOdF)} OI:${formatRectF3250(boxOiF)}"
         )
 
         if (needSwap) {
@@ -3736,7 +3774,6 @@ fun preSeedDistancePointSegmentPx3250(
             rightIsReal = rightIsReal
         )
     }
-
     private fun detectPupilsAssignOdOi(
         stillBitmap: Bitmap,
         boxOd: RectF,
@@ -4935,31 +4972,54 @@ private fun countNzU83250(src3250: ByteArray?): Int {
         eyeLabel3250: String,
         rawPolys3250: List<EdgeMapPolylineDebug3250.Polyline3250>,
         filGeomLocal3250: List<PointF>,
+        filPtsMm3250: List<PointF>,
+        filCenterMm3250: PointF,
         roiW3250: Int,
         roiH3250: Int,
         pxPerMmGuess3250: Float,
         filHboxMm3250: Double,
         filVboxMm3250: Double,
         pupilLocal3250: PointF? = null,
-        lateralArcSeed3250: SeedObservedLateralScanner3250.Result3250?
+        lateralArcSeed3250: SeedObservedLateralScanner3250.Result3250?,
+        ctx3250: Context? = null,
+        grayRoiU83250: ByteArray? = null,
+        dumpSeedApplied3250: Boolean = false
     ): ObservedRimSeedBox3250 {
         val lateral3250 = lateralArcSeed3250
+
+        val lateralXLineSourceOk3250 =
+            lateral3250?.selectedXLineSource3250 == "COHERENT_MAX" ||
+                    lateral3250?.selectedXLineSource3250 == "FIL_HBOX_EXPECTED_COHERENT_MAX"
+
+        val scannerXLineForOk3250 =
+            lateral3250?.selectedXLine3250
 
         val lateralOk3250 =
             lateral3250 != null &&
                     lateral3250.valid3250 &&
-                    lateral3250.widthMaxPx3250.isFinite() &&
-                    lateral3250.widthMaxPx3250 > 20f &&
-                    lateral3250.widthMaxCenterX3250.isFinite() &&
+                    scannerXLineForOk3250 != null &&
+                    lateralXLineSourceOk3250 &&
+                    scannerXLineForOk3250.yPx3250.isFinite() &&
+                    scannerXLineForOk3250.leftX3250.isFinite() &&
+                    scannerXLineForOk3250.rightX3250.isFinite() &&
+                    scannerXLineForOk3250.centerX3250.isFinite() &&
+                    scannerXLineForOk3250.widthPx3250.isFinite() &&
+                    scannerXLineForOk3250.widthPx3250 > 20f &&
                     filGeomLocal3250.size >= 8 &&
+                    filPtsMm3250.size >= 8 &&
+                    filCenterMm3250.x.isFinite() &&
+                    filCenterMm3250.y.isFinite() &&
                     filHboxMm3250.isFinite() &&
                     filHboxMm3250 > 1.0
-
         if (!lateralOk3250 || lateral3250 == null) {
             Log.d(
                 TAG,
                 "SEED_STAGE_ADAPTER3250[$eyeLabel3250] stage=seed source=no_seed " +
-                        "reason=lateral_arc_seed_missing_or_invalid evidence=0 valid=false"
+                        "reason=lateral_arc_seed_missing_or_invalid " +
+                        "evidence=${lateral3250?.widths3250?.size ?: 0} " +
+                        "valid=false " +
+                        "hasLateral=${lateral3250 != null} " +
+                        "selectedXLineSource=${lateral3250?.selectedXLineSource3250 ?: "NONE"}"
             )
 
             return emptyMeasuredSeed3250(
@@ -4983,114 +5043,407 @@ private fun countNzU83250(src3250: ByteArray?): Int {
             )
         }
 
-        val pxmmSeed3250 = lateral3250.widthMaxPx3250 / filHboxMm3250.toFloat()
+        val eyeEnum3250 =
+            if (eyeLabel3250 == "OI") {
+                DnpEyeLabel3250.OI
+            } else {
+                DnpEyeLabel3250.OD
+            }
 
-        if (!pxmmSeed3250.isFinite() || pxmmSeed3250 <= 0.1f) {
-            Log.d(
-                TAG,
-                "SEED_STAGE_ADAPTER3250[$eyeLabel3250] stage=seed source=no_seed " +
-                        "reason=invalid_lateral_pxmm evidence=0 valid=false"
-            )
-
-            return emptyMeasuredSeed3250(
+        val scannerXLine3250 =
+            scannerXLineForOk3250 ?: return emptyMeasuredSeed3250(
                 source3250 = "no_seed",
-                reason3250 = "invalid_lateral_pxmm"
-            )
-        }
-
-        val scale3250 = lateral3250.widthMaxPx3250 / baseBox3250.width()
-
-        if (!scale3250.isFinite() || scale3250 <= 0.01f) {
-            Log.d(
-                TAG,
-                "SEED_STAGE_ADAPTER3250[$eyeLabel3250] stage=seed source=no_seed " +
-                        "reason=invalid_lateral_scale evidence=0 valid=false"
+                reason3250 = "selected_xline_missing_after_lateral_ok"
             )
 
-            return emptyMeasuredSeed3250(
-                source3250 = "no_seed",
-                reason3250 = "invalid_lateral_scale"
-            )
-        }
-
-        val cx3250 = lateral3250.widthMaxCenterX3250
-
-        val baseCx3250 = baseBox3250.centerX()
-        val baseCy3250 = baseBox3250.centerY()
-
-        val filBottomOffsetPx3250 =
-            (baseBox3250.bottom - baseCy3250) * scale3250
-
-        val cirBottomLimitY3250 = lateral3250.cirBottomLimitY3250
-        val cirTopLimitYAudit3250 = lateral3250.cirTopLimitY3250
-
-        if (
-            !cirBottomLimitY3250.isFinite() ||
-            cirBottomLimitY3250 < 0f ||
-            cirBottomLimitY3250 > roiH3250.toFloat() ||
-            !filBottomOffsetPx3250.isFinite() ||
-            filBottomOffsetPx3250 <= 0f
-        ) {
-            Log.d(
-                TAG,
-                "LATERAL_SEED_Y_LIMIT_TEST3250[$eyeLabel3250] " +
-                        "widthMaxPx=${fmt13250(lateral3250.widthMaxPx3250)} " +
-                        "centerX=${fmt13250(cx3250)} " +
-                        "cirBottomLimitYRaw=${fmt13250(lateral3250.cirBottomLimitYRaw3250)} " +
-                        "cirBottomLimitY=NaN " +
-                        "arcCenterYDebug=${fmt13250(lateral3250.arcCenterY3250)} " +
-                        "cirTopLimitYRaw=${fmt13250(lateral3250.cirTopLimitYRaw3250)} " +
-                        "cirTopLimitYAudit=${fmt13250(cirTopLimitYAudit3250)} " +
-                        "yAuthority=NO_Y_AUTHORITY " +
-                        "yReason=${lateral3250.yReason3250} " +
-                        "medianUsedForSeed=false " +
-                        "topAuthority=false"
+        val filHboxXLine3250 =
+            SeedFilXLineMatcher3250.findHboxXLine3250(
+                ptsMm3250 = filPtsMm3250,
+                eye3250 = eyeEnum3250,
+                hboxInnerMm3250 = filHboxMm3250.toFloat()
             )
 
-            return emptyMeasuredSeed3250(
-                source3250 = "inner_lateral_arc_seed_no_y_authority",
-                reason3250 = lateral3250.yReason3250
-            )
-        }
-
-        val cy3250 =
-            cirBottomLimitY3250 - filBottomOffsetPx3250
+        val seedXLineCorrespondence3250 =
+            filHboxXLine3250?.let { filLine3250 ->
+                SeedFilXLineMatcher3250.resolveHboxCorrespondence3250(
+                    scannerLine3250 = scannerXLine3250,
+                    filHboxLine3250 = filLine3250,
+                    filCenterMm3250 = filCenterMm3250
+                )
+            }
+        val xLineSeedOk3250 =
+            lateral3250.valid3250 &&
+                    seedXLineCorrespondence3250 != null &&
+                    seedXLineCorrespondence3250.pxPerMm3250.isFinite() &&
+                    seedXLineCorrespondence3250.pxPerMm3250 > 0.1f &&
+                    seedXLineCorrespondence3250.seedXPx3250.isFinite() &&
+                    seedXLineCorrespondence3250.seedYPx3250.isFinite()
 
         Log.d(
             TAG,
-            "LATERAL_SEED_Y_LIMIT_TEST3250[$eyeLabel3250] " +
-                    "widthMaxPx=${fmt13250(lateral3250.widthMaxPx3250)} " +
-                    "centerX=${fmt13250(cx3250)} " +
-                    "cirBottomLimitYRaw=${fmt13250(lateral3250.cirBottomLimitYRaw3250)} " +
-                    "cirBottomLimitY=${fmt13250(cirBottomLimitY3250)} " +
-                    "filBottomOffsetPx=${fmt13250(filBottomOffsetPx3250)} " +
-                    "centerY=${fmt13250(cy3250)} " +
-                    "arcCenterYDebug=${fmt13250(lateral3250.arcCenterY3250)} " +
-                    "cirTopLimitYRaw=${fmt13250(lateral3250.cirTopLimitYRaw3250)} " +
-                    "cirTopLimitYAudit=${fmt13250(cirTopLimitYAudit3250)} " +
-                    "yAuthority=${lateral3250.yAuthority3250} " +
-                    "yReason=${lateral3250.yReason3250} " +
-                    "medianUsedForSeed=false " +
-                    "topAuthority=false"
+            "SEED_XLINE_CORRESPONDENCE3250[$eyeLabel3250] " +
+                    "scannerValid=${lateral3250.valid3250} " +
+                    "scannerSource=${lateral3250.selectedXLineSource3250} " +
+                    "hasScannerLine=true " +
+                    "scannerY=${scannerXLine3250.yPx3250} " +
+                    "scannerWidthPx=${scannerXLine3250.widthPx3250} " +
+                    "scannerCenterX=${scannerXLine3250.centerX3250} " +
+                    "filYmm=${filHboxXLine3250?.yMm3250 ?: Float.NaN} " +
+                    "filWidthMm=${filHboxXLine3250?.widthMm3250 ?: Float.NaN} " +
+                    "filCenterMm=${filHboxXLine3250?.centerMm3250 ?: Float.NaN} " +
+                    "filCenterYmm=${filCenterMm3250.y} " +
+                    "hboxMm=${filHboxMm3250.toFloat()} " +
+                    "hboxDeltaMm=${filHboxXLine3250?.let { it.widthMm3250 - filHboxMm3250.toFloat() } ?: Float.NaN} " +
+                    "pxmm=${seedXLineCorrespondence3250?.pxPerMm3250 ?: Float.NaN} " +
+                    "seedX=${seedXLineCorrespondence3250?.seedXPx3250 ?: Float.NaN} " +
+                    "seedY=${seedXLineCorrespondence3250?.seedYPx3250 ?: Float.NaN} " +
+                    "legacyPxmm=${lateral3250.pxPerMmSeed3250} " +
+                    "legacyBottomY=${lateral3250.cirBottomLimitY3250} " +
+                    "legacyArcCenterY=${lateral3250.arcCenterY3250} " +
+                    "source=${seedXLineCorrespondence3250?.source3250 ?: "NONE"}"
         )
 
+        if (!xLineSeedOk3250 || seedXLineCorrespondence3250 == null) {
+            Log.d(
+                TAG,
+                "SEED_STAGE_ADAPTER3250[$eyeLabel3250] stage=seed source=no_seed " +
+                        "reason=no_hbox_xline_correspondence evidence=${lateral3250.widths3250.size} valid=false"
+            )
+
+            return emptyMeasuredSeed3250(
+                source3250 = "no_seed",
+                reason3250 = "no_hbox_xline_correspondence"
+            )
+        }
+
+        val pxmmSeed3250 =
+            seedXLineCorrespondence3250.pxPerMm3250
+
+        val cx3250 =
+            seedXLineCorrespondence3250.seedXPx3250
+
+        val cy3250 =
+            seedXLineCorrespondence3250.seedYPx3250
+
+        val finalReason3250 =
+            "measured_lateral_arc_seed_xline_hbox"
+
+        Log.d(
+            TAG,
+            "LATERAL_SEED_AUTHORITY3250[$eyeLabel3250] " +
+                    "scannerValid=${lateral3250.valid3250} " +
+                    "scannerXLineY=${scannerXLine3250.yPx3250} " +
+                    "scannerXLineCenterX=${scannerXLine3250.centerX3250} " +
+                    "scannerXLineWidth=${scannerXLine3250.widthPx3250} " +
+                    "filXLineYmm=${seedXLineCorrespondence3250.filLine3250.yMm3250} " +
+                    "filXLineCenterMm=${seedXLineCorrespondence3250.filLine3250.centerMm3250} " +
+                    "filXLineWidthMm=${seedXLineCorrespondence3250.filLine3250.widthMm3250} " +
+                    "usedSeedX=${fmt13250(cx3250)} " +
+                    "usedSeedY=${fmt13250(cy3250)} " +
+                    "usedPxmm=${fmt33250(pxmmSeed3250)} " +
+                    "source=${seedXLineCorrespondence3250.source3250} " +
+                    "seedAccepted=true " +
+                    "finalReason=$finalReason3250"
+        )
         val plantedFil3250 =
-            filGeomLocal3250.map { p3250 ->
+            filPtsMm3250.map { p3250 ->
                 PointF(
-                    cx3250 + (p3250.x - baseCx3250) * scale3250,
-                    cy3250 + (p3250.y - baseCy3250) * scale3250
+                    cx3250 + (p3250.x - filCenterMm3250.x) * pxmmSeed3250,
+                    cy3250 - (p3250.y - filCenterMm3250.y) * pxmmSeed3250
                 )
             }
 
+        if (
+            dumpSeedApplied3250 &&
+            ctx3250 != null &&
+            grayRoiU83250 != null &&
+            plantedFil3250.size >= 8
+        ) {
+            try {
+                val bmp3250 =
+                    bitmapFromGray3250(
+                        grayRoiU83250,
+                        roiW3250,
+                        roiH3250
+                    ).copy(Bitmap.Config.ARGB_8888, true)
+
+                val canvas3250 = Canvas(bmp3250)
+
+                val pFil3250 = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    color = Color.CYAN
+                    strokeWidth = 3f
+                    style = Paint.Style.STROKE
+                }
+
+                val pCenter3250 = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    color = Color.WHITE
+                    strokeWidth = 5f
+                    style = Paint.Style.STROKE
+                }
+
+                val pNasal3250 = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    color = Color.CYAN
+                    strokeWidth = 5f
+                    style = Paint.Style.STROKE
+                }
+
+                val pTemporal3250 = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    color = Color.MAGENTA
+                    strokeWidth = 5f
+                    style = Paint.Style.STROKE
+                }
+
+                val pTop3250 = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    color = Color.YELLOW
+                    strokeWidth = 5f
+                    style = Paint.Style.STROKE
+                }
+
+                val pBottom3250 = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    color = Color.GREEN
+                    strokeWidth = 5f
+                    style = Paint.Style.STROKE
+                }
+
+                val pText3250 = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    color = Color.WHITE
+                    textSize = 24f
+                    strokeWidth = 2f
+                    style = Paint.Style.FILL
+                }
+
+                val pScannerXLine3250 = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    color = Color.GREEN
+                    strokeWidth = 7f
+                    style = Paint.Style.STROKE
+                }
+
+                val pMappedFilXLine3250 = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    color = Color.YELLOW
+                    strokeWidth = 4f
+                    style = Paint.Style.STROKE
+                }
+
+                val pVbox3250 = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    color = Color.YELLOW
+                    strokeWidth = 2f
+                    style = Paint.Style.STROKE
+                }
+
+                for (i3250 in plantedFil3250.indices) {
+                    val a3250 = plantedFil3250[i3250]
+                    val b3250 = plantedFil3250[(i3250 + 1) % plantedFil3250.size]
+                    canvas3250.drawLine(a3250.x, a3250.y, b3250.x, b3250.y, pFil3250)
+                }
+
+                val minX3250 = plantedFil3250.minOf { it.x }
+                val maxX3250 = plantedFil3250.maxOf { it.x }
+                val minY3250 = plantedFil3250.minOf { it.y }
+                val maxY3250 = plantedFil3250.maxOf { it.y }
+
+                val bboxCenterX3250 = (minX3250 + maxX3250) * 0.5f
+                val bboxCenterY3250 = (minY3250 + maxY3250) * 0.5f
+
+                val bboxTop3250 = PointF(bboxCenterX3250, minY3250)
+                val bboxBottom3250 = PointF(bboxCenterX3250, maxY3250)
+                val seedCenter3250 = PointF(cx3250, cy3250)
+
+                val usedScannerLine3250 =
+                    seedXLineCorrespondence3250.scannerLine3250
+
+                val usedFilLine3250 =
+                    seedXLineCorrespondence3250.filLine3250
+
+                val mappedFilXLineY3250 =
+                    cy3250 -
+                            (usedFilLine3250.yMm3250 - filCenterMm3250.y) * pxmmSeed3250
+
+                val mappedFilXLineLeftX3250 =
+                    cx3250 +
+                            (usedFilLine3250.leftMm3250 - filCenterMm3250.x) * pxmmSeed3250
+
+                val mappedFilXLineRightX3250 =
+                    cx3250 +
+                            (usedFilLine3250.rightMm3250 - filCenterMm3250.x) * pxmmSeed3250
+
+                val mappedFilXLineCenterX3250 =
+                    cx3250 +
+                            (usedFilLine3250.centerMm3250 - filCenterMm3250.x) * pxmmSeed3250
+
+                fun drawCrossLocal3250(
+                    canvas3250: Canvas,
+                    p3250: PointF,
+                    paint3250: Paint,
+                    r3250: Float = 10f
+                ) {
+                    canvas3250.drawLine(
+                        p3250.x - r3250,
+                        p3250.y,
+                        p3250.x + r3250,
+                        p3250.y,
+                        paint3250
+                    )
+                    canvas3250.drawLine(
+                        p3250.x,
+                        p3250.y - r3250,
+                        p3250.x,
+                        p3250.y + r3250,
+                        paint3250
+                    )
+                }
+
+                /*
+                 * Línea real detectada por scanner.
+                 * Esta es la autoridad observada: X en una Y concreta.
+                 */
+                canvas3250.drawLine(
+                    usedScannerLine3250.leftX3250,
+                    usedScannerLine3250.yPx3250,
+                    usedScannerLine3250.rightX3250,
+                    usedScannerLine3250.yPx3250,
+                    pScannerXLine3250
+                )
+
+                /*
+                 * Línea del FIL que corresponde a esa XLine, ya plantada.
+                 * Si la correspondencia está bien, debe caer encima de la verde.
+                 */
+                canvas3250.drawLine(
+                    mappedFilXLineLeftX3250,
+                    mappedFilXLineY3250,
+                    mappedFilXLineRightX3250,
+                    mappedFilXLineY3250,
+                    pMappedFilXLine3250
+                )
+
+                /*
+                 * Eje vertical del bbox, sólo referencia visual.
+                 * No es autoridad de seed.
+                 */
+                canvas3250.drawLine(
+                    bboxTop3250.x,
+                    bboxTop3250.y,
+                    bboxBottom3250.x,
+                    bboxBottom3250.y,
+                    pVbox3250
+                )
+
+                drawCrossLocal3250(canvas3250, seedCenter3250, pCenter3250)
+
+                drawCrossLocal3250(
+                    canvas3250,
+                    PointF(usedScannerLine3250.centerX3250, usedScannerLine3250.yPx3250),
+                    pScannerXLine3250
+                )
+
+                drawCrossLocal3250(
+                    canvas3250,
+                    PointF(mappedFilXLineCenterX3250, mappedFilXLineY3250),
+                    pMappedFilXLine3250
+                )
+
+                drawCrossLocal3250(canvas3250, bboxTop3250, pTop3250)
+                drawCrossLocal3250(canvas3250, bboxBottom3250, pBottom3250)
+
+                canvas3250.drawText(
+                    "SEED_CENTER",
+                    seedCenter3250.x + 8f,
+                    seedCenter3250.y - 8f,
+                    pText3250
+                )
+
+                canvas3250.drawText(
+                    "SCANNER_XLINE_USED",
+                    usedScannerLine3250.centerX3250 + 8f,
+                    usedScannerLine3250.yPx3250 - 8f,
+                    pText3250
+                )
+
+                canvas3250.drawText(
+                    "FIL_XLINE_MAPPED",
+                    mappedFilXLineCenterX3250 + 8f,
+                    mappedFilXLineY3250 + 22f,
+                    pText3250
+                )
+
+                canvas3250.drawText(
+                    "BBOX_TOP",
+                    bboxTop3250.x + 8f,
+                    bboxTop3250.y - 8f,
+                    pText3250
+                )
+
+                canvas3250.drawText(
+                    "BBOX_BOTTOM",
+                    bboxBottom3250.x + 8f,
+                    bboxBottom3250.y + 22f,
+                    pText3250
+                )
+
+                canvas3250.drawText(
+                    "SEED PURE $eyeLabel3250 cx=$cx3250 cy=$cy3250 pxmm=$pxmmSeed3250",
+                    16f,
+                    32f,
+                    pText3250
+                )
+
+                canvas3250.drawText(
+                    "scannerY=${usedScannerLine3250.yPx3250} filYmm=${usedFilLine3250.yMm3250}",
+                    16f,
+                    60f,
+                    pText3250
+                )
+
+                Log.d(
+                    "SEED_XLINE_APPLIED3250",
+                    "[$eyeLabel3250] " +
+                            "cx=$cx3250 cy=$cy3250 pxmmSeed=$pxmmSeed3250 " +
+                            "scannerY=${usedScannerLine3250.yPx3250} " +
+                            "scannerL=${usedScannerLine3250.leftX3250} " +
+                            "scannerR=${usedScannerLine3250.rightX3250} " +
+                            "scannerC=${usedScannerLine3250.centerX3250} " +
+                            "scannerW=${usedScannerLine3250.widthPx3250} " +
+                            "filYmm=${usedFilLine3250.yMm3250} " +
+                            "filLmm=${usedFilLine3250.leftMm3250} " +
+                            "filRmm=${usedFilLine3250.rightMm3250} " +
+                            "filCmm=${usedFilLine3250.centerMm3250} " +
+                            "filWmm=${usedFilLine3250.widthMm3250} " +
+                            "mappedFilY=$mappedFilXLineY3250 " +
+                            "mappedFilL=$mappedFilXLineLeftX3250 " +
+                            "mappedFilR=$mappedFilXLineRightX3250 " +
+                            "mappedFilC=$mappedFilXLineCenterX3250 " +
+                            "bboxCenter=($bboxCenterX3250,$bboxCenterY3250)"
+                )
+                EdgeMapPolylineDebugRenderer3250.saveBitmapToGallery3250(
+                    context = ctx3250,
+                    bitmap = bmp3250,
+                    name = "SEED_XLINE_APPLIED3250_${eyeLabel3250}"
+                )
+            } catch (t3250: Throwable) {
+                Log.w(
+                    "SEED_XLINE_APPLIED3250",
+                    "dump failed [$eyeLabel3250]",
+                    t3250
+                )
+            }
+        }
         val observedSeedBox3250 = bboxFromPoints3250(plantedFil3250)
 
         if (observedSeedBox3250 == null || observedSeedBox3250.width() <= 1f || observedSeedBox3250.height() <= 1f) {
             Log.d(
                 TAG,
-                "SEED_STAGE_ADAPTER3250[$eyeLabel3250] stage=seed source=no_seed " +
-                        "reason=bad_lateral_planted_box evidence=0 valid=false"
+                "SEED_STAGE_ADAPTER3250[$eyeLabel3250] stage=seed source=inner_lateral_arc_seed_xline_hbox " +
+                        "reason=$finalReason3250 evidence=${lateral3250.widths3250.size} valid=true " +
+                        "widthMax=${fmt13250(lateral3250.widthMaxPx3250)} " +
+                        "widthMaxY=${lateral3250.widthMaxY3250} " +
+                        "selectedXLineY=${lateral3250.selectedXLine3250.yPx3250 ?: Float.NaN} " +
+                        "selectedXLineSource=${lateral3250.selectedXLineSource3250} " +
+                        "filHboxYmm=${filHboxXLine3250?.yMm3250 ?: Float.NaN} " +
+                        "centerX=${fmt13250(cx3250)} centerY=${fmt13250(cy3250)} " +
+                        "pxmmSeed=${fmt33250(pxmmSeed3250)} " +
+                        "centerSource=HBOX_XLINE_CORRESPONDENCE " +
+                        "scaleSource=HBOX_XLINE_CORRESPONDENCE"
             )
-
             return emptyMeasuredSeed3250(
                 source3250 = "no_seed",
                 reason3250 = "bad_lateral_planted_box"
@@ -5112,7 +5465,7 @@ private fun countNzU83250(src3250: ByteArray?): Int {
         Log.d(
             TAG,
             "SEED_STAGE_ADAPTER3250[$eyeLabel3250] stage=seed source=inner_lateral_arc_seed " +
-                    "reason=measured_lateral_arc_seed evidence=${lateral3250.widths3250.size} valid=true " +
+                    "reason=$finalReason3250 evidence=${lateral3250.widths3250.size} valid=true " +
                     "widthMax=${fmt13250(lateral3250.widthMaxPx3250)} " +
                     "widthMaxY=${lateral3250.widthMaxY3250} " +
                     "centerX=${fmt13250(cx3250)} centerY=${fmt13250(cy3250)} " +
@@ -5125,7 +5478,7 @@ private fun countNzU83250(src3250: ByteArray?): Int {
             searchWindow3250 = searchWindow3250,
             center3250 = PointF(cx3250, cy3250),
             pxPerMmSeed3250 = pxmmSeed3250,
-            source3250 = "inner_lateral_arc_seed",
+            source3250 = "inner_lateral_arc_seed_xline_hbox",
 
             seedEvidencePolys3250 = emptyList<EdgeMapPolylineDebug3250.Polyline3250>(),
 
@@ -5133,8 +5486,8 @@ private fun countNzU83250(src3250: ByteArray?): Int {
             insideWindow3250 = 0,
             outsideRejected3250 = 0,
 
-            seedScaleSource3250 = "WIDTH_MAX_LATERAL_ARCS",
-            officialScaleSource3250 = "inner_lateral_arc_seed",
+            seedScaleSource3250 = "HBOX_XLINE_CORRESPONDENCE",
+            officialScaleSource3250 = "HBOX_XLINE_CORRESPONDENCE",
             metricOfficial3250 = true,
 
             fitDx3250 = 0f,
@@ -5147,7 +5500,7 @@ private fun countNzU83250(src3250: ByteArray?): Int {
             fitP90Dist3250 = Float.NaN,
 
             seedValid3250 = true,
-            rejectReason3250 = "measured_lateral_arc_seed"
+            rejectReason3250 = finalReason3250
         )
     }
     private fun bboxFromPoints3250(points3250: List<PointF>): RectF? {

@@ -43,7 +43,6 @@ import com.dg.precaldnp.vision.LensTracer
 import com.dg.precaldnp.vision.RefCalibrator75
 import com.dg.precaldnp.vision.TemplateGeometryRectifier3250
 import com.dg.precaldnp.vision.TemplateGeometryResult3250
-import org.opencv.android.Utils
 import org.opencv.core.CvType
 import org.opencv.core.Mat
 import org.opencv.core.Scalar
@@ -419,115 +418,6 @@ class StillCaptureActivity : ComponentActivity() {
             Log.w(TAG, "No se pudo guardar rectificada: ${t.message}")
             null
         }
-    }
-
-    // ===== Fallback Hough: estima px/mm detectando el círculo Ø75 con corrección de brillos =====
-    private data class Guide75Detection(
-        val cxPx: Float,
-        val cyPx: Float,
-        val rPx: Float,
-        val pxPerMm: Float,
-        val score: Double
-    )
-
-    private fun detectGuide75(bmp: Bitmap): Guide75Detection? {
-        val rgba = Mat()
-        Utils.bitmapToMat(bmp, rgba)
-
-        // Trabajamos en copia reducida (rápido, promedia ruido)
-        val maxDimTarget = 1000.0
-        val maxSide = max(rgba.cols(), rgba.rows()).toDouble()
-        val scale = if (maxSide > maxDimTarget) maxDimTarget / maxSide else 1.0
-
-        val work = Mat()
-        if (scale < 1.0) {
-            Imgproc.resize(rgba, work, CvSize(rgba.cols() * scale, rgba.rows() * scale))
-        } else {
-            rgba.copyTo(work)
-        }
-
-        val gray = Mat()
-        Imgproc.cvtColor(work, gray, Imgproc.COLOR_RGBA2GRAY)
-
-        // Máscara de brillos (zonas casi saturadas)
-        val highlights = Mat()
-        Imgproc.threshold(gray, highlights, 235.0, 255.0, Imgproc.THRESH_BINARY)
-        Imgproc.morphologyEx(
-            highlights,
-            highlights,
-            Imgproc.MORPH_CLOSE,
-            Mat.ones(3, 3, CvType.CV_8U)
-        )
-
-        // Equalize + blur, y blanqueo de brillos para ignorar bordes internos
-        Imgproc.equalizeHist(gray, gray)
-        Imgproc.GaussianBlur(gray, gray, CvSize(7.0, 7.0), 0.0)
-        gray.setTo(Scalar(230.0), highlights)
-
-        val minDim = min(gray.rows(), gray.cols())
-        val minR = (0.18 * minDim).toInt()
-        val maxR = (0.48 * minDim).toInt()
-
-        var bestR = 0.0
-        var bestX = 0.0
-        var bestY = 0.0
-        var bestScore = -1.0
-
-        val circles = Mat()
-        val dps = doubleArrayOf(1.2, 1.4)
-        val param2s = doubleArrayOf(38.0, 32.0, 26.0)
-
-        for (dp in dps) {
-            for (p2 in param2s) {
-                Imgproc.HoughCircles(
-                    gray, circles, Imgproc.HOUGH_GRADIENT,
-                    dp, /*minDist*/ minDim * 0.6, /*param1*/ 160.0, /*param2*/ p2,
-                    minR, maxR
-                )
-                if (circles.empty()) continue
-                for (i in 0 until circles.cols()) {
-                    val c = circles.get(0, i) ?: continue
-                    val x = c[0]; val y = c[1]; val r = c[2]
-                    val cx = gray.cols() / 2.0; val cy = gray.rows() / 2.0
-                    val centerPenalty = hypot(x - cx, y - cy) / minDim
-                    val score = r - 200.0 * centerPenalty
-                    if (score > bestScore) {
-                        bestScore = score; bestR = r; bestX = x; bestY = y
-                    }
-                }
-            }
-        }
-
-        rgba.release(); work.release(); gray.release(); highlights.release(); circles.release()
-
-        if (bestR <= 0.0) return null
-
-        val invScale = if (scale < 1.0) (1.0 / scale) else 1.0
-        val rFull = bestR * invScale
-        val cxFull = bestX * invScale
-        val cyFull = bestY * invScale
-        val diameterPx = 2.0 * rFull
-        val pxPerMm = (diameterPx / 100.0).toFloat()
-
-        Log.d(TAG, "Hough100 r=$rFull @ ($cxFull,$cyFull) → diamPx=$diameterPx → px/mm=$pxPerMm (score=$bestScore)")
-
-        return Guide75Detection(
-            cxPx = cxFull.toFloat(),
-            cyPx = cyFull.toFloat(),
-            rPx = rFull.toFloat(),
-            pxPerMm = pxPerMm,
-            score = bestScore
-        )
-    }
-
-    private fun acceptFallback(g: Guide75Detection, w: Int, h: Int): Boolean {
-        val minDim = min(w, h).toFloat()
-        val dx = g.cxPx - w / 2f
-        val dy = g.cyPx - h / 2f
-        val centerBias = hypot(dx.toDouble(), dy.toDouble()) / minDim
-        val inRange = g.pxPerMm in 3f..20f
-        // centrado razonable y score positivo
-        return inRange && centerBias < 0.03 && g.score > 0.0
     }
 
     // ================= Helpers =================

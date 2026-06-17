@@ -40,8 +40,10 @@ object SeedObservedLateralScanner3250 {
         val widthMaxCenterX3250: Float,
         val arcCenterY3250: Float,
         val pxPerMmSeed3250: Float,
+        val selectedXLineSource3250: String = "NONE",
         val confidence3250: Float,
         val reason3250: String,
+        val selectedXLine3250: ScannerXLine3250? = null,
         val cirBottomLimitYRaw3250: Float = Float.NaN,
         val cirTopLimitYRaw3250: Float = Float.NaN,
         val cirBottomLimitY3250: Float = Float.NaN,
@@ -86,6 +88,7 @@ object SeedObservedLateralScanner3250 {
         pxPerMmGuess3250: Float,
         hboxInnerMm3250: Float,
         vboxInnerMm3250: Float,
+        filAxisToHboxDyMm3250: Float = Float.NaN,
         ctx3250: Context? = null,
         grayRoiU83250: ByteArray? = null,
         dump3250: Boolean = false
@@ -111,14 +114,17 @@ object SeedObservedLateralScanner3250 {
             (vboxInnerMm3250 * pxPerMmGuess3250)
                 .takeIf { it.isFinite() && it > 20f }
                 ?: (h * 0.55f)
+        val yMarginPx3250 =
+            (0.35f * vboxPxGuess3250).roundToInt()
+                .coerceAtLeast(12)
 
         val yReachUp3250 =
-            (0.40f * vboxPxGuess3250).roundToInt()
-                .coerceIn(18, 80)
+            ((0.40f * vboxPxGuess3250).roundToInt() + yMarginPx3250)
+                .coerceAtLeast(1)
 
         val yReachDown3250 =
-            (0.60f * vboxPxGuess3250).roundToInt()
-                .coerceIn(24, 120)
+            ((0.60f * vboxPxGuess3250).roundToInt() + yMarginPx3250)
+                .coerceAtLeast(1)
 
         val expWpxGuess3250 = hboxInnerMm3250 * pxPerMmGuess3250
         val gapPx3250 = max(18f, 0.10f * expWpxGuess3250)
@@ -179,14 +185,111 @@ object SeedObservedLateralScanner3250 {
 
             val widths3250 = widthSamples3250.map { it.widthPx }
 
-            val maxSample3250 = widthSamples3250.maxByOrNull { it.widthPx }
+            val expectedHboxY3250 =
+                if (
+                    filAxisToHboxDyMm3250.isFinite() &&
+                    pxPerMmGuess3250.isFinite() &&
+                    pxPerMmGuess3250 > 0f &&
+                    candidate3250.seedY >= 0
+                ) {
+                    candidate3250.seedY.toFloat() -
+                            filAxisToHboxDyMm3250 * pxPerMmGuess3250
+                } else {
+                    Float.NaN
+                }
 
-            val widthMaxPx3250 = maxSample3250?.widthPx ?: Float.NaN
+            val expectedHboxTolPx3250 =
+                if (vboxPxGuess3250.isFinite() && vboxPxGuess3250 > 20f) {
+                    (0.12f * vboxPxGuess3250).coerceAtLeast(10f)
+                } else {
+                    14f
+                }
+
+            val widthSamplesForHbox3250 =
+                if (expectedHboxY3250.isFinite()) {
+                    widthSamples3250.filter { s3250 ->
+                        abs(s3250.y.toFloat() - expectedHboxY3250) <= expectedHboxTolPx3250
+                    }
+                } else {
+                    widthSamples3250
+                }
+
+            Log.d(
+                TAG,
+                "SEED_LATERAL_FIL_BRIDGE3250[$eye3250] " +
+                        "seedRowY=${candidate3250.seedY} " +
+                        "filAxisToHboxDyMm=$filAxisToHboxDyMm3250 " +
+                        "pxmmGuess=$pxPerMmGuess3250 " +
+                        "expectedHboxY=$expectedHboxY3250 " +
+                        "tol=$expectedHboxTolPx3250 " +
+                        "samplesAll=${widthSamples3250.size} " +
+                        "samplesNear=${widthSamplesForHbox3250.size}"
+            )
+
+            val coherentSample3250 =
+                coherentMaxWidthSample3250(widthSamplesForHbox3250)
+
+            val maxSampleRaw3250 =
+                widthSamplesForHbox3250.maxByOrNull { it.widthPx }
+
+            val maxSample3250 =
+                coherentSample3250 ?: maxSampleRaw3250
+
+            val selectedXLineSource3250 =
+                when {
+                    coherentSample3250 != null -> "FIL_HBOX_EXPECTED_COHERENT_MAX"
+                    maxSampleRaw3250 != null -> "FIL_HBOX_EXPECTED_RAW_FALLBACK"
+                    expectedHboxY3250.isFinite() -> "NO_FIL_HBOX_EXPECTED_MATCH"
+                    else -> "NONE"
+                }
+            val widthMaxPx3250 =
+                maxSample3250?.widthPx ?: Float.NaN
+
             val widthMaxCenterX3250 =
                 if (maxSample3250 != null) {
                     (maxSample3250.leftX + maxSample3250.rightX) * 0.5f
                 } else {
                     Float.NaN
+                }
+
+            val selectedXLine3250 =
+                if (
+                    maxSample3250 != null &&
+                    selectedXLineSource3250 != "NONE" &&
+                    widthMaxPx3250.isFinite() &&
+                    widthMaxPx3250 > 20f &&
+                    widthMaxCenterX3250.isFinite()
+                ) {
+                    val leftX3250 = maxSample3250.leftX
+                    val rightX3250 = maxSample3250.rightX
+                    val yPx3250 = maxSample3250.y.toFloat()
+
+                    val nasalX3250: Float
+                    val temporalX3250: Float
+
+                    if (sideSign3250 < 0f) {
+                        // Ojo a la izquierda del midline.
+                        // Nasal mira hacia el midline: derecha.
+                        nasalX3250 = rightX3250
+                        temporalX3250 = leftX3250
+                    } else {
+                        // Ojo a la derecha del midline.
+                        // Nasal mira hacia el midline: izquierda.
+                        nasalX3250 = leftX3250
+                        temporalX3250 = rightX3250
+                    }
+
+                    ScannerXLine3250(
+                        yPx3250 = yPx3250,
+                        leftX3250 = leftX3250,
+                        rightX3250 = rightX3250,
+                        nasalX3250 = nasalX3250,
+                        temporalX3250 = temporalX3250,
+                        widthPx3250 = widthMaxPx3250,
+                        centerX3250 = widthMaxCenterX3250
+                    )
+                } else {
+                    null
                 }
 
             val arcCenterY3250 = medianFloat3250(
@@ -260,6 +363,9 @@ object SeedObservedLateralScanner3250 {
                         "maxR=${fmt13250(maxSample3250?.rightX ?: Float.NaN)} " +
                         "centerX=${fmt13250(widthMaxCenterX3250)} " +
                         "arcCenterY=${fmt13250(arcCenterY3250)} " +
+                        "maxRaw=${fmt13250(maxSampleRaw3250?.widthPx ?: Float.NaN)} " +
+                        "maxCoherent=${fmt13250(coherentSample3250?.widthPx ?: Float.NaN)} " +
+                        "selectedSource=$selectedXLineSource3250 " +
                         "pxmmMax=${fmt33250(pxmm3250)}"
             )
             val valid3250 =
@@ -270,7 +376,8 @@ object SeedObservedLateralScanner3250 {
                         widthMaxPx3250.isFinite() &&
                         widthMaxPx3250 > 20f &&
                         pxmm3250.isFinite() &&
-                        pxmm3250 > 1f
+                        pxmm3250 > 1f &&
+                        (!expectedHboxY3250.isFinite() || maxSample3250 != null)
 
             val conf3250 =
                 if (valid3250) {
@@ -303,6 +410,8 @@ object SeedObservedLateralScanner3250 {
                 seedReason3250 = candidate3250.seedReason,
                 innerLeft3250 = candidate3250.innerLeft,
                 innerRight3250 = candidate3250.innerRight,
+                selectedXLine3250 = selectedXLine3250,
+                selectedXLineSource3250 = selectedXLineSource3250,
                 widths3250 = widths3250,
                 widthMaxPx3250 = widthMaxPx3250,
                 widthMaxY3250 = maxSample3250?.y ?: -1,
@@ -348,6 +457,8 @@ object SeedObservedLateralScanner3250 {
                     "widthsN=${out3250.widths3250.size} " +
                     "widthMax=${fmt13250(out3250.widthMaxPx3250)} " +
                     "widthMaxY=${out3250.widthMaxY3250} " +
+                    "selectedXLineSource=${out3250.selectedXLineSource3250} " +
+                    "selectedXLineY=${out3250.selectedXLine3250?.yPx3250 ?: Float.NaN} " +
                     "pxmm=${fmt33250(out3250.pxPerMmSeed3250)} " +
                     "conf=${fmt33250(out3250.confidence3250)} " +
                     "reason=${out3250.reason3250}"
@@ -812,7 +923,6 @@ object SeedObservedLateralScanner3250 {
                     missCount <= 3 -> 10
                     else -> 16
                 }
-
             val xFound = searchBestInnerByTangent3250(
                 edgesU8 = edgesU8,
                 dirU8 = dirU8,
@@ -935,14 +1045,14 @@ object SeedObservedLateralScanner3250 {
 
         val maxDxPerStep =
             when {
-                bootstrap -> 8f
-                rowsSinceLast <= 1 -> 5f
+                bootstrap -> 6f
+                rowsSinceLast <= 1 -> 4f
                 else -> 8f
             }
 
         val maxDeltaDx =
             when {
-                bootstrap -> 8f
+                bootstrap -> 6f
                 rowsSinceLast <= 1 -> 2.5f
                 else -> 4.0f
             }
@@ -969,9 +1079,9 @@ object SeedObservedLateralScanner3250 {
 
             val score =
                 evidence.toFloat() -
-                        distToExpected * 45f -
-                        deltaDx * 90f -
-                        abs(dxPerStepNow) * 12f
+                        distToExpected * 80f -
+                        deltaDx * 130f -
+                        abs(dxPerStepNow) * 25f
 
             if (score > bestScore) {
                 bestScore = score
@@ -1317,6 +1427,23 @@ object SeedObservedLateralScanner3250 {
 
         return out3250
     }
+    private fun coherentMaxWidthSample3250(
+        samples3250: List<WidthSample3250>,
+        yNeighborPx3250: Int = 6,
+        widthTolPx3250: Float = 12f,
+        minSupport3250: Int = 3
+    ): WidthSample3250? {
+        if (samples3250.isEmpty()) return null
+
+        return samples3250
+            .filter { s3250 ->
+                samples3250.count { t3250 ->
+                    abs(t3250.y - s3250.y) <= yNeighborPx3250 &&
+                            abs(t3250.widthPx - s3250.widthPx) <= widthTolPx3250
+                } >= minSupport3250
+            }
+            .maxByOrNull { it.widthPx }
+    }
     private fun scannerConfidence3250(
         leftN3250: Int,
         rightN3250: Int,
@@ -1484,7 +1611,36 @@ object SeedObservedLateralScanner3250 {
                 textSize = 18f
                 style = Paint.Style.FILL
             }
+            val nasalPaint3250 = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = Color.CYAN
+                strokeWidth = 3f
+                style = Paint.Style.STROKE
+            }
 
+            val temporalPaint3250 = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = Color.MAGENTA
+                strokeWidth = 3f
+                style = Paint.Style.STROKE
+            }
+
+            val topPaint3250 = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = Color.YELLOW
+                strokeWidth = 3f
+                style = Paint.Style.STROKE
+            }
+
+            val bottomPaint3250 = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = Color.GREEN
+                strokeWidth = 3f
+                style = Paint.Style.STROKE
+            }
+
+            val labelPaint3250 = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = Color.WHITE
+                textSize = 18f
+                strokeWidth = 2f
+                style = Paint.Style.FILL
+            }
             // máscara
             if (maskU83250 != null && maskU83250.size == w * h) {
                 for (y3250 in 0 until h) {
@@ -1555,7 +1711,108 @@ object SeedObservedLateralScanner3250 {
                     canvas3250.drawLine(l3250.x, l3250.y, r3250.x, r3250.y, pWidth3250)
                 }
             }
+// selected X-line: nasal / temporal
+            result3250.selectedXLine3250?.let { xLine3250 ->
+                canvas3250.drawLine(
+                    xLine3250.temporalX3250,
+                    xLine3250.yPx3250,
+                    xLine3250.nasalX3250,
+                    xLine3250.yPx3250,
+                    nasalPaint3250
+                )
 
+                drawCross3250(
+                    canvas3250 = canvas3250,
+                    x3250 = xLine3250.nasalX3250,
+                    y3250 = xLine3250.yPx3250,
+                    paint3250 = nasalPaint3250
+                )
+
+                canvas3250.drawText(
+                    "NASAL_X",
+                    xLine3250.nasalX3250 + 8f,
+                    xLine3250.yPx3250 - 8f,
+                    labelPaint3250
+                )
+
+                drawCross3250(
+                    canvas3250 = canvas3250,
+                    x3250 = xLine3250.temporalX3250,
+                    y3250 = xLine3250.yPx3250,
+                    paint3250 = temporalPaint3250
+                )
+
+                canvas3250.drawText(
+                    "TEMP_X",
+                    xLine3250.temporalX3250 + 8f,
+                    xLine3250.yPx3250 + 18f,
+                    labelPaint3250
+                )
+
+                canvas3250.drawText(
+                    "XLINE ${result3250.selectedXLineSource3250}",
+                    xLine3250.centerX3250 + 8f,
+                    xLine3250.yPx3250 - 24f,
+                    labelPaint3250
+                )
+            }
+
+// Y references: TOP / BOTTOM
+            val yMarkerX3250 =
+                result3250.selectedXLine3250?.centerX3250
+                    ?: result3250.widthMaxCenterX3250
+
+            val topY3250 = result3250.cirTopLimitY3250
+
+            if (topY3250.isFinite() && topY3250 >= 0f && topY3250 < h.toFloat() && yMarkerX3250.isFinite()) {
+                canvas3250.drawLine(
+                    0f,
+                    topY3250,
+                    w.toFloat(),
+                    topY3250,
+                    topPaint3250
+                )
+
+                drawCross3250(
+                    canvas3250 = canvas3250,
+                    x3250 = yMarkerX3250,
+                    y3250 = topY3250,
+                    paint3250 = topPaint3250
+                )
+
+                canvas3250.drawText(
+                    "TOP_Y",
+                    yMarkerX3250 + 8f,
+                    topY3250 - 8f,
+                    labelPaint3250
+                )
+            }
+
+            val bottomY3250 = result3250.cirBottomLimitY3250
+
+            if (bottomY3250.isFinite() && bottomY3250 >= 0f && bottomY3250 < h.toFloat() && yMarkerX3250.isFinite()) {
+                canvas3250.drawLine(
+                    0f,
+                    bottomY3250,
+                    w.toFloat(),
+                    bottomY3250,
+                    bottomPaint3250
+                )
+
+                drawCross3250(
+                    canvas3250 = canvas3250,
+                    x3250 = yMarkerX3250,
+                    y3250 = bottomY3250,
+                    paint3250 = bottomPaint3250
+                )
+
+                canvas3250.drawText(
+                    "BOTTOM_Y",
+                    yMarkerX3250 + 8f,
+                    bottomY3250 + 18f,
+                    labelPaint3250
+                )
+            }
             canvas3250.drawText(
                 "SEED_LATERAL[$eye3250] valid=${result3250.valid3250} " +
                         "MAX=${fmt13250(result3250.widthMaxPx3250)} " +
@@ -1646,5 +1903,18 @@ object SeedObservedLateralScanner3250 {
             confidence3250 = 0f,
             reason3250 = reason3250
         )
+    }
+    private fun drawCross3250(
+        canvas3250: Canvas,
+        x3250: Float,
+        y3250: Float,
+        paint3250: Paint,
+        r3250: Float = 7f
+    ) {
+        if (!x3250.isFinite() || !y3250.isFinite()) return
+
+        canvas3250.drawLine(x3250 - r3250, y3250, x3250 + r3250, y3250, paint3250)
+        canvas3250.drawLine(x3250, y3250 - r3250, x3250, y3250 + r3250, paint3250)
+        canvas3250.drawCircle(x3250, y3250, r3250 * 0.65f, paint3250)
     }
 }

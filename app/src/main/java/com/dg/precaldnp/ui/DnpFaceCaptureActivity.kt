@@ -3,11 +3,11 @@ package com.dg.precaldnp.ui
 import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.hardware.camera2.CameraCharacteristics
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.os.SystemClock
-import android.hardware.camera2.CameraCharacteristics
 import android.util.Log
 import android.util.Rational
 import android.view.Surface
@@ -17,6 +17,8 @@ import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.camera.camera2.interop.Camera2CameraInfo
+import androidx.camera.camera2.interop.ExperimentalCamera2Interop
 import androidx.camera.core.Camera
 import androidx.camera.core.CameraSelector
 import androidx.camera.core.ImageAnalysis
@@ -24,8 +26,6 @@ import androidx.camera.core.ImageCapture
 import androidx.camera.core.Preview
 import androidx.camera.core.UseCaseGroup
 import androidx.camera.core.ViewPort
-import androidx.camera.camera2.interop.Camera2CameraInfo
-import androidx.camera.camera2.interop.ExperimentalCamera2Interop
 import androidx.camera.core.resolutionselector.AspectRatioStrategy
 import androidx.camera.core.resolutionselector.ResolutionSelector
 import androidx.camera.lifecycle.ProcessCameraProvider
@@ -35,7 +35,6 @@ import com.dg.precaldnp.R
 import com.dg.precaldnp.model.DnpShotHint3250
 import com.dg.precaldnp.model.ShapeTraceResult
 import com.dg.precaldnp.model.WorkEye3250
-import com.dg.precaldnp.model.withOppositePupilRoiGuidance3250
 import com.dg.precaldnp.overlay.DnpFilOverlayFrame3250
 import com.dg.precaldnp.vision.FilContourBuilder3250
 import com.dg.precaldnp.vision.FilParser3250
@@ -44,6 +43,7 @@ import com.dg.precaldnp.vision.PupilFrameEngine3250
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
 
+@ExperimentalCamera2Interop
 @Suppress("unused")
 class DnpFaceCaptureActivity : ComponentActivity() {
 
@@ -73,8 +73,7 @@ class DnpFaceCaptureActivity : ComponentActivity() {
     // --- FIL
     private lateinit var filOdMm3250: FilContourBuilder3250.ContourMm3250
     private lateinit var filOiMm3250: FilContourBuilder3250.ContourMm3250
-    private var filHboxMm3250: Double = Double.NaN
-    private var filVboxMm3250: Double = Double.NaN
+
 
     // --- CameraX
     private var cameraProvider: ProcessCameraProvider? = null
@@ -187,11 +186,11 @@ class DnpFaceCaptureActivity : ComponentActivity() {
         filOdMm3250 = od
         filOiMm3250 = oi
 
-        filHboxMm3250 = (parsed.hboxMm ?: (od.maxX - od.minX)).coerceAtLeast(0.0)
-        filVboxMm3250 = (parsed.vboxMm ?: (od.maxY - od.minY)).coerceAtLeast(0.0)
-
-        Log.d(TAG, "FIL mm: H=${"%.2f".format(filHboxMm3250)} V=${"%.2f".format(filVboxMm3250)}")
-
+        Log.d(
+            TAG,
+            "FIL mm: H=${"%.2f".format(filOdMm3250.hboxFromPts)} " +
+                    "V=${"%.2f".format(filOdMm3250.vboxFromPts)}"
+        )
         irisEngine3250 = try {
             IrisDnpLandmarker3250(this)
         } catch (_: Throwable) {
@@ -225,7 +224,7 @@ class DnpFaceCaptureActivity : ComponentActivity() {
     // ============================================================
     // CameraX
     // ============================================================
-    @OptIn(ExperimentalCamera2Interop::class)
+    @ExperimentalCamera2Interop
     private fun startCamera() {
         previewView.post {
             val providerFuture = ProcessCameraProvider.getInstance(this)
@@ -273,23 +272,27 @@ class DnpFaceCaptureActivity : ComponentActivity() {
                 // throttle UI invalidation (sin runOnUiThread por frame)
                 var lastHintUiTs3250 = 0L
 
-                ia.setAnalyzer(analysisExecutor) { image ->
-                    image.use { image ->
+                ia.setAnalyzer(analysisExecutor) { imageProxy ->
+                    imageProxy.use {
                         val now = SystemClock.uptimeMillis()
+
                         if (now - lastHintUiTs3250 >= 100L) {
                             lastHintUiTs3250 = now
 
-                            lastShotHint3250 = overlay.buildShotHint3250(
-                                rotationDeg3250 = image.imageInfo.rotationDegrees,
+                            val shotHint3250 = overlay.buildShotHint3250(
+                                rotationDeg3250 = imageProxy.imageInfo.rotationDegrees,
                                 workEye3250 = WorkEye3250.RIGHT_OD
-                            ) ?: DnpFacePipeline3250.buildBaselineShotHint3250(
-                                viewW = previewView.width,
-                                viewH = previewView.height,
-                                rotationDeg = image.imageInfo.rotationDegrees,
-                                filHboxMm = filHboxMm3250,
-                                filVboxMm = filVboxMm3250
                             )
-                            overlay.postInvalidateOnAnimation()
+
+                            if (shotHint3250 != null) {
+                                lastShotHint3250 = shotHint3250
+                                overlay.postInvalidateOnAnimation()
+                            } else {
+                                Log.w(
+                                    TAG,
+                                    "SHOT_HINT_CONTRACT_SKIP3250 reason=overlay_buildShotHint_null"
+                                )
+                            }
                         }
                     }
                 }
@@ -313,7 +316,11 @@ class DnpFaceCaptureActivity : ComponentActivity() {
                 camera = provider.bindToLifecycle(this, CameraSelector.DEFAULT_BACK_CAMERA, group)
                 imageCapture = ic
 
-                try { camera?.cameraControl?.setZoomRatio(1.0f) } catch (_: Throwable) {}
+                try {
+                    camera?.cameraControl?.setZoomRatio(1.0f)
+                } catch (_: Throwable) {
+                }
+
                 logCamera2ControlAudit3250(camera)
 
                 // orden de Z por las dudas post-bind
@@ -325,7 +332,7 @@ class DnpFaceCaptureActivity : ComponentActivity() {
         }
     }
 
-    @OptIn(ExperimentalCamera2Interop::class)
+    @ExperimentalCamera2Interop
     private fun logCamera2ControlAudit3250(camera3250: Camera?) {
         val cam3250 = camera3250 ?: return
         runCatching {
@@ -380,7 +387,6 @@ class DnpFaceCaptureActivity : ComponentActivity() {
             "DEBUG_FALLBACK_65_NOT_OFFICIAL metricSource=DEBUG_FALLBACK_65_NOT_OFFICIAL " +
                 "official=false reason=opposite_pupil_roi_guidance_only dxMm=65.0"
         )
-        val snapFixed = snap.withOppositePupilRoiGuidance3250(dxMm = 65f, roiScale = 0.90f)
 
         busyCapture3250 = true
         btnCapture.isEnabled = false
@@ -409,10 +415,8 @@ class DnpFaceCaptureActivity : ComponentActivity() {
                         ctx = this,
                         savedUri = u,
                         st = shapeTrace3250,
-                        sp = snapFixed,
+                        sp = snap,
                         orderId3250 = orderId3250,
-                        filHboxMm = filHboxMm3250,
-                        filVboxMm = filVboxMm3250,
                         filOdMm = filOdMm3250,
                         filOiMm = filOiMm3250,
                         irisEngine = irisEngine3250,
@@ -461,8 +465,8 @@ class DnpFaceCaptureActivity : ComponentActivity() {
                         anchoMm = ancho,
                         altoMm = alto,
                         diagMayorMm = diag,
-                        filHboxMm = filHboxMm3250,
-                        filVboxMm = filVboxMm3250,
+                        filHboxMm = filOdMm3250.hboxFromPts,
+                        filVboxMm = filOdMm3250.vboxFromPts,
                         filEyeSizeMm = filEyeSizeMm
                     )
                     val intent = Intent(this, ResultsActivity::class.java).apply {
