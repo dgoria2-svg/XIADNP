@@ -13,6 +13,7 @@ import androidx.camera.core.ImageCapture
 import androidx.camera.core.ImageCaptureException
 import androidx.camera.core.ImageProxy
 import androidx.core.content.FileProvider
+import androidx.core.net.toUri
 import java.io.File
 import java.io.FileOutputStream
 import java.text.SimpleDateFormat
@@ -31,7 +32,12 @@ object DnpBurstOrchestrator3250 {
         val delayMs: Long = 80L,
         val topK: Int = 3,
         // si querés dataset: guardar además los topK aunque fallen en measure
-        val keepTopKOnFail: Boolean = false
+        val keepTopKOnFail: Boolean = false,
+
+        // LIGHT SWEEP 3250: ejemplo 0,30,60,30,0
+        val lightSweepPct3250: IntArray = intArrayOf(),
+        val beforeShotLight3250: ((shotIndex3250: Int, pct3250: Int, continueShot3250: () -> Unit) -> Unit)? = null,
+        val afterBurstLight3250: (() -> Unit)? = null
     )
 
     data class Result3250<T : Any>(
@@ -46,7 +52,9 @@ object DnpBurstOrchestrator3250 {
     private data class Shot3250(
         val file: File,
         val uri: Uri,
-        var sharpness: Double
+        var sharpness: Double,
+        val shotIndex3250: Int = -1,
+        val lightPct3250: Int = -1
     )
 
     fun <T : Any> run3250(
@@ -89,8 +97,15 @@ object DnpBurstOrchestrator3250 {
     ) {
         private val main = Handler(Looper.getMainLooper())
 
-        private val deadline = System.currentTimeMillis() + cfg.durationMs
+        private val deadline =
+            if (cfg.durationMs > 0L) {
+                System.currentTimeMillis() + cfg.durationMs
+            } else {
+                Long.MAX_VALUE
+            }
+
         private var capturedCount = 0
+        private var attemptedCount3250 = 0
         private var finalized = false
 
         // mantenemos solo TOP-K por sharpness, ya persistidos como PNG lossless
@@ -109,21 +124,73 @@ object DnpBurstOrchestrator3250 {
         private fun uriForFile(f: File): Uri =
             FileProvider.getUriForFile(ctx, authority, f)
 
+        private fun lightPctForShot3250(shotIndex3250: Int): Int {
+            val sweep3250 = cfg.lightSweepPct3250
+            if (sweep3250.isEmpty()) return -1
+            return sweep3250[shotIndex3250 % sweep3250.size].coerceIn(0, 100)
+        }
+
         private fun captureNext() {
             if (finalized) return
 
             val now = System.currentTimeMillis()
-            if (now >= deadline || capturedCount >= cfg.maxShots) {
+
+            val stopByCount3250 = capturedCount >= cfg.maxShots
+            val stopByDeadline3250 = cfg.durationMs > 0L && now >= deadline
+            val stopByAttempts3250 = attemptedCount3250 >= max(1, cfg.maxShots * 3)
+
+            if (stopByCount3250 || stopByDeadline3250 || stopByAttempts3250) {
+                val reason3250 = when {
+                    stopByCount3250 -> "max_shots"
+                    stopByDeadline3250 -> "deadline"
+                    else -> "max_attempts"
+                }
+
+                Log.d(
+                    TAG,
+                    "DNP_BURST_STOP3250 reason=$reason3250 " +
+                            "captured=$capturedCount attempts=$attemptedCount3250 " +
+                            "maxShots=${cfg.maxShots} durationMs=${cfg.durationMs}"
+                )
+
                 finalizeAndMeasure()
                 return
             }
 
+            val shotIndex3250 = capturedCount
+            val lightPct3250 = lightPctForShot3250(shotIndex3250)
+            val beforeLight3250 = cfg.beforeShotLight3250
+
+            attemptedCount3250++
+
+            if (beforeLight3250 != null && lightPct3250 >= 0) {
+                beforeLight3250(shotIndex3250, lightPct3250) {
+                    takePictureNow3250(
+                        shotIndex3250 = shotIndex3250,
+                        lightPct3250 = lightPct3250
+                    )
+                }
+            } else {
+                takePictureNow3250(
+                    shotIndex3250 = shotIndex3250,
+                    lightPct3250 = lightPct3250
+                )
+            }
+        }
+        private fun takePictureNow3250(
+            shotIndex3250: Int,
+            lightPct3250: Int
+        ) {
             imageCapture.takePicture(
                 bgExecutor,
                 object : ImageCapture.OnImageCapturedCallback() {
 
                     override fun onError(exc: ImageCaptureException) {
-                        Log.w(TAG, "shot error: ${exc.message}", exc)
+                        Log.w(
+                            TAG,
+                            "shot error: shot=$shotIndex3250 lightPct=$lightPct3250 msg=${exc.message}",
+                            exc
+                        )
                         main.postDelayed({ captureNext() }, cfg.delayMs)
                     }
 
@@ -135,14 +202,25 @@ object DnpBurstOrchestrator3250 {
                             val k = max(1, cfg.topK)
 
                             // ¿entra al topK?
-                            val minSharp = bestK.minOfOrNull { it.sharpness } ?: Double.NEGATIVE_INFINITY
+                            val minSharp = bestK.minOfOrNull { it.sharpness }
+                                ?: Double.NEGATIVE_INFINITY
                             val qualifies = (bestK.size < k) || (sharp > minSharp)
 
+                            Log.d(
+                                TAG,
+                                "DNP_LIGHT_SWEEP3250 captured shot=$shotIndex3250 " +
+                                        "lightPct=$lightPct3250 sharp=$sharp qualifies=$qualifies"
+                            )
+
                             if (qualifies) {
-                                // Persistimos como PNG lossless (ya rotado). Esto alimenta el pipeline de medicion.
+                                // Persistimos como PNG lossless (ya rotado). Esto alimenta el pipeline de medición.
                                 val bmp = imageProxyToBitmapArgb88883250(image)
                                 if (bmp == null) {
-                                    Log.w(TAG, "skip frame: cannot decode to bitmap (fmt=${image.format} planes=${image.planes.size})")
+                                    Log.w(
+                                        TAG,
+                                        "skip frame: cannot decode to bitmap " +
+                                                "(fmt=${image.format} planes=${image.planes.size})"
+                                    )
                                     return
                                 }
 
@@ -153,11 +231,25 @@ object DnpBurstOrchestrator3250 {
                                 savePng3250(file, bmpRot)
 
                                 // liberar memoria
-                                try { if (bmpRot !== bmp) bmpRot.recycle() } catch (_: Throwable) {}
-                                try { bmp.recycle() } catch (_: Throwable) {}
+                                try {
+                                    if (bmpRot !== bmp) bmpRot.recycle()
+                                } catch (_: Throwable) {
+                                }
+                                try {
+                                    bmp.recycle()
+                                } catch (_: Throwable) {
+                                }
 
                                 val uri = uriForFile(file)
-                                bestK.add(Shot3250(file = file, uri = uri, sharpness = sharp))
+                                bestK.add(
+                                    Shot3250(
+                                        file = file,
+                                        uri = uri,
+                                        sharpness = sharp,
+                                        shotIndex3250 = shotIndex3250,
+                                        lightPct3250 = lightPct3250
+                                    )
+                                )
 
                                 // recortar a K (borrar el peor)
                                 if (bestK.size > k) {
@@ -169,7 +261,10 @@ object DnpBurstOrchestrator3250 {
                         } catch (t: Throwable) {
                             Log.w(TAG, "captureSuccess processing failed", t)
                         } finally {
-                            try { image.close() } catch (_: Throwable) {}
+                            try {
+                                image.close()
+                            } catch (_: Throwable) {
+                            }
                             main.postDelayed({ captureNext() }, cfg.delayMs)
                         }
                     }
@@ -180,6 +275,16 @@ object DnpBurstOrchestrator3250 {
         private fun finalizeAndMeasure() {
             if (finalized) return
             finalized = true
+
+            runCatching {
+                cfg.afterBurstLight3250?.invoke()
+            }.onFailure {
+                Log.w(
+                    TAG,
+                    "DNP_LIGHT_SWEEP3250 afterBurstLight failed " +
+                            "error=${it.javaClass.simpleName}:${it.message}"
+                )
+            }
 
             bgExecutor.execute {
                 try {
@@ -206,10 +311,13 @@ object DnpBurstOrchestrator3250 {
                     var bestScore = Double.NEGATIVE_INFINITY
 
                     for (s in bestK) {
-                        val out = try { measure(s.uri) } catch (t: Throwable) {
+                        val out = try {
+                            measure(s.uri)
+                        } catch (t: Throwable) {
                             Log.w(TAG, "measure failed: ${s.uri}", t)
                             null
                         }
+
                         if (out != null) {
                             val sc = score(out, s.sharpness)
                             if (sc > bestScore) {
@@ -222,6 +330,13 @@ object DnpBurstOrchestrator3250 {
 
                     // borrar losers YA (todo menos winner)
                     val winner = bestShot
+
+                    Log.d(
+                        TAG,
+                        "DNP_LIGHT_SWEEP3250 winner shot=${winner?.shotIndex3250} " +
+                                "lightPct=${winner?.lightPct3250} sharp=${winner?.sharpness}"
+                    )
+
                     if (winner != null) {
                         for (s in bestK) {
                             if (s.file.absolutePath != winner.file.absolutePath) {
@@ -251,7 +366,10 @@ object DnpBurstOrchestrator3250 {
                     }
                 } catch (t: Throwable) {
                     Log.e(TAG, "finalize failed", t)
-                    try { for (s in bestK) safeDeleteToken(s.file.absolutePath) } catch (_: Throwable) {}
+                    try {
+                        for (s in bestK) safeDeleteToken(s.file.absolutePath)
+                    } catch (_: Throwable) {
+                    }
                     main.post {
                         onDoneMain(
                             Result3250(
@@ -270,11 +388,17 @@ object DnpBurstOrchestrator3250 {
         private fun safeDeleteToken(token: String) {
             try {
                 when {
-                    token.startsWith("content:") -> ctx.contentResolver.delete(Uri.parse(token), null, null)
-                    token.startsWith("file:") -> Uri.parse(token).path?.let { File(it).delete() }
-                    else -> File(token).delete()
+                    token.startsWith("content:") ->
+                        ctx.contentResolver.delete(token.toUri(), null, null)
+
+                    token.startsWith("file:") ->
+                        token.toUri().path?.let { File(it).delete() }
+
+                    else ->
+                        File(token).delete()
                 }
-            } catch (_: Throwable) { }
+            } catch (_: Throwable) {
+            }
         }
 
         // ---------------------------
@@ -339,7 +463,9 @@ object DnpBurstOrchestrator3250 {
                 y += step
             }
 
-            return if (n <= 10) 0.0 else {
+            return if (n <= 10) {
+                0.0
+            } else {
                 val mean = sum / n
                 val varLap = (sumSq / n) - (mean * mean)
                 varLap.coerceAtLeast(0.0)
@@ -356,9 +482,13 @@ object DnpBurstOrchestrator3250 {
                 inPreferredConfig = Bitmap.Config.ARGB_8888
                 inSampleSize = 8 // 4 si querés más fino (más CPU)
             }
+
             val bmp = BitmapFactory.decodeByteArray(bytes, 0, bytes.size, opt) ?: return 0.0
             val sc = computeSharpnessFromSmallBitmap3250(bmp)
-            try { bmp.recycle() } catch (_: Throwable) {}
+            try {
+                bmp.recycle()
+            } catch (_: Throwable) {
+            }
             return sc
         }
 
@@ -422,8 +552,11 @@ object DnpBurstOrchestrator3250 {
                 val bytes = ByteArray(buffer.remaining())
                 buffer.get(bytes)
                 val decoded = BitmapFactory.decodeByteArray(bytes, 0, bytes.size) ?: return null
-                return if (decoded.config == Bitmap.Config.ARGB_8888) decoded
-                else decoded.copy(Bitmap.Config.ARGB_8888, false)
+                return if (decoded.config == Bitmap.Config.ARGB_8888) {
+                    decoded
+                } else {
+                    decoded.copy(Bitmap.Config.ARGB_8888, false)
+                }
             }
 
             if (fmt != ImageFormat.YUV_420_888 || planes.size < 3) {
@@ -439,14 +572,19 @@ object DnpBurstOrchestrator3250 {
             val uBuf = uPlane.buffer.duplicate().apply { rewind() }
             val vBuf = vPlane.buffer.duplicate().apply { rewind() }
 
-            val yBytes = ByteArray(yBuf.remaining()); yBuf.get(yBytes)
-            val uBytes = ByteArray(uBuf.remaining()); uBuf.get(uBytes)
-            val vBytes = ByteArray(vBuf.remaining()); vBuf.get(vBytes)
+            val yBytes = ByteArray(yBuf.remaining())
+            yBuf.get(yBytes)
+
+            val uBytes = ByteArray(uBuf.remaining())
+            uBuf.get(uBytes)
+
+            val vBytes = ByteArray(vBuf.remaining())
+            vBuf.get(vBytes)
 
             val yRowStride = yPlane.rowStride
             val yPixStride = yPlane.pixelStride
 
-            // ✅ clave: stride separado para U y V
+            // clave: stride separado para U y V
             val uRowStride = uPlane.rowStride
             val vRowStride = vPlane.rowStride
             val uPixStride = uPlane.pixelStride
@@ -468,20 +606,23 @@ object DnpBurstOrchestrator3250 {
                     if (yIdx !in yBytes.indices || uIdx !in uBytes.indices || vIdx !in vBytes.indices) {
                         Log.w(
                             TAG,
-                            "YUV index OOB (y=$yIdx u=$uIdx v=$vIdx) sizes y=${yBytes.size} u=${uBytes.size} v=${vBytes.size} " +
-                                    "strides y(r=$yRowStride p=$yPixStride) u(r=$uRowStride p=$uPixStride) v(r=$vRowStride p=$vPixStride)"
+                            "YUV index OOB (y=$yIdx u=$uIdx v=$vIdx) " +
+                                    "sizes y=${yBytes.size} u=${uBytes.size} v=${vBytes.size} " +
+                                    "strides y(r=$yRowStride p=$yPixStride) " +
+                                    "u(r=$uRowStride p=$uPixStride) " +
+                                    "v(r=$vRowStride p=$vPixStride)"
                         )
                         return null
                     }
 
-                    val Y = (yBytes[yIdx].toInt() and 0xFF)
-                    val U = (uBytes[uIdx].toInt() and 0xFF)
-                    val V = (vBytes[vIdx].toInt() and 0xFF)
+                    val yValue = yBytes[yIdx].toInt() and 0xFF
+                    val uValue = uBytes[uIdx].toInt() and 0xFF
+                    val vValue = vBytes[vIdx].toInt() and 0xFF
 
                     // YUV -> RGB (BT.601)
-                    val c = Y - 16
-                    val d = U - 128
-                    val e = V - 128
+                    val c = yValue - 16
+                    val d = uValue - 128
+                    val e = vValue - 128
 
                     var r = (298 * c + 409 * e + 128) shr 8
                     var g = (298 * c - 100 * d - 208 * e + 128) shr 8

@@ -32,7 +32,7 @@ object FinalFitValidator3250 {
             result3250 = result3250,
             finalFit3250 = final3250,
             drawableLocal3250 = result3250.fittedFilLocal3250,
-            metricGlobal3250 = if (validForMetrics3250) final3250?.fittedFilGlobal3250 else null,
+            metricGlobal3250 = if (validForMetrics3250) final3250.fittedFilGlobal3250 else null,
             metricAllowed3250 = validForMetrics3250,
             pxPerMm3250 = final3250?.pxPerMm3250?.takeIf { validForMetrics3250 && it.isFinite() && it > 1e-6f },
             source3250 = source3250,

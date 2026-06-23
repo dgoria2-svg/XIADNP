@@ -170,11 +170,11 @@ object FilMechanicalCompensator3250 {
             FilCurveProfile3250.BASE4_DEFAULT -> ProfileParams3250(
                 curveBase3250 = 4.0,
                 offsetXRef3250 = 0.40,
-                offsetYRef3250 = -0.16,
+                offsetYRef3250 = -0.22,
                 offsetXMin3250 = 0.25,
                 offsetXMax3250 = 0.55,
-                offsetYMin3250 = -0.22,
-                offsetYMax3250 = -0.08
+                offsetYMin3250 = -0.28,
+                offsetYMax3250 = -0.15
             )
             FilCurveProfile3250.BASE8_WRAP -> ProfileParams3250(
                 curveBase3250 = 8.0,
@@ -183,7 +183,7 @@ object FilMechanicalCompensator3250 {
                 offsetXMin3250 = 0.38,
                 offsetXMax3250 = 0.70,
                 offsetYMin3250 = -0.34,
-                offsetYMax3250 = -0.12
+                offsetYMax3250 = -0.20
             )
         }
 

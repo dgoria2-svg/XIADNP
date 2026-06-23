@@ -25,7 +25,7 @@ object RimEvidenceClassifier3250 {
         val xSource3250: String,
         val ySource3250: String,
         val partial3250: Boolean,
-        val validForArcfit3250: Boolean,
+        val validHoleClassification3250: Boolean,
         val reason3250: String
     )
 
@@ -60,7 +60,49 @@ object RimEvidenceClassifier3250 {
     )
 
     fun keepExistingClassification3250(evidence3250: EyeRimEvidence3250): EyeRimEvidence3250 = evidence3250
+    fun classifyOfficialHole3250(
+        eyeLabel3250: DnpEyeLabel3250,
+        sourcePolys3250: List<EdgeMapPolylineDebug3250.Polyline3250>,
+        filPtsLocal3250: List<PointF>,
+        pupilLocal3250: PointF,
+        edgeU83250: ByteArray,
+        vetoMaskU83250: ByteArray?,
+        roiW3250: Int,
+        roiH3250: Int,
+        pxPerMm3250: Float,
+        hboxMm3250: Float,
+        vboxMm3250: Float
+    ): EyeRimEvidence3250 {
+        val eyeWire3250 = eyeLabel3250.wireName3250
 
+        Log.d(
+            TAG,
+            "RIM_EVIDENCE_CLASSIFY_OFFICIAL3250[$eyeWire3250] " +
+                    "sourcePolys=${sourcePolys3250.size} " +
+                    "sourcePts=${sourcePolys3250.sumOf { it.pointsLocal.size }} " +
+                    "filPts=${filPtsLocal3250.size} " +
+                    "pupil=${formatPointF3250(pupilLocal3250)} " +
+                    "roi=${roiW3250}x$roiH3250 " +
+                    "pxmm=${fmt13250(pxPerMm3250)} " +
+                    "hboxMm=${fmt13250(hboxMm3250)} " +
+                    "vboxMm=${fmt13250(vboxMm3250)} " +
+                    "edgeBytes=${edgeU83250.size} " +
+                    "veto=${vetoMaskU83250?.size ?: 0} " +
+                    "engine=observed_arcs_legacy_wrapper " +
+                    "next=fil_sampling_radial_tangent"
+        )
+
+        return classifyObservedArcsOnly3250(
+            eyeLabel3250 = eyeLabel3250,
+            input3250 = sourcePolys3250,
+            filPtsLocal3250 = filPtsLocal3250,
+            roiW3250 = roiW3250,
+            roiH3250 = roiH3250,
+            maxPoseKeep3250 = 96,
+            maxSupportKeep3250 = 96,
+            maxDrawKeep3250 = 160
+        )
+    }
     fun classifyObservedArcsOnly3250(
         eyeLabel3250: DnpEyeLabel3250,
         input3250: List<EdgeMapPolylineDebug3250.Polyline3250>,
@@ -86,7 +128,7 @@ object RimEvidenceClassifier3250 {
                     "ySource=partial seedCenter=(${fmt13250(emptySeed3250.centerX())},${fmt13250(emptySeed3250.centerY())}) " +
                     "seedBox=${formatRectF3250(emptySeed3250)} usesFil=false"
             )
-            Log.d(TAG, "AGUJERO_OBSERVED_CONTRACT3250[$eyeWire3250] poseTop=0 poseBottom=0 poseNasal=0 poseTemporal=0 support=0 unknown=0 usesFil=false partial=true validForArcfit=false")
+            Log.d(TAG, "AGUJERO_OBSERVED_CONTRACT3250[$eyeWire3250] poseTop=0 poseBottom=0 poseNasal=0 poseTemporal=0 support=0 unknown=0 usesFil=false partial=true validHoleClassification3250=false")
             Log.d(TAG, "CAND_STRUCT_SELECT3250[$eyeWire3250] input=${input3250.size} keptPose=0 keptSupport=0 byTop=0 byBottom=0 byNasal=0 byTemporal=0 byCorner=0 reason=observed_empty")
             return EyeRimEvidence3250(
                 eyeLabel3250 = eyeLabel3250,
@@ -97,7 +139,7 @@ object RimEvidenceClassifier3250 {
                 source3250 = "observed_arcs_only",
                 reason3250 = "observed_empty",
                 partial3250 = true,
-                validForArcfit3250 = false
+                validHoleClassification3250 = false
             )
         }
 
@@ -200,7 +242,7 @@ object RimEvidenceClassifier3250 {
         val lateralOk3250 = xLeft3250 != null && xRight3250 != null && abs(xRight3250 - xLeft3250) >= roiShort3250 * 0.22f
         val bottomOk3250 = bottomY3250 != null
         val partial3250 = !lateralOk3250 || !bottomOk3250 || topY3250 == null
-        val validForArcfit3250 = lateralOk3250 && bottomOk3250
+        val validObservedSeed3250 = lateralOk3250 && bottomOk3250
         val reasonSeed3250 = when {
             !lateralOk3250 -> "missing_reliable_laterals"
             !bottomOk3250 -> "missing_reliable_bottom"
@@ -217,7 +259,7 @@ object RimEvidenceClassifier3250 {
             xSource3250 = xSource3250,
             ySource3250 = ySource3250,
             partial3250 = partial3250,
-            validForArcfit3250 = validForArcfit3250,
+            validHoleClassification3250 = validObservedSeed3250,
             reason3250 = reasonSeed3250
         )
         Log.d(
@@ -250,7 +292,7 @@ object RimEvidenceClassifier3250 {
                 "poseNasal=${poseCandidates3250.count { it.sector3250 == "NASAL" }} " +
                 "poseTemporal=${poseCandidates3250.count { it.sector3250 == "TEMPORAL" }} " +
                 "support=${supportCandidates3250.size} unpairedSupportRejected=${candidates3250.count { it.role3250 == "SUPPORT_ONLY" }} unknown=${candidates3250.count { it.role3250 == "UNKNOWN" }} " +
-                "usesFil=false partial=${seed3250.partial3250} validForArcfit=${seed3250.validForArcfit3250}"
+                "usesFil=false partial=${seed3250.partial3250} validHoleClassification=${seed3250.validHoleClassification3250}"
         )
         Log.d(
             TAG,
@@ -282,27 +324,88 @@ object RimEvidenceClassifier3250 {
                     "outerPenalty=${fmt33250(if (cand3250.role3250 == "OUTER_RIM") 1f else 0f)} corridorPenalty=0.000 supportScore=${fmt33250(cand3250.supportScore3250)} usedForPose=true"
             )
         }
-        val innerCandidates3250 = candidates3250.filter { it.role3250 == "INNER_RIM" }
-        return EyeRimEvidence3250(
+        val nasalInner3250 =
+        candidates3250
+            .filter { it.role3250 == "INNER_RIM" && it.sector3250 == "NASAL" }
+            .map { it.poly3250 }
+
+        val nasalOuter3250 =
+            candidates3250
+                .filter {
+                    (it.role3250 == "OUTER_RIM" || it.role3250 == "SUPPORT_ONLY") &&
+                            it.sector3250 == "NASAL"
+                }
+                .map { it.poly3250 }
+
+        val temporalInner3250 =
+            candidates3250
+                .filter { it.role3250 == "INNER_RIM" && it.sector3250 == "TEMPORAL" }
+                .map { it.poly3250 }
+
+        val temporalOuter3250 =
+            candidates3250
+                .filter {
+                    (it.role3250 == "OUTER_RIM" || it.role3250 == "SUPPORT_ONLY") &&
+                            it.sector3250 == "TEMPORAL"
+                }
+                .map { it.poly3250 }
+
+        val topInner3250 =
+            candidates3250
+                .filter { it.role3250 == "INNER_RIM" && it.sector3250 == "TOP" }
+                .map { it.poly3250 }
+
+        val topOuter3250 =
+            candidates3250
+                .filter {
+                    (it.role3250 == "OUTER_RIM" || it.role3250 == "SUPPORT_ONLY") &&
+                            it.sector3250 == "TOP"
+                }
+                .map { it.poly3250 }
+
+        val bottomInner3250 =
+            candidates3250
+                .filter { it.role3250 == "INNER_RIM" && it.sector3250 == "BOTTOM" }
+                .map { it.poly3250 }
+
+        val bottomOuter3250 =
+            candidates3250
+                .filter {
+                    (it.role3250 == "OUTER_RIM" || it.role3250 == "SUPPORT_ONLY") &&
+                            it.sector3250 == "BOTTOM"
+                }
+                .map { it.poly3250 }
+
+        val unclassified3250 =
+            candidates3250
+                .filter {
+                    it.role3250 == "UNKNOWN" ||
+                            it.role3250 == "REJECT"
+                }
+                .map { it.poly3250 }
+
+        return RimEvidenceBuilder3250.buildFromHoleBuckets3250(
             eyeLabel3250 = eyeLabel3250,
             rawPolys3250 = input3250,
-            posePolys3250 = poseCandidates3250.map { it.poly3250 },
-            supportPolys3250 = supportCandidates3250.map { it.poly3250 },
-            rejectedPolys3250 = rejected3250.map { it.poly3250 },
-            drawPolys3250 = draw3250.map { it.poly3250 },
-            innerAuditPolys3250 = innerCandidates3250.map { it.poly3250 },
-            innerNasalPolys3250 = innerCandidates3250.filter { it.sector3250 == "NASAL" }.map { it.poly3250 },
-            innerTemporalPolys3250 = innerCandidates3250.filter { it.sector3250 == "TEMPORAL" }.map { it.poly3250 },
-            poseTopCount3250 = poseCandidates3250.count { it.sector3250 == "TOP" },
-            poseBottomCount3250 = poseCandidates3250.count { it.sector3250 == "BOTTOM" },
-            poseNasalCount3250 = poseCandidates3250.count { it.sector3250 == "NASAL" },
-            poseTemporalCount3250 = poseCandidates3250.count { it.sector3250 == "TEMPORAL" },
-            unknownCount3250 = candidates3250.count { it.role3250 == "UNKNOWN" },
-            partial3250 = partial3250,
-            validForArcfit3250 = validForArcfit3250,
+
+            nasalInnerPolys3250 = nasalInner3250,
+            nasalOuterPolys3250 = nasalOuter3250,
+
+            temporalInnerPolys3250 = temporalInner3250,
+            temporalOuterPolys3250 = temporalOuter3250,
+
+            topInnerPolys3250 = topInner3250,
+            topOuterPolys3250 = topOuter3250,
+
+            bottomInnerPolys3250 = bottomInner3250,
+            bottomOuterPolys3250 = bottomOuter3250,
+
+            unclassifiedPolys3250 = unclassified3250,
+
             source3250 = "observed_arcs_only",
             reason3250 = "observed_arcs_only_${seed3250.reason3250}"
         )
+
     }
 
     private fun buildObservedRoleCandidates3250(

@@ -10,6 +10,7 @@ import android.graphics.PointF
 import android.graphics.RectF
 import android.provider.MediaStore
 import android.util.Log
+import androidx.core.graphics.createBitmap
 import com.dg.precaldnp.facepipeline.common.CommonHole3250
 import com.dg.precaldnp.facepipeline.common.DnpEyeLabel3250
 import com.dg.precaldnp.facepipeline.common.MetricAuthorityStatus3250
@@ -24,7 +25,6 @@ import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
 import kotlin.math.sin
-import org.opencv.core.Rect as CvRect3250
 
 data class PieceInHoleSeedPose3250(
     val dx3250: Float,
@@ -32,10 +32,10 @@ data class PieceInHoleSeedPose3250(
     val rotDeg3250: Float,
     val scale3250: Float = 1f,
     val accepted3250: Boolean = true,
-    val reason3250: String = "agws_seed",
+    val reason3250: String = "piece_seed",
     val filSeedLocal3250: List<PointF> = emptyList(),
-    val windows3250: List<PieceAgwsWindowDebug3250> = emptyList(),
-    val hits3250: List<PieceAgwsHitDebug3250> = emptyList(),
+    val windows3250: List<PieceSeedWindowDebug3250> = emptyList(),
+    val hits3250: List<PieceSeedHitDebug3250> = emptyList(),
     val nasalHits3250: Int = 0,
     val temporalHits3250: Int = 0,
     val bottomHits3250: Int = 0,
@@ -45,14 +45,14 @@ data class PieceInHoleSeedPose3250(
     val midlineXLocal3250: Float = Float.NaN
 )
 
-data class PieceAgwsWindowDebug3250(
+ data class PieceSeedWindowDebug3250(
     val sector3250: String,
     val rect3250: RectF,
     val verticalScan3250: Boolean,
     val expectedSide3250: Float
 )
 
-data class PieceAgwsHitDebug3250(
+data class PieceSeedHitDebug3250(
     val sector3250: String,
     val point3250: PointF,
     val expected3250: PointF,
@@ -60,19 +60,19 @@ data class PieceAgwsHitDebug3250(
     val rejectReason3250: String
 )
 
-data class PieceInHoleFitInput3250(
+ class PieceInHoleFitInput3250(
     val ctx3250: Context? = null,
     val eye3250: DnpEyeLabel3250,
     val filPresentedLocal3250: List<PointF>,
     val filPtsMm3250: List<PointF> = emptyList(),
     val filCenterMm3250: PointF = PointF(0f, 0f),
-    val agwsSeedPose3250: PieceInHoleSeedPose3250,
+    val seedPose3250: PieceInHoleSeedPose3250,
     val rimInput3250: CommonHole3250?,
     val officialEdgeU83250: ByteArray?,
     val anatomyHardMaskU83250: ByteArray? = null,
     val seedInjectionPolys3250: List<EdgeMapPolylineDebug3250.Polyline3250> = emptyList(),
     val periocularPolys3250: List<EdgeMapPolylineDebug3250.Polyline3250> = emptyList(),
-    val protectedNasalFromAgws3250: List<EdgeMapPolylineDebug3250.Polyline3250> = emptyList(),
+    val protectedNasalFromSeed3250: List<EdgeMapPolylineDebug3250.Polyline3250> = emptyList(),
     val evidencePolys3250: List<EdgeMapPolylineDebug3250.Polyline3250>,
     val holeEvidencePolys3250: List<EdgeMapPolylineDebug3250.Polyline3250>,
     val pupilLocal3250: PointF?,
@@ -108,14 +108,14 @@ object PieceInHoleFit3250 {
     private const val TAG = "DnpFacePipeline3250"
     private const val SOURCE_3250 = "piece_in_hole_fit"
     private const val MAX_EVIDENCE_POINTS_3250 = 1400
-    private const val MAX_FIL_SAMPLES_3250 = 160
+    private const val MAX_FIL_SAMPLES_3250 = 266
     private const val HIT_DIST_PX_3250 = 12f
     private const val OBSERVED_BAND_PX_3250 = 12f
     private const val OBSERVED_CONTRADICTION_PX_3250 = 30f
     private const val OBSERVED_SECTOR_MIN_PTS_3250 = 6
     private const val GRID_CELL_PX_3250 = 8f
     private const val PHYSICAL_SIDE_SEPARATION_PX_3250 = 6f
-    private const val INNER_SCALE_MIN_3250 = 0.95f
+    private const val INNER_SCALE_MIN_3250 = 0.98f
     private const val INNER_SCALE_MAX_3250 = 1.05f
     private const val DEBUG_PIECE_LEGACY_DUMPS_3250 = false
     private const val DEBUG_SEED_FIL_AUDIT_DUMPS_3250 = true
@@ -123,51 +123,61 @@ object PieceInHoleFit3250 {
 
     fun run(input3250: PieceInHoleFitInput3250): PieceInHoleFitResult3250 {
         val eye3250 = input3250.eye3250
-        val seed3250 = input3250.agwsSeedPose3250
-        val seedBoxForProtection3250 = bbox3250(seed3250.filSeedLocal3250.ifEmpty { input3250.filPresentedLocal3250 })
-        val seedInjectionCountsForProtection3250 =
-            polySectorCounts3250(input3250.seedInjectionPolys3250, seedBoxForProtection3250, eye3250)
-        val protectedNasalFromAgws3250 =
-            (input3250.protectedNasalFromAgws3250 + buildProtectedNasalFromAgws3250(input3250, seedBoxForProtection3250))
-                .distinctBy { poly3250 ->
-                    val p3250 = poly3250.pointsLocal.firstOrNull()
-                    "${p3250?.x?.roundToInt()}:${p3250?.y?.roundToInt()}:${poly3250.pointCount}"
-                }
-        val useProtectedNasal3250 =
-            seed3250.nasalHits3250 > 0 && seedInjectionCountsForProtection3250.nasalPts3250 > 0
+
+        val seedDx3250 = 0f
+        val seedDy3250 = 0f
+        val seedRotDeg3250 = 0f
+        val seedScale3250 = 1f
+
+        val seedFilLocal3250 = input3250.filPresentedLocal3250
+
         val sourcedEvidencePolys3250 = buildSourcedEvidencePolys3250(
-            input3250 = input3250,
-            protectedNasalFromAgws3250 = protectedNasalFromAgws3250,
-            useProtectedNasal3250 = useProtectedNasal3250
-        )
+            input3250 = input3250
+            )
+
         val allEvidencePolys3250 = sourcedEvidencePolys3250.map { it.poly3250 }
+
         val physicalAudit3250 = buildPhysicalPolyAudit3250(
             input3250 = input3250,
             sourcedPolys3250 = sourcedEvidencePolys3250,
-            referenceFilLocal3250 = seed3250.filSeedLocal3250.ifEmpty { input3250.filPresentedLocal3250 }
+            referenceFilLocal3250 = seedFilLocal3250
         )
+
         val authorityAudits3250 = fitAuthorityAudits3250(physicalAudit3250)
         val evidencePolys3250 = authorityAudits3250.map { it.poly3250 }
+
         dumpPieceInput3250(input3250, physicalAudit3250, authorityAudits3250)
+
         logPhysicalPolyAudit3250(
             input3250 = input3250,
             audits3250 = physicalAudit3250,
             stage3250 = "pre_score",
             contributions3250 = emptyMap()
         )
+
         val evidencePts3250 = downsample3250(
-            evidencePolys3250.flatMap { it.pointsLocal }.filter { it.x.isFinite() && it.y.isFinite() },
+            evidencePolys3250
+                .flatMap { it.pointsLocal }
+                .filter { p3250 ->
+                    p3250.x.isFinite() &&
+                            p3250.y.isFinite() &&
+                            !hardMaskHit3250(input3250, p3250)
+                },
             MAX_EVIDENCE_POINTS_3250
         )
+
         val inputPts3250 = evidencePts3250.size
+
         Log.d(
             TAG,
             "PIECE_IN_HOLE_FIT_START3250[${eye3250.wireName3250}] " +
-                "seedDx=${fmt13250(seed3250.dx3250)} seedDy=${fmt13250(seed3250.dy3250)} " +
-                "seedRot=${fmt13250(seed3250.rotDeg3250)} seedScale=${fmt33250(seed3250.scale3250)} " +
-                "pxmmSeed=${fmt33250(input3250.pxPerMmSeed3250)} inputPolys=${allEvidencePolys3250.size} inputPts=$inputPts3250 " +
-                "protectedNasalFromAgws=${protectedNasalFromAgws3250.size} protectedApplied=$useProtectedNasal3250"
+                    "seedDx=${fmt13250(seedDx3250)} seedDy=${fmt13250(seedDy3250)} " +
+                    "seedRot=${fmt13250(seedRotDeg3250)} seedScale=${fmt33250(seedScale3250)} " +
+                    "pxmmSeed=${fmt33250(input3250.pxPerMmSeed3250)} " +
+                    "inputPolys=${allEvidencePolys3250.size} inputPts=$inputPts3250 " +
+                    "authorityPolys=${authorityAudits3250.size}"
         )
+
         logAndDumpInputPolys3250(input3250, allEvidencePolys3250)
         logAndDumpSeed3250(input3250)
 
@@ -180,8 +190,58 @@ object PieceInHoleFit3250 {
             )
         }
 
-        val filSamples3250 = downsample3250(input3250.filPresentedLocal3250, MAX_FIL_SAMPLES_3250)
-        val index3250 = EvidenceIndex3250(evidencePts3250)
+        /*
+         * Agujero sectorizado.
+         *
+         * Importante:
+         * - authorityAudits3250 ya es la evidencia que Piece aceptó para mover.
+         * - No usamos una bolsa global.
+         * - Cada pared del FIL va a consultar sólo su pared equivalente del agujero.
+         */
+        fun evidencePtsForSector3250(sector3250: String): List<PointF> =
+            downsample3250(
+                authorityAudits3250
+                    .filter { it.sector3250 == sector3250 }
+                    .flatMap { it.poly3250.pointsLocal }
+                    .filter { p3250 ->
+                        p3250.x.isFinite() &&
+                                p3250.y.isFinite() &&
+                                !hardMaskHit3250(input3250, p3250)
+                    },
+                MAX_EVIDENCE_POINTS_3250
+            )
+
+        val nasalEvidencePts3250 = evidencePtsForSector3250("NASAL")
+        val temporalEvidencePts3250 = evidencePtsForSector3250("TEMPORAL")
+        val bottomEvidencePts3250 = evidencePtsForSector3250("BOTTOM")
+        val topEvidencePts3250 = evidencePtsForSector3250("TOP")
+
+        val nasalIndex3250 = EvidenceIndex3250(nasalEvidencePts3250)
+        val temporalIndex3250 = EvidenceIndex3250(temporalEvidencePts3250)
+        val bottomIndex3250 = EvidenceIndex3250(bottomEvidencePts3250)
+        val topIndex3250 = EvidenceIndex3250(topEvidencePts3250)
+
+        fun nearestForSector3250(
+            sector3250: String,
+            p3250: PointF
+        ): PointF? =
+            when (sector3250) {
+                "NASAL" -> nasalIndex3250.nearestPoint3250(p3250)
+                "TEMPORAL" -> temporalIndex3250.nearestPoint3250(p3250)
+                "BOTTOM" -> bottomIndex3250.nearestPoint3250(p3250)
+                "TOP" -> topIndex3250.nearestPoint3250(p3250)
+                else -> null
+            }
+
+        Log.d(
+            TAG,
+            "PIECE_SECTOR_INDEX3250[${eye3250.wireName3250}] " +
+                    "nasalPts=${nasalEvidencePts3250.size} " +
+                    "temporalPts=${temporalEvidencePts3250.size} " +
+                    "bottomPts=${bottomEvidencePts3250.size} " +
+                    "topPts=${topEvidencePts3250.size} " +
+                    "source=authorityAudits"
+        )
 
         data class Scored3250(
             val candidate3250: PoseCandidate3250,
@@ -206,37 +266,110 @@ object PieceInHoleFit3250 {
             val fitted3250 = transform3250(input3250.filPresentedLocal3250, candidate3250)
             val fittedSamples3250 = downsample3250(fitted3250, MAX_FIL_SAMPLES_3250)
             val fittedBox3250 = bbox3250(fitted3250) ?: RectF()
+
             val pairs3250 = fittedSamples3250.map { p3250 ->
-                val nearest3250 = index3250.nearestPoint3250(p3250)
+                val sector3250 = sectorOfPoint3250(
+                    p3250 = p3250,
+                    box3250 = fittedBox3250,
+                    eye3250 = input3250.eye3250
+                )
+
+                val nearest3250 = nearestForSector3250(
+                    sector3250 = sector3250,
+                    p3250 = p3250
+                )
+
                 PairDebug3250(
                     fil3250 = p3250,
                     evidence3250 = nearest3250,
-                    dist3250 = nearest3250?.let { hypot(p3250.x - it.x, p3250.y - it.y) } ?: Float.POSITIVE_INFINITY,
-                    sector3250 = sectorOfPoint3250(p3250, fittedBox3250, input3250.eye3250)
+                    dist3250 = nearest3250?.let {
+                        hypot(p3250.x - it.x, p3250.y - it.y)
+                    } ?: Float.POSITIVE_INFINITY,
+                    sector3250 = sector3250
                 )
             }
-            val distances3250 = pairs3250.map { it.dist3250 }
-            val coverage3250 = distances3250.count { it <= HIT_DIST_PX_3250 }.toFloat() /
-                distances3250.size.coerceAtLeast(1).toFloat()
-            val median3250 = percentile3250(distances3250, 0.50f)
-            val p903250 = percentile3250(distances3250, 0.90f)
-            val supports3250 = supports3250(fittedSamples3250, distances3250, fittedBox3250, input3250.eye3250)
+
+            val allDistances3250 = pairs3250.map { it.dist3250 }
+
+            val supports3250 = supports3250(
+                pts3250 = fittedSamples3250,
+                distances3250 = allDistances3250,
+                box3250 = fittedBox3250,
+                eye3250 = input3250.eye3250
+            )
+
+            val nasalPairs3250 = pairs3250.filter { it.sector3250 == "NASAL" }
+            val temporalPairs3250 = pairs3250.filter { it.sector3250 == "TEMPORAL" }
+            val bottomPairs3250 = pairs3250.filter { it.sector3250 == "BOTTOM" }
+
+            val lateralPairs3250 = nasalPairs3250 + temporalPairs3250
+            val lateralDistances3250 = lateralPairs3250.map { it.dist3250 }
+
+            /*
+             * BOTTOM existe por evidencia real del agujero + soporte real.
+             * No por cantidad de puntos bottom del FIL.
+             */
+            val hasBottom3250 =
+                bottomEvidencePts3250.size >= OBSERVED_SECTOR_MIN_PTS_3250 &&
+                        bottomPairs3250.size >= OBSERVED_SECTOR_MIN_PTS_3250 &&
+                        supports3250.bottom3250 >= 0.25f
+
+            val lateralWeight3250 = if (hasBottom3250) 0.69f else 0.99f
+            val bottomWeight3250 = if (hasBottom3250) 0.30f else 0.00f
+            val topWeight3250 = 0.01f
+
+            val lateralScore3250 =
+                min(supports3250.nasal3250, supports3250.temporal3250)
+
+            val bottomScore3250 =
+                if (hasBottom3250) supports3250.bottom3250 else 0f
+
+            val topScore3250 =
+                supports3250.top3250
+
+            val shapeScore3250 =
+                lateralScore3250 * lateralWeight3250 +
+                        bottomScore3250 * bottomWeight3250 +
+                        topScore3250 * topWeight3250
+
+            /*
+             * En esta función coverage = score geométrico útil para movimiento.
+             * No es coverage global observada.
+             */
+            val coverage3250 = shapeScore3250
+
+            val median3250 = percentile3250(lateralDistances3250, 0.50f)
+            val p903250 = percentile3250(lateralDistances3250, 0.90f)
+
+            val lateralMedianPenalty3250 =
+                (median3250 / 24f)
+                    .takeIf { it.isFinite() }
+                    ?.coerceIn(0f, 2f)
+                    ?.times(0.34f)
+                    ?: 0.68f
+
+            val lateralP90Penalty3250 =
+                (p903250 / 48f)
+                    .takeIf { it.isFinite() }
+                    ?.coerceIn(0f, 2f)
+                    ?.times(0.20f)
+                    ?: 0.40f
+
             val sectorErr3250 = sectorErrorMedians3250(pairs3250)
             val wall3250 = WallStats3250(0f, 0f, 0f)
+
             val transformPenalty3250 =
-                abs(candidate3250.dx3250 - seed3250.dx3250) * 0.0035f +
-                    abs(candidate3250.dy3250 - seed3250.dy3250) * 0.0035f +
-                    abs(candidate3250.rotDeg3250 - seed3250.rotDeg3250) * 0.020f +
-                    abs(candidate3250.scale3250 - 1f) * 0.55f
-            val supportBalance3250 =
-                min(supports3250.nasal3250, supports3250.temporal3250) * 0.18f +
-                    max(supports3250.bottom3250, supports3250.top3250) * 0.10f
+                abs(candidate3250.dx3250 - seedDx3250) * 0.0035f +
+                        abs(candidate3250.dy3250 - seedDy3250) * 0.0035f +
+                        abs(candidate3250.rotDeg3250 - seedRotDeg3250) * 0.006f +
+                        abs(candidate3250.scale3250 - 1f) * 0.55f
+
             val score3250 =
-                coverage3250 * 1.45f +
-                    supportBalance3250 -
-                    (median3250 / 24f).coerceIn(0f, 2f) * 0.34f -
-                    (p903250 / 48f).coerceIn(0f, 2f) * 0.20f -
-                    transformPenalty3250
+                shapeScore3250 * 1.45f -
+                        lateralMedianPenalty3250 -
+                        lateralP90Penalty3250 -
+                        transformPenalty3250
+
             return Scored3250(
                 candidate3250 = candidate3250,
                 coverage3250 = coverage3250,
@@ -256,7 +389,6 @@ object PieceInHoleFit3250 {
                 score3250 = score3250
             )
         }
-
         fun candidatesAround3250(
             center3250: PoseCandidate3250,
             dxValues3250: FloatArray,
@@ -283,9 +415,9 @@ object PieceInHoleFit3250 {
         }
 
         val seedCandidate3250 = PoseCandidate3250(
-            dx3250 = seed3250.dx3250.takeIf { it.isFinite() } ?: 0f,
-            dy3250 = seed3250.dy3250.takeIf { it.isFinite() } ?: 0f,
-            rotDeg3250 = seed3250.rotDeg3250.takeIf { it.isFinite() } ?: 0f,
+            dx3250 = seedDx3250,
+            dy3250 = seedDy3250,
+            rotDeg3250 = seedRotDeg3250,
             scale3250 = 1.000f
         )
         var best3250: Scored3250? = null
@@ -299,7 +431,7 @@ object PieceInHoleFit3250 {
             center3250 = seedCandidate3250.copy(scale3250 = 1f),
             dxValues3250 = range3250(-32f, 32f, 4f),
             dyValues3250 = range3250(-24f, 24f, 4f),
-            rotValues3250 = floatArrayOf(-2f, -1f, 0f, 1f, 2f),
+            rotValues3250 = floatArrayOf(-8f, -7f, -6f, -5f, -4f,-3f, -2f, 0f, 2f, 3f, 4f, 5f, 6f,7f, 8f),
             scaleValues3250 = floatArrayOf(1.000f)
         )
         coarse3250.forEach { candidate3250 ->
@@ -413,7 +545,7 @@ object PieceInHoleFit3250 {
             )
         }
         val c3250 = selectedScaleEval3250.candidate3250
-        var observedSelected3250 = scoreObservedCandidate3250(input3250, observedPts3250, c3250)
+        val observedSelected3250 = scoreObservedCandidate3250(input3250, observedPts3250, c3250)
         bestFinal3250 = scoreCandidate3250(c3250)
         val scaleSuggested3250 = innerScale3250.scaleFromInner3250
         val scaleApplied3250 = c3250.scale3250
@@ -506,10 +638,8 @@ object PieceInHoleFit3250 {
             drawableFitDebug3250 &&
                 !physicalAuthority3250.usedForOfficial3250
         val scaleAtMax3250 = false
-        val officialFitOk3250 = officialByCoverage3250
-        val metricValid3250 = officialFitOk3250
         val status3250 = when {
-            officialFitOk3250 -> MetricAuthorityStatus3250.OFFICIAL_VALID
+            officialByCoverage3250 -> MetricAuthorityStatus3250.OFFICIAL_VALID
             drawableFitDebug3250 && !innerScale3250.valid3250 && !seedPxmmAllowed3250 -> MetricAuthorityStatus3250.SCALE_GUESS_ONLY
             physicalAuthority3250.outerDominated3250 -> MetricAuthorityStatus3250.OUTER_DOMINATED_FIT
             scaleGuessOnly3250 && !seedPxmmAllowed3250 -> MetricAuthorityStatus3250.SCALE_GUESS_ONLY
@@ -518,8 +648,8 @@ object PieceInHoleFit3250 {
             else -> MetricAuthorityStatus3250.INVALID_PHYSICAL
         }
         val reason3250 = when {
-            officialFitOk3250 && innerPhysicalPxmmAllowed3250 -> "ok_inner_physical_xpair_piece_in_hole"
-            officialFitOk3250 && seedPxmmAllowed3250 -> "ok_seed_inner_scanline_width_piece_in_hole"
+            officialByCoverage3250 && innerPhysicalPxmmAllowed3250 -> "ok_inner_physical_xpair_piece_in_hole"
+            officialByCoverage3250 && seedPxmmAllowed3250 -> "ok_seed_inner_scanline_width_piece_in_hole"
             !pupilOk3250 -> "no_pupil_landmark"
             !innerScale3250.valid3250 && !seedPxmmAllowed3250 -> "no_inner_width_for_scale"
             !innerScale3250.valid3250 && seedPxmmAllowed3250 -> "seed_inner_scanline_width_scale"
@@ -548,7 +678,6 @@ object PieceInHoleFit3250 {
             candidate3250 = c3250
         )
         logPieceAuthority3250(input3250, physicalAuthority3250)
-        logAndDumpNasalTransfer3250(input3250, allEvidencePolys3250, c3250)
         dumpCorrected3250(input3250, c3250)
         dumpPieceOutput3250(input3250, physicalAudit3250, authorityAudits3250, fittedLocal3250, physicalAuthority3250)
 
@@ -572,7 +701,7 @@ object PieceInHoleFit3250 {
                 "median=${fmt13250(observedSelected3250.observedMedian3250)} p90=${fmt13250(observedSelected3250.observedP903250)} " +
                 "nasalSupport=${fmt33250(observedSelected3250.nasal3250.coverage3250)} temporalSupport=${fmt33250(observedSelected3250.temporal3250.coverage3250)} " +
                 "bottomSupport=${fmt33250(observedSelected3250.bottom3250.coverage3250)} topSupport=${fmt33250(observedSelected3250.top3250.coverage3250)} " +
-                "valid=$valid3250 metricValid=$metricValid3250 status=$status3250 reason=$reason3250 " +
+                "valid=$valid3250 metricValid=$officialByCoverage3250 status=$status3250 reason=$reason3250 " +
                 "drawableFitDebug=$drawableFitDebug3250"
         )
         Log.d(
@@ -585,7 +714,7 @@ object PieceInHoleFit3250 {
                 "p90Debug=${fmt13250(observedSelected3250.observedP903250)} " +
                 "medianDebug=${fmt13250(observedSelected3250.observedMedian3250)} " +
                 "usefulPtsDebug=${observedSelected3250.observedUsefulPts3250} " +
-                "drawableFitDebug=$drawableFitDebug3250 metricValid=$metricValid3250 status=$status3250"
+                "drawableFitDebug=$drawableFitDebug3250 metricValid=$officialByCoverage3250 status=$status3250"
         )
         Log.d(
             TAG,
@@ -597,7 +726,7 @@ object PieceInHoleFit3250 {
                 "bottomState=${observedSelected3250.bottom3250.state3250} topState=${observedSelected3250.top3250.state3250} " +
                 "scaleAtMax=$scaleAtMax3250 sectorsDebugOnly=true " +
                 "innerPhysicalOfficial=${physicalAuthority3250.usedForOfficial3250} outerDominated=${physicalAuthority3250.outerDominated3250} " +
-                "official=$officialFitOk3250 metricValid=$metricValid3250 reason=$reason3250"
+                "official=$officialByCoverage3250 metricValid=$officialByCoverage3250 reason=$reason3250"
         )
         return PieceInHoleFitResult3250(
             eye3250 = eye3250,
@@ -616,7 +745,7 @@ object PieceInHoleFit3250 {
             bottomSupport3250 = observedSelected3250.bottom3250.coverage3250,
             topSupport3250 = observedSelected3250.top3250.coverage3250,
             valid3250 = valid3250,
-            metricValid3250 = metricValid3250,
+            metricValid3250 = officialByCoverage3250,
             status3250 = status3250,
             reason3250 = reason3250
         )
@@ -628,7 +757,7 @@ object PieceInHoleFit3250 {
         pieceEvidencePolys3250: List<EdgeMapPolylineDebug3250.Polyline3250>,
         evidencePts3250: Int
     ): PieceInHoleFitResult3250 {
-        val seed3250 = input3250.agwsSeedPose3250
+        val seed3250 = input3250.seedPose3250
         val candidate3250 = PoseCandidate3250(
             dx3250 = seed3250.dx3250.takeIf { it.isFinite() } ?: 0f,
             dy3250 = seed3250.dy3250.takeIf { it.isFinite() } ?: 0f,
@@ -646,7 +775,7 @@ object PieceInHoleFit3250 {
             bboxAfter3250 = box3250,
             reason3250 = reason3250
         )
-        logAndDumpNasalTransfer3250(input3250, pieceEvidencePolys3250, candidate3250)
+
         Log.d(
             TAG,
             "PIECE_IN_HOLE_FIT_SEARCH3250[${input3250.eye3250.wireName3250}] " +
@@ -889,10 +1018,40 @@ object PieceInHoleFit3250 {
         val fitted3250 = transform3250(input3250.filPresentedLocal3250, candidate3250)
         val fittedBox3250 = bbox3250(fitted3250)
         val fittedSamples3250 = downsample3250(fitted3250, MAX_FIL_SAMPLES_3250)
-        val fittedIndex3250 = EvidenceIndex3250(fittedSamples3250)
+
+        val nasalFilSamples3250 = fittedSamples3250.filter {
+            sectorOfPoint3250(it, fittedBox3250, input3250.eye3250) == "NASAL"
+        }
+        val temporalFilSamples3250 = fittedSamples3250.filter {
+            sectorOfPoint3250(it, fittedBox3250, input3250.eye3250) == "TEMPORAL"
+        }
+        val bottomFilSamples3250 = fittedSamples3250.filter {
+            sectorOfPoint3250(it, fittedBox3250, input3250.eye3250) == "BOTTOM"
+        }
+        val topFilSamples3250 = fittedSamples3250.filter {
+            sectorOfPoint3250(it, fittedBox3250, input3250.eye3250) == "TOP"
+        }
+
+        val nasalFilIndex3250 = EvidenceIndex3250(nasalFilSamples3250)
+        val temporalFilIndex3250 = EvidenceIndex3250(temporalFilSamples3250)
+        val bottomFilIndex3250 = EvidenceIndex3250(bottomFilSamples3250)
+        val topFilIndex3250 = EvidenceIndex3250(topFilSamples3250)
+
+        fun nearestFilDistForSector3250(
+            sector3250: String,
+            p3250: PointF
+        ): Float =
+            when (sector3250) {
+                "NASAL" -> nasalFilIndex3250.nearest3250(p3250)
+                "TEMPORAL" -> temporalFilIndex3250.nearest3250(p3250)
+                "BOTTOM" -> bottomFilIndex3250.nearest3250(p3250)
+                "TOP" -> topFilIndex3250.nearest3250(p3250)
+                else -> Float.POSITIVE_INFINITY
+            }
+
         val evals3250 = observedPts3250.map { p3250 ->
             val sector3250 = sectorOfPoint3250(p3250, fittedBox3250, input3250.eye3250)
-            val dist3250 = fittedIndex3250.nearest3250(p3250)
+            val dist3250 = nearestFilDistForSector3250(sector3250, p3250)
             ObservedPointEval3250(
                 sector3250 = sector3250,
                 dist3250 = dist3250,
@@ -1074,7 +1233,7 @@ object PieceInHoleFit3250 {
         input3250: PieceInHoleFitInput3250,
         evidencePolys3250: List<EdgeMapPolylineDebug3250.Polyline3250>
     ) {
-        val filBox3250 = bbox3250(input3250.agwsSeedPose3250.filSeedLocal3250.ifEmpty { input3250.filPresentedLocal3250 })
+        val filBox3250 = bbox3250(input3250.seedPose3250.filSeedLocal3250.ifEmpty { input3250.filPresentedLocal3250 })
         val counts3250 = polySectorCounts3250(evidencePolys3250, filBox3250, input3250.eye3250)
         Log.d(
             TAG,
@@ -1089,12 +1248,12 @@ object PieceInHoleFit3250 {
         val bmp3250 = baseBitmap3250(input3250) ?: return
         val c3250 = Canvas(bmp3250)
         drawPolysBySector3250(c3250, evidencePolys3250, filBox3250, input3250.eye3250)
-        drawPolyline3250(c3250, input3250.agwsSeedPose3250.filSeedLocal3250.ifEmpty { input3250.filPresentedLocal3250 }, Color.CYAN, 2.2f)
+        drawPolyline3250(c3250, input3250.seedPose3250.filSeedLocal3250.ifEmpty { input3250.filPresentedLocal3250 }, Color.CYAN, 2.2f)
         saveDebug3250(input3250.ctx3250, bmp3250, "PIECE_INPUT_POLYS3250_${input3250.eye3250.wireName3250}")
     }
 
     private fun logAndDumpSeed3250(input3250: PieceInHoleFitInput3250) {
-        val seed3250 = input3250.agwsSeedPose3250
+        val seed3250 = input3250.seedPose3250
         val seedFil3250 = seed3250.filSeedLocal3250.ifEmpty { input3250.filPresentedLocal3250 }
         Log.d(
             TAG,
@@ -1113,7 +1272,7 @@ object PieceInHoleFit3250 {
             scaleApplied3250 = seed3250.scale3250.coerceAtLeast(1.000f),
             bboxBefore3250 = bbox3250(input3250.filPresentedLocal3250),
             bboxAfter3250 = bbox3250(seedFil3250),
-            reason3250 = "piece_seed_output_compares_presented_cyan_to_agws_seed_yellow"
+            reason3250 = "piece_seed_output_compares_presented_cyan_to_seed_yellow"
         )
         dumpSeedFilValidation3250(input3250)
         dumpSeedFilRecalcCompare3250(input3250)
@@ -1122,8 +1281,8 @@ object PieceInHoleFit3250 {
         val c3250 = Canvas(bmp3250)
         drawPolyline3250(c3250, input3250.filPresentedLocal3250, Color.CYAN, 2.0f)
         drawPolyline3250(c3250, seedFil3250, Color.YELLOW, 2.8f)
-        drawAgwsWindows3250(c3250, seed3250.windows3250)
-        drawAgwsHits3250(c3250, seed3250.hits3250)
+        drawSeedWindows3250(c3250, seed3250.windows3250)
+        drawSeedHits3250(c3250, seed3250.hits3250)
         drawPupilAndDirections3250(c3250, input3250)
         saveDebug3250(input3250.ctx3250, bmp3250, "PIECE_SEED_OUTPUT3250_${input3250.eye3250.wireName3250}")
     }
@@ -1138,7 +1297,7 @@ object PieceInHoleFit3250 {
         val evidence3250 = input3250.holeEvidencePolys3250 + input3250.evidencePolys3250
         val finalPts3250 = transform3250(input3250.filPresentedLocal3250, candidate3250)
         drawPolysBySector3250(c3250, evidence3250, bbox3250(finalPts3250), input3250.eye3250)
-        drawPolyline3250(c3250, input3250.agwsSeedPose3250.filSeedLocal3250.ifEmpty { input3250.filPresentedLocal3250 }, Color.rgb(0, 120, 255), 2.2f)
+        drawPolyline3250(c3250, input3250.seedPose3250.filSeedLocal3250.ifEmpty { input3250.filPresentedLocal3250 }, Color.rgb(0, 120, 255), 2.2f)
         drawPolyline3250(c3250, finalPts3250, Color.RED, 2.8f)
         saveDebug3250(input3250.ctx3250, bmp3250, "PIECE_IN_HOLE_CORRECTED3250_${input3250.eye3250.wireName3250}")
     }
@@ -1214,67 +1373,6 @@ object PieceInHoleFit3250 {
         }
     }
 
-    private fun logAndDumpNasalTransfer3250(
-        input3250: PieceInHoleFitInput3250,
-        pieceEvidencePolys3250: List<EdgeMapPolylineDebug3250.Polyline3250>,
-        candidate3250: PoseCandidate3250
-    ) {
-        val seedFil3250 = input3250.agwsSeedPose3250.filSeedLocal3250.ifEmpty { input3250.filPresentedLocal3250 }
-        val seedBox3250 = bbox3250(seedFil3250)
-        val seedInjectionCounts3250 =
-            polySectorCounts3250(input3250.seedInjectionPolys3250, seedBox3250, input3250.eye3250)
-        val periocularCounts3250 =
-            polySectorCounts3250(input3250.periocularPolys3250, seedBox3250, input3250.eye3250)
-        val pieceCounts3250 =
-            polySectorCounts3250(pieceEvidencePolys3250, seedBox3250, input3250.eye3250)
-        val agwsNasalPts3250 = input3250.agwsSeedPose3250.hits3250
-            .filter { it.accepted3250 && it.sector3250 == "NASAL" }
-            .map { it.point3250 }
-            .filter { it.x.isFinite() && it.y.isFinite() }
-        val pieceNasalPts3250 = nasalPoints3250(pieceEvidencePolys3250, seedBox3250, input3250.eye3250)
-        val lostAgwsNasal3250 = agwsNasalPts3250.filter { p3250 ->
-            nearestDistance3250(p3250, pieceNasalPts3250) > HIT_DIST_PX_3250
-        }
-        val lostAt3250 = when {
-            seedInjectionCounts3250.nasalPts3250 <= 0 && agwsNasalPts3250.isNotEmpty() -> "seed_guided_injection"
-            periocularCounts3250.nasalPts3250 < seedInjectionCounts3250.nasalPts3250 -> "periocular_killer"
-            pieceCounts3250.nasalPts3250 < periocularCounts3250.nasalPts3250 -> "piece_role_classifier"
-            lostAgwsNasal3250.isNotEmpty() -> "agws_to_piece_nearest_nasal_gap"
-            else -> "none"
-        }
-        val reason3250 = when (lostAt3250) {
-            "seed_guided_injection" -> "agws_nasal_hits_not_represented_after_seed_guided_injection"
-            "periocular_killer" -> "nasal_points_dropped_by_periocular_filter"
-            "piece_role_classifier" -> "nasal_points_reclassified_or_missing_in_piece_input"
-            "agws_to_piece_nearest_nasal_gap" -> "agws_nasal_hits_without_piece_nasal_neighbor"
-            else -> "nasal_transfer_preserved"
-        }
-        Log.d(
-            TAG,
-            "PIECE_NASAL_TRANSFER3250[${input3250.eye3250.wireName3250}] " +
-                "agwsNasalHits=${input3250.agwsSeedPose3250.nasalHits3250} " +
-                "agwsNasalPts=${agwsNasalPts3250.size} " +
-                "afterSeedInjectionNasalPolys=${seedInjectionCounts3250.nasalPolys3250} " +
-                "afterSeedInjectionNasalPts=${seedInjectionCounts3250.nasalPts3250} " +
-                "afterPeriocularNasalPolys=${periocularCounts3250.nasalPolys3250} " +
-                "afterPeriocularNasalPts=${periocularCounts3250.nasalPts3250} " +
-                "afterPieceRoleNasalPolys=${pieceCounts3250.nasalPolys3250} " +
-                "afterPieceRoleNasalPts=${pieceCounts3250.nasalPts3250} " +
-                "lostAt=$lostAt3250 reason=$reason3250"
-        )
-
-        if (!DEBUG_PIECE_LEGACY_DUMPS_3250) return
-        val bmp3250 = baseBitmap3250(input3250) ?: return
-        val c3250 = Canvas(bmp3250)
-        val finalFil3250 = transform3250(input3250.filPresentedLocal3250, candidate3250)
-        drawPoints3250(c3250, agwsNasalPts3250, Color.rgb(0, 255, 60), 4.0f)
-        drawPoints3250(c3250, pieceNasalPts3250, Color.WHITE, 2.3f)
-        drawPoints3250(c3250, lostAgwsNasal3250, Color.RED, 5.2f)
-        drawPolyline3250(c3250, seedFil3250, Color.CYAN, 2.0f)
-        drawPolyline3250(c3250, finalFil3250, Color.RED, 2.6f)
-        saveDebug3250(input3250.ctx3250, bmp3250, "PIECE_NASAL_TRANSFER3250_${input3250.eye3250.wireName3250}")
-    }
-
     private fun logGreenRedScaleAudit3250(
         eye3250: DnpEyeLabel3250,
         stage3250: String,
@@ -1322,71 +1420,15 @@ object PieceInHoleFit3250 {
         val topPts3250: Int
     )
 
-    private fun buildProtectedNasalFromAgws3250(
-        input3250: PieceInHoleFitInput3250,
-        filBox3250: RectF?
-    ): List<EdgeMapPolylineDebug3250.Polyline3250> {
-        if (input3250.agwsSeedPose3250.nasalHits3250 <= 0) return emptyList()
-        val filPts3250 = input3250.agwsSeedPose3250.filSeedLocal3250.ifEmpty { input3250.filPresentedLocal3250 }
-        if (filPts3250.isEmpty()) return emptyList()
-        val nearPx3250 = max(14f, (input3250.pxPerMmSeed3250.takeIf { it.isFinite() && it > 0f } ?: 5f) * 2.5f)
-        val xGateTol3250 = max(nearPx3250 * 1.5f, (filBox3250?.width() ?: 0f) * 0.10f)
-        val nasalWindows3250 = input3250.agwsSeedPose3250.windows3250.filter { it.sector3250 == "NASAL" }
-        val out3250 = ArrayList<EdgeMapPolylineDebug3250.Polyline3250>()
-        input3250.agwsSeedPose3250.hits3250
-            .filter { it.accepted3250 && it.sector3250 == "NASAL" }
-            .forEach { hit3250 ->
-                val p3250 = hit3250.point3250
-                if (!p3250.x.isFinite() || !p3250.y.isFinite()) return@forEach
-                if (hardMaskHit3250(input3250, p3250)) return@forEach
-                val nearFil3250 = nearestDistance3250(p3250, filPts3250) <= nearPx3250 ||
-                    nearestDistance3250(hit3250.expected3250, filPts3250) <= nearPx3250
-                val inWindow3250 = nasalWindows3250.any { it.rect3250.contains(p3250.x, p3250.y) }
-                val inXGate3250 =
-                    inWindow3250 ||
-                        (
-                            input3250.agwsSeedPose3250.xGateNasalX3250.isFinite() &&
-                                abs(p3250.x - input3250.agwsSeedPose3250.xGateNasalX3250) <= xGateTol3250
-                        )
-                val nasalByGeom3250 = sectorOfPoint3250(p3250, filBox3250, input3250.eye3250) == "NASAL"
-                if (nearFil3250 && inXGate3250 && nasalByGeom3250) {
-                    out3250 += protectedPointPolyline3250(p3250)
-                }
-            }
-        return out3250
-    }
-
-    private fun protectedPointPolyline3250(p3250: PointF): EdgeMapPolylineDebug3250.Polyline3250 {
-        val pts3250 = listOf(
-            PointF(p3250.x, p3250.y - 3f),
-            PointF(p3250.x, p3250.y - 2f),
-            PointF(p3250.x, p3250.y - 1f),
-            PointF(p3250.x, p3250.y),
-            PointF(p3250.x, p3250.y + 1f),
-            PointF(p3250.x, p3250.y + 2f),
-            PointF(p3250.x, p3250.y + 3f)
-        )
-        val l3250 = pts3250.minOf { it.x }.roundToInt()
-        val t3250 = pts3250.minOf { it.y }.roundToInt()
-        val r3250 = pts3250.maxOf { it.x }.roundToInt()
-        val b3250 = pts3250.maxOf { it.y }.roundToInt()
-        return EdgeMapPolylineDebug3250.Polyline3250(
-            pointsLocal = pts3250,
-            pointsGlobal = pts3250.map { PointF(it.x, it.y) },
-            areaPx = 0.0,
-            perimeterPx = 6.0,
-            bboxLocal = CvRect3250(l3250, t3250, max(1, r3250 - l3250 + 1), max(1, b3250 - t3250 + 1)),
-            pointCount = pts3250.size
-        )
-    }
-
     private fun buildSourcedEvidencePolys3250(
-        input3250: PieceInHoleFitInput3250,
-        protectedNasalFromAgws3250: List<EdgeMapPolylineDebug3250.Polyline3250>,
-        useProtectedNasal3250: Boolean
+        input3250: PieceInHoleFitInput3250
     ): List<SourcedEvidencePoly3250> {
         val out3250 = ArrayList<SourcedEvidencePoly3250>()
-        fun addAll3250(source3250: String, polys3250: List<EdgeMapPolylineDebug3250.Polyline3250>) {
+
+        fun addAll3250(
+            source3250: String,
+            polys3250: List<EdgeMapPolylineDebug3250.Polyline3250>
+        ) {
             polys3250.forEach { poly3250 ->
                 out3250 += SourcedEvidencePoly3250(
                     polyId3250 = out3250.size,
@@ -1395,9 +1437,10 @@ object PieceInHoleFit3250 {
                 )
             }
         }
-        addAll3250("holeRaw", input3250.holeEvidencePolys3250)
-        addAll3250("normal", input3250.evidencePolys3250)
-        if (useProtectedNasal3250) addAll3250("protectedNasal", protectedNasalFromAgws3250)
+
+        addAll3250("officialOuter", input3250.holeEvidencePolys3250)
+        addAll3250("officialInner", input3250.evidencePolys3250)
+
         return out3250
     }
 
@@ -1413,7 +1456,8 @@ object PieceInHoleFit3250 {
             val distanceToPupil3250 = input3250.pupilLocal3250?.let { pupil3250 ->
                 medianDistanceToPoint3250(poly3250.pointsLocal, pupil3250)
             } ?: Float.NaN
-            val distanceToFil3250 = minDistanceToPolyline3250(poly3250.pointsLocal, referenceFilLocal3250)
+            val distanceToFil3250 =
+                minDistanceToPolyline3250(poly3250.pointsLocal, referenceFilLocal3250)
             PhysicalPolyAudit3250(
                 polyId3250 = sourced3250.polyId3250,
                 source3250 = sourced3250.source3250,
@@ -1424,7 +1468,11 @@ object PieceInHoleFit3250 {
                 observedUsablePts3250 = poly3250.pointsLocal.count { p3250 ->
                     p3250.x.isFinite() && p3250.y.isFinite() && !hardMaskHit3250(input3250, p3250)
                 },
-                physicalSide3250 = PhysicalSide3250.AMBIGUOUS,
+                physicalSide3250 = when (sourced3250.source3250) {
+                    "officialInner" -> PhysicalSide3250.INNER_PHYSICAL
+                    "officialOuter" -> PhysicalSide3250.OUTER_OR_BODY
+                    else -> PhysicalSide3250.AMBIGUOUS
+                },
                 poly3250 = poly3250
             )
         }
@@ -1435,14 +1483,16 @@ object PieceInHoleFit3250 {
             val maxDistance3250 = finite3250.maxOfOrNull { it.distanceToPupil3250 } ?: Float.NaN
             val separated3250 =
                 minDistance3250.isFinite() &&
-                    maxDistance3250.isFinite() &&
-                    maxDistance3250 - minDistance3250 >= PHYSICAL_SIDE_SEPARATION_PX_3250
+                        maxDistance3250.isFinite() &&
+                        maxDistance3250 - minDistance3250 >= PHYSICAL_SIDE_SEPARATION_PX_3250
             sectorAudits3250.forEach { audit3250 ->
                 val side3250 = when {
                     separated3250 && audit3250.distanceToPupil3250 <= minDistance3250 + PHYSICAL_SIDE_SEPARATION_PX_3250 ->
                         PhysicalSide3250.INNER_PHYSICAL
+
                     separated3250 && audit3250.distanceToPupil3250.isFinite() ->
                         PhysicalSide3250.OUTER_OR_BODY
+
                     else ->
                         physicalSideByReferenceBox3250(
                             sector3250 = audit3250.sector3250,
@@ -1454,9 +1504,8 @@ object PieceInHoleFit3250 {
                 sideByPolyId3250[audit3250.polyId3250] = side3250
             }
         }
-        return preliminary3250.map { audit3250 ->
-            audit3250.copy(physicalSide3250 = sideByPolyId3250[audit3250.polyId3250] ?: PhysicalSide3250.AMBIGUOUS)
-        }
+        return preliminary3250
+
     }
 
     private fun fitAuthorityAudits3250(
@@ -1614,16 +1663,46 @@ object PieceInHoleFit3250 {
         val authorityIds3250 = authorityAudits3250.map { it.polyId3250 }.toSet()
         val innerAudits3250 = audits3250.filter { it.physicalSide3250 == PhysicalSide3250.INNER_PHYSICAL }
         val outerAudits3250 = audits3250.filter { it.physicalSide3250 == PhysicalSide3250.OUTER_OR_BODY }
-        val innerDistsBySector3250 = pointDistancesBySector3250(input3250, innerAudits3250, fittedSamples3250)
-        val outerDists3250 = pointDistancesBySector3250(input3250, outerAudits3250, fittedSamples3250).values.flatten()
-        val movePts3250 = pointDistancesBySector3250(
-            input3250,
-            authorityAudits3250.filter { it.polyId3250 in authorityIds3250 },
-            fittedSamples3250
-        ).values.flatten()
-        val innerDists3250 = innerDistsBySector3250.values.flatten()
-        val innerCoverage3250 = coverage3250(innerDists3250, OBSERVED_BAND_PX_3250)
-        val outerCoverage3250 = coverage3250(outerDists3250, OBSERVED_BAND_PX_3250)
+        val innerDistsBySector3250 =
+            pointDistancesBySector3250(input3250, innerAudits3250, fittedSamples3250)
+
+        val outerDistsBySector3250 =
+            pointDistancesBySector3250(input3250, outerAudits3250, fittedSamples3250)
+
+        val moveDistsBySector3250 =
+            pointDistancesBySector3250(
+                input3250,
+                authorityAudits3250.filter { it.polyId3250 in authorityIds3250 },
+                fittedSamples3250
+            )
+
+        /*
+         * Autoridad física oficial:
+         * TOP NO participa.
+         *
+         * TOP puede existir, se loguea como sector,
+         * pero no mejora innerCoverage / median / p90 / usedForOfficial.
+         */
+        val innerCoreDists3250 =
+            innerDistsBySector3250["NASAL"].orEmpty() +
+                    innerDistsBySector3250["TEMPORAL"].orEmpty() +
+                    innerDistsBySector3250["BOTTOM"].orEmpty()
+
+        val outerCoreDists3250 =
+            outerDistsBySector3250["NASAL"].orEmpty() +
+                    outerDistsBySector3250["TEMPORAL"].orEmpty() +
+                    outerDistsBySector3250["BOTTOM"].orEmpty()
+
+        val moveCorePts3250 =
+            moveDistsBySector3250["NASAL"].orEmpty() +
+                    moveDistsBySector3250["TEMPORAL"].orEmpty() +
+                    moveDistsBySector3250["BOTTOM"].orEmpty()
+
+        val innerCoverage3250 =
+            coverage3250(innerCoreDists3250, OBSERVED_BAND_PX_3250)
+
+        val outerCoverage3250 =
+            coverage3250(outerCoreDists3250, OBSERVED_BAND_PX_3250)
         val nasal3250 = authoritySector3250(innerDistsBySector3250["NASAL"].orEmpty())
         val temporal3250 = authoritySector3250(innerDistsBySector3250["TEMPORAL"].orEmpty())
         val bottom3250 = authoritySector3250(innerDistsBySector3250["BOTTOM"].orEmpty())
@@ -1632,27 +1711,30 @@ object PieceInHoleFit3250 {
         val lateralPairOk3250 = nasal3250.authoritative3250 && temporal3250.authoritative3250
         val bottomOk3250 = bottom3250.authoritative3250
         val innerPhysicalEnough3250 =
-            innerDists3250.size >= 12 &&
-                lateralOk3250 &&
-                (bottomOk3250 || lateralPairOk3250)
+            innerCoreDists3250.size >= 12 &&
+                    lateralOk3250 &&
+                    (bottomOk3250 || lateralPairOk3250)
+
         val fitAgainstInnerGood3250 =
             innerCoverage3250 >= 0.58f &&
-                percentile3250(innerDists3250, 0.50f).let { it.isFinite() && it <= 18f } &&
-                percentile3250(innerDists3250, 0.90f).let { it.isFinite() && it <= 40f }
+                    percentile3250(innerCoreDists3250, 0.50f).let { it.isFinite() && it <= 18f } &&
+                    percentile3250(innerCoreDists3250, 0.90f).let { it.isFinite() && it <= 40f }
+
         val outerDominated3250 =
-            outerDists3250.size >= 8 &&
-                (
-                    outerDists3250.size > innerDists3250.size * 3 / 2 ||
-                        outerCoverage3250 > innerCoverage3250 + 0.12f
-                    )
-        val usedForMove3250 = movePts3250.size >= 8
+            outerCoreDists3250.size >= 8 &&
+                    (
+                            outerCoreDists3250.size > innerCoreDists3250.size * 3 / 2 ||
+                                    outerCoverage3250 > innerCoverage3250 + 0.12f
+                            )
+
+        val usedForMove3250 = moveCorePts3250.size >= 8
         val usedForOfficial3250 =
             usedForMove3250 &&
                 innerPhysicalEnough3250 &&
                 fitAgainstInnerGood3250
         val reason3250 = when {
             usedForOfficial3250 -> "ok_inner_physical_piece_in_hole"
-            innerDists3250.isEmpty() -> "no_inner_physical_evidence"
+            innerCoreDists3250.isEmpty() -> "no_inner_physical_evidence"
             !lateralOk3250 -> "inner_lateral_not_authoritative"
             !innerPhysicalEnough3250 -> "inner_physical_not_enough"
             !fitAgainstInnerGood3250 -> "fit_against_inner_not_good"
@@ -1661,12 +1743,12 @@ object PieceInHoleFit3250 {
             else -> "inner_physical_not_authoritative"
         }
         return PiecePhysicalAuthorityScore3250(
-            innerPts3250 = innerDists3250.size,
-            outerPts3250 = outerDists3250.size,
+            innerPts3250 = innerCoreDists3250.size,
+            outerPts3250 = outerCoreDists3250.size,
             innerCoverage3250 = innerCoverage3250,
             outerCoverage3250 = outerCoverage3250,
-            innerMedian3250 = percentile3250(innerDists3250, 0.50f),
-            innerP903250 = percentile3250(innerDists3250, 0.90f),
+            innerMedian3250 = percentile3250(innerCoreDists3250, 0.50f),
+            innerP903250 = percentile3250(innerCoreDists3250, 0.90f),
             outerDominated3250 = outerDominated3250,
             usedForMove3250 = usedForMove3250,
             usedForOfficial3250 = usedForOfficial3250,
@@ -2043,17 +2125,55 @@ object PieceInHoleFit3250 {
             "BOTTOM" to ArrayList<Float>(),
             "TOP" to ArrayList<Float>()
         )
+
+        val fittedBox3250 = bbox3250(fittedSamples3250)
+
+        val nasalFilSamples3250 = fittedSamples3250.filter {
+            sectorOfPoint3250(it, fittedBox3250, input3250.eye3250) == "NASAL"
+        }
+        val temporalFilSamples3250 = fittedSamples3250.filter {
+            sectorOfPoint3250(it, fittedBox3250, input3250.eye3250) == "TEMPORAL"
+        }
+        val bottomFilSamples3250 = fittedSamples3250.filter {
+            sectorOfPoint3250(it, fittedBox3250, input3250.eye3250) == "BOTTOM"
+        }
+        val topFilSamples3250 = fittedSamples3250.filter {
+            sectorOfPoint3250(it, fittedBox3250, input3250.eye3250) == "TOP"
+        }
+
+        val nasalFilIndex3250 = EvidenceIndex3250(nasalFilSamples3250)
+        val temporalFilIndex3250 = EvidenceIndex3250(temporalFilSamples3250)
+        val bottomFilIndex3250 = EvidenceIndex3250(bottomFilSamples3250)
+        val topFilIndex3250 = EvidenceIndex3250(topFilSamples3250)
+
+        fun nearestToFilSector3250(
+            sector3250: String,
+            p3250: PointF
+        ): Float =
+            when (sector3250) {
+                "NASAL" -> nasalFilIndex3250.nearest3250(p3250)
+                "TEMPORAL" -> temporalFilIndex3250.nearest3250(p3250)
+                "BOTTOM" -> bottomFilIndex3250.nearest3250(p3250)
+                "TOP" -> topFilIndex3250.nearest3250(p3250)
+                else -> Float.POSITIVE_INFINITY
+            }
+
         audits3250.forEach { audit3250 ->
             val bucket3250 = out3250[audit3250.sector3250] ?: return@forEach
+
             audit3250.poly3250.pointsLocal.forEach { p3250 ->
                 if (!p3250.x.isFinite() || !p3250.y.isFinite()) return@forEach
                 if (hardMaskHit3250(input3250, p3250)) return@forEach
-                bucket3250 += nearestDistance3250(p3250, fittedSamples3250)
+
+                bucket3250 += nearestToFilSector3250(
+                    sector3250 = audit3250.sector3250,
+                    p3250 = p3250
+                )
             }
         }
+
         return out3250
     }
-
     private fun authoritySector3250(dists3250: List<Float>): PhysicalAuthoritySector3250 {
         val coverage3250 = coverage3250(dists3250, OBSERVED_BAND_PX_3250)
         val median3250 = percentile3250(dists3250, 0.50f)
@@ -2206,7 +2326,7 @@ object PieceInHoleFit3250 {
         if (!DEBUG_SEED_FIL_AUDIT_DUMPS_3250) return
         val eye3250 = input3250.eye3250.wireName3250
         val currentFil3250 = input3250.filPresentedLocal3250
-        val seedFil3250 = input3250.agwsSeedPose3250.filSeedLocal3250
+        val seedFil3250 = input3250.seedPose3250.filSeedLocal3250
         val stats3250 = validateCurrentFilAgainstSeed3250(input3250)
         Log.d(
             TAG,
@@ -2230,7 +2350,7 @@ object PieceInHoleFit3250 {
         if (!DEBUG_SEED_FIL_AUDIT_DUMPS_3250) return
         val eye3250 = input3250.eye3250.wireName3250
         val currentFil3250 = input3250.filPresentedLocal3250
-        val seed3250 = input3250.agwsSeedPose3250
+        val seed3250 = input3250.seedPose3250
         val seedFil3250 = seed3250.filSeedLocal3250
         val currentBox3250 = bbox3250(currentFil3250)
         val seedBox3250 = bbox3250(seedFil3250)
@@ -2271,9 +2391,9 @@ object PieceInHoleFit3250 {
         val seedBox3250 = bbox3250(seedFil3250.ifEmpty { input3250.filPresentedLocal3250 })
         drawEdgePointsFromInput3250(c3250, input3250.officialEdgeU83250, c3250.width, c3250.height)
         drawPolysBySector3250(c3250, input3250.seedInjectionPolys3250, seedBox3250, input3250.eye3250)
-        drawPolysBySector3250(c3250, input3250.protectedNasalFromAgws3250, seedBox3250, input3250.eye3250)
-        drawAgwsWindows3250(c3250, input3250.agwsSeedPose3250.windows3250)
-        drawAgwsHits3250(c3250, input3250.agwsSeedPose3250.hits3250)
+        drawPolysBySector3250(c3250, input3250.protectedNasalFromSeed3250, seedBox3250, input3250.eye3250)
+        drawSeedWindows3250(c3250, input3250.seedPose3250.windows3250)
+        drawSeedHits3250(c3250, input3250.seedPose3250.hits3250)
         drawPupilAndDirections3250(c3250, input3250)
     }
 
@@ -2297,7 +2417,7 @@ object PieceInHoleFit3250 {
 
     private fun validateCurrentFilAgainstSeed3250(input3250: PieceInHoleFitInput3250): SeedFilValidationStats3250 {
         val currentFil3250 = input3250.filPresentedLocal3250
-        val seedFil3250 = input3250.agwsSeedPose3250.filSeedLocal3250
+        val seedFil3250 = input3250.seedPose3250.filSeedLocal3250
         if (currentFil3250.size < 8) return SeedFilValidationStats3250(false, Float.NaN, Float.NaN, "current_fil_insufficient")
         if (seedFil3250.size < 8) return SeedFilValidationStats3250(false, Float.NaN, Float.NaN, "seed_fil_insufficient")
         val currentSamples3250 = downsample3250(currentFil3250, MAX_FIL_SAMPLES_3250)
@@ -2491,18 +2611,68 @@ object PieceInHoleFit3250 {
             if (totals3250[index3250] <= 0) 0f else hits3250[index3250].toFloat() / totals3250[index3250].toFloat()
         return Supports3250(ratio3250(0), ratio3250(1), ratio3250(2), ratio3250(3))
     }
-
-    private fun sectorOfPoint3250(p3250: PointF, box3250: RectF?, eye3250: DnpEyeLabel3250): String {
+    private fun sectorOfPoint3250(
+        p3250: PointF,
+        box3250: RectF?,
+        eye3250: DnpEyeLabel3250
+    ): String {
         val b3250 = box3250 ?: return "TEMPORAL"
-        val cy3250 = b3250.centerY()
+
+        val w3250 = b3250.width()
+        val h3250 = b3250.height()
+
+        if (!w3250.isFinite() || !h3250.isFinite() || w3250 <= 1f || h3250 <= 1f) {
+            return "TEMPORAL"
+        }
+
         val cx3250 = b3250.centerX()
-        val lateralWall3250 = abs(p3250.x - cx3250) >= b3250.width() * 0.30f
-        if (lateralWall3250) {
+        val cy3250 = b3250.centerY()
+
+        /*
+         * Coordenadas normalizadas contra la caja del FIL.
+         *
+         * nx = -1..+1 aprox de izquierda a derecha
+         * ny = -1..+1 aprox de arriba a abajo
+         */
+        val nx3250 = (p3250.x - cx3250) / (w3250 * 0.5f)
+        val ny3250 = (p3250.y - cy3250) / (h3250 * 0.5f)
+
+        val ax3250 = abs(nx3250)
+        val ay3250 = abs(ny3250)
+
+        /*
+         * Regla crítica:
+         * TOP/BOTTOM se deciden antes que lateral cuando el punto
+         * está claramente en una tapa vertical.
+         *
+         * Esto evita que las esquinas superiores del aro entren como NASAL/TEMPORAL.
+         */
+        val clearlyTopOrBottom3250 =
+            ay3250 >= 0.36f &&
+                    ay3250 >= ax3250 * 0.45f
+
+        if (clearlyTopOrBottom3250) {
+            return if (ny3250 >= 0f) "BOTTOM" else "TOP"
+        }
+
+        /*
+         * Lateral verdadero:
+         * lejos del centro en X, pero no dominado por vertical.
+         */
+        val clearlyLateral3250 =
+            ax3250 >= 0.60f
+
+        if (clearlyLateral3250) {
             return if (isNasal3250(p3250.x, cx3250, eye3250)) "NASAL" else "TEMPORAL"
         }
+
+        /*
+         * Zona central restante.
+         * Acá usamos una decisión suave para no dejar puntos sin sector.
+         */
         return when {
-            p3250.y >= cy3250 + b3250.height() * 0.18f -> "BOTTOM"
-            p3250.y <= cy3250 - b3250.height() * 0.18f -> "TOP"
+            ny3250 >= 0.36f -> "BOTTOM"
+            ny3250 <= -0.36f -> "TOP"
             isNasal3250(p3250.x, cx3250, eye3250) -> "NASAL"
             else -> "TEMPORAL"
         }
@@ -2551,7 +2721,7 @@ object PieceInHoleFit3250 {
         val w3250 = input3250.rimInput3250?.roiW3250 ?: return null
         val h3250 = input3250.rimInput3250.roiH3250
         if (w3250 <= 0 || h3250 <= 0) return null
-        val bmp3250 = Bitmap.createBitmap(w3250, h3250, Bitmap.Config.ARGB_8888)
+        val bmp3250 = createBitmap(w3250, h3250)
         val pixels3250 = IntArray(w3250 * h3250)
         val gray3250 = input3250.grayRoiU83250
         for (i3250 in pixels3250.indices) {
@@ -2629,7 +2799,7 @@ object PieceInHoleFit3250 {
             style = Paint.Style.STROKE
             strokeWidth = 1.2f
         }
-        val midX3250 = input3250.agwsSeedPose3250.midlineXLocal3250
+        val midX3250 = input3250.seedPose3250.midlineXLocal3250
         if (midX3250.isFinite()) c3250.drawLine(midX3250, 0f, midX3250, h3250, pMid3250)
         val pNasal3250 = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = Color.rgb(0, 255, 80)
@@ -2644,18 +2814,52 @@ object PieceInHoleFit3250 {
         c3250.drawLine(x03250 + dir3250 * 30f, y3250 - 14f, x03250 + dir3250 * 22f, y3250 - 8f, pNasal3250)
     }
 
-    private fun drawAgwsHits3250(c3250: Canvas, hits3250: List<PieceAgwsHitDebug3250>) {
-        val pOk3250 = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.rgb(0, 255, 80); style = Paint.Style.FILL }
-        val pBad3250 = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.rgb(255, 60, 60); style = Paint.Style.FILL }
-        val pExpected3250 = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE; style = Paint.Style.STROKE; strokeWidth = 1.1f }
+    private fun drawSeedHits3250(
+        c3250: Canvas,
+        hits3250: List<PieceSeedHitDebug3250>
+    ) {
+        val pOk3250 = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.rgb(0, 255, 80)
+            style = Paint.Style.FILL
+        }
+        val pBad3250 = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.rgb(255, 60, 60)
+            style = Paint.Style.FILL
+        }
+        val pExpected3250 = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.WHITE
+            style = Paint.Style.STROKE
+            strokeWidth = 1.1f
+        }
+
         hits3250.forEach { hit3250 ->
-            c3250.drawLine(hit3250.expected3250.x, hit3250.expected3250.y, hit3250.point3250.x, hit3250.point3250.y, pExpected3250)
-            c3250.drawCircle(hit3250.expected3250.x, hit3250.expected3250.y, 2.4f, pExpected3250)
-            c3250.drawCircle(hit3250.point3250.x, hit3250.point3250.y, if (hit3250.accepted3250) 3.0f else 2.2f, if (hit3250.accepted3250) pOk3250 else pBad3250)
+            c3250.drawLine(
+                hit3250.expected3250.x,
+                hit3250.expected3250.y,
+                hit3250.point3250.x,
+                hit3250.point3250.y,
+                pExpected3250
+            )
+
+            c3250.drawCircle(
+                hit3250.expected3250.x,
+                hit3250.expected3250.y,
+                2.4f,
+                pExpected3250
+            )
+
+            c3250.drawCircle(
+                hit3250.point3250.x,
+                hit3250.point3250.y,
+                if (hit3250.accepted3250) 3.0f else 2.2f,
+                if (hit3250.accepted3250) pOk3250 else pBad3250
+            )
         }
     }
-
-    private fun drawAgwsWindows3250(c3250: Canvas, windows3250: List<PieceAgwsWindowDebug3250>) {
+    private fun drawSeedWindows3250(
+        c3250: Canvas,
+        windows3250: List<PieceSeedWindowDebug3250>
+    ) {
         val pWindow3250 = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = Color.argb(190, 255, 255, 255)
             style = Paint.Style.STROKE
@@ -2666,12 +2870,25 @@ object PieceInHoleFit3250 {
             style = Paint.Style.STROKE
             strokeWidth = 1.0f
         }
+
         windows3250.forEach { window3250 ->
             c3250.drawRect(window3250.rect3250, pWindow3250)
             if (window3250.verticalScan3250) {
-                c3250.drawLine(window3250.expectedSide3250, window3250.rect3250.top, window3250.expectedSide3250, window3250.rect3250.bottom, pExpected3250)
+                c3250.drawLine(
+                    window3250.expectedSide3250,
+                    window3250.rect3250.top,
+                    window3250.expectedSide3250,
+                    window3250.rect3250.bottom,
+                    pExpected3250
+                )
             } else {
-                c3250.drawLine(window3250.rect3250.left, window3250.expectedSide3250, window3250.rect3250.right, window3250.expectedSide3250, pExpected3250)
+                c3250.drawLine(
+                    window3250.rect3250.left,
+                    window3250.expectedSide3250,
+                    window3250.rect3250.right,
+                    window3250.expectedSide3250,
+                    pExpected3250
+                )
             }
         }
     }
