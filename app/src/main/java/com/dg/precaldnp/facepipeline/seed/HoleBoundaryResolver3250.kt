@@ -12,6 +12,7 @@ import com.dg.precaldnp.vision.EdgeMapPolylineDebug3250
 import com.dg.precaldnp.vision.EdgeMapPolylineDebugRenderer3250
 import java.util.Locale
 import kotlin.math.abs
+import kotlin.math.hypot
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
@@ -130,6 +131,13 @@ object HoleBoundaryResolver3250 {
     private data class PolySegment3250(
         val a3250: PointF,
         val b3250: PointF,
+        val polyIndex3250: Int,
+        val segIndex3250: Int,
+        val lateralScore3250: Float
+    )
+    private data class HorizontalHit3250(
+        val x3250: Float,
+        val lateralScore3250: Float,
         val polyIndex3250: Int,
         val segIndex3250: Int
     )
@@ -427,27 +435,37 @@ object HoleBoundaryResolver3250 {
         for (yInt3250 in startY3250..endY3250) {
             val y3250 = yInt3250.toFloat()
 
-            val xs3250 =
+            val lateralMinScore3250 = 0.35f
+
+            val hits3250 =
                 horizontalIntersections3250(
                     y3250 = y3250,
                     segments3250 = segments3250
-                ).sorted()
+                )
+                    .filter { it.lateralScore3250 >= lateralMinScore3250 }
+                    .sortedBy { it.x3250 }
 
-            if (xs3250.size < 2) continue
+            if (hits3250.size < 2) continue
 
             val leftCandidates3250 =
-                xs3250.filter { it < input3250.pupilLocal3250.x }
+                hits3250.filter { it.x3250 < input3250.pupilLocal3250.x }
 
             val rightCandidates3250 =
-                xs3250.filter { it > input3250.pupilLocal3250.x }
+                hits3250.filter { it.x3250 > input3250.pupilLocal3250.x }
 
             if (leftCandidates3250.isEmpty() || rightCandidates3250.isEmpty()) continue
 
+            val leftHit3250 =
+                leftCandidates3250.maxByOrNull { it.x3250 } ?: continue
+
+            val rightHit3250 =
+                rightCandidates3250.minByOrNull { it.x3250 } ?: continue
+
             val leftX3250 =
-                leftCandidates3250.maxOrNull() ?: continue
+                leftHit3250.x3250
 
             val rightX3250 =
-                rightCandidates3250.minOrNull() ?: continue
+                rightHit3250.x3250
 
             if (rightX3250 <= leftX3250) continue
 
@@ -471,7 +489,7 @@ object HoleBoundaryResolver3250 {
                 centerX3250 = (leftX3250 + rightX3250) * 0.5f,
                 leftSupport3250 = leftCandidates3250.size,
                 rightSupport3250 = rightCandidates3250.size,
-                horizontalSupport3250 = xs3250.size,
+                horizontalSupport3250 = hits3250.size,
                 radialVerticalSupport3250 = radialVerticalSupport3250,
                 score3250 = width3250,
                 source3250 = "VERTICAL_SWEEP_WIDTH_PROFILE"
@@ -584,126 +602,6 @@ object HoleBoundaryResolver3250 {
         )
     }
 
-    /**
-     * Barrido horizontal limpio, dentro del resolver.
-     * No es el scanner viejo.
-     *
-     * Para cada Y, toma:
-     * - leftX = primer cruce hacia la izquierda desde pupila
-     * - rightX = primer cruce hacia la derecha desde pupila
-     */
-    private fun bestSampleFromHorizontalPolylineScan3250(
-        input3250: Input3250,
-        topY3250: Float,
-        bottomY3250: Float
-    ): BoundarySample3250? {
-        val segments3250 =
-            buildSegments3250(input3250.sourcePolys3250)
-
-        if (segments3250.isEmpty()) return null
-
-        val pxmm3250 =
-            input3250.pxPerMmGuess3250
-                .takeIf { it.isFinite() && it > 0.5f }
-                ?: 5f
-
-        val vboxPxGuess3250 =
-            input3250.vboxInnerMm3250
-                .takeIf { it.isFinite() && it > 1f }
-                ?.let { it * pxmm3250 }
-                ?: (input3250.roiH3250 * 0.45f)
-
-        val yMin3250 =
-            if (topY3250.isFinite()) {
-                topY3250
-            } else {
-                input3250.pupilLocal3250.y - vboxPxGuess3250 * 0.45f
-            }.coerceIn(0f, (input3250.roiH3250 - 1).toFloat())
-
-        val yMax3250 =
-            if (bottomY3250.isFinite()) {
-                bottomY3250
-            } else {
-                input3250.pupilLocal3250.y + vboxPxGuess3250 * 0.65f
-            }.coerceIn(0f, (input3250.roiH3250 - 1).toFloat())
-
-        if (yMax3250 <= yMin3250 + 4f) return null
-
-        var best3250: BoundarySample3250? = null
-
-        val startY3250 = yMin3250.roundToInt()
-        val endY3250 = yMax3250.roundToInt()
-
-        for (yInt3250 in startY3250..endY3250) {
-            val y3250 = yInt3250.toFloat()
-
-            val xs3250 =
-                horizontalIntersections3250(
-                    y3250 = y3250,
-                    segments3250 = segments3250
-                ).sorted()
-
-            if (xs3250.size < 2) continue
-
-            val leftCandidates3250 =
-                xs3250.filter { it < input3250.pupilLocal3250.x }
-
-            val rightCandidates3250 =
-                xs3250.filter { it > input3250.pupilLocal3250.x }
-
-            if (leftCandidates3250.isEmpty() || rightCandidates3250.isEmpty()) continue
-
-            val leftX3250 =
-                leftCandidates3250.maxOrNull() ?: continue
-
-            val rightX3250 =
-                rightCandidates3250.minOrNull() ?: continue
-
-            if (rightX3250 <= leftX3250) continue
-
-            val width3250 =
-                rightX3250 - leftX3250
-
-            if (width3250 < 20f) continue
-
-            val radialVerticalSupport3250 =
-                input3250.radial3250.rays3250.count { ray3250 ->
-                    ray3250.firstHit3250 != null &&
-                            ray3250.firstOrientation3250 == "VERTICAL" &&
-                            abs(ray3250.firstHit3250.y - y3250) <= max(4f, pxmm3250 * 0.85f)
-                }
-
-            val score3250 =
-                width3250 +
-                        xs3250.size * 0.35f +
-                        radialVerticalSupport3250 * 1.50f
-
-            val sample3250 =
-                BoundarySample3250(
-                    yPx3250 = y3250,
-                    leftX3250 = leftX3250,
-                    rightX3250 = rightX3250,
-                    widthPx3250 = width3250,
-                    centerX3250 = (leftX3250 + rightX3250) * 0.5f,
-                    leftSupport3250 = leftCandidates3250.size,
-                    rightSupport3250 = rightCandidates3250.size,
-                    horizontalSupport3250 = xs3250.size,
-                    radialVerticalSupport3250 = radialVerticalSupport3250,
-                    score3250 = score3250,
-                    source3250 = "POLY_HORIZONTAL_FIRST_SCAN_WIDTH"
-                )
-
-            if (
-                best3250 == null ||
-                sample3250.score3250 > best3250.score3250
-            ) {
-                best3250 = sample3250
-            }
-        }
-
-        return best3250
-    }
-
     private fun findMaxWidthFilLine3250(
         filPtsMm3250: List<PointF>,
         fallbackHboxMm3250: Float
@@ -795,11 +693,23 @@ object HoleBoundaryResolver3250 {
                     b3250.x.isFinite() &&
                     b3250.y.isFinite()
                 ) {
+                    val dx3250 = b3250.x - a3250.x
+                    val dy3250 = b3250.y - a3250.y
+                    val len3250 = hypot(dx3250, dy3250)
+
+                    val lateralScore3250 =
+                        if (len3250 > 1e-4f) {
+                            abs(dy3250) / len3250
+                        } else {
+                            0f
+                        }
+
                     out3250 += PolySegment3250(
                         a3250 = a3250,
                         b3250 = b3250,
                         polyIndex3250 = polyIndex3250,
-                        segIndex3250 = i3250 - 1
+                        segIndex3250 = i3250 - 1,
+                        lateralScore3250 = lateralScore3250
                     )
                 }
             }
@@ -811,8 +721,8 @@ object HoleBoundaryResolver3250 {
     private fun horizontalIntersections3250(
         y3250: Float,
         segments3250: List<PolySegment3250>
-    ): List<Float> {
-        val xs3250 = ArrayList<Float>()
+    ): List<HorizontalHit3250> {
+        val hits3250 = ArrayList<HorizontalHit3250>()
 
         for (seg3250 in segments3250) {
             val y13250 = seg3250.a3250.y
@@ -832,14 +742,31 @@ object HoleBoundaryResolver3250 {
                 seg3250.a3250.x + (seg3250.b3250.x - seg3250.a3250.x) * t3250
 
             if (!x3250.isFinite()) continue
-            if (xs3250.any { abs(it - x3250) < 0.75f }) continue
 
-            xs3250 += x3250
+            val hit3250 =
+                HorizontalHit3250(
+                    x3250 = x3250,
+                    lateralScore3250 = seg3250.lateralScore3250,
+                    polyIndex3250 = seg3250.polyIndex3250,
+                    segIndex3250 = seg3250.segIndex3250
+                )
+
+            val duplicateIndex3250 =
+                hits3250.indexOfFirst { old3250 ->
+                    abs(old3250.x3250 - x3250) < 0.75f
+                }
+
+            if (duplicateIndex3250 >= 0) {
+                if (hit3250.lateralScore3250 > hits3250[duplicateIndex3250].lateralScore3250) {
+                    hits3250[duplicateIndex3250] = hit3250
+                }
+            } else {
+                hits3250 += hit3250
+            }
         }
 
-        return xs3250
+        return hits3250
     }
-
     private fun buildPointSegmentsClosed3250(
         pts3250: List<PointF>
     ): List<Pair<PointF, PointF>> {
