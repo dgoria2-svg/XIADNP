@@ -38,6 +38,16 @@ import kotlin.math.sin
 object IrisRadialHole3250 {
 
     private const val TAG = "IrisRadialHole3250"
+    private const val RADIAL_NEIGHBOR_WIN_3250 = 3
+    private const val RADIAL_MIN_NEIGHBOR_SUPPORT_3250 = 1
+    private const val RADIAL_MIN_ACCEPTED_HITS_PER_POLY_3250 = 2
+
+    private const val RADIAL_MAX_SPATIAL_JUMP_MM_3250 = 1.50f
+    private const val RADIAL_MAX_RADIAL_JUMP_MM_3250 = 1.20f
+    private const val RADIAL_MAX_TANGENT_DELTA_DEG_3250 = 30f
+    private const val RADIAL_RAY_COUNT_3250 = 266
+
+
 
     private data class RadialPolylineSegment3250(
         val a3250: PointF,
@@ -57,7 +67,6 @@ object IrisRadialHole3250 {
     private data class RayScanResult3250(
         val hits3250: List<RayPolyHit3250>
     )
-
     data class RadialRay3250(
         val angleDeg3250: Float,
         val rayZone3250: String,
@@ -65,6 +74,12 @@ object IrisRadialHole3250 {
         val firstHit3250: PointF?,
         val secondHit3250: PointF?,
         val allHits3250: List<PointF>,
+
+        val firstPolyIndex3250: Int = -1,
+        val firstSegIndex3250: Int = -1,
+        val secondPolyIndex3250: Int = -1,
+        val secondSegIndex3250: Int = -1,
+        val allHitPolyIndices3250: List<Int> = emptyList(),
 
         val firstDistPx3250: Float,
         val secondDistPx3250: Float,
@@ -80,10 +95,18 @@ object IrisRadialHole3250 {
         val secondHScore3250: Float,
         val secondVScore3250: Float,
 
+        /**
+         * Ya no significa "hay first-hit".
+         * Ahora significa "first-hit aceptado por continuidad física".
+         */
         val firstUsed3250: Boolean,
+        val firstUseReason3250: String = "raw_unvalidated",
+
+        /**
+         * Motivo bruto del scan: no_first / first_only / first_second.
+         */
         val reason3250: String
     )
-
     data class OrientationCounts3250(
         val vertical3250: Int,
         val horizontal3250: Int,
@@ -123,7 +146,35 @@ object IrisRadialHole3250 {
         val raysWithSecond3250: Int,
 
         val reason3250: String,
-        val dumpName3250: String?
+        val dumpName3250: String?,
+
+        /**
+         * Vista rica/trazable de los contactos radiales.
+         *
+         * Etapa 1:
+         * - No reemplaza firstPts/secondPts.
+         * - No reemplaza firstFragments/secondFragments.
+         * - No alimenta Scanner/DebugPiece/PieceInHole todavía.
+         * - Sólo transporta metadata ya disponible en RadialRay3250.
+         */
+        val contacts3250: List<RadialContact3250> = emptyList(),
+        val firstContacts3250: List<RadialContact3250> = emptyList(),
+        val secondContacts3250: List<RadialContact3250> = emptyList(),
+
+        /**
+         * Etapa 2-prep:
+         * - Fragmentos recortados con trazabilidad a la polilínea original.
+         * - No reemplazan firstFragments/secondFragments todavía.
+         * - El contrato futuro del Scanner es:
+         *   indexedFragment = prior / zona
+         *   sourcePolysFull = autoridad geométrica completa
+         */
+        val sourcePolysFull3250: List<EdgeMapPolylineDebug3250.Polyline3250> = emptyList(),
+        val firstIndexedFragments3250: List<RadialIndexedFragment3250> = emptyList(),
+        val secondIndexedFragments3250: List<RadialIndexedFragment3250> = emptyList(),
+        val firstVerticalIndexedFragments3250: List<RadialIndexedFragment3250> = emptyList(),
+        val firstHorizontalIndexedFragments3250: List<RadialIndexedFragment3250> = emptyList(),
+        val firstDiagonalIndexedFragments3250: List<RadialIndexedFragment3250> = emptyList()
     )
 
     data class Input3250(
@@ -174,6 +225,52 @@ object IrisRadialHole3250 {
         val hScore3250: Float,
         val vScore3250: Float
     )
+    enum class RadialContactType3250 {
+        FIRST,
+        SECOND
+    }
+
+    data class RadialContact3250(
+        val type3250: RadialContactType3250,
+        val contactLocal3250: PointF,
+        val rayIndex3250: Int,
+        val thetaDeg3250: Float,
+        val rayZone3250: String,
+        val sourcePolyIndex3250: Int,
+        val sourceSegIndex3250: Int,
+        val distPx3250: Float,
+        val tangentDeg3250: Float,
+        val orientation3250: String,
+        val hScore3250: Float,
+        val vScore3250: Float,
+        val accepted3250: Boolean,
+        val reason3250: String
+    )
+
+    data class RadialIndexedFragment3250(
+        val type3250: RadialContactType3250,
+        val pointsLocal3250: List<PointF>,
+
+        /** Índice dentro de input.radialSourcePolys3250 / sourcePolysFull3250. */
+        val sourcePolyIndex3250: Int,
+        val sourceSegIndices3250: List<Int>,
+        val rayIndices3250: List<Int>,
+
+        /**
+         * Metadata dominante del recorte.
+         * El fragmento sigue siendo prior; la poly completa asociada sigue siendo autoridad.
+         */
+        val orientation3250: String,
+        val reason3250: String,
+        val accepted3250: Boolean,
+
+        val minX3250: Float,
+        val maxX3250: Float,
+        val minY3250: Float,
+        val maxY3250: Float,
+
+        val visualPolyline3250: EdgeMapPolylineDebug3250.Polyline3250
+    )
 
     fun run3250(input3250: Input3250): RadialFirstSecondResult3250 {
         val invalid3250 = invalidReason3250(input3250)
@@ -219,7 +316,7 @@ object IrisRadialHole3250 {
 
         val pupil3250 = input3250.pupilLocal3250!!
         val pxmm3250 = resolvePxMm3250(input3250)
-        val rayCount3250 = 180
+        val rayCount3250 = RADIAL_RAY_COUNT_3250
         val minStartR3250 = max(5f, pxmm3250 * 0.65f)
         val minSecondGap3250 = max(4f, pxmm3250 * 0.55f)
         val rMax3250 =
@@ -251,6 +348,7 @@ object IrisRadialHole3250 {
                 )
 
             val first3250 = scan3250.hits3250.firstOrNull()
+
             val second3250 =
                 first3250?.let { f3250 ->
                     scan3250.hits3250.firstOrNull { h3250 ->
@@ -258,8 +356,12 @@ object IrisRadialHole3250 {
                     }
                 }
 
-            val firstDist3250 = first3250?.r3250 ?: Float.NaN
-            val secondDist3250 = second3250?.r3250 ?: Float.NaN
+            val firstDist3250 =
+                first3250?.r3250 ?: Float.NaN
+
+            val secondDist3250 =
+                second3250?.r3250 ?: Float.NaN
+
             val gap3250 =
                 if (firstDist3250.isFinite() && secondDist3250.isFinite()) {
                     secondDist3250 - firstDist3250
@@ -268,7 +370,10 @@ object IrisRadialHole3250 {
                 }
 
             val rayZone3250 =
-                rayZone3250(dx3250 = dx3250, dy3250 = dy3250)
+                rayZone3250(
+                    dx3250 = dx3250,
+                    dy3250 = dy3250
+                )
 
             val reason3250 =
                 when {
@@ -285,6 +390,12 @@ object IrisRadialHole3250 {
                 secondHit3250 = second3250?.p3250,
                 allHits3250 = scan3250.hits3250.map { it.p3250 },
 
+                firstPolyIndex3250 = first3250?.seg3250?.polyIndex3250 ?: -1,
+                firstSegIndex3250 = first3250?.seg3250?.segIndex3250 ?: -1,
+                secondPolyIndex3250 = second3250?.seg3250?.polyIndex3250 ?: -1,
+                secondSegIndex3250 = second3250?.seg3250?.segIndex3250 ?: -1,
+                allHitPolyIndices3250 = scan3250.hits3250.map { it.seg3250.polyIndex3250 },
+
                 firstDistPx3250 = firstDist3250,
                 secondDistPx3250 = secondDist3250,
                 gapFirstSecondPx3250 = gap3250,
@@ -299,34 +410,95 @@ object IrisRadialHole3250 {
                 secondHScore3250 = second3250?.orientation3250?.hScore3250 ?: 0f,
                 secondVScore3250 = second3250?.orientation3250?.vScore3250 ?: 0f,
 
-                firstUsed3250 = first3250 != null,
+                firstUsed3250 = false,
+                firstUseReason3250 = "raw_unvalidated",
+
                 reason3250 = reason3250
             )
         }
 
+        val validatedRays3250 =
+            validateFirstHitsByContinuityMm3250(
+                rays3250 = rays3250,
+                pxmm3250 = pxmm3250
+            )
+
+        rays3250.clear()
+        rays3250.addAll(validatedRays3250)
+
+        Log.d(
+            TAG,
+            "IRIS_RADIAL_FIRST_VALIDATION3250[${input3250.side3250}] " +
+                    "rawFirst=${rays3250.count { it.firstHit3250 != null }} " +
+                    "acceptedFirst=${rays3250.count { it.firstUsed3250 }} " +
+                    "rejectedFirst=${rays3250.count { it.firstHit3250 != null && !it.firstUsed3250 }} " +
+                    "acceptedPolys=${
+                        rays3250.filter { it.firstUsed3250 }.map { it.firstPolyIndex3250 }
+                            .toSet().size
+                    } " +
+                    "maxSpatialMm=$RADIAL_MAX_SPATIAL_JUMP_MM_3250 " +
+                    "maxRadialMm=$RADIAL_MAX_RADIAL_JUMP_MM_3250 " +
+                    "maxTangentDeg=$RADIAL_MAX_TANGENT_DELTA_DEG_3250"
+        )
+
+        val radialContactsPack3250 =
+            buildRadialContacts3250(rays3250)
+
+        val contacts3250 =
+            radialContactsPack3250.first
+
+        val firstContacts3250 =
+            radialContactsPack3250.second
+
+        val secondContacts3250 =
+            radialContactsPack3250.third
+
         val firstPts3250 =
-            rays3250.mapNotNull { it.firstHit3250 }
+            rays3250
+                .filter { it.firstUsed3250 }
+                .mapNotNull { it.firstHit3250 }
 
         val secondPts3250 =
             rays3250.mapNotNull { it.secondHit3250 }
 
         val firstVerticalPts3250 =
-            rays3250.filter { it.firstOrientation3250 == "VERTICAL" }.mapNotNull { it.firstHit3250 }
+            rays3250
+                .filter {
+                    it.firstUsed3250 &&
+                            it.firstOrientation3250 == "VERTICAL"
+                }
+                .mapNotNull { it.firstHit3250 }
 
         val firstHorizontalPts3250 =
-            rays3250.filter { it.firstOrientation3250 == "HORIZONTAL" }.mapNotNull { it.firstHit3250 }
+            rays3250
+                .filter {
+                    it.firstUsed3250 &&
+                            it.firstOrientation3250 == "HORIZONTAL"
+                }
+                .mapNotNull { it.firstHit3250 }
 
         val firstDiagonalPts3250 =
-            rays3250.filter { it.firstOrientation3250 == "DIAGONAL" }.mapNotNull { it.firstHit3250 }
+            rays3250
+                .filter {
+                    it.firstUsed3250 &&
+                            it.firstOrientation3250 == "DIAGONAL"
+                }
+                .mapNotNull { it.firstHit3250 }
 
         val secondVerticalPts3250 =
-            rays3250.filter { it.secondOrientation3250 == "VERTICAL" }.mapNotNull { it.secondHit3250 }
+            rays3250
+                .filter { it.secondOrientation3250 == "VERTICAL" }
+                .mapNotNull { it.secondHit3250 }
 
         val secondHorizontalPts3250 =
-            rays3250.filter { it.secondOrientation3250 == "HORIZONTAL" }.mapNotNull { it.secondHit3250 }
+            rays3250
+                .filter { it.secondOrientation3250 == "HORIZONTAL" }
+                .mapNotNull { it.secondHit3250 }
 
         val secondDiagonalPts3250 =
-            rays3250.filter { it.secondOrientation3250 == "DIAGONAL" }.mapNotNull { it.secondHit3250 }
+            rays3250
+                .filter { it.secondOrientation3250 == "DIAGONAL" }
+                .mapNotNull { it.secondHit3250 }
 
         val trackPts3250 =
             buildSimpleTrackPts3250(
@@ -337,29 +509,135 @@ object IrisRadialHole3250 {
         val firstFragments3250 =
             buildFragments3250(
                 rays3250 = rays3250,
+                pxmm3250 = pxmm3250,
                 point3250 = { it.firstHit3250 },
-                use3250 = { it.firstUsed3250 }
+                use3250 = { it.firstUsed3250 },
+                sourcePolyIndex3250 = { it.firstPolyIndex3250 },
+                distPx3250 = { it.firstDistPx3250 },
+                tangentDeg3250 = { it.firstTangentDeg3250 }
             )
 
         val secondFragments3250 =
             buildFragments3250(
                 rays3250 = rays3250,
+                pxmm3250 = pxmm3250,
                 point3250 = { it.secondHit3250 },
-                use3250 = { it.secondHit3250 != null }
+                use3250 = { it.secondHit3250 != null },
+                sourcePolyIndex3250 = { it.secondPolyIndex3250 },
+                distPx3250 = { it.secondDistPx3250 },
+                tangentDeg3250 = { it.secondTangentDeg3250 }
             )
 
         val firstVerticalFragments3250 =
             buildFragments3250(
                 rays3250 = rays3250,
+                pxmm3250 = pxmm3250,
                 point3250 = { it.firstHit3250 },
-                use3250 = { it.firstHit3250 != null && it.firstOrientation3250 == "VERTICAL" }
+                use3250 = {
+                    it.firstUsed3250 &&
+                            it.firstOrientation3250 == "VERTICAL"
+                },
+                sourcePolyIndex3250 = { it.firstPolyIndex3250 },
+                distPx3250 = { it.firstDistPx3250 },
+                tangentDeg3250 = { it.firstTangentDeg3250 }
             )
 
         val firstHorizontalFragments3250 =
             buildFragments3250(
                 rays3250 = rays3250,
+                pxmm3250 = pxmm3250,
                 point3250 = { it.firstHit3250 },
-                use3250 = { it.firstHit3250 != null && it.firstOrientation3250 == "HORIZONTAL" }
+                use3250 = {
+                    it.firstUsed3250 &&
+                            it.firstOrientation3250 == "HORIZONTAL"
+                },
+                sourcePolyIndex3250 = { it.firstPolyIndex3250 },
+                distPx3250 = { it.firstDistPx3250 },
+                tangentDeg3250 = { it.firstTangentDeg3250 }
+            )
+
+        val firstIndexedFragments3250 =
+            buildIndexedFragments3250(
+                type3250 = RadialContactType3250.FIRST,
+                rays3250 = rays3250,
+                pxmm3250 = pxmm3250,
+                point3250 = { it.firstHit3250 },
+                use3250 = { it.firstUsed3250 },
+                sourcePolyIndex3250 = { it.firstPolyIndex3250 },
+                sourceSegIndex3250 = { it.firstSegIndex3250 },
+                distPx3250 = { it.firstDistPx3250 },
+                tangentDeg3250 = { it.firstTangentDeg3250 },
+                orientation3250 = { it.firstOrientation3250 },
+                reason3250 = { it.firstUseReason3250 }
+            )
+
+        val secondIndexedFragments3250 =
+            buildIndexedFragments3250(
+                type3250 = RadialContactType3250.SECOND,
+                rays3250 = rays3250,
+                pxmm3250 = pxmm3250,
+                point3250 = { it.secondHit3250 },
+                use3250 = { it.secondHit3250 != null },
+                sourcePolyIndex3250 = { it.secondPolyIndex3250 },
+                sourceSegIndex3250 = { it.secondSegIndex3250 },
+                distPx3250 = { it.secondDistPx3250 },
+                tangentDeg3250 = { it.secondTangentDeg3250 },
+                orientation3250 = { it.secondOrientation3250 },
+                reason3250 = { it.reason3250 }
+            )
+
+        val firstVerticalIndexedFragments3250 =
+            buildIndexedFragments3250(
+                type3250 = RadialContactType3250.FIRST,
+                rays3250 = rays3250,
+                pxmm3250 = pxmm3250,
+                point3250 = { it.firstHit3250 },
+                use3250 = {
+                    it.firstUsed3250 &&
+                            it.firstOrientation3250 == "VERTICAL"
+                },
+                sourcePolyIndex3250 = { it.firstPolyIndex3250 },
+                sourceSegIndex3250 = { it.firstSegIndex3250 },
+                distPx3250 = { it.firstDistPx3250 },
+                tangentDeg3250 = { it.firstTangentDeg3250 },
+                orientation3250 = { it.firstOrientation3250 },
+                reason3250 = { it.firstUseReason3250 }
+            )
+
+        val firstHorizontalIndexedFragments3250 =
+            buildIndexedFragments3250(
+                type3250 = RadialContactType3250.FIRST,
+                rays3250 = rays3250,
+                pxmm3250 = pxmm3250,
+                point3250 = { it.firstHit3250 },
+                use3250 = {
+                    it.firstUsed3250 &&
+                            it.firstOrientation3250 == "HORIZONTAL"
+                },
+                sourcePolyIndex3250 = { it.firstPolyIndex3250 },
+                sourceSegIndex3250 = { it.firstSegIndex3250 },
+                distPx3250 = { it.firstDistPx3250 },
+                tangentDeg3250 = { it.firstTangentDeg3250 },
+                orientation3250 = { it.firstOrientation3250 },
+                reason3250 = { it.firstUseReason3250 }
+            )
+
+        val firstDiagonalIndexedFragments3250 =
+            buildIndexedFragments3250(
+                type3250 = RadialContactType3250.FIRST,
+                rays3250 = rays3250,
+                pxmm3250 = pxmm3250,
+                point3250 = { it.firstHit3250 },
+                use3250 = {
+                    it.firstUsed3250 &&
+                            it.firstOrientation3250 == "DIAGONAL"
+                },
+                sourcePolyIndex3250 = { it.firstPolyIndex3250 },
+                sourceSegIndex3250 = { it.firstSegIndex3250 },
+                distPx3250 = { it.firstDistPx3250 },
+                tangentDeg3250 = { it.firstTangentDeg3250 },
+                orientation3250 = { it.firstOrientation3250 },
+                reason3250 = { it.firstUseReason3250 }
             )
 
         val result3250 =
@@ -387,27 +665,41 @@ object IrisRadialHole3250 {
                 trackCoverage3250 =
                     trackPts3250.size.toFloat() / max(1, rays3250.size).toFloat(),
 
-                firstOrientationCounts3250 = orientationCounts3250(
-                    rays3250.map { it.firstOrientation3250 }
-                ),
-                secondOrientationCounts3250 = orientationCounts3250(
-                    rays3250.map { it.secondOrientation3250 }
-                ),
+                firstOrientationCounts3250 =
+                    orientationCounts3250(
+                        rays3250
+                            .filter { it.firstUsed3250 }
+                            .map { it.firstOrientation3250 }
+                    ),
 
+                secondOrientationCounts3250 =
+                    orientationCounts3250(
+                        rays3250.map { it.secondOrientation3250 }
+                    ),
                 sourcePolys3250 = sourcePolys3250.size,
                 sourcePts3250 = sourcePolys3250.sumOf { it.pointsLocal.size },
-                raysWithFirst3250 = rays3250.count { it.firstHit3250 != null },
+                raysWithFirst3250 = rays3250.count { it.firstUsed3250 },
                 raysWithSecond3250 = rays3250.count { it.secondHit3250 != null },
 
                 reason3250 =
                     if (firstPts3250.isNotEmpty()) {
-                        "ok_first_second_radial_read"
+                        "ok_first_radial_validated"
                     } else {
-                        "no_first_hits"
+                        "no_validated_first_hits"
                     },
-                dumpName3250 = input3250.dumpName3250
-            )
+                dumpName3250 = input3250.dumpName3250,
 
+                contacts3250 = contacts3250,
+                firstContacts3250 = firstContacts3250,
+                secondContacts3250 = secondContacts3250,
+
+                sourcePolysFull3250 = sourcePolys3250,
+                firstIndexedFragments3250 = firstIndexedFragments3250,
+                secondIndexedFragments3250 = secondIndexedFragments3250,
+                firstVerticalIndexedFragments3250 = firstVerticalIndexedFragments3250,
+                firstHorizontalIndexedFragments3250 = firstHorizontalIndexedFragments3250,
+                firstDiagonalIndexedFragments3250 = firstDiagonalIndexedFragments3250
+            )
         val dumpUri3250 =
             if (input3250.debugDump3250 && input3250.ctx3250 != null) {
                 dump3250(
@@ -427,6 +719,61 @@ object IrisRadialHole3250 {
         logSummary3250(input3250.side3250, finalResult3250)
 
         return finalResult3250
+
+    }
+    private fun buildRadialContacts3250(
+        rays3250: List<RadialRay3250>
+    ): Triple<List<RadialContact3250>, List<RadialContact3250>, List<RadialContact3250>> {
+        val first3250 = ArrayList<RadialContact3250>()
+        val second3250 = ArrayList<RadialContact3250>()
+
+        rays3250.forEachIndexed { index3250, ray3250 ->
+            ray3250.firstHit3250?.let { p3250 ->
+                first3250 += RadialContact3250(
+                    type3250 = RadialContactType3250.FIRST,
+                    contactLocal3250 = p3250,
+                    rayIndex3250 = index3250,
+                    thetaDeg3250 = ray3250.angleDeg3250,
+                    rayZone3250 = ray3250.rayZone3250,
+                    sourcePolyIndex3250 = ray3250.firstPolyIndex3250,
+                    sourceSegIndex3250 = ray3250.firstSegIndex3250,
+                    distPx3250 = ray3250.firstDistPx3250,
+                    tangentDeg3250 = ray3250.firstTangentDeg3250,
+                    orientation3250 = ray3250.firstOrientation3250,
+                    hScore3250 = ray3250.firstHScore3250,
+                    vScore3250 = ray3250.firstVScore3250,
+                    accepted3250 = ray3250.firstUsed3250,
+                    reason3250 = ray3250.firstUseReason3250
+                )
+            }
+
+            ray3250.secondHit3250?.let { p3250 ->
+                second3250 += RadialContact3250(
+                    type3250 = RadialContactType3250.SECOND,
+                    contactLocal3250 = p3250,
+                    rayIndex3250 = index3250,
+                    thetaDeg3250 = ray3250.angleDeg3250,
+                    rayZone3250 = ray3250.rayZone3250,
+                    sourcePolyIndex3250 = ray3250.secondPolyIndex3250,
+                    sourceSegIndex3250 = ray3250.secondSegIndex3250,
+                    distPx3250 = ray3250.secondDistPx3250,
+                    tangentDeg3250 = ray3250.secondTangentDeg3250,
+                    orientation3250 = ray3250.secondOrientation3250,
+                    hScore3250 = ray3250.secondHScore3250,
+                    vScore3250 = ray3250.secondVScore3250,
+                    accepted3250 = true,
+                    reason3250 = ray3250.reason3250
+                )
+            }
+        }
+
+        val all3250 =
+            ArrayList<RadialContact3250>(first3250.size + second3250.size)
+
+        all3250 += first3250
+        all3250 += second3250
+
+        return Triple(all3250, first3250, second3250)
     }
 
     private fun invalidReason3250(input3250: Input3250): String? {
@@ -684,7 +1031,11 @@ object IrisRadialHole3250 {
         rays3250: List<RadialRay3250>,
         pxmm3250: Float
     ): List<PointF> {
-        val maxJumpPx3250 = max(18f, pxmm3250 * 4.0f)
+        val safePxMm3250 =
+            pxmm3250.takeIf { it.isFinite() && it > 1e-3f } ?: 5f
+
+        val maxJumpPx3250 =
+            RADIAL_MAX_SPATIAL_JUMP_MM_3250 * safePxMm3250
 
         var best3250 = emptyList<PointF>()
         var current3250 = ArrayList<PointF>()
@@ -699,7 +1050,12 @@ object IrisRadialHole3250 {
         var prev3250: PointF? = null
 
         for (ray3250 in rays3250) {
-            val p3250 = ray3250.firstHit3250
+            val p3250 =
+                if (ray3250.firstUsed3250) {
+                    ray3250.firstHit3250
+                } else {
+                    null
+                }
 
             if (p3250 == null) {
                 flush3250()
@@ -708,7 +1064,9 @@ object IrisRadialHole3250 {
             }
 
             val okJump3250 =
-                prev3250?.let { dist3250(it, p3250) <= maxJumpPx3250 } ?: true
+                prev3250?.let {
+                    dist3250(it, p3250) <= maxJumpPx3250
+                } ?: true
 
             if (!okJump3250) {
                 flush3250()
@@ -723,29 +1081,144 @@ object IrisRadialHole3250 {
         return best3250
     }
 
-    private fun buildFragments3250(
+    private fun buildIndexedFragments3250(
+        type3250: RadialContactType3250,
         rays3250: List<RadialRay3250>,
+        pxmm3250: Float,
         point3250: (RadialRay3250) -> PointF?,
-        use3250: (RadialRay3250) -> Boolean
-    ): List<EdgeMapPolylineDebug3250.Polyline3250> {
-        val fragments3250 = ArrayList<EdgeMapPolylineDebug3250.Polyline3250>()
+        use3250: (RadialRay3250) -> Boolean,
+        sourcePolyIndex3250: (RadialRay3250) -> Int,
+        sourceSegIndex3250: (RadialRay3250) -> Int,
+        distPx3250: (RadialRay3250) -> Float,
+        tangentDeg3250: (RadialRay3250) -> Float,
+        orientation3250: (RadialRay3250) -> String,
+        reason3250: (RadialRay3250) -> String
+    ): List<RadialIndexedFragment3250> {
+        val fragments3250 = ArrayList<RadialIndexedFragment3250>()
+
+        val safePxMm3250 =
+            pxmm3250.takeIf { it.isFinite() && it > 1e-3f } ?: 5f
+
+        val maxSpatialJumpPx3250 =
+            RADIAL_MAX_SPATIAL_JUMP_MM_3250 * safePxMm3250
+
+        val maxRadialJumpPx3250 =
+            RADIAL_MAX_RADIAL_JUMP_MM_3250 * safePxMm3250
+
         var current3250 = ArrayList<PointF>()
+        var currentRayIndices3250 = ArrayList<Int>()
+        var currentSegIndices3250 = ArrayList<Int>()
+        var currentOrientations3250 = ArrayList<String>()
+        var currentReasons3250 = ArrayList<String>()
+
+        var currentPolyIndex3250 = -1
+        var prevP3250: PointF? = null
+        var prevR3250 = Float.NaN
+        var prevTangent3250 = Float.NaN
 
         fun flush3250() {
-            if (current3250.size >= 2) {
-                fragments3250 += polylineFromPts3250(current3250)
+            if (current3250.size >= 2 && currentPolyIndex3250 >= 0) {
+                val xs3250 = current3250.map { it.x }.filter { it.isFinite() }
+                val ys3250 = current3250.map { it.y }.filter { it.isFinite() }
+
+                if (xs3250.isNotEmpty() && ys3250.isNotEmpty()) {
+                    val visual3250 = polylineFromPts3250(current3250)
+
+                    fragments3250 += RadialIndexedFragment3250(
+                        type3250 = type3250,
+                        pointsLocal3250 = current3250.toList(),
+                        sourcePolyIndex3250 = currentPolyIndex3250,
+                        sourceSegIndices3250 = currentSegIndices3250.distinct(),
+                        rayIndices3250 = currentRayIndices3250.toList(),
+                        orientation3250 = dominantLabel3250(currentOrientations3250),
+                        reason3250 = currentReasons3250.distinct().joinToString("|"),
+                        accepted3250 = true,
+                        minX3250 = xs3250.minOrNull() ?: Float.NaN,
+                        maxX3250 = xs3250.maxOrNull() ?: Float.NaN,
+                        minY3250 = ys3250.minOrNull() ?: Float.NaN,
+                        maxY3250 = ys3250.maxOrNull() ?: Float.NaN,
+                        visualPolyline3250 = visual3250
+                    )
+                }
             }
+
             current3250 = ArrayList()
+            currentRayIndices3250 = ArrayList()
+            currentSegIndices3250 = ArrayList()
+            currentOrientations3250 = ArrayList()
+            currentReasons3250 = ArrayList()
+
+            currentPolyIndex3250 = -1
+            prevP3250 = null
+            prevR3250 = Float.NaN
+            prevTangent3250 = Float.NaN
         }
 
-        for (ray3250 in rays3250) {
+        for ((rayIndex3250, ray3250) in rays3250.withIndex()) {
             val p3250 = point3250(ray3250)
+            val polyIndex3250 = sourcePolyIndex3250(ray3250)
+            val segIndex3250 = sourceSegIndex3250(ray3250)
+            val r3250 = distPx3250(ray3250)
+            val tangent3250 = tangentDeg3250(ray3250)
+            val orientationLabel3250 = orientation3250(ray3250)
+            val reasonLabel3250 = reason3250(ray3250)
 
-            if (use3250(ray3250) && p3250 != null) {
-                current3250 += p3250
-            } else {
+            val usable3250 =
+                use3250(ray3250) &&
+                        p3250 != null &&
+                        polyIndex3250 >= 0 &&
+                        segIndex3250 >= 0 &&
+                        r3250.isFinite() &&
+                        tangent3250.isFinite()
+
+            if (!usable3250) {
+                flush3250()
+                continue
+            }
+
+            val breaksPoly3250 =
+                current3250.isNotEmpty() &&
+                        currentPolyIndex3250 >= 0 &&
+                        polyIndex3250 != currentPolyIndex3250
+
+            val breaksSpatial3250 =
+                prevP3250?.let {
+                    dist3250(it, p3250!!) > maxSpatialJumpPx3250
+                } ?: false
+
+            val breaksRadial3250 =
+                prevR3250.isFinite() &&
+                        abs(r3250 - prevR3250) > maxRadialJumpPx3250
+
+            val breaksTangent3250 =
+                prevTangent3250.isFinite() &&
+                        tangentDeltaDeg3250(
+                            tangent3250,
+                            prevTangent3250
+                        ) > RADIAL_MAX_TANGENT_DELTA_DEG_3250
+
+            if (
+                breaksPoly3250 ||
+                breaksSpatial3250 ||
+                breaksRadial3250 ||
+                breaksTangent3250
+            ) {
                 flush3250()
             }
+
+            if (current3250.isEmpty()) {
+                currentPolyIndex3250 = polyIndex3250
+            }
+
+            current3250 += p3250!!
+            currentRayIndices3250 += rayIndex3250
+            currentSegIndices3250 += segIndex3250
+            currentOrientations3250 += orientationLabel3250
+            currentReasons3250 += reasonLabel3250
+
+            prevP3250 = p3250
+            prevR3250 = r3250
+            prevTangent3250 = tangent3250
         }
 
         flush3250()
@@ -753,6 +1226,123 @@ object IrisRadialHole3250 {
         return fragments3250
     }
 
+    private fun dominantLabel3250(
+        labels3250: List<String>
+    ): String {
+        val clean3250 = labels3250.filter { it.isNotBlank() }
+        if (clean3250.isEmpty()) return "UNKNOWN"
+
+        val counts3250 = clean3250.groupingBy { it }.eachCount()
+        val bestCount3250 = counts3250.values.maxOrNull() ?: return "UNKNOWN"
+        val best3250 = counts3250.filterValues { it == bestCount3250 }.keys
+
+        return if (best3250.size == 1) {
+            best3250.first()
+        } else {
+            "MIXED"
+        }
+    }
+
+    private fun buildFragments3250(
+        rays3250: List<RadialRay3250>,
+        pxmm3250: Float,
+        point3250: (RadialRay3250) -> PointF?,
+        use3250: (RadialRay3250) -> Boolean,
+        sourcePolyIndex3250: (RadialRay3250) -> Int,
+        distPx3250: (RadialRay3250) -> Float,
+        tangentDeg3250: (RadialRay3250) -> Float
+    ): List<EdgeMapPolylineDebug3250.Polyline3250> {
+        val fragments3250 = ArrayList<EdgeMapPolylineDebug3250.Polyline3250>()
+
+        val safePxMm3250 =
+            pxmm3250.takeIf { it.isFinite() && it > 1e-3f } ?: 5f
+
+        val maxSpatialJumpPx3250 =
+            RADIAL_MAX_SPATIAL_JUMP_MM_3250 * safePxMm3250
+
+        val maxRadialJumpPx3250 =
+            RADIAL_MAX_RADIAL_JUMP_MM_3250 * safePxMm3250
+
+        var current3250 = ArrayList<PointF>()
+        var currentPolyIndex3250 = -1
+        var prevP3250: PointF? = null
+        var prevR3250 = Float.NaN
+        var prevTangent3250 = Float.NaN
+
+        fun flush3250() {
+            if (current3250.size >= 2) {
+                fragments3250 += polylineFromPts3250(current3250)
+            }
+
+            current3250 = ArrayList()
+            currentPolyIndex3250 = -1
+            prevP3250 = null
+            prevR3250 = Float.NaN
+            prevTangent3250 = Float.NaN
+        }
+
+        for (ray3250 in rays3250) {
+            val p3250 = point3250(ray3250)
+            val polyIndex3250 = sourcePolyIndex3250(ray3250)
+            val r3250 = distPx3250(ray3250)
+            val tangent3250 = tangentDeg3250(ray3250)
+
+            val usable3250 =
+                use3250(ray3250) &&
+                        p3250 != null &&
+                        polyIndex3250 >= 0 &&
+                        r3250.isFinite() &&
+                        tangent3250.isFinite()
+
+            if (!usable3250) {
+                flush3250()
+                continue
+            }
+
+            val breaksPoly3250 =
+                current3250.isNotEmpty() &&
+                        currentPolyIndex3250 >= 0 &&
+                        polyIndex3250 != currentPolyIndex3250
+
+            val breaksSpatial3250 =
+                prevP3250?.let {
+                    dist3250(it, p3250!!) > maxSpatialJumpPx3250
+                } ?: false
+
+            val breaksRadial3250 =
+                prevR3250.isFinite() &&
+                        abs(r3250 - prevR3250) > maxRadialJumpPx3250
+
+            val breaksTangent3250 =
+                prevTangent3250.isFinite() &&
+                        tangentDeltaDeg3250(
+                            tangent3250,
+                            prevTangent3250
+                        ) > RADIAL_MAX_TANGENT_DELTA_DEG_3250
+
+            if (
+                breaksPoly3250 ||
+                breaksSpatial3250 ||
+                breaksRadial3250 ||
+                breaksTangent3250
+            ) {
+                flush3250()
+            }
+
+            if (current3250.isEmpty()) {
+                currentPolyIndex3250 = polyIndex3250
+            }
+
+            current3250 += p3250!!
+            prevP3250 = p3250
+            prevR3250 = r3250
+            prevTangent3250 = tangent3250
+        }
+
+        flush3250()
+
+        return fragments3250
+    }
     private fun polylineFromPts3250(
         pts3250: List<PointF>
     ): EdgeMapPolylineDebug3250.Polyline3250 {
@@ -815,7 +1405,13 @@ object IrisRadialHole3250 {
             input3250.roiW3250,
             input3250.roiH3250
         )
-
+        drawRadialMaskOverlay3250(
+            canvas3250 = canvas3250,
+            w3250 = input3250.roiW3250,
+            h3250 = input3250.roiH3250,
+            hardMaskU83250 = input3250.hardEyeMaskU83250,
+            softMaskU83250 = input3250.softEyeMaskU83250
+        )
         val pRay3250 = stroke3250(Color.argb(55, 0, 255, 180), 0.8f)
         val pFilGuide3250 = stroke3250(Color.rgb(0, 120, 255), 2.0f)
         val pSourcePoly3250 = stroke3250(Color.argb(120, 0, 255, 0), 1.0f)
@@ -944,7 +1540,66 @@ object IrisRadialHole3250 {
 
         return uri3250
     }
+    private fun drawRadialMaskOverlay3250(
+        canvas3250: Canvas,
+        w3250: Int,
+        h3250: Int,
+        hardMaskU83250: ByteArray?,
+        softMaskU83250: ByteArray?
+    ) {
+        val n3250 = w3250 * h3250
 
+        if (w3250 <= 0 || h3250 <= 0 || n3250 <= 0) return
+
+        val hasHard3250 =
+            hardMaskU83250 != null && hardMaskU83250.size >= n3250
+
+        val hasSoft3250 =
+            softMaskU83250 != null && softMaskU83250.size >= n3250
+
+        if (!hasHard3250 && !hasSoft3250) return
+
+        val px3250 = IntArray(n3250)
+
+        for (i3250 in 0 until n3250) {
+            val hard3250 =
+                hasHard3250 &&
+                        ((hardMaskU83250!![i3250].toInt() and 0xFF) != 0)
+
+            val soft3250 =
+                hasSoft3250 &&
+                        ((softMaskU83250!![i3250].toInt() and 0xFF) != 0)
+
+            px3250[i3250] =
+                when {
+                    hard3250 ->
+                        Color.argb(95, 255, 0, 0)       // rojo = hard veto
+
+                    soft3250 ->
+                        Color.argb(110, 255, 0, 255)    // magenta = brow soft
+
+                    else ->
+                        Color.TRANSPARENT
+                }
+        }
+
+        val maskBmp3250 =
+            createBitmap(w3250, h3250)
+
+        maskBmp3250.setPixels(
+            px3250,
+            0,
+            w3250,
+            0,
+            0,
+            w3250,
+            h3250
+        )
+
+        canvas3250.drawBitmap(maskBmp3250, 0f, 0f, null)
+
+        maskBmp3250.recycle()
+    }
     private fun logSummary3250(
         side3250: String,
         result3250: RadialFirstSecondResult3250
@@ -1130,6 +1785,192 @@ object IrisRadialHole3250 {
                 paint3250
             )
         }
+    }
+    private fun validateFirstHitsByContinuityMm3250(
+        rays3250: List<RadialRay3250>,
+        pxmm3250: Float
+    ): List<RadialRay3250> {
+        if (rays3250.isEmpty()) return rays3250
+
+        val safePxMm3250 =
+            pxmm3250.takeIf { it.isFinite() && it > 1e-3f } ?: 5f
+
+        val prelim3250 =
+            rays3250.mapIndexed { idx3250, ray3250 ->
+                val rawRejectReason3250 =
+                    rejectRawFirstReason3250(ray3250)
+
+                if (rawRejectReason3250 != null) {
+                    ray3250.copy(
+                        firstUsed3250 = false,
+                        firstUseReason3250 = rawRejectReason3250
+                    )
+                } else {
+                    val support3250 =
+                        countCompatibleFirstNeighbors3250(
+                            rays3250 = rays3250,
+                            idx3250 = idx3250,
+                            pxmm3250 = safePxMm3250
+                        )
+
+                    if (support3250 >= RADIAL_MIN_NEIGHBOR_SUPPORT_3250) {
+                        ray3250.copy(
+                            firstUsed3250 = true,
+                            firstUseReason3250 = "ACCEPT_CONTINUITY_MM_SUPPORT_$support3250"
+                        )
+                    } else {
+                        ray3250.copy(
+                            firstUsed3250 = false,
+                            firstUseReason3250 = "REJECT_ISOLATED_OR_INCOHERENT_SUPPORT_$support3250"
+                        )
+                    }
+                }
+            }
+
+        val acceptedByPoly3250 =
+            prelim3250
+                .filter { it.firstUsed3250 && it.firstPolyIndex3250 >= 0 }
+                .groupingBy { it.firstPolyIndex3250 }
+                .eachCount()
+
+        return prelim3250.map { ray3250 ->
+            if (!ray3250.firstUsed3250) {
+                ray3250
+            } else {
+                val polyHits3250 =
+                    acceptedByPoly3250[ray3250.firstPolyIndex3250] ?: 0
+
+                if (polyHits3250 >= RADIAL_MIN_ACCEPTED_HITS_PER_POLY_3250) {
+                    ray3250.copy(
+                        firstUseReason3250 =
+                            "${ray3250.firstUseReason3250}_POLY_HITS_$polyHits3250"
+                    )
+                } else {
+                    ray3250.copy(
+                        firstUsed3250 = false,
+                        firstUseReason3250 = "REJECT_POLY_SUPPORT_$polyHits3250"
+                    )
+                }
+            }
+        }
+    }
+
+    private fun rejectRawFirstReason3250(
+        ray3250: RadialRay3250
+    ): String? {
+        if (ray3250.firstHit3250 == null) return "REJECT_NO_FIRST"
+        if (ray3250.firstPolyIndex3250 < 0) return "REJECT_NO_POLY_ID"
+        if (ray3250.firstSegIndex3250 < 0) return "REJECT_NO_SEG_ID"
+        if (!ray3250.firstDistPx3250.isFinite()) return "REJECT_INVALID_R"
+        if (!ray3250.firstTangentDeg3250.isFinite()) return "REJECT_INVALID_TANGENT"
+        if (ray3250.firstOrientation3250 == "UNKNOWN") return "REJECT_UNKNOWN_ORIENTATION"
+
+        return null
+    }
+
+    private fun countCompatibleFirstNeighbors3250(
+        rays3250: List<RadialRay3250>,
+        idx3250: Int,
+        pxmm3250: Float
+    ): Int {
+        var support3250 = 0
+        val n3250 = rays3250.size
+        if (n3250 <= 1) return 0
+
+        val center3250 = rays3250[idx3250]
+
+        for (d3250 in 1..RADIAL_NEIGHBOR_WIN_3250) {
+            val left3250 =
+                rays3250[(idx3250 - d3250 + n3250) % n3250]
+
+            if (
+                compatibleFirstNeighborMm3250(
+                    a3250 = center3250,
+                    b3250 = left3250,
+                    pxmm3250 = pxmm3250
+                )
+            ) {
+                support3250++
+            }
+
+            val right3250 =
+                rays3250[(idx3250 + d3250) % n3250]
+
+            if (
+                compatibleFirstNeighborMm3250(
+                    a3250 = center3250,
+                    b3250 = right3250,
+                    pxmm3250 = pxmm3250
+                )
+            ) {
+                support3250++
+            }
+        }
+
+        return support3250
+    }
+
+    private fun compatibleFirstNeighborMm3250(
+        a3250: RadialRay3250,
+        b3250: RadialRay3250,
+        pxmm3250: Float
+    ): Boolean {
+        val pa3250 = a3250.firstHit3250 ?: return false
+        val pb3250 = b3250.firstHit3250 ?: return false
+
+        if (a3250.firstPolyIndex3250 < 0) return false
+        if (b3250.firstPolyIndex3250 < 0) return false
+
+        if (a3250.firstSegIndex3250 < 0) return false
+        if (b3250.firstSegIndex3250 < 0) return false
+
+        if (!a3250.firstDistPx3250.isFinite()) return false
+        if (!b3250.firstDistPx3250.isFinite()) return false
+
+        if (!a3250.firstTangentDeg3250.isFinite()) return false
+        if (!b3250.firstTangentDeg3250.isFinite()) return false
+
+        if (a3250.firstOrientation3250 == "UNKNOWN") return false
+        if (b3250.firstOrientation3250 == "UNKNOWN") return false
+
+        if (a3250.firstOrientation3250 != b3250.firstOrientation3250) return false
+
+        val spatialJumpMm3250 =
+            dist3250(pa3250, pb3250) / pxmm3250
+
+        if (spatialJumpMm3250 > RADIAL_MAX_SPATIAL_JUMP_MM_3250) return false
+
+        val radialJumpMm3250 =
+            abs(a3250.firstDistPx3250 - b3250.firstDistPx3250) / pxmm3250
+
+        if (radialJumpMm3250 > RADIAL_MAX_RADIAL_JUMP_MM_3250) return false
+
+        val tangentDelta3250 =
+            tangentDeltaDeg3250(
+                a3250 = a3250.firstTangentDeg3250,
+                b3250 = b3250.firstTangentDeg3250
+            )
+
+        if (tangentDelta3250 > RADIAL_MAX_TANGENT_DELTA_DEG_3250) return false
+
+        return true
+    }
+
+    private fun tangentDeltaDeg3250(
+        a3250: Float,
+        b3250: Float
+    ): Float {
+        if (!a3250.isFinite() || !b3250.isFinite()) {
+            return Float.POSITIVE_INFINITY
+        }
+
+        var d3250 = abs((a3250 - b3250) % 180f)
+
+        if (d3250 > 90f) {
+            d3250 = 180f - d3250
+        }
+
+        return d3250
     }
 
     private fun fmt33250(v3250: Float?): String =

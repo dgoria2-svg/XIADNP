@@ -8,6 +8,7 @@ import android.graphics.Paint
 import android.graphics.PointF
 import android.graphics.RectF
 import android.util.Log
+import androidx.core.graphics.createBitmap
 import com.dg.precaldnp.vision.EdgeMapPolylineDebug3250
 import com.dg.precaldnp.vision.EdgeMapPolylineDebugRenderer3250
 import java.util.Locale
@@ -662,7 +663,8 @@ object DebugPieceInHole3250 {
         )
         val seedVectorBase3250 = computeSeedVectorFromPairs3250(
             side3250 = side3250,
-            pairs3250 = basePose3250.pairs3250
+            pairs3250 = basePose3250.pairs3250,
+            physicalInnerEdgeMode3250 = physicalInnerEdgeMode3250
         )
         val filSeedCorrected3250 = translatePoints3250(
             points3250 = filBaseLocal3250,
@@ -691,7 +693,7 @@ object DebugPieceInHole3250 {
         val center3250 = bbox3250(filSeedCorrected3250)?.let { PointF(it.centerX(), it.centerY()) } ?: PointF()
         val dxs3250 = floatArrayOf(-8f, -4f, 0f, 4f, 8f)
         val dys3250 = floatArrayOf(-8f, -4f, 0f, 4f, 8f)
-        val rots3250 = floatArrayOf(-3f, -1.5f, 0f, 1.5f, 3f)
+        val rots3250 = floatArrayOf(-8f, -6f, -4.5f, -3f, -1.5f, 0f, 1.5f, 3f, 4.5f, 6f, 8f)
         val scales3250 = floatArrayOf(1.00f)
         var best3250: CorrespondenceResult3250? = null
         var bestCoverageOnly3250: CorrespondenceResult3250? = null
@@ -785,6 +787,1229 @@ object DebugPieceInHole3250 {
             logPhysicalScore3250(side3250, result3250.physicalScore3250)
         }
         return result3250
+
+    }
+    fun computeFirstHitAudit3250(
+        side3250: String,
+        principalInnerStructure3250: List<EdgeMapPolylineDebug3250.Polyline3250>,
+        filBaseLocal3250: List<PointF>,
+        pupilLocal3250: PointF,
+        pxmmForGap3250: Float,
+        roiW3250: Int,
+        roiH3250: Int
+    ): CorrespondenceResult3250 {
+        val greenSamples3250 =
+            buildGreenSamples3250(principalInnerStructure3250)
+                .filter {
+                    it.p3250.x.isFinite() &&
+                            it.p3250.y.isFinite() &&
+                            it.p3250.x >= -2f &&
+                            it.p3250.y >= -2f &&
+                            it.p3250.x <= roiW3250 + 2f &&
+                            it.p3250.y <= roiH3250 + 2f
+                }
+
+        val filSamples3250 = downsample3250(filBaseLocal3250, 260)
+
+        if (
+            greenSamples3250.size < 8 ||
+            filSamples3250.size < 8 ||
+            !pupilLocal3250.x.isFinite() ||
+            !pupilLocal3250.y.isFinite()
+        ) {
+            return emptyCorrespondence3250(
+                filBaseLocal3250 = filBaseLocal3250,
+                greenCount3250 = greenSamples3250.size,
+                scaleLocked3250 = true,
+                reason3250 = "first_hit_insufficient_input"
+            )
+        }
+
+        val pxmm3250 =
+            pxmmForGap3250
+                .takeIf { it.isFinite() && it > 0.1f }
+                ?: 5f
+
+        val rayTubePx3250 = (pxmm3250 * 0.75f).coerceIn(2.5f, 8f)
+        val searchBackPx3250 = pxmm3250 * 3.0f
+        val searchForwardPx3250 = pxmm3250 * 8.0f
+        val maxPairDistPx3250 = pxmm3250 * 4.0f
+
+        val pairs3250 = ArrayList<CorrespondencePair3250>()
+
+        for (filPt3250 in filSamples3250) {
+            val vxFil3250 = filPt3250.x - pupilLocal3250.x
+            val vyFil3250 = filPt3250.y - pupilLocal3250.y
+            val rFil3250 = hypot(vxFil3250, vyFil3250)
+
+            if (!rFil3250.isFinite() || rFil3250 <= 1f) continue
+
+            val ux3250 = vxFil3250 / rFil3250
+            val uy3250 = vyFil3250 / rFil3250
+
+            var bestSample3250: GreenSample3250? = null
+            var bestAlong3250 = Float.POSITIVE_INFINITY
+            var bestPerp3250 = Float.POSITIVE_INFINITY
+
+            for (sample3250 in greenSamples3250) {
+                val vx3250 = sample3250.p3250.x - pupilLocal3250.x
+                val vy3250 = sample3250.p3250.y - pupilLocal3250.y
+
+                val along3250 = vx3250 * ux3250 + vy3250 * uy3250
+                if (along3250 < rFil3250 - searchBackPx3250) continue
+                if (along3250 > rFil3250 + searchForwardPx3250) continue
+
+                val perp3250 = abs(vx3250 * (-uy3250) + vy3250 * ux3250)
+                if (perp3250 > rayTubePx3250) continue
+
+                // Primer hit desde la pupila hacia afuera.
+                if (along3250 < bestAlong3250) {
+                    bestAlong3250 = along3250
+                    bestPerp3250 = perp3250
+                    bestSample3250 = sample3250
+                }
+            }
+
+            val hit3250 = bestSample3250 ?: continue
+
+            val dx3250 = hit3250.p3250.x - filPt3250.x
+            val dy3250 = hit3250.p3250.y - filPt3250.y
+            val dist3250 = hypot(dx3250, dy3250)
+
+            val gapSignedPx3250 =
+                (filPt3250.x - hit3250.p3250.x) * ux3250 +
+                        (filPt3250.y - hit3250.p3250.y) * uy3250
+
+            val gapSignedMm3250 =
+                if (pxmm3250 > 0.1f) gapSignedPx3250 / pxmm3250 else Float.NaN
+
+            val tangentAgreement3250 =
+                filTangentAgreementForAudit3250(
+                    filPts3250 = filBaseLocal3250,
+                    filPt3250 = filPt3250,
+                    evTx3250 = hit3250.tangentX3250,
+                    evTy3250 = hit3250.tangentY3250
+                )
+
+            val tangentMin3250 = 0.25f
+
+            val used3250 =
+                tangentAgreement3250 >= tangentMin3250
+
+            pairs3250 += CorrespondencePair3250(
+                greenPoint3250 = hit3250.p3250,
+                filPoint3250 = filPt3250,
+                dist3250 = dist3250,
+                signedResidual3250 = gapSignedPx3250,
+                pupilPoint3250 = pupilLocal3250,
+                dirIn3250 = PointF(-ux3250, -uy3250),
+                gapSignedPx3250 = gapSignedPx3250,
+                gapSignedMm3250 = gapSignedMm3250,
+                perpErrorPx3250 = bestPerp3250,
+                usedForFit3250 = used3250,
+                reason3250 =
+                    if (used3250) {
+                        "first_hit_used_tangent_ok"
+                    } else {
+                        "first_hit_rejected_tangent"
+                    },
+                debugTag3250 = "fil_ray_first_hit",
+                sector3250 = "first_hit",
+                distToEye3250 = bestAlong3250,
+                distToIris3250 = bestAlong3250,
+                distToPupilCenter3250 = bestAlong3250,
+                distToPupilLine3250 = bestPerp3250,
+                tangentAgreementWithFil3250 = tangentAgreement3250,
+                innerEdgeLikelihood3250 = if (used3250) 1f else 0f,
+                outerEdgePenalty3250 = 0f,
+                anatomyPenalty3250 = 0f
+            )
+        }
+
+        val usedPairs3250 =
+            pairs3250.filter { it.usedForFit3250 }
+
+        val dists3250 =
+            usedPairs3250.map { it.dist3250 }
+
+        val signed3250 =
+            usedPairs3250.map { it.gapSignedPx3250 }
+
+        val insideClearancePx3250 =
+            (pxmm3250 * 0.35f).coerceIn(1.0f, 3.0f)
+
+        val correctionPairs3250 =
+            usedPairs3250.filter {
+                it.pupilPoint3250 != null &&
+                        it.dirIn3250 != null &&
+                        it.greenPoint3250.x.isFinite() &&
+                        it.greenPoint3250.y.isFinite() &&
+                        it.filPoint3250.x.isFinite() &&
+                        it.filPoint3250.y.isFinite()
+            }
+
+        val seedDx3250 =
+            median3250(
+                correctionPairs3250.map { pair3250 ->
+                    val dirIn3250 = pair3250.dirIn3250 ?: PointF(0f, 0f)
+
+                    val targetX3250 =
+                        pair3250.greenPoint3250.x +
+                                dirIn3250.x * insideClearancePx3250
+
+                    targetX3250 - pair3250.filPoint3250.x
+                }
+            ).takeIf { it.isFinite() && it != 999f } ?: 0f
+
+        val seedDy3250 =
+            median3250(
+                correctionPairs3250.map { pair3250 ->
+                    val dirIn3250 = pair3250.dirIn3250 ?: PointF(0f, 0f)
+
+                    val targetY3250 =
+                        pair3250.greenPoint3250.y +
+                                dirIn3250.y * insideClearancePx3250
+
+                    targetY3250 - pair3250.filPoint3250.y
+                }
+            ).takeIf { it.isFinite() && it != 999f } ?: 0f
+
+        val adjustedFil3250 =
+            translatePoints3250(
+                points3250 = filBaseLocal3250,
+                dx3250 = seedDx3250,
+                dy3250 = seedDy3250
+            )
+
+        val drawPairs3250 =
+            pairs3250.map { pair3250 ->
+                val adjustedFilPoint3250 =
+                    PointF(
+                        pair3250.filPoint3250.x + seedDx3250,
+                        pair3250.filPoint3250.y + seedDy3250
+                    )
+
+                val ndx3250 =
+                    pair3250.greenPoint3250.x - adjustedFilPoint3250.x
+
+                val ndy3250 =
+                    pair3250.greenPoint3250.y - adjustedFilPoint3250.y
+
+                pair3250.copy(
+                    filPoint3250 = adjustedFilPoint3250,
+                    dist3250 = hypot(ndx3250, ndy3250),
+                    reason3250 =
+                        if (pair3250.usedForFit3250) {
+                            "first_hit_used_tangent_ok_inside_clearance"
+                        } else {
+                            "first_hit_rejected_tangent"
+                        }
+                )
+            }
+
+        val coverage3250 =
+            usedPairs3250.size.toFloat() /
+                    filSamples3250.size.coerceAtLeast(1).toFloat()
+
+        val median3250 =
+            median3250(dists3250)
+
+        val p903250 =
+            percentile3250(dists3250, 0.90f)
+
+        val signedMean3250 =
+            mean3250(signed3250).takeIf { it.isFinite() } ?: 0f
+
+        val score3250 =
+            coverage3250 * 1.2f -
+                    (median3250 / maxPairDistPx3250).coerceIn(0f, 2f) * 0.35f -
+                    (p903250 / (maxPairDistPx3250 * 1.8f)).coerceIn(0f, 2f) * 0.20f -
+                    (abs(signedMean3250) / maxPairDistPx3250).coerceIn(0f, 2f) * 0.25f
+        Log.d(
+            TAG,
+            "DEBUG_PIECE_FIRST_HIT3250[$side3250] " +
+                    "green=${greenSamples3250.size} filSamples=${filSamples3250.size} " +
+                    "pairs=${pairs3250.size} used=${usedPairs3250.size} " +
+                    "coverage=${fmt33250(coverage3250)} median=${fmt13250(median3250)} " +
+                    "p90=${fmt13250(p903250)} signedMean=${fmt13250(signedMean3250)} " +
+                    "seedDx=${fmt13250(seedDx3250)} seedDy=${fmt13250(seedDy3250)} " +
+                    "rayTubePx=${fmt13250(rayTubePx3250)} backPx=${fmt13250(searchBackPx3250)} " +
+                    "forwardPx=${fmt13250(searchForwardPx3250)} score=${fmt33250(score3250)}"
+        )
+        return CorrespondenceResult3250(
+            valid3250 = usedPairs3250.size >= 16,
+            ptsLocal3250 = adjustedFil3250,
+            pairs3250 = pairs3250,
+            greenPts3250 = greenSamples3250.size,
+            filBasePts3250 = filBaseLocal3250.size,
+            dx3250 = seedDx3250,
+            dy3250 = seedDy3250,
+            rotDeg3250 = 0f,
+            scale3250 = 1f,
+            coverage3250 = coverage3250,
+            medianDist3250 = median3250,
+            p90Dist3250 = p903250,
+            signedMeanResidual3250 = signedMean3250,
+            signedMedianResidual3250 = percentile3250(signed3250, 0.50f).takeIf { it != 999f } ?: 0f,
+            insideRatio3250 = 0f,
+            outsideRatio3250 = 0f,
+            reason3250 = "first_hit_inside_clearance_audit_only",
+            overshootRatio3250 = 0f,
+            overshootPenalty3250 = 0f,
+            outlierFrac3250 = 1f - coverage3250,
+            score3250 = score3250,
+            scaleLocked3250 = true,
+            usedForScale3250 = false,
+            coverageOnly3250 = CorrespondencePose3250(
+                dx3250 = seedDx3250,
+                dy3250 = seedDy3250,
+                rotDeg3250 = 0f,
+                scale3250 = 1f,
+                coverage3250 = coverage3250,
+                medianDist3250 = median3250,
+                p90Dist3250 = p903250,
+                score3250 = score3250
+            )
+
+        )
+    }
+    private fun filTangentAgreementForAudit3250(
+        filPts3250: List<PointF>,
+        filPt3250: PointF,
+        evTx3250: Float,
+        evTy3250: Float
+    ): Float {
+        if (filPts3250.size < 8) return 0f
+        if (!evTx3250.isFinite() || !evTy3250.isFinite()) return 0f
+
+        var bestIdx3250 = -1
+        var bestD23250 = Float.POSITIVE_INFINITY
+
+        for (i3250 in filPts3250.indices) {
+            val p3250 = filPts3250[i3250]
+            val dx3250 = p3250.x - filPt3250.x
+            val dy3250 = p3250.y - filPt3250.y
+            val d23250 = dx3250 * dx3250 + dy3250 * dy3250
+
+            if (d23250 < bestD23250) {
+                bestD23250 = d23250
+                bestIdx3250 = i3250
+            }
+        }
+
+        if (bestIdx3250 < 0) return 0f
+
+        val n3250 = filPts3250.size
+
+        val a3250 =
+            filPts3250[(bestIdx3250 - 4 + n3250) % n3250]
+
+        val b3250 =
+            filPts3250[(bestIdx3250 + 4) % n3250]
+
+        val tx3250 = b3250.x - a3250.x
+        val ty3250 = b3250.y - a3250.y
+
+        val len3250 = hypot(tx3250, ty3250)
+
+        if (!len3250.isFinite() || len3250 <= 1e-3f) return 0f
+
+        val filTx3250 = tx3250 / len3250
+        val filTy3250 = ty3250 / len3250
+
+        val dot3250 =
+            abs(filTx3250 * evTx3250 + filTy3250 * evTy3250)
+
+        return dot3250.coerceIn(0f, 1f)
+    }
+
+    fun computeFirstHitRadialFitAudit3250(
+        side3250: String,
+        principalInnerStructure3250: List<EdgeMapPolylineDebug3250.Polyline3250>,
+        filBaseLocal3250: List<PointF>,
+        pupilLocal3250: PointF,
+        pxmmForGap3250: Float,
+        roiW3250: Int,
+        roiH3250: Int,
+        targetAnchorX3250: Float? = null,
+        xAuthorityHint3250: String? = null,
+        scannerXIsFallback3250: Boolean = false
+    ): CorrespondenceResult3250 {
+        val greenSamples3250 =
+            buildGreenSamples3250(principalInnerStructure3250)
+                .filter {
+                    it.p3250.x.isFinite() &&
+                            it.p3250.y.isFinite() &&
+                            it.p3250.x >= -2f &&
+                            it.p3250.y >= -2f &&
+                            it.p3250.x <= roiW3250 + 2f &&
+                            it.p3250.y <= roiH3250 + 2f
+                }
+
+        if (
+            greenSamples3250.size < 8 ||
+            filBaseLocal3250.size < 8 ||
+            !pupilLocal3250.x.isFinite() ||
+            !pupilLocal3250.y.isFinite()
+        ) {
+            return emptyCorrespondence3250(
+                filBaseLocal3250 = filBaseLocal3250,
+                greenCount3250 = greenSamples3250.size,
+                scaleLocked3250 = true,
+                reason3250 = "first_hit_radial_insufficient_input"
+            )
+        }
+
+        val pxmm3250 =
+            pxmmForGap3250
+                .takeIf { it.isFinite() && it > 0.1f }
+                ?: 5f
+
+        val bins3250 = 128
+
+        val hitMap3250 =
+            buildRadialFirstHitMap3250(
+                greenSamples3250 = greenSamples3250,
+                pupilLocal3250 = pupilLocal3250,
+                bins3250 = bins3250
+            )
+
+        val hitCount3250 =
+            hitMap3250.count { it != null }
+
+        val clearancePx3250 =
+            (pxmm3250 * 0.35f).coerceIn(1.0f, 3.0f)
+
+        val dySteps3250 =
+            intArrayOf(-8, -6, -4, -2, 0, 2, 4, 6, 8)
+
+        val rotSteps3250 =
+            floatArrayOf(-6f, -4f, -2f, 0f, 2f, 4f, 6f)
+
+        val targetAnchorXResolved3250 =
+            targetAnchorX3250?.takeIf { it.isFinite() }
+
+        val hasScannerLocalX3250 =
+            targetAnchorXResolved3250 != null && !scannerXIsFallback3250
+
+        val xAuthority3250 =
+            when {
+                hasScannerLocalX3250 -> xAuthorityHint3250?.takeIf { it.isNotBlank() } ?: "SCANNER_LOCAL"
+                targetAnchorXResolved3250 != null && scannerXIsFallback3250 -> "SCANNER_FALLBACK_NOT_OFFICIAL"
+                else -> "NONE_FALLBACK_DX_ZERO"
+            }
+
+        var bestDx3250 = 0f
+        var bestDy3250 = 0f
+        var bestRotDeg3250 = 0f
+        var bestCurrentAnchorX3250 = Float.NaN
+        var bestScore3250 = Float.NEGATIVE_INFINITY
+        var bestEval3250: FirstHitRadialEval3250? = null
+        var bestPairs3250: List<CorrespondencePair3250> = emptyList()
+        var bestCoverage3250 = 0f
+        var bestMedianErr3250 = 999f
+        var bestP903250 = 999f
+        var bestSignedMean3250 = 0f
+
+        for (dy3250 in dySteps3250) {
+            for (rotDeg3250 in rotSteps3250) {
+                val eval3250 =
+                    evaluateFirstHitRadialCandidate3250(
+                        side3250 = side3250,
+                        filBase3250 = filBaseLocal3250,
+                        hitMap3250 = hitMap3250,
+                        pupilLocal3250 = pupilLocal3250,
+                        dy3250 = dy3250.toFloat(),
+                        rotDeg3250 = rotDeg3250,
+                        clearancePx3250 = clearancePx3250,
+                        targetAnchorX3250 = targetAnchorXResolved3250
+                    )
+
+                if (eval3250.score3250 > bestScore3250) {
+                    bestScore3250 = eval3250.score3250
+                    bestEval3250 = eval3250
+                    bestDx3250 = eval3250.dxLocked3250
+                    bestDy3250 = dy3250.toFloat()
+                    bestRotDeg3250 = rotDeg3250
+                    bestCurrentAnchorX3250 = eval3250.currentAnchorX3250
+                    bestPairs3250 = eval3250.pairs3250
+                    bestCoverage3250 = eval3250.coverage3250
+                    bestMedianErr3250 = eval3250.medianErr3250
+                    bestP903250 = eval3250.p90Err3250
+                    bestSignedMean3250 = eval3250.signedMean3250
+                }
+            }
+        }
+
+        val adjustedFil3250 =
+            bestEval3250?.filFull3250 ?: filBaseLocal3250
+
+        val eval3250 =
+            bestEval3250
+
+        val strongRadialLocal3250 =
+            eval3250?.let {
+                it.validHitBins3250 >= 24 &&
+                        it.intersectBins3250 >= 24 &&
+                        it.coverage3250 >= 0.50f &&
+                        it.p90Err3250 <= clearancePx3250 * 4.0f &&
+                        it.missingIntersectionFrac3250 <= 0.40f &&
+                        it.topSupport3250 <= 0.35f &&
+                        it.nasalTemporalBottomSupport3250 >= 0.45f
+            } ?: false
+
+        val xAuthorityLog3250 =
+            when {
+                hasScannerLocalX3250 -> xAuthority3250
+                strongRadialLocal3250 -> "RADIAL_RAY_LOCAL_ESTIMATED"
+                else -> xAuthority3250
+            }
+
+        val xOfficial3250 =
+            hasScannerLocalX3250
+
+        val validHitBins3250 =
+            eval3250?.validHitBins3250 ?: hitCount3250
+
+        val intersectBins3250 =
+            eval3250?.intersectBins3250 ?: 0
+
+        val missingIntersections3250 =
+            eval3250?.missingIntersections3250 ?: hitCount3250
+
+        val missingFrac3250 =
+            eval3250?.missingIntersectionFrac3250 ?: 1f
+
+        val nasalSupport3250 =
+            eval3250?.nasalSupport3250 ?: 0f
+
+        val temporalSupport3250 =
+            eval3250?.temporalSupport3250 ?: 0f
+
+        val bottomSupport3250 =
+            eval3250?.bottomSupport3250 ?: 0f
+
+        val topSupport3250 =
+            eval3250?.topSupport3250 ?: 0f
+
+        val ntbSupport3250 =
+            eval3250?.nasalTemporalBottomSupport3250 ?: 0f
+
+        val radialCoreValid3250 =
+            validHitBins3250 >= 24 &&
+                    intersectBins3250 >= 24 &&
+                    bestCoverage3250 >= 0.35f &&
+                    bestP903250 <= clearancePx3250 * 6.0f &&
+                    missingFrac3250 <= 0.65f &&
+                    topSupport3250 <= 0.48f &&
+                    nasalSupport3250 >= 0.06f &&
+                    temporalSupport3250 >= 0.05f &&
+                    bottomSupport3250 >= 0.05f
+
+        val rotAbs3250 =
+            abs(bestRotDeg3250)
+
+        val rotGuardOk3250 =
+            when {
+                rotAbs3250 > 5.95f -> bestP903250 <= clearancePx3250 * 2.8f && ntbSupport3250 >= 0.50f && bestCoverage3250 >= 0.50f
+                rotAbs3250 > 4.0f -> bestP903250 <= clearancePx3250 * 3.5f && ntbSupport3250 >= 0.45f && bestCoverage3250 >= 0.45f
+                else -> true
+            }
+
+        val valid3250 =
+            radialCoreValid3250 && rotGuardOk3250 && xOfficial3250
+
+        val reason3250 =
+            when {
+                targetAnchorXResolved3250 == null -> "radial_ray_xlocked_no_local_x_authority"
+                scannerXIsFallback3250 && !strongRadialLocal3250 -> "radial_ray_xlocked_scanner_fallback_not_official"
+                !xOfficial3250 -> "radial_ray_xlocked_no_official_x_authority"
+                valid3250 -> "radial_ray_xlocked_prefit"
+                validHitBins3250 < 24 -> "radial_ray_xlocked_insufficient_hit_bins"
+                intersectBins3250 < 24 -> "radial_ray_xlocked_insufficient_intersections"
+                bestCoverage3250 < 0.35f -> "radial_ray_xlocked_low_coverage"
+                bestP903250 > clearancePx3250 * 6.0f -> "radial_ray_xlocked_p90_residual_high"
+                missingFrac3250 > 0.65f -> "radial_ray_xlocked_missing_intersections_high"
+                topSupport3250 > 0.48f -> "radial_ray_xlocked_top_dominant"
+                nasalSupport3250 < 0.06f || temporalSupport3250 < 0.05f || bottomSupport3250 < 0.05f -> "radial_ray_xlocked_sector_support_low"
+                !rotGuardOk3250 -> "radial_ray_xlocked_rot_guardrail"
+                else -> "radial_ray_xlocked_rejected"
+            }
+
+        logRadialYRotMove3250(
+            side3250 = side3250,
+            basePts3250 = filBaseLocal3250,
+            adjustedPts3250 = adjustedFil3250,
+            bestDy3250 = bestDy3250,
+            bestRotDeg3250 = bestRotDeg3250,
+            dxLocked3250 = bestDx3250
+        )
+
+        Log.d(
+            TAG,
+            "RADIAL_RAY_XLOCKED_FIT3250[$side3250] " +
+                    "contract=X_LOCKED_RADIAL_RAY3250 " +
+                    "xAuthority=$xAuthorityLog3250 " +
+                    "targetAnchorX=${fmt13250(targetAnchorXResolved3250 ?: Float.NaN)} " +
+                    "currentAnchorX=${fmt13250(bestCurrentAnchorX3250)} " +
+                    "dxLocked=${fmt13250(bestDx3250)} " +
+                    "xTranslationLocked=true " +
+                    "bestDy=${fmt13250(bestDy3250)} " +
+                    "bestRot=${fmt13250(bestRotDeg3250)} " +
+                    "validHitBins=$validHitBins3250 " +
+                    "intersectBins=$intersectBins3250 " +
+                    "missingIntersections=$missingIntersections3250 " +
+                    "coverage=${fmt33250(bestCoverage3250)} " +
+                    "medianAbsResidual=${fmt13250(bestMedianErr3250)} " +
+                    "p90AbsResidual=${fmt13250(bestP903250)} " +
+                    "signedMean=${fmt13250(bestSignedMean3250)} " +
+                    "nasalSupport=${fmt33250(nasalSupport3250)} " +
+                    "temporalSupport=${fmt33250(temporalSupport3250)} " +
+                    "bottomSupport=${fmt33250(bottomSupport3250)} " +
+                    "topSupport=${fmt33250(topSupport3250)} " +
+                    "valid=$valid3250 " +
+                    "reason=$reason3250"
+        )
+
+        logRadialRayFitSectors3250(
+            side3250 = side3250,
+            pairs3250 = bestPairs3250,
+            clearancePx3250 = clearancePx3250
+        )
+
+        return CorrespondenceResult3250(
+            valid3250 = valid3250,
+            ptsLocal3250 = adjustedFil3250,
+            pairs3250 = bestPairs3250,
+            greenPts3250 = greenSamples3250.size,
+            filBasePts3250 = filBaseLocal3250.size,
+            dx3250 = bestDx3250,
+            dy3250 = bestDy3250,
+            rotDeg3250 = bestRotDeg3250,
+            scale3250 = 1f,
+            coverage3250 = bestCoverage3250,
+            medianDist3250 = bestMedianErr3250,
+            p90Dist3250 = bestP903250,
+            signedMeanResidual3250 = bestSignedMean3250,
+            signedMedianResidual3250 = 0f,
+            insideRatio3250 = 0f,
+            outsideRatio3250 = 0f,
+            overshootRatio3250 = 0f,
+            overshootPenalty3250 = 0f,
+            outlierFrac3250 = 1f - bestCoverage3250,
+            score3250 = bestScore3250,
+            reason3250 = reason3250,
+            scaleLocked3250 = true,
+            usedForScale3250 = false,
+            coverageOnly3250 = CorrespondencePose3250(
+                dx3250 = bestDx3250,
+                dy3250 = bestDy3250,
+                rotDeg3250 = bestRotDeg3250,
+                scale3250 = 1f,
+                coverage3250 = bestCoverage3250,
+                medianDist3250 = bestMedianErr3250,
+                p90Dist3250 = bestP903250,
+                score3250 = bestScore3250
+            )
+        )
+    }
+
+    private fun logRadialRayFitSectors3250(
+        side3250: String,
+        pairs3250: List<CorrespondencePair3250>,
+        clearancePx3250: Float
+    ) {
+        val used3250 =
+            pairs3250.filter { it.usedForFit3250 }
+
+        val total3250 =
+            used3250.size.coerceAtLeast(1)
+
+        val negative3250 =
+            used3250.count { it.signedResidual3250 < -clearancePx3250 * 0.50f }
+
+        val positive3250 =
+            used3250.count { it.signedResidual3250 > clearancePx3250 * 0.50f }
+
+        val contact3250 =
+            used3250.size - negative3250 - positive3250
+
+        Log.d(
+            TAG,
+            "RADIAL_RAY_RESIDUAL3250[$side3250] " +
+                    "pairs=${used3250.size} " +
+                    "medianResidual=${fmt13250(percentile3250(used3250.map { it.signedResidual3250 }, 0.50f).takeIf { it != 999f } ?: Float.NaN)} " +
+                    "p90AbsResidual=${fmt13250(percentile3250(used3250.map { abs(it.signedResidual3250) }, 0.90f).takeIf { it != 999f } ?: Float.NaN)} " +
+                    "meanResidual=${fmt13250(mean3250(used3250.map { it.signedResidual3250 }).takeIf { it.isFinite() } ?: Float.NaN)} " +
+                    "filOutsideFrac=${fmt33250(negative3250.toFloat() / total3250.toFloat())} " +
+                    "filInsideFrac=${fmt33250(positive3250.toFloat() / total3250.toFloat())} " +
+                    "contactFrac=${fmt33250(contact3250.toFloat() / total3250.toFloat())}"
+        )
+
+        listOf("nasal", "temporal", "bottom", "top").forEach { sector3250 ->
+            val sectorPairs3250 =
+                used3250.filter { it.sector3250 == sector3250 }
+
+            Log.d(
+                TAG,
+                "RADIAL_RAY_SECTOR3250[$side3250] " +
+                        "sector=$sector3250 " +
+                        "bins=${sectorPairs3250.size} " +
+                        "coverage=${fmt33250(sectorPairs3250.size.toFloat() / total3250.toFloat())} " +
+                        "medianResidual=${fmt13250(percentile3250(sectorPairs3250.map { it.signedResidual3250 }, 0.50f).takeIf { it != 999f } ?: Float.NaN)} " +
+                        "p90AbsResidual=${fmt13250(percentile3250(sectorPairs3250.map { abs(it.signedResidual3250) }, 0.90f).takeIf { it != 999f } ?: Float.NaN)}"
+            )
+        }
+    }
+
+    private fun logRadialYRotMove3250(
+        side3250: String,
+        basePts3250: List<PointF>,
+        adjustedPts3250: List<PointF>,
+        bestDy3250: Float,
+        bestRotDeg3250: Float,
+        dxLocked3250: Float
+    ) {
+        val n3250 =
+            min(basePts3250.size, adjustedPts3250.size)
+
+        if (n3250 <= 0) {
+            Log.d(
+                TAG,
+                "RADIAL_Y_ROT_MOVE3250[$side3250] xTranslationLocked=true " +
+                        "meanYMove=NaN medianYMove=NaN p90AbsYMove=NaN bestDy=${fmt13250(bestDy3250)} " +
+                        "bestRot=${fmt13250(bestRotDeg3250)} dxLocked=${fmt13250(dxLocked3250)} samples=0"
+            )
+            return
+        }
+
+        val yMoves3250 =
+            (0 until n3250).map { i3250 ->
+                adjustedPts3250[i3250].y - basePts3250[i3250].y
+            }
+
+        val xMoves3250 =
+            (0 until n3250).map { i3250 ->
+                adjustedPts3250[i3250].x - basePts3250[i3250].x
+            }
+
+        Log.d(
+            TAG,
+            "RADIAL_Y_ROT_MOVE3250[$side3250] xTranslationLocked=true " +
+                    "meanYMove=${fmt13250(mean3250(yMoves3250).takeIf { it.isFinite() } ?: Float.NaN)} " +
+                    "medianYMove=${fmt13250(percentile3250(yMoves3250, 0.50f).takeIf { it != 999f } ?: Float.NaN)} " +
+                    "p90AbsYMove=${fmt13250(percentile3250(yMoves3250.map { abs(it) }, 0.90f).takeIf { it != 999f } ?: Float.NaN)} " +
+                    "meanXMoveIncludingXLock=${fmt13250(mean3250(xMoves3250).takeIf { it.isFinite() } ?: Float.NaN)} " +
+                    "bestDy=${fmt13250(bestDy3250)} bestRot=${fmt13250(bestRotDeg3250)} " +
+                    "dxLocked=${fmt13250(dxLocked3250)} samples=$n3250"
+        )
+    }
+
+    private data class RadialFirstHit3250(
+        val bin3250: Int,
+        val theta3250: Float,
+        val r3250: Float,
+        val p3250: PointF,
+        val tx3250: Float,
+        val ty3250: Float
+    )
+    private fun buildRadialFirstHitMap3250(
+        greenSamples3250: List<GreenSample3250>,
+        pupilLocal3250: PointF,
+        bins3250: Int
+    ): Array<RadialFirstHit3250?> {
+        val map3250 =
+            arrayOfNulls<RadialFirstHit3250>(bins3250)
+
+        for (sample3250 in greenSamples3250) {
+            val vx3250 = sample3250.p3250.x - pupilLocal3250.x
+            val vy3250 = sample3250.p3250.y - pupilLocal3250.y
+
+            val r3250 =
+                hypot(vx3250, vy3250)
+
+            if (!r3250.isFinite() || r3250 <= 1f) continue
+
+            val theta3250 =
+                atan2(vy3250, vx3250)
+
+            val bin3250 =
+                thetaToBin3250(theta3250, bins3250)
+
+            val prev3250 = map3250[bin3250]
+
+            if (prev3250 == null || r3250 < prev3250.r3250) {
+                map3250[bin3250] =
+                    RadialFirstHit3250(
+                        bin3250 = bin3250,
+                        theta3250 = theta3250,
+                        r3250 = r3250,
+                        p3250 = sample3250.p3250,
+                        tx3250 = sample3250.tangentX3250,
+                        ty3250 = sample3250.tangentY3250
+                    )
+            }
+        }
+
+        return map3250
+    }
+
+    private fun thetaToBin3250(
+        theta3250: Float,
+        bins3250: Int
+    ): Int {
+        val twoPi3250 = (Math.PI * 2.0).toFloat()
+
+        var t3250 = theta3250
+        while (t3250 < 0f) t3250 += twoPi3250
+        while (t3250 >= twoPi3250) t3250 -= twoPi3250
+
+        return ((t3250 / twoPi3250) * bins3250.toFloat())
+            .toInt()
+            .coerceIn(0, bins3250 - 1)
+    }
+
+    private fun nearestRadialHit3250(
+        map3250: Array<RadialFirstHit3250?>,
+        theta3250: Float,
+        bins3250: Int,
+        searchBins3250: Int = 2
+    ): RadialFirstHit3250? {
+        val center3250 =
+            thetaToBin3250(theta3250, bins3250)
+
+        var best3250: RadialFirstHit3250? = null
+        var bestBinDist3250 = Int.MAX_VALUE
+
+        for (d3250 in -searchBins3250..searchBins3250) {
+            val b3250 =
+                ((center3250 + d3250) % bins3250 + bins3250) % bins3250
+
+            val h3250 = map3250[b3250] ?: continue
+            val ad3250 = abs(d3250)
+
+            if (ad3250 < bestBinDist3250) {
+                bestBinDist3250 = ad3250
+                best3250 = h3250
+            }
+        }
+
+        return best3250
+    }
+    private data class FirstHitRadialEval3250(
+        val score3250: Float,
+        val coverage3250: Float,
+        val medianErr3250: Float,
+        val p90Err3250: Float,
+        val signedMean3250: Float,
+        val pairs3250: List<CorrespondencePair3250>,
+        val filFull3250: List<PointF>,
+        val validHitBins3250: Int,
+        val intersectBins3250: Int,
+        val missingIntersections3250: Int,
+        val missingIntersectionFrac3250: Float,
+        val nasalSupport3250: Float,
+        val temporalSupport3250: Float,
+        val bottomSupport3250: Float,
+        val topSupport3250: Float,
+        val nasalTemporalBottomSupport3250: Float,
+        val currentAnchorX3250: Float,
+        val dxLocked3250: Float
+    )
+
+    private data class RayFilIntersection3250(
+        val p3250: PointF,
+        val r3250: Float,
+        val tangentX3250: Float,
+        val tangentY3250: Float
+    )
+
+    private fun evaluateFirstHitRadialCandidate3250(
+        side3250: String,
+        filBase3250: List<PointF>,
+        hitMap3250: Array<RadialFirstHit3250?>,
+        pupilLocal3250: PointF,
+        dy3250: Float,
+        rotDeg3250: Float,
+        clearancePx3250: Float,
+        targetAnchorX3250: Float?
+    ): FirstHitRadialEval3250 {
+        val origin3250 =
+            bbox3250(filBase3250)?.let { PointF(it.centerX(), it.centerY()) }
+                ?: PointF(pupilLocal3250.x, pupilLocal3250.y)
+
+        val filRotDy3250 =
+            transform3250(filBase3250, origin3250, 1f, rotDeg3250, 0f, dy3250)
+
+        val currentAnchorX3250 =
+            anchorX3250(filRotDy3250)
+
+        val dxLocked3250 =
+            targetAnchorX3250
+                ?.takeIf { it.isFinite() && currentAnchorX3250.isFinite() }
+                ?.let { it - currentAnchorX3250 }
+                ?: 0f
+
+        val filCandidate3250 =
+            translatePoints3250(filRotDy3250, dxLocked3250, 0f)
+
+        val filForRay3250 =
+            downsampleClosedPolyline3250(filCandidate3250, 220)
+
+        val filBox3250 =
+            bbox3250(filCandidate3250)
+
+        val pairs3250 = ArrayList<CorrespondencePair3250>()
+        val errs3250 = ArrayList<Float>()
+        val signedResiduals3250 = ArrayList<Float>()
+        var weightedAbsSum3250 = 0f
+        var weightSum3250 = 0f
+        var nasalWeight3250 = 0f
+        var temporalWeight3250 = 0f
+        var bottomWeight3250 = 0f
+        var topWeight3250 = 0f
+        var missingIntersection3250 = 0
+
+        val validHitBins3250 =
+            hitMap3250.count { it != null }
+
+        for (hit3250 in hitMap3250) {
+            hit3250 ?: continue
+
+            val ux3250 =
+                cos(hit3250.theta3250.toDouble()).toFloat()
+
+            val uy3250 =
+                sin(hit3250.theta3250.toDouble()).toFloat()
+
+            val filHit3250 =
+                rayIntersectFilClosedPolyline3250(
+                    pupilLocal3250 = pupilLocal3250,
+                    ux3250 = ux3250,
+                    uy3250 = uy3250,
+                    filPts3250 = filForRay3250
+                )
+
+            if (filHit3250 == null) {
+                missingIntersection3250++
+                continue
+            }
+
+            val gap3250 =
+                hit3250.r3250 - filHit3250.r3250
+
+            val residual3250 =
+                gap3250 - clearancePx3250
+
+            val absResidual3250 =
+                abs(residual3250)
+
+            val tangentAgreement3250 =
+                abs(
+                    filHit3250.tangentX3250 * hit3250.tx3250 +
+                            filHit3250.tangentY3250 * hit3250.ty3250
+                ).coerceIn(0f, 1f)
+
+            val sector3250 =
+                sectorForPoint3250(filHit3250.p3250, filBox3250, side3250)
+
+            val sectorWeight3250 =
+                when (sector3250) {
+                    "nasal", "temporal", "bottom" -> 1f
+                    "top" -> 0.25f
+                    else -> 0.50f
+                }
+
+            when (sector3250) {
+                "nasal" -> nasalWeight3250 += sectorWeight3250
+                "temporal" -> temporalWeight3250 += sectorWeight3250
+                "bottom" -> bottomWeight3250 += sectorWeight3250
+                "top" -> topWeight3250 += sectorWeight3250
+            }
+
+            errs3250 += absResidual3250
+            signedResiduals3250 += residual3250
+            weightedAbsSum3250 += absResidual3250 * sectorWeight3250
+            weightSum3250 += sectorWeight3250
+
+            pairs3250 += CorrespondencePair3250(
+                greenPoint3250 = hit3250.p3250,
+                filPoint3250 = filHit3250.p3250,
+                dist3250 = absResidual3250,
+                signedResidual3250 = residual3250,
+                pupilPoint3250 = pupilLocal3250,
+                dirIn3250 = PointF(
+                    -ux3250,
+                    -uy3250
+                ),
+                gapSignedPx3250 = gap3250,
+                gapSignedMm3250 = Float.NaN,
+                perpErrorPx3250 = absResidual3250,
+                usedForFit3250 = true,
+                reason3250 =
+                    when {
+                        residual3250 < -clearancePx3250 * 0.50f -> "radial_ray_fil_outside_clearance"
+                        residual3250 > clearancePx3250 * 0.50f -> "radial_ray_fil_inside_extra_gap"
+                        else -> "radial_ray_contact_clearance_ok"
+                    },
+                debugTag3250 = "pupil_to_inner_ray_fil_intersection",
+                sector3250 = sector3250,
+                distToEye3250 = filHit3250.r3250,
+                distToIris3250 = hit3250.r3250,
+                distToPupilCenter3250 = hit3250.r3250,
+                distToPupilLine3250 = absResidual3250,
+                tangentAgreementWithFil3250 = tangentAgreement3250,
+                sideOfFil3250 =
+                    when {
+                        residual3250 < -0.5f -> "outside"
+                        residual3250 > 0.5f -> "inside"
+                        else -> "contact"
+                    },
+                innerEdgeLikelihood3250 = sectorWeight3250,
+                outerEdgePenalty3250 = (max(0f, -residual3250) / clearancePx3250.coerceAtLeast(1f)).coerceIn(0f, 1f),
+                anatomyPenalty3250 = (max(0f, residual3250) / (clearancePx3250 * 5f).coerceAtLeast(1f)).coerceIn(0f, 1f)
+            )
+        }
+
+        val usedCount3250 =
+            pairs3250.count { it.usedForFit3250 }
+
+        val coverage3250 =
+            usedCount3250.toFloat() /
+                    validHitBins3250.coerceAtLeast(1).toFloat()
+
+        val medianErr3250 =
+            median3250(errs3250)
+
+        val p90Err3250 =
+            percentile3250(errs3250, 0.90f)
+
+        val signedMean3250 =
+            mean3250(signedResiduals3250).takeIf { it.isFinite() } ?: 0f
+
+        val outsideBadCount3250 =
+            pairs3250.count {
+                it.usedForFit3250 &&
+                        it.signedResidual3250 < -clearancePx3250 * 0.50f
+            }
+
+        val outsideFrac3250 =
+            outsideBadCount3250.toFloat() /
+                    usedCount3250.coerceAtLeast(1).toFloat()
+
+        val weightedMeanAbsResidual3250 =
+            if (weightSum3250 > 1e-3f) weightedAbsSum3250 / weightSum3250 else 999f
+
+        val supportDen3250 =
+            weightSum3250.coerceAtLeast(1e-3f)
+
+        val nasal3250 =
+            (nasalWeight3250 / supportDen3250).coerceIn(0f, 1f)
+
+        val temporal3250 =
+            (temporalWeight3250 / supportDen3250).coerceIn(0f, 1f)
+
+        val bottom3250 =
+            (bottomWeight3250 / supportDen3250).coerceIn(0f, 1f)
+
+        val top3250 =
+            (topWeight3250 / supportDen3250).coerceIn(0f, 1f)
+
+        val nasalTemporalBottomSupport3250 =
+            (
+                    min(nasal3250, min(temporal3250, bottom3250)) * 1.5f +
+                            min(0.35f, nasal3250) +
+                            min(0.35f, temporal3250) +
+                            min(0.35f, bottom3250)
+                    ).coerceIn(0f, 1f)
+
+        val missingFrac3250 =
+            missingIntersection3250.toFloat() /
+                    validHitBins3250.coerceAtLeast(1).toFloat()
+
+        val posePenalty3250 =
+            (
+                    abs(dy3250) / 18f +
+                            abs(rotDeg3250) / 8f
+                    ).coerceIn(0f, 2f) * 0.25f
+
+        val score3250 =
+            coverage3250 * 2.20f +
+                    nasalTemporalBottomSupport3250 * 0.45f -
+                    (weightedMeanAbsResidual3250 / (clearancePx3250 * 2.5f).coerceAtLeast(1f)).coerceIn(0f, 8f) * 0.80f -
+                    (p90Err3250 / (clearancePx3250 * 5f).coerceAtLeast(1f)).coerceIn(0f, 8f) * 0.40f -
+                    (abs(signedMean3250) / (clearancePx3250 * 3f).coerceAtLeast(1f)).coerceIn(0f, 8f) * 0.35f -
+                    outsideFrac3250 * 1.10f -
+                    top3250 * 0.25f -
+                    missingFrac3250 * 0.85f -
+                    posePenalty3250
+
+        return FirstHitRadialEval3250(
+            score3250 = score3250,
+            coverage3250 = coverage3250,
+            medianErr3250 = medianErr3250,
+            p90Err3250 = p90Err3250,
+            signedMean3250 = signedMean3250,
+            pairs3250 = pairs3250,
+            filFull3250 = filCandidate3250,
+            validHitBins3250 = validHitBins3250,
+            intersectBins3250 = usedCount3250,
+            missingIntersections3250 = missingIntersection3250,
+            missingIntersectionFrac3250 = missingFrac3250,
+            nasalSupport3250 = nasal3250,
+            temporalSupport3250 = temporal3250,
+            bottomSupport3250 = bottom3250,
+            topSupport3250 = top3250,
+            nasalTemporalBottomSupport3250 = nasalTemporalBottomSupport3250,
+            currentAnchorX3250 = currentAnchorX3250,
+            dxLocked3250 = dxLocked3250
+        )
+    }
+
+    private fun anchorX3250(points3250: List<PointF>): Float =
+        bbox3250(points3250)?.centerX() ?: Float.NaN
+
+    private fun downsampleClosedPolyline3250(
+        points3250: List<PointF>,
+        max3250: Int
+    ): List<PointF> {
+        if (points3250.size <= max3250 || max3250 <= 0) return points3250
+        if (points3250.isEmpty()) return emptyList()
+
+        val out3250 =
+            ArrayList<PointF>(max3250)
+
+        var lastIdx3250 = -1
+
+        for (i3250 in 0 until max3250) {
+            val idx3250 =
+                ((i3250.toFloat() * points3250.size.toFloat()) / max3250.toFloat())
+                    .toInt()
+                    .coerceIn(0, points3250.lastIndex)
+
+            if (idx3250 != lastIdx3250) {
+                out3250 += points3250[idx3250]
+                lastIdx3250 = idx3250
+            }
+        }
+
+        return out3250
+    }
+
+    private fun rayIntersectFilClosedPolyline3250(
+        pupilLocal3250: PointF,
+        ux3250: Float,
+        uy3250: Float,
+        filPts3250: List<PointF>
+    ): RayFilIntersection3250? {
+        if (filPts3250.size < 3) return null
+
+        var best3250: RayFilIntersection3250? = null
+        var bestR3250 = Float.POSITIVE_INFINITY
+
+        for (i3250 in filPts3250.indices) {
+            val a3250 =
+                filPts3250[i3250]
+
+            val b3250 =
+                filPts3250[(i3250 + 1) % filPts3250.size]
+
+            val sx3250 =
+                b3250.x - a3250.x
+
+            val sy3250 =
+                b3250.y - a3250.y
+
+            val segLen3250 =
+                hypot(sx3250, sy3250)
+
+            if (!segLen3250.isFinite() || segLen3250 <= 1e-3f) continue
+
+            val denom3250 =
+                ux3250 * sy3250 - uy3250 * sx3250
+
+            if (abs(denom3250) <= 1e-5f) continue
+
+            val apx3250 =
+                a3250.x - pupilLocal3250.x
+
+            val apy3250 =
+                a3250.y - pupilLocal3250.y
+
+            val r3250 =
+                (apx3250 * sy3250 - apy3250 * sx3250) / denom3250
+
+            val segT3250 =
+                (apx3250 * uy3250 - apy3250 * ux3250) / denom3250
+
+            if (!r3250.isFinite() || !segT3250.isFinite()) continue
+            if (r3250 <= 1f) continue
+            if (segT3250 < -1e-4f || segT3250 > 1.0001f) continue
+            if (r3250 >= bestR3250) continue
+
+            bestR3250 = r3250
+            best3250 =
+                RayFilIntersection3250(
+                    p3250 = PointF(
+                        pupilLocal3250.x + ux3250 * r3250,
+                        pupilLocal3250.y + uy3250 * r3250
+                    ),
+                    r3250 = r3250,
+                    tangentX3250 = sx3250 / segLen3250,
+                    tangentY3250 = sy3250 / segLen3250
+                )
+        }
+
+        return best3250
+    }
+    private fun filTangentAtNearestPoint3250(
+        filPts3250: List<PointF>,
+        filPt3250: PointF,
+        window3250: Int = 4
+    ): PointF {
+        if (filPts3250.size < window3250 * 2 + 1) {
+            return PointF(0f, 0f)
+        }
+
+        var bestIdx3250 = -1
+        var bestD23250 = Float.POSITIVE_INFINITY
+
+        for (i3250 in filPts3250.indices) {
+            val p3250 = filPts3250[i3250]
+            val dx3250 = p3250.x - filPt3250.x
+            val dy3250 = p3250.y - filPt3250.y
+            val d23250 = dx3250 * dx3250 + dy3250 * dy3250
+
+            if (d23250 < bestD23250) {
+                bestD23250 = d23250
+                bestIdx3250 = i3250
+            }
+        }
+
+        if (bestIdx3250 < 0) return PointF(0f, 0f)
+
+        val n3250 = filPts3250.size
+
+        val a3250 =
+            filPts3250[(bestIdx3250 - window3250 + n3250) % n3250]
+
+        val b3250 =
+            filPts3250[(bestIdx3250 + window3250) % n3250]
+
+        val tx3250 = b3250.x - a3250.x
+        val ty3250 = b3250.y - a3250.y
+
+        val len3250 =
+            hypot(tx3250, ty3250)
+
+        if (!len3250.isFinite() || len3250 <= 1e-3f) {
+            return PointF(0f, 0f)
+        }
+
+        return PointF(
+            tx3250 / len3250,
+            ty3250 / len3250
+        )
     }
 
     private data class CorrSegment3250(
@@ -988,7 +2213,8 @@ object DebugPieceInHole3250 {
 
     private fun computeSeedVectorFromPairs3250(
         side3250: String,
-        pairs3250: List<CorrespondencePair3250>
+        pairs3250: List<CorrespondencePair3250>,
+        physicalInnerEdgeMode3250: Boolean
     ): CorrespondenceSeedVector3250 {
         data class Correction3250(
             val x3250: Float,
@@ -997,7 +2223,20 @@ object DebugPieceInHole3250 {
             val gapSigned3250: Float
         )
         var outliers3250 = 0
-        val corrections3250 = pairs3250.mapNotNull { pair3250 ->
+        val sourcePairs3250 =
+            if (physicalInnerEdgeMode3250) {
+                pairs3250.filter {
+                    it.usedForFit3250 &&
+                            it.tangentAgreementWithFil3250 >= 0.35f &&
+                            it.innerEdgeLikelihood3250 >= 0.18f &&
+                            it.outerEdgePenalty3250 <= 0.65f &&
+                            it.eyeMaskOverlap3250 <= 0f &&
+                            it.eyelidBandOverlap3250 <= 0f
+                }
+            } else {
+                pairs3250
+            }
+        val corrections3250 = sourcePairs3250.mapNotNull { pair3250 ->
             val dir3250 = pair3250.dirIn3250 ?: return@mapNotNull null
             val gap3250 = pair3250.gapSignedPx3250
             if (!gap3250.isFinite() || !dir3250.x.isFinite() || !dir3250.y.isFinite()) return@mapNotNull null
@@ -1526,7 +2765,7 @@ object DebugPieceInHole3250 {
         adjustedFil3250: List<PointF>,
         corrPairs3250: List<CorrespondencePair3250>
     ): Bitmap {
-        val bmp3250 = Bitmap.createBitmap(w3250, h3250, Bitmap.Config.ARGB_8888)
+        val bmp3250 = createBitmap(w3250, h3250)
         val pixels3250 = IntArray(w3250 * h3250)
         for (i3250 in pixels3250.indices) {
             val g3250 = if (i3250 in gray3250.indices) gray3250[i3250].toInt() and 0xFF else 0
@@ -1540,6 +2779,12 @@ object DebugPieceInHole3250 {
         val redFinal3250 = paint3250(Color.rgb(255, 20, 20), 2.8f)
         val pairUsed3250 = paint3250(Color.argb(155, 255, 255, 255), 1f)
         val pairRejected3250 = paint3250(Color.argb(205, 255, 130, 0), 1.4f)
+        val pairRadialContact3250 = paint3250(Color.argb(230, 0, 255, 180), 1.4f)
+        val pairRadialFilOutside3250 = paint3250(Color.argb(230, 255, 70, 70), 1.8f)
+        val pairRadialFilInside3250 = paint3250(Color.argb(230, 80, 170, 255), 1.4f)
+        val filRayHitContact3250 = fillPaint3250(Color.rgb(0, 255, 180))
+        val filRayHitOutside3250 = fillPaint3250(Color.rgb(255, 70, 70))
+        val filRayHitInside3250 = fillPaint3250(Color.rgb(80, 170, 255))
         val pupilRay3250 = paint3250(Color.argb(95, 0, 255, 80), 0.8f)
         val text3250 = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = Color.WHITE
@@ -1566,7 +2811,22 @@ object DebugPieceInHole3250 {
             .filter { it.dist3250 <= 30f }
             .let { downsample3250(it, 120) }
             .forEach { pair3250 ->
-                val paint3250 = if (pair3250.usedForFit3250) pairUsed3250 else pairRejected3250
+                val radialRay3250 =
+                    pair3250.debugTag3250 == "pupil_to_inner_ray_fil_intersection"
+
+                val paint3250 =
+                    if (radialRay3250) {
+                        when {
+                            pair3250.signedResidual3250 < -0.5f -> pairRadialFilOutside3250
+                            pair3250.signedResidual3250 > 0.5f -> pairRadialFilInside3250
+                            else -> pairRadialContact3250
+                        }
+                    } else if (pair3250.usedForFit3250) {
+                        pairUsed3250
+                    } else {
+                        pairRejected3250
+                    }
+
                 canvas3250.drawLine(
                     pair3250.greenPoint3250.x,
                     pair3250.greenPoint3250.y,
@@ -1574,6 +2834,22 @@ object DebugPieceInHole3250 {
                     pair3250.filPoint3250.y,
                     paint3250
                 )
+
+                if (radialRay3250) {
+                    val fill3250 =
+                        when {
+                            pair3250.signedResidual3250 < -0.5f -> filRayHitOutside3250
+                            pair3250.signedResidual3250 > 0.5f -> filRayHitInside3250
+                            else -> filRayHitContact3250
+                        }
+
+                    canvas3250.drawCircle(
+                        pair3250.filPoint3250.x,
+                        pair3250.filPoint3250.y,
+                        2.0f,
+                        fill3250
+                    )
+                }
         }
         downsample3250(corrPairs3250.filter { it.gapSignedPx3250.isFinite() }, 18).forEach { pair3250 ->
             val midX3250 = (pair3250.greenPoint3250.x + pair3250.filPoint3250.x) * 0.5f
@@ -1583,8 +2859,14 @@ object DebugPieceInHole3250 {
             } else {
                 ""
             }
+            val label3250 =
+                if (pair3250.debugTag3250 == "pupil_to_inner_ray_fil_intersection") {
+                    "g=${fmt13250(pair3250.gapSignedPx3250)} r=${fmt13250(pair3250.signedResidual3250)}"
+                } else {
+                    "${fmt13250(pair3250.gapSignedPx3250)}px$mm3250"
+                }
             canvas3250.drawText(
-                "${fmt13250(pair3250.gapSignedPx3250)}px$mm3250",
+                label3250,
                 midX3250 + 2f,
                 midY3250 - 2f,
                 text3250
@@ -2251,3 +3533,4 @@ object DebugPieceInHole3250 {
     private fun fmtPoint3250(p3250: PointF?): String =
         if (p3250 != null && p3250.x.isFinite() && p3250.y.isFinite()) "(${fmt13250(p3250.x)},${fmt13250(p3250.y)})" else "(NaN,NaN)"
 }
+

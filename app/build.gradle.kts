@@ -61,22 +61,13 @@ tasks.withType<KotlinCompile>().configureEach {
     compilerOptions { jvmTarget.set(JvmTarget.JVM_17) }
 }
 
-// (Opcional) yo lo sacaría salvo que lo necesites sí o sí:
-configurations.all {
-    resolutionStrategy {
-        force(
-            "androidx.core:core:1.13.1",
-            "androidx.core:core-ktx:1.13.1"
-        )
-    }
-}
 
 dependencies {
     // ⚠️ Importante: NO mezcles "libs.androidx.camera.*" con strings con versión distinta.
     // Elegí uno solo (catálogo o hardcode) y que TODAS las camera-* tengan la MISMA versión.
 
     implementation("androidx.camera:camera-core:1.5.3")
-    implementation(libs.androidx.camera.camera2)
+    implementation("androidx.camera:camera-camera2:1.5.3")
     implementation("androidx.camera:camera-lifecycle:1.5.3")
     implementation("androidx.camera:camera-view:1.5.3")
     implementation("androidx.camera:camera-video:1.5.3")
@@ -87,7 +78,7 @@ dependencies {
 
     // ...el resto de tus deps
 
-    implementation(libs.androidx.core.ktx.v1131)
+    implementation("androidx.core:core-ktx:1.17.0")
     implementation(libs.androidx.appcompat.v170)
     implementation("androidx.activity:activity-ktx:1.12.4")
     implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.10.0")

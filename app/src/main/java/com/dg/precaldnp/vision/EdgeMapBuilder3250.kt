@@ -30,10 +30,11 @@ object EdgeMapBuilder3250 {
     private const val EDGEMAP_TAN22_DEN_3250 = 100
     private const val EDGEMAP_TAN67_NUM_3250 = 241
     private const val EDGEMAP_TAN67_DEN_3250 = 100
+
     private const val EDGEMAP_TOPKILL_MIN_WEIGHT_3250 = 0.10f
     private const val EDGEMAP_THICKEN_RADIUS_PX_3250 = 1
-    private const val EDGEMAP_THICKEN_ITERS_3250 = 2
-    private const val EDGEMAP_MIN_EDGE_COMPONENT_AREA_PX_3250 = 12
+    private const val EDGEMAP_THICKEN_ITERS_3250 = 1
+    private const val EDGEMAP_MIN_EDGE_COMPONENT_AREA_PX_3250 = 18
 
     class RoiEdgePack3250(
         val roiRectGlobal3250: Rect,

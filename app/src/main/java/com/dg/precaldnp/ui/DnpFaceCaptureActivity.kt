@@ -58,7 +58,7 @@ class DnpFaceCaptureActivity : ComponentActivity() {
         private const val FIL_INNER_REDUCTION_TOTAL_MM_3250 = 0.6
         private const val FIL_OVER_INNER_MM_PER_SIDE_3250 =
             FIL_INNER_REDUCTION_TOTAL_MM_3250 / 2.0 // = 0.30 mm por lado
-        private const val DNP_TORCH_FILL_MS_3250 = 3000L
+        private const val DNP_TORCH_FILL_MS_3250 = 1500L
         private const val DNP_TORCH_WARMUP_MS_3250 = 250L
 
         const val EXTRA_CLEANUP_ON_EXIT_3250 = "extra_cleanup_on_exit_3250"

@@ -34,10 +34,13 @@ import kotlin.math.sin
  * Contrato vigente:
  * - recibe FIL ya presentado por seed/scanner/XLine en escala 1.000
  * - recibe px/mm oficial del seed
- * - consume toda la evidencia física post-seed como contacto útil
+ * - consume FIRST como evidencia física útil para gauge/contacto
+ * - SECOND queda sólo como auditoría visual; no participa del gauge
  * - no usa clasificación inner/outer para decidir DY
- * - no recalcula escala, no busca dx, no busca rot
- * - solo evalúa dy por banda virtual 0.95 -> 1.00
+ * - no recalcula escala y no busca dx
+ * - sólo evalúa dy/rot pequeña por banda virtual 0.95 -> 1.00 dentro de FIRST
+ * - las sourcePolysFull que autorizaron el ancho son veto obligatorio
+ * - si FIRST aporta top/bottom estructural, el FIL 1.00 debe quedar dentro
  * - dibujos siempre: input y output solamente
  */
 data class PieceInHoleSeedPose3250(
@@ -88,6 +91,7 @@ class PieceInHoleFitInput3250(
     val periocularPolys3250: List<EdgeMapPolylineDebug3250.Polyline3250> = emptyList(),
     val protectedNasalFromSeed3250: List<EdgeMapPolylineDebug3250.Polyline3250> = emptyList(),
     val evidencePolys3250: List<EdgeMapPolylineDebug3250.Polyline3250>,
+    val requiredWidthPolys3250: List<EdgeMapPolylineDebug3250.Polyline3250>,
     val holeEvidencePolys3250: List<EdgeMapPolylineDebug3250.Polyline3250>,
     val pupilLocal3250: PointF?,
     val grayRoiU83250: ByteArray? = null,
@@ -122,7 +126,7 @@ object PieceInHoleFit3250 {
     private const val TAG = "DnpFacePipeline3250"
 
     private const val MAX_EVIDENCE_POINTS_3250 = 1400
-    private const val MAX_FIL_SAMPLES_3250 = 266
+    private const val MAX_FIL_SAMPLES_3250 = 400
 
     private const val GAUGE_095_SCALE_3250 = 0.95f
     private const val OFFICIAL_100_SCALE_3250 = 1.000f
@@ -130,6 +134,15 @@ object PieceInHoleFit3250 {
     private const val GAUGE_095_CONTACT_TOL_PX_3250 = 3.0f
     private const val OFFICIAL_100_SUPPORT_TOL_PX_3250 = 4.5f
     private const val REPORT_SUPPORT_TOL_PX_3250 = 6.0f
+    private const val VERTICAL_LIMIT_X_TOL_PX_3250 = 4.0f
+    private const val VERTICAL_LIMIT_Y_TOL_PX_3250 = 2.0f
+    private const val MIN_VERTICAL_LIMIT_POINTS_3250 = 6
+    private const val MIN_VERTICAL_LIMIT_SPAN_PX_3250 = 12.0f
+    private const val MIN_VERTICAL_LIMIT_SPAN_FRAC_3250 = 0.12f
+
+    private val ROT_VALUES_SMALL_3250 = floatArrayOf(
+        -1.5f, -1.25f, -1.0f, -0.75f, -0.5f, 0f, 0.5f, 0.75f, 1.0f, 1.25f, 1.5f
+    )
 
     fun run(input3250: PieceInHoleFitInput3250): PieceInHoleFitResult3250 {
         val eye3250 = input3250.eye3250
@@ -141,21 +154,34 @@ object PieceInHoleFit3250 {
             scale3250 = OFFICIAL_100_SCALE_3250
         )
 
-        val innerPolys3250 =
+        val firstPolys3250 =
             input3250.evidencePolys3250
 
-        val outerPolys3250 =
+        val requiredWidthPolyPts3250 =
+            input3250.requiredWidthPolys3250.map { poly3250 ->
+                poly3250.pointsLocal.filter { p3250 ->
+                    p3250.x.isFinite() &&
+                            p3250.y.isFinite() &&
+                            !hardMaskHit3250(input3250, p3250)
+                }
+            }
+
+        val requiredWidthSourceOk3250 =
+            requiredWidthPolyPts3250.isNotEmpty() &&
+                    requiredWidthPolyPts3250.all { polyPts3250 ->
+                        polyPts3250.isNotEmpty()
+                    }
+
+        // Second queda sólo como auditoría visual.
+        // El gauge 0.95 -> 1.00 se evalúa dentro de FIRST.
+        val secondAuditPolys3250 =
             input3250.holeEvidencePolys3250
 
-        val allContactPolys3250 =
-            innerPolys3250 + outerPolys3250
-
-        val allContactPts3250 =
+        val firstGaugePts3250 =
             observedUsefulPoints3250(
-                evidencePolys3250 = allContactPolys3250,
+                evidencePolys3250 = firstPolys3250,
                 input3250 = input3250
             )
-
 
         val pxmmOk3250 =
             input3250.pxPerMmSeed3250.isFinite() &&
@@ -163,27 +189,33 @@ object PieceInHoleFit3250 {
 
         val filOk3250 = input3250.filPresentedLocal3250.size >= 8
 
+
         Log.d(
             TAG,
             "PIECE_IN_HOLE_FIT_START3250[${eye3250.wireName3250}] " +
-                    "mode=DY_ONLY_095_100 " +
+                    "mode=DY_ROT_SMALL_095_100 " +
                     "seedDx=0.0 seedDy=0.0 seedRot=0.0 seedScale=1.000 " +
                     "pxmmSeed=${fmt33250(input3250.pxPerMmSeed3250)} " +
-                    "innerPolys=${innerPolys3250.size} outerPolys=${outerPolys3250.size} " +
-                    "contactPolys=${allContactPolys3250.size} " +
-                    "contactPts=${allContactPts3250.size} " +
+                    "firstPolys=${firstPolys3250.size} " +
+                    "secondAuditPolys=${secondAuditPolys3250.size} " +
+                    "gaugePolys=${firstPolys3250.size} " +
+                    "gaugePts=${firstGaugePts3250.size} " +
+                    "requiredPolys=${requiredWidthPolyPts3250.size} " +
+                    "requiredPts=${requiredWidthPolyPts3250.sumOf { it.size }} " +
+                    "requiredSourceOk=$requiredWidthSourceOk3250 " +
                     "filPts=${input3250.filPresentedLocal3250.size} " +
+                    "source=first_fragments_only secondUsed=false " +
                     "drawings=input_output_always"
         )
 
         logSeed3250(input3250)
-        dumpPieceInput3250(input3250, innerPolys3250, outerPolys3250)
+        dumpPieceInput3250(input3250, firstPolys3250, secondAuditPolys3250)
 
         if (!filOk3250) {
             return result3250(
                 input3250 = input3250,
                 candidate3250 = seedCandidate3250,
-                innerPts3250 = allContactPts3250,
+                innerPts3250 = firstGaugePts3250,
                 dyAccepted3250 = false,
                 reason3250 = "insufficient_fil",
                 selectedDyBand3250 = null
@@ -191,17 +223,17 @@ object PieceInHoleFit3250 {
         }
 
         val dyBandSourceOk3250 =
-            allContactPts3250.size >= 8
+            firstGaugePts3250.size >= 8
 
         Log.d(
             TAG,
             "PIECE_DY_BAND_SOURCE3250[${eye3250.wireName3250}] " +
-                    "innerPolys=${innerPolys3250.size} " +
-                    "outerPolys=${outerPolys3250.size} " +
-                    "contactPolys=${allContactPolys3250.size} " +
-                    "contactPts=${allContactPts3250.size} " +
-                    "source=all_contact_polys " +
-                    "classificationUsed=false"
+                    "firstPolys=${firstPolys3250.size} " +
+                    "secondAuditPolys=${secondAuditPolys3250.size} " +
+                    "gaugePolys=${firstPolys3250.size} " +
+                    "gaugePts=${firstGaugePts3250.size} " +
+                    "source=first_fragments_only " +
+                    "secondUsed=false"
         )
 
         val dyValues3250 = floatArrayOf(
@@ -211,23 +243,26 @@ object PieceInHoleFit3250 {
         )
 
         val minOfficialSupportPts3250 =
-            max(6, min(14, allContactPts3250.size / 12))
+            max(6, min(14, firstGaugePts3250.size / 12))
 
         val minBetweenPts3250 =
-            max(4, min(10, allContactPts3250.size / 18))
+            max(4, min(10, firstGaugePts3250.size / 18))
 
-        fun dyBandEval3250(dy3250: Float): DyBandEval3250 {
+        fun dyBandEval3250(
+            dy3250: Float,
+            rotDeg3250: Float
+        ): DyBandEval3250 {
             val gauge095Candidate3250 = seedCandidate3250.copy(
                 dx3250 = 0f,
                 dy3250 = dy3250,
-                rotDeg3250 = 0f,
+                rotDeg3250 = rotDeg3250,
                 scale3250 = GAUGE_095_SCALE_3250
             )
 
             val official100Candidate3250 = seedCandidate3250.copy(
                 dx3250 = 0f,
                 dy3250 = dy3250,
-                rotDeg3250 = 0f,
+                rotDeg3250 = rotDeg3250,
                 scale3250 = OFFICIAL_100_SCALE_3250
             )
 
@@ -240,6 +275,51 @@ object PieceInHoleFit3250 {
                 transform3250(input3250.filPresentedLocal3250, official100Candidate3250),
                 MAX_FIL_SAMPLES_3250
             )
+            fun requiredPointExplained3250(p3250: PointF): Boolean {
+                val dGauge0953250 =
+                    nearestDistance3250(p3250, gauge095Fil3250)
+
+                val dOfficial1003250 =
+                    nearestDistance3250(p3250, official100Fil3250)
+
+                val insideOfficial1003250 =
+                    pointInPolygon3250(p3250, official100Fil3250)
+
+                val insideGauge0953250 =
+                    pointInPolygon3250(p3250, gauge095Fil3250)
+
+                val nearOfficialBoundary3250 =
+                    dOfficial1003250 <= OFFICIAL_100_SUPPORT_TOL_PX_3250
+
+                return (insideOfficial1003250 || nearOfficialBoundary3250) &&
+                        !insideGauge0953250 &&
+                        dGauge0953250 > GAUGE_095_CONTACT_TOL_PX_3250
+            }
+
+            val requiredWidthTotalPts3250 =
+                requiredWidthPolyPts3250.sumOf { it.size }
+
+            val requiredWidthExplainedPts3250 =
+                requiredWidthPolyPts3250.sumOf { polyPts3250 ->
+                    polyPts3250.count { p3250 ->
+                        requiredPointExplained3250(p3250)
+                    }
+                }
+
+            val requiredWidthExplained3250 =
+                requiredWidthSourceOk3250 &&
+                        requiredWidthPolyPts3250.all { polyPts3250 ->
+                            polyPts3250.all { p3250 ->
+                                requiredPointExplained3250(p3250)
+                            }
+                        }
+
+            val verticalLimits3250 =
+                checkVerticalLimits3250(
+                    observedPts3250 = firstGaugePts3250,
+                    officialFil3250 = official100Fil3250,
+                    eye3250 = eye3250
+                )
 
             var gauge095ContactPts3250 = 0
             var official100SupportPts3250 = 0
@@ -247,7 +327,7 @@ object PieceInHoleFit3250 {
 
             val officialDistances3250 = ArrayList<Float>()
 
-            allContactPts3250.forEach { p3250 ->
+            firstGaugePts3250.forEach { p3250 ->
                 val dGauge0953250 = nearestDistance3250(p3250, gauge095Fil3250)
                 val dOfficial1003250 = nearestDistance3250(p3250, official100Fil3250)
 
@@ -282,10 +362,10 @@ object PieceInHoleFit3250 {
             }
 
             val coverage3250 =
-                if (allContactPts3250.isEmpty()) {
+                if (firstGaugePts3250.isEmpty()) {
                     0f
                 } else {
-                    official100SupportPts3250.toFloat() / allContactPts3250.size.toFloat()
+                    official100SupportPts3250.toFloat() / firstGaugePts3250.size.toFloat()
                 }
 
             val minCoverage3250 =
@@ -296,6 +376,10 @@ object PieceInHoleFit3250 {
 
             val valid3250 =
                 dyBandSourceOk3250 &&
+                        requiredWidthSourceOk3250 &&
+                        requiredWidthExplained3250 &&
+                        verticalLimits3250.insideTop3250 &&
+                        verticalLimits3250.insideBottom3250 &&
                         official100SupportPts3250 >= minOfficialSupportPts3250 &&
                         between095100Pts3250 >= minBetweenPts3250 &&
                         coverage3250 >= minCoverage3250 &&
@@ -304,6 +388,18 @@ object PieceInHoleFit3250 {
             val reason3250 = when {
                 !dyBandSourceOk3250 ->
                     "piece_dy_band_source_insufficient"
+
+                !requiredWidthSourceOk3250 ->
+                    "required_width_sources_missing"
+
+                !requiredWidthExplained3250 ->
+                    "required_width_polys_not_100_explained"
+
+                !verticalLimits3250.insideTop3250 ->
+                    "fil_crosses_top_boundary"
+
+                !verticalLimits3250.insideBottom3250 ->
+                    "fil_crosses_bottom_boundary"
 
                 official100SupportPts3250 < minOfficialSupportPts3250 ->
                     "official_100_support_low"
@@ -324,18 +420,34 @@ object PieceInHoleFit3250 {
 
             return DyBandEval3250(
                 dy3250 = dy3250,
+                rotDeg3250 = rotDeg3250,
                 gauge095ContactPts3250 = gauge095ContactPts3250,
                 official100SupportPts3250 = official100SupportPts3250,
                 between095100Pts3250 = between095100Pts3250,
                 officialCoverage3250 = coverage3250,
                 officialMedian3250 = percentile3250(officialDistances3250, 0.50f),
                 officialP903250 = percentile3250(officialDistances3250, 0.90f),
+                requiredWidthTotalPts3250 = requiredWidthTotalPts3250,
+                requiredWidthExplainedPts3250 = requiredWidthExplainedPts3250,
+                requiredWidthExplained3250 = requiredWidthExplained3250,
+                topPresent3250 = verticalLimits3250.topPresent3250,
+                bottomPresent3250 = verticalLimits3250.bottomPresent3250,
+                insideTop3250 = verticalLimits3250.insideTop3250,
+                insideBottom3250 = verticalLimits3250.insideBottom3250,
                 valid3250 = valid3250,
                 reason3250 = reason3250
             )
         }
 
-        val dyBandEvals3250 = dyValues3250.map { dy3250 -> dyBandEval3250(dy3250) }
+        val dyBandEvals3250 =
+            dyValues3250.flatMap { dy3250 ->
+                ROT_VALUES_SMALL_3250.map { rotDeg3250 ->
+                    dyBandEval3250(
+                        dy3250 = dy3250,
+                        rotDeg3250 = rotDeg3250
+                    )
+                }
+            }
 
         dyBandEvals3250.forEach { e3250 ->
             Log.d(
@@ -348,17 +460,42 @@ object PieceInHoleFit3250 {
                         "coverage=${fmt33250(e3250.officialCoverage3250)} " +
                         "median=${fmt13250(e3250.officialMedian3250)} " +
                         "p90=${fmt13250(e3250.officialP903250)} " +
+                        "requiredWidth=${e3250.requiredWidthExplainedPts3250}/${e3250.requiredWidthTotalPts3250} " +
+                        "requiredOk=${e3250.requiredWidthExplained3250} " +
+                        "top=${e3250.topPresent3250}/${e3250.insideTop3250} " +
+                        "bottom=${e3250.bottomPresent3250}/${e3250.insideBottom3250} " +
                         "valid=${e3250.valid3250} " +
                         "reason=${e3250.reason3250}"
             )
         }
 
+        val validDyBands3250 =
+            dyBandEvals3250.filter { it.valid3250 }
+
+        val maxOfficialSupport3250 =
+            validDyBands3250.maxOfOrNull { it.official100SupportPts3250 } ?: 0
+
+        val maxBetween3250 =
+            validDyBands3250.maxOfOrNull { it.between095100Pts3250 } ?: 0
+
+        val maxCoverage3250 =
+            validDyBands3250.maxOfOrNull { it.officialCoverage3250 } ?: 0f
+
+        val strongDyBands3250 =
+            validDyBands3250.filter { e3250 ->
+                e3250.official100SupportPts3250 >= (maxOfficialSupport3250 * 0.60f).roundToInt() &&
+                        e3250.between095100Pts3250 >= (maxBetween3250 * 0.60f).roundToInt() &&
+                        e3250.officialCoverage3250 >= maxCoverage3250 * 0.60f
+            }
+
         val selectedDyBand3250 =
-            dyBandEvals3250
-                .filter { it.valid3250 }
+            (strongDyBands3250.ifEmpty { validDyBands3250 })
                 .sortedWith(
                     compareBy<DyBandEval3250> { abs(it.dy3250) }
+                        .thenBy { abs(it.rotDeg3250) }
                         .thenBy { it.gauge095ContactPts3250 }
+                        .thenBy { if (it.officialMedian3250.isFinite()) it.officialMedian3250 else Float.MAX_VALUE }
+                        .thenBy { if (it.officialP903250.isFinite()) it.officialP903250 else Float.MAX_VALUE }
                         .thenByDescending { it.between095100Pts3250 }
                         .thenByDescending { it.official100SupportPts3250 }
                 )
@@ -366,49 +503,62 @@ object PieceInHoleFit3250 {
                 ?: dyBandEvals3250.firstOrNull { abs(it.dy3250) <= 0.001f }
                 ?: DyBandEval3250(
                     dy3250 = 0f,
+                    rotDeg3250 = 0f,
                     gauge095ContactPts3250 = 0,
                     official100SupportPts3250 = 0,
                     between095100Pts3250 = 0,
                     officialCoverage3250 = 0f,
                     officialMedian3250 = Float.NaN,
                     officialP903250 = Float.NaN,
+                    requiredWidthTotalPts3250 = requiredWidthPolyPts3250.sumOf { it.size },
+                    requiredWidthExplainedPts3250 = 0,
+                    requiredWidthExplained3250 = false,
+                    topPresent3250 = false,
+                    bottomPresent3250 = false,
+                    insideTop3250 = true,
+                    insideBottom3250 = true,
                     valid3250 = false,
-                    reason3250 = "no_dy_candidates"
+                    reason3250 = "no_dy_rot_candidates"
                 )
-
         val dyAccepted3250 = selectedDyBand3250.valid3250
         val selectedDy3250 = if (dyAccepted3250) selectedDyBand3250.dy3250 else 0f
+        val selectedRotDeg3250 = if (dyAccepted3250) selectedDyBand3250.rotDeg3250 else 0f
 
         Log.d(
             TAG,
             "PIECE_DY_BAND_SELECTED3250[${eye3250.wireName3250}] " +
                     "selectedDy=${fmt13250(selectedDy3250)} " +
+                    "selectedRot=${fmt13250(selectedRotDeg3250)} " +
                     "accepted=$dyAccepted3250 " +
                     "gauge095Contact=${selectedDyBand3250.gauge095ContactPts3250} " +
                     "official100Support=${selectedDyBand3250.official100SupportPts3250} " +
                     "between095100=${selectedDyBand3250.between095100Pts3250} " +
                     "coverage=${fmt33250(selectedDyBand3250.officialCoverage3250)} " +
+                    "requiredWidth=${selectedDyBand3250.requiredWidthExplainedPts3250}/${selectedDyBand3250.requiredWidthTotalPts3250} " +
+                    "requiredOk=${selectedDyBand3250.requiredWidthExplained3250} " +
+                    "top=${selectedDyBand3250.topPresent3250}/${selectedDyBand3250.insideTop3250} " +
+                    "bottom=${selectedDyBand3250.bottomPresent3250}/${selectedDyBand3250.insideBottom3250} " +
                     "reason=${selectedDyBand3250.reason3250}"
         )
 
         val finalCandidate3250 = seedCandidate3250.copy(
             dx3250 = 0f,
             dy3250 = selectedDy3250,
-            rotDeg3250 = 0f,
+            rotDeg3250 = selectedRotDeg3250,
             scale3250 = OFFICIAL_100_SCALE_3250
         )
 
         val reason3250 = when {
             !pxmmOk3250 -> "no_metric_scale"
             !dyBandSourceOk3250 -> "piece_dy_band_source_insufficient"
-            dyAccepted3250 -> "ok_piece_dy_between_095_100_seed_xline_pxmm"
+            dyAccepted3250 -> "ok_piece_dy_rot_first_between_095_100_seed_xline_pxmm"
             else -> selectedDyBand3250.reason3250
         }
 
         return result3250(
             input3250 = input3250,
             candidate3250 = finalCandidate3250,
-            innerPts3250 = allContactPts3250,
+            innerPts3250 = firstGaugePts3250,
             dyAccepted3250 = dyAccepted3250,
             reason3250 = reason3250,
             selectedDyBand3250 = selectedDyBand3250
@@ -441,8 +591,9 @@ object PieceInHoleFit3250 {
             fittedLocal3250 = fittedLocal3250
         )
 
-        val metricValid3250 = filOk3250 && pxmmOk3250
-        val valid3250 = filOk3250 && pxmmOk3250
+        // Un candidato que no superó los vetos físicos no puede quedar oficial
+        // sólo porque el FIL y la escala sean sintácticamente válidos.
+        val metricValid3250 = filOk3250 && pxmmOk3250 && dyAccepted3250
 
         val status3250 =
             if (metricValid3250) {
@@ -464,13 +615,20 @@ object PieceInHoleFit3250 {
         Log.d(
             TAG,
             "PIECE_IN_HOLE_FIT_SEARCH3250[${eye3250.wireName3250}] " +
-                    "searchMode=DY_ONLY_095_100 " +
-                    "dxRange=0 rotRange=0 scaleRange=1.000 dyRange=-4..12 " +
+                    "searchMode=DY_ROT_SMALL_095_100 " +
+                    "dxRange=0 rotRange=-1.5..1.5 scaleRange=1.000 dyRange=-4..12 " +
                     "selectedDy=${fmt13250(candidate3250.dy3250)} " +
                     "dyAccepted=$dyAccepted3250 " +
                     "gauge095Contact=${selectedDyBand3250?.gauge095ContactPts3250 ?: 0} " +
                     "official100Support=${selectedDyBand3250?.official100SupportPts3250 ?: 0} " +
                     "between095100=${selectedDyBand3250?.between095100Pts3250 ?: 0} " +
+                    "requiredWidth=${selectedDyBand3250?.requiredWidthExplainedPts3250 ?: 0}/" +
+                    "${selectedDyBand3250?.requiredWidthTotalPts3250 ?: 0} " +
+                    "requiredOk=${selectedDyBand3250?.requiredWidthExplained3250 ?: false} " +
+                    "top=${selectedDyBand3250?.topPresent3250 ?: false}/" +
+                    "${selectedDyBand3250?.insideTop3250 ?: true} " +
+                    "bottom=${selectedDyBand3250?.bottomPresent3250 ?: false}/" +
+                    "${selectedDyBand3250?.insideBottom3250 ?: true} " +
                     "reason=$reason3250"
         )
 
@@ -489,18 +647,25 @@ object PieceInHoleFit3250 {
                     "temporalSupport=${fmt33250(stats3250.temporalSupport3250)} " +
                     "bottomSupport=${fmt33250(stats3250.bottomSupport3250)} " +
                     "topSupport=${fmt33250(stats3250.topSupport3250)} " +
-                    "valid=$valid3250 metricValid=$metricValid3250 " +
+                    "valid=$metricValid3250 metricValid=$metricValid3250 " +
                     "status=$status3250 reason=$reason3250"
         )
 
         Log.d(
             TAG,
             "PIECE_OFFICIAL_VALIDATION3250[${eye3250.wireName3250}] " +
-                    "contract=piece_dy_only " +
+                    "contract=piece_dy_rot_small_scale_locked "  +
                     "filScale=1.000 pxmmSeedOk=$pxmmOk3250 " +
                     "dyAccepted=$dyAccepted3250 " +
-                    "classificationUsed=false " +
-                    "contactSource=all_contact_polys " +
+                    "classificationUsed=top_bottom_containment_only " +
+                    "contactSource=first_fragments_only " +
+                    "requiredWidthSource=radial_selected_source_polys_full " +
+                    "requiredWidthOk=${selectedDyBand3250?.requiredWidthExplained3250 ?: false} " +
+                    "top=${selectedDyBand3250?.topPresent3250 ?: false}/" +
+                    "${selectedDyBand3250?.insideTop3250 ?: true} " +
+                    "bottom=${selectedDyBand3250?.bottomPresent3250 ?: false}/" +
+                    "${selectedDyBand3250?.insideBottom3250 ?: true} " +
+                    "secondUsed=false " +
                     "drawings=input_output_only " +
                     "metricValid=$metricValid3250 status=$status3250"
         )
@@ -521,7 +686,7 @@ object PieceInHoleFit3250 {
             temporalSupport3250 = stats3250.temporalSupport3250,
             bottomSupport3250 = stats3250.bottomSupport3250,
             topSupport3250 = stats3250.topSupport3250,
-            valid3250 = valid3250,
+            valid3250 = metricValid3250,
             metricValid3250 = metricValid3250,
             status3250 = status3250,
             reason3250 = reason3250
@@ -537,12 +702,20 @@ object PieceInHoleFit3250 {
 
     private data class DyBandEval3250(
         val dy3250: Float,
+        val rotDeg3250: Float,
         val gauge095ContactPts3250: Int,
         val official100SupportPts3250: Int,
         val between095100Pts3250: Int,
         val officialCoverage3250: Float,
         val officialMedian3250: Float,
         val officialP903250: Float,
+        val requiredWidthTotalPts3250: Int,
+        val requiredWidthExplainedPts3250: Int,
+        val requiredWidthExplained3250: Boolean,
+        val topPresent3250: Boolean,
+        val bottomPresent3250: Boolean,
+        val insideTop3250: Boolean,
+        val insideBottom3250: Boolean,
         val valid3250: Boolean,
         val reason3250: String
     )
@@ -556,6 +729,98 @@ object PieceInHoleFit3250 {
         val bottomSupport3250: Float,
         val topSupport3250: Float
     )
+
+    private data class VerticalLimitCheck3250(
+        val topPresent3250: Boolean,
+        val bottomPresent3250: Boolean,
+        val insideTop3250: Boolean,
+        val insideBottom3250: Boolean
+    )
+
+    /**
+     * FIRST superior/inferior no puntúa la pose: cuando existe como arco
+     * estructural funciona como límite del hueco. La comparación es local en X
+     * para conservar inclinación y forma; no usa un minY/maxY global.
+     */
+    private fun checkVerticalLimits3250(
+        observedPts3250: List<PointF>,
+        officialFil3250: List<PointF>,
+        eye3250: DnpEyeLabel3250
+    ): VerticalLimitCheck3250 {
+        val filBox3250 = bbox3250(officialFil3250)
+            ?: return VerticalLimitCheck3250(
+                topPresent3250 = false,
+                bottomPresent3250 = false,
+                insideTop3250 = true,
+                insideBottom3250 = true
+            )
+
+        val topObserved3250 = observedPts3250.filter { p3250 ->
+            sectorOfPoint3250(p3250, filBox3250, eye3250) == "TOP"
+        }
+
+        val bottomObserved3250 = observedPts3250.filter { p3250 ->
+            sectorOfPoint3250(p3250, filBox3250, eye3250) == "BOTTOM"
+        }
+
+        fun xSpan3250(pts3250: List<PointF>): Float {
+            if (pts3250.isEmpty()) return 0f
+            val minX3250 = pts3250.minOf { it.x }
+            val maxX3250 = pts3250.maxOf { it.x }
+            return maxX3250 - minX3250
+        }
+
+        val minSpan3250 = max(
+            MIN_VERTICAL_LIMIT_SPAN_PX_3250,
+            filBox3250.width() * MIN_VERTICAL_LIMIT_SPAN_FRAC_3250
+        )
+
+        val topPresent3250 =
+            topObserved3250.size >= MIN_VERTICAL_LIMIT_POINTS_3250 &&
+                    xSpan3250(topObserved3250) >= minSpan3250
+
+        val bottomPresent3250 =
+            bottomObserved3250.size >= MIN_VERTICAL_LIMIT_POINTS_3250 &&
+                    xSpan3250(bottomObserved3250) >= minSpan3250
+
+        val insideTop3250 =
+            !topPresent3250 || topObserved3250.all { observed3250 ->
+                val localFil3250 = officialFil3250.filter { fil3250 ->
+                    abs(fil3250.x - observed3250.x) <= VERTICAL_LIMIT_X_TOL_PX_3250
+                }
+
+                if (localFil3250.isEmpty()) {
+                    false
+                } else {
+                    // En imagen Y crece hacia abajo. El FIL no puede superar
+                    // el límite superior hacia arriba.
+                    val filTopY3250 = localFil3250.minOf { it.y }
+                    filTopY3250 >= observed3250.y - VERTICAL_LIMIT_Y_TOL_PX_3250
+                }
+            }
+
+        val insideBottom3250 =
+            !bottomPresent3250 || bottomObserved3250.all { observed3250 ->
+                val localFil3250 = officialFil3250.filter { fil3250 ->
+                    abs(fil3250.x - observed3250.x) <= VERTICAL_LIMIT_X_TOL_PX_3250
+                }
+
+                if (localFil3250.isEmpty()) {
+                    false
+                } else {
+                    // El FIL no puede superar el límite inferior hacia abajo.
+                    val filBottomY3250 = localFil3250.maxOf { it.y }
+                    filBottomY3250 <= observed3250.y + VERTICAL_LIMIT_Y_TOL_PX_3250
+                }
+            }
+
+        return VerticalLimitCheck3250(
+            topPresent3250 = topPresent3250,
+            bottomPresent3250 = bottomPresent3250,
+            insideTop3250 = insideTop3250,
+            insideBottom3250 = insideBottom3250
+        )
+    }
 
     private fun observedUsefulPoints3250(
         evidencePolys3250: List<EdgeMapPolylineDebug3250.Polyline3250>,
@@ -683,8 +948,10 @@ object PieceInHoleFit3250 {
         val c3250 = Canvas(bmp3250)
         val box3250 = bbox3250(input3250.filPresentedLocal3250)
 
-        drawPolys3250(c3250, outerPolys3250, Color.rgb(255, 140, 35), 1.7f)
+        // SECOND no se dibuja en Piece: queda fuera del contrato de gauge.
         drawPolys3250(c3250, innerPolys3250, Color.rgb(0, 245, 80), 2.6f)
+        // Amarillo grueso: sourcePolysFull exactas que autorizaron el ancho.
+        drawPolys3250(c3250, input3250.requiredWidthPolys3250, Color.YELLOW, 4.0f)
         drawPolyline3250(c3250, input3250.filPresentedLocal3250, Color.rgb(0, 230, 255), 3.0f)
         drawPupilAndDirections3250(c3250, input3250)
         drawBox3250(c3250, box3250, Color.WHITE)
@@ -696,8 +963,9 @@ object PieceInHoleFit3250 {
             TAG,
             "PIECE_DRAWING3250[${input3250.eye3250.wireName3250}] " +
                     "kind=input name=$name3250 " +
-                    "innerPolys=${innerPolys3250.size} outerPolys=${outerPolys3250.size} " +
-                    "filPts=${input3250.filPresentedLocal3250.size}"
+                    "firstPolys=${innerPolys3250.size} secondAuditPolys=${outerPolys3250.size} " +
+                    "requiredWidthPolys=${input3250.requiredWidthPolys3250.size} " +
+                    "filPts=${input3250.filPresentedLocal3250.size} secondUsed=false"
         )
     }
 
@@ -710,8 +978,9 @@ object PieceInHoleFit3250 {
         val bmp3250 = baseBitmap3250(input3250) ?: return
         val c3250 = Canvas(bmp3250)
 
-        drawPolys3250(c3250, input3250.holeEvidencePolys3250, Color.rgb(255, 140, 35), 1.6f)
+        // SECOND no se dibuja en Piece: queda fuera del contrato de gauge.
         drawPolys3250(c3250, input3250.evidencePolys3250, Color.rgb(0, 245, 80), 2.4f)
+        drawPolys3250(c3250, input3250.requiredWidthPolys3250, Color.YELLOW, 4.0f)
         drawPolyline3250(c3250, input3250.filPresentedLocal3250, Color.rgb(0, 160, 255), 2.0f)
         drawPolyline3250(
             c3250,
@@ -728,6 +997,7 @@ object PieceInHoleFit3250 {
             TAG,
             "PIECE_DRAWING3250[${input3250.eye3250.wireName3250}] " +
                     "kind=output name=$name3250 " +
+                    "requiredWidthPolys=${input3250.requiredWidthPolys3250.size} " +
                     "filPts=${fittedLocal3250.size} metricValid=$metricValid3250 " +
                     "reason=$reason3250"
         )

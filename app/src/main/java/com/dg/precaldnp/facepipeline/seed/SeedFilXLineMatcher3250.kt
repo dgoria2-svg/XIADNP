@@ -123,12 +123,15 @@ object SeedFilXLineMatcher3250 {
     }
 
     fun resolveHboxCorrespondence3250(
-        scannerLine3250: ScannerXLine3250,
-        filHboxLine3250: FilXLine3250,
+        scannerLine3250: ScannerXLine3250?,
+        filHboxLine3250: FilXLine3250?,
         filCenterMm3250: PointF
     ): SeedXLineCorrespondence3250? {
-        val widthPx = scannerLine3250.widthPx3250
-        val widthMm = filHboxLine3250.widthMm3250
+        val scannerLineSafe3250 = scannerLine3250 ?: return null
+        val filHboxLineSafe3250 = filHboxLine3250 ?: return null
+
+        val widthPx = scannerLineSafe3250.widthPx3250
+        val widthMm = filHboxLineSafe3250.widthMm3250
 
         if (!widthPx.isFinite() || widthPx <= 0f) return null
         if (!widthMm.isFinite() || widthMm <= 0f) return null
@@ -149,18 +152,18 @@ object SeedFilXLineMatcher3250 {
          * seedY = yPx + (yMm - centerMmY) * pxmm
          */
         val seedX =
-            scannerLine3250.centerX3250 -
-                    (filHboxLine3250.centerMm3250 - filCenterMm3250.x) * pxPerMm
+            scannerLineSafe3250.centerX3250 -
+                    (filHboxLineSafe3250.centerMm3250 - filCenterMm3250.x) * pxPerMm
 
         val seedY =
-            scannerLine3250.yPx3250 +
-                    (filHboxLine3250.yMm3250 - filCenterMm3250.y) * pxPerMm
+            scannerLineSafe3250.yPx3250 +
+                    (filHboxLineSafe3250.yMm3250 - filCenterMm3250.y) * pxPerMm
 
         if (!seedX.isFinite() || !seedY.isFinite()) return null
 
         return SeedXLineCorrespondence3250(
-            scannerLine3250 = scannerLine3250,
-            filLine3250 = filHboxLine3250,
+            scannerLine3250 = scannerLineSafe3250,
+            filLine3250 = filHboxLineSafe3250,
             pxPerMm3250 = pxPerMm,
             seedXPx3250 = seedX,
             seedYPx3250 = seedY,
