@@ -30,7 +30,13 @@ data class FrontMaskResult3250(
     val flattenMaskU8: ByteArray,
     val w: Int,
     val h: Int,
-    val roi: Rect
+    val roi: Rect,
+    // Auditoría pasiva de una guía externa (por ejemplo ONNX).
+    val guideUsed3250: Boolean = false,
+    val guideNz3250: Int = 0,
+    val guideCommonRimNz3250: Int = 0,
+    val observedRimWidthMedianPx3250: Float = Float.NaN,
+    val observedRimWidthP75Px3250: Float = Float.NaN
 ) {
     override fun equals(other: Any?): Boolean {
         if (this === other) return true
@@ -86,7 +92,10 @@ object GlassesFrontMasker3250 {
         seedRightBox3250: RectF? = null,
         browBottomY: Float? = null,
         growPx: Int = 4,
-        filPolysGlobal3250: List<List<PointF>> = emptyList()
+        filPolysGlobal3250: List<List<PointF>> = emptyList(),
+        // Debe tener exactamente src.width * src.height. Sólo siembra GrabCut;
+        // no reemplaza la evidencia de imagen ni se convierte en autoridad.
+        guideMaskU83250: ByteArray? = null
     ): FrontMaskResult3250 {
 
         val w = src.width
@@ -212,10 +221,72 @@ object GlassesFrontMasker3250 {
         val lensInsetPx = max(rimThicknessPx + 2, (0.18f * lensBaseSize3250).roundToInt())
         val innerBandPx = max(2, (0.045f * lensBaseSize3250).roundToInt())
 
+        val frontLimitRoi = buildTwoLensFrontLimit3250(
+            roiW = roiW,
+            roiH = roiH,
+            l = l,
+            r = r,
+            lensRx = lensRx,
+            lensRy = lensRy,
+            rimThicknessPx = rimThicknessPx,
+            growPx = growPx,
+            pd = pd
+        )
+
         gcMask = Mat(roiH, roiW, CvType.CV_8U, Scalar(Imgproc.GC_PR_BGD.toDouble()))
 
         seedLens3250(gcMask, seed, l, lensRx, lensRy)
         seedLens3250(gcMask, seed, r, lensRx, lensRy)
+
+        var guideRoi3250: Mat? = null
+        var guideNz3250 = 0
+
+        if (guideMaskU83250 != null && guideMaskU83250.size == w * h) {
+            val guideFull3250 = Mat(h, w, CvType.CV_8U)
+            guideFull3250.put(0, 0, guideMaskU83250)
+
+            val guideSub3250 = guideFull3250.submat(roiRect)
+            val guideBinary3250 = Mat()
+            Imgproc.threshold(
+                guideSub3250,
+                guideBinary3250,
+                0.0,
+                255.0,
+                Imgproc.THRESH_BINARY
+            )
+
+            val guideLimited3250 = Mat()
+            Core.bitwise_and(guideBinary3250, frontLimitRoi, guideLimited3250)
+
+            val guideCloseK3250 = Imgproc.getStructuringElement(
+                Imgproc.MORPH_ELLIPSE,
+                Size(5.0, 5.0)
+            )
+            Imgproc.morphologyEx(
+                guideLimited3250,
+                guideLimited3250,
+                Imgproc.MORPH_CLOSE,
+                guideCloseK3250
+            )
+
+            guideNz3250 = Core.countNonZero(guideLimited3250)
+            if (guideNz3250 > 0) {
+                // ONNX es semilla observada fuerte dentro del límite frontal.
+                // El resto de la elipse continúa como probable foreground.
+                gcMask.setTo(
+                    Scalar(Imgproc.GC_FGD.toDouble()),
+                    guideLimited3250
+                )
+                guideRoi3250 = guideLimited3250
+            } else {
+                guideLimited3250.release()
+            }
+
+            guideCloseK3250.release()
+            guideBinary3250.release()
+            guideSub3250.release()
+            guideFull3250.release()
+        }
 
         val borderX = max(4, (0.05f * roiW).roundToInt())
         val borderY = max(4, (0.05f * roiH).roundToInt())
@@ -289,18 +360,6 @@ object GlassesFrontMasker3250 {
             growK.release()
         }
 
-        val frontLimitRoi = buildTwoLensFrontLimit3250(
-            roiW = roiW,
-            roiH = roiH,
-            l = l,
-            r = r,
-            lensRx = lensRx,
-            lensRy = lensRy,
-            rimThicknessPx = rimThicknessPx,
-            growPx = growPx,
-            pd = pd
-        )
-
         val workRoi = Mat()
         Core.bitwise_and(filled, frontLimitRoi, workRoi)
 
@@ -337,6 +396,14 @@ object GlassesFrontMasker3250 {
             )
         )
         Imgproc.morphologyEx(rimBodyRoi, rimBodyRoi, Imgproc.MORPH_CLOSE, rimKeepK)
+
+        val guideCommonRim3250 = Mat.zeros(roiH, roiW, CvType.CV_8U)
+        guideRoi3250?.let { guide3250 ->
+            Core.bitwise_and(guide3250, rimBodyRoi, guideCommonRim3250)
+        }
+        val guideCommonRimNz3250 = Core.countNonZero(guideCommonRim3250)
+        val observedRimWidthStats3250 =
+            robustStrokeWidthStats3250(guideCommonRim3250)
 
         val innerBandBase = Mat()
         Imgproc.dilate(erodedForLens, innerBandBase, innerBandK)
@@ -383,6 +450,8 @@ object GlassesFrontMasker3250 {
         innerBoundaryRoi.release()
         innerBandBase.release()
         rimBodyRoi.release()
+        guideCommonRim3250.release()
+        guideRoi3250?.release()
         erodedForLens.release()
         lensK.release()
         innerBandK.release()
@@ -416,7 +485,12 @@ object GlassesFrontMasker3250 {
             flattenMaskU8 = flattenOut,
             w = w,
             h = h,
-            roi = roiRect
+            roi = roiRect,
+            guideUsed3250 = guideNz3250 > 0,
+            guideNz3250 = guideNz3250,
+            guideCommonRimNz3250 = guideCommonRimNz3250,
+            observedRimWidthMedianPx3250 = observedRimWidthStats3250.first,
+            observedRimWidthP75Px3250 = observedRimWidthStats3250.second
         )
     }
 
@@ -592,6 +666,67 @@ object GlassesFrontMasker3250 {
 
     private fun u8At3250(src3250: ByteArray, i3250: Int): Int =
         if (i3250 in src3250.indices) src3250[i3250].toInt() and 0xFF else 0
+
+    /**
+     * Estima el grosor observado del trazo binario sobre su eje medial.
+     * Devuelve mediana y P75 del diámetro local en píxeles. Es auditoría para
+     * decidir cuánto proteger de la máscara blanda de ceja; no es escala.
+     */
+    private fun robustStrokeWidthStats3250(mask3250: Mat): Pair<Float, Float> {
+        if (mask3250.empty() || Core.countNonZero(mask3250) < 12) {
+            return Float.NaN to Float.NaN
+        }
+
+        val distance3250 = Mat()
+        Imgproc.distanceTransform(
+            mask3250,
+            distance3250,
+            Imgproc.DIST_L2,
+            3
+        )
+
+        val dilated3250 = Mat()
+        val peakK3250 = Imgproc.getStructuringElement(
+            Imgproc.MORPH_RECT,
+            Size(3.0, 3.0)
+        )
+        Imgproc.dilate(distance3250, dilated3250, peakK3250)
+
+        val n3250 = distance3250.rows() * distance3250.cols()
+        val distanceValues3250 = FloatArray(n3250)
+        val dilatedValues3250 = FloatArray(n3250)
+        distance3250.get(0, 0, distanceValues3250)
+        dilated3250.get(0, 0, dilatedValues3250)
+
+        val widths3250 = ArrayList<Float>()
+        for (i3250 in 0 until n3250) {
+            val radius3250 = distanceValues3250[i3250]
+            if (!radius3250.isFinite() || radius3250 < 0.75f) continue
+            if (radius3250 + 0.05f < dilatedValues3250[i3250]) continue
+
+            val width3250 = radius3250 * 2f
+            if (width3250 in 1f..80f) widths3250 += width3250
+        }
+
+        peakK3250.release()
+        dilated3250.release()
+        distance3250.release()
+
+        if (widths3250.size < 3) return Float.NaN to Float.NaN
+
+        widths3250.sort()
+
+        fun percentile3250(q3250: Float): Float {
+            val pos3250 =
+                (q3250.coerceIn(0f, 1f) * (widths3250.size - 1).toFloat())
+            val lo3250 = floor(pos3250.toDouble()).toInt().coerceIn(widths3250.indices)
+            val hi3250 = ceil(pos3250.toDouble()).toInt().coerceIn(widths3250.indices)
+            val t3250 = pos3250 - lo3250.toFloat()
+            return widths3250[lo3250] * (1f - t3250) + widths3250[hi3250] * t3250
+        }
+
+        return percentile3250(0.50f) to percentile3250(0.75f)
+    }
 
     private fun buildFromFilPolys3250(
         w: Int,

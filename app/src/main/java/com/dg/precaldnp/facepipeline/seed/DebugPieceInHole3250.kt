@@ -1254,7 +1254,6 @@ object DebugPieceInHole3250 {
                         it.coverage3250 >= 0.50f &&
                         it.p90Err3250 <= clearancePx3250 * 4.0f &&
                         it.missingIntersectionFrac3250 <= 0.40f &&
-                        it.topSupport3250 <= 0.35f &&
                         it.nasalTemporalBottomSupport3250 >= 0.45f
             } ?: false
 
@@ -1713,13 +1712,7 @@ object DebugPieceInHole3250 {
             val sector3250 =
                 sectorForPoint3250(filHit3250.p3250, filBox3250, side3250)
 
-            val sectorWeight3250 =
-                when (sector3250) {
-                    "nasal", "temporal", "bottom" -> 1f
-                    "top" -> 0.25f
-                    else -> 0.50f
-                }
-
+            val sectorWeight3250 = 1f
             when (sector3250) {
                 "nasal" -> nasalWeight3250 += sectorWeight3250
                 "temporal" -> temporalWeight3250 += sectorWeight3250
@@ -1834,13 +1827,17 @@ object DebugPieceInHole3250 {
                     ).coerceIn(0f, 2f) * 0.25f
 
         val score3250 =
-            coverage3250 * 2.20f +
-                    nasalTemporalBottomSupport3250 * 0.45f -
-                    (weightedMeanAbsResidual3250 / (clearancePx3250 * 2.5f).coerceAtLeast(1f)).coerceIn(0f, 8f) * 0.80f -
-                    (p90Err3250 / (clearancePx3250 * 5f).coerceAtLeast(1f)).coerceIn(0f, 8f) * 0.40f -
-                    (abs(signedMean3250) / (clearancePx3250 * 3f).coerceAtLeast(1f)).coerceIn(0f, 8f) * 0.35f -
+            coverage3250 * 2.20f -
+                    (weightedMeanAbsResidual3250 /
+                            (clearancePx3250 * 2.5f).coerceAtLeast(1f))
+                        .coerceIn(0f, 8f) * 0.80f -
+                    (p90Err3250 /
+                            (clearancePx3250 * 5f).coerceAtLeast(1f))
+                        .coerceIn(0f, 8f) * 0.40f -
+                    (abs(signedMean3250) /
+                            (clearancePx3250 * 3f).coerceAtLeast(1f))
+                        .coerceIn(0f, 8f) * 0.35f -
                     outsideFrac3250 * 1.10f -
-                    top3250 * 0.25f -
                     missingFrac3250 * 0.85f -
                     posePenalty3250
 

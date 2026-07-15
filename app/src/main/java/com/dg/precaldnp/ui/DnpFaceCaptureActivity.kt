@@ -414,7 +414,6 @@ class DnpFaceCaptureActivity : ComponentActivity() {
                     DnpFacePipeline3250.measureArcFitOnlyCore3250(
                         ctx = this,
                         savedUri = u,
-                        st = shapeTrace3250,
                         sp = snap,
                         orderId3250 = orderId3250,
                         filOdMm = filOdMm3250,

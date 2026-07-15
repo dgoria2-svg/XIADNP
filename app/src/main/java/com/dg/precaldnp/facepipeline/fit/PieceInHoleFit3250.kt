@@ -39,7 +39,7 @@ import kotlin.math.sin
  * - no usa clasificación inner/outer para decidir DY
  * - no recalcula escala y no busca dx
  * - sólo evalúa dy/rot pequeña por banda virtual 0.95 -> 1.00 dentro de FIRST
- * - las sourcePolysFull que autorizaron el ancho son veto obligatorio
+ * - las sourcePolysFull que autorizaron el ancho se auditan en corredor 0.98 -> 1.02
  * - si FIRST aporta top/bottom estructural, el FIL 1.00 debe quedar dentro
  * - dibujos siempre: input y output solamente
  */
@@ -130,6 +130,10 @@ object PieceInHoleFit3250 {
 
     private const val GAUGE_095_SCALE_3250 = 0.95f
     private const val OFFICIAL_100_SCALE_3250 = 1.000f
+    // Auditoría visual pasiva.
+// No participa del score, movimiento, validación ni autoridad métrica.
+    private const val AUDIT_FIL_098_SCALE_3250 = 0.98f
+    private const val AUDIT_FIL_102_SCALE_3250 = 1.02f
 
     private const val GAUGE_095_CONTACT_TOL_PX_3250 = 3.0f
     private const val OFFICIAL_100_SUPPORT_TOL_PX_3250 = 4.5f
@@ -209,6 +213,7 @@ object PieceInHoleFit3250 {
         )
 
         logSeed3250(input3250)
+
         dumpPieceInput3250(input3250, firstPolys3250, secondAuditPolys3250)
 
         if (!filOk3250) {
@@ -377,7 +382,6 @@ object PieceInHoleFit3250 {
             val valid3250 =
                 dyBandSourceOk3250 &&
                         requiredWidthSourceOk3250 &&
-                        requiredWidthExplained3250 &&
                         verticalLimits3250.insideTop3250 &&
                         verticalLimits3250.insideBottom3250 &&
                         official100SupportPts3250 >= minOfficialSupportPts3250 &&
@@ -391,9 +395,6 @@ object PieceInHoleFit3250 {
 
                 !requiredWidthSourceOk3250 ->
                     "required_width_sources_missing"
-
-                !requiredWidthExplained3250 ->
-                    "required_width_polys_not_100_explained"
 
                 !verticalLimits3250.insideTop3250 ->
                     "fil_crosses_top_boundary"
@@ -947,14 +948,26 @@ object PieceInHoleFit3250 {
         val bmp3250 = baseBitmap3250(input3250) ?: return
         val c3250 = Canvas(bmp3250)
         val box3250 = bbox3250(input3250.filPresentedLocal3250)
+        val corridorAudit3250 =
+            requiredWidthCorridorAudit3250(
+                input3250 = input3250,
+                fil1003250 = input3250.filPresentedLocal3250
+            )
 
-        // SECOND no se dibuja en Piece: queda fuera del contrato de gauge.
-        drawPolys3250(c3250, innerPolys3250, Color.rgb(0, 245, 80), 2.6f)
-        // Amarillo grueso: sourcePolysFull exactas que autorizaron el ancho.
+        // FIRST en gris: contexto observado, sin confundirse con el corredor.
+        drawPolys3250(c3250, innerPolys3250, Color.rgb(115, 115, 115), 1.8f)
+        // Todas las sourcePolys que autorizaron el ancho comienzan amarillas.
         drawPolys3250(c3250, input3250.requiredWidthPolys3250, Color.YELLOW, 4.0f)
-        drawPolyline3250(c3250, input3250.filPresentedLocal3250, Color.rgb(0, 230, 255), 3.0f)
+        // Verde: puntos amarillos dentro de 0.98..1.02; curvas: 0.98/1.00/1.02.
+        drawCorridorAudit3250(c3250, corridorAudit3250)
         drawPupilAndDirections3250(c3250, input3250)
         drawBox3250(c3250, box3250, Color.WHITE)
+
+        logCorridorAudit3250(
+            input3250 = input3250,
+            stage3250 = "INPUT",
+            audit3250 = corridorAudit3250
+        )
 
         val name3250 = "PIECE_IN_HOLE_INPUT3250_${input3250.eye3250.wireName3250}"
         saveDebug3250(input3250.ctx3250, bmp3250, name3250, exactName3250 = true)
@@ -977,18 +990,25 @@ object PieceInHoleFit3250 {
     ) {
         val bmp3250 = baseBitmap3250(input3250) ?: return
         val c3250 = Canvas(bmp3250)
+        val corridorAudit3250 =
+            requiredWidthCorridorAudit3250(
+                input3250 = input3250,
+                fil1003250 = fittedLocal3250
+            )
 
-        // SECOND no se dibuja en Piece: queda fuera del contrato de gauge.
-        drawPolys3250(c3250, input3250.evidencePolys3250, Color.rgb(0, 245, 80), 2.4f)
+        // FIRST en gris: contexto observado, sin confundirse con el corredor.
+        drawPolys3250(c3250, input3250.evidencePolys3250, Color.rgb(115, 115, 115), 1.8f)
+        // Todas las sourcePolys que autorizaron el ancho comienzan amarillas.
         drawPolys3250(c3250, input3250.requiredWidthPolys3250, Color.YELLOW, 4.0f)
-        drawPolyline3250(c3250, input3250.filPresentedLocal3250, Color.rgb(0, 160, 255), 2.0f)
-        drawPolyline3250(
-            c3250,
-            fittedLocal3250,
-            if (metricValid3250) Color.rgb(0, 255, 80) else Color.rgb(255, 60, 40),
-            3.5f
-        )
+        // El output audita el FIL finalmente colocado por Piece.
+        drawCorridorAudit3250(c3250, corridorAudit3250)
         drawPupilAndDirections3250(c3250, input3250)
+
+        logCorridorAudit3250(
+            input3250 = input3250,
+            stage3250 = "OUTPUT",
+            audit3250 = corridorAudit3250
+        )
 
         val name3250 = "PIECE_IN_HOLE_OUTPUT3250_${input3250.eye3250.wireName3250}"
         saveDebug3250(input3250.ctx3250, bmp3250, name3250, exactName3250 = true)
@@ -1103,6 +1123,138 @@ object PieceInHoleFit3250 {
                 cy3250 + x03250 * sa3250 + y03250 * ca3250 + c3250.dy3250
             )
         }
+    }
+    private data class CorridorPolyAudit3250(
+        val label3250: String,
+        val totalPts3250: Int,
+        val explainedPts3250: Int
+    ) {
+        val fraction3250: Float
+            get() =
+                if (totalPts3250 > 0) {
+                    explainedPts3250.toFloat() / totalPts3250.toFloat()
+                } else {
+                    0f
+                }
+    }
+
+    private data class RequiredCorridorAudit3250(
+        val fil0983250: List<PointF>,
+        val fil1003250: List<PointF>,
+        val fil1023250: List<PointF>,
+        val explainedPts3250: List<PointF>,
+        val totalRequiredPts3250: Int,
+        val explainedRequiredPts3250: Int,
+        val perPoly3250: List<CorridorPolyAudit3250>
+    ) {
+        val explainedFraction3250: Float
+            get() =
+                if (totalRequiredPts3250 > 0) {
+                    explainedRequiredPts3250.toFloat() /
+                            totalRequiredPts3250.toFloat()
+                } else {
+                    0f
+                }
+    }
+
+    private fun requiredWidthCorridorAudit3250(
+        input3250: PieceInHoleFitInput3250,
+        fil1003250: List<PointF>
+    ): RequiredCorridorAudit3250 {
+        val fil0983250 =
+            transform3250(
+                fil1003250,
+                PoseCandidate3250(
+                    dx3250 = 0f,
+                    dy3250 = 0f,
+                    rotDeg3250 = 0f,
+                    scale3250 = AUDIT_FIL_098_SCALE_3250
+                )
+            )
+
+        val fil1023250 =
+            transform3250(
+                fil1003250,
+                PoseCandidate3250(
+                    dx3250 = 0f,
+                    dy3250 = 0f,
+                    rotDeg3250 = 0f,
+                    scale3250 = AUDIT_FIL_102_SCALE_3250
+                )
+            )
+
+        fun isExplained3250(p3250: PointF): Boolean {
+            if (!p3250.x.isFinite() || !p3250.y.isFinite()) return false
+
+            val inside1023250 =
+                pointInPolygon3250(p3250, fil1023250)
+
+            val inside0983250 =
+                pointInPolygon3250(p3250, fil0983250)
+
+            // Auditoría geométrica estricta, sin tolerancia adicional en píxeles.
+            return inside1023250 && !inside0983250
+        }
+
+        val filCenterX3250 =
+            bbox3250(fil1003250)?.centerX() ?: Float.NaN
+
+        val explainedPts3250 = ArrayList<PointF>()
+
+        val perPoly3250 =
+            input3250.requiredWidthPolys3250.mapIndexed { index3250, poly3250 ->
+                val validPts3250 =
+                    poly3250.pointsLocal.filter { p3250 ->
+                        p3250.x.isFinite() && p3250.y.isFinite()
+                    }
+
+                val explained3250 =
+                    validPts3250.filter { p3250 ->
+                        isExplained3250(p3250)
+                    }
+
+                explainedPts3250 += explained3250
+
+                val meanX3250 =
+                    if (validPts3250.isNotEmpty()) {
+                        validPts3250.map { it.x }.average().toFloat()
+                    } else {
+                        Float.NaN
+                    }
+
+                val side3250 =
+                    if (meanX3250.isFinite() && filCenterX3250.isFinite()) {
+                        if (
+                            isNasal3250(
+                                x3250 = meanX3250,
+                                cx3250 = filCenterX3250,
+                                eye3250 = input3250.eye3250
+                            )
+                        ) {
+                            "NASAL"
+                        } else {
+                            "TEMPORAL"
+                        }
+                    } else {
+                        "POLY_$index3250"
+                    }
+
+                CorridorPolyAudit3250(
+                    label3250 = side3250,
+                    totalPts3250 = validPts3250.size,
+                    explainedPts3250 = explained3250.size
+                )
+            }
+
+        return RequiredCorridorAudit3250(
+            fil0983250 = fil0983250,
+            fil1003250 = fil1003250,
+            fil1023250 = fil1023250,
+            explainedPts3250 = explainedPts3250,
+            totalRequiredPts3250 = perPoly3250.sumOf { it.totalPts3250 },
+            explainedRequiredPts3250 = perPoly3250.sumOf { it.explainedPts3250 },
+            perPoly3250 = perPoly3250
+        )
     }
 
     private fun baseBitmap3250(input3250: PieceInHoleFitInput3250): Bitmap? {
@@ -1226,7 +1378,88 @@ object PieceInHoleFit3250 {
         c3250.drawLine(x03250 + dir3250 * 30f, y3250 - 14f, x03250 + dir3250 * 22f, y3250 - 20f, pNasal3250)
         c3250.drawLine(x03250 + dir3250 * 30f, y3250 - 14f, x03250 + dir3250 * 22f, y3250 - 8f, pNasal3250)
     }
+    private fun drawPoints3250(
+        c3250: Canvas,
+        pts3250: List<PointF>,
+        color3250: Int,
+        radius3250: Float
+    ) {
+        val paint3250 = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = color3250
+            style = Paint.Style.FILL
+        }
 
+        pts3250.forEach { p3250 ->
+            if (p3250.x.isFinite() && p3250.y.isFinite()) {
+                c3250.drawCircle(
+                    p3250.x,
+                    p3250.y,
+                    radius3250,
+                    paint3250
+                )
+            }
+        }
+    }
+
+    private fun drawCorridorAudit3250(
+        c3250: Canvas,
+        audit3250: RequiredCorridorAudit3250
+    ) {
+        // Límites del corredor.
+        drawPolyline3250(
+            c3250,
+            audit3250.fil0983250,
+            Color.CYAN,
+            2.0f
+        )
+
+        drawPolyline3250(
+            c3250,
+            audit3250.fil1023250,
+            Color.MAGENTA,
+            2.0f
+        )
+
+        // FIL oficial 1.00.
+        drawPolyline3250(
+            c3250,
+            audit3250.fil1003250,
+            Color.RED,
+            2.8f
+        )
+
+        // Amarillo que efectivamente cayó dentro del corredor.
+        drawPoints3250(
+            c3250,
+            audit3250.explainedPts3250,
+            Color.rgb(0, 255, 80),
+            2.4f
+        )
+    }
+    private fun logCorridorAudit3250(
+        input3250: PieceInHoleFitInput3250,
+        stage3250: String,
+        audit3250: RequiredCorridorAudit3250
+    ) {
+        val polyText3250 =
+            audit3250.perPoly3250.joinToString(separator = " ") { p3250 ->
+                "${p3250.label3250}=" +
+                        "${p3250.explainedPts3250}/${p3250.totalPts3250}" +
+                        "(${fmt33250(p3250.fraction3250)})"
+            }
+
+        Log.d(
+            TAG,
+            "PIECE_REQUIRED_CORRIDOR_098_1023250" +
+                    "[${input3250.eye3250.wireName3250}] " +
+                    "stage=$stage3250 " +
+                    "explained=${audit3250.explainedRequiredPts3250}/" +
+                    "${audit3250.totalRequiredPts3250} " +
+                    "fraction=${fmt33250(audit3250.explainedFraction3250)} " +
+                    "$polyText3250 " +
+                    "passive=true affectsFit=false affectsMetric=false"
+        )
+    }
     private fun saveDebug3250(
         ctx3250: Context?,
         bmp3250: Bitmap,

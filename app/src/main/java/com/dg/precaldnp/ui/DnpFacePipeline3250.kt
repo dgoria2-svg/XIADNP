@@ -51,7 +51,6 @@ import com.dg.precaldnp.facepipeline.seed.radialHoleWidthLogLine3250
 import com.dg.precaldnp.facepipeline.seed.selectRadialHoleWidthCandidate3250
 import com.dg.precaldnp.model.DnpShotHint3250
 import com.dg.precaldnp.model.MeasurementResult
-import com.dg.precaldnp.model.ShapeTraceResult
 import com.dg.precaldnp.vision.EdgeMapBuilder3250
 import com.dg.precaldnp.vision.EdgeMapPolylineDebug3250
 import com.dg.precaldnp.vision.EdgeMapPolylineDebugRenderer3250
@@ -82,15 +81,14 @@ object DnpFacePipeline3250 {
 
     private const val TAG = "DnpFacePipeline3250"
     private const val DEBUG_EDGE_SOURCE_AUDIT_3250 = false
-    private const val DEBUG_GREEN_MICRO_FIT_DUMP_3250 = false
     private const val DEBUG_PREFIL_BOX_LAYERS_DUMP_3250 = false
-    private const val DEBUG_PRINCIPAL_INNER_AUDIT_DUMP_3250 = false
     private const val DEBUG_HOLE_EVIDENCE_FIT_DUMP_3250 = false
+    // Experimento visual previo al EdgeMap. No cambia veto, radial ni métricas.
+    private const val DEBUG_GLASSES_FRONT_OPTIONS_3250 = true
     private const val MAX_FINAL_FIT_CANDIDATES_3250 = 80
     private const val MAX_FINAL_FIT_POINTS_3250 = 700
     private const val MAX_FINAL_FIT_FIL_SAMPLES_3250 = 160
     private const val FINAL_FIT_TIMEOUT_MS_3250 = 1500L
-    private const val DEBUG_VERBOSE_3250 = false
     private const val STAGE_WARN_MS_3250 = 1500L
     private const val STAGE_FATAL_MS_3250 = 8000L
     private val stageTimingsLocal3250 = ThreadLocal<MutableMap<String, Long>?>()
@@ -124,22 +122,22 @@ object DnpFacePipeline3250 {
         val landmarksMs3250 = ms3250("estimate_iris_landmarks")
         val edgeMs3250 =
             ms3250("edge_od") +
-                ms3250("edge_oi") +
-                ms3250("eye_filter_od") +
-                ms3250("eye_filter_oi") +
-                ms3250("polyline_extract")
+                    ms3250("edge_oi") +
+                    ms3250("eye_filter_od") +
+                    ms3250("eye_filter_oi") +
+                    ms3250("polyline_extract")
         val selectorMs3250 = ms3250("green_seed_od") + ms3250("green_seed_oi")
         val greenFitMs3250 = ms3250("green_to_fil_od") + ms3250("green_to_fil_oi")
         val renderMs3250 = ms3250("final_render")
         Log.d(
             TAG,
             "PIPELINE_TIMING3250 totalMs=$totalMs3250 landmarksMs=$landmarksMs3250 " +
-                "edgeMs=$edgeMs3250 selectorMs=$selectorMs3250 " +
-                "greenFitMs=$greenFitMs3250 renderMs=$renderMs3250"
+                    "edgeMs=$edgeMs3250 selectorMs=$selectorMs3250 " +
+                    "greenFitMs=$greenFitMs3250 renderMs=$renderMs3250"
         )
     }
 
-        fun interface StageCb3250 {
+    fun interface StageCb3250 {
         fun onStage(@StringRes resId: Int)
     }
 
@@ -179,11 +177,11 @@ object DnpFacePipeline3250 {
         val browRightBottomYpx: Float?,
         val eyeEllipsesGlobal3250: List<EyeEllipseMask3250>? = null,
         val maskPolysGlobal3250: List<List<PointF>>?,
-	val browLeftPts3250: List<PointF>? = null,
-	val browRightPts3250: List<PointF>? = null,
-	val eyePolysFineGlobal3250: List<List<PointF>> = emptyList(),
-	val browPolysFineGlobal3250: List<List<PointF>> = emptyList(),
-	val nosePolyFineGlobal3250: List<PointF> = emptyList(),
+        val browLeftPts3250: List<PointF>? = null,
+        val browRightPts3250: List<PointF>? = null,
+        val eyePolysFineGlobal3250: List<List<PointF>> = emptyList(),
+        val browPolysFineGlobal3250: List<List<PointF>> = emptyList(),
+        val nosePolyFineGlobal3250: List<PointF> = emptyList(),
         val earPolysFineGlobal3250: List<List<PointF>> = emptyList()
     )
 
@@ -269,7 +267,6 @@ object DnpFacePipeline3250 {
     fun measureArcFitOnlyCore3250(
         ctx: Context,
         savedUri: Uri,
-        st: ShapeTraceResult,
         sp: DnpShotHint3250,
         filOdMm: FilContourBuilder3250.ContourMm3250,
         filOiMm: FilContourBuilder3250.ContourMm3250,
@@ -304,38 +301,38 @@ object DnpFacePipeline3250 {
                     "leftBox=${sp.leftBoxPreview} realL=${sp.leftBoxReal3250}"
         )
         fun mapPointHintPreviewToStill3250(p: PointF?): PointF? {
-    if (p == null) return null
+            if (p == null) return null
 
-    val vw = sp.previewWidth.coerceAtLeast(1).toFloat()
-    val vh = sp.previewHeight.coerceAtLeast(1).toFloat()
-    val sw = stillBmp.width.toFloat()
-    val sh = stillBmp.height.toFloat()
+            val vw = sp.previewWidth.coerceAtLeast(1).toFloat()
+            val vh = sp.previewHeight.coerceAtLeast(1).toFloat()
+            val sw = stillBmp.width.toFloat()
+            val sh = stillBmp.height.toFloat()
 
-    val scale = max(vw / sw, vh / sh)
-    val drawnW = sw * scale
-    val drawnH = sh * scale
-    val dx = (drawnW - vw) * 0.5f
-    val dy = (drawnH - vh) * 0.5f
+            val scale = max(vw / sw, vh / sh)
+            val drawnW = sw * scale
+            val drawnH = sh * scale
+            val dx = (drawnW - vw) * 0.5f
+            val dy = (drawnH - vh) * 0.5f
 
-    return PointF(
-        ((p.x + dx) / scale).coerceIn(0f, sw - 1f),
-        ((p.y + dy) / scale).coerceIn(0f, sh - 1f)
-    )
-}
+            return PointF(
+                ((p.x + dx) / scale).coerceIn(0f, sw - 1f),
+                ((p.y + dy) / scale).coerceIn(0f, sh - 1f)
+            )
+        }
 
-fun mapRectHintPreviewToStill3250(r: RectF?): RectF? {
-    if (r == null) return null
+        fun mapRectHintPreviewToStill3250(r: RectF?): RectF? {
+            if (r == null) return null
 
-    val p1 = mapPointHintPreviewToStill3250(PointF(r.left, r.top)) ?: return null
-    val p2 = mapPointHintPreviewToStill3250(PointF(r.right, r.bottom)) ?: return null
+            val p1 = mapPointHintPreviewToStill3250(PointF(r.left, r.top)) ?: return null
+            val p2 = mapPointHintPreviewToStill3250(PointF(r.right, r.bottom)) ?: return null
 
-    return RectF(
-        min(p1.x, p2.x),
-        min(p1.y, p2.y),
-        max(p1.x, p2.x),
-        max(p1.y, p2.y)
-    )
-}
+            return RectF(
+                min(p1.x, p2.x),
+                min(p1.y, p2.y),
+                max(p1.x, p2.x),
+                max(p1.y, p2.y)
+            )
+        }
         val odBoxHintStill3250 = mapRectHintPreviewToStill3250(sp.rightBoxPreview)
         val oiBoxHintStill3250 = mapRectHintPreviewToStill3250(sp.leftBoxPreview)
         val odCenterHintStill3250 = mapPointHintPreviewToStill3250(sp.pupilRightPreview)
@@ -356,7 +353,7 @@ fun mapRectHintPreviewToStill3250(r: RectF?): RectF? {
         logFilReferences3250("OI", filOiMm)
         // 1) Landmarks primero
         val iris = traceStage3250("estimate_iris_landmarks") {
-            estimateIrisPack3250(ctx, stillBmp, irisEngine)
+            estimateIrisPack3250(stillBmp, irisEngine)
         }
 
         // 2) Boxes still
@@ -389,10 +386,6 @@ fun mapRectHintPreviewToStill3250(r: RectF?): RectF? {
                 saveRingRoiDebug = saveRingRoiDebug
             )
         }
-        val browFrontY3250 = listOfNotNull(
-            roiSrc.browBottomOdY,
-            roiSrc.browBottomOiY
-        ).minOrNull()
 
         // 6) EDGE MAP ROI-LOCAL
         val w = stillBmp.width
@@ -762,6 +755,125 @@ fun mapRectHintPreviewToStill3250(r: RectF?): RectF? {
                 )
             }
         }
+
+        // -----------------------------------------------------------------
+// FIL REAL DENTRO DE LOS LÍMITES OBSERVADOS POR ONNX
+// AUDITORÍA PASIVA ANTES DEL EDGE MAP
+// -----------------------------------------------------------------
+// El FIL conserva su forma reconstruida.
+// Sólo recibe escala uniforme y traslación.
+// OI ya llega espejado desde FilContourBuilder3250.
+// Todavía no modifica EdgeMap, Radial ni métricas.
+
+        val filFrontCrop3250 =
+            glassesPriorCrop3250
+
+        val filFrontOnnx3250 =
+            glassesPrior3250
+
+        if (
+            filFrontCrop3250 != null &&
+            filFrontOnnx3250 != null
+        ) {
+            traceStage3250("fil_onnx_front_guide_passive") {
+                try {
+                    val result3250 =
+                        com.dg.precaldnp.vision.FilOnnxFrontGuide3250.build3250(
+                            crop3250 = filFrontCrop3250,
+                            onnx3250 = filFrontOnnx3250,
+                            cropRectGlobal3250 = glassesPriorRectI3250,
+
+                            roiOdGlobal3250 = roiOdEdgeGlobal3250,
+                            roiOiGlobal3250 = roiOiEdgeGlobal3250,
+
+                            pupilOdGlobal3250 = pm.pupilOdForRoi,
+                            pupilOiGlobal3250 = pm.pupilOiForRoi,
+
+                            filOd3250 = filOdMm,
+                            filOi3250 = filOiMm
+                        )
+
+                    saveDebugBitmap3250(
+                        ctx = ctx,
+                        bmp = result3250.debugBitmap3250,
+                        namePrefix = "FIL_ONNX_FRONT_LIMITS3250"
+                    )
+
+                    val odScale3250 =
+                        result3250.od3250?.uniformScale3250
+                            ?: Float.NaN
+
+                    val oiScale3250 =
+                        result3250.oi3250?.uniformScale3250
+                            ?: Float.NaN
+
+                    val odBoundsReason3250 =
+                        result3250.od3250
+                            ?.bounds3250
+                            ?.reason3250
+                            ?: "missing"
+
+                    val oiBoundsReason3250 =
+                        result3250.oi3250
+                            ?.bounds3250
+                            ?.reason3250
+                            ?: "missing"
+
+                    val odOuter3250 =
+                        result3250.od3250
+                            ?.bounds3250
+                            ?.outerRect3250
+
+                    val odInner3250 =
+                        result3250.od3250
+                            ?.bounds3250
+                            ?.innerRect3250
+
+                    val oiOuter3250 =
+                        result3250.oi3250
+                            ?.bounds3250
+                            ?.outerRect3250
+
+                    val oiInner3250 =
+                        result3250.oi3250
+                            ?.bounds3250
+                            ?.innerRect3250
+
+                    Log.d(
+                        TAG,
+                        "FIL_ONNX_FRONT_GUIDE3250 " +
+                                "valid=${result3250.valid3250} " +
+                                "odScale=${fmt33250(odScale3250)} " +
+                                "oiScale=${fmt33250(oiScale3250)} " +
+                                "odBounds=$odBoundsReason3250 " +
+                                "oiBounds=$oiBoundsReason3250 " +
+                                "odOuter=$odOuter3250 " +
+                                "odInner=$odInner3250 " +
+                                "oiOuter=$oiOuter3250 " +
+                                "oiInner=$oiInner3250 " +
+                                "reason=${result3250.reason3250} " +
+                                "affectsEdge=false " +
+                                "affectsRadial=false " +
+                                "affectsMetrics=false"
+                    )
+                } catch (t3250: Throwable) {
+                    Log.e(
+                        TAG,
+                        "FIL_ONNX_FRONT_GUIDE3250 " +
+                                "passive_fail affectsEdge=false",
+                        t3250
+                    )
+                }
+            }
+        } else {
+            Log.w(
+                TAG,
+                "FIL_ONNX_FRONT_GUIDE3250 skip " +
+                        "cropPresent=${filFrontCrop3250 != null} " +
+                        "onnxPresent=${filFrontOnnx3250 != null} " +
+                        "affectsEdge=false"
+            )
+        }
         val edgeAnatomyMasksOd3250 = buildEdgeAnatomyMasksRoiLocal3250(
             eyeLabel3250 = "OD",
             iris3250 = iris,
@@ -804,11 +916,11 @@ fun mapRectHintPreviewToStill3250(r: RectF?): RectF? {
         val edgePackOd3250 = traceStage3250("edge_od") {
             try {
                 EdgeMapBuilder3250.buildRoiEdgePackFromBitmap3250(
-                stillBmp = stillBmp,
-                roiRectGlobal3250 = roiOdEdgeGlobal3250,
-                debugTag3250 = "OD",
+                    stillBmp = stillBmp,
+                    roiRectGlobal3250 = roiOdEdgeGlobal3250,
+                    debugTag3250 = "OD",
 
-                vetoMaskRoiU83250 = edgeVetoOdU83250
+                    vetoMaskRoiU83250 = edgeVetoOdU83250
                 )
             } catch (t: Throwable) {
                 Log.e(TAG, "CHK3250 FAIL ROI EDGE OD", t)
@@ -822,11 +934,11 @@ fun mapRectHintPreviewToStill3250(r: RectF?): RectF? {
         val edgePackOi3250 = traceStage3250("edge_oi") {
             try {
                 EdgeMapBuilder3250.buildRoiEdgePackFromBitmap3250(
-                stillBmp = stillBmp,
-                roiRectGlobal3250 = roiOiEdgeGlobal3250,
-                debugTag3250 = "OI",
+                    stillBmp = stillBmp,
+                    roiRectGlobal3250 = roiOiEdgeGlobal3250,
+                    debugTag3250 = "OI",
 
-                vetoMaskRoiU83250 = edgeVetoOiU83250
+                    vetoMaskRoiU83250 = edgeVetoOiU83250
                 )
             } catch (t: Throwable) {
                 Log.e(TAG, "CHK3250 FAIL ROI EDGE OI", t)
@@ -848,17 +960,17 @@ fun mapRectHintPreviewToStill3250(r: RectF?): RectF? {
                 roiCenterY3250 + (pupilLocal3250.y - roiCenterY3250) * 0.50f
             )
         }
-         data class FilParserPriorPlacement3250(
-             val ptsLocal3250: List<PointF>,
-             val ptsMm3250: List<PointF>,
-             val priorAnchorLocal3250: PointF,
-             val centerMm3250: PointF,
-             val originLocal3250: PointF,
-             val pxPerMmGuess3250: Float,
-             val source3250: String
+        data class FilParserPriorPlacement3250(
+            val ptsLocal3250: List<PointF>,
+            val ptsMm3250: List<PointF>,
+            val priorAnchorLocal3250: PointF,
+            val centerMm3250: PointF,
+            val originLocal3250: PointF,
+            val pxPerMmGuess3250: Float,
+            val source3250: String
         )
 
-         fun placeFilParserPriorInRoi3250(
+        fun placeFilParserPriorInRoi3250(
             eyeLabel3250: String,
             contour3250: FilContourBuilder3250.ContourMm3250,
             roi3250: android.graphics.Rect,
@@ -876,28 +988,28 @@ fun mapRectHintPreviewToStill3250(r: RectF?): RectF? {
             )
             val pxMm3250 = pxPerMmGuess3250.takeIf { it.isFinite() && it > 0f } ?: 1f
             val centerMm3250 = contour3250.bboxCenterMm
-             val originLocal3250 = PointF(
-                 priorAnchorLocal3250.x + (0f - centerMm3250.x) * pxMm3250,
-                 priorAnchorLocal3250.y - (0f - centerMm3250.y) * pxMm3250
-             )
+            val originLocal3250 = PointF(
+                priorAnchorLocal3250.x + (0f - centerMm3250.x) * pxMm3250,
+                priorAnchorLocal3250.y - (0f - centerMm3250.y) * pxMm3250
+            )
 
-             Log.d(
-                 TAG,
-                 "FIL_FROM_PARSER3250[$eyeLabel3250] pts=${contour3250.ptsMm.size} " +
-                         "bboxCenterMm=${formatPointF3250(centerMm3250)} " +
-                         "hboxFromPts=${fmtD3250(contour3250.hboxFromPts)} vboxFromPts=${fmtD3250(contour3250.vboxFromPts)} " +
-                         "hboxFile=${fmtD3250(contour3250.hboxFileMm3250)} vboxFile=${fmtD3250(contour3250.vboxFileMm3250)}"
-             )
+            Log.d(
+                TAG,
+                "FIL_FROM_PARSER3250[$eyeLabel3250] pts=${contour3250.ptsMm.size} " +
+                        "bboxCenterMm=${formatPointF3250(centerMm3250)} " +
+                        "hboxFromPts=${fmtD3250(contour3250.hboxFromPts)} vboxFromPts=${fmtD3250(contour3250.vboxFromPts)} " +
+                        "hboxFile=${fmtD3250(contour3250.hboxFileMm3250)} vboxFile=${fmtD3250(contour3250.vboxFileMm3250)}"
+            )
 
-             Log.d(
-                 TAG,
-                 "FIL_PRIOR_FROM_PARSER3250[$eyeLabel3250] " +
-                         "priorAnchorLocal=${formatPointF3250(priorAnchorLocal3250)} " +
-                         "originLocal=${formatPointF3250(originLocal3250)} " +
-                         "centerMm=${formatPointF3250(centerMm3250)} " +
-                         "pxmmGuess=${fmt13250(pxMm3250)} " +
-                         "source=PARSER_PRIOR_FOR_RADIAL_AND_SCANNER"
-             )
+            Log.d(
+                TAG,
+                "FIL_PRIOR_FROM_PARSER3250[$eyeLabel3250] " +
+                        "priorAnchorLocal=${formatPointF3250(priorAnchorLocal3250)} " +
+                        "originLocal=${formatPointF3250(originLocal3250)} " +
+                        "centerMm=${formatPointF3250(centerMm3250)} " +
+                        "pxmmGuess=${fmt13250(pxMm3250)} " +
+                        "source=PARSER_PRIOR_FOR_RADIAL_AND_SCANNER"
+            )
             fun mmToPriorLocalPx3250(p3250: PointF): PointF {
                 return PointF(
                     priorAnchorLocal3250.x + (p3250.x - centerMm3250.x) * pxMm3250,
@@ -917,27 +1029,27 @@ fun mapRectHintPreviewToStill3250(r: RectF?): RectF? {
             Log.d(
                 TAG,
                 "FIL_Y_AXIS_AUDIT3250[$eyeLabel3250] " +
-                    "pA90_mm=${formatPointF3250(pA90Mm3250)} pA270_mm=${formatPointF3250(pA270Mm3250)} " +
-                    "pA90_px=${formatPointF3250(pA90Px3250)} pA270_px=${formatPointF3250(pA270Px3250)} " +
-                    "centerY=${fmt13250(priorAnchorLocal3250.y)} expectA90Upper=$a90IsUpper3250 expectA270Lower=$a270IsLower3250"
+                        "pA90_mm=${formatPointF3250(pA90Mm3250)} pA270_mm=${formatPointF3250(pA270Mm3250)} " +
+                        "pA90_px=${formatPointF3250(pA90Px3250)} pA270_px=${formatPointF3250(pA270Px3250)} " +
+                        "centerY=${fmt13250(priorAnchorLocal3250.y)} expectA90Upper=$a90IsUpper3250 expectA270Lower=$a270IsLower3250"
             )
-             Log.d(
-                 TAG,
-                 "FIL_INITIAL_PRIOR_FROM_PARSER3250[$eyeLabel3250] source=FIL_INITIAL_PRIOR_FROM_PARSER " +
-                         "priorAnchorLocal=${formatPointF3250(priorAnchorLocal3250)} " +
-                         "pupilLocal=${formatPointF3250(pupilLocal3250)} " +
-                         "pxmm=${fmt13250(pxMm3250)} bboxLocal=${formatRectF3250(placedBox3250)} " +
-                         "centerLocal=${formatPointF3250(placedBox3250?.let { PointF(it.centerX(), it.centerY()) })}"
-             )
-             return FilParserPriorPlacement3250(
-                 ptsLocal3250 = placed3250,
-                 ptsMm3250 = contour3250.ptsMm,
-                 priorAnchorLocal3250 = priorAnchorLocal3250,
-                 centerMm3250 = centerMm3250,
-                 originLocal3250 = originLocal3250,
-                 pxPerMmGuess3250 = pxMm3250,
-                 source3250 = "FIL_PARSER_PRIOR_ONLY"
-             )
+            Log.d(
+                TAG,
+                "FIL_INITIAL_PRIOR_FROM_PARSER3250[$eyeLabel3250] source=FIL_INITIAL_PRIOR_FROM_PARSER " +
+                        "priorAnchorLocal=${formatPointF3250(priorAnchorLocal3250)} " +
+                        "pupilLocal=${formatPointF3250(pupilLocal3250)} " +
+                        "pxmm=${fmt13250(pxMm3250)} bboxLocal=${formatRectF3250(placedBox3250)} " +
+                        "centerLocal=${formatPointF3250(placedBox3250?.let { PointF(it.centerX(), it.centerY()) })}"
+            )
+            return FilParserPriorPlacement3250(
+                ptsLocal3250 = placed3250,
+                ptsMm3250 = contour3250.ptsMm,
+                priorAnchorLocal3250 = priorAnchorLocal3250,
+                centerMm3250 = centerMm3250,
+                originLocal3250 = originLocal3250,
+                pxPerMmGuess3250 = pxMm3250,
+                source3250 = "FIL_PARSER_PRIOR_ONLY"
+            )
         }
         fun observedNasalVboxXAtPupilLine3250(
             eyeLabel3250: String,
@@ -1179,7 +1291,6 @@ fun mapRectHintPreviewToStill3250(r: RectF?): RectF? {
         val officialEdgeInputSource3250 = "OFFICIAL_EDGEMAP3250"
         val officialEdgeInputOdU83250 = edgePackOd3250.detectorInputU83250
         val officialEdgeInputOiU83250 = edgePackOi3250.detectorInputU83250
-        val activeBinaryInputSource3250 = officialEdgeInputSource3250
 
         if (DEBUG_EDGE_SOURCE_AUDIT_3250) {
             Log.d(TAG, "EDGE_SOURCE_SELECT3250[OD] source=$officialEdgeInputSource3250")
@@ -1187,27 +1298,25 @@ fun mapRectHintPreviewToStill3250(r: RectF?): RectF? {
             Log.d(
                 TAG,
                 "OFFICIAL_EDGE_INPUT3250[OD] source=$officialEdgeInputSource3250 " +
-                    "inputNZ=${countNzU83250(officialEdgeInputOdU83250)} edgeRawNZ=${countNzU83250(edgePackOd3250.edgeRawU83250)}"
+                        "inputNZ=${countNzU83250(officialEdgeInputOdU83250)} edgeRawNZ=${countNzU83250(edgePackOd3250.edgeRawU83250)}"
             )
             Log.d(
                 TAG,
                 "OFFICIAL_EDGE_INPUT3250[OI] source=$officialEdgeInputSource3250 " +
-                    "inputNZ=${countNzU83250(officialEdgeInputOiU83250)} edgeRawNZ=${countNzU83250(edgePackOi3250.edgeRawU83250)}"
+                        "inputNZ=${countNzU83250(officialEdgeInputOiU83250)} edgeRawNZ=${countNzU83250(edgePackOi3250.edgeRawU83250)}"
             )
         }
 
-        val preSeedEdgeOd3250 = officialEdgeInputOdU83250
-        val preSeedEdgeOi3250 = officialEdgeInputOiU83250
         if (DEBUG_EDGE_SOURCE_AUDIT_3250) {
             Log.d(
                 TAG,
                 "ARCFIT_INPUT_SOURCE3250[OD] source=$officialEdgeInputSource3250 " +
-                    "inputNZ=${countNzU83250(preSeedEdgeOd3250)} roiW=${edgePackOd3250.w3250} roiH=${edgePackOd3250.h3250}"
+                        "inputNZ=${countNzU83250(officialEdgeInputOdU83250)} roiW=${edgePackOd3250.w3250} roiH=${edgePackOd3250.h3250}"
             )
             Log.d(
                 TAG,
                 "ARCFIT_INPUT_SOURCE3250[OI] source=$officialEdgeInputSource3250 " +
-                    "inputNZ=${countNzU83250(preSeedEdgeOi3250)} roiW=${edgePackOi3250.w3250} roiH=${edgePackOi3250.h3250}"
+                        "inputNZ=${countNzU83250(officialEdgeInputOiU83250)} roiW=${edgePackOi3250.w3250} roiH=${edgePackOi3250.h3250}"
             )
         }
 
@@ -1245,17 +1354,14 @@ fun mapRectHintPreviewToStill3250(r: RectF?): RectF? {
                     roiH3250 = h3250
                 )
 
-                val periocularFiltered3250 =
-                    noiseFiltered3250
-
                 Log.d(
                     TAG,
                     "PERIOCULAR_POLY_KILLER3250[$eyeLabel3250] disabled=true " +
                             "reason=edge_map_owns_anatomy_veto " +
-                            "input=${noiseFiltered3250.size} kept=${periocularFiltered3250.size}"
+                            "input=${noiseFiltered3250.size} kept=${noiseFiltered3250.size}"
                 )
                 EdgeMapPolylineDebug3250.Result3250(
-                    periocularFiltered3250,
+                    noiseFiltered3250,
                     raw3250.width,
                     raw3250.height
                 )
@@ -1275,14 +1381,14 @@ fun mapRectHintPreviewToStill3250(r: RectF?): RectF? {
         val eyePolysOiForRim3250 = eyePolysForRoi3250(iris, roiOiEdgeGlobal3250, pm.pupilOiForRoi)
         val anatomyPolysOdLocal3250 = polysGlobalToLocal3250(
             eyePolysOdForRim3250 +
-                iris.browPolysFineGlobal3250 +
-                listOf(iris.nosePolyFineGlobal3250).filter { it.size >= 3 },
+                    iris.browPolysFineGlobal3250 +
+                    listOf(iris.nosePolyFineGlobal3250).filter { it.size >= 3 },
             roiOdEdgeGlobal3250
         )
         val anatomyPolysOiLocal3250 = polysGlobalToLocal3250(
             eyePolysOiForRim3250 +
-                iris.browPolysFineGlobal3250 +
-                listOf(iris.nosePolyFineGlobal3250).filter { it.size >= 3 },
+                    iris.browPolysFineGlobal3250 +
+                    listOf(iris.nosePolyFineGlobal3250).filter { it.size >= 3 },
             roiOiEdgeGlobal3250
         )
         val edgePupilOdLocal3250 = PointF(
@@ -1297,7 +1403,7 @@ fun mapRectHintPreviewToStill3250(r: RectF?): RectF? {
 
         val edgePolysOd3250 = buildEdgePolys3250(
             eyeLabel3250 = "OD",
-            edgeU83250 = preSeedEdgeOd3250,
+            edgeU83250 = officialEdgeInputOdU83250,
             w3250 = edgePackOd3250.w3250,
             h3250 = edgePackOd3250.h3250,
             roiLeft3250 = edgePackOd3250.roiRectGlobal3250.left,
@@ -1311,7 +1417,7 @@ fun mapRectHintPreviewToStill3250(r: RectF?): RectF? {
 
         val edgePolysOi3250 = buildEdgePolys3250(
             eyeLabel3250 = "OI",
-            edgeU83250 = preSeedEdgeOi3250,
+            edgeU83250 = officialEdgeInputOiU83250,
             w3250 = edgePackOi3250.w3250,
             h3250 = edgePackOi3250.h3250,
             roiLeft3250 = edgePackOi3250.roiRectGlobal3250.left,
@@ -1327,7 +1433,7 @@ fun mapRectHintPreviewToStill3250(r: RectF?): RectF? {
 
         val holeRawPolysOd3250 = traceStage3250("hole_raw_polyline_extract_od") {
             EdgeMapPolylineDebug3250.extractAll3250(
-                edgeU8 = preSeedEdgeOd3250,
+                edgeU8 = officialEdgeInputOdU83250,
                 w = edgePackOd3250.w3250,
                 h = edgePackOd3250.h3250,
                 roiLeft = edgePackOd3250.roiRectGlobal3250.left,
@@ -1340,7 +1446,7 @@ fun mapRectHintPreviewToStill3250(r: RectF?): RectF? {
         }
         val holeRawPolysOi3250 = traceStage3250("hole_raw_polyline_extract_oi") {
             EdgeMapPolylineDebug3250.extractAll3250(
-                edgeU8 = preSeedEdgeOi3250,
+                edgeU8 = officialEdgeInputOiU83250,
                 w = edgePackOi3250.w3250,
                 h = edgePackOi3250.h3250,
                 roiLeft = edgePackOi3250.roiRectGlobal3250.left,
@@ -1355,15 +1461,15 @@ fun mapRectHintPreviewToStill3250(r: RectF?): RectF? {
 
         Log.d(
             TAG,
-            "HOLE_RAW_SOURCE3250[OD] source=$activeBinaryInputSource3250 rawPolys=${holeRawPolysOd3250.polylines.size} " +
-                "rawPts=${holeRawPolysOd3250.polylines.sumOf { it.pointsLocal.size }} edgePolys=${edgePolysOd3250.polylines.size} " +
-                "edgePolysPts=${edgePolysOd3250.polylines.sumOf { it.pointsLocal.size }}"
+            "HOLE_RAW_SOURCE3250[OD] source=$officialEdgeInputSource3250 rawPolys=${holeRawPolysOd3250.polylines.size} " +
+                    "rawPts=${holeRawPolysOd3250.polylines.sumOf { it.pointsLocal.size }} edgePolys=${edgePolysOd3250.polylines.size} " +
+                    "edgePolysPts=${edgePolysOd3250.polylines.sumOf { it.pointsLocal.size }}"
         )
         Log.d(
             TAG,
-            "HOLE_RAW_SOURCE3250[OI] source=$activeBinaryInputSource3250 rawPolys=${holeRawPolysOi3250.polylines.size} " +
-                "rawPts=${holeRawPolysOi3250.polylines.sumOf { it.pointsLocal.size }} edgePolys=${edgePolysOi3250.polylines.size} " +
-                "edgePolysPts=${edgePolysOi3250.polylines.sumOf { it.pointsLocal.size }}"
+            "HOLE_RAW_SOURCE3250[OI] source=$officialEdgeInputSource3250 rawPolys=${holeRawPolysOi3250.polylines.size} " +
+                    "rawPts=${holeRawPolysOi3250.polylines.sumOf { it.pointsLocal.size }} edgePolys=${edgePolysOi3250.polylines.size} " +
+                    "edgePolysPts=${edgePolysOi3250.polylines.sumOf { it.pointsLocal.size }}"
         )
         traceStage3250("edge_poly_debug_dump_od") {
             EdgeMapPolylineDebugRenderer3250.dump3250(
@@ -1476,11 +1582,6 @@ fun mapRectHintPreviewToStill3250(r: RectF?): RectF? {
                     "hboxWidthMm=${filHboxLineForScannerOi3250?.widthMm3250 ?: Float.NaN} " +
                     "hboxCenterMm=${filHboxLineForScannerOi3250?.centerMm3250 ?: Float.NaN}"
         )
-        val radialSourcePolysOd3250 =
-            officialEdgePolysOd3250
-
-        val radialSourcePolysOi3250 =
-            officialEdgePolysOi3250
 
 
         val irisRadialOd3250 = traceStage3250("iris_radial_hole_od") {
@@ -1493,7 +1594,7 @@ fun mapRectHintPreviewToStill3250(r: RectF?): RectF? {
                     grayRoiU83250 = edgePackOd3250.grayU83250,
                     edgeU83250 = edgePackOd3250.detectorInputU83250,
 
-                    radialSourcePolys3250 = radialSourcePolysOd3250,
+                    radialSourcePolys3250 = officialEdgePolysOd3250,
 
                     radialSourceMaskU83250 = null,
                     edgeFallbackAllowed3250 = false,
@@ -1521,7 +1622,7 @@ fun mapRectHintPreviewToStill3250(r: RectF?): RectF? {
                     grayRoiU83250 = edgePackOi3250.grayU83250,
                     edgeU83250 = edgePackOi3250.detectorInputU83250,
 
-                    radialSourcePolys3250 = radialSourcePolysOi3250,
+                    radialSourcePolys3250 = officialEdgePolysOi3250,
 
                     radialSourceMaskU83250 = null,
                     edgeFallbackAllowed3250 = false,
@@ -1649,7 +1750,7 @@ fun mapRectHintPreviewToStill3250(r: RectF?): RectF? {
             radialFirstFragmentsOi3250.map { it.pointsLocal }
 
 
-      val hboxInnerOdForScannerMm3250 =
+        val hboxInnerOdForScannerMm3250 =
             filHboxMm.toFloat()
 
         val filYsOdForScanner3250 =
@@ -1760,7 +1861,7 @@ fun mapRectHintPreviewToStill3250(r: RectF?): RectF? {
                             rPx3250 = c3250.distPx3250,
                             sourcePolyIndex3250 = c3250.sourcePolyIndex3250,
                             sourceSegIndex3250 = c3250.sourceSegIndex3250,
-                            orientation3250 = c3250.orientation3250.toString(),
+                            orientation3250 = c3250.orientation3250,
                             accepted3250 = c3250.accepted3250,
                             reason3250 = c3250.reason3250
                         )
@@ -1818,7 +1919,7 @@ fun mapRectHintPreviewToStill3250(r: RectF?): RectF? {
                             rPx3250 = c3250.distPx3250,
                             sourcePolyIndex3250 = c3250.sourcePolyIndex3250,
                             sourceSegIndex3250 = c3250.sourceSegIndex3250,
-                            orientation3250 = c3250.orientation3250.toString(),
+                            orientation3250 = c3250.orientation3250,
                             accepted3250 = c3250.accepted3250,
                             reason3250 = c3250.reason3250
                         )
@@ -2002,7 +2103,7 @@ fun mapRectHintPreviewToStill3250(r: RectF?): RectF? {
                 ),
                 finalAnnotatedUriStr3250 = null
             )
-         }
+        }
 
 // Mantengo nombres viejos para no romper abajo,
 // pero desde acá YA NO SON SCANNER.
@@ -2013,16 +2114,12 @@ fun mapRectHintPreviewToStill3250(r: RectF?): RectF? {
 
 // El gate RADIAL_HOLE_AUTHORITY anterior ya garantizó
 // que ambos candidatos existen y son válidos.
-        val radialHolePoseOd3250 =
-            radialHoleCandOd3250
 
-        val radialHolePoseOi3250 =
-            radialHoleCandOi3250
 
         val filScannerSeedOd3250 =
             placeFilMmOnRadialHolePose3250(
                 filPtsMm3250 = filPriorOd3250.ptsMm3250,
-                radialCandidate3250 = radialHolePoseOd3250,
+                radialCandidate3250 = radialHoleCandOd3250,
                 pxmm3250 = pxmmScannerCommon3250,
                 hboxYmm3250 = filAxisToHboxDyOdMm3250,
                 hboxCenterMm3250 = 0f
@@ -2031,7 +2128,7 @@ fun mapRectHintPreviewToStill3250(r: RectF?): RectF? {
         val filScannerSeedOi3250 =
             placeFilMmOnRadialHolePose3250(
                 filPtsMm3250 = filPriorOi3250.ptsMm3250,
-                radialCandidate3250 = radialHolePoseOi3250,
+                radialCandidate3250 = radialHoleCandOi3250,
                 pxmm3250 = pxmmScannerCommon3250,
                 hboxYmm3250 = filAxisToHboxDyOiMm3250,
                 hboxCenterMm3250 = 0f
@@ -2043,10 +2140,10 @@ fun mapRectHintPreviewToStill3250(r: RectF?): RectF? {
                     "odPts=${filScannerSeedOd3250.size} " +
                     "oiPts=${filScannerSeedOi3250.size} " +
                     "pxmm=${fmt33250(pxmmScannerCommon3250)} " +
-                    "odCenter=${fmt13250(radialHolePoseOd3250.centerX3250)} " +
-                    "oiCenter=${fmt13250(radialHolePoseOi3250.centerX3250)} " +
-                    "odHboxY=${fmt13250(radialHolePoseOd3250.yPx3250)} " +
-                    "oiHboxY=${fmt13250(radialHolePoseOi3250.yPx3250)} " +
+                    "odCenter=${fmt13250(radialHoleCandOd3250.centerX3250)} " +
+                    "oiCenter=${fmt13250(radialHoleCandOi3250.centerX3250)} " +
+                    "odHboxY=${fmt13250(radialHoleCandOd3250.yPx3250)} " +
+                    "oiHboxY=${fmt13250(radialHoleCandOi3250.yPx3250)} " +
                     "source=RADIAL_HOLE_WIDTH"
         )
         fun resolveRequiredWidthPolys3250(
@@ -2067,19 +2164,19 @@ fun mapRectHintPreviewToStill3250(r: RectF?): RectF? {
         }
         val requiredWidthPolysOd3250 =
             resolveRequiredWidthPolys3250(
-                candidate3250 = radialHolePoseOd3250,
+                candidate3250 = radialHoleCandOd3250,
                 sourcePolysFull3250 = radialSourcePolysFullOd3250
             )
 
         val requiredWidthPolysOi3250 =
             resolveRequiredWidthPolys3250(
-                candidate3250 = radialHolePoseOi3250,
+                candidate3250 = radialHoleCandOi3250,
                 sourcePolysFull3250 = radialSourcePolysFullOi3250
             )
         val requiredWidthSourceCountOd3250 =
             listOf(
-                radialHolePoseOd3250.leftSourcePolyIndex3250,
-                radialHolePoseOd3250.rightSourcePolyIndex3250
+                radialHoleCandOd3250.leftSourcePolyIndex3250,
+                radialHoleCandOd3250.rightSourcePolyIndex3250
             )
                 .filter { it >= 0 }
                 .distinct()
@@ -2087,8 +2184,8 @@ fun mapRectHintPreviewToStill3250(r: RectF?): RectF? {
 
         val requiredWidthSourceCountOi3250 =
             listOf(
-                radialHolePoseOi3250.leftSourcePolyIndex3250,
-                radialHolePoseOi3250.rightSourcePolyIndex3250
+                radialHoleCandOi3250.leftSourcePolyIndex3250,
+                radialHoleCandOi3250.rightSourcePolyIndex3250
             )
                 .filter { it >= 0 }
                 .distinct()
@@ -2111,10 +2208,10 @@ fun mapRectHintPreviewToStill3250(r: RectF?): RectF? {
                     "oi=${requiredWidthPolysOi3250.size}/$requiredWidthSourceCountOi3250 " +
                     "odOk=$requiredWidthSourcesOkOd3250 " +
                     "oiOk=$requiredWidthSourcesOkOi3250 " +
-                    "odPoly=${radialHolePoseOd3250.leftSourcePolyIndex3250}/" +
-                    "${radialHolePoseOd3250.rightSourcePolyIndex3250} " +
-                    "oiPoly=${radialHolePoseOi3250.leftSourcePolyIndex3250}/" +
-                    "${radialHolePoseOi3250.rightSourcePolyIndex3250}"
+                    "odPoly=${radialHoleCandOd3250.leftSourcePolyIndex3250}/" +
+                    "${radialHoleCandOd3250.rightSourcePolyIndex3250} " +
+                    "oiPoly=${radialHoleCandOi3250.leftSourcePolyIndex3250}/" +
+                    "${radialHoleCandOi3250.rightSourcePolyIndex3250}"
         )
 
         val corrFirstHitRadialOd3250 =
@@ -2312,7 +2409,7 @@ fun mapRectHintPreviewToStill3250(r: RectF?): RectF? {
             eye3250 = DnpEyeLabel3250.OD,
             roiW3250 = edgePackOd3250.w3250,
             roiH3250 = edgePackOd3250.h3250,
-            edgeU83250 = preSeedEdgeOd3250,
+            edgeU83250 = officialEdgeInputOdU83250,
             rawPolys3250 = irisRadialOd3250.firstFragments3250,
             trace3250 = DnpStageTrace3250(
                 stage3250 = DnpPipelineStage3250.DETECTION,
@@ -2343,7 +2440,7 @@ fun mapRectHintPreviewToStill3250(r: RectF?): RectF? {
                     ),
 
                     rimInput3250 = rimInputOd3250,
-                    officialEdgeU83250 = preSeedEdgeOd3250,
+                    officialEdgeU83250 = officialEdgeInputOdU83250,
                     anatomyHardMaskU83250 = null,
 
                     // Autoridad inner real.
@@ -2365,7 +2462,7 @@ fun mapRectHintPreviewToStill3250(r: RectF?): RectF? {
             eye3250 = DnpEyeLabel3250.OI,
             roiW3250 = edgePackOi3250.w3250,
             roiH3250 = edgePackOi3250.h3250,
-            edgeU83250 = preSeedEdgeOi3250,
+            edgeU83250 = officialEdgeInputOiU83250,
             rawPolys3250 = irisRadialOi3250.firstFragments3250,
             trace3250 = DnpStageTrace3250(
                 stage3250 = DnpPipelineStage3250.DETECTION,
@@ -2396,7 +2493,7 @@ fun mapRectHintPreviewToStill3250(r: RectF?): RectF? {
                     ),
 
                     rimInput3250 = rimInputOi3250,
-                    officialEdgeU83250 = preSeedEdgeOi3250,
+                    officialEdgeU83250 = officialEdgeInputOiU83250,
                     anatomyHardMaskU83250 = null ,
 
                     // Autoridad inner real.
@@ -2504,21 +2601,18 @@ fun mapRectHintPreviewToStill3250(r: RectF?): RectF? {
             Log.d(
                 TAG,
                 "METRIC_AUTHORITY3250[${fit3250.eye3250.wireName3250}] selectedSource=piece_in_hole_fit " +
-                    "pxPerMmOfficial=${fmt33250(authority3250.pxPerMmOfficial3250)} fitState=${eyeFit3250.state3250} " +
-                    "metricStatus=${authority3250.status3250} scaleSource=$scaleSource3250 " +
-                    "official=${fit3250.metricValid3250} reason=${fit3250.reason3250}"
+                        "pxPerMmOfficial=${fmt33250(authority3250.pxPerMmOfficial3250)} fitState=${eyeFit3250.state3250} " +
+                        "metricStatus=${authority3250.status3250} scaleSource=$scaleSource3250 " +
+                        "official=${fit3250.metricValid3250} reason=${fit3250.reason3250}"
             )
             Log.d(
                 TAG,
                 "FIT_AUTHORITY_SINGLE_PATH3250[${fit3250.eye3250.wireName3250}] " +
-                    "selected=piece_in_hole_fit scaleSource=$scaleSource3250 " +
-                    "official=${fit3250.metricValid3250} status=${authority3250.status3250} reason=${fit3250.reason3250}"
+                        "selected=piece_in_hole_fit scaleSource=$scaleSource3250 " +
+                        "official=${fit3250.metricValid3250} status=${authority3250.status3250} reason=${fit3250.reason3250}"
             )
             return authority3250
         }
-        val filForPieceOd3250 = filOfficialSeedOdLocal3250
-        val filForPieceOi3250 = filOfficialSeedOiLocal3250
-
 
 
         val eyeFitResultRunOd3250 = pieceFitToEyeFitResult3250(
@@ -2573,13 +2667,13 @@ fun mapRectHintPreviewToStill3250(r: RectF?): RectF? {
                 f3250.valid3250 -> "FIT_VISUAL_VALID"
                 else -> "INVALID_BUT_DRAWABLE"
             }
-        Log.d(
-            TAG,
-            "FINAL_FIL_FIT3250[$eye3250] stage=fit source=${f3250.source3250} reason=${f3250.reason3250} fitState=$fitState3250 valid=${f3250.valid3250} metricValid=${f3250.metricValid3250} " +
-                "pts=${f3250.fittedFilGlobal3250.size} bbox=${fmtRect3250(f3250.bboxGlobal3250)} " +
-                    "dx=${fmt13250(f3250.dx3250)} dy=${fmt13250(f3250.dy3250)} rot=${fmt13250(f3250.rotDeg3250)} " +
-                    "scale=${fmt33250(f3250.scale3250)} pxmm=${fmt33250(f3250.pxPerMm3250)} " +
-                    "score=${fmt33250(f3250.score3250)}"
+            Log.d(
+                TAG,
+                "FINAL_FIL_FIT3250[$eye3250] stage=fit source=${f3250.source3250} reason=${f3250.reason3250} fitState=$fitState3250 valid=${f3250.valid3250} metricValid=${f3250.metricValid3250} " +
+                        "pts=${f3250.fittedFilGlobal3250.size} bbox=${fmtRect3250(f3250.bboxGlobal3250)} " +
+                        "dx=${fmt13250(f3250.dx3250)} dy=${fmt13250(f3250.dy3250)} rot=${fmt13250(f3250.rotDeg3250)} " +
+                        "scale=${fmt33250(f3250.scale3250)} pxmm=${fmt33250(f3250.pxPerMm3250)} " +
+                        "score=${fmt33250(f3250.score3250)}"
             )
         }
 
@@ -2588,27 +2682,23 @@ fun mapRectHintPreviewToStill3250(r: RectF?): RectF? {
 
         val finalOdValid3250 = finalFilFitOd3250?.valid3250 == true
         val finalOiValid3250 = finalFilFitOi3250?.valid3250 == true
-        val finalOdCandidatePts3250 = finalFilFitOd3250?.fittedFilGlobal3250?.size ?: 0
-        val finalOiCandidatePts3250 = finalFilFitOi3250?.fittedFilGlobal3250?.size ?: 0
-        val eyeFitResultOd3250 = eyeFitResultRunOd3250
-        val eyeFitResultOi3250 = eyeFitResultRunOi3250
-        val metricStateOd3250 = DnpMetricsBuilder3250.stateFromFit3250(eyeFitResultOd3250)
-        val metricStateOi3250 = DnpMetricsBuilder3250.stateFromFit3250(eyeFitResultOi3250)
+        val metricStateOd3250 = DnpMetricsBuilder3250.stateFromFit3250(eyeFitResultRunOd3250)
+        val metricStateOi3250 = DnpMetricsBuilder3250.stateFromFit3250(eyeFitResultRunOi3250)
         val metricStatusOd3250 = metricAuthorityOd3250.status3250.name
         val metricStatusOi3250 = metricAuthorityOi3250.status3250.name
-        val finalOdMetricUsable3250 = eyeFitResultOd3250.metricAllowed3250
-        val finalOiMetricUsable3250 = eyeFitResultOi3250.metricAllowed3250
-        val officialPlacedOd3250 = eyeFitResultOd3250.metricGlobal3250
-        val officialPlacedOi3250 = eyeFitResultOi3250.metricGlobal3250
-        val sourceOd3250 = eyeFitResultOd3250.source3250
-        val sourceOi3250 = eyeFitResultOi3250.source3250
+        val finalOdMetricUsable3250 = eyeFitResultRunOd3250.metricAllowed3250
+        val finalOiMetricUsable3250 = eyeFitResultRunOi3250.metricAllowed3250
+        val officialPlacedOd3250 = eyeFitResultRunOd3250.metricGlobal3250
+        val officialPlacedOi3250 = eyeFitResultRunOi3250.metricGlobal3250
+        val sourceOd3250 = eyeFitResultRunOd3250.source3250
+        val sourceOi3250 = eyeFitResultRunOi3250.source3250
         val pxPerMmOdForMetrics3250 =
-            eyeFitResultOd3250.pxPerMm3250
-                ?.takeIf { eyeFitResultOd3250.metricAllowed3250 && it.isFinite() && it > 1e-6f }
+            eyeFitResultRunOd3250.pxPerMm3250
+                ?.takeIf { eyeFitResultRunOd3250.metricAllowed3250 && it.isFinite() && it > 1e-6f }
                 ?: Float.NaN
         val pxPerMmOiForMetrics3250 =
-            eyeFitResultOi3250.pxPerMm3250
-                ?.takeIf { eyeFitResultOi3250.metricAllowed3250 && it.isFinite() && it > 1e-6f }
+            eyeFitResultRunOi3250.pxPerMm3250
+                ?.takeIf { eyeFitResultRunOi3250.metricAllowed3250 && it.isFinite() && it > 1e-6f }
                 ?: Float.NaN
         val metricScaleSourceOd3250 = when {
             metricAuthorityOd3250.status3250 == MetricAuthorityStatus3250.SCALE_GUESS_ONLY -> "SEED_GUESS_ONLY"
@@ -2624,7 +2714,7 @@ fun mapRectHintPreviewToStill3250(r: RectF?): RectF? {
         }
         val hasEyeScaleForMetrics3250 =
             (pxPerMmOdForMetrics3250.isFinite() && pxPerMmOdForMetrics3250 > 1e-6f) ||
-                (pxPerMmOiForMetrics3250.isFinite() && pxPerMmOiForMetrics3250 > 1e-6f)
+                    (pxPerMmOiForMetrics3250.isFinite() && pxPerMmOiForMetrics3250 > 1e-6f)
         val legacyPxPerMmFaceD3250 = when {
             baseFit3250.pxPerMmFaceD.isFinite() && baseFit3250.pxPerMmFaceD > 1e-6 -> baseFit3250.pxPerMmFaceD
             pxPerMmOdForMetrics3250.isFinite() && pxPerMmOdForMetrics3250 > 1e-6f -> pxPerMmOdForMetrics3250.toDouble()
@@ -2634,10 +2724,10 @@ fun mapRectHintPreviewToStill3250(r: RectF?): RectF? {
         Log.d(
             TAG,
             "METRIC_FALLBACK_65_AUDIT3250 metricSource=${if (hasEyeScaleForMetrics3250) "FINAL_FIT_PXMM_BY_EYE" else "NO_FIT_PXMM"} " +
-                "official=${metricStateOd3250.official3250 || metricStateOi3250.official3250} fallback65Used=false " +
-                "metricStatusOD=$metricScaleSourceOd3250 metricStatusOI=$metricScaleSourceOi3250 " +
-                "pxmmGuessUsedAsTruth=false basePxmm=${fmt33250(baseFit3250.pxPerMmFaceD.toFloat())} " +
-                "legacyPxmm=${fmt33250(legacyPxPerMmFaceD3250.toFloat())} odPxmm=$pxPerMmOdForMetrics3250 oiPxmm=$pxPerMmOiForMetrics3250"
+                    "official=${metricStateOd3250.official3250 || metricStateOi3250.official3250} fallback65Used=false " +
+                    "metricStatusOD=$metricScaleSourceOd3250 metricStatusOI=$metricScaleSourceOi3250 " +
+                    "pxmmGuessUsedAsTruth=false basePxmm=${fmt33250(baseFit3250.pxPerMmFaceD.toFloat())} " +
+                    "legacyPxmm=${fmt33250(legacyPxPerMmFaceD3250.toFloat())} odPxmm=$pxPerMmOdForMetrics3250 oiPxmm=$pxPerMmOiForMetrics3250"
         )
         Log.d(TAG, "METRIC_SCALE_SOURCE3250[OD] pxmm=${fmt33250(pxPerMmOdForMetrics3250)} src=$metricScaleSourceOd3250")
         Log.d(TAG, "METRIC_SCALE_SOURCE3250[OI] pxmm=${fmt33250(pxPerMmOiForMetrics3250)} src=$metricScaleSourceOi3250")
@@ -2663,9 +2753,9 @@ fun mapRectHintPreviewToStill3250(r: RectF?): RectF? {
 
         Log.d(
             TAG,
-            "FITPACK_SOURCE_SINGLE_PATH3250 stage=metrics source=piece_in_hole_fit reason=fitpack_from_piece_in_hole_fit fitStateOD=${eyeFitResultOd3250.state3250} fitStateOI=${eyeFitResultOi3250.state3250} od=$sourceOd3250 oi=$sourceOi3250 oldDetectorUsed=$oldDetectorUsedForOfficial3250 " +
-                "odValid=$finalOdValid3250 oiValid=$finalOiValid3250 " +
-                "odState=${eyeFitResultOd3250.state3250} oiState=${eyeFitResultOi3250.state3250}"
+            "FITPACK_SOURCE_SINGLE_PATH3250 stage=metrics source=piece_in_hole_fit reason=fitpack_from_piece_in_hole_fit fitStateOD=${eyeFitResultRunOd3250.state3250} fitStateOI=${eyeFitResultRunOi3250.state3250} od=$sourceOd3250 oi=$sourceOi3250 oldDetectorUsed=$oldDetectorUsedForOfficial3250 " +
+                    "odValid=$finalOdValid3250 oiValid=$finalOiValid3250 " +
+                    "odState=${eyeFitResultRunOd3250.state3250} oiState=${eyeFitResultRunOi3250.state3250}"
         )
         Log.d(
             TAG,
@@ -2709,7 +2799,7 @@ fun mapRectHintPreviewToStill3250(r: RectF?): RectF? {
             Log.e(
                 TAG,
                 "DNP_FINAL_AUTHORITY_BUG3250 source=$dnpSource3250 legacyPxmm=${metrics.pxPerMmFaceD} pxmmOd=${metrics.pxPerMmOd3250} pxmmOi=${metrics.pxPerMmOi3250} " +
-                    "pupilDistPx=$dnpPupilDistPx3250 dnpTotalMm=$dnpTotalFinal3250 fallback65Used=false guess65Used=false"
+                        "pupilDistPx=$dnpPupilDistPx3250 dnpTotalMm=$dnpTotalFinal3250 fallback65Used=false guess65Used=false"
             )
         }
 
@@ -2741,7 +2831,7 @@ fun mapRectHintPreviewToStill3250(r: RectF?): RectF? {
             "RENDER3250 final=$finalUriStr dbg=${fit.dbgPath3250} original=$savedUri"
         )
 
-                val finalAnnotated = finalUriStr ?: fit.dbgPath3250 ?: savedUri.toString()
+        val finalAnnotated = finalUriStr ?: fit.dbgPath3250 ?: savedUri.toString()
 
         logPipelineTimingSummary3250(
             totalMs3250 = android.os.SystemClock.elapsedRealtime() - pipelineStartMs3250,
@@ -2796,10 +2886,10 @@ fun mapRectHintPreviewToStill3250(r: RectF?): RectF? {
             Log.d(
                 TAG,
                 "POLY_SPLIT_TANGENT3250[$eyeLabel3250] polyId=$polyIndex3250 " +
-                    "cutIndex=${cut3250.cutIndex3250} angleDiffDeg=${fmt13250(cut3250.angleDiffDeg3250)} " +
-                    "deltaDist=${fmt13250(cut3250.deltaDist3250)} reason=tangent_break_enters_interior " +
-                    "beforeLen=${fmt13250(arcLengthPx3250(beforePts3250))} afterLen=${fmt13250(arcLengthPx3250(afterPts3250))} " +
-                    "keptFragments=2 discardedFragments=0"
+                        "cutIndex=${cut3250.cutIndex3250} angleDiffDeg=${fmt13250(cut3250.angleDiffDeg3250)} " +
+                        "deltaDist=${fmt13250(cut3250.deltaDist3250)} reason=tangent_break_enters_interior " +
+                        "beforeLen=${fmt13250(arcLengthPx3250(beforePts3250))} afterLen=${fmt13250(arcLengthPx3250(afterPts3250))} " +
+                        "keptFragments=2 discardedFragments=0"
             )
         }
         val filtered3250 = removeInteriorOrphanFragments3250(
@@ -2812,8 +2902,8 @@ fun mapRectHintPreviewToStill3250(r: RectF?): RectF? {
         Log.d(
             TAG,
             "POLY_SPLIT_SUMMARY3250[$eyeLabel3250] inputPolys=${input3250.size} outputPolys=${filtered3250.size} " +
-                "splits=$splits3250 unchanged=$unchanged3250 tooShort=$tooShort3250 " +
-                "orphanInteriorRemoved=${out3250.size - filtered3250.size} usesFil=false"
+                    "splits=$splits3250 unchanged=$unchanged3250 tooShort=$tooShort3250 " +
+                    "orphanInteriorRemoved=${out3250.size - filtered3250.size} usesFil=false"
         )
         return filtered3250
     }
@@ -2964,7 +3054,7 @@ fun mapRectHintPreviewToStill3250(r: RectF?): RectF? {
             val shortInterior3250 = g3250.arc3250 <= max(170f, roiShort3250 * 0.36f)
             val nearAnchor3250 = anchors3250.any { anchor3250 ->
                 anchor3250.id3250 != g3250.id3250 &&
-                    polylinesMinDistanceSampled3250(g3250.poly3250, anchor3250.poly3250, step3250 = 4) <= connectPx3250
+                        polylinesMinDistanceSampled3250(g3250.poly3250, anchor3250.poly3250, step3250 = 4) <= connectPx3250
             }
             val anchorSelf3250 = anchors3250.any { it.id3250 == g3250.id3250 }
             val remove3250 = insideInterior3250 && shortInterior3250 && !nearAnchor3250 && !anchorSelf3250
@@ -2973,8 +3063,8 @@ fun mapRectHintPreviewToStill3250(r: RectF?): RectF? {
                 Log.d(
                     TAG,
                     "POLY_ORPHAN_INTERIOR3250[$eyeLabel3250] polyId=${g3250.id3250} " +
-                        "center=${formatPointF3250(g3250.center3250)} arcLen=${fmt13250(g3250.arc3250)} " +
-                        "nearestAnchorPx=>${fmt13250(connectPx3250)} reason=interior_not_connected_to_observed_rim usesFil=false"
+                            "center=${formatPointF3250(g3250.center3250)} arcLen=${fmt13250(g3250.arc3250)} " +
+                            "nearestAnchorPx=>${fmt13250(connectPx3250)} reason=interior_not_connected_to_observed_rim usesFil=false"
                 )
             } else {
                 out3250 += g3250.poly3250
@@ -2983,7 +3073,7 @@ fun mapRectHintPreviewToStill3250(r: RectF?): RectF? {
         Log.d(
             TAG,
             "POLY_ORPHAN_INTERIOR_SUMMARY3250[$eyeLabel3250] inputPolys=${input3250.size} outputPolys=${out3250.size} " +
-                "anchors=${anchors3250.size} removed=$removed3250 usesFil=false"
+                    "anchors=${anchors3250.size} removed=$removed3250 usesFil=false"
         )
         return out3250
     }
@@ -3075,16 +3165,16 @@ fun mapRectHintPreviewToStill3250(r: RectF?): RectF? {
         val centerY3250 = box3250.centerY()
         val touchesRoi3250 =
             box3250.left <= 1f || box3250.top <= 1f ||
-                box3250.right >= roiW3250 - 2f || box3250.bottom >= roiH3250 - 2f
+                    box3250.right >= roiW3250 - 2f || box3250.bottom >= roiH3250 - 2f
 
         val tiny3250 = pts3250.size < 6 ||
-            arc3250 < max(12f, roiShort3250 * 0.032f) ||
-            spanMax3250 < max(7f, roiShort3250 * 0.020f)
+                arc3250 < max(12f, roiShort3250 * 0.032f) ||
+                spanMax3250 < max(7f, roiShort3250 * 0.020f)
         val incoherent3250 = continuity3250 < 0.12f || gap3250 < 0.05f
         val roiBorderNoise3250 = touchesRoi3250 && arc3250 < max(60f, roiShort3250 * 0.16f)
         val fullRoiLine3250 =
             (spanX3250 > roiW3250 * 0.82f && spanY3250 < roiShort3250 * 0.08f) ||
-                (spanY3250 > roiH3250 * 0.82f && spanX3250 < roiShort3250 * 0.08f)
+                    (spanY3250 > roiH3250 * 0.82f && spanX3250 < roiShort3250 * 0.08f)
         if (tiny3250 || incoherent3250 || roiBorderNoise3250 || fullRoiLine3250) {
             return PrePolylineRole3250("NOISE", false, 0, 0f, when {
                 tiny3250 -> "tiny"
@@ -3098,22 +3188,22 @@ fun mapRectHintPreviewToStill3250(r: RectF?): RectF? {
         val horizontal3250 = spanX3250 >= max(roiShort3250 * 0.10f, spanY3250 * 1.10f)
         val vertical3250 = spanY3250 >= max(roiShort3250 * 0.10f, spanX3250 * 1.05f)
         val curved3250 = spanX3250 >= roiShort3250 * 0.055f &&
-            spanY3250 >= roiShort3250 * 0.055f &&
-            arc3250 >= spanMax3250 * 1.12f
+                spanY3250 >= roiShort3250 * 0.055f &&
+                arc3250 >= spanMax3250 * 1.12f
         val score3250 = (
-            (arc3250 / (roiLong3250 * 0.30f)).coerceIn(0f, 1f) * 0.45f +
-                continuity3250.coerceIn(0f, 1f) * 0.30f +
-                gap3250.coerceIn(0f, 1f) * 0.25f
-            ).coerceIn(0f, 1f)
+                (arc3250 / (roiLong3250 * 0.30f)).coerceIn(0f, 1f) * 0.45f +
+                        continuity3250.coerceIn(0f, 1f) * 0.30f +
+                        gap3250.coerceIn(0f, 1f) * 0.25f
+                ).coerceIn(0f, 1f)
 
         val bottom3250 = longEnough3250 &&
-            (centerY3250 >= roiH3250 * 0.58f || box3250.bottom >= roiH3250 * 0.68f) &&
-            (horizontal3250 || curved3250)
+                (centerY3250 >= roiH3250 * 0.58f || box3250.bottom >= roiH3250 * 0.68f) &&
+                (horizontal3250 || curved3250)
         if (bottom3250) return PrePolylineRole3250("BOTTOM", true, 4, score3250, "bottom_structural")
 
         val side3250 = longEnough3250 &&
-            (centerX3250 <= roiW3250 * 0.36f || centerX3250 >= roiW3250 * 0.64f) &&
-            (vertical3250 || curved3250)
+                (centerX3250 <= roiW3250 * 0.36f || centerX3250 >= roiW3250 * 0.64f) &&
+                (vertical3250 || curved3250)
         if (side3250) {
             val rightSide3250 = centerX3250 >= roiW3250 * 0.5f
             val sector3250 = when (eyeLabel3250.uppercase(Locale.US)) {
@@ -3125,9 +3215,9 @@ fun mapRectHintPreviewToStill3250(r: RectF?): RectF? {
         }
 
         val top3250 = longEnough3250 &&
-            (centerY3250 <= roiH3250 * 0.42f || box3250.top <= roiH3250 * 0.30f) &&
-            (horizontal3250 || curved3250) &&
-            arc3250 >= max(24f, roiShort3250 * 0.060f)
+                (centerY3250 <= roiH3250 * 0.42f || box3250.top <= roiH3250 * 0.30f) &&
+                (horizontal3250 || curved3250) &&
+                arc3250 >= max(24f, roiShort3250 * 0.060f)
         if (top3250) return PrePolylineRole3250("TOP", true, 1, score3250 * 0.85f, "top_candidate")
 
         val support3250 = longEnough3250 && (horizontal3250 || vertical3250 || curved3250)
@@ -3156,13 +3246,13 @@ fun mapRectHintPreviewToStill3250(r: RectF?): RectF? {
         Log.d(
             TAG,
             "POLY_GEOM_ROLE_FILTER3250[$eyeLabel3250] input=${input3250.size} output=${input3250.size} " +
-                "bottom=${classified3250.count { it.second.sector3250 == "BOTTOM" }} " +
-                "nasal=${classified3250.count { it.second.sector3250 == "NASAL" }} " +
-                "temporal=${classified3250.count { it.second.sector3250 == "TEMPORAL" }} " +
-                "top=${classified3250.count { it.second.sector3250 == "TOP" }} " +
-                "support=${classified3250.count { it.second.sector3250 == "SUPPORT" }} " +
-                "noise=${classified3250.count { it.second.sector3250 == "NOISE" }} " +
-                "policy=geometry_audit_only_no_drop official=false geometryContinuityOwnsFiltering=true"
+                    "bottom=${classified3250.count { it.second.sector3250 == "BOTTOM" }} " +
+                    "nasal=${classified3250.count { it.second.sector3250 == "NASAL" }} " +
+                    "temporal=${classified3250.count { it.second.sector3250 == "TEMPORAL" }} " +
+                    "top=${classified3250.count { it.second.sector3250 == "TOP" }} " +
+                    "support=${classified3250.count { it.second.sector3250 == "SUPPORT" }} " +
+                    "noise=${classified3250.count { it.second.sector3250 == "NOISE" }} " +
+                    "policy=geometry_audit_only_no_drop official=false geometryContinuityOwnsFiltering=true"
         )
         return input3250
     }
@@ -3242,7 +3332,7 @@ fun mapRectHintPreviewToStill3250(r: RectF?): RectF? {
                 Log.d(
                     TAG,
                     "PERIOCULAR_POLY_REJECT3250[$eyeLabel3250] polyId=$idx3250 " +
-                        "reason=protected_agws_nasal_hard_veto bbox=${formatRectF3250(box3250)}"
+                            "reason=protected_agws_nasal_hard_veto bbox=${formatRectF3250(box3250)}"
                 )
                 return@filterIndexed false
             }
@@ -3393,22 +3483,22 @@ fun mapRectHintPreviewToStill3250(r: RectF?): RectF? {
         Log.d(
             TAG,
             "GREEN_RED_SCALE_AUDIT3250[$eyeLabel3250] " +
-                "stage=$stage3250 scaleSuggested=${fmt33250(scaleSuggested3250)} " +
-                "scaleApplied=${fmt33250(scaleApplied3250)} " +
-                "bboxWBefore=${fmt13250(wBefore3250)} bboxWAfter=${fmt13250(wAfter3250)} " +
-                "bboxHBefore=${fmt13250(hBefore3250)} bboxHAfter=${fmt13250(hAfter3250)} reason=$reason3250"
+                    "stage=$stage3250 scaleSuggested=${fmt33250(scaleSuggested3250)} " +
+                    "scaleApplied=${fmt33250(scaleApplied3250)} " +
+                    "bboxWBefore=${fmt13250(wBefore3250)} bboxWAfter=${fmt13250(wAfter3250)} " +
+                    "bboxHBefore=${fmt13250(hBefore3250)} bboxHAfter=${fmt13250(hAfter3250)} reason=$reason3250"
         )
         val shrink3250 =
             (wBefore3250.isFinite() && wAfter3250.isFinite() && wAfter3250 < wBefore3250 * 0.999f) ||
-                (hBefore3250.isFinite() && hAfter3250.isFinite() && hAfter3250 < hBefore3250 * 0.999f) ||
-                scaleSuggested3250 < 0.999f ||
-                scaleApplied3250 < 0.999f
+                    (hBefore3250.isFinite() && hAfter3250.isFinite() && hAfter3250 < hBefore3250 * 0.999f) ||
+                    scaleSuggested3250 < 0.999f ||
+                    scaleApplied3250 < 0.999f
         if (shrink3250) {
             Log.w(
                 TAG,
                 "FIL_SHRINK_DETECTED3250[$eyeLabel3250] " +
-                    "stage=$stage3250 bboxWBefore=${fmt13250(wBefore3250)} bboxWAfter=${fmt13250(wAfter3250)} " +
-                    "scaleSuggested=${fmt33250(scaleSuggested3250)} scaleApplied=${fmt33250(scaleApplied3250)}"
+                        "stage=$stage3250 bboxWBefore=${fmt13250(wBefore3250)} bboxWAfter=${fmt13250(wAfter3250)} " +
+                        "scaleSuggested=${fmt33250(scaleSuggested3250)} scaleApplied=${fmt33250(scaleApplied3250)}"
             )
         }
     }
@@ -3448,7 +3538,7 @@ fun mapRectHintPreviewToStill3250(r: RectF?): RectF? {
                 Log.d(
                     TAG,
                     "PRESEED_TINY_DROP_NO_EYEGLASS3250[$eyeLabel3250] polyId=$polyId3250 " +
-                        "arcLen=NaN bbox={null} support=false reason=tiny_without_eyeglass_support"
+                            "arcLen=NaN bbox={null} support=false reason=tiny_without_eyeglass_support"
                 )
                 return@forEachIndexed
             }
@@ -3462,8 +3552,8 @@ fun mapRectHintPreviewToStill3250(r: RectF?): RectF? {
                 Log.d(
                     TAG,
                     "PRESEED_TINY_DROP_GEOMETRY3250[$eyeLabel3250] polyId=$polyId3250 " +
-                        "arcLen=${fmt13250(arc3250)} bbox=${formatRectF3250(box3250)} support=false " +
-                        "reason=tiny_without_geometry_support"
+                            "arcLen=${fmt13250(arc3250)} bbox=${formatRectF3250(box3250)} support=false " +
+                            "reason=tiny_without_geometry_support"
                 )
                 return@forEachIndexed
             }
@@ -3495,9 +3585,9 @@ fun mapRectHintPreviewToStill3250(r: RectF?): RectF? {
         Log.d(
             TAG,
             "PRESEED_LINE_EVIDENCE3250[$eyeLabel3250] input=${input3250.size} " +
-                "strongKept=$strongKept3250 tinyDroppedNoSupport=$tinyDroppedNoSupport3250 " +
-                "tinyKeptEyeglassSupport=$tinyKeptEyeglassSupport3250 finalKept=${kept3250.size} " +
-                "removedNearPupil=$removedNearPupil3250 removedWeakLine=$removedWeakLine3250"
+                    "strongKept=$strongKept3250 tinyDroppedNoSupport=$tinyDroppedNoSupport3250 " +
+                    "tinyKeptEyeglassSupport=$tinyKeptEyeglassSupport3250 finalKept=${kept3250.size} " +
+                    "removedNearPupil=$removedNearPupil3250 removedWeakLine=$removedWeakLine3250"
         )
 
         return kept3250
@@ -3700,10 +3790,10 @@ fun mapRectHintPreviewToStill3250(r: RectF?): RectF? {
         Log.d(
             TAG,
             "CAPTURE_QUALITY3250 scope=$scope3250 iso=${q3250.iso} exposureNs=${q3250.exposureNs} aperture=${q3250.aperture} " +
-                "focalLength=${q3250.focalLength} aeState=${q3250.aeState} afState=${q3250.afState} " +
-                "exposureComp=${q3250.exposureComp} flashState=${q3250.flashState} width=${q3250.width} height=${q3250.height} " +
-                "lapVar=${fmt13250(q3250.lapVar.toFloat())} contrastRange=${fmt13250(q3250.contrastRange.toFloat())} " +
-                "brightnessMean=${fmt13250(q3250.brightnessMean.toFloat())} noiseEstimate=${fmt13250(q3250.noiseEstimate.toFloat())}"
+                    "focalLength=${q3250.focalLength} aeState=${q3250.aeState} afState=${q3250.afState} " +
+                    "exposureComp=${q3250.exposureComp} flashState=${q3250.flashState} width=${q3250.width} height=${q3250.height} " +
+                    "lapVar=${fmt13250(q3250.lapVar.toFloat())} contrastRange=${fmt13250(q3250.contrastRange.toFloat())} " +
+                    "brightnessMean=${fmt13250(q3250.brightnessMean.toFloat())} noiseEstimate=${fmt13250(q3250.noiseEstimate.toFloat())}"
         )
         Log.d(TAG, "CAPTURE_PROFILE3250 scope=$scope3250 profile=${q3250.profile3250}")
         return q3250
@@ -3924,9 +4014,9 @@ fun mapRectHintPreviewToStill3250(r: RectF?): RectF? {
         Log.d(
             TAG,
             "MAPPING_CONTRACT3250 preview=${viewW3250}x$viewH3250 still=${stillW3250}x$stillH3250 " +
-                "scale=${fmt33250(c3250.scale3250)} dx=${fmt13250(c3250.dx3250)} dy=${fmt13250(c3250.dy3250)} " +
-                "mode=CENTER_CROP aspectPreview=${fmt33250(c3250.aspectPreview3250)} " +
-                "aspectStill=${fmt33250(c3250.aspectStill3250)} aspectDelta=${fmt33250(c3250.aspectDelta3250)}"
+                    "scale=${fmt33250(c3250.scale3250)} dx=${fmt13250(c3250.dx3250)} dy=${fmt13250(c3250.dy3250)} " +
+                    "mode=CENTER_CROP aspectPreview=${fmt33250(c3250.aspectPreview3250)} " +
+                    "aspectStill=${fmt33250(c3250.aspectStill3250)} aspectDelta=${fmt33250(c3250.aspectDelta3250)}"
         )
         return c3250
     }
@@ -3943,17 +4033,17 @@ fun mapRectHintPreviewToStill3250(r: RectF?): RectF? {
         val deltaH3250 = officialCenterCrop3250.height() - legacyLinear3250.height()
         val warning3250 =
             abs(deltaCenterX3250) > 3f ||
-                abs(deltaCenterY3250) > 3f ||
-                abs(deltaW3250) > 3f ||
-                abs(deltaH3250) > 3f ||
-                aspectDelta3250 > 0.01f
+                    abs(deltaCenterY3250) > 3f ||
+                    abs(deltaW3250) > 3f ||
+                    abs(deltaH3250) > 3f ||
+                    aspectDelta3250 > 0.01f
         Log.d(
             TAG,
             "MAPPING_COMPARE3250 side=$side3250 officialCenterCrop=${formatRectF3250(officialCenterCrop3250)} " +
-                "legacyLinear=${formatRectF3250(legacyLinear3250)} " +
-                "deltaCenter=(${fmt13250(deltaCenterX3250)},${fmt13250(deltaCenterY3250)}) " +
-                "deltaSize=(${fmt13250(deltaW3250)},${fmt13250(deltaH3250)}) " +
-                "aspectDelta=${fmt33250(aspectDelta3250)} warning=$warning3250"
+                    "legacyLinear=${formatRectF3250(legacyLinear3250)} " +
+                    "deltaCenter=(${fmt13250(deltaCenterX3250)},${fmt13250(deltaCenterY3250)}) " +
+                    "deltaSize=(${fmt13250(deltaW3250)},${fmt13250(deltaH3250)}) " +
+                    "aspectDelta=${fmt33250(aspectDelta3250)} warning=$warning3250"
         )
     }
 
@@ -3976,18 +4066,18 @@ fun mapRectHintPreviewToStill3250(r: RectF?): RectF? {
         )
         val valid3250 =
             contour3250.ptsMm.size >= 32 &&
-                contour3250.hboxFromPts.isFinite() &&
-                contour3250.vboxFromPts.isFinite() &&
-                contour3250.hboxFromPts > 0.0 &&
-                contour3250.vboxFromPts > 0.0 &&
-                (fmt3250 != "U" || contour3250.usesExplicitAngles3250)
+                    contour3250.hboxFromPts.isFinite() &&
+                    contour3250.vboxFromPts.isFinite() &&
+                    contour3250.hboxFromPts > 0.0 &&
+                    contour3250.vboxFromPts > 0.0 &&
+                    (fmt3250 != "U" || contour3250.usesExplicitAngles3250)
         Log.d(
             TAG,
             "FIL_PARSE_CONTRACT3250[$side3250] fmt=$fmt3250 pts=${contour3250.ptsMm.size} " +
-                "hboxFile=${fmtD3250(contour3250.hboxFileMm3250)} vboxFile=${fmtD3250(contour3250.vboxFileMm3250)} " +
-                "circFile=${fmtD3250(contour3250.circFileMm3250)} hboxFromPts=${fmtD3250(contour3250.hboxFromPts)} " +
-                "vboxFromPts=${fmtD3250(contour3250.vboxFromPts)} circFromPts=${fmtD3250(contour3250.circFromPts)} " +
-                "bbox=${formatRectF3250(box3250)} bboxCenter=${formatPointF3250(contour3250.bboxCenterMm)} valid=$valid3250"
+                    "hboxFile=${fmtD3250(contour3250.hboxFileMm3250)} vboxFile=${fmtD3250(contour3250.vboxFileMm3250)} " +
+                    "circFile=${fmtD3250(contour3250.circFileMm3250)} hboxFromPts=${fmtD3250(contour3250.hboxFromPts)} " +
+                    "vboxFromPts=${fmtD3250(contour3250.vboxFromPts)} circFromPts=${fmtD3250(contour3250.circFromPts)} " +
+                    "bbox=${formatRectF3250(box3250)} bboxCenter=${formatPointF3250(contour3250.bboxCenterMm)} valid=$valid3250"
         )
     }
 
@@ -3999,11 +4089,11 @@ fun mapRectHintPreviewToStill3250(r: RectF?): RectF? {
         Log.d(
             TAG,
             "FIL_REFERENCES3250[$side3250] pA0=${formatPointF3250(nearestFilPointByAngleMm3250(contour3250.ptsMm, 0.0))} " +
-                "pA90=${formatPointF3250(nearestFilPointByAngleMm3250(contour3250.ptsMm, 90.0))} " +
-                "pA180=${formatPointF3250(nearestFilPointByAngleMm3250(contour3250.ptsMm, 180.0))} " +
-                "pA270=${formatPointF3250(nearestFilPointByAngleMm3250(contour3250.ptsMm, 270.0))} " +
-                "bboxCenter=${formatPointF3250(contour3250.bboxCenterMm)} polarOrigin=${formatPointF3250(contour3250.rawPolarOrigin)} " +
-                "usesExplicitAngles=${contour3250.usesExplicitAngles3250} usesIndexAsAngle=${!contour3250.usesExplicitAngles3250} fmt=$fmt3250"
+                    "pA90=${formatPointF3250(nearestFilPointByAngleMm3250(contour3250.ptsMm, 90.0))} " +
+                    "pA180=${formatPointF3250(nearestFilPointByAngleMm3250(contour3250.ptsMm, 180.0))} " +
+                    "pA270=${formatPointF3250(nearestFilPointByAngleMm3250(contour3250.ptsMm, 270.0))} " +
+                    "bboxCenter=${formatPointF3250(contour3250.bboxCenterMm)} polarOrigin=${formatPointF3250(contour3250.rawPolarOrigin)} " +
+                    "usesExplicitAngles=${contour3250.usesExplicitAngles3250} usesIndexAsAngle=${!contour3250.usesExplicitAngles3250} fmt=$fmt3250"
         )
     }
 
@@ -4018,7 +4108,6 @@ fun mapRectHintPreviewToStill3250(r: RectF?): RectF? {
     }
 
     private fun estimateIrisPack3250(
-        ctx: Context,
         stillBmp: Bitmap,
         irisEngine: IrisDnpLandmarker3250?
     ): IrisPack3250 {
@@ -4047,9 +4136,9 @@ fun mapRectHintPreviewToStill3250(r: RectF?): RectF? {
                 maskPolysGlobal3250 = irisRaw.maskPolysGlobal3250,
                 browLeftPts3250 = irisRaw.leftBrowPtsPx3250,
                 browRightPts3250 = irisRaw.rightBrowPtsPx3250,
-		eyePolysFineGlobal3250 = irisRaw.eyePolysFineGlobal3250,
-		browPolysFineGlobal3250 = irisRaw.browPolysFineGlobal3250,
-		nosePolyFineGlobal3250 = irisRaw.nosePolyFineGlobal3250,
+                eyePolysFineGlobal3250 = irisRaw.eyePolysFineGlobal3250,
+                browPolysFineGlobal3250 = irisRaw.browPolysFineGlobal3250,
+                nosePolyFineGlobal3250 = irisRaw.nosePolyFineGlobal3250,
                 earPolysFineGlobal3250 = irisRaw.earPolysFineGlobal3250
             )
         } else {
@@ -4548,8 +4637,8 @@ fun mapRectHintPreviewToStill3250(r: RectF?): RectF? {
         Log.d(
             TAG,
             "DEBUG_FALLBACK_65_NOT_OFFICIAL metricSource=DEBUG_FALLBACK_65_NOT_OFFICIAL " +
-                "official=false reason=roi_initial_pxmm_guess_only distPupPx=${fmt13250(distPupPx)} " +
-                "pxPerMmGuess=${fmt13250(pxPerMmGuessFace)}"
+                    "official=false reason=roi_initial_pxmm_guess_only distPupPx=${fmt13250(distPupPx)} " +
+                    "pxPerMmGuess=${fmt13250(pxPerMmGuessFace)}"
         )
 
         val expWpx = (filHboxMm.toFloat() * pxPerMmGuessFace)
@@ -4787,81 +4876,81 @@ fun mapRectHintPreviewToStill3250(r: RectF?): RectF? {
         )
     }
 
-private fun saveDebugEdgeU83250(
-    ctx: Context,
-    edgeU83250: ByteArray,
-    w3250: Int,
-    h3250: Int,
-    name3250: String
-) {
-    if (w3250 <= 0 || h3250 <= 0) return
-    if (edgeU83250.size < w3250 * h3250) return
+    private fun saveDebugEdgeU83250(
+        ctx: Context,
+        edgeU83250: ByteArray,
+        w3250: Int,
+        h3250: Int,
+        name3250: String
+    ) {
+        if (w3250 <= 0 || h3250 <= 0) return
+        if (edgeU83250.size < w3250 * h3250) return
 
-    val bmp3250 = createBitmap(w3250, h3250)
+        val bmp3250 = createBitmap(w3250, h3250)
 
-    val pixels3250 = IntArray(w3250 * h3250)
+        val pixels3250 = IntArray(w3250 * h3250)
 
-    for (i3250 in pixels3250.indices) {
-        val v3250 = edgeU83250[i3250].toInt() and 0xFF
-        pixels3250[i3250] =
-            if (v3250 != 0) {
-                0xFFFFFFFF.toInt()
-            } else {
-                0xFF000000.toInt()
-            }
-    }
-
-    bmp3250.setPixels(
-        pixels3250,
-        0,
-        w3250,
-        0,
-        0,
-        w3250,
-        h3250
-    )
-
-    try {
-        val ts3250 = SimpleDateFormat(
-            "yyyyMMdd_HHmmss_SSS",
-            Locale.US
-        ).format(Date())
-
-        val values3250 = ContentValues().apply {
-            put(
-                MediaStore.Images.Media.DISPLAY_NAME,
-                "${name3250}_$ts3250.png"
-            )
-            put(
-                MediaStore.Images.Media.MIME_TYPE,
-                "image/png"
-            )
-            put(
-                MediaStore.Images.Media.RELATIVE_PATH,
-                Environment.DIRECTORY_PICTURES + "/PrecalDNP"
-            )
+        for (i3250 in pixels3250.indices) {
+            val v3250 = edgeU83250[i3250].toInt() and 0xFF
+            pixels3250[i3250] =
+                if (v3250 != 0) {
+                    0xFFFFFFFF.toInt()
+                } else {
+                    0xFF000000.toInt()
+                }
         }
 
-        val uri3250 = ctx.contentResolver.insert(
-            MediaStore.Images.Media.EXTERNAL_CONTENT_URI,
-            values3250
+        bmp3250.setPixels(
+            pixels3250,
+            0,
+            w3250,
+            0,
+            0,
+            w3250,
+            h3250
         )
 
-        if (uri3250 != null) {
-            ctx.contentResolver.openOutputStream(uri3250)?.use { out3250 ->
-                bmp3250.compress(
-                    Bitmap.CompressFormat.PNG,
-                    100,
-                    out3250
+        try {
+            val ts3250 = SimpleDateFormat(
+                "yyyyMMdd_HHmmss_SSS",
+                Locale.US
+            ).format(Date())
+
+            val values3250 = ContentValues().apply {
+                put(
+                    MediaStore.Images.Media.DISPLAY_NAME,
+                    "${name3250}_$ts3250.png"
+                )
+                put(
+                    MediaStore.Images.Media.MIME_TYPE,
+                    "image/png"
+                )
+                put(
+                    MediaStore.Images.Media.RELATIVE_PATH,
+                    Environment.DIRECTORY_PICTURES + "/PrecalDNP"
                 )
             }
+
+            val uri3250 = ctx.contentResolver.insert(
+                MediaStore.Images.Media.EXTERNAL_CONTENT_URI,
+                values3250
+            )
+
+            if (uri3250 != null) {
+                ctx.contentResolver.openOutputStream(uri3250)?.use { out3250 ->
+                    bmp3250.compress(
+                        Bitmap.CompressFormat.PNG,
+                        100,
+                        out3250
+                    )
+                }
+            }
+        } catch (t3250: Throwable) {
+            Log.w(TAG, "saveDebugEdgeU83250 failed name=$name3250", t3250)
+        } finally {
+            bmp3250.recycle()
         }
-    } catch (t3250: Throwable) {
-        Log.w(TAG, "saveDebugEdgeU83250 failed name=$name3250", t3250)
-    } finally {
-        bmp3250.recycle()
     }
-}
     private fun bottomYFromPlaced3250(pts: List<PointF>?): Float? {
         if (pts.isNullOrEmpty()) return null
         var maxY = Float.NEGATIVE_INFINITY
@@ -4870,19 +4959,19 @@ private fun saveDebugEdgeU83250(
         }
         return if (maxY.isFinite()) maxY else null
     }
-private fun countNzU83250(src3250: ByteArray?): Int {
-    if (src3250 == null) return 0
+    private fun countNzU83250(src3250: ByteArray?): Int {
+        if (src3250 == null) return 0
 
-    var n3250 = 0
+        var n3250 = 0
 
-    for (b3250 in src3250) {
-        if ((b3250.toInt() and 0xFF) != 0) {
-            n3250++
+        for (b3250 in src3250) {
+            if ((b3250.toInt() and 0xFF) != 0) {
+                n3250++
+            }
         }
-    }
 
-    return n3250
-}
+        return n3250
+    }
 
     private class EdgeAnatomyRoiMasks3250(
         val hardVetoU83250: ByteArray?,
@@ -4897,7 +4986,7 @@ private fun countNzU83250(src3250: ByteArray?): Int {
         pxPerMmGuess3250: Float,
         w3250: Int,
         h3250: Int
-           ): EdgeAnatomyRoiMasks3250 {
+    ): EdgeAnatomyRoiMasks3250 {
         val n3250 = w3250 * h3250
         if (w3250 <= 0 || h3250 <= 0 || n3250 <= 0 || !iris3250.ok) {
             Log.d(TAG, "EDGE_MASKS_ROILOCAL3250[$eyeLabel3250] enabled=false reason=invalid_input")
@@ -5179,17 +5268,17 @@ private fun countNzU83250(src3250: ByteArray?): Int {
         Log.d(
             TAG,
             "EDGE_MASKS_ROILOCAL3250[$eyeLabel3250] enabled=true " +
-                "eyeRawNZ=${countNzU83250(eyeRawMask3250)} eyeExpandedNZ=${countNzU83250(eyeExpandedMask3250)} " +
-                "irisNZ=${countNzU83250(irisExpandedMask3250)} " +
-                "noseRawNZ=${countNzU83250(noseMaskRaw3250)} noseExpandedNZ=${countNzU83250(noseExpanded3250.first)} " +
-                "noseClampX=${noseExpanded3250.second} earRawNZ=${countNzU83250(earRawMask3250.first)} " +
-                "earExpandedNZ=${countNzU83250(earExpandedMask3250.first)} earClampX=${earExpandedMask3250.second} " +
-                 "browRawNZ=${countNzU83250(browRawMask3250)} " +
-                 "browSoftNZ=${countNzU83250(browSoftMask3250)} " +
-                "eyeNoseMaskNZ=$eyeNoseMaskNz3250 hardNZ=$hardNz3250 softNZ=$softNz3250 " +
-                "eyeKernel=${eyeKernelW3250}x${eyeKernelH3250} noseKernel=${noseKernelW3250}x${noseKernelH3250} " +
-                "earKernel=${earKernelW3250}x${earKernelH3250} browKernel=${browKernelW3250}x${browKernelH3250} " +
-                "policy=edge_map_only hard=eye_lid_iris_immediate_nose_ear_v2 soft=brow"
+                    "eyeRawNZ=${countNzU83250(eyeRawMask3250)} eyeExpandedNZ=${countNzU83250(eyeExpandedMask3250)} " +
+                    "irisNZ=${countNzU83250(irisExpandedMask3250)} " +
+                    "noseRawNZ=${countNzU83250(noseMaskRaw3250)} noseExpandedNZ=${countNzU83250(noseExpanded3250.first)} " +
+                    "noseClampX=${noseExpanded3250.second} earRawNZ=${countNzU83250(earRawMask3250.first)} " +
+                    "earExpandedNZ=${countNzU83250(earExpandedMask3250.first)} earClampX=${earExpandedMask3250.second} " +
+                    "browRawNZ=${countNzU83250(browRawMask3250)} " +
+                    "browSoftNZ=${countNzU83250(browSoftMask3250)} " +
+                    "eyeNoseMaskNZ=$eyeNoseMaskNz3250 hardNZ=$hardNz3250 softNZ=$softNz3250 " +
+                    "eyeKernel=${eyeKernelW3250}x${eyeKernelH3250} noseKernel=${noseKernelW3250}x${noseKernelH3250} " +
+                    "earKernel=${earKernelW3250}x${earKernelH3250} browKernel=${browKernelW3250}x${browKernelH3250} " +
+                    "policy=edge_map_only hard=eye_lid_iris_immediate_nose_ear_v2 soft=brow"
         )
 
         return EdgeAnatomyRoiMasks3250(
@@ -5369,15 +5458,15 @@ private fun countNzU83250(src3250: ByteArray?): Int {
         for (i3250 in 0 until n3250) {
             val hard3250 =
                 hardOk3250 &&
-                        ((hardVetoU83250!![i3250].toInt() and 0xFF) > 0)
+                        ((hardVetoU83250[i3250].toInt() and 0xFF) > 0)
 
             val soft3250 =
                 softOk3250 &&
-                        ((softVetoU83250!![i3250].toInt() and 0xFF) > 0)
+                        ((softVetoU83250[i3250].toInt() and 0xFF) > 0)
 
             val glasses3250 =
                 glassesOk3250 &&
-                        ((glassesPriorU83250!![i3250].toInt() and 0xFF) > 0)
+                        ((glassesPriorU83250[i3250].toInt() and 0xFF) > 0)
 
             if (hard3250) hardNz3250++
             if (soft3250) softNz3250++
@@ -5479,11 +5568,11 @@ private fun countNzU83250(src3250: ByteArray?): Int {
 
     private fun isValidLocalPoint3250(p3250: PointF, roiW3250: Int, roiH3250: Int): Boolean {
         return p3250.x.isFinite() &&
-            p3250.y.isFinite() &&
-            p3250.x >= 0f &&
-            p3250.y >= 0f &&
-            p3250.x <= (roiW3250 - 1).toFloat() &&
-            p3250.y <= (roiH3250 - 1).toFloat()
+                p3250.y.isFinite() &&
+                p3250.x >= 0f &&
+                p3250.y >= 0f &&
+                p3250.x <= (roiW3250 - 1).toFloat() &&
+                p3250.y <= (roiH3250 - 1).toFloat()
     }
 
     private fun formatRectF3250(r3250: RectF?): String {
@@ -5514,9 +5603,9 @@ private fun countNzU83250(src3250: ByteArray?): Int {
 
     private fun rectsIntersect3250(a3250: RectF, b3250: RectF): Boolean {
         return a3250.left <= b3250.right &&
-            a3250.right >= b3250.left &&
-            a3250.top <= b3250.bottom &&
-            a3250.bottom >= b3250.top
+                a3250.right >= b3250.left &&
+                a3250.top <= b3250.bottom &&
+                a3250.bottom >= b3250.top
     }
 
     private fun rectCenter3250(r3250: RectF?): PointF? {
@@ -5584,7 +5673,7 @@ private fun countNzU83250(src3250: ByteArray?): Int {
     ) {
         try {
             val bmp3250 =
-                Bitmap.createBitmap(w3250, h3250, Bitmap.Config.ARGB_8888)
+                createBitmap(w3250, h3250)
 
             val px3250 = IntArray(w3250 * h3250)
             for (i3250 in 0 until w3250 * h3250) {
