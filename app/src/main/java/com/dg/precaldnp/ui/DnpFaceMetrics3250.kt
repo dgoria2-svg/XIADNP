@@ -569,7 +569,7 @@ object DnpFaceMetrics3250 {
         if (!maxDistPx.isFinite()) return Double.NaN
 
         val diamMm = (2.0 * maxDistPx) / pxPerMm3250
-        return (diamMm + 2.0).coerceAtLeast(0.0)
+        return (diamMm + 0.50 ).coerceAtLeast(0.0)
     }
 
     private fun fmt23250(v: Double): String =

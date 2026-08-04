@@ -17,7 +17,8 @@ import kotlin.math.roundToInt
 /**
  * Auditoria previa al EdgeMap.
  *
- * VERSION CORREGIDA 3 PAREDES.
+ * VERSION CORREGIDA 3 PAREDES + BARRIDO HORIZONTAL DESDE MIDLINE
+ * + BARRIDO VERTICAL DENTRO DEL HUECO HORIZONTAL.
  * ONNX aporta evidencia parcial de paredes por ojo. Con tres paredes se
  * reconstruye el box HBOX x VBOX del FIL, conservando rigidamente su forma:
  * solo recibe una escala uniforme y una traslacion. No produce px/mm oficial
@@ -79,8 +80,10 @@ object FilOnnxFrontGuide3250 {
         roiOiGlobal3250: Rect,
         pupilOdGlobal3250: PointF,
         pupilOiGlobal3250: PointF,
+        midlineXGlobal3250: Float,
         filOd3250: FilContourBuilder3250.ContourMm3250,
-        filOi3250: FilContourBuilder3250.ContourMm3250
+        filOi3250: FilContourBuilder3250.ContourMm3250,
+        pxPerMmGuess3250: Float
     ): Result3250 {
         val cropW3250 = crop3250.width
         val cropH3250 = crop3250.height
@@ -113,8 +116,21 @@ object FilOnnxFrontGuide3250 {
 
         val pupilOdCrop3250 = pointToCrop3250(pupilOdGlobal3250)
         val pupilOiCrop3250 = pointToCrop3250(pupilOiGlobal3250)
+        val midlineXCrop3250 =
+            midlineXGlobal3250 - cropRectGlobal3250.left.toFloat()
         val roiOdCrop3250 = rectToCrop3250(roiOdGlobal3250)
         val roiOiCrop3250 = rectToCrop3250(roiOiGlobal3250)
+
+        if (!midlineXCrop3250.isFinite()) {
+            return Result3250(
+                valid3250 = false,
+                od3250 = null,
+                oi3250 = null,
+                frontMask3250 = null,
+                debugBitmap3250 = crop3250.copy(Bitmap.Config.ARGB_8888, true),
+                reason3250 = "bad_midline_x"
+            )
+        }
 
         val boundsOd3250 = findEyeBounds3250(
             eye3250 = "OD",
@@ -123,6 +139,8 @@ object FilOnnxFrontGuide3250 {
             h3250 = cropH3250,
             search3250 = roiOdCrop3250,
             pupil3250 = pupilOdCrop3250,
+            pxPerMmGuess3250 = pxPerMmGuess3250,
+            midlineXCrop3250 = midlineXCrop3250,
             filHbox3250 = filOd3250.hboxFromPts.toFloat(),
             filVbox3250 = filOd3250.vboxFromPts.toFloat()
         )
@@ -134,13 +152,25 @@ object FilOnnxFrontGuide3250 {
             h3250 = cropH3250,
             search3250 = roiOiCrop3250,
             pupil3250 = pupilOiCrop3250,
+            pxPerMmGuess3250 = pxPerMmGuess3250,
+            midlineXCrop3250 = midlineXCrop3250,
             filHbox3250 = filOi3250.hboxFromPts.toFloat(),
             filVbox3250 = filOi3250.vboxFromPts.toFloat()
         )
 
-        val placementOd3250 = placeFilInsideBounds3250(filOd3250, boundsOd3250)
-        val placementOi3250 = placeFilInsideBounds3250(filOi3250, boundsOi3250)
+        val placementOd3250 =
+            placeFilInsideBounds3250(
+                filOd3250,
+                boundsOd3250,
+                pxPerMmGuess3250
+            )
 
+        val placementOi3250 =
+            placeFilInsideBounds3250(
+                filOi3250,
+                boundsOi3250,
+                pxPerMmGuess3250
+            )
         val front3250 =
             if (placementOd3250 != null && placementOi3250 != null) {
                 GlassesFrontMasker3250.build(
@@ -228,6 +258,8 @@ object FilOnnxFrontGuide3250 {
         h3250: Int,
         search3250: RectF,
         pupil3250: PointF,
+        midlineXCrop3250: Float,
+        pxPerMmGuess3250: Float,
         filHbox3250: Float,
         filVbox3250: Float
     ): EyeBounds3250 {
@@ -238,8 +270,11 @@ object FilOnnxFrontGuide3250 {
             search3250.height() < 40f ||
             !pupil3250.x.isFinite() ||
             !pupil3250.y.isFinite() ||
+            !midlineXCrop3250.isFinite() ||
             !filHbox3250.isFinite() ||
             !filVbox3250.isFinite() ||
+            !pxPerMmGuess3250.isFinite() ||
+            pxPerMmGuess3250 <= 0.1f ||
             filHbox3250 <= 1f ||
             filVbox3250 <= 1f
         ) {
@@ -262,20 +297,19 @@ object FilOnnxFrontGuide3250 {
         val xCount3250 = IntArray(w3250)
         val xOrthMin3250 = IntArray(w3250) { Int.MAX_VALUE }
         val xOrthMax3250 = IntArray(w3250) { Int.MIN_VALUE }
-        val yCount3250 = IntArray(h3250)
-        val yOrthMin3250 = IntArray(h3250) { Int.MAX_VALUE }
-        val yOrthMax3250 = IntArray(h3250) { Int.MIN_VALUE }
+        // Zona ocular protegida:
+// conjunto iris-pupila aproximado de 14 mm de diámetro.
+        val ocularRadiusPx3250 =
+            7f * pxPerMmGuess3250
 
-        val excludeRx3250 = max(14f, search3250.width() * 0.18f)
-        val excludeRy3250 = max(10f, search3250.height() * 0.16f)
+        val excludeRx3250 = ocularRadiusPx3250
+        val excludeRy3250 = ocularRadiusPx3250
         var sourcePixels3250 = 0
 
-        // Las paredes laterales se leen sólo en un corredor horizontal que
-        // cruza el ojo. Los bordes superior/inferior se leen sólo en un
-        // corredor vertical. Así el aro horizontal no une artificialmente
-        // todas las columnas, ni las paredes laterales unen todas las filas.
+        // Primero se leen solamente las paredes laterales en un corredor
+        // horizontal que cruza el ojo. La lectura vertical se construye
+        // despues, dentro del hueco delimitado por esas dos paredes.
         val horizontalCorridorHalf3250 = max(8f, search3250.height() * 0.15f)
-        val verticalCorridorHalf3250 = max(10f, search3250.width() * 0.15f)
 
         for (y3250 in y03250 until y13250) {
             for (x3250 in x03250 until x13250) {
@@ -292,17 +326,10 @@ object FilOnnxFrontGuide3250 {
                     xOrthMin3250[x3250] = min(xOrthMin3250[x3250], y3250)
                     xOrthMax3250[x3250] = max(xOrthMax3250[x3250], y3250)
                 }
-
-                if (abs(x3250 - pupil3250.x) <= verticalCorridorHalf3250) {
-                    yCount3250[y3250]++
-                    yOrthMin3250[y3250] = min(yOrthMin3250[y3250], x3250)
-                    yOrthMax3250[y3250] = max(yOrthMax3250[y3250], x3250)
-                }
             }
         }
 
         val minXSupport3250 = max(2, (horizontalCorridorHalf3250 * 0.08f).roundToInt())
-        val minYSupport3250 = max(3, (verticalCorridorHalf3250 * 0.08f).roundToInt())
 
         val xRuns3250 = buildAxisRuns3250(
             counts3250 = xCount3250,
@@ -314,49 +341,138 @@ object FilOnnxFrontGuide3250 {
             joinGap3250 = 3
         )
 
-        val yRuns3250 = buildAxisRuns3250(
-            counts3250 = yCount3250,
-            orthMin3250 = yOrthMin3250,
-            orthMax3250 = yOrthMax3250,
-            start3250 = y03250,
-            endExclusive3250 = y13250,
-            minSupport3250 = minYSupport3250,
-            joinGap3250 = 3
-        )
+        val sideExclusion3250 = search3250.width() * 0.02f
 
-        val sideExclusion3250 = search3250.width() * 0.12f
-        val verticalExclusion3250 = search3250.height() * 0.10f
-
-        val leftRun3250 = selectSideRun3250(
+        // La evidencia horizontal se ordena desde el midline hacia el lado
+        // temporal del ojo. Ya no se elige una pared por una distancia ideal
+        // alrededor de la pupila.
+        //
+        // Recorrido esperado:
+        // midline -> pared nasal -> hueco/pupila -> pared temporal.
+        val horizontalWalls3250 = selectHorizontalWallsFromMidline3250(
             runs3250 = xRuns3250,
-            pupilAxis3250 = pupil3250.x,
-            exclusion3250 = sideExclusion3250,
-            extent3250 = search3250.width(),
-            negativeSide3250 = true
+            pupilX3250 = pupil3250.x,
+            midlineX3250 = midlineXCrop3250,
+            exclusion3250 = sideExclusion3250
         )
 
-        val rightRun3250 = selectSideRun3250(
-            runs3250 = xRuns3250,
-            pupilAxis3250 = pupil3250.x,
-            exclusion3250 = sideExclusion3250,
-            extent3250 = search3250.width(),
-            negativeSide3250 = false
-        )
+        val leftRun3250 = horizontalWalls3250.first
+        val rightRun3250 = horizontalWalls3250.second
 
-        val topRun3250 = selectSideRun3250(
+        // TOP/BOTTOM sólo pueden buscarse cuando las dos paredes laterales
+        // ya definieron qué hueco corresponde a este ojo.
+        val yRuns3250 =
+            if (leftRun3250 != null && rightRun3250 != null) {
+                val holeLeft3250 =
+                    (leftRun3250.end3250 + 1)
+                        .coerceIn(x03250, x13250 - 1)
+
+                val holeRightExclusive3250 =
+                    rightRun3250.start3250
+                        .coerceIn(holeLeft3250 + 1, x13250)
+
+                val holeWidth3250 =
+                    holeRightExclusive3250 - holeLeft3250
+
+                if (holeWidth3250 >= 8) {
+                    val holeCenterX3250 =
+                        (holeLeft3250 + holeRightExclusive3250 - 1) * 0.5f
+
+                    // Se usa la zona central del hueco. Queda siempre entre
+                    // las paredes nasal/temporal y evita sus trazos verticales.
+                    val verticalCorridorHalf3250 =
+                        min(
+                            max(10f, search3250.width() * 0.15f),
+                            holeWidth3250 * 0.30f
+                        ).coerceAtLeast(4f)
+
+                    val verticalX03250 =
+                        floor(
+                            max(
+                                holeLeft3250.toFloat(),
+                                holeCenterX3250 - verticalCorridorHalf3250
+                            ).toDouble()
+                        ).toInt().coerceIn(holeLeft3250, holeRightExclusive3250 - 1)
+
+                    val verticalX13250 =
+                        ceil(
+                            min(
+                                holeRightExclusive3250.toFloat(),
+                                holeCenterX3250 + verticalCorridorHalf3250
+                            ).toDouble()
+                        ).toInt().coerceIn(verticalX03250 + 1, holeRightExclusive3250)
+
+                    val yCount3250 = IntArray(h3250)
+                    val yOrthMin3250 = IntArray(h3250) { Int.MAX_VALUE }
+                    val yOrthMax3250 = IntArray(h3250) { Int.MIN_VALUE }
+
+                    for (y3250 in y03250 until y13250) {
+                        for (x3250 in verticalX03250 until verticalX13250) {
+                            if (
+                                (guide3250[y3250 * w3250 + x3250].toInt() and 0xFF) == 0
+                            ) {
+                                continue
+                            }
+
+                            val dx3250 =
+                                (x3250 - pupil3250.x) / excludeRx3250
+                            val dy3250 =
+                                (y3250 - pupil3250.y) / excludeRy3250
+
+                            if (dx3250 * dx3250 + dy3250 * dy3250 <= 1f) {
+                                continue
+                            }
+
+                            yCount3250[y3250]++
+                            yOrthMin3250[y3250] =
+                                min(yOrthMin3250[y3250], x3250)
+                            yOrthMax3250[y3250] =
+                                max(yOrthMax3250[y3250], x3250)
+                        }
+                    }
+
+                    val verticalCorridorWidth3250 =
+                        verticalX13250 - verticalX03250
+
+                    val minYSupport3250 =
+                        max(
+                            3,
+                            (verticalCorridorWidth3250 * 0.08f).roundToInt()
+                        )
+
+                    buildAxisRuns3250(
+                        counts3250 = yCount3250,
+                        orthMin3250 = yOrthMin3250,
+                        orthMax3250 = yOrthMax3250,
+                        start3250 = y03250,
+                        endExclusive3250 = y13250,
+                        minSupport3250 = minYSupport3250,
+                        joinGap3250 = 3
+                    )
+                } else {
+                    emptyList()
+                }
+            } else {
+                emptyList()
+            }
+
+        val verticalExclusion3250 = search3250.height() * 0.02f
+
+        // pupilY está dentro del hueco. Se toma el primer tramo ONNX estable
+        // encontrado al salir hacia arriba y hacia abajo; no se puntúan ni se
+        // prefieren paredes más lejanas.
+        val topRun3250 = selectFirstVerticalWallFromPupil3250(
             runs3250 = yRuns3250,
-            pupilAxis3250 = pupil3250.y,
+            pupilY3250 = pupil3250.y,
             exclusion3250 = verticalExclusion3250,
-            extent3250 = search3250.height(),
-            negativeSide3250 = true
+            upward3250 = true
         )
 
-        val bottomRun3250 = selectSideRun3250(
+        val bottomRun3250 = selectFirstVerticalWallFromPupil3250(
             runs3250 = yRuns3250,
-            pupilAxis3250 = pupil3250.y,
+            pupilY3250 = pupil3250.y,
             exclusion3250 = verticalExclusion3250,
-            extent3250 = search3250.height(),
-            negativeSide3250 = false
+            upward3250 = false
         )
 
         val wallCount3250 =
@@ -692,43 +808,106 @@ object FilOnnxFrontGuide3250 {
         return out3250
     }
 
-    private fun selectSideRun3250(
+    private fun selectFirstVerticalWallFromPupil3250(
         runs3250: List<AxisRun3250>,
-        pupilAxis3250: Float,
+        pupilY3250: Float,
         exclusion3250: Float,
-        extent3250: Float,
-        negativeSide3250: Boolean
+        upward3250: Boolean
     ): AxisRun3250? {
-        val minDistance3250 = extent3250 * 0.16f
-        val maxDistance3250 = extent3250 * 0.68f
-        val idealDistance3250 = extent3250 * 0.39f
+        if (
+            runs3250.isEmpty() ||
+            !pupilY3250.isFinite() ||
+            !exclusion3250.isFinite() ||
+            exclusion3250 < 0f
+        ) {
+            return null
+        }
 
-        return runs3250
-            .filter { run3250 ->
-                val onSide3250 =
-                    if (negativeSide3250) {
-                        run3250.end3250 < pupilAxis3250 - exclusion3250
-                    } else {
-                        run3250.start3250 > pupilAxis3250 + exclusion3250
-                    }
+        return if (upward3250) {
+            runs3250
+                .filter { run3250 ->
+                    run3250.end3250 < pupilY3250 - exclusion3250
+                }
+                .maxByOrNull { it.end3250 }
+        } else {
+            runs3250
+                .filter { run3250 ->
+                    run3250.start3250 > pupilY3250 + exclusion3250
+                }
+                .minByOrNull { it.start3250 }
+        }
+    }
 
-                val distance3250 = abs(run3250.center3250 - pupilAxis3250)
-                onSide3250 && distance3250 in minDistance3250..maxDistance3250
-            }
-            .maxByOrNull { run3250 ->
-                val distancePenalty3250 = abs(
-                    abs(run3250.center3250 - pupilAxis3250) - idealDistance3250
-                )
+    /**
+     * Devuelve las paredes horizontales en coordenadas de imagen:
+     * first = LEFT y second = RIGHT.
+     *
+     * La busqueda no depende de OD/OI. La posicion de la pupila respecto del
+     * midline define automaticamente la direccion nasal -> temporal.
+     */
+    private fun selectHorizontalWallsFromMidline3250(
+        runs3250: List<AxisRun3250>,
+        pupilX3250: Float,
+        midlineX3250: Float,
+        exclusion3250: Float
+    ): Pair<AxisRun3250?, AxisRun3250?> {
+        if (
+            runs3250.isEmpty() ||
+            !pupilX3250.isFinite() ||
+            !midlineX3250.isFinite() ||
+            !exclusion3250.isFinite() ||
+            exclusion3250 < 0f ||
+            abs(pupilX3250 - midlineX3250) < 1f
+        ) {
+            return Pair(null, null)
+        }
 
-                run3250.orthSpan3250 * 2.0f +
-                        run3250.support3250 * 0.08f -
-                        distancePenalty3250 * 0.35f
-            }
+        val pupilIsRightOfMidline3250 =
+            pupilX3250 > midlineX3250
+
+        return if (pupilIsRightOfMidline3250) {
+            // Barrido creciente en X:
+            // midline -> nasal -> pupila -> temporal.
+            val nasalRun3250 = runs3250
+                .filter { run3250 ->
+                    run3250.end3250 > midlineX3250 &&
+                            run3250.end3250 < pupilX3250 - exclusion3250
+                }
+                .maxByOrNull { it.end3250 }
+
+            val temporalRun3250 = runs3250
+                .filter { run3250 ->
+                    run3250.start3250 > pupilX3250 + exclusion3250
+                }
+                .minByOrNull { it.start3250 }
+
+            // A la derecha del midline: nasal = LEFT, temporal = RIGHT.
+            Pair(nasalRun3250, temporalRun3250)
+        } else {
+            // Barrido decreciente en X:
+            // midline -> nasal -> pupila -> temporal.
+            val nasalRun3250 = runs3250
+                .filter { run3250 ->
+                    run3250.start3250 < midlineX3250 &&
+                            run3250.start3250 > pupilX3250 + exclusion3250
+                }
+                .minByOrNull { it.start3250 }
+
+            val temporalRun3250 = runs3250
+                .filter { run3250 ->
+                    run3250.end3250 < pupilX3250 - exclusion3250
+                }
+                .maxByOrNull { it.end3250 }
+
+            // A la izquierda del midline: temporal = LEFT, nasal = RIGHT.
+            Pair(temporalRun3250, nasalRun3250)
+        }
     }
 
     private fun placeFilInsideBounds3250(
         contour3250: FilContourBuilder3250.ContourMm3250,
-        bounds3250: EyeBounds3250
+        bounds3250: EyeBounds3250,
+        pxPerMmGuess3250: Float
     ): EyePlacement3250? {
         if (!bounds3250.valid3250 || contour3250.ptsMm.size < 8) return null
 
@@ -741,27 +920,23 @@ object FilOnnxFrontGuide3250 {
             return null
         }
 
+        if (!pxPerMmGuess3250.isFinite() || pxPerMmGuess3250 <= 0.1f) return null
+
         val target3250 = bounds3250.targetRect3250
-        val scaleX3250 = target3250.width() / hbox3250
-        val scaleY3250 = target3250.height() / vbox3250
-        val uniformScale3250 = min(scaleX3250, scaleY3250)
-
-        if (!uniformScale3250.isFinite() || uniformScale3250 <= 0.1f) return null
-
         val center3250 = PointF(target3250.centerX(), target3250.centerY())
         val bboxCenterMm3250 = contour3250.bboxCenterMm
 
         val placed3250 = contour3250.ptsMm.map { p3250 ->
             PointF(
-                center3250.x + (p3250.x - bboxCenterMm3250.x) * uniformScale3250,
-                center3250.y - (p3250.y - bboxCenterMm3250.y) * uniformScale3250
+                center3250.x + (p3250.x - bboxCenterMm3250.x) * pxPerMmGuess3250,
+                center3250.y - (p3250.y - bboxCenterMm3250.y) * pxPerMmGuess3250
             )
         }
 
         return EyePlacement3250(
             bounds3250 = bounds3250,
             filPtsCrop3250 = placed3250,
-            uniformScale3250 = uniformScale3250,
+            uniformScale3250 = pxPerMmGuess3250,
             centerCrop3250 = center3250
         )
     }

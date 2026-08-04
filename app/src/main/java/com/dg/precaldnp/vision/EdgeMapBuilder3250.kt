@@ -8,6 +8,7 @@ import android.util.Log
 import org.opencv.android.Utils
 import org.opencv.core.CvType
 import org.opencv.core.Mat
+import org.opencv.core.Size
 import org.opencv.imgproc.Imgproc
 import java.util.Locale
 import kotlin.math.abs
@@ -32,6 +33,13 @@ object EdgeMapBuilder3250 {
     private const val EDGEMAP_TAN67_DEN_3250 = 100
 
     private const val EDGEMAP_TOPKILL_MIN_WEIGHT_3250 = 0.10f
+    // Salida oficial fina:
+    // conserva NMS + histéresis + limpieza + hard veto,
+    // pero no dilata ni pega ramas que todavía tienen aire entre sí.
+    //
+    // La capacidad de engrosado queda disponible para auditoría o rollback,
+    // pero no participa del EdgeMap operativo.
+    private const val EDGEMAP_THICKEN_OUTPUT_3250 = false
     private const val EDGEMAP_THICKEN_RADIUS_PX_3250 = 1
     private const val EDGEMAP_THICKEN_ITERS_3250 = 1
     private const val EDGEMAP_MIN_EDGE_COMPONENT_AREA_PX_3250 = 18
@@ -40,17 +48,21 @@ object EdgeMapBuilder3250 {
         val roiRectGlobal3250: Rect,
         val w3250: Int,
         val h3250: Int,
+
         val grayU83250: ByteArray,
-        // Contract: detectorInputU83250 is the only official edge output for the pipeline.
-        // The remaining edge buffers are debug/compat fields and must not feed Results.
+
+        // Gray paralelo: blur soft + blur strong, sin máscaras.
+        val rimGrayU83250: ByteArray?,
+        val rimEdgeU83250: ByteArray?,
+
         val scoreU83250: ByteArray,
         val hScoreU83250: ByteArray,
         val vScoreU83250: ByteArray,
         val cannyU83250: ByteArray,
         val edgeRawColdU83250: ByteArray,
         val edgeRawU83250: ByteArray,
-        val edgePostU83250: ByteArray, // candidate_before_anatomy
-        val detectorInputU83250: ByteArray, // after anatomy masks
+        val edgePostU83250: ByteArray,
+        val detectorInputU83250: ByteArray,
         val dirU83250: ByteArray,
         val thrScore3250: Int,
         val pctlScore3250: Double,
@@ -58,7 +70,6 @@ object EdgeMapBuilder3250 {
         val nonZeroPost3250: Int,
         val vetoMaskU83250: ByteArray?
     )
-
     private data class OfficialEdgeResult3250(
         val edgePreMaskU83250: ByteArray,
         val edgeFinalU83250: ByteArray,
@@ -232,19 +243,44 @@ object EdgeMapBuilder3250 {
             h3250 = h3250,
             minArea3250 = EDGEMAP_MIN_EDGE_COMPONENT_AREA_PX_3250
         )
-        val finalU83250 = thickenOfficialEdgeMapU83250(
-            srcU83250 = cleanMaskedU83250,
-            w3250 = w3250,
-            h3250 = h3250,
-            radius3250 = EDGEMAP_THICKEN_RADIUS_PX_3250,
-            iters3250 = EDGEMAP_THICKEN_ITERS_3250,
-            hardVetoMaskU83250 = hardVetoMaskU83250
-        )
+        // Término medio operativo:
+        // - se conserva la selección fina de NMS;
+        // - se conserva la histéresis para no cortar bordes débiles conectados;
+        // - se conserva la limpieza de componentes y el hard veto;
+        // - no se dilata la salida.
+        //
+        // Si existe un píxel de aire entre dos estructuras, permanece.
+        // De esta forma findContours recibe líneas simples y no blobs pegados.
+        val finalU83250 =
+            if (EDGEMAP_THICKEN_OUTPUT_3250) {
+                thickenOfficialEdgeMapU83250(
+                    srcU83250 = cleanMaskedU83250,
+                    w3250 = w3250,
+                    h3250 = h3250,
+                    radius3250 = EDGEMAP_THICKEN_RADIUS_PX_3250,
+                    iters3250 = EDGEMAP_THICKEN_ITERS_3250,
+                    hardVetoMaskU83250 = hardVetoMaskU83250
+                )
+            } else {
+                cleanMaskedU83250.copyOf()
+            }
+
         val dirFinalU83250 = dir3250.copyOf()
-        for (i3250 in 0 until n3250) {
-            val isFinal3250 = (finalU83250[i3250].toInt() and 0xFF) != 0
-            val wasClean3250 = (cleanMaskedU83250[i3250].toInt() and 0xFF) != 0
-            if (isFinal3250 && !wasClean3250) dirFinalU83250[i3250] = 255.toByte()
+
+        // Sólo una dilatación puede crear píxeles sin dirección original.
+        // Con salida fina no se toca dirFinal.
+        if (EDGEMAP_THICKEN_OUTPUT_3250) {
+            for (i3250 in 0 until n3250) {
+                val isFinal3250 =
+                    (finalU83250[i3250].toInt() and 0xFF) != 0
+
+                val wasClean3250 =
+                    (cleanMaskedU83250[i3250].toInt() and 0xFF) != 0
+
+                if (isFinal3250 && !wasClean3250) {
+                    dirFinalU83250[i3250] = 255.toByte()
+                }
+            }
         }
         val preMaskNz3250 = countNonZero3250(cleanPreMaskU83250)
         val maskNz3250 = countNonZero3250(hardVetoMaskU83250 ?: ByteArray(0))
@@ -254,9 +290,12 @@ object EdgeMapBuilder3250 {
             Log.d(
                 TAG,
                 "OFFICIAL_EDGEMAP_STATS3250[$debugTag3250] max=$maxScore3250 histN=$histN3250 p995=$p95Score3250 " +
-                    "thrH=$thrHigh3250 thrL=$thrLow3250 strong=$strong3250 cand=$candidates3250 " +
-                    "preMaskNZ=$preMaskNz3250 maskNZ=$maskNz3250 finalNZ=$finalNz3250 " +
-                    "ccMin=$EDGEMAP_MIN_EDGE_COMPONENT_AREA_PX_3250 thickPostMask=true thickR=$EDGEMAP_THICKEN_RADIUS_PX_3250"
+                        "thrH=$thrHigh3250 thrL=$thrLow3250 strong=$strong3250 cand=$candidates3250 " +
+                        "preMaskNZ=$preMaskNz3250 maskNZ=$maskNz3250 finalNZ=$finalNz3250 " +
+                        "ccMin=$EDGEMAP_MIN_EDGE_COMPONENT_AREA_PX_3250 " +
+                        "thickPostMask=$EDGEMAP_THICKEN_OUTPUT_3250 " +
+                        "thickR=$EDGEMAP_THICKEN_RADIUS_PX_3250 " +
+                        "output=${if (EDGEMAP_THICKEN_OUTPUT_3250) "THICKENED" else "THIN_NMS_HYSTERESIS_CLEAN"}"
             )
         }
 
@@ -279,8 +318,18 @@ object EdgeMapBuilder3250 {
         stillBmp: Bitmap,
         roiRectGlobal3250: Rect,
         debugTag3250: String = "ROI",
-        vetoMaskRoiU83250: ByteArray? = null
+
+        // Máscara actual del EdgeMap oficial.
+        vetoMaskRoiU83250: ByteArray? = null,
+
+        // Genera gray suavizado + EdgeMap paralelo.
+        generateRimGray3250: Boolean = false,
+
+        // Hard veto anatómico puro para el Rim Edge.
+        // No contiene soft veto de ceja ni protección ONNX.
+        rimHardVetoMaskRoiU83250: ByteArray? = null
     ): RoiEdgePack3250 {
+
         val roi = clampRect3250(roiRectGlobal3250, stillBmp.width, stillBmp.height)
         require(roi.width() > 4 && roi.height() > 4) {
             "EDGE3250: ROI invalido ${roi.width()}x${roi.height()}"
@@ -289,8 +338,8 @@ object EdgeMapBuilder3250 {
         Log.d(
             TAG,
             "EDGE_MASKS[$debugTag3250] hard=${countNonZero3250(hardAnatomyMaskRoiU83250 ?: ByteArray(0))} " +
-                "roiLocalHard=${vetoMaskRoiU83250 != null} " +
-                "mode=roi_local_surgical_veto"
+                    "roiLocalHard=${vetoMaskRoiU83250 != null} " +
+                    "mode=roi_local_surgical_veto"
         )
         val roiBmp = Bitmap.createBitmap(
             stillBmp,
@@ -315,6 +364,47 @@ object EdgeMapBuilder3250 {
         Imgproc.cvtColor(bgr, gray, Imgproc.COLOR_BGR2GRAY)
         val grayRawU83250 = matU8ToByteArray3250(gray)
 
+// ------------------------------------------------------------
+// RIM GRAY PARALELO
+//
+// gray ROI
+// → blurSoft
+// → blurStrong
+// → mezcla 35/65
+//
+// No usa FIL, ONNX ni máscaras.
+// ------------------------------------------------------------
+        val rimGrayU83250 =
+            if (generateRimGray3250) {
+                buildRimGrayNoMask3250(gray)
+            } else {
+                null
+            }
+
+// ------------------------------------------------------------
+// RIM EDGE + HARD VETO
+//
+// Primero se genera el EdgeMap desde el gray suavizado.
+// El hard veto se aplica dentro del EdgeMap después de:
+// - Scharr
+// - scores
+// - NMS
+// - histéresis
+// - primera limpieza
+//
+// No participa softVeto de ceja.
+// No participa ONNX.
+// ------------------------------------------------------------
+        val rimEdgeResult3250 =
+            rimGrayU83250?.let { rimGray3250 ->
+                buildOfficialEdgeMapFromGrayU83250(
+                    grayU83250 = rimGray3250,
+                    w3250 = roi.width(),
+                    h3250 = roi.height(),
+                    hardVetoMaskU83250 = rimHardVetoMaskRoiU83250,
+                    debugTag3250 = "${debugTag3250}_RIM_HARD_VETO"
+                )
+            }
         val officialEdge3250 = buildOfficialEdgeMapFromGrayU83250(
             grayU83250 = grayRawU83250,
             w3250 = roi.width(),
@@ -326,7 +416,11 @@ object EdgeMapBuilder3250 {
             roiRectGlobal3250 = roi,
             w3250 = roi.width(),
             h3250 = roi.height(),
+
             grayU83250 = grayRawU83250,
+            rimGrayU83250 = rimGrayU83250,
+            rimEdgeU83250 = rimEdgeResult3250?.edgeFinalU83250,
+
             scoreU83250 = officialEdge3250.scoreU83250,
             hScoreU83250 = officialEdge3250.scoreU83250,
             vScoreU83250 = officialEdge3250.scoreU83250,
@@ -342,7 +436,6 @@ object EdgeMapBuilder3250 {
             nonZeroPost3250 = officialEdge3250.finalNz3250,
             vetoMaskU83250 = hardAnatomyMaskRoiU83250
         )
-
         Log.d(
             TAG,
             String.format(
@@ -533,6 +626,70 @@ object EdgeMapBuilder3250 {
             out3250[i3250] = v3250.toByte()
         }
         return out3250
+    }
+    private fun buildRimGrayNoMask3250(
+        gray3250: Mat
+    ): ByteArray {
+        require(gray3250.type() == CvType.CV_8UC1) {
+            "RIM_GRAY3250 espera CV_8UC1, llegó type=${gray3250.type()}"
+        }
+
+        val blurSoft3250 = Mat()
+        val blurStrong3250 = Mat()
+
+        try {
+            // Mismos tamaños base de la versión anterior:
+            // soft=3 y strong=11.
+            Imgproc.GaussianBlur(
+                gray3250,
+                blurSoft3250,
+                Size(3.0, 3.0),
+                0.0
+            )
+
+            Imgproc.GaussianBlur(
+                gray3250,
+                blurStrong3250,
+                Size(11.0, 11.0),
+                0.0
+            )
+
+            val softU83250 =
+                matU8ToByteArray3250(blurSoft3250)
+
+            val strongU83250 =
+                matU8ToByteArray3250(blurStrong3250)
+
+            val outU83250 =
+                ByteArray(softU83250.size)
+
+            for (i3250 in outU83250.indices) {
+                val soft3250 =
+                    softU83250[i3250].toInt() and 0xFF
+
+                val strong3250 =
+                    strongU83250[i3250].toInt() and 0xFF
+
+                // Mezcla global equivalente a la rama útil anterior,
+                // pero aplicada a toda la ROI y sin ninguna máscara.
+                val value3250 =
+                    (
+                            soft3250 * 0.35f +
+                                    strong3250 * 0.65f
+                            )
+                        .roundToInt()
+                        .coerceIn(0, 255)
+
+                outU83250[i3250] =
+                    value3250.toByte()
+            }
+
+            return outU83250
+
+        } finally {
+            blurSoft3250.release()
+            blurStrong3250.release()
+        }
     }
 
     private fun matU8ToByteArray3250(mat: Mat): ByteArray {
