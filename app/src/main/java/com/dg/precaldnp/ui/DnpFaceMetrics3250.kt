@@ -121,25 +121,35 @@ object DnpFaceMetrics3250 {
             "MONO_OD" -> {
                 val mid = midXAt(odPupil!!.y)
                 val npdPx = abs(odPupil.x - mid)
-                npdMm = pxToMm3250(npdPx.toDouble(), pxPerMmOd3250)
+
+                dnpOdMm = pxToMm3250(
+                    npdPx.toDouble(),
+                    pxPerMmOd3250
+                )
+                npdMm = dnpOdMm
+
                 Log.d(
                     TAG,
-                    "DNP3250 MONO_OD mid=%.1f odX=%.1f npdPx=%.1f npdMm=%.2f pxmmOd=%.4f"
-                        .format(mid, odPupil.x, npdPx, npdMm, pxPerMmOd3250)
+                    "DNP3250 MONO_OD mid=%.1f odX=%.1f npdPx=%.1f dnpOdMm=%.2f pxmmOd=%.4f"
+                        .format(mid, odPupil.x, npdPx, dnpOdMm, pxPerMmOd3250)
                 )
             }
-
             "MONO_OI" -> {
                 val mid = midXAt(oiPupil!!.y)
                 val npdPx = abs(oiPupil.x - mid)
-                npdMm = pxToMm3250(npdPx.toDouble(), pxPerMmOi3250)
+
+                dnpOiMm = pxToMm3250(
+                    npdPx.toDouble(),
+                    pxPerMmOi3250
+                )
+                npdMm = dnpOiMm
+
                 Log.d(
                     TAG,
-                    "DNP3250 MONO_OI mid=%.1f oiX=%.1f npdPx=%.1f npdMm=%.2f pxmmOi=%.4f"
-                        .format(mid, oiPupil.x, npdPx, npdMm, pxPerMmOi3250)
+                    "DNP3250 MONO_OI mid=%.1f oiX=%.1f npdPx=%.1f dnpOiMm=%.2f pxmmOi=%.4f"
+                        .format(mid, oiPupil.x, npdPx, dnpOiMm, pxPerMmOi3250)
                 )
             }
-
             "NO_PUPIL" -> {
                 Log.w(
                     TAG,
@@ -293,7 +303,7 @@ object DnpFaceMetrics3250 {
         val heightOiMm = computeHeightMm(oiPupil, fit.finalBottomOiYpx3250, pxPerMmOi3250)
 
         // ============================================================
-        // 4) Ø útil (pupila -> placed FIL) +2mm
+        // 4) Ø útil (pupila -> placed FIL) + 0.5 mm
         // ============================================================
         val diamUtilOdMm =
             if (odPupil != null) diameterUtilMmFromPlacedFil(
@@ -493,8 +503,12 @@ object DnpFaceMetrics3250 {
             val mm = bridgeAcrossMidlineMm3250(nasalOd, nasalOi, mid, pxPerMmOd3250, pxPerMmOi3250)
             if (mm.isFinite() && (!best.isFinite() || mm < best)) best = mm
         }
+        val filOverBridgeMmPerSide3250 =
+            (filOverInnerMmPerSide3250
+                .takeIf { it.isFinite() && it > 0.0 } ?: 0.0) + 0.5
+
         val filOverTotalMm3250 =
-            (filOverInnerMmPerSide3250.takeIf { it.isFinite() && it > 0.0 } ?: 0.0) * 2.0
+            filOverBridgeMmPerSide3250 * 2.0
         return if (best.isFinite()) (best - filOverTotalMm3250).coerceAtLeast(0.0) else best
     }
 

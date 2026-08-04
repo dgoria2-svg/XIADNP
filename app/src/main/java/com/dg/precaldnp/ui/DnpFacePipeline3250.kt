@@ -198,7 +198,8 @@ object DnpFacePipeline3250 {
     data class PupilPick(
         val od: PointF,
         val oi: PointF,
-        val estimated: Boolean,
+        val odDetected3250: Boolean,
+        val oiDetected3250: Boolean,
         val src: String
     )
     data class RoiSrcPack3250(
@@ -4923,29 +4924,90 @@ object DnpFacePipeline3250 {
 
         fun center(b: RectF): PointF = PointF(b.centerX(), b.centerY())
 
-        if (p1 == null || p2 == null) return PupilPick(
-            center(boxOd),
-            center(boxOi),
-            true,
-            "cascade"
-        )
+        if (p1 == null && p2 == null) {
+            return PupilPick(
+                od = center(boxOd),
+                oi = center(boxOi),
+                odDetected3250 = false,
+                oiDetected3250 = false,
+                src = "cascade"
+            )
+        }
 
-        val p1InOd = boxOd.contains(p1.x, p1.y)
-        val p2InOd = boxOd.contains(p2.x, p2.y)
-        val p1InOi = boxOi.contains(p1.x, p1.y)
-        val p2InOi = boxOi.contains(p2.x, p2.y)
+        val p1InOd = p1 != null && boxOd.contains(p1.x, p1.y)
+        val p2InOd = p2 != null && boxOd.contains(p2.x, p2.y)
+        val p1InOi = p1 != null && boxOi.contains(p1.x, p1.y)
+        val p2InOi = p2 != null && boxOi.contains(p2.x, p2.y)
 
         return when {
-            p1InOd && p2InOi -> PupilPick(p1, p2, false, "cascade")
-            p2InOd && p1InOi -> PupilPick(p2, p1, false, "cascade")
-            p1InOd -> PupilPick(p1, center(boxOi), true, "cascade")
-            p2InOd -> PupilPick(p2, center(boxOi), true, "cascade")
-            p1InOi -> PupilPick(center(boxOd), p1, true, "cascade")
-            p2InOi -> PupilPick(center(boxOd), p2, true, "cascade")
-            else -> {
-                val (left, right) = if (p1.x <= p2.x) p1 to p2 else p2 to p1
-                PupilPick(left, right, false, "cascade")
+            p1InOd && p2InOi -> PupilPick(
+                od = p1!!,
+                oi = p2!!,
+                odDetected3250 = true,
+                oiDetected3250 = true,
+                src = "cascade"
+            )
+
+            p2InOd && p1InOi -> PupilPick(
+                od = p2!!,
+                oi = p1!!,
+                odDetected3250 = true,
+                oiDetected3250 = true,
+                src = "cascade"
+            )
+
+            p1InOd -> PupilPick(
+                od = p1!!,
+                oi = center(boxOi),
+                odDetected3250 = true,
+                oiDetected3250 = false,
+                src = "cascade"
+            )
+
+            p2InOd -> PupilPick(
+                od = p2!!,
+                oi = center(boxOi),
+                odDetected3250 = true,
+                oiDetected3250 = false,
+                src = "cascade"
+            )
+
+            p1InOi -> PupilPick(
+                od = center(boxOd),
+                oi = p1!!,
+                odDetected3250 = false,
+                oiDetected3250 = true,
+                src = "cascade"
+            )
+
+            p2InOi -> PupilPick(
+                od = center(boxOd),
+                oi = p2!!,
+                odDetected3250 = false,
+                oiDetected3250 = true,
+                src = "cascade"
+            )
+
+            p1 != null && p2 != null -> {
+                val (left, right) =
+                    if (p1.x <= p2.x) p1 to p2 else p2 to p1
+
+                PupilPick(
+                    od = left,
+                    oi = right,
+                    odDetected3250 = true,
+                    oiDetected3250 = true,
+                    src = "cascade"
+                )
             }
+
+            else -> PupilPick(
+                od = center(boxOd),
+                oi = center(boxOi),
+                odDetected3250 = false,
+                oiDetected3250 = false,
+                src = "cascade"
+            )
         }
     }
 
@@ -5021,7 +5083,13 @@ object DnpFacePipeline3250 {
                     boxes.boxOdF,
                     boxes.boxOiF
                 )
-                PupilPick(od0, oi0, estimated = false, src = "iris")
+                PupilPick(
+                    od = od0,
+                    oi = oi0,
+                    odDetected3250 = true,
+                    oiDetected3250 = true,
+                    src = "iris"
+                )
             } else {
                 detectPupilsAssignOdOi(stillBmp, boxes.boxOdF, boxes.boxOiF, pupilEngine)
             }
@@ -5041,8 +5109,15 @@ object DnpFacePipeline3250 {
             pupilOiDet = oi1
         }
 
-        val odOkReal = pupilOdDet.x.isFinite() && pupilOdDet.y.isFinite()
-        val oiOkReal = pupilOiDet.x.isFinite() && pupilOiDet.y.isFinite()
+        val odOkReal =
+            pupilPick.odDetected3250 &&
+                    pupilOdDet.x.isFinite() &&
+                    pupilOdDet.y.isFinite()
+
+        val oiOkReal =
+            pupilPick.oiDetected3250 &&
+                    pupilOiDet.x.isFinite() &&
+                    pupilOiDet.y.isFinite()
         val hadBothReal = odOkReal && oiOkReal
 
         // 3) bridgeRowY oficial
