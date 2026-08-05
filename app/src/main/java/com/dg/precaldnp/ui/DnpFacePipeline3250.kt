@@ -22,7 +22,6 @@ import android.widget.Toast
 import androidx.annotation.StringRes
 import androidx.core.graphics.createBitmap
 import androidx.core.graphics.get
-import androidx.core.graphics.scale
 import androidx.exifinterface.media.ExifInterface
 import com.dg.precaldnp.R
 import com.dg.precaldnp.facepipeline.common.CommonHole3250
@@ -59,7 +58,6 @@ import com.dg.precaldnp.vision.EdgeMapPolylineDebug3250
 import com.dg.precaldnp.vision.EdgeMapPolylineDebugRenderer3250
 import com.dg.precaldnp.vision.EyeEllipseMask3250
 import com.dg.precaldnp.vision.FilContourBuilder3250
-import com.dg.precaldnp.vision.GlassesPriorSegmenter3250
 import com.dg.precaldnp.vision.IrisDnpLandmarker3250
 import com.dg.precaldnp.vision.PolyArcFilFit3250
 import com.dg.precaldnp.vision.PupilFrameEngine3250
@@ -83,11 +81,9 @@ import kotlin.math.sqrt
 object DnpFacePipeline3250 {
 
     private const val TAG = "DnpFacePipeline3250"
-    private const val DEBUG_EDGE_SOURCE_AUDIT_3250 = false
+
     private const val DEBUG_PREFIL_BOX_LAYERS_DUMP_3250 = false
     private const val DEBUG_HOLE_EVIDENCE_FIT_DUMP_3250 = false
-    // Experimento visual previo al EdgeMap. No cambia veto, radial ni métricas.
-    private const val DEBUG_GLASSES_FRONT_OPTIONS_3250 = true
     private const val MAX_FINAL_FIT_CANDIDATES_3250 = 80
     private const val MAX_FINAL_FIT_POINTS_3250 = 700
     private const val MAX_FINAL_FIT_FIL_SAMPLES_3250 = 160
@@ -431,471 +427,6 @@ object DnpFacePipeline3250 {
             "ROI_OFFICIAL OI stage=construction source=roiFromMidline reason=construction_adapter fitState=NA rectF=${roiSrc.roiOiRectF} rectI=$roiOiEdgeGlobal3250"
         )
 
-        val glassesPriorRectF3250 = RectF(
-            minOf(roiSrc.roiOdRectF.left, roiSrc.roiOiRectF.left),
-            minOf(roiSrc.roiOdRectF.top, roiSrc.roiOiRectF.top),
-            maxOf(roiSrc.roiOdRectF.right, roiSrc.roiOiRectF.right),
-            maxOf(roiSrc.roiOdRectF.bottom, roiSrc.roiOiRectF.bottom)
-        )
-
-        val glassesPriorBaseRectF3250 = RectF(glassesPriorRectF3250)
-
-        val priorW3250 = glassesPriorBaseRectF3250.width()
-        val priorH3250 = glassesPriorBaseRectF3250.height()
-
-// Usar directamente el rectángulo bilateral base.
-// Sin agrandar, achicar ni desplazar.
-        glassesPriorRectF3250.set(
-            glassesPriorBaseRectF3250
-        )
-
-        Log.d(
-            TAG,
-            "GLASSES_PRIOR_CROP_POLICY3250 " +
-                    "base=${priorW3250.roundToInt()}x${priorH3250.roundToInt()} " +
-                    "out=${glassesPriorRectF3250.width().roundToInt()}x" +
-                    "${glassesPriorRectF3250.height().roundToInt()} " +
-                    "center=(" +
-                    "${glassesPriorRectF3250.centerX().roundToInt()}," +
-                    "${glassesPriorRectF3250.centerY().roundToInt()}) " +
-                    "scale=1.00 " +
-                    "policy=base_direct_no_adjustment"
-        )
-
-        val glassesPriorRectI3250 = rectFToRectCoverPx3250(
-            glassesPriorRectF3250,
-            stillBmp.width,
-            stillBmp.height
-        )
-
-        var glassesPriorCrop3250: Bitmap? = null
-
-        val glassesPrior3250: GlassesPriorSegmenter3250.Result3250? =
-            if (
-                glassesPriorRectI3250.width() <= 0 ||
-                glassesPriorRectI3250.height() <= 0
-            ) {
-                Log.w(
-                    TAG,
-                    "GLASSES_PRIOR3250 skip invalid rect=$glassesPriorRectI3250"
-                )
-                null
-            } else {
-                try {
-                    Log.d(
-                        TAG,
-                        "GLASSES_PRIOR3250 before_crop " +
-                                "rectf=$glassesPriorRectF3250 " +
-                                "rectI=$glassesPriorRectI3250 " +
-                                "size=${glassesPriorRectI3250.width()}x" +
-                                "${glassesPriorRectI3250.height()}"
-                    )
-
-                    val crop3250 = Bitmap.createBitmap(
-                        stillBmp,
-                        glassesPriorRectI3250.left,
-                        glassesPriorRectI3250.top,
-                        glassesPriorRectI3250.width(),
-                        glassesPriorRectI3250.height()
-                    )
-
-                    glassesPriorCrop3250 = crop3250
-
-                    Log.d(
-                        TAG,
-                        "GLASSES_PRIOR3250 before_onnx " +
-                                "crop=${crop3250.width}x${crop3250.height}"
-                    )
-
-                    val prior3250 = GlassesPriorSegmenter3250.run3250(
-                        ctx3250 = ctx,
-                        crop3250 = crop3250
-                    )
-
-                    Log.d(
-                        TAG,
-                        "GLASSES_PRIOR3250 ok rectf=$glassesPriorRectF3250 " +
-                                "rectI=$glassesPriorRectI3250 " +
-                                "crop=${crop3250.width}x${crop3250.height} " +
-                                "mask=${prior3250.w3250}x${prior3250.h3250}"
-                    )
-
-                    prior3250
-                } catch (t3250: Throwable) {
-                    Log.e(
-                        TAG,
-                        "GLASSES_PRIOR3250 fail rectf=$glassesPriorRectF3250 rectI=$glassesPriorRectI3250",
-                        t3250
-                    )
-                    null
-                }
-            }
-
-        val cropForDump3250 = glassesPriorCrop3250
-        if (glassesPrior3250 != null && cropForDump3250 != null) {
-            traceStage3250("glasses_prior_bilateral_dump") {
-                val crop2563250 =
-                    cropForDump3250.scale(glassesPrior3250.w3250, glassesPrior3250.h3250)
-
-                val px3250 = IntArray(glassesPrior3250.w3250 * glassesPrior3250.h3250)
-
-                crop2563250.getPixels(
-                    px3250,
-                    0,
-                    glassesPrior3250.w3250,
-                    0,
-                    0,
-                    glassesPrior3250.w3250,
-                    glassesPrior3250.h3250
-                )
-
-                for (i3250 in px3250.indices) {
-                    val m3250 =
-                        glassesPrior3250.maskU83250.getOrNull(i3250)?.toInt()?.and(0xFF) ?: 0
-
-                    if (m3250 > 0) {
-                        val c3250 = px3250[i3250]
-                        val r3250 = Color.red(c3250)
-                        val g3250 = Color.green(c3250)
-                        val b3250 = Color.blue(c3250)
-
-                        px3250[i3250] = Color.rgb(
-                            (r3250 * 0.45f).toInt().coerceIn(0, 255),
-                            (g3250 * 0.45f + 255f * 0.55f).toInt().coerceIn(0, 255),
-                            (b3250 * 0.45f).toInt().coerceIn(0, 255)
-                        )
-                    }
-                }
-
-                val overlay3250 = createBitmap(glassesPrior3250.w3250, glassesPrior3250.h3250)
-
-                overlay3250.setPixels(
-                    px3250,
-                    0,
-                    glassesPrior3250.w3250,
-                    0,
-                    0,
-                    glassesPrior3250.w3250,
-                    glassesPrior3250.h3250
-                )
-
-                saveDebugBitmap3250(
-                    ctx = ctx,
-                    bmp = overlay3250,
-                    namePrefix = "GLASSES_PRIOR_BILATERAL_OVERLAY3250"
-                )
-            }
-        }
-        fun buildGlassesPriorRoiLocal3250(
-            prior3250: GlassesPriorSegmenter3250.Result3250,
-            priorRectGlobal3250: android.graphics.Rect,
-            roiRectGlobal3250: android.graphics.Rect
-        ): ByteArray {
-            val outW3250 = roiRectGlobal3250.width()
-            val outH3250 = roiRectGlobal3250.height()
-
-            val out3250 = ByteArray(outW3250 * outH3250)
-
-            if (
-                outW3250 <= 0 ||
-                outH3250 <= 0 ||
-                priorRectGlobal3250.width() <= 0 ||
-                priorRectGlobal3250.height() <= 0 ||
-                prior3250.w3250 <= 0 ||
-                prior3250.h3250 <= 0
-            ) {
-                return out3250
-            }
-
-            val priorWGlobal3250 = priorRectGlobal3250.width().toFloat()
-            val priorHGlobal3250 = priorRectGlobal3250.height().toFloat()
-
-            var outI3250 = 0
-
-            for (y3250 in 0 until outH3250) {
-                val gy3250 =
-                    roiRectGlobal3250.top.toFloat() + y3250 + 0.5f
-
-                val myF3250 =
-                    ((gy3250 - priorRectGlobal3250.top.toFloat()) / priorHGlobal3250) *
-                            prior3250.h3250.toFloat()
-
-                val my3250 =
-                    myF3250.toInt().coerceIn(0, prior3250.h3250 - 1)
-
-                for (x3250 in 0 until outW3250) {
-                    val gx3250 =
-                        roiRectGlobal3250.left.toFloat() + x3250 + 0.5f
-
-                    val mxF3250 =
-                        ((gx3250 - priorRectGlobal3250.left.toFloat()) / priorWGlobal3250) *
-                                prior3250.w3250.toFloat()
-
-                    val mx3250 =
-                        mxF3250.toInt().coerceIn(0, prior3250.w3250 - 1)
-
-                    val srcI3250 =
-                        my3250 * prior3250.w3250 + mx3250
-
-                    out3250[outI3250++] =
-                        prior3250.maskU83250.getOrNull(srcI3250) ?: 0
-                }
-            }
-
-            return out3250
-        }
-
-        fun dumpGlassesPriorRoiOverlay3250(
-            eye3250: String,
-            roiRectGlobal3250: android.graphics.Rect,
-            priorMaskRoiU83250: ByteArray,
-            dumpName3250: String
-        ) {
-            if (
-                roiRectGlobal3250.width() <= 0 ||
-                roiRectGlobal3250.height() <= 0 ||
-                priorMaskRoiU83250.size != roiRectGlobal3250.width() * roiRectGlobal3250.height()
-            ) {
-                Log.w(
-                    TAG,
-                    "GLASSES_PRIOR_ROI3250[$eye3250] skip invalid roi=$roiRectGlobal3250 mask=${priorMaskRoiU83250.size}"
-                )
-                return
-            }
-
-            val roiBmp3250 = Bitmap.createBitmap(
-                stillBmp,
-                roiRectGlobal3250.left,
-                roiRectGlobal3250.top,
-                roiRectGlobal3250.width(),
-                roiRectGlobal3250.height()
-            )
-
-            val px3250 =
-                IntArray(roiRectGlobal3250.width() * roiRectGlobal3250.height())
-
-            roiBmp3250.getPixels(
-                px3250,
-                0,
-                roiRectGlobal3250.width(),
-                0,
-                0,
-                roiRectGlobal3250.width(),
-                roiRectGlobal3250.height()
-            )
-
-            var nz3250 = 0
-
-            for (i3250 in px3250.indices) {
-                val m3250 =
-                    priorMaskRoiU83250[i3250].toInt() and 0xFF
-
-                if (m3250 > 0) {
-                    nz3250++
-
-                    val c3250 = px3250[i3250]
-                    val r3250 = Color.red(c3250)
-                    val g3250 = Color.green(c3250)
-                    val b3250 = Color.blue(c3250)
-
-                    px3250[i3250] = Color.rgb(
-                        (r3250 * 0.45f).toInt().coerceIn(0, 255),
-                        (g3250 * 0.45f + 255f * 0.55f).toInt().coerceIn(0, 255),
-                        (b3250 * 0.45f).toInt().coerceIn(0, 255)
-                    )
-                }
-            }
-
-            val overlay3250 = createBitmap(roiRectGlobal3250.width(), roiRectGlobal3250.height())
-
-            overlay3250.setPixels(
-                px3250,
-                0,
-                roiRectGlobal3250.width(),
-                0,
-                0,
-                roiRectGlobal3250.width(),
-                roiRectGlobal3250.height()
-            )
-
-            Log.d(
-                TAG,
-                "GLASSES_PRIOR_ROI3250[$eye3250] nz=$nz3250 " +
-                        "roi=${roiRectGlobal3250.width()}x${roiRectGlobal3250.height()} " +
-                        "priorRect=$glassesPriorRectI3250"
-            )
-
-            saveDebugBitmap3250(
-                ctx = ctx,
-                bmp = overlay3250,
-                namePrefix = dumpName3250.removeSuffix(".png")
-            )
-        }
-
-        val glassesPriorOdRoiU83250 =
-            glassesPrior3250?.let { prior3250 ->
-                buildGlassesPriorRoiLocal3250(
-                    prior3250 = prior3250,
-                    priorRectGlobal3250 = glassesPriorRectI3250,
-                    roiRectGlobal3250 = roiOdEdgeGlobal3250
-                )
-            }
-
-        val glassesPriorOiRoiU83250 =
-            glassesPrior3250?.let { prior3250 ->
-                buildGlassesPriorRoiLocal3250(
-                    prior3250 = prior3250,
-                    priorRectGlobal3250 = glassesPriorRectI3250,
-                    roiRectGlobal3250 = roiOiEdgeGlobal3250
-                )
-            }
-
-        glassesPriorOdRoiU83250?.let { mask3250 ->
-            traceStage3250("glasses_prior_roi_od_dump") {
-                dumpGlassesPriorRoiOverlay3250(
-                    eye3250 = "OD",
-                    roiRectGlobal3250 = roiOdEdgeGlobal3250,
-                    priorMaskRoiU83250 = mask3250,
-                    dumpName3250 = "GLASSES_PRIOR_ROI_OD3250.png"
-                )
-            }
-        }
-
-        glassesPriorOiRoiU83250?.let { mask3250 ->
-            traceStage3250("glasses_prior_roi_oi_dump") {
-                dumpGlassesPriorRoiOverlay3250(
-                    eye3250 = "OI",
-                    roiRectGlobal3250 = roiOiEdgeGlobal3250,
-                    priorMaskRoiU83250 = mask3250,
-                    dumpName3250 = "GLASSES_PRIOR_ROI_OI3250.png"
-                )
-            }
-        }
-
-        // -----------------------------------------------------------------
-// FIL REAL DENTRO DE LOS LÍMITES OBSERVADOS POR ONNX
-// AUDITORÍA PASIVA ANTES DEL EDGE MAP
-// -----------------------------------------------------------------
-// El FIL conserva su forma reconstruida.
-// Sólo recibe escala uniforme y traslación.
-// OI ya llega espejado desde FilContourBuilder3250.
-// Todavía no modifica EdgeMap, Radial ni métricas.
-        val pxPerMmGuessFront3250 =
-            roiSrc.pxPerMmGuessFace
-
-        val filFrontCrop3250 =
-            glassesPriorCrop3250
-
-        val filFrontOnnx3250 =
-            glassesPrior3250
-
-        if (
-            filFrontCrop3250 != null &&
-            filFrontOnnx3250 != null
-        ) {
-            traceStage3250("fil_onnx_front_guide_passive") {
-                try {
-                    val result3250 =
-                        com.dg.precaldnp.vision.FilOnnxFrontGuide3250.build3250(
-                            crop3250 = filFrontCrop3250,
-                            onnx3250 = filFrontOnnx3250,
-                            cropRectGlobal3250 = glassesPriorRectI3250,
-
-                            roiOdGlobal3250 = roiOdEdgeGlobal3250,
-                            roiOiGlobal3250 = roiOiEdgeGlobal3250,
-                            midlineXGlobal3250 = pm.midXpxBridge3250,
-
-                            pupilOdGlobal3250 = pm.pupilOdForRoi,
-                            pupilOiGlobal3250 = pm.pupilOiForRoi,
-
-                            filOd3250 = filOdMm,
-                            filOi3250 = filOiMm,
-                            pxPerMmGuess3250 = pxPerMmGuessFront3250
-
-                        )
-
-                    saveDebugBitmap3250(
-                        ctx = ctx,
-                        bmp = result3250.debugBitmap3250,
-                        namePrefix = "FIL_ONNX_FRONT_LIMITS3250"
-                    )
-
-                    val odScale3250 =
-                        result3250.od3250?.uniformScale3250
-                            ?: Float.NaN
-
-                    val oiScale3250 =
-                        result3250.oi3250?.uniformScale3250
-                            ?: Float.NaN
-
-                    val odBoundsReason3250 =
-                        result3250.od3250
-                            ?.bounds3250
-                            ?.reason3250
-                            ?: "missing"
-
-                    val oiBoundsReason3250 =
-                        result3250.oi3250
-                            ?.bounds3250
-                            ?.reason3250
-                            ?: "missing"
-
-                    val odOuter3250 =
-                        result3250.od3250
-                            ?.bounds3250
-                            ?.outerRect3250
-
-                    val odInner3250 =
-                        result3250.od3250
-                            ?.bounds3250
-                            ?.innerRect3250
-
-                    val oiOuter3250 =
-                        result3250.oi3250
-                            ?.bounds3250
-                            ?.outerRect3250
-
-                    val oiInner3250 =
-                        result3250.oi3250
-                            ?.bounds3250
-                            ?.innerRect3250
-
-                    Log.d(
-                        TAG,
-                        "FIL_ONNX_FRONT_GUIDE3250 " +
-                                "valid=${result3250.valid3250} " +
-                                "odScale=${fmt33250(odScale3250)} " +
-                                "oiScale=${fmt33250(oiScale3250)} " +
-                                "odBounds=$odBoundsReason3250 " +
-                                "oiBounds=$oiBoundsReason3250 " +
-                                "odOuter=$odOuter3250 " +
-                                "odInner=$odInner3250 " +
-                                "oiOuter=$oiOuter3250 " +
-                                "oiInner=$oiInner3250 " +
-                                "reason=${result3250.reason3250} " +
-                                "affectsEdge=false " +
-                                "affectsRadial=false " +
-                                "affectsMetrics=false"
-                    )
-                } catch (t3250: Throwable) {
-                    Log.e(
-                        TAG,
-                        "FIL_ONNX_FRONT_GUIDE3250 " +
-                                "passive_fail affectsEdge=false",
-                        t3250
-                    )
-                }
-            }
-        } else {
-            Log.w(
-                TAG,
-                "FIL_ONNX_FRONT_GUIDE3250 skip " +
-                        "cropPresent=${filFrontCrop3250 != null} " +
-                        "onnxPresent=${filFrontOnnx3250 != null} " +
-                        "affectsEdge=false"
-            )
-        }
-
         val edgeAnatomyMasksOd3250 = buildEdgeAnatomyMasksRoiLocal3250(
             eyeLabel3250 = "OD",
             iris3250 = iris,
@@ -915,25 +446,6 @@ object DnpFacePipeline3250 {
             w3250 = roiOiEdgeGlobal3250.width(),
             h3250 = roiOiEdgeGlobal3250.height()
         )
-        val edgeVetoOdU83250 =
-            buildEffectiveEdgeVetoWithGlassesProtect3250(
-                eye3250 = "OD",
-                hardVetoU83250 = edgeAnatomyMasksOd3250.hardVetoU83250,
-                softVetoU83250 = edgeAnatomyMasksOd3250.softVetoU83250,
-                glassesPriorU83250 = glassesPriorOdRoiU83250,
-                w3250 = roiOdEdgeGlobal3250.width(),
-                h3250 = roiOdEdgeGlobal3250.height()
-            )
-
-        val edgeVetoOiU83250 =
-            buildEffectiveEdgeVetoWithGlassesProtect3250(
-                eye3250 = "OI",
-                hardVetoU83250 = edgeAnatomyMasksOi3250.hardVetoU83250,
-                softVetoU83250 = edgeAnatomyMasksOi3250.softVetoU83250,
-                glassesPriorU83250 = glassesPriorOiRoiU83250,
-                w3250 = roiOiEdgeGlobal3250.width(),
-                h3250 = roiOiEdgeGlobal3250.height()
-            )
 
         val edgePackOd3250 = traceStage3250("edge_od") {
             try {
@@ -941,18 +453,8 @@ object DnpFacePipeline3250 {
                     stillBmp = stillBmp,
                     roiRectGlobal3250 = roiOdEdgeGlobal3250,
                     debugTag3250 = "OD",
-
-                    // Rama anterior; no será la fuente de las polilíneas.
                     vetoMaskRoiU83250 =
-                        edgeAnatomyMasksOd3250.hardVetoU83250,
-
-                    // Rama oficial blurSoft + blurStrong.
-                    generateRimGray3250 = true,
-
-                    // ONNX protege el armazón frente al veto soft de ceja.
-                    // Esta máscara se aplica al EdgeMap obtenido desde rimGray.
-                    rimHardVetoMaskRoiU83250 =
-                        edgeVetoOdU83250
+                        edgeAnatomyMasksOd3250.hardVetoU83250
                 )
             } catch (t: Throwable) {
                 Log.e(TAG, "CHK3250 FAIL ROI EDGE OD", t)
@@ -968,18 +470,8 @@ object DnpFacePipeline3250 {
                     stillBmp = stillBmp,
                     roiRectGlobal3250 = roiOiEdgeGlobal3250,
                     debugTag3250 = "OI",
-
-                    // Rama anterior; no será la fuente de las polilíneas.
                     vetoMaskRoiU83250 =
-                        edgeAnatomyMasksOi3250.hardVetoU83250,
-
-                    // Rama oficial blurSoft + blurStrong.
-                    generateRimGray3250 = true,
-
-                    // ONNX protege el armazón frente al veto soft de ceja.
-                    // Esta máscara se aplica al EdgeMap obtenido desde rimGray.
-                    rimHardVetoMaskRoiU83250 =
-                        edgeVetoOiU83250
+                        edgeAnatomyMasksOi3250.hardVetoU83250
                 )
             } catch (t: Throwable) {
                 Log.e(TAG, "CHK3250 FAIL ROI EDGE OI", t)
@@ -989,63 +481,7 @@ object DnpFacePipeline3250 {
                 )
             }
         }
-        // -----------------------------------------------------------------
-// RIM EDGE + HARD VETO
-//
-// Entrada:
-// gray → blurSoft + blurStrong → EdgeMap completo
-//
-// Después del EdgeMap:
-// se aplica hardVetoU83250.
-//
-// test aplica:
-// - softVeto de ceja si
-// - ONNX si
-// - GlassesPrior no
-// - FIL no
-//
-// test
-//  Alimenta polilíneas, radial, scanner y métricas.
-// -----------------------------------------------------------------
-        edgePackOd3250.rimEdgeU83250?.let { rimEdgeHardVetoOdU83250 ->
 
-            val rimEdgeHardVetoOdBmp3250 =
-                bitmapFromGray3250(
-                    grayRoiU83250 = rimEdgeHardVetoOdU83250,
-                    roiW3250 = edgePackOd3250.w3250,
-                    roiH3250 = edgePackOd3250.h3250
-                )
-
-            try {
-                saveDebugBitmap3250(
-                    ctx = ctx,
-                    bmp = rimEdgeHardVetoOdBmp3250,
-                    namePrefix = "RIM_OD_EDGE_HARD_VETO3250"
-                )
-            } finally {
-                rimEdgeHardVetoOdBmp3250.recycle()
-            }
-        }
-
-        edgePackOi3250.rimEdgeU83250?.let { rimEdgeHardVetoOiU83250 ->
-
-            val rimEdgeHardVetoOiBmp3250 =
-                bitmapFromGray3250(
-                    grayRoiU83250 = rimEdgeHardVetoOiU83250,
-                    roiW3250 = edgePackOi3250.w3250,
-                    roiH3250 = edgePackOi3250.h3250
-                )
-
-            try {
-                saveDebugBitmap3250(
-                    ctx = ctx,
-                    bmp = rimEdgeHardVetoOiBmp3250,
-                    namePrefix = "RIM_OI_EDGE_HARD_VETO3250"
-                )
-            } finally {
-                rimEdgeHardVetoOiBmp3250.recycle()
-            }
-        }
         fun filPriorAnchorFromPupilLine3250(
             roiW3250: Int,
             roiH3250: Int,
@@ -1390,13 +826,13 @@ object DnpFacePipeline3250 {
 //
 // gray crudo
 // → EdgeMap
-// → hard anatómico + ceja soft protegida por ONNX
+// → hard anatómico + ceja soft protegida por onnx
 // → polilíneas
 //
 // La rama blurSoft + blurStrong queda sólo para comparación.
 // -----------------------------------------------------------------
         val officialEdgeInputSource3250 =
-            "DETECTOR_INPUT_RAW_GRAY_ONNX_PROTECTED3250"
+            "DETECTOR_INPUT_RAW_GRAY_HARD_ANATOMY_VETO3250"
 
         val officialEdgeInputOdU83250 =
             edgePackOd3250.detectorInputU83250
@@ -1404,63 +840,6 @@ object DnpFacePipeline3250 {
         val officialEdgeInputOiU83250 =
             edgePackOi3250.detectorInputU83250
 
-        if (DEBUG_EDGE_SOURCE_AUDIT_3250) {
-            Log.d(
-                TAG,
-                "EDGE_SOURCE_SELECT3250[OD] " +
-                        "source=$officialEdgeInputSource3250"
-            )
-
-            Log.d(
-                TAG,
-                "EDGE_SOURCE_SELECT3250[OI] " +
-                        "source=$officialEdgeInputSource3250"
-            )
-
-            Log.d(
-                TAG,
-                "SELECTED_EDGE_INPUT3250[OD] " +
-                        "source=$officialEdgeInputSource3250 " +
-                        "inputNZ=${countNzU83250(officialEdgeInputOdU83250)} " +
-                        "rimBlurEdgeNZ=${
-                            edgePackOd3250.rimEdgeU83250
-                                ?.let { countNzU83250(it) }
-                                ?: -1
-                        } " +
-                        "rawPreMaskNZ=${countNzU83250(edgePackOd3250.edgeRawU83250)}"
-            )
-
-            Log.d(
-                TAG,
-                "SELECTED_EDGE_INPUT3250[OI] " +
-                        "source=$officialEdgeInputSource3250 " +
-                        "inputNZ=${countNzU83250(officialEdgeInputOiU83250)} " +
-                        "rimBlurEdgeNZ=${
-                            edgePackOi3250.rimEdgeU83250
-                                ?.let { countNzU83250(it) }
-                                ?: -1
-                        } " +
-                        "rawPreMaskNZ=${countNzU83250(edgePackOi3250.edgeRawU83250)}"
-            )
-
-            Log.d(
-                TAG,
-                "POLYLINE_INPUT_SOURCE3250[OD] " +
-                        "source=$officialEdgeInputSource3250 " +
-                        "inputNZ=${countNzU83250(officialEdgeInputOdU83250)} " +
-                        "roiW=${edgePackOd3250.w3250} " +
-                        "roiH=${edgePackOd3250.h3250}"
-            )
-
-            Log.d(
-                TAG,
-                "POLYLINE_INPUT_SOURCE3250[OI] " +
-                        "source=$officialEdgeInputSource3250 " +
-                        "inputNZ=${countNzU83250(officialEdgeInputOiU83250)} " +
-                        "roiW=${edgePackOi3250.w3250} " +
-                        "roiH=${edgePackOi3250.h3250}"
-            )
-        }
 
         fun buildEdgePolys3250(
             eyeLabel3250: String,
@@ -6132,92 +5511,7 @@ object DnpFacePipeline3250 {
         mask3250.release()
         return out3250
     }
-    fun buildEffectiveEdgeVetoWithGlassesProtect3250(
-        eye3250: String,
-        hardVetoU83250: ByteArray?,
-        softVetoU83250: ByteArray?,
-        glassesPriorU83250: ByteArray?,
-        w3250: Int,
-        h3250: Int
-    ): ByteArray? {
-        val n3250 = w3250 * h3250
-        if (w3250 <= 0 || h3250 <= 0 || n3250 <= 0) return null
 
-        val hardOk3250 =
-            hardVetoU83250 != null && hardVetoU83250.size >= n3250
-
-        val softOk3250 =
-            softVetoU83250 != null && softVetoU83250.size >= n3250
-
-        val glassesOk3250 =
-            glassesPriorU83250 != null && glassesPriorU83250.size >= n3250
-
-        if (!hardOk3250 && !softOk3250) return null
-
-        val useSoftWithProtect3250 =
-            softOk3250 && glassesOk3250
-
-        val out3250 =
-            ByteArray(n3250)
-
-        var hardNz3250 = 0
-        var softNz3250 = 0
-        var glassesNz3250 = 0
-        var softAppliedNz3250 = 0
-        var softProtectedNz3250 = 0
-        var finalNz3250 = 0
-
-        for (i3250 in 0 until n3250) {
-            val hard3250 =
-                hardOk3250 &&
-                        ((hardVetoU83250[i3250].toInt() and 0xFF) > 0)
-
-            val soft3250 =
-                softOk3250 &&
-                        ((softVetoU83250[i3250].toInt() and 0xFF) > 0)
-
-            val glasses3250 =
-                glassesOk3250 &&
-                        ((glassesPriorU83250[i3250].toInt() and 0xFF) > 0)
-
-            if (hard3250) hardNz3250++
-            if (soft3250) softNz3250++
-            if (glasses3250) glassesNz3250++
-
-            val softVeto3250 =
-                if (useSoftWithProtect3250) {
-                    soft3250 && !glasses3250
-                } else {
-                    false
-                }
-
-            if (soft3250 && glasses3250 && !hard3250) {
-                softProtectedNz3250++
-            }
-
-            if (softVeto3250) {
-                softAppliedNz3250++
-            }
-
-            val finalVeto3250 =
-                hard3250 || softVeto3250
-
-            if (finalVeto3250) {
-                out3250[i3250] = 255.toByte()
-                finalNz3250++
-            }
-        }
-
-        Log.d(
-            TAG,
-            "EDGE_VETO_ONNX3250[$eye3250] " +
-                    "hardNz=$hardNz3250 softNz=$softNz3250 glassesNz=$glassesNz3250 " +
-                    "softAppliedNz=$softAppliedNz3250 softProtectedNz=$softProtectedNz3250 " +
-                    "finalNz=$finalNz3250 useSoftWithProtect=$useSoftWithProtect3250"
-        )
-
-        return out3250.takeIf { finalNz3250 > 0 }
-    }
     private fun bboxFromPoints3250(points3250: List<PointF>): RectF? {
         val clean3250 = points3250.filter {
             it.x.isFinite() && it.y.isFinite()
@@ -6515,58 +5809,7 @@ object DnpFacePipeline3250 {
             )
         }
     }
-    private fun acceptEvidencePreFit3250(
-        eye3250: String,
-        corr3250: DebugPieceInHole3250.CorrespondenceResult3250
-    ): Boolean {
-        val seed3250 = corr3250.seedVector3250
-        val physical3250 = corr3250.physicalScore3250
 
-        val beforeCoverage3250 = seed3250.beforeCoverage3250
-        val afterCoverage3250 = seed3250.afterMicroCoverage3250
-        val beforeMedian3250 = seed3250.beforeMedianDist3250
-        val afterMedian3250 = seed3250.afterMicroMedianDist3250
-
-        val coverageImproves3250 =
-            beforeCoverage3250.isFinite() &&
-                    afterCoverage3250.isFinite() &&
-                    afterCoverage3250 >= beforeCoverage3250
-
-        val medianImproves3250 =
-            beforeMedian3250.isFinite() &&
-                    afterMedian3250.isFinite() &&
-                    afterMedian3250 <= beforeMedian3250
-
-        val motionOk3250 =
-            hypot(corr3250.dx3250, corr3250.dy3250) <= 32f &&
-                    abs(corr3250.rotDeg3250) <= 4f &&
-                    corr3250.scale3250 == 1f
-
-        val physicalOk3250 =
-            corr3250.valid3250 || physical3250.accepted3250
-
-        val enoughPairs3250 =
-            seed3250.used3250 >= 8 &&
-                    corr3250.pairs3250.size >= 12
-
-        val accepted3250 =
-            physicalOk3250 &&
-                    enoughPairs3250 &&
-                    motionOk3250 &&
-                    (coverageImproves3250 || medianImproves3250)
-
-        Log.d(
-            "FilEvidencePreFit3250",
-            "PREFIT_ACCEPT3250[$eye3250] accepted=$accepted3250 " +
-                    "dx=${corr3250.dx3250} dy=${corr3250.dy3250} rot=${corr3250.rotDeg3250} " +
-                    "pairs=${corr3250.pairs3250.size} used=${seed3250.used3250} " +
-                    "beforeCoverage=$beforeCoverage3250 afterCoverage=$afterCoverage3250 " +
-                    "beforeMedian=$beforeMedian3250 afterMedian=$afterMedian3250 " +
-                    "physicalAccepted=${physical3250.accepted3250} reason=${corr3250.reason3250} physicalReason=${physical3250.reason3250}"
-        )
-
-        return accepted3250
-    }
     private fun scalePtsAroundBBoxCenter3250(
         pts3250: List<PointF>,
         scale3250: Float
