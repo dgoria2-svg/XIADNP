@@ -107,7 +107,7 @@ data class RadialHoleWidthInputProposal3250(
     val expectedYTolPx3250: Float = 14f,
 
     // Tolerancia de aceptación contra HBOX esperado.
-    val widthTolFrac3250: Float = 0.10f,
+    val widthTolFrac3250: Float = 0.03f,
 
     // Tolerancia amplia de búsqueda para no descartar demasiado en modo auditoría.
     val widthSearchTolFrac3250: Float = 0.18f,
@@ -151,7 +151,7 @@ data class RadialHoleWidthInputProposal3250(
     /** Compatibilidad mínima de forma cuando el FIL y multihit están disponibles. */
     val minFilShapeCoverage3250: Float = 0.30f,
     val minFilShapeSectors3250: Int = 4,
-    val filShapeTolMm3250: Float = 1.10f,
+    val filShapeTolMm3250: Float = 1.03f,
 
     // Nuevos campos al final para conservar las llamadas posicionales previas.
     val maxSameCurveResidualMm3250: Float = 0.30f,

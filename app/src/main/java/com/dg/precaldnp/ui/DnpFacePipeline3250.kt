@@ -55,7 +55,6 @@ import com.dg.precaldnp.model.DnpShotHint3250
 import com.dg.precaldnp.model.MeasurementResult
 import com.dg.precaldnp.vision.EdgeMapBuilder3250
 import com.dg.precaldnp.vision.EdgeMapPolylineDebug3250
-import com.dg.precaldnp.vision.EdgeMapPolylineDebugRenderer3250
 import com.dg.precaldnp.vision.EyeEllipseMask3250
 import com.dg.precaldnp.vision.FilContourBuilder3250
 import com.dg.precaldnp.vision.IrisDnpLandmarker3250
@@ -991,33 +990,7 @@ object DnpFacePipeline3250 {
                     "rawPts=${holeRawPolysOi3250.polylines.sumOf { it.pointsLocal.size }} edgePolys=${edgePolysOi3250.polylines.size} " +
                     "edgePolysPts=${edgePolysOi3250.polylines.sumOf { it.pointsLocal.size }}"
         )
-        traceStage3250("edge_poly_debug_dump_od") {
-            EdgeMapPolylineDebugRenderer3250.dump3250(
-                context = ctx,
-                edgeU8 = edgePackOd3250.detectorInputU83250,
-                w = edgePackOd3250.w3250,
-                h = edgePackOd3250.h3250,
-                result = edgePolysOd3250,
-                name = "EDGE_POLYS_OFFICIAL_OD3250",
-                drawIndex = true,
-                strokePx = 2f,
-                pointRadiusPx = 1.5f
-            )
-        }
 
-        traceStage3250("edge_poly_debug_dump_oi") {
-            EdgeMapPolylineDebugRenderer3250.dump3250(
-                context = ctx,
-                edgeU8 = edgePackOi3250.detectorInputU83250,
-                w = edgePackOi3250.w3250,
-                h = edgePackOi3250.h3250,
-                result = edgePolysOi3250,
-                name = "EDGE_POLYS_OFFICIAL_OI3250",
-                drawIndex = true,
-                strokePx = 2f,
-                pointRadiusPx = 1.5f
-            )
-        }
         val preSeedPupilOdLocal3250 = PointF(
             pm.pupilOdForRoi.x - edgePackOd3250.roiRectGlobal3250.left,
             pm.pupilOdForRoi.y - edgePackOd3250.roiRectGlobal3250.top
@@ -1928,28 +1901,17 @@ object DnpFacePipeline3250 {
                 DebugPieceInHole3250.computeFirstHitRadialFitAudit3250(
                     side3250 = "OD_PREFIT_FIRST_HIT_RADIAL",
 
-                    // FIRST
-                    principalInnerStructure3250 =
-                        irisRadialOd3250.firstFragments3250,
-
-                    filBaseLocal3250 =
-                        filScannerSeedOd3250,
-
-                    pupilLocal3250 =
-                        preSeedPupilOdLocal3250,
-
-                    pxmmForGap3250 =
-                        pxmmScannerOd3250,
-
-                    roiW3250 =
-                        edgePackOd3250.w3250,
-
-                    roiH3250 =
-                        edgePackOd3250.h3250,
-
+                    principalInnerStructure3250 = irisRadialOd3250.firstFragments3250,
+                    filBaseLocal3250 = filScannerSeedOd3250,
+                    pupilLocal3250 = preSeedPupilOdLocal3250,
+                    pxmmForGap3250 = pxmmScannerOd3250,
+                    roiW3250 = edgePackOd3250.w3250,
+                    roiH3250 = edgePackOd3250.h3250,
+                    targetAnchorX3250 = radialHolePoseProbeOd3250.centerX3250,
+                    firstIndexedFragments3250 = irisRadialOd3250.firstIndexedFragments3250,
+                    secondIndexedFragments3250 = irisRadialOd3250.secondIndexedFragments3250,
                     // SECOND: faltaba en el cálculo.
-                    secondaryInnerStructure3250 =
-                        irisRadialOd3250.secondFragments3250
+                    secondaryInnerStructure3250 = irisRadialOd3250.secondFragments3250
                 )
             }
 
@@ -2002,24 +1964,15 @@ object DnpFacePipeline3250 {
                     side3250 = "OI_PREFIT_FIRST_HIT_RADIAL",
 
                     // FIRST
-                    principalInnerStructure3250 =
-                        irisRadialOi3250.firstFragments3250,
-
-                    filBaseLocal3250 =
-                        filScannerSeedOi3250,
-
-                    pupilLocal3250 =
-                        preSeedPupilOiLocal3250,
-
-                    pxmmForGap3250 =
-                        pxmmScannerOi3250,
-
-                    roiW3250 =
-                        edgePackOi3250.w3250,
-
-                    roiH3250 =
-                        edgePackOi3250.h3250,
-
+                    principalInnerStructure3250 = irisRadialOi3250.firstFragments3250,
+                    filBaseLocal3250 = filScannerSeedOi3250,
+                    pupilLocal3250 = preSeedPupilOiLocal3250,
+                    pxmmForGap3250 = pxmmScannerOi3250,
+                    roiW3250 = edgePackOi3250.w3250,
+                    roiH3250 = edgePackOi3250.h3250,
+                    targetAnchorX3250 = radialHolePoseProbeOi3250.centerX3250,
+                    firstIndexedFragments3250 = irisRadialOi3250.firstIndexedFragments3250,
+                    secondIndexedFragments3250 = irisRadialOi3250.secondIndexedFragments3250,
                     // SECOND: faltaba en el cálculo.
                     secondaryInnerStructure3250 =
                         irisRadialOi3250.secondFragments3250
