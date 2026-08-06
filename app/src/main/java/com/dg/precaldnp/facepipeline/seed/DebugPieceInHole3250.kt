@@ -35,13 +35,14 @@ import kotlin.math.sin
  * - ONNX sólo audita paredes/margen y nunca coloca ni transforma otro FIL;
  * - los dumps de entrada y salida se guardan en imágenes separadas.
  */
+@Suppress("SameParameterValue")
 object DebugPieceInHole3250 {
     private const val TAG = "DebugPieceInHole3250"
 
     private const val MIN_FIL_POINTS_3250 = 8
     private const val MIN_DIRECT_ANCHORS_3250 = 8
     private const val MIN_DIRECT_COVERAGE_3250 = 0.06f
-    private const val MIN_INLIERS_PER_HIT_RANK_3250 = 4
+    private const val MIN_FIRST_INLIERS_3250 = 4
     private const val MIN_X_SUPPORT_FRAC_3250 = 0.20f
     private const val MIN_TANGENT_DOT_3250 = 0.64f
     private const val X_GATE_MM_3250 = 1.50f
@@ -290,13 +291,7 @@ object DebugPieceInHole3250 {
             )
         }
 
-        if (secondSegments3250.isEmpty()) {
-            return emptyResult3250(
-                filBase3250 = filBaseLocal3250,
-                observedCount3250 = firstSegments3250.size,
-                reason3250 = "rigid_fix_no_second_evidence"
-            )
-        }
+
 
         val xGatePx3250 = max(2f, X_GATE_MM_3250 * pxmm3250)
         val anchors3250 =
@@ -798,29 +793,41 @@ object DebugPieceInHole3250 {
         pxmm3250: Float
     ): List<DirectAnchor3250> {
         val out3250 = ArrayList<DirectAnchor3250>()
-        val multihitSegments3250 =
-            firstSegments3250 + secondSegments3250
 
         fil3250.indices.forEach { index3250 ->
             val filPoint3250 = fil3250[index3250]
             val tangent3250 = filTangent3250(fil3250, index3250)
-            val chosen3250 =
+
+            val firstAnchor3250 =
                 bestAnchor3250(
                     filIndex3250 = index3250,
                     filPoint3250 = filPoint3250,
                     filTangent3250 = tangent3250,
-                    segments3250 = multihitSegments3250,
+                    segments3250 = firstSegments3250,
                     xGatePx3250 = xGatePx3250,
                     pivotY3250 = pivotY3250,
                     pxmm3250 = pxmm3250
                 )
+
+            val chosen3250 =
+                firstAnchor3250
+                    ?: bestAnchor3250(
+                        filIndex3250 = index3250,
+                        filPoint3250 = filPoint3250,
+                        filTangent3250 = tangent3250,
+                        segments3250 = secondSegments3250,
+                        xGatePx3250 = xGatePx3250,
+                        pivotY3250 = pivotY3250,
+                        pxmm3250 = pxmm3250
+                    )
+
             if (chosen3250 != null) {
                 out3250 += chosen3250
             }
         }
+
         return out3250
     }
-
     private fun bestAnchor3250(
         filIndex3250: Int,
         filPoint3250: PointF,
@@ -1089,9 +1096,6 @@ object DebugPieceInHole3250 {
                 it.rank3250 == HitRank3250.FIRST
             }
 
-        val secondInliers3250 =
-            exactInliers3250.size - firstInliers3250
-
         val xValues3250 =
             exactInliers3250.map {
                 it.filBase3250.x
@@ -1131,8 +1135,7 @@ object DebugPieceInHole3250 {
 
         val valid3250 =
             exactInliers3250.size >= MIN_DIRECT_ANCHORS_3250 &&
-                    firstInliers3250 >= MIN_INLIERS_PER_HIT_RANK_3250 &&
-                    secondInliers3250 >= MIN_INLIERS_PER_HIT_RANK_3250 &&
+                    firstInliers3250 >= MIN_FIRST_INLIERS_3250 &&
                     coverage3250 >= MIN_DIRECT_COVERAGE_3250 &&
                     xSupportFrac3250 >= MIN_X_SUPPORT_FRAC_3250
 
@@ -1140,10 +1143,8 @@ object DebugPieceInHole3250 {
             when {
                 exactInliers3250.size < MIN_DIRECT_ANCHORS_3250 ->
                     "rigid_fix_insufficient_inliers"
-                firstInliers3250 < MIN_INLIERS_PER_HIT_RANK_3250 ->
+                firstInliers3250 < MIN_FIRST_INLIERS_3250 ->
                     "rigid_fix_insufficient_first_inliers"
-                secondInliers3250 < MIN_INLIERS_PER_HIT_RANK_3250 ->
-                    "rigid_fix_insufficient_second_inliers"
                 coverage3250 < MIN_DIRECT_COVERAGE_3250 ->
                     "rigid_fix_insufficient_coverage"
                 xSupportFrac3250 < MIN_X_SUPPORT_FRAC_3250 ->
