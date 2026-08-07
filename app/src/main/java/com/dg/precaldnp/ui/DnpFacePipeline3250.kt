@@ -49,6 +49,8 @@ import com.dg.precaldnp.facepipeline.seed.SeedFilXLineMatcher3250.findHboxXLine3
 import com.dg.precaldnp.facepipeline.seed.drawRadialHoleWidthDebugBitmap3250
 import com.dg.precaldnp.facepipeline.seed.radialHoleBilateralValidationLogLine3250
 import com.dg.precaldnp.facepipeline.seed.radialHoleWidthLogLine3250
+import com.dg.precaldnp.facepipeline.seed.radialHoleWidthRowProbeLogLine3250
+import com.dg.precaldnp.facepipeline.seed.radialHoleWidthSelectionLogLine3250
 import com.dg.precaldnp.facepipeline.seed.selectRadialHoleWidthCandidate3250
 import com.dg.precaldnp.facepipeline.seed.validateRadialHoleWidthCrossEye3250
 import com.dg.precaldnp.model.DnpShotHint3250
@@ -86,6 +88,8 @@ object DnpFacePipeline3250 {
     private const val MAX_FINAL_FIT_CANDIDATES_3250 = 80
     private const val MAX_FINAL_FIT_POINTS_3250 = 700
     private const val MAX_FINAL_FIT_FIL_SAMPLES_3250 = 160
+    private const val MAX_RADIAL_RELATIVE_TOLERANCE_FRAC_3250 = 0.08f
+    private const val MAX_RADIAL_FIL_TOLERANCE_MM_3250 = 0.50f
     private const val FINAL_FIT_TIMEOUT_MS_3250 = 1500L
     private const val STAGE_WARN_MS_3250 = 1500L
     private const val STAGE_FATAL_MS_3250 = 8000L
@@ -1345,6 +1349,27 @@ object DnpFacePipeline3250 {
                 pxPerMmGuess3250 = roiSrc.pxPerMmGuessFace,
                 filAxisToHboxDyMm3250 = filAxisToHboxDyOdMm3250,
 
+                // Contrato duro: ninguna búsqueda/proyección supera 8 % y
+                // ningún ajuste al FIL puede separarse más de 0,50 mm.
+                pairMaxYDiffPx3250 =
+                    filHboxMm.toFloat() *
+                            roiSrc.pxPerMmGuessFace *
+                            MAX_RADIAL_RELATIVE_TOLERANCE_FRAC_3250,
+                expectedYTolPx3250 =
+                    filHboxMm.toFloat() *
+                            roiSrc.pxPerMmGuessFace *
+                            MAX_RADIAL_RELATIVE_TOLERANCE_FRAC_3250,
+                widthTolFrac3250 =
+                    MAX_RADIAL_RELATIVE_TOLERANCE_FRAC_3250,
+                widthSearchTolFrac3250 =
+                    MAX_RADIAL_RELATIVE_TOLERANCE_FRAC_3250,
+                filShapeTolMm3250 =
+                    MAX_RADIAL_FIL_TOLERANCE_MM_3250,
+                maxProjectionFrac3250 =
+                    MAX_RADIAL_RELATIVE_TOLERANCE_FRAC_3250,
+                maxSourcePolySweepFrac3250 =
+                    MAX_RADIAL_RELATIVE_TOLERANCE_FRAC_3250,
+
                 // Camino FIRST original: se conserva intacto.
                 firstContacts3250 =
                     irisRadialOd3250.firstContacts3250.map { c3250 ->
@@ -1406,10 +1431,25 @@ object DnpFacePipeline3250 {
 
         Log.d(
             TAG,
+            "eye=OD " +
+                    radialHoleWidthSelectionLogLine3250(
+                        radialHoleSelectionOd3250
+                    )
+        )
+
+        Log.d(
+            TAG,
             radialHoleWidthLogLine3250(
                 radialHoleSelectionOd3250.candidate3250
             )
         )
+
+        radialHoleSelectionOd3250.rowProbes3250.forEach { probe3250 ->
+            Log.d(
+                TAG,
+                radialHoleWidthRowProbeLogLine3250(probe3250)
+            )
+        }
 
         val radialHoleDumpOd3250 =
             drawRadialHoleWidthDebugBitmap3250(
@@ -1438,6 +1478,26 @@ object DnpFacePipeline3250 {
                 hboxInnerMm3250 = filHboxMm.toFloat(),
                 pxPerMmGuess3250 = roiSrc.pxPerMmGuessFace,
                 filAxisToHboxDyMm3250 = filAxisToHboxDyOiMm3250,
+
+                // Mismo contrato duro para OI; el caller no puede abrirlo.
+                pairMaxYDiffPx3250 =
+                    filHboxMm.toFloat() *
+                            roiSrc.pxPerMmGuessFace *
+                            MAX_RADIAL_RELATIVE_TOLERANCE_FRAC_3250,
+                expectedYTolPx3250 =
+                    filHboxMm.toFloat() *
+                            roiSrc.pxPerMmGuessFace *
+                            MAX_RADIAL_RELATIVE_TOLERANCE_FRAC_3250,
+                widthTolFrac3250 =
+                    MAX_RADIAL_RELATIVE_TOLERANCE_FRAC_3250,
+                widthSearchTolFrac3250 =
+                    MAX_RADIAL_RELATIVE_TOLERANCE_FRAC_3250,
+                filShapeTolMm3250 =
+                    MAX_RADIAL_FIL_TOLERANCE_MM_3250,
+                maxProjectionFrac3250 =
+                    MAX_RADIAL_RELATIVE_TOLERANCE_FRAC_3250,
+                maxSourcePolySweepFrac3250 =
+                    MAX_RADIAL_RELATIVE_TOLERANCE_FRAC_3250,
 
                 // Camino FIRST original: se conserva intacto.
                 firstContacts3250 =
@@ -1500,10 +1560,25 @@ object DnpFacePipeline3250 {
 
         Log.d(
             TAG,
+            "eye=OI " +
+                    radialHoleWidthSelectionLogLine3250(
+                        radialHoleSelectionOi3250
+                    )
+        )
+
+        Log.d(
+            TAG,
             radialHoleWidthLogLine3250(
                 radialHoleSelectionOi3250.candidate3250
             )
         )
+
+        radialHoleSelectionOi3250.rowProbes3250.forEach { probe3250 ->
+            Log.d(
+                TAG,
+                radialHoleWidthRowProbeLogLine3250(probe3250)
+            )
+        }
 
         val radialHoleDumpOi3250 =
             drawRadialHoleWidthDebugBitmap3250(
@@ -5998,4 +6073,3 @@ object DnpFacePipeline3250 {
         }
     }
 }
-

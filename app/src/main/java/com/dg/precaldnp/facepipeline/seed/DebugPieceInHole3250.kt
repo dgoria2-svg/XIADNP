@@ -11,9 +11,7 @@ import com.dg.precaldnp.vision.EdgeMapPolylineDebug3250
 import com.dg.precaldnp.vision.EdgeMapPolylineDebugRenderer3250
 import java.util.Locale
 import kotlin.math.abs
-import kotlin.math.atan
 import kotlin.math.atan2
-import kotlin.math.ceil
 import kotlin.math.cos
 import kotlin.math.hypot
 import kotlin.math.max
@@ -25,13 +23,17 @@ import kotlin.math.sin
  *
  * Contrato 3250:
  * - la escala/pxmm llega provisionalmente resuelta por ojo y queda bloqueada;
- * - no hay búsqueda por rotaciones ni recomputo de escala;
+ * - la rotación se busca uniformemente en 360 grados; no se recompone escala;
  * - FIRST y SECOND indexados compiten juntos para resolver Y + rotación;
  * - los residuos Y, medidos en las mismas X del FIL seed, entregan dy + rotación;
  * - los saltos de Y se eliminan por consenso robusto;
  * - se aplica una única transformación rígida alrededor de la línea HBOX seed;
  * - el FIRST completo vuelve a validar el FIL ya colocado sobre sus mismos rayos;
- * - el fix sólo es válido si FIRST cae entre FIL 0.97 y FIL 1.00;
+ * - el fix sólo es válido si FIRST cae dentro de un corredor interior que no
+ *   supera ni 3% de escala ni 0.50 mm físicos;
+ * - dy y rotación son grados de libertad sin prior, penalización ni techo;
+ * - el 8% limita sólo evidencia discordante, nunca magnitud de pose;
+ * - como máximo 8% de rayos pueden quedar sin resolver o fuera del corredor;
  * - ONNX sólo audita paredes/margen y nunca coloca ni transforma otro FIL;
  * - los dumps de entrada y salida se guardan en imágenes separadas.
  */
@@ -44,18 +46,17 @@ object DebugPieceInHole3250 {
     private const val MIN_DIRECT_COVERAGE_3250 = 0.06f
     private const val MIN_FIRST_INLIERS_3250 = 4
     private const val MIN_X_SUPPORT_FRAC_3250 = 0.20f
-    private const val MIN_TANGENT_DOT_3250 = 0.64f
-    private const val X_GATE_MM_3250 = 1.50f
+    private const val MIN_FIT_INLIER_FRAC_3250 = 0.92f
+    private const val MAX_FIL_TOLERANCE_MM_3250 = 0.50f
+    private const val X_GATE_MM_3250 = MAX_FIL_TOLERANCE_MM_3250
     private const val MIN_FRAGMENT_ARC_MM_3250 = 1.50f
-    private const val MAX_ABS_ROT_DEG_3250 = 20.0f
-    private const val MAX_DY_MM_3250 = 8.0f
     private const val PLACED_FIL_INNER_SCALE_3250 = 0.97f
     private const val MIN_PLACED_FIRST_RAYS_3250 = 8
-    private const val MIN_PLACED_EVALUATED_FRAC_3250 = 0.70f
-    private const val MIN_PLACED_SUPPORT_FRAC_3250 = 0.55f
+    private const val MIN_PLACED_EVALUATED_FRAC_3250 = 0.92f
+    private const val MIN_PLACED_SUPPORT_FRAC_3250 = 0.92f
     private const val MIN_PLACED_ANGULAR_SPAN_DEG_3250 = 12.0f
     private const val RAY_INTERSECTION_EPS_3250 = 1.0e-4f
-    private const val CORRIDOR_NUMERIC_EPS_PX_3250 = 0.05f
+    private const val CORRIDOR_NUMERIC_EPS_PX_3250 = 1.0e-4f
 
     private enum class HitRank3250 {
         FIRST,
@@ -97,7 +98,8 @@ object DebugPieceInHole3250 {
         val observed3250: PointF,
         val dyPx3250: Float,
         val xErrorPx3250: Float,
-        val tangentAgreement3250: Float,
+        val observedTangentX3250: Float,
+        val observedTangentY3250: Float,
         val sourcePolyIndex3250: Int,
         val fragmentIndex3250: Int,
         val sourceSegIndex3250: Int,
@@ -107,7 +109,6 @@ object DebugPieceInHole3250 {
     private data class RigidFit3250(
         val valid3250: Boolean,
         val dyPx3250: Float,
-        val slope3250: Float,
         val rotRad3250: Float,
         val rotDeg3250: Float,
         val inlierFilIndices3250: Set<Int>,
@@ -117,6 +118,11 @@ object DebugPieceInHole3250 {
         val xSupportFrac3250: Float,
         val residualGatePx3250: Float,
         val reason3250: String
+    )
+
+    private data class PoseAwareFitSolution3250(
+        val anchors3250: List<DirectAnchor3250>,
+        val fit3250: RigidFit3250
     )
 
     private data class FirstRaySample3250(
@@ -134,7 +140,8 @@ object DebugPieceInHole3250 {
         val fil097RadiusPx3250: Float,
         val fil100RadiusPx3250: Float,
         val insideCorridor3250: Boolean,
-        val reason3250: String
+        val reason3250: String,
+        val corridorWidthMm3250: Float = Float.NaN
     )
 
     data class PlacedFilValidation3250(
@@ -150,6 +157,8 @@ object DebugPieceInHole3250 {
         val candidatePtsLocal3250: List<PointF> = emptyList(),
         val checks3250: List<PlacedFilRayCheck3250> = emptyList(),
         val failedRayIndices3250: List<Int> = emptyList(),
+        val innerScale3250: Float = 1f,
+        val maxCorridorMm3250: Float = Float.NaN,
         val reason3250: String = "placed_fil_validation_not_run"
     )
 
@@ -191,14 +200,12 @@ object DebugPieceInHole3250 {
 
         if (
             pxmm3250 == null ||
-            scannerXIsFallback3250 ||
             filBaseLocal3250.size < MIN_FIL_POINTS_3250 ||
             !pupilLocal3250.x.isFinite() ||
             !pupilLocal3250.y.isFinite()
         ) {
             val reason3250 = when {
                 pxmm3250 == null -> "rigid_fix_no_per_eye_scale"
-                scannerXIsFallback3250 -> "rigid_fix_no_official_x"
                 filBaseLocal3250.size < MIN_FIL_POINTS_3250 -> "rigid_fix_no_fil"
                 else -> "rigid_fix_no_pupil"
             }
@@ -294,24 +301,18 @@ object DebugPieceInHole3250 {
 
 
         val xGatePx3250 = max(2f, X_GATE_MM_3250 * pxmm3250)
-        val anchors3250 =
-            buildDirectAnchors3250(
-                fil3250 = filBaseLocal3250,
+        val poseAwareSolution3250 =
+            estimatePoseAwareRigidFit3250(
+                filBase3250 = filBaseLocal3250,
                 firstSegments3250 = firstSegments3250,
                 secondSegments3250 = secondSegments3250,
                 xGatePx3250 = xGatePx3250,
-                pivotY3250 = pivotY3250,
-                pxmm3250 = pxmm3250
-            )
-
-        val fit3250 =
-            estimateRigidFit3250(
-                anchors3250 = anchors3250,
-                filBase3250 = filBaseLocal3250,
                 pivotX3250 = pivotX3250,
                 pivotY3250 = pivotY3250,
                 pxmm3250 = pxmm3250
             )
+        val anchors3250 = poseAwareSolution3250.anchors3250
+        val fit3250 = poseAwareSolution3250.fit3250
 
         val adjustedCandidate3250 =
             if (fit3250.valid3250) {
@@ -366,6 +367,7 @@ object DebugPieceInHole3250 {
                 validatePlacedFilAgainstFirst3250(
                     placedFil1003250 = adjustedCandidate3250,
                     pupilLocal3250 = pupilLocal3250,
+                    pxmm3250 = pxmm3250,
                     firstIndexedFragments3250 =
                         firstIndexedFragments3250
                 )
@@ -380,7 +382,8 @@ object DebugPieceInHole3250 {
         val valid3250 =
             fit3250.valid3250 &&
                     rigidInvariantOk3250 &&
-                    insideRoiOk3250
+                    insideRoiOk3250 &&
+                    placedFilValidation3250.valid3250
 
         val adjustedFil3250 =
             if (valid3250) adjustedCandidate3250 else filBaseLocal3250
@@ -439,15 +442,6 @@ object DebugPieceInHole3250 {
                 abs(it) > fit3250.residualGatePx3250
             }
 
-        val meanTangent3250 =
-            mean3250(
-                inlierAnchors3250.map {
-                    it.tangentAgreement3250
-                }
-            ).takeIf {
-                it.isFinite()
-            } ?: 0f
-
         val residualScore3250 =
             if (
                 fit3250.p90AbsResidualPx3250.isFinite() &&
@@ -464,10 +458,9 @@ object DebugPieceInHole3250 {
 
         val score3250 =
             (
-                    coverage3250 * 0.30f +
-                            meanTangent3250 * 0.25f +
-                            fit3250.xSupportFrac3250.coerceIn(0f, 1f) * 0.30f +
-                            residualScore3250 * 0.15f
+                    coverage3250 * 0.40f +
+                            fit3250.xSupportFrac3250.coerceIn(0f, 1f) * 0.40f +
+                            residualScore3250 * 0.20f
                     ).coerceIn(0f, 1f)
 
         val reason3250 =
@@ -478,8 +471,10 @@ object DebugPieceInHole3250 {
                     "rigid_fix_invariant_failed"
                 !insideRoiOk3250 ->
                     "rigid_fix_outside_roi"
+                !placedFilValidation3250.valid3250 ->
+                    placedFilValidation3250.reason3250
                 else ->
-                    "rigid_fix_dy_rotation_ok"
+                    "rigid_fix_dy_rotation_placed_fil_ok"
             }
 
         val onnxAudit3250 =
@@ -526,6 +521,10 @@ object DebugPieceInHole3250 {
                     "${fmt33250(placedFilValidation3250.supportFraction3250)} " +
                     "placedAngularDeg=" +
                     "${fmt13250(placedFilValidation3250.angularSupportDeg3250)} " +
+                    "placedInnerScale=" +
+                    "${fmt33250(placedFilValidation3250.innerScale3250)} " +
+                    "placedMaxCorridorMm=" +
+                    "${fmt33250(placedFilValidation3250.maxCorridorMm3250)} " +
                     "placedSources=${placedFilValidation3250.sourcePolysInside3250}/" +
                     "${placedFilValidation3250.sourcePolysEvaluated3250} " +
                     "placedReason=${placedFilValidation3250.reason3250} " +
@@ -641,8 +640,8 @@ object DebugPieceInHole3250 {
                     afterMicroP90Dist3250 =
                         fit3250.p90AbsResidualPx3250,
                     searchDxAbs3250 = 0f,
-                    searchDyAbs3250 = 0f,
-                    searchRotAbs3250 = 0f,
+                    searchDyAbs3250 = abs(fit3250.dyPx3250),
+                    searchRotAbs3250 = abs(fit3250.rotDeg3250),
                     microDx3250 = 0f,
                     microDy3250 = 0f,
                     microRotDeg3250 = 0f
@@ -784,126 +783,390 @@ object DebugPieceInHole3250 {
         return out3250
     }
 
-    private fun buildDirectAnchors3250(
-        fil3250: List<PointF>,
+    private fun estimatePoseAwareRigidFit3250(
+        filBase3250: List<PointF>,
         firstSegments3250: List<ObservedSegment3250>,
         secondSegments3250: List<ObservedSegment3250>,
         xGatePx3250: Float,
+        pivotX3250: Float,
         pivotY3250: Float,
         pxmm3250: Float
-    ): List<DirectAnchor3250> {
-        val out3250 = ArrayList<DirectAnchor3250>()
+    ): PoseAwareFitSolution3250 {
+        data class PoseAnchorCandidate3250(
+            val anchor3250: DirectAnchor3250,
+            val translationYPx3250: Float
+        )
 
-        fil3250.indices.forEach { index3250 ->
-            val filPoint3250 = fil3250[index3250]
-            val tangent3250 = filTangent3250(fil3250, index3250)
+        data class PoseAnchorEvaluation3250(
+            val rotDeg3250: Float,
+            val anchors3250: List<DirectAnchor3250>,
+            val dyPx3250: Float,
+            val firstCount3250: Int,
+            val xSpanPx3250: Float,
+            val p90ResidualPx3250: Float
+        )
 
-            val firstAnchor3250 =
-                bestAnchor3250(
-                    filIndex3250 = index3250,
-                    filPoint3250 = filPoint3250,
-                    filTangent3250 = tangent3250,
-                    segments3250 = firstSegments3250,
-                    xGatePx3250 = xGatePx3250,
-                    pivotY3250 = pivotY3250,
-                    pxmm3250 = pxmm3250
+        val allSegments3250 = firstSegments3250 + secondSegments3250
+        if (allSegments3250.isEmpty()) {
+            return PoseAwareFitSolution3250(
+                anchors3250 = emptyList(),
+                fit3250 = invalidRigidFit3250("rigid_fix_no_segments")
+            )
+        }
+
+        val residualGatePx3250 =
+            MAX_FIL_TOLERANCE_MM_3250 * pxmm3250
+        if (!residualGatePx3250.isFinite() || residualGatePx3250 <= 0f) {
+            return PoseAwareFitSolution3250(
+                anchors3250 = emptyList(),
+                fit3250 = invalidRigidFit3250("rigid_fix_bad_residual_gate")
+            )
+        }
+
+        /*
+         * Índice espacial sólo por X observada. La expansión usa exactamente
+         * el gate físico de 0.50 mm; no depende de dy ni del ángulo seed.
+         */
+        val segmentsByXBucket3250 =
+            HashMap<Int, MutableList<ObservedSegment3250>>()
+        allSegments3250.forEach { segment3250 ->
+            val firstBucket3250 =
+                kotlin.math.floor(
+                    (segment3250.minX3250 - xGatePx3250).toDouble()
+                ).toInt()
+            val lastBucket3250 =
+                kotlin.math.ceil(
+                    (segment3250.maxX3250 + xGatePx3250).toDouble()
+                ).toInt()
+            for (bucket3250 in firstBucket3250..lastBucket3250) {
+                segmentsByXBucket3250
+                    .getOrPut(bucket3250) { ArrayList() }
+                    .add(segment3250)
+            }
+        }
+
+        fun evaluateAngle3250(
+            rotDegCandidate3250: Float
+        ): PoseAnchorEvaluation3250? {
+            val rotRadCandidate3250 =
+                Math.toRadians(rotDegCandidate3250.toDouble()).toFloat()
+            val cosCandidate3250 = cos(rotRadCandidate3250)
+            val sinCandidate3250 = sin(rotRadCandidate3250)
+            val candidates3250 = ArrayList<PoseAnchorCandidate3250>()
+
+            filBase3250.forEachIndexed { filIndex3250, filPoint3250 ->
+                val localX3250 = filPoint3250.x - pivotX3250
+                val localY3250 = filPoint3250.y - pivotY3250
+                val rotatedX3250 =
+                    pivotX3250 +
+                            cosCandidate3250 * localX3250 -
+                            sinCandidate3250 * localY3250
+                val rotatedYNoTranslation3250 =
+                    pivotY3250 +
+                            sinCandidate3250 * localX3250 +
+                            cosCandidate3250 * localY3250
+                val bucket3250 =
+                    kotlin.math.floor(rotatedX3250.toDouble()).toInt()
+                val bucketSegments3250 =
+                    segmentsByXBucket3250[bucket3250] ?: return@forEachIndexed
+
+                bucketSegments3250.forEach { segment3250 ->
+                    val xErrorToSpan3250 =
+                        when {
+                            rotatedX3250 < segment3250.minX3250 ->
+                                segment3250.minX3250 - rotatedX3250
+                            rotatedX3250 > segment3250.maxX3250 ->
+                                rotatedX3250 - segment3250.maxX3250
+                            else -> 0f
+                        }
+                    if (xErrorToSpan3250 > xGatePx3250) {
+                        return@forEach
+                    }
+
+                    val segmentDx3250 =
+                        segment3250.b3250.x - segment3250.a3250.x
+                    if (abs(segmentDx3250) <= 1.0e-6f) {
+                        return@forEach
+                    }
+                    val t3250 =
+                        ((rotatedX3250 - segment3250.a3250.x) /
+                                segmentDx3250).coerceIn(0f, 1f)
+                    val observed3250 =
+                        PointF(
+                            segment3250.a3250.x +
+                                    segmentDx3250 * t3250,
+                            segment3250.a3250.y +
+                                    (segment3250.b3250.y -
+                                            segment3250.a3250.y) * t3250
+                        )
+                    val actualXError3250 =
+                        abs(observed3250.x - rotatedX3250)
+                    if (actualXError3250 > xGatePx3250) {
+                        return@forEach
+                    }
+
+                    candidates3250 +=
+                        PoseAnchorCandidate3250(
+                            anchor3250 =
+                                DirectAnchor3250(
+                                    filIndex3250 = filIndex3250,
+                                    rank3250 = segment3250.rank3250,
+                                    filBase3250 = filPoint3250,
+                                    observed3250 = observed3250,
+                                    dyPx3250 =
+                                        observed3250.y - filPoint3250.y,
+                                    xErrorPx3250 = actualXError3250,
+                                    observedTangentX3250 =
+                                        segment3250.tangentX3250,
+                                    observedTangentY3250 =
+                                        segment3250.tangentY3250,
+                                    sourcePolyIndex3250 =
+                                        segment3250.sourcePolyIndex3250,
+                                    fragmentIndex3250 =
+                                        segment3250.fragmentIndex3250,
+                                    sourceSegIndex3250 =
+                                        segment3250.sourceSegIndex3250,
+                                    sector3250 =
+                                        if (filPoint3250.y < pivotY3250) {
+                                            "top"
+                                        } else {
+                                            "bottom"
+                                        }
+                                ),
+                            translationYPx3250 =
+                                observed3250.y -
+                                        rotatedYNoTranslation3250
+                        )
+                }
+            }
+
+            if (candidates3250.isEmpty()) {
+                return null
+            }
+
+            val sorted3250 =
+                candidates3250.sortedBy { it.translationYPx3250 }
+            val countsByFilIndex3250 = HashMap<Int, Int>()
+            val firstCountsByFilIndex3250 = HashMap<Int, Int>()
+            var left3250 = 0
+            var bestLeft3250 = 0
+            var bestRight3250 = -1
+            var bestUnique3250 = 0
+            var bestFirstUnique3250 = 0
+
+            sorted3250.indices.forEach { right3250 ->
+                val added3250 = sorted3250[right3250]
+                val addedIndex3250 = added3250.anchor3250.filIndex3250
+                countsByFilIndex3250[addedIndex3250] =
+                    (countsByFilIndex3250[addedIndex3250] ?: 0) + 1
+                if (added3250.anchor3250.rank3250 == HitRank3250.FIRST) {
+                    firstCountsByFilIndex3250[addedIndex3250] =
+                        (firstCountsByFilIndex3250[addedIndex3250] ?: 0) + 1
+                }
+
+                while (
+                    left3250 <= right3250 &&
+                    sorted3250[right3250].translationYPx3250 -
+                    sorted3250[left3250].translationYPx3250 >
+                    residualGatePx3250 * 2f
+                ) {
+                    val removed3250 = sorted3250[left3250]
+                    val removedIndex3250 =
+                        removed3250.anchor3250.filIndex3250
+                    val remaining3250 =
+                        (countsByFilIndex3250[removedIndex3250] ?: 1) - 1
+                    if (remaining3250 <= 0) {
+                        countsByFilIndex3250.remove(removedIndex3250)
+                    } else {
+                        countsByFilIndex3250[removedIndex3250] = remaining3250
+                    }
+                    if (removed3250.anchor3250.rank3250 == HitRank3250.FIRST) {
+                        val firstRemaining3250 =
+                            (firstCountsByFilIndex3250[removedIndex3250] ?: 1) - 1
+                        if (firstRemaining3250 <= 0) {
+                            firstCountsByFilIndex3250.remove(removedIndex3250)
+                        } else {
+                            firstCountsByFilIndex3250[removedIndex3250] =
+                                firstRemaining3250
+                        }
+                    }
+                    left3250 += 1
+                }
+
+                val unique3250 = countsByFilIndex3250.size
+                val firstUnique3250 = firstCountsByFilIndex3250.size
+                if (
+                    unique3250 > bestUnique3250 ||
+                    (
+                            unique3250 == bestUnique3250 &&
+                                    firstUnique3250 > bestFirstUnique3250
+                            )
+                ) {
+                    bestUnique3250 = unique3250
+                    bestFirstUnique3250 = firstUnique3250
+                    bestLeft3250 = left3250
+                    bestRight3250 = right3250
+                }
+            }
+
+            if (bestRight3250 < bestLeft3250) {
+                return null
+            }
+
+            val bestWindow3250 =
+                sorted3250.subList(bestLeft3250, bestRight3250 + 1)
+            val windowCenter3250 =
+                (
+                        bestWindow3250.first().translationYPx3250 +
+                                bestWindow3250.last().translationYPx3250
+                        ) * 0.5f
+            val prelimByFilIndex3250 =
+                bestWindow3250.groupBy {
+                    it.anchor3250.filIndex3250
+                }.mapValues { (_, values3250) ->
+                    values3250.minWithOrNull(
+                        compareBy<PoseAnchorCandidate3250> {
+                            abs(it.translationYPx3250 - windowCenter3250)
+                        }.thenBy {
+                            if (it.anchor3250.rank3250 == HitRank3250.FIRST) 0 else 1
+                        }
+                    )!!
+                }
+            val dyCandidate3250 =
+                median3250(
+                    prelimByFilIndex3250.values.map {
+                        it.translationYPx3250
+                    }
                 )
-
-            val chosen3250 =
-                firstAnchor3250
-                    ?: bestAnchor3250(
-                        filIndex3250 = index3250,
-                        filPoint3250 = filPoint3250,
-                        filTangent3250 = tangent3250,
-                        segments3250 = secondSegments3250,
-                        xGatePx3250 = xGatePx3250,
-                        pivotY3250 = pivotY3250,
-                        pxmm3250 = pxmm3250
-                    )
-
-            if (chosen3250 != null) {
-                out3250 += chosen3250
+            if (!dyCandidate3250.isFinite()) {
+                return null
             }
+
+            val chosenCandidates3250 =
+                candidates3250.groupBy {
+                    it.anchor3250.filIndex3250
+                }.mapNotNull { (_, values3250) ->
+                    values3250.filter {
+                        abs(it.translationYPx3250 - dyCandidate3250) <=
+                                residualGatePx3250
+                    }.minWithOrNull(
+                        compareBy<PoseAnchorCandidate3250> {
+                            abs(it.translationYPx3250 - dyCandidate3250)
+                        }.thenBy {
+                            if (it.anchor3250.rank3250 == HitRank3250.FIRST) 0 else 1
+                        }
+                    )
+                }
+            if (chosenCandidates3250.isEmpty()) {
+                return null
+            }
+
+            val exactDy3250 =
+                median3250(
+                    chosenCandidates3250.map {
+                        it.translationYPx3250
+                    }
+                )
+            val exactCandidates3250 =
+                chosenCandidates3250.filter {
+                    abs(it.translationYPx3250 - exactDy3250) <=
+                            residualGatePx3250
+                }
+            val exactAnchors3250 =
+                exactCandidates3250.map { it.anchor3250 }
+            val xValues3250 =
+                exactAnchors3250.map { it.filBase3250.x }
+                    .filter { it.isFinite() }
+            val xSpanPx3250 =
+                if (xValues3250.size >= 2) {
+                    xValues3250.maxOrNull()!! - xValues3250.minOrNull()!!
+                } else {
+                    0f
+                }
+
+            return PoseAnchorEvaluation3250(
+                rotDeg3250 = rotDegCandidate3250,
+                anchors3250 = exactAnchors3250,
+                dyPx3250 = exactDy3250,
+                firstCount3250 =
+                    exactAnchors3250.count {
+                        it.rank3250 == HitRank3250.FIRST
+                    },
+                xSpanPx3250 = xSpanPx3250,
+                p90ResidualPx3250 =
+                    percentile3250(
+                        exactCandidates3250.map {
+                            abs(it.translationYPx3250 - exactDy3250)
+                        },
+                        0.90f
+                    )
+            )
         }
 
-        return out3250
-    }
-    private fun bestAnchor3250(
-        filIndex3250: Int,
-        filPoint3250: PointF,
-        filTangent3250: PointF,
-        segments3250: List<ObservedSegment3250>,
-        xGatePx3250: Float,
-        pivotY3250: Float,
-        pxmm3250: Float
-    ): DirectAnchor3250? {
-        var best3250: DirectAnchor3250? = null
-        var bestCost3250 = Float.POSITIVE_INFINITY
-        val neutralBandPx3250 = max(2f, pxmm3250 * 0.50f)
-
-        segments3250.forEach { segment3250 ->
-            val xError3250 = when {
-                filPoint3250.x < segment3250.minX3250 -> segment3250.minX3250 - filPoint3250.x
-                filPoint3250.x > segment3250.maxX3250 -> filPoint3250.x - segment3250.maxX3250
-                else -> 0f
+        fun betterEvaluation3250(
+            candidate3250: PoseAnchorEvaluation3250,
+            current3250: PoseAnchorEvaluation3250?
+        ): Boolean {
+            if (current3250 == null) return true
+            if (candidate3250.anchors3250.size != current3250.anchors3250.size) {
+                return candidate3250.anchors3250.size > current3250.anchors3250.size
             }
-            if (xError3250 > xGatePx3250) {
-                return@forEach
+            if (candidate3250.firstCount3250 != current3250.firstCount3250) {
+                return candidate3250.firstCount3250 > current3250.firstCount3250
             }
-
-            val segmentDx3250 = segment3250.b3250.x - segment3250.a3250.x
-            val t3250 = ((filPoint3250.x - segment3250.a3250.x) / segmentDx3250).coerceIn(0f, 1f)
-            val observed3250 = PointF(segment3250.a3250.x + (segment3250.b3250.x - segment3250.a3250.x) * t3250, segment3250.a3250.y + (segment3250.b3250.y - segment3250.a3250.y) * t3250)
-            val actualXError3250 = abs(observed3250.x - filPoint3250.x)
-            if (actualXError3250 > xGatePx3250) {
-                return@forEach
+            if (candidate3250.p90ResidualPx3250 != current3250.p90ResidualPx3250) {
+                return candidate3250.p90ResidualPx3250 <
+                        current3250.p90ResidualPx3250
             }
-            val tangentAgreement3250 = abs(filTangent3250.x * segment3250.tangentX3250 + filTangent3250.y * segment3250.tangentY3250).coerceIn(0f, 1f)
-            if (tangentAgreement3250 < MIN_TANGENT_DOT_3250) {
-                return@forEach
-            }
-
-            val filSide3250 = filPoint3250.y - pivotY3250
-            val observedSide3250 = observed3250.y - pivotY3250
-            val sameSector3250 =
-                abs(filSide3250) <= neutralBandPx3250 ||
-                        abs(observedSide3250) <= neutralBandPx3250 ||
-                        filSide3250 * observedSide3250 > 0f
-
-            if (!sameSector3250) {
-                return@forEach
-            }
-
-            val dy3250 = observed3250.y - filPoint3250.y
-            val cost3250 =
-                actualXError3250 * 2f +
-                        (1f - tangentAgreement3250) *
-                        xGatePx3250 +
-                        abs(dy3250) * 0.08f
-
-            if (cost3250 < bestCost3250) {
-                bestCost3250 = cost3250
-                best3250 =
-                    DirectAnchor3250(
-                        filIndex3250 = filIndex3250,
-                        rank3250 = segment3250.rank3250,
-                        filBase3250 = filPoint3250,
-                        observed3250 = observed3250,
-                        dyPx3250 = dy3250,
-                        xErrorPx3250 = actualXError3250,
-                        tangentAgreement3250 = tangentAgreement3250,
-                        sourcePolyIndex3250 =
-                            segment3250.sourcePolyIndex3250,
-                        fragmentIndex3250 =
-                            segment3250.fragmentIndex3250,
-                        sourceSegIndex3250 =
-                            segment3250.sourceSegIndex3250,
-                        sector3250 =
-                            if (filSide3250 < 0f) "top" else "bottom"
-                    )
-            }
+            return candidate3250.xSpanPx3250 > current3250.xSpanPx3250
         }
-        return best3250
+
+        var bestEvaluation3250: PoseAnchorEvaluation3250? = null
+        var coarseRotDeg3250 = -180f
+        while (coarseRotDeg3250 < 180f) {
+            val evaluated3250 = evaluateAngle3250(coarseRotDeg3250)
+            if (
+                evaluated3250 != null &&
+                betterEvaluation3250(evaluated3250, bestEvaluation3250)
+            ) {
+                bestEvaluation3250 = evaluated3250
+            }
+            coarseRotDeg3250 += 0.5f
+        }
+
+        val coarseBest3250 =
+            bestEvaluation3250 ?: return PoseAwareFitSolution3250(
+                anchors3250 = emptyList(),
+                fit3250 = invalidRigidFit3250(
+                    "rigid_fix_no_pose_aware_consensus",
+                    residualGatePx3250
+                )
+            )
+        var refineRotDeg3250 = coarseBest3250.rotDeg3250 - 0.5f
+        while (refineRotDeg3250 <= coarseBest3250.rotDeg3250 + 0.5f) {
+            val evaluated3250 = evaluateAngle3250(refineRotDeg3250)
+            if (
+                evaluated3250 != null &&
+                betterEvaluation3250(evaluated3250, bestEvaluation3250)
+            ) {
+                bestEvaluation3250 = evaluated3250
+            }
+            refineRotDeg3250 += 0.05f
+        }
+
+        val poseAwareAnchors3250 = bestEvaluation3250!!.anchors3250
+        val fit3250 =
+            estimateRigidFit3250(
+                anchors3250 = poseAwareAnchors3250,
+                filBase3250 = filBase3250,
+                pivotX3250 = pivotX3250,
+                pivotY3250 = pivotY3250,
+                pxmm3250 = pxmm3250
+            )
+        return PoseAwareFitSolution3250(
+            anchors3250 = poseAwareAnchors3250,
+            fit3250 = fit3250
+        )
     }
 
     private fun estimateRigidFit3250(
@@ -938,153 +1201,183 @@ object DebugPieceInHole3250 {
             return invalidRigidFit3250("rigid_fix_bad_fil_width")
         }
 
-        val initialSlope3250 =
-            theilSenSlope3250(
-                anchors3250 = anchors3250,
-                minDx3250 =
-                    max(2f, filWidthPx3250 * 0.05f)
-            )
+        val filYs3250 =
+            filBase3250.map { it.y }
+                .filter { it.isFinite() }
 
-        if (!initialSlope3250.isFinite()) {
-            return invalidRigidFit3250("rigid_fix_no_y_slope")
-        }
-
-        val initialIntercept3250 =
-            median3250(
-                anchors3250.map {
-                    it.dyPx3250 -
-                            initialSlope3250 *
-                            (it.filBase3250.x - pivotX3250)
-                }
-            )
-
-        if (!initialIntercept3250.isFinite()) {
-            return invalidRigidFit3250("rigid_fix_no_y_intercept")
-        }
-
-        val initialResiduals3250 =
-            anchors3250.associateWith {
-                it.dyPx3250 -
-                        (
-                                initialIntercept3250 +
-                                        initialSlope3250 *
-                                        (it.filBase3250.x - pivotX3250)
-                                )
+        val filHeightPx3250 =
+            if (filYs3250.size >= 2) {
+                filYs3250.maxOrNull()!! - filYs3250.minOrNull()!!
+            } else {
+                Float.NaN
             }
 
-        val initialMad3250 =
-            mad3250(initialResiduals3250.values.toList())
+        if (!filHeightPx3250.isFinite() || filHeightPx3250 <= 1f) {
+            return invalidRigidFit3250("rigid_fix_bad_fil_height")
+        }
 
         val residualGatePx3250 =
-            max(
-                max(1.25f, pxmm3250 * 0.35f),
-                if (initialMad3250.isFinite()) {
-                    initialMad3250 * 3.5f
+            MAX_FIL_TOLERANCE_MM_3250 * pxmm3250
+
+        if (!residualGatePx3250.isFinite() || residualGatePx3250 <= 0f) {
+            return invalidRigidFit3250("rigid_fix_bad_residual_gate")
+        }
+
+        data class PoseEvaluation3250(
+            val rotDeg3250: Float,
+            val rotRad3250: Float,
+            val dyPx3250: Float,
+            val residualByFilIndex3250: Map<Int, Float>,
+            val inliers3250: List<DirectAnchor3250>,
+            val firstInliers3250: Int,
+            val xSpanPx3250: Float,
+            val medianAbsResidualPx3250: Float,
+            val p90AbsResidualPx3250: Float
+        )
+
+        fun evaluatePose3250(rotDegCandidate3250: Float): PoseEvaluation3250? {
+            val rotRadCandidate3250 =
+                Math.toRadians(rotDegCandidate3250.toDouble()).toFloat()
+            val cosCandidate3250 = cos(rotRadCandidate3250)
+            val sinCandidate3250 = sin(rotRadCandidate3250)
+
+            val offsets3250 =
+                anchors3250.map { anchor3250 ->
+                    val rotatedYWithoutTranslation3250 =
+                        pivotY3250 +
+                                sinCandidate3250 *
+                                (anchor3250.filBase3250.x - pivotX3250) +
+                                cosCandidate3250 *
+                                (anchor3250.filBase3250.y - pivotY3250)
+                    anchor3250.observed3250.y -
+                            rotatedYWithoutTranslation3250
+                }
+
+            val dyCandidate3250 = median3250(offsets3250)
+            if (!dyCandidate3250.isFinite()) {
+                return null
+            }
+
+            val residualByFilIndexCandidate3250 =
+                anchors3250.associate { anchor3250 ->
+                    val adjustedY3250 =
+                        pivotY3250 +
+                                sinCandidate3250 *
+                                (anchor3250.filBase3250.x - pivotX3250) +
+                                cosCandidate3250 *
+                                (anchor3250.filBase3250.y - pivotY3250) +
+                                dyCandidate3250
+                    anchor3250.filIndex3250 to
+                            (anchor3250.observed3250.y - adjustedY3250)
+                }
+
+            val inliersCandidate3250 =
+                anchors3250.filter { anchor3250 ->
+                    abs(
+                        residualByFilIndexCandidate3250[
+                            anchor3250.filIndex3250
+                        ] ?: Float.POSITIVE_INFINITY
+                    ) <= residualGatePx3250
+                }
+
+            val xValuesCandidate3250 =
+                inliersCandidate3250.map {
+                    it.filBase3250.x
+                }.filter {
+                    it.isFinite()
+                }
+            val xSpanCandidate3250 =
+                if (xValuesCandidate3250.size >= 2) {
+                    xValuesCandidate3250.maxOrNull()!! -
+                            xValuesCandidate3250.minOrNull()!!
                 } else {
                     0f
                 }
-            )
-
-        val coarseInliers3250 =
-            anchors3250.filter {
-                abs(initialResiduals3250[it] ?: Float.POSITIVE_INFINITY) <=
-                        residualGatePx3250
-            }
-
-        if (coarseInliers3250.size < MIN_DIRECT_ANCHORS_3250) {
-            return invalidRigidFit3250(
-                "rigid_fix_no_y_consensus",
-                residualGatePx3250
-            )
-        }
-
-        val refinedSlope3250 =
-            theilSenSlope3250(
-                anchors3250 = coarseInliers3250,
-                minDx3250 =
-                    max(2f, filWidthPx3250 * 0.05f)
-            )
-
-        if (!refinedSlope3250.isFinite()) {
-            return invalidRigidFit3250(
-                "rigid_fix_no_refined_slope",
-                residualGatePx3250
-            )
-        }
-
-        val rotRad3250 = atan(refinedSlope3250)
-        val rotDeg3250 =
-            Math.toDegrees(rotRad3250.toDouble()).toFloat()
-
-        if (
-            !rotDeg3250.isFinite() ||
-            abs(rotDeg3250) > MAX_ABS_ROT_DEG_3250
-        ) {
-            return invalidRigidFit3250(
-                "rigid_fix_rotation_out_of_range",
-                residualGatePx3250
-            )
-        }
-
-        val cos3250 = cos(rotRad3250)
-        val sin3250 = sin(rotRad3250)
-
-        val exactDy3250 =
-            median3250(
-                coarseInliers3250.map { anchor3250 ->
-                    anchor3250.observed3250.y -
-                            (
-                                    pivotY3250 +
-                                            sin3250 *
-                                            (
-                                                    anchor3250.filBase3250.x -
-                                                            pivotX3250
-                                                    ) +
-                                            cos3250 *
-                                            (
-                                                    anchor3250.filBase3250.y -
-                                                            pivotY3250
-                                                    )
-                                    )
+            val absResidualsCandidate3250 =
+                inliersCandidate3250.mapNotNull {
+                    residualByFilIndexCandidate3250[it.filIndex3250]
+                }.map {
+                    abs(it)
                 }
-            )
 
-        if (!exactDy3250.isFinite()) {
-            return invalidRigidFit3250(
-                "rigid_fix_no_exact_dy",
-                residualGatePx3250
+            return PoseEvaluation3250(
+                rotDeg3250 = rotDegCandidate3250,
+                rotRad3250 = rotRadCandidate3250,
+                dyPx3250 = dyCandidate3250,
+                residualByFilIndex3250 =
+                    residualByFilIndexCandidate3250,
+                inliers3250 = inliersCandidate3250,
+                firstInliers3250 =
+                    inliersCandidate3250.count {
+                        it.rank3250 == HitRank3250.FIRST
+                    },
+                xSpanPx3250 = xSpanCandidate3250,
+                medianAbsResidualPx3250 =
+                    median3250(absResidualsCandidate3250),
+                p90AbsResidualPx3250 =
+                    percentile3250(absResidualsCandidate3250, 0.90f)
             )
         }
 
-        if (abs(exactDy3250) > MAX_DY_MM_3250 * pxmm3250) {
-            return invalidRigidFit3250(
-                "rigid_fix_dy_out_of_range",
-                residualGatePx3250
-            )
+        fun betterPose3250(
+            candidate3250: PoseEvaluation3250,
+            current3250: PoseEvaluation3250?
+        ): Boolean {
+            if (current3250 == null) return true
+            if (candidate3250.inliers3250.size != current3250.inliers3250.size) {
+                return candidate3250.inliers3250.size > current3250.inliers3250.size
+            }
+            if (candidate3250.firstInliers3250 != current3250.firstInliers3250) {
+                return candidate3250.firstInliers3250 > current3250.firstInliers3250
+            }
+            if (candidate3250.p90AbsResidualPx3250 != current3250.p90AbsResidualPx3250) {
+                return candidate3250.p90AbsResidualPx3250 < current3250.p90AbsResidualPx3250
+            }
+            if (candidate3250.medianAbsResidualPx3250 != current3250.medianAbsResidualPx3250) {
+                return candidate3250.medianAbsResidualPx3250 <
+                        current3250.medianAbsResidualPx3250
+            }
+            return candidate3250.xSpanPx3250 > current3250.xSpanPx3250
         }
 
+        var bestPose3250: PoseEvaluation3250? = null
+        var coarseRotDeg3250 = -180f
+        while (coarseRotDeg3250 < 180f) {
+            val evaluated3250 = evaluatePose3250(coarseRotDeg3250)
+            if (
+                evaluated3250 != null &&
+                betterPose3250(evaluated3250, bestPose3250)
+            ) {
+                bestPose3250 = evaluated3250
+            }
+            coarseRotDeg3250 += 0.5f
+        }
+
+        val coarseBest3250 =
+            bestPose3250 ?: return invalidRigidFit3250(
+                "rigid_fix_no_finite_pose",
+                residualGatePx3250
+            )
+
+        var refineRotDeg3250 = coarseBest3250.rotDeg3250 - 0.5f
+        while (refineRotDeg3250 <= coarseBest3250.rotDeg3250 + 0.5f) {
+            val evaluated3250 = evaluatePose3250(refineRotDeg3250)
+            if (
+                evaluated3250 != null &&
+                betterPose3250(evaluated3250, bestPose3250)
+            ) {
+                bestPose3250 = evaluated3250
+            }
+            refineRotDeg3250 += 0.05f
+        }
+
+        val exactPose3250 = bestPose3250!!
+        val rotRad3250 = exactPose3250.rotRad3250
+        val rotDeg3250 = exactPose3250.rotDeg3250
+        val exactDy3250 = exactPose3250.dyPx3250
         val residualByFilIndex3250 =
-            anchors3250.associate { anchor3250 ->
-                val adjustedY3250 =
-                    pivotY3250 +
-                            sin3250 *
-                            (anchor3250.filBase3250.x - pivotX3250) +
-                            cos3250 *
-                            (anchor3250.filBase3250.y - pivotY3250) +
-                            exactDy3250
-
-                anchor3250.filIndex3250 to
-                        (anchor3250.observed3250.y - adjustedY3250)
-            }
-
-        val exactInliers3250 =
-            anchors3250.filter { anchor3250 ->
-                abs(
-                    residualByFilIndex3250[
-                        anchor3250.filIndex3250
-                    ] ?: Float.POSITIVE_INFINITY
-                ) <= residualGatePx3250
-            }
+            exactPose3250.residualByFilIndex3250
+        val exactInliers3250 = exactPose3250.inliers3250
 
         val inlierFilIndices3250 =
             exactInliers3250.map {
@@ -1120,6 +1413,10 @@ object DebugPieceInHole3250 {
             exactInliers3250.size.toFloat() /
                     filBase3250.size.toFloat()
 
+        val fitInlierFraction3250 =
+            exactInliers3250.size.toFloat() /
+                    anchors3250.size.toFloat()
+
         val absResiduals3250 =
             exactInliers3250.mapNotNull {
                 residualByFilIndex3250[it.filIndex3250]
@@ -1137,7 +1434,8 @@ object DebugPieceInHole3250 {
             exactInliers3250.size >= MIN_DIRECT_ANCHORS_3250 &&
                     firstInliers3250 >= MIN_FIRST_INLIERS_3250 &&
                     coverage3250 >= MIN_DIRECT_COVERAGE_3250 &&
-                    xSupportFrac3250 >= MIN_X_SUPPORT_FRAC_3250
+                    xSupportFrac3250 >= MIN_X_SUPPORT_FRAC_3250 &&
+                    fitInlierFraction3250 >= MIN_FIT_INLIER_FRAC_3250
 
         val reason3250 =
             when {
@@ -1149,13 +1447,14 @@ object DebugPieceInHole3250 {
                     "rigid_fix_insufficient_coverage"
                 xSupportFrac3250 < MIN_X_SUPPORT_FRAC_3250 ->
                     "rigid_fix_insufficient_x_support"
+                fitInlierFraction3250 < MIN_FIT_INLIER_FRAC_3250 ->
+                    "rigid_fix_more_than_8pct_outliers"
                 else -> "rigid_fit_ok"
             }
 
         return RigidFit3250(
             valid3250 = valid3250,
             dyPx3250 = exactDy3250,
-            slope3250 = refinedSlope3250,
             rotRad3250 = rotRad3250,
             rotDeg3250 = rotDeg3250,
             inlierFilIndices3250 = inlierFilIndices3250,
@@ -1175,7 +1474,6 @@ object DebugPieceInHole3250 {
         RigidFit3250(
             valid3250 = false,
             dyPx3250 = 0f,
-            slope3250 = 0f,
             rotRad3250 = 0f,
             rotDeg3250 = 0f,
             inlierFilIndices3250 = emptySet(),
@@ -1187,64 +1485,17 @@ object DebugPieceInHole3250 {
             reason3250 = reason3250
         )
 
-    private fun theilSenSlope3250(
-        anchors3250: List<DirectAnchor3250>,
-        minDx3250: Float
-    ): Float {
-        if (anchors3250.size < 2) {
-            return Float.NaN
-        }
-
-        val sorted3250 =
-            anchors3250.sortedBy {
-                it.filBase3250.x
-            }
-
-        val step3250 =
-            max(1, ceil(sorted3250.size / 72.0).toInt())
-
-        val sampled3250 =
-            sorted3250.filterIndexed { index3250, _ ->
-                index3250 % step3250 == 0
-            }.take(72)
-
-        val slopes3250 = ArrayList<Float>()
-
-        for (i3250 in 0 until sampled3250.lastIndex) {
-            val a3250 = sampled3250[i3250]
-            for (j3250 in i3250 + 1 until sampled3250.size) {
-                val b3250 = sampled3250[j3250]
-                val dx3250 =
-                    b3250.filBase3250.x -
-                            a3250.filBase3250.x
-
-                if (abs(dx3250) < minDx3250) {
-                    continue
-                }
-
-                val slope3250 =
-                    (
-                            b3250.dyPx3250 -
-                                    a3250.dyPx3250
-                            ) / dx3250
-
-                if (slope3250.isFinite()) {
-                    slopes3250 += slope3250
-                }
-            }
-        }
-
-        return median3250(slopes3250)
-    }
-
     private fun validatePlacedFilAgainstFirst3250(
         placedFil1003250: List<PointF>,
         pupilLocal3250: PointF,
+        pxmm3250: Float,
         firstIndexedFragments3250:
         List<IrisRadialHole3250.RadialIndexedFragment3250>
     ): PlacedFilValidation3250 {
         if (
             placedFil1003250.size < MIN_FIL_POINTS_3250 ||
+            !pxmm3250.isFinite() ||
+            pxmm3250 <= 0f ||
             !pupilLocal3250.x.isFinite() ||
             !pupilLocal3250.y.isFinite()
         ) {
@@ -1335,10 +1586,16 @@ object DebugPieceInHole3250 {
             )
         }
 
+        val innerScale3250 =
+            placedFilInnerScale3250(
+                points3250 = placedFil1003250,
+                pxmm3250 = pxmm3250
+            )
+
         val placedFil0973250 =
             scaleClosedContour3250(
                 points3250 = placedFil1003250,
-                scale3250 = PLACED_FIL_INNER_SCALE_3250
+                scale3250 = innerScale3250
             )
 
         if (placedFil0973250.size != placedFil1003250.size) {
@@ -1346,6 +1603,7 @@ object DebugPieceInHole3250 {
                 valid3250 = false,
                 raysAvailable3250 = samples3250.size,
                 candidatePtsLocal3250 = placedFil1003250,
+                innerScale3250 = innerScale3250,
                 reason3250 = "placed_fil_097_generation_failed"
             )
         }
@@ -1384,9 +1642,10 @@ object DebugPieceInHole3250 {
                             fil100Radius3250.isFinite()
 
                 /*
-                 * No se intercambian límites. Si 0.97 no queda antes que
-                 * 1.00 sobre el mismo rayo, ese rayo no tiene un corredor
-                 * radial interpretable y no puede votar como válido.
+                 * No se intercambian límites. La escala interior nunca baja
+                 * de 0.97 y además se acerca a 1.00 cuando hace falta para
+                 * no superar 0.50 mm. Si el orden radial falla, el rayo no
+                 * puede votar como válido.
                  */
                 val orderedCorridor3250 =
                     intersectionsOk3250 &&
@@ -1394,8 +1653,24 @@ object DebugPieceInHole3250 {
                             fil100Radius3250 +
                             CORRIDOR_NUMERIC_EPS_PX_3250
 
+                val corridorWidthPx3250 =
+                    if (orderedCorridor3250) {
+                        fil100Radius3250 - fil097Radius3250
+                    } else {
+                        Float.NaN
+                    }
+
+                val corridorWidthMm3250 =
+                    corridorWidthPx3250 / pxmm3250
+
+                val corridorWithinPhysicalLimit3250 =
+                    corridorWidthMm3250.isFinite() &&
+                            corridorWidthMm3250 <=
+                            MAX_FIL_TOLERANCE_MM_3250
+
                 val inside3250 =
                     orderedCorridor3250 &&
+                            corridorWithinPhysicalLimit3250 &&
                             sample3250.firstRadiusPx3250 >=
                             fil097Radius3250 -
                             CORRIDOR_NUMERIC_EPS_PX_3250 &&
@@ -1409,6 +1684,8 @@ object DebugPieceInHole3250 {
                             "no_fil_intersection"
                         !orderedCorridor3250 ->
                             "fil_097_100_not_ordered"
+                        !corridorWithinPhysicalLimit3250 ->
+                            "fil_corridor_over_0_5mm"
                         sample3250.firstRadiusPx3250 <
                                 fil097Radius3250 -
                                 CORRIDOR_NUMERIC_EPS_PX_3250 ->
@@ -1430,7 +1707,8 @@ object DebugPieceInHole3250 {
                     fil097RadiusPx3250 = fil097Radius3250,
                     fil100RadiusPx3250 = fil100Radius3250,
                     insideCorridor3250 = inside3250,
-                    reason3250 = reason3250
+                    reason3250 = reason3250,
+                    corridorWidthMm3250 = corridorWidthMm3250
                 )
             }
 
@@ -1446,6 +1724,19 @@ object DebugPieceInHole3250 {
         val inside3250 =
             evaluated3250.filter {
                 it.insideCorridor3250
+            }
+
+        val maxCorridorMm3250 =
+            evaluated3250.map { it.corridorWidthMm3250 }
+                .filter { it.isFinite() }
+                .maxOrNull()
+                ?: Float.NaN
+
+        val everyEvaluatedCorridorWithinLimit3250 =
+            evaluated3250.all {
+                it.corridorWidthMm3250.isFinite() &&
+                        it.corridorWidthMm3250 <=
+                        MAX_FIL_TOLERANCE_MM_3250
             }
 
         val evaluatedFraction3250 =
@@ -1502,6 +1793,7 @@ object DebugPieceInHole3250 {
                     MIN_PLACED_EVALUATED_FRAC_3250 &&
                     supportFraction3250 >=
                     MIN_PLACED_SUPPORT_FRAC_3250 &&
+                    everyEvaluatedCorridorWithinLimit3250 &&
                     angularSupportDeg3250 >=
                     MIN_PLACED_ANGULAR_SPAN_DEG_3250 &&
                     sourcePolysInside3250 >= 1
@@ -1514,6 +1806,8 @@ object DebugPieceInHole3250 {
                 evaluatedFraction3250 <
                         MIN_PLACED_EVALUATED_FRAC_3250 ->
                     "placed_fil_too_many_unresolved_rays"
+                !everyEvaluatedCorridorWithinLimit3250 ->
+                    "placed_fil_corridor_over_0_5mm"
                 supportFraction3250 <
                         MIN_PLACED_SUPPORT_FRAC_3250 ->
                     "placed_fil_first_outside_097_100"
@@ -1544,7 +1838,50 @@ object DebugPieceInHole3250 {
                 }.map {
                     it.rayIndex3250
                 },
+            innerScale3250 = innerScale3250,
+            maxCorridorMm3250 = maxCorridorMm3250,
             reason3250 = reason3250
+        )
+    }
+
+    private fun placedFilInnerScale3250(
+        points3250: List<PointF>,
+        pxmm3250: Float
+    ): Float {
+        val finite3250 = points3250.filter {
+            it.x.isFinite() && it.y.isFinite()
+        }
+
+        if (
+            finite3250.size != points3250.size ||
+            finite3250.size < 3 ||
+            !pxmm3250.isFinite() ||
+            pxmm3250 <= 0f
+        ) {
+            return Float.NaN
+        }
+
+        val centerX3250 =
+            (finite3250.minOf { it.x } + finite3250.maxOf { it.x }) * 0.5f
+        val centerY3250 =
+            (finite3250.minOf { it.y } + finite3250.maxOf { it.y }) * 0.5f
+        val maxRadiusPx3250 =
+            finite3250.maxOf {
+                hypot(it.x - centerX3250, it.y - centerY3250)
+            }
+
+        if (!maxRadiusPx3250.isFinite() || maxRadiusPx3250 <= 0f) {
+            return Float.NaN
+        }
+
+        val absoluteLimitScale3250 =
+            1f -
+                    (MAX_FIL_TOLERANCE_MM_3250 * pxmm3250) /
+                    maxRadiusPx3250
+
+        return max(
+            PLACED_FIL_INNER_SCALE_3250,
+            absoluteLimitScale3250.coerceIn(0f, 1f)
         )
     }
 
@@ -1770,6 +2107,18 @@ object DebugPieceInHole3250 {
         inlierFilIndices3250: Set<Int>
     ): List<CorrespondencePair3250> = anchors3250.map { anchor3250 ->
         val adjusted3250 = adjustedFil3250[anchor3250.filIndex3250]
+        val adjustedTangent3250 =
+            filTangent3250(
+                adjustedFil3250,
+                anchor3250.filIndex3250
+            )
+        val placedTangentAgreement3250 =
+            abs(
+                adjustedTangent3250.x *
+                        anchor3250.observedTangentX3250 +
+                        adjustedTangent3250.y *
+                        anchor3250.observedTangentY3250
+            ).coerceIn(0f, 1f)
         val dxToPupil3250 = pupil3250.x - anchor3250.observed3250.x
         val dyToPupil3250 = pupil3250.y - anchor3250.observed3250.y
         val pupilDistance3250 = hypot(dxToPupil3250, dyToPupil3250)
@@ -1823,7 +2172,7 @@ object DebugPieceInHole3250 {
                             pupil3250.x
                 ),
             tangentAgreementWithFil3250 =
-                anchor3250.tangentAgreement3250,
+                placedTangentAgreement3250,
             sideOfFil3250 =
                 if (used3250) {
                     "rigid_inlier"
@@ -1831,7 +2180,7 @@ object DebugPieceInHole3250 {
                     "rigid_outlier"
                 },
             innerEdgeLikelihood3250 =
-                anchor3250.tangentAgreement3250
+                placedTangentAgreement3250
         )
     }
 
@@ -2203,7 +2552,9 @@ object DebugPieceInHole3250 {
         val fil0973250 =
             scaleClosedContour3250(
                 points3250 = placedCandidate3250,
-                scale3250 = PLACED_FIL_INNER_SCALE_3250
+                scale3250 =
+                    result3250.placedFilValidation3250
+                        .innerScale3250
             )
 
         drawPolyline3250(
@@ -2235,10 +2586,11 @@ object DebugPieceInHole3250 {
         )
         drawHeader3250(
             canvas3250,
-            "$side3250 OUTPUT FIL097=cyan FIL100=magenta " +
+            "$side3250 OUTPUT FIL_INNER=cyan FIL100=magenta " +
                     "FIRST pass=green fail=red " +
                     "dy=${fmt13250(result3250.dy3250)} " +
                     "rot=${fmt33250(result3250.rotDeg3250)} " +
+                    "corridorMm=${fmt33250(result3250.placedFilValidation3250.maxCorridorMm3250)} " +
                     "support=" +
                     fmt33250(
                         result3250
@@ -2350,22 +2702,6 @@ object DebugPieceInHole3250 {
                             sorted3250[middle3250]
                     ) * 0.5f
         }
-    }
-
-    private fun mad3250(
-        values3250: Collection<Float>
-    ): Float {
-        val center3250 = median3250(values3250)
-
-        if (!center3250.isFinite()) {
-            return Float.NaN
-        }
-
-        return median3250(
-            values3250.map {
-                abs(it - center3250)
-            }
-        )
     }
 
     private inline fun ratio3250(
