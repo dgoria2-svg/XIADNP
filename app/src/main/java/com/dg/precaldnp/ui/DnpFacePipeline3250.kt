@@ -1579,10 +1579,13 @@ object DnpFacePipeline3250 {
                 yTriggerVboxFrac3250 = 0.03f,
                 yProbeVboxFrac3250 = 0.02f,
 
-                // Coherencia X bilateral máxima permitida.
-                maxWidthDeltaFrac3250 = 0.04f
-            )
+                maxWidthDeltaFrac3250 = 0.04f,
 
+                odPupilX3250 = preSeedPupilOdLocal3250.x,
+                odPupilY3250 = preSeedPupilOdLocal3250.y,
+                oiPupilX3250 = preSeedPupilOiLocal3250.x,
+                oiPupilY3250 = preSeedPupilOiLocal3250.y
+            )
 // El validador selecciona la pareja completa:
 // - ORIGINAL_MONOCULAR_PAIR si ya es válida;
 // - la mejor pareja corregida válida como fallback.

@@ -1,12 +1,6 @@
 package com.dg.precaldnp.facepipeline.seed
 
 /*
- * PROPUESTA AISLADA PARA REVISIÓN LÍNEA POR LÍNEA.
- * No fue aplicada al repositorio ni sustituye el archivo operativo.
- * Base: commit 24f0eca03e5b20d32533b55f49d3b15926c8426a.
- */
-
-/*
  * Medidor operativo de HBOX interno para DNPxIA pipeline 3250.
  *
  * Reemplaza:
@@ -38,7 +32,6 @@ import android.graphics.PointF
 import androidx.core.graphics.createBitmap
 import kotlin.math.abs
 import kotlin.math.ceil
-import kotlin.math.cos
 import kotlin.math.floor
 import kotlin.math.max
 import kotlin.math.min
@@ -114,7 +107,7 @@ data class RadialHoleWidthInputProposal3250(
     val expectedYTolPx3250: Float = 14f,
 
     // Tolerancia de aceptación contra HBOX esperado.
-    val widthTolFrac3250: Float = 0.03f,
+    val widthTolFrac3250: Float = 0.02f,
 
     // Tolerancia amplia de búsqueda para no descartar demasiado en modo auditoría.
     val widthSearchTolFrac3250: Float = 0.18f,
@@ -162,20 +155,7 @@ data class RadialHoleWidthInputProposal3250(
 
     // Nuevos campos al final para conservar las llamadas posicionales previas.
     val maxSameCurveResidualMm3250: Float = 0.30f,
-    val minDistinctWallSeparationMm3250: Float = 1.00f,
-
-    // Prefiltro de identidad de forma. FIRST guía qué intervalos de las
-    // polilíneas pueden competir; no reemplaza SAME_Y ni la medición HBOX.
-    val enableFilTangentPrefilter3250: Boolean = true,
-    val filTangentMinArcMm3250: Float = 2.0f,
-    val filTangentDescriptorSamples3250: Int = 12,
-    val filTangentToleranceDeg3250: Float = 28f,
-    val filTangentMinInlierFraction3250: Float = 0.65f,
-    val filTangentMinScore3250: Float = 0.62f,
-    val filTangentLengthScaleMin3250: Float = 0.72f,
-    val filTangentLengthScaleMax3250: Float = 1.35f,
-    val filTangentAllowedSegPad3250: Int = 6,
-    val filTangentFailOpenWhenUnavailable3250: Boolean = true
+    val minDistinctWallSeparationMm3250: Float = 1.00f
 )
 
 /**
@@ -240,13 +220,7 @@ data class RadialHoleWidthRowProbe3250(
     val leftHasDistinctOuterCompanion3250: Boolean = false,
     val rightHasDistinctOuterCompanion3250: Boolean = false,
     val leftClassifiedExterior3250: Boolean = false,
-    val rightClassifiedExterior3250: Boolean = false,
-
-    // Auditoría del prefiltro local FIRST -> tramo FIL.
-    val leftFilTangentScore3250: Float = Float.NaN,
-    val rightFilTangentScore3250: Float = Float.NaN,
-    val leftFilTangentInlierFraction3250: Float = Float.NaN,
-    val rightFilTangentInlierFraction3250: Float = Float.NaN
+    val rightClassifiedExterior3250: Boolean = false
 )
 
 /** Candidato de ancho del agujero interno. */
@@ -376,14 +350,7 @@ data class RadialHoleWidthCandidate3250(
     val leftHasDistinctOuterCompanion3250: Boolean = false,
     val rightHasDistinctOuterCompanion3250: Boolean = false,
     val leftClassifiedExterior3250: Boolean = false,
-    val rightClassifiedExterior3250: Boolean = false,
-
-    // Auditoría propagada desde el DenseWallRun seleccionado. Se mantiene al
-    // final para no romper constructores posicionales existentes.
-    val leftFilTangentScore3250: Float = Float.NaN,
-    val rightFilTangentScore3250: Float = Float.NaN,
-    val leftFilTangentInlierFraction3250: Float = Float.NaN,
-    val rightFilTangentInlierFraction3250: Float = Float.NaN
+    val rightClassifiedExterior3250: Boolean = false
 )
 
 data class RadialHoleWidthSelection3250(
@@ -691,9 +658,7 @@ private data class DenseWallRun3250(
     val trackId3250: Int = -1,
     val fragmentCount3250: Int = 1,
     val fragments3250: List<DenseWallFragmentTrace3250> = emptyList(),
-    val validatedJoins3250: List<DenseWallValidatedJoin3250> = emptyList(),
-    val filTangentScore3250: Float = Float.NaN,
-    val filTangentInlierFraction3250: Float = Float.NaN
+    val validatedJoins3250: List<DenseWallValidatedJoin3250> = emptyList()
 ) {
     val yMin3250: Float
         get() = points3250.map { it.p3250.y }.filter { it.isFinite() }.minOrNull() ?: Float.NaN
@@ -934,440 +899,6 @@ private fun auditFilShapeForCandidate3250(
     )
 }
 
-private data class UnitTangent3250(
-    val x3250: Float,
-    val y3250: Float
-)
-
-private data class FilTangentInterval3250(
-    val sourcePolyIndex3250: Int,
-    val sourceSegMin3250: Int,
-    val sourceSegMax3250: Int,
-    val score3250: Float,
-    val inlierFraction3250: Float
-)
-
-private data class FilTangentSegmentGate3250(
-    val available3250: Boolean,
-    val intervals3250: List<FilTangentInterval3250>
-)
-
-private data class FilTangentMatch3250(
-    val score3250: Float,
-    val inlierFraction3250: Float
-)
-
-private data class CyclicFilTangentModel3250(
-    val baseCount3250: Int,
-    val cumulativeMm3250: FloatArray,
-    val tangents3250: List<UnitTangent3250>
-)
-
-/**
- * FIRST no autoriza una polilínea completa. Autoriza sólo intervalos locales
- * que conservan una evolución de tangente compatible con algún tramo del FIL.
- * La prueba es invariante a traslación y no usa la pareja pared-pared.
- */
-private fun buildFilTangentSegmentGate3250(
-    input3250: RadialHoleWidthInputProposal3250,
-    firstRuns3250: List<DenseWallRun3250>
-): FilTangentSegmentGate3250 {
-    if (!input3250.enableFilTangentPrefilter3250) {
-        return FilTangentSegmentGate3250(false, emptyList())
-    }
-
-    val filModel3250 =
-        buildCyclicFilTangentModel3250(input3250.filPtsMm3250)
-
-    val available3250 =
-        filModel3250 != null &&
-                input3250.pxPerMmGuess3250.isFinite() &&
-                input3250.pxPerMmGuess3250 > 0.1f &&
-                firstRuns3250.isNotEmpty()
-
-    if (!available3250) {
-        return FilTangentSegmentGate3250(false, emptyList())
-    }
-    val intervals3250 = ArrayList<FilTangentInterval3250>()
-
-    for (run3250 in firstRuns3250) {
-        val match3250 =
-            bestFilTangentMatchForRun3250(
-                run3250 = run3250,
-                filModel3250 = filModel3250,
-                input3250 = input3250
-            ) ?: continue
-
-        if (
-            match3250.score3250 < input3250.filTangentMinScore3250 ||
-            match3250.inlierFraction3250 <
-            input3250.filTangentMinInlierFraction3250
-        ) {
-            continue
-        }
-
-        val segMin3250 =
-            run3250.contacts3250.minOfOrNull { it.sourceSegIndex3250 }
-                ?: continue
-        val segMax3250 =
-            run3250.contacts3250.maxOfOrNull { it.sourceSegIndex3250 }
-                ?: continue
-
-        intervals3250 +=
-            FilTangentInterval3250(
-                sourcePolyIndex3250 = run3250.sourcePolyIndex3250,
-                sourceSegMin3250 = segMin3250,
-                sourceSegMax3250 = segMax3250,
-                score3250 = match3250.score3250,
-                inlierFraction3250 = match3250.inlierFraction3250
-            )
-    }
-
-    return FilTangentSegmentGate3250(
-        available3250 = true,
-        intervals3250 = intervals3250
-    )
-}
-
-private fun filterRunsByFilTangentGate3250(
-    runs3250: List<DenseWallRun3250>,
-    gate3250: FilTangentSegmentGate3250,
-    input3250: RadialHoleWidthInputProposal3250
-): List<DenseWallRun3250> {
-    if (!input3250.enableFilTangentPrefilter3250) return runs3250
-    if (!gate3250.available3250) {
-        return if (input3250.filTangentFailOpenWhenUnavailable3250) {
-            runs3250
-        } else {
-            emptyList()
-        }
-    }
-
-    val pad3250 = input3250.filTangentAllowedSegPad3250.coerceAtLeast(0)
-
-    return runs3250.mapNotNull { run3250 ->
-        val runSegMin3250 =
-            run3250.contacts3250.minOfOrNull { it.sourceSegIndex3250 }
-                ?: return@mapNotNull null
-        val runSegMax3250 =
-            run3250.contacts3250.maxOfOrNull { it.sourceSegIndex3250 }
-                ?: return@mapNotNull null
-
-        val bestAllowed3250 =
-            gate3250.intervals3250
-                .filter { allowed3250 ->
-                    allowed3250.sourcePolyIndex3250 == run3250.sourcePolyIndex3250 &&
-                            runSegMax3250 >=
-                            allowed3250.sourceSegMin3250 - pad3250 &&
-                            runSegMin3250 <=
-                            allowed3250.sourceSegMax3250 + pad3250
-                }
-                .maxByOrNull { it.score3250 }
-                ?: return@mapNotNull null
-
-        run3250.copy(
-            filTangentScore3250 = bestAllowed3250.score3250,
-            filTangentInlierFraction3250 =
-                bestAllowed3250.inlierFraction3250
-        )
-    }
-}
-
-private fun bestFilTangentMatchForRun3250(
-    run3250: DenseWallRun3250,
-    filModel3250: CyclicFilTangentModel3250,
-    input3250: RadialHoleWidthInputProposal3250
-): FilTangentMatch3250? {
-    val runPts3250 =
-        run3250.points3250
-            .sortedBy { it.sourceSegIndex3250 }
-            .map { it.p3250 }
-            .filter { it.x.isFinite() && it.y.isFinite() }
-
-    val sampleCount3250 =
-        input3250.filTangentDescriptorSamples3250.coerceIn(8, 32)
-
-    if (runPts3250.size < 5) return null
-
-    val runCumulativePx3250 = cumulativeArcLength3250(runPts3250)
-    val runLengthPx3250 = runCumulativePx3250.lastOrNull() ?: return null
-    val runLengthMm3250 = runLengthPx3250 / input3250.pxPerMmGuess3250
-
-    if (
-        !runLengthMm3250.isFinite() ||
-        runLengthMm3250 < input3250.filTangentMinArcMm3250
-    ) {
-        return null
-    }
-
-    val runTangents3250 = pointTangents3250(runPts3250, cyclic3250 = false)
-    val runDescriptor3250 =
-        sampleTangentsByArc3250(
-            cumulative3250 = runCumulativePx3250,
-            tangents3250 = runTangents3250,
-            arcStart3250 = 0f,
-            arcLength3250 = runLengthPx3250,
-            sampleCount3250 = sampleCount3250,
-            minIndex3250 = 0,
-            maxIndex3250 = runTangents3250.lastIndex
-        )
-
-    if (runDescriptor3250.size != sampleCount3250) return null
-
-    val reversedDescriptor3250 = runDescriptor3250.asReversed()
-    val minLengthScale3250 =
-        input3250.filTangentLengthScaleMin3250.coerceIn(0.25f, 2f)
-    val maxLengthScale3250 =
-        input3250.filTangentLengthScaleMax3250
-            .coerceAtLeast(minLengthScale3250)
-            .coerceAtMost(3f)
-    val lengthScales3250 =
-        floatArrayOf(
-            minLengthScale3250,
-            (minLengthScale3250 + maxLengthScale3250) * 0.5f,
-            maxLengthScale3250
-        )
-
-    var best3250: FilTangentMatch3250? = null
-
-    for (lengthScale3250 in lengthScales3250) {
-        val filWindowLengthMm3250 = runLengthMm3250 * lengthScale3250
-
-        for (start3250 in 0 until filModel3250.baseCount3250) {
-            val arcStart3250 = filModel3250.cumulativeMm3250[start3250]
-            val arcEnd3250 = arcStart3250 + filWindowLengthMm3250
-            val maxArc3250 =
-                filModel3250.cumulativeMm3250[
-                    start3250 + filModel3250.baseCount3250 - 1
-                ]
-
-            if (arcEnd3250 > maxArc3250) continue
-
-            val filDescriptor3250 =
-                sampleTangentsByArc3250(
-                    cumulative3250 = filModel3250.cumulativeMm3250,
-                    tangents3250 = filModel3250.tangents3250,
-                    arcStart3250 = arcStart3250,
-                    arcLength3250 = filWindowLengthMm3250,
-                    sampleCount3250 = sampleCount3250,
-                    minIndex3250 = start3250,
-                    maxIndex3250 =
-                        start3250 + filModel3250.baseCount3250 - 1
-                )
-
-            if (filDescriptor3250.size != sampleCount3250) continue
-
-            val forward3250 =
-                compareTangentDescriptors3250(
-                    runDescriptor3250,
-                    filDescriptor3250,
-                    input3250.filTangentToleranceDeg3250
-                )
-            val reverse3250 =
-                compareTangentDescriptors3250(
-                    reversedDescriptor3250,
-                    filDescriptor3250,
-                    input3250.filTangentToleranceDeg3250
-                )
-            val localBest3250 =
-                if (forward3250.score3250 >= reverse3250.score3250) {
-                    forward3250
-                } else {
-                    reverse3250
-                }
-
-            if (best3250 == null || localBest3250.score3250 > best3250.score3250) {
-                best3250 = localBest3250
-            }
-        }
-    }
-
-    return best3250
-}
-
-private fun buildCyclicFilTangentModel3250(
-    rawFil3250: List<PointF>
-): CyclicFilTangentModel3250? {
-    val clean3250 =
-        rawFil3250
-            .filter { it.x.isFinite() && it.y.isFinite() }
-            .map { PointF(it.x, it.y) }
-            .toMutableList()
-
-    if (clean3250.size >= 3 && dist3250(clean3250.first(), clean3250.last()) <= 0.001f) {
-        clean3250.removeAt(clean3250.lastIndex)
-    }
-    if (clean3250.size < 32) return null
-
-    val baseTangents3250 = pointTangents3250(clean3250, cyclic3250 = true)
-    val doubledPts3250 = clean3250 + clean3250
-    val doubledTangents3250 = baseTangents3250 + baseTangents3250
-
-    return CyclicFilTangentModel3250(
-        baseCount3250 = clean3250.size,
-        cumulativeMm3250 = cumulativeArcLength3250(doubledPts3250),
-        tangents3250 = doubledTangents3250
-    )
-}
-
-private fun cumulativeArcLength3250(
-    pts3250: List<PointF>
-): FloatArray {
-    val cumulative3250 = FloatArray(pts3250.size)
-    for (i3250 in 1 until pts3250.size) {
-        cumulative3250[i3250] =
-            cumulative3250[i3250 - 1] +
-                    dist3250(pts3250[i3250 - 1], pts3250[i3250])
-    }
-    return cumulative3250
-}
-
-private fun pointTangents3250(
-    pts3250: List<PointF>,
-    cyclic3250: Boolean
-): List<UnitTangent3250> {
-    val n3250 = pts3250.size
-    if (n3250 < 2) return emptyList()
-
-    return List(n3250) { i3250 ->
-        val prev3250 =
-            if (cyclic3250) {
-                (i3250 - 2 + n3250) % n3250
-            } else {
-                (i3250 - 2).coerceAtLeast(0)
-            }
-        val next3250 =
-            if (cyclic3250) {
-                (i3250 + 2) % n3250
-            } else {
-                (i3250 + 2).coerceAtMost(n3250 - 1)
-            }
-        unitTangent3250(pts3250[prev3250], pts3250[next3250])
-    }
-}
-
-private fun unitTangent3250(
-    a3250: PointF,
-    b3250: PointF
-): UnitTangent3250 {
-    val dx3250 = b3250.x - a3250.x
-    val dy3250 = b3250.y - a3250.y
-    val norm3250 = kotlin.math.sqrt(dx3250 * dx3250 + dy3250 * dy3250)
-    return if (norm3250.isFinite() && norm3250 > 0.0001f) {
-        UnitTangent3250(dx3250 / norm3250, dy3250 / norm3250)
-    } else {
-        UnitTangent3250(0f, 0f)
-    }
-}
-
-private fun sampleTangentsByArc3250(
-    cumulative3250: FloatArray,
-    tangents3250: List<UnitTangent3250>,
-    arcStart3250: Float,
-    arcLength3250: Float,
-    sampleCount3250: Int,
-    minIndex3250: Int,
-    maxIndex3250: Int
-): List<UnitTangent3250> {
-    if (
-        cumulative3250.isEmpty() ||
-        tangents3250.isEmpty() ||
-        sampleCount3250 < 2 ||
-        !arcLength3250.isFinite() ||
-        arcLength3250 <= 0f
-    ) {
-        return emptyList()
-    }
-
-    val out3250 = ArrayList<UnitTangent3250>(sampleCount3250)
-    for (sample3250 in 0 until sampleCount3250) {
-        val fraction3250 =
-            sample3250.toFloat() / (sampleCount3250 - 1).toFloat()
-        val targetArc3250 = arcStart3250 + arcLength3250 * fraction3250
-        val index3250 =
-            lowerBoundArc3250(
-                cumulative3250,
-                targetArc3250,
-                minIndex3250,
-                maxIndex3250
-            )
-        out3250 += tangents3250[index3250]
-    }
-    return out3250
-}
-
-private fun lowerBoundArc3250(
-    cumulative3250: FloatArray,
-    target3250: Float,
-    minIndex3250: Int,
-    maxIndex3250: Int
-): Int {
-    var low3250 = minIndex3250.coerceIn(cumulative3250.indices)
-    var high3250 = maxIndex3250.coerceIn(low3250, cumulative3250.lastIndex)
-
-    while (low3250 < high3250) {
-        val mid3250 = (low3250 + high3250) ushr 1
-        if (cumulative3250[mid3250] < target3250) {
-            low3250 = mid3250 + 1
-        } else {
-            high3250 = mid3250
-        }
-    }
-    return low3250
-}
-
-private fun compareTangentDescriptors3250(
-    source3250: List<UnitTangent3250>,
-    fil3250: List<UnitTangent3250>,
-    toleranceDeg3250: Float
-): FilTangentMatch3250 {
-    val n3250 = min(source3250.size, fil3250.size)
-    if (n3250 < 2) return FilTangentMatch3250(0f, 0f)
-
-    val cosTolerance3250 =
-        cos(
-            toleranceDeg3250.coerceIn(5f, 80f) *
-                    Math.PI.toFloat() / 180f
-        )
-
-    var tangentScoreSum3250 = 0f
-    var curvatureScoreSum3250 = 0f
-    var inliers3250 = 0
-
-    for (i3250 in 0 until n3250) {
-        val dot3250 = abs(dotUnit3250(source3250[i3250], fil3250[i3250]))
-        if (dot3250 >= cosTolerance3250) inliers3250++
-        tangentScoreSum3250 +=
-            ((dot3250 - cosTolerance3250) / (1f - cosTolerance3250))
-                .coerceIn(0f, 1f)
-
-        if (i3250 > 0) {
-            val sourceBend3250 =
-                1f - abs(dotUnit3250(source3250[i3250 - 1], source3250[i3250]))
-            val filBend3250 =
-                1f - abs(dotUnit3250(fil3250[i3250 - 1], fil3250[i3250]))
-            curvatureScoreSum3250 +=
-                (1f - abs(sourceBend3250 - filBend3250) / 0.35f)
-                    .coerceIn(0f, 1f)
-        }
-    }
-
-    val tangentScore3250 = tangentScoreSum3250 / n3250.toFloat()
-    val curvatureScore3250 = curvatureScoreSum3250 / (n3250 - 1).toFloat()
-    return FilTangentMatch3250(
-        score3250 =
-            (tangentScore3250 * 0.75f + curvatureScore3250 * 0.25f)
-                .coerceIn(0f, 1f),
-        inlierFraction3250 = inliers3250.toFloat() / n3250.toFloat()
-    )
-}
-
-private fun dotUnit3250(
-    a3250: UnitTangent3250,
-    b3250: UnitTangent3250
-): Float =
-    a3250.x3250 * b3250.x3250 + a3250.y3250 * b3250.y3250
-
 /**
  * Contrato operativo HBOX:
  *
@@ -1393,18 +924,15 @@ private fun buildRadialIndexedBoundaryCandidatePack3250(
         )
     }
 
-    val radialTraceable3250 =
+    val radialAccepted3250 =
         eligibleRadialContacts3250(input3250).filter { contact3250 ->
             contact3250.x3250.isFinite() &&
                     contact3250.y3250.isFinite() &&
                     contact3250.sourcePolyIndex3250 >= 0 &&
                     contact3250.sourceSegIndex3250 >= 0 &&
+                    contact3250.orientation3250 in
+                    setOf("VERTICAL", "DIAGONAL") &&
                     contact3250.rayZone3250 in setOf("LEFT", "RIGHT")
-        }
-
-    val radialAccepted3250 =
-        radialTraceable3250.filter { contact3250 ->
-            contact3250.orientation3250 in setOf("VERTICAL", "DIAGONAL")
         }
 
     val leftContacts3250 =
@@ -1426,59 +954,18 @@ private fun buildRadialIndexedBoundaryCandidatePack3250(
     val sourceByIndex3250 =
         input3250.sourcePolysFull3250.associateBy { it.sourcePolyIndex3250 }
 
-    val rawLeftRunFragments3250 =
+    val leftRunFragments3250 =
         buildDenseRunsFromContacts3250(
             contacts3250 = leftContacts3250,
             side3250 = -1,
             sourceByIndex3250 = sourceByIndex3250
         )
 
-    val rawRightRunFragments3250 =
+    val rightRunFragments3250 =
         buildDenseRunsFromContacts3250(
             contacts3250 = rightContacts3250,
             side3250 = +1,
             sourceByIndex3250 = sourceByIndex3250
-        )
-
-    /*
-     * FIRST actúa como guía de identidad, no como pared obligatoria final.
-     * Se puntúan intervalos locales contra el FIL denso sin conocer X/Y. Las
-     * capas SECOND+ pueden competir únicamente dentro de esos intervalos.
-     */
-    val firstGuideRuns3250 =
-        buildDenseRunsFromContacts3250(
-            contacts3250 = radialTraceable3250.filter {
-                it.rayZone3250 == "LEFT" && it.hitRank3250 == 1
-            },
-            side3250 = -1,
-            sourceByIndex3250 = sourceByIndex3250
-        ) +
-                buildDenseRunsFromContacts3250(
-                    contacts3250 = radialTraceable3250.filter {
-                        it.rayZone3250 == "RIGHT" && it.hitRank3250 == 1
-                    },
-                    side3250 = +1,
-                    sourceByIndex3250 = sourceByIndex3250
-                )
-
-    val filTangentGate3250 =
-        buildFilTangentSegmentGate3250(
-            input3250 = input3250,
-            firstRuns3250 = firstGuideRuns3250
-        )
-
-    val leftRunFragments3250 =
-        filterRunsByFilTangentGate3250(
-            runs3250 = rawLeftRunFragments3250,
-            gate3250 = filTangentGate3250,
-            input3250 = input3250
-        )
-
-    val rightRunFragments3250 =
-        filterRunsByFilTangentGate3250(
-            runs3250 = rawRightRunFragments3250,
-            gate3250 = filTangentGate3250,
-            input3250 = input3250
         )
 
     /*
@@ -2337,7 +1824,7 @@ private fun indexedCandidateFromSameYLine3250(
         rightSourceSegIndex3250 =
             line3250.rightPoint3250.sourceSegIndex3250,
         thetaBandMode3250 = "RADIAL_MULTI_HIT_LAYER_INDEXED",
-        source3250 = "RADIAL_MULTI_HIT_FIL_TANGENT_SHAPE_SAME_Y_XMAX",
+        source3250 = "RADIAL_MULTI_HIT_FIL_SHAPE_SAME_Y_XMAX",
         selectedForMetrics3250 = valid3250,
         reason3250 =
             when {
@@ -2351,7 +1838,7 @@ private fun indexedCandidateFromSameYLine3250(
                     "fil_shape_incompatible"
 
                 valid3250 ->
-                    "ok_multihit_fil_tangent_shape_same_y_xmax"
+                    "ok_multihit_fil_shape_same_y_xmax"
 
                 else ->
                     "invalid_indexed_boundary_candidate"
@@ -2464,15 +1951,7 @@ private fun indexedCandidateFromSameYLine3250(
         leftClassifiedExterior3250 =
             line3250.leftBoundary3250.classifiedExterior3250,
         rightClassifiedExterior3250 =
-            line3250.rightBoundary3250.classifiedExterior3250,
-        leftFilTangentScore3250 =
-            line3250.leftBoundary3250.run3250.filTangentScore3250,
-        rightFilTangentScore3250 =
-            line3250.rightBoundary3250.run3250.filTangentScore3250,
-        leftFilTangentInlierFraction3250 =
-            line3250.leftBoundary3250.run3250.filTangentInlierFraction3250,
-        rightFilTangentInlierFraction3250 =
-            line3250.rightBoundary3250.run3250.filTangentInlierFraction3250
+            line3250.rightBoundary3250.classifiedExterior3250
     )
 }
 
@@ -3064,17 +2543,7 @@ private fun glueDenseWallTracks3250(
                                 yFrom3250 = continuation3250.yFrom3250,
                                 yTo3250 = continuation3250.yTo3250,
                                 residualPx3250 = continuation3250.residualPx3250
-                            ),
-                filTangentScore3250 =
-                    listOf(
-                        track3250.filTangentScore3250,
-                        fragment3250.filTangentScore3250
-                    ).filter { it.isFinite() }.maxOrNull() ?: Float.NaN,
-                filTangentInlierFraction3250 =
-                    listOf(
-                        track3250.filTangentInlierFraction3250,
-                        fragment3250.filTangentInlierFraction3250
-                    ).filter { it.isFinite() }.maxOrNull() ?: Float.NaN
+                            )
             )
     }
 
@@ -3332,8 +2801,6 @@ fun radialHoleWidthLogLine3250(
             "sameXCoverage=${fmt33250(candidate3250.leftColumnCoverage3250)}/${fmt33250(candidate3250.rightColumnCoverage3250)} " +
             "hitRank=${candidate3250.leftHitRank3250}/${candidate3250.rightHitRank3250} " +
             "skippedHits=${candidate3250.skippedHits3250} " +
-            "filTangentScore=${fmt33250(candidate3250.leftFilTangentScore3250)}/${fmt33250(candidate3250.rightFilTangentScore3250)} " +
-            "filTangentInliers=${fmt33250(candidate3250.leftFilTangentInlierFraction3250)}/${fmt33250(candidate3250.rightFilTangentInlierFraction3250)} " +
             "filShapeAvailable=${candidate3250.filShapeAvailable3250} " +
             "filShapeCompatible=${candidate3250.filShapeCompatible3250} " +
             "filShapeScore=${fmt33250(candidate3250.filShapeScore3250)} " +
