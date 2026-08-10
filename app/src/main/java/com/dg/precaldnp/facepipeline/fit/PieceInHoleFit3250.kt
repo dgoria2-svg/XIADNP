@@ -38,6 +38,8 @@ import kotlin.math.sin
  * - FIRST, SECOND, TOP/BOTTOM y periocular quedan como auditoría
  * - las paredes laterales se auditan en corredor FIL 0.98 -> 1.02
  * - input y output contienen exactamente la misma geometría
+ * - reinterpreta HBOX en la pose angular final sólo para publicar px/mm métrico
+ * - el recálculo métrico no mueve, reconstruye ni reescala el FIL presentado
  */
 data class PieceInHoleSeedPose3250(
     val dx3250: Float,
@@ -115,7 +117,10 @@ data class PieceInHoleFitResult3250(
     val valid3250: Boolean,
     val metricValid3250: Boolean,
     val status3250: MetricAuthorityStatus3250,
-    val reason3250: String
+    val reason3250: String,
+    val pxPerMmSeed3250: Float = Float.NaN,
+    val hboxPxReference3250: Float = Float.NaN,
+    val hboxMmFinal3250: Float = Float.NaN
 )
 
 object PieceInHoleFit3250 {
@@ -325,6 +330,9 @@ object PieceInHoleFit3250 {
         val filOk3250 =
             fittedLocal3250.size >= 8
 
+        val metricScale3250 =
+            reinterpretMetricScale3250(input3250)
+
         val stats3250 =
             contactStats3250(
                 input3250 = input3250,
@@ -339,7 +347,17 @@ object PieceInHoleFit3250 {
         val metricValid3250 =
             filOk3250 &&
                     pxmmOk3250 &&
-                    prefitAccepted3250
+                    prefitAccepted3250 &&
+                    metricScale3250.valid3250
+
+        val finalReason3250 =
+            if (metricValid3250) {
+                reason3250
+            } else if (!metricScale3250.valid3250) {
+                metricScale3250.reason3250
+            } else {
+                reason3250
+            }
 
         val status3250 =
             if (metricValid3250) {
@@ -349,8 +367,8 @@ object PieceInHoleFit3250 {
             }
 
         val pxmm3250 =
-            if (pxmmOk3250) {
-                input3250.pxPerMmSeed3250
+            if (metricValid3250) {
+                metricScale3250.pxPerMmFinal3250
             } else {
                 Float.NaN
             }
@@ -359,7 +377,22 @@ object PieceInHoleFit3250 {
             input3250 = input3250,
             fittedLocal3250 = fittedLocal3250,
             metricValid3250 = metricValid3250,
-            reason3250 = reason3250
+            reason3250 = finalReason3250
+        )
+
+        Log.d(
+            TAG,
+            "PIECE_METRIC_SCALE_REINTERPRETATION3250[${eye3250.wireName3250}] " +
+                    "geometryMoved=false geometryRebuilt=false dyUsed=false " +
+                    "residualRotPxDeg=${fmt33250(candidateMetadata3250.rotDeg3250)} " +
+                    "residualRotMmDeg=${fmt33250(-candidateMetadata3250.rotDeg3250)} " +
+                    "hboxMmBefore=${fmt33250(metricScale3250.hboxMmBeforeResidual3250)} " +
+                    "hboxMmFinal=${fmt33250(metricScale3250.hboxMmFinal3250)} " +
+                    "hboxPxFixed=${fmt33250(metricScale3250.hboxPxReference3250)} " +
+                    "pxmmSeed=${fmt33250(metricScale3250.pxPerMmSeed3250)} " +
+                    "pxmmFinal=${fmt33250(metricScale3250.pxPerMmFinal3250)} " +
+                    "valid=${metricScale3250.valid3250} " +
+                    "reason=${metricScale3250.reason3250}"
         )
 
         Log.d(
@@ -376,7 +409,7 @@ object PieceInHoleFit3250 {
                     "coverageAudit=${fmt33250(stats3250.coverage3250)} " +
                     "medianAudit=${fmt13250(stats3250.median3250)} " +
                     "p90Audit=${fmt13250(stats3250.p903250)} " +
-                    "reason=$reason3250"
+                    "reason=$finalReason3250"
         )
 
         Log.d(
@@ -386,7 +419,11 @@ object PieceInHoleFit3250 {
                     "dy=${fmt13250(candidateMetadata3250.dy3250)} " +
                     "rot=${fmt13250(candidateMetadata3250.rotDeg3250)} " +
                     "scale=1.000 geometryMoved=false " +
-                    "pxmm=${fmt33250(pxmm3250)} pxmmSource=SEED_XLINE_HBOX " +
+                    "pxmm=${fmt33250(pxmm3250)} " +
+                    "pxmmSeed=${fmt33250(metricScale3250.pxPerMmSeed3250)} " +
+                    "pxmmSource=FINAL_HBOX_AFTER_RESIDUAL_ROTATION " +
+                    "hboxPxFixed=${fmt33250(metricScale3250.hboxPxReference3250)} " +
+                    "hboxMmFinal=${fmt33250(metricScale3250.hboxMmFinal3250)} " +
                     "coverage=${fmt33250(stats3250.coverage3250)} " +
                     "median=${fmt13250(stats3250.median3250)} " +
                     "p90=${fmt13250(stats3250.p903250)} " +
@@ -395,7 +432,7 @@ object PieceInHoleFit3250 {
                     "bottomSupport=${fmt33250(stats3250.bottomSupport3250)} " +
                     "topSupport=${fmt33250(stats3250.topSupport3250)} " +
                     "valid=$metricValid3250 metricValid=$metricValid3250 " +
-                    "status=$status3250 reason=$reason3250"
+                    "status=$status3250 reason=$finalReason3250"
         )
 
         Log.d(
@@ -404,6 +441,8 @@ object PieceInHoleFit3250 {
                     "contract=piece_immutable_consumer_of_first_hit_radial_prefit " +
                     "geometryMoved=false filScale=1.000 " +
                     "pxmmSeedOk=$pxmmOk3250 " +
+                    "pxmmFinalOk=${metricScale3250.valid3250} " +
+                    "pxmmReinterpreted=true geometryRebuilt=false " +
                     "prefitAccepted=$prefitAccepted3250 " +
                     "topBottomUsedAsAuthority=false " +
                     "firstUsedAsAudit=true periocularUsedAsAudit=true secondUsedAsAudit=true " +
@@ -430,7 +469,10 @@ object PieceInHoleFit3250 {
             valid3250 = metricValid3250,
             metricValid3250 = metricValid3250,
             status3250 = status3250,
-            reason3250 = reason3250
+            reason3250 = finalReason3250,
+            pxPerMmSeed3250 = metricScale3250.pxPerMmSeed3250,
+            hboxPxReference3250 = metricScale3250.hboxPxReference3250,
+            hboxMmFinal3250 = metricScale3250.hboxMmFinal3250
         )
     }
 
@@ -450,6 +492,127 @@ object PieceInHoleFit3250 {
         val bottomSupport3250: Float,
         val topSupport3250: Float
     )
+
+    /**
+     * Reinterpretación métrica posterior a la validación de pose.
+     *
+     * filPtsMm3250 ya contiene el giro exportado por Results. La rotación de
+     * seedPose3250 es únicamente la corrección residual aplicada en píxeles por
+     * DebugPiece. Como el eje Y físico crece hacia arriba y el eje Y de imagen
+     * crece hacia abajo, esa corrección se aplica con signo contrario en mm.
+     *
+     * hboxPxReference3250 permanece fijo. El resultado sólo cambia la escala
+     * publicada para puente y métricas; nunca retroalimenta la geometría.
+     */
+    private data class MetricScale3250(
+        val valid3250: Boolean,
+        val pxPerMmSeed3250: Float,
+        val hboxPxReference3250: Float,
+        val hboxMmBeforeResidual3250: Float,
+        val hboxMmFinal3250: Float,
+        val pxPerMmFinal3250: Float,
+        val reason3250: String
+    )
+
+    private fun reinterpretMetricScale3250(
+        input3250: PieceInHoleFitInput3250
+    ): MetricScale3250 {
+        val pxmmSeed3250 = input3250.pxPerMmSeed3250
+        val hboxMmInput3250 = input3250.hboxMm3250
+        val rotPxDeg3250 = input3250.seedPose3250.rotDeg3250
+        val centerMm3250 = input3250.filCenterMm3250
+        val ptsMm3250 = input3250.filPtsMm3250.filter { p3250 ->
+            p3250.x.isFinite() && p3250.y.isFinite()
+        }
+
+        val hboxPxReference3250 =
+            if (
+                hboxMmInput3250.isFinite() &&
+                hboxMmInput3250 > 1e-6f &&
+                pxmmSeed3250.isFinite() &&
+                pxmmSeed3250 > 1e-6f
+            ) {
+                hboxMmInput3250 * pxmmSeed3250
+            } else {
+                Float.NaN
+            }
+
+        val hboxMmBeforeResidual3250 =
+            bbox3250(ptsMm3250)?.width() ?: Float.NaN
+
+        fun invalid3250(reason3250: String): MetricScale3250 =
+            MetricScale3250(
+                valid3250 = false,
+                pxPerMmSeed3250 = pxmmSeed3250,
+                hboxPxReference3250 = hboxPxReference3250,
+                hboxMmBeforeResidual3250 = hboxMmBeforeResidual3250,
+                hboxMmFinal3250 = Float.NaN,
+                pxPerMmFinal3250 = Float.NaN,
+                reason3250 = reason3250
+            )
+
+        if (!pxmmSeed3250.isFinite() || pxmmSeed3250 <= 1e-6f) {
+            return invalid3250("metric_scale_invalid_seed_pxmm")
+        }
+        if (!hboxMmInput3250.isFinite() || hboxMmInput3250 <= 1e-6f) {
+            return invalid3250("metric_scale_invalid_input_hbox_mm")
+        }
+        if (!hboxPxReference3250.isFinite() || hboxPxReference3250 <= 1e-6f) {
+            return invalid3250("metric_scale_invalid_fixed_hbox_px")
+        }
+        if (ptsMm3250.size < 8) {
+            return invalid3250("metric_scale_insufficient_fil_mm")
+        }
+        if (!centerMm3250.x.isFinite() || !centerMm3250.y.isFinite()) {
+            return invalid3250("metric_scale_invalid_fil_center_mm")
+        }
+        if (!rotPxDeg3250.isFinite()) {
+            return invalid3250("metric_scale_invalid_residual_rotation")
+        }
+        if (!hboxMmBeforeResidual3250.isFinite() || hboxMmBeforeResidual3250 <= 1e-6f) {
+            return invalid3250("metric_scale_invalid_fil_hbox_before_rotation")
+        }
+
+        // Y de imagen está invertida respecto de Y física.
+        val rotMmRad3250 =
+            Math.toRadians((-rotPxDeg3250).toDouble())
+        val cos3250 = cos(rotMmRad3250).toFloat()
+        val sin3250 = sin(rotMmRad3250).toFloat()
+
+        val finalPtsMm3250 = ptsMm3250.map { p3250 ->
+            val dxMm3250 = p3250.x - centerMm3250.x
+            val dyMm3250 = p3250.y - centerMm3250.y
+
+            PointF(
+                centerMm3250.x + dxMm3250 * cos3250 - dyMm3250 * sin3250,
+                centerMm3250.y + dxMm3250 * sin3250 + dyMm3250 * cos3250
+            )
+        }
+
+        val hboxMmFinal3250 =
+            bbox3250(finalPtsMm3250)?.width() ?: Float.NaN
+
+        if (!hboxMmFinal3250.isFinite() || hboxMmFinal3250 <= 1e-6f) {
+            return invalid3250("metric_scale_invalid_final_hbox_mm")
+        }
+
+        val pxmmFinal3250 =
+            hboxPxReference3250 / hboxMmFinal3250
+
+        if (!pxmmFinal3250.isFinite() || pxmmFinal3250 <= 1e-6f) {
+            return invalid3250("metric_scale_invalid_final_pxmm")
+        }
+
+        return MetricScale3250(
+            valid3250 = true,
+            pxPerMmSeed3250 = pxmmSeed3250,
+            hboxPxReference3250 = hboxPxReference3250,
+            hboxMmBeforeResidual3250 = hboxMmBeforeResidual3250,
+            hboxMmFinal3250 = hboxMmFinal3250,
+            pxPerMmFinal3250 = pxmmFinal3250,
+            reason3250 = "metric_scale_reinterpreted_from_final_hbox"
+        )
+    }
 
     private data class ClassifiedFirstEvidence3250(
         val seedBox3250: RectF?,

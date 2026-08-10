@@ -1987,8 +1987,6 @@ object DnpFacePipeline3250 {
                     roiH3250 = edgePackOd3250.h3250,
                     targetAnchorX3250 = radialHolePoseProbeOd3250.centerX3250,
                     firstIndexedFragments3250 = irisRadialOd3250.firstIndexedFragments3250,
-                    secondIndexedFragments3250 = irisRadialOd3250.secondIndexedFragments3250,
-                    // SECOND: faltaba en el cálculo.
                     secondaryInnerStructure3250 = irisRadialOd3250.secondFragments3250
                 )
             }
@@ -2050,10 +2048,7 @@ object DnpFacePipeline3250 {
                     roiH3250 = edgePackOi3250.h3250,
                     targetAnchorX3250 = radialHolePoseProbeOi3250.centerX3250,
                     firstIndexedFragments3250 = irisRadialOi3250.firstIndexedFragments3250,
-                    secondIndexedFragments3250 = irisRadialOi3250.secondIndexedFragments3250,
-                    // SECOND: faltaba en el cálculo.
-                    secondaryInnerStructure3250 =
-                        irisRadialOi3250.secondFragments3250
+                    secondaryInnerStructure3250 = irisRadialOi3250.secondFragments3250
                 )
             }
 
