@@ -7,12 +7,11 @@ import kotlin.math.max
 import kotlin.math.min
 
 /**
- * Hipótesis bilateral construida a partir de dos filas observadas o, cuando
- * falta exactamente un ojo, de una fila estricta y su espejo explícito.
+ * Hipótesis bilateral construida exclusivamente a partir de filas observadas.
  *
  * IMPORTANTE:
- * La pareja monocular original conserva prioridad cuando es válida.
- * Solamente si no es válida, una hipótesis corregida válida puede reemplazarla.
+ * La pareja monocular original es la única que puede quedar seleccionada.
+ * Las parejas guiadas son diagnóstico y nunca reemplazan evidencia monocular.
  *
  * La comparación vertical se hace por dy respecto de cada pupila:
  *
@@ -32,7 +31,7 @@ data class RadialHoleBilateralHypothesis3250(
     // Coherencia X bilateral expresada por la diferencia relativa de ancho.
     val widthDeltaFrac3250: Float,
 
-    // Calidad usada para elegir entre dos correcciones válidas.
+    // Calidad diagnóstica de la comparación bilateral.
     val score3250: Float,
     val valid3250: Boolean,
     val reason3250: String
@@ -41,8 +40,7 @@ data class RadialHoleBilateralHypothesis3250(
 /**
  * Resultado del validador bilateral.
  *
- * selected3250 contiene la pareja monocular original si es válida. Si no,
- * contiene la mejor pareja corregida real o el rescate unilateral espejado.
+ * selected3250 contiene sólo la pareja monocular original si es válida.
  */
 data class RadialHoleBilateralValidation3250(
     val valid3250: Boolean,
@@ -62,7 +60,7 @@ data class RadialHoleBilateralValidation3250(
 
     val hypotheses3250: List<RadialHoleBilateralHypothesis3250>,
 
-    // Pareja completa que debe gobernar el pipeline.
+    // Pareja monocular original; nunca contiene proyección ni espejo.
     val selected3250: RadialHoleBilateralHypothesis3250?,
     val reason3250: String,
 
@@ -84,9 +82,8 @@ data class RadialHoleBilateralValidation3250(
  * - detecta una diferencia vertical llamativa;
  * - busca probes completos ya observados cerca del dy contrario;
  * - mantiene la pareja monocular si es válida;
- * - si no es válida, selecciona la mejor pareja corregida válida;
- * - si falta exactamente un ojo, puede rescatarlo desde el probe estricto del
- *   otro ojo usando los centros pupilares recibidos por el caller;
+ * - conserva las alternativas guiadas sólo como auditoría;
+ * - si falta un ojo, conserva ese fallo y retorna selected3250=null;
  * - registra ancho y px/mm para comparar después.
  *
  * Lo que no hace:
@@ -94,7 +91,7 @@ data class RadialHoleBilateralValidation3250(
  * - no promedia px/mm;
  * - no exige anchos OD/OI iguales;
  * - no mueve ni deforma el FIL;
- * - no declara el probe espejado como observación estricta.
+ * - no proyecta ni espeja probes entre ojos.
  */
 fun validateRadialHoleWidthCrossEye3250(
     odSelection3250: RadialHoleWidthSelection3250,
@@ -112,11 +109,8 @@ fun validateRadialHoleWidthCrossEye3250(
     minProbeShapeQuality3250: Float = 0.15f,
     minProbeSupport3250: Float = 0.25f,
 
-    // Centros pupilares en coordenadas de imagen. Se agregan al final para
-    // conservar las llamadas posicionales existentes. Sólo se usan cuando
-    // falta exactamente un ojo: permiten trasladar y espejar el probe sano
-    // sin asumir que ambos ojos están a la misma altura ni que el rostro está
-    // perfectamente centrado.
+    // Conservados sólo para compatibilidad binaria con llamadas existentes.
+    // El bilateral no los usa para fabricar geometría entre ojos.
     odPupilX3250: Float = Float.NaN,
     odPupilY3250: Float = Float.NaN,
     oiPupilX3250: Float = Float.NaN,
@@ -198,111 +192,9 @@ fun validateRadialHoleWidthCrossEye3250(
             Float.NaN
         }
 
-    // Rescate unilateral: no inventa bordes a partir de ruido del ojo que
-    // falta. Copia la geometría completa del único probe estricto disponible,
-    // la refleja en X alrededor de los centros pupilares y conserva su dy.
-    val rescuedOdProbe3250 =
-        if (odAnchor3250 == null && oiAnchor3250 != null) {
-            mirrorProbeToOtherEye3250(
-                sourceProbe3250 = oiAnchor3250,
-                sourcePupilX3250 = oiPupilX3250,
-                sourcePupilY3250 = oiPupilY3250,
-                targetEye3250 = "OD",
-                targetPupilX3250 = odPupilX3250,
-                targetPupilY3250 = odPupilY3250
-            )
-        } else {
-            null
-        }
-
-    val rescuedOiProbe3250 =
-        if (oiAnchor3250 == null && odAnchor3250 != null) {
-            mirrorProbeToOtherEye3250(
-                sourceProbe3250 = odAnchor3250,
-                sourcePupilX3250 = odPupilX3250,
-                sourcePupilY3250 = odPupilY3250,
-                targetEye3250 = "OI",
-                targetPupilX3250 = oiPupilX3250,
-                targetPupilY3250 = oiPupilY3250
-            )
-        } else {
-            null
-        }
-
-    val rescueHypothesis3250 =
-        when {
-            rescuedOdProbe3250 != null && oiAnchor3250 != null ->
-                buildBilateralHypothesis3250(
-                    mode3250 = "OI_MIRRORED_TO_OD_RESCUE",
-                    odProbe3250 = rescuedOdProbe3250,
-                    oiProbe3250 = oiAnchor3250,
-                    targetDyFromPupilPx3250 =
-                        oiAnchor3250.dyFromPupilPx3250,
-                    vboxRefPx3250 = vboxRefPx3250,
-                    maxAllowedDyPx3250 = yProbeTolerancePx3250,
-                    requireDyCompatibility3250 = true,
-                    maxAllowedWidthDeltaFrac3250 =
-                        maxWidthDeltaFrac3250,
-                    minProbeShapeQuality3250 = minProbeShapeQuality3250,
-                    minProbeSupport3250 = minProbeSupport3250
-                )
-
-            rescuedOiProbe3250 != null && odAnchor3250 != null ->
-                buildBilateralHypothesis3250(
-                    mode3250 = "OD_MIRRORED_TO_OI_RESCUE",
-                    odProbe3250 = odAnchor3250,
-                    oiProbe3250 = rescuedOiProbe3250,
-                    targetDyFromPupilPx3250 =
-                        odAnchor3250.dyFromPupilPx3250,
-                    vboxRefPx3250 = vboxRefPx3250,
-                    maxAllowedDyPx3250 = yProbeTolerancePx3250,
-                    requireDyCompatibility3250 = true,
-                    maxAllowedWidthDeltaFrac3250 =
-                        maxWidthDeltaFrac3250,
-                    minProbeShapeQuality3250 = minProbeShapeQuality3250,
-                    minProbeSupport3250 = minProbeSupport3250
-                )
-
-            else -> null
-        }
-
-    if (rescueHypothesis3250 != null) {
-        val rescueValid3250 = rescueHypothesis3250.valid3250
-
-        return RadialHoleBilateralValidation3250(
-            valid3250 = rescueValid3250,
-            triggered3250 = true,
-            vboxRefPx3250 = vboxRefPx3250,
-            yTriggerPx3250 = yTriggerPx3250,
-            yProbeTolerancePx3250 = yProbeTolerancePx3250,
-            maxWidthDeltaFrac3250 = maxWidthDeltaFrac3250,
-            originalOdDyFromPupilPx3250 = odDy3250,
-            originalOiDyFromPupilPx3250 = oiDy3250,
-            originalDyDeltaPx3250 = originalDyDeltaPx3250,
-            originalDyDeltaFracVbox3250 = originalDyDeltaFrac3250,
-            hypotheses3250 = listOf(rescueHypothesis3250),
-            selected3250 = rescueHypothesis3250.takeIf { rescueValid3250 },
-            reason3250 =
-                when (rescueHypothesis3250.mode3250) {
-                    "OI_MIRRORED_TO_OD_RESCUE" ->
-                        if (rescueValid3250) {
-                            "missing_od_rescued_by_mirrored_oi"
-                        } else {
-                            "mirrored_oi_to_od_rescue_invalid"
-                        }
-
-                    else ->
-                        if (rescueValid3250) {
-                            "missing_oi_rescued_by_mirrored_od"
-                        } else {
-                            "mirrored_od_to_oi_rescue_invalid"
-                        }
-                },
-            originalOdProbe3250 = odAnchor3250,
-            originalOiProbe3250 = oiAnchor3250
-        )
-    }
-
+    // Contrato monocular: si falta evidencia observada de un ojo, el fallo se
+    // conserva. El bilateral no fabrica geometría, fila, ancho ni escala para
+    // métricas o visualización oficial a partir del ojo contrario.
     if (odAnchor3250 == null || oiAnchor3250 == null) {
         return RadialHoleBilateralValidation3250(
             valid3250 = false,
@@ -317,7 +209,7 @@ fun validateRadialHoleWidthCrossEye3250(
             originalDyDeltaFracVbox3250 = originalDyDeltaFrac3250,
             hypotheses3250 = emptyList(),
             selected3250 = null,
-            reason3250 = "passive_missing_od_or_oi_anchor_probe",
+            reason3250 = "missing_observed_od_or_oi_anchor_probe",
             originalOdProbe3250 = odAnchor3250,
             originalOiProbe3250 = oiAnchor3250
         )
@@ -406,8 +298,8 @@ fun validateRadialHoleWidthCrossEye3250(
             oiGuidedHypothesis3250
         )
 
-    // La pareja monocular original tiene prioridad.
-    // Solamente si no es válida se busca una pareja corregida.
+    // Mejor alternativa guiada, registrada únicamente para explicar por qué
+    // falló la pareja original. No tiene autoridad sobre selected3250.
     val correctedHypothesis3250 =
         listOf(
             odGuidedHypothesis3250,
@@ -424,10 +316,10 @@ fun validateRadialHoleWidthCrossEye3250(
                 }
             )
 
+    // Las parejas guiadas se conservan sólo como diagnóstico. Nunca reemplazan
+    // la pareja observada monocular ni alimentan el rendering oficial.
     val selected3250 =
-        originalHypothesis3250
-            .takeIf { it.valid3250 }
-            ?: correctedHypothesis3250
+        originalHypothesis3250.takeIf { it.valid3250 }
 
     val recommendationValid3250 =
         selected3250?.valid3250 == true
@@ -452,18 +344,12 @@ fun validateRadialHoleWidthCrossEye3250(
                     "ORIGINAL_MONOCULAR_PAIR" ->
                 "original_x_pair_compatible"
 
-            recommendationValid3250 &&
-                    selected3250.mode3250 ==
-                    "OD_DY_PROJECTED_TO_OI" ->
-                "oi_real_row_confirms_od_x"
-
-            recommendationValid3250 &&
-                    selected3250.mode3250 ==
-                    "OI_DY_PROJECTED_TO_OD" ->
-                "od_real_row_confirms_oi_x"
-
             else ->
-                "no_cross_eye_x_compatible_pair"
+                if (correctedHypothesis3250?.valid3250 == true) {
+                    "original_pair_invalid_guided_pair_audit_only"
+                } else {
+                    "no_cross_eye_x_compatible_pair"
+                }
         },
         originalOdProbe3250 = odAnchor3250,
         originalOiProbe3250 = oiAnchor3250
@@ -562,125 +448,6 @@ private fun probeComparator3250():
         -safeFiniteAbs3250(it.widthErrFrac3250)
     }
 
-/**
- * Proyecta un probe al ojo contrario.
- *
- * X se refleja y traslada entre centros pupilares:
- *
- *     xTarget = targetPupilX - (xSource - sourcePupilX)
- *
- * Y sólo se traslada para conservar dy respecto de la pupila. Las paredes
- * izquierda/derecha se intercambian después del espejo. Los índices y tracks
- * se invalidan porque pertenecen al ojo fuente y no son observaciones reales
- * del ojo rescatado.
- */
-private fun mirrorProbeToOtherEye3250(
-    sourceProbe3250: RadialHoleWidthRowProbe3250,
-    sourcePupilX3250: Float,
-    sourcePupilY3250: Float,
-    targetEye3250: String,
-    targetPupilX3250: Float,
-    targetPupilY3250: Float
-): RadialHoleWidthRowProbe3250? {
-    val sourceGeometryOk3250 =
-        sourceProbe3250.strictValid3250 &&
-                sourceProbe3250.probeable3250 &&
-                !sourceProbe3250.leftClassifiedExterior3250 &&
-                !sourceProbe3250.rightClassifiedExterior3250 &&
-                sourceProbe3250.leftInnerWallX3250.isFinite() &&
-                sourceProbe3250.rightInnerWallX3250.isFinite() &&
-                sourceProbe3250.leftInnerWallX3250 <
-                sourceProbe3250.rightInnerWallX3250 &&
-                sourceProbe3250.yPx3250.isFinite() &&
-                sourceProbe3250.dyFromPupilPx3250.isFinite() &&
-                sourceProbe3250.widthPx3250.isFinite() &&
-                sourceProbe3250.widthPx3250 > 1f &&
-                sourceProbe3250.pxPerMmFromWidth3250.isFinite() &&
-                sourceProbe3250.pxPerMmFromWidth3250 > 0.1f
-
-    val pupilsOk3250 =
-        sourcePupilX3250.isFinite() &&
-                sourcePupilY3250.isFinite() &&
-                targetPupilX3250.isFinite() &&
-                targetPupilY3250.isFinite()
-
-    if (!sourceGeometryOk3250 || !pupilsOk3250) return null
-
-    fun mirrorX3250(x3250: Float): Float =
-        if (x3250.isFinite()) {
-            targetPupilX3250 - (x3250 - sourcePupilX3250)
-        } else {
-            Float.NaN
-        }
-
-    fun translateY3250(y3250: Float): Float =
-        if (y3250.isFinite()) {
-            y3250 + (targetPupilY3250 - sourcePupilY3250)
-        } else {
-            Float.NaN
-        }
-
-    val targetLeftX3250 =
-        mirrorX3250(sourceProbe3250.rightInnerWallX3250)
-
-    val targetRightX3250 =
-        mirrorX3250(sourceProbe3250.leftInnerWallX3250)
-
-    val targetY3250 =
-        targetPupilY3250 - sourceProbe3250.dyFromPupilPx3250
-
-    if (
-        !targetLeftX3250.isFinite() ||
-        !targetRightX3250.isFinite() ||
-        targetLeftX3250 >= targetRightX3250 ||
-        !targetY3250.isFinite()
-    ) {
-        return null
-    }
-
-    return sourceProbe3250.copy(
-        eye3250 = targetEye3250,
-        yPx3250 = targetY3250,
-        dyFromPupilPx3250 = sourceProbe3250.dyFromPupilPx3250,
-        leftInnerWallX3250 = targetLeftX3250,
-        rightInnerWallX3250 = targetRightX3250,
-        centerX3250 = mirrorX3250(sourceProbe3250.centerX3250),
-        leftColumnShapeQuality3250 =
-            sourceProbe3250.rightColumnShapeQuality3250,
-        rightColumnShapeQuality3250 =
-            sourceProbe3250.leftColumnShapeQuality3250,
-        leftColumnCoverage3250 =
-            sourceProbe3250.rightColumnCoverage3250,
-        rightColumnCoverage3250 =
-            sourceProbe3250.leftColumnCoverage3250,
-        strictValid3250 = false,
-        probeable3250 = true,
-        seedX3250 = mirrorX3250(sourceProbe3250.seedX3250),
-        leftSourcePolyIndex3250 = -1,
-        rightSourcePolyIndex3250 = -1,
-        leftSourceSegIndex3250 = -1,
-        rightSourceSegIndex3250 = -1,
-        source3250 = "MIRRORED_${sourceProbe3250.eye3250}_TO_$targetEye3250",
-        reason3250 = "rescued_from_strict_${sourceProbe3250.eye3250.lowercase()}_probe",
-        leftWallTrackId3250 = -1,
-        rightWallTrackId3250 = -1,
-        leftWallYMin3250 =
-            translateY3250(sourceProbe3250.rightWallYMin3250),
-        leftWallYMax3250 =
-            translateY3250(sourceProbe3250.rightWallYMax3250),
-        rightWallYMin3250 =
-            translateY3250(sourceProbe3250.leftWallYMin3250),
-        rightWallYMax3250 =
-            translateY3250(sourceProbe3250.leftWallYMax3250),
-        leftEndpointInterpolated3250 = true,
-        rightEndpointInterpolated3250 = true,
-        leftWallObservedRows3250 = 0,
-        rightWallObservedRows3250 = 0,
-        leftWallFragmentCount3250 = 0,
-        rightWallFragmentCount3250 = 0
-    )
-}
-
 private fun buildBilateralHypothesis3250(
     mode3250: String,
     odProbe3250: RadialHoleWidthRowProbe3250?,
@@ -778,16 +545,6 @@ private fun buildBilateralHypothesis3250(
             "OI_DY_PROJECTED_TO_OD" ->
                 oiProbe3250.strictValid3250 &&
                         odProbe3250.probeable3250
-
-            "OD_MIRRORED_TO_OI_RESCUE" ->
-                odProbe3250.strictValid3250 &&
-                        oiProbe3250.probeable3250 &&
-                        !oiProbe3250.strictValid3250
-
-            "OI_MIRRORED_TO_OD_RESCUE" ->
-                oiProbe3250.strictValid3250 &&
-                        odProbe3250.probeable3250 &&
-                        !odProbe3250.strictValid3250
 
             else -> false
         }
@@ -908,8 +665,8 @@ fun radialHoleBilateralValidationLogLine3250(
             }
 
     return "RADIAL_HOLE_CROSS_EYE_VALIDATOR3250 " +
-            "passive=false " +
-            "action=SELECT_ORIGINAL_ELSE_REAL_CROSS_EYE_ELSE_MIRRORED_SINGLE_EYE " +
+            "authority=MONOCULAR_ONLY " +
+            "action=AUDIT_CROSS_EYE_KEEP_ORIGINAL " +
             "recommendationValid=${result3250.valid3250} " +
             "triggered=${result3250.triggered3250} " +
             "vboxRef=${fmtBilateral13250(result3250.vboxRefPx3250)} " +

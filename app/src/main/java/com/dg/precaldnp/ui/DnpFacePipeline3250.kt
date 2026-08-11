@@ -1345,9 +1345,11 @@ object DnpFacePipeline3250 {
                 pupilX3250 = preSeedPupilOdLocal3250.x,
                 pupilY3250 = preSeedPupilOdLocal3250.y,
                 midlineX3250 = midlineOdXLocal3250,
+                filCenterXPx3250 = filInputOd3250.priorAnchorLocal3250.x,
                 hboxInnerMm3250 = filHboxMm.toFloat(),
                 pxPerMmGuess3250 = roiSrc.pxPerMmGuessFace,
                 filAxisToHboxDyMm3250 = filAxisToHboxDyOdMm3250,
+
 
                 // Contrato duro: ninguna búsqueda/proyección supera 8 % y
                 // ningún ajuste al FIL puede separarse más de 0,50 mm.
@@ -1460,7 +1462,9 @@ object DnpFacePipeline3250 {
                 scannerRawLine3250 = null,
                 grayRoiU83250 = edgePackOd3250.grayU83250,
                 drawAllCandidates3250 = false,
-                drawRejectedFirstContacts3250 = false
+                drawRejectedFirstContacts3250 = true,
+                drawImpactedSourcePolylines3250 = true,
+                drawRejectedSourcePolylines3250 = true
             )
 
         saveRadialHoleDebugPng3250(
@@ -1475,6 +1479,7 @@ object DnpFacePipeline3250 {
                 pupilX3250 = preSeedPupilOiLocal3250.x,
                 pupilY3250 = preSeedPupilOiLocal3250.y,
                 midlineX3250 = midlineOiXLocal3250,
+                filCenterXPx3250 = filInputOi3250.priorAnchorLocal3250.x,
                 hboxInnerMm3250 = filHboxMm.toFloat(),
                 pxPerMmGuess3250 = roiSrc.pxPerMmGuessFace,
                 filAxisToHboxDyMm3250 = filAxisToHboxDyOiMm3250,
@@ -1589,7 +1594,9 @@ object DnpFacePipeline3250 {
                 scannerRawLine3250 = null,
                 grayRoiU83250 = edgePackOi3250.grayU83250,
                 drawAllCandidates3250 = false,
-                drawRejectedFirstContacts3250 = false
+                drawRejectedFirstContacts3250 = true,
+                drawImpactedSourcePolylines3250 = true,
+                drawRejectedSourcePolylines3250 = true
             )
 
         saveRadialHoleDebugPng3250(

@@ -18,6 +18,8 @@ package com.dg.precaldnp.facepipeline.seed
  * - Dentro de la pareja ganadora elige X Max.
  * - FIL y expectativa no reemplazan la identidad continua del arco.
  * - Valida contra HBOX esperado con px/mm previo e independiente.
+ * - Valida XL y XR por separado contra el FIL colocado en X por un prior
+ *   independiente; una pareja trasladada ya no pasa sólo por conservar ancho.
  * - Entrega px/mm y la Y observada de cada ojo para sembrar su FIL.
  *
  * Los nombres públicos que contienen Proposal3250 se conservan para no romper
@@ -28,6 +30,7 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
+import android.graphics.Path
 import android.graphics.PointF
 import androidx.core.graphics.createBitmap
 import kotlin.math.abs
@@ -43,6 +46,21 @@ import kotlin.math.roundToInt
  */
 private const val MAX_RELATIVE_TOLERANCE_FRAC3250 = 0.08f
 private const val MAX_FIL_TOLERANCE_MM3250 = 0.50f
+private const val MIN_VALID_DISTANCE_MM3250 = 1e-4f
+
+private fun pxToMm3250(px3250: Float, pxPerMm3250: Float): Float =
+    if (px3250.isFinite() && pxPerMm3250.isFinite() && pxPerMm3250 > 0.1f) {
+        px3250 / pxPerMm3250
+    } else {
+        Float.NaN
+    }
+
+private fun mmToPx3250(mm3250: Float, pxPerMm3250: Float): Float =
+    if (mm3250.isFinite() && pxPerMm3250.isFinite() && pxPerMm3250 > 0.1f) {
+        mm3250 * pxPerMm3250
+    } else {
+        Float.NaN
+    }
 
 private fun cappedPositive3250(value3250: Float, hardMax3250: Float): Float =
     if (value3250.isFinite() && value3250 > 0f) {
@@ -87,16 +105,15 @@ private fun effectiveCurveResidualMm3250(
         MAX_FIL_TOLERANCE_MM3250
     )
 
-private fun effectiveProjectionTolerancePx3250(
-    input3250: RadialHoleWidthInputProposal3250,
-    expectedWidthPx3250: Float
+private fun effectiveProjectionToleranceMm3250(
+    input3250: RadialHoleWidthInputProposal3250
 ): Float =
     min(
         cappedPositive3250(
-            input3250.expectedYTolPx3250,
-            expectedWidthPx3250 * MAX_RELATIVE_TOLERANCE_FRAC3250
+            input3250.expectedYTolMm3250,
+            input3250.hboxInnerMm3250 * MAX_RELATIVE_TOLERANCE_FRAC3250
         ),
-        expectedWidthPx3250 *
+        input3250.hboxInnerMm3250 *
                 cappedPositive3250(
                     input3250.maxProjectionFrac3250,
                     MAX_RELATIVE_TOLERANCE_FRAC3250
@@ -167,9 +184,11 @@ data class RadialHoleWidthInputProposal3250(
 
     // Conservado por compatibilidad: sólo agrupa continuidad vertical de runs.
     // NO autoriza diferencia de Y entre los extremos del ancho.
+    @Deprecated("Sin autoridad: las dos paredes se miden en la misma fila")
     val pairMaxYDiffPx3250: Float = 12f,
 
     // Tolerancia contra Y esperada del HBOX del FIL.
+    @Deprecated("Sin autoridad: usar expectedYTolMm3250")
     val expectedYTolPx3250: Float = 14f,
 
     // Tolerancia de aceptación contra HBOX esperado.
@@ -198,7 +217,9 @@ data class RadialHoleWidthInputProposal3250(
     val maxWallYPathRatio3250: Float = 1.08f,
     val maxWallYDirectionChanges3250: Int = 1,
     val maxWallRowMultiplicity3250: Float = 1.08f,
+    @Deprecated("Sin autoridad: usar maxWallAbruptJumpMm3250")
     val maxWallRowJumpXPx3250: Float = 2.75f,
+    @Deprecated("Sin autoridad: usar maxWallLineRmsMm3250")
     val maxWallLineRmsPx3250: Float = 1.75f,
     val minWallShapeQuality3250: Float = 0.35f,
 
@@ -231,7 +252,23 @@ data class RadialHoleWidthInputProposal3250(
      * expresada como fracción del HBOX esperado, no del número de vértices de
      * la polilínea fuente.
      */
-    val maxSourcePolySweepFrac3250: Float = 0.08f
+    val maxSourcePolySweepFrac3250: Float = 0.08f,
+
+    // Toda autoridad geométrica nueva se expresa en mm. Las coordenadas y el
+    // raster continúan en px; la comparación siempre usa pxPerMmGuess3250.
+    val expectedYTolMm3250: Float = 3.00f,
+    val maxWallAbruptJumpMm3250: Float = 0.50f,
+    val maxWallLineRmsMm3250: Float = 0.30f,
+    val maxRadialContactGapMm3250: Float = 6.00f,
+    val closedPolylineEndpointTolMm3250: Float = 0.60f,
+    val sameGeometryDedupMm3250: Float = 0.10f,
+
+    /**
+     * Centro X independiente del FIL ya colocado por el prior del pipeline.
+     * Debe recibir `correctedAnchor.x`; nunca se reconstruye desde las paredes
+     * candidatas porque eso haría invariante la validación a traslaciones X.
+     */
+    val filCenterXPx3250: Float = Float.NaN
 )
 
 /**
@@ -426,7 +463,16 @@ data class RadialHoleWidthCandidate3250(
     val leftHasDistinctOuterCompanion3250: Boolean = false,
     val rightHasDistinctOuterCompanion3250: Boolean = false,
     val leftClassifiedExterior3250: Boolean = false,
-    val rightClassifiedExterior3250: Boolean = false
+    val rightClassifiedExterior3250: Boolean = false,
+
+    // Gate absoluto de X contra el FIL colocado independientemente.
+    val filXAvailable3250: Boolean = false,
+    val filXCompatible3250: Boolean = false,
+    val expectedFilLeftXPx3250: Float = Float.NaN,
+    val expectedFilRightXPx3250: Float = Float.NaN,
+    val leftFilXResidualPx3250: Float = Float.NaN,
+    val rightFilXResidualPx3250: Float = Float.NaN,
+    val centerFilXResidualPx3250: Float = Float.NaN
 )
 
 data class RadialHoleWidthSelection3250(
@@ -621,11 +667,6 @@ fun selectRadialHoleWidthCandidate3250(
 }
 
 
-fun buildRadialHoleWidthCandidates3250(
-    input3250: RadialHoleWidthInputProposal3250
-): List<RadialHoleWidthCandidate3250> =
-    buildRadialHoleWidthCandidatePack3250(input3250).candidates3250
-
 private data class RadialHoleWidthCandidatePack3250(
     val candidates3250: List<RadialHoleWidthCandidate3250>,
     val rowProbes3250: List<RadialHoleWidthRowProbe3250>,
@@ -658,7 +699,7 @@ private fun mergeRadialHoleWidthRowProbes3250(
                     probe3250.leftInnerWallX3250.isFinite() &&
                     probe3250.rightInnerWallX3250.isFinite() &&
                     probe3250.widthPx3250.isFinite() &&
-                    probe3250.widthPx3250 > 40f
+                    probe3250.widthPx3250 > 0f
         }
         .groupBy { probe3250 ->
             listOf(
@@ -711,7 +752,11 @@ private data class DenseWallFragmentTrace3250(
     val sourceSegMax3250: Int,
     val yMin3250: Float,
     val yMax3250: Float,
-    val observedRayCount3250: Int
+    val observedRayCount3250: Int,
+    // Un corte por excursión X es una frontera física irreversible. No es un
+    // hueco de observación y glueDenseWallTracks3250 no puede atravesarlo.
+    val cutBeforeByXExcursion3250: Boolean = false,
+    val cutAfterByXExcursion3250: Boolean = false
 )
 
 private data class DenseWallValidatedJoin3250(
@@ -731,7 +776,9 @@ private data class DenseWallRun3250(
     val trackId3250: Int = -1,
     val fragmentCount3250: Int = 1,
     val fragments3250: List<DenseWallFragmentTrace3250> = emptyList(),
-    val validatedJoins3250: List<DenseWallValidatedJoin3250> = emptyList()
+    val validatedJoins3250: List<DenseWallValidatedJoin3250> = emptyList(),
+    val decisionPxPerMm3250: Float,
+    val sameGeometryDedupMm3250: Float
 ) {
     val yMin3250: Float
         get() = points3250.map { it.p3250.y }.filter { it.isFinite() }.minOrNull() ?: Float.NaN
@@ -751,15 +798,21 @@ private data class DenseWallRowSample3250(
     val xMedian3250: Float
 )
 
+private data class DenseWallXSector3250(
+    val points3250: List<DensePoint3250>,
+    val cutBeforeByXExcursion3250: Boolean,
+    val cutAfterByXExcursion3250: Boolean
+)
+
 private data class IndexedBoundarySupport3250(
     val run3250: DenseWallRun3250,
     val boundaryX3250: Float,
-    val xTolerancePx3250: Float,
+    val xToleranceMm3250: Float,
     val boundarySupportPts3250: List<DensePoint3250>,
     val distinctYRows3250: Int,
     val ySpanPx3250: Float,
     val coverage3250: Float,
-    val maxProjectionGapPx3250: Float,
+    val maxProjectionGapMm3250: Float,
     val hasDistinctOuterCompanion3250: Boolean = false,
     val classifiedExterior3250: Boolean = false
 ) {
@@ -829,6 +882,70 @@ private data class FilShapeAudit3250(
     val medianResidualPx3250: Float
 )
 
+private data class FilHBoxXExpectation3250(
+    val available3250: Boolean,
+    val leftXPx3250: Float,
+    val rightXPx3250: Float
+)
+
+/**
+ * Interseca el FIL físico con la fila HBOX (`filAxisToHboxDyMm3250`) y lleva
+ * esos dos X a ROI usando un centro X independiente del candidato radial.
+ */
+private fun expectedFilHBoxX3250(
+    input3250: RadialHoleWidthInputProposal3250
+): FilHBoxXExpectation3250 {
+    val fil3250 = input3250.filPtsMm3250
+        .filter { it.x.isFinite() && it.y.isFinite() }
+    if (
+        fil3250.size < 3 ||
+        !input3250.filCenterXPx3250.isFinite() ||
+        !input3250.filAxisToHboxDyMm3250.isFinite() ||
+        !input3250.pxPerMmGuess3250.isFinite() ||
+        input3250.pxPerMmGuess3250 <= 0.1f
+    ) {
+        return FilHBoxXExpectation3250(false, Float.NaN, Float.NaN)
+    }
+
+    val targetYMm3250 = input3250.filAxisToHboxDyMm3250
+    val intersectionsMm3250 = ArrayList<Float>()
+    for (i3250 in fil3250.indices) {
+        val a3250 = fil3250[i3250]
+        val b3250 = fil3250[(i3250 + 1) % fil3250.size]
+        val da3250 = a3250.y - targetYMm3250
+        val db3250 = b3250.y - targetYMm3250
+        if (da3250 == 0f) intersectionsMm3250 += a3250.x
+        if (da3250 * db3250 > 0f || a3250.y == b3250.y) continue
+        val t3250 =
+            ((targetYMm3250 - a3250.y) / (b3250.y - a3250.y))
+                .coerceIn(0f, 1f)
+        intersectionsMm3250 += a3250.x + (b3250.x - a3250.x) * t3250
+    }
+
+    val uniqueMm3250 = intersectionsMm3250
+        .filter { it.isFinite() }
+        .sorted()
+        .fold(ArrayList<Float>()) { out3250, x3250 ->
+            if (out3250.isEmpty() || abs(out3250.last() - x3250) > 0.01f) {
+                out3250 += x3250
+            }
+            out3250
+        }
+    if (uniqueMm3250.size < 2) {
+        return FilHBoxXExpectation3250(false, Float.NaN, Float.NaN)
+    }
+
+    return FilHBoxXExpectation3250(
+        available3250 = true,
+        leftXPx3250 =
+            input3250.filCenterXPx3250 +
+                    uniqueMm3250.first() * input3250.pxPerMmGuess3250,
+        rightXPx3250 =
+            input3250.filCenterXPx3250 +
+                    uniqueMm3250.last() * input3250.pxPerMmGuess3250
+    )
+}
+
 private fun auditFilShapeForCandidate3250(
     input3250: RadialHoleWidthInputProposal3250,
     centerX3250: Float,
@@ -877,8 +994,7 @@ private fun auditFilShapeForCandidate3250(
             index3250 % stride3250 == 0
         }
 
-    val tolerancePx3250 =
-        effectiveFilToleranceMm3250(input3250) * pxPerMm3250
+    val toleranceMm3250 = effectiveFilToleranceMm3250(input3250)
 
     val sectorCount3250 = 12
     val matchedSectorFlags3250 = BooleanArray(sectorCount3250)
@@ -920,7 +1036,7 @@ private fun auditFilShapeForCandidate3250(
             residuals3250 += residual3250
         }
 
-        if (residual3250 <= tolerancePx3250) {
+        if (pxToMm3250(residual3250, pxPerMm3250) <= toleranceMm3250) {
             matched3250++
             val sector3250 =
                 (
@@ -940,13 +1056,15 @@ private fun auditFilShapeForCandidate3250(
 
     val medianResidualPx3250 =
         medianFloat3250(residuals3250)
+    val medianResidualMm3250 =
+        pxToMm3250(medianResidualPx3250, pxPerMm3250)
 
     val residualScore3250 =
-        if (medianResidualPx3250.isFinite()) {
+        if (medianResidualMm3250.isFinite()) {
             (
                     1f -
-                            medianResidualPx3250 /
-                            (tolerancePx3250 * 2f)
+                            medianResidualMm3250 /
+                            (toleranceMm3250 * 2f)
                     ).coerceIn(0f, 1f)
         } else {
             0f
@@ -966,8 +1084,8 @@ private fun auditFilShapeForCandidate3250(
     val compatible3250 =
         coverage3250 >= input3250.minFilShapeCoverage3250 &&
                 matchedSectors3250 >= input3250.minFilShapeSectors3250 &&
-                medianResidualPx3250.isFinite() &&
-                medianResidualPx3250 <= tolerancePx3250
+                medianResidualMm3250.isFinite() &&
+                medianResidualMm3250 <= toleranceMm3250
 
     return FilShapeAudit3250(
         available3250 = true,
@@ -998,7 +1116,11 @@ private fun buildRadialIndexedBoundaryCandidatePack3250(
     input3250: RadialHoleWidthInputProposal3250
 ): RadialHoleWidthCandidatePack3250 {
     val expectedWidthPx3250 = expectedWidthPx3250(input3250)
-    if (!expectedWidthPx3250.isFinite() || expectedWidthPx3250 <= 20f) {
+    if (
+        !expectedWidthPx3250.isFinite() ||
+        pxToMm3250(expectedWidthPx3250, input3250.pxPerMmGuess3250) <=
+        MIN_VALID_DISTANCE_MM3250
+    ) {
         return RadialHoleWidthCandidatePack3250(
             candidates3250 = emptyList(),
             rowProbes3250 = emptyList(),
@@ -1007,8 +1129,10 @@ private fun buildRadialIndexedBoundaryCandidatePack3250(
     }
 
     val expectedY3250 = expectedHboxYPx3250(input3250)
+    val projectionToleranceMm3250 =
+        effectiveProjectionToleranceMm3250(input3250)
     val projectionTolerancePx3250 =
-        effectiveProjectionTolerancePx3250(input3250, expectedWidthPx3250)
+        mmToPx3250(projectionToleranceMm3250, input3250.pxPerMmGuess3250)
     if (
         !expectedY3250.isFinite() ||
         !projectionTolerancePx3250.isFinite() ||
@@ -1058,7 +1182,8 @@ private fun buildRadialIndexedBoundaryCandidatePack3250(
             side3250 = -1,
             sourceByIndex3250 = sourceByIndex3250,
             maxSweepFrac3250 = input3250.maxSourcePolySweepFrac3250,
-            expectedWidthPx3250 = expectedWidthPx3250
+            expectedWidthPx3250 = expectedWidthPx3250,
+            input3250 = input3250
         )
 
     val rightRunFragments3250 =
@@ -1067,7 +1192,8 @@ private fun buildRadialIndexedBoundaryCandidatePack3250(
             side3250 = +1,
             sourceByIndex3250 = sourceByIndex3250,
             maxSweepFrac3250 = input3250.maxSourcePolySweepFrac3250,
-            expectedWidthPx3250 = expectedWidthPx3250
+            expectedWidthPx3250 = expectedWidthPx3250,
+            input3250 = input3250
         )
 
     /*
@@ -1079,15 +1205,13 @@ private fun buildRadialIndexedBoundaryCandidatePack3250(
     val leftRuns3250 =
         glueDenseWallTracks3250(
             fragments3250 = leftRunFragments3250,
-            input3250 = input3250,
-            expectedWidthPx3250 = expectedWidthPx3250
+            input3250 = input3250
         )
 
     val rightRuns3250 =
         glueDenseWallTracks3250(
             fragments3250 = rightRunFragments3250,
-            input3250 = input3250,
-            expectedWidthPx3250 = expectedWidthPx3250
+            input3250 = input3250
         )
 
     val rawLeftBoundaries3250 =
@@ -1095,8 +1219,7 @@ private fun buildRadialIndexedBoundaryCandidatePack3250(
             indexedBoundarySupport3250(
                 run3250 = run3250,
                 side3250 = -1,
-                input3250 = input3250,
-                expectedWidthPx3250 = expectedWidthPx3250
+                input3250 = input3250
             )
         }
 
@@ -1105,8 +1228,7 @@ private fun buildRadialIndexedBoundaryCandidatePack3250(
             indexedBoundarySupport3250(
                 run3250 = run3250,
                 side3250 = +1,
-                input3250 = input3250,
-                expectedWidthPx3250 = expectedWidthPx3250
+                input3250 = input3250
             )
         }
 
@@ -1114,16 +1236,14 @@ private fun buildRadialIndexedBoundaryCandidatePack3250(
         classifyDistinctParallelWalls3250(
             boundaries3250 = rawLeftBoundaries3250,
             side3250 = -1,
-            input3250 = input3250,
-            expectedWidthPx3250 = expectedWidthPx3250
+            input3250 = input3250
         )
 
     val rightBoundaries3250 =
         classifyDistinctParallelWalls3250(
             boundaries3250 = rawRightBoundaries3250,
             side3250 = +1,
-            input3250 = input3250,
-            expectedWidthPx3250 = expectedWidthPx3250
+            input3250 = input3250
         )
 
     if (leftBoundaries3250.isEmpty() || rightBoundaries3250.isEmpty()) {
@@ -1210,7 +1330,7 @@ private fun buildRadialIndexedBoundaryCandidatePack3250(
             }
 
             val mergedPairLines3250 =
-                mergeIndexedSameYLines3250(pairLines3250)
+                mergeIndexedSameYLines3250(pairLines3250, input3250)
 
             // El par necesita soporte radial original desde ambos laterales.
             // Las Y intermedias pueden provenir de la intersección/interpolación
@@ -1226,7 +1346,7 @@ private fun buildRadialIndexedBoundaryCandidatePack3250(
     }
 
     val uniqueLines3250 =
-        mergeIndexedSameYLines3250(lines3250)
+        mergeIndexedSameYLines3250(lines3250, input3250)
 
     if (uniqueLines3250.isEmpty()) {
         val leftRange3250 =
@@ -1256,7 +1376,7 @@ private fun buildRadialIndexedBoundaryCandidatePack3250(
                 line3250 = line3250,
                 expectedWidthPx3250 = expectedWidthPx3250,
                 expectedY3250 = expectedY3250,
-                projectionTolerancePx3250 = projectionTolerancePx3250
+                projectionToleranceMm3250 = projectionToleranceMm3250
             )
         }
 
@@ -1290,6 +1410,10 @@ private fun buildRadialIndexedBoundaryCandidatePack3250(
                     candidate3250.wallPairValid3250 &&
                             candidate3250.widthCompatible3250 &&
                             !candidate3250.yPriorWarning3250 &&
+                            candidate3250.filXAvailable3250 &&
+                            candidate3250.filXCompatible3250 &&
+                            candidate3250.filShapeAvailable3250 &&
+                            candidate3250.filShapeCompatible3250 &&
                             !candidate3250.leftClassifiedExterior3250 &&
                             !candidate3250.rightClassifiedExterior3250,
                 seedX3250 = candidate3250.seedX3250,
@@ -1343,17 +1467,9 @@ private fun buildRadialIndexedBoundaryCandidatePack3250(
 private fun indexedBoundarySupport3250(
     run3250: DenseWallRun3250,
     side3250: Int,
-    input3250: RadialHoleWidthInputProposal3250,
-    expectedWidthPx3250: Float
+    input3250: RadialHoleWidthInputProposal3250
 ): IndexedBoundarySupport3250? {
     if (side3250 != -1 && side3250 != 1) return null
-
-    val xTolerancePx3250 =
-        (
-                effectiveCurveResidualMm3250(input3250) *
-                        input3250.pxPerMmGuess3250
-                )
-            .coerceAtLeast(0.5f)
 
     val rowPoints3250 =
         run3250.points3250
@@ -1396,7 +1512,10 @@ private fun indexedBoundarySupport3250(
                             .coerceIn(0f, 1f)
                     val projectedX3250 =
                         before3250.x + (after3250.x - before3250.x) * t3250
-                    abs(point3250.p3250.x - projectedX3250) <= xTolerancePx3250
+                    pxToMm3250(
+                        abs(point3250.p3250.x - projectedX3250),
+                        input3250.pxPerMmGuess3250
+                    ) <= effectiveCurveResidualMm3250(input3250)
                 }
             }
         }
@@ -1431,13 +1550,15 @@ private fun indexedBoundarySupport3250(
         (supportYs3250.maxOrNull() ?: return null) -
                 (supportYs3250.minOrNull() ?: return null)
 
+    val requiredYSpanMm3250 =
+        input3250.hboxInnerMm3250 * input3250.minWallYSpanHboxFrac3250
     val requiredYSpanPx3250 =
-        (
-                expectedWidthPx3250 *
-                        input3250.minWallYSpanHboxFrac3250
-                ).coerceAtLeast(3f)
+        mmToPx3250(requiredYSpanMm3250, input3250.pxPerMmGuess3250)
 
-    if (ySpanPx3250 < requiredYSpanPx3250) return null
+    if (
+        pxToMm3250(ySpanPx3250, input3250.pxPerMmGuess3250) <
+        requiredYSpanMm3250
+    ) return null
 
     val coverage3250 =
         (
@@ -1453,13 +1574,13 @@ private fun indexedBoundarySupport3250(
     return IndexedBoundarySupport3250(
         run3250 = run3250,
         boundaryX3250 = boundaryX3250,
-        xTolerancePx3250 = xTolerancePx3250,
+        xToleranceMm3250 = effectiveCurveResidualMm3250(input3250),
         boundarySupportPts3250 = supportPts3250,
         distinctYRows3250 = distinctYRows3250,
         ySpanPx3250 = ySpanPx3250,
         coverage3250 = coverage3250,
-        maxProjectionGapPx3250 =
-            expectedWidthPx3250 * MAX_RELATIVE_TOLERANCE_FRAC3250
+        maxProjectionGapMm3250 =
+            input3250.hboxInnerMm3250 * MAX_RELATIVE_TOLERANCE_FRAC3250
     )
 }
 
@@ -1476,33 +1597,23 @@ private fun indexedBoundarySupport3250(
 private fun classifyDistinctParallelWalls3250(
     boundaries3250: List<IndexedBoundarySupport3250>,
     side3250: Int,
-    input3250: RadialHoleWidthInputProposal3250,
-    expectedWidthPx3250: Float
+    input3250: RadialHoleWidthInputProposal3250
 ): List<IndexedBoundarySupport3250> {
     if (boundaries3250.size < 2 || (side3250 != -1 && side3250 != 1)) {
         return boundaries3250
     }
 
-    val minDistinctPx3250 =
-        input3250.minDistinctWallSeparationMm3250 *
-                input3250.pxPerMmGuess3250
-    val maxSeparationResidualPx3250 =
-        (
-                effectiveCurveResidualMm3250(input3250) *
-                        input3250.pxPerMmGuess3250
-                ).coerceAtLeast(0.5f)
-    val minSharedSpanPx3250 =
-        (
-                expectedWidthPx3250 *
-                        input3250.minWallYSpanHboxFrac3250
-                ).coerceAtLeast(3f)
+    val minDistinctMm3250 = input3250.minDistinctWallSeparationMm3250
+    val maxSeparationResidualMm3250 = effectiveCurveResidualMm3250(input3250)
+    val minSharedSpanMm3250 =
+        input3250.hboxInnerMm3250 * input3250.minWallYSpanHboxFrac3250
     val minSharedRows3250 =
         max(
             input3250.minBoundaryDistinctYContacts3250,
             input3250.minWallDistinctYRows3250
         )
 
-    if (!minDistinctPx3250.isFinite() || minDistinctPx3250 <= 0f) {
+    if (!minDistinctMm3250.isFinite() || minDistinctMm3250 <= 0f) {
         return boundaries3250
     }
 
@@ -1518,7 +1629,10 @@ private fun classifyDistinctParallelWalls3250(
             if (
                 !sharedYMin3250.isFinite() ||
                 !sharedYMax3250.isFinite() ||
-                sharedYMax3250 - sharedYMin3250 < minSharedSpanPx3250
+                pxToMm3250(
+                    sharedYMax3250 - sharedYMin3250,
+                    input3250.pxPerMmGuess3250
+                ) < minSharedSpanMm3250
             ) {
                 continue
             }
@@ -1552,9 +1666,14 @@ private fun classifyDistinctParallelWalls3250(
             if (separations3250.size < minSharedRows3250) continue
 
             val medianSeparationPx3250 = medianFloat3250(separations3250)
+            val medianSeparationMm3250 =
+                pxToMm3250(
+                    medianSeparationPx3250,
+                    input3250.pxPerMmGuess3250
+                )
             if (
-                !medianSeparationPx3250.isFinite() ||
-                medianSeparationPx3250 < minDistinctPx3250
+                !medianSeparationMm3250.isFinite() ||
+                medianSeparationMm3250 < minDistinctMm3250
             ) {
                 continue
             }
@@ -1565,10 +1684,15 @@ private fun classifyDistinctParallelWalls3250(
                         abs(separation3250 - medianSeparationPx3250)
                     }
                 )
+            val separationResidualMm3250 =
+                pxToMm3250(
+                    separationResidualPx3250,
+                    input3250.pxPerMmGuess3250
+                )
 
             if (
-                !separationResidualPx3250.isFinite() ||
-                separationResidualPx3250 > maxSeparationResidualPx3250
+                !separationResidualMm3250.isFinite() ||
+                separationResidualMm3250 > maxSeparationResidualMm3250
             ) {
                 continue
             }
@@ -1650,8 +1774,10 @@ private fun indexedBoundaryPointAtY3250(
             y3250 = y3250
         )
             .filter {
-                abs(it.p3250.x - expectedXAtY3250) <=
-                        boundary3250.xTolerancePx3250
+                pxToMm3250(
+                    abs(it.p3250.x - expectedXAtY3250),
+                    boundary3250.run3250.decisionPxPerMm3250
+                ) <= boundary3250.xToleranceMm3250
             }
 
     val directPoint3250 =
@@ -1765,7 +1891,8 @@ private fun indexedSameYLine3250(
 }
 
 private fun mergeIndexedSameYLines3250(
-    lines3250: List<IndexedSameYLine3250>
+    lines3250: List<IndexedSameYLine3250>,
+    input3250: RadialHoleWidthInputProposal3250
 ): List<IndexedSameYLine3250> {
     val out3250 = ArrayList<IndexedSameYLine3250>()
 
@@ -1782,15 +1909,24 @@ private fun mergeIndexedSameYLines3250(
                         line3250.leftBoundary3250.run3250.trackId3250 &&
                         existing3250.rightBoundary3250.run3250.trackId3250 ==
                         line3250.rightBoundary3250.run3250.trackId3250 &&
-                        abs(existing3250.y3250 - line3250.y3250) <= 0.20f &&
-                        abs(
-                            existing3250.leftPoint3250.p3250.x -
-                                    line3250.leftPoint3250.p3250.x
-                        ) <= 0.35f &&
-                        abs(
-                            existing3250.rightPoint3250.p3250.x -
-                                    line3250.rightPoint3250.p3250.x
-                        ) <= 0.35f
+                        pxToMm3250(
+                            abs(existing3250.y3250 - line3250.y3250),
+                            input3250.pxPerMmGuess3250
+                        ) <= input3250.sameGeometryDedupMm3250 &&
+                        pxToMm3250(
+                            abs(
+                                existing3250.leftPoint3250.p3250.x -
+                                        line3250.leftPoint3250.p3250.x
+                            ),
+                            input3250.pxPerMmGuess3250
+                        ) <= input3250.sameGeometryDedupMm3250 &&
+                        pxToMm3250(
+                            abs(
+                                existing3250.rightPoint3250.p3250.x -
+                                        line3250.rightPoint3250.p3250.x
+                            ),
+                            input3250.pxPerMmGuess3250
+                        ) <= input3250.sameGeometryDedupMm3250
             }
 
         if (duplicateIndex3250 < 0) {
@@ -1823,13 +1959,17 @@ private fun indexedCandidateFromSameYLine3250(
     line3250: IndexedSameYLine3250,
     expectedWidthPx3250: Float,
     expectedY3250: Float,
-    projectionTolerancePx3250: Float
+    projectionToleranceMm3250: Float
 ): RadialHoleWidthCandidate3250? {
     val leftX3250 = line3250.leftPoint3250.p3250.x
     val rightX3250 = line3250.rightPoint3250.p3250.x
     val widthPx3250 = rightX3250 - leftX3250
 
-    if (!widthPx3250.isFinite() || widthPx3250 <= 40f) return null
+    val widthMm3250 =
+        pxToMm3250(widthPx3250, input3250.pxPerMmGuess3250)
+    if (!widthMm3250.isFinite() || widthMm3250 <= MIN_VALID_DISTANCE_MM3250) {
+        return null
+    }
 
     val widthErrPx3250 =
         abs(widthPx3250 - expectedWidthPx3250)
@@ -1844,7 +1984,9 @@ private fun indexedCandidateFromSameYLine3250(
         widthErrFrac3250 <= widthToleranceFrac3250
 
     val yErrPx3250 = abs(line3250.y3250 - expectedY3250)
-    val yTight3250 = yErrPx3250 <= projectionTolerancePx3250
+    val yErrMm3250 =
+        pxToMm3250(yErrPx3250, input3250.pxPerMmGuess3250)
+    val yTight3250 = yErrMm3250 <= projectionToleranceMm3250
 
     val pxmmFromWidth3250 =
         widthPx3250 / input3250.hboxInnerMm3250
@@ -1855,21 +1997,24 @@ private fun indexedCandidateFromSameYLine3250(
             input3250.minWallDistinctYRows3250
         )
 
+    val requiredYSpanMm3250 =
+        input3250.hboxInnerMm3250 * input3250.minWallYSpanHboxFrac3250
     val requiredYSpanPx3250 =
-        (
-                expectedWidthPx3250 *
-                        input3250.minWallYSpanHboxFrac3250
-                ).coerceAtLeast(3f)
+        mmToPx3250(requiredYSpanMm3250, input3250.pxPerMmGuess3250)
 
     val wallPairValid3250 =
         line3250.leftBoundary3250.distinctYRows3250 >=
                 requiredDistinctYRows3250 &&
                 line3250.rightBoundary3250.distinctYRows3250 >=
                 requiredDistinctYRows3250 &&
-                line3250.leftBoundary3250.ySpanPx3250 >=
-                requiredYSpanPx3250 &&
-                line3250.rightBoundary3250.ySpanPx3250 >=
-                requiredYSpanPx3250 &&
+                pxToMm3250(
+                    line3250.leftBoundary3250.ySpanPx3250,
+                    input3250.pxPerMmGuess3250
+                ) >= requiredYSpanMm3250 &&
+                pxToMm3250(
+                    line3250.rightBoundary3250.ySpanPx3250,
+                    input3250.pxPerMmGuess3250
+                ) >= requiredYSpanMm3250 &&
                 leftX3250 < rightX3250 &&
                 line3250.leftPoint3250.p3250.y == line3250.y3250 &&
                 line3250.rightPoint3250.p3250.y == line3250.y3250
@@ -1877,10 +2022,63 @@ private fun indexedCandidateFromSameYLine3250(
     val filShape3250 =
         auditFilShapeForCandidate3250(
             input3250 = input3250,
-            centerX3250 = (leftX3250 + rightX3250) * 0.5f,
+            centerX3250 = input3250.filCenterXPx3250,
             hboxY3250 = line3250.y3250,
             pxPerMm3250 = pxmmFromWidth3250
         )
+
+    /*
+     * La fila Y es observada y puede desplazarse dentro del rango de búsqueda.
+     * La expectativa X, en cambio, proviene del FIL colocado por un prior
+     * independiente. Se comparan XL y XR por separado para impedir que una
+     * pareja trasladada se autovalide sólo por conservar HBOX.
+     */
+    val filX3250 = expectedFilHBoxX3250(input3250)
+
+    val leftFilXResidualPx3250 =
+        if (filX3250.available3250) {
+            abs(leftX3250 - filX3250.leftXPx3250)
+        } else {
+            Float.NaN
+        }
+
+    val rightFilXResidualPx3250 =
+        if (filX3250.available3250) {
+            abs(rightX3250 - filX3250.rightXPx3250)
+        } else {
+            Float.NaN
+        }
+
+    val observedCenterX3250 =
+        (leftX3250 + rightX3250) * 0.5f
+
+    val expectedFilCenterX3250 =
+        if (filX3250.available3250) {
+            (filX3250.leftXPx3250 + filX3250.rightXPx3250) * 0.5f
+        } else {
+            Float.NaN
+        }
+
+    val centerFilXResidualPx3250 =
+        if (expectedFilCenterX3250.isFinite()) {
+            abs(observedCenterX3250 - expectedFilCenterX3250)
+        } else {
+            Float.NaN
+        }
+
+    val filXToleranceMm3250 =
+        effectiveFilToleranceMm3250(input3250)
+
+    val filXCompatible3250 =
+        filX3250.available3250 &&
+                pxToMm3250(
+                    leftFilXResidualPx3250,
+                    input3250.pxPerMmGuess3250
+                ) <= filXToleranceMm3250 &&
+                pxToMm3250(
+                    rightFilXResidualPx3250,
+                    input3250.pxPerMmGuess3250
+                ) <= filXToleranceMm3250
 
     val widthScore3250 =
         (1f - widthErrFrac3250 / widthToleranceFrac3250)
@@ -1923,6 +2121,10 @@ private fun indexedCandidateFromSameYLine3250(
         wallPairValid3250 &&
                 scaleTight3250 &&
                 yTight3250 &&
+                filX3250.available3250 &&
+                filXCompatible3250 &&
+                filShape3250.available3250 &&
+                filShape3250.compatible3250 &&
                 avoidsExteriorWall3250 &&
                 strictSupport3250 &&
                 pxmmFromWidth3250.isFinite() &&
@@ -1990,7 +2192,16 @@ private fun indexedCandidateFromSameYLine3250(
                     "hbox_expectation_mismatch"
 
                 !yTight3250 ->
-                    "hbox_y_projection_mismatch"
+                    "outside_hbox_search_y_range"
+
+                !filX3250.available3250 ->
+                    "fil_x_prior_unavailable"
+
+                !filXCompatible3250 ->
+                    "fil_x_endpoint_mismatch"
+
+                !filShape3250.available3250 ->
+                    "fil_shape_unavailable"
 
                 !filShape3250.compatible3250 ->
                     "fil_shape_incompatible"
@@ -2001,11 +2212,8 @@ private fun indexedCandidateFromSameYLine3250(
                 !strictSupport3250 ->
                     "insufficient_support_or_confidence"
 
-                valid3250 ->
-                    "ok_multihit_fil_shape_same_y_xmax"
-
                 else ->
-                    "invalid_indexed_boundary_candidate"
+                    "ok_radial_indexed_boundary_hbox_fil_x"
             },
         wallPairValid3250 = wallPairValid3250,
         widthCompatible3250 = scaleTight3250,
@@ -2115,7 +2323,14 @@ private fun indexedCandidateFromSameYLine3250(
         leftClassifiedExterior3250 =
             line3250.leftBoundary3250.classifiedExterior3250,
         rightClassifiedExterior3250 =
-            line3250.rightBoundary3250.classifiedExterior3250
+            line3250.rightBoundary3250.classifiedExterior3250,
+        filXAvailable3250 = filX3250.available3250,
+        filXCompatible3250 = filXCompatible3250,
+        expectedFilLeftXPx3250 = filX3250.leftXPx3250,
+        expectedFilRightXPx3250 = filX3250.rightXPx3250,
+        leftFilXResidualPx3250 = leftFilXResidualPx3250,
+        rightFilXResidualPx3250 = rightFilXResidualPx3250,
+        centerFilXResidualPx3250 = centerFilXResidualPx3250
     )
 }
 
@@ -2226,7 +2441,11 @@ private fun denseIntersectionsAtSameY3250(
     for (p3250 in raw3250.sortedBy { it.p3250.x }) {
         val duplicate3250 =
             unique3250.any { q3250 ->
-                abs(q3250.p3250.x - p3250.p3250.x) <= 0.20f
+                val run3250 = runs3250.firstOrNull() ?: return@any false
+                pxToMm3250(
+                    abs(q3250.p3250.x - p3250.p3250.x),
+                    run3250.decisionPxPerMm3250
+                ) <= run3250.sameGeometryDedupMm3250
             }
         if (!duplicate3250) unique3250 += p3250
     }
@@ -2239,7 +2458,8 @@ private fun buildDenseRunsFromContacts3250(
     side3250: Int,
     sourceByIndex3250: Map<Int, RadialHoleSourcePolyProposal3250>,
     maxSweepFrac3250: Float,
-    expectedWidthPx3250: Float
+    expectedWidthPx3250: Float,
+    input3250: RadialHoleWidthInputProposal3250
 ): List<DenseWallRun3250> {
     val out3250 = ArrayList<DenseWallRun3250>()
 
@@ -2257,7 +2477,11 @@ private fun buildDenseRunsFromContacts3250(
         if (source3250.pointsLocal3250.size < 2) continue
 
         val sorted3250 =
-            orderContactsAlongSource3250(source3250, group3250)
+            orderContactsAlongSource3250(
+                source3250,
+                group3250,
+                input3250
+            )
 
         var cur3250 = ArrayList<RadialHoleContactProposal3250>()
 
@@ -2273,51 +2497,84 @@ private fun buildDenseRunsFromContacts3250(
                     contacts3250 = cur3250,
                     side3250 = side3250,
                     maxSweepFrac3250 = maxSweepFrac3250,
-                    expectedWidthPx3250 = expectedWidthPx3250
+                    expectedWidthPx3250 = expectedWidthPx3250,
+                    input3250 = input3250
                 )
 
             if (dense3250.size >= 2) {
-                val firstSeg3250 =
-                    cur3250.minOf { it.sourceSegIndex3250 }
-                val trackId3250 =
-                    stableWallTrackId3250(
+                val abruptFragments3250 =
+                    splitDensePointsAtAbruptX3250(
+                        points3250 = dense3250,
+                        side3250 = side3250,
+                        pxPerMm3250 = input3250.pxPerMmGuess3250,
+                        maxAbruptJumpMm3250 = input3250.maxWallAbruptJumpMm3250
+                    )
+
+                for ((fragmentIndex3250, fragmentSector3250) in
+                abruptFragments3250.withIndex()
+                ) {
+                    val fragmentPoints3250 = fragmentSector3250.points3250
+                    if (fragmentPoints3250.size < 2) continue
+
+                    val yMin3250 = fragmentPoints3250.minOf { it.p3250.y }
+                    val yMax3250 = fragmentPoints3250.maxOf { it.p3250.y }
+                    val fragmentContacts3250 =
+                        cur3250.filter { contact3250 ->
+                            contact3250.y3250.roundToInt() in
+                                    yMin3250.roundToInt()..yMax3250.roundToInt()
+                        }.ifEmpty { cur3250.toList() }
+                    val firstSeg3250 =
+                        fragmentPoints3250.minOf { it.sourceSegIndex3250 }
+                    val baseTrackId3250 =
+                        stableWallTrackId3250(
+                            side3250 = side3250,
+                            sourcePolyIndex3250 = sourceIndex3250,
+                            sourceSegIndex3250 = firstSeg3250
+                        )
+                    val trackId3250 = 31 * baseTrackId3250 + fragmentIndex3250
+                    val observedRayCount3250 =
+                        fragmentContacts3250
+                            .map { contact3250 ->
+                                if (contact3250.rayIndex3250 >= 0) {
+                                    "R${contact3250.rayIndex3250}"
+                                } else {
+                                    "T${contact3250.thetaDeg3250.roundToInt()}"
+                                }
+                            }
+                            .distinct()
+                            .size
+
+                    out3250 += DenseWallRun3250(
                         side3250 = side3250,
                         sourcePolyIndex3250 = sourceIndex3250,
-                        sourceSegIndex3250 = firstSeg3250
-                    )
-                val observedRayCount3250 =
-                    cur3250
-                        .map { contact3250 ->
-                            if (contact3250.rayIndex3250 >= 0) {
-                                "R${contact3250.rayIndex3250}"
-                            } else {
-                                "T${contact3250.thetaDeg3250.roundToInt()}"
-                            }
-                        }
-                        .distinct()
-                        .size
-                out3250 += DenseWallRun3250(
-                    side3250 = side3250,
-                    sourcePolyIndex3250 = sourceIndex3250,
-                    contacts3250 = cur3250.toList(),
-                    points3250 = dense3250,
-                    joinedCount3250 = 1,
-                    trackId3250 = trackId3250,
-                    fragmentCount3250 = 1,
-                    fragments3250 =
-                        listOf(
-                            DenseWallFragmentTrace3250(
-                                fragmentTrackId3250 = trackId3250,
-                                sourcePolyIndex3250 = sourceIndex3250,
-                                sourceSegMin3250 = firstSeg3250,
-                                sourceSegMax3250 =
-                                    cur3250.maxOf { it.sourceSegIndex3250 },
-                                yMin3250 = dense3250.minOf { it.p3250.y },
-                                yMax3250 = dense3250.maxOf { it.p3250.y },
-                                observedRayCount3250 = observedRayCount3250
+                        contacts3250 = fragmentContacts3250,
+                        points3250 = fragmentPoints3250,
+                        joinedCount3250 = 1,
+                        trackId3250 = trackId3250,
+                        fragmentCount3250 = 1,
+                        decisionPxPerMm3250 = input3250.pxPerMmGuess3250,
+                        sameGeometryDedupMm3250 = input3250.sameGeometryDedupMm3250,
+                        fragments3250 =
+                            listOf(
+                                DenseWallFragmentTrace3250(
+                                    fragmentTrackId3250 = trackId3250,
+                                    sourcePolyIndex3250 = sourceIndex3250,
+                                    sourceSegMin3250 = firstSeg3250,
+                                    sourceSegMax3250 =
+                                        fragmentPoints3250.maxOf {
+                                            it.sourceSegIndex3250
+                                        },
+                                    yMin3250 = yMin3250,
+                                    yMax3250 = yMax3250,
+                                    observedRayCount3250 = observedRayCount3250,
+                                    cutBeforeByXExcursion3250 =
+                                        fragmentSector3250.cutBeforeByXExcursion3250,
+                                    cutAfterByXExcursion3250 =
+                                        fragmentSector3250.cutAfterByXExcursion3250
+                                )
                             )
-                        )
-                )
+                    )
+                }
             }
 
             cur3250 = ArrayList()
@@ -2334,7 +2591,8 @@ private fun buildDenseRunsFromContacts3250(
                 canContinueDenseRadialRun3250(
                     source3250 = source3250,
                     prev3250 = prev3250,
-                    cur3250 = c3250
+                    cur3250 = c3250,
+                    input3250 = input3250
                 )
 
             if (canContinue3250) {
@@ -2351,6 +2609,245 @@ private fun buildDenseRunsFromContacts3250(
     return out3250
 }
 
+/**
+ * Separa excursiones laterales locales de X(Y), aunque ocupen pocas filas del
+ * alto total. No usa percentiles ni proporciones del run.
+ *
+ * Para cada intervalo candidato toma contexto real anterior y posterior,
+ * ajusta la continuación local que puentea el intervalo y mide el máximo
+ * residual lateral en milímetros. Así una pendiente normal se conserva, pero
+ * una salida y retorno como 10,11,14,18,14,11 se vuelve un sector propio.
+ *
+ * Los cortes producidos aquí son físicos e irreversibles: quedan registrados
+ * en DenseWallFragmentTrace3250 y no pueden ser deshechos por glue.
+ */
+private fun splitDensePointsAtAbruptX3250(
+    points3250: List<DensePoint3250>,
+    side3250: Int,
+    pxPerMm3250: Float,
+    maxAbruptJumpMm3250: Float
+): List<DenseWallXSector3250> {
+    fun unsplit3250(): List<DenseWallXSector3250> =
+        listOf(
+            DenseWallXSector3250(
+                points3250 = points3250,
+                cutBeforeByXExcursion3250 = false,
+                cutAfterByXExcursion3250 = false
+            )
+        )
+
+    if (
+        points3250.size < 7 ||
+        !pxPerMm3250.isFinite() ||
+        pxPerMm3250 <= 0.1f ||
+        !maxAbruptJumpMm3250.isFinite() ||
+        maxAbruptJumpMm3250 <= 0f
+    ) {
+        return unsplit3250()
+    }
+
+    val rows3250 =
+        points3250
+            .filter { it.p3250.x.isFinite() && it.p3250.y.isFinite() }
+            .groupBy { it.p3250.y.roundToInt() }
+            .mapNotNull { (yRow3250, rowPts3250) ->
+                val x3250 =
+                    if (side3250 < 0) {
+                        rowPts3250.maxOfOrNull { it.p3250.x }
+                    } else {
+                        rowPts3250.minOfOrNull { it.p3250.x }
+                    }
+                x3250?.takeIf { it.isFinite() }?.let {
+                    DenseWallRowSample3250(yRow3250, it)
+                }
+            }
+            .sortedBy { it.yRow3250 }
+
+    if (rows3250.size < 7) return unsplit3250()
+
+    data class LocalFit3250(
+        val meanY3250: Float,
+        val meanX3250: Float,
+        val slopeDxDy3250: Float,
+        val rmsPx3250: Float
+    ) {
+        fun xAtY3250(y3250: Float): Float =
+            meanX3250 + slopeDxDy3250 * (y3250 - meanY3250)
+    }
+
+    fun fitRows3250(samples3250: List<DenseWallRowSample3250>): LocalFit3250? {
+        if (samples3250.size < 4) return null
+        val meanY3250 = samples3250.map { it.yRow3250.toFloat() }.average().toFloat()
+        val meanX3250 = samples3250.map { it.xMedian3250 }.average().toFloat()
+        var covariance3250 = 0f
+        var varianceY3250 = 0f
+        for (sample3250 in samples3250) {
+            val dy3250 = sample3250.yRow3250 - meanY3250
+            covariance3250 += dy3250 * (sample3250.xMedian3250 - meanX3250)
+            varianceY3250 += dy3250 * dy3250
+        }
+        if (varianceY3250 <= 1e-3f) return null
+        val slope3250 = covariance3250 / varianceY3250
+        val rmsPx3250 =
+            kotlin.math.sqrt(
+                samples3250.map { sample3250 ->
+                    val predicted3250 =
+                        meanX3250 +
+                                slope3250 * (sample3250.yRow3250 - meanY3250)
+                    val residual3250 = sample3250.xMedian3250 - predicted3250
+                    residual3250 * residual3250
+                }.average()
+            ).toFloat()
+        return LocalFit3250(meanY3250, meanX3250, slope3250, rmsPx3250)
+    }
+
+    data class Excursion3250(
+        val firstIndex3250: Int,
+        val lastIndex3250: Int,
+        val maxResidualMm3250: Float,
+        val isolationScore3250: Float
+    )
+
+    fun strongestExcursion3250(
+        fromIndex3250: Int,
+        toIndexExclusive3250: Int
+    ): Excursion3250? {
+        val contextRows3250 = 2
+        val firstCandidate3250 = fromIndex3250 + contextRows3250
+        val lastCandidateExclusive3250 = toIndexExclusive3250 - contextRows3250
+        if (lastCandidateExclusive3250 <= firstCandidate3250) return null
+
+        var best3250: Excursion3250? = null
+        for (first3250 in firstCandidate3250 until lastCandidateExclusive3250) {
+            for (last3250 in first3250 until lastCandidateExclusive3250) {
+                val before3250 =
+                    rows3250.subList(first3250 - contextRows3250, first3250)
+                val after3250 =
+                    rows3250.subList(last3250 + 1, last3250 + 1 + contextRows3250)
+                val bridgeFit3250 = fitRows3250(before3250 + after3250) ?: continue
+
+                // El contexto debe describir una sola continuación suave. Si no,
+                // el intervalo no tiene base física suficiente para aislarse.
+                val contextRmsMm3250 =
+                    pxToMm3250(bridgeFit3250.rmsPx3250, pxPerMm3250)
+                if (
+                    !contextRmsMm3250.isFinite() ||
+                    contextRmsMm3250 > maxAbruptJumpMm3250
+                ) continue
+
+                var maxResidualMmLocal3250 = 0f
+                for (index3250 in first3250..last3250) {
+                    val sample3250 = rows3250[index3250]
+                    val residualMm3250 =
+                        pxToMm3250(
+                            abs(
+                                sample3250.xMedian3250 -
+                                        bridgeFit3250.xAtY3250(
+                                            sample3250.yRow3250.toFloat()
+                                        )
+                            ),
+                            pxPerMm3250
+                        )
+                    if (!residualMm3250.isFinite()) continue
+                    maxResidualMmLocal3250 =
+                        max(maxResidualMmLocal3250, residualMm3250)
+                }
+
+                if (maxResidualMmLocal3250 <= maxAbruptJumpMm3250) continue
+
+                val candidateLength3250 = last3250 - first3250 + 1
+                // Favorece el intervalo físicamente aislado con contexto más
+                // limpio y evita extenderlo por muchas filas ya retornadas.
+                // La penalización escala con el mismo umbral en mm; no depende
+                // del alto total ni de un percentil del run.
+                val isolationScore3250 =
+                    maxResidualMmLocal3250 -
+                            2f * contextRmsMm3250 -
+                            maxAbruptJumpMm3250 * 0.04f * candidateLength3250
+                val candidate3250 =
+                    Excursion3250(
+                        firstIndex3250 = first3250,
+                        lastIndex3250 = last3250,
+                        maxResidualMm3250 = maxResidualMmLocal3250,
+                        isolationScore3250 = isolationScore3250
+                    )
+                val currentBest3250 = best3250
+                val bestLength3250 =
+                    currentBest3250?.let {
+                        it.lastIndex3250 - it.firstIndex3250 + 1
+                    } ?: Int.MAX_VALUE
+                if (
+                    currentBest3250 == null ||
+                    candidate3250.isolationScore3250 >
+                    currentBest3250.isolationScore3250 + 1e-4f ||
+                    (
+                            abs(
+                                candidate3250.isolationScore3250 -
+                                        currentBest3250.isolationScore3250
+                            ) <= 1e-4f &&
+                                    candidateLength3250 < bestLength3250
+                            )
+                ) {
+                    best3250 = candidate3250
+                }
+            }
+        }
+        return best3250
+    }
+
+    val excursions3250 = ArrayList<Excursion3250>()
+
+    fun collectExcursions3250(from3250: Int, toExclusive3250: Int) {
+        val excursion3250 =
+            strongestExcursion3250(from3250, toExclusive3250) ?: return
+        excursions3250 += excursion3250
+        collectExcursions3250(from3250, excursion3250.firstIndex3250)
+        collectExcursions3250(excursion3250.lastIndex3250 + 1, toExclusive3250)
+    }
+
+    collectExcursions3250(0, rows3250.size)
+    if (excursions3250.isEmpty()) return unsplit3250()
+
+    val orderedExcursions3250 = excursions3250.sortedBy { it.firstIndex3250 }
+    val rowSectors3250 = ArrayList<Triple<IntRange, Boolean, Boolean>>()
+    var nextIndex3250 = 0
+    for (excursion3250 in orderedExcursions3250) {
+        if (nextIndex3250 < excursion3250.firstIndex3250) {
+            rowSectors3250 +=
+                Triple(
+                    nextIndex3250 until excursion3250.firstIndex3250,
+                    nextIndex3250 > 0,
+                    true
+                )
+        }
+        rowSectors3250 +=
+            Triple(
+                excursion3250.firstIndex3250..excursion3250.lastIndex3250,
+                true,
+                true
+            )
+        nextIndex3250 = excursion3250.lastIndex3250 + 1
+    }
+    if (nextIndex3250 < rows3250.size) {
+        rowSectors3250 +=
+            Triple(nextIndex3250 until rows3250.size, true, false)
+    }
+
+    return rowSectors3250.mapNotNull { (range3250, cutBefore3250, cutAfter3250) ->
+        val acceptedRows3250 =
+            range3250.map { rows3250[it].yRow3250 }.toHashSet()
+        val sectorPoints3250 =
+            points3250.filter { it.p3250.y.roundToInt() in acceptedRows3250 }
+        sectorPoints3250.takeIf { it.size >= 2 }?.let {
+            DenseWallXSector3250(
+                points3250 = it,
+                cutBeforeByXExcursion3250 = cutBefore3250,
+                cutAfterByXExcursion3250 = cutAfter3250
+            )
+        }
+    }.ifEmpty { unsplit3250() }
+}
+
 private fun stableWallTrackId3250(
     side3250: Int,
     sourcePolyIndex3250: Int,
@@ -2364,7 +2861,9 @@ private fun stableWallTrackId3250(
 }
 
 private fun isClosedSourcePoly3250(
-    source3250: RadialHoleSourcePolyProposal3250
+    source3250: RadialHoleSourcePolyProposal3250,
+    pxPerMm3250: Float,
+    endpointToleranceMm3250: Float
 ): Boolean {
     val pts3250 = source3250.pointsLocal3250
     if (pts3250.size < 3) return false
@@ -2376,13 +2875,19 @@ private fun isClosedSourcePoly3250(
     val medianSegment3250 = medianFloat3250(segmentLengths3250)
     if (!medianSegment3250.isFinite()) return false
 
-    return dist3250(pts3250.first(), pts3250.last()) <=
-            max(2.5f, medianSegment3250 * 2.5f)
+    val endpointDistanceMm3250 =
+        pxToMm3250(dist3250(pts3250.first(), pts3250.last()), pxPerMm3250)
+    val medianSegmentMm3250 = pxToMm3250(medianSegment3250, pxPerMm3250)
+    return endpointDistanceMm3250.isFinite() &&
+            medianSegmentMm3250.isFinite() &&
+            endpointDistanceMm3250 <=
+            max(endpointToleranceMm3250, medianSegmentMm3250 * 2.5f)
 }
 
 private fun orderContactsAlongSource3250(
     source3250: RadialHoleSourcePolyProposal3250,
-    contacts3250: List<RadialHoleContactProposal3250>
+    contacts3250: List<RadialHoleContactProposal3250>,
+    input3250: RadialHoleWidthInputProposal3250
 ): List<RadialHoleContactProposal3250> {
     val linear3250 =
         contacts3250.sortedWith(
@@ -2390,7 +2895,15 @@ private fun orderContactsAlongSource3250(
                 .thenBy { it.thetaDeg3250 }
         )
     val n3250 = source3250.pointsLocal3250.size
-    if (!isClosedSourcePoly3250(source3250) || linear3250.size < 2 || n3250 < 3) {
+    if (
+        !isClosedSourcePoly3250(
+            source3250,
+            input3250.pxPerMmGuess3250,
+            input3250.closedPolylineEndpointTolMm3250
+        ) ||
+        linear3250.size < 2 ||
+        n3250 < 3
+    ) {
         return linear3250
     }
 
@@ -2531,24 +3044,27 @@ private fun boundaryExpectedXAtY3250(
     if (rows3250.isEmpty()) return null
 
     rows3250.minByOrNull { abs(it.p3250.y - y3250) }
-        ?.takeIf { abs(it.p3250.y - y3250) <= 0.51f }
+        ?.takeIf { it.p3250.y.roundToInt() == y3250.roundToInt() }
         ?.let { return it.p3250.x }
 
     val below3250 = rows3250.lastOrNull { it.p3250.y < y3250 } ?: return null
     val above3250 = rows3250.firstOrNull { it.p3250.y > y3250 } ?: return null
     val dy3250 = above3250.p3250.y - below3250.p3250.y
     if (dy3250 <= 1e-3f) return null
-    if (dy3250 > boundary3250.maxProjectionGapPx3250) return null
+    if (
+        pxToMm3250(dy3250, boundary3250.run3250.decisionPxPerMm3250) >
+        boundary3250.maxProjectionGapMm3250
+    ) return null
 
     val interpolationAllowed3250 =
-        dy3250 <= 1.5f ||
+        above3250.p3250.y.roundToInt() - below3250.p3250.y.roundToInt() <= 1 ||
                 boundary3250.run3250.fragments3250.any { fragment3250 ->
-                    below3250.p3250.y >= fragment3250.yMin3250 - 0.51f &&
-                            above3250.p3250.y <= fragment3250.yMax3250 + 0.51f
+                    below3250.p3250.y.roundToInt() >= fragment3250.yMin3250.roundToInt() &&
+                            above3250.p3250.y.roundToInt() <= fragment3250.yMax3250.roundToInt()
                 } ||
                 boundary3250.run3250.validatedJoins3250.any { join3250 ->
-                    below3250.p3250.y >= join3250.yFrom3250 - 0.51f &&
-                            above3250.p3250.y <= join3250.yTo3250 + 0.51f
+                    below3250.p3250.y.roundToInt() >= join3250.yFrom3250.roundToInt() &&
+                            above3250.p3250.y.roundToInt() <= join3250.yTo3250.roundToInt()
                 }
 
     if (!interpolationAllowed3250) return null
@@ -2572,30 +3088,44 @@ private fun curveContinuationCandidate3250(
     trackIndex3250: Int,
     track3250: DenseWallRun3250,
     fragment3250: DenseWallRun3250,
-    input3250: RadialHoleWidthInputProposal3250,
-    expectedWidthPx3250: Float
+    input3250: RadialHoleWidthInputProposal3250
 ): DenseWallJoinCandidate3250? {
     if (track3250.side3250 != fragment3250.side3250) return null
 
     // Dos trayectorias presentes en las mismas Y son arcos paralelos, no una
     // interrupcion vertical de la misma curva.
-    if (track3250.yMax3250 >= fragment3250.yMin3250 - 0.5f) return null
+    if (track3250.yMax3250.roundToInt() >= fragment3250.yMin3250.roundToInt()) {
+        return null
+    }
 
     val upperTrace3250 = fragmentTraceForJoin3250(track3250, bottom3250 = true)
         ?: return null
     val lowerTrace3250 = fragmentTraceForJoin3250(fragment3250, bottom3250 = false)
         ?: return null
 
-    val minFragmentSpanPx3250 =
-        (
-                expectedWidthPx3250 *
-                        input3250.minWallYSpanHboxFrac3250 *
-                        0.5f
-                ).coerceAtLeast(4f)
+    // Una excursión X no es una oclusión ni una falta de impactos. El corte
+    // expresa que ambos sectores no pertenecen al mismo recorrido y jamás se
+    // reabre, aunque sus extremos vuelvan a una X compatible.
+    if (
+        upperTrace3250.cutAfterByXExcursion3250 ||
+        lowerTrace3250.cutBeforeByXExcursion3250
+    ) {
+        return null
+    }
+
+    val minFragmentSpanMm3250 =
+        input3250.hboxInnerMm3250 *
+                input3250.minWallYSpanHboxFrac3250 * 0.5f
 
     if (
-        upperTrace3250.yMax3250 - upperTrace3250.yMin3250 < minFragmentSpanPx3250 ||
-        lowerTrace3250.yMax3250 - lowerTrace3250.yMin3250 < minFragmentSpanPx3250 ||
+        pxToMm3250(
+            upperTrace3250.yMax3250 - upperTrace3250.yMin3250,
+            input3250.pxPerMmGuess3250
+        ) < minFragmentSpanMm3250 ||
+        pxToMm3250(
+            lowerTrace3250.yMax3250 - lowerTrace3250.yMin3250,
+            input3250.pxPerMmGuess3250
+        ) < minFragmentSpanMm3250 ||
         upperTrace3250.observedRayCount3250 < 2 ||
         lowerTrace3250.observedRayCount3250 < 2
     ) {
@@ -2603,13 +3133,18 @@ private fun curveContinuationCandidate3250(
     }
 
     val yGap3250 = lowerTrace3250.yMin3250 - upperTrace3250.yMax3250
-    val maxGapYPx3250 =
-        expectedWidthPx3250 *
+    val maxGapYMm3250 =
+        input3250.hboxInnerMm3250 *
                 cappedPositive3250(
                     input3250.maxProjectionFrac3250,
                     MAX_RELATIVE_TOLERANCE_FRAC3250
                 )
-    if (!yGap3250.isFinite() || yGap3250 < 0f || yGap3250 > maxGapYPx3250) {
+    val yGapMm3250 = pxToMm3250(yGap3250, input3250.pxPerMmGuess3250)
+    if (
+        !yGapMm3250.isFinite() ||
+        yGapMm3250 < 0f ||
+        yGapMm3250 > maxGapYMm3250
+    ) {
         return null
     }
 
@@ -2618,15 +3153,13 @@ private fun curveContinuationCandidate3250(
     val lowerFit3250 =
         localBoundaryFit3250(fragment3250, atBottom3250 = false) ?: return null
 
-    val maxResidualPx3250 =
-        (
-                effectiveCurveResidualMm3250(input3250) *
-                        input3250.pxPerMmGuess3250
-                ).coerceAtLeast(0.5f)
+    val maxResidualMm3250 = effectiveCurveResidualMm3250(input3250)
 
     if (
-        upperFit3250.rmsPx3250 > maxResidualPx3250 ||
-        lowerFit3250.rmsPx3250 > maxResidualPx3250
+        pxToMm3250(upperFit3250.rmsPx3250, input3250.pxPerMmGuess3250) >
+        min(maxResidualMm3250, input3250.maxWallLineRmsMm3250) ||
+        pxToMm3250(lowerFit3250.rmsPx3250, input3250.pxPerMmGuess3250) >
+        min(maxResidualMm3250, input3250.maxWallLineRmsMm3250)
     ) {
         return null
     }
@@ -2644,7 +3177,9 @@ private fun curveContinuationCandidate3250(
                     upperFit3250.xAtY3250(upperTrace3250.yMax3250)
         )
     val residualPx3250 = max(forwardResidual3250, backwardResidual3250)
-    if (!residualPx3250.isFinite() || residualPx3250 > maxResidualPx3250) {
+    val residualMm3250 =
+        pxToMm3250(residualPx3250, input3250.pxPerMmGuess3250)
+    if (!residualMm3250.isFinite() || residualMm3250 > maxResidualMm3250) {
         return null
     }
 
@@ -2669,9 +3204,9 @@ private fun curveContinuationCandidate3250(
     }
 
     val score3250 =
-        residualPx3250 / maxResidualPx3250 +
+        residualMm3250 / maxResidualMm3250 +
                 (1f - directionDot3250) * 3f +
-                yGap3250 / maxGapYPx3250
+                yGapMm3250 / maxGapYMm3250
 
     return DenseWallJoinCandidate3250(
         trackIndex3250 = trackIndex3250,
@@ -2692,8 +3227,7 @@ private fun curveContinuationCandidate3250(
  */
 private fun glueDenseWallTracks3250(
     fragments3250: List<DenseWallRun3250>,
-    input3250: RadialHoleWidthInputProposal3250,
-    expectedWidthPx3250: Float
+    input3250: RadialHoleWidthInputProposal3250
 ): List<DenseWallRun3250> {
     if (fragments3250.size <= 1) return fragments3250
 
@@ -2713,8 +3247,7 @@ private fun glueDenseWallTracks3250(
                         trackIndex3250 = index3250,
                         track3250 = tracks3250[index3250],
                         fragment3250 = fragment3250,
-                        input3250 = input3250,
-                        expectedWidthPx3250 = expectedWidthPx3250
+                        input3250 = input3250
                     )
                 }
                 .minWithOrNull(
@@ -2776,7 +3309,9 @@ private fun glueDenseWallTracks3250(
                                 yFrom3250 = continuation3250.yFrom3250,
                                 yTo3250 = continuation3250.yTo3250,
                                 residualPx3250 = continuation3250.residualPx3250
-                            )
+                            ),
+                decisionPxPerMm3250 = track3250.decisionPxPerMm3250,
+                sameGeometryDedupMm3250 = track3250.sameGeometryDedupMm3250
             )
     }
 
@@ -2786,14 +3321,21 @@ private fun glueDenseWallTracks3250(
 private fun canContinueDenseRadialRun3250(
     source3250: RadialHoleSourcePolyProposal3250,
     prev3250: RadialHoleContactProposal3250,
-    cur3250: RadialHoleContactProposal3250
+    cur3250: RadialHoleContactProposal3250,
+    input3250: RadialHoleWidthInputProposal3250
 ): Boolean {
     val n3250 = source3250.pointsLocal3250.size
     val previousSeg3250 = floorMod3250(prev3250.sourceSegIndex3250, n3250)
     val currentSeg3250 = floorMod3250(cur3250.sourceSegIndex3250, n3250)
     val linearSegGap3250 = abs(currentSeg3250 - previousSeg3250)
     val segGap3250 =
-        if (isClosedSourcePoly3250(source3250) && n3250 > 1) {
+        if (
+            isClosedSourcePoly3250(
+                source3250,
+                input3250.pxPerMmGuess3250,
+                input3250.closedPolylineEndpointTolMm3250
+            ) && n3250 > 1
+        ) {
             min(linearSegGap3250, n3250 - linearSegGap3250)
         } else {
             linearSegGap3250
@@ -2808,7 +3350,14 @@ private fun canContinueDenseRadialRun3250(
             PointF(prev3250.x3250, prev3250.y3250),
             PointF(cur3250.x3250, cur3250.y3250)
         )
-    if (endpointDist3250 > 28f) return false
+    val endpointDistanceMm3250 =
+        pxToMm3250(endpointDist3250, input3250.pxPerMmGuess3250)
+    if (
+        !endpointDistanceMm3250.isFinite() ||
+        endpointDistanceMm3250 > input3250.maxRadialContactGapMm3250
+    ) {
+        return false
+    }
 
     val tangentDot3250 =
         abs(
@@ -2827,7 +3376,8 @@ private fun clipSourcePolyForRun3250(
     contacts3250: List<RadialHoleContactProposal3250>,
     side3250: Int,
     maxSweepFrac3250: Float,
-    expectedWidthPx3250: Float
+    expectedWidthPx3250: Float,
+    input3250: RadialHoleWidthInputProposal3250
 ): List<DensePoint3250> {
     val pts3250 = source3250.pointsLocal3250
     if (pts3250.size < 2 || contacts3250.isEmpty()) return emptyList()
@@ -2857,7 +3407,13 @@ private fun clipSourcePolyForRun3250(
     if (contactSegments3250.isEmpty()) return emptyList()
 
     val selectedIndices3250: List<Int> =
-        if (isClosedSourcePoly3250(source3250)) {
+        if (
+            isClosedSourcePoly3250(
+                source3250,
+                input3250.pxPerMmGuess3250,
+                input3250.closedPolylineEndpointTolMm3250
+            )
+        ) {
             val gapIndex3250 =
                 contactSegments3250.indices.maxByOrNull { index3250 ->
                     val current3250 = contactSegments3250[index3250]
@@ -3038,7 +3594,7 @@ fun pxPerMmFromRadialHoleWidthCandidate3250(
     hboxInnerMm3250: Float
 ): Float {
     val widthPx3250 = candidate3250?.widthPx3250 ?: return Float.NaN
-    if (!widthPx3250.isFinite() || widthPx3250 <= 20f) return Float.NaN
+    if (!widthPx3250.isFinite() || widthPx3250 <= 0f) return Float.NaN
     if (!hboxInnerMm3250.isFinite() || hboxInnerMm3250 <= 1f) return Float.NaN
     return widthPx3250 / hboxInnerMm3250
 }
@@ -3061,6 +3617,12 @@ fun radialHoleWidthLogLine3250(
             "y=${fmt13250(candidate3250.yPx3250)} " +
             "leftLimitX=${fmt13250(candidate3250.leftInnerWallX3250)} " +
             "rightLimitX=${fmt13250(candidate3250.rightInnerWallX3250)} " +
+            "filExpectedX=${fmt13250(candidate3250.expectedFilLeftXPx3250)}/" +
+            "${fmt13250(candidate3250.expectedFilRightXPx3250)} " +
+            "filXResidual=${fmt13250(candidate3250.leftFilXResidualPx3250)}/" +
+            "${fmt13250(candidate3250.rightFilXResidualPx3250)} " +
+            "filCenterXResidual=${fmt13250(candidate3250.centerFilXResidualPx3250)} " +
+            "filXCompatible=${candidate3250.filXCompatible3250} " +
             "nasal=${fmt13250(candidate3250.nasalInnerWallX3250)} " +
             "temporal=${fmt13250(candidate3250.temporalInnerWallX3250)} " +
             "width=${fmt13250(candidate3250.widthPx3250)} " +
@@ -3173,8 +3735,8 @@ private fun basicInputOk3250(input3250: RadialHoleWidthInputProposal3250): Boole
             input3250.widthTolFrac3250 > 0f &&
             input3250.widthSearchTolFrac3250.isFinite() &&
             input3250.widthSearchTolFrac3250 > 0f &&
-            input3250.expectedYTolPx3250.isFinite() &&
-            input3250.expectedYTolPx3250 > 0f &&
+            input3250.expectedYTolMm3250.isFinite() &&
+            input3250.expectedYTolMm3250 > 0f &&
             input3250.filAxisToHboxDyMm3250.isFinite() &&
             input3250.filShapeTolMm3250.isFinite() &&
             input3250.filShapeTolMm3250 > 0f &&
@@ -3188,8 +3750,16 @@ private fun basicInputOk3250(input3250: RadialHoleWidthInputProposal3250): Boole
             input3250.minDistinctWallSeparationMm3250.isFinite() &&
             input3250.minDistinctWallSeparationMm3250 >
             effectiveCurveResidualMm3250(input3250) &&
-            input3250.pairMaxYDiffPx3250.isFinite() &&
-            input3250.pairMaxYDiffPx3250 > 0f &&
+            input3250.maxWallAbruptJumpMm3250.isFinite() &&
+            input3250.maxWallAbruptJumpMm3250 > 0f &&
+            input3250.maxWallLineRmsMm3250.isFinite() &&
+            input3250.maxWallLineRmsMm3250 > 0f &&
+            input3250.maxRadialContactGapMm3250.isFinite() &&
+            input3250.maxRadialContactGapMm3250 > 0f &&
+            input3250.closedPolylineEndpointTolMm3250.isFinite() &&
+            input3250.closedPolylineEndpointTolMm3250 > 0f &&
+            input3250.sameGeometryDedupMm3250.isFinite() &&
+            input3250.sameGeometryDedupMm3250 > 0f &&
             input3250.thetaHalfBandDeg3250.isFinite() &&
             input3250.thetaHalfBandDeg3250 > 0f
 
@@ -3225,7 +3795,9 @@ fun drawRadialHoleWidthDebugBitmap3250(
     scannerRawLine3250: ScannerHoleWidthDebugLine3250? = null,
     grayRoiU83250: ByteArray? = null,
     drawAllCandidates3250: Boolean = true,
-    drawRejectedFirstContacts3250: Boolean = false
+    drawRejectedFirstContacts3250: Boolean = false,
+    drawImpactedSourcePolylines3250: Boolean = true,
+    drawRejectedSourcePolylines3250: Boolean = false
 ): Bitmap {
     val safeW3250 =
         roiW3250.coerceAtLeast(1)
@@ -3272,10 +3844,185 @@ fun drawRadialHoleWidthDebugBitmap3250(
         selection3250 = selection3250,
         scannerRawLine3250 = scannerRawLine3250,
         drawAllCandidates3250 = drawAllCandidates3250,
-        drawRejectedFirstContacts3250 = drawRejectedFirstContacts3250
+        drawRejectedFirstContacts3250 = drawRejectedFirstContacts3250,
+        drawImpactedSourcePolylines3250 = drawImpactedSourcePolylines3250,
+        drawRejectedSourcePolylines3250 = drawRejectedSourcePolylines3250
     )
 
     return bmp3250
+}
+
+/**
+ * Dibuja la evidencia fuente que radial realmente alcanzó.
+ *
+ * Colores:
+ * - verde: polilínea del extremo izquierdo del intento seleccionado;
+ * - cyan: polilínea del extremo derecho;
+ * - amarillo: una misma polilínea sostiene ambos extremos;
+ * - naranja: polilínea impactada y elegible, pero no elegida;
+ * - gris: sólo si se solicitan fuentes rechazadas.
+ *
+ * El candidato recibido puede ser inválido: se usa únicamente para explicar
+ * por qué no hubo selección estricta. Esta función no modifica autoridad.
+ */
+private fun drawRadialSourceTraceOverlay3250(
+    canvas3250: Canvas,
+    input3250: RadialHoleWidthInputProposal3250,
+    auditCandidate3250: RadialHoleWidthCandidate3250?,
+    drawRejectedSourcePolylines3250: Boolean,
+    linePaint3250: Paint,
+    textPaint3250: Paint
+) {
+    val contacts3250 = activeRadialContacts3250(input3250)
+    val eligiblePolyIds3250 =
+        contacts3250
+            .filter(::radialHypothesisEligible3250)
+            .map { it.sourcePolyIndex3250 }
+            .filter { it >= 0 }
+            .toSet()
+    val rejectedPolyIds3250 =
+        if (drawRejectedSourcePolylines3250) {
+            contacts3250
+                .filterNot(::radialHypothesisEligible3250)
+                .map { it.sourcePolyIndex3250 }
+                .filter { it >= 0 }
+                .toSet()
+        } else {
+            emptySet()
+        }
+
+    val leftPoly3250 = auditCandidate3250?.leftSourcePolyIndex3250 ?: -1
+    val rightPoly3250 = auditCandidate3250?.rightSourcePolyIndex3250 ?: -1
+    val visibleIds3250 =
+        eligiblePolyIds3250 + rejectedPolyIds3250 +
+                setOf(leftPoly3250, rightPoly3250).filter { it >= 0 }
+
+    for (source3250 in input3250.sourcePolysFull3250) {
+        val polyId3250 = source3250.sourcePolyIndex3250
+        if (polyId3250 !in visibleIds3250) continue
+
+        val pts3250 = source3250.pointsLocal3250
+            .filter { it.x.isFinite() && it.y.isFinite() }
+        if (pts3250.size < 2) continue
+
+        val isLeft3250 = polyId3250 == leftPoly3250
+        val isRight3250 = polyId3250 == rightPoly3250
+        linePaint3250.style = Paint.Style.STROKE
+        linePaint3250.strokeWidth = if (isLeft3250 || isRight3250) 3.5f else 1.25f
+        linePaint3250.color =
+            when {
+                isLeft3250 && isRight3250 -> Color.YELLOW
+                isLeft3250 -> Color.GREEN
+                isRight3250 -> Color.CYAN
+                polyId3250 in eligiblePolyIds3250 -> Color.argb(145, 255, 128, 0)
+                else -> Color.argb(90, 150, 150, 150)
+            }
+
+        val path3250 = Path()
+        path3250.moveTo(pts3250.first().x, pts3250.first().y)
+        for (i3250 in 1 until pts3250.size) {
+            path3250.lineTo(pts3250[i3250].x, pts3250[i3250].y)
+        }
+        canvas3250.drawPath(path3250, linePaint3250)
+
+        if (isLeft3250 || isRight3250) {
+            val anchor3250 =
+                contacts3250
+                    .filter { it.sourcePolyIndex3250 == polyId3250 }
+                    .minByOrNull { contact3250 ->
+                        val targetSeg3250 =
+                            if (isLeft3250) {
+                                auditCandidate3250?.leftSourceSegIndex3250 ?: 0
+                            } else {
+                                auditCandidate3250?.rightSourceSegIndex3250 ?: 0
+                            }
+                        abs(contact3250.sourceSegIndex3250 - targetSeg3250)
+                    }
+            val labelPoint3250 =
+                anchor3250?.let { PointF(it.x3250, it.y3250) }
+                    ?: pts3250[pts3250.size / 2]
+            textPaint3250.color = linePaint3250.color
+            textPaint3250.textSize = 16f
+            canvas3250.drawText(
+                "P$polyId3250",
+                labelPoint3250.x + 5f,
+                labelPoint3250.y - 5f,
+                textPaint3250
+            )
+        }
+    }
+
+    fun selectedContact3250(
+        polyIndex3250: Int,
+        segIndex3250: Int
+    ): RadialHoleContactProposal3250? =
+        contacts3250
+            .filter {
+                it.sourcePolyIndex3250 == polyIndex3250 &&
+                        radialHypothesisEligible3250(it)
+            }
+            .minByOrNull { abs(it.sourceSegIndex3250 - segIndex3250) }
+
+    val selectedContacts3250 =
+        listOfNotNull(
+            auditCandidate3250?.let {
+                "L" to selectedContact3250(
+                    it.leftSourcePolyIndex3250,
+                    it.leftSourceSegIndex3250
+                )
+            },
+            auditCandidate3250?.let {
+                "R" to selectedContact3250(
+                    it.rightSourcePolyIndex3250,
+                    it.rightSourceSegIndex3250
+                )
+            }
+        ).filter { it.second != null }
+
+    for ((side3250, nullableContact3250) in selectedContacts3250) {
+        val contact3250 = nullableContact3250 ?: continue
+        val thetaRad3250 = Math.toRadians(contact3250.thetaDeg3250.toDouble())
+        val originX3250 =
+            contact3250.x3250 -
+                    contact3250.rPx3250 * kotlin.math.cos(thetaRad3250).toFloat()
+        val originY3250 =
+            contact3250.y3250 -
+                    contact3250.rPx3250 * kotlin.math.sin(thetaRad3250).toFloat()
+        val traceColor3250 = if (side3250 == "L") Color.GREEN else Color.CYAN
+
+        linePaint3250.color = traceColor3250
+        linePaint3250.strokeWidth = 2f
+        linePaint3250.style = Paint.Style.STROKE
+        if (
+            originX3250.isFinite() && originY3250.isFinite() &&
+            contact3250.x3250.isFinite() && contact3250.y3250.isFinite()
+        ) {
+            canvas3250.drawLine(
+                originX3250,
+                originY3250,
+                contact3250.x3250,
+                contact3250.y3250,
+                linePaint3250
+            )
+            canvas3250.drawCircle(
+                contact3250.x3250,
+                contact3250.y3250,
+                7f,
+                linePaint3250
+            )
+        }
+
+        textPaint3250.color = traceColor3250
+        textPaint3250.textSize = 15f
+        canvas3250.drawText(
+            "$side3250 P${contact3250.sourcePolyIndex3250} " +
+                    "S${contact3250.sourceSegIndex3250} " +
+                    "ray=${contact3250.rayIndex3250} hit=${contact3250.hitRank3250}",
+            contact3250.x3250 + 8f,
+            contact3250.y3250 + if (side3250 == "L") -9f else 17f,
+            textPaint3250
+        )
+    }
 }
 
 fun drawRadialHoleWidthOverlay3250(
@@ -3286,7 +4033,9 @@ fun drawRadialHoleWidthOverlay3250(
     selection3250: RadialHoleWidthSelection3250,
     scannerRawLine3250: ScannerHoleWidthDebugLine3250? = null,
     drawAllCandidates3250: Boolean = true,
-    drawRejectedFirstContacts3250: Boolean = false
+    drawRejectedFirstContacts3250: Boolean = false,
+    drawImpactedSourcePolylines3250: Boolean = true,
+    drawRejectedSourcePolylines3250: Boolean = false
 ) {
     val paint3250 =
         Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -3300,6 +4049,41 @@ fun drawRadialHoleWidthOverlay3250(
             style = Paint.Style.FILL
             textSize = 18f
         }
+
+    /*
+     * Trazabilidad de autoridad antes de pintar los impactos. En particular,
+     * cuando no hay candidato estricto se conserva el mejor intento sólo para
+     * auditoría visual: nunca alimenta métricas.
+     */
+    val auditCandidate3250 =
+        selection3250.candidate3250
+            ?: selection3250.candidates3250.maxWithOrNull(
+                compareBy<RadialHoleWidthCandidate3250> {
+                    it.filShapeCompatible3250
+                }
+                    .thenBy { it.filShapeCoverage3250 }
+                    .thenBy { it.bilateralSupport3250 }
+                    .thenBy { -safeAbsForSort3250(it.widthErrFrac3250) }
+            )
+
+    if (drawImpactedSourcePolylines3250) {
+        drawRadialSourceTraceOverlay3250(
+            canvas3250 = canvas3250,
+            input3250 = input3250,
+            auditCandidate3250 = auditCandidate3250,
+            drawRejectedSourcePolylines3250 = drawRejectedSourcePolylines3250,
+            linePaint3250 = paint3250,
+            textPaint3250 = fillPaint3250
+        )
+        fillPaint3250.textSize = 18f
+        fillPaint3250.color = Color.WHITE
+        canvas3250.drawText(
+            "POLY selected L=green R=cyan impacted=orange",
+            12f,
+            22f,
+            fillPaint3250
+        )
+    }
 
     // Contactos por capa: FIRST rojo, SECOND magenta, THIRD+ amarillo.
     for (c3250 in activeRadialContacts3250(input3250)) {
@@ -3387,6 +4171,40 @@ fun drawRadialHoleWidthOverlay3250(
             roiH3250.toFloat(),
             paint3250
         )
+    }
+
+    // X esperado por el FIL independiente: azul. La línea observada se dibuja
+    // después en verde/naranja, por lo que una traslación queda explícita.
+    auditCandidate3250?.let { xAudit3250 ->
+        if (
+            xAudit3250.expectedFilLeftXPx3250.isFinite() &&
+            xAudit3250.expectedFilRightXPx3250.isFinite() &&
+            xAudit3250.yPx3250.isFinite()
+        ) {
+            paint3250.color = Color.BLUE
+            paint3250.strokeWidth = 3f
+            canvas3250.drawLine(
+                xAudit3250.expectedFilLeftXPx3250,
+                xAudit3250.yPx3250,
+                xAudit3250.expectedFilRightXPx3250,
+                xAudit3250.yPx3250,
+                paint3250
+            )
+            canvas3250.drawLine(
+                xAudit3250.expectedFilLeftXPx3250,
+                xAudit3250.yPx3250 - 10f,
+                xAudit3250.expectedFilLeftXPx3250,
+                xAudit3250.yPx3250 + 10f,
+                paint3250
+            )
+            canvas3250.drawLine(
+                xAudit3250.expectedFilRightXPx3250,
+                xAudit3250.yPx3250 - 10f,
+                xAudit3250.expectedFilRightXPx3250,
+                xAudit3250.yPx3250 + 10f,
+                paint3250
+            )
+        }
     }
 
     // Dominio radial observado: seed interno, run común y banda de medición.
@@ -3626,9 +4444,23 @@ fun drawRadialHoleWidthOverlay3250(
         canvas3250.drawText(
             "RADIAL hole: no candidate",
             12f,
-            roiH3250.toFloat() - 18f,
+            roiH3250.toFloat() - 42f,
             fillPaint3250
         )
+        auditCandidate3250?.let { rejected3250 ->
+            canvas3250.drawText(
+                "REJECT ${rejected3250.reason3250.take(32)} " +
+                        "poly=${rejected3250.leftSourcePolyIndex3250}/" +
+                        "${rejected3250.rightSourcePolyIndex3250} " +
+                        "xRes=${fmt13250(rejected3250.leftFilXResidualPx3250)}/" +
+                        "${fmt13250(rejected3250.rightFilXResidualPx3250)} " +
+                        "shape=${fmt33250(rejected3250.filShapeCoverage3250)} " +
+                        "sectors=${rejected3250.filShapeMatchedSectors3250}/12",
+                12f,
+                roiH3250.toFloat() - 18f,
+                fillPaint3250
+            )
+        }
     }
 }
 
