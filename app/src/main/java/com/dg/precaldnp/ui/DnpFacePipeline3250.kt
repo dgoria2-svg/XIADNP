@@ -40,6 +40,7 @@ import com.dg.precaldnp.facepipeline.fit.PieceInHoleSeedPose3250
 import com.dg.precaldnp.facepipeline.metrics.DnpMetricsBuilder3250
 import com.dg.precaldnp.facepipeline.seed.DebugPieceInHole3250
 import com.dg.precaldnp.facepipeline.seed.IrisRadialHole3250
+import com.dg.precaldnp.facepipeline.seed.PolylineInnerWalls3250
 import com.dg.precaldnp.facepipeline.seed.RadialHoleContactProposal3250
 import com.dg.precaldnp.facepipeline.seed.RadialHoleSourcePolyProposal3250
 import com.dg.precaldnp.facepipeline.seed.RadialHoleWidthCandidate3250
@@ -1035,6 +1036,8 @@ object DnpFacePipeline3250 {
         val midlineOiXLocal3250 = pm.midline3250
             .xAt(pm.pupilOiForRoi.y, stillBmp.width)
             .let { it - edgePackOi3250.roiRectGlobal3250.left }
+
+
         val filPriorOd3250 =
             buildCorrectedFilPriorFromFilInput3250(
                 eyeLabel3250 = "OD",
@@ -1056,6 +1059,92 @@ object DnpFacePipeline3250 {
                 pxPerMm3250 = roiSrc.pxPerMmGuessFace,
                 filVboxMm3250 = filVboxMm.toFloat()
             )
+// -------------------------------------------------------------
+// BINARY + POLYLINE INNER WALLS: SÓLO OBSERVADOR.
+// El binario descubre y sigue paredes.
+// Las polilíneas sólo identifican y dibujan lo elegido.
+// HBOX sólo busca la Y cuyo ancho observado mejor coincide.
+// No reemplaza Radial, Scanner, FIL, escala ni métricas.
+// -------------------------------------------------------------
+
+        val binaryPolyWallsOd3250 =
+            traceStage3250("binary_polyline_inner_walls_od") {
+                PolylineInnerWalls3250.run3250(
+                    PolylineInnerWalls3250.Input3250(
+                        context3250 = ctx,
+                        eyeLabel3250 = "OD",
+                        grayRoiU83250 = edgePackOd3250.grayU83250,
+                        edgeU83250 = officialEdgeInputOdU83250,
+                        // El bloque actual no expone dirU8.
+                        // null conserva el filtro por soporte vertical binario,
+                        // pero todavía no filtra por dirección cuantizada.
+                        dirU83250 = edgePackOd3250.edgeDirU83250,
+                        maskU83250 = edgeAnatomyMasksOd3250.softVetoU83250,
+                        sourcePolylines3250 = holeRawPolysOd3250.polylines.map {
+                                it.pointsLocal
+                            },
+                        roiW3250 = edgePackOd3250.w3250,
+                        roiH3250 = edgePackOd3250.h3250,
+                        // Seed sólo binario: pupila local.
+                        // No usa X/Y del FIL.
+                        seedX3250 = preSeedPupilOdLocal3250.x,
+                        seedY3250 = preSeedPupilOdLocal3250.y,
+                        scanTopY3250 = 0,
+                        scanBottomY3250 = edgePackOd3250.h3250 - 1,
+                        pxPerMm3250 = roiSrc.pxPerMmGuessFace,
+                        // Único aporte del FIL: ancho físico HBOX.
+                        hboxMm3250 = filHboxMm.toFloat(),
+                        debugDump3250 = true,
+                        dumpNamePrefix3250 = "BINARY_POLYLINE_WALLS"
+                    )
+                )
+            }
+
+        val binaryPolyWallsOi3250 =
+            traceStage3250("binary_polyline_inner_walls_oi") {
+                PolylineInnerWalls3250.run3250(
+                    PolylineInnerWalls3250.Input3250(
+                        context3250 = ctx,
+                        eyeLabel3250 = "OI",
+                        grayRoiU83250 = edgePackOi3250.grayU83250,
+                        edgeU83250 = officialEdgeInputOiU83250,
+                        // Igual que OD: falta exponer dirU8 desde EdgeMap.
+                        dirU83250 = edgePackOi3250.edgeDirU83250,
+                        maskU83250 = edgeAnatomyMasksOi3250.softVetoU83250,
+                       sourcePolylines3250 = holeRawPolysOi3250.polylines.map {
+                                it.pointsLocal
+                            },
+                        roiW3250 = edgePackOi3250.w3250,
+                        roiH3250 = edgePackOi3250.h3250,
+                        seedX3250 = preSeedPupilOiLocal3250.x,
+                        seedY3250 = preSeedPupilOiLocal3250.y,
+                        scanTopY3250 = 0,
+                        scanBottomY3250 = edgePackOi3250.h3250 - 1,
+                        pxPerMm3250 = roiSrc.pxPerMmGuessFace,
+                        hboxMm3250 = filHboxMm.toFloat(),
+                        debugDump3250 = true,
+                        dumpNamePrefix3250 = "BINARY_POLYLINE_WALLS"
+                    )
+                )
+            }
+
+        Log.d(
+            TAG,
+            PolylineInnerWalls3250.formatDebugLog3250(
+                result3250 = binaryPolyWallsOd3250,
+                eyeLabel3250 = "OD",
+                hboxMm3250 = filHboxMm.toFloat()
+            )
+        )
+
+        Log.d(
+            TAG,
+            PolylineInnerWalls3250.formatDebugLog3250(
+                result3250 = binaryPolyWallsOi3250,
+                eyeLabel3250 = "OI",
+                hboxMm3250 = filHboxMm.toFloat()
+            )
+        )
 
         val filHboxLineForScannerOd3250 =
             findHboxXLine3250(
@@ -1358,6 +1447,7 @@ object DnpFacePipeline3250 {
                     "odDyMm=${fmt33250(filAxisToHboxDyOdMm3250)} " +
                     "oiDyMm=${fmt33250(filAxisToHboxDyOiMm3250)}"
         )
+
 // ==========================================================
 // RADIAL HOLE WIDTH 3250 determina px/mm
 // ==========================================================
@@ -1607,8 +1697,16 @@ object DnpFacePipeline3250 {
                 yProbeVboxFrac3250 = 0.02f,
 
                 // Coherencia X bilateral máxima permitida.
-                maxWidthDeltaFrac3250 = 0.04f
+                maxWidthDeltaFrac3250 = 0.04f,
+
+// Necesarios únicamente para el último fallback espejo X/Y.
+// Deben estar en el mismo sistema local que cada RowProbe.
+                odPupilX3250 = preSeedPupilOdLocal3250.x,
+                odPupilY3250 = preSeedPupilOdLocal3250.y,
+                oiPupilX3250 = preSeedPupilOiLocal3250.x,
+                oiPupilY3250 = preSeedPupilOiLocal3250.y
             )
+
 
 // El validador selecciona la pareja completa:
 // - ORIGINAL_MONOCULAR_PAIR si ya es válida;
@@ -1923,109 +2021,61 @@ object DnpFacePipeline3250 {
                     "oiPoly=${radialHolePoseProbeOi3250.leftSourcePolyIndex3250}/" +
                     "${radialHolePoseProbeOi3250.rightSourcePolyIndex3250}"
         )
+
         val corrFirstHitRadialOd3250 =
             traceStage3250("prefit_first_hit_radial_od_compute") {
                 DebugPieceInHole3250.computeFirstHitRadialFitAudit3250(
                     side3250 = "OD_PREFIT_FIRST_HIT_RADIAL",
 
-                    // FIRST
-                    principalInnerStructure3250 =
-                        irisRadialOd3250.firstFragments3250,
+                    // Sólo se conserva para compatibilidad visual/dump.
+                    // Ya no puede actuar como fallback del cálculo.
+                    principalInnerStructure3250 = irisRadialOd3250.firstFragments3250,
 
-                    filBaseLocal3250 =
-                        filScannerSeedOd3250,
+                    // FIL ya colocado mediante la X válida.
+                    filBaseLocal3250 = filScannerSeedOd3250,
 
-                    pupilLocal3250 =
-                        preSeedPupilOdLocal3250,
+                    pupilLocal3250 = preSeedPupilOdLocal3250,
+                    pxmmForGap3250 = pxmmScannerOd3250,
+                    roiW3250 = edgePackOd3250.w3250,
+                    roiH3250 = edgePackOd3250.h3250,
 
-                    pxmmForGap3250 =
-                        pxmmScannerOd3250,
+                    // Sólo visual. Nunca mueve la pose.
+                    secondaryInnerStructure3250 = irisRadialOd3250.secondFragments3250,
 
-                    roiW3250 =
-                        edgePackOd3250.w3250,
+                    // NUEVO: autoridad exacta de la medición X.
+                    selectedXProbe3250 = radialSelectedOdProbe3250,
 
-                    roiH3250 =
-                        edgePackOd3250.h3250,
-
-                    // SECOND: faltaba en el cálculo.
-                    secondaryInnerStructure3250 =
-                        irisRadialOd3250.secondFragments3250
+                    // NUEVO: FIRST con identidad sourcePoly/sourceSeg.
+                    firstIndexedFragments3250 = irisRadialOd3250.firstIndexedFragments3250
                 )
             }
-
-        traceStage3250("prefit_first_hit_radial_od_dump") {
-            DebugPieceInHole3250.dump3250(
-                ctx3250 = ctx,
-                side3250 = "OD_PREFIT_FIRST_HIT_RADIAL",
-                grayRoiU83250 = edgePackOd3250.grayU83250,
-                edgeBinaryU83250 = edgePackOd3250.detectorInputU83250,
-                roiW3250 = edgePackOd3250.w3250,
-                roiH3250 = edgePackOd3250.h3250,
-
-                principalInnerStructure3250 =
-                    irisRadialOd3250.firstFragments3250,
-
-                // No va secondaryInnerStructure3250 en dump3250.
-
-                filPtsLocal3250 =
-                    filScannerSeedOd3250,
-
-                filPtsLocalFull3250 =
-                    emptyList(),
-
-                filPtsMm3250 =
-                    emptyList(),
-
-                hboxFilMm3250 =
-                    filHboxMm.toFloat(),
-
-                vboxFilMm3250 =
-                    filVboxMm.toFloat(),
-
-                pxmmInner3250 =
-                    pxmmScannerOd3250,
-
-                scaleLocked3250 =
-                    true,
-
-                correspondence3250 =
-                    corrFirstHitRadialOd3250,
-
-                name3250 =
-                    "PREFIT_FIRST_HIT_RADIAL_OD.png"
-            )
-        }
-
         val corrFirstHitRadialOi3250 =
             traceStage3250("prefit_first_hit_radial_oi_compute") {
                 DebugPieceInHole3250.computeFirstHitRadialFitAudit3250(
                     side3250 = "OI_PREFIT_FIRST_HIT_RADIAL",
 
-                    // FIRST
-                    principalInnerStructure3250 =
-                        irisRadialOi3250.firstFragments3250,
+                    // Sólo se conserva para compatibilidad visual/dump.
+                    // Ya no puede actuar como fallback del cálculo.
+                    principalInnerStructure3250 = irisRadialOi3250.firstFragments3250,
 
-                    filBaseLocal3250 =
-                        filScannerSeedOi3250,
+                    // FIL ya colocado mediante la X válida.
+                    filBaseLocal3250 = filScannerSeedOi3250,
 
-                    pupilLocal3250 =
-                        preSeedPupilOiLocal3250,
+                    pupilLocal3250 = preSeedPupilOiLocal3250,
+                    pxmmForGap3250 = pxmmScannerOi3250,
+                    roiW3250 = edgePackOi3250.w3250,
+                    roiH3250 = edgePackOi3250.h3250,
 
-                    pxmmForGap3250 =
-                        pxmmScannerOi3250,
+                    // Sólo visual. Nunca mueve la pose.
+                    secondaryInnerStructure3250 = irisRadialOi3250.secondFragments3250,
 
-                    roiW3250 =
-                        edgePackOi3250.w3250,
+                    // NUEVO: autoridad exacta de la medición X.
+                    selectedXProbe3250 = radialSelectedOiProbe3250,
 
-                    roiH3250 =
-                        edgePackOi3250.h3250,
-
-                    // SECOND: faltaba en el cálculo.
-                    secondaryInnerStructure3250 =
-                        irisRadialOi3250.secondFragments3250
+                    // NUEVO: FIRST con identidad sourcePoly/sourceSeg.
+                    firstIndexedFragments3250 = irisRadialOi3250.firstIndexedFragments3250
                 )
             }
-
         traceStage3250("prefit_first_hit_radial_oi_dump") {
             DebugPieceInHole3250.dump3250(
                 ctx3250 = ctx,
@@ -2034,38 +2084,17 @@ object DnpFacePipeline3250 {
                 edgeBinaryU83250 = edgePackOi3250.detectorInputU83250,
                 roiW3250 = edgePackOi3250.w3250,
                 roiH3250 = edgePackOi3250.h3250,
-
-                principalInnerStructure3250 =
-                    irisRadialOi3250.firstFragments3250,
-
+                principalInnerStructure3250 =   irisRadialOi3250.firstFragments3250,
                 // No va secondaryInnerStructure3250 en dump3250.
-
-                filPtsLocal3250 =
-                    filScannerSeedOi3250,
-
-                filPtsLocalFull3250 =
-                    emptyList(),
-
-                filPtsMm3250 =
-                    emptyList(),
-
-                hboxFilMm3250 =
-                    filHboxMm.toFloat(),
-
-                vboxFilMm3250 =
-                    filVboxMm.toFloat(),
-
-                pxmmInner3250 =
-                    pxmmScannerOi3250,
-
-                scaleLocked3250 =
-                    true,
-
-                correspondence3250 =
-                    corrFirstHitRadialOi3250,
-
-                name3250 =
-                    "PREFIT_FIRST_HIT_RADIAL_OI.png"
+                filPtsLocal3250 = filScannerSeedOi3250,
+                filPtsLocalFull3250 = emptyList(),
+                filPtsMm3250 = emptyList(),
+                hboxFilMm3250 = filHboxMm.toFloat(),
+                vboxFilMm3250 = filVboxMm.toFloat(),
+                pxmmInner3250 = pxmmScannerOi3250,
+                scaleLocked3250 = true,
+                correspondence3250 = corrFirstHitRadialOi3250,
+                name3250 = "PREFIT_FIRST_HIT_RADIAL_OI.png"
             )
         }
 
@@ -2204,95 +2233,52 @@ object DnpFacePipeline3250 {
                 PieceInHoleFitInput3250(
                     ctx3250 = ctx,
                     eye3250 = DnpEyeLabel3250.OD,
-
                     /*
                      * Geometría final ya corregida por DebugPiece:
                      * X y escala vienen de RADIAL_HOLE_WIDTH.
                      * Y y rotación vienen de FIRST_HIT_RADIAL_PREFIT.
                      */
-                    filPresentedLocal3250 =
-                        filOfficialSeedOdLocal3250,
-
-                    filPtsMm3250 =
-                        filPriorOd3250.ptsMm3250,
-
-                    filCenterMm3250 =
-                        filPriorOd3250.centerMm3250,
-
-                    requiredWidthPolys3250 =
-                        requiredWidthPolysOd3250,
-
+                    filPresentedLocal3250 = filOfficialSeedOdLocal3250,
+                    filPtsMm3250 = filPriorOd3250.ptsMm3250,
+                    filCenterMm3250 = filPriorOd3250.centerMm3250,
+                    requiredWidthPolys3250 = requiredWidthPolysOd3250,
                     /*
                      * La pose es metadata.
                      * Ya está aplicada dentro de filOfficialSeedOdLocal3250.
                      * PieceInHole no debe volver a transformar el FIL.
                      */
                     seedPose3250 = PieceInHoleSeedPose3250(
-                        dx3250 =
-                            corrFirstHitRadialOd3250.dx3250,
-
-                        dy3250 =
-                            corrFirstHitRadialOd3250.dy3250,
-
-                        rotDeg3250 =
-                            corrFirstHitRadialOd3250.rotDeg3250,
-
+                        dx3250 = corrFirstHitRadialOd3250.dx3250,
+                        dy3250 = corrFirstHitRadialOd3250.dy3250,
+                        rotDeg3250 = corrFirstHitRadialOd3250.rotDeg3250,
                         scale3250 = 1f,
-
-                        accepted3250 =
-                            corrFirstHitRadialOd3250.valid3250,
-
-                        reason3250 =
-                            corrFirstHitRadialOd3250.reason3250,
-
-                        filSeedLocal3250 =
-                            filOfficialSeedOdLocal3250,
-
-                        midlineXLocal3250 =
-                            midlineOdXLocal3250
+                        accepted3250 = corrFirstHitRadialOd3250.valid3250,
+                        reason3250 = corrFirstHitRadialOd3250.reason3250,
+                        filSeedLocal3250 = filScannerSeedOd3250,
+                        midlineXLocal3250 = midlineOdXLocal3250
                     ),
 
-                    rimInput3250 =
-                        rimInputOd3250,
-
-                    officialEdgeU83250 =
-                        officialEdgeInputOdU83250,
-
+                    rimInput3250 = rimInputOd3250,
+                    officialEdgeU83250 = officialEdgeInputOdU83250,
                     anatomyHardMaskU83250 = null,
-
                     // FIRST: contacto radial y auditoría gauge 0.95 -> 1.00.
-                    seedInjectionPolys3250 =
-                        emptyList(),
-
+                    seedInjectionPolys3250 = emptyList(),
                     evidencePolys3250 =
                         irisRadialOd3250.firstFragments3250,
-
                     /*
                      * Polilíneas oficiales completas.
                      * Auditoría periocular pasiva:
                      * no modifican pose ni métrica.
                      */
-                    periocularPolys3250 =
-                        radialSourcePolysFullOd3250,
-
+                    periocularPolys3250 = radialSourcePolysFullOd3250,
                     // SECOND: auditoría radial pasiva.
-                    holeEvidencePolys3250 =
-                        irisRadialOd3250.secondFragments3250,
-
-                    pxPerMmSeed3250 =
-                        pxmmScannerOd3250,
-
-                    pupilLocal3250 =
-                        preSeedPupilOdLocal3250,
-
-                    grayRoiU83250 =
-                        edgePackOd3250.grayU83250,
-
-                    hboxMm3250 =
-                        filHboxMm.toFloat(),
-
-                    vboxMm3250 =
-                        filVboxMm.toFloat()
+                    holeEvidencePolys3250 = irisRadialOd3250.secondFragments3250,
+                    pxPerMmSeed3250 = pxmmScannerOd3250,
+                    pupilLocal3250 = preSeedPupilOdLocal3250,
+                    grayRoiU83250 = edgePackOd3250.grayU83250,
+                    hboxMm3250 = filHboxMm.toFloat(),
+                    vboxMm3250 = filVboxMm.toFloat(),
+                    radialHoleWidthPx3250 = radialSelectedOdProbe3250.widthPx3250
                 )
             )
         }
@@ -2322,89 +2308,46 @@ object DnpFacePipeline3250 {
                      * X y escala vienen de RADIAL_HOLE_WIDTH.
                      * Y y rotación vienen de FIRST_HIT_RADIAL_PREFIT.
                      */
-                    filPresentedLocal3250 =
-                        filOfficialSeedOiLocal3250,
-
-                    filPtsMm3250 =
-                        filPriorOi3250.ptsMm3250,
-
-                    filCenterMm3250 =
-                        filPriorOi3250.centerMm3250,
-
-                    requiredWidthPolys3250 =
-                        requiredWidthPolysOi3250,
+                    filPresentedLocal3250 = filOfficialSeedOiLocal3250,
+                    filPtsMm3250 = filPriorOi3250.ptsMm3250,
+                    filCenterMm3250 = filPriorOi3250.centerMm3250,
+                   requiredWidthPolys3250 = requiredWidthPolysOi3250,
 
                     /*
                      * La pose es metadata.
                      * Ya está aplicada dentro de filOfficialSeedOiLocal3250.
                      * PieceInHole no debe volver a transformar el FIL.
                      */
-                    seedPose3250 = PieceInHoleSeedPose3250(
-                        dx3250 =
-                            corrFirstHitRadialOi3250.dx3250,
-
-                        dy3250 =
-                            corrFirstHitRadialOi3250.dy3250,
-
-                        rotDeg3250 =
-                            corrFirstHitRadialOi3250.rotDeg3250,
-
+                        seedPose3250 = PieceInHoleSeedPose3250(
+                        dx3250 = corrFirstHitRadialOi3250.dx3250,
+                        dy3250 = corrFirstHitRadialOi3250.dy3250,
+                        rotDeg3250 = corrFirstHitRadialOi3250.rotDeg3250,
                         scale3250 = 1f,
-
-                        accepted3250 =
-                            corrFirstHitRadialOi3250.valid3250,
-
-                        reason3250 =
-                            corrFirstHitRadialOi3250.reason3250,
-
-                        filSeedLocal3250 =
-                            filOfficialSeedOiLocal3250,
-
-                        midlineXLocal3250 =
-                            midlineOiXLocal3250
+                        accepted3250 = corrFirstHitRadialOi3250.valid3250,
+                        reason3250 = corrFirstHitRadialOi3250.reason3250,
+                        filSeedLocal3250 = filScannerSeedOi3250,
+                        midlineXLocal3250 = midlineOiXLocal3250
                     ),
-
-                    rimInput3250 =
-                        rimInputOi3250,
-
-                    officialEdgeU83250 =
-                        officialEdgeInputOiU83250,
-
+                    rimInput3250 = rimInputOi3250,
+                    officialEdgeU83250 = officialEdgeInputOiU83250,
                     anatomyHardMaskU83250 = null,
-
                     // FIRST: contacto radial y auditoría gauge 0.95 -> 1.00.
-                    seedInjectionPolys3250 =
-                        emptyList(),
-
-                    evidencePolys3250 =
-                        irisRadialOi3250.firstFragments3250,
-
+                    seedInjectionPolys3250 = emptyList(),
+                    evidencePolys3250 = irisRadialOi3250.firstFragments3250,
                     /*
                      * Polilíneas oficiales completas.
                      * Auditoría periocular pasiva:
                      * no modifican pose ni métrica.
                      */
-                    periocularPolys3250 =
-                        radialSourcePolysFullOi3250,
-
+                    periocularPolys3250 = radialSourcePolysFullOi3250,
                     // SECOND: auditoría radial pasiva.
-                    holeEvidencePolys3250 =
-                        irisRadialOi3250.secondFragments3250,
-
-                    pxPerMmSeed3250 =
-                        pxmmScannerOi3250,
-
-                    pupilLocal3250 =
-                        preSeedPupilOiLocal3250,
-
-                    grayRoiU83250 =
-                        edgePackOi3250.grayU83250,
-
-                    hboxMm3250 =
-                        filHboxMm.toFloat(),
-
-                    vboxMm3250 =
-                        filVboxMm.toFloat()
+                    holeEvidencePolys3250 = irisRadialOi3250.secondFragments3250,
+                    pxPerMmSeed3250 = pxmmScannerOi3250,
+                    pupilLocal3250 = preSeedPupilOiLocal3250,
+                    grayRoiU83250 = edgePackOi3250.grayU83250,
+                    hboxMm3250 = filHboxMm.toFloat(),
+                    vboxMm3250 = filVboxMm.toFloat(),
+                    radialHoleWidthPx3250 = radialSelectedOiProbe3250.widthPx3250
                 )
             )
         }
@@ -5510,28 +5453,6 @@ object DnpFacePipeline3250 {
         mask3250.get(0, 0, out3250)
         mask3250.release()
         return out3250
-    }
-
-    private fun bboxFromPoints3250(points3250: List<PointF>): RectF? {
-        val clean3250 = points3250.filter {
-            it.x.isFinite() && it.y.isFinite()
-        }
-
-        if (clean3250.isEmpty()) return null
-
-        var minX3250 = Float.POSITIVE_INFINITY
-        var minY3250 = Float.POSITIVE_INFINITY
-        var maxX3250 = Float.NEGATIVE_INFINITY
-        var maxY3250 = Float.NEGATIVE_INFINITY
-
-        for (p3250 in clean3250) {
-            if (p3250.x < minX3250) minX3250 = p3250.x
-            if (p3250.y < minY3250) minY3250 = p3250.y
-            if (p3250.x > maxX3250) maxX3250 = p3250.x
-            if (p3250.y > maxY3250) maxY3250 = p3250.y
-        }
-
-        return RectF(minX3250, minY3250, maxX3250, maxY3250)
     }
 
     private fun bitmapFromGray3250(grayRoiU83250: ByteArray, roiW3250: Int, roiH3250: Int): Bitmap {

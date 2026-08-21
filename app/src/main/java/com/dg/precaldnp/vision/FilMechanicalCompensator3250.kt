@@ -17,8 +17,12 @@ object FilMechanicalCompensator3250 {
     const val LEGACY_EXPORT_MARKER_3250 = "FIL_EXPORT_COMP3250=RADIAL_ANISOTROPIC"
 
     private const val MODEL_N_3250 = 1.53
-    private const val HBOX_REF_MM_3250 = 54.0
+    private const val HBOX_REF_MM_3250 = 55.0
     private const val VBOX_REF_MM_3250 = 45.0
+    private const val KY_BASE_3250 = 0.05
+    private const val KY_DIFF_3250 = 0.10
+    private const val MAX_Y_COMP_3250 = 0.30
+
 
     data class Result3250(
         val ptsMmCompensated3250: List<PointF>,
@@ -43,21 +47,21 @@ object FilMechanicalCompensator3250 {
         fun marker3250(): String {
             val wrap3250 = if (profile3250 == FilCurveProfile3250.BASE8_WRAP) ";wrap=true" else ""
             return "$FINAL_MARKER_3250;" +
-                "profile=$profile3250;" +
-                "curveBase=${fmt23250(curveBase3250)};" +
-                "n=${fmt23250(modelN3250)}$wrap3250;" +
-                "offsetX=${fmt23250(offsetX3250)};" +
-                "offsetY=${fmt23250(offsetY3250)};" +
-                "sagittaX=${fmt33250(sagittaX3250)};" +
-                "heightY=${fmt33250(heightY3250)}"
+                    "profile=$profile3250;" +
+                    "curveBase=${fmt23250(curveBase3250)};" +
+                    "n=${fmt23250(modelN3250)}$wrap3250;" +
+                    "offsetX=${fmt23250(offsetX3250)};" +
+                    "offsetY=${fmt23250(offsetY3250)};" +
+                    "sagittaX=${fmt33250(sagittaX3250)};" +
+                    "heightY=${fmt33250(heightY3250)}"
         }
 
         fun logFields3250(): String =
             "profile=$profile3250 curveBase=${fmt23250(curveBase3250)} radiusCurveMm=${fmt33250(radiusCurveMm3250)} " +
-                "offsetX=${fmt23250(offsetX3250)} offsetY=${fmt23250(offsetY3250)} " +
-                "hboxBefore=${fmt23250(hboxBefore3250)} hboxAfter=${fmt23250(hboxAfter3250)} " +
-                "vboxBefore=${fmt23250(vboxBefore3250)} vboxAfter=${fmt23250(vboxAfter3250)} " +
-                "sagittaX=${fmt33250(sagittaX3250)} heightY=${fmt33250(heightY3250)} relY=${fmt33250(relY3250)}"
+                    "offsetX=${fmt23250(offsetX3250)} offsetY=${fmt23250(offsetY3250)} " +
+                    "hboxBefore=${fmt23250(hboxBefore3250)} hboxAfter=${fmt23250(hboxAfter3250)} " +
+                    "vboxBefore=${fmt23250(vboxBefore3250)} vboxAfter=${fmt23250(vboxAfter3250)} " +
+                    "sagittaX=${fmt33250(sagittaX3250)} heightY=${fmt33250(heightY3250)} relY=${fmt33250(relY3250)}"
     }
 
     fun hasFinalCompMarker3250(text3250: String): Boolean =
@@ -89,15 +93,24 @@ object FilMechanicalCompensator3250 {
             curveBase3250 = params3250.curveBase3250
         )
         val offsetX3250 = if (refShape3250.sagittaX3250 > 1e-9) {
-            params3250.offsetXRef3250 * (shape3250.sagittaX3250 / refShape3250.sagittaX3250)
+            params3250.offsetXRef3250 *
+                    (shape3250.sagittaX3250 / refShape3250.sagittaX3250)
         } else {
             params3250.offsetXRef3250
         }.coerceIn(params3250.offsetXMin3250, params3250.offsetXMax3250)
-        val offsetY3250 = if (refShape3250.heightY3250 > 1e-9) {
-            params3250.offsetYRef3250 * (shape3250.heightY3250 / refShape3250.heightY3250)
-        } else {
-            params3250.offsetYRef3250
-        }.coerceIn(params3250.offsetYMin3250, params3250.offsetYMax3250)
+
+// Nueva compensación Y:
+// depende de la diferencia física de sagita entre X e Y.
+        val sagittaY3250 =
+            shape3250.sagittaX3250 - shape3250.heightY3250
+
+        val deltaSagittaXY3250 =
+            shape3250.heightY3250.coerceAtLeast(0.0)
+
+        val offsetY3250 =            (
+                    -KY_BASE_3250 * sagittaY3250
+                            -KY_DIFF_3250 * deltaSagittaXY3250
+                    ).coerceIn(-MAX_Y_COMP_3250, 0.0)
 
         val compensated3250 = ptsMmBase3250.map { p3250 ->
             val vx3250 = p3250.x.toDouble() - center3250.x.toDouble()
@@ -170,11 +183,11 @@ object FilMechanicalCompensator3250 {
             FilCurveProfile3250.BASE4_DEFAULT -> ProfileParams3250(
                 curveBase3250 = 4.0,
                 offsetXRef3250 = 0.40,
-                offsetYRef3250 = -0.22,
+                offsetYRef3250 = 0.0,
                 offsetXMin3250 = 0.25,
                 offsetXMax3250 = 0.55,
-                offsetYMin3250 = -0.28,
-                offsetYMax3250 = -0.15
+                offsetYMin3250 = 0.0,
+                offsetYMax3250 = 0.0
             )
             FilCurveProfile3250.BASE8_WRAP -> ProfileParams3250(
                 curveBase3250 = 8.0,

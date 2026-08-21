@@ -21,20 +21,26 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import kotlin.math.abs
+import kotlin.math.atan2
 import kotlin.math.cos
 import kotlin.math.hypot
 import kotlin.math.roundToInt
 import kotlin.math.sin
 
 /**
- * Piece 3250: consumidor inmutable del prefit radial final.
+ * Piece 3250: validador y finalizador métrico del prefit radial final.
  *
  * Contrato:
  * - recibe el FIL final de RADIAL_HOLE_WIDTH + FIRST_HIT_RADIAL_PREFIT
- * - X, escala, Y y rotación ya están resueltos antes de entrar
+ * - X, Y y rotación ya están resueltos antes de entrar
  * - no busca dx, dy, rotación ni escala
  * - no vuelve a transformar filPresentedLocal3250
- * - seedPose transporta solamente metadata y validez del prefit
+ * - seedPose transporta la pose aplicada por DebugPieceInHole
+ * - filSeedLocal3250 es el FIL base previo a DebugPieceInHole
+ * - valida que el giro base -> final coincida con la pose transportada
+ * - recalcula HBOX en mm después del giro sobre el FIL exacto de PreCal
+ * - px/mm final = widthPx radial seleccionado / HBOXmm post-pose
+ * - pxPerMmSeed3250 queda sólo como auditoría y nunca gobierna métricas
  * - FIRST, SECOND, TOP/BOTTOM y periocular quedan como auditoría
  * - las paredes laterales se auditan en corredor FIL 0.98 -> 1.02
  * - input y output contienen exactamente la misma geometría
@@ -91,9 +97,13 @@ class PieceInHoleFitInput3250(
     val holeEvidencePolys3250: List<EdgeMapPolylineDebug3250.Polyline3250>,
     val pupilLocal3250: PointF?,
     val grayRoiU83250: ByteArray? = null,
+    // Escala anterior a la pose: sólo se conserva para comparar logs.
     val pxPerMmSeed3250: Float,
+    // HBOX/VBOX nominales: sólo auditoría; el HBOX métrico se remide en ptsMm.
     val hboxMm3250: Float,
-    val vboxMm3250: Float
+    val vboxMm3250: Float,
+    // Exactamente RadialHoleWidthRowProbe3250.widthPx3250 del probe seleccionado.
+    val radialHoleWidthPx3250: Float
 )
 
 data class PieceInHoleFitResult3250(
@@ -105,6 +115,11 @@ data class PieceInHoleFitResult3250(
     val rotDeg3250: Float,
     val scale3250: Float,
     val pxPerMm3250: Float,
+    val radialHoleWidthPx3250: Float,
+    val hboxPostPoseMm3250: Float,
+    val baseToFinalRotDeg3250: Float,
+    val rotationDeltaDeg3250: Float,
+    val rotationConsistent3250: Boolean,
     val coverage3250: Float,
     val medianDist3250: Float,
     val p90Dist3250: Float,
@@ -128,6 +143,9 @@ object PieceInHoleFit3250 {
     private const val AUDIT_FIL_098_SCALE_3250 = 0.98f
     private const val AUDIT_FIL_102_SCALE_3250 = 1.02f
     private const val REPORT_SUPPORT_TOL_PX_3250 = 6.0f
+    private const val MAX_ROTATION_DELTA_DEG_3250 = 0.50f
+    private const val MIN_METRIC_HBOX_MM_3250 = 1.0f
+    private const val MIN_RADIAL_WIDTH_PX_3250 = 1.0f
 
     fun run(input3250: PieceInHoleFitInput3250): PieceInHoleFitResult3250 {
         val eye3250 =
@@ -179,9 +197,11 @@ object PieceInHoleFit3250 {
         val filOk3250 =
             input3250.filPresentedLocal3250.size >= 8
 
+        val metricScale3250 =
+            resolvePostPoseMetricScale3250(input3250)
+
         val pxmmOk3250 =
-            input3250.pxPerMmSeed3250.isFinite() &&
-                    input3250.pxPerMmSeed3250 > 1e-6f
+            metricScale3250.valid3250
 
         val prefitAccepted3250 =
             input3250.seedPose3250.accepted3250
@@ -191,14 +211,14 @@ object PieceInHoleFit3250 {
                 !filOk3250 ->
                     "insufficient_fil"
 
-                !pxmmOk3250 ->
-                    "no_metric_scale"
-
                 !prefitAccepted3250 ->
                     input3250.seedPose3250.reason3250
 
+                !pxmmOk3250 ->
+                    metricScale3250.reason3250
+
                 else ->
-                    "ok_piece_accepts_final_first_hit_radial_prefit"
+                    "ok_piece_validated_post_pose_metric_scale"
             }
 
         Log.d(
@@ -242,6 +262,12 @@ object PieceInHoleFit3250 {
                     "prefitRot=${fmt13250(input3250.seedPose3250.rotDeg3250)} " +
                     "prefitAccepted=$prefitAccepted3250 " +
                     "pxmmSeed=${fmt33250(input3250.pxPerMmSeed3250)} " +
+                    "radialWidthPx=${fmt13250(metricScale3250.radialWidthPx3250)} " +
+                    "hboxPostPoseMm=${fmt33250(metricScale3250.hboxPostPoseMm3250)} " +
+                    "pxmmPostPose=${fmt33250(metricScale3250.pxPerMm3250)} " +
+                    "baseToFinalRot=${fmt33250(metricScale3250.baseToFinalRotDeg3250)} " +
+                    "rotationDelta=${fmt33250(metricScale3250.rotationDeltaDeg3250)} " +
+                    "rotationSource=${metricScale3250.rotationSource3250} " +
                     "firstPolys=${firstPolys3250.size} " +
                     "firstAuditPts=${firstAuditPts3250.size} " +
                     "secondAuditPolys=${secondAuditPolys3250.size} " +
@@ -288,6 +314,7 @@ object PieceInHoleFit3250 {
             ),
             firstAuditPts3250 = firstAuditPts3250,
             prefitAccepted3250 = prefitAccepted3250,
+            metricScale3250 = metricScale3250,
             reason3250 = reason3250
         )
     }
@@ -297,6 +324,7 @@ object PieceInHoleFit3250 {
         candidateMetadata3250: PoseCandidate3250,
         firstAuditPts3250: List<PointF>,
         prefitAccepted3250: Boolean,
+        metricScale3250: PostPoseMetricScale3250,
         reason3250: String
     ): PieceInHoleFitResult3250 {
         val eye3250 =
@@ -319,8 +347,7 @@ object PieceInHoleFit3250 {
                 ?: RectF()
 
         val pxmmOk3250 =
-            input3250.pxPerMmSeed3250.isFinite() &&
-                    input3250.pxPerMmSeed3250 > 1e-6f
+            metricScale3250.valid3250
 
         val filOk3250 =
             fittedLocal3250.size >= 8
@@ -349,15 +376,14 @@ object PieceInHoleFit3250 {
             }
 
         val pxmm3250 =
-            if (pxmmOk3250) {
-                input3250.pxPerMmSeed3250
-            } else {
-                Float.NaN
-            }
+            metricScale3250.pxPerMm3250
+                .takeIf { pxmmOk3250 }
+                ?: Float.NaN
 
         dumpPieceOutput3250(
             input3250 = input3250,
             fittedLocal3250 = fittedLocal3250,
+            metricScale3250 = metricScale3250,
             metricValid3250 = metricValid3250,
             reason3250 = reason3250
         )
@@ -372,6 +398,9 @@ object PieceInHoleFit3250 {
                     "prefitDy=${fmt13250(candidateMetadata3250.dy3250)} " +
                     "prefitRot=${fmt13250(candidateMetadata3250.rotDeg3250)} " +
                     "prefitAccepted=$prefitAccepted3250 " +
+                    "baseToFinalRot=${fmt33250(metricScale3250.baseToFinalRotDeg3250)} " +
+                    "rotationDelta=${fmt33250(metricScale3250.rotationDeltaDeg3250)} " +
+                    "rotationConsistent=${metricScale3250.rotationConsistent3250} " +
                     "firstAuditPts=${firstAuditPts3250.size} " +
                     "coverageAudit=${fmt33250(stats3250.coverage3250)} " +
                     "medianAudit=${fmt13250(stats3250.median3250)} " +
@@ -384,9 +413,12 @@ object PieceInHoleFit3250 {
             "PIECE_IN_HOLE_FIT_RESULT3250[${eye3250.wireName3250}] " +
                     "dx=${fmt13250(candidateMetadata3250.dx3250)} " +
                     "dy=${fmt13250(candidateMetadata3250.dy3250)} " +
-                    "rot=${fmt13250(candidateMetadata3250.rotDeg3250)} " +
+                    "rot=${fmt13250(metricScale3250.finalRotDeg3250)} " +
                     "scale=1.000 geometryMoved=false " +
-                    "pxmm=${fmt33250(pxmm3250)} pxmmSource=SEED_XLINE_HBOX " +
+                    "radialWidthPx=${fmt13250(metricScale3250.radialWidthPx3250)} " +
+                    "hboxPostPoseMm=${fmt33250(metricScale3250.hboxPostPoseMm3250)} " +
+                    "pxmm=${fmt33250(pxmm3250)} " +
+                    "pxmmSource=RADIAL_WIDTH_PX_OVER_POST_POSE_HBOX_MM " +
                     "coverage=${fmt33250(stats3250.coverage3250)} " +
                     "median=${fmt13250(stats3250.median3250)} " +
                     "p90=${fmt13250(stats3250.p903250)} " +
@@ -401,9 +433,12 @@ object PieceInHoleFit3250 {
         Log.d(
             TAG,
             "PIECE_OFFICIAL_VALIDATION3250[${eye3250.wireName3250}] " +
-                    "contract=piece_immutable_consumer_of_first_hit_radial_prefit " +
+                    "contract=piece_post_pose_validator_and_metric_finalizer " +
                     "geometryMoved=false filScale=1.000 " +
-                    "pxmmSeedOk=$pxmmOk3250 " +
+                    "pxmmSeedAudit=${fmt33250(input3250.pxPerMmSeed3250)} " +
+                    "pxmmPostPoseOk=$pxmmOk3250 " +
+                    "rotationSource=${metricScale3250.rotationSource3250} " +
+                    "rotationConsistent=${metricScale3250.rotationConsistent3250} " +
                     "prefitAccepted=$prefitAccepted3250 " +
                     "topBottomUsedAsAuthority=false " +
                     "firstUsedAsAudit=true periocularUsedAsAudit=true secondUsedAsAudit=true " +
@@ -417,9 +452,16 @@ object PieceInHoleFit3250 {
             bboxLocal3250 = bbox3250,
             dx3250 = candidateMetadata3250.dx3250,
             dy3250 = candidateMetadata3250.dy3250,
-            rotDeg3250 = candidateMetadata3250.rotDeg3250,
+            rotDeg3250 = metricScale3250.finalRotDeg3250
+                .takeIf { it.isFinite() }
+                ?: candidateMetadata3250.rotDeg3250,
             scale3250 = 1f,
             pxPerMm3250 = pxmm3250,
+            radialHoleWidthPx3250 = metricScale3250.radialWidthPx3250,
+            hboxPostPoseMm3250 = metricScale3250.hboxPostPoseMm3250,
+            baseToFinalRotDeg3250 = metricScale3250.baseToFinalRotDeg3250,
+            rotationDeltaDeg3250 = metricScale3250.rotationDeltaDeg3250,
+            rotationConsistent3250 = metricScale3250.rotationConsistent3250,
             coverage3250 = stats3250.coverage3250,
             medianDist3250 = stats3250.median3250,
             p90Dist3250 = stats3250.p903250,
@@ -439,6 +481,19 @@ object PieceInHoleFit3250 {
         val dy3250: Float,
         val rotDeg3250: Float,
         val scale3250: Float
+    )
+
+    private data class PostPoseMetricScale3250(
+        val valid3250: Boolean,
+        val radialWidthPx3250: Float,
+        val hboxPostPoseMm3250: Float,
+        val pxPerMm3250: Float,
+        val finalRotDeg3250: Float,
+        val baseToFinalRotDeg3250: Float,
+        val rotationDeltaDeg3250: Float,
+        val rotationConsistent3250: Boolean,
+        val rotationSource3250: String,
+        val reason3250: String
     )
 
     private data class ContactStats3250(
@@ -707,18 +762,18 @@ object PieceInHoleFit3250 {
                     "reason=${seed3250.reason3250}"
         )
 
-        val beforeBox3250 = bbox3250(input3250.filPresentedLocal3250)
-        val seedBox3250 = bbox3250(seed3250.filSeedLocal3250.ifEmpty { input3250.filPresentedLocal3250 })
+        val baseBox3250 = bbox3250(seed3250.filSeedLocal3250)
+        val finalBox3250 = bbox3250(input3250.filPresentedLocal3250)
 
         Log.d(
             TAG,
             "GREEN_RED_SCALE_AUDIT3250[${input3250.eye3250.wireName3250}] " +
                     "stage=piece_seed_output " +
                     "scaleSuggested=1.000 scaleApplied=1.000 " +
-                    "bboxWBefore=${fmt13250(beforeBox3250?.width() ?: Float.NaN)} " +
-                    "bboxWAfter=${fmt13250(seedBox3250?.width() ?: Float.NaN)} " +
-                    "bboxHBefore=${fmt13250(beforeBox3250?.height() ?: Float.NaN)} " +
-                    "bboxHAfter=${fmt13250(seedBox3250?.height() ?: Float.NaN)} " +
+                    "bboxWBase=${fmt13250(baseBox3250?.width() ?: Float.NaN)} " +
+                    "bboxWFinal=${fmt13250(finalBox3250?.width() ?: Float.NaN)} " +
+                    "bboxHBase=${fmt13250(baseBox3250?.height() ?: Float.NaN)} " +
+                    "bboxHFinal=${fmt13250(finalBox3250?.height() ?: Float.NaN)} " +
                     "reason=piece_does_not_rescale_seed"
         )
     }
@@ -877,6 +932,7 @@ object PieceInHoleFit3250 {
     private fun dumpPieceOutput3250(
         input3250: PieceInHoleFitInput3250,
         fittedLocal3250: List<PointF>,
+        metricScale3250: PostPoseMetricScale3250,
         metricValid3250: Boolean,
         reason3250: String
     ) {
@@ -910,6 +966,9 @@ object PieceInHoleFit3250 {
             "PIECE_DRAWING3250[${input3250.eye3250.wireName3250}] " +
                     "kind=output name=$name3250 " +
                     "requiredWidthPolys=${input3250.requiredWidthPolys3250.size} " +
+                    "radialWidthPx=${fmt13250(metricScale3250.radialWidthPx3250)} " +
+                    "hboxPostPoseMm=${fmt33250(metricScale3250.hboxPostPoseMm3250)} " +
+                    "pxmmPostPose=${fmt33250(metricScale3250.pxPerMm3250)} " +
                     "filPts=${fittedLocal3250.size} metricValid=$metricValid3250 " +
                     "reason=$reason3250"
         )
@@ -1000,6 +1059,260 @@ object PieceInHoleFit3250 {
 
     private fun nasalDirection3250(eye3250: DnpEyeLabel3250): Float =
         if (eye3250 == DnpEyeLabel3250.OD) 1f else -1f
+
+    /**
+     * Resuelve la escala que saldrá de PieceInHole hacia las métricas.
+     *
+     * No reutiliza pxPerMmSeed3250 y no vuelve a mover el FIL. El giro se
+     * obtiene de la misma geometría presentada cuando existe el par base/final;
+     * la pose explícita de DebugPieceInHole queda como respaldo determinista y,
+     * cuando ambas fuentes existen, deben coincidir.
+     */
+    private fun resolvePostPoseMetricScale3250(
+        input3250: PieceInHoleFitInput3250
+    ): PostPoseMetricScale3250 {
+        val poseRotDeg3250 =
+            input3250.seedPose3250.rotDeg3250
+
+        val measuredRotDeg3250 =
+            estimateBaseToFinalRotationDeg3250(
+                base3250 = input3250.seedPose3250.filSeedLocal3250,
+                final3250 = input3250.filPresentedLocal3250
+            )
+
+        val hasMeasuredRotation3250 =
+            measuredRotDeg3250.isFinite()
+
+        val rotationDeltaDeg3250 =
+            if (hasMeasuredRotation3250 && poseRotDeg3250.isFinite()) {
+                abs(normalizeAngleDeg3250(measuredRotDeg3250 - poseRotDeg3250))
+            } else {
+                Float.NaN
+            }
+
+        val rotationConsistent3250 =
+            poseRotDeg3250.isFinite() &&
+                    (
+                            !hasMeasuredRotation3250 ||
+                                    rotationDeltaDeg3250 <= MAX_ROTATION_DELTA_DEG_3250
+                            )
+
+        val finalRotDeg3250 =
+            when {
+                hasMeasuredRotation3250 -> measuredRotDeg3250
+                poseRotDeg3250.isFinite() -> poseRotDeg3250
+                else -> Float.NaN
+            }
+
+        val rotationSource3250 =
+            if (hasMeasuredRotation3250) {
+                "FIL_BASE_TO_FINAL"
+            } else {
+                "DEBUG_PIECE_POSE_METADATA"
+            }
+
+        val hboxPostPoseMm3250 =
+            rotatedHboxMm3250(
+                filPtsMm3250 = input3250.filPtsMm3250,
+                rotDeg3250 = finalRotDeg3250,
+                centerMm3250 = input3250.filCenterMm3250
+            )
+
+        val radialWidthPx3250 =
+            input3250.radialHoleWidthPx3250
+
+        val pxPerMm3250 =
+            if (
+                radialWidthPx3250.isFinite() &&
+                radialWidthPx3250 > MIN_RADIAL_WIDTH_PX_3250 &&
+                hboxPostPoseMm3250.isFinite() &&
+                hboxPostPoseMm3250 > MIN_METRIC_HBOX_MM_3250
+            ) {
+                radialWidthPx3250 / hboxPostPoseMm3250
+            } else {
+                Float.NaN
+            }
+
+        val reason3250 =
+            when {
+                !poseRotDeg3250.isFinite() ->
+                    "no_debug_piece_rotation"
+
+                !rotationConsistent3250 ->
+                    "debug_pose_rotation_mismatch_with_final_fil"
+
+                input3250.filPtsMm3250.size < 8 ->
+                    "no_precal_fil_mm_for_post_pose_hbox"
+
+                !hboxPostPoseMm3250.isFinite() ||
+                        hboxPostPoseMm3250 <= MIN_METRIC_HBOX_MM_3250 ->
+                    "invalid_post_pose_hbox_mm"
+
+                !radialWidthPx3250.isFinite() ||
+                        radialWidthPx3250 <= MIN_RADIAL_WIDTH_PX_3250 ->
+                    "no_radial_hole_width_px"
+
+                !pxPerMm3250.isFinite() || pxPerMm3250 <= 1e-6f ->
+                    "invalid_post_pose_pxmm"
+
+                else ->
+                    "ok_radial_width_over_post_pose_hbox"
+            }
+
+        val valid3250 =
+            rotationConsistent3250 &&
+                    hboxPostPoseMm3250.isFinite() &&
+                    hboxPostPoseMm3250 > MIN_METRIC_HBOX_MM_3250 &&
+                    radialWidthPx3250.isFinite() &&
+                    radialWidthPx3250 > MIN_RADIAL_WIDTH_PX_3250 &&
+                    pxPerMm3250.isFinite() &&
+                    pxPerMm3250 > 1e-6f
+
+        Log.d(
+            TAG,
+            "PIECE_POST_POSE_SCALE3250[${input3250.eye3250.wireName3250}] " +
+                    "poseRotDeg=${fmt33250(poseRotDeg3250)} " +
+                    "baseToFinalRotDeg=${fmt33250(measuredRotDeg3250)} " +
+                    "rotationDeltaDeg=${fmt33250(rotationDeltaDeg3250)} " +
+                    "rotationConsistent=$rotationConsistent3250 " +
+                    "rotationSource=$rotationSource3250 " +
+                    "hboxBaseMmAudit=${fmt33250(input3250.hboxMm3250)} " +
+                    "hboxPostPoseMm=${fmt33250(hboxPostPoseMm3250)} " +
+                    "radialWidthPx=${fmt13250(radialWidthPx3250)} " +
+                    "pxmmSeedAudit=${fmt33250(input3250.pxPerMmSeed3250)} " +
+                    "pxmmPostPose=${fmt33250(pxPerMm3250)} " +
+                    "valid=$valid3250 reason=$reason3250"
+        )
+
+        return PostPoseMetricScale3250(
+            valid3250 = valid3250,
+            radialWidthPx3250 = radialWidthPx3250,
+            hboxPostPoseMm3250 = hboxPostPoseMm3250,
+            pxPerMm3250 = pxPerMm3250,
+            finalRotDeg3250 = finalRotDeg3250,
+            baseToFinalRotDeg3250 = measuredRotDeg3250,
+            rotationDeltaDeg3250 = rotationDeltaDeg3250,
+            rotationConsistent3250 = rotationConsistent3250,
+            rotationSource3250 = rotationSource3250,
+            reason3250 = reason3250
+        )
+    }
+
+    /**
+     * Ajuste rígido 2D base -> final sobre puntos correspondientes. La
+     * traslación y una escala uniforme no afectan el ángulo estimado.
+     */
+    private fun estimateBaseToFinalRotationDeg3250(
+        base3250: List<PointF>,
+        final3250: List<PointF>
+    ): Float {
+        if (base3250.size < 8 || base3250.size != final3250.size) {
+            return Float.NaN
+        }
+
+        val pairs3250 =
+            base3250.indices.mapNotNull { index3250 ->
+                val b3250 = base3250[index3250]
+                val f3250 = final3250[index3250]
+
+                if (
+                    b3250.x.isFinite() && b3250.y.isFinite() &&
+                    f3250.x.isFinite() && f3250.y.isFinite()
+                ) {
+                    b3250 to f3250
+                } else {
+                    null
+                }
+            }
+
+        if (pairs3250.size < 8) {
+            return Float.NaN
+        }
+
+        val baseCx3250 = pairs3250.map { it.first.x }.average().toFloat()
+        val baseCy3250 = pairs3250.map { it.first.y }.average().toFloat()
+        val finalCx3250 = pairs3250.map { it.second.x }.average().toFloat()
+        val finalCy3250 = pairs3250.map { it.second.y }.average().toFloat()
+
+        var dot3250 = 0.0
+        var cross3250 = 0.0
+        var baseEnergy3250 = 0.0
+        var finalEnergy3250 = 0.0
+
+        pairs3250.forEach { (basePoint3250, finalPoint3250) ->
+            val bx3250 = (basePoint3250.x - baseCx3250).toDouble()
+            val by3250 = (basePoint3250.y - baseCy3250).toDouble()
+            val fx3250 = (finalPoint3250.x - finalCx3250).toDouble()
+            val fy3250 = (finalPoint3250.y - finalCy3250).toDouble()
+
+            dot3250 += bx3250 * fx3250 + by3250 * fy3250
+            cross3250 += bx3250 * fy3250 - by3250 * fx3250
+            baseEnergy3250 += bx3250 * bx3250 + by3250 * by3250
+            finalEnergy3250 += fx3250 * fx3250 + fy3250 * fy3250
+        }
+
+        if (baseEnergy3250 <= 1e-9 || finalEnergy3250 <= 1e-9) {
+            return Float.NaN
+        }
+
+        return Math.toDegrees(atan2(cross3250, dot3250))
+            .toFloat()
+            .let(::normalizeAngleDeg3250)
+    }
+
+    private fun rotatedHboxMm3250(
+        filPtsMm3250: List<PointF>,
+        rotDeg3250: Float,
+        centerMm3250: PointF
+    ): Float {
+        val finite3250 =
+            filPtsMm3250.filter {
+                it.x.isFinite() && it.y.isFinite()
+            }
+
+        if (finite3250.size < 8 || !rotDeg3250.isFinite()) {
+            return Float.NaN
+        }
+
+        val cx3250 =
+            centerMm3250.x.takeIf { it.isFinite() }
+                ?: finite3250.map { it.x }.average().toFloat()
+
+        val cy3250 =
+            centerMm3250.y.takeIf { it.isFinite() }
+                ?: finite3250.map { it.y }.average().toFloat()
+
+        val angle3250 = Math.toRadians(rotDeg3250.toDouble())
+        val cos3250 = cos(angle3250)
+        val sin3250 = sin(angle3250)
+
+        var minX3250 = Double.POSITIVE_INFINITY
+        var maxX3250 = Double.NEGATIVE_INFINITY
+
+        finite3250.forEach { p3250 ->
+            val dx3250 = (p3250.x - cx3250).toDouble()
+            val dy3250 = (p3250.y - cy3250).toDouble()
+            val xRot3250 = cx3250.toDouble() + dx3250 * cos3250 - dy3250 * sin3250
+
+            if (xRot3250 < minX3250) minX3250 = xRot3250
+            if (xRot3250 > maxX3250) maxX3250 = xRot3250
+        }
+
+        val width3250 = maxX3250 - minX3250
+        return width3250
+            .takeIf { it.isFinite() && it > 0.0 }
+            ?.toFloat()
+            ?: Float.NaN
+    }
+
+    private fun normalizeAngleDeg3250(angleDeg3250: Float): Float {
+        if (!angleDeg3250.isFinite()) return Float.NaN
+
+        var normalized3250 = angleDeg3250 % 360f
+        if (normalized3250 > 180f) normalized3250 -= 360f
+        if (normalized3250 <= -180f) normalized3250 += 360f
+        return normalized3250
+    }
 
     private fun transform3250(
         pts3250: List<PointF>,

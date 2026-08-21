@@ -1,4 +1,5 @@
 package com.dg.precaldnp.facepipeline.seed
+
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Canvas
@@ -15,39 +16,41 @@ import kotlin.math.atan
 import kotlin.math.atan2
 import kotlin.math.ceil
 import kotlin.math.cos
+import kotlin.math.floor
 import kotlin.math.hypot
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.sin
 
 /**
- * Fix rígido monocular del FIL contra FIRST/SECOND radial.
+ * Fix rígido monocular del FIL contra las polilíneas oficiales.
  *
  * Contrato 3250:
  * - la escala/pxmm llega provisionalmente resuelta por ojo y queda bloqueada;
  * - no hay búsqueda por rotaciones ni recomputo de escala;
- * - FIRST indexado es la autoridad de Y; SECOND sólo completa huecos;
- * - los residuos Y, medidos en las mismas X del FIL seed, entregan dy + rotación;
- * - los saltos de Y se eliminan por consenso robusto;
- * - se aplica una única transformación rígida alrededor de la línea HBOX seed;
- * - el FIRST completo vuelve a validar el FIL ya colocado sobre sus mismos rayos;
- * - el fix sólo es válido si FIRST cae entre FIL 0.97 y FIL 1.00;
+ * - las sourcePoly del probe ganador sólo fijan los límites X y la escala;
+ * - Y + rotación se estiman mediante columnas verticales dentro de esos límites;
+ * - la línea media es la mitad geométrica de la altura actual del FIL;
+ * - en cada X se miden FIL y polilíneas arriba/abajo de esa línea;
+ * - cada columna aporta el promedio rígido de TOP y BOTTOM;
+ * - SECOND se conserva sólo para auditoría visual y nunca mueve la pose;
+ * - los desplazamientos rígidos por columna entregan dy + rotación;
+ * - se aplica una única transformación rígida alrededor del centro geométrico
+ *   de la caja actual del FIL;
+ * - la comprobación FIRST/FIL 0.97 queda como auditoría para PieceInHole;
  * - ONNX sólo audita paredes/margen y nunca coloca ni transforma otro FIL;
  * - los dumps de entrada y salida se guardan en imágenes separadas.
  */
+@Suppress("SameParameterValue")
 object DebugPieceInHole3250 {
     private const val TAG = "DebugPieceInHole3250"
 
     private const val MIN_FIL_POINTS_3250 = 8
-    private const val MIN_DIRECT_ANCHORS_3250 = 8
-    private const val MIN_DIRECT_COVERAGE_3250 = 0.06f
-    private const val MIN_FIRST_INLIERS_3250 = 4
-    private const val MIN_X_SUPPORT_FRAC_3250 = 0.20f
-    private const val MIN_TANGENT_DOT_3250 = 0.64f
-    private const val X_GATE_MM_3250 = 1.50f
-    private const val MIN_FRAGMENT_ARC_MM_3250 = 1.50f
+    private const val MIN_RIGID_COLUMNS_3250 = 4
     private const val MAX_ABS_ROT_DEG_3250 = 20.0f
-    private const val MAX_DY_MM_3250 = 8.0f
+    private const val BASE_RESIDUAL_GATE_MM_3250 = 0.35f
+    private const val MAX_APPLIED_ROT_ERROR_DEG_3250 = 0.01f
+    private const val MAX_APPLIED_TRANSLATION_ERROR_PX_3250 = 0.02f
     private const val PLACED_FIL_INNER_SCALE_3250 = 0.97f
     private const val MIN_PLACED_FIRST_RAYS_3250 = 8
     private const val MIN_PLACED_EVALUATED_FRAC_3250 = 0.70f
@@ -58,7 +61,6 @@ object DebugPieceInHole3250 {
 
     private enum class HitRank3250 {
         FIRST,
-        SECOND
     }
 
     data class FilOnnxGuide3250(
@@ -103,6 +105,36 @@ object DebugPieceInHole3250 {
         val sector3250: String
     )
 
+    /**
+     * Una muestra del algoritmo de Diego.
+     *
+     * TOP y BOTTOM no ajustan dos poses: juntos votan por un único dy rígido
+     * en esta X. La tendencia de esos votos a lo largo de X entrega el giro.
+     */
+    private data class RigidColumn3250(
+        val x3250: Float,
+        val topAnchor3250: DirectAnchor3250,
+        val bottomAnchor3250: DirectAnchor3250,
+        val dyTopPx3250: Float,
+        val dyBottomPx3250: Float,
+        val dyRigidPx3250: Float
+    ) {
+        fun anchors3250(): List<DirectAnchor3250> =
+            listOf(topAnchor3250, bottomAnchor3250)
+    }
+
+    private data class FilVerticalHit3250(
+        val y3250: Float,
+        val filIndex3250: Int
+    )
+
+    private data class ObservedVerticalHit3250(
+        val y3250: Float,
+        val sourcePolyIndex3250: Int,
+        val fragmentIndex3250: Int,
+        val sourceSegIndex3250: Int
+    )
+
     private data class RigidFit3250(
         val valid3250: Boolean,
         val dyPx3250: Float,
@@ -116,6 +148,15 @@ object DebugPieceInHole3250 {
         val xSupportFrac3250: Float,
         val residualGatePx3250: Float,
         val reason3250: String
+    )
+
+    private data class AppliedPoseAudit3250(
+        val valid3250: Boolean,
+        val rotDeg3250: Float = Float.NaN,
+        val dyPx3250: Float = Float.NaN,
+        val dxResidualPx3250: Float = Float.NaN,
+        val rotErrorDeg3250: Float = Float.NaN,
+        val dyErrorPx3250: Float = Float.NaN
     )
 
     private data class FirstRaySample3250(
@@ -160,11 +201,39 @@ object DebugPieceInHole3250 {
 
     data class CorrPhysicalScore3250(val enabled3250: Boolean = false, val oldScore3250: Float = 0f, val innerEdgePreferenceScore3250: Float = 0f, val tangentAgreementScore3250: Float = 0f, val nasalTemporalBottomSupport3250: Float = 0f, val outerEdgePenalty3250: Float = 0f, val eyeMaskPenalty3250: Float = 0f, val eyelidBandPenalty3250: Float = 0f, val topDominancePenalty3250: Float = 0f, val poseCoherencePenalty3250: Float = 0f, val scalePenalty3250: Float = 0f, val physicalAdjustedScore3250: Float = 0f, val accepted3250: Boolean = false, val reason3250: String = "physical_score_disabled")
 
-    data class CorrespondenceResult3250(val valid3250: Boolean, val ptsLocal3250: List<PointF>, val pairs3250: List<CorrespondencePair3250>, val greenPts3250: Int, val filBasePts3250: Int, val dx3250: Float, val dy3250: Float, val rotDeg3250: Float, val scale3250: Float, val coverage3250: Float, val medianDist3250: Float, val p90Dist3250: Float, val signedMeanResidual3250: Float, val signedMedianResidual3250: Float, val insideRatio3250: Float, val outsideRatio3250: Float, val overshootRatio3250: Float, val overshootPenalty3250: Float, val outlierFrac3250: Float, val score3250: Float, val reason3250: String, val scaleLocked3250: Boolean, val usedForScale3250: Boolean, val coverageOnly3250: CorrespondencePose3250, val seedVector3250: CorrespondenceSeedVector3250 = CorrespondenceSeedVector3250(), val physicalScore3250: CorrPhysicalScore3250 = CorrPhysicalScore3250(), val placedFilValidation3250: PlacedFilValidation3250 = PlacedFilValidation3250())
+    data class CorrespondenceResult3250(
+        val valid3250: Boolean,
+        val ptsLocal3250: List<PointF>,
+        val pairs3250: List<CorrespondencePair3250>,
+        val greenPts3250: Int,
+        val filBasePts3250: Int,
+        val dx3250: Float,
+        val dy3250: Float,
+        val rotDeg3250: Float,
+        val scale3250: Float,
+        val coverage3250: Float,
+        val medianDist3250: Float,
+        val p90Dist3250: Float,
+        val signedMeanResidual3250: Float,
+        val signedMedianResidual3250: Float,
+        val insideRatio3250: Float,
+        val outsideRatio3250: Float,
+        val overshootRatio3250: Float,
+        val overshootPenalty3250: Float,
+        val outlierFrac3250: Float,
+        val score3250: Float,
+        val reason3250: String,
+        val scaleLocked3250: Boolean,
+        val usedForScale3250: Boolean,
+        val coverageOnly3250: CorrespondencePose3250,
+        val seedVector3250: CorrespondenceSeedVector3250 = CorrespondenceSeedVector3250(),
+        val physicalScore3250: CorrPhysicalScore3250 = CorrPhysicalScore3250(),
+        val placedFilValidation3250: PlacedFilValidation3250 = PlacedFilValidation3250())
 
     fun computeFirstHitRadialFitAudit3250(
         side3250: String,
-        principalInnerStructure3250: List<EdgeMapPolylineDebug3250.Polyline3250>,
+        principalInnerStructure3250:
+        List<EdgeMapPolylineDebug3250.Polyline3250>,
         filBaseLocal3250: List<PointF>,
         pupilLocal3250: PointF,
         pxmmForGap3250: Float,
@@ -174,8 +243,14 @@ object DebugPieceInHole3250 {
         targetAnchorY3250: Float? = null,
         xAuthorityHint3250: String? = null,
         scannerXIsFallback3250: Boolean = false,
-        secondaryInnerStructure3250: List<EdgeMapPolylineDebug3250.Polyline3250> = emptyList(),
-        firstIndexedFragments3250: List<IrisRadialHole3250.RadialIndexedFragment3250> = emptyList(),
+        secondaryInnerStructure3250:
+        List<EdgeMapPolylineDebug3250.Polyline3250> = emptyList(),
+        // NUEVO: probe que ya ganó la medición X.
+        selectedXProbe3250: RadialHoleWidthRowProbe3250? = null,
+        // FIRST indexado, necesario para conservar sourcePolyIndex.
+        firstIndexedFragments3250:
+        List<IrisRadialHole3250.RadialIndexedFragment3250> = emptyList(),
+
         filOnnxGuide3250: FilOnnxGuide3250? = null
     ): CorrespondenceResult3250 {
         val pxmm3250 = pxmmForGap3250.takeIf {
@@ -204,88 +279,135 @@ object DebugPieceInHole3250 {
         }
 
         val derivedPivot3250 =
-            findFilSeedHboxPivot3250(filBaseLocal3250)
+            findFilSeedGeometricCenter3250(filBaseLocal3250)
                 ?: return emptyResult3250(
                     filBase3250 = filBaseLocal3250,
                     observedCount3250 = 0,
-                    reason3250 = "rigid_fix_no_seed_hbox_pivot"
+                    reason3250 = "rigid_fix_no_fil_geometric_center"
                 )
 
-        val pivotX3250 =
-            targetAnchorX3250
-                ?.takeIf { it.isFinite() }
-                ?: derivedPivot3250.x3250
-
-        val pivotY3250 =
-            targetAnchorY3250
-                ?.takeIf { it.isFinite() }
-                ?: derivedPivot3250.y3250
-
+        /*
+         * La pose se resuelve siempre en la posición actual del FIL. Los
+         * anchors externos se mantienen en la firma por compatibilidad con el
+         * pipeline, pero no pueden sustituir su centro geométrico.
+         */
+        val pivotX3250 = derivedPivot3250.x3250
+        val pivotY3250 = derivedPivot3250.y3250
+        val externalAnchorIgnored3250 =
+            targetAnchorX3250?.isFinite() == true ||
+                    targetAnchorY3250?.isFinite() == true
         val pivotSource3250 =
-            if (
-                targetAnchorX3250?.isFinite() == true &&
-                targetAnchorY3250?.isFinite() == true
-            ) {
-                "ROW_PROBE_EXPLICIT"
+            if (externalAnchorIgnored3250) {
+                "${derivedPivot3250.source3250}_EXTERNAL_ANCHOR_IGNORED"
             } else {
                 derivedPivot3250.source3250
             }
 
-        val indexedFirstAvailable3250 =
-            firstIndexedFragments3250.any {
-                it.accepted3250 &&
-                        it.pointsLocal3250.size >= 3
+        /*
+         * La medición X ya fue resuelta antes de entrar a DebugPiece.
+         * El probe ganador es autoridad exclusiva de X: fija pared izquierda,
+         * pared derecha, ancho, centro y escala. Ambas paredes pueden provenir
+         * de una misma polilínea continua; su identidad sólo se audita.
+         * No son autoridad de Y, porque normalmente son paredes verticales.
+         */
+        val selectedProbe3250 =
+            selectedXProbe3250
+                ?: return emptyResult3250(
+                    filBase3250 = filBaseLocal3250,
+                    observedCount3250 = 0,
+                    reason3250 = "rigid_fix_no_selected_x_probe"
+                )
+
+        val selectedProbeGeometryOk3250 =
+            selectedProbe3250.probeable3250 &&
+                    selectedProbe3250.leftInnerWallX3250.isFinite() &&
+                    selectedProbe3250.rightInnerWallX3250.isFinite() &&
+                    selectedProbe3250.leftInnerWallX3250 <
+                    selectedProbe3250.rightInnerWallX3250 &&
+                    selectedProbe3250.widthPx3250.isFinite() &&
+                    selectedProbe3250.widthPx3250 > 1f
+
+        if (!selectedProbeGeometryOk3250) {
+            return emptyResult3250(
+                filBase3250 = filBaseLocal3250,
+                observedCount3250 = 0,
+                reason3250 = "rigid_fix_selected_x_probe_invalid"
+            )
+        }
+
+        val xBoundarySourcePolyIndices3250 =
+            setOf(
+                selectedProbe3250.leftSourcePolyIndex3250,
+                selectedProbe3250.rightSourcePolyIndex3250
+            ).filter {
+                it >= 0
+            }.toSet()
+
+        val poseXMin3250 = selectedProbe3250.leftInnerWallX3250
+        val poseXMax3250 = selectedProbe3250.rightInnerWallX3250
+
+        /*
+         * Autoridad Y:
+         * - las polilíneas oficiales completas se barren verticalmente;
+         * - FIRST indexado queda para la auditoría posterior del FIL colocado;
+         * - la identidad sourcePoly de las paredes X no filtra la pose;
+         * - sólo dentro del intervalo medido por las dos paredes X.
+         *
+         * No se exige que TOP y BOTTOM pertenezcan a sourcePoly distintas.
+         */
+        val poseFirstIndexedFragments3250 =
+            firstIndexedFragments3250.filter { fragment3250 ->
+                fragment3250.accepted3250 &&
+                        fragment3250.type3250 ==
+                        IrisRadialHole3250.RadialContactType3250.FIRST &&
+                        fragment3250.pointsLocal3250.size >= 3
             }
 
-        val firstSegments3250 =
-            if (indexedFirstAvailable3250) {
-                buildObservedSegmentsFromIndexed3250(
-                    fragments3250 = firstIndexedFragments3250,
-                    pxmm3250 = pxmm3250,
-                    roiW3250 = roiW3250,
-                    roiH3250 = roiH3250
-                )
-            } else {
-                buildObservedSegments3250(
-                    polys3250 = principalInnerStructure3250,
-                    rank3250 = HitRank3250.FIRST,
-                    pxmm3250 = pxmm3250,
-                    roiW3250 = roiW3250,
-                    roiH3250 = roiH3250
-                )
-            }
-
-        val secondSegments3250 =
-            buildObservedSegments3250(
-                polys3250 = secondaryInnerStructure3250,
-                rank3250 = HitRank3250.SECOND,
-                pxmm3250 = pxmm3250,
+        val firstSegmentsAll3250 =
+            buildObservedSegmentsFromPolylines3250(
+                polylines3250 = principalInnerStructure3250,
                 roiW3250 = roiW3250,
                 roiH3250 = roiH3250
             )
 
+        val firstSegments3250 =
+            firstSegmentsAll3250.filter { segment3250 ->
+                segment3250.maxX3250 >= poseXMin3250 &&
+                        segment3250.minX3250 <= poseXMax3250
+            }
+
         if (firstSegments3250.isEmpty()) {
             return emptyResult3250(
                 filBase3250 = filBaseLocal3250,
-                observedCount3250 = secondSegments3250.size,
-                reason3250 = "rigid_fix_no_first_evidence"
+                observedCount3250 = 0,
+                reason3250 = "rigid_fix_no_polylines_inside_x_walls"
             )
         }
 
-        val xGatePx3250 = max(2f, X_GATE_MM_3250 * pxmm3250)
-        val anchors3250 =
-            buildDirectAnchors3250(
+        val poseSourcePolyCount3250 =
+            firstSegments3250.map { it.sourcePolyIndex3250 }
+                .filter { it >= 0 }
+                .distinct()
+                .size
+
+        val rawColumns3250 =
+            buildRigidColumns3250(
                 fil3250 = filBaseLocal3250,
                 firstSegments3250 = firstSegments3250,
-                secondSegments3250 = secondSegments3250,
-                xGatePx3250 = xGatePx3250,
+                poseXMin3250 = poseXMin3250,
+                poseXMax3250 = poseXMax3250,
                 pivotY3250 = pivotY3250,
-                pxmm3250 = pxmm3250
+                roiW3250 = roiW3250
             )
+        val columns3250 = rawColumns3250.sortedBy { it.x3250 }
+        val rawAnchors3250 =
+            rawColumns3250.flatMap { it.anchors3250() }
+        val anchors3250 =
+            columns3250.flatMap { it.anchors3250() }
 
         val fit3250 =
             estimateRigidFit3250(
-                anchors3250 = anchors3250,
+                columns3250 = columns3250,
                 filBase3250 = filBaseLocal3250,
                 pivotX3250 = pivotX3250,
                 pivotY3250 = pivotY3250,
@@ -311,6 +433,29 @@ object DebugPieceInHole3250 {
                         before3250 = filBaseLocal3250,
                         after3250 = adjustedCandidate3250
                     )
+
+        val appliedPoseAudit3250 =
+            if (fit3250.valid3250) {
+                auditAppliedPose3250(
+                    before3250 = filBaseLocal3250,
+                    after3250 = adjustedCandidate3250,
+                    pivotX3250 = pivotX3250,
+                    pivotY3250 = pivotY3250,
+                    expectedDyPx3250 = fit3250.dyPx3250,
+                    expectedRotDeg3250 = fit3250.rotDeg3250
+                )
+            } else {
+                AppliedPoseAudit3250(valid3250 = false)
+            }
+
+        val appliedPoseOk3250 =
+            appliedPoseAudit3250.valid3250 &&
+                    appliedPoseAudit3250.rotErrorDeg3250 <=
+                    MAX_APPLIED_ROT_ERROR_DEG_3250 &&
+                    appliedPoseAudit3250.dyErrorPx3250 <=
+                    MAX_APPLIED_TRANSLATION_ERROR_PX_3250 &&
+                    abs(appliedPoseAudit3250.dxResidualPx3250) <=
+                    MAX_APPLIED_TRANSLATION_ERROR_PX_3250
 
         val insideRoiOk3250 =
             adjustedCandidate3250.all {
@@ -340,14 +485,16 @@ object DebugPieceInHole3250 {
             if (
                 fit3250.valid3250 &&
                 rigidInvariantOk3250 &&
+                appliedPoseOk3250 &&
                 insideRoiOk3250
             ) {
                 validatePlacedFilAgainstFirst3250(
                     placedFil1003250 = adjustedCandidate3250,
                     pupilLocal3250 = pupilLocal3250,
                     firstIndexedFragments3250 =
-                        firstIndexedFragments3250
+                        poseFirstIndexedFragments3250
                 )
+
             } else {
                 PlacedFilValidation3250(
                     valid3250 = false,
@@ -359,6 +506,7 @@ object DebugPieceInHole3250 {
         val valid3250 =
             fit3250.valid3250 &&
                     rigidInvariantOk3250 &&
+                    appliedPoseOk3250 &&
                     insideRoiOk3250
 
         val adjustedFil3250 =
@@ -366,7 +514,7 @@ object DebugPieceInHole3250 {
 
         val pairs3250 =
             anchorsToPairs3250(
-                anchors3250 = anchors3250,
+                anchors3250 = rawAnchors3250,
                 adjustedFil3250 = adjustedCandidate3250,
                 pupil3250 = pupilLocal3250,
                 pxmm3250 = pxmm3250,
@@ -455,6 +603,8 @@ object DebugPieceInHole3250 {
                     fit3250.reason3250
                 !rigidInvariantOk3250 ->
                     "rigid_fix_invariant_failed"
+                !appliedPoseOk3250 ->
+                    "rigid_fix_applied_pose_mismatch"
                 !insideRoiOk3250 ->
                     "rigid_fix_outside_roi"
                 else ->
@@ -481,16 +631,33 @@ object DebugPieceInHole3250 {
                     "pivotX=${fmt13250(pivotX3250)} " +
                     "pivotY=${fmt13250(pivotY3250)} " +
                     "pxmmProvisional=${fmt33250(pxmm3250)} " +
-                    "firstAuthority=${if (indexedFirstAvailable3250) "INDEXED" else "POLY_FALLBACK"} " +
-                    "firstSegments=${firstSegments3250.size} " +
-                    "secondSegments=${secondSegments3250.size} " +
-                    "anchors=${anchors3250.size} " +
+                    "xAuthorityRole=SELECTED_PROBE_VERTICAL_WALLS " +
+                    "yAuthority=DIEGO_RIGID_VERTICAL_COLUMNS " +
+                    "probeTrack=${selectedProbe3250.leftWallTrackId3250}/" +
+                    "${selectedProbe3250.rightWallTrackId3250} " +
+                    "probeSourcePoly=${selectedProbe3250.leftSourcePolyIndex3250}/" +
+                    "${selectedProbe3250.rightSourcePolyIndex3250} " +
+                    "xBoundaryPolys=${xBoundarySourcePolyIndices3250.size} " +
+                    "poseFirstFragments=${poseFirstIndexedFragments3250.size} " +
+                    "posePolylines=$poseSourcePolyCount3250 " +
+                    "poseSegments=${firstSegments3250.size} " +
+                    "secondAuthority=VISUAL_ONLY " +
+                    "rawColumns=${rawColumns3250.size} " +
+                    "poseColumns=${columns3250.size} " +
+                    "medianPairDelta=${fmt13250(median3250(rawColumns3250.map { abs(it.dyTopPx3250 - it.dyBottomPx3250) }))} " +
+                    "medianRigidDy=${fmt13250(median3250(columns3250.map { it.dyRigidPx3250 }))} " +
+                    "rawAnchors=${rawAnchors3250.size} " +
+                    "poseAnchors=${anchors3250.size} " +
                     "inliers=${inlierAnchors3250.size} " +
                     "firstUsed=$firstUsed3250 secondUsed=$secondUsed3250 " +
                     "coverage=${fmt33250(coverage3250)} " +
                     "xSupport=${fmt33250(fit3250.xSupportFrac3250)} " +
                     "dyPx=${fmt13250(fit3250.dyPx3250)} " +
                     "rotDeg=${fmt33250(fit3250.rotDeg3250)} " +
+                    "appliedRotDeg=${fmt33250(appliedPoseAudit3250.rotDeg3250)} " +
+                    "appliedDyPx=${fmt13250(appliedPoseAudit3250.dyPx3250)} " +
+                    "appliedDxResidual=${fmt33250(appliedPoseAudit3250.dxResidualPx3250)} " +
+                    "poseApplied=$appliedPoseOk3250 " +
                     "medianAbsResidual=${fmt13250(fit3250.medianAbsResidualPx3250)} " +
                     "p90AbsResidual=${fmt13250(fit3250.p90AbsResidualPx3250)} " +
                     "residualGate=${fmt13250(fit3250.residualGatePx3250)} " +
@@ -517,8 +684,7 @@ object DebugPieceInHole3250 {
             ptsLocal3250 = adjustedFil3250,
             pairs3250 = pairs3250,
             greenPts3250 =
-                firstSegments3250.size +
-                        secondSegments3250.size,
+                firstSegments3250.size,
             filBasePts3250 = filBaseLocal3250.size,
             dx3250 = 0f,
             dy3250 = if (valid3250) fit3250.dyPx3250 else 0f,
@@ -534,12 +700,12 @@ object DebugPieceInHole3250 {
             overshootRatio3250 = overshootRatio3250,
             overshootPenalty3250 = overshootRatio3250,
             outlierFrac3250 =
-                if (anchors3250.isEmpty()) {
+                if (rawAnchors3250.isEmpty()) {
                     1f
                 } else {
                     1f -
                             inlierAnchors3250.size.toFloat() /
-                            anchors3250.size.toFloat()
+                            rawAnchors3250.size.toFloat()
                 },
             score3250 = score3250,
             reason3250 = reason3250,
@@ -558,10 +724,10 @@ object DebugPieceInHole3250 {
                 ),
             seedVector3250 =
                 CorrespondenceSeedVector3250(
-                    pairs3250 = anchors3250.size,
+                    pairs3250 = rawAnchors3250.size,
                     used3250 = inlierAnchors3250.size,
                     outliers3250 =
-                        anchors3250.size -
+                        rawAnchors3250.size -
                                 inlierAnchors3250.size,
                     seedDx3250 = 0f,
                     seedDy3250 =
@@ -593,7 +759,7 @@ object DebugPieceInHole3250 {
                     afterMicroSignedMedian3250 =
                         signedMedianResidual3250,
                     beforeCoverage3250 =
-                        anchors3250.size.toFloat() /
+                        rawAnchors3250.size.toFloat() /
                                 filBaseLocal3250.size.toFloat(),
                     afterSeedCoverage3250 = coverage3250,
                     afterMicroCoverage3250 = coverage3250,
@@ -647,67 +813,16 @@ object DebugPieceInHole3250 {
         return outputUri3250
     }
 
-    private fun buildObservedSegments3250(
-        polys3250: List<EdgeMapPolylineDebug3250.Polyline3250>,
-        rank3250: HitRank3250,
-        pxmm3250: Float,
+    private fun buildObservedSegmentsFromPolylines3250(
+        polylines3250: List<EdgeMapPolylineDebug3250.Polyline3250>,
         roiW3250: Int,
         roiH3250: Int
     ): List<ObservedSegment3250> {
         val out3250 = ArrayList<ObservedSegment3250>()
-        val minArcPx3250 = max(4f, MIN_FRAGMENT_ARC_MM_3250 * pxmm3250)
 
-        polys3250.forEachIndexed { polyIndex3250, poly3250 ->
-            val points3250 = poly3250.pointsLocal.filter {
-                it.x.isFinite() && it.y.isFinite() && it.x >= -2f && it.y >= -2f && it.x <= roiW3250 + 2f && it.y <= roiH3250 + 2f
-            }
-            if (points3250.size < 3 || polylineLength3250(points3250) < minArcPx3250) {
-                return@forEachIndexed
-            }
-            for (segmentIndex3250 in 0 until points3250.lastIndex) {
-                val a3250 = points3250[segmentIndex3250]
-                val b3250 = points3250[segmentIndex3250 + 1]
-                val dx3250 = b3250.x - a3250.x
-                val dy3250 = b3250.y - a3250.y
-                val length3250 = hypot(dx3250, dy3250)
-                if (!length3250.isFinite() || length3250 < 0.5f || abs(dx3250) < 0.15f) {
-                    continue
-                }
-                out3250 +=
-                    ObservedSegment3250(
-                        rank3250 = rank3250,
-                        a3250 = a3250,
-                        b3250 = b3250,
-                        tangentX3250 = dx3250 / length3250,
-                        tangentY3250 = dy3250 / length3250,
-                        minX3250 = min(a3250.x, b3250.x),
-                        maxX3250 = max(a3250.x, b3250.x),
-                        sourcePolyIndex3250 = -1,
-                        fragmentIndex3250 = polyIndex3250,
-                        sourceSegIndex3250 = segmentIndex3250
-                    )
-            }
-        }
-        return out3250
-    }
-
-    private fun buildObservedSegmentsFromIndexed3250(
-        fragments3250: List<IrisRadialHole3250.RadialIndexedFragment3250>,
-        pxmm3250: Float,
-        roiW3250: Int,
-        roiH3250: Int
-    ): List<ObservedSegment3250> {
-        val out3250 = ArrayList<ObservedSegment3250>()
-        val minArcPx3250 =
-            max(4f, MIN_FRAGMENT_ARC_MM_3250 * pxmm3250)
-
-        fragments3250.forEachIndexed { fragmentIndex3250, fragment3250 ->
-            if (!fragment3250.accepted3250) {
-                return@forEachIndexed
-            }
-
+        polylines3250.forEachIndexed { polyIndex3250, polyline3250 ->
             val points3250 =
-                fragment3250.pointsLocal3250.filter {
+                polyline3250.pointsLocal.filter {
                     it.x.isFinite() &&
                             it.y.isFinite() &&
                             it.x >= -2f &&
@@ -716,12 +831,10 @@ object DebugPieceInHole3250 {
                             it.y <= roiH3250 + 2f
                 }
 
-            if (
-                points3250.size < 3 ||
-                polylineLength3250(points3250) < minArcPx3250
-            ) {
+            if (points3250.size < 2) {
                 return@forEachIndexed
             }
+
 
             for (segmentIndex3250 in 0 until points3250.lastIndex) {
                 val a3250 = points3250[segmentIndex3250]
@@ -732,8 +845,8 @@ object DebugPieceInHole3250 {
 
                 if (
                     !length3250.isFinite() ||
-                    length3250 < 0.5f ||
-                    abs(dx3250) < 0.15f
+                    length3250 < 0.5f
+
                 ) {
                     continue
                 }
@@ -748,12 +861,9 @@ object DebugPieceInHole3250 {
                         minX3250 = min(a3250.x, b3250.x),
                         maxX3250 = max(a3250.x, b3250.x),
                         sourcePolyIndex3250 =
-                            fragment3250.sourcePolyIndex3250,
-                        fragmentIndex3250 = fragmentIndex3250,
-                        sourceSegIndex3250 =
-                            fragment3250.sourceSegIndices3250
-                                .getOrNull(segmentIndex3250)
-                                ?: -1
+                            polyIndex3250,
+                        fragmentIndex3250 = polyIndex3250,
+                        sourceSegIndex3250 = segmentIndex3250
                     )
             }
         }
@@ -761,134 +871,238 @@ object DebugPieceInHole3250 {
         return out3250
     }
 
-    private fun buildDirectAnchors3250(
+    private fun buildRigidColumns3250(
         fil3250: List<PointF>,
         firstSegments3250: List<ObservedSegment3250>,
-        secondSegments3250: List<ObservedSegment3250>,
-        xGatePx3250: Float,
+        poseXMin3250: Float,
+        poseXMax3250: Float,
         pivotY3250: Float,
-        pxmm3250: Float
-    ): List<DirectAnchor3250> {
-        val out3250 = ArrayList<DirectAnchor3250>()
-        fil3250.indices.forEach { index3250 ->
-            val filPoint3250 = fil3250[index3250]
-            val tangent3250 = filTangent3250(fil3250, index3250)
-            val first3250 =
-                bestAnchor3250(
-                    filIndex3250 = index3250,
-                    filPoint3250 = filPoint3250,
-                    filTangent3250 = tangent3250,
-                    segments3250 = firstSegments3250,
-                    xGatePx3250 = xGatePx3250,
-                    pivotY3250 = pivotY3250,
-                    pxmm3250 = pxmm3250
-                )
-            val chosen3250 =
-                first3250
-                    ?: bestAnchor3250(
-                        filIndex3250 = index3250,
-                        filPoint3250 = filPoint3250,
-                        filTangent3250 = tangent3250,
-                        segments3250 = secondSegments3250,
-                        xGatePx3250 = xGatePx3250,
-                        pivotY3250 = pivotY3250,
-                        pxmm3250 = pxmm3250
-                    )
-            if (chosen3250 != null) {
-                out3250 += chosen3250
-            }
+        roiW3250: Int
+    ): List<RigidColumn3250> {
+        val xStart3250 =
+            ceil(max(0f, poseXMin3250) + 1f).toInt()
+        val xEnd3250 =
+            floor(min(roiW3250.toFloat(), poseXMax3250) - 1f).toInt()
+
+        if (xStart3250 > xEnd3250) {
+            return emptyList()
         }
-        return out3250
+
+        val columns3250 = ArrayList<RigidColumn3250>()
+
+        for (xInt3250 in xStart3250..xEnd3250) {
+            val x3250 = xInt3250.toFloat()
+            val filHits3250 = filVerticalHitsAtX3250(fil3250, x3250)
+            val observedHits3250 =
+                observedVerticalHitsAtX3250(firstSegments3250, x3250)
+
+            val filTop3250 =
+                filHits3250
+                    .filter { it.y3250 < pivotY3250 }
+                    .maxByOrNull { it.y3250 }
+                    ?: continue
+            val filBottom3250 =
+                filHits3250
+                    .filter { it.y3250 > pivotY3250 }
+                    .minByOrNull { it.y3250 }
+                    ?: continue
+            val observedTopCandidates3250 =
+                observedHits3250.filter { it.y3250 < pivotY3250 }
+            val observedBottomCandidates3250 =
+                observedHits3250.filter { it.y3250 > pivotY3250 }
+
+            var observedTop3250: ObservedVerticalHit3250? = null
+            var observedBottom3250: ObservedVerticalHit3250? = null
+            var bestHeightErrorPx3250 = Float.POSITIVE_INFINITY
+            var bestRigidDyAbsPx3250 = Float.POSITIVE_INFINITY
+
+            for (topCandidate3250 in observedTopCandidates3250) {
+                for (bottomCandidate3250 in observedBottomCandidates3250) {
+                    if (bottomCandidate3250.y3250 <= topCandidate3250.y3250) {
+                        continue
+                    }
+
+                    val candidateDyTop3250 =
+                        topCandidate3250.y3250 - filTop3250.y3250
+                    val candidateDyBottom3250 =
+                        bottomCandidate3250.y3250 - filBottom3250.y3250
+                    val heightErrorPx3250 =
+                        abs(candidateDyTop3250 - candidateDyBottom3250)
+                    val rigidDyAbsPx3250 =
+                        abs((candidateDyTop3250 + candidateDyBottom3250) * 0.5f)
+
+                    if (
+                        heightErrorPx3250 < bestHeightErrorPx3250 ||
+                        (
+                                abs(heightErrorPx3250 - bestHeightErrorPx3250) <=
+                                        0.25f &&
+                                        rigidDyAbsPx3250 < bestRigidDyAbsPx3250
+                                )
+                    ) {
+                        observedTop3250 = topCandidate3250
+                        observedBottom3250 = bottomCandidate3250
+                        bestHeightErrorPx3250 = heightErrorPx3250
+                        bestRigidDyAbsPx3250 = rigidDyAbsPx3250
+                    }
+                }
+            }
+
+            val selectedTop3250 = observedTop3250 ?: continue
+            val selectedBottom3250 = observedBottom3250 ?: continue
+            val dyTop3250 = selectedTop3250.y3250 - filTop3250.y3250
+            val dyBottom3250 =
+                selectedBottom3250.y3250 - filBottom3250.y3250
+
+            val topAnchor3250 =
+                DirectAnchor3250(
+                    filIndex3250 = filTop3250.filIndex3250,
+                    rank3250 = HitRank3250.FIRST,
+                    filBase3250 = PointF(x3250, filTop3250.y3250),
+                    observed3250 = PointF(x3250, selectedTop3250.y3250),
+                    dyPx3250 = dyTop3250,
+                    xErrorPx3250 = 0f,
+                    tangentAgreement3250 = 1f,
+                    sourcePolyIndex3250 =
+                        selectedTop3250.sourcePolyIndex3250,
+                    fragmentIndex3250 = selectedTop3250.fragmentIndex3250,
+                    sourceSegIndex3250 = selectedTop3250.sourceSegIndex3250,
+                    sector3250 = "top"
+                )
+
+            val bottomAnchor3250 =
+                DirectAnchor3250(
+                    filIndex3250 = filBottom3250.filIndex3250,
+                    rank3250 = HitRank3250.FIRST,
+                    filBase3250 = PointF(x3250, filBottom3250.y3250),
+                    observed3250 = PointF(x3250, selectedBottom3250.y3250),
+                    dyPx3250 = dyBottom3250,
+                    xErrorPx3250 = 0f,
+                    tangentAgreement3250 = 1f,
+                    sourcePolyIndex3250 =
+                        selectedBottom3250.sourcePolyIndex3250,
+                    fragmentIndex3250 = selectedBottom3250.fragmentIndex3250,
+                    sourceSegIndex3250 = selectedBottom3250.sourceSegIndex3250,
+                    sector3250 = "bottom"
+                )
+
+            columns3250 +=
+                RigidColumn3250(
+                    x3250 = x3250,
+                    topAnchor3250 = topAnchor3250,
+                    bottomAnchor3250 = bottomAnchor3250,
+                    dyTopPx3250 = dyTop3250,
+                    dyBottomPx3250 = dyBottom3250,
+                    dyRigidPx3250 = (dyTop3250 + dyBottom3250) * 0.5f
+                )
+        }
+
+        return columns3250
     }
 
-    private fun bestAnchor3250(
-        filIndex3250: Int,
-        filPoint3250: PointF,
-        filTangent3250: PointF,
-        segments3250: List<ObservedSegment3250>,
-        xGatePx3250: Float,
-        pivotY3250: Float,
-        pxmm3250: Float
-    ): DirectAnchor3250? {
-        var best3250: DirectAnchor3250? = null
-        var bestCost3250 = Float.POSITIVE_INFINITY
-        val neutralBandPx3250 = max(2f, pxmm3250 * 0.50f)
+    private fun filVerticalHitsAtX3250(
+        fil3250: List<PointF>,
+        x3250: Float
+    ): List<FilVerticalHit3250> {
+        val hits3250 = ArrayList<FilVerticalHit3250>()
 
-        segments3250.forEach { segment3250 ->
-            val xError3250 = when {
-                filPoint3250.x < segment3250.minX3250 -> segment3250.minX3250 - filPoint3250.x
-                filPoint3250.x > segment3250.maxX3250 -> filPoint3250.x - segment3250.maxX3250
-                else -> 0f
-            }
-            if (xError3250 > xGatePx3250) {
-                return@forEach
-            }
+        for (index3250 in fil3250.indices) {
+            val nextIndex3250 = (index3250 + 1) % fil3250.size
+            val a3250 = fil3250[index3250]
+            val b3250 = fil3250[nextIndex3250]
+            val dx3250 = b3250.x - a3250.x
 
-            val segmentDx3250 = segment3250.b3250.x - segment3250.a3250.x
-            val t3250 = ((filPoint3250.x - segment3250.a3250.x) / segmentDx3250).coerceIn(0f, 1f)
-            val observed3250 = PointF(segment3250.a3250.x + (segment3250.b3250.x - segment3250.a3250.x) * t3250, segment3250.a3250.y + (segment3250.b3250.y - segment3250.a3250.y) * t3250)
-            val actualXError3250 = abs(observed3250.x - filPoint3250.x)
-            if (actualXError3250 > xGatePx3250) {
-                return@forEach
-            }
-            val tangentAgreement3250 = abs(filTangent3250.x * segment3250.tangentX3250 + filTangent3250.y * segment3250.tangentY3250).coerceIn(0f, 1f)
-            if (tangentAgreement3250 < MIN_TANGENT_DOT_3250) {
-                return@forEach
+            if (
+                !a3250.x.isFinite() || !a3250.y.isFinite() ||
+                !b3250.x.isFinite() || !b3250.y.isFinite() ||
+                abs(dx3250) < RAY_INTERSECTION_EPS_3250 ||
+                x3250 < min(a3250.x, b3250.x) ||
+                x3250 > max(a3250.x, b3250.x)
+            ) {
+                continue
             }
 
-            val filSide3250 = filPoint3250.y - pivotY3250
-            val observedSide3250 = observed3250.y - pivotY3250
-            val sameSector3250 =
-                abs(filSide3250) <= neutralBandPx3250 ||
-                        abs(observedSide3250) <= neutralBandPx3250 ||
-                        filSide3250 * observedSide3250 > 0f
-
-            if (!sameSector3250) {
-                return@forEach
+            val t3250 = (x3250 - a3250.x) / dx3250
+            if (t3250 < 0f || t3250 > 1f) {
+                continue
             }
 
-            val dy3250 = observed3250.y - filPoint3250.y
-            val cost3250 =
-                actualXError3250 * 2f +
-                        (1f - tangentAgreement3250) *
-                        xGatePx3250 +
-                        abs(dy3250) * 0.08f
-
-            if (cost3250 < bestCost3250) {
-                bestCost3250 = cost3250
-                best3250 =
-                    DirectAnchor3250(
-                        filIndex3250 = filIndex3250,
-                        rank3250 = segment3250.rank3250,
-                        filBase3250 = filPoint3250,
-                        observed3250 = observed3250,
-                        dyPx3250 = dy3250,
-                        xErrorPx3250 = actualXError3250,
-                        tangentAgreement3250 = tangentAgreement3250,
-                        sourcePolyIndex3250 =
-                            segment3250.sourcePolyIndex3250,
-                        fragmentIndex3250 =
-                            segment3250.fragmentIndex3250,
-                        sourceSegIndex3250 =
-                            segment3250.sourceSegIndex3250,
-                        sector3250 =
-                            if (filSide3250 < 0f) "top" else "bottom"
+            val y3250 = a3250.y + (b3250.y - a3250.y) * t3250
+            if (y3250.isFinite()) {
+                hits3250 +=
+                    FilVerticalHit3250(
+                        y3250 = y3250,
+                        filIndex3250 =
+                            if (t3250 <= 0.5f) index3250 else nextIndex3250
                     )
             }
         }
-        return best3250
+
+        return hits3250
+            .sortedBy { it.y3250 }
+            .fold(ArrayList<FilVerticalHit3250>()) { unique3250, hit3250 ->
+                if (
+                    unique3250.isEmpty() ||
+                    abs(unique3250.last().y3250 - hit3250.y3250) > 0.25f
+                ) {
+                    unique3250 += hit3250
+                }
+                unique3250
+            }
+    }
+
+    private fun observedVerticalHitsAtX3250(
+        segments3250: List<ObservedSegment3250>,
+        x3250: Float
+    ): List<ObservedVerticalHit3250> {
+        val hits3250 = ArrayList<ObservedVerticalHit3250>()
+
+        segments3250.forEach { segment3250 ->
+            val dx3250 = segment3250.b3250.x - segment3250.a3250.x
+            if (
+                abs(dx3250) < RAY_INTERSECTION_EPS_3250 ||
+                x3250 < segment3250.minX3250 ||
+                x3250 > segment3250.maxX3250
+            ) {
+                return@forEach
+            }
+
+            val t3250 =
+                (x3250 - segment3250.a3250.x) / dx3250
+            if (t3250 < 0f || t3250 > 1f) {
+                return@forEach
+            }
+
+            val y3250 =
+                segment3250.a3250.y +
+                        (segment3250.b3250.y - segment3250.a3250.y) * t3250
+
+            if (y3250.isFinite()) {
+                hits3250 +=
+                    ObservedVerticalHit3250(
+                        y3250 = y3250,
+                        sourcePolyIndex3250 =
+                            segment3250.sourcePolyIndex3250,
+                        fragmentIndex3250 = segment3250.fragmentIndex3250,
+                        sourceSegIndex3250 = segment3250.sourceSegIndex3250
+                    )
+            }
+        }
+
+        return hits3250
     }
 
     private fun estimateRigidFit3250(
-        anchors3250: List<DirectAnchor3250>,
+        columns3250: List<RigidColumn3250>,
         filBase3250: List<PointF>,
         pivotX3250: Float,
         pivotY3250: Float,
         pxmm3250: Float
     ): RigidFit3250 {
-        if (anchors3250.size < MIN_DIRECT_ANCHORS_3250) {
+        val anchors3250 = columns3250.flatMap { it.anchors3250() }
+
+        if (columns3250.size < MIN_RIGID_COLUMNS_3250) {
             return invalidRigidFit3250(
-                "rigid_fix_insufficient_direct_anchors"
+                "rigid_fix_insufficient_rigid_columns"
             )
         }
 
@@ -911,71 +1125,13 @@ object DebugPieceInHole3250 {
             return invalidRigidFit3250("rigid_fix_bad_fil_width")
         }
 
-        val initialSlope3250 =
-            theilSenSlope3250(
-                anchors3250 = anchors3250,
-                minDx3250 =
-                    max(2f, filWidthPx3250 * 0.05f)
-            )
-
-        if (!initialSlope3250.isFinite()) {
-            return invalidRigidFit3250("rigid_fix_no_y_slope")
-        }
-
-        val initialIntercept3250 =
-            median3250(
-                anchors3250.map {
-                    it.dyPx3250 -
-                            initialSlope3250 *
-                            (it.filBase3250.x - pivotX3250)
-                }
-            )
-
-        if (!initialIntercept3250.isFinite()) {
-            return invalidRigidFit3250("rigid_fix_no_y_intercept")
-        }
-
-        val initialResiduals3250 =
-            anchors3250.associateWith {
-                it.dyPx3250 -
-                        (
-                                initialIntercept3250 +
-                                        initialSlope3250 *
-                                        (it.filBase3250.x - pivotX3250)
-                                )
-            }
-
-        val initialMad3250 =
-            mad3250(initialResiduals3250.values.toList())
-
         val residualGatePx3250 =
-            max(
-                max(1.25f, pxmm3250 * 0.35f),
-                if (initialMad3250.isFinite()) {
-                    initialMad3250 * 3.5f
-                } else {
-                    0f
-                }
-            )
-
-        val coarseInliers3250 =
-            anchors3250.filter {
-                abs(initialResiduals3250[it] ?: Float.POSITIVE_INFINITY) <=
-                        residualGatePx3250
-            }
-
-        if (coarseInliers3250.size < MIN_DIRECT_ANCHORS_3250) {
-            return invalidRigidFit3250(
-                "rigid_fix_no_y_consensus",
-                residualGatePx3250
-            )
-        }
+            max(1.25f, pxmm3250 * BASE_RESIDUAL_GATE_MM_3250)
 
         val refinedSlope3250 =
             theilSenSlope3250(
-                anchors3250 = coarseInliers3250,
-                minDx3250 =
-                    max(2f, filWidthPx3250 * 0.05f)
+                columns3250 = columns3250,
+                minDx3250 = 1f
             )
 
         if (!refinedSlope3250.isFinite()) {
@@ -1004,21 +1160,10 @@ object DebugPieceInHole3250 {
 
         val exactDy3250 =
             median3250(
-                coarseInliers3250.map { anchor3250 ->
-                    anchor3250.observed3250.y -
-                            (
-                                    pivotY3250 +
-                                            sin3250 *
-                                            (
-                                                    anchor3250.filBase3250.x -
-                                                            pivotX3250
-                                                    ) +
-                                            cos3250 *
-                                            (
-                                                    anchor3250.filBase3250.y -
-                                                            pivotY3250
-                                                    )
-                                    )
+                columns3250.map { column3250 ->
+                    column3250.dyRigidPx3250 -
+                            refinedSlope3250 *
+                            (column3250.x3250 - pivotX3250)
                 }
             )
 
@@ -1029,49 +1174,37 @@ object DebugPieceInHole3250 {
             )
         }
 
-        if (abs(exactDy3250) > MAX_DY_MM_3250 * pxmm3250) {
-            return invalidRigidFit3250(
-                "rigid_fix_dy_out_of_range",
-                residualGatePx3250
-            )
+        fun anchorResidual3250(anchor3250: DirectAnchor3250): Float {
+            val adjustedY3250 =
+                pivotY3250 +
+                        sin3250 *
+                        (anchor3250.filBase3250.x - pivotX3250) +
+                        cos3250 *
+                        (anchor3250.filBase3250.y - pivotY3250) +
+                        exactDy3250
+
+            return anchor3250.observed3250.y - adjustedY3250
         }
 
         val residualByFilIndex3250 =
             anchors3250.associate { anchor3250 ->
-                val adjustedY3250 =
-                    pivotY3250 +
-                            sin3250 *
-                            (anchor3250.filBase3250.x - pivotX3250) +
-                            cos3250 *
-                            (anchor3250.filBase3250.y - pivotY3250) +
-                            exactDy3250
-
                 anchor3250.filIndex3250 to
-                        (anchor3250.observed3250.y - adjustedY3250)
+                        anchorResidual3250(anchor3250)
             }
+
+        val exactColumns3250 = columns3250
 
         val exactInliers3250 =
-            anchors3250.filter { anchor3250 ->
-                abs(
-                    residualByFilIndex3250[
-                        anchor3250.filIndex3250
-                    ] ?: Float.POSITIVE_INFINITY
-                ) <= residualGatePx3250
-            }
+            exactColumns3250.flatMap { it.anchors3250() }
 
         val inlierFilIndices3250 =
             exactInliers3250.map {
                 it.filIndex3250
             }.toSet()
 
-        val firstInliers3250 =
-            exactInliers3250.count {
-                it.rank3250 == HitRank3250.FIRST
-            }
-
         val xValues3250 =
-            exactInliers3250.map {
-                it.filBase3250.x
+            exactColumns3250.map {
+                it.x3250
             }.filter {
                 it.isFinite()
             }
@@ -1089,16 +1222,8 @@ object DebugPieceInHole3250 {
                 .takeIf { it.isFinite() }
                 ?: 0f
 
-        val coverage3250 =
-            exactInliers3250.size.toFloat() /
-                    filBase3250.size.toFloat()
-
         val absResiduals3250 =
-            exactInliers3250.mapNotNull {
-                residualByFilIndex3250[it.filIndex3250]
-            }.map {
-                abs(it)
-            }
+            exactInliers3250.map { abs(anchorResidual3250(it)) }
 
         val medianAbsResidual3250 =
             median3250(absResiduals3250)
@@ -1107,22 +1232,13 @@ object DebugPieceInHole3250 {
             percentile3250(absResiduals3250, 0.90f)
 
         val valid3250 =
-            exactInliers3250.size >= MIN_DIRECT_ANCHORS_3250 &&
-                    firstInliers3250 >= MIN_FIRST_INLIERS_3250 &&
-                    coverage3250 >= MIN_DIRECT_COVERAGE_3250 &&
-                    xSupportFrac3250 >= MIN_X_SUPPORT_FRAC_3250
+            exactColumns3250.size >= MIN_RIGID_COLUMNS_3250
 
         val reason3250 =
-            when {
-                exactInliers3250.size < MIN_DIRECT_ANCHORS_3250 ->
-                    "rigid_fix_insufficient_inliers"
-                firstInliers3250 < MIN_FIRST_INLIERS_3250 ->
-                    "rigid_fix_insufficient_first_inliers"
-                coverage3250 < MIN_DIRECT_COVERAGE_3250 ->
-                    "rigid_fix_insufficient_coverage"
-                xSupportFrac3250 < MIN_X_SUPPORT_FRAC_3250 ->
-                    "rigid_fix_insufficient_x_support"
-                else -> "rigid_fit_ok"
+            if (valid3250) {
+                "rigid_fit_ok"
+            } else {
+                "rigid_fix_insufficient_rigid_columns"
             }
 
         return RigidFit3250(
@@ -1161,25 +1277,27 @@ object DebugPieceInHole3250 {
         )
 
     private fun theilSenSlope3250(
-        anchors3250: List<DirectAnchor3250>,
+        columns3250: List<RigidColumn3250>,
         minDx3250: Float
     ): Float {
-        if (anchors3250.size < 2) {
+        if (columns3250.size < 2) {
             return Float.NaN
         }
 
         val sorted3250 =
-            anchors3250.sortedBy {
-                it.filBase3250.x
+            columns3250.sortedBy {
+                it.x3250
             }
 
         val step3250 =
-            max(1, ceil(sorted3250.size / 72.0).toInt())
+            max(1, ceil(sorted3250.size / 48.0).toInt())
 
         val sampled3250 =
-            sorted3250.filterIndexed { index3250, _ ->
-                index3250 % step3250 == 0
-            }.take(72)
+            sorted3250
+                .filterIndexed { index3250, _ ->
+                    index3250 % step3250 == 0
+                }
+                .take(48)
 
         val slopes3250 = ArrayList<Float>()
 
@@ -1188,8 +1306,7 @@ object DebugPieceInHole3250 {
             for (j3250 in i3250 + 1 until sampled3250.size) {
                 val b3250 = sampled3250[j3250]
                 val dx3250 =
-                    b3250.filBase3250.x -
-                            a3250.filBase3250.x
+                    b3250.x3250 - a3250.x3250
 
                 if (abs(dx3250) < minDx3250) {
                     continue
@@ -1197,8 +1314,8 @@ object DebugPieceInHole3250 {
 
                 val slope3250 =
                     (
-                            b3250.dyPx3250 -
-                                    a3250.dyPx3250
+                            b3250.dyRigidPx3250 -
+                                    a3250.dyRigidPx3250
                             ) / dx3250
 
                 if (slope3250.isFinite()) {
@@ -1672,6 +1789,20 @@ object DebugPieceInHole3250 {
         return normalized3250
     }
 
+    /** Distancia angular mínima en [0, 180], inmune al cruce 0/360. */
+    private fun angularAbsErrorDeg3250(
+        actualDeg3250: Float,
+        expectedDeg3250: Float
+    ): Float {
+        if (!actualDeg3250.isFinite() || !expectedDeg3250.isFinite()) {
+            return Float.NaN
+        }
+        var delta3250 = (actualDeg3250 - expectedDeg3250) % 360f
+        if (delta3250 > 180f) delta3250 -= 360f
+        if (delta3250 < -180f) delta3250 += 360f
+        return abs(delta3250)
+    }
+
     private fun circularAngularSpanDeg3250(
         anglesDeg3250: Collection<Float>
     ): Float {
@@ -1733,6 +1864,142 @@ object DebugPieceInHole3250 {
                         dyPx3250
             )
         }
+    }
+
+    /**
+     * Verifica la pose que contienen realmente los puntos publicados.
+     *
+     * No alcanza con conservar perímetro y área: también una identidad o una
+     * rotación con signo equivocado son rígidas. La correspondencia de índices
+     * permite recuperar la rotación base->final y el dy efectivo sin depender
+     * del dibujo ni de la metadata.
+     */
+    private fun auditAppliedPose3250(
+        before3250: List<PointF>,
+        after3250: List<PointF>,
+        pivotX3250: Float,
+        pivotY3250: Float,
+        expectedDyPx3250: Float,
+        expectedRotDeg3250: Float
+    ): AppliedPoseAudit3250 {
+        if (
+            before3250.size != after3250.size ||
+            before3250.size < 2 ||
+            !pivotX3250.isFinite() ||
+            !pivotY3250.isFinite() ||
+            !expectedDyPx3250.isFinite() ||
+            !expectedRotDeg3250.isFinite()
+        ) {
+            return AppliedPoseAudit3250(valid3250 = false)
+        }
+
+        val validPairs3250 =
+            before3250.indices.mapNotNull { index3250 ->
+                val beforePoint3250 = before3250[index3250]
+                val afterPoint3250 = after3250[index3250]
+                if (
+                    beforePoint3250.x.isFinite() &&
+                    beforePoint3250.y.isFinite() &&
+                    afterPoint3250.x.isFinite() &&
+                    afterPoint3250.y.isFinite()
+                ) {
+                    beforePoint3250 to afterPoint3250
+                } else {
+                    null
+                }
+            }
+
+        if (validPairs3250.size < 2) {
+            return AppliedPoseAudit3250(valid3250 = false)
+        }
+
+        val beforeCx3250 =
+            validPairs3250.map { it.first.x }.average().toFloat()
+        val beforeCy3250 =
+            validPairs3250.map { it.first.y }.average().toFloat()
+        val afterCx3250 =
+            validPairs3250.map { it.second.x }.average().toFloat()
+        val afterCy3250 =
+            validPairs3250.map { it.second.y }.average().toFloat()
+
+        var dot3250 = 0.0
+        var cross3250 = 0.0
+        validPairs3250.forEach { (beforePoint3250, afterPoint3250) ->
+            val bx3250 = beforePoint3250.x - beforeCx3250
+            val by3250 = beforePoint3250.y - beforeCy3250
+            val ax3250 = afterPoint3250.x - afterCx3250
+            val ay3250 = afterPoint3250.y - afterCy3250
+            dot3250 +=
+                bx3250.toDouble() * ax3250.toDouble() +
+                        by3250.toDouble() * ay3250.toDouble()
+            cross3250 +=
+                bx3250.toDouble() * ay3250.toDouble() -
+                        by3250.toDouble() * ax3250.toDouble()
+        }
+
+        if (
+            !dot3250.isFinite() ||
+            !cross3250.isFinite() ||
+            abs(dot3250) + abs(cross3250) <= 1.0e-9
+        ) {
+            return AppliedPoseAudit3250(valid3250 = false)
+        }
+
+        val appliedRotRad3250 =
+            atan2(cross3250, dot3250).toFloat()
+        val appliedRotDeg3250 =
+            Math.toDegrees(appliedRotRad3250.toDouble()).toFloat()
+        val cos3250 = cos(appliedRotRad3250)
+        val sin3250 = sin(appliedRotRad3250)
+
+        val dySamples3250 = ArrayList<Float>(validPairs3250.size)
+        val dxResidualSamples3250 =
+            ArrayList<Float>(validPairs3250.size)
+
+        validPairs3250.forEach { (beforePoint3250, afterPoint3250) ->
+            val localX3250 = beforePoint3250.x - pivotX3250
+            val localY3250 = beforePoint3250.y - pivotY3250
+            val rotatedX3250 =
+                pivotX3250 +
+                        cos3250 * localX3250 -
+                        sin3250 * localY3250
+            val rotatedY3250 =
+                pivotY3250 +
+                        sin3250 * localX3250 +
+                        cos3250 * localY3250
+
+            dxResidualSamples3250 +=
+                afterPoint3250.x - rotatedX3250
+            dySamples3250 +=
+                afterPoint3250.y - rotatedY3250
+        }
+
+        val appliedDyPx3250 = median3250(dySamples3250)
+        val appliedDxResidualPx3250 =
+            median3250(dxResidualSamples3250)
+        val rotErrorDeg3250 =
+            angularAbsErrorDeg3250(
+                actualDeg3250 = appliedRotDeg3250,
+                expectedDeg3250 = expectedRotDeg3250
+            )
+        val dyErrorPx3250 =
+            abs(appliedDyPx3250 - expectedDyPx3250)
+
+        val valid3250 =
+            appliedRotDeg3250.isFinite() &&
+                    appliedDyPx3250.isFinite() &&
+                    appliedDxResidualPx3250.isFinite() &&
+                    rotErrorDeg3250.isFinite() &&
+                    dyErrorPx3250.isFinite()
+
+        return AppliedPoseAudit3250(
+            valid3250 = valid3250,
+            rotDeg3250 = appliedRotDeg3250,
+            dyPx3250 = appliedDyPx3250,
+            dxResidualPx3250 = appliedDxResidualPx3250,
+            rotErrorDeg3250 = rotErrorDeg3250,
+            dyErrorPx3250 = dyErrorPx3250
+        )
     }
 
     private fun anchorsToPairs3250(
@@ -1808,7 +2075,7 @@ object DebugPieceInHole3250 {
         )
     }
 
-    private fun findFilSeedHboxPivot3250(
+    private fun findFilSeedGeometricCenter3250(
         points3250: List<PointF>
     ): FilSeedPivot3250? {
         if (points3250.size < 4) {
@@ -1824,118 +2091,28 @@ object DebugPieceInHole3250 {
             return null
         }
 
+        val minX3250 = finite3250.minOf { it.x }
+        val maxX3250 = finite3250.maxOf { it.x }
         val minY3250 = finite3250.minOf { it.y }
         val maxY3250 = finite3250.maxOf { it.y }
+        val widthPx3250 = maxX3250 - minX3250
         val heightPx3250 = maxY3250 - minY3250
 
-        if (!heightPx3250.isFinite() || heightPx3250 <= 1f) {
-            return null
-        }
-
-        val stepPx3250 =
-            (heightPx3250 / 900f)
-                .coerceIn(0.10f, 0.50f)
-
-        var bestY3250 = Float.NaN
-        var bestLeft3250 = Float.NaN
-        var bestRight3250 = Float.NaN
-        var bestWidth3250 = Float.NEGATIVE_INFINITY
-
-        var y3250 = minY3250 + stepPx3250
-        while (y3250 < maxY3250 - stepPx3250) {
-            val xs3250 =
-                horizontalIntersections3250(
-                    points3250 = finite3250,
-                    y3250 = y3250
-                )
-
-            if (xs3250.size >= 2) {
-                val left3250 = xs3250.first()
-                val right3250 = xs3250.last()
-                val width3250 = right3250 - left3250
-
-                if (
-                    width3250.isFinite() &&
-                    width3250 > bestWidth3250
-                ) {
-                    bestWidth3250 = width3250
-                    bestY3250 = y3250
-                    bestLeft3250 = left3250
-                    bestRight3250 = right3250
-                }
-            }
-
-            y3250 += stepPx3250
-        }
-
         if (
-            !bestY3250.isFinite() ||
-            !bestLeft3250.isFinite() ||
-            !bestRight3250.isFinite() ||
-            !bestWidth3250.isFinite() ||
-            bestWidth3250 <= 1f
+            !widthPx3250.isFinite() ||
+            widthPx3250 <= 1f ||
+            !heightPx3250.isFinite() ||
+            heightPx3250 <= 1f
         ) {
             return null
         }
 
         return FilSeedPivot3250(
-            x3250 = (bestLeft3250 + bestRight3250) * 0.5f,
-            y3250 = bestY3250,
-            widthPx3250 = bestWidth3250,
-            source3250 = "FIL_SEED_HBOX_DERIVED"
+            x3250 = (minX3250 + maxX3250) * 0.5f,
+            y3250 = (minY3250 + maxY3250) * 0.5f,
+            widthPx3250 = widthPx3250,
+            source3250 = "FIL_SEED_BBOX_GEOMETRIC_CENTER"
         )
-    }
-
-    private fun horizontalIntersections3250(
-        points3250: List<PointF>,
-        y3250: Float
-    ): List<Float> {
-        if (points3250.size < 3 || !y3250.isFinite()) {
-            return emptyList()
-        }
-
-        val xs3250 = ArrayList<Float>()
-
-        for (index3250 in points3250.indices) {
-            val a3250 = points3250[index3250]
-            val b3250 =
-                points3250[
-                    (index3250 + 1) % points3250.size
-                ]
-
-            if (
-                !a3250.x.isFinite() ||
-                !a3250.y.isFinite() ||
-                !b3250.x.isFinite() ||
-                !b3250.y.isFinite()
-            ) {
-                continue
-            }
-
-            val crosses3250 =
-                (a3250.y <= y3250 && b3250.y > y3250) ||
-                        (b3250.y <= y3250 && a3250.y > y3250)
-
-            if (!crosses3250) {
-                continue
-            }
-
-            val dy3250 = b3250.y - a3250.y
-            if (abs(dy3250) <= 1.0e-6f) {
-                continue
-            }
-
-            val t3250 = (y3250 - a3250.y) / dy3250
-            val x3250 =
-                a3250.x +
-                        (b3250.x - a3250.x) * t3250
-
-            if (x3250.isFinite()) {
-                xs3250 += x3250
-            }
-        }
-
-        return xs3250.sorted()
     }
 
     private fun rigidInvariantOk3250(
@@ -2105,14 +2282,16 @@ object DebugPieceInHole3250 {
         val firstPaint3250 = strokePaint3250(Color.YELLOW, 2.2f)
         val secondPaint3250 = strokePaint3250(Color.rgb(80, 160, 255), 1.8f)
         val seedPaint3250 = strokePaint3250(Color.CYAN, 2.8f)
+        val middleYPaint3250 = strokePaint3250(Color.WHITE, 1.2f)
         firstEvidence3250.forEach {
             drawPolyline3250(canvas3250, it.pointsLocal, firstPaint3250, false)
         }
         secondEvidence3250.forEach {
             drawPolyline3250(canvas3250, it.pointsLocal, secondPaint3250, false)
         }
+        drawFilMiddleY3250(canvas3250, filSeed3250, middleYPaint3250)
         drawPolyline3250(canvas3250, filSeed3250, seedPaint3250, true)
-        drawHeader3250(canvas3250, "$side3250 INPUT  FIRST=yellow SECOND=blue FIL seed=cyan px/mm=${fmt33250(pxmm3250)}")
+        drawHeader3250(canvas3250, "$side3250 INPUT FIRST=yellow FIL=cyan midY=white px/mm=${fmt33250(pxmm3250)}")
         return bitmap3250
     }
 
@@ -2125,7 +2304,10 @@ object DebugPieceInHole3250 {
         val adjustedPaint3250 = strokePaint3250(Color.MAGENTA, 3.0f)
         val fil097Paint3250 = strokePaint3250(Color.CYAN, 2.0f)
         val movementPaint3250 = strokePaint3250(Color.WHITE, 1.1f)
-        val firstPaint3250 = fillPaint3250(Color.GREEN)
+        val seedMiddleYPaint3250 = strokePaint3250(Color.WHITE, 1.2f)
+        val adjustedMiddleYPaint3250 = strokePaint3250(Color.MAGENTA, 1.2f)
+        val firstInlierPaint3250 = fillPaint3250(Color.GREEN)
+        val firstOutlierPaint3250 = fillPaint3250(Color.rgb(255, 120, 0))
         val secondPaint3250 = fillPaint3250(Color.rgb(80, 160, 255))
         val placedPassPaint3250 = fillPaint3250(Color.rgb(0, 255, 80))
         val placedFailPaint3250 = fillPaint3250(Color.RED)
@@ -2143,17 +2325,25 @@ object DebugPieceInHole3250 {
         secondEvidence3250.forEach {
             drawPolyline3250(canvas3250, it.pointsLocal, secondEvidencePaint3250, false)
         }
+        drawFilMiddleY3250(canvas3250, filSeed3250, seedMiddleYPaint3250)
         drawPolyline3250(canvas3250, filSeed3250, seedGhostPaint3250, true)
         if (filSeed3250.size == placedCandidate3250.size) {
-            val step3250 = max(1, filSeed3250.size / 48)
-            filSeed3250.indices.step(step3250).forEach { index3250 ->
+            filSeed3250.indices.forEach { index3250 ->
                 val a3250 = filSeed3250[index3250]
                 val b3250 = placedCandidate3250[index3250]
                 canvas3250.drawLine(a3250.x, a3250.y, b3250.x, b3250.y, movementPaint3250)
             }
         }
         pairs3250.forEach { pair3250 ->
-            val paint3250 = if (pair3250.debugTag3250.endsWith("first")) firstPaint3250 else secondPaint3250
+            val paint3250 =
+                when {
+                    !pair3250.debugTag3250.endsWith("first") ->
+                        secondPaint3250
+                    pair3250.usedForFit3250 ->
+                        firstInlierPaint3250
+                    else ->
+                        firstOutlierPaint3250
+                }
             canvas3250.drawCircle(pair3250.greenPoint3250.x, pair3250.greenPoint3250.y, 2.3f, paint3250)
         }
         val labelPaint3250 = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -2166,7 +2356,7 @@ object DebugPieceInHole3250 {
         pairs3250.indices.step(labelStep3250).forEach { index3250 ->
             val pair3250 = pairs3250[index3250]
             canvas3250.drawText(
-                "${fmt13250(pair3250.gapSignedPx3250)}px",
+                "r=${fmt13250(pair3250.signedResidual3250)}px",
                 pair3250.filPoint3250.x + 3f,
                 pair3250.filPoint3250.y - 3f,
                 labelPaint3250
@@ -2206,20 +2396,52 @@ object DebugPieceInHole3250 {
             adjustedPaint3250,
             true
         )
+        drawFilMiddleY3250(
+            canvas3250,
+            placedCandidate3250,
+            adjustedMiddleYPaint3250
+        )
         drawHeader3250(
             canvas3250,
-            "$side3250 OUTPUT FIL097=cyan FIL100=magenta " +
-                    "FIRST pass=green fail=red " +
-                    "dy=${fmt13250(result3250.dy3250)} " +
+            "$side3250 OUTPUT dy=${fmt13250(result3250.dy3250)} " +
                     "rot=${fmt33250(result3250.rotDeg3250)} " +
-                    "support=" +
-                    fmt33250(
-                        result3250
-                            .placedFilValidation3250
-                            .supportFraction3250
-                    )
+                    "FIRST used=${pairs3250.count { it.usedForFit3250 }} " +
+                    "out=${pairs3250.count { !it.usedForFit3250 }}"
         )
         return bitmap3250
+    }
+
+    private fun drawFilMiddleY3250(
+        canvas3250: Canvas,
+        points3250: List<PointF>,
+        paint3250: Paint
+    ) {
+        val finite3250 = points3250.filter {
+            it.x.isFinite() && it.y.isFinite()
+        }
+        if (finite3250.size < 2) {
+            return
+        }
+
+        val minX3250 = finite3250.minOf { it.x }
+        val maxX3250 = finite3250.maxOf { it.x }
+        val minY3250 = finite3250.minOf { it.y }
+        val maxY3250 = finite3250.maxOf { it.y }
+        val middleY3250 = (minY3250 + maxY3250) * 0.5f
+
+        if (
+            minX3250.isFinite() &&
+            maxX3250.isFinite() &&
+            middleY3250.isFinite()
+        ) {
+            canvas3250.drawLine(
+                minX3250,
+                middleY3250,
+                maxX3250,
+                middleY3250,
+                paint3250
+            )
+        }
     }
 
     private fun grayBitmap3250(gray3250: ByteArray, w3250: Int, h3250: Int): Bitmap {
@@ -2241,20 +2463,6 @@ object DebugPieceInHole3250 {
             setShadowLayer(2f, 1f, 1f, Color.BLACK)
         }
         canvas3250.drawText(text3250, 8f, 18f, paint3250)
-    }
-
-    private fun filTangent3250(points3250: List<PointF>, index3250: Int): PointF {
-        val n3250 = points3250.size
-        val a3250 = points3250[(index3250 - 2 + n3250) % n3250]
-        val b3250 = points3250[(index3250 + 2) % n3250]
-        val dx3250 = b3250.x - a3250.x
-        val dy3250 = b3250.y - a3250.y
-        val length3250 = hypot(dx3250, dy3250)
-        return if (length3250 > 1e-3f) {
-            PointF(dx3250 / length3250, dy3250 / length3250)
-        } else {
-            PointF(0f, 0f)
-        }
     }
 
     private fun polylineLength3250(points3250: List<PointF>): Float {

@@ -47,7 +47,7 @@ object IrisRadialHole3250 {
     private const val RADIAL_MAX_SPATIAL_JUMP_MM_3250 = 1.50f
     private const val RADIAL_MAX_RADIAL_JUMP_MM_3250 = 1.20f
     private const val RADIAL_MAX_TANGENT_DELTA_DEG_3250 = 30f
-    private const val RADIAL_RAY_COUNT_3250 = 266
+    private const val RADIAL_RAY_COUNT_3250 = 800
     private const val RADIAL_MAX_LAYER_HITS_PER_RAY_3250 = 4
 
 
@@ -72,7 +72,7 @@ object IrisRadialHole3250 {
     )
 
     data class RadialHit3250(
-        /** Rango físico dentro del rayo: 1 = capa más cercana a la pupila. */
+        /** Rango físico dentro del rayo: 1 = capa más cercana al origen del barrido. */
         val hitRank3250: Int,
         val contactLocal3250: PointF,
         val sourcePolyIndex3250: Int,
@@ -125,7 +125,7 @@ object IrisRadialHole3250 {
         val reason3250: String,
 
         /**
-         * Capas físicamente separadas del rayo, ordenadas desde la pupila.
+         * Capas físicamente separadas del rayo, ordenadas desde el origen del barrido.
          *
          * No son todos los cruces crudos del edgeMap: una pared gruesa puede
          * cortar varios segmentos casi en el mismo radio. Esos duplicados se
@@ -351,13 +351,24 @@ object IrisRadialHole3250 {
         )
 
         val pupil3250 = input3250.pupilLocal3250!!
+        val sweepOrigin3250 = resolveSweepOrigin3250(input3250)
+
+        Log.d(
+            TAG,
+            "IRIS_RADIAL_SWEEP_ORIGIN3250[${input3250.side3250}] " +
+                    "pupil=(${fmt33250(pupil3250.x)},${fmt33250(pupil3250.y)}) " +
+                    "roiCenterX=${fmt33250(input3250.roiW3250 * 0.5f)} " +
+                    "origin=(${fmt33250(sweepOrigin3250.x)},${fmt33250(sweepOrigin3250.y)}) " +
+                    "formula=x_mid_pupil_roi_center_y_pupil_line"
+        )
+
         val pxmm3250 = resolvePxMm3250(input3250)
         val rayCount3250 = RADIAL_RAY_COUNT_3250
         val minStartR3250 = max(5f, pxmm3250 * 0.65f)
         val minSecondGap3250 = max(4f, pxmm3250 * 0.55f)
         val rMax3250 =
             maxDistanceToRoiEdge3250(
-                p3250 = pupil3250,
+                p3250 = sweepOrigin3250,
                 w3250 = input3250.roiW3250,
                 h3250 = input3250.roiH3250
             )
@@ -373,7 +384,7 @@ object IrisRadialHole3250 {
 
             val scan3250 =
                 scanRay3250(
-                    pupil3250 = pupil3250,
+                    origin3250 = sweepOrigin3250,
                     dirX3250 = dx3250,
                     dirY3250 = dy3250,
                     minStartR3250 = minStartR3250,
@@ -984,7 +995,7 @@ object IrisRadialHole3250 {
     }
 
     private fun scanRay3250(
-        pupil3250: PointF,
+        origin3250: PointF,
         dirX3250: Float,
         dirY3250: Float,
         minStartR3250: Float,
@@ -998,7 +1009,7 @@ object IrisRadialHole3250 {
         for (seg3250 in radialSegments3250) {
             val p3250 =
                 intersectRaySegment3250(
-                    origin3250 = pupil3250,
+                    origin3250 = origin3250,
                     dirX3250 = dirX3250,
                     dirY3250 = dirY3250,
                     a3250 = seg3250.a3250,
@@ -1007,7 +1018,8 @@ object IrisRadialHole3250 {
 
             if (!inside3250(p3250, roiW3250, roiH3250)) continue
 
-            val rHit3250 = dist3250(pupil3250, p3250)
+            val rHit3250 =
+                dist3250(origin3250, p3250)
 
             if (!rHit3250.isFinite()) continue
             if (rHit3250 < minStartR3250) continue
@@ -1522,33 +1534,53 @@ object IrisRadialHole3250 {
             pointCount = pts3250.size
         )
     }
-
     private fun dump3250(
         input3250: Input3250,
         result3250: RadialFirstSecondResult3250,
         name3250: String
     ): String? {
         val ctx3250 = input3250.ctx3250 ?: return null
-        if (input3250.roiW3250 <= 0 || input3250.roiH3250 <= 0) return null
+
+        if (
+            input3250.roiW3250 <= 0 ||
+            input3250.roiH3250 <= 0
+        ) {
+            return null
+        }
 
         val bmp3250 =
-            createBitmap(input3250.roiW3250, input3250.roiH3250)
+            createBitmap(
+                input3250.roiW3250,
+                input3250.roiH3250
+            )
 
         val canvas3250 =
             Canvas(bmp3250)
 
         val pixels3250 =
-            IntArray(input3250.roiW3250 * input3250.roiH3250)
+            IntArray(
+                input3250.roiW3250 *
+                        input3250.roiH3250
+            )
 
+        /*
+         * Fondo de grises de la ROI.
+         */
         for (i3250 in pixels3250.indices) {
             val g3250 =
                 if (i3250 in input3250.grayRoiU83250.indices) {
-                    input3250.grayRoiU83250[i3250].toInt() and 0xFF
+                    input3250.grayRoiU83250[i3250]
+                        .toInt() and 0xFF
                 } else {
                     0
                 }
 
-            pixels3250[i3250] = Color.rgb(g3250, g3250, g3250)
+            pixels3250[i3250] =
+                Color.rgb(
+                    g3250,
+                    g3250,
+                    g3250
+                )
         }
 
         bmp3250.setPixels(
@@ -1560,6 +1592,10 @@ object IrisRadialHole3250 {
             input3250.roiW3250,
             input3250.roiH3250
         )
+
+        /*
+         * Máscaras hard/soft.
+         */
         drawRadialMaskOverlay3250(
             canvas3250 = canvas3250,
             w3250 = input3250.roiW3250,
@@ -1567,63 +1603,380 @@ object IrisRadialHole3250 {
             hardMaskU83250 = input3250.hardEyeMaskU83250,
             softMaskU83250 = input3250.softEyeMaskU83250
         )
-        val pRay3250 = stroke3250(Color.argb(55, 0, 255, 180), 0.8f)
-        val pFilGuide3250 = stroke3250(Color.rgb(0, 120, 255), 2.0f)
-        val pSourcePoly3250 = stroke3250(Color.argb(120, 0, 255, 0), 1.0f)
-        val pAllHit3250 = fill3250(Color.argb(105, 180, 180, 180))
-        val pFirstVertical3250 = fill3250(Color.rgb(255, 0, 255))
-        val pFirstHorizontal3250 = fill3250(Color.rgb(0, 255, 255))
-        val pFirstDiagonal3250 = fill3250(Color.rgb(255, 80, 40))
-        val pSecond3250 = fill3250(Color.rgb(255, 220, 0))
-        val pThird3250 = fill3250(Color.rgb(175, 90, 255))
-        val pFourth3250 = fill3250(Color.WHITE)
-        val pTrack3250 = stroke3250(Color.WHITE, 1.4f)
-        val pPupil3250 = stroke3250(Color.CYAN, 2.0f)
+
+        /*
+         * Rayos.
+         *
+         * Blanco tenue:
+         * trayectoria completa explorada.
+         *
+         * Verde:
+         * corredor hasta un FIRST aceptado.
+         *
+         * Rojo:
+         * corredor hasta un FIRST rechazado.
+         */
+        val pRayFull3250 =
+            stroke3250(
+                Color.argb(55, 255, 255, 255),
+                0.70f
+            )
+
+        val pRayAccepted3250 =
+            stroke3250(
+                Color.argb(210, 0, 255, 180),
+                1.20f
+            )
+
+        val pRayRejected3250 =
+            stroke3250(
+                Color.argb(190, 255, 70, 70),
+                1.05f
+            )
+
+        /*
+         * FIL de referencia.
+         */
+        val pFilGuide3250 =
+            stroke3250(
+                Color.rgb(0, 120, 255),
+                2.0f
+            )
+
+        /*
+         * Polilíneas fuente recibidas por el radial.
+         *
+         * Verde:
+         * sostuvo al menos un FIRST aceptado.
+         *
+         * Naranja:
+         * produjo FIRST, pero ninguno fue aceptado.
+         *
+         * Gris:
+         * no produjo ningún FIRST.
+         */
+        val pSourceAccepted3250 =
+            stroke3250(
+                Color.argb(235, 0, 255, 0),
+                1.40f
+            )
+
+        val pSourceRejected3250 =
+            stroke3250(
+                Color.argb(225, 255, 105, 0),
+                1.25f
+            )
+
+        val pSourceNoFirst3250 =
+            stroke3250(
+                Color.argb(125, 160, 160, 160),
+                0.85f
+            )
+
+        /*
+         * Todos los cruces geométricos crudos.
+         */
+        val pAllHit3250 =
+            fill3250(
+                Color.argb(105, 180, 180, 180)
+            )
+
+        /*
+         * FIRST aceptados según orientación.
+         */
+        val pFirstVertical3250 =
+            fill3250(
+                Color.rgb(255, 0, 255)
+            )
+
+        val pFirstHorizontal3250 =
+            fill3250(
+                Color.rgb(0, 255, 255)
+            )
+
+        val pFirstDiagonal3250 =
+            fill3250(
+                Color.rgb(255, 80, 40)
+            )
+
+        /*
+         * FIRST observado pero rechazado.
+         */
+        val pFirstRejected3250 =
+            fill3250(
+                Color.argb(230, 115, 115, 115)
+            )
+
+        /*
+         * Capas posteriores.
+         */
+        val pSecond3250 =
+            fill3250(
+                Color.rgb(255, 220, 0)
+            )
+
+        val pThird3250 =
+            fill3250(
+                Color.rgb(175, 90, 255)
+            )
+
+        val pFourth3250 =
+            fill3250(Color.WHITE)
+
+        /*
+         * Track final formado con FIRST aceptados.
+         */
+        val pTrack3250 =
+            stroke3250(
+                Color.WHITE,
+                1.40f
+            )
+
+        /*
+         * Pupila y origen del barrido.
+         */
+        val pPupil3250 =
+            stroke3250(
+                Color.CYAN,
+                2.0f
+            )
+
+        val pSweepOrigin3250 =
+            stroke3250(
+                Color.rgb(255, 80, 255),
+                2.0f
+            )
+
+        val pPupilToOrigin3250 =
+            stroke3250(
+                Color.argb(180, 255, 80, 255),
+                1.20f
+            )
 
         val pText3250 =
             Paint(Paint.ANTI_ALIAS_FLAG).apply {
                 color = Color.WHITE
-                textSize = max(12f, min(input3250.roiW3250, input3250.roiH3250) / 32f)
+                textSize =
+                    max(
+                        12f,
+                        min(
+                            input3250.roiW3250,
+                            input3250.roiH3250
+                        ) / 32f
+                    )
                 style = Paint.Style.FILL
             }
 
-        val pupil3250 = input3250.pupilLocal3250
+        /*
+         * Clasificación de las polilíneas por su participación
+         * en los FIRST.
+         */
+        val validPolyIndices3250 =
+            input3250.radialSourcePolys3250.indices
 
-        if (pupil3250 != null) {
+        val acceptedFirstPolyIds3250 =
             result3250.rays3250
-                .filterIndexed { idx3250, _ -> idx3250 % 4 == 0 }
-                .forEach { ray3250 ->
-                    val end3250 =
-                        ray3250.firstHit3250
-                            ?: pointOnRay3250(
-                                origin3250 = pupil3250,
-                                dx3250 = cos(Math.toRadians(ray3250.angleDeg3250.toDouble()).toFloat()),
-                                dy3250 = sin(Math.toRadians(ray3250.angleDeg3250.toDouble()).toFloat()),
-                                r3250 = max(input3250.roiW3250, input3250.roiH3250).toFloat()
-                            )
+                .asSequence()
+                .filter { ray3250 ->
+                    ray3250.firstUsed3250 &&
+                            ray3250.firstPolyIndex3250 in validPolyIndices3250
+                }
+                .map { ray3250 ->
+                    ray3250.firstPolyIndex3250
+                }
+                .toSet()
 
+        val rejectedFirstPolyIds3250 =
+            result3250.rays3250
+                .asSequence()
+                .filter { ray3250 ->
+                    ray3250.firstHit3250 != null &&
+                            !ray3250.firstUsed3250 &&
+                            ray3250.firstPolyIndex3250 in validPolyIndices3250
+                }
+                .map { ray3250 ->
+                    ray3250.firstPolyIndex3250
+                }
+                .toSet() - acceptedFirstPolyIds3250
+
+        val acceptedFirstCount3250 =
+            result3250.rays3250.count { ray3250 ->
+                ray3250.firstHit3250 != null &&
+                        ray3250.firstUsed3250
+            }
+
+        val rejectedFirstCount3250 =
+            result3250.rays3250.count { ray3250 ->
+                ray3250.firstHit3250 != null &&
+                        !ray3250.firstUsed3250
+            }
+
+        /*
+         * Mantiene aproximadamente 70 rayos visibles.
+         *
+         * 266 rayos -> step 4 -> unos 67 visibles.
+         * 512 rayos -> step 8 -> 64 visibles.
+         */
+        val dumpTargetRayCount3250 = 70
+
+        val dumpRayStep3250 =
+            max(
+                1,
+                (
+                        result3250.rays3250.size +
+                                dumpTargetRayCount3250 - 1
+                        ) / dumpTargetRayCount3250
+            )
+
+        val pupil3250 =
+            input3250.pupilLocal3250
+
+        /*
+         * Dibujo de los rayos y los orígenes.
+         */
+        if (pupil3250 != null) {
+            val sweepOrigin3250 =
+                resolveSweepOrigin3250(input3250)
+
+            /*
+             * La diagonal asegura que el extremo supere los límites
+             * de la ROI. Canvas recorta automáticamente el excedente.
+             */
+            val rayLength3250 =
+                hypot(
+                    input3250.roiW3250.toDouble(),
+                    input3250.roiH3250.toDouble()
+                ).toFloat()
+
+            result3250.rays3250
+                .filterIndexed { idx3250, _ ->
+                    idx3250 % dumpRayStep3250 == 0
+                }
+                .forEach { ray3250 ->
+                    val angleRad3250 =
+                        Math.toRadians(
+                            ray3250.angleDeg3250.toDouble()
+                        )
+
+                    val dx3250 =
+                        cos(angleRad3250).toFloat()
+
+                    val dy3250 =
+                        sin(angleRad3250).toFloat()
+
+                    val fullEnd3250 =
+                        pointOnRay3250(
+                            origin3250 = sweepOrigin3250,
+                            dx3250 = dx3250,
+                            dy3250 = dy3250,
+                            r3250 = rayLength3250
+                        )
+
+                    /*
+                     * Extensión completa realmente explorada.
+                     */
                     canvas3250.drawLine(
-                        pupil3250.x,
-                        pupil3250.y,
-                        end3250.x,
-                        end3250.y,
-                        pRay3250
+                        sweepOrigin3250.x,
+                        sweepOrigin3250.y,
+                        fullEnd3250.x,
+                        fullEnd3250.y,
+                        pRayFull3250
                     )
+
+                    /*
+                     * Segmento desde el origen hasta FIRST.
+                     */
+                    ray3250.firstHit3250?.let { first3250 ->
+                        val rayPaint3250 =
+                            if (ray3250.firstUsed3250) {
+                                pRayAccepted3250
+                            } else {
+                                pRayRejected3250
+                            }
+
+                        canvas3250.drawLine(
+                            sweepOrigin3250.x,
+                            sweepOrigin3250.y,
+                            first3250.x,
+                            first3250.y,
+                            rayPaint3250
+                        )
+                    }
                 }
 
-            canvas3250.drawCircle(pupil3250.x, pupil3250.y, 5f, pPupil3250)
-            canvas3250.drawCircle(pupil3250.x, pupil3250.y, 2.5f, fill3250(Color.CYAN))
-        }
+            /*
+             * Relación pupila/origen real del barrido.
+             */
+            canvas3250.drawLine(
+                pupil3250.x,
+                pupil3250.y,
+                sweepOrigin3250.x,
+                sweepOrigin3250.y,
+                pPupilToOrigin3250
+            )
 
-        for (poly3250 in input3250.radialSourcePolys3250) {
-            drawPath3250(
-                canvas3250 = canvas3250,
-                pts3250 = poly3250.pointsLocal,
-                paint3250 = pSourcePoly3250,
-                close3250 = false
+            canvas3250.drawCircle(
+                pupil3250.x,
+                pupil3250.y,
+                5f,
+                pPupil3250
+            )
+
+            canvas3250.drawCircle(
+                pupil3250.x,
+                pupil3250.y,
+                2.5f,
+                fill3250(Color.CYAN)
+            )
+
+            canvas3250.drawCircle(
+                sweepOrigin3250.x,
+                sweepOrigin3250.y,
+                6f,
+                pSweepOrigin3250
+            )
+
+            canvas3250.drawCircle(
+                sweepOrigin3250.x,
+                sweepOrigin3250.y,
+                2.75f,
+                fill3250(
+                    Color.rgb(255, 80, 255)
+                )
             )
         }
 
+        /*
+         * Polilíneas completas recibidas por el radial.
+         *
+         * No son necesariamente los contornos anteriores
+         * a hard/soft/periocular: ya llegan limpiadas.
+         */
+        input3250.radialSourcePolys3250
+            .forEachIndexed { polyIndex3250, poly3250 ->
+                val polyPaint3250 =
+                    when (polyIndex3250) {
+                        in acceptedFirstPolyIds3250 ->
+                            pSourceAccepted3250
+
+                        in rejectedFirstPolyIds3250 ->
+                            pSourceRejected3250
+
+                        else ->
+                            pSourceNoFirst3250
+                    }
+
+                drawPath3250(
+                    canvas3250 = canvas3250,
+                    pts3250 = poly3250.pointsLocal,
+                    paint3250 = polyPaint3250,
+                    close3250 = false
+                )
+            }
+
+        /*
+         * FIL físico usado como guía.
+         */
         if (input3250.filSeedPtsLocal3250.size >= 2) {
             drawPath3250(
                 canvas3250 = canvas3250,
@@ -1633,47 +1986,107 @@ object IrisRadialHole3250 {
             )
         }
 
+        /*
+         * Todos los cruces encontrados antes de asignar
+         * FIRST/SECOND/THIRD/FOURTH.
+         */
         result3250.rays3250.forEach { ray3250 ->
-            ray3250.allHits3250.forEach { p3250 ->
-                canvas3250.drawCircle(p3250.x, p3250.y, 1.15f, pAllHit3250)
+            ray3250.allHits3250.forEach { hitPoint3250 ->
+                canvas3250.drawCircle(
+                    hitPoint3250.x,
+                    hitPoint3250.y,
+                    1.15f,
+                    pAllHit3250
+                )
             }
         }
 
+        /*
+         * Capas ordenadas y FIRST aceptados/rechazados.
+         */
         result3250.rays3250.forEach { ray3250 ->
-            ray3250.rankedHits3250.getOrNull(3)?.let { hit3250 ->
+            /*
+             * FOURTH.
+             */
+            ray3250.rankedHits3250
+                .getOrNull(3)
+                ?.let { hit3250 ->
+                    canvas3250.drawCircle(
+                        hit3250.contactLocal3250.x,
+                        hit3250.contactLocal3250.y,
+                        2.10f,
+                        pFourth3250
+                    )
+                }
+
+            /*
+             * THIRD.
+             */
+            ray3250.rankedHits3250
+                .getOrNull(2)
+                ?.let { hit3250 ->
+                    canvas3250.drawCircle(
+                        hit3250.contactLocal3250.x,
+                        hit3250.contactLocal3250.y,
+                        2.15f,
+                        pThird3250
+                    )
+                }
+
+            /*
+             * SECOND.
+             */
+            ray3250.secondHit3250?.let { second3250 ->
                 canvas3250.drawCircle(
-                    hit3250.contactLocal3250.x,
-                    hit3250.contactLocal3250.y,
-                    2.10f,
-                    pFourth3250
+                    second3250.x,
+                    second3250.y,
+                    2.25f,
+                    pSecond3250
                 )
             }
 
-            ray3250.rankedHits3250.getOrNull(2)?.let { hit3250 ->
-                canvas3250.drawCircle(
-                    hit3250.contactLocal3250.x,
-                    hit3250.contactLocal3250.y,
-                    2.15f,
-                    pThird3250
-                )
-            }
+            /*
+             * FIRST:
+             *
+             * - Color de orientación si está aceptado.
+             * - Gris y más pequeño si está rechazado.
+             */
+            ray3250.firstHit3250?.let { first3250 ->
+                val firstPaint3250 =
+                    if (!ray3250.firstUsed3250) {
+                        pFirstRejected3250
+                    } else {
+                        when (ray3250.firstOrientation3250) {
+                            "VERTICAL" ->
+                                pFirstVertical3250
 
-            ray3250.secondHit3250?.let { p3250 ->
-                canvas3250.drawCircle(p3250.x, p3250.y, 2.25f, pSecond3250)
-            }
+                            "HORIZONTAL" ->
+                                pFirstHorizontal3250
 
-            ray3250.firstHit3250?.let { p3250 ->
-                val paint3250 =
-                    when (ray3250.firstOrientation3250) {
-                        "VERTICAL" -> pFirstVertical3250
-                        "HORIZONTAL" -> pFirstHorizontal3250
-                        else -> pFirstDiagonal3250
+                            else ->
+                                pFirstDiagonal3250
+                        }
                     }
 
-                canvas3250.drawCircle(p3250.x, p3250.y, 2.45f, paint3250)
+                val firstRadius3250 =
+                    if (ray3250.firstUsed3250) {
+                        2.45f
+                    } else {
+                        1.55f
+                    }
+
+                canvas3250.drawCircle(
+                    first3250.x,
+                    first3250.y,
+                    firstRadius3250,
+                    firstPaint3250
+                )
             }
         }
 
+        /*
+         * Track continuo resultante.
+         */
         drawPath3250(
             canvas3250 = canvas3250,
             pts3250 = result3250.trackPts3250,
@@ -1681,37 +2094,61 @@ object IrisRadialHole3250 {
             close3250 = false
         )
 
+        /*
+         * Resumen y leyenda.
+         */
         val summary3250 =
             listOf(
                 "IRIS_RADIAL_FIRST_SECOND ${input3250.side3250}",
-                "first=${result3250.firstPts3250.size} second=${result3250.secondPts3250.size} rays=${result3250.rays3250.size}",
+                "rays=${result3250.rays3250.size} dumpStep=$dumpRayStep3250 visible~${(result3250.rays3250.size + dumpRayStep3250 - 1) / dumpRayStep3250}",
+                "firstAccepted=$acceptedFirstCount3250 firstRejected=$rejectedFirstCount3250 second=${result3250.secondPts3250.size}",
                 "first V=${result3250.firstOrientationCounts3250.vertical3250} H=${result3250.firstOrientationCounts3250.horizontal3250} D=${result3250.firstOrientationCounts3250.diagonal3250} U=${result3250.firstOrientationCounts3250.unknown3250}",
                 "second V=${result3250.secondOrientationCounts3250.vertical3250} H=${result3250.secondOrientationCounts3250.horizontal3250} D=${result3250.secondOrientationCounts3250.diagonal3250} U=${result3250.secondOrientationCounts3250.unknown3250}",
-                "sourcePolys=${result3250.sourcePolys3250} sourcePts=${result3250.sourcePts3250}",
+                "sourcePolys=${result3250.sourcePolys3250} acceptedPolys=${acceptedFirstPolyIds3250.size} rejectedPolys=${rejectedFirstPolyIds3250.size}",
+                "sourcePts=${result3250.sourcePts3250}",
                 "multi r1=${result3250.multiHitContacts3250.count { it.hitRank3250 == 1 }} r2=${result3250.multiHitContacts3250.count { it.hitRank3250 == 2 }} r3=${result3250.multiHitContacts3250.count { it.hitRank3250 == 3 }} r4=${result3250.multiHitContacts3250.count { it.hitRank3250 == 4 }}",
                 "trackPts=${result3250.trackPts3250.size} trackCov=${fmt33250(result3250.trackCoverage3250)}",
                 "reason=${result3250.reason3250}",
-                "colors: firstV=magenta firstH=cyan firstD=orange second=yellow third=violet fourth=white all=gray"
+                "origin pupil=cyan sweep=magenta",
+                "rays white=full green=acceptedFirst red=rejectedFirst",
+                "polys green=accepted orange=rejected gray=noFirst",
+                "hits firstV=magenta firstH=cyan firstD=orange rejectedFirst=gray",
+                "layers second=yellow third=violet fourth=white allHits=gray"
             )
 
         var y3250 = 18f
 
         for (line3250 in summary3250) {
-            canvas3250.drawText(line3250, 8f, y3250, pText3250)
-            y3250 += pText3250.textSize + 2f
+            canvas3250.drawText(
+                line3250,
+                8f,
+                y3250,
+                pText3250
+            )
+
+            y3250 +=
+                pText3250.textSize + 2f
         }
 
         val uri3250 =
-            EdgeMapPolylineDebugRenderer3250.saveBitmapToGallery3250(
-                ctx3250,
-                bmp3250,
-                name3250
-            )
+            EdgeMapPolylineDebugRenderer3250
+                .saveBitmapToGallery3250(
+                    ctx3250,
+                    bmp3250,
+                    name3250
+                )
 
         Log.d(
             TAG,
             "IRIS_RADIAL_FIRST_SECOND_DUMP3250[${input3250.side3250}] " +
-                    "name=$name3250 uri=$uri3250"
+                    "name=$name3250 " +
+                    "uri=$uri3250 " +
+                    "rays=${result3250.rays3250.size} " +
+                    "dumpStep=$dumpRayStep3250 " +
+                    "firstAccepted=$acceptedFirstCount3250 " +
+                    "firstRejected=$rejectedFirstCount3250 " +
+                    "acceptedPolys=${acceptedFirstPolyIds3250.size} " +
+                    "rejectedPolys=${rejectedFirstPolyIds3250.size}"
         )
 
         return uri3250
@@ -1749,10 +2186,10 @@ object IrisRadialHole3250 {
             px3250[i3250] =
                 when {
                     hard3250 ->
-                        Color.argb(95, 255, 0, 0)       // rojo = hard veto
+                        Color.argb(55, 255, 0, 0)       // rojo = hard veto
 
                     soft3250 ->
-                        Color.argb(110, 255, 0, 255)    // magenta = brow soft
+                        Color.argb(80, 255, 0, 255)    // magenta = brow soft
 
                     else ->
                         Color.TRANSPARENT
@@ -1811,6 +2248,25 @@ object IrisRadialHole3250 {
             origin3250.x + dx3250 * r3250,
             origin3250.y + dy3250 * r3250
         )
+
+    /**
+     * Origen geométrico exclusivo del barrido radial.
+     *
+     * X queda a mitad de camino entre la pupila y el centro horizontal del ROI.
+     * Y permanece sobre la línea horizontal de pupilas (pupilLocal.y).
+     * No intervienen milímetros ni se modifica la pupila anatómica.
+     */
+    private fun resolveSweepOrigin3250(
+        input3250: Input3250
+    ): PointF {
+        val pupil3250 = requireNotNull(input3250.pupilLocal3250)
+        val roiCenterX3250 = input3250.roiW3250 * 0.5f
+
+        return PointF(
+            pupil3250.x + (roiCenterX3250 - pupil3250.x) * 0.5f,
+            pupil3250.y
+        )
+    }
 
     private fun maxDistanceToRoiEdge3250(
         p3250: PointF,
