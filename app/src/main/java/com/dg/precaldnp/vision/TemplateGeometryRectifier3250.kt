@@ -23,11 +23,17 @@ import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
 import kotlin.math.sin
+import androidx.core.graphics.createBitmap
+import kotlin.math.sqrt
 
 data class TemplateGeometryResult3250(
     val ok: Boolean,
     val rectifiedBitmap: Bitmap?,
     val homography: Mat?,
+
+    val sourceWidthPx3250: Int,
+    val sourceHeightPx3250: Int,
+
     val pxPerMmUsed: Double,
     val pxPerMmMarkersX: Double,
     val pxPerMmMarkersY: Double,
@@ -55,10 +61,49 @@ object TemplateGeometryRectifier3250 {
     private const val TAG = "TemplateRect3250"
     private const val PRECAL_TAG = "Precal/StillBlend"
 
-    const val TEMPLATE_VERSION = "3250_a4_100mm"
+    const val TEMPLATE_VERSION = "3250_a4_100mm_LATERAL_AUDIT_TEST"
     const val MARKER_SPAN_MM = 150.0
     const val CIRCLE_DIAMETER_MM = 100.0
     const val BAR_LENGTH_MM = 100.0
+
+    /*
+     * AUDITORÍA PARALELA 3250 — NO AUTORIDAD.
+     *
+     * Contrato del PDF de prueba:
+     * - target lateral izquierdo: centro (22, 115) mm
+     * - target lateral derecho:  centro (188, 115) mm
+     * - círculo exterior: Ø20 mm
+     * - círculo interior: Ø14 mm
+     * - separación radial entre centros de trazo: 3 mm
+     *
+     * El camino oficial NO usa estos valores para:
+     * - homografía
+     * - pxPerMmUsed
+     * - ok / confidence
+     * - métricas finales
+     *
+     * Sólo genera logs usando la MISMA captura y la MISMA homografía.
+     */
+    private const val LATERAL_TARGET_LEFT_X_MM_3250 = 22.0
+    private const val LATERAL_TARGET_RIGHT_X_MM_3250 = 188.0
+    private const val LATERAL_TARGET_Y_MM_3250 = 115.0
+
+    private const val TEMPLATE_MARKER_TL_X_MM_3250 = 30.0
+    private const val TEMPLATE_MARKER_TL_Y_MM_3250 = 40.0
+
+    private const val LATERAL_OUTER_DIAMETER_MM_3250 = 20.0
+    private const val LATERAL_INNER_DIAMETER_MM_3250 = 14.0
+    private const val LATERAL_RADIAL_GAP_MM_3250 = 3.0
+
+    /*
+     * El rectificado oficial deja aproximadamente 12 mm de margen fuera
+     * de los centros de los markers. Los targets laterales del PDF llegan
+     * más afuera que eso.
+     *
+     * Para NO tocar el rectificado oficial, la auditoría crea un canvas
+     * paralelo con margen adicional usando exactamente la misma H.
+     */
+    private const val LATERAL_AUDIT_EXTRA_PAD_MM_3250 = 14.0
 
     private const val DETECT_MAX_W = 1600
     private const val TOPK_PER_QUAD = 3
@@ -79,9 +124,9 @@ object TemplateGeometryRectifier3250 {
         Log.d(
             TAG,
             "PAPER_CONTRACT3250 circleDiameterMm=$CIRCLE_DIAMETER_MM " +
-                "boxWidthMm=null boxHeightMm=null barLengthMm=$BAR_LENGTH_MM " +
-                "markerSpanMm=$MARKER_SPAN_MM sourceClass=TemplateGeometryRectifier3250 " +
-                "templateVersion=$TEMPLATE_VERSION"
+                    "boxWidthMm=null boxHeightMm=null barLengthMm=$BAR_LENGTH_MM " +
+                    "markerSpanMm=$MARKER_SPAN_MM sourceClass=TemplateGeometryRectifier3250 " +
+                    "templateVersion=$TEMPLATE_VERSION"
         )
 
         val rgbaFull = Mat(bmp.height, bmp.width, CvType.CV_8UC4)
@@ -154,8 +199,31 @@ object TemplateGeometryRectifier3250 {
         val circle = detectCircleRectified3250(rectified, pxPerMmMarkers)
         val bar = detectBarRectified3250(rectified, pxPerMmMarkers)
 
+        /*
+         * Camino paralelo de auditoría métrica.
+         *
+         * IMPORTANTE:
+         * - usa rgbaFull + la MISMA homografía h
+         * - crea su propio canvas más ancho sólo para no cortar los targets
+         * - NO modifica rectified
+         * - NO modifica pxPerMmUsed
+         * - NO participa en ok/confidence
+         */
+        val pxPerMmLateral3250 =
+            runLateralMetricAudit3250(
+                rgbaFull3250 = rgbaFull,
+                homographyOfficial3250 = h,
+                officialRectifiedSizePx3250 = outputSizePx,
+                markerPadPx3250 = markerPadPx,
+                pxPerMmMarkers3250 = pxPerMmMarkers
+            )
         val pxPerMmCircle =
             if (circle != null) circle.diameterPx / CIRCLE_DIAMETER_MM else Double.NaN
+        val circleLateralErr3250 =
+            relErr3250(
+                pxPerMmCircle,
+                pxPerMmLateral3250
+            )
         val pxPerMmBar =
             if (bar != null) bar.lengthPx / BAR_LENGTH_MM else Double.NaN
 
@@ -164,17 +232,15 @@ object TemplateGeometryRectifier3250 {
         val circleCoherent = circle != null && circleErr <= SOFT_REL_ERR
         val barCoherent = bar != null && barErr <= SOFT_REL_ERR
         val circleAcceptable = circle != null && circleErr <= ACCEPT_MAX_REL_ERR
-        val barAccepted = barCoherent
-        val barUsed = barCoherent
         val barRole = when {
             bar == null -> "MISSING"
-            barAccepted -> "USED"
+            barCoherent -> "USED"
             else -> "IGNORED_BAD_DETECTION"
         }
         val acceptedSources = buildList {
-            add(pxPerMmMarkers)
+
             if (circleCoherent) add(pxPerMmCircle)
-            if (barUsed) add(pxPerMmBar)
+            if (barCoherent) add(pxPerMmBar)
         }
         val pxPerMmUsed = acceptedSources.average()
         val globalErrs = listOf(circleErr).filter { it.isFinite() }
@@ -187,11 +253,11 @@ object TemplateGeometryRectifier3250 {
         val refsCoherentEnough = circleAcceptable && strongContradictionCount == 0
         val coherentRefCount = listOf(circleCoherent, barCoherent).count { it }
         val ok = coreRefsFound &&
-            pxPerMmUsed.isFinite() &&
-            markerQualityOk &&
-            postWarpOk &&
-            refsCoherentEnough &&
-            relXY <= ACCEPT_MAX_REL_ERR
+                pxPerMmUsed.isFinite() &&
+                markerQualityOk &&
+                postWarpOk &&
+                refsCoherentEnough &&
+                relXY <= ACCEPT_MAX_REL_ERR
 
         val scaleConsistency = when {
             !coreRefsFound || !pxPerMmUsed.isFinite() -> 0.0
@@ -201,11 +267,11 @@ object TemplateGeometryRectifier3250 {
             else -> 0.0
         }
         val confidence = (
-            0.34 * markers.quality.coerceIn(0.0, 1.0) +
-                0.26 * postWarpQuality.coerceIn(0.0, 1.0) +
-                0.30 * scaleConsistency +
-                0.10 * (coherentRefCount.toDouble() / 2.0)
-            ).coerceIn(0.0, 1.0)
+                0.34 * markers.quality.coerceIn(0.0, 1.0) +
+                        0.26 * postWarpQuality.coerceIn(0.0, 1.0) +
+                        0.30 * scaleConsistency +
+                        0.10 * (coherentRefCount.toDouble() / 2.0)
+                ).coerceIn(0.0, 1.0)
         val okWithConfidence = ok && confidence >= MIN_CONFIDENCE_OK
 
         val reason = buildString {
@@ -219,9 +285,13 @@ object TemplateGeometryRectifier3250 {
             append(";postQ=%.4f".format(postWarpQuality))
             append(";postCenterErr=%.4f".format(postWarpCenterErr))
             append(";circleErr=%.4f".format(circleErr))
+
+            append(";lateralPxMm=%.4f".format(pxPerMmLateral3250))
+            append(";circleLateralErr=%.4f".format(circleLateralErr3250))
+
             append(";barErr=%.4f".format(barErr))
-            append(";barAccepted=$barAccepted")
-            append(";barUsed=$barUsed")
+            append(";barAccepted=$barCoherent")
+            append(";barUsed=$barCoherent")
             append(";barRole=$barRole")
             if (maxRelErr > WARN_REL_ERR) append(";warning=reference_spread")
             if (!markerQualityOk) append(";reject=marker_quality")
@@ -233,63 +303,63 @@ object TemplateGeometryRectifier3250 {
         Log.d(
             TAG,
             "PAPER_DETECT3250 circleFound=${circle != null} " +
-                "circleCenterPx=${circle?.center?.let { "(%.1f,%.1f)".format(it.x, it.y) } ?: "null"} " +
-                "circleRadiusPx=${circle?.radiusPx?.fmt3250() ?: "NaN"} " +
-                "circleDiameterPx=${circle?.diameterPx?.fmt3250() ?: "NaN"} " +
-                "circleCoverage=${circle?.coverage?.fmt3250() ?: "NaN"} " +
-                "boxFound=false boxWpx=null boxHpx=null boxAngleDeg=null " +
-                "sharpness=NaN confidence=${confidence.fmt3250()} " +
-                "markersFound=true markersPostFound=${postWarpMarkers != null} " +
-                "targetSpanPx=${targetSpanPx.fmt3250()} postCenterErr=${postWarpCenterErr.fmt3250()}"
+                    "circleCenterPx=${circle?.center?.let { "(%.1f,%.1f)".format(it.x, it.y) } ?: "null"} " +
+                    "circleRadiusPx=${circle?.radiusPx?.fmt3250() ?: "NaN"} " +
+                    "circleDiameterPx=${circle?.diameterPx?.fmt3250() ?: "NaN"} " +
+                    "circleCoverage=${circle?.coverage?.fmt3250() ?: "NaN"} " +
+                    "boxFound=false boxWpx=null boxHpx=null boxAngleDeg=null " +
+                    "sharpness=NaN confidence=${confidence.fmt3250()} " +
+                    "markersFound=true markersPostFound=${postWarpMarkers != null} " +
+                    "targetSpanPx=${targetSpanPx.fmt3250()} postCenterErr=${postWarpCenterErr.fmt3250()}"
         )
         Log.d(
             TAG,
             "PAPER_SCALE3250 pxPerMmCircle=${pxPerMmCircle.fmt3250()} " +
-                "pxPerMmBoxX=null pxPerMmBoxY=null pxPerMmBar=${pxPerMmBar.fmt3250()} " +
-                "pxPerMmUsed=${pxPerMmUsed.fmt3250()} sourceUsed=MARKERS_ANCHORED_RECTIFIED " +
-                "confidence=${confidence.fmt3250()} reason=$reason"
+                    "pxPerMmBoxX=null pxPerMmBoxY=null pxPerMmBar=${pxPerMmBar.fmt3250()} " +
+                    "pxPerMmUsed=${pxPerMmUsed.fmt3250()} sourceUsed=MARKERS_ANCHORED_RECTIFIED " +
+                    "confidence=${confidence.fmt3250()} reason=$reason"
         )
         Log.d(
             TAG,
             "PAPER_SCALE_XY3250 scaleX=${pxPerMmMarkersX.fmt3250()} " +
-                "scaleY=${pxPerMmMarkersY.fmt3250()} relDiffXY=${relXY.fmt3250()} " +
-                "angleDeg=${markers.thetaDeg.fmt3250()} " +
-                "perspectiveSuspect=${relXY > WARN_REL_ERR} accepted=${relXY <= ACCEPT_MAX_REL_ERR}"
+                    "scaleY=${pxPerMmMarkersY.fmt3250()} relDiffXY=${relXY.fmt3250()} " +
+                    "angleDeg=${markers.thetaDeg.fmt3250()} " +
+                    "perspectiveSuspect=${relXY > WARN_REL_ERR} accepted=${relXY <= ACCEPT_MAX_REL_ERR}"
         )
         Log.d(
             TAG,
             "PAPER_SCALE_COMPARE3250 scaleCircle=${pxPerMmCircle.fmt3250()} " +
-                "scaleBoxX=null scaleBoxY=null scaleBar=${pxPerMmBar.fmt3250()} " +
-                "scaleMarkersX=${pxPerMmMarkersX.fmt3250()} scaleMarkersY=${pxPerMmMarkersY.fmt3250()} " +
-                "used=${pxPerMmUsed.fmt3250()} circleAccepted=$circleCoherent " +
-                "barAccepted=$barAccepted barUsed=$barUsed barRole=$barRole " +
-                "warning=${maxRelErr > WARN_REL_ERR}"
+                    "scaleBoxX=null scaleBoxY=null scaleBar=${pxPerMmBar.fmt3250()} " +
+                    "scaleMarkersX=${pxPerMmMarkersX.fmt3250()} scaleMarkersY=${pxPerMmMarkersY.fmt3250()} " +
+                    "used=${pxPerMmUsed.fmt3250()} circleAccepted=$circleCoherent " +
+                    "barAccepted=$barCoherent barUsed=$barCoherent barRole=$barRole " +
+                    "warning=${maxRelErr > WARN_REL_ERR}"
         )
         Log.d(
             TAG,
             "PAPER_PRINT_VALIDATION3250 expectedCircleMm=$CIRCLE_DIAMETER_MM " +
-                "expectedBarMm=$BAR_LENGTH_MM observedRatioCircleToBar=" +
-                "${ratio3250(circle?.diameterPx, bar?.lengthPx).fmt3250()} " +
-                "expectedRatioCircleToBar=1.0000 ratioError=" +
-                "${relErr3250(ratio3250(circle?.diameterPx, bar?.lengthPx), 1.0).fmt3250()} " +
-                "printScaleSuspect=${maxRelErr > WARN_REL_ERR}"
+                    "expectedBarMm=$BAR_LENGTH_MM observedRatioCircleToBar=" +
+                    "${ratio3250(circle?.diameterPx, bar?.lengthPx).fmt3250()} " +
+                    "expectedRatioCircleToBar=1.0000 ratioError=" +
+                    "${relErr3250(ratio3250(circle?.diameterPx, bar?.lengthPx), 1.0).fmt3250()} " +
+                    "printScaleSuspect=${maxRelErr > WARN_REL_ERR}"
         )
         Log.d(
             TAG,
             "PAPER_POSE3250 angleDeg=${markers.thetaDeg.fmt3250()} " +
-                "scaleX=${pxPerMmMarkersX.fmt3250()} scaleY=${pxPerMmMarkersY.fmt3250()} " +
-                "relDiff=${relXY.fmt3250()} homographyUsed=true rectified=true " +
-                "quadQuality=${markers.quality.fmt3250()} postWarpQuality=${postWarpQuality.fmt3250()} " +
-                "accepted=$okWithConfidence"
+                    "scaleX=${pxPerMmMarkersX.fmt3250()} scaleY=${pxPerMmMarkersY.fmt3250()} " +
+                    "relDiff=${relXY.fmt3250()} homographyUsed=true rectified=true " +
+                    "quadQuality=${markers.quality.fmt3250()} postWarpQuality=${postWarpQuality.fmt3250()} " +
+                    "accepted=$okWithConfidence"
         )
         Log.d(
             TAG,
             "PAPER_SCALE_USE3250 usedMode=RECTIFIED pxPerMmUsed=${pxPerMmUsed.fmt3250()} " +
-                "pxPerMmX=${pxPerMmMarkersX.fmt3250()} pxPerMmY=${pxPerMmMarkersY.fmt3250()} " +
-                "reason=$reason"
+                    "pxPerMmX=${pxPerMmMarkersX.fmt3250()} pxPerMmY=${pxPerMmMarkersY.fmt3250()} " +
+                    "reason=$reason"
         )
 
-        val rectifiedBitmap = Bitmap.createBitmap(outputSizePx, outputSizePx, Bitmap.Config.ARGB_8888)
+        val rectifiedBitmap = createBitmap(outputSizePx, outputSizePx)
         Utils.matToBitmap(rectified, rectifiedBitmap)
 
         srcPts.release()
@@ -315,6 +385,8 @@ object TemplateGeometryRectifier3250 {
             barLengthPx = bar?.lengthPx ?: Double.NaN,
             confidence = confidence,
             templateVersion = TEMPLATE_VERSION,
+            sourceWidthPx3250 = bmp.width,
+            sourceHeightPx3250 = bmp.height,
             reason = reason
         )
     }
@@ -357,9 +429,9 @@ object TemplateGeometryRectifier3250 {
         Log.i(
             PRECAL_TAG,
             "PRECAL_RESIZE_SCALE_AUDIT3250 " +
-                "idealScale=${scale.fmt3250()} actualScaleX=${actualScaleX.fmt3250()} " +
-                "actualScaleY=${actualScaleY.fmt3250()} errX=${(actualScaleX - scale).fmt3250()} " +
-                "errY=${(actualScaleY - scale).fmt3250()}"
+                    "idealScale=${scale.fmt3250()} actualScaleX=${actualScaleX.fmt3250()} " +
+                    "actualScaleY=${actualScaleY.fmt3250()} errX=${(actualScaleX - scale).fmt3250()} " +
+                    "errY=${(actualScaleY - scale).fmt3250()}"
         )
 
         val rgbaS = Mat()
@@ -463,11 +535,11 @@ object TemplateGeometryRectifier3250 {
             val centerF =
                 if (scale != 1.0) Point(centerS.x / actualScaleX, centerS.y / actualScaleY) else Point(centerS.x, centerS.y)
             val cornerBoost = (hypot(centerS.x - wS * 0.5, centerS.y - hS * 0.5) /
-                hypot(wS * 0.5, hS * 0.5)).coerceIn(0.0, 1.0)
+                    hypot(wS * 0.5, hS * 0.5)).coerceIn(0.0, 1.0)
             val score = area *
-                (1.0 - maxCos).coerceAtLeast(0.0) *
-                (0.45 + 0.55 * max(darkScore, nestedScore)) *
-                (0.70 + 0.30 * cornerBoost)
+                    (1.0 - maxCos).coerceAtLeast(0.0) *
+                    (0.45 + 0.55 * max(darkScore, nestedScore)) *
+                    (0.70 + 0.30 * cornerBoost)
 
             cands.add(
                 MarkerCand3250(
@@ -525,21 +597,21 @@ object TemplateGeometryRectifier3250 {
 
             val geomPenalty =
                 abs(wTop / wBot - 1.0) +
-                    abs(hLeft / hRight - 1.0) +
-                    abs(d1 / d2 - 1.0)
+                        abs(hLeft / hRight - 1.0) +
+                        abs(d1 / d2 - 1.0)
             val quadCx = (tl.centerF.x + tr.centerF.x + br.centerF.x + bl.centerF.x) * 0.25
             val quadCy = (tl.centerF.y + tr.centerF.y + br.centerF.y + bl.centerF.y) * 0.25
             val centerPenalty = hypot(quadCx - centerFull.x, quadCy - centerFull.y) /
-                hypot(centerFull.x, centerFull.y).coerceAtLeast(1.0)
+                    hypot(centerFull.x, centerFull.y).coerceAtLeast(1.0)
 
             val areaVals = listOf(tl.areaS, tr.areaS, br.areaS, bl.areaS)
             val areaMed = robustMedian3250(areaVals)
             val areaSpread = areaVals.maxOf { relErr3250(it, areaMed) }
             val quality = (
-                0.55 / (1.0 + geomPenalty) +
-                    0.25 / (1.0 + centerPenalty) +
-                    0.20 / (1.0 + areaSpread)
-                ).coerceIn(0.0, 1.0)
+                    0.55 / (1.0 + geomPenalty) +
+                            0.25 / (1.0 + centerPenalty) +
+                            0.20 / (1.0 + areaSpread)
+                    ).coerceIn(0.0, 1.0)
             val score = (tl.score + tr.score + br.score + bl.score) * quality
             if (score > bestScore) {
                 bestScore = score
@@ -554,7 +626,288 @@ object TemplateGeometryRectifier3250 {
             }
         }
 
+        best?.let { picked3250 ->
+
+            fun auditOne3250(role3250: String, cand3250: MarkerCand3250) {
+
+                val scaleArea3250 =
+                    sqrt(
+                        (actualScaleX * actualScaleY)
+                            .coerceAtLeast(1e-9)
+                    )
+
+                val approxSideFullPx3250 =
+                    sqrt(cand3250.areaS.coerceAtLeast(1.0)) /
+                            scaleArea3250
+
+                auditMarkerNestedComponents3250(
+                    rgbaFull3250 = rgbaFull,
+                    role3250 = role3250,
+                    selectedCenter3250 = cand3250.centerF,
+                    approxSideFullPx3250 = approxSideFullPx3250
+                )
+            }
+
+            auditOne3250("TL", picked3250.tl)
+            auditOne3250("TR", picked3250.tr)
+            auditOne3250("BR", picked3250.br)
+            auditOne3250("BL", picked3250.bl)
+        }
+
         return best
+    }
+    private fun auditMarkerNestedComponents3250(
+        rgbaFull3250: Mat,
+        role3250: String,
+        selectedCenter3250: Point,
+        approxSideFullPx3250: Double
+    ) {
+        if (
+            rgbaFull3250.empty() ||
+            !selectedCenter3250.x.isFinite() ||
+            !selectedCenter3250.y.isFinite()
+        ) {
+            return
+        }
+
+        val half3250 =
+            (approxSideFullPx3250 * 0.90)
+                .roundToInt()
+                .coerceAtLeast(24)
+
+        val cx3250 = selectedCenter3250.x.roundToInt()
+        val cy3250 = selectedCenter3250.y.roundToInt()
+
+        val x03250 =
+            (cx3250 - half3250)
+                .coerceIn(0, rgbaFull3250.cols() - 2)
+
+        val y03250 =
+            (cy3250 - half3250)
+                .coerceIn(0, rgbaFull3250.rows() - 2)
+
+        val x13250 =
+            (cx3250 + half3250)
+                .coerceIn(x03250 + 2, rgbaFull3250.cols())
+
+        val y13250 =
+            (cy3250 + half3250)
+                .coerceIn(y03250 + 2, rgbaFull3250.rows())
+
+        val roi3250 = rgbaFull3250.submat(
+            Rect(
+                x03250,
+                y03250,
+                x13250 - x03250,
+                y13250 - y03250
+            )
+        )
+
+        val gray3250 = Mat()
+        Imgproc.cvtColor(
+            roi3250,
+            gray3250,
+            Imgproc.COLOR_RGBA2GRAY
+        )
+
+        Imgproc.GaussianBlur(
+            gray3250,
+            gray3250,
+            Size(3.0, 3.0),
+            0.0
+        )
+
+        val bin3250 = Mat()
+
+        Imgproc.threshold(
+            gray3250,
+            bin3250,
+            0.0,
+            255.0,
+            Imgproc.THRESH_BINARY_INV + Imgproc.THRESH_OTSU
+        )
+
+        val contours3250 = ArrayList<MatOfPoint>()
+        val hierarchy3250 = Mat()
+
+        // IMPORTANTE:
+        // RETR_TREE para ver exterior -> hueco blanco -> centro negro.
+        Imgproc.findContours(
+            bin3250,
+            contours3250,
+            hierarchy3250,
+            Imgproc.RETR_TREE,
+            Imgproc.CHAIN_APPROX_SIMPLE
+        )
+
+        fun parentOf3250(index3250: Int): Int {
+            if (hierarchy3250.empty()) return -1
+
+            val h3250 =
+                hierarchy3250.get(0, index3250)
+                    ?: return -1
+
+            if (h3250.size < 4) return -1
+
+            return h3250[3].toInt()
+        }
+
+        fun depthOf3250(index3250: Int): Int {
+            var depth3250 = 0
+            var p3250 = parentOf3250(index3250)
+
+            while (p3250 >= 0 && depth3250 < 8) {
+                depth3250++
+                p3250 = parentOf3250(p3250)
+            }
+
+            return depth3250
+        }
+
+        val roiArea3250 =
+            roi3250.cols().toDouble() *
+                    roi3250.rows().toDouble()
+
+        for (i3250 in contours3250.indices) {
+
+            val cnt3250 = contours3250[i3250]
+
+            val area3250 =
+                Imgproc.contourArea(cnt3250)
+
+            if (
+                area3250 < roiArea3250 * 0.005 ||
+                area3250 > roiArea3250 * 0.95
+            ) {
+                continue
+            }
+
+            val cnt2f3250 =
+                MatOfPoint2f(*cnt3250.toArray())
+
+            val peri3250 =
+                Imgproc.arcLength(cnt2f3250, true)
+
+            if (peri3250 <= 1.0) {
+                cnt2f3250.release()
+                continue
+            }
+
+            val approx2f3250 = MatOfPoint2f()
+
+            Imgproc.approxPolyDP(
+                cnt2f3250,
+                approx2f3250,
+                0.02 * peri3250,
+                true
+            )
+
+            val pts3250 = approx2f3250.toArray()
+
+            if (pts3250.size != 4) {
+                cnt2f3250.release()
+                approx2f3250.release()
+                continue
+            }
+
+            val approx3250 =
+                MatOfPoint(*pts3250)
+
+            if (!Imgproc.isContourConvex(approx3250)) {
+                cnt2f3250.release()
+                approx2f3250.release()
+                approx3250.release()
+                continue
+            }
+
+            val rect3250 =
+                Imgproc.boundingRect(approx3250)
+
+            val ar3250 =
+                rect3250.width.toDouble() /
+                        rect3250.height
+                            .toDouble()
+                            .coerceAtLeast(1.0)
+
+            if (ar3250 !in 0.70..1.30) {
+                cnt2f3250.release()
+                approx2f3250.release()
+                approx3250.release()
+                continue
+            }
+
+            val m3250 =
+                Imgproc.moments(approx3250)
+
+            if (abs(m3250.m00) < 1e-6) {
+                cnt2f3250.release()
+                approx2f3250.release()
+                approx3250.release()
+                continue
+            }
+
+            val localCx3250 =
+                m3250.m10 / m3250.m00
+
+            val localCy3250 =
+                m3250.m01 / m3250.m00
+
+            val fullCx3250 =
+                x03250 + localCx3250
+
+            val fullCy3250 =
+                y03250 + localCy3250
+
+            val dx3250 =
+                fullCx3250 - selectedCenter3250.x
+
+            val dy3250 =
+                fullCy3250 - selectedCenter3250.y
+
+            val depth3250 =
+                depthOf3250(i3250)
+
+            val kind3250 =
+                when (depth3250) {
+                    0 -> "OUTER"
+                    1 -> "WHITE_HOLE"
+                    2 -> "CENTER_BLACK"
+                    else -> "NESTED_$depth3250"
+                }
+
+            Log.d(
+                TAG,
+                "MARKER_COMPONENT_AUDIT3250 " +
+                        "role=$role3250 " +
+                        "kind=$kind3250 " +
+                        "depth=$depth3250 " +
+                        "center=(%.3f,%.3f) ".format(
+                            fullCx3250,
+                            fullCy3250
+                        ) +
+                        "selected=(%.3f,%.3f) ".format(
+                            selectedCenter3250.x,
+                            selectedCenter3250.y
+                        ) +
+                        "delta=(%.3f,%.3f) ".format(
+                            dx3250,
+                            dy3250
+                        ) +
+                        "size=${rect3250.width}x${rect3250.height} " +
+                        "area=${area3250.fmt3250()}"
+            )
+
+            cnt2f3250.release()
+            approx2f3250.release()
+            approx3250.release()
+        }
+
+        contours3250.forEach { it.release() }
+
+        hierarchy3250.release()
+        bin3250.release()
+        gray3250.release()
+        roi3250.release()
     }
 
     private data class CircleRect3250(
@@ -629,6 +982,957 @@ object TemplateGeometryRectifier3250 {
         gray.release()
         circles.release()
         return best
+    }
+
+
+    // ============================ Auditoría targets laterales ============================
+
+    private data class LateralRingStats3250(
+        val radiusCenterPx3250: Double,
+        val strokeWidthPx3250: Double,
+        val coverage3250: Double,
+        val madRel3250: Double
+    )
+
+    private data class LateralTargetAudit3250(
+        val side3250: String,
+        val expectedCenterX3250: Double,
+        val expectedCenterY3250: Double,
+
+        val inner3250: LateralRingStats3250?,
+        val outer3250: LateralRingStats3250?,
+
+        val pxPerMmInner3250: Double,
+        val pxPerMmOuter3250: Double,
+        val pxPerMmGap3250: Double,
+
+        val pairedCoverage3250: Double
+    )
+
+    /**
+     * Auditoría completamente paralela.
+     *
+     * Usa la misma captura y la misma homografía oficial, pero agrega
+     * margen alrededor del rectificado para que los dos targets laterales
+     * del PDF no queden cortados.
+     *
+     * No devuelve ninguna escala al pipeline.
+     * Sólo emite:
+     *
+     * LATERAL_METRIC_AUDIT3250
+     * LATERAL_METRIC_COMPARE3250
+     */
+    private fun runLateralMetricAudit3250(
+        rgbaFull3250: Mat,
+        homographyOfficial3250: Mat,
+        officialRectifiedSizePx3250: Int,
+        markerPadPx3250: Double,
+        pxPerMmMarkers3250: Double
+    ): Double {
+        if (
+            !pxPerMmMarkers3250.isFinite() ||
+            pxPerMmMarkers3250 <= 0.0 ||
+            officialRectifiedSizePx3250 < 64 ||
+            homographyOfficial3250.rows() != 3 ||
+            homographyOfficial3250.cols() != 3
+        ) {
+            Log.w(
+                TAG,
+                "LATERAL_METRIC_COMPARE3250 valid=false reason=bad_parallel_input"
+            )
+            return Double.NaN
+        }
+
+        val extraPadPx3250 =
+            (LATERAL_AUDIT_EXTRA_PAD_MM_3250 * pxPerMmMarkers3250)
+                .roundToInt()
+                .coerceAtLeast(8)
+
+        /*
+         * T * H: misma homografía oficial, sólo trasladada dentro de
+         * un canvas de auditoría más grande.
+         */
+        val hAudit3250 =
+            translatedHomography3250(
+                homography3250 = homographyOfficial3250,
+                txPx3250 = extraPadPx3250.toDouble(),
+                tyPx3250 = extraPadPx3250.toDouble()
+            ) ?: run {
+                Log.w(
+                    TAG,
+                    "LATERAL_METRIC_COMPARE3250 valid=false reason=bad_parallel_h"
+                )
+                return Double.NaN
+            }
+
+        val auditSizePx3250 =
+            officialRectifiedSizePx3250 + 2 * extraPadPx3250
+
+        val auditRect3250 =
+            Mat(
+                auditSizePx3250,
+                auditSizePx3250,
+                rgbaFull3250.type()
+            )
+        var lateralMedianOut3250: Double
+        try {
+            Imgproc.warpPerspective(
+                rgbaFull3250,
+                auditRect3250,
+                hAudit3250,
+                Size(
+                    auditSizePx3250.toDouble(),
+                    auditSizePx3250.toDouble()
+                ),
+                Imgproc.INTER_LINEAR,
+                Core.BORDER_CONSTANT,
+                Scalar(255.0, 255.0, 255.0, 255.0)
+            )
+
+            val gray3250 = Mat()
+            val edges3250 = Mat()
+
+            try {
+                Imgproc.cvtColor(
+                    auditRect3250,
+                    gray3250,
+                    Imgproc.COLOR_RGBA2GRAY
+                )
+
+                /*
+                 * Blur más chico que en el círculo de 100:
+                 * los trazos laterales son deliberadamente finos.
+                 */
+                Imgproc.GaussianBlur(
+                    gray3250,
+                    gray3250,
+                    Size(3.0, 3.0),
+                    0.0
+                )
+
+                Imgproc.Canny(
+                    gray3250,
+                    edges3250,
+                    45.0,
+                    135.0
+                )
+
+                val edgeU83250 =
+                    matToU83250(edges3250)
+
+                val leftCenterX3250 =
+                    extraPadPx3250 +
+                            markerPadPx3250 +
+                            (
+                                    LATERAL_TARGET_LEFT_X_MM_3250 -
+                                            TEMPLATE_MARKER_TL_X_MM_3250
+                                    ) * pxPerMmMarkers3250
+
+                val rightCenterX3250 =
+                    extraPadPx3250 +
+                            markerPadPx3250 +
+                            (
+                                    LATERAL_TARGET_RIGHT_X_MM_3250 -
+                                            TEMPLATE_MARKER_TL_X_MM_3250
+                                    ) * pxPerMmMarkers3250
+
+                val centerY3250 =
+                    extraPadPx3250 +
+                            markerPadPx3250 +
+                            (
+                                    LATERAL_TARGET_Y_MM_3250 -
+                                            TEMPLATE_MARKER_TL_Y_MM_3250
+                                    ) * pxPerMmMarkers3250
+
+                val left3250 =
+                    auditOneLateralTarget3250(
+                        side3250 = "LEFT",
+                        edges3250 = edgeU83250,
+                        w3250 = edges3250.cols(),
+                        h3250 = edges3250.rows(),
+                        cx3250 = leftCenterX3250,
+                        cy3250 = centerY3250,
+                        pxPerMmMarkers3250 = pxPerMmMarkers3250
+                    )
+
+                val right3250 =
+                    auditOneLateralTarget3250(
+                        side3250 = "RIGHT",
+                        edges3250 = edgeU83250,
+                        w3250 = edges3250.cols(),
+                        h3250 = edges3250.rows(),
+                        cx3250 = rightCenterX3250,
+                        cy3250 = centerY3250,
+                        pxPerMmMarkers3250 = pxPerMmMarkers3250
+                    )
+
+                logLateralTargetAudit3250(
+                    audit3250 = left3250,
+                    pxPerMmMarkers3250 = pxPerMmMarkers3250
+                )
+
+                logLateralTargetAudit3250(
+                    audit3250 = right3250,
+                    pxPerMmMarkers3250 = pxPerMmMarkers3250
+                )
+
+                val candidateScales3250 =
+                    listOf(
+                        left3250.pxPerMmInner3250,
+                        left3250.pxPerMmOuter3250,
+                        right3250.pxPerMmInner3250,
+                        right3250.pxPerMmOuter3250
+                    ).filter {
+                        it.isFinite() &&
+                                it > 0.0
+
+                    }
+
+                val lateralMedian3250 =
+                    robustMedian3250(
+                        candidateScales3250
+                    )
+                lateralMedianOut3250 = lateralMedian3250
+
+                val leftMedian3250 =
+                    robustMedian3250(
+                        listOf(
+                            left3250.pxPerMmInner3250,
+                            left3250.pxPerMmOuter3250,
+                            left3250.pxPerMmGap3250
+                        ).filter {
+                            it.isFinite() &&
+                                    it > 0.0
+                        }
+                    )
+
+                val rightMedian3250 =
+                    robustMedian3250(
+                        listOf(
+                            right3250.pxPerMmInner3250,
+                            right3250.pxPerMmOuter3250,
+                            right3250.pxPerMmGap3250
+                        ).filter {
+                            it.isFinite() &&
+                                    it > 0.0
+                        }
+                    )
+
+                Log.d(
+                    TAG,
+                    "LATERAL_METRIC_COMPARE3250 " +
+                            "role=AUDIT_ONLY " +
+                            "markers=${pxPerMmMarkers3250.fmt3250()} " +
+                            "leftMedian=${leftMedian3250.fmt3250()} " +
+                            "rightMedian=${rightMedian3250.fmt3250()} " +
+                            "lateralMedian=${lateralMedian3250.fmt3250()} " +
+                            "relLeftRight=${relErr3250(leftMedian3250, rightMedian3250).fmt3250()} " +
+                            "relLateralMarkers=${relErr3250(lateralMedian3250, pxPerMmMarkers3250).fmt3250()} " +
+                            "officialScaleChanged=false"
+                )
+
+            } finally {
+                edges3250.release()
+                gray3250.release()
+            }
+
+         } finally {
+        auditRect3250.release()
+        hAudit3250.release()
+    }
+
+    return lateralMedianOut3250
+}
+
+
+    private fun auditOneLateralTarget3250(
+        side3250: String,
+        edges3250: ByteArray,
+        w3250: Int,
+        h3250: Int,
+        cx3250: Double,
+        cy3250: Double,
+        pxPerMmMarkers3250: Double
+    ): LateralTargetAudit3250 {
+
+        val expectedInnerR3250 =
+            0.5 *
+                    LATERAL_INNER_DIAMETER_MM_3250 *
+                    pxPerMmMarkers3250
+
+        val expectedOuterR3250 =
+            0.5 *
+                    LATERAL_OUTER_DIAMETER_MM_3250 *
+                    pxPerMmMarkers3250
+
+        val innerCenters3250 =
+            ArrayList<Double>(180)
+
+        val outerCenters3250 =
+            ArrayList<Double>(180)
+
+        val innerStroke3250 =
+            ArrayList<Double>(180)
+
+        val outerStroke3250 =
+            ArrayList<Double>(180)
+
+        var paired3250 = 0
+        var total3250 = 0
+
+        for (a3250 in 0 until 360 step 2) {
+            total3250++
+
+            val th3250 =
+                Math.toRadians(
+                    a3250.toDouble()
+                )
+
+            val dx3250 =
+                cos(th3250)
+
+            val dy3250 =
+                sin(th3250)
+
+            val innerPair3250 =
+                findStrokePairOnRay3250(
+                    edges3250 = edges3250,
+                    w3250 = w3250,
+                    h3250 = h3250,
+                    cx3250 = cx3250,
+                    cy3250 = cy3250,
+                    dx3250 = dx3250,
+                    dy3250 = dy3250,
+                    expectedCenterRadiusPx3250 =
+                        expectedInnerR3250,
+                    pxPerMmMarkers3250 =
+                        pxPerMmMarkers3250
+                )
+
+            val outerPair3250 =
+                findStrokePairOnRay3250(
+                    edges3250 = edges3250,
+                    w3250 = w3250,
+                    h3250 = h3250,
+                    cx3250 = cx3250,
+                    cy3250 = cy3250,
+                    dx3250 = dx3250,
+                    dy3250 = dy3250,
+                    expectedCenterRadiusPx3250 =
+                        expectedOuterR3250,
+                    pxPerMmMarkers3250 =
+                        pxPerMmMarkers3250
+                )
+
+            if (innerPair3250 != null) {
+                innerCenters3250 +=
+                    innerPair3250.first
+
+                innerStroke3250 +=
+                    innerPair3250.second
+            }
+
+            if (outerPair3250 != null) {
+                outerCenters3250 +=
+                    outerPair3250.first
+
+                outerStroke3250 +=
+                    outerPair3250.second
+            }
+
+            if (
+                innerPair3250 != null &&
+                outerPair3250 != null
+            ) {
+                val gapPx3250 =
+                    outerPair3250.first -
+                            innerPair3250.first
+
+                val expectedGapPx3250 =
+                    LATERAL_RADIAL_GAP_MM_3250 *
+                            pxPerMmMarkers3250
+
+                /*
+                 * Sólo contamos como par coherente cuando el orden es
+                 * correcto y el gap no está completamente fuera de escala.
+                 * Sigue siendo auditoría: no invalida la captura oficial.
+                 */
+                if (
+                    gapPx3250 > 0.0 &&
+                    relErr3250(
+                        gapPx3250,
+                        expectedGapPx3250
+                    ) <= 0.20
+                ) {
+                    paired3250++
+                }
+            }
+        }
+
+        val innerStats3250 =
+            ringStats3250(
+                radiusCenters3250 =
+                    innerCenters3250,
+                strokeWidths3250 =
+                    innerStroke3250,
+                totalRays3250 =
+                    total3250
+            )
+
+        val outerStats3250 =
+            ringStats3250(
+                radiusCenters3250 =
+                    outerCenters3250,
+                strokeWidths3250 =
+                    outerStroke3250,
+                totalRays3250 =
+                    total3250
+            )
+
+        val pxPerMmInner3250 =
+            if (
+                innerStats3250 != null
+            ) {
+                (
+                        2.0 *
+                                innerStats3250.radiusCenterPx3250
+                        ) /
+                        LATERAL_INNER_DIAMETER_MM_3250
+            } else {
+                Double.NaN
+            }
+
+        val pxPerMmOuter3250 =
+            if (
+                outerStats3250 != null
+            ) {
+                (
+                        2.0 *
+                                outerStats3250.radiusCenterPx3250
+                        ) /
+                        LATERAL_OUTER_DIAMETER_MM_3250
+            } else {
+                Double.NaN
+            }
+
+        val pxPerMmGap3250 =
+            if (
+                innerStats3250 != null &&
+                outerStats3250 != null
+            ) {
+                (
+                        outerStats3250.radiusCenterPx3250 -
+                                innerStats3250.radiusCenterPx3250
+                        ) /
+                        LATERAL_RADIAL_GAP_MM_3250
+            } else {
+                Double.NaN
+            }
+
+        return LateralTargetAudit3250(
+            side3250 = side3250,
+            expectedCenterX3250 = cx3250,
+            expectedCenterY3250 = cy3250,
+            inner3250 = innerStats3250,
+            outer3250 = outerStats3250,
+            pxPerMmInner3250 = pxPerMmInner3250,
+            pxPerMmOuter3250 = pxPerMmOuter3250,
+            pxPerMmGap3250 = pxPerMmGap3250,
+            pairedCoverage3250 =
+                paired3250.toDouble() /
+                        total3250
+                            .toDouble()
+                            .coerceAtLeast(1.0)
+        )
+    }
+
+    /**
+     * Busca las DOS transiciones Canny del mismo trazo en un rayo.
+     *
+     * No toma "el edge más cercano a r0".
+     *
+     * Agrupa píxeles Canny contiguos y elige el par cuyo PUNTO MEDIO
+     * queda más cerca del radio central esperado. Ese punto medio es
+     * nuestra estimación del centro físico del trazo.
+     *
+     * Devuelve:
+     * first  = radio al centro del trazo
+     * second = ancho aparente del trazo en píxeles
+     */
+    private fun findStrokePairOnRay3250(
+        edges3250: ByteArray,
+        w3250: Int,
+        h3250: Int,
+        cx3250: Double,
+        cy3250: Double,
+        dx3250: Double,
+        dy3250: Double,
+        expectedCenterRadiusPx3250: Double,
+        pxPerMmMarkers3250: Double
+    ): Pair<Double, Double>? {
+
+        val searchHalfWidthPx3250 =
+            (
+                    1.50 *
+                            pxPerMmMarkers3250
+                    )
+                .roundToInt()
+                .coerceIn(6, 40)
+
+        val minStrokePx3250 =
+            max(
+                1.0,
+                0.08 *
+                        pxPerMmMarkers3250
+            )
+
+        val maxStrokePx3250 =
+            max(
+                minStrokePx3250 + 1.0,
+                1.20 *
+                        pxPerMmMarkers3250
+            )
+
+        fun at3250(
+            x3250: Int,
+            y3250: Int
+        ): Boolean =
+            x3250 in 0 until w3250 &&
+                    y3250 in 0 until h3250 &&
+                    (
+                            (
+                                    edges3250[
+                                        y3250 *
+                                                w3250 +
+                                                x3250
+                                    ].toInt()
+                                            and 0xFF
+                                    ) != 0
+                            )
+
+        /*
+         * Primero juntamos hits por radio entero.
+         * Después colapsamos corridas contiguas para que un edge de
+         * 2 píxeles no sea interpretado como dos bordes físicos.
+         */
+        val hitOffsets3250 =
+            ArrayList<Int>(
+                2 *
+                        searchHalfWidthPx3250 +
+                        1
+            )
+
+        for (
+        d3250 in
+        -searchHalfWidthPx3250..
+                searchHalfWidthPx3250
+        ) {
+            val rr3250 =
+                expectedCenterRadiusPx3250 +
+                        d3250
+
+            if (rr3250 <= 1.0) {
+                continue
+            }
+
+            val x3250 =
+                (
+                        cx3250 +
+                                rr3250 *
+                                dx3250
+                        )
+                    .roundToInt()
+
+            val y3250 =
+                (
+                        cy3250 +
+                                rr3250 *
+                                dy3250
+                        )
+                    .roundToInt()
+
+            if (
+                at3250(
+                    x3250,
+                    y3250
+                )
+            ) {
+                hitOffsets3250 +=
+                    d3250
+            }
+        }
+
+        if (
+            hitOffsets3250.size <
+            2
+        ) {
+            return null
+        }
+
+        val edgeCenters3250 =
+            ArrayList<Double>()
+
+        var runStart3250 =
+            hitOffsets3250[0]
+
+        var runPrev3250 =
+            hitOffsets3250[0]
+
+        fun closeRun3250() {
+            edgeCenters3250 +=
+                expectedCenterRadiusPx3250 +
+                        0.5 *
+                        (
+                                runStart3250 +
+                                        runPrev3250
+                                )
+        }
+
+        for (
+        i3250 in
+        1 until
+                hitOffsets3250.size
+        ) {
+            val d3250 =
+                hitOffsets3250[i3250]
+
+            if (
+                d3250 <=
+                runPrev3250 + 1
+            ) {
+                runPrev3250 =
+                    d3250
+            } else {
+                closeRun3250()
+                runStart3250 =
+                    d3250
+                runPrev3250 =
+                    d3250
+            }
+        }
+
+        closeRun3250()
+
+        if (
+            edgeCenters3250.size <
+            2
+        ) {
+            return null
+        }
+
+        var bestCenter3250 =
+            Double.NaN
+
+        var bestStroke3250 =
+            Double.NaN
+
+        var bestScore3250 =
+            Double.POSITIVE_INFINITY
+
+        for (
+        i3250 in
+        0 until
+                edgeCenters3250.size -
+                1
+        ) {
+            for (
+            j3250 in
+            i3250 + 1 until
+                    edgeCenters3250.size
+            ) {
+                val r13250 =
+                    edgeCenters3250[
+                        i3250
+                    ]
+
+                val r23250 =
+                    edgeCenters3250[
+                        j3250
+                    ]
+
+                val strokePx3250 =
+                    r23250 -
+                            r13250
+
+                if (
+                    strokePx3250 <
+                    minStrokePx3250 ||
+                    strokePx3250 >
+                    maxStrokePx3250
+                ) {
+                    continue
+                }
+
+                val centerPx3250 =
+                    0.5 *
+                            (
+                                    r13250 +
+                                            r23250
+                                    )
+
+                val centerErrPx3250 =
+                    abs(
+                        centerPx3250 -
+                                expectedCenterRadiusPx3250
+                    )
+
+                /*
+                 * El centro del trazo manda.
+                 * El grosor sólo actúa como penalización muy débil:
+                 * no queremos imponer que la impresora reproduzca
+                 * exactamente 0.30 mm.
+                 */
+                val expectedStrokePx3250 =
+                    0.30 *
+                            pxPerMmMarkers3250
+
+                val strokePenalty3250 =
+                    0.10 *
+                            abs(
+                                strokePx3250 -
+                                        expectedStrokePx3250
+                            )
+
+                val score3250 =
+                    centerErrPx3250 +
+                            strokePenalty3250
+
+                if (
+                    score3250 <
+                    bestScore3250
+                ) {
+                    bestScore3250 =
+                        score3250
+
+                    bestCenter3250 =
+                        centerPx3250
+
+                    bestStroke3250 =
+                        strokePx3250
+                }
+            }
+        }
+
+        return if (
+            bestCenter3250.isFinite() &&
+            bestStroke3250.isFinite()
+        ) {
+            bestCenter3250 to
+                    bestStroke3250
+        } else {
+            null
+        }
+    }
+
+    private fun ringStats3250(
+        radiusCenters3250: List<Double>,
+        strokeWidths3250: List<Double>,
+        totalRays3250: Int
+    ): LateralRingStats3250? {
+
+        if (
+            radiusCenters3250.size <
+            12
+        ) {
+            return null
+        }
+
+        val radiusSorted3250 =
+            radiusCenters3250
+                .sorted()
+
+        val radiusMedian3250 =
+            if (
+                radiusSorted3250.size %
+                2 ==
+                1
+            ) {
+                radiusSorted3250[
+                    radiusSorted3250.size /
+                            2
+                ]
+            } else {
+                0.5 *
+                        (
+                                radiusSorted3250[
+                                    radiusSorted3250.size /
+                                            2 -
+                                            1
+                                ] +
+                                        radiusSorted3250[
+                                            radiusSorted3250.size /
+                                                    2
+                                        ]
+                                )
+            }
+
+        val dev3250 =
+            radiusCenters3250
+                .map {
+                    abs(
+                        it -
+                                radiusMedian3250
+                    )
+                }
+                .sorted()
+
+        val mad3250 =
+            if (
+                dev3250.size %
+                2 ==
+                1
+            ) {
+                dev3250[
+                    dev3250.size /
+                            2
+                ]
+            } else {
+                0.5 *
+                        (
+                                dev3250[
+                                    dev3250.size /
+                                            2 -
+                                            1
+                                ] +
+                                        dev3250[
+                                            dev3250.size /
+                                                    2
+                                        ]
+                                )
+            }
+
+        val strokeMedian3250 =
+            robustMedian3250(
+                strokeWidths3250
+            )
+
+        return LateralRingStats3250(
+            radiusCenterPx3250 =
+                radiusMedian3250,
+            strokeWidthPx3250 =
+                strokeMedian3250,
+            coverage3250 =
+                radiusCenters3250.size
+                    .toDouble() /
+                        totalRays3250
+                            .toDouble()
+                            .coerceAtLeast(1.0),
+            madRel3250 =
+                mad3250 /
+                        radiusMedian3250
+                            .coerceAtLeast(1e-6)
+        )
+    }
+
+    private fun logLateralTargetAudit3250(
+        audit3250: LateralTargetAudit3250,
+        pxPerMmMarkers3250: Double
+    ) {
+        val inner3250 =
+            audit3250.inner3250
+
+        val outer3250 =
+            audit3250.outer3250
+
+        Log.d(
+            TAG,
+            "LATERAL_METRIC_AUDIT3250 " +
+                    "role=AUDIT_ONLY " +
+                    "side=${audit3250.side3250} " +
+                    "expectedCenter=(" +
+                    "${audit3250.expectedCenterX3250.fmt3250()}," +
+                    "${audit3250.expectedCenterY3250.fmt3250()}) " +
+                    "markers=${pxPerMmMarkers3250.fmt3250()} " +
+                    "r14=${inner3250?.radiusCenterPx3250?.fmt3250() ?: "NaN"} " +
+                    "stroke14=${inner3250?.strokeWidthPx3250?.fmt3250() ?: "NaN"} " +
+                    "cov14=${inner3250?.coverage3250?.fmt3250() ?: "NaN"} " +
+                    "mad14=${inner3250?.madRel3250?.fmt3250() ?: "NaN"} " +
+                    "pxmm14=${audit3250.pxPerMmInner3250.fmt3250()} " +
+                    "r20=${outer3250?.radiusCenterPx3250?.fmt3250() ?: "NaN"} " +
+                    "stroke20=${outer3250?.strokeWidthPx3250?.fmt3250() ?: "NaN"} " +
+                    "cov20=${outer3250?.coverage3250?.fmt3250() ?: "NaN"} " +
+                    "mad20=${outer3250?.madRel3250?.fmt3250() ?: "NaN"} " +
+                    "pxmm20=${audit3250.pxPerMmOuter3250.fmt3250()} " +
+                    "pxmmGap3=${audit3250.pxPerMmGap3250.fmt3250()} " +
+                    "pairedCoverage=${audit3250.pairedCoverage3250.fmt3250()} " +
+                    "officialScaleChanged=false"
+        )
+    }
+
+    /**
+     * Devuelve T * H, donde T es una traslación en píxeles del
+     * rectificado final. Esto NO cambia la geometría de H: sólo
+     * desplaza el resultado dentro de un canvas paralelo más grande.
+     */
+    private fun translatedHomography3250(
+        homography3250: Mat,
+        txPx3250: Double,
+        tyPx3250: Double
+    ): Mat? {
+        if (
+            homography3250.rows() != 3 ||
+            homography3250.cols() != 3
+        ) {
+            return null
+        }
+
+        val hVals3250 =
+            DoubleArray(9)
+
+        val read3250 =
+            homography3250.get(
+                0,
+                0,
+                hVals3250
+            )
+
+        if (
+            read3250 <= 0
+        ) {
+            return null
+        }
+
+        val outVals3250 =
+            doubleArrayOf(
+                hVals3250[0] +
+                        txPx3250 *
+                        hVals3250[6],
+                hVals3250[1] +
+                        txPx3250 *
+                        hVals3250[7],
+                hVals3250[2] +
+                        txPx3250 *
+                        hVals3250[8],
+
+                hVals3250[3] +
+                        tyPx3250 *
+                        hVals3250[6],
+                hVals3250[4] +
+                        tyPx3250 *
+                        hVals3250[7],
+                hVals3250[5] +
+                        tyPx3250 *
+                        hVals3250[8],
+
+                hVals3250[6],
+                hVals3250[7],
+                hVals3250[8]
+            )
+
+        val out3250 =
+            Mat(
+                3,
+                3,
+                CvType.CV_64F
+            )
+
+        out3250.put(
+            0,
+            0,
+            *outVals3250
+        )
+
+        return out3250
     }
 
     private data class BarRect3250(
@@ -855,6 +2159,8 @@ object TemplateGeometryRectifier3250 {
             barLengthPx = Double.NaN,
             confidence = 0.0,
             templateVersion = TEMPLATE_VERSION,
+            sourceWidthPx3250 = 0,
+            sourceHeightPx3250 = 0,
             reason = reason
         )
     }
@@ -920,3 +2226,4 @@ object TemplateGeometryRectifier3250 {
     private fun Double.fmt3250(): String =
         if (!isFinite()) "NaN" else "%.4f".format(this)
 }
+

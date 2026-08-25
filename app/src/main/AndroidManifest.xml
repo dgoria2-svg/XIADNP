@@ -23,6 +23,10 @@
         android:roundIcon="@mipmap/ic_launcher_round"
         android:supportsRtl="true"
         android:theme="@style/Theme.MedirDNP">
+        <!-- Mantiene el flujo vertical de medición en pantallas grandes con Android 16. -->
+        <property
+            android:name="android.window.PROPERTY_COMPAT_ALLOW_RESTRICTED_RESIZABILITY"
+            android:value="true" />
 
         <!-- Welcome = actividad lanzadora; usa SplashScreen del sistema vía theme -->
         <activity

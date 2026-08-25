@@ -43,7 +43,7 @@ import com.dg.precaldnp.vision.PupilFrameEngine3250
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
 
-@ExperimentalCamera2Interop
+@androidx.annotation.OptIn(ExperimentalCamera2Interop::class)
 @Suppress("unused")
 class DnpFaceCaptureActivity : ComponentActivity() {
 
@@ -224,7 +224,7 @@ class DnpFaceCaptureActivity : ComponentActivity() {
     // ============================================================
     // CameraX
     // ============================================================
-    @ExperimentalCamera2Interop
+
     private fun startCamera() {
         previewView.post {
             val providerFuture = ProcessCameraProvider.getInstance(this)
@@ -332,7 +332,6 @@ class DnpFaceCaptureActivity : ComponentActivity() {
         }
     }
 
-    @ExperimentalCamera2Interop
     private fun logCamera2ControlAudit3250(camera3250: Camera?) {
         val cam3250 = camera3250 ?: return
         runCatching {
@@ -350,11 +349,11 @@ class DnpFaceCaptureActivity : ComponentActivity() {
             Log.d(
                 TAG,
                 "CAMERA2_CONTROL_AUDIT3250 cameraId=$cameraId3250 isoRange=$isoRange3250 exposureRange=$exposureRange3250 " +
-                    "apertures=${apertures3250?.joinToString()} focalLengths=${focalLengths3250?.joinToString()} " +
-                    "minFocusDistance=$minFocus3250 afModes=$afModes3250 aeModes=$aeModes3250 " +
-                    "exposureCompRange=${exposureState3250.exposureCompensationRange} exposureCompStep=${exposureState3250.exposureCompensationStep} " +
-                    "zoomRatio=${zoomState3250?.zoomRatio} minZoom=${zoomState3250?.minZoomRatio} maxZoom=${zoomState3250?.maxZoomRatio} " +
-                    "policy=no_af_no_dynamic_zoom_no_manual_override"
+                        "apertures=${apertures3250?.joinToString()} focalLengths=${focalLengths3250?.joinToString()} " +
+                        "minFocusDistance=$minFocus3250 afModes=$afModes3250 aeModes=$aeModes3250 " +
+                        "exposureCompRange=${exposureState3250.exposureCompensationRange} exposureCompStep=${exposureState3250.exposureCompensationStep} " +
+                        "zoomRatio=${zoomState3250?.zoomRatio} minZoom=${zoomState3250?.minZoomRatio} maxZoom=${zoomState3250?.maxZoomRatio} " +
+                        "policy=no_af_no_dynamic_zoom_no_manual_override"
             )
         }.onFailure {
             Log.w(TAG, "CAMERA2_CONTROL_AUDIT3250 failed=${it.javaClass.simpleName}:${it.message}")
@@ -385,7 +384,7 @@ class DnpFaceCaptureActivity : ComponentActivity() {
         Log.d(
             TAG,
             "DEBUG_FALLBACK_65_NOT_OFFICIAL metricSource=DEBUG_FALLBACK_65_NOT_OFFICIAL " +
-                "official=false reason=opposite_pupil_roi_guidance_only dxMm=65.0"
+                    "official=false reason=opposite_pupil_roi_guidance_only dxMm=65.0"
         )
 
         busyCapture3250 = true
@@ -493,7 +492,7 @@ class DnpFaceCaptureActivity : ComponentActivity() {
         Log.d(
             TAG,
             "DNP_TORCH_FILL3250 requested=true hasFlash=$hasFlash3250 " +
-                "durationMs=$DNP_TORCH_FILL_MS_3250 warmupMs=$DNP_TORCH_WARMUP_MS_3250"
+                    "durationMs=$DNP_TORCH_FILL_MS_3250 warmupMs=$DNP_TORCH_WARMUP_MS_3250"
         )
         if (cam3250 == null || !hasFlash3250) {
             Log.d(TAG, "DNP_TORCH_FILL3250 enabled=false reason=no_flash_or_camera action=capture_without_torch")

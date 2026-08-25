@@ -40,7 +40,6 @@ import com.dg.precaldnp.facepipeline.fit.PieceInHoleSeedPose3250
 import com.dg.precaldnp.facepipeline.metrics.DnpMetricsBuilder3250
 import com.dg.precaldnp.facepipeline.seed.DebugPieceInHole3250
 import com.dg.precaldnp.facepipeline.seed.IrisRadialHole3250
-import com.dg.precaldnp.facepipeline.seed.PolylineInnerWalls3250
 import com.dg.precaldnp.facepipeline.seed.RadialHoleContactProposal3250
 import com.dg.precaldnp.facepipeline.seed.RadialHoleSourcePolyProposal3250
 import com.dg.precaldnp.facepipeline.seed.RadialHoleWidthCandidate3250
@@ -83,8 +82,6 @@ object DnpFacePipeline3250 {
 
     private const val TAG = "DnpFacePipeline3250"
 
-    private const val DEBUG_PREFIL_BOX_LAYERS_DUMP_3250 = false
-    private const val DEBUG_HOLE_EVIDENCE_FIT_DUMP_3250 = false
     private const val MAX_FINAL_FIT_CANDIDATES_3250 = 80
     private const val MAX_FINAL_FIT_POINTS_3250 = 700
     private const val MAX_FINAL_FIT_FIL_SAMPLES_3250 = 160
@@ -276,7 +273,6 @@ object DnpFacePipeline3250 {
         pupilEngine: PupilFrameEngine3250,
         filOverInnerMmPerSide: Double,
         saveRingRoiDebug: Boolean = false,
-        saveEdgeArcfitDebugToGallery3250: Boolean = false,
         stage: StageCb3250? = null
     ): MeasureOut3250 {
 
@@ -291,8 +287,6 @@ object DnpFacePipeline3250 {
         val pipelineStartMs3250 = android.os.SystemClock.elapsedRealtime()
         stageTimingsLocal3250.set(pipelineTiming3250)
         auditCaptureQuality3250(ctx, savedUri, stillBmp, null, "FULL")
-
-        val spStill3250 = sp
 
         Log.d(
             "SHOT_HINT_3250",
@@ -842,7 +836,7 @@ object DnpFacePipeline3250 {
             edgePackOi3250.detectorInputU83250
 
 
-        fun buildEdgePolys3250(
+                fun buildEdgePolys3250(
             eyeLabel3250: String,
             edgeU83250: ByteArray,
             w3250: Int,
@@ -863,8 +857,8 @@ object DnpFacePipeline3250 {
                     roiLeft = roiLeft3250,
                     roiTop = roiTop3250,
                     minAreaPx = 0.0,
-                    minPerimeterPx = 2.0,
-                    minPoints = 2,
+                    minPerimeterPx = 6.0,
+                    minPoints = 4,
                     approxEpsilonPx = 0.0
                 )
 
@@ -1000,9 +994,9 @@ object DnpFacePipeline3250 {
                 h = edgePackOd3250.h3250,
                 result = edgePolysOd3250,
                 name = "EDGE_POLYS_OFFICIAL_OD3250",
-                drawIndex = true,
-                strokePx = 2f,
-                pointRadiusPx = 1.5f
+                drawIndex = false,
+                strokePx = 1f,
+                pointRadiusPx = 0f
             )
         }
 
@@ -1014,9 +1008,9 @@ object DnpFacePipeline3250 {
                 h = edgePackOi3250.h3250,
                 result = edgePolysOi3250,
                 name = "EDGE_POLYS_OFFICIAL_OI3250",
-                drawIndex = true,
-                strokePx = 2f,
-                pointRadiusPx = 1.5f
+                drawIndex = false,
+                strokePx = 1f,
+                pointRadiusPx = 0f
             )
         }
         val preSeedPupilOdLocal3250 = PointF(
@@ -1059,92 +1053,6 @@ object DnpFacePipeline3250 {
                 pxPerMm3250 = roiSrc.pxPerMmGuessFace,
                 filVboxMm3250 = filVboxMm.toFloat()
             )
-// -------------------------------------------------------------
-// BINARY + POLYLINE INNER WALLS: SÓLO OBSERVADOR.
-// El binario descubre y sigue paredes.
-// Las polilíneas sólo identifican y dibujan lo elegido.
-// HBOX sólo busca la Y cuyo ancho observado mejor coincide.
-// No reemplaza Radial, Scanner, FIL, escala ni métricas.
-// -------------------------------------------------------------
-
-        val binaryPolyWallsOd3250 =
-            traceStage3250("binary_polyline_inner_walls_od") {
-                PolylineInnerWalls3250.run3250(
-                    PolylineInnerWalls3250.Input3250(
-                        context3250 = ctx,
-                        eyeLabel3250 = "OD",
-                        grayRoiU83250 = edgePackOd3250.grayU83250,
-                        edgeU83250 = officialEdgeInputOdU83250,
-                        // El bloque actual no expone dirU8.
-                        // null conserva el filtro por soporte vertical binario,
-                        // pero todavía no filtra por dirección cuantizada.
-                        dirU83250 = edgePackOd3250.edgeDirU83250,
-                        maskU83250 = edgeAnatomyMasksOd3250.softVetoU83250,
-                        sourcePolylines3250 = holeRawPolysOd3250.polylines.map {
-                                it.pointsLocal
-                            },
-                        roiW3250 = edgePackOd3250.w3250,
-                        roiH3250 = edgePackOd3250.h3250,
-                        // Seed sólo binario: pupila local.
-                        // No usa X/Y del FIL.
-                        seedX3250 = preSeedPupilOdLocal3250.x,
-                        seedY3250 = preSeedPupilOdLocal3250.y,
-                        scanTopY3250 = 0,
-                        scanBottomY3250 = edgePackOd3250.h3250 - 1,
-                        pxPerMm3250 = roiSrc.pxPerMmGuessFace,
-                        // Único aporte del FIL: ancho físico HBOX.
-                        hboxMm3250 = filHboxMm.toFloat(),
-                        debugDump3250 = true,
-                        dumpNamePrefix3250 = "BINARY_POLYLINE_WALLS"
-                    )
-                )
-            }
-
-        val binaryPolyWallsOi3250 =
-            traceStage3250("binary_polyline_inner_walls_oi") {
-                PolylineInnerWalls3250.run3250(
-                    PolylineInnerWalls3250.Input3250(
-                        context3250 = ctx,
-                        eyeLabel3250 = "OI",
-                        grayRoiU83250 = edgePackOi3250.grayU83250,
-                        edgeU83250 = officialEdgeInputOiU83250,
-                        // Igual que OD: falta exponer dirU8 desde EdgeMap.
-                        dirU83250 = edgePackOi3250.edgeDirU83250,
-                        maskU83250 = edgeAnatomyMasksOi3250.softVetoU83250,
-                       sourcePolylines3250 = holeRawPolysOi3250.polylines.map {
-                                it.pointsLocal
-                            },
-                        roiW3250 = edgePackOi3250.w3250,
-                        roiH3250 = edgePackOi3250.h3250,
-                        seedX3250 = preSeedPupilOiLocal3250.x,
-                        seedY3250 = preSeedPupilOiLocal3250.y,
-                        scanTopY3250 = 0,
-                        scanBottomY3250 = edgePackOi3250.h3250 - 1,
-                        pxPerMm3250 = roiSrc.pxPerMmGuessFace,
-                        hboxMm3250 = filHboxMm.toFloat(),
-                        debugDump3250 = true,
-                        dumpNamePrefix3250 = "BINARY_POLYLINE_WALLS"
-                    )
-                )
-            }
-
-        Log.d(
-            TAG,
-            PolylineInnerWalls3250.formatDebugLog3250(
-                result3250 = binaryPolyWallsOd3250,
-                eyeLabel3250 = "OD",
-                hboxMm3250 = filHboxMm.toFloat()
-            )
-        )
-
-        Log.d(
-            TAG,
-            PolylineInnerWalls3250.formatDebugLog3250(
-                result3250 = binaryPolyWallsOi3250,
-                eyeLabel3250 = "OI",
-                hboxMm3250 = filHboxMm.toFloat()
-            )
-        )
 
         val filHboxLineForScannerOd3250 =
             findHboxXLine3250(
@@ -2198,7 +2106,7 @@ object DnpFacePipeline3250 {
                     "pupilLocal=${formatPointF3250(preSeedPupilOdLocal3250)} " +
                     "odPxmm=${fmt33250(pxmmScannerOd3250)} " +
                     "pts=${corrFirstHitRadialOd3250.ptsLocal3250.size} " +
-                    "usedForPiece=${corrFirstHitRadialOd3250.valid3250} " +
+                    "usedForPiece=${true} " +
                     "reason=first_hit_radial_seed_presented_fil"
         )
 
@@ -2210,7 +2118,7 @@ object DnpFacePipeline3250 {
                     "pupilLocal=${formatPointF3250(preSeedPupilOiLocal3250)} " +
                     "oiPxmm=${fmt33250(pxmmScannerOi3250)} " +
                     "pts=${corrFirstHitRadialOi3250.ptsLocal3250.size} " +
-                    "usedForPiece=${corrFirstHitRadialOi3250.valid3250} " +
+                    "usedForPiece=${true} " +
                     "reason=first_hit_radial_seed_presented_fil"
         )
 
@@ -2252,7 +2160,7 @@ object DnpFacePipeline3250 {
                         dy3250 = corrFirstHitRadialOd3250.dy3250,
                         rotDeg3250 = corrFirstHitRadialOd3250.rotDeg3250,
                         scale3250 = 1f,
-                        accepted3250 = corrFirstHitRadialOd3250.valid3250,
+                        accepted3250 = true,
                         reason3250 = corrFirstHitRadialOd3250.reason3250,
                         filSeedLocal3250 = filScannerSeedOd3250,
                         midlineXLocal3250 = midlineOdXLocal3250
@@ -2323,7 +2231,7 @@ object DnpFacePipeline3250 {
                         dy3250 = corrFirstHitRadialOi3250.dy3250,
                         rotDeg3250 = corrFirstHitRadialOi3250.rotDeg3250,
                         scale3250 = 1f,
-                        accepted3250 = corrFirstHitRadialOi3250.valid3250,
+                        accepted3250 = true,
                         reason3250 = corrFirstHitRadialOi3250.reason3250,
                         filSeedLocal3250 = filScannerSeedOi3250,
                         midlineXLocal3250 = midlineOiXLocal3250
@@ -2815,58 +2723,6 @@ object DnpFacePipeline3250 {
         } catch (_: Throwable) {
             null
         }
-
-    // ============================================================
-    private fun splitPolylinesOnTangentBreak3250(
-        eyeLabel3250: String,
-        input3250: List<EdgeMapPolylineDebug3250.Polyline3250>,
-        holeCenter3250: PointF,
-        roiW3250: Int,
-        roiH3250: Int
-    ): List<EdgeMapPolylineDebug3250.Polyline3250> {
-        val out3250 = ArrayList<EdgeMapPolylineDebug3250.Polyline3250>(input3250.size)
-        var splits3250 = 0
-        var unchanged3250 = 0
-        var tooShort3250 = 0
-        for ((polyIndex3250, poly3250) in input3250.withIndex()) {
-            val pts3250 = poly3250.pointsLocal
-            val cut3250 = findTangentBreakCut3250(pts3250, holeCenter3250)
-            if (cut3250 == null) {
-                out3250 += poly3250
-                if (pts3250.size < 10) tooShort3250++ else unchanged3250++
-                continue
-            }
-            val beforePts3250 = pts3250.subList(0, cut3250.cutIndex3250 + 1)
-            val afterPts3250 = pts3250.subList(cut3250.cutIndex3250, pts3250.size)
-            val beforePoly3250 = buildPolylineFragment3250(poly3250, beforePts3250)
-            val afterPoly3250 = buildPolylineFragment3250(poly3250, afterPts3250)
-            out3250 += beforePoly3250
-            out3250 += afterPoly3250
-            splits3250++
-            Log.d(
-                TAG,
-                "POLY_SPLIT_TANGENT3250[$eyeLabel3250] polyId=$polyIndex3250 " +
-                        "cutIndex=${cut3250.cutIndex3250} angleDiffDeg=${fmt13250(cut3250.angleDiffDeg3250)} " +
-                        "deltaDist=${fmt13250(cut3250.deltaDist3250)} reason=tangent_break_enters_interior " +
-                        "beforeLen=${fmt13250(arcLengthPx3250(beforePts3250))} afterLen=${fmt13250(arcLengthPx3250(afterPts3250))} " +
-                        "keptFragments=2 discardedFragments=0"
-            )
-        }
-        val filtered3250 = removeInteriorOrphanFragments3250(
-            eyeLabel3250 = eyeLabel3250,
-            input3250 = out3250,
-            holeCenter3250 = holeCenter3250,
-            roiW3250 = roiW3250,
-            roiH3250 = roiH3250
-        )
-        Log.d(
-            TAG,
-            "POLY_SPLIT_SUMMARY3250[$eyeLabel3250] inputPolys=${input3250.size} outputPolys=${filtered3250.size} " +
-                    "splits=$splits3250 unchanged=$unchanged3250 tooShort=$tooShort3250 " +
-                    "orphanInteriorRemoved=${out3250.size - filtered3250.size} usesFil=false"
-        )
-        return filtered3250
-    }
 
     private data class TangentBreakCut3250(
         val cutIndex3250: Int,
@@ -3423,44 +3279,6 @@ object DnpFacePipeline3250 {
                     "riskBox=${formatRectF3250(riskBox3250)} pxmm=${fmt13250(pxMm3250)}"
         )
         return kept3250
-    }
-
-    private fun logGreenRedScaleAuditPipeline3250(
-        eyeLabel3250: String,
-        stage3250: String,
-        scaleSuggested3250: Float,
-        scaleApplied3250: Float,
-        beforePts3250: List<PointF>,
-        afterPts3250: List<PointF>,
-        reason3250: String
-    ) {
-        val beforeBox3250 = bboxOf3250(beforePts3250)
-        val afterBox3250 = bboxOf3250(afterPts3250)
-        val wBefore3250 = beforeBox3250?.width() ?: Float.NaN
-        val hBefore3250 = beforeBox3250?.height() ?: Float.NaN
-        val wAfter3250 = afterBox3250?.width() ?: Float.NaN
-        val hAfter3250 = afterBox3250?.height() ?: Float.NaN
-        Log.d(
-            TAG,
-            "GREEN_RED_SCALE_AUDIT3250[$eyeLabel3250] " +
-                    "stage=$stage3250 scaleSuggested=${fmt33250(scaleSuggested3250)} " +
-                    "scaleApplied=${fmt33250(scaleApplied3250)} " +
-                    "bboxWBefore=${fmt13250(wBefore3250)} bboxWAfter=${fmt13250(wAfter3250)} " +
-                    "bboxHBefore=${fmt13250(hBefore3250)} bboxHAfter=${fmt13250(hAfter3250)} reason=$reason3250"
-        )
-        val shrink3250 =
-            (wBefore3250.isFinite() && wAfter3250.isFinite() && wAfter3250 < wBefore3250 * 0.999f) ||
-                    (hBefore3250.isFinite() && hAfter3250.isFinite() && hAfter3250 < hBefore3250 * 0.999f) ||
-                    scaleSuggested3250 < 0.999f ||
-                    scaleApplied3250 < 0.999f
-        if (shrink3250) {
-            Log.w(
-                TAG,
-                "FIL_SHRINK_DETECTED3250[$eyeLabel3250] " +
-                        "stage=$stage3250 bboxWBefore=${fmt13250(wBefore3250)} bboxWAfter=${fmt13250(wAfter3250)} " +
-                        "scaleSuggested=${fmt33250(scaleSuggested3250)} scaleApplied=${fmt33250(scaleApplied3250)}"
-            )
-        }
     }
 
     private fun filterPreSeedLineEvidence3250(
@@ -4263,23 +4081,23 @@ object DnpFacePipeline3250 {
 
         return when {
             p1InOd && p2InOi -> PupilPick(
-                od = p1!!,
-                oi = p2!!,
+                od = p1,
+                oi = p2,
                 odDetected3250 = true,
                 oiDetected3250 = true,
                 src = "cascade"
             )
 
             p2InOd && p1InOi -> PupilPick(
-                od = p2!!,
-                oi = p1!!,
+                od = p2,
+                oi = p1,
                 odDetected3250 = true,
                 oiDetected3250 = true,
                 src = "cascade"
             )
 
             p1InOd -> PupilPick(
-                od = p1!!,
+                od = p1,
                 oi = center(boxOi),
                 odDetected3250 = true,
                 oiDetected3250 = false,
@@ -4287,7 +4105,7 @@ object DnpFacePipeline3250 {
             )
 
             p2InOd -> PupilPick(
-                od = p2!!,
+                od = p2,
                 oi = center(boxOi),
                 odDetected3250 = true,
                 oiDetected3250 = false,
@@ -4296,7 +4114,7 @@ object DnpFacePipeline3250 {
 
             p1InOi -> PupilPick(
                 od = center(boxOd),
-                oi = p1!!,
+                oi = p1,
                 odDetected3250 = false,
                 oiDetected3250 = true,
                 src = "cascade"
@@ -4304,7 +4122,7 @@ object DnpFacePipeline3250 {
 
             p2InOi -> PupilPick(
                 od = center(boxOd),
-                oi = p2!!,
+                oi = p2,
                 odDetected3250 = false,
                 oiDetected3250 = true,
                 src = "cascade"
@@ -4910,81 +4728,6 @@ object DnpFacePipeline3250 {
         )
     }
 
-    private fun saveDebugEdgeU83250(
-        ctx: Context,
-        edgeU83250: ByteArray,
-        w3250: Int,
-        h3250: Int,
-        name3250: String
-    ) {
-        if (w3250 <= 0 || h3250 <= 0) return
-        if (edgeU83250.size < w3250 * h3250) return
-
-        val bmp3250 = createBitmap(w3250, h3250)
-
-        val pixels3250 = IntArray(w3250 * h3250)
-
-        for (i3250 in pixels3250.indices) {
-            val v3250 = edgeU83250[i3250].toInt() and 0xFF
-            pixels3250[i3250] =
-                if (v3250 != 0) {
-                    0xFFFFFFFF.toInt()
-                } else {
-                    0xFF000000.toInt()
-                }
-        }
-
-        bmp3250.setPixels(
-            pixels3250,
-            0,
-            w3250,
-            0,
-            0,
-            w3250,
-            h3250
-        )
-
-        try {
-            val ts3250 = SimpleDateFormat(
-                "yyyyMMdd_HHmmss_SSS",
-                Locale.US
-            ).format(Date())
-
-            val values3250 = ContentValues().apply {
-                put(
-                    MediaStore.Images.Media.DISPLAY_NAME,
-                    "${name3250}_$ts3250.png"
-                )
-                put(
-                    MediaStore.Images.Media.MIME_TYPE,
-                    "image/png"
-                )
-                put(
-                    MediaStore.Images.Media.RELATIVE_PATH,
-                    Environment.DIRECTORY_PICTURES + "/PrecalDNP"
-                )
-            }
-
-            val uri3250 = ctx.contentResolver.insert(
-                MediaStore.Images.Media.EXTERNAL_CONTENT_URI,
-                values3250
-            )
-
-            if (uri3250 != null) {
-                ctx.contentResolver.openOutputStream(uri3250)?.use { out3250 ->
-                    bmp3250.compress(
-                        Bitmap.CompressFormat.PNG,
-                        100,
-                        out3250
-                    )
-                }
-            }
-        } catch (t3250: Throwable) {
-            Log.w(TAG, "saveDebugEdgeU83250 failed name=$name3250", t3250)
-        } finally {
-            bmp3250.recycle()
-        }
-    }
     private fun bottomYFromPlaced3250(pts: List<PointF>?): Float? {
         if (pts.isNullOrEmpty()) return null
         var maxY = Float.NEGATIVE_INFINITY
@@ -5453,28 +5196,6 @@ object DnpFacePipeline3250 {
         mask3250.get(0, 0, out3250)
         mask3250.release()
         return out3250
-    }
-
-    private fun bitmapFromGray3250(grayRoiU83250: ByteArray, roiW3250: Int, roiH3250: Int): Bitmap {
-        val bmp3250 = createBitmap(roiW3250, roiH3250)
-        val px3250 = IntArray(roiW3250 * roiH3250)
-        for (i3250 in px3250.indices) {
-            val g3250 = grayRoiU83250[i3250].toInt() and 0xFF
-            px3250[i3250] = Color.argb(255, g3250, g3250, g3250)
-        }
-        bmp3250.setPixels(px3250, 0, roiW3250, 0, 0, roiW3250, roiH3250)
-        return bmp3250
-    }
-
-    private fun bitmapFromBinaryInput3250(edgeU83250: ByteArray, roiW3250: Int, roiH3250: Int): Bitmap {
-        val bmp3250 = createBitmap(roiW3250, roiH3250)
-        val px3250 = IntArray(roiW3250 * roiH3250)
-        for (i3250 in px3250.indices) {
-            val on3250 = (edgeU83250[i3250].toInt() and 0xFF) != 0
-            px3250[i3250] = if (on3250) Color.rgb(58, 58, 58) else Color.BLACK
-        }
-        bmp3250.setPixels(px3250, 0, roiW3250, 0, 0, roiW3250, roiH3250)
-        return bmp3250
     }
 
 
