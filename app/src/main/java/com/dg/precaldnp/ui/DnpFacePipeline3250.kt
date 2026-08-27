@@ -330,6 +330,7 @@ object DnpFacePipeline3250 {
                 max(p1.y, p2.y)
             )
         }
+
         val odBoxHintStill3250 = mapRectHintPreviewToStill3250(sp.rightBoxPreview)
         val oiBoxHintStill3250 = mapRectHintPreviewToStill3250(sp.leftBoxPreview)
         val odCenterHintStill3250 = mapPointHintPreviewToStill3250(sp.pupilRightPreview)
@@ -409,10 +410,16 @@ object DnpFacePipeline3250 {
             stillBmp.height
         )
 
-        val captureQualityOd3250 = auditCaptureQuality3250(ctx, savedUri, stillBmp, roiOdEdgeGlobal3250, "OD")
-        val captureQualityOi3250 = auditCaptureQuality3250(ctx, savedUri, stillBmp, roiOiEdgeGlobal3250, "OI")
-        val edgeCaptureProfile3250 = selectEdgeCaptureProfile3250(captureQualityOd3250, captureQualityOi3250)
-        Log.d(TAG, "CAPTURE_PROFILE3250 scope=EDGE_ROI selected=$edgeCaptureProfile3250 od=${captureQualityOd3250.profile3250} oi=${captureQualityOi3250.profile3250}")
+        val captureQualityOd3250 =
+            auditCaptureQuality3250(ctx, savedUri, stillBmp, roiOdEdgeGlobal3250, "OD")
+        val captureQualityOi3250 =
+            auditCaptureQuality3250(ctx, savedUri, stillBmp, roiOiEdgeGlobal3250, "OI")
+        val edgeCaptureProfile3250 =
+            selectEdgeCaptureProfile3250(captureQualityOd3250, captureQualityOi3250)
+        Log.d(
+            TAG,
+            "CAPTURE_PROFILE3250 scope=EDGE_ROI selected=$edgeCaptureProfile3250 od=${captureQualityOd3250.profile3250} oi=${captureQualityOi3250.profile3250}"
+        )
 
         Log.d(
             TAG,
@@ -491,6 +498,7 @@ object DnpFacePipeline3250 {
                 roiCenterY3250 + (pupilLocal3250.y - roiCenterY3250) * 0.50f
             )
         }
+
         data class FilParserPriorPlacement3250(
             val ptsLocal3250: List<PointF>,
             val ptsMm3250: List<PointF>,
@@ -507,7 +515,7 @@ object DnpFacePipeline3250 {
             roi3250: android.graphics.Rect,
             pupilGlobal3250: PointF,
             pxPerMmGuess3250: Float
-        ): FilParserPriorPlacement3250  {
+        ): FilParserPriorPlacement3250 {
             val pupilLocal3250 = PointF(
                 pupilGlobal3250.x - roi3250.left.toFloat(),
                 pupilGlobal3250.y - roi3250.top.toFloat()
@@ -528,8 +536,16 @@ object DnpFacePipeline3250 {
                 TAG,
                 "FIL_FROM_PARSER3250[$eyeLabel3250] pts=${contour3250.ptsMm.size} " +
                         "bboxCenterMm=${formatPointF3250(centerMm3250)} " +
-                        "hboxFromPts=${fmtD3250(contour3250.hboxFromPts)} vboxFromPts=${fmtD3250(contour3250.vboxFromPts)} " +
-                        "hboxFile=${fmtD3250(contour3250.hboxFileMm3250)} vboxFile=${fmtD3250(contour3250.vboxFileMm3250)}"
+                        "hboxFromPts=${fmtD3250(contour3250.hboxFromPts)} vboxFromPts=${
+                            fmtD3250(
+                                contour3250.vboxFromPts
+                            )
+                        } " +
+                        "hboxFile=${fmtD3250(contour3250.hboxFileMm3250)} vboxFile=${
+                            fmtD3250(
+                                contour3250.vboxFileMm3250
+                            )
+                        }"
             )
 
             Log.d(
@@ -547,6 +563,7 @@ object DnpFacePipeline3250 {
                     priorAnchorLocal3250.y - (p3250.y - centerMm3250.y) * pxMm3250
                 )
             }
+
             val placed3250 = contour3250.ptsMm.map { p3250 ->
                 mmToPriorLocalPx3250(p3250)
             }
@@ -560,8 +577,16 @@ object DnpFacePipeline3250 {
             Log.d(
                 TAG,
                 "FIL_Y_AXIS_AUDIT3250[$eyeLabel3250] " +
-                        "pA90_mm=${formatPointF3250(pA90Mm3250)} pA270_mm=${formatPointF3250(pA270Mm3250)} " +
-                        "pA90_px=${formatPointF3250(pA90Px3250)} pA270_px=${formatPointF3250(pA270Px3250)} " +
+                        "pA90_mm=${formatPointF3250(pA90Mm3250)} pA270_mm=${
+                            formatPointF3250(
+                                pA270Mm3250
+                            )
+                        } " +
+                        "pA90_px=${formatPointF3250(pA90Px3250)} pA270_px=${
+                            formatPointF3250(
+                                pA270Px3250
+                            )
+                        } " +
                         "centerY=${fmt13250(priorAnchorLocal3250.y)} expectA90Upper=$a90IsUpper3250 expectA270Lower=$a270IsLower3250"
             )
             Log.d(
@@ -570,7 +595,14 @@ object DnpFacePipeline3250 {
                         "priorAnchorLocal=${formatPointF3250(priorAnchorLocal3250)} " +
                         "pupilLocal=${formatPointF3250(pupilLocal3250)} " +
                         "pxmm=${fmt13250(pxMm3250)} bboxLocal=${formatRectF3250(placedBox3250)} " +
-                        "centerLocal=${formatPointF3250(placedBox3250?.let { PointF(it.centerX(), it.centerY()) })}"
+                        "centerLocal=${
+                            formatPointF3250(placedBox3250?.let {
+                                PointF(
+                                    it.centerX(),
+                                    it.centerY()
+                                )
+                            })
+                        }"
             )
             return FilParserPriorPlacement3250(
                 ptsLocal3250 = placed3250,
@@ -582,6 +614,7 @@ object DnpFacePipeline3250 {
                 source3250 = "FIL_PARSER_PRIOR_ONLY"
             )
         }
+
         fun observedNasalVboxXAtPupilLine3250(
             eyeLabel3250: String,
             sourcePolys3250: List<EdgeMapPolylineDebug3250.Polyline3250>,
@@ -631,6 +664,7 @@ object DnpFacePipeline3250 {
 
             return medianFloat3250(xs3250) to xs3250.size
         }
+
         fun filNasalVboxXAtY3250(
             eyeLabel3250: String,
             filPtsLocal3250: List<PointF>,
@@ -838,7 +872,7 @@ object DnpFacePipeline3250 {
             edgePackOi3250.detectorInputU83250
 
 
-                fun buildEdgePolys3250(
+        fun buildEdgePolys3250(
             eyeLabel3250: String,
             edgeU83250: ByteArray,
             w3250: Int,
@@ -876,7 +910,7 @@ object DnpFacePipeline3250 {
                     "PERIOCULAR_POLY_KILLER3250[$eyeLabel3250] disabled=true " +
                             "reason=edge_map_owns_anatomy_veto " +
                             "input=${noiseFiltered3250.size} kept=${noiseFiltered3250.size}"
-                                    )
+                )
                 val polyAnchorHints3250 =
                     noiseFiltered3250.mapIndexedNotNull { polyIndex3250, poly3250 ->
 
@@ -932,7 +966,11 @@ object DnpFacePipeline3250 {
                 )
             }
         }
-        fun polysGlobalToLocal3250(polys3250: List<List<PointF>>, roi3250: android.graphics.Rect): List<List<PointF>> {
+
+        fun polysGlobalToLocal3250(
+            polys3250: List<List<PointF>>,
+            roi3250: android.graphics.Rect
+        ): List<List<PointF>> {
             return polys3250
                 .filter { it.size >= 3 }
                 .map { poly3250 ->
@@ -1441,9 +1479,8 @@ object DnpFacePipeline3250 {
 
                 // Polilíneas completas que sustentan los contactos.
                 sourcePolysFull3250 =
-                    irisRadialOd3250.sourcePolysFull3250.mapIndexed {
-                            i3250,
-                            poly3250
+                    irisRadialOd3250.sourcePolysFull3250.mapIndexed { i3250,
+                                                                      poly3250
                         ->
                         RadialHoleSourcePolyProposal3250(
                             sourcePolyIndex3250 = i3250,
@@ -1558,9 +1595,8 @@ object DnpFacePipeline3250 {
 
                 // Polilíneas completas que sustentan los contactos.
                 sourcePolysFull3250 =
-                    irisRadialOi3250.sourcePolysFull3250.mapIndexed {
-                            i3250,
-                            poly3250
+                    irisRadialOi3250.sourcePolysFull3250.mapIndexed { i3250,
+                                                                      poly3250
                         ->
                         RadialHoleSourcePolyProposal3250(
                             sourcePolyIndex3250 = i3250,
@@ -2087,7 +2123,7 @@ object DnpFacePipeline3250 {
                 edgeBinaryU83250 = edgePackOi3250.detectorInputU83250,
                 roiW3250 = edgePackOi3250.w3250,
                 roiH3250 = edgePackOi3250.h3250,
-                principalInnerStructure3250 =   irisRadialOi3250.firstFragments3250,
+                principalInnerStructure3250 = irisRadialOi3250.firstFragments3250,
                 // No va secondaryInnerStructure3250 en dump3250.
                 filPtsLocal3250 = filScannerSeedOi3250,
                 filPtsLocalFull3250 = emptyList(),
@@ -2314,14 +2350,14 @@ object DnpFacePipeline3250 {
                     filPresentedLocal3250 = filOfficialSeedOiLocal3250,
                     filPtsMm3250 = filPriorOi3250.ptsMm3250,
                     filCenterMm3250 = filPriorOi3250.centerMm3250,
-                   requiredWidthPolys3250 = requiredWidthPolysOi3250,
+                    requiredWidthPolys3250 = requiredWidthPolysOi3250,
 
                     /*
                      * La pose es metadata.
                      * Ya está aplicada dentro de filOfficialSeedOiLocal3250.
                      * PieceInHole no debe volver a transformar el FIL.
                      */
-                        seedPose3250 = PieceInHoleSeedPose3250(
+                    seedPose3250 = PieceInHoleSeedPose3250(
                         dx3250 = corrFirstHitRadialOi3250.dx3250,
                         dy3250 = corrFirstHitRadialOi3250.dy3250,
                         rotDeg3250 = corrFirstHitRadialOi3250.rotDeg3250,
@@ -2541,6 +2577,7 @@ object DnpFacePipeline3250 {
                     fit3250.reason3250
             )
         }
+
         fun metricAuthorityFromPiece3250(
             fit3250: PieceInHoleFitResult3250,
             eyeFit3250: EyeFitResult3250
@@ -2588,8 +2625,10 @@ object DnpFacePipeline3250 {
             roiLeft3250 = edgePackOi3250.roiRectGlobal3250.left.toFloat(),
             roiTop3250 = edgePackOi3250.roiRectGlobal3250.top.toFloat()
         )
-        val metricAuthorityOd3250 = metricAuthorityFromPiece3250(pieceFitOd3250, eyeFitResultRunOd3250)
-        val metricAuthorityOi3250 = metricAuthorityFromPiece3250(pieceFitOi3250, eyeFitResultRunOi3250)
+        val metricAuthorityOd3250 =
+            metricAuthorityFromPiece3250(pieceFitOd3250, eyeFitResultRunOd3250)
+        val metricAuthorityOi3250 =
+            metricAuthorityFromPiece3250(pieceFitOi3250, eyeFitResultRunOi3250)
 
         val polyArcFitOd3250 = eyeFitResultRunOd3250.result3250
         val polyArcFitOi3250 = eyeFitResultRunOi3250.result3250
@@ -2622,7 +2661,10 @@ object DnpFacePipeline3250 {
 
         fun logFinalFilFit3250(eye3250: String, f3250: PolyArcFilFit3250.FinalFilFit3250?) {
             if (f3250 == null) {
-                Log.d(TAG, "FINAL_FIL_FIT3250[$eye3250] stage=fit source=piece_in_hole_fit reason=no_piece_fit fitState=NO_RESULT valid=false pts=0 bbox={null} dx=0 dy=0 rot=0 scale=1 pxmm=NaN score=0")
+                Log.d(
+                    TAG,
+                    "FINAL_FIL_FIT3250[$eye3250] stage=fit source=piece_in_hole_fit reason=no_piece_fit fitState=NO_RESULT valid=false pts=0 bbox={null} dx=0 dy=0 rot=0 scale=1 pxmm=NaN score=0"
+                )
                 return
             }
             val fitState3250 = when {
@@ -2634,7 +2676,11 @@ object DnpFacePipeline3250 {
                 TAG,
                 "FINAL_FIL_FIT3250[$eye3250] stage=fit source=${f3250.source3250} reason=${f3250.reason3250} fitState=$fitState3250 valid=${f3250.valid3250} metricValid=${f3250.metricValid3250} " +
                         "pts=${f3250.fittedFilGlobal3250.size} bbox=${fmtRect3250(f3250.bboxGlobal3250)} " +
-                        "dx=${fmt13250(f3250.dx3250)} dy=${fmt13250(f3250.dy3250)} rot=${fmt13250(f3250.rotDeg3250)} " +
+                        "dx=${fmt13250(f3250.dx3250)} dy=${fmt13250(f3250.dy3250)} rot=${
+                            fmt13250(
+                                f3250.rotDeg3250
+                            )
+                        } " +
                         "scale=${fmt33250(f3250.scale3250)} pxmm=${fmt33250(f3250.pxPerMm3250)} " +
                         "score=${fmt33250(f3250.score3250)}"
             )
@@ -2692,9 +2738,18 @@ object DnpFacePipeline3250 {
                     "pxmmGuessUsedAsTruth=false basePxmm=${fmt33250(baseFit3250.pxPerMmFaceD.toFloat())} " +
                     "legacyPxmm=${fmt33250(legacyPxPerMmFaceD3250.toFloat())} odPxmm=$pxPerMmOdForMetrics3250 oiPxmm=$pxPerMmOiForMetrics3250"
         )
-        Log.d(TAG, "METRIC_SCALE_SOURCE3250[OD] pxmm=${fmt33250(pxPerMmOdForMetrics3250)} src=$metricScaleSourceOd3250")
-        Log.d(TAG, "METRIC_SCALE_SOURCE3250[OI] pxmm=${fmt33250(pxPerMmOiForMetrics3250)} src=$metricScaleSourceOi3250")
-        Log.d(TAG, "METRIC_SCALE_LEGACY3250 pxPerMmFaceD=${fmt33250(legacyPxPerMmFaceD3250.toFloat())} usedForMetrics=false")
+        Log.d(
+            TAG,
+            "METRIC_SCALE_SOURCE3250[OD] pxmm=${fmt33250(pxPerMmOdForMetrics3250)} src=$metricScaleSourceOd3250"
+        )
+        Log.d(
+            TAG,
+            "METRIC_SCALE_SOURCE3250[OI] pxmm=${fmt33250(pxPerMmOiForMetrics3250)} src=$metricScaleSourceOi3250"
+        )
+        Log.d(
+            TAG,
+            "METRIC_SCALE_LEGACY3250 pxPerMmFaceD=${fmt33250(legacyPxPerMmFaceD3250.toFloat())} usedForMetrics=false"
+        )
         val oldDetectorUsedForOfficial3250 = false
         val fit = baseFit3250.copy(
             pxPerMmFaceD = legacyPxPerMmFaceD3250,
@@ -2702,8 +2757,12 @@ object DnpFacePipeline3250 {
             pxPerMmOi3250 = pxPerMmOiForMetrics3250,
             placedOdUsed = officialPlacedOd3250,
             placedOiUsed = officialPlacedOi3250,
-            finalBottomOdYpx3250 = if (finalOdMetricUsable3250) finalFilFitOd3250?.bboxGlobal3250?.bottom else bottomYFromPlaced3250(officialPlacedOd3250),
-            finalBottomOiYpx3250 = if (finalOiMetricUsable3250) finalFilFitOi3250?.bboxGlobal3250?.bottom else bottomYFromPlaced3250(officialPlacedOi3250),
+            finalBottomOdYpx3250 = if (finalOdMetricUsable3250) finalFilFitOd3250?.bboxGlobal3250?.bottom else bottomYFromPlaced3250(
+                officialPlacedOd3250
+            ),
+            finalBottomOiYpx3250 = if (finalOiMetricUsable3250) finalFilFitOi3250?.bboxGlobal3250?.bottom else bottomYFromPlaced3250(
+                officialPlacedOi3250
+            ),
             fitSourceOd3250 = sourceOd3250,
             fitSourceOi3250 = sourceOi3250,
             metricStatusOd3250 = metricStatusOd3250,
@@ -2729,42 +2788,226 @@ object DnpFacePipeline3250 {
             "METRICS_STATUS3250 side=OI stage=metrics source=$sourceOi3250 reason=${metricStateOi3250.reason3250} fitState=${metricStateOi3250.fitState3250} fitValid=$finalOiValid3250 metricStatus=$metricStatusOi3250 official=${metricStateOi3250.official3250}"
         )
 
-        val metrics = DnpFaceMetrics3250.computeMetrics3250(
-            stillBmp = stillBmp,
-            pm = pm,
-            fit = fit,
-            pupilSrc = pm.pupilPick.src,
-            filOverInnerMmPerSide3250 = filOverInnerMmPerSide
+        // ============================================================
+// PIECE = AUDITORIA
+// V9 = POSE FINAL EXPERIMENTAL
+// ============================================================
+
+// ------------------------------------------------------------
+// 1. Métricas del camino actual PieceInHole.
+// Se conservan para comparación y para guardar su render.
+// ------------------------------------------------------------
+        val metricsPiece3250 =
+            DnpFaceMetrics3250.computeMetrics3250(
+                stillBmp = stillBmp,
+                pm = pm,
+                fit = fit,
+                pupilSrc = pm.pupilPick.src,
+                filOverInnerMmPerSide3250 = filOverInnerMmPerSide
+            )
+
+// ------------------------------------------------------------
+// 2. V9 sólo pasa a pose final si ambos ojos tienen
+// solución real, fuerte, escala válida y FIL transformado.
+// ------------------------------------------------------------
+        val v9Ready3250 =
+            v9FitOd3250.available3250 &&
+                    v9FitOd3250.fitStrong3250 &&
+                    v9FitOi3250.available3250 &&
+                    v9FitOi3250.fitStrong3250 &&
+
+                    v9FitOd3250.pxPerMm3250.isFinite() &&
+                    v9FitOd3250.pxPerMm3250 > 0.1f &&
+
+                    v9FitOi3250.pxPerMm3250.isFinite() &&
+                    v9FitOi3250.pxPerMm3250 > 0.1f &&
+
+                    v9FitOd3250.transformedFilPtsPx3250.size >= 16 &&
+                    v9FitOi3250.transformedFilPtsPx3250.size >= 16
+
+// ------------------------------------------------------------
+// 3. V9 viene ROI-LOCAL.
+// Lo pasamos a coordenadas GLOBAL de la foto.
+// NO se rota, escala ni desplaza nuevamente.
+// ------------------------------------------------------------
+        val v9PlacedOdGlobal3250 =
+            if (v9Ready3250) {
+                v9FitOd3250.transformedFilPtsPx3250.map { p3250 ->
+                    PointF(
+                        p3250.x +
+                                edgePackOd3250.roiRectGlobal3250.left.toFloat(),
+                        p3250.y +
+                                edgePackOd3250.roiRectGlobal3250.top.toFloat()
+                    )
+                }
+            } else {
+                null
+            }
+
+        val v9PlacedOiGlobal3250 =
+            if (v9Ready3250) {
+                v9FitOi3250.transformedFilPtsPx3250.map { p3250 ->
+                    PointF(
+                        p3250.x +
+                                edgePackOi3250.roiRectGlobal3250.left.toFloat(),
+                        p3250.y +
+                                edgePackOi3250.roiRectGlobal3250.top.toFloat()
+                    )
+                }
+            } else {
+                null
+            }
+
+// ------------------------------------------------------------
+// 4. FitPack V9.
+//
+// IMPORTANTE:
+// partimos del FitPack Piece para conservar el contrato,
+// estados y demás metadata ya existente.
+//
+// Sólo sustituimos:
+// - pose FIL
+// - px/mm OD
+// - px/mm OI
+// - bottom Y
+// - source
+//
+// No existe ninguna transformación posterior.
+// ------------------------------------------------------------
+        val fitV9Test3250 =
+            if (
+                v9Ready3250 &&
+                v9PlacedOdGlobal3250 != null &&
+                v9PlacedOiGlobal3250 != null
+            ) {
+                fit.copy(
+                    pxPerMmOd3250 =
+                        v9FitOd3250.pxPerMm3250,
+
+                    pxPerMmOi3250 =
+                        v9FitOi3250.pxPerMm3250,
+
+                    placedOdUsed =
+                        v9PlacedOdGlobal3250,
+
+                    placedOiUsed =
+                        v9PlacedOiGlobal3250,
+
+                    finalBottomOdYpx3250 =
+                        bottomYFromPlaced3250(
+                            v9PlacedOdGlobal3250
+                        ),
+
+                    finalBottomOiYpx3250 =
+                        bottomYFromPlaced3250(
+                            v9PlacedOiGlobal3250
+                        ),
+
+                    fitSourceOd3250 =
+                        "v9_frozen_pose",
+
+                    fitSourceOi3250 =
+                        "v9_frozen_pose",
+
+                    metricReasonOd3250 =
+                        "v9_frozen_pose_test",
+
+                    metricReasonOi3250 =
+                        "v9_frozen_pose_test"
+                )
+            } else {
+                null
+            }
+
+// ------------------------------------------------------------
+// 5. Métricas calculadas directamente desde la pose V9.
+// ------------------------------------------------------------
+        val metricsV9Test3250 =
+            fitV9Test3250?.let { fitV93250 ->
+                DnpFaceMetrics3250.computeMetrics3250(
+                    stillBmp = stillBmp,
+                    pm = pm,
+                    fit = fitV93250,
+                    pupilSrc = pm.pupilPick.src,
+                    filOverInnerMmPerSide3250 =
+                        filOverInnerMmPerSide
+                )
+            }
+
+// ------------------------------------------------------------
+// 6. Autoridad para ESTA PRUEBA.
+//
+// Si V9 está lista:
+//   pantalla/resultados = V9.
+//
+// Si V9 falla:
+//   fallback = Piece actual.
+// ------------------------------------------------------------
+        val fitForUi3250 =
+            fitV9Test3250 ?: fit
+
+        val metricsForUi3250 =
+            metricsV9Test3250 ?: metricsPiece3250
+
+        Log.d(
+            TAG,
+            "V9_FINAL_SWITCH3250 " +
+                    "v9Ready=$v9Ready3250 " +
+                    "selected=${if (v9Ready3250) "V9_FROZEN_POSE" else "PIECE_FALLBACK"} " +
+                    "odPxmmPiece=${fmt33250(metricsPiece3250.pxPerMmOd3250.toFloat())} " +
+                    "oiPxmmPiece=${fmt33250(metricsPiece3250.pxPerMmOi3250.toFloat())} " +
+                    "odPxmmV9=${fmt33250(metricsV9Test3250?.pxPerMmOd3250?.toFloat() ?: Float.NaN)} " +
+                    "oiPxmmV9=${fmt33250(metricsV9Test3250?.pxPerMmOi3250?.toFloat() ?: Float.NaN)}"
         )
+
+// ------------------------------------------------------------
+// 7. Comparación de Y y métricas.
+// Esto es justamente lo que queremos observar ahora.
+// ------------------------------------------------------------
+        if (metricsV9Test3250 != null) {
+            Log.d(
+                TAG,
+                "V9_METRICS_COMPARE3250 " +
+                        "pieceDnp=${fmtD3250(metricsPiece3250.dnpTotalMm)} " +
+                        "v9Dnp=${fmtD3250(metricsV9Test3250.dnpTotalMm)} " +
+
+                        "pieceHeightOD=${fmtD3250(metricsPiece3250.heightOdMm)} " +
+                        "v9HeightOD=${fmtD3250(metricsV9Test3250.heightOdMm)} " +
+
+                        "pieceHeightOI=${fmtD3250(metricsPiece3250.heightOiMm)} " +
+                        "v9HeightOI=${fmtD3250(metricsV9Test3250.heightOiMm)} " +
+
+                        "pieceBridge=${fmtD3250(metricsPiece3250.bridgeMm)} " +
+                        "v9Bridge=${fmtD3250(metricsV9Test3250.bridgeMm)}"
+            )
+        }
+
         val dnpPupilDistPx3250 =
-            if (pm.odOkReal && pm.oiOkReal) abs(pm.pupilOiDet.x - pm.pupilOdDet.x).toDouble() else Double.NaN
-        val dnpSource3250 =
-            if (sourceOd3250 == sourceOi3250) sourceOd3250 else "$sourceOd3250|$sourceOi3250"
-        val dnpTotalFinal3250 = metrics.dnpTotalMm
+            if (pm.odOkReal && pm.oiOkReal) {
+                abs(
+                    pm.pupilOiDet.x -
+                            pm.pupilOdDet.x
+                ).toDouble()
+            } else {
+                Double.NaN
+            }
+
         Log.d(
             TAG,
             String.format(
                 Locale.US,
-                "DNP_FINAL_AUTHORITY3250 source=%s pxmmOd=%.3f pxmmOi=%.3f legacyPxmm=%.3f pupilDistPx=%.1f dnpTotalMm=%.2f fallback65Used=false guess65Used=false",
-                dnpSource3250,
-                metrics.pxPerMmOd3250,
-                metrics.pxPerMmOi3250,
-                metrics.pxPerMmFaceD,
+                "DNP_FINAL_AUTHORITY3250 source=%s pxmmOd=%.3f pxmmOi=%.3f pupilDistPx=%.1f dnpTotalMm=%.2f",
+                if (v9Ready3250) {
+                    "v9_frozen_pose"
+                } else {
+                    "piece_in_hole_fit_fallback"
+                },
+                metricsForUi3250.pxPerMmOd3250,
+                metricsForUi3250.pxPerMmOi3250,
                 dnpPupilDistPx3250,
-                dnpTotalFinal3250
+                metricsForUi3250.dnpTotalMm
             )
         )
-        if (
-            dnpSource3250.contains("piece_in_hole_fit", ignoreCase = true) &&
-            dnpTotalFinal3250.isFinite() &&
-            abs(dnpTotalFinal3250 - 65.0) < 1e-9
-        ) {
-            Log.e(
-                TAG,
-                "DNP_FINAL_AUTHORITY_BUG3250 source=$dnpSource3250 legacyPxmm=${metrics.pxPerMmFaceD} pxmmOd=${metrics.pxPerMmOd3250} pxmmOi=${metrics.pxPerMmOi3250} " +
-                        "pupilDistPx=$dnpPupilDistPx3250 dnpTotalMm=$dnpTotalFinal3250 fallback65Used=false guess65Used=false"
-            )
-        }
 
         try {
             roiSrc.rimSrcBmpToRecycle?.recycle()
@@ -2773,43 +3016,109 @@ object DnpFacePipeline3250 {
 
         stage?.onStage(R.string.dnp_stage_render)
 
-        val finalUriStr = traceStage3250("final_render") {
-            try {
-                DnpResultsRoiRenderer3250.renderAndSaveFinalRois3250(
-                    ctx = ctx,
-                    stillBmp = stillBmp,
-                    pm = pm,
-                    fit = fit,
-                    metrics = metrics,
-                    orderId3250 = orderId3250
-                )
-            } catch (t: Throwable) {
-                Log.e(TAG, "RENDER3250 fail", t)
+// ============================================================
+// RENDER 1
+// PIECE ACTUAL: se guarda solamente como auditoría.
+// ============================================================
+        val pieceAuditUri3250 =
+            traceStage3250("render_piece_audit") {
+                try {
+                    DnpResultsRoiRenderer3250
+                        .renderAndSaveFinalRois3250(
+                            ctx = ctx,
+                            stillBmp = stillBmp,
+                            pm = pm,
+                            fit = fit,
+                            metrics = metricsPiece3250,
+                            orderId3250 = orderId3250
+                        )
+                } catch (t: Throwable) {
+                    Log.e(
+                        TAG,
+                        "RENDER_PIECE_AUDIT3250 fail",
+                        t
+                    )
+                    null
+                }
+            }
+
+// ============================================================
+// RENDER 2
+// V9: se guarda y además es el que se muestra en pantalla.
+// ============================================================
+        val v9FinalUri3250 =
+            if (v9Ready3250) {
+                traceStage3250("render_v9_final") {
+                    try {
+                        DnpResultsRoiRenderer3250
+                            .renderAndSaveFinalRois3250(
+                                ctx = ctx,
+                                stillBmp = stillBmp,
+                                pm = pm,
+                                fit = fitForUi3250,
+                                metrics = metricsForUi3250,
+                                orderId3250 = orderId3250
+                            )
+                    } catch (t: Throwable) {
+                        Log.e(
+                            TAG,
+                            "RENDER_V9_FINAL3250 fail",
+                            t
+                        )
+                        null
+                    }
+                }
+            } else {
                 null
             }
-        }
+
+// V9 manda en pantalla.
+// Piece queda como fallback si V9 no pudo producir imagen.
+        val finalUriStr3250 =
+            v9FinalUri3250
+                ?: pieceAuditUri3250
 
         Log.d(
             TAG,
-            "RENDER3250 final=$finalUriStr dbg=${fit.dbgPath3250} original=$savedUri"
+            "RENDER_DUAL3250 " +
+                    "pieceAudit=$pieceAuditUri3250 " +
+                    "v9Final=$v9FinalUri3250 " +
+                    "shown=$finalUriStr3250 " +
+                    "authority=${if (v9Ready3250) "V9_FROZEN_POSE" else "PIECE_FALLBACK"}"
         )
 
-        val finalAnnotated = finalUriStr ?: fit.dbgPath3250 ?: savedUri.toString()
+        val finalAnnotated3250 =
+            finalUriStr3250
+                ?: fitForUi3250.dbgPath3250
+                ?: savedUri.toString()
 
         logPipelineTimingSummary3250(
-            totalMs3250 = android.os.SystemClock.elapsedRealtime() - pipelineStartMs3250,
-            timings3250 = pipelineTiming3250
+            totalMs3250 =
+                android.os.SystemClock.elapsedRealtime() -
+                        pipelineStartMs3250,
+            timings3250 =
+                pipelineTiming3250
         )
+
         stageTimingsLocal3250.set(null)
 
         return MeasureOut3250(
-            originalUriStr = savedUri.toString(),
-            dbgPath3250 = fit.dbgPath3250,
-            metrics = metrics,
-            finalAnnotatedUriStr3250 = finalAnnotated
+            originalUriStr =
+                savedUri.toString(),
+
+            dbgPath3250 =
+                fitForUi3250.dbgPath3250,
+
+            // RESULTADOS que verá/recibirá la app = V9.
+            metrics =
+                metricsForUi3250,
+
+            // IMAGEN que verá la app = V9.
+            finalAnnotatedUriStr3250 =
+                finalAnnotated3250
         )
+
     }
-    // ============================================================
 
     fun readTextFromUri(ctx: Context, uri: Uri): String? =
         try {
