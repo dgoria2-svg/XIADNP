@@ -375,296 +375,187 @@ fun drawRadialHoleWidthOverlay3250(
             fillPaint3250
         )
     }
-
     // ============================================================
-// ARC Y AUDIT V7
-//
-// BLANCO:
-//   exclusivamente los FIRST reales pertenecientes a las
-//   dos paredes finalmente elegidas por coherencia HBOX.
-//
-// NEGRO:
-// X representativa elegida de cada pared.
-// El Y del marcador negro es sólo visual:
-// centro entre Ymin e Ymax de la evidencia.
-// Las dos X son las que generan:
-//
-// widthPx = rightX - leftX
-// px/mm   = widthPx / HBOX_mm
+    // V8 + V9 FIL FIT
+    //
+    // V7 queda deliberadamente fuera del render.
+    // V8 = NEGRO
+    // V9 FIL colocado = NARANJA
+    // RADIAL seleccionado = VERDE (se dibuja después, sin cambios)
+    // ============================================================
+    val auditV83250 = selection3250.arcLimitsAudit3250
+    val v8PairForRender3250 = auditV83250?.localV8SelectedPair3250
 
-// No se dibujan:
-// - todas las columnas
-// - todas las hipótesis
-// - paredes rechazadas
-// - progresiones
-// - candidatos LEFT/RIGHT no elegidos
-// ============================================================
-    selection3250.arcLimitsAudit3250?.let { audit3250 ->
-
-        val leftLimit3250 =
-            audit3250.leftLimit3250
-
-        val rightLimit3250 =
-            audit3250.rightLimit3250
-
+    fun drawObserverPair3250(
+        leftX3250: Float,
+        leftY3250: Float,
+        rightX3250: Float,
+        rightY3250: Float,
+        color3250: Int
+    ) {
         if (
-            audit3250.available3250 &&
-            leftLimit3250 != null &&
-            rightLimit3250 != null &&
-            leftLimit3250.xPx3250.isFinite() &&
-            rightLimit3250.xPx3250.isFinite()
+            !leftX3250.isFinite() ||
+            !leftY3250.isFinite() ||
+            !rightX3250.isFinite() ||
+            !rightY3250.isFinite()
         ) {
+            return
+        }
 
-            /*
-             * Recuperamos las dos candidatas exactas seleccionadas.
-             *
-             * Como el resultado final conserva X de la candidata,
-             * hacemos match por:
-             *
-             *   lado + X
-             *
-             * con una tolerancia puramente numérica mínima.
-             *
-             * NO es una tolerancia geométrica.
-             */
-            val selectedLeftCandidate3250 =
-                audit3250.wallCandidates3250
-                    .filter {
-                        it.sideHint3250 ==
-                                "LEFT_WALL"
-                    }
-                    .minByOrNull {
-                        kotlin.math.abs(
-                            it.xPx3250 -
-                                    leftLimit3250.xPx3250
-                        )
-                    }
+        paint3250.color = color3250
+        paint3250.strokeWidth = 1.5f
 
-            val selectedRightCandidate3250 =
-                audit3250.wallCandidates3250
-                    .filter {
-                        it.sideHint3250 ==
-                                "RIGHT_WALL"
-                    }
-                    .minByOrNull {
-                        kotlin.math.abs(
-                            it.xPx3250 -
-                                    rightLimit3250.xPx3250
-                        )
-                    }
+        // X observadas: se conservan visibles a toda la altura.
+        canvas3250.drawLine(
+            leftX3250,
+            0f,
+            leftX3250,
+            roiH3250.toFloat(),
+            paint3250
+        )
+        canvas3250.drawLine(
+            rightX3250,
+            0f,
+            rightX3250,
+            roiH3250.toFloat(),
+            paint3250
+        )
 
-            val leftColumn3250 =
-                selectedLeftCandidate3250
-                    ?.sourceColumnIndex3250
-                    ?.let { index3250 ->
-                        audit3250.verticalColumns3250
-                            .getOrNull(index3250)
-                    }
+        // Segmento REAL entre los dos contactos; puede quedar inclinado.
+        paint3250.strokeWidth = 3.0f
+        canvas3250.drawLine(
+            leftX3250,
+            leftY3250,
+            rightX3250,
+            rightY3250,
+            paint3250
+        )
 
-            val rightColumn3250 =
-                selectedRightCandidate3250
-                    ?.sourceColumnIndex3250
-                    ?.let { index3250 ->
-                        audit3250.verticalColumns3250
-                            .getOrNull(index3250)
-                    }
+        fillPaint3250.color = color3250
+        canvas3250.drawCircle(leftX3250, leftY3250, 5.0f, fillPaint3250)
+        canvas3250.drawCircle(rightX3250, rightY3250, 5.0f, fillPaint3250)
+    }
 
-            /*
-             * ----------------------------------------------------
-             * 1. PAREDES ELEGIDAS = BLANCO
-             * ----------------------------------------------------
-             *
-             * Dibujamos únicamente los FIRST reales que integraron
-             * cada banda X seleccionada.
-             *
-             * No inventamos una vertical continua.
-             * Si existe un hueco en Y, visualmente queda el hueco.
-             */
-            fillPaint3250.color =
-                Color.WHITE
+    if (v8PairForRender3250 != null) {
+        val v8Left3250 = v8PairForRender3250.leftContact3250
+        val v8Right3250 = v8PairForRender3250.rightContact3250
 
-            leftColumn3250
-                ?.contacts3250
-                ?.forEach { contact3250 ->
+        drawObserverPair3250(
+            leftX3250 = v8Left3250.xPx3250,
+            leftY3250 = v8Left3250.yPx3250,
+            rightX3250 = v8Right3250.xPx3250,
+            rightY3250 = v8Right3250.yPx3250,
+            color3250 = Color.BLACK
+        )
 
-                    if (
-                        contact3250.xPx3250.isFinite() &&
-                        contact3250.yPx3250.isFinite()
-                    ) {
+        fillPaint3250.color = Color.BLACK
+        canvas3250.drawText(
+            "ARC V8 X=${debugFmt13250(v8PairForRender3250.widthPx3250)} " +
+                    "YL=${debugFmt13250(v8Left3250.yPx3250)} " +
+                    "YR=${debugFmt13250(v8Right3250.yPx3250)} " +
+                    "L=${debugFmt13250(v8Left3250.xPx3250)} " +
+                    "R=${debugFmt13250(v8Right3250.xPx3250)}",
+            12f,
+            48f,
+            fillPaint3250
+        )
+    }
 
-                        canvas3250.drawCircle(
-                            contact3250.xPx3250,
-                            contact3250.yPx3250,
-                            3.0f,
-                            fillPaint3250
-                        )
-                    }
-                }
+    val v9Fit3250 =
+        solveRadialHoleV9FilFit3250(
+            input3250 = input3250,
+            v8Pair3250 = v8PairForRender3250,
+            radialCandidate3250 = selection3250.candidate3250
+        )
 
-            rightColumn3250
-                ?.contacts3250
-                ?.forEach { contact3250 ->
+    if (v9Fit3250.available3250) {
+        val v9Color3250 = Color.RED
+        val filPlaced3250 = v9Fit3250.transformedFilPtsPx3250
 
-                    if (
-                        contact3250.xPx3250.isFinite() &&
-                        contact3250.yPx3250.isFinite()
-                    ) {
+        // FIL completo colocado por la solución V9. No se fuerza cierre:
+        // el formato U del FIL conserva el orden real recibido.
+        paint3250.color = v9Color3250
+        paint3250.strokeWidth = 2.6f
 
-                        canvas3250.drawCircle(
-                            contact3250.xPx3250,
-                            contact3250.yPx3250,
-                            3.0f,
-                            fillPaint3250
-                        )
-                    }
-                }
+        var previous3250: android.graphics.PointF? = null
+        for (p3250 in filPlaced3250) {
+            if (!p3250.x.isFinite() || !p3250.y.isFinite()) {
+                previous3250 = null
+                continue
+            }
 
-            /*
-  * ----------------------------------------------------
-  * 2. CORTE HBOX AUDITADO = NEGRO
-  * ----------------------------------------------------
-  *
-  * leftLimit/rightLimit ya contienen el corte de medición
-  * publicado por ArcAuditV7.
-  *
-  * La medición HBOX SIEMPRE se representa en una única Y:
-  *
-  *      LEFT ●────────────────────● RIGHT
-  *                     0°
-  *
-  * No usamos el centro Y independiente de cada pared.
-  */
-            val measureY3250 =
-                when {
-                    leftLimit3250.yPx3250.isFinite() &&
-                            rightLimit3250.yPx3250.isFinite() -> {
-                        /*
-                         * Deberían ser exactamente iguales desde el auditor.
-                         * Promediamos sólo para blindar el dibujo frente
-                         * a una diferencia numérica residual.
-                         */
-                        (
-                                leftLimit3250.yPx3250 +
-                                        rightLimit3250.yPx3250
-                                ) * 0.5f
-                    }
-
-                    leftLimit3250.yPx3250.isFinite() ->
-                        leftLimit3250.yPx3250
-
-                    rightLimit3250.yPx3250.isFinite() ->
-                        rightLimit3250.yPx3250
-
-                    else ->
-                        Float.NaN
-                }
-
-            fillPaint3250.color =
-                Color.BLACK
-
-            paint3250.color =
-                Color.BLACK
-
-            paint3250.strokeWidth =
-                2.5f
-
-            if (
-                measureY3250.isFinite() &&
-                leftLimit3250.xPx3250.isFinite() &&
-                rightLimit3250.xPx3250.isFinite()
-            ) {
-
-                /*
-                 * Línea HBOX del auditor.
-                 *
-                 * MISMA Y en ambos extremos:
-                 * horizontal 0° por construcción.
-                 */
+            val prev3250 = previous3250
+            if (prev3250 != null) {
                 canvas3250.drawLine(
-                    leftLimit3250.xPx3250,
-                    measureY3250,
-
-                    rightLimit3250.xPx3250,
-                    measureY3250,
-
+                    prev3250.x,
+                    prev3250.y,
+                    p3250.x,
+                    p3250.y,
                     paint3250
                 )
-
-                /*
-                 * Puntos negros exactos de medición.
-                 */
-                canvas3250.drawCircle(
-                    leftLimit3250.xPx3250,
-                    measureY3250,
-                    6.0f,
-                    fillPaint3250
-                )
-
-                canvas3250.drawCircle(
-                    rightLimit3250.xPx3250,
-                    measureY3250,
-                    6.0f,
-                    fillPaint3250
-                )
-
-                /*
-                 * Cruces negras sobre los mismos XY.
-                 */
-                fun drawSelectedXY3250(
-                    x3250: Float,
-                    y3250: Float
-                ) {
-                    canvas3250.drawLine(
-                        x3250 - 7f,
-                        y3250,
-                        x3250 + 7f,
-                        y3250,
-                        paint3250
-                    )
-
-                    canvas3250.drawLine(
-                        x3250,
-                        y3250 - 7f,
-                        x3250,
-                        y3250 + 7f,
-                        paint3250
-                    )
-                }
-
-                drawSelectedXY3250(
-                    leftLimit3250.xPx3250,
-                    measureY3250
-                )
-
-                drawSelectedXY3250(
-                    rightLimit3250.xPx3250,
-                    measureY3250
-                )
             }
-            /* ----------------------------------------------------
-             * 3. INFORMACIÓN DEL RESULTADO
-             * ----------------------------------------------------
-             */
-
-            fillPaint3250.color =
-                Color.WHITE
-
-            canvas3250.drawText(
-                "ARC V7 HBOX=${debugFmt13250(audit3250.hboxWidthPx3250)} pxmm=${debugFmt33250(audit3250.pxPerMmAudit3250)}",
-                12f,
-                48f,
-                fillPaint3250
-            )
-
-            canvas3250.drawText(
-                "L=(${debugFmt13250(leftLimit3250.xPx3250)},${debugFmt13250(leftLimit3250.yPx3250)}) " +
-                        "R=(${debugFmt13250(rightLimit3250.xPx3250)},${debugFmt13250(rightLimit3250.yPx3250)})",
-                12f,
-                70f,
-                fillPaint3250
-            )
+            previous3250 = p3250
         }
+
+        val v9Left3250 = v9Fit3250.leftPoint3250
+        val v9Right3250 = v9Fit3250.rightPoint3250
+
+        if (
+            v9Left3250 != null &&
+            v9Right3250 != null &&
+            v9Left3250.x.isFinite() &&
+            v9Left3250.y.isFinite() &&
+            v9Right3250.x.isFinite() &&
+            v9Right3250.y.isFinite()
+        ) {
+            // Eje HBOX que resolvió el giro.
+            paint3250.strokeWidth = 4.5f
+            canvas3250.drawLine(
+                v9Left3250.x,
+                v9Left3250.y,
+                v9Right3250.x,
+                v9Right3250.y,
+                paint3250
+            )
+
+            fillPaint3250.color = v9Color3250
+            canvas3250.drawCircle(v9Left3250.x, v9Left3250.y, 6f, fillPaint3250)
+            canvas3250.drawCircle(v9Right3250.x, v9Right3250.y, 6f, fillPaint3250)
+        }
+
+        fillPaint3250.color = v9Color3250
+        canvas3250.drawText(
+            "V9 FIL YL=${debugFmt13250(v9Fit3250.yLeftPx3250)} " +
+                    "YR=${debugFmt13250(v9Fit3250.yRightPx3250)} " +
+                    "ROT=${debugFmt33250(v9Fit3250.rotationDeg3250)}deg " +
+                    "X=${debugFmt13250(v9Fit3250.horizontalWidthPx3250)}",
+            12f,
+            70f,
+            fillPaint3250
+        )
+
+        canvas3250.drawText(
+            "V9 pxmm=${debugFmt33250(v9Fit3250.pxPerMm3250)} " +
+                    "Haxis=${debugFmt13250(v9Fit3250.hboxAxisWidthPx3250)} " +
+                    "fit=${debugFmt33250(v9Fit3250.medianResidualMm3250)}/" +
+                    "${debugFmt33250(v9Fit3250.p80ResidualMm3250)}mm " +
+                    "cov=${debugFmt33250(v9Fit3250.leftCoverage3250)}/" +
+                    "${debugFmt33250(v9Fit3250.rightCoverage3250)} " +
+                    "strong=${v9Fit3250.fitStrong3250}",
+            12f,
+            92f,
+            fillPaint3250
+        )
+    } else {
+        fillPaint3250.color = Color.rgb(255, 165, 0)
+        canvas3250.drawText(
+            "V9 FIL: ${v9Fit3250.reason3250}",
+            12f,
+            70f,
+            fillPaint3250
+        )
     }
+
     // Candidato seleccionado.
     val best3250 =
         selection3250.candidate3250

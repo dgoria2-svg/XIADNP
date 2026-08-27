@@ -1,7 +1,11 @@
+@file:Suppress("SameParameterValue")
+
 package com.dg.precaldnp.facepipeline.seed
 
+import android.graphics.PointF
 import android.util.Log
 import kotlin.math.abs
+import kotlin.math.sqrt
 
 
 private const val ARC_AUDIT_TAG_3250 = "ArcAuditV7"
@@ -55,6 +59,30 @@ private const val ARC_MIN_DISTINCT_Y_CONTACTS_3250 = 2
 
 /* LEFT y RIGHT sólo forman HBOX si tienen FIRST en la misma línea Y física. */
 private const val ARC_COMMON_Y_TOL_MM_3250 = ARC_DISTINCT_Y_MERGE_MM_3250
+
+
+/*
+ * ============================================================
+ * V8 EXPERIMENTAL - CONTINUIDAD LOCAL ANCLADA
+ * ============================================================
+ *
+ * V8 NO modifica la autoridad V7 ni las métricas.
+ *
+ * Parte del FIRST exacto que forma un par HBOX y usa:
+ * - sourcePolyIndex3250
+ * - sourceSegIndex3250
+ *
+ * para recorrer sólo la vecindad local de la polilínea fuente.
+ *
+ * Objetivo:
+ * - no descartar un extremo real porque falten otras columnas FIRST;
+ * - no autorizar toda una polilínea cuando después se desvía o toma un reflejo.
+ */
+private const val ARC_LOCAL_REVERSE_TOL_MM_3250 = 0.20f
+private const val ARC_LOCAL_MAX_POINT_GAP_MM_3250 = 0.40f
+private const val ARC_LOCAL_MAX_PATH_MM_3250 = 8.00f
+private const val ARC_LOCAL_MIN_SUPPORT_MM_3250 = 0.30f
+private const val ARC_LOCAL_REJECT_PREVIEW_POINTS_3250 = 20
 
 
 /** Contacto XY exacto usado por el auditor. */
@@ -163,8 +191,818 @@ data class RadialHoleArcLimitsAudit3250(
     val contactTrackCount3250: Int = authorizedRunCount3250,
     val contactCount3250: Int = authorizedDensePointCount3250,
     val wallCandidates3250: List<RadialHoleArcWallCandidateAudit3250> = emptyList(),
-    val pairCandidateCount3250: Int = 0
+    val pairCandidateCount3250: Int = 0,
+
+    // V8 experimental. Nunca autoridad ni fuente de métricas.
+    val localV8SelectedPair3250: RadialHoleArcLocalPairAudit3250? = null,
+    val localV8PairCount3250: Int = 0
 )
+
+
+/**
+ * Una rama local de la misma polilínea fuente recorrida desde el FIRST.
+ *
+ * acceptedPoints3250:
+ * tramo que conserva progresión hacia el interior.
+ *
+ * rejectedPreviewPoints3250:
+ * continuación de la MISMA poly después del corte; sólo para dibujo.
+ */
+data class RadialHoleArcLocalBranchAudit3250(
+    val acceptedPoints3250: List<PointF> = emptyList(),
+    val stopPoint3250: PointF? = null,
+    val rejectedPreviewPoints3250: List<PointF> = emptyList(),
+    val pathMm3250: Float = 0f,
+    val inwardSpanMm3250: Float = 0f,
+    val maxReverseMm3250: Float = 0f,
+    val maxPointGapMm3250: Float = 0f,
+    val stopReason3250: String = "unset"
+)
+
+
+/** Auditoría local anclada al FIRST exacto. */
+data class RadialHoleArcLocalTrackAudit3250(
+    val available3250: Boolean = false,
+    val side3250: String = "UNKNOWN",
+    val anchorXPx3250: Float = Float.NaN,
+    val anchorYPx3250: Float = Float.NaN,
+    val sourcePolyIndex3250: Int = -1,
+    val sourceSegIndex3250: Int = -1,
+    val branchBefore3250: RadialHoleArcLocalBranchAudit3250 =
+        RadialHoleArcLocalBranchAudit3250(),
+    val branchAfter3250: RadialHoleArcLocalBranchAudit3250 =
+        RadialHoleArcLocalBranchAudit3250(),
+    val bestInwardSpanMm3250: Float = 0f,
+    val bothBranchesSupported3250: Boolean = false,
+    val locallySupported3250: Boolean = false,
+    val reason3250: String = "unset"
+)
+
+
+/** Par HBOX experimental V8. Las X siguen siendo FIRST reales. */
+data class RadialHoleArcLocalPairAudit3250(
+    val leftContact3250: RadialHoleArcContactAudit3250,
+    val rightContact3250: RadialHoleArcContactAudit3250,
+    val leftTrack3250: RadialHoleArcLocalTrackAudit3250,
+    val rightTrack3250: RadialHoleArcLocalTrackAudit3250,
+    val widthPx3250: Float,
+    val pxPerMm3250: Float,
+    val widthErrFrac3250: Float,
+    val commonYDeltaMm3250: Float,
+    val commonYMeanPx3250: Float,
+    val locallySupported3250: Boolean,
+    val weakestLocalSpanMm3250: Float
+)
+
+/*
+ * ============================================================
+ * V9 EXPERIMENTAL - FIL ENTRE V8 Y RADIAL
+ * ============================================================
+ *
+ * V7 queda fuera de esta solución.
+ *
+ * V9 recibe dos observadores ya calculados:
+ * - V8 local anclado al FIRST;
+ * - RADIAL operativo.
+ *
+ * Sus Y abren un corredor por lado. Dentro de ese corredor se buscan
+ * dos puntos REALES de evidencia (LEFT/RIGHT) que permitan colocar el FIL
+ * físico con una transformación de similitud: escala + giro + traslación.
+ *
+ * La elección NO usa pxPerMmGuess3250 como ranking. La escala sale del FIL
+ * físico y de los dos puntos de imagen elegidos. pxPerMmGuess3250 sigue
+ * existiendo en V8/RADIAL legacy, pero V9 no lo consulta para ganar.
+ *
+ * Sólo se puntúa donde existe evidencia parcial autorizada. La ausencia de
+ * borde en el resto del FIL no penaliza el ajuste.
+ */
+private const val ARC_V9_TAG_3250 = "ArcFitV9"
+private const val ARC_V9_MAX_ABS_ROTATION_DEG_3250 = 8.0f
+private const val ARC_V9_MAX_FIL_RESIDUAL_TOL_MM_3250 = 0.50f
+private const val ARC_V9_OBSERVER_WIDTH_MARGIN_MM_3250 = 0.75f
+private const val ARC_V9_MIN_COLLAPSED_CORRIDOR_MM_3250 = 2.00f
+private const val ARC_V9_MAX_EVIDENCE_PER_SIDE_3250 = 140
+private const val ARC_V9_MAX_FIL_SCORE_POINTS_PER_SIDE_3250 = 120
+
+
+data class RadialHoleV9FilFit3250(
+    val available3250: Boolean = false,
+    val fitStrong3250: Boolean = false,
+    val eye3250: String,
+    val leftPoint3250: PointF? = null,
+    val rightPoint3250: PointF? = null,
+    val yLeftPx3250: Float = Float.NaN,
+    val yRightPx3250: Float = Float.NaN,
+    val horizontalWidthPx3250: Float = Float.NaN,
+    val hboxAxisWidthPx3250: Float = Float.NaN,
+    val pxPerMm3250: Float = Float.NaN,
+    val rotationDeg3250: Float = Float.NaN,
+    val medianResidualMm3250: Float = Float.NaN,
+    val p80ResidualMm3250: Float = Float.NaN,
+    val coverage3250: Float = 0f,
+    val leftCoverage3250: Float = 0f,
+    val rightCoverage3250: Float = 0f,
+    val leftEvidenceCount3250: Int = 0,
+    val rightEvidenceCount3250: Int = 0,
+    val candidatePairCount3250: Int = 0,
+    val leftCorridorMinY3250: Float = Float.NaN,
+    val leftCorridorMaxY3250: Float = Float.NaN,
+    val rightCorridorMinY3250: Float = Float.NaN,
+    val rightCorridorMaxY3250: Float = Float.NaN,
+    val transformedFilPtsPx3250: List<PointF> = emptyList(),
+    val reason3250: String = "unset"
+)
+
+
+private data class ArcV9FitStats3250(
+    val medianMm3250: Float,
+    val p80Mm3250: Float,
+    val coverage3250: Float,
+    val leftCoverage3250: Float,
+    val rightCoverage3250: Float
+)
+
+
+private data class ArcV9Candidate3250(
+    val left3250: PointF,
+    val right3250: PointF,
+    val scalePxPerMm3250: Float,
+    val rotationDeg3250: Float,
+    val horizontalWidthPx3250: Float,
+    val stats3250: ArcV9FitStats3250
+)
+
+
+private fun arcV9NormalizeAngleDeg3250(angleDeg3250: Float): Float {
+    if (!angleDeg3250.isFinite()) return Float.NaN
+    var a3250 = angleDeg3250 % 360f
+    if (a3250 > 180f) a3250 -= 360f
+    if (a3250 <= -180f) a3250 += 360f
+    return a3250
+}
+
+
+private fun arcV9Percentile3250(
+    values3250: List<Float>,
+    fraction3250: Float
+): Float {
+    val clean3250 = values3250.filter { it.isFinite() }.sorted()
+    if (clean3250.isEmpty()) return Float.NaN
+    val f3250 = fraction3250.coerceIn(0f, 1f)
+    val index3250 = ((clean3250.size - 1) * f3250).toInt()
+        .coerceIn(0, clean3250.lastIndex)
+    return clean3250[index3250]
+}
+
+
+private fun arcV9DedupePoints3250(points3250: List<PointF>): List<PointF> {
+    val seen3250 = HashSet<Long>()
+    val out3250 = ArrayList<PointF>()
+
+    for (p3250 in points3250) {
+        if (!p3250.x.isFinite() || !p3250.y.isFinite()) continue
+
+        // 1/4 px: suficiente para borrar duplicados V8/RADIAL sin fusionar curvas.
+        val qx3250 = kotlin.math.round(p3250.x * 4f).toInt()
+        val qy3250 = kotlin.math.round(p3250.y * 4f).toInt()
+        val key3250 =
+            (qx3250.toLong() shl 32) xor
+                    (qy3250.toLong() and 0xffffffffL)
+
+        if (seen3250.add(key3250)) {
+            out3250 += PointF(p3250.x, p3250.y)
+        }
+    }
+
+    return out3250
+}
+
+
+private fun arcV9SampleEvenly3250(
+    points3250: List<PointF>,
+    maxCount3250: Int
+): List<PointF> {
+    if (points3250.size <= maxCount3250 || maxCount3250 <= 0) return points3250
+
+    val sorted3250 = points3250.sortedWith(compareBy<PointF> { it.y }.thenBy { it.x })
+    val out3250 = ArrayList<PointF>(maxCount3250)
+
+    for (i3250 in 0 until maxCount3250) {
+        val index3250 =
+            ((i3250.toLong() * (sorted3250.size - 1)) /
+                    (maxCount3250 - 1).coerceAtLeast(1)).toInt()
+        out3250 += sorted3250[index3250]
+    }
+
+    return out3250
+}
+
+
+private fun arcV9ObserverScale3250(
+    input3250: RadialHoleWidthInputProposal3250,
+    v8Pair3250: RadialHoleArcLocalPairAudit3250,
+    radial3250: RadialHoleWidthCandidate3250
+): Float {
+    val scales3250 =
+        listOf(
+            v8Pair3250.pxPerMm3250,
+            radial3250.pxPerMmFromWidth3250,
+            if (
+                input3250.hboxInnerMm3250.isFinite() &&
+                input3250.hboxInnerMm3250 > 0f &&
+                v8Pair3250.widthPx3250.isFinite()
+            ) {
+                v8Pair3250.widthPx3250 / input3250.hboxInnerMm3250
+            } else {
+                Float.NaN
+            },
+            if (
+                input3250.hboxInnerMm3250.isFinite() &&
+                input3250.hboxInnerMm3250 > 0f &&
+                radial3250.widthPx3250.isFinite()
+            ) {
+                radial3250.widthPx3250 / input3250.hboxInnerMm3250
+            } else {
+                Float.NaN
+            }
+        )
+            .filter { it.isFinite() && it > 0.1f }
+
+    return if (scales3250.isEmpty()) {
+        Float.NaN
+    } else {
+        scales3250.average().toFloat()
+    }
+}
+
+
+private fun arcV9Corridor3250(
+    yA3250: Float,
+    yB3250: Float,
+    observerScale3250: Float
+): Pair<Float, Float> {
+    if (!yA3250.isFinite() || !yB3250.isFinite()) {
+        return Float.NaN to Float.NaN
+    }
+
+    var lo3250 = minOf(yA3250, yB3250)
+    var hi3250 = maxOf(yA3250, yB3250)
+
+    /*
+     * Si V8 y RADIAL caen casi en la misma fila, el corredor colapsaría y
+     * sería imposible observar un giro real. En ese único caso se abre una
+     * ventana mínima de 2 mm TOTAL alrededor de la coincidencia. A 55 mm de
+     * HBOX, ~2 mm de diferencia vertical representan aproximadamente 2°.
+     * La escala usada aquí sale de los dos observadores, no del guess.
+     */
+    if (observerScale3250.isFinite() && observerScale3250 > 0.1f) {
+        val minSpanPx3250 =
+            ARC_V9_MIN_COLLAPSED_CORRIDOR_MM_3250 * observerScale3250
+
+        if (hi3250 - lo3250 < minSpanPx3250) {
+            val center3250 = (lo3250 + hi3250) * 0.5f
+            lo3250 = center3250 - minSpanPx3250 * 0.5f
+            hi3250 = center3250 + minSpanPx3250 * 0.5f
+        }
+    }
+
+    return lo3250 to hi3250
+}
+
+
+private fun arcV9RowsFromEvidence3250(
+    evidence3250: List<PointF>,
+    yMin3250: Float,
+    yMax3250: Float,
+    side3250: String
+): List<PointF> {
+    if (!yMin3250.isFinite() || !yMax3250.isFinite()) return emptyList()
+
+    val inside3250 =
+        evidence3250
+            .filter { it.x.isFinite() && it.y.isFinite() }
+            .filter { it.y >= yMin3250 && it.y <= yMax3250 }
+
+    if (inside3250.isEmpty()) return emptyList()
+
+    /*
+     * No reducimos cada Y a una única X: con giro, el punto físico HBOX no
+     * tiene por qué ser el X extremo de la imagen en esa misma fila.
+     *
+     * Conservamos:
+     * - los puntos más externos del lado;
+     * - una muestra uniforme en Y del corredor.
+     *
+     * Después es el FIL completo el que decide qué contacto explica mejor
+     * la forma parcial, no una regla previa de "X más afuera".
+     */
+    val outer3250 =
+        when (side3250) {
+            "LEFT" -> inside3250.sortedBy { it.x }.take(28)
+            "RIGHT" -> inside3250.sortedByDescending { it.x }.take(28)
+            else -> emptyList()
+        }
+
+    val byY3250 =
+        arcV9SampleEvenly3250(
+            inside3250,
+            20
+        )
+
+    return arcV9DedupePoints3250(outer3250 + byY3250)
+        .take(48)
+}
+
+private fun arcV9TransformPoint3250(
+    pMm3250: PointF,
+    baseLeft3250: PointF,
+    targetLeft3250: PointF,
+    scale3250: Float,
+    cos3250: Float,
+    sin3250: Float
+): PointF {
+    // Y física del FIL se invierte para entrar en coordenadas de imagen.
+    val bx3250 = pMm3250.x
+    val by3250 = -pMm3250.y
+
+    val dx3250 = bx3250 - baseLeft3250.x
+    val dy3250 = by3250 - baseLeft3250.y
+
+    return PointF(
+        targetLeft3250.x +
+                scale3250 * (dx3250 * cos3250 - dy3250 * sin3250),
+        targetLeft3250.y +
+                scale3250 * (dx3250 * sin3250 + dy3250 * cos3250)
+    )
+}
+
+
+private fun arcV9NearestResidualMm3250(
+    evidence3250: List<PointF>,
+    transformedFil3250: List<PointF>,
+    scalePxPerMm3250: Float,
+    tolMm3250: Float
+): Pair<List<Float>, Float> {
+    if (
+        evidence3250.isEmpty() ||
+        transformedFil3250.isEmpty() ||
+        !scalePxPerMm3250.isFinite() ||
+        scalePxPerMm3250 <= 0.1f
+    ) {
+        return emptyList<Float>() to 0f
+    }
+
+    val residualsMm3250 = ArrayList<Float>(evidence3250.size)
+    var covered3250 = 0
+
+    for (e3250 in evidence3250) {
+        var bestD2Px3250 = Float.POSITIVE_INFINITY
+
+        for (f3250 in transformedFil3250) {
+            val dx3250 = e3250.x - f3250.x
+            val dy3250 = e3250.y - f3250.y
+            val d23250 = dx3250 * dx3250 + dy3250 * dy3250
+            if (d23250 < bestD2Px3250) bestD2Px3250 = d23250
+        }
+
+        if (!bestD2Px3250.isFinite()) continue
+
+        val residualMm3250 =
+            sqrt(bestD2Px3250.toDouble()).toFloat() /
+                    scalePxPerMm3250
+
+        residualsMm3250 += residualMm3250
+        if (residualMm3250 <= tolMm3250) covered3250++
+    }
+
+    val coverage3250 =
+        if (residualsMm3250.isNotEmpty()) {
+            covered3250.toFloat() / residualsMm3250.size.toFloat()
+        } else {
+            0f
+        }
+
+    return residualsMm3250 to coverage3250
+}
+
+
+fun solveRadialHoleV9FilFit3250(
+    input3250: RadialHoleWidthInputProposal3250,
+    v8Pair3250: RadialHoleArcLocalPairAudit3250?,
+    radialCandidate3250: RadialHoleWidthCandidate3250?
+): RadialHoleV9FilFit3250 {
+
+    fun fail3250(reason3250: String): RadialHoleV9FilFit3250 =
+        RadialHoleV9FilFit3250(
+            available3250 = false,
+            eye3250 = input3250.eye3250,
+            reason3250 = reason3250
+        )
+
+    val v83250 = v8Pair3250 ?: return fail3250("v9_no_v8_pair")
+    val radial3250 = radialCandidate3250 ?: return fail3250("v9_no_radial_candidate")
+
+    if (
+        !input3250.hboxInnerMm3250.isFinite() ||
+        input3250.hboxInnerMm3250 <= 1f
+    ) {
+        return fail3250("v9_invalid_hbox_mm")
+    }
+
+    val fil3250 =
+        input3250.filPtsMm3250
+            .filter { it.x.isFinite() && it.y.isFinite() }
+
+    if (fil3250.size < 16) {
+        return fail3250("v9_insufficient_fil_points")
+    }
+
+    val observerScale3250 =
+        arcV9ObserverScale3250(input3250, v83250, radial3250)
+
+    if (!observerScale3250.isFinite() || observerScale3250 <= 0.1f) {
+        return fail3250("v9_invalid_observer_scale")
+    }
+
+    val (leftYMin3250, leftYMax3250) =
+        arcV9Corridor3250(
+            v83250.leftContact3250.yPx3250,
+            radial3250.yPx3250,
+            observerScale3250
+        )
+
+    val (rightYMin3250, rightYMax3250) =
+        arcV9Corridor3250(
+            v83250.rightContact3250.yPx3250,
+            radial3250.yPx3250,
+            observerScale3250
+        )
+
+    if (
+        !leftYMin3250.isFinite() ||
+        !leftYMax3250.isFinite() ||
+        !rightYMin3250.isFinite() ||
+        !rightYMax3250.isFinite()
+    ) {
+        return fail3250("v9_invalid_y_corridor")
+    }
+
+    /*
+     * Evidencia autorizada solamente:
+     * - tramo local V8 antes/después del FIRST;
+     * - universo denso + columnas ya aceptadas por RADIAL;
+     * - los endpoints exactos de ambos observadores.
+     *
+     * Nunca se consume sourcePolysFull3250 completa como autoridad.
+     */
+    val leftEvidenceRaw3250 =
+        ArrayList<PointF>().apply {
+            add(PointF(v83250.leftContact3250.xPx3250, v83250.leftContact3250.yPx3250))
+            addAll(v83250.leftTrack3250.branchBefore3250.acceptedPoints3250)
+            addAll(v83250.leftTrack3250.branchAfter3250.acceptedPoints3250)
+            add(PointF(radial3250.leftInnerWallX3250, radial3250.yPx3250))
+            addAll(radial3250.denseLeftPtsForDebug3250)
+            addAll(radial3250.leftColumnPtsForDebug3250)
+        }
+
+    val rightEvidenceRaw3250 =
+        ArrayList<PointF>().apply {
+            add(PointF(v83250.rightContact3250.xPx3250, v83250.rightContact3250.yPx3250))
+            addAll(v83250.rightTrack3250.branchBefore3250.acceptedPoints3250)
+            addAll(v83250.rightTrack3250.branchAfter3250.acceptedPoints3250)
+            add(PointF(radial3250.rightInnerWallX3250, radial3250.yPx3250))
+            addAll(radial3250.denseRightPtsForDebug3250)
+            addAll(radial3250.rightColumnPtsForDebug3250)
+        }
+
+    val leftEvidence3250 = arcV9DedupePoints3250(leftEvidenceRaw3250)
+    val rightEvidence3250 = arcV9DedupePoints3250(rightEvidenceRaw3250)
+
+    if (leftEvidence3250.size < 2 || rightEvidence3250.size < 2) {
+        return fail3250("v9_insufficient_authorized_evidence")
+    }
+
+    val leftRows3250 =
+        arcV9RowsFromEvidence3250(
+            leftEvidence3250,
+            leftYMin3250,
+            leftYMax3250,
+            "LEFT"
+        )
+
+    val rightRows3250 =
+        arcV9RowsFromEvidence3250(
+            rightEvidence3250,
+            rightYMin3250,
+            rightYMax3250,
+            "RIGHT"
+        )
+
+    if (leftRows3250.isEmpty() || rightRows3250.isEmpty()) {
+        return fail3250("v9_no_real_rows_inside_corridor")
+    }
+
+    val minFilX3250 = fil3250.minOf { it.x }
+    val maxFilX3250 = fil3250.maxOf { it.x }
+    val filCenterX3250 = (minFilX3250 + maxFilX3250) * 0.5f
+
+    val anchorBandMm3250 =
+        maxOf(0.03f, input3250.hboxInnerMm3250 * 0.002f)
+
+    val leftAnchorYmm3250 =
+        arcMedian3250(
+            fil3250
+                .filter { abs(it.x - minFilX3250) <= anchorBandMm3250 }
+                .map { it.y }
+        )
+            .takeIf { it.isFinite() }
+            ?: fil3250.minByOrNull { it.x }!!.y
+
+    val rightAnchorYmm3250 =
+        arcMedian3250(
+            fil3250
+                .filter { abs(it.x - maxFilX3250) <= anchorBandMm3250 }
+                .map { it.y }
+        )
+            .takeIf { it.isFinite() }
+            ?: fil3250.maxByOrNull { it.x }!!.y
+
+    val baseLeft3250 = PointF(minFilX3250, -leftAnchorYmm3250)
+    val baseRight3250 = PointF(maxFilX3250, -rightAnchorYmm3250)
+
+    val baseDx3250 = baseRight3250.x - baseLeft3250.x
+    val baseDy3250 = baseRight3250.y - baseLeft3250.y
+    val baseLengthMm3250 =
+        sqrt((baseDx3250 * baseDx3250 + baseDy3250 * baseDy3250).toDouble()).toFloat()
+
+    if (!baseLengthMm3250.isFinite() || baseLengthMm3250 <= 1f) {
+        return fail3250("v9_invalid_fil_hbox_anchors")
+    }
+
+    val baseAngleRad3250 =
+        kotlin.math.atan2(baseDy3250.toDouble(), baseDx3250.toDouble())
+
+    val scoreFilStride3250 =
+        maxOf(1, fil3250.size / (ARC_V9_MAX_FIL_SCORE_POINTS_PER_SIDE_3250 * 2))
+
+    val leftFilScoreBase3250 =
+        fil3250
+            .filterIndexed { index3250, p3250 ->
+                index3250 % scoreFilStride3250 == 0 && p3250.x <= filCenterX3250
+            }
+
+    val rightFilScoreBase3250 =
+        fil3250
+            .filterIndexed { index3250, p3250 ->
+                index3250 % scoreFilStride3250 == 0 && p3250.x >= filCenterX3250
+            }
+
+    if (leftFilScoreBase3250.isEmpty() || rightFilScoreBase3250.isEmpty()) {
+        return fail3250("v9_fil_side_partition_failed")
+    }
+
+    val leftEvidenceScore3250 =
+        arcV9SampleEvenly3250(leftEvidence3250, ARC_V9_MAX_EVIDENCE_PER_SIDE_3250)
+    val rightEvidenceScore3250 =
+        arcV9SampleEvenly3250(rightEvidence3250, ARC_V9_MAX_EVIDENCE_PER_SIDE_3250)
+
+    val fitTolMm3250 =
+        input3250.filShapeTolMm3250
+            .takeIf { it.isFinite() && it > 0f }
+            ?.coerceAtMost(ARC_V9_MAX_FIL_RESIDUAL_TOL_MM_3250)
+            ?: ARC_V9_MAX_FIL_RESIDUAL_TOL_MM_3250
+
+    val observerMinWidthPx3250 =
+        minOf(v83250.widthPx3250, radial3250.widthPx3250)
+    val observerMaxWidthPx3250 =
+        maxOf(v83250.widthPx3250, radial3250.widthPx3250)
+    val widthMarginPx3250 =
+        ARC_V9_OBSERVER_WIDTH_MARGIN_MM_3250 * observerScale3250
+
+    var best3250: ArcV9Candidate3250? = null
+    var pairCount3250 = 0
+
+    fun betterThanBest3250(candidate3250: ArcV9Candidate3250): Boolean {
+        val current3250 = best3250 ?: return true
+
+        val candBilateralCov3250 =
+            minOf(candidate3250.stats3250.leftCoverage3250, candidate3250.stats3250.rightCoverage3250)
+        val curBilateralCov3250 =
+            minOf(current3250.stats3250.leftCoverage3250, current3250.stats3250.rightCoverage3250)
+
+        if (abs(candBilateralCov3250 - curBilateralCov3250) > 1e-5f) {
+            return candBilateralCov3250 > curBilateralCov3250
+        }
+
+        if (abs(candidate3250.stats3250.coverage3250 - current3250.stats3250.coverage3250) > 1e-5f) {
+            return candidate3250.stats3250.coverage3250 > current3250.stats3250.coverage3250
+        }
+
+        if (abs(candidate3250.stats3250.medianMm3250 - current3250.stats3250.medianMm3250) > 1e-5f) {
+            return candidate3250.stats3250.medianMm3250 < current3250.stats3250.medianMm3250
+        }
+
+        if (abs(candidate3250.stats3250.p80Mm3250 - current3250.stats3250.p80Mm3250) > 1e-5f) {
+            return candidate3250.stats3250.p80Mm3250 < current3250.stats3250.p80Mm3250
+        }
+
+        // Sólo desempate final: el centro del ancho observado por V8/RADIAL.
+        val targetWidth3250 = (observerMinWidthPx3250 + observerMaxWidthPx3250) * 0.5f
+        return abs(candidate3250.horizontalWidthPx3250 - targetWidth3250) <
+                abs(current3250.horizontalWidthPx3250 - targetWidth3250)
+    }
+
+    for (left3250 in leftRows3250) {
+        for (right3250 in rightRows3250) {
+            val dx3250 = right3250.x - left3250.x
+            val dy3250 = right3250.y - left3250.y
+
+            if (!dx3250.isFinite() || dx3250 <= 1f || !dy3250.isFinite()) continue
+
+            // La X puede moverse entre observadores, pero no saltar a otra abertura.
+            if (
+                observerMinWidthPx3250.isFinite() &&
+                observerMaxWidthPx3250.isFinite() &&
+                (dx3250 < observerMinWidthPx3250 - widthMarginPx3250 ||
+                        dx3250 > observerMaxWidthPx3250 + widthMarginPx3250)
+            ) {
+                continue
+            }
+
+            val targetLengthPx3250 =
+                sqrt((dx3250 * dx3250 + dy3250 * dy3250).toDouble()).toFloat()
+            if (!targetLengthPx3250.isFinite() || targetLengthPx3250 <= 1f) continue
+
+            val scale3250 = targetLengthPx3250 / baseLengthMm3250
+            if (!scale3250.isFinite() || scale3250 <= 0.1f) continue
+
+            val targetAngleRad3250 =
+                kotlin.math.atan2(dy3250.toDouble(), dx3250.toDouble())
+            val rotationRad3250 = targetAngleRad3250 - baseAngleRad3250
+            val rotationDeg3250 =
+                arcV9NormalizeAngleDeg3250(Math.toDegrees(rotationRad3250).toFloat())
+
+            if (
+                !rotationDeg3250.isFinite() ||
+                abs(rotationDeg3250) > ARC_V9_MAX_ABS_ROTATION_DEG_3250
+            ) {
+                continue
+            }
+
+            val cos3250 = kotlin.math.cos(rotationRad3250).toFloat()
+            val sin3250 = kotlin.math.sin(rotationRad3250).toFloat()
+
+            val transformedLeftFil3250 =
+                leftFilScoreBase3250.map { p3250 ->
+                    arcV9TransformPoint3250(
+                        p3250,
+                        baseLeft3250,
+                        left3250,
+                        scale3250,
+                        cos3250,
+                        sin3250
+                    )
+                }
+
+            val transformedRightFil3250 =
+                rightFilScoreBase3250.map { p3250 ->
+                    arcV9TransformPoint3250(
+                        p3250,
+                        baseLeft3250,
+                        left3250,
+                        scale3250,
+                        cos3250,
+                        sin3250
+                    )
+                }
+
+            val (leftResiduals3250, leftCoverage3250) =
+                arcV9NearestResidualMm3250(
+                    leftEvidenceScore3250,
+                    transformedLeftFil3250,
+                    scale3250,
+                    fitTolMm3250
+                )
+
+            val (rightResiduals3250, rightCoverage3250) =
+                arcV9NearestResidualMm3250(
+                    rightEvidenceScore3250,
+                    transformedRightFil3250,
+                    scale3250,
+                    fitTolMm3250
+                )
+
+            val allResiduals3250 = leftResiduals3250 + rightResiduals3250
+            if (allResiduals3250.isEmpty()) continue
+
+            val medianMm3250 = arcV9Percentile3250(allResiduals3250, 0.50f)
+            val p80Mm3250 = arcV9Percentile3250(allResiduals3250, 0.80f)
+            val coverage3250 =
+                if (leftResiduals3250.isNotEmpty() && rightResiduals3250.isNotEmpty()) {
+                    (leftCoverage3250 + rightCoverage3250) * 0.5f
+                } else {
+                    0f
+                }
+
+            if (!medianMm3250.isFinite() || !p80Mm3250.isFinite()) continue
+
+            val candidate3250 =
+                ArcV9Candidate3250(
+                    left3250 = left3250,
+                    right3250 = right3250,
+                    scalePxPerMm3250 = scale3250,
+                    rotationDeg3250 = rotationDeg3250,
+                    horizontalWidthPx3250 = dx3250,
+                    stats3250 =
+                        ArcV9FitStats3250(
+                            medianMm3250 = medianMm3250,
+                            p80Mm3250 = p80Mm3250,
+                            coverage3250 = coverage3250,
+                            leftCoverage3250 = leftCoverage3250,
+                            rightCoverage3250 = rightCoverage3250
+                        )
+                )
+
+            pairCount3250++
+            if (betterThanBest3250(candidate3250)) best3250 = candidate3250
+        }
+    }
+
+    val winner3250 = best3250 ?: return fail3250("v9_no_fil_fit_candidate")
+
+    val winnerRotRad3250 = Math.toRadians(winner3250.rotationDeg3250.toDouble())
+    val winnerCos3250 = kotlin.math.cos(winnerRotRad3250).toFloat()
+    val winnerSin3250 = kotlin.math.sin(winnerRotRad3250).toFloat()
+
+    val transformedFil3250 =
+        fil3250.map { p3250 ->
+            arcV9TransformPoint3250(
+                p3250,
+                baseLeft3250,
+                winner3250.left3250,
+                winner3250.scalePxPerMm3250,
+                winnerCos3250,
+                winnerSin3250
+            )
+        }
+
+    val bilateralCoverage3250 =
+        minOf(winner3250.stats3250.leftCoverage3250, winner3250.stats3250.rightCoverage3250)
+
+    val fitStrong3250 =
+        bilateralCoverage3250 >= 0.35f &&
+                winner3250.stats3250.medianMm3250 <= fitTolMm3250
+
+    val result3250 =
+        RadialHoleV9FilFit3250(
+            available3250 = true,
+            fitStrong3250 = fitStrong3250,
+            eye3250 = input3250.eye3250,
+            leftPoint3250 = PointF(winner3250.left3250.x, winner3250.left3250.y),
+            rightPoint3250 = PointF(winner3250.right3250.x, winner3250.right3250.y),
+            yLeftPx3250 = winner3250.left3250.y,
+            yRightPx3250 = winner3250.right3250.y,
+            horizontalWidthPx3250 = winner3250.horizontalWidthPx3250,
+            hboxAxisWidthPx3250 = input3250.hboxInnerMm3250 * winner3250.scalePxPerMm3250,
+            pxPerMm3250 = winner3250.scalePxPerMm3250,
+            rotationDeg3250 = winner3250.rotationDeg3250,
+            medianResidualMm3250 = winner3250.stats3250.medianMm3250,
+            p80ResidualMm3250 = winner3250.stats3250.p80Mm3250,
+            coverage3250 = winner3250.stats3250.coverage3250,
+            leftCoverage3250 = winner3250.stats3250.leftCoverage3250,
+            rightCoverage3250 = winner3250.stats3250.rightCoverage3250,
+            leftEvidenceCount3250 = leftEvidence3250.size,
+            rightEvidenceCount3250 = rightEvidence3250.size,
+            candidatePairCount3250 = pairCount3250,
+            leftCorridorMinY3250 = leftYMin3250,
+            leftCorridorMaxY3250 = leftYMax3250,
+            rightCorridorMinY3250 = rightYMin3250,
+            rightCorridorMaxY3250 = rightYMax3250,
+            transformedFilPtsPx3250 = transformedFil3250,
+            reason3250 = if (fitStrong3250) "v9_fil_partial_fit_strong" else "v9_fil_partial_fit_weak"
+        )
+
+    Log.d(
+        ARC_V9_TAG_3250,
+        "ARC_V9_FIL_FIT3250[${input3250.eye3250}] " +
+                "YL=${"%.2f".format(java.util.Locale.US, result3250.yLeftPx3250)} " +
+                "YR=${"%.2f".format(java.util.Locale.US, result3250.yRightPx3250)} " +
+                "rotDeg=${"%.3f".format(java.util.Locale.US, result3250.rotationDeg3250)} " +
+                "xWidth=${"%.2f".format(java.util.Locale.US, result3250.horizontalWidthPx3250)} " +
+                "hboxAxisPx=${"%.2f".format(java.util.Locale.US, result3250.hboxAxisWidthPx3250)} " +
+                "pxmm=${"%.4f".format(java.util.Locale.US, result3250.pxPerMm3250)} " +
+                "medianMm=${"%.3f".format(java.util.Locale.US, result3250.medianResidualMm3250)} " +
+                "p80Mm=${"%.3f".format(java.util.Locale.US, result3250.p80ResidualMm3250)} " +
+                "cov=${"%.3f".format(java.util.Locale.US, result3250.coverage3250)} " +
+                "covLR=${"%.3f".format(java.util.Locale.US, result3250.leftCoverage3250)}/" +
+                "${"%.3f".format(java.util.Locale.US, result3250.rightCoverage3250)} " +
+                "corrL=${"%.1f".format(java.util.Locale.US, leftYMin3250)}..${"%.1f".format(java.util.Locale.US, leftYMax3250)} " +
+                "corrR=${"%.1f".format(java.util.Locale.US, rightYMin3250)}..${"%.1f".format(java.util.Locale.US, rightYMax3250)} " +
+                "pairs=$pairCount3250 strong=$fitStrong3250"
+    )
+
+    return result3250
+}
 
 
 fun emptyArcLimitsAudit3250(
@@ -1413,6 +2251,779 @@ private fun arcCommonYMatches3250(
 
 /*
  * ============================================================
+ * V8 - DISTANCIA LOCAL
+ * ============================================================
+ */
+private fun arcLocalDistanceMm3250(
+    a3250: PointF,
+    b3250: PointF,
+    pxPerMm3250: Float
+): Float {
+
+    if (
+        !pxPerMm3250.isFinite() ||
+        pxPerMm3250 <= 0f
+    ) {
+        return Float.NaN
+    }
+
+    val dx3250 =
+        b3250.x - a3250.x
+
+    val dy3250 =
+        b3250.y - a3250.y
+
+    val distancePx3250 =
+        sqrt(
+            (
+                    dx3250 * dx3250 +
+                            dy3250 * dy3250
+                    ).toDouble()
+        ).toFloat()
+
+    return distancePx3250 /
+            pxPerMm3250
+}
+
+
+/*
+ * ============================================================
+ * V8 - RECORRIDO LOCAL DE UNA RAMA
+ * ============================================================
+ *
+ * LEFT  => interior = +X
+ * RIGHT => interior = -X
+ *
+ * La rama se corta si:
+ * - aparece un salto espacial > 0.40 mm;
+ * - vuelve hacia afuera > 0.20 mm respecto del mejor progreso alcanzado;
+ * - llega al tope diagnóstico de 8 mm.
+ *
+ * No existe minSpan obligatorio para "crear pared".
+ * El span sólo clasifica apoyo local experimental.
+ */
+private fun arcWalkLocalBranch3250(
+    points3250: List<PointF>,
+    anchor3250: PointF,
+    firstIndex3250: Int,
+    step3250: Int,
+    side3250: String,
+    pxPerMm3250: Float
+): RadialHoleArcLocalBranchAudit3250 {
+
+    fun empty3250(
+        reason3250: String
+    ): RadialHoleArcLocalBranchAudit3250 =
+        RadialHoleArcLocalBranchAudit3250(
+            acceptedPoints3250 =
+                listOf(
+                    PointF(
+                        anchor3250.x,
+                        anchor3250.y
+                    )
+                ),
+            stopReason3250 =
+                reason3250
+        )
+
+    if (
+        points3250.isEmpty() ||
+        firstIndex3250 !in points3250.indices ||
+        (step3250 != -1 && step3250 != 1) ||
+        (side3250 != "LEFT" && side3250 != "RIGHT") ||
+        !pxPerMm3250.isFinite() ||
+        pxPerMm3250 <= 0f ||
+        !anchor3250.x.isFinite() ||
+        !anchor3250.y.isFinite()
+    ) {
+        return empty3250(
+            "local_invalid_input"
+        )
+    }
+
+    fun inwardCoordinate3250(
+        p3250: PointF
+    ): Float =
+        if (side3250 == "LEFT") {
+            p3250.x
+        } else {
+            -p3250.x
+        }
+
+    val accepted3250 =
+        ArrayList<PointF>()
+
+    accepted3250 +=
+        PointF(
+            anchor3250.x,
+            anchor3250.y
+        )
+
+    var previous3250 =
+        anchor3250
+
+    val anchorInward3250 =
+        inwardCoordinate3250(
+            anchor3250
+        )
+
+    var bestInwardCoordinate3250 =
+        anchorInward3250
+
+    var pathMm3250 = 0f
+    var maxReverseSeenMm3250 = 0f
+    var maxGapSeenMm3250 = 0f
+
+    var stopPoint3250: PointF? = null
+    var stopIndex3250 = -1
+    var stopReason3250 = "poly_end"
+
+    var index3250 =
+        firstIndex3250
+
+    while (
+        index3250 in points3250.indices
+    ) {
+
+        val next3250 =
+            points3250[index3250]
+
+        if (
+            !next3250.x.isFinite() ||
+            !next3250.y.isFinite()
+        ) {
+            stopPoint3250 =
+                next3250
+            stopIndex3250 =
+                index3250
+            stopReason3250 =
+                "non_finite_point"
+            break
+        }
+
+        val pointGapMm3250 =
+            arcLocalDistanceMm3250(
+                a3250 =
+                    previous3250,
+                b3250 =
+                    next3250,
+                pxPerMm3250 =
+                    pxPerMm3250
+            )
+
+        if (!pointGapMm3250.isFinite()) {
+            stopPoint3250 =
+                next3250
+            stopIndex3250 =
+                index3250
+            stopReason3250 =
+                "invalid_point_gap"
+            break
+        }
+
+        maxGapSeenMm3250 =
+            maxOf(
+                maxGapSeenMm3250,
+                pointGapMm3250
+            )
+
+        if (
+            pointGapMm3250 >
+            ARC_LOCAL_MAX_POINT_GAP_MM_3250
+        ) {
+            stopPoint3250 =
+                next3250
+            stopIndex3250 =
+                index3250
+            stopReason3250 =
+                "point_gap"
+            break
+        }
+
+        val nextInward3250 =
+            inwardCoordinate3250(
+                next3250
+            )
+
+        /*
+         * Reversión ACUMULADA contra el punto más interior visto.
+         *
+         * Un reflejo que vuelve lentamente hacia afuera también termina
+         * excediendo esta tolerancia y se corta.
+         */
+        val reversePx3250 =
+            maxOf(
+                0f,
+                bestInwardCoordinate3250 -
+                        nextInward3250
+            )
+
+        val reverseMm3250 =
+            reversePx3250 /
+                    pxPerMm3250
+
+        maxReverseSeenMm3250 =
+            maxOf(
+                maxReverseSeenMm3250,
+                reverseMm3250
+            )
+
+        if (
+            reverseMm3250 >
+            ARC_LOCAL_REVERSE_TOL_MM_3250
+        ) {
+            stopPoint3250 =
+                next3250
+            stopIndex3250 =
+                index3250
+            stopReason3250 =
+                "reverse_outward"
+            break
+        }
+
+        accepted3250 +=
+            PointF(
+                next3250.x,
+                next3250.y
+            )
+
+        pathMm3250 +=
+            pointGapMm3250
+
+        if (
+            nextInward3250 >
+            bestInwardCoordinate3250
+        ) {
+            bestInwardCoordinate3250 =
+                nextInward3250
+        }
+
+        previous3250 =
+            next3250
+
+        if (
+            pathMm3250 >=
+            ARC_LOCAL_MAX_PATH_MM_3250
+        ) {
+            stopReason3250 =
+                "max_audit_path"
+            break
+        }
+
+        index3250 +=
+            step3250
+    }
+
+    val inwardSpanPx3250 =
+        maxOf(
+            0f,
+            bestInwardCoordinate3250 -
+                    anchorInward3250
+        )
+
+    val inwardSpanMm3250 =
+        inwardSpanPx3250 /
+                pxPerMm3250
+
+    val rejectedPreview3250 =
+        ArrayList<PointF>()
+
+    if (
+        stopIndex3250 in
+        points3250.indices
+    ) {
+        var previewIndex3250 =
+            stopIndex3250
+
+        var previewCount3250 = 0
+
+        while (
+            previewIndex3250 in points3250.indices &&
+            previewCount3250 <
+            ARC_LOCAL_REJECT_PREVIEW_POINTS_3250
+        ) {
+            val p3250 =
+                points3250[previewIndex3250]
+
+            if (
+                p3250.x.isFinite() &&
+                p3250.y.isFinite()
+            ) {
+                rejectedPreview3250 +=
+                    PointF(
+                        p3250.x,
+                        p3250.y
+                    )
+            }
+
+            previewIndex3250 +=
+                step3250
+            previewCount3250++
+        }
+    }
+
+    return RadialHoleArcLocalBranchAudit3250(
+        acceptedPoints3250 =
+            accepted3250,
+        stopPoint3250 =
+            stopPoint3250?.let {
+                PointF(
+                    it.x,
+                    it.y
+                )
+            },
+        rejectedPreviewPoints3250 =
+            rejectedPreview3250,
+        pathMm3250 =
+            pathMm3250,
+        inwardSpanMm3250 =
+            inwardSpanMm3250,
+        maxReverseMm3250 =
+            maxReverseSeenMm3250,
+        maxPointGapMm3250 =
+            maxGapSeenMm3250,
+        stopReason3250 =
+            stopReason3250
+    )
+}
+
+
+/*
+ * ============================================================
+ * V8 - TRACK LOCAL ANCLADO AL FIRST
+ * ============================================================
+ */
+private fun arcLocalTrackFromContact3250(
+    input3250: RadialHoleWidthInputProposal3250,
+    contact3250: RadialHoleArcContactAudit3250,
+    side3250: String,
+    pxPerMm3250: Float
+): RadialHoleArcLocalTrackAudit3250 {
+
+    fun unavailable3250(
+        reason3250: String
+    ): RadialHoleArcLocalTrackAudit3250 =
+        RadialHoleArcLocalTrackAudit3250(
+            available3250 =
+                false,
+            side3250 =
+                side3250,
+            anchorXPx3250 =
+                contact3250.xPx3250,
+            anchorYPx3250 =
+                contact3250.yPx3250,
+            sourcePolyIndex3250 =
+                contact3250.sourcePolyIndex3250,
+            sourceSegIndex3250 =
+                contact3250.sourceSegIndex3250,
+            reason3250 =
+                reason3250
+        )
+
+    if (
+        (side3250 != "LEFT" && side3250 != "RIGHT") ||
+        !pxPerMm3250.isFinite() ||
+        pxPerMm3250 <= 0f
+    ) {
+        return unavailable3250(
+            "local_invalid_scale_or_side"
+        )
+    }
+
+    val sourcePoly3250 =
+        input3250
+            .sourcePolysFull3250
+            .firstOrNull {
+                it.sourcePolyIndex3250 ==
+                        contact3250.sourcePolyIndex3250
+            }
+            ?: return unavailable3250(
+                "local_source_poly_not_found"
+            )
+
+    val points3250 =
+        sourcePoly3250.pointsLocal3250
+
+    val seg3250 =
+        contact3250.sourceSegIndex3250
+
+    /*
+     * En el radial actual los segmentos de una poly son:
+     * points[i] -> points[i+1], con i < lastIndex.
+     */
+    if (
+        points3250.size < 2 ||
+        seg3250 < 0 ||
+        seg3250 >= points3250.lastIndex
+    ) {
+        return unavailable3250(
+            "local_source_seg_invalid"
+        )
+    }
+
+    val anchor3250 =
+        PointF(
+            contact3250.xPx3250,
+            contact3250.yPx3250
+        )
+
+    val before3250 =
+        arcWalkLocalBranch3250(
+            points3250 =
+                points3250,
+            anchor3250 =
+                anchor3250,
+            firstIndex3250 =
+                seg3250,
+            step3250 =
+                -1,
+            side3250 =
+                side3250,
+            pxPerMm3250 =
+                pxPerMm3250
+        )
+
+    val after3250 =
+        arcWalkLocalBranch3250(
+            points3250 =
+                points3250,
+            anchor3250 =
+                anchor3250,
+            firstIndex3250 =
+                seg3250 + 1,
+            step3250 =
+                +1,
+            side3250 =
+                side3250,
+            pxPerMm3250 =
+                pxPerMm3250
+        )
+
+    val bestSpan3250 =
+        maxOf(
+            before3250.inwardSpanMm3250,
+            after3250.inwardSpanMm3250
+        )
+
+    val beforeSupported3250 =
+        before3250.inwardSpanMm3250 >=
+                ARC_LOCAL_MIN_SUPPORT_MM_3250
+
+    val afterSupported3250 =
+        after3250.inwardSpanMm3250 >=
+                ARC_LOCAL_MIN_SUPPORT_MM_3250
+
+    /*
+     * Deliberadamente alcanza UNA rama.
+     *
+     * No queremos repetir el sesgo V7 de exigir un recorrido extenso
+     * a ambos lados para aceptar que el extremo observado existe.
+     */
+    val locallySupported3250 =
+        beforeSupported3250 ||
+                afterSupported3250
+
+    return RadialHoleArcLocalTrackAudit3250(
+        available3250 =
+            true,
+        side3250 =
+            side3250,
+        anchorXPx3250 =
+            contact3250.xPx3250,
+        anchorYPx3250 =
+            contact3250.yPx3250,
+        sourcePolyIndex3250 =
+            contact3250.sourcePolyIndex3250,
+        sourceSegIndex3250 =
+            contact3250.sourceSegIndex3250,
+        branchBefore3250 =
+            before3250,
+        branchAfter3250 =
+            after3250,
+        bestInwardSpanMm3250 =
+            bestSpan3250,
+        bothBranchesSupported3250 =
+            beforeSupported3250 &&
+                    afterSupported3250,
+        locallySupported3250 =
+            locallySupported3250,
+        reason3250 =
+            when {
+                beforeSupported3250 && afterSupported3250 ->
+                    "local_both_branches_supported"
+
+                beforeSupported3250 ->
+                    "local_before_supported"
+
+                afterSupported3250 ->
+                    "local_after_supported"
+
+                else ->
+                    "local_no_branch_support"
+            }
+    )
+}
+
+
+/*
+ * ============================================================
+ * V8 - ELECCIÓN EXPERIMENTAL DIRECTA DESDE BANDAS X
+ * ============================================================
+ *
+ * IMPORTANTE:
+ *
+ * No usa arcWallCandidates3250().
+ *
+ * Por lo tanto una X real que V7 haya descartado por falta de minSpan
+ * sigue existiendo para esta auditoría local.
+ */
+private fun arcChoosePairLocalV8_3250(
+    input3250: RadialHoleWidthInputProposal3250,
+    columns3250: List<RadialHoleArcVerticalColumnAudit3250>,
+    pxPerMm3250: Float
+): Pair<RadialHoleArcLocalPairAudit3250?, Int> {
+
+    if (
+        columns3250.size < 2 ||
+        !input3250.hboxInnerMm3250.isFinite() ||
+        input3250.hboxInnerMm3250 <= 0f ||
+        !input3250.pxPerMmGuess3250.isFinite() ||
+        input3250.pxPerMmGuess3250 <= 0f ||
+        !pxPerMm3250.isFinite() ||
+        pxPerMm3250 <= 0f
+    ) {
+        return null to 0
+    }
+
+    val expectedWidthPx3250 =
+        input3250.hboxInnerMm3250 *
+                input3250.pxPerMmGuess3250
+
+    if (
+        !expectedWidthPx3250.isFinite() ||
+        expectedWidthPx3250 <= 0f
+    ) {
+        return null to 0
+    }
+
+    val pairs3250 =
+        ArrayList<RadialHoleArcLocalPairAudit3250>()
+
+    for (
+    leftIndex3250 in
+    0 until columns3250.lastIndex
+    ) {
+        val leftColumn3250 =
+            columns3250[leftIndex3250]
+
+        for (
+        rightIndex3250 in
+        leftIndex3250 + 1 until columns3250.size
+        ) {
+            val rightColumn3250 =
+                columns3250[rightIndex3250]
+
+            if (
+                rightColumn3250.xPx3250 <=
+                leftColumn3250.xPx3250
+            ) {
+                continue
+            }
+
+            val sameY3250 =
+                arcCommonYMatches3250(
+                    leftColumn3250 =
+                        leftColumn3250,
+                    rightColumn3250 =
+                        rightColumn3250,
+                    pxPerMm3250 =
+                        pxPerMm3250
+                )
+
+            for (
+            match3250 in
+            sameY3250
+            ) {
+                val leftContact3250 =
+                    match3250.leftContact3250
+
+                val rightContact3250 =
+                    match3250.rightContact3250
+
+                val widthPx3250 =
+                    rightContact3250.xPx3250 -
+                            leftContact3250.xPx3250
+
+                if (
+                    !widthPx3250.isFinite() ||
+                    widthPx3250 <= 0f
+                ) {
+                    continue
+                }
+
+                val widthErrFrac3250 =
+                    abs(
+                        widthPx3250 -
+                                expectedWidthPx3250
+                    ) /
+                            expectedWidthPx3250
+
+                if (
+                    input3250.widthSearchTolFrac3250.isFinite() &&
+                    input3250.widthSearchTolFrac3250 > 0f &&
+                    widthErrFrac3250 >
+                    input3250.widthSearchTolFrac3250
+                ) {
+                    continue
+                }
+
+                val leftTrack3250 =
+                    arcLocalTrackFromContact3250(
+                        input3250 =
+                            input3250,
+                        contact3250 =
+                            leftContact3250,
+                        side3250 =
+                            "LEFT",
+                        pxPerMm3250 =
+                            pxPerMm3250
+                    )
+
+                val rightTrack3250 =
+                    arcLocalTrackFromContact3250(
+                        input3250 =
+                            input3250,
+                        contact3250 =
+                            rightContact3250,
+                        side3250 =
+                            "RIGHT",
+                        pxPerMm3250 =
+                            pxPerMm3250
+                    )
+
+                val localPairSupported3250 =
+                    leftTrack3250.locallySupported3250 &&
+                            rightTrack3250.locallySupported3250
+
+                val weakestSpan3250 =
+                    minOf(
+                        leftTrack3250.bestInwardSpanMm3250,
+                        rightTrack3250.bestInwardSpanMm3250
+                    )
+
+                val pairPxPerMm3250 =
+                    widthPx3250 /
+                            input3250.hboxInnerMm3250
+
+                pairs3250 +=
+                    RadialHoleArcLocalPairAudit3250(
+                        leftContact3250 =
+                            leftContact3250,
+                        rightContact3250 =
+                            rightContact3250,
+                        leftTrack3250 =
+                            leftTrack3250,
+                        rightTrack3250 =
+                            rightTrack3250,
+                        widthPx3250 =
+                            widthPx3250,
+                        pxPerMm3250 =
+                            pairPxPerMm3250,
+                        widthErrFrac3250 =
+                            widthErrFrac3250,
+                        commonYDeltaMm3250 =
+                            match3250.yDeltaMm3250,
+                        commonYMeanPx3250 =
+                            match3250.meanYPx3250,
+                        locallySupported3250 =
+                            localPairSupported3250,
+                        weakestLocalSpanMm3250 =
+                            weakestSpan3250
+                    )
+            }
+        }
+    }
+
+    /*
+     * No gana "el que tiene más curva".
+     *
+     * 1) primero se prefiere que ambos FIRST tengan apoyo local;
+     * 2) después manda coherencia HBOX;
+     * 3) después misma Y;
+     * 4) span sólo desempata.
+     */
+    val best3250 =
+        pairs3250
+            .minWithOrNull(
+                compareBy<RadialHoleArcLocalPairAudit3250> {
+                    if (it.locallySupported3250) {
+                        0
+                    } else {
+                        1
+                    }
+                }
+                    .thenBy {
+                        it.widthErrFrac3250
+                    }
+                    .thenBy {
+                        it.commonYDeltaMm3250
+                    }
+                    .thenByDescending {
+                        it.weakestLocalSpanMm3250
+                    }
+            )
+
+    Log.d(
+        ARC_AUDIT_TAG_3250,
+        "ARC_LOCAL_V8_RESULT3250[${input3250.eye3250}] " +
+                "pairs=${pairs3250.size} " +
+                "selected=${best3250 != null} " +
+                "supported=${best3250?.locallySupported3250} " +
+                "widthPx=${best3250?.widthPx3250} " +
+                "pxmm=${best3250?.pxPerMm3250} " +
+                "leftSpanMm=${best3250?.leftTrack3250?.bestInwardSpanMm3250} " +
+                "rightSpanMm=${best3250?.rightTrack3250?.bestInwardSpanMm3250} " +
+                "leftStopBefore=${best3250?.leftTrack3250?.branchBefore3250?.stopReason3250} " +
+                "leftStopAfter=${best3250?.leftTrack3250?.branchAfter3250?.stopReason3250} " +
+                "rightStopBefore=${best3250?.rightTrack3250?.branchBefore3250?.stopReason3250} " +
+                "rightStopAfter=${best3250?.rightTrack3250?.branchAfter3250?.stopReason3250}"
+    )
+
+    best3250?.let { selected3250 ->
+        Log.d(
+            ARC_AUDIT_TAG_3250,
+            "ARC_LOCAL_V8_SELECTED3250[${input3250.eye3250}] " +
+                    "L=(${"%.2f".format(selected3250.leftContact3250.xPx3250)},${"%.2f".format(selected3250.leftContact3250.yPx3250)}) " +
+                    "R=(${"%.2f".format(selected3250.rightContact3250.xPx3250)},${"%.2f".format(selected3250.rightContact3250.yPx3250)}) " +
+                    "measureY=${"%.2f".format(selected3250.commonYMeanPx3250)} " +
+                    "sameYDeltaMm=${"%.3f".format(selected3250.commonYDeltaMm3250)} " +
+                    "widthPx=${"%.2f".format(selected3250.widthPx3250)} " +
+                    "pxmm=${"%.4f".format(selected3250.pxPerMm3250)} " +
+                    "widthErrFrac=${"%.4f".format(selected3250.widthErrFrac3250)} " +
+                    "supported=${selected3250.locallySupported3250} " +
+                    "weakestSpanMm=${"%.3f".format(selected3250.weakestLocalSpanMm3250)} " +
+                    "leftPoly=${selected3250.leftContact3250.sourcePolyIndex3250} " +
+                    "leftSeg=${selected3250.leftContact3250.sourceSegIndex3250} " +
+                    "leftRay=${selected3250.leftContact3250.rayIndex3250} " +
+                    "leftSpanMm=${"%.3f".format(selected3250.leftTrack3250.bestInwardSpanMm3250)} " +
+                    "leftBefore=${selected3250.leftTrack3250.branchBefore3250.stopReason3250} " +
+                    "leftAfter=${selected3250.leftTrack3250.branchAfter3250.stopReason3250} " +
+                    "rightPoly=${selected3250.rightContact3250.sourcePolyIndex3250} " +
+                    "rightSeg=${selected3250.rightContact3250.sourceSegIndex3250} " +
+                    "rightRay=${selected3250.rightContact3250.rayIndex3250} " +
+                    "rightSpanMm=${"%.3f".format(selected3250.rightTrack3250.bestInwardSpanMm3250)} " +
+                    "rightBefore=${selected3250.rightTrack3250.branchBefore3250.stopReason3250} " +
+                    "rightAfter=${selected3250.rightTrack3250.branchAfter3250.stopReason3250}"
+        )
+    }
+
+    return best3250 to
+            pairs3250.size
+}
+
+
+/*
+ * ============================================================
  * HBOX CON CORTE HORIZONTAL REAL
  * ============================================================
  *
@@ -1631,7 +3242,9 @@ private fun emptyArcAudit3250(
     reason3250: String,
     columns3250: List<RadialHoleArcVerticalColumnAudit3250> = emptyList(),
     candidates3250: List<RadialHoleArcWallCandidateAudit3250> = emptyList(),
-    pairCount3250: Int = 0
+    pairCount3250: Int = 0,
+    localV8Pair3250: RadialHoleArcLocalPairAudit3250? = null,
+    localV8PairCount3250: Int = 0
 ): RadialHoleArcLimitsAudit3250 {
 
     val contactCount3250 =
@@ -1694,14 +3307,20 @@ private fun emptyArcAudit3250(
             candidates3250,
 
         pairCandidateCount3250 =
-            pairCount3250
+            pairCount3250,
+
+        localV8SelectedPair3250 =
+            localV8Pair3250,
+
+        localV8PairCount3250 =
+            localV8PairCount3250
     )
 }
 
 
 /*
  * ============================================================
- * AUDITOR V7
+ * AUDITOR V7 + V8 EXPERIMENTAL
  * ============================================================
  */
 fun auditRadialHoleArcLimits3250(
@@ -1810,6 +3429,39 @@ fun auditRadialHoleArcLimits3250(
     )
 
     /*
+     * ========================================================
+     * V8 EXPERIMENTAL
+     * ========================================================
+     *
+     * Se calcula DIRECTAMENTE desde las bandas X V7, antes de que
+     * arcWallCandidates3250 pueda descartar un extremo por minSpan.
+     *
+     * V8 no cambia V7 ni métricas. Sólo viaja en el resultado para debug.
+     */
+    val (
+        localV8Pair3250,
+        localV8PairCount3250
+    ) =
+        arcChoosePairLocalV8_3250(
+            input3250 =
+                input3250,
+            columns3250 =
+                columns3250,
+            pxPerMm3250 =
+                scale3250
+        )
+
+    Log.d(
+        ARC_AUDIT_TAG_3250,
+        "ARC_AUDIT_V8_COMPARE3250[${input3250.eye3250}] " +
+                "v8Pairs=$localV8PairCount3250 " +
+                "v8Selected=${localV8Pair3250 != null} " +
+                "v8Supported=${localV8Pair3250?.locallySupported3250} " +
+                "v8WidthPx=${localV8Pair3250?.widthPx3250} " +
+                "v8Pxmm=${localV8Pair3250?.pxPerMm3250}"
+    )
+
+    /*
      * Para obtener un ancho necesitamos al menos
      * DOS hipótesis X de pared.
      *
@@ -1832,7 +3484,11 @@ fun auditRadialHoleArcLimits3250(
             reason3250 =
                 "arc_y_audit_insufficient_wall_bands",
             columns3250 =
-                columns3250
+                columns3250,
+            localV8Pair3250 =
+                localV8Pair3250,
+            localV8PairCount3250 =
+                localV8PairCount3250
         )
     }
 
@@ -1872,7 +3528,11 @@ fun auditRadialHoleArcLimits3250(
             columns3250 =
                 columns3250,
             candidates3250 =
-                wallCandidates3250
+                wallCandidates3250,
+            localV8Pair3250 =
+                localV8Pair3250,
+            localV8PairCount3250 =
+                localV8PairCount3250
         )
     }
 
@@ -1924,7 +3584,11 @@ fun auditRadialHoleArcLimits3250(
             candidates3250 =
                 wallCandidates3250,
             pairCount3250 =
-                pairCount3250
+                pairCount3250,
+            localV8Pair3250 =
+                localV8Pair3250,
+            localV8PairCount3250 =
+                localV8PairCount3250
         )
     }
 
@@ -1956,6 +3620,62 @@ fun auditRadialHoleArcLimits3250(
             Float.NaN
         }
 
+    /*
+     * Comparación FINAL entre los dos ganadores reales.
+     * Acá V7 ya tiene selectedPair3250 y su px/mm físico calculado;
+     * V8 ya trae su par local completo. No altera ninguna autoridad.
+     */
+    localV8Pair3250?.let { v83250 ->
+        val v7Left3250 = selectedPair3250.leftMeasureContact3250
+        val v7Right3250 = selectedPair3250.rightMeasureContact3250
+
+        val v7LeftX3250 = v7Left3250.xPx3250
+        val v7RightX3250 = v7Right3250.xPx3250
+        val v7Y3250 = selectedPair3250.commonYMeanPx3250
+
+        val v8LeftX3250 = v83250.leftContact3250.xPx3250
+        val v8RightX3250 = v83250.rightContact3250.xPx3250
+        val v8Y3250 = v83250.commonYMeanPx3250
+
+        val deltaLeftPx3250 = v8LeftX3250 - v7LeftX3250
+        val deltaRightPx3250 = v8RightX3250 - v7RightX3250
+        val deltaWidthPx3250 = v83250.widthPx3250 - auditWidthPx3250
+        val deltaYPx3250 = v8Y3250 - v7Y3250
+        val deltaPxmm3250 = v83250.pxPerMm3250 - pxPerMmAudit3250
+
+        Log.d(
+            ARC_AUDIT_TAG_3250,
+            "ARC_V8_VS_V7_SELECTED3250[${input3250.eye3250}] " +
+                    "hboxMm=${"%.3f".format(input3250.hboxInnerMm3250)} " +
+                    "V7_L=(${"%.2f".format(v7Left3250.xPx3250)},${"%.2f".format(v7Left3250.yPx3250)}) " +
+                    "V7_R=(${"%.2f".format(v7Right3250.xPx3250)},${"%.2f".format(v7Right3250.yPx3250)}) " +
+                    "V7_Y=${"%.2f".format(v7Y3250)} " +
+                    "V7_W=${"%.2f".format(auditWidthPx3250)} " +
+                    "V7_PXMM=${"%.4f".format(pxPerMmAudit3250)} " +
+                    "V7_dYmm=${"%.3f".format(selectedPair3250.commonYDeltaMm3250)} " +
+                    "V7_Lpoly=${v7Left3250.sourcePolyIndex3250} " +
+                    "V7_Lseg=${v7Left3250.sourceSegIndex3250} " +
+                    "V7_Rpoly=${v7Right3250.sourcePolyIndex3250} " +
+                    "V7_Rseg=${v7Right3250.sourceSegIndex3250} " +
+                    "V8_L=(${"%.2f".format(v83250.leftContact3250.xPx3250)},${"%.2f".format(v83250.leftContact3250.yPx3250)}) " +
+                    "V8_R=(${"%.2f".format(v83250.rightContact3250.xPx3250)},${"%.2f".format(v83250.rightContact3250.yPx3250)}) " +
+                    "V8_Y=${"%.2f".format(v8Y3250)} " +
+                    "V8_W=${"%.2f".format(v83250.widthPx3250)} " +
+                    "V8_PXMM=${"%.4f".format(v83250.pxPerMm3250)} " +
+                    "V8_dYmm=${"%.3f".format(v83250.commonYDeltaMm3250)} " +
+                    "V8_supported=${v83250.locallySupported3250} " +
+                    "V8_Lpoly=${v83250.leftContact3250.sourcePolyIndex3250} " +
+                    "V8_Lseg=${v83250.leftContact3250.sourceSegIndex3250} " +
+                    "V8_Rpoly=${v83250.rightContact3250.sourcePolyIndex3250} " +
+                    "V8_Rseg=${v83250.rightContact3250.sourceSegIndex3250} " +
+                    "dL=${"%+.2f".format(deltaLeftPx3250)} " +
+                    "dR=${"%+.2f".format(deltaRightPx3250)} " +
+                    "dW=${"%+.2f".format(deltaWidthPx3250)} " +
+                    "dY=${"%+.2f".format(deltaYPx3250)} " +
+                    "dPXMM=${"%+.4f".format(deltaPxmm3250)}"
+        )
+    }
+
     val available3250 =
         auditWidthPx3250.isFinite() &&
                 auditWidthPx3250 > 0f &&
@@ -1982,7 +3702,11 @@ fun auditRadialHoleArcLimits3250(
             candidates3250 =
                 wallCandidates3250,
             pairCount3250 =
-                pairCount3250
+                pairCount3250,
+            localV8Pair3250 =
+                localV8Pair3250,
+            localV8PairCount3250 =
+                localV8PairCount3250
         )
     }
 
@@ -2317,6 +4041,12 @@ fun auditRadialHoleArcLimits3250(
             wallCandidates3250,
 
         pairCandidateCount3250 =
-            pairCount3250
+            pairCount3250,
+
+        localV8SelectedPair3250 =
+            localV8Pair3250,
+
+        localV8PairCount3250 =
+            localV8PairCount3250
     )
 }

@@ -32,6 +32,7 @@ import com.dg.precaldnp.facepipeline.common.DnpPipelineStage3250
 import com.dg.precaldnp.facepipeline.common.DnpStageTrace3250
 import com.dg.precaldnp.facepipeline.common.MetricAuthority3250
 import com.dg.precaldnp.facepipeline.common.MetricAuthorityStatus3250
+import com.dg.precaldnp.facepipeline.construction.RimPolylineEvidence3250
 import com.dg.precaldnp.facepipeline.fit.EyeFitResult3250
 import com.dg.precaldnp.facepipeline.fit.PieceInHoleFit3250
 import com.dg.precaldnp.facepipeline.fit.PieceInHoleFitInput3250
@@ -50,6 +51,7 @@ import com.dg.precaldnp.facepipeline.seed.drawRadialHoleWidthDebugBitmap3250
 import com.dg.precaldnp.facepipeline.seed.radialHoleBilateralValidationLogLine3250
 import com.dg.precaldnp.facepipeline.seed.radialHoleWidthLogLine3250
 import com.dg.precaldnp.facepipeline.seed.selectRadialHoleWidthCandidate3250
+import com.dg.precaldnp.facepipeline.seed.solveRadialHoleV9FilFit3250
 import com.dg.precaldnp.facepipeline.seed.validateRadialHoleWidthCrossEye3250
 import com.dg.precaldnp.model.DnpShotHint3250
 import com.dg.precaldnp.model.MeasurementResult
@@ -874,6 +876,54 @@ object DnpFacePipeline3250 {
                     "PERIOCULAR_POLY_KILLER3250[$eyeLabel3250] disabled=true " +
                             "reason=edge_map_owns_anatomy_veto " +
                             "input=${noiseFiltered3250.size} kept=${noiseFiltered3250.size}"
+                                    )
+                val polyAnchorHints3250 =
+                    noiseFiltered3250.mapIndexedNotNull { polyIndex3250, poly3250 ->
+
+                        val role3250 =
+                            classifyPrePolylineRole3250(
+                                eyeLabel3250 = eyeLabel3250,
+                                poly3250 = poly3250,
+                                roiW3250 = w3250,
+                                roiH3250 = h3250
+                            )
+
+                        val usableAnchor3250 =
+                            role3250.structural3250 &&
+                                    (
+                                            role3250.sector3250 == "BOTTOM" ||
+                                                    role3250.sector3250 == "NASAL" ||
+                                                    role3250.sector3250 == "TEMPORAL" ||
+                                                    role3250.sector3250 == "TOP"
+                                            )
+
+                        if (usableAnchor3250) {
+                            RimPolylineEvidence3250.AnchorHint3250(
+                                sourcePolyIndex3250 = polyIndex3250,
+                                sector3250 = role3250.sector3250,
+                                score3250 = role3250.score3250
+                            )
+                        } else {
+                            null
+                        }
+                    }
+
+                val polyEvidenceAudit3250 =
+                    RimPolylineEvidence3250.auditObservedFragments3250(
+                        eyeLabel3250 = eyeLabel3250,
+                        polys3250 = noiseFiltered3250,
+                        anchorHints3250 = polyAnchorHints3250,
+                        pxPerMmGuess3250 = pxPerMmGuess3250
+                    )
+
+                RimPolylineEvidence3250.dumpAudit3250(
+                    context3250 = ctx,
+                    edgeU83250 = edgeU83250,
+                    w3250 = w3250,
+                    h3250 = h3250,
+                    result3250 = polyEvidenceAudit3250,
+                    name3250 =
+                        "RIM_POLY_EVIDENCE_${eyeLabel3250}_${System.currentTimeMillis()}"
                 )
                 EdgeMapPolylineDebug3250.Result3250(
                     noiseFiltered3250,
@@ -1428,6 +1478,29 @@ object DnpFacePipeline3250 {
             selectRadialHoleWidthCandidate3250(
                 radialHoleInputOd3250
             )
+        val v9FitOd3250 =
+            solveRadialHoleV9FilFit3250(
+                input3250 = radialHoleInputOd3250,
+                v8Pair3250 =
+                    radialHoleSelectionOd3250
+                        .arcLimitsAudit3250
+                        ?.localV8SelectedPair3250,
+                radialCandidate3250 =
+                    radialHoleSelectionOd3250.candidate3250
+            )
+
+        Log.d(
+            TAG,
+            "V9_PIPELINE3250[OD] " +
+                    "available=${v9FitOd3250.available3250} " +
+                    "strong=${v9FitOd3250.fitStrong3250} " +
+                    "pxmm=${fmt33250(v9FitOd3250.pxPerMm3250)} " +
+                    "rot=${fmt13250(v9FitOd3250.rotationDeg3250)} " +
+                    "YL=${fmt13250(v9FitOd3250.yLeftPx3250)} " +
+                    "YR=${fmt13250(v9FitOd3250.yRightPx3250)} " +
+                    "pts=${v9FitOd3250.transformedFilPtsPx3250.size} " +
+                    "reason=${v9FitOd3250.reason3250}"
+        )
 
         Log.d(
             TAG,
@@ -1522,7 +1595,29 @@ object DnpFacePipeline3250 {
             selectRadialHoleWidthCandidate3250(
                 radialHoleInputOi3250
             )
+        val v9FitOi3250 =
+            solveRadialHoleV9FilFit3250(
+                input3250 = radialHoleInputOi3250,
+                v8Pair3250 =
+                    radialHoleSelectionOi3250
+                        .arcLimitsAudit3250
+                        ?.localV8SelectedPair3250,
+                radialCandidate3250 =
+                    radialHoleSelectionOi3250.candidate3250
+            )
 
+        Log.d(
+            TAG,
+            "V9_PIPELINE3250[OI] " +
+                    "available=${v9FitOi3250.available3250} " +
+                    "strong=${v9FitOi3250.fitStrong3250} " +
+                    "pxmm=${fmt33250(v9FitOi3250.pxPerMm3250)} " +
+                    "rot=${fmt13250(v9FitOi3250.rotationDeg3250)} " +
+                    "YL=${fmt13250(v9FitOi3250.yLeftPx3250)} " +
+                    "YR=${fmt13250(v9FitOi3250.yRightPx3250)} " +
+                    "pts=${v9FitOi3250.transformedFilPtsPx3250.size} " +
+                    "reason=${v9FitOi3250.reason3250}"
+        )
         Log.d(
             TAG,
             radialHoleWidthLogLine3250(
