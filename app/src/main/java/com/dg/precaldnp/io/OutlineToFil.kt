@@ -3,6 +3,7 @@
 package com.dg.precaldnp.io
 
 import android.graphics.PointF
+import android.util.Log
 import com.dg.precaldnp.model.PrecalMetrics
 import java.util.Locale
 import kotlin.math.abs
@@ -20,36 +21,16 @@ data class FilSimpleGeo(
     val circMm: Float
 )
 
-/**
- * OUTLINE -> FIL (convención 3250 AS-IS)
- *
- * mm (interno):
- *  - Origen (0,0) = (cxPx, cyPx) de PrecalMetrics en coords del BUFFER
- *  - +X derecha
- *  - +Y arriba  (invertimos Y al pasar de imagen->mm)
- *
- * FIL 800 (AS-IS 3250, consistente con FilContourBuilder3250):
- *  - idx 0   => +X
- *  - idx 200 => +Y
- *  - idx 400 => -X
- *  - idx 600 => -Y
- *  - CCW: theta = 2π * idx / 800
- *
- * Este FIL representa OD "as-is". Para OI en DNP: espejo en X (tu flipOdToOi3250).
- */
 object OutlineToFil {
 
     private const val N_SAMPLES = 800
     private const val RESAMPLE_ARC = 1600
     private const val SMOOTH_WIN_POLY = 9
+    private const val DESPIKE_WIN = 5
+    private const val SMOOTH_WIN_R = 7
+    private const val CLAMP_K = 7.0
+    private const val CLAMP_MIN_HUND = 12
 
-    // Regularización (más suave, y sin “escalones”)
-    private const val DESPIKE_WIN = 5       // mediana circular
-    private const val SMOOTH_WIN_R = 7      // promedio circular
-    private const val CLAMP_K = 7.0         // k * MAD(diffs)
-    private const val CLAMP_MIN_HUND = 12   // mínimo clamp en 0.12 mm (hundredths)
-
-    // RadiusBias.dat (800 floats en mm) en convención AS-IS 3250
     private var radiusBiasMm: FloatArray? = null
     private var radiusBiasMeanMm: Float = 0f
 
@@ -70,13 +51,11 @@ object OutlineToFil {
         val pxPerMm = m.pxPerMm.toDouble()
         require(pxPerMm > 0.0) { "pxPerMm inválido: ${m.pxPerMm}" }
 
-        // 0) Si ya tenemos radiiMm (800) del tracer, preferimos eso (evita reintroducir ruido)
         val radiiFromMetricsHund: IntArray? =
             if (m.radiiMm.size == N_SAMPLES && m.radiiMm.all { it.isFinite() && it > 0f }) {
                 IntArray(N_SAMPLES) { i -> (m.radiiMm[i] * 100f).roundToInt().coerceAtLeast(0) }
             } else null
 
-        // 1) BUFFER(px) -> mm centrado en (0,0), Y-up
         val cxPx = m.cxPx.toDouble()
         val cyPx = m.cyPx.toDouble()
         val polyMm = m.outlineBuf.map { (xPx, yPx) ->
@@ -85,26 +64,40 @@ object OutlineToFil {
             PointF(x.toFloat(), y.toFloat())
         }
 
-        // 2) Cerrar + remuestreo + suavizado (para ray-cast)
         val closed = ensureClosed(polyMm)
         val resampled = resampleByArc(closed, RESAMPLE_ARC)
         val smoothPoly = smoothClosedPolyline(resampled, SMOOTH_WIN_POLY)
 
-        // 3) Radii base: preferir métricas si están; si no, ray-cast robusto (sin zeros por miss)
         var radiiHund: IntArray =
             radiiFromMetricsHund ?: run {
-                val rMm = radiiFromPolygonAsIs3250_Mm(smoothPoly, N_SAMPLES)  // DoubleArray con NaNs
+                val rMm = radiiFromPolygonAsIs3250_Mm(smoothPoly, N_SAMPLES)
                 val filled = fillMissingCircularLinear(rMm)
-                IntArray(N_SAMPLES) { i -> (filled[i] * 100.0).roundToInt().coerceAtLeast(0) }
+                IntArray(N_SAMPLES) { i ->
+                    (filled[i] * 100.0).roundToInt().coerceAtLeast(0)
+                }
             }
 
-        // 4) Regularización (sin escalones)
-        radiiHund = regularizeRadii(radiiHund)
+        if (radiiFromMetricsHund == null) {
+            radiiHund = regularizeRadii(radiiHund)
+        }
 
-        // 5) Geo consistente con radii finales
-        val geo = computeGeoFromRadiiAsIs3250(radiiHund)
+        val geo3250 = computeGeoFromRadiiAsIs3250(radiiHund)
 
-        // 6) Texto .FIL
+        Log.d(
+            "SED/FIL",
+            "radii " +
+                    "source=${if (radiiFromMetricsHund != null) "PRECAL_METRICS_RAW" else "RAYCAST_REGULARIZED"} " +
+                    "HBOX=%.3f VBOX=%.3f FED=%.3f CIRC=%.3f".format(
+                        Locale.US,
+                        geo3250.hboxMm,
+                        geo3250.vboxMm,
+                        geo3250.fedMm,
+                        geo3250.circMm
+                    )
+        )
+
+        val geo = geo3250
+
         return buildString {
             appendLine("REQ=FIL")
             appendLine("JOB=\"$jobId\"")
@@ -129,8 +122,6 @@ object OutlineToFil {
             appendLine()
         }
     }
-
-    // ---------------- helpers ----------------
 
     private fun ensureClosed(list: List<PointF>): List<PointF> {
         if (list.size < 2) return list
@@ -203,13 +194,6 @@ object OutlineToFil {
         return out
     }
 
-    /**
-     * Ray casting desde origen en dirección theta (AS-IS 3250):
-     *  theta = 2π*k/N, CCW, idx0 en +X.
-     *
-     * Importante: tomamos la intersección MÁS CERCANA (min t > 0).
-     * Si no hay intersección, devolvemos NaN (NO 0).
-     */
     private fun radiiFromPolygonAsIs3250_Mm(polyIn: List<PointF>, nSamples: Int): DoubleArray {
         val poly = ensureClosed(polyIn)
         require(poly.size >= 4) { "Polígono insuficiente para ray-cast (size=${poly.size})" }
@@ -226,7 +210,6 @@ object OutlineToFil {
             val theta = 2.0 * Math.PI * k.toDouble() / nSamples.toDouble()
             val dx = cos(theta)
             val dy = sin(theta)
-
             var bestT = Double.POSITIVE_INFINITY
 
             for (i in 0 until pts.size - 1) {
@@ -254,10 +237,6 @@ object OutlineToFil {
         return radiiMm
     }
 
-    /**
-     * Rellena NaN en un array circular por interpolación lineal entre hits vecinos.
-     * Si hay 1 hit, replica ese valor en todo el círculo.
-     */
     private fun fillMissingCircularLinear(r: DoubleArray): DoubleArray {
         val n = r.size
         if (n == 0) return r
@@ -297,9 +276,8 @@ object OutlineToFil {
         var maxX = Double.NEGATIVE_INFINITY
         var minY = Double.POSITIVE_INFINITY
         var maxY = Double.NEGATIVE_INFINITY
-
+        var maxR = 0.0
         var circ = 0.0
-
         var prevX = 0.0
         var prevY = 0.0
 
@@ -311,6 +289,7 @@ object OutlineToFil {
 
             minX = min(minX, x); maxX = max(maxX, x)
             minY = min(minY, y); maxY = max(maxY, y)
+            if (rMm > maxR) maxR = rMm
 
             if (i > 0) circ += hypot(x - prevX, y - prevY)
             prevX = x
@@ -338,26 +317,13 @@ object OutlineToFil {
         )
     }
 
-    // --------------- regularización ---------------
-
     private fun regularizeRadii(r: IntArray): IntArray {
         if (r.isEmpty()) return r
-
-        // 1) Despike circular (mediana corta) – mata picos por reflejos
         var out = medianFilterCircular(r, DESPIKE_WIN)
-
-        // 2) Suavizado leve
         out = smoothRadii(out, SMOOTH_WIN_R)
-
-        // 3) Bias (si está)
         out = applyRadiusBias(out)
-
-        // 4) Clamp robusto por diffs + cierre circular (sin escalones)
         out = clampDiffsCircular(out, CLAMP_K, CLAMP_MIN_HUND)
-
-        // 5) Suavizado final leve
         out = smoothRadii(out, SMOOTH_WIN_R)
-
         return out
     }
 
@@ -390,14 +356,6 @@ object OutlineToFil {
         return out
     }
 
-    /**
-     * Clamp robusto de diffs (circular):
-     * - diff[i] = r[i] - r[i-1] (con r[-1]=r[n-1])
-     * - lim = max(minLim, k * MAD(|diff|))
-     * - clamp cada diff a [-lim, +lim]
-     * - ajusta residual para que sum(diff)=0 (cierre circular)
-     * - integra para reconstruir r
-     */
     private fun clampDiffsCircular(r: IntArray, k: Double, minLimHund: Int): IntArray {
         val n = r.size
         if (n < 3) return r
@@ -419,10 +377,8 @@ object OutlineToFil {
             }
         }
 
-        // cierre circular: queremos sum(d)=0
         var residual = dClamped.sum()
         if (residual != 0) {
-            // distribuimos residual restando/ sumando 1 hasta cerrar
             val step = if (residual > 0) -1 else 1
             residual = abs(residual)
             var idx = 0
@@ -433,14 +389,12 @@ object OutlineToFil {
             }
         }
 
-        // integrar
         val out = IntArray(n)
         out[0] = r[0]
         for (i in 1 until n) {
             out[i] = out[i - 1] + dClamped[i]
         }
 
-        // normalizar al promedio original (evita drift)
         val meanIn = r.average()
         val meanOut = out.average()
         val delta = (meanIn - meanOut).roundToInt()
@@ -451,7 +405,7 @@ object OutlineToFil {
 
     private fun medianAbs(values: IntArray): Double {
         if (values.isEmpty()) return 0.0
-        val v = IntArray(values.size) { i -> kotlin.math.abs(values[i]) }
+        val v = IntArray(values.size) { i -> abs(values[i]) }
         v.sort()
         val n = v.size
         return if (n % 2 == 1) v[n / 2].toDouble()
@@ -459,16 +413,47 @@ object OutlineToFil {
     }
 
     private fun applyRadiusBias(rHund: IntArray): IntArray {
-        val bias = radiusBiasMm ?: return rHund
-        if (bias.size != N_SAMPLES || rHund.size != N_SAMPLES) return rHund
+        val bias = radiusBiasMm
 
+        if (bias == null) {
+            Log.d("OutlineToFil", "RADIUS_BIAS_AUDIT3250 active=false")
+            return rHund
+        }
+
+        if (bias.size != N_SAMPLES || rHund.size != N_SAMPLES) {
+            Log.d(
+                "OutlineToFil",
+                "RADIUS_BIAS_AUDIT3250 active=false sizeMismatch bias=${bias.size} r=${rHund.size}"
+            )
+            return rHund
+        }
+
+        val geoBefore3250 = computeGeoFromRadiiAsIs3250(rHund)
         val mean = radiusBiasMeanMm
         val out = IntArray(N_SAMPLES)
+
         for (i in 0 until N_SAMPLES) {
             val deltaMm = bias[i] - mean
             val corr = rHund[i] - (deltaMm * 100f)
             out[i] = corr.roundToInt().coerceAtLeast(0)
         }
+
+        val geoAfter3250 = computeGeoFromRadiiAsIs3250(out)
+
+        Log.d(
+            "OutlineToFil",
+            "RADIUS_BIAS_AUDIT3250 " +
+                    "active=true " +
+                    "before=%.3fx%.3f ".format(Locale.US, geoBefore3250.hboxMm, geoBefore3250.vboxMm) +
+                    "after=%.3fx%.3f ".format(Locale.US, geoAfter3250.hboxMm, geoAfter3250.vboxMm) +
+                    "delta=(%+.3f,%+.3f)mm ".format(
+                        Locale.US,
+                        geoAfter3250.hboxMm - geoBefore3250.hboxMm,
+                        geoAfter3250.vboxMm - geoBefore3250.vboxMm
+                    ) +
+                    "biasMean=%.4f".format(Locale.US, mean)
+        )
+
         return out
     }
 
