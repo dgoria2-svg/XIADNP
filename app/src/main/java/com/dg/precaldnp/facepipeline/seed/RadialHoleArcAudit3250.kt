@@ -279,9 +279,9 @@ data class RadialHoleArcLocalPairAudit3250(
 private const val ARC_V9_TAG_3250 = "ArcFitV9"
 private const val ARC_V9_MAX_ABS_ROTATION_DEG_3250 = 8.0f
 private const val ARC_V9_MAX_FIL_RESIDUAL_TOL_MM_3250 = 0.50f
+private const val ARC_V9_IMAGE_BAND_MM_3250 = 1.00f
 private const val ARC_V9_OBSERVER_WIDTH_MARGIN_MM_3250 = 0.75f
 private const val ARC_V9_MIN_COLLAPSED_CORRIDOR_MM_3250 = 2.00f
-private const val ARC_V9_MAX_EVIDENCE_PER_SIDE_3250 = 140
 private const val ARC_V9_MAX_FIL_SCORE_POINTS_PER_SIDE_3250 = 120
 
 
@@ -317,11 +317,23 @@ data class RadialHoleV9FilFit3250(
 private data class ArcV9FitStats3250(
     val medianMm3250: Float,
     val p80Mm3250: Float,
+
+    // IMAGE_TO_FIL:
+    // universo = píxeles de evidencia dentro de ±1 mm del FIL candidato.
+    // explicado = evidencia a <=0.50 mm.
     val coverage3250: Float,
     val leftCoverage3250: Float,
-    val rightCoverage3250: Float
-)
+    val rightCoverage3250: Float,
 
+    val evidenceCount3250: Int,
+    val explainedCount3250: Int,
+
+    val leftEvidenceCount3250: Int,
+    val leftExplainedCount3250: Int,
+
+    val rightEvidenceCount3250: Int,
+    val rightExplainedCount3250: Int
+)
 
 private data class ArcV9Candidate3250(
     val left3250: PointF,
@@ -537,55 +549,580 @@ private fun arcV9TransformPoint3250(
 }
 
 
-private fun arcV9NearestResidualMm3250(
-    evidence3250: List<PointF>,
+private data class ArcV9ImageRaster3250(
+    val occupiedPx3250: Set<Long>
+)
+
+private fun arcV9PixelKey3250(
+    x3250: Int,
+    y3250: Int
+): Long =
+    (x3250.toLong() shl 32) xor
+            (y3250.toLong() and 0xffffffffL)
+
+
+private fun arcV9BuildImageRaster3250(
+    input3250: RadialHoleWidthInputProposal3250
+): ArcV9ImageRaster3250 {
+
+    val occupied3250 = HashSet<Long>()
+
+    fun addPx3250(
+        x3250: Float,
+        y3250: Float
+    ) {
+        if (!x3250.isFinite() || !y3250.isFinite()) return
+
+        val xi3250 = kotlin.math.round(x3250).toInt()
+        val yi3250 = kotlin.math.round(y3250).toInt()
+
+        occupied3250 += arcV9PixelKey3250(
+            xi3250,
+            yi3250
+        )
+    }
+
+    for (poly3250 in input3250.sourcePolysFull3250) {
+
+        val pts3250 = poly3250.pointsLocal3250
+
+        if (pts3250.isEmpty()) continue
+
+        if (pts3250.size == 1) {
+            addPx3250(
+                pts3250[0].x,
+                pts3250[0].y
+            )
+            continue
+        }
+
+        /*
+         * Rasterizamos los segmentos.
+         *
+         * Esto convierte la polilínea nuevamente en el universo
+         * de píxeles "marcados" que puede pisar el FIL.
+         *
+         * Paso <= 0.5 px para no crear huecos artificiales.
+         */
+        for (i3250 in 0 until pts3250.lastIndex) {
+
+            val a3250 = pts3250[i3250]
+            val b3250 = pts3250[i3250 + 1]
+
+            if (
+                !a3250.x.isFinite() ||
+                !a3250.y.isFinite() ||
+                !b3250.x.isFinite() ||
+                !b3250.y.isFinite()
+            ) {
+                continue
+            }
+
+            val dx3250 = b3250.x - a3250.x
+            val dy3250 = b3250.y - a3250.y
+
+            val lengthPx3250 =
+                sqrt(
+                    (
+                            dx3250 * dx3250 +
+                                    dy3250 * dy3250
+                            ).toDouble()
+                ).toFloat()
+
+            val steps3250 =
+                kotlin.math.ceil(
+                    lengthPx3250 * 2f
+                )
+                    .toInt()
+                    .coerceAtLeast(1)
+
+            for (s3250 in 0..steps3250) {
+
+                val t3250 =
+                    s3250.toFloat() /
+                            steps3250.toFloat()
+
+                addPx3250(
+                    a3250.x + dx3250 * t3250,
+                    a3250.y + dy3250 * t3250
+                )
+            }
+        }
+    }
+
+    return ArcV9ImageRaster3250(
+        occupiedPx3250 = occupied3250
+    )
+}
+private fun arcV9BuildFilRaster3250(
+    transformedFil3250: List<PointF>
+): Set<Long> {
+
+    val occupied3250 = HashSet<Long>()
+
+    fun addPx3250(
+        x3250: Float,
+        y3250: Float
+    ) {
+        if (!x3250.isFinite() || !y3250.isFinite()) return
+
+        occupied3250 +=
+            arcV9PixelKey3250(
+                kotlin.math.round(x3250).toInt(),
+                kotlin.math.round(y3250).toInt()
+            )
+    }
+
+    if (transformedFil3250.isEmpty()) {
+        return occupied3250
+    }
+
+    if (transformedFil3250.size == 1) {
+        addPx3250(
+            transformedFil3250[0].x,
+            transformedFil3250[0].y
+        )
+        return occupied3250
+    }
+
+    /*
+     * Rasterizamos el FIL candidato exactamente con la misma
+     * filosofía que sourcePolysFull3250:
+     *
+     * paso <= 0.5 px para no crear huecos artificiales.
+     */
+    for (i3250 in 0 until transformedFil3250.lastIndex) {
+
+        val a3250 = transformedFil3250[i3250]
+        val b3250 = transformedFil3250[i3250 + 1]
+
+        if (
+            !a3250.x.isFinite() ||
+            !a3250.y.isFinite() ||
+            !b3250.x.isFinite() ||
+            !b3250.y.isFinite()
+        ) {
+            continue
+        }
+
+        val dx3250 = b3250.x - a3250.x
+        val dy3250 = b3250.y - a3250.y
+
+        val lengthPx3250 =
+            sqrt(
+                (
+                        dx3250 * dx3250 +
+                                dy3250 * dy3250
+                        ).toDouble()
+            ).toFloat()
+
+        val steps3250 =
+            kotlin.math.ceil(lengthPx3250 * 2f)
+                .toInt()
+                .coerceAtLeast(1)
+
+        for (s3250 in 0..steps3250) {
+
+            val t3250 =
+                s3250.toFloat() /
+                        steps3250.toFloat()
+
+            addPx3250(
+                a3250.x + dx3250 * t3250,
+                a3250.y + dy3250 * t3250
+            )
+        }
+    }
+
+    return occupied3250
+}
+
+
+private fun arcV9ImageToFilSupport3250(
     transformedFil3250: List<PointF>,
+    imageRaster3250: ArcV9ImageRaster3250,
+    scalePxPerMm3250: Float,
+    splitXPx3250: Float
+): ArcV9FitStats3250? {
+
+    if (
+        transformedFil3250.size < 2 ||
+        imageRaster3250.occupiedPx3250.isEmpty() ||
+        !scalePxPerMm3250.isFinite() ||
+        scalePxPerMm3250 <= 0.1f
+    ) {
+        return null
+    }
+
+    val filRaster3250 =
+        arcV9BuildFilRaster3250(
+            transformedFil3250
+        )
+
+    if (filRaster3250.isEmpty()) {
+        return null
+    }
+
+    val bandPx3250 =
+        ARC_V9_IMAGE_BAND_MM_3250 *
+                scalePxPerMm3250
+
+    val hitPx3250 =
+        ARC_V9_MAX_FIL_RESIDUAL_TOL_MM_3250 *
+                scalePxPerMm3250
+
+    if (
+        !bandPx3250.isFinite() ||
+        bandPx3250 <= 0f ||
+        !hitPx3250.isFinite() ||
+        hitPx3250 <= 0f
+    ) {
+        return null
+    }
+
+    val searchRadiusPx3250 =
+        kotlin.math.ceil(bandPx3250.toDouble())
+            .toInt()
+            .coerceAtLeast(1)
+
+    val bandD2Px3250 =
+        bandPx3250 * bandPx3250
+
+    val hitD2Px3250 =
+        hitPx3250 * hitPx3250
+
+    /*
+     * Para cada píxel REAL de imagen que cae dentro de la banda
+     * guardamos su MENOR distancia al FIL.
+     *
+     * La key es el píxel de imagen.
+     *
+     * De esta forma una misma línea detectada no se cuenta varias
+     * veces porque varios píxeles del FIL estén cerca.
+     */
+    val bestD2ByImagePx3250 =
+        HashMap<Long, Float>()
+
+    for (filKey3250 in filRaster3250) {
+
+        val filX3250 =
+            (filKey3250 shr 32).toInt()
+
+        val filY3250 =
+            filKey3250.toInt()
+
+        for (
+        dy3250 in
+        -searchRadiusPx3250..searchRadiusPx3250
+        ) {
+            for (
+            dx3250 in
+            -searchRadiusPx3250..searchRadiusPx3250
+            ) {
+
+                val d2Px3250 =
+                    (
+                            dx3250 * dx3250 +
+                                    dy3250 * dy3250
+                            ).toFloat()
+
+                if (d2Px3250 > bandD2Px3250) {
+                    continue
+                }
+
+                val imageX3250 =
+                    filX3250 + dx3250
+
+                val imageY3250 =
+                    filY3250 + dy3250
+
+                val imageKey3250 =
+                    arcV9PixelKey3250(
+                        imageX3250,
+                        imageY3250
+                    )
+
+                if (
+                    !imageRaster3250
+                        .occupiedPx3250
+                        .contains(imageKey3250)
+                ) {
+                    continue
+                }
+
+                val previousD2Px3250 =
+                    bestD2ByImagePx3250[
+                        imageKey3250
+                    ]
+
+                if (
+                    previousD2Px3250 == null ||
+                    d2Px3250 < previousD2Px3250
+                ) {
+                    bestD2ByImagePx3250[
+                        imageKey3250
+                    ] = d2Px3250
+                }
+            }
+        }
+    }
+
+    /*
+     * Si no hay absolutamente ninguna evidencia en ±1 mm,
+     * este candidato no puede ser juzgado.
+     *
+     * Esto NO es un umbral porcentual.
+     */
+    if (bestD2ByImagePx3250.isEmpty()) {
+        return null
+    }
+
+    var explained3250 = 0
+
+    var leftEvidence3250 = 0
+    var leftExplained3250 = 0
+
+    var rightEvidence3250 = 0
+    var rightExplained3250 = 0
+
+    val residualsMm3250 =
+        ArrayList<Float>(
+            bestD2ByImagePx3250.size
+        )
+
+    for (
+    (imageKey3250, d2Px3250) in
+    bestD2ByImagePx3250
+    ) {
+
+        val distancePx3250 =
+            sqrt(
+                d2Px3250.toDouble()
+            ).toFloat()
+
+        val distanceMm3250 =
+            distancePx3250 /
+                    scalePxPerMm3250
+
+        residualsMm3250 +=
+            distanceMm3250
+
+        val imageX3250 =
+            (imageKey3250 shr 32).toInt()
+                .toFloat()
+
+        val isExplained3250 =
+            d2Px3250 <= hitD2Px3250
+
+        if (isExplained3250) {
+            explained3250++
+        }
+
+        if (imageX3250 <= splitXPx3250) {
+
+            leftEvidence3250++
+
+            if (isExplained3250) {
+                leftExplained3250++
+            }
+
+        } else {
+
+            rightEvidence3250++
+
+            if (isExplained3250) {
+                rightExplained3250++
+            }
+        }
+    }
+
+    val evidenceCount3250 =
+        bestD2ByImagePx3250.size
+
+    val coverage3250 =
+        explained3250.toFloat() /
+                evidenceCount3250.toFloat()
+
+    val leftCoverage3250 =
+        leftExplained3250.toFloat() /
+                leftEvidence3250.toFloat()
+
+    val rightCoverage3250 =
+        rightExplained3250.toFloat() /
+                rightEvidence3250.toFloat()
+    if (
+        leftEvidence3250 <= 0 ||
+        rightEvidence3250 <= 0
+    ) {
+        return null
+    }
+
+    return ArcV9FitStats3250(
+        medianMm3250 =
+            arcV9Percentile3250(
+                residualsMm3250,
+                0.50f
+            ),
+
+        p80Mm3250 =
+            arcV9Percentile3250(
+                residualsMm3250,
+                0.80f
+            ),
+
+        coverage3250 =
+            coverage3250,
+
+        leftCoverage3250 =
+            leftCoverage3250,
+
+        rightCoverage3250 =
+            rightCoverage3250,
+
+        evidenceCount3250 =
+            evidenceCount3250,
+
+        explainedCount3250 =
+            explained3250,
+
+        leftEvidenceCount3250 =
+            leftEvidence3250,
+
+        leftExplainedCount3250 =
+            leftExplained3250,
+
+        rightEvidenceCount3250 =
+            rightEvidence3250,
+
+        rightExplainedCount3250 =
+            rightExplained3250
+    )
+}
+private fun arcV9FilSupportAgainstImage3250(
+    transformedFil3250: List<PointF>,
+    imageRaster3250: ArcV9ImageRaster3250,
     scalePxPerMm3250: Float,
     tolMm3250: Float
 ): Pair<List<Float>, Float> {
+
     if (
-        evidence3250.isEmpty() ||
         transformedFil3250.isEmpty() ||
+        imageRaster3250.occupiedPx3250.isEmpty() ||
         !scalePxPerMm3250.isFinite() ||
-        scalePxPerMm3250 <= 0.1f
+        scalePxPerMm3250 <= 0.1f ||
+        !tolMm3250.isFinite() ||
+        tolMm3250 <= 0f
     ) {
         return emptyList<Float>() to 0f
     }
 
-    val residualsMm3250 = ArrayList<Float>(evidence3250.size)
-    var covered3250 = 0
+    val tolPx3250 =
+        tolMm3250 * scalePxPerMm3250
 
-    for (e3250 in evidence3250) {
-        var bestD2Px3250 = Float.POSITIVE_INFINITY
+    val searchRadiusPx3250 =
+        kotlin.math.ceil(tolPx3250.toDouble())
+            .toInt()
+            .coerceAtLeast(1)
 
-        for (f3250 in transformedFil3250) {
-            val dx3250 = e3250.x - f3250.x
-            val dy3250 = e3250.y - f3250.y
-            val d23250 = dx3250 * dx3250 + dy3250 * dy3250
-            if (d23250 < bestD2Px3250) bestD2Px3250 = d23250
+    val hitResidualsMm3250 =
+        ArrayList<Float>()
+
+    var validFilSamples3250 = 0
+    var hitCount3250 = 0
+
+    /*
+     * UNIVERSO = FIL.
+     *
+     * Cada muestra del FIL pregunta:
+     *
+     * "¿hay evidencia real debajo de mí,
+     * dentro de la tolerancia física?"
+     *
+     * La evidencia que sobra más adentro o más afuera
+     * jamás entra en el denominador ni penaliza.
+     */
+    for (f3250 in transformedFil3250) {
+
+        if (!f3250.x.isFinite() || !f3250.y.isFinite()) {
+            continue
         }
 
-        if (!bestD2Px3250.isFinite()) continue
+        validFilSamples3250++
 
-        val residualMm3250 =
-            sqrt(bestD2Px3250.toDouble()).toFloat() /
+        val centerX3250 =
+            kotlin.math.round(f3250.x).toInt()
+
+        val centerY3250 =
+            kotlin.math.round(f3250.y).toInt()
+
+        var bestD2Px3250 =
+            Float.POSITIVE_INFINITY
+
+        for (dy3250 in -searchRadiusPx3250..searchRadiusPx3250) {
+
+            val yy3250 =
+                centerY3250 + dy3250
+
+            for (dx3250 in -searchRadiusPx3250..searchRadiusPx3250) {
+
+                val xx3250 =
+                    centerX3250 + dx3250
+
+                if (
+                    !imageRaster3250.occupiedPx3250.contains(
+                        arcV9PixelKey3250(
+                            xx3250,
+                            yy3250
+                        )
+                    )
+                ) {
+                    continue
+                }
+
+                val realDx3250 =
+                    f3250.x - xx3250.toFloat()
+
+                val realDy3250 =
+                    f3250.y - yy3250.toFloat()
+
+                val d23250 =
+                    realDx3250 * realDx3250 +
+                            realDy3250 * realDy3250
+
+                if (d23250 < bestD2Px3250) {
+                    bestD2Px3250 = d23250
+                }
+            }
+        }
+
+        if (!bestD2Px3250.isFinite()) {
+            continue
+        }
+
+        val distancePx3250 =
+            sqrt(bestD2Px3250.toDouble()).toFloat()
+
+        if (distancePx3250 > tolPx3250) {
+            continue
+        }
+
+        hitCount3250++
+
+        hitResidualsMm3250 +=
+            distancePx3250 /
                     scalePxPerMm3250
-
-        residualsMm3250 += residualMm3250
-        if (residualMm3250 <= tolMm3250) covered3250++
     }
 
     val coverage3250 =
-        if (residualsMm3250.isNotEmpty()) {
-            covered3250.toFloat() / residualsMm3250.size.toFloat()
+        if (validFilSamples3250 > 0) {
+            hitCount3250.toFloat() /
+                    validFilSamples3250.toFloat()
         } else {
             0f
         }
 
-    return residualsMm3250 to coverage3250
+    return hitResidualsMm3250 to coverage3250
 }
-
-
 fun solveRadialHoleV9FilFit3250(
     input3250: RadialHoleWidthInputProposal3250,
     v8Pair3250: RadialHoleArcLocalPairAudit3250?,
@@ -760,11 +1297,16 @@ fun solveRadialHoleV9FilFit3250(
     if (leftFilScoreBase3250.isEmpty() || rightFilScoreBase3250.isEmpty()) {
         return fail3250("v9_fil_side_partition_failed")
     }
+    val imageRaster3250 =
+        arcV9BuildImageRaster3250(
+            input3250
+        )
 
-    val leftEvidenceScore3250 =
-        arcV9SampleEvenly3250(leftEvidence3250, ARC_V9_MAX_EVIDENCE_PER_SIDE_3250)
-    val rightEvidenceScore3250 =
-        arcV9SampleEvenly3250(rightEvidence3250, ARC_V9_MAX_EVIDENCE_PER_SIDE_3250)
+    if (imageRaster3250.occupiedPx3250.isEmpty()) {
+        return fail3250(
+            "v9_no_image_polyline_evidence"
+        )
+    }
 
     val fitTolMm3250 =
         input3250.filShapeTolMm3250
@@ -852,60 +1394,40 @@ fun solveRadialHoleV9FilFit3250(
             val cos3250 = kotlin.math.cos(rotationRad3250).toFloat()
             val sin3250 = kotlin.math.sin(rotationRad3250).toFloat()
 
-            val transformedLeftFil3250 =
-                leftFilScoreBase3250.map { p3250 ->
+            val transformedCandidateFil3250 =
+                fil3250.map { p3250 ->
                     arcV9TransformPoint3250(
-                        p3250,
-                        baseLeft3250,
-                        left3250,
-                        scale3250,
-                        cos3250,
-                        sin3250
+                        pMm3250 =
+                            p3250,
+                        baseLeft3250 =
+                            baseLeft3250,
+                        targetLeft3250 =
+                            left3250,
+                        scale3250 =
+                            scale3250,
+                        cos3250 =
+                            cos3250,
+                        sin3250 =
+                            sin3250
                     )
                 }
 
-            val transformedRightFil3250 =
-                rightFilScoreBase3250.map { p3250 ->
-                    arcV9TransformPoint3250(
-                        p3250,
-                        baseLeft3250,
-                        left3250,
+            val splitXPx3250 =
+                (left3250.x + right3250.x) *
+                        0.5f
+
+            val imageToFilStats3250 =
+                arcV9ImageToFilSupport3250(
+                    transformedFil3250 =
+                        transformedCandidateFil3250,
+                    imageRaster3250 =
+                        imageRaster3250,
+                    scalePxPerMm3250 =
                         scale3250,
-                        cos3250,
-                        sin3250
-                    )
-                }
-
-            val (leftResiduals3250, leftCoverage3250) =
-                arcV9NearestResidualMm3250(
-                    leftEvidenceScore3250,
-                    transformedLeftFil3250,
-                    scale3250,
-                    fitTolMm3250
+                    splitXPx3250 =
+                        splitXPx3250
                 )
-
-            val (rightResiduals3250, rightCoverage3250) =
-                arcV9NearestResidualMm3250(
-                    rightEvidenceScore3250,
-                    transformedRightFil3250,
-                    scale3250,
-                    fitTolMm3250
-                )
-
-            val allResiduals3250 = leftResiduals3250 + rightResiduals3250
-            if (allResiduals3250.isEmpty()) continue
-
-            val medianMm3250 = arcV9Percentile3250(allResiduals3250, 0.50f)
-            val p80Mm3250 = arcV9Percentile3250(allResiduals3250, 0.80f)
-            val coverage3250 =
-                if (leftResiduals3250.isNotEmpty() && rightResiduals3250.isNotEmpty()) {
-                    (leftCoverage3250 + rightCoverage3250) * 0.5f
-                } else {
-                    0f
-                }
-
-            if (!medianMm3250.isFinite() || !p80Mm3250.isFinite()) continue
-
+                    ?: continue
             val candidate3250 =
                 ArcV9Candidate3250(
                     left3250 = left3250,
@@ -914,13 +1436,7 @@ fun solveRadialHoleV9FilFit3250(
                     rotationDeg3250 = rotationDeg3250,
                     horizontalWidthPx3250 = dx3250,
                     stats3250 =
-                        ArcV9FitStats3250(
-                            medianMm3250 = medianMm3250,
-                            p80Mm3250 = p80Mm3250,
-                            coverage3250 = coverage3250,
-                            leftCoverage3250 = leftCoverage3250,
-                            rightCoverage3250 = rightCoverage3250
-                        )
+                        imageToFilStats3250
                 )
 
             pairCount3250++
@@ -950,8 +1466,8 @@ fun solveRadialHoleV9FilFit3250(
         minOf(winner3250.stats3250.leftCoverage3250, winner3250.stats3250.rightCoverage3250)
 
     val fitStrong3250 =
-        bilateralCoverage3250 >= 0.35f &&
-                winner3250.stats3250.medianMm3250 <= fitTolMm3250
+        winner3250.stats3250.leftEvidenceCount3250 > 0 &&
+                winner3250.stats3250.rightEvidenceCount3250 > 0
 
     val result3250 =
         RadialHoleV9FilFit3250(
@@ -985,6 +1501,8 @@ fun solveRadialHoleV9FilFit3250(
     Log.d(
         ARC_V9_TAG_3250,
         "ARC_V9_FIL_FIT3250[${input3250.eye3250}] " +
+                "scoreMode=FIL_TO_IMAGE " +
+                "imagePx=${imageRaster3250.occupiedPx3250.size} " +
                 "YL=${"%.2f".format(java.util.Locale.US, result3250.yLeftPx3250)} " +
                 "YR=${"%.2f".format(java.util.Locale.US, result3250.yRightPx3250)} " +
                 "rotDeg=${"%.3f".format(java.util.Locale.US, result3250.rotationDeg3250)} " +

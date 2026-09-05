@@ -4,7 +4,12 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
+import android.graphics.PointF
+import android.util.Log
 import androidx.core.graphics.createBitmap
+import com.dg.precaldnp.vision.EdgeMapPolylineDebug3250
+
+private const val V9_DEBUG_TAG_3250 = "V9PreClean3250"
 
 private fun debugActiveRadialContacts3250(
     input3250: RadialHoleWidthInputProposal3250
@@ -37,6 +42,7 @@ fun drawRadialHoleWidthDebugBitmap3250(
     input3250: RadialHoleWidthInputProposal3250,
     selection3250: RadialHoleWidthSelection3250,
     scannerRawLine3250: ScannerHoleWidthDebugLine3250? = null,
+    v9Fit3250: RadialHoleV9FilFit3250? = null,
     grayRoiU83250: ByteArray? = null,
     drawAllCandidates3250: Boolean = true,
     drawRejectedFirstContacts3250: Boolean = false
@@ -83,6 +89,7 @@ fun drawRadialHoleWidthDebugBitmap3250(
         roiW3250 = safeW3250,
         roiH3250 = safeH3250,
         input3250 = input3250,
+        v9ForRender3250 = v9Fit3250,
         selection3250 = selection3250,
         scannerRawLine3250 = scannerRawLine3250,
         drawAllCandidates3250 = drawAllCandidates3250,
@@ -91,7 +98,208 @@ fun drawRadialHoleWidthDebugBitmap3250(
 
     return bmp3250
 }
+fun drawV9PreCleanEvidence3250(
+    eyeLabel3250: String,
+    roiW3250: Int,
+    roiH3250: Int,
+    grayRoiU83250: ByteArray?,
+    rawPolys3250: List<EdgeMapPolylineDebug3250.Polyline3250>,
+    keptPolys3250: List<EdgeMapPolylineDebug3250.Polyline3250>,
+    pupilLocal3250: PointF
+): Bitmap {
 
+    val bmp3250 =
+        createBitmap(roiW3250, roiH3250)
+
+    // --------------------------------------------------------
+    // Fondo: ROI gris real
+    // --------------------------------------------------------
+    if (
+        grayRoiU83250 != null &&
+        grayRoiU83250.size >= roiW3250 * roiH3250
+    ) {
+        val pixels3250 =
+            IntArray(roiW3250 * roiH3250)
+
+        var i3250 = 0
+
+        while (i3250 < pixels3250.size) {
+            val g3250 =
+                grayRoiU83250[i3250].toInt() and 0xFF
+
+            pixels3250[i3250] =
+                Color.rgb(
+                    g3250,
+                    g3250,
+                    g3250
+                )
+
+            i3250++
+        }
+
+        bmp3250.setPixels(
+            pixels3250,
+            0,
+            roiW3250,
+            0,
+            0,
+            roiW3250,
+            roiH3250
+        )
+    } else {
+        bmp3250.eraseColor(Color.BLACK)
+    }
+
+    val canvas3250 =
+        Canvas(bmp3250)
+
+    val paint3250 =
+        Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
+            strokeCap = Paint.Cap.ROUND
+            strokeJoin = Paint.Join.ROUND
+        }
+
+    fun drawPoly3250(
+        poly3250: EdgeMapPolylineDebug3250.Polyline3250,
+        color3250: Int,
+        width3250: Float
+    ) {
+        val pts3250 =
+            poly3250.pointsLocal
+
+        if (pts3250.size < 2) return
+
+        paint3250.color = color3250
+        paint3250.strokeWidth = width3250
+
+        var previous3250 =
+            pts3250.first()
+
+        for (i3250 in 1 until pts3250.size) {
+            val current3250 =
+                pts3250[i3250]
+
+            if (
+                previous3250.x.isFinite() &&
+                previous3250.y.isFinite() &&
+                current3250.x.isFinite() &&
+                current3250.y.isFinite()
+            ) {
+                canvas3250.drawLine(
+                    previous3250.x,
+                    previous3250.y,
+                    current3250.x,
+                    current3250.y,
+                    paint3250
+                )
+            }
+
+            previous3250 =
+                current3250
+        }
+    }
+
+    // --------------------------------------------------------
+    // 1) Universo original, gris tenue.
+    // --------------------------------------------------------
+    rawPolys3250.forEach { poly3250 ->
+        drawPoly3250(
+            poly3250 = poly3250,
+            color3250 = Color.argb(
+                100,
+                180,
+                180,
+                180
+            ),
+            width3250 = 1.0f
+        )
+    }
+
+    // --------------------------------------------------------
+    // 2) Eliminadas por PRESEED -> ROJO
+    // --------------------------------------------------------
+    rawPolys3250.forEach { poly3250 ->
+
+        val survived3250 =
+            keptPolys3250.any { kept3250 ->
+                kept3250 === poly3250
+            }
+
+        if (!survived3250) {
+            drawPoly3250(
+                poly3250 = poly3250,
+                color3250 = Color.RED,
+                width3250 = 2.2f
+            )
+        }
+    }
+
+    // --------------------------------------------------------
+    // 3) Sobrevivientes -> VERDE
+    // Se dibujan al final para que queden visibles.
+    // --------------------------------------------------------
+    keptPolys3250.forEach { poly3250 ->
+        drawPoly3250(
+            poly3250 = poly3250,
+            color3250 = Color.GREEN,
+            width3250 = 2.2f
+        )
+    }
+
+    // --------------------------------------------------------
+    // 4) Pupila -> AZUL
+    // --------------------------------------------------------
+    paint3250.color = Color.BLUE
+    paint3250.strokeWidth = 2.5f
+    paint3250.style = Paint.Style.STROKE
+
+    canvas3250.drawCircle(
+        pupilLocal3250.x,
+        pupilLocal3250.y,
+        7f,
+        paint3250
+    )
+
+    canvas3250.drawLine(
+        pupilLocal3250.x - 10f,
+        pupilLocal3250.y,
+        pupilLocal3250.x + 10f,
+        pupilLocal3250.y,
+        paint3250
+    )
+
+    canvas3250.drawLine(
+        pupilLocal3250.x,
+        pupilLocal3250.y - 10f,
+        pupilLocal3250.x,
+        pupilLocal3250.y + 10f,
+        paint3250
+    )
+
+    val rawPts3250 =
+        rawPolys3250.sumOf {
+            it.pointsLocal.size
+        }
+
+    val keptPts3250 =
+        keptPolys3250.sumOf {
+            it.pointsLocal.size
+        }
+
+    Log.d(
+        V9_DEBUG_TAG_3250,
+        "V9_PRECLEAN_AUDIT3250[$eyeLabel3250] " +
+                "rawPolys=${rawPolys3250.size} " +
+                "keptPolys=${keptPolys3250.size} " +
+                "removedPolys=${rawPolys3250.size - keptPolys3250.size} " +
+                "rawPts=$rawPts3250 " +
+                "keptPts=$keptPts3250 " +
+                "removedPts=${rawPts3250 - keptPts3250}"
+    )
+
+    return bmp3250
+}
 fun drawRadialHoleWidthOverlay3250(
     canvas3250: Canvas,
     roiW3250: Int,
@@ -100,6 +308,7 @@ fun drawRadialHoleWidthOverlay3250(
     selection3250: RadialHoleWidthSelection3250,
     scannerRawLine3250: ScannerHoleWidthDebugLine3250? = null,
     drawAllCandidates3250: Boolean = true,
+    v9ForRender3250: RadialHoleV9FilFit3250? = null,
     drawRejectedFirstContacts3250: Boolean = false
 ) {
     val paint3250 =
@@ -380,7 +589,7 @@ fun drawRadialHoleWidthOverlay3250(
     //
     // V7 queda deliberadamente fuera del render.
     // V8 = NEGRO
-    // V9 FIL colocado = NARANJA
+    // V9 FIL colocado = rojo
     // RADIAL seleccionado = VERDE (se dibuja después, sin cambios)
     // ============================================================
     val auditV83250 = selection3250.arcLimitsAudit3250
@@ -461,23 +670,16 @@ fun drawRadialHoleWidthOverlay3250(
         )
     }
 
-    val v9Fit3250 =
-        solveRadialHoleV9FilFit3250(
-            input3250 = input3250,
-            v8Pair3250 = v8PairForRender3250,
-            radialCandidate3250 = selection3250.candidate3250
-        )
-
-    if (v9Fit3250.available3250) {
+    if (v9ForRender3250?.available3250 == true) {
         val v9Color3250 = Color.RED
-        val filPlaced3250 = v9Fit3250.transformedFilPtsPx3250
+        val filPlaced3250 = v9ForRender3250.transformedFilPtsPx3250
 
         // FIL completo colocado por la solución V9. No se fuerza cierre:
         // el formato U del FIL conserva el orden real recibido.
         paint3250.color = v9Color3250
         paint3250.strokeWidth = 2.6f
 
-        var previous3250: android.graphics.PointF? = null
+        var previous3250: PointF? = null
         for (p3250 in filPlaced3250) {
             if (!p3250.x.isFinite() || !p3250.y.isFinite()) {
                 previous3250 = null
@@ -497,8 +699,8 @@ fun drawRadialHoleWidthOverlay3250(
             previous3250 = p3250
         }
 
-        val v9Left3250 = v9Fit3250.leftPoint3250
-        val v9Right3250 = v9Fit3250.rightPoint3250
+        val v9Left3250 = v9ForRender3250.leftPoint3250
+        val v9Right3250 = v9ForRender3250.rightPoint3250
 
         if (
             v9Left3250 != null &&
@@ -525,23 +727,23 @@ fun drawRadialHoleWidthOverlay3250(
 
         fillPaint3250.color = v9Color3250
         canvas3250.drawText(
-            "V9 FIL YL=${debugFmt13250(v9Fit3250.yLeftPx3250)} " +
-                    "YR=${debugFmt13250(v9Fit3250.yRightPx3250)} " +
-                    "ROT=${debugFmt33250(v9Fit3250.rotationDeg3250)}deg " +
-                    "X=${debugFmt13250(v9Fit3250.horizontalWidthPx3250)}",
+            "V9 FIL YL=${debugFmt13250(v9ForRender3250.yLeftPx3250)} " +
+                    "YR=${debugFmt13250(v9ForRender3250.yRightPx3250)} " +
+                    "ROT=${debugFmt33250(v9ForRender3250.rotationDeg3250)}deg " +
+                    "X=${debugFmt13250(v9ForRender3250.horizontalWidthPx3250)}",
             12f,
             70f,
             fillPaint3250
         )
 
         canvas3250.drawText(
-            "V9 pxmm=${debugFmt33250(v9Fit3250.pxPerMm3250)} " +
-                    "Haxis=${debugFmt13250(v9Fit3250.hboxAxisWidthPx3250)} " +
-                    "fit=${debugFmt33250(v9Fit3250.medianResidualMm3250)}/" +
-                    "${debugFmt33250(v9Fit3250.p80ResidualMm3250)}mm " +
-                    "cov=${debugFmt33250(v9Fit3250.leftCoverage3250)}/" +
-                    "${debugFmt33250(v9Fit3250.rightCoverage3250)} " +
-                    "strong=${v9Fit3250.fitStrong3250}",
+            "V9 pxmm=${debugFmt33250(v9ForRender3250.pxPerMm3250)} " +
+                    "Haxis=${debugFmt13250(v9ForRender3250.hboxAxisWidthPx3250)} " +
+                    "fit=${debugFmt33250(v9ForRender3250.medianResidualMm3250)}/" +
+                    "${debugFmt33250(v9ForRender3250.p80ResidualMm3250)}mm " +
+                    "cov=${debugFmt33250(v9ForRender3250.leftCoverage3250)}/" +
+                    "${debugFmt33250(v9ForRender3250.rightCoverage3250)} " +
+                    "strong=${v9ForRender3250.fitStrong3250}",
             12f,
             92f,
             fillPaint3250
@@ -549,7 +751,7 @@ fun drawRadialHoleWidthOverlay3250(
     } else {
         fillPaint3250.color = Color.rgb(255, 165, 0)
         canvas3250.drawText(
-            "V9 FIL: ${v9Fit3250.reason3250}",
+            "V9 FIL: ${v9ForRender3250?.reason3250 ?: "v9_not_provided"}",
             12f,
             70f,
             fillPaint3250

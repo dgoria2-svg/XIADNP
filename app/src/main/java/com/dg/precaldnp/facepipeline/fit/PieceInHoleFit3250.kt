@@ -2,7 +2,6 @@
 
 package com.dg.precaldnp.facepipeline.fit
 
-import android.content.ContentValues
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Canvas
@@ -10,15 +9,12 @@ import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.PointF
 import android.graphics.RectF
-import android.provider.MediaStore
 import android.util.Log
 import androidx.core.graphics.createBitmap
 import com.dg.precaldnp.facepipeline.common.CommonHole3250
 import com.dg.precaldnp.facepipeline.common.DnpEyeLabel3250
 import com.dg.precaldnp.facepipeline.common.MetricAuthorityStatus3250
 import com.dg.precaldnp.vision.EdgeMapPolylineDebug3250
-import java.text.SimpleDateFormat
-import java.util.Date
 import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.atan2
@@ -91,17 +87,27 @@ class PieceInHoleFitInput3250(
     val anatomyHardMaskU83250: ByteArray? = null,
     val seedInjectionPolys3250: List<EdgeMapPolylineDebug3250.Polyline3250> = emptyList(),
     val periocularPolys3250: List<EdgeMapPolylineDebug3250.Polyline3250> = emptyList(),
+
+    // Auditoría PASIVA de la pose V9.
+    // No filtra evidencia, no cambia pose y no cambia métricas.
+    val v9AuditFilLocal3250: List<PointF> = emptyList(),
+    val v9AuditPxPerMm3250: Float = Float.NaN,
+    val v9AuditBandMm3250: Float = 1.0f,
+
     val protectedNasalFromSeed3250: List<EdgeMapPolylineDebug3250.Polyline3250> = emptyList(),
     val evidencePolys3250: List<EdgeMapPolylineDebug3250.Polyline3250>,
     val requiredWidthPolys3250: List<EdgeMapPolylineDebug3250.Polyline3250>,
     val holeEvidencePolys3250: List<EdgeMapPolylineDebug3250.Polyline3250>,
     val pupilLocal3250: PointF?,
     val grayRoiU83250: ByteArray? = null,
+
     // Escala anterior a la pose: sólo se conserva para comparar logs.
     val pxPerMmSeed3250: Float,
+
     // HBOX/VBOX nominales: sólo auditoría; el HBOX métrico se remide en ptsMm.
     val hboxMm3250: Float,
     val vboxMm3250: Float,
+
     // Exactamente RadialHoleWidthRowProbe3250.widthPx3250 del probe seleccionado.
     val radialHoleWidthPx3250: Float
 )
@@ -280,19 +286,7 @@ object PieceInHoleFit3250 {
 
         logSeed3250(input3250)
 
-        dumpPieceInput3250(
-            input3250 = input3250,
-            innerPolys3250 = firstPolys3250,
-            outerPolys3250 = secondAuditPolys3250,
-            classifiedFirst3250 = classifiedFirstAudit3250
-        )
-
-        dumpPiecePeriocularSeedClassification3250(
-            input3250 = input3250,
-            classifiedPeriocular3250 = classifiedPeriocularAudit3250
-        )
-
-        Log.d(
+      Log.d(
             TAG,
             "PIECE_IMMUTABLE_PREFIT3250[${eye3250.wireName3250}] " +
                     "geometryMoved=false " +
@@ -380,13 +374,6 @@ object PieceInHoleFit3250 {
                 .takeIf { pxmmOk3250 }
                 ?: Float.NaN
 
-        dumpPieceOutput3250(
-            input3250 = input3250,
-            fittedLocal3250 = fittedLocal3250,
-            metricScale3250 = metricScale3250,
-            metricValid3250 = metricValid3250,
-            reason3250 = reason3250
-        )
 
         Log.d(
             TAG,
@@ -777,200 +764,345 @@ object PieceInHoleFit3250 {
                     "reason=piece_does_not_rescale_seed"
         )
     }
-    private fun dumpPiecePeriocularSeedClassification3250(
-        input3250: PieceInHoleFitInput3250,
-        classifiedPeriocular3250: ClassifiedFirstEvidence3250
+    private fun v9AuditDistancePointToSegmentPx3250(
+        p3250: PointF,
+        a3250: PointF,
+        b3250: PointF
+    ): Float {
+        val vx3250 = b3250.x - a3250.x
+        val vy3250 = b3250.y - a3250.y
+
+        val wx3250 = p3250.x - a3250.x
+        val wy3250 = p3250.y - a3250.y
+
+        val lenSq3250 =
+            vx3250 * vx3250 +
+                    vy3250 * vy3250
+
+        if (lenSq3250 <= 0.000001f) {
+            return hypot(
+                (p3250.x - a3250.x).toDouble(),
+                (p3250.y - a3250.y).toDouble()
+            ).toFloat()
+        }
+
+        val t3250 =
+            ((wx3250 * vx3250 + wy3250 * vy3250) / lenSq3250)
+                .coerceIn(0f, 1f)
+
+        val nearestX3250 =
+            a3250.x + t3250 * vx3250
+
+        val nearestY3250 =
+            a3250.y + t3250 * vy3250
+
+        return hypot(
+            (p3250.x - nearestX3250).toDouble(),
+            (p3250.y - nearestY3250).toDouble()
+        ).toFloat()
+    }
+
+
+    private fun drawV9PeriocularBandAudit3250(
+        c3250: Canvas,
+        input3250: PieceInHoleFitInput3250
     ) {
-        val bmp3250 =
-            baseBitmap3250(input3250)
+        val filV93250 =
+            input3250.v9AuditFilLocal3250
+
+        val pxPerMmV93250 =
+            input3250.v9AuditPxPerMm3250
+
+        val bandMm3250 =
+            input3250.v9AuditBandMm3250
+
+        if (
+            filV93250.size < 8 ||
+            !pxPerMmV93250.isFinite() ||
+            pxPerMmV93250 <= 0.1f ||
+            !bandMm3250.isFinite() ||
+            bandMm3250 <= 0f
+        ) {
+            Log.d(
+                TAG,
+                "PIECE_V9_BAND_AUDIT3250[${input3250.eye3250.wireName3250}] " +
+                        "available=false " +
+                        "filPts=${filV93250.size} " +
+                        "pxmm=${fmt33250(pxPerMmV93250)} " +
+                        "bandMm=${fmt33250(bandMm3250)} " +
+                        "passive=true affectsPose=false affectsMetric=false"
+            )
+            return
+        }
+
+        val validFilPts3250 =
+            filV93250.filter { p3250 ->
+                p3250.x.isFinite() &&
+                        p3250.y.isFinite()
+            }
+
+        val filBox3250 =
+            bbox3250(validFilPts3250)
                 ?: return
 
-        val c3250 =
-            Canvas(bmp3250)
+        val bandPx3250 =
+            bandMm3250 * pxPerMmV93250
 
-        // Contexto completo del EdgeMap en gris.
-        drawPolys3250(
-            c3250 = c3250,
-            polys3250 = input3250.periocularPolys3250,
-            color3250 = Color.rgb(105, 105, 105),
-            width3250 = 1.4f
-        )
+        // Sólo para auditoría futura: parte central de la banda.
+        val halfMmPx3250 =
+            0.5f * pxPerMmV93250
 
-        // Fragmentos perioculares clasificados como TOP.
-        // Se dibujan como líneas completas para poder mirar tangencia,
-        // continuidad y relación con el arco real.
-        classifiedPeriocular3250.topFragments3250.forEach { fragment3250 ->
-            drawPolyline3250(
-                c3250 = c3250,
-                pts3250 = fragment3250,
-                color3250 = Color.rgb(255, 140, 0),
-                width3250 = 3.2f
-            )
-        }
-
-        // Fragmentos perioculares clasificados como BOTTOM.
-        classifiedPeriocular3250.bottomFragments3250.forEach { fragment3250 ->
-            drawPolyline3250(
-                c3250 = c3250,
-                pts3250 = fragment3250,
-                color3250 = Color.rgb(0, 255, 80),
-                width3250 = 3.2f
-            )
-        }
-
-        // Paredes laterales que autorizaron el ancho radial.
-        drawPolys3250(
-            c3250 = c3250,
-            polys3250 = input3250.requiredWidthPolys3250,
-            color3250 = Color.YELLOW,
-            width3250 = 4.0f
-        )
-
-        // FIL seed inmóvil.
+        /*
+         * El stroke tiene ancho 2 * bandPx:
+         * Canvas lo centra sobre el FIL, por lo que representa visualmente
+         * ±1 mm alrededor de la pose V9.
+         *
+         * ES SÓLO DIBUJO.
+         */
         drawPolyline3250(
             c3250 = c3250,
-            pts3250 = input3250.filPresentedLocal3250,
-            color3250 = Color.RED,
+            pts3250 = validFilPts3250,
+            color3250 = Color.argb(
+                55,
+                255,
+                0,
+                255
+            ),
+            width3250 = bandPx3250 * 2f
+        )
+
+        val paint3250 =
+            Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                style = Paint.Style.FILL
+            }
+
+        var rawPts3250 = 0
+        var insideBand3250 = 0
+
+        var insideHalfMm3250 = 0
+        var halfToOneMm3250 = 0
+
+        var top3250 = 0
+        var bottom3250 = 0
+        var nasal3250 = 0
+        var temporal3250 = 0
+
+        // De los XY de cada sector, cuántos están a <= 0.5 mm del FIL V9.
+        var topExplained3250 = 0
+        var bottomExplained3250 = 0
+        var nasalExplained3250 = 0
+        var temporalExplained3250 = 0
+
+        input3250.periocularPolys3250.forEach { poly3250 ->
+
+            poly3250.pointsLocal.forEach { p3250 ->
+
+                if (
+                    p3250.x.isFinite() &&
+                    p3250.y.isFinite()
+                ) {
+                    rawPts3250++
+
+                    /*
+                     * Aceleración solamente.
+                     * NO elimina el punto de ninguna colección.
+                     */
+                    val nearV9Box3250 =
+                        p3250.x >= filBox3250.left - bandPx3250 &&
+                                p3250.x <= filBox3250.right + bandPx3250 &&
+                                p3250.y >= filBox3250.top - bandPx3250 &&
+                                p3250.y <= filBox3250.bottom + bandPx3250
+
+                    if (nearV9Box3250) {
+
+                        var bestDistPx3250 =
+                            Float.POSITIVE_INFINITY
+
+                        /*
+                         * No cerramos artificialmente el FIL.
+                         * Sólo analizamos los segmentos consecutivos reales.
+                         */
+                        for (i3250 in 0 until filV93250.lastIndex) {
+
+                            val a3250 =
+                                filV93250[i3250]
+
+                            val b3250 =
+                                filV93250[i3250 + 1]
+
+                            if (
+                                a3250.x.isFinite() &&
+                                a3250.y.isFinite() &&
+                                b3250.x.isFinite() &&
+                                b3250.y.isFinite()
+                            ) {
+                                val distPx3250 =
+                                    v9AuditDistancePointToSegmentPx3250(
+                                        p3250 = p3250,
+                                        a3250 = a3250,
+                                        b3250 = b3250
+                                    )
+
+                                if (distPx3250 < bestDistPx3250) {
+                                    bestDistPx3250 =
+                                        distPx3250
+                                }
+                            }
+                        }
+
+                        /*
+                         * Nada se filtra.
+                         * Sólo dibujamos y contamos qué puntos YA EXISTENTES
+                         * caen dentro de ±1 mm de la pose V9.
+                         */
+                        if (bestDistPx3250 <= bandPx3250) {
+
+                            insideBand3250++
+
+                            if (bestDistPx3250 <= halfMmPx3250) {
+                                insideHalfMm3250++
+                            } else {
+                                halfToOneMm3250++
+                            }
+
+                            val sector3250 =
+                                sectorOfPoint3250(
+                                    p3250 = p3250,
+                                    box3250 = filBox3250,
+                                    eye3250 = input3250.eye3250
+                                )
+
+                            val explainedByV93250 =
+                                bestDistPx3250 <= halfMmPx3250
+
+                            paint3250.color =
+                                when (sector3250) {
+
+                                    "TOP" -> {
+                                        top3250++
+
+                                        if (explainedByV93250) {
+                                            topExplained3250++
+                                        }
+
+                                        Color.rgb(255, 140, 0)
+                                    }
+
+                                    "BOTTOM" -> {
+                                        bottom3250++
+
+                                        if (explainedByV93250) {
+                                            bottomExplained3250++
+                                        }
+
+                                        Color.rgb(0, 255, 80)
+                                    }
+
+                                    "NASAL" -> {
+                                        nasal3250++
+
+                                        if (explainedByV93250) {
+                                            nasalExplained3250++
+                                        }
+
+                                        Color.CYAN
+                                    }
+
+                                    else -> {
+                                        temporal3250++
+
+                                        if (explainedByV93250) {
+                                            temporalExplained3250++
+                                        }
+
+                                        Color.BLUE
+                                    }
+                                }
+                            c3250.drawCircle(
+                                p3250.x,
+                                p3250.y,
+                                2.4f,
+                                paint3250
+                            )
+                        }
+                    }
+                }
+            }
+        }
+        val imageToFilCoverage3250 =
+            if (insideBand3250 > 0) {
+                insideHalfMm3250.toFloat() /
+                        insideBand3250.toFloat()
+            } else {
+                Float.NaN
+            }
+        fun sectorCoverage3250(
+            explained3250: Int,
+            total3250: Int
+        ): Float =
+            if (total3250 > 0) {
+                explained3250.toFloat() / total3250.toFloat()
+            } else {
+                Float.NaN
+            }
+
+        val topCoverage3250 =
+            sectorCoverage3250(
+                topExplained3250,
+                top3250
+            )
+
+        val bottomCoverage3250 =
+            sectorCoverage3250(
+                bottomExplained3250,
+                bottom3250
+            )
+
+        val nasalCoverage3250 =
+            sectorCoverage3250(
+                nasalExplained3250,
+                nasal3250
+            )
+
+        val temporalCoverage3250 =
+            sectorCoverage3250(
+                temporalExplained3250,
+                temporal3250
+            )
+        // Centro exacto de la banda = pose V9.
+        drawPolyline3250(
+            c3250 = c3250,
+            pts3250 = validFilPts3250,
+            color3250 = Color.MAGENTA,
             width3250 = 2.8f
         )
 
-        // Caja seed, diagonales y puntos TOP/BOTTOM.
-        drawSeedClassification3250(
-            c3250 = c3250,
-            classifiedFirst3250 = classifiedPeriocular3250
-        )
-
-        drawBox3250(
-            c3250 = c3250,
-            box3250 = classifiedPeriocular3250.seedBox3250,
-            color3250 = Color.WHITE
-        )
-
-        drawPupilAndDirections3250(
-            c3250 = c3250,
-            input3250 = input3250
-        )
-
-        val name3250 =
-            "PIECE_PERIOCULAR_SEED_CLASSIFICATION3250_" +
-                    input3250.eye3250.wireName3250
-
-        saveDebug3250(
-            ctx3250 = input3250.ctx3250,
-            bmp3250 = bmp3250,
-            name3250 = name3250,
-            exactName3250 = true
-        )
-
         Log.d(
             TAG,
-            "PIECE_PERIOCULAR_DRAWING3250" +
-                    "[${input3250.eye3250.wireName3250}] " +
-                    "name=$name3250 " +
-                    "sourcePolys=${input3250.periocularPolys3250.size} " +
-                    "topPts=${classifiedPeriocular3250.topPts3250.size} " +
-                    "bottomPts=${classifiedPeriocular3250.bottomPts3250.size} " +
-                    "topFragments=${classifiedPeriocular3250.topFragments3250.size} " +
-                    "bottomFragments=${classifiedPeriocular3250.bottomFragments3250.size} " +
-                    "passive=true affectsFit=false affectsMetric=false"
-        )
-    }
+            "PIECE_V9_BAND_AUDIT3250[${input3250.eye3250.wireName3250}] " +
+                    "scoreMode=IMAGE_TO_FIL " +
+                    "universeBandMm=${fmt33250(bandMm3250)} " +
+                    "hitTolMm=0.500 " +
+                    "bandPx=${fmt33250(bandPx3250)} " +
 
-    private fun dumpPieceInput3250(
-        input3250: PieceInHoleFitInput3250,
-        innerPolys3250: List<EdgeMapPolylineDebug3250.Polyline3250>,
-        outerPolys3250: List<EdgeMapPolylineDebug3250.Polyline3250>,
-        classifiedFirst3250: ClassifiedFirstEvidence3250
-    ) {
-        val bmp3250 = baseBitmap3250(input3250) ?: return
-        val c3250 = Canvas(bmp3250)
-        val box3250 = bbox3250(input3250.filPresentedLocal3250)
-        val corridorAudit3250 =
-            requiredWidthCorridorAudit3250(
-                input3250 = input3250,
-                fil1003250 = input3250.filPresentedLocal3250
-            )
+                    "rawPts=$rawPts3250 " +
 
-        // FIRST en gris: contexto observado, sin confundirse con el corredor.
-        drawPolys3250(c3250, innerPolys3250, Color.rgb(115, 115, 115), 1.8f)
+                    "evidence=$insideHalfMm3250/$insideBand3250 " +
+                    "explained=${fmt33250(imageToFilCoverage3250)} " +
+                    "topExp=$topExplained3250/$top3250:${fmt33250(topCoverage3250)} " +
+                    "bottomExp=$bottomExplained3250/$bottom3250:${fmt33250(bottomCoverage3250)} " +
+                    "nasalExp=$nasalExplained3250/$nasal3250:${fmt33250(nasalCoverage3250)} " +
+                    "temporalExp=$temporalExplained3250/$temporal3250:${fmt33250(temporalCoverage3250)} " +
+                    "unexplained=$halfToOneMm3250 " +
 
-        // Caja seed y diagonales que congelaron la clasificación.
-        drawSeedClassification3250(
-            c3250 = c3250,
-            classifiedFirst3250 = classifiedFirst3250
-        )
+                    "top=$top3250 " +
+                    "bottom=$bottom3250 " +
+                    "nasal=$nasal3250 " +
+                    "temporal=$temporal3250 " +
 
-        // Todas las sourcePolys que autorizaron el ancho comienzan amarillas.
-        drawPolys3250(c3250, input3250.requiredWidthPolys3250, Color.YELLOW, 4.0f)
-        // Verde: puntos amarillos dentro de 0.98..1.02; curvas: 0.98/1.00/1.02.
-        drawCorridorAudit3250(c3250, corridorAudit3250)
-        drawPupilAndDirections3250(c3250, input3250)
-        drawBox3250(c3250, box3250, Color.WHITE)
-
-        logCorridorAudit3250(
-            input3250 = input3250,
-            stage3250 = "INPUT",
-            audit3250 = corridorAudit3250
-        )
-
-        val name3250 = "PIECE_IN_HOLE_INPUT3250_${input3250.eye3250.wireName3250}"
-        saveDebug3250(input3250.ctx3250, bmp3250, name3250, exactName3250 = true)
-
-        Log.d(
-            TAG,
-            "PIECE_DRAWING3250[${input3250.eye3250.wireName3250}] " +
-                    "kind=input name=$name3250 " +
-                    "firstPolys=${innerPolys3250.size} secondAuditPolys=${outerPolys3250.size} " +
-                    "requiredWidthPolys=${input3250.requiredWidthPolys3250.size} " +
-                    "topPts=${classifiedFirst3250.topPts3250.size} " +
-                    "bottomPts=${classifiedFirst3250.bottomPts3250.size} " +
-                    "classification=seed_box_exact_diagonals_frozen " +
-                    "filPts=${input3250.filPresentedLocal3250.size} secondUsed=false"
-        )
-    }
-
-    private fun dumpPieceOutput3250(
-        input3250: PieceInHoleFitInput3250,
-        fittedLocal3250: List<PointF>,
-        metricScale3250: PostPoseMetricScale3250,
-        metricValid3250: Boolean,
-        reason3250: String
-    ) {
-        val bmp3250 = baseBitmap3250(input3250) ?: return
-        val c3250 = Canvas(bmp3250)
-        val corridorAudit3250 =
-            requiredWidthCorridorAudit3250(
-                input3250 = input3250,
-                fil1003250 = fittedLocal3250
-            )
-
-        // FIRST en gris: contexto observado, sin confundirse con el corredor.
-        drawPolys3250(c3250, input3250.evidencePolys3250, Color.rgb(115, 115, 115), 1.8f)
-        // Todas las sourcePolys que autorizaron el ancho comienzan amarillas.
-        drawPolys3250(c3250, input3250.requiredWidthPolys3250, Color.YELLOW, 4.0f)
-        // El output audita el mismo FIL final recibido por Piece.
-        drawCorridorAudit3250(c3250, corridorAudit3250)
-        drawPupilAndDirections3250(c3250, input3250)
-
-        logCorridorAudit3250(
-            input3250 = input3250,
-            stage3250 = "OUTPUT",
-            audit3250 = corridorAudit3250
-        )
-
-        val name3250 = "PIECE_IN_HOLE_OUTPUT3250_${input3250.eye3250.wireName3250}"
-        saveDebug3250(input3250.ctx3250, bmp3250, name3250, exactName3250 = true)
-
-        Log.d(
-            TAG,
-            "PIECE_DRAWING3250[${input3250.eye3250.wireName3250}] " +
-                    "kind=output name=$name3250 " +
-                    "requiredWidthPolys=${input3250.requiredWidthPolys3250.size} " +
-                    "radialWidthPx=${fmt13250(metricScale3250.radialWidthPx3250)} " +
-                    "hboxPostPoseMm=${fmt33250(metricScale3250.hboxPostPoseMm3250)} " +
-                    "pxmmPostPose=${fmt33250(metricScale3250.pxPerMm3250)} " +
-                    "filPts=${fittedLocal3250.size} metricValid=$metricValid3250 " +
-                    "reason=$reason3250"
+                    "passive=true " +
+                    "affectsPose=false " +
+                    "affectsMetric=false"
         )
     }
 
@@ -1719,45 +1851,6 @@ object PieceInHoleFit3250 {
                     "$polyText3250 " +
                     "passive=true affectsFit=false affectsMetric=false"
         )
-    }
-    private fun saveDebug3250(
-        ctx3250: Context?,
-        bmp3250: Bitmap,
-        name3250: String,
-        exactName3250: Boolean = false
-    ): String? {
-        val ctxSafe3250 = ctx3250 ?: return null
-
-        return try {
-            val time3250 = SimpleDateFormat("yyyyMMdd_HHmmss_SSS", Locale.US).format(Date())
-            val fileName3250 = if (exactName3250) "$name3250.png" else "${name3250}_$time3250.png"
-
-            val values3250 = ContentValues().apply {
-                put(MediaStore.Images.Media.DISPLAY_NAME, fileName3250)
-                put(MediaStore.Images.Media.MIME_TYPE, "image/png")
-                put(MediaStore.Images.Media.RELATIVE_PATH, "Pictures/medirDNP")
-                put(MediaStore.Images.Media.IS_PENDING, 1)
-            }
-
-            val resolver3250 = ctxSafe3250.contentResolver
-            val uri3250 = resolver3250.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values3250)
-                ?: return null
-
-            resolver3250.openOutputStream(uri3250)?.use { out3250 ->
-                bmp3250.compress(Bitmap.CompressFormat.PNG, 100, out3250)
-            } ?: return null
-
-            values3250.clear()
-            values3250.put(MediaStore.Images.Media.IS_PENDING, 0)
-            resolver3250.update(uri3250, values3250, null, null)
-
-            Log.d(TAG, "DBG saved medirDNP: $uri3250 name=$fileName3250")
-
-            uri3250.toString()
-        } catch (t3250: Throwable) {
-            Log.w(TAG, "PieceInHole debug save failed name=$name3250", t3250)
-            null
-        }
     }
 
     private fun nearestDistance3250(
