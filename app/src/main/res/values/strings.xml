@@ -34,6 +34,7 @@
     <string name="capture_processing">Procesando trazado…</string>
     <string name="capture_no_ref_guide">No se detectó la guía de 100 mm.</string>
     <string name="capture_trace_failed">No se pudo trazar la lente.</string>
+    <string name="capture_lighting_error_3250">Error de iluminación. Utilice luz indirecta y repita la captura.</string>
     <string name="capture_face_hint">Colocá al paciente a 1 m, con mirada al frente. Cuando veas el aro del armazón calzado con el contorno verde, capturá.</string>
     <string name="capture_face_cd_capture">Capturar foto de cara</string>
     <string name="capture_face_order_label">Orden: %1$s</string>
@@ -47,6 +48,11 @@
     <string name="results_precal_calculating_preview">Calculando comparación…</string>
     <string name="results_precal_rotate_label">Rotación del eje</string>
     <string name="results_precal_curve_profile_label">Tipo de armazón:</string>
+    <string name="results_precal_captured_lens_title">Lente escaneada</string>
+    <string name="results_precal_lens_od">Lente OD</string>
+    <string name="results_precal_lens_oi">Lente OI</string>
+    <string name="results_precal_estimated_curve_fmt">Curva estimada: Base %1$d</string>
+    <string name="results_precal_estimated_curve_unavailable">Curva estimada: —</string>
     <string name="results_precal_curve_profile_normal">Normal</string>
     <string name="results_precal_curve_profile_wrap">Envolvente</string>
     <string name="fil_profile_normal">Normal</string>
