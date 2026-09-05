@@ -23,6 +23,7 @@ android {
         targetSdk = 35
         versionCode = 1
         versionName = "1.0.0"
+        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables { useSupportLibrary = true }
     }
 
@@ -51,21 +52,15 @@ android {
         resources { excludes += "/META-INF/{AL2.0,LGPL2.1}" }
         jniLibs { useLegacyPackaging = false }
     }
-
 }
 
-// ✅ Toolchain + jvmTarget 17 (para Kotlin)
 kotlin { jvmToolchain(17) }
 
 tasks.withType<KotlinCompile>().configureEach {
     compilerOptions { jvmTarget.set(JvmTarget.JVM_17) }
 }
 
-
 dependencies {
-    // ⚠️ Importante: NO mezcles "libs.androidx.camera.*" con strings con versión distinta.
-    // Elegí uno solo (catálogo o hardcode) y que TODAS las camera-* tengan la MISMA versión.
-
     implementation("androidx.camera:camera-core:1.5.3")
     implementation("androidx.camera:camera-camera2:1.5.3")
     implementation("androidx.camera:camera-lifecycle:1.5.3")
@@ -75,8 +70,6 @@ dependencies {
 
     implementation("com.microsoft.onnxruntime:onnxruntime-android:1.24.2")
     implementation("org.opencv:opencv:4.13.0")
-
-    // ...el resto de tus deps
 
     implementation("androidx.core:core-ktx:1.17.0")
     implementation(libs.androidx.appcompat.v170)
@@ -88,11 +81,13 @@ dependencies {
 
     implementation(libs.tasks.vision)
     implementation(libs.face.detection)
-
     implementation("com.google.code.gson:gson:2.13.2")
-
     implementation(libs.material.v1120)
     implementation(libs.androidx.core.splashscreen)
     implementation(libs.androidx.remote.creation.compose)
     implementation(libs.androidx.ui.geometry)
+
+    testImplementation("junit:junit:4.13.2")
+    androidTestImplementation("androidx.test.ext:junit:1.3.0")
+    androidTestImplementation("androidx.test:runner:1.7.0")
 }
