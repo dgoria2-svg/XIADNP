@@ -458,7 +458,9 @@ object DnpFacePipeline3250 {
                     roiRectGlobal3250 = roiOdEdgeGlobal3250,
                     debugTag3250 = "OD",
                     vetoMaskRoiU83250 =
-                        edgeAnatomyMasksOd3250.hardVetoU83250
+                        edgeAnatomyMasksOd3250.hardVetoU83250,
+                    softVetoMaskRoiU83250 =
+                        edgeAnatomyMasksOd3250.softVetoU83250
                 )
             } catch (t: Throwable) {
                 Log.e(TAG, "CHK3250 FAIL ROI EDGE OD", t)
@@ -475,7 +477,9 @@ object DnpFacePipeline3250 {
                     roiRectGlobal3250 = roiOiEdgeGlobal3250,
                     debugTag3250 = "OI",
                     vetoMaskRoiU83250 =
-                        edgeAnatomyMasksOi3250.hardVetoU83250
+                        edgeAnatomyMasksOi3250.hardVetoU83250,
+                    softVetoMaskRoiU83250 =
+                        edgeAnatomyMasksOi3250.softVetoU83250
                 )
             } catch (t: Throwable) {
                 Log.e(TAG, "CHK3250 FAIL ROI EDGE OI", t)
@@ -857,7 +861,7 @@ object DnpFacePipeline3250 {
 //
 // gray crudo
 // → EdgeMap
-// → hard anatómico + ceja soft protegida por onnx
+// → hard anatómico
 // → polilíneas
 //
 // La rama blurSoft + blurStrong queda sólo para comparación.
@@ -960,7 +964,7 @@ object DnpFacePipeline3250 {
                         "RIM_POLY_EVIDENCE_${eyeLabel3250}_${System.currentTimeMillis()}"
                 )
                 EdgeMapPolylineDebug3250.Result3250(
-                    noiseFiltered3250,
+                    polyEvidenceAudit3250.participatingPolys3250,
                     raw3250.width,
                     raw3250.height
                 )
@@ -2136,7 +2140,119 @@ object DnpFacePipeline3250 {
                 name3250 = "PREFIT_FIRST_HIT_RADIAL_OI.png"
             )
         }
+        val corrV9RigidOd3250 =
+            traceStage3250("v9_rigid_refine_od_compute") {
 
+                DebugPieceInHole3250.computeFirstHitRadialFitAudit3250(
+                    side3250 = "OD_V9_RIGID_REFINE",
+
+                    principalInnerStructure3250 =
+                        irisRadialOd3250.firstFragments3250,
+
+                    /*
+                     * IMPORTANTE:
+                     * ésta ya es la pose inicial encontrada por V9.
+                     *
+                     * DebugPiece no parte nuevamente del FIL radial.
+                     * Sólo termina de acomodar Y + giro.
+                     */
+                    filBaseLocal3250 =
+                        v9FitOd3250.transformedFilPtsPx3250,
+
+                    pupilLocal3250 =
+                        preSeedPupilOdLocal3250,
+
+                    /*
+                     * La geometría que entra ya está escalada por V9.
+                     * Esta escala sólo sirve para gates físicos;
+                     * DebugPiece NO vuelve a escalar.
+                     */
+                    pxmmForGap3250 =
+                        v9FitOd3250.pxPerMm3250,
+
+                    roiW3250 =
+                        edgePackOd3250.w3250,
+
+                    roiH3250 =
+                        edgePackOd3250.h3250,
+
+                    secondaryInnerStructure3250 =
+                        irisRadialOd3250.secondFragments3250,
+
+                    /*
+                     * Las paredes X siguen siendo autoridad radial.
+                     * DebugPiece no tiene permiso para mover X ni escala.
+                     */
+                    selectedXProbe3250 =
+                        radialSelectedOdProbe3250,
+
+                    firstIndexedFragments3250 =
+                        irisRadialOd3250.firstIndexedFragments3250
+                )
+            }
+
+
+        val corrV9RigidOi3250 =
+            traceStage3250("v9_rigid_refine_oi_compute") {
+
+                DebugPieceInHole3250.computeFirstHitRadialFitAudit3250(
+                    side3250 = "OI_V9_RIGID_REFINE",
+
+                    principalInnerStructure3250 =
+                        irisRadialOi3250.firstFragments3250,
+
+                    filBaseLocal3250 =
+                        v9FitOi3250.transformedFilPtsPx3250,
+
+                    pupilLocal3250 =
+                        preSeedPupilOiLocal3250,
+
+                    pxmmForGap3250 =
+                        v9FitOi3250.pxPerMm3250,
+
+                    roiW3250 =
+                        edgePackOi3250.w3250,
+
+                    roiH3250 =
+                        edgePackOi3250.h3250,
+
+                    secondaryInnerStructure3250 =
+                        irisRadialOi3250.secondFragments3250,
+
+                    selectedXProbe3250 =
+                        radialSelectedOiProbe3250,
+
+                    firstIndexedFragments3250 =
+                        irisRadialOi3250.firstIndexedFragments3250
+                )
+            }
+
+
+        Log.d(
+            TAG,
+            "V9_RIGID_REFINE3250[OD] " +
+                    "v9Rot=${fmt13250(v9FitOd3250.rotationDeg3250)} " +
+                    "residualRot=${fmt13250(corrV9RigidOd3250.rotDeg3250)} " +
+                    "finalRot=${fmt13250(
+                        v9FitOd3250.rotationDeg3250 +
+                                corrV9RigidOd3250.rotDeg3250
+                    )} " +
+                    "residualDy=${fmt13250(corrV9RigidOd3250.dy3250)} " +
+                    "valid=${corrV9RigidOd3250.valid3250}"
+        )
+
+        Log.d(
+            TAG,
+            "V9_RIGID_REFINE3250[OI] " +
+                    "v9Rot=${fmt13250(v9FitOi3250.rotationDeg3250)} " +
+                    "residualRot=${fmt13250(corrV9RigidOi3250.rotDeg3250)} " +
+                    "finalRot=${fmt13250(
+                        v9FitOi3250.rotationDeg3250 +
+                                corrV9RigidOi3250.rotDeg3250
+                    )} " +
+                    "residualDy=${fmt13250(corrV9RigidOi3250.dy3250)} " +
+                    "valid=${corrV9RigidOi3250.valid3250}"
+        )
         val firstHitPieceSeedOk3250 =
             corrFirstHitRadialOd3250.valid3250 &&
                     corrFirstHitRadialOi3250.valid3250 &&
@@ -2806,15 +2922,25 @@ object DnpFacePipeline3250 {
                 filOverInnerMmPerSide3250 = filOverInnerMmPerSide
             )
 
+// ============================================================
+// V9 = POSE INICIAL
+// DEBUGPIECE = REFINAMIENTO RÍGIDO FINAL DE Y + ROTACIÓN
+// ============================================================
+
 // ------------------------------------------------------------
-// 2. V9 sólo pasa a pose final si ambos ojos tienen
-// solución real, fuerte, escala válida y FIL transformado.
+// V9 ya no necesita ser STRONG como pose final.
+//
+// V9 solamente debe entregar:
+// - una geometría válida;
+// - escala válida;
+// - FIL transformado.
+//
+// La validación final de la pose la hace corrV9Rigid...
+// usando TOP + BOTTOM y manteniendo X/escala bloqueados.
 // ------------------------------------------------------------
         val v9Ready3250 =
             v9FitOd3250.available3250 &&
-                    v9FitOd3250.fitStrong3250 &&
                     v9FitOi3250.available3250 &&
-                    v9FitOi3250.fitStrong3250 &&
 
                     v9FitOd3250.pxPerMm3250.isFinite() &&
                     v9FitOd3250.pxPerMm3250 > 0.1f &&
@@ -2823,56 +2949,102 @@ object DnpFacePipeline3250 {
                     v9FitOi3250.pxPerMm3250 > 0.1f &&
 
                     v9FitOd3250.transformedFilPtsPx3250.size >= 16 &&
-                    v9FitOi3250.transformedFilPtsPx3250.size >= 16
+                    v9FitOi3250.transformedFilPtsPx3250.size >= 16 &&
+
+                    corrV9RigidOd3250.valid3250 &&
+                    corrV9RigidOi3250.valid3250 &&
+
+                    corrV9RigidOd3250.ptsLocal3250.size >= 16 &&
+                    corrV9RigidOi3250.ptsLocal3250.size >= 16
+
 
 // ------------------------------------------------------------
-// 3. V9 viene ROI-LOCAL.
-// Lo pasamos a coordenadas GLOBAL de la foto.
-// NO se rota, escala ni desplaza nuevamente.
+// V9 + refinamiento rígido vienen ROI-LOCAL.
+//
+// IMPORTANTE:
+// corrV9Rigid...ptsLocal ya contiene:
+//
+//   pose V9
+//      +
+//   corrección residual Y + ROT
+//
+// NO aplicar ninguna otra rotación ni desplazamiento.
+// Sólo pasar ROI-LOCAL -> GLOBAL.
 // ------------------------------------------------------------
         val v9PlacedOdGlobal3250 =
             if (v9Ready3250) {
-                v9FitOd3250.transformedFilPtsPx3250.map { p3250 ->
+
+                corrV9RigidOd3250.ptsLocal3250.map { p3250 ->
                     PointF(
                         p3250.x +
                                 edgePackOd3250.roiRectGlobal3250.left.toFloat(),
+
                         p3250.y +
                                 edgePackOd3250.roiRectGlobal3250.top.toFloat()
                     )
                 }
+
             } else {
                 null
             }
 
+
         val v9PlacedOiGlobal3250 =
             if (v9Ready3250) {
-                v9FitOi3250.transformedFilPtsPx3250.map { p3250 ->
+
+                corrV9RigidOi3250.ptsLocal3250.map { p3250 ->
                     PointF(
                         p3250.x +
                                 edgePackOi3250.roiRectGlobal3250.left.toFloat(),
+
                         p3250.y +
                                 edgePackOi3250.roiRectGlobal3250.top.toFloat()
                     )
                 }
+
             } else {
                 null
             }
 
+
 // ------------------------------------------------------------
-// 4. FitPack V9.
+// Log del contrato final.
 //
-// IMPORTANTE:
-// partimos del FitPack Piece para conservar el contrato,
-// estados y demás metadata ya existente.
+// rotFinal = rotación V9 inicial + corrección residual rígida.
+// ------------------------------------------------------------
+        Log.d(
+            TAG,
+            "V9_FINAL_RIGID_POSE3250 " +
+
+                    "odV9Rot=${fmt13250(v9FitOd3250.rotationDeg3250)} " +
+                    "odResidualRot=${fmt13250(corrV9RigidOd3250.rotDeg3250)} " +
+                    "odFinalRot=${fmt13250(
+                        v9FitOd3250.rotationDeg3250 +
+                                corrV9RigidOd3250.rotDeg3250
+                    )} " +
+                    "odResidualDy=${fmt13250(corrV9RigidOd3250.dy3250)} " +
+
+                    "oiV9Rot=${fmt13250(v9FitOi3250.rotationDeg3250)} " +
+                    "oiResidualRot=${fmt13250(corrV9RigidOi3250.rotDeg3250)} " +
+                    "oiFinalRot=${fmt13250(
+                        v9FitOi3250.rotationDeg3250 +
+                                corrV9RigidOi3250.rotDeg3250
+                    )} " +
+                    "oiResidualDy=${fmt13250(corrV9RigidOi3250.dy3250)} " +
+
+                    "ready=$v9Ready3250"
+        )
+
+
+// ------------------------------------------------------------
+// FitPack final.
 //
-// Sólo sustituimos:
-// - pose FIL
-// - px/mm OD
-// - px/mm OI
-// - bottom Y
-// - source
+// La escala sigue siendo la calculada por V9.
+// DebugPiece NO modifica escala.
 //
-// No existe ninguna transformación posterior.
+// La geometría final sí es:
+//
+//        V9 + rigid Y/ROT
 // ------------------------------------------------------------
         val fitV9Test3250 =
             if (
@@ -2880,12 +3052,8 @@ object DnpFacePipeline3250 {
                 v9PlacedOdGlobal3250 != null &&
                 v9PlacedOiGlobal3250 != null
             ) {
-                fit.copy(
-                    pxPerMmOd3250 =
-                        v9FitOd3250.pxPerMm3250,
 
-                    pxPerMmOi3250 =
-                        v9FitOi3250.pxPerMm3250,
+                fit.copy(
 
                     placedOdUsed =
                         v9PlacedOdGlobal3250,
@@ -2904,23 +3072,24 @@ object DnpFacePipeline3250 {
                         ),
 
                     fitSourceOd3250 =
-                        "v9_frozen_pose",
+                        "v9_rigid_refined_pose_piece_scale",
 
                     fitSourceOi3250 =
-                        "v9_frozen_pose",
+                        "v9_rigid_refined_pose_piece_scale",
 
                     metricReasonOd3250 =
-                        "v9_frozen_pose_test",
+                        "v9_pose_plus_debugpiece_piece_pxmm",
 
                     metricReasonOi3250 =
-                        "v9_frozen_pose_test"
+                        "v9_pose_plus_debugpiece_piece_pxmm"
                 )
+
             } else {
                 null
             }
 
 // ------------------------------------------------------------
-// 5. Métricas calculadas directamente desde la pose V9.
+// 5. Métricas calculadas desde pose V9 + escala Piece.
 // ------------------------------------------------------------
         val metricsV9Test3250 =
             fitV9Test3250?.let { fitV93250 ->
@@ -2933,7 +3102,6 @@ object DnpFacePipeline3250 {
                         filOverInnerMmPerSide
                 )
             }
-
 // ------------------------------------------------------------
 // 6. Autoridad para ESTA PRUEBA.
 //

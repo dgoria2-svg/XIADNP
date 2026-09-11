@@ -6,15 +6,13 @@ import android.content.ContentValues
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Rect
-import android.os.Build
 import android.provider.MediaStore
 import android.util.Log
+import androidx.core.graphics.createBitmap
 import org.opencv.android.Utils
 import org.opencv.core.CvType
 import org.opencv.core.Mat
 import org.opencv.imgproc.Imgproc
-import java.io.File
-import java.io.FileOutputStream
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -32,16 +30,17 @@ object EdgeMapBuilder3250 {
     // ============================================================
     // EDGEMAP MAGNITUD + RECONSTRUCCIÓN ORIENTADA
     //
-    // Base congelada de la prueba visual:
     // - fuente: Y / gray
     // - Sobel 3x3
     // - magnitud sqrt(gx² + gy²)
     // - normalización P99.8 -> 0..255
     // - STRONG = 88
     // - WEAK/FLOOR = 45
+    // - SOFT VETO solamente sobre [45, 88)
+    // - STRONG >= 88 NO es eliminado por soft veto
     // - coherencia local 5x5
     // - mínimo 2 vecinos coherentes
-    // - tolerancia angular 25°
+    // - tolerancia angular 35°
     // - propagación orientada desde STRONG
     // - SIN NMS
     // - SIN puente morfológico
@@ -49,7 +48,8 @@ object EdgeMapBuilder3250 {
     // - SIN Canny
     // - SIN connected-components previo al veto
     //
-    // El hard veto anatómico se mantiene y se aplica al final.
+    // HARD veto anatómico:
+    // se aplica al final y elimina incluso STRONG.
     // ============================================================
 
     private const val EDGEMAP_MAG_CAP_PCTL_3250 = 0.998f
@@ -59,8 +59,8 @@ object EdgeMapBuilder3250 {
     private const val EDGEMAP_COHERENCE_RADIUS_3250 = 2 // 5x5
     private const val EDGEMAP_COHERENCE_MIN_NEIGHBORS_3250 = 2
 
-    // cos(25°)
-    private const val EDGEMAP_ORIENTATION_COS_25_3250 = 0.9063078f
+    // cos(35°)
+    private const val EDGEMAP_ORIENTATION_COS_35_3250 = 0.8191520f
 
     // Durante la propagación 8-neighbor:
     // el desplazamiento debe ser preferentemente tangencial al borde.
@@ -107,6 +107,7 @@ object EdgeMapBuilder3250 {
         w3250: Int,
         h3250: Int,
         hardVetoMaskU83250: ByteArray?,
+        softVetoMaskU83250: ByteArray?,
         debugTag3250: String
     ): OfficialEdgeResult3250 {
 
@@ -122,17 +123,20 @@ object EdgeMapBuilder3250 {
             "hardVetoMaskU83250"
         )
 
+        validateMaskSize3250(
+            softVetoMaskU83250,
+            n3250,
+            "softVetoMaskU83250"
+        )
+
         // ------------------------------------------------------------
         // 1) SOBEL 3x3 DIRECTO SOBRE Y/GRAY.
-        // No Gaussian previo.
         // ------------------------------------------------------------
 
         val gxMap3250 = FloatArray(n3250)
         val gyMap3250 = FloatArray(n3250)
         val magMap3250 = FloatArray(n3250)
 
-        // Normal del gradiente unitaria.
-        // Sirve para comparar orientación sin atan2/cos por píxel.
         val nxMap3250 = FloatArray(n3250)
         val nyMap3250 = FloatArray(n3250)
 
@@ -165,19 +169,11 @@ object EdgeMapBuilder3250 {
                 val p21 = grayAt3250(offDn3250 + x3250)
                 val p22 = grayAt3250(offDn3250 + x3250 + 1)
 
-                // Sobel X clásico 3x3:
-                // [-1  0 +1]
-                // [-2  0 +2]
-                // [-1  0 +1]
                 val gx3250 =
                     (p02 - p00) +
                             2f * (p12 - p10) +
                             (p22 - p20)
 
-                // Sobel Y clásico 3x3:
-                // [-1 -2 -1]
-                // [ 0  0  0]
-                // [+1 +2 +1]
                 val gy3250 =
                     (p20 - p00) +
                             2f * (p21 - p01) +
@@ -205,18 +201,25 @@ object EdgeMapBuilder3250 {
                     val gxI3250 = gx3250.roundToInt()
                     val gyI3250 = gy3250.roundToInt()
 
-                    dir3250[i3250] = edgeMapQuantizeDir3250(
-                        gx3250 = gxI3250,
-                        gy3250 = gyI3250,
-                        ax3250 = abs(gxI3250),
-                        ay3250 = abs(gyI3250)
-                    ).toByte()
+                    dir3250[i3250] =
+                        edgeMapQuantizeDir3250(
+                            gx3250 = gxI3250,
+                            gy3250 = gyI3250,
+                            ax3250 = abs(gxI3250),
+                            ay3250 = abs(gyI3250)
+                        ).toByte()
                 }
             }
         }
 
         // ------------------------------------------------------------
         // 2) NORMALIZACIÓN ROBUSTA P99.8 -> 255.
+        //
+        // SOFT MASK:
+        //
+        // < 45      -> ya queda afuera
+        // 45..87    -> soft mask puede eliminar
+        // >= 88     -> STRONG, soft mask NO elimina
         // ------------------------------------------------------------
 
         val positives3250 = FloatArray(positiveCount3250)
@@ -237,12 +240,17 @@ object EdgeMapBuilder3250 {
             )
 
         val normalizationDen3250 =
-            if (p998Magnitude3250 > 1e-6f) p998Magnitude3250 else 1f
+            if (p998Magnitude3250 > 1e-6f) {
+                p998Magnitude3250
+            } else {
+                1f
+            }
 
         val magU83250 = ByteArray(n3250)
 
         var strongCount3250 = 0
         var weakCandidateCount3250 = 0
+        var softBlockedCount3250 = 0
 
         val strongMask3250 = ByteArray(n3250)
         val candidateMask3250 = ByteArray(n3250)
@@ -256,7 +264,23 @@ object EdgeMapBuilder3250 {
 
             magU83250[i3250] = normalized3250.toByte()
 
-            if (normalized3250 >= EDGEMAP_WEAK_FLOOR_3250) {
+            val softMaskHit3250 =
+                softVetoMaskU83250 != null &&
+                        (softVetoMaskU83250[i3250].toInt() and 0xFF) != 0
+
+            val blockedBySoft3250 =
+                softMaskHit3250 &&
+                        normalized3250 >= EDGEMAP_WEAK_FLOOR_3250 &&
+                        normalized3250 < EDGEMAP_STRONG_3250
+
+            if (blockedBySoft3250) {
+                softBlockedCount3250++
+            }
+
+            if (
+                normalized3250 >= EDGEMAP_WEAK_FLOOR_3250 &&
+                !blockedBySoft3250
+            ) {
                 candidateMask3250[i3250] = 1
                 weakCandidateCount3250++
             }
@@ -273,8 +297,8 @@ object EdgeMapBuilder3250 {
         // Un candidato WEAK no vive por intensidad sola.
         // Debe encontrar al menos 2 vecinos:
         // - también candidatos;
-        // - con orientación de gradiente compatible <= 25°;
-        // - ubicados preferentemente sobre la tangente del borde.
+        // - orientación compatible <= 35°;
+        // - preferentemente sobre tangente.
         // ------------------------------------------------------------
 
         val coherentMask3250 = ByteArray(n3250)
@@ -298,7 +322,6 @@ object EdgeMapBuilder3250 {
                     continue
                 }
 
-                // Tangente = (-ny, nx)
                 val tx3250 = -ny3250
                 val ty3250 = nx3250
 
@@ -327,15 +350,16 @@ object EdgeMapBuilder3250 {
                             continue
                         }
 
-                        // Orientación sin signo:
-                        // gradientes opuestos representan el mismo eje de borde.
                         val orientationDot3250 =
                             abs(
                                 nx3250 * nx23250 +
                                         ny3250 * ny23250
                             )
 
-                        if (orientationDot3250 < EDGEMAP_ORIENTATION_COS_25_3250) {
+                        if (
+                            orientationDot3250 <
+                            EDGEMAP_ORIENTATION_COS_35_3250
+                        ) {
                             continue
                         }
 
@@ -372,6 +396,7 @@ object EdgeMapBuilder3250 {
         }
 
         // STRONG siempre puede actuar como semilla.
+        // El soft veto NO elimina STRONG.
         for (i3250 in 0 until n3250) {
             if (strongMask3250[i3250].toInt() != 0) {
                 coherentMask3250[i3250] = 1
@@ -380,11 +405,6 @@ object EdgeMapBuilder3250 {
 
         // ------------------------------------------------------------
         // 4) RECONSTRUCCIÓN ORIENTADA.
-        //
-        // Semillas = STRONG >= 88.
-        // Propagación = únicamente por candidatos coherentes.
-        //
-        // No hay puente, close, dilate ni NMS.
         // ------------------------------------------------------------
 
         val reconstructedU83250 = ByteArray(n3250)
@@ -466,7 +486,7 @@ object EdgeMapBuilder3250 {
 
                     if (
                         orientationDot3250 <
-                        EDGEMAP_ORIENTATION_COS_25_3250
+                        EDGEMAP_ORIENTATION_COS_35_3250
                     ) {
                         continue
                     }
@@ -504,9 +524,8 @@ object EdgeMapBuilder3250 {
         // ------------------------------------------------------------
         // 5) HARD VETO ANATÓMICO.
         //
-        // Importante:
-        // no hacemos connected-components después.
-        // Si el veto corta un arco, conservamos los fragmentos físicos.
+        // A diferencia del soft:
+        // HARD elimina cualquier borde, incluso STRONG.
         // ------------------------------------------------------------
 
         val finalU83250 =
@@ -540,9 +559,14 @@ object EdgeMapBuilder3250 {
         val coherentNz3250 =
             countNonZero3250(coherentMask3250)
 
-        val maskNz3250 =
+        val hardMaskNz3250 =
             countNonZero3250(
                 hardVetoMaskU83250 ?: ByteArray(0)
+            )
+
+        val softMaskNz3250 =
+            countNonZero3250(
+                softVetoMaskU83250 ?: ByteArray(0)
             )
 
         if (DEBUG_EDGE_SOURCE_AUDIT_3250) {
@@ -558,11 +582,13 @@ object EdgeMapBuilder3250 {
                         "weakFloor=$EDGEMAP_WEAK_FLOOR_3250 " +
                         "strongNZ=$strongCount3250 " +
                         "weakCandidatesNZ=$weakCandidateCount3250 " +
+                        "softMaskNZ=$softMaskNz3250 " +
+                        "softBlockedWeakNZ=$softBlockedCount3250 " +
                         "coherentNZ=$coherentNz3250 " +
                         "reconstructedNZ=$preMaskNz3250 " +
-                        "maskNZ=$maskNz3250 " +
+                        "hardMaskNZ=$hardMaskNz3250 " +
                         "finalNZ=$finalNz3250 " +
-                        "angle=25deg " +
+                        "angle=35deg " +
                         "window=5x5 " +
                         "minNeighbors=$EDGEMAP_COHERENCE_MIN_NEIGHBORS_3250 " +
                         "bridge=false morphology=false nms=false canny=false"
@@ -588,8 +614,12 @@ object EdgeMapBuilder3250 {
         roiRectGlobal3250: Rect,
         debugTag3250: String = "ROI",
 
-        // Hard veto anatómico ROI-local.
-        vetoMaskRoiU83250: ByteArray? = null
+        // Hard veto ROI-local: absoluto.
+        vetoMaskRoiU83250: ByteArray? = null,
+
+        // Soft veto ROI-local:
+        // solamente elimina magnitudes [WEAK_FLOOR, STRONG).
+        softVetoMaskRoiU83250: ByteArray? = null
     ): RoiEdgePack3250 {
 
         val roi =
@@ -610,8 +640,11 @@ object EdgeMapBuilder3250 {
             TAG,
             "EDGE_MASKS[$debugTag3250] " +
                     "hard=${countNonZero3250(vetoMaskRoiU83250 ?: ByteArray(0))} " +
+                    "soft=${countNonZero3250(softVetoMaskRoiU83250 ?: ByteArray(0))} " +
                     "roiLocalHard=${vetoMaskRoiU83250 != null} " +
-                    "mode=roi_local_surgical_veto"
+                    "roiLocalSoft=${softVetoMaskRoiU83250 != null} " +
+                    "softBand=${EDGEMAP_WEAK_FLOOR_3250}.." +
+                    "${EDGEMAP_STRONG_3250 - 1}"
         )
 
         val roiBmp =
@@ -653,11 +686,6 @@ object EdgeMapBuilder3250 {
                 )
         }
 
-        // En el camino Bitmap/JPEG que probamos,
-        // OpenCV BGR2GRAY coincide píxel a píxel con Y de YCrCb.
-        //
-        // Si más adelante conectamos directamente ImageProxy YUV_420_888,
-        // este punto debe recibir planes[0] para probar Y nativo real.
         val gray = Mat()
 
         Imgproc.cvtColor(
@@ -675,21 +703,25 @@ object EdgeMapBuilder3250 {
                 w3250 = roi.width(),
                 h3250 = roi.height(),
                 hardVetoMaskU83250 = vetoMaskRoiU83250,
+                softVetoMaskU83250 = softVetoMaskRoiU83250,
                 debugTag3250 = debugTag3250
             )
 
         if (DEBUG_SAVE_EDGE_PNG_3250 && ctx3250 != null) {
-            val stamp3250 = SimpleDateFormat(
-                "yyyyMMdd_HHmmss_SSS",
-                Locale.US
-            ).format(Date())
+
+            val stamp3250 =
+                SimpleDateFormat(
+                    "yyyyMMdd_HHmmss_SSS",
+                    Locale.US
+                ).format(Date())
 
             saveDebugU8ToPictures3250(
                 ctx3250 = ctx3250,
                 dataU83250 = grayRawU83250,
                 w3250 = roi.width(),
                 h3250 = roi.height(),
-                fileName3250 = "EDGE_RECON_${debugTag3250}_01_GRAY_$stamp3250.png"
+                fileName3250 =
+                    "EDGE_RECON_${debugTag3250}_01_GRAY_$stamp3250.png"
             )
 
             saveDebugU8ToPictures3250(
@@ -697,7 +729,8 @@ object EdgeMapBuilder3250 {
                 dataU83250 = officialEdge3250.magNormalizedU83250,
                 w3250 = roi.width(),
                 h3250 = roi.height(),
-                fileName3250 = "EDGE_RECON_${debugTag3250}_02_MAG_P998_$stamp3250.png"
+                fileName3250 =
+                    "EDGE_RECON_${debugTag3250}_02_MAG_P998_$stamp3250.png"
             )
 
             saveDebugU8ToPictures3250(
@@ -705,7 +738,8 @@ object EdgeMapBuilder3250 {
                 dataU83250 = officialEdge3250.edgeFinalU83250,
                 w3250 = roi.width(),
                 h3250 = roi.height(),
-                fileName3250 = "EDGE_RECON_${debugTag3250}_03_FINAL_45_25_$stamp3250.png"
+                fileName3250 =
+                    "EDGE_RECON_${debugTag3250}_03_FINAL_45_35_$stamp3250.png"
             )
         }
 
@@ -754,7 +788,7 @@ object EdgeMapBuilder3250 {
                         "roi=(%d,%d %dx%d) " +
                         "source=SOBEL_MAG_RECON " +
                         "pctl=99.8 strong=%d weak=%d " +
-                        "angle=25 window=5 minNeighbors=2 " +
+                        "angle=35 window=5 minNeighbors=2 " +
                         "rawNZ=%d postNZ=%d",
                 debugTag3250,
                 roi.left,
@@ -902,11 +936,7 @@ object EdgeMapBuilder3250 {
         }
 
         val bmp3250 =
-            Bitmap.createBitmap(
-                w3250,
-                h3250,
-                Bitmap.Config.ARGB_8888
-            )
+            createBitmap(w3250, h3250)
 
         val pixels3250 =
             IntArray(
@@ -914,6 +944,7 @@ object EdgeMapBuilder3250 {
             )
 
         for (i3250 in dataU83250.indices) {
+
             val v3250 =
                 dataU83250[i3250].toInt() and 0xFF
 
@@ -936,133 +967,89 @@ object EdgeMapBuilder3250 {
 
         return try {
 
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            val values3250 =
+                ContentValues().apply {
 
-                val values3250 =
-                    ContentValues().apply {
-                        put(
-                            MediaStore.Images.Media.DISPLAY_NAME,
-                            fileName3250
-                        )
-                        put(
-                            MediaStore.Images.Media.MIME_TYPE,
-                            "image/png"
-                        )
-                        put(
-                            MediaStore.Images.Media.RELATIVE_PATH,
-                            "Pictures/medirDNP"
-                        )
-                        put(
-                            MediaStore.Images.Media.IS_PENDING,
-                            1
-                        )
-                    }
-
-                val resolver3250 =
-                    ctx3250.contentResolver
-
-                val uri3250 =
-                    resolver3250.insert(
-                        MediaStore.Images.Media.EXTERNAL_CONTENT_URI,
-                        values3250
-                    ) ?: return null
-
-                try {
-
-                    resolver3250
-                        .openOutputStream(uri3250)
-                        ?.use { out3250 ->
-
-                            check(
-                                bmp3250.compress(
-                                    Bitmap.CompressFormat.PNG,
-                                    100,
-                                    out3250
-                                )
-                            ) {
-                                "DEBUG_EDGE3250 png_compress_failed"
-                            }
-                        }
-                        ?: error(
-                            "DEBUG_EDGE3250 output_stream_null"
-                        )
-
-                    values3250.clear()
-
-                    values3250.put(
-                        MediaStore.Images.Media.IS_PENDING,
-                        0
-                    )
-
-                    resolver3250.update(
-                        uri3250,
-                        values3250,
-                        null,
-                        null
-                    )
-
-                    Log.d(
-                        TAG,
-                        "EDGE_RECON_PNG3250 saved=$uri3250 name=$fileName3250"
-                    )
-
-                    uri3250.toString()
-
-                } catch (t3250: Throwable) {
-
-                    resolver3250.delete(
-                        uri3250,
-                        null,
-                        null
-                    )
-
-                    throw t3250
-                }
-
-            } else {
-
-                @Suppress("DEPRECATION")
-                val pictures3250 =
-                    android.os.Environment
-                        .getExternalStoragePublicDirectory(
-                            android.os.Environment.DIRECTORY_PICTURES
-                        )
-
-                val folder3250 =
-                    File(
-                        pictures3250,
-                        "medirDNP"
-                    ).apply {
-                        mkdirs()
-                    }
-
-                val output3250 =
-                    File(
-                        folder3250,
+                    put(
+                        MediaStore.Images.Media.DISPLAY_NAME,
                         fileName3250
                     )
 
-                FileOutputStream(
-                    output3250
-                ).use { out3250 ->
+                    put(
+                        MediaStore.Images.Media.MIME_TYPE,
+                        "image/png"
+                    )
 
-                    check(
-                        bmp3250.compress(
-                            Bitmap.CompressFormat.PNG,
-                            100,
-                            out3250
-                        )
-                    ) {
-                        "DEBUG_EDGE3250 png_compress_failed"
-                    }
+                    put(
+                        MediaStore.Images.Media.RELATIVE_PATH,
+                        "Pictures/medirDNP"
+                    )
+
+                    put(
+                        MediaStore.Images.Media.IS_PENDING,
+                        1
+                    )
                 }
+
+            val resolver3250 =
+                ctx3250.contentResolver
+
+            val uri3250 =
+                resolver3250.insert(
+                    MediaStore.Images.Media.EXTERNAL_CONTENT_URI,
+                    values3250
+                ) ?: return null
+
+            try {
+
+                resolver3250
+                    .openOutputStream(uri3250)
+                    ?.use { out3250 ->
+
+                        check(
+                            bmp3250.compress(
+                                Bitmap.CompressFormat.PNG,
+                                100,
+                                out3250
+                            )
+                        ) {
+                            "DEBUG_EDGE3250 png_compress_failed"
+                        }
+                    }
+                    ?: error(
+                        "DEBUG_EDGE3250 output_stream_null"
+                    )
+
+                values3250.clear()
+
+                values3250.put(
+                    MediaStore.Images.Media.IS_PENDING,
+                    0
+                )
+
+                resolver3250.update(
+                    uri3250,
+                    values3250,
+                    null,
+                    null
+                )
 
                 Log.d(
                     TAG,
-                    "EDGE_RECON_PNG3250 saved=${output3250.absolutePath} name=$fileName3250"
+                    "EDGE_RECON_PNG3250 saved=$uri3250 name=$fileName3250"
                 )
 
-                output3250.absolutePath
+                uri3250.toString()
+
+            } catch (t3250: Throwable) {
+
+                resolver3250.delete(
+                    uri3250,
+                    null,
+                    null
+                )
+
+                throw t3250
             }
 
         } catch (t3250: Throwable) {

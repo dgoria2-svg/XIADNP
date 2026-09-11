@@ -1,4 +1,3 @@
-
 package com.dg.precaldnp.facepipeline.construction
 
 import android.content.Context
@@ -27,15 +26,28 @@ import kotlin.math.sqrt
 /**
  * Evidencia geométrica de polilíneas del aro.
  *
- * CONTRATO:
- * - No tiene autoridad sobre RADIAL, ARC ni métricas.
- * - No inventa puntos donde no hay evidencia.
- * - Puede describir fragmentos observados y relaciones entre ellos.
- * - Una relación futura "same physical edge" une IDENTIDAD, no crea GEOMETRÍA.
- * - Los helpers históricos se conservan abajo, aislados e inactivos,
- *   para poder auditarlos y decidir qué ideas rescatar.
+ * CONTRATO ACTUAL:
  *
- * Este objeto nace deliberadamente como AUDIT ONLY.
+ * - VERDE = ANCHOR = participa.
+ * - AMARILLO = NO-ANCHOR = no participa.
+ *
+ * Este objeto NO inventa puntos ni reconstruye geometría.
+ *
+ * La clasificación estructural sigue viniendo desde
+ * classifyPrePolylineRole3250() mediante anchorHints3250.
+ *
+ * Este KT solamente materializa esa decisión:
+ *
+ *      anchor       -> participa
+ *      non-anchor   -> fuera del pipeline geométrico
+ *
+ * Los amarillos pueden seguir dibujándose y relacionándose
+ * únicamente para diagnóstico.
+ *
+ * Una relación entre verde y amarillo NO rescata al amarillo
+ * y NO cambia su estado.
+ *
+ * Los helpers históricos se conservan abajo aislados.
  */
 @Suppress("unused")
 object RimPolylineEvidence3250 {
@@ -43,29 +55,21 @@ object RimPolylineEvidence3250 {
     private const val TAG = "RimPolylineEvidence3250"
 
     // ============================================================
-    // 1) CONTRATO NUEVO — OBSERVAR, NO DECIDIR
+    // 1) PARTICIÓN ESTRUCTURAL
     // ============================================================
-
 
     /**
      * Una polyline actual viene de findContours().
      *
-     * No usamos first()/last() como "extremos físicos": el punto de arranque
-     * del contour es arbitrario.
+     * anchorHints3250 contiene las polys que la clasificación
+     * estructural existente ya decidió conservar.
      *
-     * El auditor nuevo trabaja así:
-     * 1) el pipeline le pasa qué polys ya fueron clasificadas como ANCLA
-     *    estructural por classifyPrePolylineRole3250();
-     * 2) cada ancla se compara contra TODAS las polys observadas, incluidas
-     *    las que hoy están clasificadas como NOISE;
-     * 3) se ignoran contactos exactos gap=0, porque no representan un hueco;
-     * 4) sólo se conservan unas pocas relaciones para AUDITORÍA VISUAL.
+     * Política actual:
      *
-     * IMPORTANTE:
-     * - el ranking limita ruido de dibujo/log;
-     * - NO es un gate físico;
-     * - NO decide SAME_PHYSICAL_EDGE;
-     * - NO inventa geometría dentro del hueco.
+     * ANCHOR     = VERDE    = participa
+     * NON-ANCHOR = AMARILLO = no participa
+     *
+     * Las relaciones posteriores son exclusivamente diagnósticas.
      */
     data class AnchorHint3250(
         val sourcePolyIndex3250: Int,
@@ -91,8 +95,21 @@ object RimPolylineEvidence3250 {
     ) {
         val isAnchor3250: Boolean
             get() = anchorSector3250 != null
+
+        val participates3250: Boolean
+            get() = isAnchor3250
     }
 
+    /**
+     * Relación exclusivamente diagnóstica.
+     *
+     * from = VERDE / participante.
+     * to   = AMARILLO / excluido.
+     *
+     * Esta relación NO cambia el estado de ningún fragmento.
+     * Un amarillo sigue excluido aunque geométricamente se aproxime
+     * a un anchor.
+     */
     data class FragmentRelation3250(
         val fromFragmentId3250: Int,
         val toFragmentId3250: Int,
@@ -110,14 +127,9 @@ object RimPolylineEvidence3250 {
         val toLocalDirectionDeg3250: Float?,
         val tangentDeltaDeg3250: Float?,
 
-        // Qué tan alineado está el vector del hueco con la dirección local.
-        // 0° = el otro fragmento reaparece sobre la dirección de la trayectoria.
         val fromGapAlignmentDeg3250: Float?,
         val toGapAlignmentDeg3250: Float?,
 
-        // Descomposición del hueco respecto de la dirección local.
-        // longitudinal = avance sobre la trayectoria.
-        // lateral = cuánto se sale de ella.
         val fromLongitudinalPx3250: Float?,
         val toLongitudinalPx3250: Float?,
         val fromLateralPx3250: Float?,
@@ -126,20 +138,13 @@ object RimPolylineEvidence3250 {
         val anchorSector3250: String,
         val anchorScore3250: Float,
 
-        // Puede seguir siendo una poly "NOISE". Eso NO la invalida.
         val sameSourcePoly3250: Boolean,
 
-        /*
-         * SEMÁNTICA DE ESTA RELACIÓN:
-         * - from = KEEP_ANCHOR (verde)
-         * - to   = REMOVAL_CANDIDATE (amarillo)
-         * - la relación es RESCUE_EVIDENCE: un argumento geométrico potencial
-         *   para NO borrar el amarillo.
-         *
-         * Sigue deliberadamente SIN decisión. No conserva ni elimina nada.
-         */
+        // Histórico. Ya no tiene autoridad de rescate.
         val samePhysicalEdgeCandidate3250: Boolean? = null,
-        val reason3250: String = "anchor_to_removal_candidate_rescue_gap_no_policy"
+
+        val reason3250: String =
+            "anchor_to_excluded_fragment_diagnostic_only"
     )
 
     data class PhysicalEdgeChain3250(
@@ -157,24 +162,61 @@ object RimPolylineEvidence3250 {
         val anchorFragmentIds3250: Set<Int>,
         val relations3250: List<FragmentRelation3250>,
         val chains3250: List<PhysicalEdgeChain3250>,
-        val authority3250: Boolean = false,
-        val geometryCreated3250: Boolean = false,
-        val reason3250: String = "audit_only_anchor_vs_non_anchor_visual_partition"
-    ) {
+
         /*
-         * Vista semántica básica:
-         * - verde = todo lo que YA está protegido como anchor;
-         * - amarillo = todo lo que NO es anchor.
+         * La decisión de anchor no nace acá:
+         * llega desde classifyPrePolylineRole3250().
          *
-         * En esta vista el amarillo NO depende de relations3250.
-         * Primero queremos ver el universo completo que sigue en juego.
+         * Pero esta estructura sí expone explícitamente qué polys
+         * deben continuar en el pipeline.
+         */
+        val authority3250: Boolean = true,
+
+        val geometryCreated3250: Boolean = false,
+
+        val reason3250: String =
+            "anchor_participation_filter"
+    ) {
+
+        /*
+         * AMARILLO.
+         *
+         * Todo fragmento que NO sea anchor.
+         * Se conserva para dibujo/debug pero NO participa.
          */
         val removalCandidateFragmentIds3250: Set<Int>
             get() =
                 fragments3250
+                    .asSequence()
+                    .filterNot { it.isAnchor3250 }
                     .map { it.fragmentId3250 }
-                    .filterNot { it in anchorFragmentIds3250 }
                     .toSet()
+
+        /*
+         * VERDE.
+         *
+         * Esta es la lista que debe recibir el pipeline aguas abajo.
+         */
+        val participatingPolys3250:
+                List<EdgeMapPolylineDebug3250.Polyline3250>
+            get() =
+                fragments3250
+                    .asSequence()
+                    .filter { it.isAnchor3250 }
+                    .map { it.poly3250 }
+                    .toList()
+
+        /*
+         * Sólo diagnóstico.
+         */
+        val excludedPolys3250:
+                List<EdgeMapPolylineDebug3250.Polyline3250>
+            get() =
+                fragments3250
+                    .asSequence()
+                    .filterNot { it.isAnchor3250 }
+                    .map { it.poly3250 }
+                    .toList()
     }
 
     private data class ContinuationObservedPair3250(
@@ -222,12 +264,12 @@ object RimPolylineEvidence3250 {
     )
 
     /**
-     * AUDITOR NUEVO.
+     * Construye la partición:
      *
-     * anchorHints3250 debe venir de la clasificación geométrica YA EXISTENTE
-     * del pipeline. Este KT no duplica classifyPrePolylineRole3250().
+     * VERDE    -> participa.
+     * AMARILLO -> excluido.
      *
-     * Si no hay anchors, devuelve relaciones vacías. No vuelve al all-vs-all.
+     * Las relaciones son solamente debug.
      */
     fun auditObservedFragments3250(
         eyeLabel3250: String,
@@ -277,6 +319,12 @@ object RimPolylineEvidence3250 {
                 )
             }
 
+        /*
+         * Estas relaciones ya NO rescatan nada.
+         *
+         * Sólo permiten auditar geométricamente por qué un fragmento
+         * amarillo estaba próximo o alineado con un verde.
+         */
         val relations3250 =
             buildAnchorRelationsAudit3250(
                 fragments3250 = fragments3250,
@@ -296,13 +344,20 @@ object RimPolylineEvidence3250 {
                 eyeLabel3250 = eyeLabel3250,
                 pxPerMmGuess3250 = validPxMm3250,
                 fragments3250 = fragments3250,
+
                 anchorFragmentIds3250 =
                     fragments3250
+                        .asSequence()
                         .filter { it.isAnchor3250 }
                         .map { it.fragmentId3250 }
                         .toSet(),
+
                 relations3250 = relations3250,
-                chains3250 = emptyList()
+                chains3250 = emptyList(),
+                authority3250 = true,
+                geometryCreated3250 = false,
+                reason3250 =
+                    "anchor_participation_filter"
             )
 
         logAuditResult3250(
@@ -350,23 +405,27 @@ object RimPolylineEvidence3250 {
                 anchorHint3250?.sector3250,
             anchorScore3250 =
                 anchorHint3250?.score3250,
-            contourTraceClosed3250 = true
+            contourTraceClosed3250 = true,
+            reason3250 =
+                if (anchorHint3250 != null) {
+                    "observed_anchor_participates"
+                } else {
+                    "observed_non_anchor_excluded"
+                }
         )
     }
 
     /**
-     * KEEP_ANCHOR -> TODAS LAS POLYS OBSERVADAS.
+     * VERDE -> AMARILLO.
      *
-     * Las mejores relaciones seleccionadas NO convierten la poly destino en
-     * parte del aro. La poly destino pasa a ser REMOVAL_CANDIDATE para esta
-     * auditoría visual, y la relación es sólo RESCUE_EVIDENCE potencial.
+     * Sólo construye relaciones diagnósticas.
      *
-     * El único rechazo geométrico real de esta etapa es gap=0:
-     * si dos contours se tocan/solapan, no estamos mirando una desaparición
-     * de evidencia.
+     * IMPORTANTE:
      *
-     * "neighborsPerAnchor" y "maxRelationsTotal" son sólo límites de
-     * observabilidad para no convertir el PNG en una mancha.
+     * - Nunca compara verde contra otro verde.
+     * - Nunca convierte amarillo en verde.
+     * - Nunca crea geometría.
+     * - Nunca rescata una poly excluida.
      */
     private fun buildAnchorRelationsAudit3250(
         fragments3250: List<FragmentEvidence3250>,
@@ -382,20 +441,19 @@ object RimPolylineEvidence3250 {
                 it.isAnchor3250
             }
 
+        val excluded3250 =
+            fragments3250.filterNot {
+                it.isAnchor3250
+            }
+
         if (
             anchors3250.isEmpty() ||
-            fragments3250.size < 2 ||
+            excluded3250.isEmpty() ||
             maxRelationsTotal3250 <= 0
         ) {
             return emptyList()
         }
 
-        /*
-         * Cache de muestras + dirección local.
-         *
-         * Se calcula una sola vez por fragmento para evitar repetir PCA
-         * cada vez que un anchor lo compara contra otra poly.
-         */
         val samplesByFragment3250 =
             fragments3250.associate {
                     fragment3250 ->
@@ -425,18 +483,16 @@ object RimPolylineEvidence3250 {
                     anchor3250.fragmentId3250
                 ].orEmpty()
 
-            val removalCandidates3250 =
+            val diagnosticRelations3250 =
                 ArrayList<FragmentRelation3250>()
 
-            fragments3250.forEach {
+            /*
+             * Sólo contra AMARILLOS.
+             *
+             * Los otros anchors verdes no entran en esta comparación.
+             */
+            excluded3250.forEach {
                     other3250 ->
-
-                if (
-                    other3250.fragmentId3250 ==
-                    anchor3250.fragmentId3250
-                ) {
-                    return@forEach
-                }
 
                 val otherSamples3250 =
                     samplesByFragment3250[
@@ -459,12 +515,9 @@ object RimPolylineEvidence3250 {
                             localDirectionWindow3250
                     ) ?: return@forEach
 
-                /*
-                 * gap=0 significa contacto/solape observado.
-                 * No es una desaparición de evidencia y por eso no entra
-                 * en este auditor de continuidad.
-                 */
-                if (continuation3250.distancePx3250 <= 0f) {
+                if (
+                    continuation3250.distancePx3250 <= 0f
+                ) {
                     return@forEach
                 }
 
@@ -473,7 +526,7 @@ object RimPolylineEvidence3250 {
                         continuation3250.distancePx3250 / it
                     }
 
-                removalCandidates3250 +=
+                diagnosticRelations3250 +=
                     FragmentRelation3250(
                         fromFragmentId3250 =
                             anchor3250.fragmentId3250,
@@ -486,39 +539,52 @@ object RimPolylineEvidence3250 {
                             continuation3250.bIndex3250,
 
                         fromPoint3250 =
-                            continuation3250.aPoint3250.copy3250(),
+                            continuation3250
+                                .aPoint3250
+                                .copy3250(),
+
                         toPoint3250 =
-                            continuation3250.bPoint3250.copy3250(),
+                            continuation3250
+                                .bPoint3250
+                                .copy3250(),
 
                         endpointDistancePx3250 =
                             continuation3250.distancePx3250,
+
                         endpointDistanceMm3250 =
                             distanceMm3250,
 
                         fromLocalDirectionDeg3250 =
                             continuation3250.aDirectionDeg3250,
+
                         toLocalDirectionDeg3250 =
                             continuation3250.bDirectionDeg3250,
+
                         tangentDeltaDeg3250 =
                             continuation3250.tangentDeltaDeg3250,
 
                         fromGapAlignmentDeg3250 =
                             continuation3250.gapAlignmentADeg3250,
+
                         toGapAlignmentDeg3250 =
                             continuation3250.gapAlignmentBDeg3250,
 
                         fromLongitudinalPx3250 =
                             continuation3250.longitudinalAPx3250,
+
                         toLongitudinalPx3250 =
                             continuation3250.longitudinalBPx3250,
+
                         fromLateralPx3250 =
                             continuation3250.lateralAPx3250,
+
                         toLateralPx3250 =
                             continuation3250.lateralBPx3250,
 
                         anchorSector3250 =
                             anchor3250.anchorSector3250
                                 ?: "UNKNOWN",
+
                         anchorScore3250 =
                             anchor3250.anchorScore3250
                                 ?: 0f,
@@ -529,45 +595,41 @@ object RimPolylineEvidence3250 {
 
                         samePhysicalEdgeCandidate3250 =
                             null,
+
                         reason3250 =
-                            "anchor_to_removal_candidate_tangential_rescue_no_policy"
+                            "anchor_to_excluded_fragment_diagnostic_only"
                     )
             }
 
             /*
-             * Ranking geométrico SIN threshold físico:
+             * Ranking únicamente para limitar el dibujo/log.
              *
-             * 1) el gap debe ir sobre la dirección local de AMBOS fragmentos;
-             * 2) las dos direcciones locales deben ser compatibles;
-             * 3) menor residuo lateral;
-             * 4) recién después, menor distancia total.
-             *
-             * Es lexicográfico: no mezclamos unidades con pesos inventados.
+             * NO tiene autoridad.
              */
             perAnchorSelected3250[
                 anchor3250.fragmentId3250
             ] =
-                removalCandidates3250
+                diagnosticRelations3250
                     .sortedWith(
                         compareBy<FragmentRelation3250> {
                             maxGapAlignment3250(it)
-                        }.thenBy {
-                            it.tangentDeltaDeg3250
-                                ?: Float.POSITIVE_INFINITY
-                        }.thenBy {
-                            maxLateralResidualPx3250(it)
-                        }.thenBy {
-                            it.endpointDistancePx3250
                         }
+                            .thenBy {
+                                it.tangentDeltaDeg3250
+                                    ?: Float.POSITIVE_INFINITY
+                            }
+                            .thenBy {
+                                maxLateralResidualPx3250(it)
+                            }
+                            .thenBy {
+                                it.endpointDistancePx3250
+                            }
                     )
                     .take(
                         neighborsPerAnchor3250
                     )
         }
 
-        /*
-         * Round-robin: una sola zona ruidosa no puede comerse todo el PNG.
-         */
         val out3250 =
             ArrayList<FragmentRelation3250>()
 
@@ -577,6 +639,7 @@ object RimPolylineEvidence3250 {
             out3250.size <
             maxRelationsTotal3250
         ) {
+
             var addedAny3250 = false
 
             anchors3250.forEach {
@@ -598,6 +661,7 @@ object RimPolylineEvidence3250 {
                     rank3250 in
                     list3250.indices
                 ) {
+
                     val relation3250 =
                         list3250[rank3250]
 
@@ -620,7 +684,10 @@ object RimPolylineEvidence3250 {
                 }
             }
 
-            if (!addedAny3250) break
+            if (!addedAny3250) {
+                break
+            }
+
             rank3250++
         }
 
@@ -664,6 +731,7 @@ object RimPolylineEvidence3250 {
             ArrayList<Int>()
 
         var i3250 = 0
+
         while (i3250 < pts3250.size) {
             indices3250 += i3250
             i3250 += step3250
@@ -682,10 +750,12 @@ object RimPolylineEvidence3250 {
             LocalSample3250(
                 pointIndex3250 =
                     pointIndex3250,
+
                 point3250 =
                     pts3250[
                         pointIndex3250
                     ].copy3250(),
+
                 directionDeg3250 =
                     localPrincipalDirectionDeg3250(
                         pts3250 =
@@ -699,18 +769,6 @@ object RimPolylineEvidence3250 {
         }
     }
 
-    /**
-     * Busca el par de puntos que mejor representa una REAPARICIÓN
-     * tangencial, no el par de menor distancia Euclídea.
-     *
-     * El orden de comparación es:
-     * - menor max(gapAlignA, gapAlignB)
-     * - menor delta de dirección A/B
-     * - menor residuo lateral máximo
-     * - menor gap total
-     *
-     * No hay threshold de aceptación.
-     */
     private fun bestContinuationPairSampledRefined3250(
         aPts3250: List<PointF>,
         bPts3250: List<PointF>,
@@ -743,14 +801,19 @@ object RimPolylineEvidence3250 {
                     buildContinuationPair3250(
                         aIndex3250 =
                             aSample3250.pointIndex3250,
+
                         bIndex3250 =
                             bSample3250.pointIndex3250,
+
                         aPoint3250 =
                             aSample3250.point3250,
+
                         bPoint3250 =
                             bSample3250.point3250,
+
                         aDirectionDeg3250 =
                             aSample3250.directionDeg3250,
+
                         bDirectionDeg3250 =
                             bSample3250.directionDeg3250
                     ) ?: return@forEach
@@ -810,6 +873,7 @@ object RimPolylineEvidence3250 {
         ia3250 in
         aFrom3250..aTo3250
         ) {
+
             val dirA3250 =
                 localPrincipalDirectionDeg3250(
                     pts3250 =
@@ -824,6 +888,7 @@ object RimPolylineEvidence3250 {
             ib3250 in
             bFrom3250..bTo3250
             ) {
+
                 val dirB3250 =
                     localPrincipalDirectionDeg3250(
                         pts3250 =
@@ -838,14 +903,19 @@ object RimPolylineEvidence3250 {
                     buildContinuationPair3250(
                         aIndex3250 =
                             ia3250,
+
                         bIndex3250 =
                             ib3250,
+
                         aPoint3250 =
                             aPts3250[ia3250],
+
                         bPoint3250 =
                             bPts3250[ib3250],
+
                         aDirectionDeg3250 =
                             dirA3250,
+
                         bDirectionDeg3250 =
                             dirB3250
                     ) ?: continue
@@ -945,6 +1015,7 @@ object RimPolylineEvidence3250 {
         fun longitudinalPx3250(
             gapAlignDeg3250: Float?
         ): Float? {
+
             if (gapAlignDeg3250 == null) {
                 return null
             }
@@ -963,6 +1034,7 @@ object RimPolylineEvidence3250 {
         fun lateralPx3250(
             gapAlignDeg3250: Float?
         ): Float? {
+
             if (gapAlignDeg3250 == null) {
                 return null
             }
@@ -981,24 +1053,31 @@ object RimPolylineEvidence3250 {
         return ContinuationObservedPair3250(
             aIndex3250 =
                 aIndex3250,
+
             bIndex3250 =
                 bIndex3250,
+
             aPoint3250 =
                 aPoint3250.copy3250(),
+
             bPoint3250 =
                 bPoint3250.copy3250(),
+
             distancePx3250 =
                 distance3250,
 
             aDirectionDeg3250 =
                 aDirectionDeg3250,
+
             bDirectionDeg3250 =
                 bDirectionDeg3250,
+
             tangentDeltaDeg3250 =
                 tangentDelta3250,
 
             gapAlignmentADeg3250 =
                 gapAlignA3250,
+
             gapAlignmentBDeg3250 =
                 gapAlignB3250,
 
@@ -1006,14 +1085,17 @@ object RimPolylineEvidence3250 {
                 longitudinalPx3250(
                     gapAlignA3250
                 ),
+
             longitudinalBPx3250 =
                 longitudinalPx3250(
                     gapAlignB3250
                 ),
+
             lateralAPx3250 =
                 lateralPx3250(
                     gapAlignA3250
                 ),
+
             lateralBPx3250 =
                 lateralPx3250(
                     gapAlignB3250
@@ -1033,18 +1115,24 @@ object RimPolylineEvidence3250 {
         val candidateKeys3250 =
             floatArrayOf(
                 candidate3250.maxGapAlignmentDeg3250,
+
                 candidate3250.tangentDeltaDeg3250
                     ?: Float.POSITIVE_INFINITY,
+
                 candidate3250.maxLateralPx3250,
+
                 candidate3250.distancePx3250
             )
 
         val currentKeys3250 =
             floatArrayOf(
                 current3250.maxGapAlignmentDeg3250,
+
                 current3250.tangentDeltaDeg3250
                     ?: Float.POSITIVE_INFINITY,
+
                 current3250.maxLateralPx3250,
+
                 current3250.distancePx3250
             )
 
@@ -1052,6 +1140,7 @@ object RimPolylineEvidence3250 {
         i3250 in
         candidateKeys3250.indices
         ) {
+
             if (
                 candidateKeys3250[i3250] <
                 currentKeys3250[i3250]
@@ -1098,6 +1187,7 @@ object RimPolylineEvidence3250 {
         fun wrappedIndex3250(
             raw3250: Int
         ): Int {
+
             var out3250 =
                 raw3250 % pts3250.size
 
@@ -1112,6 +1202,7 @@ object RimPolylineEvidence3250 {
         d3250 in
         -radius3250..radius3250
         ) {
+
             sample3250 +=
                 pts3250[
                     wrappedIndex3250(
@@ -1145,10 +1236,12 @@ object RimPolylineEvidence3250 {
                 p3250 ->
 
             val dx3250 =
-                p3250.x - meanX3250
+                p3250.x -
+                        meanX3250
 
             val dy3250 =
-                p3250.y - meanY3250
+                p3250.y -
+                        meanY3250
 
             xx3250 +=
                 dx3250 * dx3250
@@ -1199,10 +1292,12 @@ object RimPolylineEvidence3250 {
     ): Float? {
 
         val dx3250 =
-            to3250.x - from3250.x
+            to3250.x -
+                    from3250.x
 
         val dy3250 =
-            to3250.y - from3250.y
+            to3250.y -
+                    from3250.y
 
         if (
             abs(dx3250) < 1e-6f &&
@@ -1235,6 +1330,7 @@ object RimPolylineEvidence3250 {
         maxFragmentsToLog3250: Int,
         maxRelationsToLog3250: Int
     ) {
+
         val eye3250 =
             result3250.eyeLabel3250
 
@@ -1243,13 +1339,13 @@ object RimPolylineEvidence3250 {
             "RIM_POLY_EVIDENCE_AUDIT3250[$eye3250] " +
                     "fragments=${result3250.fragments3250.size} " +
                     "anchors=${result3250.anchorFragmentIds3250.size} " +
+                    "participating=${result3250.participatingPolys3250.size} " +
+                    "excluded=${result3250.removalCandidateFragmentIds3250.size} " +
                     "relations=${result3250.relations3250.size} " +
-                    "removalCandidates=${result3250.removalCandidateFragmentIds3250.size} " +
-                    "chains=${result3250.chains3250.size} " +
                     "pxmm=${fmtNullable13250(result3250.pxPerMmGuess3250)} " +
                     "authority=${result3250.authority3250} " +
                     "geometryCreated=${result3250.geometryCreated3250} " +
-                    "policy=anchor_vs_non_anchor_visual_partition"
+                    "policy=green_participates_yellow_excluded"
         )
 
         result3250.fragments3250
@@ -1263,11 +1359,13 @@ object RimPolylineEvidence3250 {
                             "poly=${fragment3250.sourcePolyIndex3250} " +
                             "sector=${fragment3250.anchorSector3250} " +
                             "score=${fmtNullable13250(fragment3250.anchorScore3250)} " +
-                            "bbox=${formatRectF3250(fragment3250.bbox3250)}"
+                            "bbox=${formatRectF3250(fragment3250.bbox3250)} " +
+                            "participates=true"
                 )
             }
 
         result3250.fragments3250
+            .filterNot { it.isAnchor3250 }
             .take(
                 maxFragmentsToLog3250
                     .coerceAtLeast(0)
@@ -1275,29 +1373,12 @@ object RimPolylineEvidence3250 {
             .forEach {
                     fragment3250 ->
 
-                val arcMm3250 =
-                    result3250
-                        .pxPerMmGuess3250
-                        ?.let {
-                            fragment3250
-                                .arcLengthPx3250 /
-                                    it
-                        }
-
                 Log.d(
                     TAG,
-                    "RIM_FRAGMENT3250[$eye3250] " +
-                            "id=${fragment3250.fragmentId3250} " +
-                            "sourcePoly=${fragment3250.sourcePolyIndex3250} " +
-                            "pts=${fragment3250.poly3250.pointsLocal.size} " +
+                    "RIM_EXCLUDED3250[$eye3250] " +
+                            "poly=${fragment3250.sourcePolyIndex3250} " +
                             "bbox=${formatRectF3250(fragment3250.bbox3250)} " +
-                            "arcPx=${fmt13250(fragment3250.arcLengthPx3250)} " +
-                            "arcMm=${fmtNullable13250(arcMm3250)} " +
-                            "spanX=${fmt13250(fragment3250.spanX3250)} " +
-                            "spanY=${fmt13250(fragment3250.spanY3250)} " +
-                            "continuity=${fmt33250(fragment3250.continuityRatio3250)} " +
-                            "gapScore=${fmt33250(fragment3250.gapScore3250)} " +
-                            "anchor=${fragment3250.anchorSector3250 ?: "NO"}"
+                            "participates=false"
                 )
             }
 
@@ -1315,10 +1396,7 @@ object RimPolylineEvidence3250 {
                     "RIM_RELATION3250[$eye3250] " +
                             "id=$relationId3250 " +
                             "anchor=${relation3250.fromFragmentId3250} " +
-                            "sector=${relation3250.anchorSector3250} " +
-                            "removalCandidate=${relation3250.toFragmentId3250} " +
-                            "Axy=${formatPointF3250(relation3250.fromPoint3250)} " +
-                            "Bxy=${formatPointF3250(relation3250.toPoint3250)} " +
+                            "excluded=${relation3250.toFragmentId3250} " +
                             "gapPx=${fmt13250(relation3250.endpointDistancePx3250)} " +
                             "gapMm=${fmtNullable13250(relation3250.endpointDistanceMm3250)} " +
                             "dirA=${fmtNullable13250(relation3250.fromLocalDirectionDeg3250)} " +
@@ -1326,41 +1404,19 @@ object RimPolylineEvidence3250 {
                             "dirDelta=${fmtNullable13250(relation3250.tangentDeltaDeg3250)} " +
                             "gapAlignA=${fmtNullable13250(relation3250.fromGapAlignmentDeg3250)} " +
                             "gapAlignB=${fmtNullable13250(relation3250.toGapAlignmentDeg3250)} " +
-                            "longA=${fmtNullable13250(relation3250.fromLongitudinalPx3250)} " +
-                            "longB=${fmtNullable13250(relation3250.toLongitudinalPx3250)} " +
-                            "latA=${fmtNullable13250(relation3250.fromLateralPx3250)} " +
-                            "latB=${fmtNullable13250(relation3250.toLateralPx3250)} " +
-                            "rescueEvidence=tangential_geometry_only " +
-                            "rescueDecision=UNDECIDED"
+                            "participates=false " +
+                            "diagnosticOnly=true"
                 )
             }
     }
 
     // ============================================================
-    // 1B) DEBUG VISUAL — VERDES = ANCLAS / AMARILLOS = NO-ANCLAS
+    // 1B) DEBUG VISUAL
+    //
+    // VERDE    = PARTICIPA
+    // AMARILLO = NO PARTICIPA
     // ============================================================
 
-    /**
-     * Dibujo semántico mínimo.
-     *
-     * Objetivo:
-     * - entender de un vistazo qué parte de la escena YA está protegida;
-     * - entender qué parte TODAVÍA está en juego.
-     *
-     * Dibuja:
-     * - EdgeMap + TODAS las polys observadas, SIN #ID;
-     * - TODAS las NO-ANCLAS: amarillo;
-     * - TODAS las ANCLAS: verde, repintadas al final para que prevalezcan.
-     *
-     * NO dibuja:
-     * - letras de relación;
-     * - puntos de contacto;
-     * - rayas de dirección local;
-     * - puentes entre fragmentos.
-     *
-     * Esta vista NO intenta decidir nada. Sólo separa visualmente
-     * "protegido" vs "todavía en juego".
-     */
     fun renderAuditToBitmap3250(
         edgeU83250: ByteArray,
         w3250: Int,
@@ -1403,14 +1459,14 @@ object RimPolylineEvidence3250 {
         val canvas3250 =
             Canvas(base3250)
 
-        val removalCandidatePaint3250 =
+        val excludedPaint3250 =
             Paint(Paint.ANTI_ALIAS_FLAG).apply {
                 style = Paint.Style.STROKE
                 strokeWidth = 3.0f
                 color = Color.YELLOW
             }
 
-        val anchorPaint3250 =
+        val participatingPaint3250 =
             Paint(Paint.ANTI_ALIAS_FLAG).apply {
                 style = Paint.Style.STROKE
                 strokeWidth = 3.5f
@@ -1418,37 +1474,32 @@ object RimPolylineEvidence3250 {
             }
 
         /*
-         * Amarillo primero:
-         * TODO lo que no sea anchor.
-         * No implica REMOVE decidido; sólo indica que esa estructura
-         * todavía no pertenece al conjunto protegido.
+         * AMARILLO:
+         * visible para diagnóstico, pero NO participa.
          */
-        val removalCandidateIds3250 =
-            result3250.removalCandidateFragmentIds3250
-
         result3250.fragments3250
             .asSequence()
-            .filter {
-                it.fragmentId3250 in removalCandidateIds3250 &&
-                        !it.isAnchor3250
+            .filterNot {
+                it.isAnchor3250
             }
             .forEach {
                     fragment3250 ->
 
                 drawObservedPolyline3250(
-                    canvas3250 = canvas3250,
+                    canvas3250 =
+                        canvas3250,
                     pts3250 =
                         fragment3250.poly3250.pointsLocal,
                     paint3250 =
-                        removalCandidatePaint3250
+                        excludedPaint3250
                 )
             }
 
         /*
-         * Verde después para que KEEP_ANCHOR gane visualmente si hubiera
-         * cualquier solape de dibujo.
+         * VERDE:
+         * participa.
          *
-         * Ahora se dibuja TODO el conjunto de anchors directamente.
+         * Se pinta último para prevalecer visualmente.
          */
         result3250.fragments3250
             .asSequence()
@@ -1459,11 +1510,12 @@ object RimPolylineEvidence3250 {
                     fragment3250 ->
 
                 drawObservedPolyline3250(
-                    canvas3250 = canvas3250,
+                    canvas3250 =
+                        canvas3250,
                     pts3250 =
                         fragment3250.poly3250.pointsLocal,
                     paint3250 =
-                        anchorPaint3250
+                        participatingPaint3250
                 )
             }
 
@@ -1481,18 +1533,25 @@ object RimPolylineEvidence3250 {
 
         val bitmap3250 =
             renderAuditToBitmap3250(
-                edgeU83250 = edgeU83250,
-                w3250 = w3250,
-                h3250 = h3250,
-                result3250 = result3250
+                edgeU83250 =
+                    edgeU83250,
+                w3250 =
+                    w3250,
+                h3250 =
+                    h3250,
+                result3250 =
+                    result3250
             )
 
         val uri3250 =
             EdgeMapPolylineDebugRenderer3250
                 .saveBitmapToGallery3250(
-                    context = context3250,
-                    bitmap = bitmap3250,
-                    name = name3250
+                    context =
+                        context3250,
+                    bitmap =
+                        bitmap3250,
+                    name =
+                        name3250
                 )
 
         Log.d(
@@ -1510,12 +1569,16 @@ object RimPolylineEvidence3250 {
         pts3250: List<PointF>,
         paint3250: Paint
     ) {
-        if (pts3250.size < 2) return
+
+        if (pts3250.size < 2) {
+            return
+        }
 
         for (
         i3250 in
         1 until pts3250.size
         ) {
+
             val a3250 =
                 pts3250[i3250 - 1]
 
@@ -1530,77 +1593,6 @@ object RimPolylineEvidence3250 {
                 paint3250
             )
         }
-    }
-
-    private fun relationLetter3250(
-        relationIndex3250: Int
-    ): String {
-        val idx3250 =
-            relationIndex3250
-                .coerceAtLeast(0) % 26
-
-        return ('A'.code + idx3250)
-            .toChar()
-            .toString()
-    }
-
-    private fun drawRelationContact3250(
-        canvas3250: Canvas,
-        point3250: PointF,
-        localDirectionDeg3250: Float?,
-        contactRadius3250: Float,
-        directionVisualLength3250: Float,
-        contactPaint3250: Paint,
-        directionPaint3250: Paint,
-        relationTextPaint3250: Paint,
-        label3250: String
-    ) {
-        canvas3250.drawCircle(
-            point3250.x,
-            point3250.y,
-            contactRadius3250,
-            contactPaint3250
-        )
-
-        canvas3250.drawText(
-            label3250,
-            point3250.x +
-                    contactRadius3250 * 1.8f,
-            point3250.y -
-                    contactRadius3250 * 1.8f,
-            relationTextPaint3250
-        )
-
-        if (
-            localDirectionDeg3250 == null
-        ) {
-            return
-        }
-
-        val rad3250 =
-            localDirectionDeg3250 *
-                    PI.toFloat() /
-                    180f
-
-        val dx3250 =
-            kotlin.math.cos(rad3250) *
-                    directionVisualLength3250
-
-        val dy3250 =
-            kotlin.math.sin(rad3250) *
-                    directionVisualLength3250
-
-        canvas3250.drawLine(
-            point3250.x -
-                    dx3250 * 0.5f,
-            point3250.y -
-                    dy3250 * 0.5f,
-            point3250.x +
-                    dx3250 * 0.5f,
-            point3250.y +
-                    dy3250 * 0.5f,
-            directionPaint3250
-        )
     }
 
     // ============================================================
@@ -1618,15 +1610,33 @@ object RimPolylineEvidence3250 {
         holeCenter3250: PointF,
         k3250: Int = 4
     ): TangentBreakCut3250? {
+
         val minFragmentPts3250 = 6
-        if (pts3250.size < (k3250 * 2 + minFragmentPts3250)) return null
 
-        var best3250: TangentBreakCut3250? = null
-        var bestScore3250 = Float.NEGATIVE_INFINITY
+        if (
+            pts3250.size <
+            k3250 * 2 + minFragmentPts3250
+        ) {
+            return null
+        }
 
-        for (i3250 in k3250 until pts3250.size - k3250) {
-            val beforeCount3250 = i3250 + 1
-            val afterCount3250 = pts3250.size - i3250
+        var best3250:
+                TangentBreakCut3250? =
+            null
+
+        var bestScore3250 =
+            Float.NEGATIVE_INFINITY
+
+        for (
+        i3250 in
+        k3250 until pts3250.size - k3250
+        ) {
+
+            val beforeCount3250 =
+                i3250 + 1
+
+            val afterCount3250 =
+                pts3250.size - i3250
 
             if (
                 beforeCount3250 < minFragmentPts3250 ||
@@ -1639,8 +1649,17 @@ object RimPolylineEvidence3250 {
             var angleSum3250 = 0f
             var deltaSum3250 = 0f
 
-            for (j3250 in (i3250 - 1)..(i3250 + 1)) {
-                if (j3250 < k3250 || j3250 >= pts3250.size - k3250) continue
+            for (
+            j3250 in
+            i3250 - 1..i3250 + 1
+            ) {
+
+                if (
+                    j3250 < k3250 ||
+                    j3250 >= pts3250.size - k3250
+                ) {
+                    continue
+                }
 
                 val metric3250 =
                     tangentBreakMetric3250(
@@ -1650,18 +1669,22 @@ object RimPolylineEvidence3250 {
                         k3250
                     ) ?: continue
 
-                // Histórico: sólo detectaba giro fuerte que ENTRA hacia el centro.
                 if (
                     metric3250.angleDiffDeg3250 > 40f &&
                     metric3250.deltaDist3250 < -6f
                 ) {
+
                     confirmations3250++
-                    angleSum3250 += metric3250.angleDiffDeg3250
-                    deltaSum3250 += metric3250.deltaDist3250
+                    angleSum3250 +=
+                        metric3250.angleDiffDeg3250
+                    deltaSum3250 +=
+                        metric3250.deltaDist3250
                 }
             }
 
-            if (confirmations3250 < 2) continue
+            if (confirmations3250 < 2) {
+                continue
+            }
 
             val metric3250 =
                 tangentBreakMetric3250(
@@ -1672,23 +1695,42 @@ object RimPolylineEvidence3250 {
                 ) ?: continue
 
             val avgAngle3250 =
-                angleSum3250 / confirmations3250.coerceAtLeast(1)
+                angleSum3250 /
+                        confirmations3250.coerceAtLeast(1)
 
             val avgDelta3250 =
-                deltaSum3250 / confirmations3250.coerceAtLeast(1)
+                deltaSum3250 /
+                        confirmations3250.coerceAtLeast(1)
 
             val score3250 =
-                avgAngle3250 + abs(avgDelta3250) * 2f
+                avgAngle3250 +
+                        abs(avgDelta3250) * 2f
 
-            if (score3250 > bestScore3250) {
-                bestScore3250 = score3250
-                best3250 = TangentBreakCut3250(
-                    cutIndex3250 = i3250,
-                    angleDiffDeg3250 =
-                        max(metric3250.angleDiffDeg3250, avgAngle3250),
-                    deltaDist3250 =
-                        min(metric3250.deltaDist3250, avgDelta3250)
-                )
+            if (
+                score3250 >
+                bestScore3250
+            ) {
+
+                bestScore3250 =
+                    score3250
+
+                best3250 =
+                    TangentBreakCut3250(
+                        cutIndex3250 =
+                            i3250,
+
+                        angleDiffDeg3250 =
+                            max(
+                                metric3250.angleDiffDeg3250,
+                                avgAngle3250
+                            ),
+
+                        deltaDist3250 =
+                            min(
+                                metric3250.deltaDist3250,
+                                avgDelta3250
+                            )
+                    )
             }
         }
 
@@ -1701,6 +1743,7 @@ object RimPolylineEvidence3250 {
         i3250: Int,
         k3250: Int
     ): TangentBreakCut3250? {
+
         if (
             i3250 - k3250 !in pts3250.indices ||
             i3250 + k3250 !in pts3250.indices
@@ -1708,43 +1751,90 @@ object RimPolylineEvidence3250 {
             return null
         }
 
-        val pBefore3250 = pts3250[i3250 - k3250]
-        val p3250 = pts3250[i3250]
-        val pAfter3250 = pts3250[i3250 + k3250]
+        val pBefore3250 =
+            pts3250[i3250 - k3250]
 
-        val beforeDx3250 = p3250.x - pBefore3250.x
-        val beforeDy3250 = p3250.y - pBefore3250.y
+        val p3250 =
+            pts3250[i3250]
 
-        val afterDx3250 = pAfter3250.x - p3250.x
-        val afterDy3250 = pAfter3250.y - p3250.y
+        val pAfter3250 =
+            pts3250[i3250 + k3250]
+
+        val beforeDx3250 =
+            p3250.x -
+                    pBefore3250.x
+
+        val beforeDy3250 =
+            p3250.y -
+                    pBefore3250.y
+
+        val afterDx3250 =
+            pAfter3250.x -
+                    p3250.x
+
+        val afterDy3250 =
+            pAfter3250.y -
+                    p3250.y
 
         val beforeLen3250 =
-            sqrt(beforeDx3250 * beforeDx3250 + beforeDy3250 * beforeDy3250)
+            sqrt(
+                beforeDx3250 * beforeDx3250 +
+                        beforeDy3250 * beforeDy3250
+            )
 
         val afterLen3250 =
-            sqrt(afterDx3250 * afterDx3250 + afterDy3250 * afterDy3250)
+            sqrt(
+                afterDx3250 * afterDx3250 +
+                        afterDy3250 * afterDy3250
+            )
 
-        if (beforeLen3250 < 2f || afterLen3250 < 2f) return null
+        if (
+            beforeLen3250 < 2f ||
+            afterLen3250 < 2f
+        ) {
+            return null
+        }
 
         val aBefore3250 =
-            atan2(beforeDy3250, beforeDx3250)
+            atan2(
+                beforeDy3250,
+                beforeDx3250
+            )
 
         val aAfter3250 =
-            atan2(afterDy3250, afterDx3250)
+            atan2(
+                afterDy3250,
+                afterDx3250
+            )
 
         val angleDiff3250 =
-            angleDiffDeg3250(aBefore3250, aAfter3250)
+            angleDiffDeg3250(
+                aBefore3250,
+                aAfter3250
+            )
 
         val dBefore3250 =
-            distPoints3250(pBefore3250, holeCenter3250)
+            distPoints3250(
+                pBefore3250,
+                holeCenter3250
+            )
 
         val dAfter3250 =
-            distPoints3250(pAfter3250, holeCenter3250)
+            distPoints3250(
+                pAfter3250,
+                holeCenter3250
+            )
 
         return TangentBreakCut3250(
-            cutIndex3250 = i3250,
-            angleDiffDeg3250 = angleDiff3250,
-            deltaDist3250 = dAfter3250 - dBefore3250
+            cutIndex3250 =
+                i3250,
+
+            angleDiffDeg3250 =
+                angleDiff3250,
+
+            deltaDist3250 =
+                dAfter3250 -
+                        dBefore3250
         )
     }
 
@@ -1752,11 +1842,21 @@ object RimPolylineEvidence3250 {
         a3250: Float,
         b3250: Float
     ): Float {
-        var d3250 =
-            ((b3250 - a3250) * 180f / PI.toFloat()) % 360f
 
-        if (d3250 < -180f) d3250 += 360f
-        if (d3250 > 180f) d3250 -= 360f
+        var d3250 =
+            (
+                    (b3250 - a3250) *
+                            180f /
+                            PI.toFloat()
+                    ) % 360f
+
+        if (d3250 < -180f) {
+            d3250 += 360f
+        }
+
+        if (d3250 > 180f) {
+            d3250 -= 360f
+        }
 
         return abs(d3250)
     }
@@ -1767,36 +1867,54 @@ object RimPolylineEvidence3250 {
 
     fun removeInteriorOrphanFragments3250(
         eyeLabel3250: String,
-        input3250: List<EdgeMapPolylineDebug3250.Polyline3250>,
+        input3250:
+        List<EdgeMapPolylineDebug3250.Polyline3250>,
         holeCenter3250: PointF,
         roiW3250: Int,
         roiH3250: Int
     ): List<EdgeMapPolylineDebug3250.Polyline3250> {
 
         if (input3250.isEmpty()) {
+
             Log.d(
                 TAG,
                 "POLY_ORPHAN_INTERIOR_SUMMARY3250[$eyeLabel3250] " +
                         "inputPolys=0 outputPolys=0 anchors=0 removed=0 usesFil=false"
             )
+
             return input3250
         }
 
         val roiShort3250 =
-            min(roiW3250, roiH3250).toFloat().coerceAtLeast(1f)
+            min(
+                roiW3250,
+                roiH3250
+            )
+                .toFloat()
+                .coerceAtLeast(1f)
 
         val connectPx3250 =
-            max(12f, roiShort3250 * 0.035f)
+            max(
+                12f,
+                roiShort3250 * 0.035f
+            )
 
         val interiorRx3250 =
-            max(46f, roiW3250 * 0.22f)
+            max(
+                46f,
+                roiW3250 * 0.22f
+            )
 
         val interiorRy3250 =
-            max(34f, roiH3250 * 0.17f)
+            max(
+                34f,
+                roiH3250 * 0.17f
+            )
 
         data class PolyGeom3250(
             val id3250: Int,
-            val poly3250: EdgeMapPolylineDebug3250.Polyline3250,
+            val poly3250:
+            EdgeMapPolylineDebug3250.Polyline3250,
             val box3250: RectF,
             val center3250: PointF,
             val arc3250: Float,
@@ -1807,46 +1925,85 @@ object RimPolylineEvidence3250 {
         )
 
         val geoms3250 =
-            input3250.mapIndexedNotNull { id3250, poly3250 ->
+            input3250.mapIndexedNotNull {
+                    id3250,
+                    poly3250 ->
+
                 val box3250 =
-                    bboxOf3250(poly3250.pointsLocal)
+                    bboxOf3250(
+                        poly3250.pointsLocal
+                    )
                         ?: return@mapIndexedNotNull null
 
                 val arc3250 =
-                    arcLengthPx3250(poly3250.pointsLocal)
+                    arcLengthPx3250(
+                        poly3250.pointsLocal
+                    )
 
                 PolyGeom3250(
-                    id3250 = id3250,
-                    poly3250 = poly3250,
-                    box3250 = box3250,
+                    id3250 =
+                        id3250,
+
+                    poly3250 =
+                        poly3250,
+
+                    box3250 =
+                        box3250,
+
                     center3250 =
-                        PointF(box3250.centerX(), box3250.centerY()),
-                    arc3250 = arc3250,
-                    spanX3250 = box3250.width(),
-                    spanY3250 = box3250.height(),
+                        PointF(
+                            box3250.centerX(),
+                            box3250.centerY()
+                        ),
+
+                    arc3250 =
+                        arc3250,
+
+                    spanX3250 =
+                        box3250.width(),
+
+                    spanY3250 =
+                        box3250.height(),
+
                     continuity3250 =
-                        continuityRatio3250(poly3250.pointsLocal),
+                        continuityRatio3250(
+                            poly3250.pointsLocal
+                        ),
+
                     gap3250 =
-                        gapScore3250(poly3250.pointsLocal)
+                        gapScore3250(
+                            poly3250.pointsLocal
+                        )
                 )
             }
 
         val anchors3250 =
-            geoms3250.filter { g3250 ->
+            geoms3250.filter {
+                    g3250 ->
+
                 val longEnough3250 =
                     g3250.arc3250 >=
-                            max(28f, roiShort3250 * 0.065f)
+                            max(
+                                28f,
+                                roiShort3250 * 0.065f
+                            )
 
                 val coherent3250 =
                     g3250.continuity3250 >= 0.16f &&
                             g3250.gap3250 >= 0.07f
 
                 val awayX3250 =
-                    abs(g3250.center3250.x - holeCenter3250.x) >=
+                    abs(
+                        g3250.center3250.x -
+                                holeCenter3250.x
+                    ) >=
                             roiW3250 * 0.13f
 
                 val awayY3250 =
-                    abs(g3250.center3250.y - holeCenter3250.y) >=
+                    abs(
+                        g3250.center3250.y -
+                                holeCenter3250.y
+                    ) >=
                             roiH3250 * 0.09f
 
                 val wallLike3250 =
@@ -1866,56 +2023,81 @@ object RimPolylineEvidence3250 {
                 longEnough3250 &&
                         coherent3250 &&
                         (
-                                (wallLike3250 && awayX3250) ||
-                                        (arcLike3250 && awayY3250)
+                                wallLike3250 &&
+                                        awayX3250 ||
+                                        arcLike3250 &&
+                                        awayY3250
                                 )
             }
 
         if (anchors3250.isEmpty()) {
+
             Log.d(
                 TAG,
                 "POLY_ORPHAN_INTERIOR_SUMMARY3250[$eyeLabel3250] " +
                         "inputPolys=${input3250.size} " +
-                        "outputPolys=${input3250.size} anchors=0 removed=0 " +
-                        "usesFil=false reason=no_observed_anchors"
+                        "outputPolys=${input3250.size} " +
+                        "anchors=0 removed=0 usesFil=false " +
+                        "reason=no_observed_anchors"
             )
+
             return input3250
         }
 
         val out3250 =
-            ArrayList<EdgeMapPolylineDebug3250.Polyline3250>(
+            ArrayList<
+                    EdgeMapPolylineDebug3250.Polyline3250
+                    >(
                 input3250.size
             )
 
         var removed3250 = 0
 
         for (g3250 in geoms3250) {
+
             val dx3250 =
-                (g3250.center3250.x - holeCenter3250.x) / interiorRx3250
+                (
+                        g3250.center3250.x -
+                                holeCenter3250.x
+                        ) /
+                        interiorRx3250
 
             val dy3250 =
-                (g3250.center3250.y - holeCenter3250.y) / interiorRy3250
+                (
+                        g3250.center3250.y -
+                                holeCenter3250.y
+                        ) /
+                        interiorRy3250
 
             val insideInterior3250 =
-                dx3250 * dx3250 + dy3250 * dy3250 <= 1f
+                dx3250 * dx3250 +
+                        dy3250 * dy3250 <= 1f
 
             val shortInterior3250 =
                 g3250.arc3250 <=
-                        max(170f, roiShort3250 * 0.36f)
+                        max(
+                            170f,
+                            roiShort3250 * 0.36f
+                        )
 
             val nearAnchor3250 =
-                anchors3250.any { anchor3250 ->
-                    anchor3250.id3250 != g3250.id3250 &&
+                anchors3250.any {
+                        anchor3250 ->
+
+                    anchor3250.id3250 !=
+                            g3250.id3250 &&
                             polylinesMinDistanceSampled3250(
                                 g3250.poly3250,
                                 anchor3250.poly3250,
                                 step3250 = 4
-                            ) <= connectPx3250
+                            ) <=
+                            connectPx3250
                 }
 
             val anchorSelf3250 =
                 anchors3250.any {
-                    it.id3250 == g3250.id3250
+                    it.id3250 ==
+                            g3250.id3250
                 }
 
             val remove3250 =
@@ -1925,6 +2107,7 @@ object RimPolylineEvidence3250 {
                         !anchorSelf3250
 
             if (remove3250) {
+
                 removed3250++
 
                 Log.d(
@@ -1934,108 +2117,199 @@ object RimPolylineEvidence3250 {
                             "center=${formatPointF3250(g3250.center3250)} " +
                             "arcLen=${fmt13250(g3250.arc3250)} " +
                             "nearestAnchorPx=>${fmt13250(connectPx3250)} " +
-                            "reason=interior_not_connected_to_observed_rim usesFil=false"
+                            "reason=interior_not_connected_to_observed_rim " +
+                            "usesFil=false"
                 )
+
             } else {
-                out3250 += g3250.poly3250
+
+                out3250 +=
+                    g3250.poly3250
             }
         }
 
         Log.d(
             TAG,
             "POLY_ORPHAN_INTERIOR_SUMMARY3250[$eyeLabel3250] " +
-                    "inputPolys=${input3250.size} outputPolys=${out3250.size} " +
-                    "anchors=${anchors3250.size} removed=$removed3250 usesFil=false"
+                    "inputPolys=${input3250.size} " +
+                    "outputPolys=${out3250.size} " +
+                    "anchors=${anchors3250.size} " +
+                    "removed=$removed3250 usesFil=false"
         )
 
         return out3250
     }
 
     fun polylinesMinDistanceSampled3250(
-        a3250: EdgeMapPolylineDebug3250.Polyline3250,
-        b3250: EdgeMapPolylineDebug3250.Polyline3250,
+        a3250:
+        EdgeMapPolylineDebug3250.Polyline3250,
+        b3250:
+        EdgeMapPolylineDebug3250.Polyline3250,
         step3250: Int
     ): Float {
-        var best23250 = Float.POSITIVE_INFINITY
 
-        val stepA3250 = max(1, step3250)
-        val stepB3250 = max(1, step3250)
+        var best23250 =
+            Float.POSITIVE_INFINITY
+
+        val stepA3250 =
+            max(
+                1,
+                step3250
+            )
+
+        val stepB3250 =
+            max(
+                1,
+                step3250
+            )
 
         var i3250 = 0
-        while (i3250 < a3250.pointsLocal.size) {
-            val pa3250 = a3250.pointsLocal[i3250]
+
+        while (
+            i3250 <
+            a3250.pointsLocal.size
+        ) {
+
+            val pa3250 =
+                a3250.pointsLocal[
+                    i3250
+                ]
 
             var j3250 = 0
-            while (j3250 < b3250.pointsLocal.size) {
-                val pb3250 = b3250.pointsLocal[j3250]
 
-                val dx3250 = pa3250.x - pb3250.x
-                val dy3250 = pa3250.y - pb3250.y
+            while (
+                j3250 <
+                b3250.pointsLocal.size
+            ) {
+
+                val pb3250 =
+                    b3250.pointsLocal[
+                        j3250
+                    ]
+
+                val dx3250 =
+                    pa3250.x -
+                            pb3250.x
+
+                val dy3250 =
+                    pa3250.y -
+                            pb3250.y
+
                 val d23250 =
-                    dx3250 * dx3250 + dy3250 * dy3250
+                    dx3250 * dx3250 +
+                            dy3250 * dy3250
 
                 if (d23250 < best23250) {
                     best23250 = d23250
                 }
 
-                j3250 += stepB3250
+                j3250 +=
+                    stepB3250
             }
 
-            i3250 += stepA3250
+            i3250 +=
+                stepA3250
         }
 
-        return if (best23250.isFinite()) sqrt(best23250) else Float.POSITIVE_INFINITY
+        return if (best23250.isFinite()) {
+            sqrt(best23250)
+        } else {
+            Float.POSITIVE_INFINITY
+        }
     }
 
     fun buildPolylineFragment3250(
-        parent3250: EdgeMapPolylineDebug3250.Polyline3250,
+        parent3250:
+        EdgeMapPolylineDebug3250.Polyline3250,
         ptsLocal3250: List<PointF>
     ): EdgeMapPolylineDebug3250.Polyline3250 {
 
         val ptsLocalCopy3250 =
-            ptsLocal3250.map { PointF(it.x, it.y) }
+            ptsLocal3250.map {
+                PointF(
+                    it.x,
+                    it.y
+                )
+            }
 
         val globalByLocal3250 =
-            parent3250.pointsLocal
-                .zip(parent3250.pointsGlobal)
+            parent3250
+                .pointsLocal
+                .zip(
+                    parent3250.pointsGlobal
+                )
                 .associate {
-                    "${it.first.x}:${it.first.y}" to it.second
+                    "${it.first.x}:${it.first.y}" to
+                            it.second
                 }
 
         val ptsGlobalCopy3250 =
-            ptsLocal3250.map { p3250 ->
+            ptsLocal3250.map {
+                    p3250 ->
+
                 globalByLocal3250[
                     "${p3250.x}:${p3250.y}"
                 ]?.let {
-                    PointF(it.x, it.y)
-                } ?: PointF(p3250.x, p3250.y)
+                    PointF(
+                        it.x,
+                        it.y
+                    )
+                } ?: PointF(
+                    p3250.x,
+                    p3250.y
+                )
             }
 
         val box3250 =
-            bboxOf3250(ptsLocalCopy3250)
+            bboxOf3250(
+                ptsLocalCopy3250
+            )
 
         val bbox3250 =
             if (box3250 != null) {
+
                 Rect(
                     box3250.left.roundToInt(),
                     box3250.top.roundToInt(),
-                    box3250.width().roundToInt().coerceAtLeast(1),
-                    box3250.height().roundToInt().coerceAtLeast(1)
+                    box3250
+                        .width()
+                        .roundToInt()
+                        .coerceAtLeast(1),
+                    box3250
+                        .height()
+                        .roundToInt()
+                        .coerceAtLeast(1)
                 )
+
             } else {
+
                 Rect()
             }
 
         val perimeter3250 =
-            arcLengthPx3250(ptsLocalCopy3250).toDouble()
+            arcLengthPx3250(
+                ptsLocalCopy3250
+            )
+                .toDouble()
 
         return EdgeMapPolylineDebug3250.Polyline3250(
-            pointsLocal = ptsLocalCopy3250,
-            pointsGlobal = ptsGlobalCopy3250,
-            areaPx = 0.0,
-            perimeterPx = perimeter3250,
-            bboxLocal = bbox3250,
-            pointCount = ptsLocalCopy3250.size
+            pointsLocal =
+                ptsLocalCopy3250,
+
+            pointsGlobal =
+                ptsGlobalCopy3250,
+
+            areaPx =
+                0.0,
+
+            perimeterPx =
+                perimeter3250,
+
+            bboxLocal =
+                bbox3250,
+
+            pointCount =
+                ptsLocalCopy3250.size
         )
     }
 
@@ -2045,8 +2319,11 @@ object RimPolylineEvidence3250 {
 
     fun filterPeriocularInternalPolys3250(
         eyeLabel3250: String,
-        input3250: List<EdgeMapPolylineDebug3250.Polyline3250>,
-        protectedNasalFromAgws3250: List<EdgeMapPolylineDebug3250.Polyline3250> = emptyList(),
+        input3250:
+        List<EdgeMapPolylineDebug3250.Polyline3250>,
+        protectedNasalFromAgws3250:
+        List<EdgeMapPolylineDebug3250.Polyline3250> =
+            emptyList(),
         roiW3250: Int,
         roiH3250: Int,
         pupilLocal3250: PointF,
@@ -2056,88 +2333,175 @@ object RimPolylineEvidence3250 {
     ): List<EdgeMapPolylineDebug3250.Polyline3250> {
 
         if (input3250.isEmpty()) {
+
             Log.d(
                 TAG,
                 "PERIOCULAR_POLY_KILLER3250[$eyeLabel3250] " +
                         "input=0 kept=0 rejectedCore=0 rejectedRisk=0 " +
                         "rejectedNearPupil=0 protectedRimLike=0"
             )
+
             return emptyList()
         }
 
-        val n3250 = roiW3250 * roiH3250
+        val n3250 =
+            roiW3250 *
+                    roiH3250
 
         val pxMm3250 =
             pxPerMmGuess3250
-                .takeIf { it.isFinite() && it > 0f }
+                .takeIf {
+                    it.isFinite() &&
+                            it > 0f
+                }
                 ?: 5.0f
 
         val riskHalfW3250 =
-            max(pxMm3250 * 23f, roiW3250 * 0.30f)
+            max(
+                pxMm3250 * 23f,
+                roiW3250 * 0.30f
+            )
 
         val riskTop3250 =
-            max(pxMm3250 * 14f, roiH3250 * 0.16f)
+            max(
+                pxMm3250 * 14f,
+                roiH3250 * 0.16f
+            )
 
         val riskBottom3250 =
-            max(pxMm3250 * 11f, roiH3250 * 0.13f)
+            max(
+                pxMm3250 * 11f,
+                roiH3250 * 0.13f
+            )
 
         val pupilRx3250 =
-            max(pxMm3250 * 15f, roiW3250 * 0.17f)
+            max(
+                pxMm3250 * 15f,
+                roiW3250 * 0.17f
+            )
 
         val pupilRy3250 =
-            max(pxMm3250 * 9f, roiH3250 * 0.10f)
+            max(
+                pxMm3250 * 9f,
+                roiH3250 * 0.10f
+            )
 
         val riskBox3250 =
             RectF(
-                (pupilLocal3250.x - riskHalfW3250)
-                    .coerceIn(0f, roiW3250.toFloat()),
-                (pupilLocal3250.y - riskTop3250)
-                    .coerceIn(0f, roiH3250.toFloat()),
-                (pupilLocal3250.x + riskHalfW3250)
-                    .coerceIn(0f, roiW3250.toFloat()),
-                (pupilLocal3250.y + riskBottom3250)
-                    .coerceIn(0f, roiH3250.toFloat())
+                (
+                        pupilLocal3250.x -
+                                riskHalfW3250
+                        )
+                    .coerceIn(
+                        0f,
+                        roiW3250.toFloat()
+                    ),
+
+                (
+                        pupilLocal3250.y -
+                                riskTop3250
+                        )
+                    .coerceIn(
+                        0f,
+                        roiH3250.toFloat()
+                    ),
+
+                (
+                        pupilLocal3250.x +
+                                riskHalfW3250
+                        )
+                    .coerceIn(
+                        0f,
+                        roiW3250.toFloat()
+                    ),
+
+                (
+                        pupilLocal3250.y +
+                                riskBottom3250
+                        )
+                    .coerceIn(
+                        0f,
+                        roiH3250.toFloat()
+                    )
             )
 
-        fun maskHit3250(p3250: PointF): Boolean {
-            val mask3250 = eyeHardMaskU83250 ?: return false
-            if (mask3250.size < n3250) return false
+        fun maskHit3250(
+            p3250: PointF
+        ): Boolean {
 
-            val x3250 = p3250.x.roundToInt()
-            val y3250 = p3250.y.roundToInt()
+            val mask3250 =
+                eyeHardMaskU83250
+                    ?: return false
 
             if (
-                x3250 !in 0 until roiW3250 ||
-                y3250 !in 0 until roiH3250
+                mask3250.size <
+                n3250
+            ) {
+                return false
+            }
+
+            val x3250 =
+                p3250.x.roundToInt()
+
+            val y3250 =
+                p3250.y.roundToInt()
+
+            if (
+                x3250 !in
+                0 until roiW3250 ||
+                y3250 !in
+                0 until roiH3250
             ) {
                 return false
             }
 
             return (
                     mask3250[
-                        y3250 * roiW3250 + x3250
-                    ].toInt() and 0xFF
+                        y3250 *
+                                roiW3250 +
+                                x3250
+                    ].toInt() and
+                            0xFF
                     ) != 0
         }
 
-        fun softMaskHit3250(p3250: PointF): Boolean {
-            val mask3250 = eyeSoftMaskU83250 ?: return false
-            if (mask3250.size < n3250) return false
+        fun softMaskHit3250(
+            p3250: PointF
+        ): Boolean {
 
-            val x3250 = p3250.x.roundToInt()
-            val y3250 = p3250.y.roundToInt()
+            val mask3250 =
+                eyeSoftMaskU83250
+                    ?: return false
 
             if (
-                x3250 !in 0 until roiW3250 ||
-                y3250 !in 0 until roiH3250
+                mask3250.size <
+                n3250
+            ) {
+                return false
+            }
+
+            val x3250 =
+                p3250.x.roundToInt()
+
+            val y3250 =
+                p3250.y.roundToInt()
+
+            if (
+                x3250 !in
+                0 until roiW3250 ||
+                y3250 !in
+                0 until roiH3250
             ) {
                 return false
             }
 
             return (
                     mask3250[
-                        y3250 * roiW3250 + x3250
-                    ].toInt() and 0xFF
+                        y3250 *
+                                roiW3250 +
+                                x3250
+                    ].toInt() and
+                            0xFF
                     ) != 0
         }
 
@@ -2149,25 +2513,39 @@ object RimPolylineEvidence3250 {
         var protectedAgwsNasal3250 = 0
 
         val kept3250 =
-            input3250.filterIndexed { idx3250, poly3250 ->
+            input3250.filterIndexed {
+                    idx3250,
+                    poly3250 ->
 
-                val pts3250 = poly3250.pointsLocal
-                val box3250 = bboxOf3250(pts3250)
+                val pts3250 =
+                    poly3250.pointsLocal
+
+                val box3250 =
+                    bboxOf3250(
+                        pts3250
+                    )
 
                 val protectedAgwsNasalLocal3250 =
                     protectedNasalFromAgws3250.any {
                         it === poly3250
                     }
 
-                if (protectedAgwsNasalLocal3250) {
+                if (
+                    protectedAgwsNasalLocal3250
+                ) {
+
                     val hardVeto3250 =
-                        pts3250.any { maskHit3250(it) }
+                        pts3250.any {
+                            maskHit3250(it)
+                        }
 
                     if (
                         !hardVeto3250 &&
                         pts3250.isNotEmpty()
                     ) {
+
                         protectedAgwsNasal3250++
+
                         return@filterIndexed true
                     }
 
@@ -2184,12 +2562,17 @@ object RimPolylineEvidence3250 {
                     return@filterIndexed false
                 }
 
-                if (pts3250.size < 6 || box3250 == null) {
+                if (
+                    pts3250.size < 6 ||
+                    box3250 == null
+                ) {
                     return@filterIndexed false
                 }
 
                 val arc3250 =
-                    arcLengthPx3250(pts3250)
+                    arcLengthPx3250(
+                        pts3250
+                    )
 
                 val spanX3250 =
                     box3250.width()
@@ -2208,32 +2591,48 @@ object RimPolylineEvidence3250 {
                 var nearPupilCount3250 = 0
                 var browCount3250 = 0
 
-                pts3250.forEach { p3250 ->
+                pts3250.forEach {
+                        p3250 ->
+
                     val inRisk3250 =
                         riskBox3250.contains(
                             p3250.x,
                             p3250.y
                         )
 
-                    if (inRisk3250) riskCount3250++
+                    if (inRisk3250) {
+                        riskCount3250++
+                    }
 
                     if (
                         inRisk3250 &&
-                        maskHit3250(p3250)
+                        maskHit3250(
+                            p3250
+                        )
                     ) {
                         coreCount3250++
                     }
 
-                    if (softMaskHit3250(p3250)) {
+                    if (
+                        softMaskHit3250(
+                            p3250
+                        )
+                    ) {
                         browCount3250++
                     }
 
                     val dx3250 =
-                        (p3250.x - pupilLocal3250.x) /
+                        (
+                                p3250.x -
+                                        pupilLocal3250.x
+                                ) /
                                 pupilRx3250
 
                     val dy3250 =
-                        (p3250.y - pupilLocal3250.y) /
+                        (
+                                p3250.y -
+                                        pupilLocal3250.y
+                                ) /
                                 pupilRy3250
 
                     if (
@@ -2250,42 +2649,61 @@ object RimPolylineEvidence3250 {
                         .toFloat()
 
                 val riskRatio3250 =
-                    riskCount3250 / denom3250
+                    riskCount3250 /
+                            denom3250
 
                 val coreRatio3250 =
-                    coreCount3250 / denom3250
+                    coreCount3250 /
+                            denom3250
 
                 val nearPupilRatio3250 =
-                    nearPupilCount3250 / denom3250
+                    nearPupilCount3250 /
+                            denom3250
 
                 val browRatio3250 =
-                    browCount3250 / denom3250
+                    browCount3250 /
+                            denom3250
 
                 val lateralWall3250 =
                     (
-                            centerX3250 <= roiW3250 * 0.24f ||
-                                    centerX3250 >= roiW3250 * 0.76f
+                            centerX3250 <=
+                                    roiW3250 * 0.24f ||
+                                    centerX3250 >=
+                                    roiW3250 * 0.76f
                             ) &&
                             spanY3250 >=
                             max(
-                                spanX3250 * 1.15f,
-                                pxMm3250 * 8f
+                                spanX3250 *
+                                        1.15f,
+                                pxMm3250 *
+                                        8f
                             ) &&
-                            arc3250 >= pxMm3250 * 10f
+                            arc3250 >=
+                            pxMm3250 *
+                            10f
 
                 val bottomArc3250 =
                     centerY3250 >=
-                            pupilLocal3250.y + pxMm3250 * 9f &&
+                            pupilLocal3250.y +
+                            pxMm3250 * 9f &&
                             spanX3250 >=
                             max(
-                                spanY3250 * 1.20f,
-                                pxMm3250 * 9f
+                                spanY3250 *
+                                        1.20f,
+                                pxMm3250 *
+                                        9f
                             ) &&
-                            arc3250 >= pxMm3250 * 10f
+                            arc3250 >=
+                            pxMm3250 *
+                            10f
 
                 val wideRimSpan3250 =
-                    spanX3250 >= roiW3250 * 0.44f &&
-                            arc3250 >= roiW3250 * 0.34f
+                    spanX3250 >=
+                            roiW3250 *
+                            0.44f &&
+                            arc3250 >=
+                            roiW3250 *
+                            0.34f
 
                 val protectedRimLike3250Local =
                     lateralWall3250 ||
@@ -2300,19 +2718,32 @@ object RimPolylineEvidence3250 {
                     centerY3250 <=
                             pupilLocal3250.y -
                             max(
-                                pxMm3250 * 3.0f,
-                                roiH3250 * 0.035f
+                                pxMm3250 *
+                                        3.0f,
+                                roiH3250 *
+                                        0.035f
                             )
 
                 val browHorizontalShape3250 =
                     spanX3250 >=
-                            max(pxMm3250 * 2.2f, 12f) &&
-                            spanX3250 > spanY3250 * 1.65f &&
+                            max(
+                                pxMm3250 *
+                                        2.2f,
+                                12f
+                            ) &&
+                            spanX3250 >
+                            spanY3250 *
+                            1.65f &&
                             arc3250 >=
-                            max(pxMm3250 * 2.5f, 14f)
+                            max(
+                                pxMm3250 *
+                                        2.5f,
+                                14f
+                            )
 
                 val browLikePoly3250 =
-                    browRatio3250 >= 0.35f &&
+                    browRatio3250 >=
+                            0.35f &&
                             upperBrowBand3250 &&
                             browHorizontalShape3250
 
@@ -2322,34 +2753,44 @@ object RimPolylineEvidence3250 {
                                 pupilLocal3250.x
                     ) <=
                             max(
-                                pxMm3250 * 18f,
-                                roiW3250 * 0.22f
+                                pxMm3250 *
+                                        18f,
+                                roiW3250 *
+                                        0.22f
                             ) &&
                             centerY3250 >=
                             pupilLocal3250.y -
                             max(
-                                pxMm3250 * 14f,
-                                roiH3250 * 0.16f
+                                pxMm3250 *
+                                        14f,
+                                roiH3250 *
+                                        0.16f
                             ) &&
                             centerY3250 <=
                             pupilLocal3250.y +
                             max(
-                                pxMm3250 * 11f,
-                                roiH3250 * 0.13f
+                                pxMm3250 *
+                                        11f,
+                                roiH3250 *
+                                        0.13f
                             ) &&
                             spanX3250 >=
-                            spanY3250 * 1.15f
+                            spanY3250 *
+                            1.15f
 
                 val rejectCore3250 =
-                    coreRatio3250 >= 0.10f &&
+                    coreRatio3250 >=
+                            0.10f &&
                             !protectedRimLike3250Local
 
                 val rejectNearPupil3250 =
-                    nearPupilRatio3250 >= 0.32f &&
+                    nearPupilRatio3250 >=
+                            0.32f &&
                             !protectedRimLike3250Local
 
                 val rejectRisk3250 =
-                    riskRatio3250 >= 0.58f &&
+                    riskRatio3250 >=
+                            0.58f &&
                             centralInternalArc3250 &&
                             !protectedRimLike3250Local
 
@@ -2364,7 +2805,9 @@ object RimPolylineEvidence3250 {
                             rejectBrow3250
 
                 if (reject3250) {
+
                     when {
+
                         rejectCore3250 ->
                             rejectedCore3250++
 
@@ -2384,6 +2827,7 @@ object RimPolylineEvidence3250 {
                                 "polyId=$idx3250 " +
                                 "reason=${
                                     when {
+
                                         rejectCore3250 ->
                                             "eye_core_overlap"
 
@@ -2408,7 +2852,9 @@ object RimPolylineEvidence3250 {
                     )
 
                     false
+
                 } else {
+
                     if (
                         protectedRimLike3250Local &&
                         riskRatio3250 > 0.20f
@@ -2423,7 +2869,8 @@ object RimPolylineEvidence3250 {
         Log.d(
             TAG,
             "PERIOCULAR_POLY_KILLER3250[$eyeLabel3250] " +
-                    "input=${input3250.size} kept=${kept3250.size} " +
+                    "input=${input3250.size} " +
+                    "kept=${kept3250.size} " +
                     "rejectedCore=$rejectedCore3250 " +
                     "rejectedRisk=$rejectedRisk3250 " +
                     "rejectedNearPupil=$rejectedNearPupil3250 " +
@@ -2443,13 +2890,15 @@ object RimPolylineEvidence3250 {
 
     fun filterPreSeedLineEvidence3250(
         eyeLabel3250: String,
-        input3250: List<EdgeMapPolylineDebug3250.Polyline3250>,
+        input3250:
+        List<EdgeMapPolylineDebug3250.Polyline3250>,
         roiW3250: Int,
         roiH3250: Int,
         pupilLocal3250: PointF
     ): List<EdgeMapPolylineDebug3250.Polyline3250> {
 
         if (input3250.isEmpty()) {
+
             Log.d(
                 TAG,
                 "PRESEED_LINE_EVIDENCE3250[$eyeLabel3250] " +
@@ -2457,36 +2906,44 @@ object RimPolylineEvidence3250 {
                         "tinyKeptEyeglassSupport=0 finalKept=0 " +
                         "removedNearPupil=0 removedWeakLine=0"
             )
+
             return emptyList()
         }
 
         val roiShort3250 =
-            min(roiW3250, roiH3250)
+            min(
+                roiW3250,
+                roiH3250
+            )
                 .toFloat()
                 .coerceAtLeast(1f)
 
         val minArcPx3250 =
             max(
                 14f,
-                roiShort3250 * 0.035f
+                roiShort3250 *
+                        0.035f
             )
 
         val minSpanPx3250 =
             max(
                 10f,
-                roiShort3250 * 0.025f
+                roiShort3250 *
+                        0.025f
             )
 
         val pupilRx3250 =
             max(
                 22f,
-                roiShort3250 * 0.075f
+                roiShort3250 *
+                        0.075f
             )
 
         val pupilRy3250 =
             max(
                 16f,
-                roiShort3250 * 0.055f
+                roiShort3250 *
+                        0.055f
             )
 
         var strongKept3250 = 0
@@ -2496,13 +2953,24 @@ object RimPolylineEvidence3250 {
         var removedWeakLine3250 = 0
 
         val kept3250 =
-            ArrayList<EdgeMapPolylineDebug3250.Polyline3250>()
+            ArrayList<
+                    EdgeMapPolylineDebug3250.Polyline3250
+                    >()
 
-        input3250.forEachIndexed { polyId3250, poly3250 ->
-            val pts3250 = poly3250.pointsLocal
-            val box3250 = bboxOf3250(pts3250)
+        input3250.forEachIndexed {
+                polyId3250,
+                poly3250 ->
+
+            val pts3250 =
+                poly3250.pointsLocal
+
+            val box3250 =
+                bboxOf3250(
+                    pts3250
+                )
 
             if (box3250 == null) {
+
                 tinyDroppedNoSupport3250++
 
                 Log.d(
@@ -2516,7 +2984,9 @@ object RimPolylineEvidence3250 {
             }
 
             val arc3250 =
-                arcLengthPx3250(pts3250)
+                arcLengthPx3250(
+                    pts3250
+                )
 
             val span3250 =
                 max(
@@ -2526,10 +2996,13 @@ object RimPolylineEvidence3250 {
 
             val tiny3250 =
                 pts3250.size < 6 ||
-                        arc3250 < minArcPx3250 ||
-                        span3250 < minSpanPx3250
+                        arc3250 <
+                        minArcPx3250 ||
+                        span3250 <
+                        minSpanPx3250
 
             if (tiny3250) {
+
                 tinyDroppedNoSupport3250++
 
                 Log.d(
@@ -2545,15 +3018,24 @@ object RimPolylineEvidence3250 {
             }
 
             val center3250 =
-                rectCenter3250(box3250)
+                rectCenter3250(
+                    box3250
+                )
 
             if (center3250 != null) {
+
                 val dx3250 =
-                    (center3250.x - pupilLocal3250.x) /
+                    (
+                            center3250.x -
+                                    pupilLocal3250.x
+                            ) /
                             pupilRx3250
 
                 val dy3250 =
-                    (center3250.y - pupilLocal3250.y) /
+                    (
+                            center3250.y -
+                                    pupilLocal3250.y
+                            ) /
                             pupilRy3250
 
                 val nearPupil3250 =
@@ -2562,29 +3044,41 @@ object RimPolylineEvidence3250 {
 
                 if (
                     nearPupil3250 &&
-                    arc3250 < minArcPx3250 * 1.8f
+                    arc3250 <
+                    minArcPx3250 *
+                    1.8f
                 ) {
+
                     removedNearPupil3250++
+
                     return@forEachIndexed
                 }
             }
 
             val continuity3250 =
-                continuityRatio3250(pts3250)
+                continuityRatio3250(
+                    pts3250
+                )
 
             val gap3250 =
-                gapScore3250(pts3250)
+                gapScore3250(
+                    pts3250
+                )
 
             if (
                 continuity3250 < 0.22f ||
                 gap3250 < 0.10f
             ) {
+
                 removedWeakLine3250++
+
                 return@forEachIndexed
             }
 
             strongKept3250++
-            kept3250 += poly3250
+
+            kept3250 +=
+                poly3250
         }
 
         Log.d(
@@ -2612,35 +3106,66 @@ object RimPolylineEvidence3250 {
         poly3250: List<PointF>
     ): Boolean {
 
-        if (poly3250.size < 3) return false
+        if (poly3250.size < 3) {
+            return false
+        }
 
-        var inside3250 = false
-        var j3250 = poly3250.size - 1
+        var inside3250 =
+            false
 
-        for (i3250 in poly3250.indices) {
-            val pi3250 = poly3250[i3250]
-            val pj3250 = poly3250[j3250]
+        var j3250 =
+            poly3250.size - 1
+
+        for (
+        i3250 in
+        poly3250.indices
+        ) {
+
+            val pi3250 =
+                poly3250[i3250]
+
+            val pj3250 =
+                poly3250[j3250]
 
             val crosses3250 =
-                (pi3250.y > y3250) !=
-                        (pj3250.y > y3250)
+                (
+                        pi3250.y >
+                                y3250
+                        ) !=
+                        (
+                                pj3250.y >
+                                        y3250
+                                )
 
             if (crosses3250) {
+
                 val xCross3250 =
-                    (pj3250.x - pi3250.x) *
-                            (y3250 - pi3250.y) /
+                    (
+                            pj3250.x -
+                                    pi3250.x
+                            ) *
                             (
-                                    (pj3250.y - pi3250.y) +
+                                    y3250 -
+                                            pi3250.y
+                                    ) /
+                            (
+                                    pj3250.y -
+                                            pi3250.y +
                                             0.000001f
                                     ) +
                             pi3250.x
 
-                if (x3250 < xCross3250) {
-                    inside3250 = !inside3250
+                if (
+                    x3250 <
+                    xCross3250
+                ) {
+                    inside3250 =
+                        !inside3250
                 }
             }
 
-            j3250 = i3250
+            j3250 =
+                i3250
         }
 
         return inside3250
@@ -2649,9 +3174,9 @@ object RimPolylineEvidence3250 {
     /**
      * HISTÓRICO.
      *
-     * OJO: cierra último->primero.
-     * Sólo es correcto cuando la entrada representa un polígono cerrado.
-     * NO usar para fragments abiertos del futuro stitch.
+     * Cierra último -> primero.
+     *
+     * Sólo usar si la entrada realmente es un polígono cerrado.
      */
     fun preSeedDistanceToPolylinePx3250(
         x3250: Float,
@@ -2666,13 +3191,19 @@ object RimPolylineEvidence3250 {
         var best3250 =
             Float.POSITIVE_INFINITY
 
-        for (i3250 in poly3250.indices) {
+        for (
+        i3250 in
+        poly3250.indices
+        ) {
+
             val a3250 =
                 poly3250[i3250]
 
             val b3250 =
                 poly3250[
-                    (i3250 + 1) %
+                    (
+                            i3250 + 1
+                            ) %
                             poly3250.size
                 ]
 
@@ -2684,18 +3215,18 @@ object RimPolylineEvidence3250 {
                     b3250
                 )
 
-            if (d3250 < best3250) {
-                best3250 = d3250
+            if (
+                d3250 <
+                best3250
+            ) {
+                best3250 =
+                    d3250
             }
         }
 
         return best3250
     }
 
-    /**
-     * Versión correcta para fragmentos ABIERTOS.
-     * No agrega chord último->primero.
-     */
     fun distanceToOpenPolylinePx3250(
         x3250: Float,
         y3250: Float,
@@ -2707,8 +3238,12 @@ object RimPolylineEvidence3250 {
         }
 
         if (poly3250.size == 1) {
+
             return distPoints3250(
-                PointF(x3250, y3250),
+                PointF(
+                    x3250,
+                    y3250
+                ),
                 poly3250[0]
             )
         }
@@ -2716,9 +3251,16 @@ object RimPolylineEvidence3250 {
         var best3250 =
             Float.POSITIVE_INFINITY
 
-        for (i3250 in 0 until poly3250.lastIndex) {
-            val a3250 = poly3250[i3250]
-            val b3250 = poly3250[i3250 + 1]
+        for (
+        i3250 in
+        0 until poly3250.lastIndex
+        ) {
+
+            val a3250 =
+                poly3250[i3250]
+
+            val b3250 =
+                poly3250[i3250 + 1]
 
             val d3250 =
                 preSeedDistancePointSegmentPx3250(
@@ -2728,8 +3270,12 @@ object RimPolylineEvidence3250 {
                     b3250
                 )
 
-            if (d3250 < best3250) {
-                best3250 = d3250
+            if (
+                d3250 <
+                best3250
+            ) {
+                best3250 =
+                    d3250
             }
         }
 
@@ -2744,27 +3290,37 @@ object RimPolylineEvidence3250 {
     ): Float {
 
         val vx3250 =
-            b3250.x - a3250.x
+            b3250.x -
+                    a3250.x
 
         val vy3250 =
-            b3250.y - a3250.y
+            b3250.y -
+                    a3250.y
 
         val wx3250 =
-            x3250 - a3250.x
+            x3250 -
+                    a3250.x
 
         val wy3250 =
-            y3250 - a3250.y
+            y3250 -
+                    a3250.y
 
         val len23250 =
             vx3250 * vx3250 +
                     vy3250 * vy3250
 
-        if (len23250 <= 0.000001f) {
+        if (
+            len23250 <=
+            0.000001f
+        ) {
+
             val dx3250 =
-                x3250 - a3250.x
+                x3250 -
+                        a3250.x
 
             val dy3250 =
-                y3250 - a3250.y
+                y3250 -
+                        a3250.y
 
             return sqrt(
                 dx3250 * dx3250 +
@@ -2774,24 +3330,36 @@ object RimPolylineEvidence3250 {
 
         val t3250 =
             (
-                    (wx3250 * vx3250 +
-                            wy3250 * vy3250) /
+                    (
+                            wx3250 *
+                                    vx3250 +
+                                    wy3250 *
+                                    vy3250
+                            ) /
                             len23250
-                    ).coerceIn(0f, 1f)
+                    )
+                .coerceIn(
+                    0f,
+                    1f
+                )
 
         val px3250 =
             a3250.x +
-                    t3250 * vx3250
+                    t3250 *
+                    vx3250
 
         val py3250 =
             a3250.y +
-                    t3250 * vy3250
+                    t3250 *
+                    vy3250
 
         val dx3250 =
-            x3250 - px3250
+            x3250 -
+                    px3250
 
         val dy3250 =
-            y3250 - py3250
+            y3250 -
+                    py3250
 
         return sqrt(
             dx3250 * dx3250 +
@@ -2800,21 +3368,33 @@ object RimPolylineEvidence3250 {
     }
 
     // ============================================================
-    // 7) GEOMETRÍA LOCAL COMPARTIDA POR ESTE AUDITOR
+    // 7) GEOMETRÍA LOCAL COMPARTIDA
     // ============================================================
 
     private fun arcLengthPx3250(
         pts3250: List<PointF>
     ): Float {
-        if (pts3250.size < 2) return 0f
 
-        var len3250 = 0f
+        if (pts3250.size < 2) {
+            return 0f
+        }
 
-        for (i3250 in 1 until pts3250.size) {
+        var len3250 =
+            0f
+
+        for (
+        i3250 in
+        1 until pts3250.size
+        ) {
+
             len3250 +=
                 distPoints3250(
-                    pts3250[i3250 - 1],
-                    pts3250[i3250]
+                    pts3250[
+                        i3250 - 1
+                    ],
+                    pts3250[
+                        i3250
+                    ]
                 )
         }
 
@@ -2826,16 +3406,21 @@ object RimPolylineEvidence3250 {
         b3250: PointF
     ): Float =
         hypot(
-            a3250.x - b3250.x,
-            a3250.y - b3250.y
+            a3250.x -
+                    b3250.x,
+            a3250.y -
+                    b3250.y
         )
 
     private fun medianFloat3250(
         values3250: List<Float>
     ): Float {
+
         val sorted3250 =
             values3250
-                .filter { it.isFinite() }
+                .filter {
+                    it.isFinite()
+                }
                 .sorted()
 
         if (sorted3250.isEmpty()) {
@@ -2844,7 +3429,10 @@ object RimPolylineEvidence3250 {
 
         val idx3250 =
             (
-                    (sorted3250.size - 1) *
+                    (
+                            sorted3250.size -
+                                    1
+                            ) *
                             0.5f
                     )
                 .roundToInt()
@@ -2853,39 +3441,55 @@ object RimPolylineEvidence3250 {
                     sorted3250.lastIndex
                 )
 
-        return sorted3250[idx3250]
+        return sorted3250[
+            idx3250
+        ]
     }
 
     private fun continuityRatio3250(
         pts3250: List<PointF>
     ): Float {
 
-        if (pts3250.size < 3) return 1f
+        if (pts3250.size < 3) {
+            return 1f
+        }
 
         val steps3250 =
             ArrayList<Float>(
                 pts3250.size - 1
             )
 
-        for (i3250 in 1 until pts3250.size) {
+        for (
+        i3250 in
+        1 until pts3250.size
+        ) {
+
             steps3250 +=
                 distPoints3250(
-                    pts3250[i3250 - 1],
-                    pts3250[i3250]
+                    pts3250[
+                        i3250 - 1
+                    ],
+                    pts3250[
+                        i3250
+                    ]
                 )
         }
 
         val medianStep3250 =
-            medianFloat3250(steps3250)
+            medianFloat3250(
+                steps3250
+            )
                 .takeIf {
-                    it.isFinite() && it > 0f
+                    it.isFinite() &&
+                            it > 0f
                 }
                 ?: return 0f
 
         val maxAllowed3250 =
             max(
                 6f,
-                medianStep3250 * 3.5f
+                medianStep3250 *
+                        3.5f
             )
 
         val continuous3250 =
@@ -2893,7 +3497,8 @@ object RimPolylineEvidence3250 {
                 it <= maxAllowed3250
             }
 
-        return continuous3250.toFloat() /
+        return continuous3250
+            .toFloat() /
                 steps3250
                     .size
                     .coerceAtLeast(1)
@@ -2904,44 +3509,67 @@ object RimPolylineEvidence3250 {
         points3250: List<PointF>
     ): Float {
 
-        if (points3250.size < 3) return 1f
+        if (points3250.size < 3) {
+            return 1f
+        }
 
         val steps3250 =
             ArrayList<Float>(
                 points3250.size - 1
             )
 
-        for (i3250 in 1 until points3250.size) {
+        for (
+        i3250 in
+        1 until points3250.size
+        ) {
+
             steps3250 +=
                 distPoints3250(
-                    points3250[i3250 - 1],
-                    points3250[i3250]
+                    points3250[
+                        i3250 - 1
+                    ],
+                    points3250[
+                        i3250
+                    ]
                 )
         }
 
         val medianStep3250 =
-            medianFloat3250(steps3250)
+            medianFloat3250(
+                steps3250
+            )
                 .takeIf {
-                    it.isFinite() && it > 0f
+                    it.isFinite() &&
+                            it > 0f
                 }
                 ?: return 0f
 
         val maxStep3250 =
             steps3250
                 .maxOrNull()
-                ?.takeIf { it.isFinite() }
+                ?.takeIf {
+                    it.isFinite()
+                }
                 ?: return 0f
 
         return (
                 1f -
                         (
-                                (maxStep3250 - medianStep3250) /
+                                (
+                                        maxStep3250 -
+                                                medianStep3250
+                                        ) /
                                         max(
                                             1f,
-                                            medianStep3250 * 8f
+                                            medianStep3250 *
+                                                    8f
                                         )
                                 )
-                ).coerceIn(0f, 1f)
+                )
+            .coerceIn(
+                0f,
+                1f
+            )
     }
 
     private fun tangentAtEndpointDeg3250(
@@ -2950,7 +3578,9 @@ object RimPolylineEvidence3250 {
         sampleCount3250: Int
     ): Float? {
 
-        if (pts3250.size < 2) return null
+        if (pts3250.size < 2) {
+            return null
+        }
 
         val k3250 =
             sampleCount3250
@@ -2963,12 +3593,21 @@ object RimPolylineEvidence3250 {
         val b3250: PointF
 
         if (useStart3250) {
-            a3250 = pts3250[0]
-            b3250 = pts3250[k3250]
+
+            a3250 =
+                pts3250[0]
+
+            b3250 =
+                pts3250[
+                    k3250
+                ]
+
         } else {
+
             a3250 =
                 pts3250[
-                    pts3250.lastIndex - k3250
+                    pts3250.lastIndex -
+                            k3250
                 ]
 
             b3250 =
@@ -2978,10 +3617,12 @@ object RimPolylineEvidence3250 {
         }
 
         val dx3250 =
-            b3250.x - a3250.x
+            b3250.x -
+                    a3250.x
 
         val dy3250 =
-            b3250.y - a3250.y
+            b3250.y -
+                    a3250.y
 
         if (
             abs(dx3250) < 1e-6f &&
@@ -3009,70 +3650,90 @@ object RimPolylineEvidence3250 {
         return deg3250
     }
 
-    /**
-     * Tangente de una trayectoria no tiene "sentido" físico obligatorio:
-     * 10° y 190° describen la misma dirección de línea.
-     */
     private fun undirectedAngleDiffDeg3250(
         aDeg3250: Float,
         bDeg3250: Float
     ): Float {
 
         var d3250 =
-            abs(aDeg3250 - bDeg3250) %
-                    360f
+            abs(
+                aDeg3250 -
+                        bDeg3250
+            ) % 360f
 
-        if (d3250 > 180f) {
+        if (
+            d3250 > 180f
+        ) {
             d3250 =
-                360f - d3250
+                360f -
+                        d3250
         }
 
         return min(
             d3250,
-            abs(180f - d3250)
+            abs(
+                180f -
+                        d3250
+            )
         )
     }
 
     private fun PointF.copy3250(): PointF =
-        PointF(x, y)
+        PointF(
+            x,
+            y
+        )
 
     private fun formatRectF3250(
         r3250: RectF?
     ): String =
         if (r3250 == null) {
+
             "{null}"
+
         } else {
-            "{l=%.1f,t=%.1f,r=%.1f,b=%.1f,w=%.1f,h=%.1f}".format(
-                Locale.US,
-                r3250.left,
-                r3250.top,
-                r3250.right,
-                r3250.bottom,
-                r3250.width(),
-                r3250.height()
-            )
+
+            "{l=%.1f,t=%.1f,r=%.1f,b=%.1f,w=%.1f,h=%.1f}"
+                .format(
+                    Locale.US,
+                    r3250.left,
+                    r3250.top,
+                    r3250.right,
+                    r3250.bottom,
+                    r3250.width(),
+                    r3250.height()
+                )
         }
 
     private fun formatPointF3250(
         p3250: PointF?
     ): String =
         p3250?.let {
-            "(%.1f,%.1f)".format(
-                Locale.US,
-                it.x,
-                it.y
-            )
+
+            "(%.1f,%.1f)"
+                .format(
+                    Locale.US,
+                    it.x,
+                    it.y
+                )
+
         } ?: "null"
 
     private fun fmtNullable13250(
         v3250: Float?
     ): String =
-        if (v3250 != null && v3250.isFinite()) {
+        if (
+            v3250 != null &&
+            v3250.isFinite()
+        ) {
+
             "%.1f".format(
                 Locale.US,
                 v3250
             )
+
         } else {
+
             "NA"
         }
 
@@ -3080,11 +3741,14 @@ object RimPolylineEvidence3250 {
         v3250: Float
     ): String =
         if (v3250.isFinite()) {
+
             "%.1f".format(
                 Locale.US,
                 v3250
             )
+
         } else {
+
             "NaN"
         }
 
@@ -3092,12 +3756,14 @@ object RimPolylineEvidence3250 {
         v3250: Float
     ): String =
         if (v3250.isFinite()) {
+
             "%.3f".format(
                 Locale.US,
                 v3250
             )
+
         } else {
+
             "NaN"
         }
 }
-

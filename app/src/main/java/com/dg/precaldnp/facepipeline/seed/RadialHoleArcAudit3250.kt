@@ -515,8 +515,8 @@ private fun arcV9RowsFromEvidence3250(
 
 private fun arcV9TransformPoint3250(
     pMm3250: PointF,
-    baseLeft3250: PointF,
-    targetLeft3250: PointF,
+    baseCenter3250: PointF,
+    targetCenter3250: PointF,
     scale3250: Float,
     cos3250: Float,
     sin3250: Float
@@ -525,13 +525,14 @@ private fun arcV9TransformPoint3250(
     val bx3250 = pMm3250.x
     val by3250 = -pMm3250.y
 
-    val dx3250 = bx3250 - baseLeft3250.x
-    val dy3250 = by3250 - baseLeft3250.y
+    // V9 transforma la forma completa alrededor del CENTRO del box.
+    val dx3250 = bx3250 - baseCenter3250.x
+    val dy3250 = by3250 - baseCenter3250.y
 
     return PointF(
-        targetLeft3250.x +
+        targetCenter3250.x +
                 scale3250 * (dx3250 * cos3250 - dy3250 * sin3250),
-        targetLeft3250.y +
+        targetCenter3250.y +
                 scale3250 * (dx3250 * sin3250 + dy3250 * cos3250)
     )
 }
@@ -704,43 +705,23 @@ fun solveRadialHoleV9FilFit3250(
 
     val minFilX3250 = fil3250.minOf { it.x }
     val maxFilX3250 = fil3250.maxOf { it.x }
+    val minFilY3250 = fil3250.minOf { it.y }
+    val maxFilY3250 = fil3250.maxOf { it.y }
+
     val filCenterX3250 = (minFilX3250 + maxFilX3250) * 0.5f
+    val filCenterY3250 = (minFilY3250 + maxFilY3250) * 0.5f
 
-    val anchorBandMm3250 =
-        maxOf(0.03f, input3250.hboxInnerMm3250 * 0.002f)
-
-    val leftAnchorYmm3250 =
-        arcMedian3250(
-            fil3250
-                .filter { abs(it.x - minFilX3250) <= anchorBandMm3250 }
-                .map { it.y }
+    /*
+     * HBOX canónico V9:
+     * - el original nace a 0°;
+     * - su centro es el centro XY del boxing físico;
+     * - la pendiente sólo la imponen LEFT/RIGHT observados en imagen.
+     */
+    val baseCenter3250 =
+        PointF(
+            filCenterX3250,
+            -filCenterY3250
         )
-            .takeIf { it.isFinite() }
-            ?: fil3250.minByOrNull { it.x }!!.y
-
-    val rightAnchorYmm3250 =
-        arcMedian3250(
-            fil3250
-                .filter { abs(it.x - maxFilX3250) <= anchorBandMm3250 }
-                .map { it.y }
-        )
-            .takeIf { it.isFinite() }
-            ?: fil3250.maxByOrNull { it.x }!!.y
-
-    val baseLeft3250 = PointF(minFilX3250, -leftAnchorYmm3250)
-    val baseRight3250 = PointF(maxFilX3250, -rightAnchorYmm3250)
-
-    val baseDx3250 = baseRight3250.x - baseLeft3250.x
-    val baseDy3250 = baseRight3250.y - baseLeft3250.y
-    val baseLengthMm3250 =
-        sqrt((baseDx3250 * baseDx3250 + baseDy3250 * baseDy3250).toDouble()).toFloat()
-
-    if (!baseLengthMm3250.isFinite() || baseLengthMm3250 <= 1f) {
-        return fail3250("v9_invalid_fil_hbox_anchors")
-    }
-
-    val baseAngleRad3250 =
-        kotlin.math.atan2(baseDy3250.toDouble(), baseDx3250.toDouble())
 
     val scoreFilStride3250 =
         maxOf(1, fil3250.size / (ARC_V9_MAX_FIL_SCORE_POINTS_PER_SIDE_3250 * 2))
@@ -833,12 +814,19 @@ fun solveRadialHoleV9FilFit3250(
                 sqrt((dx3250 * dx3250 + dy3250 * dy3250).toDouble()).toFloat()
             if (!targetLengthPx3250.isFinite() || targetLengthPx3250 <= 1f) continue
 
-            val scale3250 = targetLengthPx3250 / baseLengthMm3250
+            /*
+             * La hipotenusa observada es el HBOX ya inclinado en imagen.
+             * El HBOX físico original parte de 0°.
+             */
+            val scale3250 =
+                targetLengthPx3250 / input3250.hboxInnerMm3250
             if (!scale3250.isFinite() || scale3250 <= 0.1f) continue
 
             val targetAngleRad3250 =
                 kotlin.math.atan2(dy3250.toDouble(), dx3250.toDouble())
-            val rotationRad3250 = targetAngleRad3250 - baseAngleRad3250
+
+            // HBOX base = 0°. No se resta ninguna pendiente inventada por el FIL.
+            val rotationRad3250 = targetAngleRad3250
             val rotationDeg3250 =
                 arcV9NormalizeAngleDeg3250(Math.toDegrees(rotationRad3250).toFloat())
 
@@ -852,12 +840,18 @@ fun solveRadialHoleV9FilFit3250(
             val cos3250 = kotlin.math.cos(rotationRad3250).toFloat()
             val sin3250 = kotlin.math.sin(rotationRad3250).toFloat()
 
+            val targetCenter3250 =
+                PointF(
+                    (left3250.x + right3250.x) * 0.5f,
+                    (left3250.y + right3250.y) * 0.5f
+                )
+
             val transformedLeftFil3250 =
                 leftFilScoreBase3250.map { p3250 ->
                     arcV9TransformPoint3250(
                         p3250,
-                        baseLeft3250,
-                        left3250,
+                        baseCenter3250,
+                        targetCenter3250,
                         scale3250,
                         cos3250,
                         sin3250
@@ -868,8 +862,8 @@ fun solveRadialHoleV9FilFit3250(
                 rightFilScoreBase3250.map { p3250 ->
                     arcV9TransformPoint3250(
                         p3250,
-                        baseLeft3250,
-                        left3250,
+                        baseCenter3250,
+                        targetCenter3250,
                         scale3250,
                         cos3250,
                         sin3250
@@ -934,12 +928,18 @@ fun solveRadialHoleV9FilFit3250(
     val winnerCos3250 = kotlin.math.cos(winnerRotRad3250).toFloat()
     val winnerSin3250 = kotlin.math.sin(winnerRotRad3250).toFloat()
 
+    val winnerTargetCenter3250 =
+        PointF(
+            (winner3250.left3250.x + winner3250.right3250.x) * 0.5f,
+            (winner3250.left3250.y + winner3250.right3250.y) * 0.5f
+        )
+
     val transformedFil3250 =
         fil3250.map { p3250 ->
             arcV9TransformPoint3250(
                 p3250,
-                baseLeft3250,
-                winner3250.left3250,
+                baseCenter3250,
+                winnerTargetCenter3250,
                 winner3250.scalePxPerMm3250,
                 winnerCos3250,
                 winnerSin3250
@@ -4050,3 +4050,4 @@ fun auditRadialHoleArcLimits3250(
             localV8PairCount3250
     )
 }
+
