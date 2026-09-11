@@ -98,10 +98,10 @@ object FilReconstruction3250 {
                 val geo = computeGeo3250(pts)
                 val score =
                     fieldScore3250(geo.hbox, hboxMm) +
-                        fieldScore3250(geo.vbox, vboxMm) +
-                        fieldScore3250(geo.circ, circMm) +
-                        phasePenalty3250(phase, n) +
-                        directionPenalty3250(direction)
+                            fieldScore3250(geo.vbox, vboxMm) +
+                            fieldScore3250(geo.circ, circMm) +
+                            phasePenalty3250(phase, n) +
+                            directionPenalty3250(direction)
                 if (best == null || score < best.score) {
                     best = Candidate3250(phase, direction, pts, geo, score)
                 }
@@ -194,14 +194,14 @@ object FilReconstruction3250 {
             circRelErr = cErr,
             usesExplicitAngles = explicitAngles,
             reason = "phase=${c.phaseSteps};direction=${c.direction};" +
-                "angles=${if (explicitAngles) "explicit" else "derived_phase_direction"};" +
-                "hboxFromPts=%.3f;vboxFromPts=%.3f;circFromPts=%.3f;".format(
-                    centeredGeo.hbox,
-                    centeredGeo.vbox,
-                    centeredGeo.circ
-                ) +
-                "rawPolarOriginInGeomCenter=(%.3f,%.3f);".format(-c.geo.centerX, -c.geo.centerY) +
-                "hboxErr=%.5f;vboxErr=%.5f;circErr=%.5f;ok=$ok".format(hErr, vErr, cErr)
+                    "angles=${if (explicitAngles) "explicit" else "derived_phase_direction"};" +
+                    "hboxFromPts=%.3f;vboxFromPts=%.3f;circFromPts=%.3f;".format(
+                        centeredGeo.hbox,
+                        centeredGeo.vbox,
+                        centeredGeo.circ
+                    ) +
+                    "rawPolarOriginInGeomCenter=(%.3f,%.3f);".format(-c.geo.centerX, -c.geo.centerY) +
+                    "hboxErr=%.5f;vboxErr=%.5f;circErr=%.5f;ok=$ok".format(hErr, vErr, cErr)
         )
     }
 

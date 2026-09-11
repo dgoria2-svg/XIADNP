@@ -1,15 +1,19 @@
-package com.dg.precaldnp.ui
+package com.dg.precaldemolens.ui
 
 import android.annotation.SuppressLint
 import android.content.Context
 import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.graphics.ImageDecoder
 import android.net.Uri
+import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.util.Log
 import androidx.camera.core.ImageCapture
 import androidx.camera.core.ImageCaptureException
+import androidx.annotation.RequiresApi
+import com.dg.precaldnp.vision.LightingQuality3250
 import com.dg.precaldnp.vision.TemplateGeometryRectifier3250
 import com.dg.precaldnp.vision.TemplateGeometryResult3250
 import java.io.File
@@ -20,12 +24,14 @@ import java.util.concurrent.Executor
 import java.util.concurrent.ExecutorService
 
 object PrecalBurst3250 {
+
     private const val TAG = "Precal/StillBlend"
+    private const val LIGHTING_TAG_3250 = "SED/LIGHT"
 
     data class Config3250(
         val maxShots3250: Int = 3,
         val delayMs3250: Long = 180L,
-        val maxDecodeDim3250: Int = 2800
+        val maxDecodeDim3250: Int = 2000
     )
 
     data class Selected3250(
@@ -48,20 +54,31 @@ object PrecalBurst3250 {
     private data class Candidate3250(
         val shot3250: Shot3250,
         val geometry3250: TemplateGeometryResult3250,
+
         val markersFound3250: Boolean,
         val markersPostFound3250: Boolean,
         val circleFound3250: Boolean,
 
-        // Queda para auditoría: Ø100 vs cuadrados.
+        // Ø100 vs cuadrados.
         val circleErr3250: Double,
 
-        // Nuevo: Ø100 vs círculos laterales.
+        // Ø100 vs círculos laterales.
         val lateralPxMm3250: Double,
         val circleLateralErr3250: Double,
 
         val markerQ3250: Double,
         val postQ3250: Double,
-        val postCenterErr3250: Double
+        val postCenterErr3250: Double,
+
+        // Se calcula únicamente después de aceptar la geometría rectificada.
+        val lightingScore3250: Double,
+        val glareFraction3250: Double,
+        val glareSpanMm3250: Double,
+        val darkClipFraction3250: Double,
+
+        // Calidad de pose física calculada por StillCaptureActivity.
+        // NaN = esta candidata no pudo resolver pose.
+        val poseErrorPx3250: Double
     )
 
     fun run3250(
@@ -70,14 +87,30 @@ object PrecalBurst3250 {
         callbackExecutor3250: Executor,
         bgExecutor3250: ExecutorService,
         cfg3250: Config3250 = Config3250(),
+
+        /*
+         * Evaluador externo de pose.
+         *
+         * PrecalBurst no conoce Camera2 / solvePnP.
+         * StillCaptureActivity le entrega una función que:
+         *
+         * TemplateGeometryResult -> reprojectionErrorPx
+         *
+         * null / NaN = pose no utilizable.
+         */
+        poseErrorProvider3250:
+        ((TemplateGeometryResult3250) -> Double?)? = null,
+
         onDone3250: (Result3250) -> Unit
     ) {
+
         Runner3250(
             ctx3250 = ctx3250,
             imageCapture3250 = imageCapture3250,
             callbackExecutor3250 = callbackExecutor3250,
             bgExecutor3250 = bgExecutor3250,
             cfg3250 = cfg3250,
+            poseErrorProvider3250 = poseErrorProvider3250,
             onDone3250 = onDone3250
         ).start3250()
     }
@@ -88,154 +121,444 @@ object PrecalBurst3250 {
         private val callbackExecutor3250: Executor,
         private val bgExecutor3250: ExecutorService,
         private val cfg3250: Config3250,
+
+        private val poseErrorProvider3250:
+        ((TemplateGeometryResult3250) -> Double?)?,
+
         private val onDone3250: (Result3250) -> Unit
     ) {
-        private val main3250 = Handler(Looper.getMainLooper())
-        private val shots3250 = ArrayList<Shot3250>()
+
+        private val main3250 =
+            Handler(Looper.getMainLooper())
+
+        private val shots3250 =
+            ArrayList<Shot3250>()
+
         private var nextIndex3250 = 0
+
         private var finalized3250 = false
 
         fun start3250() {
-            File(ctx3250.cacheDir, "precal_burst_3250").listFiles()?.forEach { staleFile3250 ->
-                runCatching { staleFile3250.delete() }
-            }
+
+            File(
+                ctx3250.cacheDir,
+                "precal_burst_3250"
+            )
+                .listFiles()
+                ?.forEach { staleFile3250 ->
+                    runCatching {
+                        staleFile3250.delete()
+                    }
+                }
+
             captureNext3250()
         }
 
         private fun captureNext3250() {
-            if (finalized3250) return
-            if (nextIndex3250 >= cfg3250.maxShots3250.coerceIn(3, 5)) {
+
+            if (finalized3250) {
+                return
+            }
+
+            if (
+                nextIndex3250 >=
+                cfg3250.maxShots3250.coerceIn(3, 5)
+            ) {
                 finalizeAndSelect3250()
                 return
             }
 
-            val index3250 = nextIndex3250++
-            val file3250 = buildCaptureFile3250(index3250)
-            val output3250 = ImageCapture.OutputFileOptions.Builder(file3250).build()
+            val index3250 =
+                nextIndex3250++
+
+            val file3250 =
+                buildCaptureFile3250(index3250)
+
+            val output3250 =
+                ImageCapture.OutputFileOptions
+                    .Builder(file3250)
+                    .build()
+
             imageCapture3250.takePicture(
                 output3250,
                 callbackExecutor3250,
-                object : ImageCapture.OnImageSavedCallback {
-                    override fun onError(exc: ImageCaptureException) {
-                        runCatching { file3250.delete() }
-                        Log.w(TAG, "PRECAL_BURST_CAPTURE_ERROR3250 index=$index3250 reason=${exc.message}", exc)
-                        main3250.postDelayed({ captureNext3250() }, cfg3250.delayMs3250)
+
+                object :
+                    ImageCapture.OnImageSavedCallback {
+
+                    override fun onError(
+                        exc: ImageCaptureException
+                    ) {
+
+                        runCatching {
+                            file3250.delete()
+                        }
+
+                        Log.w(
+                            TAG,
+                            "PRECAL_BURST_CAPTURE_ERROR3250 " +
+                                    "index=$index3250 " +
+                                    "reason=${exc.message}",
+                            exc
+                        )
+
+                        main3250.postDelayed(
+                            {
+                                captureNext3250()
+                            },
+                            cfg3250.delayMs3250
+                        )
                     }
 
-                    override fun onImageSaved(outputFileResults: ImageCapture.OutputFileResults) {
-                        shots3250 += Shot3250(index3250, file3250, Uri.fromFile(file3250))
-                        main3250.postDelayed({ captureNext3250() }, cfg3250.delayMs3250)
+                    override fun onImageSaved(
+                        outputFileResults:
+                        ImageCapture.OutputFileResults
+                    ) {
+
+                        shots3250 +=
+                            Shot3250(
+                                index3250 = index3250,
+                                file3250 = file3250,
+                                uri3250 =
+                                    Uri.fromFile(file3250)
+                            )
+
+                        main3250.postDelayed(
+                            {
+                                captureNext3250()
+                            },
+                            cfg3250.delayMs3250
+                        )
                     }
                 }
             )
         }
 
         private fun finalizeAndSelect3250() {
-            if (finalized3250) return
+
+            if (finalized3250) {
+                return
+            }
+
             finalized3250 = true
+
             bgExecutor3250.execute {
-                val candidates3250 = shots3250.mapNotNull { shot3250 ->
-                    val bmp3250 = decodeBitmap3250(shot3250.uri3250, cfg3250.maxDecodeDim3250)
-                    if (bmp3250 == null) {
-                        Log.w(
-                            TAG,
-                            "PRECAL_BURST_CANDIDATE3250 " +
-                                    "index=${shot3250.index3250} " +
-                                    "pxPerMmUsed=NaN pxPerMmX=NaN pxPerMmY=NaN " +
-                                    "circleErr=NaN markerQ=NaN postQ=NaN postCenterErr=NaN " +
-                                    "accepted=false decode=false"
-                        )
-                        return@mapNotNull null
-                    }
-                    val geometry3250 = try {
-                        TemplateGeometryRectifier3250.rectify(bmp3250)
-                    } finally {
-                        runCatching { bmp3250.recycle() }
-                    }
-                    val candidate3250 = Candidate3250(
-                        shot3250 = shot3250,
-                        geometry3250 = geometry3250,
-                        markersFound3250 = geometry3250.markerCentersOriginal.size >= 4,
-                        markersPostFound3250 = inferMarkersPostFound3250(geometry3250),
-                        circleFound3250 =
-                            geometry3250.circleCenterRectified != null &&
-                                    geometry3250.pxPerMmCircle.isFinite(),
 
-                        circleErr3250 =
-                            reasonDouble3250(
-                                geometry3250.reason,
-                                "circleErr"
-                            ),
+                val candidates3250 =
+                    shots3250.mapNotNull { shot3250 ->
 
-                        lateralPxMm3250 =
-                            reasonDouble3250(
-                                geometry3250.reason,
-                                "lateralPxMm"
-                            ),
-
-                        circleLateralErr3250 =
-                            reasonDouble3250(
-                                geometry3250.reason,
-                                "circleLateralErr"
-                            ),
-
-                        markerQ3250 =
-                            reasonDouble3250(
-                                geometry3250.reason,
-                                "markerQ"
-                            ),
-
-                        postQ3250 =
-                            reasonDouble3250(
-                                geometry3250.reason,
-                                "postQ"
-                            ),
-
-                        postCenterErr3250 =
-                            reasonDouble3250(
-                                geometry3250.reason,
-                                "postCenterErr"
+                        val bmp3250 =
+                            decodeBitmap3250(
+                                uri3250 =
+                                    shot3250.uri3250,
+                                maxDim3250 =
+                                    cfg3250.maxDecodeDim3250
                             )
-                    )
-                    logCandidate3250(candidate3250)
-                    candidate3250
-                }
 
-                val selected3250 = candidates3250.maxWithOrNull(Comparator(::compareCandidates3250))
+                        if (bmp3250 == null) {
+
+                            Log.w(
+                                TAG,
+                                "PRECAL_BURST_CANDIDATE3250 " +
+                                        "index=${shot3250.index3250} " +
+                                        "pxPerMmUsed=NaN " +
+                                        "pxPerMmX=NaN " +
+                                        "pxPerMmY=NaN " +
+                                        "circleErr=NaN " +
+                                        "markerQ=NaN " +
+                                        "postQ=NaN " +
+                                        "postCenterErr=NaN " +
+                                        "poseErrorPx=NaN " +
+                                        "accepted=false " +
+                                        "decode=false"
+                            )
+
+                            return@mapNotNull null
+                        }
+
+                        val geometry3250 =
+                            try {
+
+                                TemplateGeometryRectifier3250
+                                    .rectify(bmp3250)
+
+                            } finally {
+
+                                runCatching {
+                                    bmp3250.recycle()
+                                }
+                            }
+
+                        /*
+                         * Sólo tiene sentido resolver pose
+                         * si la geometría 2D del papel ya fue
+                         * aceptada.
+                         */
+                        val poseErrorPx3250 =
+                            if (geometry3250.ok) {
+
+                                runCatching {
+
+                                    poseErrorProvider3250
+                                        ?.invoke(geometry3250)
+
+                                }
+                                    .getOrNull()
+                                    ?.takeIf {
+                                        it.isFinite()
+                                    }
+                                    ?: Double.NaN
+
+                            } else {
+
+                                Double.NaN
+                            }
+
+                        val lighting3250 =
+                            if (geometry3250.ok) {
+                                val center3250 = geometry3250.circleCenterRectified
+                                val rectified3250 = geometry3250.rectifiedBitmap
+                                if (
+                                    center3250 != null &&
+                                    rectified3250 != null &&
+                                    geometry3250.pxPerMmUsed.isFinite() &&
+                                    geometry3250.pxPerMmUsed > 0.0
+                                ) {
+                                    runCatching {
+                                        LightingQuality3250.measure(
+                                            bitmap3250 = rectified3250,
+                                            centerX3250 = center3250.x.toDouble(),
+                                            centerY3250 = center3250.y.toDouble(),
+                                            pxPerMm3250 = geometry3250.pxPerMmUsed
+                                        )
+                                    }.getOrNull()
+                                } else {
+                                    null
+                                }
+                            } else {
+                                null
+                            }
+
+                        val candidate3250 =
+                            Candidate3250(
+
+                                shot3250 =
+                                    shot3250,
+
+                                geometry3250 =
+                                    geometry3250,
+
+                                markersFound3250 =
+                                    geometry3250
+                                        .markerCentersOriginal
+                                        .size >= 4,
+
+                                markersPostFound3250 =
+                                    inferMarkersPostFound3250(
+                                        geometry3250
+                                    ),
+
+                                circleFound3250 =
+                                    geometry3250
+                                        .circleCenterRectified != null &&
+                                            geometry3250
+                                                .pxPerMmCircle
+                                                .isFinite(),
+
+                                circleErr3250 =
+                                    reasonDouble3250(
+                                        geometry3250.reason,
+                                        "circleErr"
+                                    ),
+
+                                lateralPxMm3250 =
+                                    reasonDouble3250(
+                                        geometry3250.reason,
+                                        "lateralPxMm"
+                                    ),
+
+                                circleLateralErr3250 =
+                                    reasonDouble3250(
+                                        geometry3250.reason,
+                                        "circleLateralErr"
+                                    ),
+
+                                markerQ3250 =
+                                    reasonDouble3250(
+                                        geometry3250.reason,
+                                        "markerQ"
+                                    ),
+
+                                postQ3250 =
+                                    reasonDouble3250(
+                                        geometry3250.reason,
+                                        "postQ"
+                                    ),
+
+                                postCenterErr3250 =
+                                    reasonDouble3250(
+                                        geometry3250.reason,
+                                        "postCenterErr"
+                                    ),
+
+                                lightingScore3250 =
+                                    lighting3250?.score3250
+                                        ?: Double.NaN,
+
+                                glareFraction3250 =
+                                    lighting3250?.glareFraction3250
+                                        ?: Double.NaN,
+
+                                glareSpanMm3250 =
+                                    lighting3250?.maxGlareSpanMm3250
+                                        ?: Double.NaN,
+
+                                darkClipFraction3250 =
+                                    lighting3250?.darkClipFraction3250
+                                        ?: Double.NaN,
+
+                                poseErrorPx3250 =
+                                    poseErrorPx3250
+                            )
+
+                        logCandidate3250(
+                            candidate3250
+                        )
+
+                        candidate3250
+                    }
+
+                /*
+                 * IMPORTANTE:
+                 *
+                 * Ya no aceptamos como seleccionable
+                 * una captura que sólo tenga buena geometría 2D.
+                 *
+                 * Para seguir debe tener:
+                 *
+                 * - geometry.ok
+                 * - pose resuelta
+                 *
+                 * Si ninguna de las tomas cumple ambas:
+                 * selected3250 = null.
+                 */
+                val eligibleCandidates3250 =
+                    candidates3250.filter {
+                        it.geometry3250.ok &&
+                                it.poseErrorPx3250.isFinite()
+                    }
+
+                val selected3250 =
+                    eligibleCandidates3250
+                        .maxWithOrNull(
+                            Comparator(
+                                ::compareCandidates3250
+                            )
+                        )
+
+                /*
+                 * Liberamos la geometría de todas
+                 * las candidatas no elegidas.
+                 */
                 candidates3250
-                    .filter { it !== selected3250 }
-                    .forEach { releaseGeometry3250(it.geometry3250) }
+                    .filter {
+                        it !== selected3250
+                    }
+                    .forEach {
+                        releaseGeometry3250(
+                            it.geometry3250
+                        )
+                    }
 
-                selected3250?.let { logSelected3250(it) }
-                    ?: Log.w(TAG, "PRECAL_BURST_SELECTED3250 index=-1 pxPerMmUsed=NaN circleErr=NaN reason=no_candidates")
+                selected3250
+                    ?.let {
+                        logSelected3250(it)
+                    }
+                    ?: Log.w(
+                        TAG,
+                        "PRECAL_BURST_SELECTED3250 " +
+                                "index=-1 " +
+                                "pxPerMmUsed=NaN " +
+                                "circleErr=NaN " +
+                                "poseErrorPx=NaN " +
+                                "reason=no_candidate_with_valid_geometry_and_pose"
+                    )
 
-                val selectedFile3250 = selected3250?.shot3250?.file3250
+                /*
+                 * Conservamos solamente el JPG
+                 * de la toma seleccionada.
+                 *
+                 * Si no hubo seleccionada,
+                 * eliminamos todas.
+                 */
+                val selectedFile3250 =
+                    selected3250
+                        ?.shot3250
+                        ?.file3250
+
                 shots3250
                     .asSequence()
-                    .filter { it.file3250 != selectedFile3250 }
-                    .forEach { shot3250 -> runCatching { shot3250.file3250.delete() } }
+                    .filter {
+                        it.file3250 != selectedFile3250
+                    }
+                    .forEach { shot3250 ->
+                        runCatching {
+                            shot3250.file3250.delete()
+                        }
+                    }
 
                 main3250.post {
+
                     onDone3250(
+
                         Result3250(
-                            selected3250 = selected3250?.let {
-                                Selected3250(
-                                    index3250 = it.shot3250.index3250,
-                                    uri3250 = it.shot3250.uri3250,
-                                    geometry3250 = it.geometry3250
-                                )
-                            },
-                            capturedCount3250 = shots3250.size
+
+                            selected3250 =
+                                selected3250?.let {
+
+                                    Selected3250(
+                                        index3250 =
+                                            it.shot3250.index3250,
+
+                                        uri3250 =
+                                            it.shot3250.uri3250,
+
+                                        geometry3250 =
+                                            it.geometry3250
+                                    )
+                                },
+
+                            capturedCount3250 =
+                                shots3250.size
                         )
                     )
                 }
             }
         }
 
-        private fun buildCaptureFile3250(index3250: Int): File {
-            val dir3250 = File(ctx3250.cacheDir, "precal_burst_3250").apply { mkdirs() }
-            val stamp3250 = SimpleDateFormat("yyyyMMdd_HHmmss_SSS", Locale.US).format(Date())
-            return File(dir3250, "PRECAL_BURST_${stamp3250}_${index3250}.jpg")
+        private fun buildCaptureFile3250(
+            index3250: Int
+        ): File {
+
+            val dir3250 =
+                File(
+                    ctx3250.cacheDir,
+                    "precal_burst_3250"
+                ).apply {
+                    mkdirs()
+                }
+
+            val stamp3250 =
+                SimpleDateFormat(
+                    "yyyyMMdd_HHmmss_SSS",
+                    Locale.US
+                )
+                    .format(Date())
+
+            return File(
+                dir3250,
+                "PRECAL_BURST_${stamp3250}_${index3250}.jpg"
+            )
         }
 
         @SuppressLint("UseKtx")
@@ -244,10 +567,33 @@ object PrecalBurst3250 {
             maxDim3250: Int
         ): Bitmap? {
 
+            return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+
+                decodeBitmapApi28Plus3250(
+                    uri3250 = uri3250,
+                    maxDim3250 = maxDim3250
+                )
+
+            } else {
+
+                decodeBitmapLegacy3250(
+                    uri3250 = uri3250,
+                    maxDim3250 = maxDim3250
+                )
+            }
+        }
+
+        @RequiresApi(Build.VERSION_CODES.P)
+        private fun decodeBitmapApi28Plus3250(
+            uri3250: Uri,
+            maxDim3250: Int
+        ): Bitmap? {
+
             return try {
 
                 var sourceW3250 = -1
                 var sourceH3250 = -1
+
                 var requestedW3250 = -1
                 var requestedH3250 = -1
 
@@ -258,12 +604,16 @@ object PrecalBurst3250 {
                     )
 
                 val bmp3250 =
-                    ImageDecoder.decodeBitmap(source3250) {
+                    ImageDecoder.decodeBitmap(
+                        source3250
+                    ) {
                             decoder3250,
                             info3250,
                             _ ->
 
-                        decoder3250.isMutableRequired = false
+                        decoder3250.isMutableRequired =
+                            false
+
                         decoder3250.allocator =
                             ImageDecoder.ALLOCATOR_SOFTWARE
 
@@ -273,23 +623,35 @@ object PrecalBurst3250 {
                         val h3250 =
                             info3250.size.height
 
-                        sourceW3250 = w3250
-                        sourceH3250 = h3250
+                        sourceW3250 =
+                            w3250
+
+                        sourceH3250 =
+                            h3250
 
                         val scale3250 =
                             if (w3250 >= h3250) {
-                                maxDim3250.toFloat() / w3250
+
+                                maxDim3250.toFloat() /
+                                        w3250.toFloat()
+
                             } else {
-                                maxDim3250.toFloat() / h3250
+
+                                maxDim3250.toFloat() /
+                                        h3250.toFloat()
                             }
 
                         if (scale3250 < 1f) {
 
                             requestedW3250 =
-                                (w3250 * scale3250).toInt()
+                                (w3250 * scale3250)
+                                    .toInt()
+                                    .coerceAtLeast(1)
 
                             requestedH3250 =
-                                (h3250 * scale3250).toInt()
+                                (h3250 * scale3250)
+                                    .toInt()
+                                    .coerceAtLeast(1)
 
                             decoder3250.setTargetSize(
                                 requestedW3250,
@@ -298,17 +660,23 @@ object PrecalBurst3250 {
 
                         } else {
 
-                            requestedW3250 = w3250
-                            requestedH3250 = h3250
+                            requestedW3250 =
+                                w3250
+
+                            requestedH3250 =
+                                h3250
                         }
                     }
 
                 Log.d(
                     TAG,
                     "PRECAL_CAPTURE_BITMAP3250 " +
-                            "source=${sourceW3250}x${sourceH3250} " +
-                            "requested=${requestedW3250}x${requestedH3250} " +
-                            "decoded=${bmp3250.width}x${bmp3250.height} " +
+                            "source=" +
+                            "${sourceW3250}x${sourceH3250} " +
+                            "requested=" +
+                            "${requestedW3250}x${requestedH3250} " +
+                            "decoded=" +
+                            "${bmp3250.width}x${bmp3250.height} " +
                             "maxDim=$maxDim3250"
                 )
 
@@ -318,7 +686,178 @@ object PrecalBurst3250 {
 
                 Log.w(
                     TAG,
-                    "PRECAL_CAPTURE_BITMAP3250 decode_failed " +
+                    "PRECAL_CAPTURE_BITMAP3250 " +
+                            "decode_failed_api28 " +
+                            "reason=${t3250.message}"
+                )
+
+                null
+            }
+        }
+
+        @SuppressLint("UseKtx")
+        private fun decodeBitmapLegacy3250(
+            uri3250: Uri,
+            maxDim3250: Int
+        ): Bitmap? {
+
+            return try {
+
+                val bounds3250 =
+                    BitmapFactory.Options().apply {
+                        inJustDecodeBounds = true
+                    }
+
+                ctx3250.contentResolver
+                    .openInputStream(uri3250)
+                    ?.use { input3250 ->
+                        BitmapFactory.decodeStream(
+                            input3250,
+                            null,
+                            bounds3250
+                        )
+                    }
+
+                val sourceW3250 =
+                    bounds3250.outWidth
+
+                val sourceH3250 =
+                    bounds3250.outHeight
+
+                if (
+                    sourceW3250 <= 0 ||
+                    sourceH3250 <= 0
+                ) {
+
+                    Log.w(
+                        TAG,
+                        "PRECAL_CAPTURE_BITMAP3250 " +
+                                "decode_failed_legacy " +
+                                "reason=invalid_bounds"
+                    )
+
+                    null
+
+                } else {
+
+                    val scale3250 =
+                        if (sourceW3250 >= sourceH3250) {
+
+                            maxDim3250.toFloat() /
+                                    sourceW3250.toFloat()
+
+                        } else {
+
+                            maxDim3250.toFloat() /
+                                    sourceH3250.toFloat()
+                        }
+
+                    val requestedW3250 =
+                        if (scale3250 < 1f) {
+                            (sourceW3250 * scale3250)
+                                .toInt()
+                                .coerceAtLeast(1)
+                        } else {
+                            sourceW3250
+                        }
+
+                    val requestedH3250 =
+                        if (scale3250 < 1f) {
+                            (sourceH3250 * scale3250)
+                                .toInt()
+                                .coerceAtLeast(1)
+                        } else {
+                            sourceH3250
+                        }
+
+                    var sample3250 =
+                        1
+
+                    while (
+                        sourceW3250 / (sample3250 * 2) >= requestedW3250 &&
+                        sourceH3250 / (sample3250 * 2) >= requestedH3250
+                    ) {
+                        sample3250 *= 2
+                    }
+
+                    val options3250 =
+                        BitmapFactory.Options().apply {
+                            inSampleSize =
+                                sample3250.coerceAtLeast(1)
+                        }
+
+                    val decoded3250 =
+                        ctx3250.contentResolver
+                            .openInputStream(uri3250)
+                            ?.use { input3250 ->
+                                BitmapFactory.decodeStream(
+                                    input3250,
+                                    null,
+                                    options3250
+                                )
+                            }
+
+                    if (decoded3250 == null) {
+
+                        Log.w(
+                            TAG,
+                            "PRECAL_CAPTURE_BITMAP3250 " +
+                                    "decode_failed_legacy " +
+                                    "reason=decode_null"
+                        )
+
+                        null
+
+                    } else {
+
+                        val bmp3250 =
+                            if (
+                                decoded3250.width != requestedW3250 ||
+                                decoded3250.height != requestedH3250
+                            ) {
+
+                                val scaled3250 =
+                                    Bitmap.createScaledBitmap(
+                                        decoded3250,
+                                        requestedW3250,
+                                        requestedH3250,
+                                        true
+                                    )
+
+                                if (scaled3250 !== decoded3250) {
+                                    decoded3250.recycle()
+                                }
+
+                                scaled3250
+
+                            } else {
+
+                                decoded3250
+                            }
+
+                        Log.d(
+                            TAG,
+                            "PRECAL_CAPTURE_BITMAP3250 " +
+                                    "source=" +
+                                    "${sourceW3250}x${sourceH3250} " +
+                                    "requested=" +
+                                    "${requestedW3250}x${requestedH3250} " +
+                                    "decoded=" +
+                                    "${bmp3250.width}x${bmp3250.height} " +
+                                    "maxDim=$maxDim3250 " +
+                                    "legacy=true"
+                        )
+
+                        bmp3250
+                    }
+                }
+
+            } catch (t3250: Throwable) {
+
+                Log.w(
+                    TAG,
+                    "PRECAL_CAPTURE_BITMAP3250 " +
+                            "decode_failed_legacy " +
                             "reason=${t3250.message}"
                 )
 
@@ -331,95 +870,220 @@ object PrecalBurst3250 {
         a3250: Candidate3250,
         b3250: Candidate3250
     ): Int {
+
         return compareValuesBy(
             a3250,
             b3250,
 
-            // Captura aceptada.
-            { it.geometry3250.ok },
+            /*
+             * 1. Geometría del papel válida.
+             */
+            {
+                it.geometry3250.ok
+            },
 
-            // Cuadrados: sólo geometría/perspectiva.
-            { it.markersFound3250 && it.markersPostFound3250 },
+            /*
+             * 2. Pose física disponible.
+             */
+            {
+                it.poseErrorPx3250.isFinite()
+            },
 
-            // Debe existir Ø100.
-            { it.circleFound3250 },
+            /* Entre candidatas elegibles, primero gana la luz más limpia. */
+            {
+                finiteOrNeg3250(
+                    it.lightingScore3250
+                )
+            },
 
-            // Deben existir los círculos laterales.
-            { it.lateralPxMm3250.isFinite() },
+            /*
+             * 4. ENTRE POSES VÁLIDAS:
+             *
+             * menor error de reproyección gana.
+             */
+            {
+                -finiteOrInf3250(
+                    it.poseErrorPx3250
+                )
+            },
 
-            // AHORA decide la coherencia:
-            // Ø100 contra círculos laterales.
-            { -finiteOrInf3250(it.circleLateralErr3250) },
+            /*
+             * 4. Calidad geométrica 2D.
+             */
+            {
+                it.markersFound3250 &&
+                        it.markersPostFound3250
+            },
 
-            // Desempates.
-            { finiteOrNeg3250(it.geometry3250.confidence) },
-            { finiteOrNeg3250(it.markerQ3250) },
-            { finiteOrNeg3250(it.postQ3250) },
-            { -finiteOrInf3250(it.postCenterErr3250) }
+            {
+                it.circleFound3250
+            },
+
+            {
+                it.lateralPxMm3250.isFinite()
+            },
+
+            /*
+             * Ø100 contra círculos laterales.
+             * Menor diferencia gana.
+             */
+            {
+                -finiteOrInf3250(
+                    it.circleLateralErr3250
+                )
+            },
+
+            /*
+             * Desempates.
+             */
+            {
+                finiteOrNeg3250(
+                    it.geometry3250.confidence
+                )
+            },
+
+            {
+                finiteOrNeg3250(
+                    it.markerQ3250
+                )
+            },
+
+            {
+                finiteOrNeg3250(
+                    it.postQ3250
+                )
+            },
+
+            {
+                -finiteOrInf3250(
+                    it.postCenterErr3250
+                )
+            }
         )
     }
 
-    private fun logCandidate3250(candidate3250: Candidate3250) {
-        val g3250 = candidate3250.geometry3250
+    private fun logCandidate3250(
+        candidate3250: Candidate3250
+    ) {
+
+        val g3250 =
+            candidate3250.geometry3250
+
         Log.i(
-            TAG,
-            "PRECAL_BURST_CANDIDATE3250 " +
+            LIGHTING_TAG_3250,
+            "candidate " +
                     "index=${candidate3250.shot3250.index3250} " +
-                    "pxPerMmUsed=${g3250.pxPerMmUsed.fmt3250()} " +
-                    "pxPerMmX=${g3250.pxPerMmMarkersX.fmt3250()} " +
-                    "pxPerMmY=${g3250.pxPerMmMarkersY.fmt3250()} " +
-                    "circleErr=${candidate3250.circleErr3250.fmt3250()} " +
-                    "lateralPxMm=${candidate3250.lateralPxMm3250.fmt3250()} " +
-                    "circleLateralErr=${candidate3250.circleLateralErr3250.fmt3250()} " +
-                    "markerQ=${candidate3250.markerQ3250.fmt3250()} " +
-                    "postQ=${candidate3250.postQ3250.fmt3250()} " +
-                    "postCenterErr=${candidate3250.postCenterErr3250.fmt3250()} " +
-                    "accepted=${g3250.ok}"
+                    "ok=${g3250.ok} " +
+                    "light=${candidate3250.lightingScore3250.fmt3250()} " +
+                    "glare=${candidate3250.glareFraction3250.fmt3250()} " +
+                    "spanMm=${candidate3250.glareSpanMm3250.fmt3250()} " +
+                    "dark=${candidate3250.darkClipFraction3250.fmt3250()} " +
+                    "pose=${candidate3250.poseErrorPx3250.fmt3250()}"
         )
     }
 
-    private fun logSelected3250(candidate3250: Candidate3250) {
-        val g3250 = candidate3250.geometry3250
-        val reason3250 = if (g3250.ok) "accepted_best_geometry" else "best_available_geometry_${g3250.reason}"
+    private fun logSelected3250(
+        candidate3250: Candidate3250
+    ) {
+
+        val g3250 =
+            candidate3250.geometry3250
+
+        val reason3250 =
+            if (
+                g3250.ok &&
+                candidate3250.poseErrorPx3250.isFinite()
+            ) {
+                "accepted_best_lighting_geometry_and_pose"
+            } else {
+                "best_available_geometry_${g3250.reason}"
+            }
+
         Log.i(
-            TAG,
-            "PRECAL_BURST_SELECTED3250 " +
+            LIGHTING_TAG_3250,
+            "selected " +
                     "index=${candidate3250.shot3250.index3250} " +
-                    "pxPerMmUsed=${g3250.pxPerMmUsed.fmt3250()} " +
-                    "circleErr=${candidate3250.circleErr3250.fmt3250()} " +
-                    "lateralPxMm=${candidate3250.lateralPxMm3250.fmt3250()} " +
-                    "circleLateralErr=${candidate3250.circleLateralErr3250.fmt3250()} " +
+                    "light=${candidate3250.lightingScore3250.fmt3250()} " +
+                    "spanMm=${candidate3250.glareSpanMm3250.fmt3250()} " +
+                    "pose=${candidate3250.poseErrorPx3250.fmt3250()} " +
                     "reason=$reason3250"
         )
     }
 
-    private fun inferMarkersPostFound3250(g3250: TemplateGeometryResult3250): Boolean {
-        return g3250.markerCentersRectified.size >= 4 &&
-                reasonDouble3250(g3250.reason, "postQ").isFinite() &&
-                reasonDouble3250(g3250.reason, "postCenterErr").isFinite()
+    private fun inferMarkersPostFound3250(
+        g3250: TemplateGeometryResult3250
+    ): Boolean {
+
+        return g3250
+            .markerCentersRectified
+            .size >= 4 &&
+                reasonDouble3250(
+                    g3250.reason,
+                    "postQ"
+                ).isFinite() &&
+                reasonDouble3250(
+                    g3250.reason,
+                    "postCenterErr"
+                ).isFinite()
     }
 
-    private fun reasonDouble3250(reason3250: String, key3250: String): Double {
+    private fun reasonDouble3250(
+        reason3250: String,
+        key3250: String
+    ): Double {
+
         return reason3250
             .split(';')
-            .firstOrNull { it.startsWith("$key3250=") }
+            .firstOrNull {
+                it.startsWith(
+                    "$key3250="
+                )
+            }
             ?.substringAfter('=')
             ?.toDoubleOrNull()
             ?: Double.NaN
     }
 
-    private fun releaseGeometry3250(g3250: TemplateGeometryResult3250) {
-        runCatching { g3250.rectifiedBitmap?.recycle() }
-        runCatching { g3250.homography?.release() }
+    private fun releaseGeometry3250(
+        g3250: TemplateGeometryResult3250
+    ) {
+
+        runCatching {
+            g3250.rectifiedBitmap
+                ?.recycle()
+        }
+
+        runCatching {
+            g3250.homography
+                ?.release()
+        }
     }
 
-    private fun finiteOrInf3250(v3250: Double): Double =
-        if (v3250.isFinite()) v3250 else Double.POSITIVE_INFINITY
+    private fun finiteOrInf3250(
+        v3250: Double
+    ): Double =
+        if (v3250.isFinite()) {
+            v3250
+        } else {
+            Double.POSITIVE_INFINITY
+        }
 
-    private fun finiteOrNeg3250(v3250: Double): Double =
-        if (v3250.isFinite()) v3250 else Double.NEGATIVE_INFINITY
+    private fun finiteOrNeg3250(
+        v3250: Double
+    ): Double =
+        if (v3250.isFinite()) {
+            v3250
+        } else {
+            Double.NEGATIVE_INFINITY
+        }
 
     private fun Double.fmt3250(): String =
-        if (!isFinite()) "NaN" else "%.4f".format(Locale.US, this)
+        if (!isFinite()) {
+            "NaN"
+        } else {
+            "%.4f".format(
+                Locale.US,
+                this
+            )
+        }
 }
-

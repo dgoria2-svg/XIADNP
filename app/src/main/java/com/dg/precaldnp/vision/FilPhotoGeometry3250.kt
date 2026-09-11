@@ -2,9 +2,8 @@ package com.dg.precaldnp.vision
 
 import android.graphics.PointF
 import kotlin.math.abs
-import kotlin.math.cos
 import kotlin.math.max
-import kotlin.math.sin
+import kotlin.math.min
 import kotlin.math.sqrt
 
 /**
@@ -394,13 +393,13 @@ object FilPhotoGeometry3250 {
             cameraPoints3250 += pc3250
 
             minDepth3250 =
-                kotlin.math.min(
+                min(
                     minDepth3250,
                     pc3250.zMm3250
                 )
 
             maxDepth3250 =
-                kotlin.math.max(
+                max(
                     maxDepth3250,
                     pc3250.zMm3250
                 )
@@ -827,4 +826,3 @@ object FilPhotoGeometry3250 {
         )
     }
 }
-

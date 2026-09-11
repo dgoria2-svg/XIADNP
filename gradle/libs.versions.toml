@@ -16,6 +16,7 @@ materialVersion = "1.13.0"
 remoteCreationCompose = "1.0.0-alpha02"
 tasksVision = "0.20230731"
 uiGeometry = "1.10.3"
+constraintlayout = "2.2.2"
 
 [libraries]
 androidx-appcompat-v170 = { module = "androidx.appcompat:appcompat", version.ref = "appcompatVersion" }
@@ -33,6 +34,7 @@ androidx-remote-creation-compose = { group = "androidx.compose.remote", name = "
 androidx-ui-geometry = { group = "androidx.compose.ui", name = "ui-geometry", version.ref = "uiGeometry" }
 material-v1120 = { module = "com.google.android.material:material", version.ref = "materialVersion" }
 tasks-vision = { module = "com.google.mediapipe:tasks-vision", version.ref = "tasksVision" }
+androidx-constraintlayout = { group = "androidx.constraintlayout", name = "constraintlayout", version.ref = "constraintlayout" }
 
 [plugins]
 android-application = { id = "com.android.application", version.ref = "agp" }

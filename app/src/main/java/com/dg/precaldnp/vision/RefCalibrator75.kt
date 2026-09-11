@@ -28,13 +28,10 @@ import kotlin.math.sin
 /**
  * RefCalibrator75 (3250) - Plantilla A4: 4 marcadores (cuadrado+cuadradito) + círculo Ø100 + barra 100mm.
  *
- * Estado corregido:
- * - La referencia real es Ø100 + barra 100 mm (el sufijo 75 quedó legacy).
- * - Se rectifica primero por cuadrados.
- * - El círculo se detecta con Hough + sweep radial con espesor.
- * - La barra valida/refina X, pero el círculo sigue siendo la verdad principal.
- * - La orientación de página sale primero del quad (si existe), no de la barra.
- * - En stills, por defecto NO usa hold temporal global.
+ * Cambios 2026-03:
+ * - Validación por ESPESOR (inner/outer edge) para evitar falsos negativos con Canny (doble borde).
+ * - Se deja de usar covH “en el radio exacto” como gate duro.
+ * - sym ya no explota a 1.0 si faltan key-angles (se computa sólo con pares válidos).
  */
 object RefCalibrator75 {
 
@@ -80,8 +77,8 @@ object RefCalibrator75 {
     private const val BAND_FRAC = 0.12f
     private const val ANGLE_STEP_DEG = 3
 
-    // Gate mínimo del círculo
-    private const val MIN_COV_SWEEP = 0.85
+    // Gate mínimo
+    private const val MIN_COV_SWEEP = 0.55
     private const val MAX_MAD_REL = 0.030
     private const val MAX_DIFF_HS = 0.14
 
@@ -90,10 +87,7 @@ object RefCalibrator75 {
     private const val THICK_MAX_PX = 18.0
     private const val MIN_THICK_HIT_FRAC = 0.25
 
-    // Consistencia barra vs círculo
-    private const val MAX_BAR_CIRCLE_REL_ERR = 0.08f
-
-    // Estabilidad temporal (solo si useTemporalHold = true)
+    // Estabilidad temporal
     private const val REF_MAX_SAMPLES = 7
     private const val MAX_JUMP_REL = 0.08
 
@@ -101,19 +95,16 @@ object RefCalibrator75 {
     private val refCxSamples = ArrayDeque<Double>(REF_MAX_SAMPLES)
     private val refCySamples = ArrayDeque<Double>(REF_MAX_SAMPLES)
 
-    fun clearTemporalState() {
-        refRadiusSamples.clear()
-        refCxSamples.clear()
-        refCySamples.clear()
-    }
-
-    fun detect(bmp: Bitmap, useTemporalHold: Boolean = false): Ref75? {
+    fun detect(bmp: Bitmap): Ref75? {
         if (!OpenCVLoader.initLocal()) {
             Log.e(TAG, "OpenCV initLocal() = false")
             return null
         }
 
-        val rgbaFull = Mat(bmp.height, bmp.width, CvType.CV_8UC4)
+        val w = bmp.width
+        val h = bmp.height
+
+        val rgbaFull = Mat(h, w, CvType.CV_8UC4)
         Utils.bitmapToMat(bmp, rgbaFull)
 
         val rect = tryRectifyWithSquares3250(rgbaFull)
@@ -141,6 +132,7 @@ object RefCalibrator75 {
         val gray = Mat()
         Imgproc.cvtColor(rgbaRoi, gray, Imgproc.COLOR_RGBA2GRAY)
 
+        // CLAHE (NO release() en Java OpenCV)
         val clahe = Imgproc.createCLAHE(2.0, Size(8.0, 8.0))
         clahe.apply(gray, gray)
         Imgproc.GaussianBlur(gray, gray, Size(5.0, 5.0), 0.0)
@@ -148,6 +140,7 @@ object RefCalibrator75 {
         val edges = Mat()
         Imgproc.Canny(gray, edges, 50.0, 150.0)
 
+        // ---------------------- Hough seed ----------------------
         val circles = Mat()
         Imgproc.HoughCircles(
             gray,
@@ -168,90 +161,84 @@ object RefCalibrator75 {
             return null
         }
 
+        val c = circles.get(0, 0)
+        val cxDetRoi = c[0]
+        val cyDetRoi = c[1]
+        val rH = c[2]
+
         val edgeU8 = matToU8(edges)
 
-        val circleCand = selectBestCircleCandidate(
-            circles = circles,
-            edgeU8 = edgeU8,
+        val sweep = sweepRadiusWithThickness(
+            edges = edgeU8,
             w = edges.cols(),
-            h = edges.rows()
+            h = edges.rows(),
+            cx = cxDetRoi.toFloat(),
+            cy = cyDetRoi.toFloat(),
+            r0 = rH.toFloat(),
+            bandFrac = BAND_FRAC,
+            angleStepDeg = ANGLE_STEP_DEG
         )
 
-        if (circleCand == null) {
-            safeRelease(rgbaRoi, circles, edges, gray)
-            rect?.release()
-            rgbaFull.release()
-            return null
-        }
+        val rS = sweep.rMed
+        val covS = sweep.coverage
+        val madRel = if (rS.isNaN() || rS <= 1e-6) 1.0 else (sweep.mad / rS)
+        val diffHS = if (rS.isNaN() || rH <= 1e-6) 9.0 else abs(rH - rS) / rH
 
-        val cxDetRoi = circleCand.cx
-        val cyDetRoi = circleCand.cy
-        val rH = circleCand.rH
-        val rS = circleCand.sweep.rMed
-        val covS = circleCand.covS
-        val madRel = circleCand.madRel
-        val diffHS = circleCand.diffHS
+        val prevStable = medianOrNull(refRadiusSamples)
+        val prevCx = medianOrNull(refCxSamples)
+        val prevCy = medianOrNull(refCySamples)
+        val jumpRel = if (prevStable == null || rS.isNaN() || prevStable <= 1e-6) 0.0 else abs(rS - prevStable) / prevStable
 
-        val prevStable = if (useTemporalHold) medianOrNull(refRadiusSamples) else null
-        val prevCx = if (useTemporalHold) medianOrNull(refCxSamples) else null
-        val prevCy = if (useTemporalHold) medianOrNull(refCySamples) else null
-        val jumpRel =
-            if (prevStable == null || rS.isNaN() || prevStable <= 1e-6) 0.0
-            else abs(rS - prevStable) / prevStable
+        val okNow =
+            (!rS.isNaN()) &&
+                    (covS >= MIN_COV_SWEEP) &&
+                    (madRel <= MAX_MAD_REL) &&
+                    (diffHS <= MAX_DIFF_HS) &&
+                    (sweep.thickHitFrac >= MIN_THICK_HIT_FRAC) &&
+                    (!sweep.thickMed.isNaN()) &&
+                    (sweep.thickMed in THICK_MIN_PX..THICK_MAX_PX)
 
-        var q = 0
-        var rStable: Double? = null
-        var cxStable: Double? = null
-        var cyStable: Double? = null
+        var q: Int
 
-        if (circleCand.ok) {
-            if (!useTemporalHold) {
-                rStable = rS
-                cxStable = cxDetRoi
-                cyStable = cyDetRoi
+        var rStable: Double?
+        var cxStable: Double?
+        var cyStable: Double?
+
+        if (okNow) {
+            if (prevStable == null || jumpRel <= MAX_JUMP_REL) {
+
+                // radio
+                refRadiusSamples.addLast(rS)
+                while (refRadiusSamples.size > REF_MAX_SAMPLES) refRadiusSamples.removeFirst()
+                rStable = medianOrNull(refRadiusSamples)
+
+                // centro (HOLD igual que radio)
+                refCxSamples.addLast(cxDetRoi)
+                refCySamples.addLast(cyDetRoi)
+                while (refCxSamples.size > REF_MAX_SAMPLES) refCxSamples.removeFirst()
+                while (refCySamples.size > REF_MAX_SAMPLES) refCySamples.removeFirst()
+                cxStable = medianOrNull(refCxSamples)
+                cyStable = medianOrNull(refCySamples)
+
                 q = 1
             } else {
-                if (prevStable == null || jumpRel <= MAX_JUMP_REL) {
-                    refRadiusSamples.addLast(rS)
-                    while (refRadiusSamples.size > REF_MAX_SAMPLES) refRadiusSamples.removeFirst()
-                    rStable = medianOrNull(refRadiusSamples)
-
-                    refCxSamples.addLast(cxDetRoi)
-                    refCySamples.addLast(cyDetRoi)
-                    while (refCxSamples.size > REF_MAX_SAMPLES) refCxSamples.removeFirst()
-                    while (refCySamples.size > REF_MAX_SAMPLES) refCySamples.removeFirst()
-                    cxStable = medianOrNull(refCxSamples)
-                    cyStable = medianOrNull(refCySamples)
-                    q = 1
-                } else {
-                    rStable = prevStable
-                    cxStable = prevCx
-                    cyStable = prevCy
-                    q = 0
-                }
+                // HOLD: mantener estables previos
+                rStable = prevStable
+                cxStable = prevCx
+                cyStable = prevCy
+                q = 0
             }
-        } else if (useTemporalHold) {
+        } else {
+            // HOLD/REJ: mantener previos
             rStable = prevStable
             cxStable = prevCx
             cyStable = prevCy
             q = 0
         }
-
         if (rStable == null || cxStable == null || cyStable == null) {
-            Log.d(
-                TAG,
-                "PXM[REJ] rH=%.2f rS=%.2f rSt=---- cx=---- cy=---- covS=%.3f madRel=%.3f diffHS=%.3f thickMed=%.2f thickFrac=%.2f sym=%.3f candScore=%.3f"
-                    .format(
-                        rH,
-                        rS,
-                        covS,
-                        madRel,
-                        diffHS,
-                        circleCand.sweep.thickMed,
-                        circleCand.sweep.thickHitFrac,
-                        circleCand.sweep.sym,
-                        circleCand.score
-                    )
+            Log.d(TAG,
+                "PXM[REJ] rH=%.2f rS=%.2f rSt=---- cx=---- cy=---- covS=%.3f madRel=%.3f diffHS=%.3f thickMed=%.2f thickFrac=%.2f sym=%.3f"
+                    .format(rH, rS, covS, madRel, diffHS, sweep.thickMed, sweep.thickHitFrac, sweep.sym)
             )
             safeRelease(rgbaRoi, circles, edges, gray)
             rect?.release()
@@ -259,135 +246,149 @@ object RefCalibrator75 {
             return null
         }
 
+        // coverage final en BANDA alrededor del radio estable (centro del borde)
         val covE = circleEdgeCoverageBand(edges, cxStable, cyStable, rStable, halfThickPx = 4)
+
         val pxPerMmCircle = (2.0 * rStable / CIRCLE_DIAM_MM).toFloat()
 
         Log.d(
             TAG,
-            "PXM[%s] rH=%.2f rS=%.2f rSt=%.2f covS=%.3f covE=%.3f madRel=%.3f diffHS=%.3f thickMed=%.2f thickFrac=%.2f sym=%.3f jump=%.3f pxmmCircle=%.4f quadQ=%.3f"
-                .format(
-                    if (q == 1) "OK" else "HOLD",
-                    rH,
-                    rS,
-                    rStable,
-                    covS,
-                    covE,
-                    madRel,
-                    diffHS,
-                    circleCand.sweep.thickMed,
-                    circleCand.sweep.thickHitFrac,
-                    circleCand.sweep.sym,
-                    jumpRel,
-                    pxPerMmCircle,
-                    rect?.quadQuality ?: 0f
-                )
+            "PXM[%s] rH=%.2f rS=%.2f rSt=%.2f covS=%.3f covE=%.3f madRel=%.3f diffHS=%.3f thickMed=%.2f thickFrac=%.2f sym=%.3f jump=%.3f pxmm=%.4f"
+                .format(if (q == 1) "OK" else "HOLD", rH, rS, rStable, covS, covE, madRel, diffHS, sweep.thickMed, sweep.thickHitFrac, sweep.sym, jumpRel, pxPerMmCircle)
         )
 
         val sharp = laplacianVar(gray)
 
-        // ---------------------- Barra 100 mm ----------------------
+        // Barra 100mm (en ROI)
         val bar = detectBar(edges, cxStable, cyStable, rStable)
         val barMidXDetRoi = bar?.midX
         val barMidYDetRoi = bar?.midY
+        val barLenPx = bar?.len
 
-        val circleCenterWork = Point(cxStable + roi.x, cyStable + roi.y)
-        val circlePxOnXAxisWork = Point(circleCenterWork.x + rStable, circleCenterWork.y)
-        val circlePxOnYAxisWork = Point(circleCenterWork.x, circleCenterWork.y + rStable)
+        var pxPerMmX = pxPerMmCircle
+        var pxPerMmY = pxPerMmCircle
 
-        val barX1Work = bar?.x1?.let { it + roi.x }
-        val barY1Work = bar?.y1?.let { it + roi.y }
-        val barX2Work = bar?.x2?.let { it + roi.x }
-        val barY2Work = bar?.y2?.let { it + roi.y }
-
-        val mapped = mapOutputsToOriginal(
-            hInv = hInv,
-            circleCenterWork = circleCenterWork,
-            circlePxOnXAxisWork = circlePxOnXAxisWork,
-            circlePxOnYAxisWork = circlePxOnYAxisWork,
-            barX1Work = barX1Work,
-            barY1Work = barY1Work,
-            barX2Work = barX2Work,
-            barY2Work = barY2Work,
-            pxPerMmCircleRect = pxPerMmCircle
-        )
-
-        val pxPerMmBarOut =
-            if (mapped.barLenPxOut != null && mapped.barLenPxOut > 1.0)
-                (mapped.barLenPxOut / BAR_LEN_MM).toFloat()
-            else null
-
-        val barLenMmByCircle =
-            if (mapped.barLenPxOut != null && mapped.pxPerMmCircleXOut > 0f)
-                (mapped.barLenPxOut / mapped.pxPerMmCircleXOut).toFloat()
-            else null
-
-        val relBarVsCircle =
-            if (pxPerMmBarOut != null && mapped.pxPerMmCircleXOut > 0f)
-                abs(pxPerMmBarOut - mapped.pxPerMmCircleXOut) / mapped.pxPerMmCircleXOut
-            else Float.NaN
-
-        val barCoherent =
-            pxPerMmBarOut != null &&
-                    !relBarVsCircle.isNaN() &&
-                    relBarVsCircle <= MAX_BAR_CIRCLE_REL_ERR
-
-        val pxPerMmXOut = pxPerMmBarOut ?: mapped.pxPerMmCircleXOut
-        val pxPerMmYOut = mapped.pxPerMmCircleYOut
-        val pxPerMmOfficial =
-            if (barCoherent && pxPerMmBarOut != null) {
-                0.5f * (mapped.pxPerMmCircleXOut + pxPerMmBarOut)
-            } else {
-                mapped.pxPerMmCircleXOut
-            }
-
-        val thetaBarOut =
-            if (mapped.barX1Out != null && mapped.barY1Out != null && mapped.barX2Out != null && mapped.barY2Out != null) {
-                Math.toDegrees(
-                    atan2(
-                        mapped.barY2Out - mapped.barY1Out,
-                        mapped.barX2Out - mapped.barX1Out
-                    )
-                ).toFloat()
-            } else {
-                Float.NaN
-            }
-
-        val thetaOut = when {
-            rect != null -> rect.thetaPageDeg
-            !thetaBarOut.isNaN() -> thetaBarOut
-            else -> 0f
+        if (barLenPx != null && barLenPx > 1.0) {
+            val pxPerMmBar = (barLenPx / BAR_LEN_MM).toFloat()
+            pxPerMmX = pxPerMmBar
+            pxPerMmY = pxPerMmCircle
         }
 
-        val confCircle = covE.coerceIn(0.0, 1.0)
-        val confBar =
-            if (barLenMmByCircle != null) {
-                (1.0 - abs(barLenMmByCircle - BAR_LEN_MM) / BAR_LEN_MM).coerceIn(0.0, 1.0)
-            } else {
-                0.0
-            }
-        val confRect = rect?.quadQuality?.toDouble() ?: 0.0
+        val barLenMm = if (barLenPx != null && pxPerMmX > 0f) (barLenPx.toFloat() / pxPerMmX) else null
 
-        val conf =
-            if (rect != null) {
-                (0.55 * confCircle + 0.20 * confBar + 0.25 * confRect).toFloat()
-            } else {
-                (0.72 * confCircle + 0.28 * confBar).toFloat()
+        val theta = if (barMidXDetRoi != null && barMidYDetRoi != null) {
+            Math.toDegrees(atan2(barMidYDetRoi - cyDetRoi, barMidXDetRoi - cxDetRoi)).toFloat()
+        } else 0f
+
+        val confCircle = covE.coerceIn(0.0, 1.0)
+        val confBar = if (barLenMm != null) {
+            (1.0 - abs(barLenMm - BAR_LEN_MM) / BAR_LEN_MM).coerceIn(0.0, 1.0)
+        } else 0.0
+        val conf = (0.72 * confCircle + 0.28 * confBar).toFloat()
+
+        // ROI -> WORK
+        val cxWork = cxStable + roi.x
+        val cyWork = cyStable + roi.y
+
+// CORREGIDO: usar realmente la posición detectada de la barra
+        val barMidXWork = barMidXDetRoi?.plus(roi.x)
+        val barMidYWork = barMidYDetRoi?.plus(roi.y)
+
+        val rWork = rStable
+
+        var cxOut: Float
+        var cyOut: Float
+        var rOutX: Float
+        var rOutY: Float
+        var barMidXOut: Float? = null
+        var barMidYOut: Float? = null
+
+        if (hInv != null) {
+
+            val cOrig = mapPoint(hInv, cxWork, cyWork)
+
+            // Escala local en X
+            val pXOrig = mapPoint(
+                hInv,
+                cxWork + rWork,
+                cyWork
+            )
+
+            // Escala local en Y
+            val pYOrig = mapPoint(
+                hInv,
+                cxWork,
+                cyWork + rWork
+            )
+
+            rOutX = hypot(
+                pXOrig.x - cOrig.x,
+                pXOrig.y - cOrig.y
+            ).toFloat()
+
+            rOutY = hypot(
+                pYOrig.x - cOrig.x,
+                pYOrig.y - cOrig.y
+            ).toFloat()
+
+            cxOut = cOrig.x.toFloat()
+            cyOut = cOrig.y.toFloat()
+
+            if (barMidXWork != null && barMidYWork != null) {
+                val bmOrig = mapPoint(
+                    hInv,
+                    barMidXWork,
+                    barMidYWork
+                )
+                barMidXOut = bmOrig.x.toFloat()
+                barMidYOut = bmOrig.y.toFloat()
             }
+
+        } else {
+
+            cxOut = cxWork.toFloat()
+            cyOut = cyWork.toFloat()
+
+            rOutX = rWork.toFloat()
+            rOutY = rWork.toFloat()
+
+            barMidXOut = barMidXWork?.toFloat()
+            barMidYOut = barMidYWork?.toFloat()
+        }
+
+        val thetaOut =
+            if (barMidXOut != null && barMidYOut != null) {
+                Math.toDegrees(
+                    atan2(
+                        barMidYOut - cyOut,
+                        barMidXOut - cxOut
+                    ).toDouble()
+                ).toFloat()
+            } else {
+                0f
+            }
+
+// DOS escalas reales
+        val pxPerMmOutX =
+            (2.0 * rOutX / CIRCLE_DIAM_MM).toFloat()
+
+        val pxPerMmOutY =
+            (2.0 * rOutY / CIRCLE_DIAM_MM).toFloat()
+
+// Sólo para compatibilidad con código que todavía pide una escala única.
+// No usar esto para convertir X/Y.
+        val pxPerMmOut =
+            ((pxPerMmOutX + pxPerMmOutY) * 0.5f)
 
         Log.d(
             TAG,
-            "PXM_OUT[%s] cx=%.1f cy=%.1f rPx=%.2f pxmm=%.4f pxmmX=%.4f pxmmY=%.4f barMmByCircle=%s relBar=%.4f theta=%.2f"
+            "PXM_XY3250[%s] outX=%.5f outY=%.5f mean=%.5f ratioYX=%.6f"
                 .format(
                     if (q == 1) "OK" else "HOLD",
-                    mapped.cxOut,
-                    mapped.cyOut,
-                    mapped.rOut,
-                    pxPerMmOfficial,
-                    pxPerMmXOut,
-                    pxPerMmYOut,
-                    barLenMmByCircle?.let { "%.2f".format(it) } ?: "----",
-                    if (relBarVsCircle.isNaN()) -1f else relBarVsCircle,
-                    thetaOut
+                    pxPerMmOutX,
+                    pxPerMmOutY,
+                    pxPerMmOut,
+                    pxPerMmOutY / pxPerMmOutX
                 )
         )
 
@@ -395,20 +396,40 @@ object RefCalibrator75 {
         rect?.release()
         rgbaFull.release()
 
+        Log.d(
+            TAG,
+            "PXM_OUT[%s] cx=%.1f cy=%.1f rX=%.2f rY=%.2f pxX=%.5f pxY=%.5f ratioYX=%.6f"
+                .format(
+                    if (q == 1) "OK" else "HOLD",
+                    cxOut,
+                    cyOut,
+                    rOutX,
+                    rOutY,
+                    pxPerMmOutX,
+                    pxPerMmOutY,
+                    pxPerMmOutY / pxPerMmOutX
+                )
+        )
         return Ref75(
-            cx = mapped.cxOut,
-            cy = mapped.cyOut,
-            rPx = mapped.rOut,
+            cx = cxOut,
+            cy = cyOut,
+
+            // Sólo compatibilidad: radio medio
+            rPx = ((rOutX + rOutY) * 0.5f),
+
             thetaPageDeg = thetaOut,
-            barMidX = mapped.barMidXOut,
-            barMidY = mapped.barMidYOut,
-            barLenMm = barLenMmByCircle,
+            barMidX = barMidXOut,
+            barMidY = barMidYOut,
+            barLenMm = barLenMm,
             coverageCircle = covE.toFloat(),
             sharpness = sharp,
             confidence = conf,
-            pxPerMm = pxPerMmOfficial,
-            pxPerMmX = pxPerMmXOut,
-            pxPerMmY = pxPerMmYOut
+
+            pxPerMm = pxPerMmOut,
+
+            // ESTO ES LO IMPORTANTE
+            pxPerMmX = pxPerMmOutX,
+            pxPerMmY = pxPerMmOutY
         )
     }
 
@@ -419,9 +440,7 @@ object RefCalibrator75 {
     private data class RectifyPack3250(
         val rgbaRect: Mat,
         val H: Mat,
-        val Hinv: Mat,
-        val quadQuality: Float,
-        val thetaPageDeg: Float
+        val Hinv: Mat
     ) {
         fun release() {
             rgbaRect.release()
@@ -431,11 +450,7 @@ object RefCalibrator75 {
     }
 
     private data class Quint(
-        val a: Float,
-        val b: Float,
-        val c: Float,
-        val d: Float?,
-        val e: Float?
+        val a: Float, val b: Float, val c: Float, val d: Float?, val e: Float?
     )
 
     private data class SquareCand(
@@ -452,11 +467,11 @@ object RefCalibrator75 {
         val tr: SquareCand,
         val br: SquareCand,
         val bl: SquareCand,
-        val score: Double,
-        val quality: Double
+        val score: Double
     )
 
     private fun tryRectifyWithSquares3250(rgbaFull: Mat): RectifyPack3250? {
+
         val wFull = rgbaFull.cols()
         val hFull = rgbaFull.rows()
         val c0F = Point(wFull / 2.0, hFull / 2.0)
@@ -467,14 +482,7 @@ object RefCalibrator75 {
 
         val rgbaS = Mat()
         if (scale != 1.0) {
-            Imgproc.resize(
-                rgbaFull,
-                rgbaS,
-                Size(wS.toDouble(), hS.toDouble()),
-                0.0,
-                0.0,
-                Imgproc.INTER_AREA
-            )
+            Imgproc.resize(rgbaFull, rgbaS, Size(wS.toDouble(), hS.toDouble()), 0.0, 0.0, Imgproc.INTER_AREA)
         } else {
             rgbaFull.copyTo(rgbaS)
         }
@@ -533,64 +541,48 @@ object RefCalibrator75 {
             Imgproc.approxPolyDP(cnt2f, approx2f, 0.02 * peri, true)
             val pts = approx2f.toArray()
             if (pts.size != 4) {
-                cnt2f.release()
-                approx2f.release()
+                cnt2f.release(); approx2f.release()
                 continue
             }
 
             val approx = MatOfPoint(*pts)
             if (!Imgproc.isContourConvex(approx)) {
-                cnt2f.release()
-                approx2f.release()
-                approx.release()
+                cnt2f.release(); approx2f.release(); approx.release()
                 continue
             }
 
             val maxCos = maxAngleCos(pts)
             if (maxCos > 0.38) {
-                cnt2f.release()
-                approx2f.release()
-                approx.release()
+                cnt2f.release(); approx2f.release(); approx.release()
                 continue
             }
 
             val rect = Imgproc.boundingRect(approx)
             val ar = rect.width.toDouble() / rect.height.toDouble()
             if (ar < 0.70 || ar > 1.30) {
-                cnt2f.release()
-                approx2f.release()
-                approx.release()
+                cnt2f.release(); approx2f.release(); approx.release()
                 continue
             }
 
             val m = Imgproc.moments(approx)
             val m00 = m.m00
             if (abs(m00) < 1e-6) {
-                cnt2f.release()
-                approx2f.release()
-                approx.release()
+                cnt2f.release(); approx2f.release(); approx.release()
                 continue
             }
-
             val centerS = Point(m.m10 / m00, m.m01 / m00)
             if (!inCornerRoi(centerS)) {
-                cnt2f.release()
-                approx2f.release()
-                approx.release()
+                cnt2f.release(); approx2f.release(); approx.release()
                 continue
             }
 
             val nested = nestedMarkerScore(binS, rect)
             if (nested < 0.20) {
-                cnt2f.release()
-                approx2f.release()
-                approx.release()
+                cnt2f.release(); approx2f.release(); approx.release()
                 continue
             }
 
-            val centerF =
-                if (scale != 1.0) Point(centerS.x / scale, centerS.y / scale)
-                else Point(centerS.x, centerS.y)
+            val centerF = if (scale != 1.0) Point(centerS.x / scale, centerS.y / scale) else Point(centerS.x, centerS.y)
 
             val dx = centerS.x - (wS / 2.0)
             val dy = centerS.y - (hS / 2.0)
@@ -625,18 +617,10 @@ object RefCalibrator75 {
 
         if (cands.size < 4) return null
 
-        val tlList = cands.filter { it.centerS.x < cornerW && it.centerS.y < cornerH }
-            .sortedByDescending { it.score }
-            .take(TOPK_PER_QUAD)
-        val trList = cands.filter { it.centerS.x >= (wS - cornerW) && it.centerS.y < cornerH }
-            .sortedByDescending { it.score }
-            .take(TOPK_PER_QUAD)
-        val blList = cands.filter { it.centerS.x < cornerW && it.centerS.y >= (hS - cornerH) }
-            .sortedByDescending { it.score }
-            .take(TOPK_PER_QUAD)
-        val brList = cands.filter { it.centerS.x >= (wS - cornerW) && it.centerS.y >= (hS - cornerH) }
-            .sortedByDescending { it.score }
-            .take(TOPK_PER_QUAD)
+        val tlList = cands.filter { it.centerS.x < cornerW && it.centerS.y < cornerH }.sortedByDescending { it.score }.take(TOPK_PER_QUAD)
+        val trList = cands.filter { it.centerS.x >= (wS - cornerW) && it.centerS.y < cornerH }.sortedByDescending { it.score }.take(TOPK_PER_QUAD)
+        val blList = cands.filter { it.centerS.x < cornerW && it.centerS.y >= (hS - cornerH) }.sortedByDescending { it.score }.take(TOPK_PER_QUAD)
+        val brList = cands.filter { it.centerS.x >= (wS - cornerW) && it.centerS.y >= (hS - cornerH) }.sortedByDescending { it.score }.take(TOPK_PER_QUAD)
 
         if (tlList.isEmpty() || trList.isEmpty() || blList.isEmpty() || brList.isEmpty()) return null
 
@@ -644,6 +628,7 @@ object RefCalibrator75 {
         val minDimF = min(wFull.toDouble(), hFull.toDouble())
 
         for (tl in tlList) for (tr in trList) for (br in brList) for (bl in blList) {
+
             val wTop = dist(tl.centerF, tr.centerF)
             val wBot = dist(bl.centerF, br.centerF)
             val hLeft = dist(tl.centerF, bl.centerF)
@@ -670,11 +655,10 @@ object RefCalibrator75 {
             val pCenter = 1.0 / (1.0 + CENTER_SOFT * max(0.0, dCenter - 0.06))
             val pSize = 1.0 / (1.0 + SIZE_SOFT * max(0.0, abs(sideFrac - 0.55)))
 
-            val quality = (0.45 * pGeom + 0.25 * pCenter + 0.30 * pSize).coerceIn(0.0, 1.0)
             val base = tl.score + tr.score + br.score + bl.score
-            val score = base * quality
+            val score = base * pGeom * pCenter * pSize
 
-            val pick = QuadPick(tl, tr, br, bl, score, quality)
+            val pick = QuadPick(tl, tr, br, bl, score)
             if (best == null || pick.score > best.score) best = pick
         }
 
@@ -707,23 +691,10 @@ object RefCalibrator75 {
             Scalar(255.0, 255.0, 255.0, 255.0)
         )
 
-        val thetaPageDeg = Math.toDegrees(
-            atan2(
-                pick.tr.centerF.y - pick.tl.centerF.y,
-                pick.tr.centerF.x - pick.tl.centerF.x
-            )
-        ).toFloat()
-
         srcPts.release()
         dstPts.release()
 
-        return RectifyPack3250(
-            rgbaRect = rgbaRect,
-            H = H,
-            Hinv = Hinv,
-            quadQuality = pick.quality.toFloat(),
-            thetaPageDeg = thetaPageDeg
-        )
+        return RectifyPack3250(rgbaRect, H, Hinv)
     }
 
     private fun nestedMarkerScore(binInv: Mat, rect: Rect): Double {
@@ -774,110 +745,11 @@ object RefCalibrator75 {
     // Helpers círculo/barra/nitidez
     // ---------------------------------------------------------------------------------------------
 
-    private data class CircleCand(
-        val cx: Double,
-        val cy: Double,
-        val rH: Double,
-        val sweep: SweepPack,
-        val covS: Double,
-        val madRel: Double,
-        val diffHS: Double,
-        val centerPenalty: Double,
-        val ok: Boolean,
-        val score: Double
-    )
-
-    private fun selectBestCircleCandidate(
-        circles: Mat,
-        edgeU8: ByteArray,
-        w: Int,
-        h: Int
-    ): CircleCand? {
-        val expCx = w * 0.5
-        val expCy = h * 0.46
-        val normD = hypot(w * 0.5, h * 0.5).coerceAtLeast(1.0)
-
-        var best: CircleCand? = null
-
-        for (i in 0 until circles.cols()) {
-            val c = circles.get(0, i) ?: continue
-            if (c.size < 3) continue
-
-            val cx = c[0]
-            val cy = c[1]
-            val rH = c[2]
-
-            val sweep = sweepRadiusWithThickness(
-                edges = edgeU8,
-                w = w,
-                h = h,
-                cx = cx.toFloat(),
-                cy = cy.toFloat(),
-                r0 = rH.toFloat(),
-                bandFrac = BAND_FRAC,
-                angleStepDeg = ANGLE_STEP_DEG
-            )
-
-            val rS = sweep.rMed
-            val covS = sweep.coverage
-            val madRel = if (rS.isNaN() || rS <= 1e-6) 1.0 else (sweep.mad / rS)
-            val diffHS = if (rS.isNaN() || rH <= 1e-6) 9.0 else abs(rH - rS) / rH
-            val centerPenalty = hypot(cx - expCx, cy - expCy) / normD
-
-            val thickOk =
-                !sweep.thickMed.isNaN() && sweep.thickMed in THICK_MIN_PX..THICK_MAX_PX
-
-            val ok =
-                (!rS.isNaN()) &&
-                        (covS >= MIN_COV_SWEEP) &&
-                        (madRel <= MAX_MAD_REL) &&
-                        (diffHS <= MAX_DIFF_HS) &&
-                        (sweep.thickHitFrac >= MIN_THICK_HIT_FRAC) &&
-                        thickOk
-
-            val score =
-                (if (ok) 2.0 else 0.0) +
-                        (3.0 * covS) -
-                        (2.0 * madRel) -
-                        (1.5 * diffHS) +
-                        (1.0 * sweep.thickHitFrac) +
-                        (if (thickOk) 0.8 else -0.8) -
-                        (0.6 * centerPenalty) -
-                        (0.25 * sweep.sym)
-
-            val cand = CircleCand(
-                cx = cx,
-                cy = cy,
-                rH = rH,
-                sweep = sweep,
-                covS = covS,
-                madRel = madRel,
-                diffHS = diffHS,
-                centerPenalty = centerPenalty,
-                ok = ok,
-                score = score
-            )
-
-            if (best == null || cand.score > best!!.score) {
-                best = cand
-            }
-        }
-
-        return best
-    }
-
-    private fun circleEdgeCoverageBand(
-        edges: Mat,
-        cx: Double,
-        cy: Double,
-        r: Double,
-        halfThickPx: Int
-    ): Double {
+    private fun circleEdgeCoverageBand(edges: Mat, cx: Double, cy: Double, r: Double, halfThickPx: Int): Double {
         val n = 360
         var hit = 0
         val cols = edges.cols()
         val rows = edges.rows()
-
         for (k in 0 until n) {
             val th = 2.0 * Math.PI * k / n
             val dx = cos(th)
@@ -888,10 +760,7 @@ object RefCalibrator75 {
                 val rr = r + t
                 val x = (cx + rr * dx).roundToInt().coerceIn(0, cols - 1)
                 val y = (cy + rr * dy).roundToInt().coerceIn(0, rows - 1)
-                if ((edges.get(y, x)?.get(0)?.toInt() ?: 0) > 0) {
-                    ok = true
-                    break
-                }
+                if ((edges.get(y, x)?.get(0)?.toInt() ?: 0) > 0) { ok = true; break }
             }
             if (ok) hit++
         }
@@ -905,9 +774,7 @@ object RefCalibrator75 {
         val std = MatOfDouble()
         Core.meanStdDev(lap, mean, std)
         val sigma = std.toArray()[0]
-        lap.release()
-        mean.release()
-        std.release()
+        lap.release(); mean.release(); std.release()
         return (sigma * sigma).toFloat()
     }
 
@@ -918,36 +785,16 @@ object RefCalibrator75 {
     }
 
     private fun detectBar(edges: Mat, cx: Double, cy: Double, r: Double): BarSeg? {
-        val cols = edges.cols()
-        val rows = edges.rows()
-
-        val x0 = (cx - 1.10 * r).roundToInt().coerceIn(0, cols - 2)
-        val x1 = (cx + 1.10 * r).roundToInt().coerceIn(x0 + 1, cols - 1)
-        val y0 = (cy + 0.18 * r).roundToInt().coerceIn(0, rows - 2)
-        val y1 = (cy + 1.15 * r).roundToInt().coerceIn(y0 + 1, rows - 1)
-
-        val roi = Rect(
-            x0,
-            y0,
-            (x1 - x0).coerceAtLeast(2),
-            (y1 - y0).coerceAtLeast(2)
-        )
-
-        val band = edges.submat(roi)
         val lines = Mat()
-
         Imgproc.HoughLinesP(
-            band,
+            edges,
             lines,
-            1.0,
-            Math.PI / 180.0,
-            45,
-            max(30.0, r * 0.55),
+            1.0, Math.PI / 180.0,
+            70,
+            r * 0.85,
             24.0
         )
-
         if (lines.empty()) {
-            band.release()
             lines.release()
             return null
         }
@@ -957,46 +804,32 @@ object RefCalibrator75 {
 
         for (i in 0 until lines.rows()) {
             val l = lines.get(i, 0) ?: continue
-
-            val x1g = l[0] + roi.x
-            val y1g = l[1] + roi.y
-            val x2g = l[2] + roi.x
-            val y2g = l[3] + roi.y
-
-            val dx = x2g - x1g
-            val dy = y2g - y1g
+            val x1 = l[0]; val y1 = l[1]; val x2 = l[2]; val y2 = l[3]
+            val dx = x2 - x1
+            val dy = y2 - y1
             val len = hypot(dx, dy)
             if (len <= 1.0) continue
 
-            val mx = (x1g + x2g) / 2.0
-            val my = (y1g + y2g) / 2.0
+            val mx = (x1 + x2) / 2.0
+            val my = (y1 + y2) / 2.0
 
-            val horizOk = abs(dy) <= 0.10 * len
-            val belowOk = my >= (cy + 0.24 * r)
-            val radialOk = hypot(mx - cx, my - cy) in (0.55 * r)..(1.80 * r)
+            val horizOk = abs(dy) <= 0.12 * len
+            val belowOk = my >= (cy + 0.32 * r)
 
-            val centerAlign = 1.0 - min(1.0, abs(mx - cx) / max(1.0, 0.90 * r))
-            val lenFit = 1.0 - min(1.0, abs((len / max(1.0, 2.0 * r)) - 1.0))
+            val dC = hypot(mx - cx, my - cy)
+            val radialOk = dC in (0.85 * r)..(3.4 * r)
 
             val wHoriz = if (horizOk) 1.0 else 0.35
             val wBelow = if (belowOk) 1.0 else 0.25
-            val wRadial = if (radialOk) 1.0 else 0.45
+            val wRadial = if (radialOk) 1.0 else 0.60
 
-            val score =
-                len *
-                        wHoriz *
-                        wBelow *
-                        wRadial *
-                        (0.45 + 0.55 * centerAlign) *
-                        (0.40 + 0.60 * lenFit)
-
+            val score = len * wHoriz * wBelow * wRadial
             if (score > bestScore) {
                 bestScore = score
-                best = BarSeg(x1g, y1g, x2g, y2g)
+                best = BarSeg(x1, y1, x2, y2)
             }
         }
 
-        band.release()
         lines.release()
         return best
     }
@@ -1040,8 +873,7 @@ object RefCalibrator75 {
         val keyRC = FloatArray(keyAngles.size) { Float.NaN }
 
         fun at(x: Int, y: Int): Boolean {
-            return (x in 0 until w && y in 0 until h) &&
-                    ((edges[y * w + x].toInt() and 0xFF) != 0)
+            return (x in 0 until w && y in 0 until h) && ((edges[y * w + x].toInt() and 0xFF) != 0)
         }
 
         fun sampleAtAngleCenter(aDeg: Int): Pair<Float, Float> {
@@ -1052,37 +884,33 @@ object RefCalibrator75 {
             var rIn = Float.NaN
             var rOut = Float.NaN
 
+            // inward
             for (d in 0..dMax) {
                 val rA = r0 - d
                 if (rA < 1f || rA > maxR) continue
                 val x = (cx + dx * rA).toInt()
                 val y = (cy + dy * rA).toInt()
-                if (at(x, y)) {
-                    rIn = rA
-                    break
-                }
+                if (at(x, y)) { rIn = rA; break }
             }
-
+            // outward
             for (d in 0..dMax) {
                 val rB = r0 + d
                 if (rB < 1f || rB > maxR) continue
                 val x = (cx + dx * rB).toInt()
                 val y = (cy + dy * rB).toInt()
-                if (at(x, y)) {
-                    rOut = rB
-                    break
-                }
+                if (at(x, y)) { rOut = rB; break }
             }
 
-            return when {
-                !rIn.isNaN() && !rOut.isNaN() -> {
-                    val rc = 0.5f * (rIn + rOut)
-                    val t = abs(rOut - rIn)
-                    Pair(rc, t)
-                }
-                !rIn.isNaN() -> Pair(rIn, Float.NaN)
-                !rOut.isNaN() -> Pair(rOut, Float.NaN)
-                else -> Pair(Float.NaN, Float.NaN)
+            return if (!rIn.isNaN() && !rOut.isNaN()) {
+                val rc = 0.5f * (rIn + rOut)
+                val t = abs(rOut - rIn)
+                Pair(rc, t)
+            } else if (!rIn.isNaN()) {
+                Pair(rIn, Float.NaN)
+            } else if (!rOut.isNaN()) {
+                Pair(rOut, Float.NaN)
+            } else {
+                Pair(Float.NaN, Float.NaN)
             }
         }
 
@@ -1092,10 +920,7 @@ object RefCalibrator75 {
             if (!rc.isNaN()) {
                 hits++
                 radiiC.add(rc)
-                if (!t.isNaN()) {
-                    thickHits++
-                    thick.add(t)
-                }
+                if (!t.isNaN()) { thickHits++; thick.add(t) }
             }
         }
 
@@ -1105,26 +930,18 @@ object RefCalibrator75 {
         }
 
         if (radiiC.isEmpty()) {
-            return SweepPack(
-                Double.NaN,
-                0.0,
-                1.0,
-                Double.POSITIVE_INFINITY,
-                Double.NaN,
-                0.0
-            )
+            return SweepPack(Double.NaN, 0.0, 1.0, Double.POSITIVE_INFINITY, Double.NaN, 0.0)
         }
 
         radiiC.sort()
         val rMed = radiiC[radiiC.size / 2].toDouble()
 
         val absDev = DoubleArray(radiiC.size)
-        for (i in radiiC.indices) {
-            absDev[i] = abs(radiiC[i].toDouble() - rMed)
-        }
+        for (i in radiiC.indices) absDev[i] = abs(radiiC[i].toDouble() - rMed)
         absDev.sort()
         val mad = absDev[absDev.size / 2]
 
+        // sym sólo con pares válidos
         fun rel(a: Float, b: Float): Double {
             val den = max(1e-6f, (a + b) * 0.5f)
             return (abs(a - b) / den).toDouble()
@@ -1145,17 +962,12 @@ object RefCalibrator75 {
 
         val cov = hits.toDouble() / total.toDouble()
 
-        val thickMed =
-            if (thick.isNotEmpty()) {
-                thick.sort()
-                thick[thick.size / 2].toDouble()
-            } else {
-                Double.NaN
-            }
+        val thickMed = if (thick.isNotEmpty()) {
+            thick.sort()
+            thick[thick.size / 2].toDouble()
+        } else Double.NaN
 
-        val thickFrac =
-            if (hits > 0) thickHits.toDouble() / hits.toDouble()
-            else 0.0
+        val thickFrac = if (hits > 0) (thickHits.toDouble() / hits.toDouble()) else 0.0
 
         return SweepPack(
             rMed = rMed,
@@ -1171,109 +983,12 @@ object RefCalibrator75 {
     // OpenCV / geom helpers
     // ---------------------------------------------------------------------------------------------
 
-    private data class MappedOutput(
-        val cxOut: Float,
-        val cyOut: Float,
-        val rOut: Float,
-        val pxPerMmCircleXOut: Float,
-        val pxPerMmCircleYOut: Float,
-        val barX1Out: Double?,
-        val barY1Out: Double?,
-        val barX2Out: Double?,
-        val barY2Out: Double?,
-        val barMidXOut: Float?,
-        val barMidYOut: Float?,
-        val barLenPxOut: Double?
-    )
-
-    private fun mapOutputsToOriginal(
-        hInv: Mat?,
-        circleCenterWork: Point,
-        circlePxOnXAxisWork: Point,
-        circlePxOnYAxisWork: Point,
-        barX1Work: Double?,
-        barY1Work: Double?,
-        barX2Work: Double?,
-        barY2Work: Double?,
-        pxPerMmCircleRect: Float
-    ): MappedOutput {
-
-        return if (hInv != null) {
-            val cOrig = mapPoint(hInv, circleCenterWork.x, circleCenterWork.y)
-            val pXOrig = mapPoint(hInv, circlePxOnXAxisWork.x, circlePxOnXAxisWork.y)
-            val pYOrig = mapPoint(hInv, circlePxOnYAxisWork.x, circlePxOnYAxisWork.y)
-
-            val rX = dist(cOrig, pXOrig)
-            val rY = dist(cOrig, pYOrig)
-            val rOut = ((rX + rY) * 0.5).toFloat()
-
-            val pxPerMmCircleXOut = (2.0 * rX / CIRCLE_DIAM_MM).toFloat()
-            val pxPerMmCircleYOut = (2.0 * rY / CIRCLE_DIAM_MM).toFloat()
-
-            val bp1 =
-                if (barX1Work != null && barY1Work != null) mapPoint(hInv, barX1Work, barY1Work) else null
-            val bp2 =
-                if (barX2Work != null && barY2Work != null) mapPoint(hInv, barX2Work, barY2Work) else null
-
-            val barLenPxOut =
-                if (bp1 != null && bp2 != null) dist(bp1, bp2)
-                else null
-
-            val barMidXOut =
-                if (bp1 != null && bp2 != null) ((bp1.x + bp2.x) * 0.5).toFloat()
-                else null
-            val barMidYOut =
-                if (bp1 != null && bp2 != null) ((bp1.y + bp2.y) * 0.5).toFloat()
-                else null
-
-            MappedOutput(
-                cxOut = cOrig.x.toFloat(),
-                cyOut = cOrig.y.toFloat(),
-                rOut = rOut,
-                pxPerMmCircleXOut = pxPerMmCircleXOut,
-                pxPerMmCircleYOut = pxPerMmCircleYOut,
-                barX1Out = bp1?.x,
-                barY1Out = bp1?.y,
-                barX2Out = bp2?.x,
-                barY2Out = bp2?.y,
-                barMidXOut = barMidXOut,
-                barMidYOut = barMidYOut,
-                barLenPxOut = barLenPxOut
-            )
-        } else {
-            val rOut = dist(circleCenterWork, circlePxOnXAxisWork).toFloat()
-
-            val barLenPxOut =
-                if (barX1Work != null && barY1Work != null && barX2Work != null && barY2Work != null) {
-                    hypot(barX2Work - barX1Work, barY2Work - barY1Work)
-                } else {
-                    null
-                }
-
-            MappedOutput(
-                cxOut = circleCenterWork.x.toFloat(),
-                cyOut = circleCenterWork.y.toFloat(),
-                rOut = rOut,
-                pxPerMmCircleXOut = pxPerMmCircleRect,
-                pxPerMmCircleYOut = pxPerMmCircleRect,
-                barX1Out = barX1Work,
-                barY1Out = barY1Work,
-                barX2Out = barX2Work,
-                barY2Out = barY2Work,
-                barMidXOut = if (barX1Work != null && barX2Work != null) ((barX1Work + barX2Work) * 0.5).toFloat() else null,
-                barMidYOut = if (barY1Work != null && barY2Work != null) ((barY1Work + barY2Work) * 0.5).toFloat() else null,
-                barLenPxOut = barLenPxOut
-            )
-        }
-    }
-
     private fun mapPoint(H: Mat, x: Double, y: Double): Point {
         val src = MatOfPoint2f(Point(x, y))
         val dst = MatOfPoint2f()
         Core.perspectiveTransform(src, dst, H)
         val p = dst.toArray()[0]
-        src.release()
-        dst.release()
+        src.release(); dst.release()
         return p
     }
 
@@ -1326,19 +1041,14 @@ object RefCalibrator75 {
         if (dq.isEmpty()) return null
         val arr = DoubleArray(dq.size)
         var i = 0
-        for (v in dq) {
-            arr[i++] = v
-        }
+        for (v in dq) { arr[i++] = v }
         arr.sort()
         return arr[arr.size / 2]
     }
 
     private fun safeRelease(vararg mats: Mat?) {
         for (m in mats) {
-            try {
-                m?.release()
-            } catch (_: Exception) {
-            }
+            try { m?.release() } catch (_: Exception) {}
         }
     }
 }

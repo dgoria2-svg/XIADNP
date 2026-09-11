@@ -3,16 +3,13 @@
 package com.dg.precaldnp.ui
 
 import android.Manifest
-import android.annotation.SuppressLint
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
-import android.graphics.ImageDecoder
 import android.graphics.ImageFormat
 import android.graphics.Rect
 import android.hardware.camera2.CameraCharacteristics
 import android.net.Uri
-import android.os.Build
 import android.os.Bundle
 import android.util.Log
 import android.util.Size
@@ -41,6 +38,7 @@ import androidx.camera.lifecycle.ProcessCameraProvider
 import androidx.camera.view.PreviewView
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.Observer
+import com.dg.precaldemolens.ui.PrecalBurst3250
 import com.dg.precaldnp.R
 import com.dg.precaldnp.model.PhotoProjectionGeometry3250
 import com.dg.precaldnp.model.ShapeTraceResult
@@ -79,8 +77,10 @@ class StillCaptureActivity : ComponentActivity() {
 
     companion object {
         private const val TAG = "Precal/StillBlend"
-        // Zoom inicial moderado
         private const val START_ZOOM_RATIO = 1f
+        private const val TARGET_CAPTURE_DISTANCE_MM3250 = 250.0
+        private const val REF_CIRCLE_RADIUS_MM3250 = 50.0
+        private const val USE_PHYSICAL_DERIVED_INTRINSICS_3250 = true
     }
 
     private lateinit var previewView: PreviewView
@@ -95,6 +95,7 @@ class StillCaptureActivity : ComponentActivity() {
     private var imageCapture: ImageCapture? = null
     private var camera: Camera? = null
     private var captureRotationDegrees3250: Int = 0
+    private var captureReady3250 = false
     private var cameraId: String = "back"
     private var zoomRatio: Float = 1f
     private class CameraGeometryCapture3250(
@@ -115,19 +116,16 @@ class StillCaptureActivity : ComponentActivity() {
         val pixelArrayHeightPx3250: Int?,
         val validIntrinsics3250: Boolean
     )
+
     private class PhotoPose3250(
         val valid3250: Boolean,
-
         val rvec3250: DoubleArray,
         val rotationMatrixRowMajor3250: DoubleArray,
-
         val tvec3250: DoubleArray,
-
         val fxDecodedPx3250: Double,
         val fyDecodedPx3250: Double,
         val cxDecodedPx3250: Double,
         val cyDecodedPx3250: Double,
-
         val reprojectionErrorPx3250: Double
     )
     private var cameraGeometryCapture3250: CameraGeometryCapture3250? = null
@@ -146,7 +144,10 @@ class StillCaptureActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_still_capture)
-        UiInsets3250.applySystemBarsPadding3250(findViewById(R.id.root))
+
+        UiInsets3250.applySystemBarsPadding3250(
+            findViewById(R.id.root)
+        )
 
         previewView = findViewById(R.id.previewView)
         overlay = findViewById(R.id.overlayGuide)
@@ -154,18 +155,22 @@ class StillCaptureActivity : ComponentActivity() {
         btnCapturar = findViewById(R.id.btnCapturar)
 
         tvHint.text = getString(R.string.capture_hint)
-        btnCapturar.setOnClickListener { takePhoto() }
 
-        // Guía inicial centrada (por si aún no detectamos el aro)
-        overlay.post { overlay.setCircleNormalized(0.5f, 0.5f, 0.35f) }
+        captureReady3250 = false
+        btnCapturar.isEnabled = false
+
+        btnCapturar.setOnClickListener {
+            if (captureReady3250) {
+                takePhoto()
+            }
+        }
+
         overlay.bringToFront()
 
-        // ====== crea el “cartelito” de espera por arriba de TODO ======
         setupProcessingOverlay()
 
         checkPermissionAndStart()
     }
-
     override fun onDestroy() {
         super.onDestroy()
         bgExec.shutdownNow()
@@ -225,7 +230,8 @@ class StillCaptureActivity : ComponentActivity() {
         runOnUiThread {
             processingText.text = message
             processingOverlay.visibility = if (show) View.VISIBLE else View.GONE
-            btnCapturar.isEnabled = !show
+            btnCapturar.isEnabled =
+                !show && captureReady3250
         }
     }
 
@@ -256,18 +262,59 @@ class StillCaptureActivity : ComponentActivity() {
             // CAPTURA en ALTA calidad (sin fijar resolución para que use la nativa alta)
             imageCapture = ImageCapture.Builder()
                 .setTargetRotation(previewView.display?.rotation ?: Surface.ROTATION_0)
-                // .setTargetResolution(Size(2048, 1536)) // <- si querés forzar 4:3 alta
+                .setFlashMode(ImageCapture.FLASH_MODE_OFF)
                 .setCaptureMode(ImageCapture.CAPTURE_MODE_MINIMIZE_LATENCY)
                 .setJpegQuality(100)
                 .build()
 
             // ANALYSIS liviano para overlay del aro 75
-            val analysis = ImageAnalysis.Builder()
-                .setTargetRotation(previewView.display?.rotation ?: Surface.ROTATION_0)
-                .setTargetResolution(Size(640, 480))
-                .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
-                .build()
-                .apply { setAnalyzer(bgExec, Guide75Analyzer(overlay)) }
+            val analysis =
+                ImageAnalysis.Builder()
+                    .setTargetRotation(
+                        previewView.display?.rotation
+                            ?: Surface.ROTATION_0
+                    )
+                    .setTargetResolution(
+                        Size(
+                            640,
+                            480
+                        )
+                    )
+                    .setBackpressureStrategy(
+                        ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST
+                    )
+                    .build()
+                    .apply {
+
+                        setAnalyzer(
+                            bgExec,
+
+                            Guide75Analyzer(
+                                overlay = overlay,
+                                targetRadiusProvider3250 = { bufferW3250, bufferH3250 ->
+                                    targetGuideRadiusPx3250(
+                                        bufferW3250,
+                                        bufferH3250
+                                    )
+                                }
+                            ) { ready3250 ->
+
+                                captureReady3250 =
+                                    ready3250
+
+                                btnCapturar.isEnabled =
+                                    ready3250 &&
+                                            processingOverlay.visibility != View.VISIBLE
+
+                                tvHint.text =
+                                    if (ready3250) {
+                                        "Listo para capturar"
+                                    } else {
+                                        "Alinear los círculos"
+                                    }
+                            }
+                        )
+                    }
 
             camera = cameraProvider.bindToLifecycle(
                 this,
@@ -293,6 +340,10 @@ class StillCaptureActivity : ComponentActivity() {
 
                 cameraGeometryCapture3250 =
                     readCameraGeometry3250(cam)
+                // Contrato de captura: sólo luz ambiente indirecta.
+                runCatching {
+                    cam.cameraControl.enableTorch(false)
+                }
 
                 cameraId =
                     cameraGeometryCapture3250
@@ -313,50 +364,118 @@ class StillCaptureActivity : ComponentActivity() {
             }
         }, exec)
     }
+    private fun targetGuideRadiusPx3250(
+        bufferW3250: Int,
+        bufferH3250: Int
+    ): Float? {
 
+        val cam3250 =
+            cameraGeometryCapture3250
+                ?: return null
+
+        if (!cam3250.validIntrinsics3250) {
+            return null
+        }
+
+        val sensorW3250 =
+            cam3250.activeArray3250?.width()
+                ?: cam3250.pixelArrayWidthPx3250
+                ?: return null
+
+        val sensorH3250 =
+            cam3250.activeArray3250?.height()
+                ?: cam3250.pixelArrayHeightPx3250
+                ?: return null
+
+        if (
+            sensorW3250 <= 0 ||
+            sensorH3250 <= 0 ||
+            bufferW3250 <= 0 ||
+            bufferH3250 <= 0
+        ) {
+            return null
+        }
+
+        val streamScale3250 =
+            max(
+                bufferW3250.toDouble() / sensorW3250.toDouble(),
+                bufferH3250.toDouble() / sensorH3250.toDouble()
+            )
+
+        val focalBufPx3250 =
+            (
+                    cam3250.fxPx3250 +
+                            cam3250.fyPx3250
+                    ) * 0.5 * streamScale3250
+
+        val targetRadiusPx3250 =
+            focalBufPx3250 *
+                    REF_CIRCLE_RADIUS_MM3250 /
+                    TARGET_CAPTURE_DISTANCE_MM3250
+
+        if (
+            !targetRadiusPx3250.isFinite() ||
+            targetRadiusPx3250 <= 0.0
+        ) {
+            return null
+        }
+
+        return targetRadiusPx3250.toFloat()
+    }
     private fun takePhoto() {
         val capture = imageCapture ?: return
 
-        showProcessing(true, getString(R.string.capture_processing))
+        showProcessing(
+            true,
+            getString(R.string.capture_processing)
+        )
+
         PrecalBurst3250.run3250(
             ctx3250 = this,
             imageCapture3250 = capture,
             callbackExecutor3250 = exec,
             bgExecutor3250 = bgExec,
-            cfg3250 = PrecalBurst3250.Config3250(maxShots3250 = 3, delayMs3250 = 180L, maxDecodeDim3250 = 2800)
+
+            cfg3250 = PrecalBurst3250.Config3250(
+                maxShots3250 = 5,
+                delayMs3250 = 180L,
+                maxDecodeDim3250 = 2800
+            ),
+
+            poseErrorProvider3250 = { geometry3250 ->
+
+                solvePhotoPose3250(
+                    templateGeometry3250 = geometry3250
+                )
+                    ?.reprojectionErrorPx3250
+                    ?.takeIf { it.isFinite() }
+            }
+
         ) { result3250 ->
-            val selected3250 = result3250.selected3250
+
+            val selected3250 =
+                result3250.selected3250
+
             if (selected3250 == null) {
                 showProcessing(false)
-                Toast.makeText(this, getString(R.string.errors_capture), Toast.LENGTH_LONG).show()
+
+                Toast.makeText(
+                    this,
+                    getString(R.string.errors_capture),
+                    Toast.LENGTH_LONG
+                ).show()
+
                 return@run3250
             }
+
             bgExec.execute {
                 processTemplateGeometry(
                     uri = selected3250.uri3250,
-                    templateGeometry = selected3250.geometry3250
+                    templateGeometry =
+                        selected3250.geometry3250
                 )
             }
         }
-    }
-
-    // ===== Pipeline: guía 75 → px/mm (RefCalibrator75 o fallback Hough con guardas) → trazo → Results
-    private fun processPhoto(uri: Uri) {
-        // Como el viejo: mayor tamaño = borde más limpio
-        val bmp = decodeBitmap(uri, maxDim = 2800)
-            ?: return runOnUi {
-                showProcessing(false)
-                Toast.makeText(
-                    this,
-                    getString(R.string.errors_load_photo),
-                    Toast.LENGTH_LONG
-                ).show()
-                finish()
-            }
-
-        val templateGeometry = TemplateGeometryRectifier3250.rectify(bmp)
-        runCatching { bmp.recycle() }
-        processTemplateGeometry(uri, templateGeometry)
     }
 
     private fun processTemplateGeometry(uri: Uri, templateGeometry: TemplateGeometryResult3250) {
@@ -429,12 +548,51 @@ class StillCaptureActivity : ComponentActivity() {
             deleteCacheFile3250(uri)
             deleteCacheFile3250(rectifiedUri)
             showProcessing(false)
-            Toast.makeText(this, getString(R.string.capture_trace_failed), Toast.LENGTH_LONG)
-                .show()
+
+            Toast.makeText(
+                this,
+                getString(R.string.capture_trace_failed),
+                Toast.LENGTH_LONG
+            ).show()
+
             finish()
         }
 
-        val outlinePx = metrics.outlineBuf.map { (x, y) -> android.graphics.PointF(x, y) }
+// ===== V6: rechazar resultado inválido =====
+        if (!metrics.valid) {
+
+            val messageRes3250 =
+                if (metrics.reasonIfInvalid == "lighting_error") {
+                    R.string.capture_lighting_error_3250
+                } else {
+                    R.string.capture_trace_failed
+                }
+
+            Log.w(
+                TAG,
+                "SED_TRACE_REJECT reason=${metrics.reasonIfInvalid ?: "unknown"}"
+            )
+
+            deleteCacheFile3250(uri)
+            deleteCacheFile3250(rectifiedUri)
+
+            return runOnUi {
+                showProcessing(false)
+
+                Toast.makeText(
+                    this,
+                    getString(messageRes3250),
+                    Toast.LENGTH_LONG
+                ).show()
+
+                finish()
+            }
+        }
+
+        val outlinePx =
+            metrics.outlineBuf.map { (x, y) ->
+                android.graphics.PointF(x, y)
+            }
 
         val shapeTrace = ShapeTraceResult(
             pxPerMm = metrics.pxPerMm,
@@ -556,21 +714,6 @@ class StillCaptureActivity : ComponentActivity() {
         }
     }
 
-    // ================= Helpers =================
-    @SuppressLint("UseKtx")
-    private fun decodeBitmap(uri: Uri, maxDim: Int = 2200): Bitmap? {
-        return try {
-            val source = ImageDecoder.createSource(contentResolver, uri)
-            ImageDecoder.decodeBitmap(source) { decoder, info, _ ->
-                decoder.isMutableRequired = false
-                decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
-                val w = info.size.width
-                val h = info.size.height
-                val scale = if (w >= h) maxDim.toFloat() / w else maxDim.toFloat() / h
-                if (scale < 1f) decoder.setTargetSize((w * scale).toInt(), (h * scale).toInt())
-            }
-        } catch (_: Throwable) { null }
-    }
     @OptIn(ExperimentalCamera2Interop::class)
     private fun readCameraGeometry3250(
         cam3250: Camera
@@ -584,10 +727,6 @@ class StillCaptureActivity : ComponentActivity() {
             "back"
         }
 
-        // ============================================================
-        // 1) Intrínsecos calibrados por fabricante, si existen
-        // ============================================================
-
         val intrinsics3250 = runCatching {
             info3250.getCameraCharacteristic(
                 CameraCharacteristics.LENS_INTRINSIC_CALIBRATION
@@ -600,10 +739,6 @@ class StillCaptureActivity : ComponentActivity() {
                     CameraCharacteristics.LENS_DISTORTION
                 )
             }.getOrNull()
-
-        // ============================================================
-        // 2) Geometría física del sensor
-        // ============================================================
 
         val preCorrection3250 = runCatching {
             info3250.getCameraCharacteristic(
@@ -641,11 +776,6 @@ class StillCaptureActivity : ComponentActivity() {
             )
         }.getOrNull()
 
-        // ============================================================
-        // CAMINO A:
-        // intrínsecos reales/calibrados del fabricante
-        // ============================================================
-
         val manufacturerIntrinsicsValid3250 =
             intrinsics3250 != null &&
                     intrinsics3250.size >= 5 &&
@@ -656,11 +786,6 @@ class StillCaptureActivity : ComponentActivity() {
                     intrinsics3250[4].isFinite() &&
                     intrinsics3250[0] > 0f &&
                     intrinsics3250[1] > 0f
-
-        // ============================================================
-        // CAMINO B:
-        // derivación física desde cámara
-        // ============================================================
 
         val focalMm3250 =
             focalLengths3250
@@ -725,8 +850,6 @@ class StillCaptureActivity : ComponentActivity() {
                 Double.NaN
             }
 
-        // El fabricante no entrega principal point en este camino.
-        // Se usa el centro geométrico del pixel array.
         val cxDerived3250 =
             if (physicalFallbackValid3250) {
                 pixelWidth3250!! * 0.5
@@ -741,13 +864,6 @@ class StillCaptureActivity : ComponentActivity() {
                 Double.NaN
             }
 
-        // ============================================================
-        // Resolución final:
-        //
-        // A tiene prioridad absoluta.
-        // B se usa únicamente si A no existe/no es válido.
-        // ============================================================
-
         val source3250: String
 
         val fxResolved3250: Double
@@ -756,43 +872,38 @@ class StillCaptureActivity : ComponentActivity() {
         val cyResolved3250: Double
         val skewResolved3250: Double
 
-        if (manufacturerIntrinsicsValid3250) {
+        if (
+            USE_PHYSICAL_DERIVED_INTRINSICS_3250 &&
+            physicalFallbackValid3250
+        ) {
+
+            source3250 = "PHYSICAL_SENSOR_DERIVED"
+
+            fxResolved3250 = fxDerived3250
+            fyResolved3250 = fyDerived3250
+            cxResolved3250 = cxDerived3250
+            cyResolved3250 = cyDerived3250
+            skewResolved3250 = 0.0
+
+        } else if (manufacturerIntrinsicsValid3250) {
 
             source3250 = "MANUFACTURER_CALIBRATION"
 
-            fxResolved3250 =
-                intrinsics3250!![0].toDouble()
-
-            fyResolved3250 =
-                intrinsics3250[1].toDouble()
-
-            cxResolved3250 =
-                intrinsics3250[2].toDouble()
-
-            cyResolved3250 =
-                intrinsics3250[3].toDouble()
-
-            skewResolved3250 =
-                intrinsics3250[4].toDouble()
+            fxResolved3250 = intrinsics3250!![0].toDouble()
+            fyResolved3250 = intrinsics3250[1].toDouble()
+            cxResolved3250 = intrinsics3250[2].toDouble()
+            cyResolved3250 = intrinsics3250[3].toDouble()
+            skewResolved3250 = intrinsics3250[4].toDouble()
 
         } else if (physicalFallbackValid3250) {
 
             source3250 = "PHYSICAL_SENSOR_DERIVED"
 
-            fxResolved3250 =
-                fxDerived3250
-
-            fyResolved3250 =
-                fyDerived3250
-
-            cxResolved3250 =
-                cxDerived3250
-
-            cyResolved3250 =
-                cyDerived3250
-
-            skewResolved3250 =
-                0.0
+            fxResolved3250 = fxDerived3250
+            fyResolved3250 = fyDerived3250
+            cxResolved3250 = cxDerived3250
+            cyResolved3250 = cyDerived3250
+            skewResolved3250 = 0.0
 
         } else {
 
@@ -814,28 +925,15 @@ class StillCaptureActivity : ComponentActivity() {
                     fxResolved3250 > 0.0 &&
                     fyResolved3250 > 0.0
 
-        // ============================================================
-        // Resultado
-        // ============================================================
-
         val result3250 =
             CameraGeometryCapture3250(
                 cameraId3250 = id3250,
 
-                fxPx3250 =
-                    fxResolved3250,
-
-                fyPx3250 =
-                    fyResolved3250,
-
-                cxPx3250 =
-                    cxResolved3250,
-
-                cyPx3250 =
-                    cyResolved3250,
-
-                skewPx3250 =
-                    skewResolved3250,
+                fxPx3250 = fxResolved3250,
+                fyPx3250 = fyResolved3250,
+                cxPx3250 = cxResolved3250,
+                cyPx3250 = cyResolved3250,
+                skewPx3250 = skewResolved3250,
 
                 distortionAndroid3250 =
                     distortion3250
@@ -901,7 +999,6 @@ class StillCaptureActivity : ComponentActivity() {
 
         return result3250
     }
-
     private fun buildPhotoProjectionGeometry3250(
         templateGeometry3250: TemplateGeometryResult3250,
         photoPose3250: PhotoPose3250?,
@@ -1191,19 +1288,6 @@ class StillCaptureActivity : ComponentActivity() {
                 ?: cam3250.pixelArrayHeightPx3250
                 ?: return null
 
-        /*
-         * Sensor:
-         * 4032 x 3024
-         *
-         * ImageDecoder orientado:
-         * 3024 x 4032
-         *
-         * luego resize:
-         * 2100 x 2800
-         *
-         * Para rotación 90°, se intercambian los ejes de K.
-         */
-
         val orientedW3250 =
             sensorH3250.toDouble()
 
@@ -1268,16 +1352,6 @@ class StillCaptureActivity : ComponentActivity() {
             cyDecoded3250
         )
 
-        /*
-         * Los cuatro marcadores forman un cuadrado físico de 150 mm.
-         *
-         * Orden exigido por IPPE_SQUARE:
-         *
-         * 0 TL = (-75,+75,0)
-         * 1 TR = (+75,+75,0)
-         * 2 BR = (+75,-75,0)
-         * 3 BL = (-75,-75,0)
-         */
         val half3250 =
             TemplateGeometryRectifier3250.MARKER_SPAN_MM * 0.5
 
@@ -1309,14 +1383,6 @@ class StillCaptureActivity : ComponentActivity() {
                 )
             )
 
-        /*
-         * No tenemos LENS_DISTORTION.
-         * Para este primer modelo se pasa vacío:
-         * OpenCV interpreta esto como distorsión cero.
-         *
-         * Esto NO significa que sepamos físicamente que la lente tiene
-         * distorsión cero.
-         */
         val distCoeffs3250 =
             MatOfDouble()
 
@@ -1326,7 +1392,7 @@ class StillCaptureActivity : ComponentActivity() {
         val tvec3250 =
             Mat()
 
-       val ok3250 =
+        val ok3250 =
             try {
                 Calib3d.solvePnP(
                     objectPts3250,
@@ -1378,6 +1444,7 @@ class StillCaptureActivity : ComponentActivity() {
             0,
             t3250
         )
+
         val rotationMat3250 =
             Mat()
 
@@ -1394,9 +1461,6 @@ class StillCaptureActivity : ComponentActivity() {
             0,
             rotationRowMajor3250
         )
-        // ------------------------------------------------------------
-        // Reproyección para auditar la pose
-        // ------------------------------------------------------------
 
         val projected3250 =
             MatOfPoint2f()
@@ -1720,7 +1784,7 @@ class StillCaptureActivity : ComponentActivity() {
                         target3250[i3250].y.toDouble()
 
             val err3250 =
-                kotlin.math.hypot(
+                hypot(
                     dx3250,
                     dy3250
                 )
@@ -1737,7 +1801,7 @@ class StillCaptureActivity : ComponentActivity() {
         }
 
         val rms3250 =
-            kotlin.math.sqrt(
+            sqrt(
                 sumSq3250 / 4.0
             )
 
@@ -1788,107 +1852,279 @@ class StillCaptureActivity : ComponentActivity() {
  * Analyzer en vivo para detectar el aro Ø75 en el papel y mover el overlay.
  */
 private class Guide75Analyzer(
-    private val overlay: OverlayGuide75View
+    private val overlay: OverlayGuide75View,
+    private val targetRadiusProvider3250: (Int, Int) -> Float?,
+    private val onReady3250: (Boolean) -> Unit
 ) : ImageAnalysis.Analyzer {
 
-    private var bufW: Int = 0
-    private var bufH: Int = 0
+    private var bufW3250 = 0
+    private var bufH3250 = 0
 
-    // Estado para estabilizar la detección
-    private var lastCx = 0f
-    private var lastCy = 0f
-    private var lastR = 0f
-    private var hasLast = false
-    private var stableCount = 0
+    override fun analyze(
+        image: ImageProxy
+    ) {
 
-    override fun analyze(image: ImageProxy) {
+        var matGray3250: Mat? = null
+        var work3250: Mat? = null
+        var highlights3250: Mat? = null
+        var circles3250: Mat? = null
+
         try {
+
             if (image.format != ImageFormat.YUV_420_888) {
-                image.close(); return
+                overlay.post {
+                    overlay.clearDetectedCircle3250()
+                    onReady3250(false)
+                }
+                return
             }
 
-            val w = image.width
-            val h = image.height
-            if (bufW != w || bufH != h) {
-                bufW = w; bufH = h
-                overlay.post { overlay.setBufferSize(w, h) }
-            }
+            val w3250 = image.width
+            val h3250 = image.height
 
-            val matGray = image.toGrayMat()
-            if (matGray.empty()) { image.close(); return }
+            if (
+                bufW3250 != w3250 ||
+                bufH3250 != h3250
+            ) {
+                bufW3250 = w3250
+                bufH3250 = h3250
 
-            // Downscale rápido (~600 px lado mayor)
-            val maxDimTarget = 600.0
-            val maxSide = max(matGray.cols(), matGray.rows()).toDouble()
-            val scale = if (maxSide > maxDimTarget) maxDimTarget / maxSide else 1.0
-
-            val work = Mat()
-            if (scale < 1.0) {
-                Imgproc.resize(matGray, work, CvSize(matGray.cols() * scale, matGray.rows() * scale))
-            } else {
-                matGray.copyTo(work)
-            }
-
-            Imgproc.equalizeHist(work, work)
-            Imgproc.GaussianBlur(work, work, CvSize(7.0, 7.0), 0.0)
-
-            val highlights = Mat()
-            Imgproc.threshold(work, highlights, 245.0, 255.0, Imgproc.THRESH_BINARY)
-            Imgproc.morphologyEx(highlights, highlights, Imgproc.MORPH_CLOSE, Mat.ones(3, 3, CvType.CV_8U))
-            work.setTo(Scalar(250.0), highlights)
-
-            val minDim = min(work.rows(), work.cols())
-            val minR = (0.18 * minDim).toInt()
-            val maxR = (0.48 * minDim).toInt()
-
-            val circles = Mat()
-            Imgproc.HoughCircles(
-                work, circles, Imgproc.HOUGH_GRADIENT,
-                1.2, /*minDist*/ minDim * 0.6, /*param1*/ 160.0, /*param2*/ 32.0,
-                minR, maxR
-            )
-
-            if (!circles.empty()) {
-                val c = circles.get(0, 0)
-                if (c != null) {
-                    val xSmall = c[0].toFloat()
-                    val ySmall = c[1].toFloat()
-                    val rSmall = c[2].toFloat()
-
-                    val invScale = if (scale < 1.0) (1.0 / scale).toFloat() else 1f
-                    val cxBuf = xSmall * invScale
-                    val cyBuf = ySmall * invScale
-                    val rBuf = rSmall * invScale
-
-                    if (hasLast) {
-                        val dx = cxBuf - lastCx
-                        val dy = cyBuf - lastCy
-                        val dr = rBuf - lastR
-                        val dist = hypot(dx.toDouble(), dy.toDouble())
-                        val relPos = dist / min(bufW, bufH).toDouble()
-                        val relR = kotlin.math.abs(dr) / rBuf.toDouble()
-                        if (relPos < 0.02 && relR < 0.03) stableCount++ else stableCount = 0
-                    } else {
-                        stableCount = 0; hasLast = true
-                    }
-
-                    lastCx = cxBuf; lastCy = cyBuf; lastR = rBuf
-
-                    if (stableCount >= 3) {
-                        overlay.post { overlay.setCircleFromBuffer(cxBuf, cyBuf, rBuf) }
-                    }
+                overlay.post {
+                    overlay.setBufferSize(
+                        w3250,
+                        h3250
+                    )
                 }
             }
 
-            work.release(); highlights.release(); circles.release(); matGray.release()
-        } catch (_: Throwable) {
-            // Frame perdido: ignorar
+            matGray3250 = image.toGrayMat()
+
+            if (matGray3250.empty()) {
+                overlay.post {
+                    overlay.clearDetectedCircle3250()
+                    onReady3250(false)
+                }
+                return
+            }
+
+            val maxDimTarget3250 = 600.0
+
+            val maxSide3250 =
+                max(
+                    matGray3250.cols(),
+                    matGray3250.rows()
+                ).toDouble()
+
+            val scale3250 =
+                if (maxSide3250 > maxDimTarget3250) {
+                    maxDimTarget3250 / maxSide3250
+                } else {
+                    1.0
+                }
+
+            work3250 = Mat()
+
+            if (scale3250 < 1.0) {
+                Imgproc.resize(
+                    matGray3250,
+                    work3250,
+                    CvSize(
+                        matGray3250.cols() * scale3250,
+                        matGray3250.rows() * scale3250
+                    )
+                )
+            } else {
+                matGray3250.copyTo(work3250)
+            }
+
+            Imgproc.equalizeHist(
+                work3250,
+                work3250
+            )
+
+            Imgproc.GaussianBlur(
+                work3250,
+                work3250,
+                CvSize(
+                    7.0,
+                    7.0
+                ),
+                0.0
+            )
+
+            highlights3250 = Mat()
+
+            Imgproc.threshold(
+                work3250,
+                highlights3250,
+                245.0,
+                255.0,
+                Imgproc.THRESH_BINARY
+            )
+
+            val kernel3250 =
+                Mat.ones(
+                    3,
+                    3,
+                    CvType.CV_8U
+                )
+
+            Imgproc.morphologyEx(
+                highlights3250,
+                highlights3250,
+                Imgproc.MORPH_CLOSE,
+                kernel3250
+            )
+
+            kernel3250.release()
+
+            work3250.setTo(
+                Scalar(250.0),
+                highlights3250
+            )
+
+            val minDim3250 =
+                min(
+                    work3250.rows(),
+                    work3250.cols()
+                )
+
+            val minR3250 =
+                (0.18 * minDim3250).toInt()
+
+            val maxR3250 =
+                (0.48 * minDim3250).toInt()
+
+            circles3250 = Mat()
+
+            Imgproc.HoughCircles(
+                work3250,
+                circles3250,
+                Imgproc.HOUGH_GRADIENT,
+                1.2,
+                minDim3250 * 0.6,
+                160.0,
+                32.0,
+                minR3250,
+                maxR3250
+            )
+
+            if (circles3250.empty()) {
+                overlay.post {
+                    overlay.clearDetectedCircle3250()
+                    onReady3250(false)
+                }
+                return
+            }
+
+            val circle3250 =
+                circles3250.get(
+                    0,
+                    0
+                )
+
+            if (
+                circle3250 == null ||
+                circle3250.size < 3
+            ) {
+                overlay.post {
+                    overlay.clearDetectedCircle3250()
+                    onReady3250(false)
+                }
+                return
+            }
+
+            val invScale3250 =
+                if (scale3250 < 1.0) {
+                    (1.0 / scale3250).toFloat()
+                } else {
+                    1f
+                }
+
+            val cxBuf3250 =
+                circle3250[0].toFloat() *
+                        invScale3250
+
+            val cyBuf3250 =
+                circle3250[1].toFloat() *
+                        invScale3250
+
+            val rBuf3250 =
+                circle3250[2].toFloat() *
+                        invScale3250
+
+            Log.d(
+                "Precal/StillBlend",
+                "LIVE_GUIDE3250 " +
+                        "cx=%.2f ".format(
+                            Locale.US,
+                            cxBuf3250
+                        ) +
+                        "cy=%.2f ".format(
+                            Locale.US,
+                            cyBuf3250
+                        ) +
+                        "r=%.2f".format(
+                            Locale.US,
+                            rBuf3250
+                        )
+            )
+
+            overlay.post {
+
+                val targetRBuf3250 =
+                    targetRadiusProvider3250(
+                        w3250,
+                        h3250
+                    )
+
+                if (targetRBuf3250 == null) {
+                    overlay.clearDetectedCircle3250()
+                    onReady3250(false)
+                    return@post
+                }
+
+                overlay.setTargetCircleFromBuffer3250(
+                    cxBuf3250 = w3250 * 0.5f,
+                    cyBuf3250 = h3250 * 0.5f,
+                    rBuf3250 = targetRBuf3250
+                )
+
+                val ready3250 =
+                    overlay.setDetectedCircleFromBuffer3250(
+                        cxBuf3250,
+                        cyBuf3250,
+                        rBuf3250
+                    )
+
+                onReady3250(
+                    ready3250
+                )
+            }
+
+        } catch (t3250: Throwable) {
+
+            Log.w(
+                "Precal/StillBlend",
+                "LIVE_GUIDE3250 exception=${t3250.message}"
+            )
+
+            overlay.post {
+                overlay.clearDetectedCircle3250()
+                onReady3250(false)
+            }
+
         } finally {
+
+            circles3250?.release()
+            highlights3250?.release()
+            work3250?.release()
+            matGray3250?.release()
+
             image.close()
         }
     }
 }
-
 /**
  * Conversión de ImageProxy (YUV_420_888) a Mat en gris respetando rowStride.
  */

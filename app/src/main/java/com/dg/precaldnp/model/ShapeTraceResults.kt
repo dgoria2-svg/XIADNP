@@ -33,6 +33,7 @@ data class ShapeTraceResult(
     val bufW: Int get() = srcWidth
     val bufH: Int get() = srcHeight
 
+    // Parcelable
     constructor(parcel: Parcel) : this(
         pxPerMm = parcel.readFloat(),
         srcWidth = parcel.readInt(),

@@ -74,6 +74,7 @@ dependencies {
     implementation("androidx.camera:camera-extensions:1.5.3")
 
     implementation("com.microsoft.onnxruntime:onnxruntime-android:1.24.2")
+    implementation(libs.androidx.constraintlayout)
     implementation("org.opencv:opencv:4.13.0")
 
     // ...el resto de tus deps

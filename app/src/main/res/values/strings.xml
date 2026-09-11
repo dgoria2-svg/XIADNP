@@ -101,6 +101,7 @@
     <string name="errors_dnp_overlay_not_ready">Overlay aún no está listo.</string>
     <string name="errors_dnp_overlay_missing_box">Falta el encuadre del ojo en el overlay.</string>
     <string name="errors_dnp_measure_failed">Falló la medición.</string>
+    <string name="capture_lighting_error_3250">Error de iluminación. Utilice luz indirecta y repita la captura.</string>
 
     <!-- Toasts -->
     <string name="results_toast_missing_trace">No tengo datos de trazado</string>
@@ -117,4 +118,10 @@
     <string name="dnp_stage_sampler">Refinando ajuste…</string>
     <string name="dnp_stage_render">Renderizando resultado…</string>
     <string name="dnp_stage_debug">Generando debug…</string>
+    <string name="results_precal_captured_lens_title">Lente escaneada</string>
+    <string name="results_precal_lens_od">Lente OD</string>
+    <string name="results_precal_lens_oi">Lente OI</string>
+    <string name="results_precal_estimated_curve_fmt">Curva estimada: Base %1$d</string>
+    <string name="results_precal_estimated_curve_unavailable">Curva estimada: --</string>
+
 </resources>
