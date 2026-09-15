@@ -53,7 +53,7 @@ object EdgeMapBuilder3250 {
     // ============================================================
 
     private const val EDGEMAP_MAG_CAP_PCTL_3250 = 0.998f
-    private const val EDGEMAP_STRONG_3250 = 88
+    private const val EDGEMAP_STRONG_3250 = 85
     private const val EDGEMAP_WEAK_FLOOR_3250 = 45
 
     private const val EDGEMAP_COHERENCE_RADIUS_3250 = 2 // 5x5
@@ -262,7 +262,25 @@ object EdgeMapBuilder3250 {
                     .coerceIn(0f, 255f)
                     .roundToInt()
 
-            magU83250[i3250] = normalized3250.toByte()
+            magU83250[i3250] =
+                normalized3250.toByte()
+
+            val hardMaskHit3250 =
+                hardVetoMaskU83250 != null &&
+                        (hardVetoMaskU83250[i3250].toInt() and 0xFF) != 0
+
+            /*
+             * HARD es absoluto desde el nacimiento de la evidencia.
+             *
+             * Un píxel dentro de HARD:
+             * - no puede ser candidato;
+             * - no puede ser STRONG;
+             * - no puede sembrar reconstrucción;
+             * - no puede propagar geometría hacia afuera.
+             */
+            if (hardMaskHit3250) {
+                continue
+            }
 
             val softMaskHit3250 =
                 softVetoMaskU83250 != null &&
@@ -285,12 +303,17 @@ object EdgeMapBuilder3250 {
                 weakCandidateCount3250++
             }
 
+            /*
+             * Por ahora STRONG sigue sobreviviendo al SOFT.
+             *
+             * Eso lo auditamos después.
+             * HARD ya fue excluido arriba.
+             */
             if (normalized3250 >= EDGEMAP_STRONG_3250) {
                 strongMask3250[i3250] = 1
                 strongCount3250++
             }
         }
-
         // ------------------------------------------------------------
         // 3) COHERENCIA LOCAL 5x5.
         //
@@ -460,7 +483,13 @@ object EdgeMapBuilder3250 {
                     }
 
                     val j3250 = yy3250 * w3250 + xx3250
+                    val hardMaskHit3250 =
+                        hardVetoMaskU83250 != null &&
+                                (hardVetoMaskU83250[j3250].toInt() and 0xFF) != 0
 
+                    if (hardMaskHit3250) {
+                        continue
+                    }
                     if (
                         (reconstructedU83250[j3250].toInt() and 0xFF) != 0
                     ) {

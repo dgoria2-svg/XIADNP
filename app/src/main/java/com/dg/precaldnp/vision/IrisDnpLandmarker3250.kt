@@ -14,7 +14,6 @@ import com.google.mediapipe.tasks.vision.facelandmarker.FaceLandmarkerResult
 import java.io.Closeable
 import kotlin.math.abs
 
-
 // ------------------------------
 // Result
 // ------------------------------
@@ -39,8 +38,13 @@ data class DnpMeasurementResult3250(
     val leftBrowPtsPx3250: List<PointF>? = null,
     val rightBrowPtsPx3250: List<PointF>? = null,
     val eyePolysFineGlobal3250: List<List<PointF>> = emptyList(),
+    val eyeHardPolysGlobal3250: List<List<PointF>> = emptyList(),
     val browPolysFineGlobal3250: List<List<PointF>> = emptyList(),
     val nosePolyFineGlobal3250: List<PointF> = emptyList(),
+    val mouthPolyFineGlobal3250: List<PointF> = emptyList(),
+    val faceOvalFineGlobal3250: List<PointF> = emptyList(),
+    val leftFaceSideFineGlobal3250: List<PointF> = emptyList(),
+    val rightFaceSideFineGlobal3250: List<PointF> = emptyList(),
     val earPolysFineGlobal3250: List<List<PointF>> = emptyList()
 )
 
@@ -66,11 +70,6 @@ class IrisDnpLandmarker3250(
             276, 283, 282, 295, 285
         )
 
-        private val NOSE_FULL = intArrayOf(
-            168, 6, 197, 195, 5, 4,
-            45, 220, 115, 48, 64, 98, 97, 2,
-            326, 327, 294, 278, 344, 440, 275
-        )
         private val LEFT_EYE = intArrayOf(
             33, 7, 163, 144, 145, 153, 154, 155,
             133, 173, 157, 158, 159, 160, 161, 246
@@ -81,38 +80,95 @@ class IrisDnpLandmarker3250(
             362, 398, 384, 385, 386, 387, 388, 466
         )
 
-        private val LEFT_EAR_PROXY = intArrayOf(
-            127, 234, 93, 132, 58, 172, 136, 150
+        private val FACE_OVAL_3250 = intArrayOf(
+            10, 338, 297, 332, 284, 251, 389, 356,
+            454, 323, 361, 288, 397, 365, 379, 378,
+            400, 377, 152, 148, 176, 149, 150, 136,
+            172, 58, 132, 93, 234, 127, 162, 21,
+            54, 103, 67, 109
         )
 
-        private val RIGHT_EAR_PROXY = intArrayOf(
-            356, 454, 323, 361, 288, 397, 365, 379
+        private val MOUTH_OUTER_3250 = intArrayOf(
+            61, 146, 91, 181, 84, 17,
+            314, 405, 321, 375, 291,
+            409, 270, 269, 267, 0,
+            37, 39, 40, 185
+        )
+
+        /*
+         * Región nasal agresiva.
+         * IMPORTANTE:
+         * no se cierra en el orden de índices; se convierte en convex hull.
+         * Así evitamos el polígono cruzado que teníamos con NOSE_FULL.
+         */
+        private val NOSE_REGION_3250 = intArrayOf(
+            168, 6, 197, 195, 5, 4,
+            1, 19, 94, 2,
+            98, 97,
+            326, 327, 294, 278, 344, 440, 275,
+            45, 220, 115, 48, 64
+        )
+
+        /*
+         * NO son landmarks reales de oreja.
+         * Son bandas laterales del face oval y se entregan como regiones
+         * agresivas para que la máscara posterior pueda borrar sien/lateral.
+         */
+        private val LEFT_FACE_SIDE_3250 = intArrayOf(
+            127, 234, 93, 132, 58, 172, 136, 150,
+            149, 176, 148, 152
+        )
+
+        private val RIGHT_FACE_SIDE_3250 = intArrayOf(
+            356, 454, 323, 361, 288, 397, 365, 379,
+            378, 400, 377, 152
         )
 
         private const val IDX_NOSE_TIP = 1
         private const val IDX_UPPER_LIP = 13
         private const val IDX_LOWER_LIP = 14
-
         private const val IDX_NOSE_BRIDGE = 168
         private const val IDX_CHIN = 152
 
-        private val LEFT_BROW = intArrayOf(70, 63, 105, 66, 107, 55, 65, 52, 53, 46)
-        private val RIGHT_BROW = intArrayOf(300, 293, 334, 296, 336, 285, 295, 282, 283, 276)
+        private val LEFT_BROW = intArrayOf(
+            70, 63, 105, 66, 107,
+            55, 65, 52, 53, 46
+        )
+
+        private val RIGHT_BROW = intArrayOf(
+            300, 293, 334, 296, 336,
+            285, 295, 282, 283, 276
+        )
 
         private fun maxIdx(vararg arrays: IntArray): Int {
             var m = 0
-            for (arr in arrays) for (v in arr) if (v > m) m = v
+            for (arr in arrays) {
+                for (v in arr) {
+                    if (v > m) m = v
+                }
+            }
             return m
         }
 
-        // ✅ índice máximo requerido para TODO lo que usamos (incluye ojos)
         private val MAX_IDX_NEEDED = maxIdx(
-            LEFT_IRIS, RIGHT_IRIS,
-            LEFT_EYE, RIGHT_EYE,
-            LEFT_BROW_FULL, RIGHT_BROW_FULL,
-            NOSE_FULL,
-            LEFT_EAR_PROXY, RIGHT_EAR_PROXY,
-            intArrayOf(IDX_NOSE_TIP, IDX_UPPER_LIP, IDX_LOWER_LIP, IDX_NOSE_BRIDGE, IDX_CHIN)
+            LEFT_IRIS,
+            RIGHT_IRIS,
+            LEFT_EYE,
+            RIGHT_EYE,
+            LEFT_BROW_FULL,
+            RIGHT_BROW_FULL,
+            NOSE_REGION_3250,
+            MOUTH_OUTER_3250,
+            FACE_OVAL_3250,
+            LEFT_FACE_SIDE_3250,
+            RIGHT_FACE_SIDE_3250,
+            intArrayOf(
+                IDX_NOSE_TIP,
+                IDX_UPPER_LIP,
+                IDX_LOWER_LIP,
+                IDX_NOSE_BRIDGE,
+                IDX_CHIN
+            )
         )
     }
 
@@ -155,7 +211,10 @@ class IrisDnpLandmarker3250(
         val landmarks = faces[0]
 
         if (landmarks.size <= MAX_IDX_NEEDED) {
-            Log.w(TAG, "Muy pocos landmarks (${landmarks.size}) need>${MAX_IDX_NEEDED}")
+            Log.w(
+                TAG,
+                "Muy pocos landmarks (${landmarks.size}) need>${MAX_IDX_NEEDED}"
+            )
             return null
         }
 
@@ -166,10 +225,17 @@ class IrisDnpLandmarker3250(
         val leftCenterNorm = irisCenter(landmarks, LEFT_IRIS)
         val rightCenterNorm = irisCenter(landmarks, RIGHT_IRIS)
 
-        var leftIrisPx = PointF(leftCenterNorm.x * w, leftCenterNorm.y * h)
-        var rightIrisPx = PointF(rightCenterNorm.x * w, rightCenterNorm.y * h)
+        var leftIrisPx = PointF(
+            leftCenterNorm.x * w,
+            leftCenterNorm.y * h
+        )
 
-        // ordenar por X en imagen (izq->der)
+        var rightIrisPx = PointF(
+            rightCenterNorm.x * w,
+            rightCenterNorm.y * h
+        )
+
+        // Orden visual izquierda -> derecha.
         if (leftIrisPx.x > rightIrisPx.x) {
             val t = leftIrisPx
             leftIrisPx = rightIrisPx
@@ -197,7 +263,11 @@ class IrisDnpLandmarker3250(
             val lmUp = landmarks[IDX_UPPER_LIP]
             val lmLo = landmarks[IDX_LOWER_LIP]
 
-            val noseTip = PointF(lmNose.x() * w, lmNose.y() * h)
+            val noseTip = PointF(
+                lmNose.x() * w,
+                lmNose.y() * h
+            )
+
             val mouthC = PointF(
                 ((lmUp.x() + lmLo.x()) * 0.5f) * w,
                 ((lmUp.y() + lmLo.y()) * 0.5f) * h
@@ -209,30 +279,56 @@ class IrisDnpLandmarker3250(
             val pts = ArrayList<PointF>(4)
             pts += noseTip
             pts += mouthC
+
             landmarks.getOrNull(IDX_NOSE_BRIDGE)
-                ?.let { lm -> pts += PointF(lm.x() * w, lm.y() * h) }
-            landmarks.getOrNull(IDX_CHIN)?.let { lm -> pts += PointF(lm.x() * w, lm.y() * h) }
+                ?.let { lm ->
+                    pts += PointF(
+                        lm.x() * w,
+                        lm.y() * h
+                    )
+                }
+
+            landmarks.getOrNull(IDX_CHIN)
+                ?.let { lm ->
+                    pts += PointF(
+                        lm.x() * w,
+                        lm.y() * h
+                    )
+                }
 
             val ab = fitLineXonY3250(pts)
+
             if (ab != null) {
                 val (a0, b0) = ab
                 var xMid = xAtY3250(a0, b0, irisY)
 
-                // guardrail: SIEMPRE entre irises (margen)
                 val lo = leftIrisPx.x + 6f
                 val hi = rightIrisPx.x - 6f
-                if (hi > lo) xMid = xMid.coerceIn(lo, hi)
 
-                // re-anclar recta para pasar por (irisY, xMid)
+                if (hi > lo) {
+                    xMid = xMid.coerceIn(lo, hi)
+                }
+
                 val bAdj = xMid - a0 * irisY
 
-                // sanity pendiente
                 val dxOverH = a0 * h
-                val slopeOk = dxOverH.isFinite() && abs(dxOverH) <= (w * 0.75f)
+                val slopeOk =
+                    dxOverH.isFinite() &&
+                            abs(dxOverH) <= (w * 0.75f)
 
                 if (slopeOk) {
-                    midlineApx = PointF(xAtY3250(a0, bAdj, 0f), 0f)
-                    midlineBpx = PointF(xAtY3250(a0, bAdj, h), h)
+                    midlineApx =
+                        PointF(
+                            xAtY3250(a0, bAdj, 0f),
+                            0f
+                        )
+
+                    midlineBpx =
+                        PointF(
+                            xAtY3250(a0, bAdj, h),
+                            h
+                        )
+
                     midlineXpx = xMid
                 } else {
                     midlineXpx = xMid
@@ -240,8 +336,18 @@ class IrisDnpLandmarker3250(
                     midlineBpx = PointF(xMid, h)
                 }
             } else {
-                val xMid0 = ((lmNose.x() + (lmUp.x() + lmLo.x()) * 0.5f) * 0.5f) * w
-                val xMid = xMid0.coerceIn(0f, w - 1f)
+                val xMid0 =
+                    (
+                            lmNose.x() +
+                                    (lmUp.x() + lmLo.x()) * 0.5f
+                            ) * 0.5f * w
+
+                val xMid =
+                    xMid0.coerceIn(
+                        0f,
+                        w - 1f
+                    )
+
                 midlineXpx = xMid
                 midlineApx = PointF(xMid, 0f)
                 midlineBpx = PointF(xMid, h)
@@ -251,8 +357,21 @@ class IrisDnpLandmarker3250(
         }
 
         // ---------- CEJAS ----------
-        val leftBrowPts = ptsPxFromIdx3250(landmarks, LEFT_BROW, w, h)
-        val rightBrowPts = ptsPxFromIdx3250(landmarks, RIGHT_BROW, w, h)
+        val leftBrowPts =
+            ptsPxFromIdx3250(
+                landmarks,
+                LEFT_BROW,
+                w,
+                h
+            )
+
+        val rightBrowPts =
+            ptsPxFromIdx3250(
+                landmarks,
+                RIGHT_BROW,
+                w,
+                h
+            )
 
         val browLeftPtsOrdered: List<PointF>
         val browRightPtsOrdered: List<PointF>
@@ -268,44 +387,196 @@ class IrisDnpLandmarker3250(
         var lb = browBottom(LEFT_BROW)
         var rb = browBottom(RIGHT_BROW)
 
-        // asegurar orden visual izq/der (por si el modelo invierte)
         if (browCenterX(LEFT_BROW) > browCenterX(RIGHT_BROW)) {
-            val t = lb; lb = rb; rb = t
+            val t = lb
+            lb = rb
+            rb = t
         }
 
-        // ✅ guardrail: browBottom debe estar ARRIBA del nivel de irises
         val margin = 6f
-        val leftBrow = lb.takeIf { it.isFinite() && it < irisY - margin }
-        val rightBrow = rb.takeIf { it.isFinite() && it < irisY - margin }
 
-        // ✅ ojos como elipses (global px)  ← ESTA es la fuente “eyes”
-        val eyes = buildEyeEllipsesGlobal3250(landmarks, w, h)
-	val eyePolysFineGlobal3250 = listOf(
-    	closePoly3250(ptsPxFromIdx3250(landmarks, LEFT_EYE, w, h)),
-    	closePoly3250(ptsPxFromIdx3250(landmarks, RIGHT_EYE, w, h))
-).filter { it.size >= 3 }
+        val leftBrow =
+            lb.takeIf {
+                it.isFinite() &&
+                        it < irisY - margin
+            }
 
-	val browPolysFineGlobal3250 = listOf(
-    	closePoly3250(ptsPxFromIdx3250(landmarks, LEFT_BROW_FULL, w, h)),
-    	closePoly3250(ptsPxFromIdx3250(landmarks, RIGHT_BROW_FULL, w, h))
-).filter { it.size >= 3 }
+        val rightBrow =
+            rb.takeIf {
+                it.isFinite() &&
+                        it < irisY - margin
+            }
 
-	val nosePolyFineGlobal3250 = closePoly3250(
-    ptsPxFromIdx3250(landmarks, NOSE_FULL, w, h)
-)
+        // ---------- OJOS / CEJAS ----------
+        val eyes =
+            buildEyeEllipsesGlobal3250(
+                landmarks,
+                w,
+                h
+            )
 
-        val earPolysFineGlobal3250 = listOf(
-            ptsPxFromIdx3250(landmarks, LEFT_EAR_PROXY, w, h),
-            ptsPxFromIdx3250(landmarks, RIGHT_EAR_PROXY, w, h)
-        ).filter { it.size >= 3 }
+        val eyePolysFineGlobal3250 =
+            listOf(
+                closePoly3250(
+                    ptsPxFromIdx3250(
+                        landmarks,
+                        LEFT_EYE,
+                        w,
+                        h
+                    )
+                ),
+                closePoly3250(
+                    ptsPxFromIdx3250(
+                        landmarks,
+                        RIGHT_EYE,
+                        w,
+                        h
+                    )
+                )
+            ).filter {
+                it.size >= 3
+            }
+        /*
+         * OJO HARD:
+         *
+         * El contorno fino del ojo no alcanza para eliminar:
+         * - párpado superior
+         * - párpado inferior
+         * - pliegue/sombra palpebral inmediata
+         *
+         * Se expande principalmente en Y.
+         *
+         * IMPORTANTE:
+         * todavía NO incluye ceja.
+         */
+        val eyeHardPolysGlobal3250 =
+            eyePolysFineGlobal3250
+                .map { eyePoly3250 ->
+                    expandPoly3250(
+                        pts3250 = eyePoly3250,
+                        scaleX3250 = 1.18f,
+                        scaleY3250 = 1.55f
+                    )
+                }
+                .filter {
+                    it.size >= 3
+                }
+
+        val browPolysFineGlobal3250 =
+            listOf(
+                closePoly3250(
+                    ptsPxFromIdx3250(
+                        landmarks,
+                        LEFT_BROW_FULL,
+                        w,
+                        h
+                    )
+                ),
+                closePoly3250(
+                    ptsPxFromIdx3250(
+                        landmarks,
+                        RIGHT_BROW_FULL,
+                        w,
+                        h
+                    )
+                )
+            ).filter {
+                it.size >= 3
+            }
+
+        // ---------- ANATOMÍA AGRESIVA ----------
+        val nosePolyFineGlobal3250 =
+            convexHull3250(
+                ptsPxFromIdx3250(
+                    landmarks,
+                    NOSE_REGION_3250,
+                    w,
+                    h
+                )
+            )
+
+        val mouthPolyFineGlobal3250 =
+            closePoly3250(
+                ptsPxFromIdx3250(
+                    landmarks,
+                    MOUTH_OUTER_3250,
+                    w,
+                    h
+                )
+            )
+
+        val faceOvalFineGlobal3250 =
+            closePoly3250(
+                ptsPxFromIdx3250(
+                    landmarks,
+                    FACE_OVAL_3250,
+                    w,
+                    h
+                )
+            )
+
+        val leftFaceSideFineGlobal3250 =
+            ptsPxFromIdx3250(
+                landmarks,
+                LEFT_FACE_SIDE_3250,
+                w,
+                h
+            )
+
+        val rightFaceSideFineGlobal3250 =
+            ptsPxFromIdx3250(
+                landmarks,
+                RIGHT_FACE_SIDE_3250,
+                w,
+                h
+            )
+        /*
+         * Compatibilidad temporal con el pipeline existente.
+         * earPolysFineGlobal3250 YA NO representa una oreja real.
+         * Son bandas laterales agresivas de la cara.
+         */
+        val earPolysFineGlobal3250 =
+            listOf(
+                leftFaceSideFineGlobal3250,
+                rightFaceSideFineGlobal3250
+            ).filter {
+                it.size >= 3
+            }
 
         // ---------- ESCALA ----------
-        val scale = pxPerMmOverride3250 ?: pxPerMm3250
-        val distMm = scale?.takeIf { it > 0f }?.let { distPxH / it }
-        val hasScale = (scale != null && scale > 0f)
+        val scale =
+            pxPerMmOverride3250
+                ?: pxPerMm3250
+
+        val distMm =
+            scale
+                ?.takeIf { it > 0f }
+                ?.let { distPxH / it }
+
+        val hasScale =
+            scale != null &&
+                    scale > 0f
 
         // legacy/debug
-        val maskPolys = buildMaskPolysGlobal3250(landmarks, w, h)
+        val maskPolys =
+            buildMaskPolysGlobal3250(
+                landmarks,
+                w,
+                h
+            )
+
+        Log.d(
+            TAG,
+            "ANATOMY_LANDMARKS3250 " +
+                    "eyesFine=${eyePolysFineGlobal3250.size} " +
+                    "eyesHard=${eyeHardPolysGlobal3250.size} " +
+                    "brows=${browPolysFineGlobal3250.size} " +
+                    "nosePts=${nosePolyFineGlobal3250.size} " +
+                    "mouthPts=${mouthPolyFineGlobal3250.size} " +
+                    "faceOvalPts=${faceOvalFineGlobal3250.size} " +
+                    "leftFaceSidePts=${leftFaceSideFineGlobal3250.size} " +
+                    "rightFaceSidePts=${rightFaceSideFineGlobal3250.size}"
+        )
 
         return DnpMeasurementResult3250(
             leftIrisCenterPx = leftIrisPx,
@@ -328,8 +599,13 @@ class IrisDnpLandmarker3250(
             leftBrowPtsPx3250 = browLeftPtsOrdered,
             rightBrowPtsPx3250 = browRightPtsOrdered,
             eyePolysFineGlobal3250 = eyePolysFineGlobal3250,
+            eyeHardPolysGlobal3250 = eyeHardPolysGlobal3250,
             browPolysFineGlobal3250 = browPolysFineGlobal3250,
             nosePolyFineGlobal3250 = nosePolyFineGlobal3250,
+            mouthPolyFineGlobal3250 = mouthPolyFineGlobal3250,
+            faceOvalFineGlobal3250 = faceOvalFineGlobal3250,
+            leftFaceSideFineGlobal3250 = leftFaceSideFineGlobal3250,
+            rightFaceSideFineGlobal3250 = rightFaceSideFineGlobal3250,
             earPolysFineGlobal3250 = earPolysFineGlobal3250
         )
     }
@@ -338,14 +614,22 @@ class IrisDnpLandmarker3250(
         landmarks: List<NormalizedLandmark>,
         indices: IntArray
     ): PointF {
+
         var sx = 0f
         var sy = 0f
+
         for (i in indices) {
             sx += landmarks[i].x()
             sy += landmarks[i].y()
         }
-        val inv = 1f / indices.size
-        return PointF(sx * inv, sy * inv)
+
+        val inv =
+            1f / indices.size
+
+        return PointF(
+            sx * inv,
+            sy * inv
+        )
     }
 
     private fun buildMaskPolysGlobal3250(
@@ -354,49 +638,115 @@ class IrisDnpLandmarker3250(
         h: Float
     ): List<List<PointF>> {
 
-        fun ptsFromIdx(idx: IntArray): List<PointF> =
+        fun ptsFromIdx(
+            idx: IntArray
+        ): List<PointF> =
             idx.map {
                 val lm = landmarks[it]
-                PointF(lm.x() * w, lm.y() * h)
+                PointF(
+                    lm.x() * w,
+                    lm.y() * h
+                )
             }
+
         fun expandPoly3250(
             pts: List<PointF>,
             scaleX: Float,
             scaleY: Float
         ): List<PointF> {
-            if (pts.size < 3) return pts
 
-            val cx = pts.map { it.x }.average().toFloat()
-            val cy = pts.map { it.y }.average().toFloat()
+            if (pts.size < 3) {
+                return pts
+            }
+
+            val cx =
+                pts.map {
+                    it.x
+                }.average().toFloat()
+
+            val cy =
+                pts.map {
+                    it.y
+                }.average().toFloat()
 
             return pts.map { p ->
                 PointF(
-                    cx + (p.x - cx) * scaleX,
-                    cy + (p.y - cy) * scaleY
+                    cx +
+                            (p.x - cx) *
+                            scaleX,
+
+                    cy +
+                            (p.y - cy) *
+                            scaleY
                 )
             }
         }
-        val out = ArrayList<List<PointF>>(6)
 
-        fun closePoly(pts: List<PointF>): List<PointF> {
-            if (pts.size < 3) return pts
-            return pts + pts.first()
+        val out =
+            ArrayList<List<PointF>>(8)
+
+        out +=
+            closePoly3250(
+                expandPoly3250(
+                    ptsFromIdx(LEFT_EYE),
+                    1.28f,
+                    1.55f
+                )
+            )
+
+        out +=
+            closePoly3250(
+                expandPoly3250(
+                    ptsFromIdx(RIGHT_EYE),
+                    1.28f,
+                    1.55f
+                )
+            )
+
+        out +=
+            closePoly3250(
+                expandPoly3250(
+                    ptsFromIdx(LEFT_BROW_FULL),
+                    1.18f,
+                    1.80f
+                )
+            )
+
+        out +=
+            closePoly3250(
+                expandPoly3250(
+                    ptsFromIdx(RIGHT_BROW_FULL),
+                    1.18f,
+                    1.80f
+                )
+            )
+
+        out +=
+            convexHull3250(
+                ptsFromIdx(
+                    NOSE_REGION_3250
+                )
+            )
+
+        out +=
+            closePoly3250(
+                ptsFromIdx(
+                    MOUTH_OUTER_3250
+                )
+            )
+
+        return out.filter {
+            it.size >= 3
         }
-
-        out += closePoly(expandPoly3250(ptsFromIdx(LEFT_EYE), 1.28f, 1.55f))
-        out += closePoly(expandPoly3250(ptsFromIdx(RIGHT_EYE), 1.28f, 1.55f))
-
-        out += closePoly(expandPoly3250(ptsFromIdx(LEFT_BROW_FULL), 1.18f, 1.80f))
-        out += closePoly(expandPoly3250(ptsFromIdx(RIGHT_BROW_FULL), 1.18f, 1.80f))
-
-        out += closePoly(expandPoly3250(ptsFromIdx(NOSE_FULL), 1.35f, 1.18f))
-
-
-        return out.filter { it.size >= 3 }
     }
 
-    private fun fitLineXonY3250(points: List<PointF>): Pair<Float, Float>? {
-        if (points.size < 2) return null
+    private fun fitLineXonY3250(
+        points: List<PointF>
+    ): Pair<Float, Float>? {
+
+        if (points.size < 2) {
+            return null
+        }
 
         var sumY = 0.0
         var sumX = 0.0
@@ -406,25 +756,53 @@ class IrisDnpLandmarker3250(
         for (p in points) {
             val y = p.y.toDouble()
             val x = p.x.toDouble()
+
             sumY += y
             sumX += x
             sumYY += y * y
             sumYX += y * x
         }
 
-        val n = points.size.toDouble()
-        val denom = (n * sumYY - sumY * sumY)
+        val n =
+            points.size.toDouble()
+
+        val denom =
+            n * sumYY -
+                    sumY * sumY
+
         if (abs(denom) < 1e-6) {
-            val b = (sumX / n).toFloat()
+            val b =
+                (sumX / n)
+                    .toFloat()
+
             return 0f to b
         }
 
-        val a = ((n * sumYX - sumY * sumX) / denom).toFloat()
-        val b = ((sumX - a * sumY) / n).toFloat()
+        val a =
+            (
+                    (
+                            n * sumYX -
+                                    sumY * sumX
+                            ) / denom
+                    ).toFloat()
+
+        val b =
+            (
+                    (
+                            sumX -
+                                    a * sumY
+                            ) / n
+                    ).toFloat()
+
         return a to b
     }
 
-    private fun xAtY3250(a: Float, b: Float, y: Float): Float = a * y + b
+    private fun xAtY3250(
+        a: Float,
+        b: Float,
+        y: Float
+    ): Float =
+        a * y + b
 
     override fun close() {
         try {
@@ -433,11 +811,15 @@ class IrisDnpLandmarker3250(
         }
     }
 
-    // ------------------------------
-    // Eye ellipses (Suggestion B)
-    // ------------------------------
-    private fun lmPx(lm: NormalizedLandmark, w: Float, h: Float): PointF =
-        PointF(lm.x() * w, lm.y() * h)
+    private fun lmPx(
+        lm: NormalizedLandmark,
+        w: Float,
+        h: Float
+    ): PointF =
+        PointF(
+            lm.x() * w,
+            lm.y() * h
+        )
 
     private fun buildEyeEllipsesGlobal3250(
         landmarks: List<NormalizedLandmark>,
@@ -445,24 +827,46 @@ class IrisDnpLandmarker3250(
         h: Float
     ): List<EyeEllipseMask3250> {
 
-        fun ellipseFrom(idx: IntArray): EyeEllipseMask3250 {
+        fun ellipseFrom(
+            idx: IntArray
+        ): EyeEllipseMask3250 {
+
             var minX = Float.POSITIVE_INFINITY
             var maxX = Float.NEGATIVE_INFINITY
             var minY = Float.POSITIVE_INFINITY
             var maxY = Float.NEGATIVE_INFINITY
 
             for (i in idx) {
-                val p = lmPx(landmarks[i], w, h)
+                val p =
+                    lmPx(
+                        landmarks[i],
+                        w,
+                        h
+                    )
+
                 if (p.x < minX) minX = p.x
                 if (p.x > maxX) maxX = p.x
                 if (p.y < minY) minY = p.y
                 if (p.y > maxY) maxY = p.y
             }
 
-            val cx = (minX + maxX) * 0.5f
-            val cy = (minY + maxY) * 0.5f
-            val rx = ((maxX - minX) * 0.5f).coerceAtLeast(6f)
-            val ry = ((maxY - minY) * 0.5f).coerceAtLeast(6f)
+            val cx =
+                (minX + maxX) * 0.5f
+
+            val cy =
+                (minY + maxY) * 0.5f
+
+            val rx =
+                (
+                        (maxX - minX) *
+                                0.5f
+                        ).coerceAtLeast(6f)
+
+            val ry =
+                (
+                        (maxY - minY) *
+                                0.5f
+                        ).coerceAtLeast(6f)
 
             return EyeEllipseMask3250(
                 centerPx = PointF(cx, cy),
@@ -477,31 +881,200 @@ class IrisDnpLandmarker3250(
             ellipseFrom(RIGHT_EYE)
         )
     }
-private fun closePoly3250(src3250: List<PointF>): List<PointF> {
-    if (src3250.size < 3) return emptyList()
+    private fun expandPoly3250(
+        pts3250: List<PointF>,
+        scaleX3250: Float,
+        scaleY3250: Float
+    ): List<PointF> {
 
-    val first3250 = src3250.first()
-    val last3250 = src3250.last()
+        if (pts3250.size < 3) {
+            return emptyList()
+        }
 
-    val alreadyClosed3250 =
-        abs(first3250.x - last3250.x) < 0.5f &&
-                abs(first3250.y - last3250.y) < 0.5f
+        val cx3250 =
+            pts3250
+                .map { it.x }
+                .average()
+                .toFloat()
 
-    return if (alreadyClosed3250) {
-        src3250
-    } else {
-        src3250 + PointF(first3250.x, first3250.y)
+        val cy3250 =
+            pts3250
+                .map { it.y }
+                .average()
+                .toFloat()
+
+        return closePoly3250(
+            pts3250.map { p3250 ->
+                PointF(
+                    cx3250 +
+                            (p3250.x - cx3250) *
+                            scaleX3250,
+
+                    cy3250 +
+                            (p3250.y - cy3250) *
+                            scaleY3250
+                )
+            }
+        )
     }
-}
+    private fun closePoly3250(
+        src3250: List<PointF>
+    ): List<PointF> {
+
+        if (src3250.size < 3) {
+            return emptyList()
+        }
+
+        val first3250 =
+            src3250.first()
+
+        val last3250 =
+            src3250.last()
+
+        val alreadyClosed3250 =
+            abs(first3250.x - last3250.x) < 0.5f &&
+                    abs(first3250.y - last3250.y) < 0.5f
+
+        return if (alreadyClosed3250) {
+            src3250
+        } else {
+            src3250 +
+                    PointF(
+                        first3250.x,
+                        first3250.y
+                    )
+        }
+    }
+
+    private fun convexHull3250(
+        src3250: List<PointF>
+    ): List<PointF> {
+
+        val pts3250 =
+            src3250
+                .filter {
+                    it.x.isFinite() &&
+                            it.y.isFinite()
+                }
+                .distinctBy {
+                    "${it.x}:${it.y}"
+                }
+                .sortedWith(
+                    compareBy<PointF> {
+                        it.x
+                    }.thenBy {
+                        it.y
+                    }
+                )
+
+        if (pts3250.size < 3) {
+            return closePoly3250(
+                pts3250
+            )
+        }
+
+        fun cross3250(
+            o3250: PointF,
+            a3250: PointF,
+            b3250: PointF
+        ): Float =
+            (a3250.x - o3250.x) *
+                    (b3250.y - o3250.y) -
+                    (a3250.y - o3250.y) *
+                    (b3250.x - o3250.x)
+
+        val lower3250 =
+            ArrayList<PointF>()
+
+        for (p3250 in pts3250) {
+
+            while (
+                lower3250.size >= 2 &&
+                cross3250(
+                    lower3250[
+                        lower3250.size - 2
+                    ],
+                    lower3250[
+                        lower3250.size - 1
+                    ],
+                    p3250
+                ) <= 0f
+            ) {
+                lower3250.removeAt(
+                    lower3250.lastIndex
+                )
+            }
+
+            lower3250 +=
+                PointF(
+                    p3250.x,
+                    p3250.y
+                )
+        }
+
+        val upper3250 =
+            ArrayList<PointF>()
+
+        for (i3250 in pts3250.indices.reversed()) {
+
+            val p3250 =
+                pts3250[i3250]
+
+            while (
+                upper3250.size >= 2 &&
+                cross3250(
+                    upper3250[
+                        upper3250.size - 2
+                    ],
+                    upper3250[
+                        upper3250.size - 1
+                    ],
+                    p3250
+                ) <= 0f
+            ) {
+                upper3250.removeAt(
+                    upper3250.lastIndex
+                )
+            }
+
+            upper3250 +=
+                PointF(
+                    p3250.x,
+                    p3250.y
+                )
+        }
+
+        if (lower3250.isNotEmpty()) {
+            lower3250.removeAt(
+                lower3250.lastIndex
+            )
+        }
+
+        if (upper3250.isNotEmpty()) {
+            upper3250.removeAt(
+                upper3250.lastIndex
+            )
+        }
+
+        return closePoly3250(
+            lower3250 +
+                    upper3250
+        )
+    }
+
     private fun ptsPxFromIdx3250(
         landmarks: List<NormalizedLandmark>,
         indices: IntArray,
         w: Float,
         h: Float
-    ): List<PointF> {
-        return indices.map { i ->
-            val lm = landmarks[i]
-            PointF(lm.x() * w, lm.y() * h)
+    ): List<PointF> =
+        indices.map { i ->
+            val lm =
+                landmarks[i]
+
+            PointF(
+                lm.x() * w,
+                lm.y() * h
+            )
         }
-    }
 }

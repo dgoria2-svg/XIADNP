@@ -705,24 +705,22 @@ fun solveRadialHoleV9FilFit3250(
 
     val minFilX3250 = fil3250.minOf { it.x }
     val maxFilX3250 = fil3250.maxOf { it.x }
-    val minFilY3250 = fil3250.minOf { it.y }
-    val maxFilY3250 = fil3250.maxOf { it.y }
 
-    val filCenterX3250 = (minFilX3250 + maxFilX3250) * 0.5f
-    val filCenterY3250 = (minFilY3250 + maxFilY3250) * 0.5f
+    val filCenterX3250 =
+        (minFilX3250 + maxFilX3250) * 0.5f
 
-    /*
-     * HBOX canónico V9:
-     * - el original nace a 0°;
-     * - su centro es el centro XY del boxing físico;
-     * - la pendiente sólo la imponen LEFT/RIGHT observados en imagen.
-     */
+    val filHboxY3250 =
+        input3250.filAxisToHboxDyMm3250
+
+    if (!filHboxY3250.isFinite()) {
+        return fail3250("v9_invalid_fil_hbox_y")
+    }
+
     val baseCenter3250 =
         PointF(
             filCenterX3250,
-            -filCenterY3250
+            -filHboxY3250
         )
-
     val scoreFilStride3250 =
         maxOf(1, fil3250.size / (ARC_V9_MAX_FIL_SCORE_POINTS_PER_SIDE_3250 * 2))
 

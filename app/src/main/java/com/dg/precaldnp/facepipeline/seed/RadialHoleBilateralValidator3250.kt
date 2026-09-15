@@ -220,65 +220,83 @@ fun validateRadialHoleWidthCrossEye3250(
         )
     }
 
-    // Dos mediciones monoculares válidas: ambas quedan congeladas. No se
-    // exploran otras filas ni se aplica espejo, incluso si el gate bilateral
-    // informa una incompatibilidad.
+    // Dos mediciones monoculares válidas:
+    // se conservan ambas, pero la coherencia bilateral de ancho
+    // sí decide si la pareja completa puede avanzar.
     if (odAnchor3250 != null && oiAnchor3250 != null) {
-        val originalDiagnostic3250 =
+
+        val originalHypothesis3250 =
             buildBilateralHypothesis3250(
                 mode3250 = "BOTH_MONOCULAR_ORIGINAL",
                 odProbe3250 = odAnchor3250,
                 oiProbe3250 = oiAnchor3250,
-                targetDyFromPupilPx3250 = (odDy3250 + oiDy3250) * 0.5f,
+                targetDyFromPupilPx3250 =
+                    (odDy3250 + oiDy3250) * 0.5f,
                 vboxRefPx3250 = vboxRefPx3250,
                 maxAllowedDyPx3250 = yTriggerPx3250,
                 requireDyCompatibility3250 = false,
-                maxAllowedWidthDeltaFrac3250 = maxWidthDeltaFrac3250,
-                minProbeShapeQuality3250 = minProbeShapeQuality3250,
-                minProbeSupport3250 = minProbeSupport3250
-            )
-
-        // Dos monoculares válidos avanzan siempre. Las diferencias bilaterales
-        // quedan como warning diagnóstico y jamás invalidan o sustituyen uno.
-        val originalHypothesis3250 =
-            originalDiagnostic3250.copy(
-                valid3250 = true,
-                reason3250 =
-                    if (originalDiagnostic3250.valid3250) {
-                        "both_monocular_original_pair_valid"
-                    } else {
-                        "both_monocular_valid_bilateral_warning_only"
-                    }
+                maxAllowedWidthDeltaFrac3250 =
+                    maxWidthDeltaFrac3250,
+                minProbeShapeQuality3250 =
+                    minProbeShapeQuality3250,
+                minProbeSupport3250 =
+                    minProbeSupport3250
             )
 
         return RadialHoleBilateralValidation3250(
-            valid3250 = true,
+            valid3250 =
+                originalHypothesis3250.valid3250,
+
             triggered3250 =
-                !originalDiagnostic3250.valid3250 ||
+                !originalHypothesis3250.valid3250 ||
                         (
                                 originalDyDeltaPx3250.isFinite() &&
                                         yTriggerPx3250.isFinite() &&
-                                        originalDyDeltaPx3250 > yTriggerPx3250
+                                        originalDyDeltaPx3250 >
+                                        yTriggerPx3250
                                 ),
-            vboxRefPx3250 = vboxRefPx3250,
-            yTriggerPx3250 = yTriggerPx3250,
-            yProbeTolerancePx3250 = yProbeTolerancePx3250,
-            maxWidthDeltaFrac3250 = maxWidthDeltaFrac3250,
-            originalOdDyFromPupilPx3250 = odDy3250,
-            originalOiDyFromPupilPx3250 = oiDy3250,
-            originalDyDeltaPx3250 = originalDyDeltaPx3250,
-            originalDyDeltaFracVbox3250 = originalDyDeltaFrac3250,
-            hypotheses3250 = listOf(originalHypothesis3250),
-            // Se conserva y avanza incluso si la comparación bilateral avisa.
-            selected3250 = originalHypothesis3250,
+
+            vboxRefPx3250 =
+                vboxRefPx3250,
+
+            yTriggerPx3250 =
+                yTriggerPx3250,
+
+            yProbeTolerancePx3250 =
+                yProbeTolerancePx3250,
+
+            maxWidthDeltaFrac3250 =
+                maxWidthDeltaFrac3250,
+
+            originalOdDyFromPupilPx3250 =
+                odDy3250,
+
+            originalOiDyFromPupilPx3250 =
+                oiDy3250,
+
+            originalDyDeltaPx3250 =
+                originalDyDeltaPx3250,
+
+            originalDyDeltaFracVbox3250 =
+                originalDyDeltaFrac3250,
+
+            hypotheses3250 =
+                listOf(originalHypothesis3250),
+
+            selected3250 =
+                originalHypothesis3250
+                    .takeIf {
+                        it.valid3250
+                    },
+
             reason3250 =
-                if (originalDiagnostic3250.valid3250) {
-                    "both_monocular_original_pair_valid"
-                } else {
-                    "both_monocular_originals_kept_bilateral_warning"
-                },
-            originalOdProbe3250 = odAnchor3250,
-            originalOiProbe3250 = oiAnchor3250
+                originalHypothesis3250.reason3250,
+
+            originalOdProbe3250 =
+                odAnchor3250,
+
+            originalOiProbe3250 =
+                oiAnchor3250
         )
     }
 

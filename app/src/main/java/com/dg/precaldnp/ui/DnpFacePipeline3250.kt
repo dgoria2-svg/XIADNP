@@ -6,10 +6,8 @@ import android.content.ContentValues
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
-import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Matrix
-import android.graphics.Paint
 import android.graphics.PointF
 import android.graphics.RectF
 import android.net.Uri
@@ -181,6 +179,10 @@ object DnpFacePipeline3250 {
         val eyePolysFineGlobal3250: List<List<PointF>> = emptyList(),
         val browPolysFineGlobal3250: List<List<PointF>> = emptyList(),
         val nosePolyFineGlobal3250: List<PointF> = emptyList(),
+        val mouthPolyFineGlobal3250: List<PointF> = emptyList(),
+        val faceOvalFineGlobal3250: List<PointF> = emptyList(),
+        val leftFaceSideFineGlobal3250: List<PointF> = emptyList(),
+        val rightFaceSideFineGlobal3250: List<PointF> = emptyList(),
         val earPolysFineGlobal3250: List<List<PointF>> = emptyList()
     )
 
@@ -297,54 +299,7 @@ object DnpFacePipeline3250 {
                     "rightBox=${sp.rightBoxPreview} realR=${sp.rightBoxReal3250} " +
                     "leftBox=${sp.leftBoxPreview} realL=${sp.leftBoxReal3250}"
         )
-        fun mapPointHintPreviewToStill3250(p: PointF?): PointF? {
-            if (p == null) return null
 
-            val vw = sp.previewWidth.coerceAtLeast(1).toFloat()
-            val vh = sp.previewHeight.coerceAtLeast(1).toFloat()
-            val sw = stillBmp.width.toFloat()
-            val sh = stillBmp.height.toFloat()
-
-            val scale = max(vw / sw, vh / sh)
-            val drawnW = sw * scale
-            val drawnH = sh * scale
-            val dx = (drawnW - vw) * 0.5f
-            val dy = (drawnH - vh) * 0.5f
-
-            return PointF(
-                ((p.x + dx) / scale).coerceIn(0f, sw - 1f),
-                ((p.y + dy) / scale).coerceIn(0f, sh - 1f)
-            )
-        }
-
-        fun mapRectHintPreviewToStill3250(r: RectF?): RectF? {
-            if (r == null) return null
-
-            val p1 = mapPointHintPreviewToStill3250(PointF(r.left, r.top)) ?: return null
-            val p2 = mapPointHintPreviewToStill3250(PointF(r.right, r.bottom)) ?: return null
-
-            return RectF(
-                min(p1.x, p2.x),
-                min(p1.y, p2.y),
-                max(p1.x, p2.x),
-                max(p1.y, p2.y)
-            )
-        }
-
-        val odBoxHintStill3250 = mapRectHintPreviewToStill3250(sp.rightBoxPreview)
-        val oiBoxHintStill3250 = mapRectHintPreviewToStill3250(sp.leftBoxPreview)
-        val odCenterHintStill3250 = mapPointHintPreviewToStill3250(sp.pupilRightPreview)
-        val oiCenterHintStill3250 = mapPointHintPreviewToStill3250(sp.pupilLeftPreview)
-
-        Log.d(
-            "SHOT_HINT_STILL_3250",
-            "still=${stillBmp.width}x${stillBmp.height} " +
-                    "preview=${sp.previewWidth}x${sp.previewHeight} " +
-                    "odBoxStill=$odBoxHintStill3250 " +
-                    "oiBoxStill=$oiBoxHintStill3250 " +
-                    "odCenterStill=$odCenterHintStill3250 " +
-                    "oiCenterStill=$oiCenterHintStill3250"
-        )
         logFilParseContract3250("OD", filOdMm)
         logFilParseContract3250("OI", filOiMm)
         logFilReferences3250("OD", filOdMm)
@@ -353,6 +308,7 @@ object DnpFacePipeline3250 {
         val iris = traceStage3250("estimate_iris_landmarks") {
             estimateIrisPack3250(stillBmp, irisEngine)
         }
+
 
         // 2) Boxes still
         val boxes = traceStage3250("resolve_boxes_mapping") {
@@ -430,27 +386,30 @@ object DnpFacePipeline3250 {
             TAG,
             "ROI_OFFICIAL OI stage=construction source=roiFromMidline reason=construction_adapter fitState=NA rectF=${roiSrc.roiOiRectF} rectI=$roiOiEdgeGlobal3250"
         )
-
-        val edgeAnatomyMasksOd3250 = buildEdgeAnatomyMasksRoiLocal3250(
-            eyeLabel3250 = "OD",
-            iris3250 = iris,
-            roi3250 = roiOdEdgeGlobal3250,
-            pupilGlobal3250 = pm.pupilOdForRoi,
-            pxPerMmGuess3250 = roiSrc.pxPerMmGuessFace,
-            w3250 = roiOdEdgeGlobal3250.width(),
-            h3250 = roiOdEdgeGlobal3250.height()
-        )
-
-        val edgeAnatomyMasksOi3250 = buildEdgeAnatomyMasksRoiLocal3250(
-            eyeLabel3250 = "OI",
-            iris3250 = iris,
-            roi3250 = roiOiEdgeGlobal3250,
-            pupilGlobal3250 = pm.pupilOiForRoi,
-            pxPerMmGuess3250 = roiSrc.pxPerMmGuessFace,
-            w3250 = roiOiEdgeGlobal3250.width(),
-            h3250 = roiOiEdgeGlobal3250.height()
-        )
-
+        val edgeAnatomyMasksOd3250 =
+            buildEdgeAnatomyMasksRoiLocal3250(
+                ctx3250 = ctx,
+                stillBmp3250 = stillBmp,
+                eyeLabel3250 = "OD",
+                iris3250 = iris,
+                roi3250 = roiOdEdgeGlobal3250,
+                pupilGlobal3250 = pm.pupilOdForRoi,
+                pxPerMmGuess3250 = roiSrc.pxPerMmGuessFace,
+                w3250 = roiOdEdgeGlobal3250.width(),
+                h3250 = roiOdEdgeGlobal3250.height()
+            )
+        val edgeAnatomyMasksOi3250 =
+            buildEdgeAnatomyMasksRoiLocal3250(
+                ctx3250 = ctx,
+                stillBmp3250 = stillBmp,
+                eyeLabel3250 = "OI",
+                iris3250 = iris,
+                roi3250 = roiOiEdgeGlobal3250,
+                pupilGlobal3250 = pm.pupilOiForRoi,
+                pxPerMmGuess3250 = roiSrc.pxPerMmGuessFace,
+                w3250 = roiOiEdgeGlobal3250.width(),
+                h3250 = roiOiEdgeGlobal3250.height()
+            )
         val edgePackOd3250 = traceStage3250("edge_od") {
             try {
                 EdgeMapBuilder3250.buildRoiEdgePackFromBitmap3250(
@@ -883,13 +842,9 @@ object DnpFacePipeline3250 {
             h3250: Int,
             roiLeft3250: Int,
             roiTop3250: Int,
-            hardVetoU83250: ByteArray?,
-            softVetoU83250: ByteArray?,
-            periocularPolysLocal3250: List<List<PointF>>,
-            pupilLocal3250: PointF,
             pxPerMmGuess3250: Float
         ): EdgeMapPolylineDebug3250.Result3250 {
-            return traceStage3250("build_edge_polys") {
+            traceStage3250("build_edge_polys") {
                 val raw3250 = EdgeMapPolylineDebug3250.extractAll3250(
                     edgeU8 = edgeU83250,
                     w = w3250,
@@ -909,12 +864,6 @@ object DnpFacePipeline3250 {
                     roiH3250 = h3250
                 )
 
-                Log.d(
-                    TAG,
-                    "PERIOCULAR_POLY_KILLER3250[$eyeLabel3250] disabled=true " +
-                            "reason=edge_map_owns_anatomy_veto " +
-                            "input=${noiseFiltered3250.size} kept=${noiseFiltered3250.size}"
-                )
                 val polyAnchorHints3250 =
                     noiseFiltered3250.mapIndexedNotNull { polyIndex3250, poly3250 ->
 
@@ -963,14 +912,14 @@ object DnpFacePipeline3250 {
                     name3250 =
                         "RIM_POLY_EVIDENCE_${eyeLabel3250}_${System.currentTimeMillis()}"
                 )
-                EdgeMapPolylineDebug3250.Result3250(
-                    polyEvidenceAudit3250.participatingPolys3250,
-                    raw3250.width,
-                    raw3250.height
+
+                return EdgeMapPolylineDebug3250.Result3250(
+                    polylines = polyEvidenceAudit3250.participatingPolys3250,
+                    width = raw3250.width,
+                    height = raw3250.height
                 )
             }
         }
-
         fun polysGlobalToLocal3250(
             polys3250: List<List<PointF>>,
             roi3250: android.graphics.Rect
@@ -1015,10 +964,6 @@ object DnpFacePipeline3250 {
             h3250 = edgePackOd3250.h3250,
             roiLeft3250 = edgePackOd3250.roiRectGlobal3250.left,
             roiTop3250 = edgePackOd3250.roiRectGlobal3250.top,
-            hardVetoU83250 = edgeAnatomyMasksOd3250.hardVetoU83250,
-            softVetoU83250 = null,
-            periocularPolysLocal3250 = anatomyPolysOdLocal3250,
-            pupilLocal3250 = edgePupilOdLocal3250,
             pxPerMmGuess3250 = filInputOd3250.pxPerMmGuess3250
         )
 
@@ -1029,55 +974,11 @@ object DnpFacePipeline3250 {
             h3250 = edgePackOi3250.h3250,
             roiLeft3250 = edgePackOi3250.roiRectGlobal3250.left,
             roiTop3250 = edgePackOi3250.roiRectGlobal3250.top,
-            hardVetoU83250 = edgeAnatomyMasksOi3250.hardVetoU83250,
-            softVetoU83250 = null,
-            periocularPolysLocal3250 = anatomyPolysOiLocal3250,
-            pupilLocal3250 = edgePupilOiLocal3250,
             pxPerMmGuess3250 = filInputOi3250.pxPerMmGuess3250
         )
         val officialEdgePolysOd3250 = edgePolysOd3250.polylines
         val officialEdgePolysOi3250 = edgePolysOi3250.polylines
 
-        val holeRawPolysOd3250 = traceStage3250("hole_raw_polyline_extract_od") {
-            EdgeMapPolylineDebug3250.extractAll3250(
-                edgeU8 = officialEdgeInputOdU83250,
-                w = edgePackOd3250.w3250,
-                h = edgePackOd3250.h3250,
-                roiLeft = edgePackOd3250.roiRectGlobal3250.left,
-                roiTop = edgePackOd3250.roiRectGlobal3250.top,
-                minAreaPx = 0.0,
-                minPerimeterPx = 6.0,
-                minPoints = 4,
-                approxEpsilonPx = 0.0
-            )
-        }
-        val holeRawPolysOi3250 = traceStage3250("hole_raw_polyline_extract_oi") {
-            EdgeMapPolylineDebug3250.extractAll3250(
-                edgeU8 = officialEdgeInputOiU83250,
-                w = edgePackOi3250.w3250,
-                h = edgePackOi3250.h3250,
-                roiLeft = edgePackOi3250.roiRectGlobal3250.left,
-                roiTop = edgePackOi3250.roiRectGlobal3250.top,
-                minAreaPx = 0.0,
-                minPerimeterPx = 6.0,
-                minPoints = 4,
-                approxEpsilonPx = 0.0
-            )
-        }
-
-
-        Log.d(
-            TAG,
-            "HOLE_RAW_SOURCE3250[OD] source=$officialEdgeInputSource3250 rawPolys=${holeRawPolysOd3250.polylines.size} " +
-                    "rawPts=${holeRawPolysOd3250.polylines.sumOf { it.pointsLocal.size }} edgePolys=${edgePolysOd3250.polylines.size} " +
-                    "edgePolysPts=${edgePolysOd3250.polylines.sumOf { it.pointsLocal.size }}"
-        )
-        Log.d(
-            TAG,
-            "HOLE_RAW_SOURCE3250[OI] source=$officialEdgeInputSource3250 rawPolys=${holeRawPolysOi3250.polylines.size} " +
-                    "rawPts=${holeRawPolysOi3250.polylines.sumOf { it.pointsLocal.size }} edgePolys=${edgePolysOi3250.polylines.size} " +
-                    "edgePolysPts=${edgePolysOi3250.polylines.sumOf { it.pointsLocal.size }}"
-        )
         traceStage3250("edge_poly_debug_dump_od") {
             EdgeMapPolylineDebugRenderer3250.dump3250(
                 context = ctx,
@@ -3048,9 +2949,7 @@ object DnpFacePipeline3250 {
 // ------------------------------------------------------------
         val fitV9Test3250 =
             if (
-                v9Ready3250 &&
-                v9PlacedOdGlobal3250 != null &&
-                v9PlacedOiGlobal3250 != null
+                v9Ready3250
             ) {
 
                 fit.copy(
@@ -3583,37 +3482,78 @@ object DnpFacePipeline3250 {
                         continuity3250.coerceIn(0f, 1f) * 0.30f +
                         gap3250.coerceIn(0f, 1f) * 0.25f
                 ).coerceIn(0f, 1f)
+        val bottom3250 =
+            longEnough3250 &&
+                    (centerY3250 >= roiH3250 * 0.58f ||
+                            box3250.bottom >= roiH3250 * 0.68f) &&
+                    (horizontal3250 || curved3250)
 
-        val bottom3250 = longEnough3250 &&
-                (centerY3250 >= roiH3250 * 0.58f || box3250.bottom >= roiH3250 * 0.68f) &&
-                (horizontal3250 || curved3250)
-        if (bottom3250) return PrePolylineRole3250("BOTTOM", true, 4, score3250, "bottom_structural")
+        if (bottom3250) {
+            return PrePolylineRole3250(
+                "BOTTOM",
+                true,
+                4,
+                score3250,
+                "bottom_structural"
+            )
+        }
 
-        val side3250 = longEnough3250 &&
-                (centerX3250 <= roiW3250 * 0.36f || centerX3250 >= roiW3250 * 0.64f) &&
-                (vertical3250 || curved3250)
+        val top3250 =
+            longEnough3250 &&
+                    (centerY3250 <= roiH3250 * 0.42f ||
+                            box3250.top <= roiH3250 * 0.30f) &&
+                    (horizontal3250 || curved3250) &&
+                    arc3250 >= max(
+                24f,
+                roiShort3250 * 0.060f
+            )
+
+        if (top3250) {
+            return PrePolylineRole3250(
+                "TOP",
+                true,
+                1,
+                score3250 * 0.85f,
+                "top_candidate"
+            )
+        }
+
+        val side3250 =
+            longEnough3250 &&
+                    (horizontal3250 || vertical3250 || curved3250)
+
         if (side3250) {
-            val rightSide3250 = centerX3250 >= roiW3250 * 0.5f
-            val sector3250 = when (eyeLabel3250.uppercase(Locale.US)) {
-                "OD" -> if (rightSide3250) "NASAL" else "TEMPORAL"
-                "OI" -> if (rightSide3250) "TEMPORAL" else "NASAL"
-                else -> if (rightSide3250) "TEMPORAL" else "NASAL"
-            }
-            return PrePolylineRole3250(sector3250, true, 3, score3250, "side_structural")
+            val rightSide3250 =
+                centerX3250 >= roiW3250 * 0.5f
+
+            val sector3250 =
+                when (eyeLabel3250.uppercase(Locale.US)) {
+                    "OD" ->
+                        if (rightSide3250) "NASAL" else "TEMPORAL"
+
+                    "OI" ->
+                        if (rightSide3250) "TEMPORAL" else "NASAL"
+
+                    else ->
+                        if (rightSide3250) "TEMPORAL" else "NASAL"
+                }
+
+            return PrePolylineRole3250(
+                sector3250,
+                true,
+                3,
+                score3250,
+                "side_structural"
+            )
         }
 
-        val top3250 = longEnough3250 &&
-                (centerY3250 <= roiH3250 * 0.42f || box3250.top <= roiH3250 * 0.30f) &&
-                (horizontal3250 || curved3250) &&
-                arc3250 >= max(24f, roiShort3250 * 0.060f)
-        if (top3250) return PrePolylineRole3250("TOP", true, 1, score3250 * 0.85f, "top_candidate")
-
-        val support3250 = longEnough3250 && (horizontal3250 || vertical3250 || curved3250)
-        return if (support3250) {
-            PrePolylineRole3250("SUPPORT", true, 2, score3250 * 0.75f, "generic_support")
-        } else {
-            PrePolylineRole3250("NOISE", false, 0, score3250, "no_structural_shape")
-        }
+        return PrePolylineRole3250(
+            "NOISE",
+            false,
+            0,
+            score3250,
+            "no_structural_shape"
+        )
     }
 
     private fun filterExtractedPolylineNoise3250(
@@ -3622,28 +3562,9 @@ object DnpFacePipeline3250 {
         roiW3250: Int,
         roiH3250: Int
     ): List<EdgeMapPolylineDebug3250.Polyline3250> {
-        if (input3250.isEmpty()) return input3250
-        val classified3250 = input3250.map {
-            it to classifyPrePolylineRole3250(
-                eyeLabel3250 = eyeLabel3250,
-                poly3250 = it,
-                roiW3250 = roiW3250,
-                roiH3250 = roiH3250
-            )
-        }
-        Log.d(
-            TAG,
-            "POLY_GEOM_ROLE_FILTER3250[$eyeLabel3250] input=${input3250.size} output=${input3250.size} " +
-                    "bottom=${classified3250.count { it.second.sector3250 == "BOTTOM" }} " +
-                    "nasal=${classified3250.count { it.second.sector3250 == "NASAL" }} " +
-                    "temporal=${classified3250.count { it.second.sector3250 == "TEMPORAL" }} " +
-                    "top=${classified3250.count { it.second.sector3250 == "TOP" }} " +
-                    "support=${classified3250.count { it.second.sector3250 == "SUPPORT" }} " +
-                    "noise=${classified3250.count { it.second.sector3250 == "NOISE" }} " +
-                    "policy=geometry_audit_only_no_drop official=false geometryContinuityOwnsFiltering=true"
-        )
         return input3250
     }
+
     private fun filterPeriocularInternalPolys3250(
         eyeLabel3250: String,
         input3250: List<EdgeMapPolylineDebug3250.Polyline3250>,
@@ -4489,6 +4410,10 @@ object DnpFacePipeline3250 {
                 eyePolysFineGlobal3250 = irisRaw.eyePolysFineGlobal3250,
                 browPolysFineGlobal3250 = irisRaw.browPolysFineGlobal3250,
                 nosePolyFineGlobal3250 = irisRaw.nosePolyFineGlobal3250,
+                mouthPolyFineGlobal3250 = irisRaw.mouthPolyFineGlobal3250,
+                faceOvalFineGlobal3250 = irisRaw.faceOvalFineGlobal3250,
+                leftFaceSideFineGlobal3250 = irisRaw.leftFaceSideFineGlobal3250,
+                rightFaceSideFineGlobal3250 = irisRaw.rightFaceSideFineGlobal3250,
                 earPolysFineGlobal3250 = irisRaw.earPolysFineGlobal3250
             )
         } else {
@@ -4935,9 +4860,11 @@ object DnpFacePipeline3250 {
         yRefGlobal: Float,
         pupilXFracFromMid: Float = 0.33f,
         gapPx: Float = 0f,
-        widthScale: Float = 1.40f,
+        widthScale: Float = 1.30f,
         heightScale: Float = 1.60f,
-        pupilYFracFromTop: Float = 0.45f
+        pupilYFracFromTop: Float = 0.45f,
+        roiWOverride3250: Float? = null,
+        roiHOverride3250: Float? = null
     ): RectF {
 
         val midAtRef = mid.xAt(yRefGlobal, bmpW)
@@ -4954,12 +4881,35 @@ object DnpFacePipeline3250 {
                 )
         )
 
-        val roiW = max(
-            distMidToPupil / pupilXFracFromMid,
-            (expWpx * widthScale).coerceAtLeast(expWpx + 80f)
-        ).coerceIn(180f, w * 0.95f)
+        val roiW =
+            roiWOverride3250
+                ?.takeIf {
+                    it.isFinite() &&
+                            it > 0f
+                }
+                ?: max(
+                    distMidToPupil / pupilXFracFromMid,
+                    (expWpx * widthScale)
+                        .coerceAtLeast(
+                            expWpx + 80f
+                        )
+                )
+                    .coerceIn(
+                        180f,
+                        w * 0.95f
+                    )
 
-        val roiH = (expHpx * heightScale + 90f).coerceIn(180f, h * 0.90f)
+        val roiH =
+            roiHOverride3250
+                ?.takeIf {
+                    it.isFinite() &&
+                            it > 0f
+                }
+                ?: (expHpx * heightScale + 90f)
+                    .coerceIn(
+                        180f,
+                        h * 0.90f
+                    )
         val top = (pupil.y - roiH * pupilYFracFromTop).coerceIn(0f, h - 2f)
         val bottom = (top + roiH).coerceIn(top + 2f, h)
 
@@ -5068,6 +5018,65 @@ object DnpFacePipeline3250 {
         val expWpx = (filHboxMm.toFloat() * pxPerMmGuessFace)
         val expHpx = (filVboxMm.toFloat() * pxPerMmGuessFace)
 
+        val midXOdForRoi3250 =
+            pm.midline3250.xAt(
+                pm.pupilOdForRoi.y,
+                stillBmp.width
+            )
+
+        val midXOiForRoi3250 =
+            pm.midline3250.xAt(
+                pm.pupilOiForRoi.y,
+                stillBmp.width
+            )
+
+        val distMidToPupilOd3250 =
+            abs(
+                pm.pupilOdForRoi.x -
+                        midXOdForRoi3250
+            )
+
+        val distMidToPupilOi3250 =
+            abs(
+                pm.pupilOiForRoi.x -
+                        midXOiForRoi3250
+            )
+
+        val commonDistMidToPupil3250 =
+            max(
+                distMidToPupilOd3250,
+                distMidToPupilOi3250
+            )
+
+        val commonRoiW3250 =
+            max(
+                commonDistMidToPupil3250 / 0.33f,
+                (expWpx * 1.40f)
+                    .coerceAtLeast(
+                        expWpx + 80f
+                    )
+            )
+                .coerceIn(
+                    180f,
+                    stillBmp.width * 0.95f
+                )
+
+        val commonRoiH3250 =
+            (expHpx * 1.60f + 90f)
+                .coerceIn(
+                    180f,
+                    stillBmp.height * 0.90f
+                )
+
+        Log.d(
+            TAG,
+            "ROI_COMMON_SIZE3250 " +
+                    "odDist=${fmt13250(distMidToPupilOd3250)} " +
+                    "oiDist=${fmt13250(distMidToPupilOi3250)} " +
+                    "commonDist=${fmt13250(commonDistMidToPupil3250)} " +
+                    "commonW=${fmt13250(commonRoiW3250)} " +
+                    "commonH=${fmt13250(commonRoiH3250)}"
+        )
         Log.d(
             TAG,
             String.format(
@@ -5089,7 +5098,9 @@ object DnpFacePipeline3250 {
             bmpW = stillBmp.width,
             bmpH = stillBmp.height,
             expWpx = expWpx,
-            expHpx = expHpx
+            expHpx = expHpx,
+            roiWOverride3250 = commonRoiW3250,
+            roiHOverride3250 = commonRoiH3250
         )
 
         val roiOI0 = roiFromMidline40603250(
@@ -5099,9 +5110,10 @@ object DnpFacePipeline3250 {
             bmpW = stillBmp.width,
             bmpH = stillBmp.height,
             expWpx = expWpx,
-            expHpx = expHpx
+            expHpx = expHpx,
+            roiWOverride3250 = commonRoiW3250,
+            roiHOverride3250 = commonRoiH3250
         )
-
         val roiOdRectF = clampRectFToBmp3250(roiOD0, stillBmp.width, stillBmp.height)
         val roiOiRectF = clampRectFToBmp3250(roiOI0, stillBmp.width, stillBmp.height)
 
@@ -5328,6 +5340,8 @@ object DnpFacePipeline3250 {
     )
 
     private fun buildEdgeAnatomyMasksRoiLocal3250(
+        ctx3250: android.content.Context,
+        stillBmp3250: android.graphics.Bitmap,
         eyeLabel3250: String,
         iris3250: IrisPack3250,
         roi3250: android.graphics.Rect,
@@ -5336,41 +5350,355 @@ object DnpFacePipeline3250 {
         w3250: Int,
         h3250: Int
     ): EdgeAnatomyRoiMasks3250 {
+
         val n3250 = w3250 * h3250
-        if (w3250 <= 0 || h3250 <= 0 || n3250 <= 0 || !iris3250.ok) {
-            Log.d(TAG, "EDGE_MASKS_ROILOCAL3250[$eyeLabel3250] enabled=false reason=invalid_input")
-            return EdgeAnatomyRoiMasks3250(null, null)
+
+        if (
+            w3250 <= 0 ||
+            h3250 <= 0 ||
+            n3250 <= 0 ||
+            !iris3250.ok
+        ) {
+            Log.d(
+                TAG,
+                "EDGE_MASKS_ROILOCAL3250[$eyeLabel3250] enabled=false reason=invalid_input"
+            )
+
+            return EdgeAnatomyRoiMasks3250(
+                null,
+                null
+            )
         }
 
-        val pxMm3250 = pxPerMmGuess3250.takeIf { it.isFinite() && it > 0f } ?: 5.5f
-        val eyeKernelW3250 = 25
-        val eyeKernelH3250 = 45
-        val eyeStrokePx3250 = 17
-        val irisKernelW3250 = 9
-        val irisKernelH3250 = 9
+        /*
+         * TEST ACTUAL:
+         *
+         * No cambia todavía el algoritmo.
+         *
+         * Solamente genera dumps visuales de:
+         *
+         * 1) FACE_OVAL_INSIDE
+         * 2) FACE_OVAL_OUTSIDE
+         *
+         * exactamente en el ROI usado por cada ojo.
+         */
+
+        val pxMm3250 =
+            pxPerMmGuess3250
+                .takeIf {
+                    it.isFinite() &&
+                            it > 0f
+                }
+                ?: 5.5f
+
+        val eyeKernelW3250 = 27
+        val eyeKernelH3250 = 47
+        val eyeStrokePx3250 = 19
+
+        val irisKernelW3250 = 11
+        val irisKernelH3250 = 11
+
         val noseKernelW3250 = 21
         val noseKernelH3250 = 31
-        val earKernelW3250 = 12
-        val earKernelH3250 = 31
-        val earStrokePx3250 = 9
-        val browKernelW3250 = 25
-        val browKernelH3250 = 45
 
-        fun dilateAnisotropic3250(maskU83250: ByteArray, kernelW3250: Int, kernelH3250: Int): ByteArray {
-            if (maskU83250.size < n3250 || kernelW3250 <= 1 && kernelH3250 <= 1) return maskU83250
-            val src3250 = org.opencv.core.Mat(h3250, w3250, org.opencv.core.CvType.CV_8UC1)
-            val dst3250 = org.opencv.core.Mat()
-            val k3250 = org.opencv.imgproc.Imgproc.getStructuringElement(
-                org.opencv.imgproc.Imgproc.MORPH_ELLIPSE,
-                org.opencv.core.Size(kernelW3250.toDouble(), kernelH3250.toDouble())
+        val faceSideKernelW3250 = 41
+        val faceSideKernelH3250 = 69
+
+        val mouthKernelW3250 = 23
+        val mouthKernelH3250 = 33
+
+        val browKernelW3250 = 29
+        val browKernelH3250 = 49
+
+        // =========================================================
+        // DEBUG: guardar ByteArray U8 como PNG del ROI exacto
+        // =========================================================
+        fun dumpOutsideOnGrayRoi3250(
+            outsideMaskU83250: ByteArray,
+            name3250: String
+        ) {
+            if (
+                outsideMaskU83250.size != n3250 ||
+                w3250 <= 0 ||
+                h3250 <= 0
+            ) {
+                return
+            }
+
+            val roiBmp3250 =
+                Bitmap.createBitmap(
+                    stillBmp3250,
+                    roi3250.left,
+                    roi3250.top,
+                    w3250,
+                    h3250
+                )
+
+            val grayBmp3250 =
+                createBitmap(w3250, h3250)
+
+            val srcPixels3250 =
+                IntArray(n3250)
+
+            roiBmp3250.getPixels(
+                srcPixels3250,
+                0,
+                w3250,
+                0,
+                0,
+                w3250,
+                h3250
             )
-            src3250.put(0, 0, maskU83250)
-            org.opencv.imgproc.Imgproc.dilate(src3250, dst3250, k3250)
-            val out3250 = ByteArray(n3250)
-            dst3250.get(0, 0, out3250)
+
+            val outPixels3250 =
+                IntArray(n3250)
+
+            for (i3250 in 0 until n3250) {
+
+                val c3250 =
+                    srcPixels3250[i3250]
+
+                val r3250 =
+                    android.graphics.Color.red(c3250)
+
+                val g3250 =
+                    android.graphics.Color.green(c3250)
+
+                val b3250 =
+                    android.graphics.Color.blue(c3250)
+
+                val gray3250 =
+                    (
+                            0.299f * r3250 +
+                                    0.587f * g3250 +
+                                    0.114f * b3250
+                            )
+                        .roundToInt()
+                        .coerceIn(
+                            0,
+                            255
+                        )
+
+                val outside3250 =
+                    (
+                            outsideMaskU83250[i3250]
+                                .toInt() and 0xFF
+                            ) != 0
+
+                outPixels3250[i3250] =
+                    if (outside3250) {
+
+                        /*
+                         * OUTSIDE:
+                         * gray visible, pero oscurecido.
+                         *
+                         * Así vemos exactamente qué contenido real
+                         * está siendo clasificado como exterior.
+                         */
+                        val v3250 =
+                            (gray3250 * 0.40f)
+                                .roundToInt()
+                                .coerceIn(
+                                    0,
+                                    255
+                                )
+
+                        android.graphics.Color.rgb(
+                            v3250,
+                            v3250,
+                            v3250
+                        )
+
+                    } else {
+
+                        /*
+                         * INSIDE:
+                         * gray original intacto.
+                         */
+                        android.graphics.Color.rgb(
+                            gray3250,
+                            gray3250,
+                            gray3250
+                        )
+                    }
+            }
+
+            grayBmp3250.setPixels(
+                outPixels3250,
+                0,
+                w3250,
+                0,
+                0,
+                w3250,
+                h3250
+            )
+
+            saveRadialHoleDebugPng3250(
+                ctx3250 = ctx3250,
+                bmp3250 = grayBmp3250,
+                name3250 = name3250
+            )
+
+            roiBmp3250.recycle()
+            grayBmp3250.recycle()
+
+            Log.d(
+                TAG,
+                "FACE_OVAL_OUTSIDE_GRAY3250[$eyeLabel3250] saved=$name3250 " +
+                        "roi=${roi3250.left},${roi3250.top}," +
+                        "${roi3250.right},${roi3250.bottom} " +
+                        "size=${w3250}x${h3250}"
+            )
+        }
+
+        fun dilateAnisotropic3250(
+            maskU83250: ByteArray,
+            kernelW3250: Int,
+            kernelH3250: Int
+        ): ByteArray {
+
+            if (
+                maskU83250.size < n3250 ||
+                (
+                        kernelW3250 <= 1 &&
+                                kernelH3250 <= 1
+                        )
+            ) {
+                return maskU83250
+            }
+
+            val src3250 =
+                org.opencv.core.Mat(
+                    h3250,
+                    w3250,
+                    org.opencv.core.CvType.CV_8UC1
+                )
+
+            val dst3250 =
+                org.opencv.core.Mat()
+
+            val k3250 =
+                org.opencv.imgproc.Imgproc.getStructuringElement(
+                    org.opencv.imgproc.Imgproc.MORPH_ELLIPSE,
+                    org.opencv.core.Size(
+                        kernelW3250.toDouble(),
+                        kernelH3250.toDouble()
+                    )
+                )
+
+            src3250.put(
+                0,
+                0,
+                maskU83250
+            )
+
+            org.opencv.imgproc.Imgproc.dilate(
+                src3250,
+                dst3250,
+                k3250
+            )
+
+            val out3250 =
+                ByteArray(n3250)
+
+            dst3250.get(
+                0,
+                0,
+                out3250
+            )
+
             src3250.release()
             dst3250.release()
             k3250.release()
+
+            return out3250
+        }
+
+        fun drawOpenPolylineIntoMask3250(
+            polys3250: List<List<PointF>>,
+            strokePx3250: Int
+        ): ByteArray {
+
+            if (polys3250.isEmpty()) {
+                return ByteArray(n3250)
+            }
+
+            val mask3250 =
+                org.opencv.core.Mat.zeros(
+                    h3250,
+                    w3250,
+                    org.opencv.core.CvType.CV_8UC1
+                )
+
+            polys3250.forEach { poly3250 ->
+
+                val pts3250 =
+                    poly3250
+                        .filter {
+                            it.x.isFinite() &&
+                                    it.y.isFinite()
+                        }
+                        .map {
+                            org.opencv.core.Point(
+                                (
+                                        it.x -
+                                                roi3250.left.toFloat()
+                                        )
+                                    .roundToInt()
+                                    .coerceIn(
+                                        0,
+                                        w3250 - 1
+                                    )
+                                    .toDouble(),
+
+                                (
+                                        it.y -
+                                                roi3250.top.toFloat()
+                                        )
+                                    .roundToInt()
+                                    .coerceIn(
+                                        0,
+                                        h3250 - 1
+                                    )
+                                    .toDouble()
+                            )
+                        }
+
+                if (pts3250.size >= 2) {
+
+                    val mop3250 =
+                        org.opencv.core.MatOfPoint()
+
+                    mop3250.fromList(
+                        pts3250
+                    )
+
+                    org.opencv.imgproc.Imgproc.polylines(
+                        mask3250,
+                        listOf(mop3250),
+                        false,
+                        org.opencv.core.Scalar(255.0),
+                        strokePx3250.coerceIn(
+                            1,
+                            24
+                        )
+                    )
+
+                    mop3250.release()
+                }
+            }
+
+            val out3250 =
+                ByteArray(n3250)
+
+            mask3250.get(
+                0,
+                0,
+                out3250
+            )
+
+            mask3250.release()
+
             return out3250
         }
 
@@ -5379,227 +5707,201 @@ object DnpFacePipeline3250 {
             polys3250: List<List<PointF>>,
             strokePx3250: Int
         ): ByteArray {
-            if (baseMaskU83250.size < n3250 || polys3250.isEmpty()) return baseMaskU83250
-            val mask3250 = org.opencv.core.Mat(h3250, w3250, org.opencv.core.CvType.CV_8UC1)
-            mask3250.put(0, 0, baseMaskU83250)
+
+            if (
+                baseMaskU83250.size < n3250 ||
+                polys3250.isEmpty()
+            ) {
+                return baseMaskU83250
+            }
+
+            val mask3250 =
+                org.opencv.core.Mat(
+                    h3250,
+                    w3250,
+                    org.opencv.core.CvType.CV_8UC1
+                )
+
+            mask3250.put(
+                0,
+                0,
+                baseMaskU83250
+            )
+
             polys3250.forEach { poly3250 ->
-                val pts3250 = poly3250
-                    .filter { it.x.isFinite() && it.y.isFinite() }
-                    .map {
-                        org.opencv.core.Point(
-                            (it.x - roi3250.left.toFloat()).roundToInt().coerceIn(0, w3250 - 1).toDouble(),
-                            (it.y - roi3250.top.toFloat()).roundToInt().coerceIn(0, h3250 - 1).toDouble()
-                        )
-                    }
+
+                val pts3250 =
+                    poly3250
+                        .filter {
+                            it.x.isFinite() &&
+                                    it.y.isFinite()
+                        }
+                        .map {
+                            org.opencv.core.Point(
+                                (
+                                        it.x -
+                                                roi3250.left.toFloat()
+                                        )
+                                    .roundToInt()
+                                    .coerceIn(
+                                        0,
+                                        w3250 - 1
+                                    )
+                                    .toDouble(),
+
+                                (
+                                        it.y -
+                                                roi3250.top.toFloat()
+                                        )
+                                    .roundToInt()
+                                    .coerceIn(
+                                        0,
+                                        h3250 - 1
+                                    )
+                                    .toDouble()
+                            )
+                        }
+
                 if (pts3250.size >= 2) {
-                    val mop3250 = org.opencv.core.MatOfPoint()
-                    mop3250.fromList(pts3250)
+
+                    val mop3250 =
+                        org.opencv.core.MatOfPoint()
+
+                    mop3250.fromList(
+                        pts3250
+                    )
+
                     org.opencv.imgproc.Imgproc.polylines(
                         mask3250,
                         listOf(mop3250),
                         true,
                         org.opencv.core.Scalar(255.0),
-                        strokePx3250.coerceIn(1, 32)
-                    )
-                    mop3250.release()
-                }
-            }
-            val out3250 = ByteArray(n3250)
-            mask3250.get(0, 0, out3250)
-            mask3250.release()
-            return out3250
-        }
-
-        fun drawOpenPolylineIntoMask3250(
-            polys3250: List<List<PointF>>,
-            strokePx3250: Int
-        ): ByteArray {
-            if (polys3250.isEmpty()) return ByteArray(n3250)
-            val mask3250 = org.opencv.core.Mat.zeros(h3250, w3250, org.opencv.core.CvType.CV_8UC1)
-            polys3250.forEach { poly3250 ->
-                val pts3250 = poly3250
-                    .filter { it.x.isFinite() && it.y.isFinite() }
-                    .map {
-                        org.opencv.core.Point(
-                            (it.x - roi3250.left.toFloat()).roundToInt().coerceIn(0, w3250 - 1).toDouble(),
-                            (it.y - roi3250.top.toFloat()).roundToInt().coerceIn(0, h3250 - 1).toDouble()
+                        strokePx3250.coerceIn(
+                            1,
+                            32
                         )
-                    }
-                if (pts3250.size >= 2) {
-                    val mop3250 = org.opencv.core.MatOfPoint()
-                    mop3250.fromList(pts3250)
-                    org.opencv.imgproc.Imgproc.polylines(
-                        mask3250,
-                        listOf(mop3250),
-                        false,
-                        org.opencv.core.Scalar(255.0),
-                        strokePx3250.coerceIn(1, 24)
                     )
+
                     mop3250.release()
                 }
             }
-            val out3250 = ByteArray(n3250)
-            mask3250.get(0, 0, out3250)
+
+            val out3250 =
+                ByteArray(n3250)
+
+            mask3250.get(
+                0,
+                0,
+                out3250
+            )
+
             mask3250.release()
+
             return out3250
         }
 
-        fun nasalRightForClamp3250(nosePolys3250: List<List<PointF>>): Boolean {
-            val side3250 = eyeLabel3250.uppercase(Locale.US)
-            if (side3250 == "OD") return true
-            if (side3250 == "OI") return false
-            val noseBox3250 = bboxOf3250(nosePolys3250.flatten())
-            return (noseBox3250?.centerX() ?: pupilGlobal3250.x) > pupilGlobal3250.x
-        }
+        // =========================================================
+        // OJO + IRIS
+        // =========================================================
+        val eyePolys3250 =
+            eyePolysForRoi3250(
+                iris3250,
+                roi3250,
+                pupilGlobal3250
+            )
 
-        fun clampNoseToNasalSide3250(maskU83250: ByteArray, nosePolys3250: List<List<PointF>>): Pair<ByteArray, Int> {
-            if (maskU83250.size < n3250) return maskU83250 to -1
-            val nasalRight3250 = nasalRightForClamp3250(nosePolys3250)
-            val slabW3250 = max(w3250 * 0.38f, pxMm3250 * 8.0f)
-                .roundToInt()
-                .coerceIn(1, max(1, (w3250 * 0.52f).roundToInt()))
-            val clampX3250 = if (nasalRight3250) w3250 - slabW3250 else slabW3250 - 1
-            val out3250 = maskU83250.copyOf()
-            for (y3250 in 0 until h3250) {
-                val row3250 = y3250 * w3250
-                for (x3250 in 0 until w3250) {
-                    val keep3250 = if (nasalRight3250) x3250 >= clampX3250 else x3250 <= clampX3250
-                    if (!keep3250) out3250[row3250 + x3250] = 0
-                }
-            }
-            return out3250 to clampX3250
-        }
+        val eyeFillMask3250 =
+            rasterizeGlobalPolysToRoiMask3250(
+                eyePolys3250,
+                roi3250,
+                w3250,
+                h3250,
+                dilatePx3250 = 0
+            )
 
-        fun reinforceNoseBridgeCapsule3250(maskU83250: ByteArray, nosePolys3250: List<List<PointF>>): ByteArray {
-            if (maskU83250.size < n3250 || countNzU83250(maskU83250) >= max(120, (h3250 * 0.50f).roundToInt())) {
-                return maskU83250
-            }
-            val nasalRight3250 = nasalRightForClamp3250(nosePolys3250)
-            val noseBox3250 = bboxOf3250(nosePolys3250.flatten())
-            val defaultCx3250 = if (nasalRight3250) w3250 - max(8f, pxMm3250 * 3.0f) else max(8f, pxMm3250 * 3.0f)
-            val cx3250 = ((noseBox3250?.centerX() ?: (roi3250.left + defaultCx3250)) - roi3250.left.toFloat())
-                .takeIf { it.isFinite() }
-                ?.coerceIn(0f, (w3250 - 1).toFloat())
-                ?: defaultCx3250.coerceIn(0f, (w3250 - 1).toFloat())
-            val pupilYLocal3250 = (pupilGlobal3250.y - roi3250.top.toFloat()).coerceIn(0f, (h3250 - 1).toFloat())
-            val y03250 = (pupilYLocal3250 - pxMm3250 * 8.0f).coerceIn(0f, (h3250 - 1).toFloat())
-            val y13250 = (pupilYLocal3250 + pxMm3250 * 12.0f).coerceIn(0f, (h3250 - 1).toFloat())
-            val r3250 = max(8f, pxMm3250 * 2.6f)
-            val r23250 = r3250 * r3250
-            val out3250 = maskU83250.copyOf()
-            for (y3250 in 0 until h3250) {
-                val yf3250 = y3250.toFloat()
-                val nearestY3250 = yf3250.coerceIn(y03250, y13250)
-                val dy3250 = yf3250 - nearestY3250
-                val row3250 = y3250 * w3250
-                val xMin3250 = (cx3250 - r3250).roundToInt().coerceIn(0, w3250 - 1)
-                val xMax3250 = (cx3250 + r3250).roundToInt().coerceIn(0, w3250 - 1)
-                for (x3250 in xMin3250..xMax3250) {
-                    val dx3250 = x3250.toFloat() - cx3250
-                    if (dx3250 * dx3250 + dy3250 * dy3250 <= r23250) {
-                        out3250[row3250 + x3250] = 0xFF.toByte()
-                    }
-                }
-            }
-            return out3250
-        }
+        val eyeRawMask3250 =
+            drawClosedPolylineIntoMask3250(
+                baseMaskU83250 =
+                    eyeFillMask3250,
 
-        fun clampEarToTemporalEdge3250(maskU83250: ByteArray, earPolys3250: List<List<PointF>>): Pair<ByteArray, Int> {
-            if (maskU83250.size < n3250 || earPolys3250.isEmpty()) return maskU83250 to -1
-            val earBox3250 = bboxOf3250(earPolys3250.flatten()) ?: return ByteArray(n3250) to -1
-            val temporalLeft3250 = earBox3250.centerX() < pupilGlobal3250.x
-            val sideBandW3250 = max(20f, min(w3250 * 0.16f, pxMm3250 * 9.0f))
-                .roundToInt()
-                .coerceIn(1, w3250)
-            val clampX3250 = if (temporalLeft3250) sideBandW3250 - 1 else w3250 - sideBandW3250
-            val out3250 = maskU83250.copyOf()
-            for (y3250 in 0 until h3250) {
-                val row3250 = y3250 * w3250
-                for (x3250 in 0 until w3250) {
-                    val keep3250 = if (temporalLeft3250) x3250 <= clampX3250 else x3250 >= clampX3250
-                    if (!keep3250) out3250[row3250 + x3250] = 0
-                }
-            }
-            return out3250 to clampX3250
-        }
+                polys3250 =
+                    eyePolys3250,
 
-        val eyePolys3250 = eyePolysForRoi3250(iris3250, roi3250, pupilGlobal3250)
-        val eyeFillMask3250 = rasterizeGlobalPolysToRoiMask3250(
-            eyePolys3250,
-            roi3250,
-            w3250,
-            h3250,
-            dilatePx3250 = 0
-        )
-        val eyeRawMask3250 = drawClosedPolylineIntoMask3250(
-            baseMaskU83250 = eyeFillMask3250,
-            polys3250 = eyePolys3250,
-            strokePx3250 = eyeStrokePx3250
-        )
-        val eyeExpandedMask3250 = dilateAnisotropic3250(eyeRawMask3250, eyeKernelW3250, eyeKernelH3250)
+                strokePx3250 =
+                    eyeStrokePx3250
+            )
 
-        val irisRawMask3250 = buildIrisDiskMaskRoiLocal3250(
-            eyePolys3250 = eyePolys3250,
-            roi3250 = roi3250,
-            pupilGlobal3250 = pupilGlobal3250,
-            w3250 = w3250,
-            h3250 = h3250
-        )
-        val irisExpandedMask3250 = dilateAnisotropic3250(irisRawMask3250, irisKernelW3250, irisKernelH3250)
+        val eyeExpandedMask3250 =
+            dilateAnisotropic3250(
+                eyeRawMask3250,
+                eyeKernelW3250,
+                eyeKernelH3250
+            )
 
-        val browPolys3250 = nearestPolysForRoiLocalMask3250(
-            polys3250 = iris3250.browPolysFineGlobal3250,
-            roi3250 = roi3250,
-            pupilGlobal3250 = pupilGlobal3250,
-            marginX3250 = max(10f, pxMm3250 * 2.0f),
-            marginY3250 = max(12f, pxMm3250 * 3.0f),
-            maxCount3250 = 1
-        )
-        val browRawMask3250 = rasterizeGlobalPolysToRoiMask3250(
-            browPolys3250,
-            roi3250,
-            w3250,
-            h3250,
-            dilatePx3250 = 0
-        )
-        val nosePolys3250 = nearestPolysForRoiLocalMask3250(
-            polys3250 = listOf(iris3250.nosePolyFineGlobal3250).filter { it.size >= 3 },
-            roi3250 = roi3250,
-            pupilGlobal3250 = pupilGlobal3250,
-            marginX3250 = max(10f, pxMm3250 * 2.5f),
-            marginY3250 = max(10f, pxMm3250 * 2.0f),
-            maxCount3250 = 1
-        )
-        val noseMaskRaw3250 = rasterizeGlobalPolysToRoiMask3250(
-            nosePolys3250,
-            roi3250,
-            w3250,
-            h3250,
-            dilatePx3250 = 0
-        )
-        val noseClampedRaw3250 = clampNoseToNasalSide3250(noseMaskRaw3250, nosePolys3250)
-        val noseReinforced3250 = reinforceNoseBridgeCapsule3250(noseClampedRaw3250.first, nosePolys3250)
-        val noseExpandedPreClamp3250 = dilateAnisotropic3250(noseReinforced3250, noseKernelW3250, noseKernelH3250)
-        val noseExpanded3250 = clampNoseToNasalSide3250(noseExpandedPreClamp3250, nosePolys3250)
+        val irisRawMask3250 =
+            buildIrisDiskMaskRoiLocal3250(
+                eyePolys3250 =
+                    eyePolys3250,
 
-        val earPolys3250 = nearestPolysForRoiLocalMask3250(
-            polys3250 = iris3250.earPolysFineGlobal3250,
-            roi3250 = roi3250,
-            pupilGlobal3250 = pupilGlobal3250,
-            marginX3250 = max(18f, pxMm3250 * 5.0f),
-            marginY3250 = max(28f, pxMm3250 * 9.0f),
-            maxCount3250 = 1
-        )
-        val earRawStroke3250 = drawOpenPolylineIntoMask3250(
-            polys3250 = earPolys3250,
-            strokePx3250 = earStrokePx3250
-        )
-        val earRawMask3250 = clampEarToTemporalEdge3250(earRawStroke3250, earPolys3250)
-        val earExpandedPreClamp3250 = dilateAnisotropic3250(earRawMask3250.first, earKernelW3250, earKernelH3250)
-        val earExpandedMask3250 = clampEarToTemporalEdge3250(earExpandedPreClamp3250, earPolys3250)
+                roi3250 =
+                    roi3250,
 
-        val eyeNoseMask3250 = mergeMasksU83250(eyeExpandedMask3250, irisExpandedMask3250, noseExpanded3250.first)
-        val hardMask3250 = mergeMasksU83250(eyeNoseMask3250, earExpandedMask3250.first)
+                pupilGlobal3250 =
+                    pupilGlobal3250,
+
+                w3250 =
+                    w3250,
+
+                h3250 =
+                    h3250
+            )
+
+        val irisExpandedMask3250 =
+            dilateAnisotropic3250(
+                irisRawMask3250,
+                irisKernelW3250,
+                irisKernelH3250
+            )
+
+        // =========================================================
+        // CEJA -> SOFT
+        // =========================================================
+        val browPolys3250 =
+            nearestPolysForRoiLocalMask3250(
+                polys3250 =
+                    iris3250.browPolysFineGlobal3250,
+
+                roi3250 =
+                    roi3250,
+
+                pupilGlobal3250 =
+                    pupilGlobal3250,
+
+                marginX3250 =
+                    max(
+                        12f,
+                        pxMm3250 * 2.5f
+                    ),
+
+                marginY3250 =
+                    max(
+                        16f,
+                        pxMm3250 * 3.5f
+                    ),
+
+                maxCount3250 =
+                    1
+            )
+
+        val browRawMask3250 =
+            rasterizeGlobalPolysToRoiMask3250(
+                browPolys3250,
+                roi3250,
+                w3250,
+                h3250,
+                dilatePx3250 = 0
+            )
+
         val browSoftMask3250 =
             dilateAnisotropic3250(
                 browRawMask3250,
@@ -5607,35 +5909,436 @@ object DnpFacePipeline3250 {
                 browKernelH3250
             )
 
-        val softMask3250 =
-            browSoftMask3250.takeIf { countNzU83250(it) > 0 }
-        val eyeNoseMaskNz3250 = countNzU83250(eyeNoseMask3250)
-        val hardNz3250 = countNzU83250(hardMask3250)
-        val softNz3250 = countNzU83250(softMask3250)
+        // =========================================================
+        // NARIZ
+        // =========================================================
+        val nosePolys3250 =
+            nearestPolysForRoiLocalMask3250(
+                polys3250 =
+                    listOf(
+                        iris3250.nosePolyFineGlobal3250
+                    )
+                        .filter {
+                            it.size >= 3
+                        },
 
+                roi3250 =
+                    roi3250,
+
+                pupilGlobal3250 =
+                    pupilGlobal3250,
+
+                marginX3250 =
+                    max(
+                        18f,
+                        pxMm3250 * 4.0f
+                    ),
+
+                marginY3250 =
+                    max(
+                        18f,
+                        pxMm3250 * 4.0f
+                    ),
+
+                maxCount3250 =
+                    1
+            )
+
+        val noseRawMask3250 =
+            rasterizeGlobalPolysToRoiMask3250(
+                nosePolys3250,
+                roi3250,
+                w3250,
+                h3250,
+                dilatePx3250 = 0
+            )
+
+        val noseExpandedMask3250 =
+            dilateAnisotropic3250(
+                noseRawMask3250,
+                noseKernelW3250,
+                noseKernelH3250
+            )
+
+        // =========================================================
+        // LATERAL CARA
+        // =========================================================
+        val faceSideCandidates3250 =
+            listOf(
+                iris3250.leftFaceSideFineGlobal3250,
+                iris3250.rightFaceSideFineGlobal3250
+            )
+                .filter {
+                    it.size >= 3
+                }
+
+        val faceSidePolys3250 =
+            nearestPolysForRoiLocalMask3250(
+                polys3250 =
+                    faceSideCandidates3250,
+
+                roi3250 =
+                    roi3250,
+
+                pupilGlobal3250 =
+                    pupilGlobal3250,
+
+                marginX3250 =
+                    max(
+                        28f,
+                        pxMm3250 * 8.0f
+                    ),
+
+                marginY3250 =
+                    max(
+                        36f,
+                        pxMm3250 * 11.0f
+                    ),
+
+                maxCount3250 =
+                    1
+            )
+
+        val faceSideRawMask3250 =
+            drawOpenPolylineIntoMask3250(
+                polys3250 =
+                    faceSidePolys3250,
+
+                strokePx3250 =
+                    11
+            )
+
+        val faceSideExpandedMask3250 =
+            dilateAnisotropic3250(
+                faceSideRawMask3250,
+                faceSideKernelW3250,
+                faceSideKernelH3250
+            )
+
+        // =========================================================
+        // BOCA
+        // =========================================================
+        val mouthPolys3250 =
+            nearestPolysForRoiLocalMask3250(
+                polys3250 =
+                    listOf(
+                        iris3250.mouthPolyFineGlobal3250
+                    )
+                        .filter {
+                            it.size >= 3
+                        },
+
+                roi3250 =
+                    roi3250,
+
+                pupilGlobal3250 =
+                    pupilGlobal3250,
+
+                marginX3250 =
+                    max(
+                        16f,
+                        pxMm3250 * 4.0f
+                    ),
+
+                marginY3250 =
+                    max(
+                        24f,
+                        pxMm3250 * 6.0f
+                    ),
+
+                maxCount3250 =
+                    1
+            )
+
+        val mouthRawMask3250 =
+            rasterizeGlobalPolysToRoiMask3250(
+                mouthPolys3250,
+                roi3250,
+                w3250,
+                h3250,
+                dilatePx3250 = 0
+            )
+
+        val mouthExpandedMask3250 =
+            dilateAnisotropic3250(
+                mouthRawMask3250,
+                mouthKernelW3250,
+                mouthKernelH3250
+            )
+
+        // =========================================================
+        // FACE OVAL
+        // =========================================================
+        val faceOvalPolys3250 =
+            listOf(
+                iris3250.faceOvalFineGlobal3250
+            )
+                .filter {
+                    it.size >= 3
+                }
+
+        val faceOvalInsideRawMask3250 =
+            rasterizeGlobalPolysToRoiMask3250(
+                faceOvalPolys3250,
+                roi3250,
+                w3250,
+                h3250,
+                dilatePx3250 = 0
+            )
+
+// ---------------------------------------------------------
+// FACE OVAL EN MM
+//
+// 0 .. 3 mm  -> NEUTRAL
+// 3 .. 6 mm  -> SOFT
+// > 6 mm     -> HARD
+// ---------------------------------------------------------
+
+        val faceOvalNeutralMm3250 =
+            3.0f
+
+        val faceOvalHardStartMm3250 =
+            6.0f
+
+
+// ---------------------------------------------------------
+// LIMITE NEUTRAL
+// ---------------------------------------------------------
+
+        val faceOvalNeutralRadiusPx3250 =
+            max(
+                1,
+                (pxMm3250 * faceOvalNeutralMm3250)
+                    .roundToInt()
+            )
+
+        val faceOvalNeutralKernel3250 =
+            faceOvalNeutralRadiusPx3250 * 2 + 1
+
+        val faceOvalInsideMask3250 =
+            dilateAnisotropic3250(
+                faceOvalInsideRawMask3250,
+                faceOvalNeutralKernel3250,
+                faceOvalNeutralKernel3250
+            )
+
+
+// ---------------------------------------------------------
+// LIMITE EXTERIOR DEL SOFT
+//
+// Todo lo que queda dentro de esta máscara
+// pero fuera de faceOvalInsideMask3250
+// pertenece a la banda SOFT.
+// ---------------------------------------------------------
+
+        val faceOvalHardStartRadiusPx3250 =
+            max(
+                faceOvalNeutralRadiusPx3250 + 1,
+                (pxMm3250 * faceOvalHardStartMm3250)
+                    .roundToInt()
+            )
+
+        val faceOvalHardStartKernel3250 =
+            faceOvalHardStartRadiusPx3250 * 2 + 1
+
+        val faceOvalSoftOuterMask3250 =
+            dilateAnisotropic3250(
+                faceOvalInsideRawMask3250,
+                faceOvalHardStartKernel3250,
+                faceOvalHardStartKernel3250
+            )
+
+
+// ---------------------------------------------------------
+// BANDA SOFT
+//
+// fuera de 3 mm
+// pero todavía dentro de 6 mm
+// ---------------------------------------------------------
+
+        val outsideFaceSoftMask3250 =
+            if (
+                faceOvalPolys3250.isNotEmpty() &&
+                countNzU83250(faceOvalInsideMask3250) > 0 &&
+                countNzU83250(faceOvalSoftOuterMask3250) > 0
+            ) {
+
+                ByteArray(n3250) { i3250 ->
+
+                    val insideNeutral3250 =
+                        (
+                                faceOvalInsideMask3250[
+                                    i3250
+                                ].toInt() and 0xFF
+                                ) != 0
+
+                    val insideSoftOuter3250 =
+                        (
+                                faceOvalSoftOuterMask3250[
+                                    i3250
+                                ].toInt() and 0xFF
+                                ) != 0
+
+                    if (
+                        !insideNeutral3250 &&
+                        insideSoftOuter3250
+                    ) {
+                        0xFF.toByte()
+                    } else {
+                        0
+                    }
+                }
+
+            } else {
+
+                ByteArray(n3250)
+            }
+
+
+// ---------------------------------------------------------
+// ZONA HARD
+//
+// todo lo que queda más allá de 6 mm
+// ---------------------------------------------------------
+
+        val outsideFaceHardMask3250 =
+            if (
+                faceOvalPolys3250.isNotEmpty() &&
+                countNzU83250(faceOvalSoftOuterMask3250) > 0
+            ) {
+
+                ByteArray(n3250) { i3250 ->
+
+                    val insideSoftOuter3250 =
+                        (
+                                faceOvalSoftOuterMask3250[
+                                    i3250
+                                ].toInt() and 0xFF
+                                ) != 0
+
+                    if (!insideSoftOuter3250) {
+                        0xFF.toByte()
+                    } else {
+                        0
+                    }
+                }
+
+            } else {
+
+                ByteArray(n3250)
+            }
+// =========================================================
+// ---------------------------------------------------------
+// DEBUG FACE OVAL TODO EN UNO
+//
+// 0   = nada
+// 85  = zona neutral (cara + 0..3 mm)
+// 170 = banda soft (3..6 mm)
+// 255 = zona hard (>6 mm)
+// ---------------------------------------------------------
+
+        val faceOvalAllDebugMask3250 =
+            ByteArray(n3250) { i3250 ->
+
+                val soft3250 =
+                    (outsideFaceSoftMask3250[i3250].toInt() and 0xFF) != 0
+
+                val hard3250 =
+                    (outsideFaceHardMask3250[i3250].toInt() and 0xFF) != 0
+
+                if (soft3250 || hard3250) {
+                    0xFF.toByte()
+                } else {
+                    0
+                }
+            }
+
+        dumpOutsideOnGrayRoi3250(
+            outsideMaskU83250 =
+                faceOvalAllDebugMask3250,
+
+            name3250 =
+                "FACE_OVAL_ZONES_GRAY_${eyeLabel3250}_3250.png"
+        )
+// ---------------------------------------------------------
+// HARD FINAL
+//
+// HARD solamente donde realmente queremos eliminar evidencia.
+// Ojo HARD = ojo + párpados.
+// Nariz HARD = región segura.
+// ---------------------------------------------------------
+        val hardMask3250 =
+            mergeMasksU83250(
+                eyeExpandedMask3250,
+                irisExpandedMask3250,
+                noseExpandedMask3250,
+                outsideFaceHardMask3250
+            )
+
+// ---------------------------------------------------------
+// SOFT FINAL
+//
+// Anatomía secundaria:
+// baja prioridad pero NO elimina completamente la evidencia.
+// Face oval queda al MISMO NIVEL de decisión que ceja.
+// ---------------------------------------------------------
+        val softMaskMerged3250 =
+            mergeMasksU83250(
+                browSoftMask3250,
+                faceSideExpandedMask3250,
+                mouthExpandedMask3250,
+                outsideFaceSoftMask3250
+            )
+        val softMask3250 =
+            softMaskMerged3250
+                .takeIf {
+                    countNzU83250(it) > 0
+                }
+
+        val hardNz3250 =
+            countNzU83250(
+                hardMask3250
+            )
+
+        val softNz3250 =
+            countNzU83250(
+                softMask3250
+            )
 
         Log.d(
             TAG,
             "EDGE_MASKS_ROILOCAL3250[$eyeLabel3250] enabled=true " +
-                    "eyeRawNZ=${countNzU83250(eyeRawMask3250)} eyeExpandedNZ=${countNzU83250(eyeExpandedMask3250)} " +
+                    "policy=AGGRESSIVE_LANDMARK_MASK_V3 " +
+                    "eyeNZ=${countNzU83250(eyeExpandedMask3250)} " +
                     "irisNZ=${countNzU83250(irisExpandedMask3250)} " +
-                    "noseRawNZ=${countNzU83250(noseMaskRaw3250)} noseExpandedNZ=${countNzU83250(noseExpanded3250.first)} " +
-                    "noseClampX=${noseExpanded3250.second} earRawNZ=${countNzU83250(earRawMask3250.first)} " +
-                    "earExpandedNZ=${countNzU83250(earExpandedMask3250.first)} earClampX=${earExpandedMask3250.second} " +
-                    "browRawNZ=${countNzU83250(browRawMask3250)} " +
+                    "noseRawNZ=${countNzU83250(noseRawMask3250)} " +
+                    "noseExpandedNZ=${countNzU83250(noseExpandedMask3250)} " +
+                    "faceSideRawNZ=${countNzU83250(faceSideRawMask3250)} " +
+                    "faceSideExpandedNZ=${countNzU83250(faceSideExpandedMask3250)} " +
+                    "mouthNZ=${countNzU83250(mouthExpandedMask3250)} " +
+                    "faceOvalInsideNZ=${countNzU83250(faceOvalInsideMask3250)} " +
+                    "faceOvalNeutralRadiusPx=$faceOvalNeutralRadiusPx3250 " +
+                    "faceOvalHardStartRadiusPx=$faceOvalHardStartRadiusPx3250 " +
+                    "outsideFaceSoftNZ=${countNzU83250(outsideFaceSoftMask3250)} " +
+                    "outsideFaceHardNZ=${countNzU83250(outsideFaceHardMask3250)} " +
                     "browSoftNZ=${countNzU83250(browSoftMask3250)} " +
-                    "eyeNoseMaskNZ=$eyeNoseMaskNz3250 hardNZ=$hardNz3250 softNZ=$softNz3250 " +
-                    "eyeKernel=${eyeKernelW3250}x${eyeKernelH3250} noseKernel=${noseKernelW3250}x${noseKernelH3250} " +
-                    "earKernel=${earKernelW3250}x${earKernelH3250} browKernel=${browKernelW3250}x${browKernelH3250} " +
-                    "policy=edge_map_only hard=eye_lid_iris_immediate_nose_ear_v2 soft=brow"
+                    "hardNZ=$hardNz3250 softNZ=$softNz3250 " +
+                    "noseKernel=${noseKernelW3250}x${noseKernelH3250} " +
+                    "faceSideKernel=${faceSideKernelW3250}x${faceSideKernelH3250} " +
+                    "browKernel=${browKernelW3250}x${browKernelH3250}"
         )
 
         return EdgeAnatomyRoiMasks3250(
-            hardVetoU83250 = hardMask3250.takeIf { hardNz3250 > 0 },
-            softVetoU83250 = softMask3250
+            hardVetoU83250 =
+                hardMask3250
+                    .takeIf {
+                        hardNz3250 > 0
+                    },
+
+            softVetoU83250 =
+                softMask3250
         )
     }
-
     private fun nearestPolysForRoiLocalMask3250(
         polys3250: List<List<PointF>>,
         roi3250: android.graphics.Rect,
@@ -5879,150 +6582,6 @@ object DnpFacePipeline3250 {
         val maxStep3250 = steps3250.maxOrNull()?.takeIf { it.isFinite() } ?: return 0f
         return (1f - ((maxStep3250 - medianStep3250) / max(1f, medianStep3250 * 8f))).coerceIn(0f, 1f)
     }
-    private fun dumpFilContactGate3250(
-        ctx3250: Context,
-        eye3250: String,
-        grayU83250: ByteArray,
-        w3250: Int,
-        h3250: Int,
-        filPtsLocal3250: List<PointF>,
-        rawFirstPolys3250: List<EdgeMapPolylineDebug3250.Polyline3250>,
-        rejectedPolys3250: List<EdgeMapPolylineDebug3250.Polyline3250>,
-        contactPolys3250: List<EdgeMapPolylineDebug3250.Polyline3250>,
-        dumpName3250: String
-    ) {
-        try {
-            val bmp3250 =
-                createBitmap(w3250, h3250)
-
-            val px3250 = IntArray(w3250 * h3250)
-            for (i3250 in 0 until w3250 * h3250) {
-                val g3250 = grayU83250.getOrNull(i3250)?.toInt()?.and(0xFF) ?: 0
-                px3250[i3250] = Color.rgb(g3250, g3250, g3250)
-            }
-
-            bmp3250.setPixels(
-                px3250,
-                0,
-                w3250,
-                0,
-                0,
-                w3250,
-                h3250
-            )
-
-            val canvas3250 = Canvas(bmp3250)
-
-            val rawPaint3250 = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                color = Color.argb(120, 255, 255, 255)
-                strokeWidth = 2f
-                style = Paint.Style.STROKE
-            }
-
-            val rejectedPaint3250 = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                color = Color.argb(230, 40, 140, 255)
-                strokeWidth = 3f
-                style = Paint.Style.STROKE
-            }
-
-            val contactPaint3250 = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                color = Color.argb(255, 0, 255, 0)
-                strokeWidth = 4f
-                style = Paint.Style.STROKE
-            }
-
-            val filPaint3250 = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                color = Color.argb(255, 255, 180, 0)
-                strokeWidth = 3f
-                style = Paint.Style.STROKE
-            }
-
-            drawGatePolys3250(canvas3250, rawFirstPolys3250, rawPaint3250)
-            drawGatePolys3250(canvas3250, rejectedPolys3250, rejectedPaint3250)
-            drawGatePolys3250(canvas3250, contactPolys3250, contactPaint3250)
-            drawGatePointLoop3250(canvas3250, filPtsLocal3250, filPaint3250)
-
-            val dir3250 = ctx3250.getExternalFilesDir("Pictures")
-            if (dir3250 != null) {
-                val file3250 = java.io.File(dir3250, dumpName3250)
-
-                java.io.FileOutputStream(file3250).use { out3250 ->
-                    bmp3250.compress(Bitmap.CompressFormat.PNG, 100, out3250)
-                }
-
-                Log.d(
-                    TAG,
-                    "FIL_CONTACT_GATE_DUMP3250[$eye3250] " +
-                            "file=${file3250.absolutePath} " +
-                            "rawPolys=${rawFirstPolys3250.size} " +
-                            "rawPts=${rawFirstPolys3250.sumOf { it.pointsLocal.size }} " +
-                            "rejectedPolys=${rejectedPolys3250.size} " +
-                            "rejectedPts=${rejectedPolys3250.sumOf { it.pointsLocal.size }} " +
-                            "contactPolys=${contactPolys3250.size} " +
-                            "contactPts=${contactPolys3250.sumOf { it.pointsLocal.size }} " +
-                            "filPts=${filPtsLocal3250.size}"
-                )
-            }
-        } catch (t3250: Throwable) {
-            Log.w(
-                TAG,
-                "FIL_CONTACT_GATE_DUMP_FAIL3250[$eye3250] ${t3250.message}",
-                t3250
-            )
-        }
-    }
-
-    private fun drawGatePolys3250(
-        canvas3250: Canvas,
-        polys3250: List<EdgeMapPolylineDebug3250.Polyline3250>,
-        paint3250: Paint
-    ) {
-        polys3250.forEach { poly3250 ->
-            drawGatePointLine3250(canvas3250, poly3250.pointsLocal, paint3250)
-        }
-    }
-
-    private fun drawGatePointLoop3250(
-        canvas3250: Canvas,
-        pts3250: List<PointF>,
-        paint3250: Paint
-    ) {
-        if (pts3250.size < 2) return
-
-        drawGatePointLine3250(canvas3250, pts3250, paint3250)
-
-        val first3250 = pts3250.first()
-        val last3250 = pts3250.last()
-
-        canvas3250.drawLine(
-            last3250.x,
-            last3250.y,
-            first3250.x,
-            first3250.y,
-            paint3250
-        )
-    }
-
-    private fun drawGatePointLine3250(
-        canvas3250: Canvas,
-        pts3250: List<PointF>,
-        paint3250: Paint
-    ) {
-        if (pts3250.size < 2) return
-
-        for (i3250 in 1 until pts3250.size) {
-            val a3250 = pts3250[i3250 - 1]
-            val b3250 = pts3250[i3250]
-
-            canvas3250.drawLine(
-                a3250.x,
-                a3250.y,
-                b3250.x,
-                b3250.y,
-                paint3250
-            )
-        }
-    }
 
     private fun scalePtsAroundBBoxCenter3250(
         pts3250: List<PointF>,
@@ -6255,5 +6814,5 @@ object DnpFacePipeline3250 {
             )
         }
     }
-}
 
+}
