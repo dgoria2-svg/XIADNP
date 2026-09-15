@@ -63,6 +63,7 @@ tasks.withType<KotlinCompile>().configureEach {
 
 
 dependencies {
+    implementation("com.android.billingclient:billing-ktx:9.1.0")
     // ⚠️ Importante: NO mezcles "libs.androidx.camera.*" con strings con versión distinta.
     // Elegí uno solo (catálogo o hardcode) y que TODAS las camera-* tengan la MISMA versión.
 
