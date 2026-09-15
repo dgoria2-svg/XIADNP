@@ -97,6 +97,12 @@ object DnpBurstOrchestrator3250 {
         private val bestK = ArrayList<Shot3250>(max(1, cfg.topK))
 
         fun start() {
+            File(ctx.cacheDir, "dnp_burst_3250")
+                .listFiles()
+                ?.forEach { staleFile3250 ->
+                    runCatching { staleFile3250.delete() }
+                }
+
             captureNext()
         }
 
