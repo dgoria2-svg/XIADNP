@@ -6,12 +6,15 @@ import android.graphics.BitmapFactory
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
+import android.graphics.Path
+import android.graphics.PointF
 import android.graphics.RectF
 import android.graphics.Typeface
 import android.graphics.pdf.PdfDocument
 import android.net.Uri
 import com.dg.precaldnp.R
 import com.dg.precaldnp.model.MeasurementResult
+import com.dg.precaldnp.vision.FilContourBuilder3250
 import java.io.File
 import java.io.FileInputStream
 import java.io.FileOutputStream
@@ -26,7 +29,8 @@ object DnpPdfExporter3250 {
         ctx3250: Context,
         result3250: MeasurementResult,
         orderId3250: String?,
-        imageUri3250: Uri?
+        imageUri3250: Uri?,
+        flatFilText3250: String?
     ): File? {
         val safeOrder3250 =
             orderId3250
@@ -64,7 +68,8 @@ object DnpPdfExporter3250 {
                 canvas3250 = canvas3250,
                 result3250 = result3250,
                 orderId3250 = orderId3250,
-                imageUri3250 = imageUri3250
+                imageUri3250 = imageUri3250,
+                flatFilText3250 = flatFilText3250
             )
 
             pdf3250.finishPage(page3250)
@@ -89,7 +94,8 @@ object DnpPdfExporter3250 {
         canvas3250: Canvas,
         result3250: MeasurementResult,
         orderId3250: String?,
-        imageUri3250: Uri?
+        imageUri3250: Uri?,
+        flatFilText3250: String?
     ) {
         canvas3250.drawColor(Color.WHITE)
 
@@ -222,11 +228,11 @@ object DnpPdfExporter3250 {
                 34f,
                 126f,
                 561f,
-                395f
+                285f
             )
 
         if (image3250 != null) {
-            drawCenterCrop3250(
+            drawFitCenter3250(
                 canvas3250,
                 image3250,
                 imageBox3250
@@ -240,6 +246,25 @@ object DnpPdfExporter3250 {
             )
         }
 
+        val filProjectionBox3250 =
+            RectF(
+                34f,
+                299f,
+                561f,
+                507f
+            )
+
+        drawFilProjection3250(
+            ctx3250 = ctx3250,
+            canvas3250 = canvas3250,
+            box3250 = filProjectionBox3250,
+            result3250 = result3250,
+            flatFilText3250 = flatFilText3250,
+            cardPaint3250 = paintCard3250,
+            sectionPaint3250 = paintSection3250,
+            labelPaint3250 = paintLabel3250
+        )
+
         val cardGap3250 = 12f
         val cardW3250 =
             (
@@ -250,8 +275,8 @@ object DnpPdfExporter3250 {
 
         val leftX3250 = 34f
         val rightX3250 = leftX3250 + cardW3250 + cardGap3250
-        val top3250 = 414f
-        val cardH3250 = 176f
+        val top3250 = 519f
+        val cardH3250 = 127f
 
         drawCard3250(
             ctx3250 = ctx3250,
@@ -325,8 +350,8 @@ object DnpPdfExporter3250 {
             cardPaint3250 = paintCard3250
         )
 
-        val bottomTop3250 = 604f
-        val bottomH3250 = 130f
+        val bottomTop3250 = 658f
+        val bottomH3250 = 90f
 
         drawCard3250(
             ctx3250 = ctx3250,
@@ -389,6 +414,652 @@ object DnpPdfExporter3250 {
         logo3250?.recycle()
     }
 
+    private fun drawFilProjection3250(
+        ctx3250: Context,
+        canvas3250: Canvas,
+        box3250: RectF,
+        result3250: MeasurementResult,
+        flatFilText3250: String?,
+        cardPaint3250: Paint,
+        sectionPaint3250: Paint,
+        labelPaint3250: Paint
+    ) {
+        canvas3250.drawRoundRect(
+            box3250,
+            12f,
+            12f,
+            cardPaint3250
+        )
+
+        canvas3250.drawText(
+            ctx3250.getString(
+                R.string.pdf_section_fil_projection
+            ),
+            box3250.left + 16f,
+            box3250.top + 20f,
+            sectionPaint3250
+        )
+
+        labelPaint3250.textAlign =
+            Paint.Align.RIGHT
+
+        canvas3250.drawText(
+            ctx3250.getString(
+                R.string.pdf_fil_scale_note
+            ),
+            box3250.right - 16f,
+            box3250.top + 20f,
+            labelPaint3250
+        )
+
+        labelPaint3250.textAlign =
+            Paint.Align.LEFT
+
+        val contours3250 =
+            flatFilText3250
+                ?.takeIf {
+                    it.isNotBlank()
+                }
+                ?.let { text3250 ->
+                    runCatching {
+                        FilContourBuilder3250
+                            .buildOdOiFromFilTextAsIs3250(
+                                text3250
+                            )
+                    }.getOrNull()
+                }
+                ?: return
+
+        val od3250 =
+            contours3250.od
+
+        val oi3250 =
+            contours3250.oi
+
+        val bridgeMm3250 =
+            prefer3250(
+                result3250.puenteOmaMm3250,
+                result3250.puenteMm
+            )
+                .takeIf {
+                    it.isFinite() &&
+                        it >= 0.0
+                }
+                ?: 0.0
+
+        /*
+         * Plantilla física normalizada:
+         * OI a la izquierda, OD a la derecha.
+         * Los dos aros están en la misma línea horizontal.
+         * La separación entre las cajas nasales es el puente real.
+         */
+        val odTxMm3250 =
+            bridgeMm3250 * 0.5 -
+                od3250.minX
+
+        val oiTxMm3250 =
+            -bridgeMm3250 * 0.5 -
+                oi3250.maxX
+
+        val centerYLocalMm3250 =
+            od3250.bboxCenterMm.y.toDouble()
+
+        val tyMm3250 =
+            -centerYLocalMm3250
+
+        val ptPerMm3250 =
+            72.0 / 25.4
+
+        val originXPt3250 =
+            box3250.centerX().toDouble()
+
+        val originYPt3250 =
+            (
+                box3250.top +
+                    113f
+                ).toDouble()
+
+        fun map3250(
+            xMm3250: Double,
+            yMm3250: Double
+        ): PointF =
+            PointF(
+                (
+                    originXPt3250 +
+                        xMm3250 * ptPerMm3250
+                    ).toFloat(),
+                (
+                    originYPt3250 -
+                        yMm3250 * ptPerMm3250
+                    ).toFloat()
+            )
+
+        val paintFil3250 =
+            Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color =
+                    Color.rgb(
+                        19,
+                        30,
+                        71
+                    )
+                style =
+                    Paint.Style.STROKE
+                strokeWidth =
+                    1.35f
+            }
+
+        val paintMeasure3250 =
+            Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color =
+                    Color.rgb(
+                        255,
+                        152,
+                        0
+                    )
+                style =
+                    Paint.Style.STROKE
+                strokeWidth =
+                    1.15f
+            }
+
+        val paintPupil3250 =
+            Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color =
+                    Color.rgb(
+                        0,
+                        188,
+                        212
+                    )
+                style =
+                    Paint.Style.FILL
+            }
+
+        val paintGuide3250 =
+            Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color =
+                    Color.rgb(
+                        0,
+                        188,
+                        212
+                    )
+                style =
+                    Paint.Style.STROKE
+                strokeWidth =
+                    0.9f
+            }
+
+        val paintText3250 =
+            Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color =
+                    Color.rgb(
+                        64,
+                        70,
+                        88
+                    )
+                textSize =
+                    6.7f
+            }
+
+        fun drawContour3250(
+            pts3250: List<PointF>,
+            txMm3250: Double
+        ) {
+            if (pts3250.size < 2) return
+
+            val path3250 =
+                Path()
+
+            pts3250.forEachIndexed {
+                    index3250,
+                    p3250 ->
+
+                val mapped3250 =
+                    map3250(
+                        p3250.x.toDouble() +
+                            txMm3250,
+                        p3250.y.toDouble() +
+                            tyMm3250
+                    )
+
+                if (index3250 == 0) {
+                    path3250.moveTo(
+                        mapped3250.x,
+                        mapped3250.y
+                    )
+                } else {
+                    path3250.lineTo(
+                        mapped3250.x,
+                        mapped3250.y
+                    )
+                }
+            }
+
+            path3250.close()
+
+            canvas3250.drawPath(
+                path3250,
+                paintFil3250
+            )
+        }
+
+        drawContour3250(
+            oi3250.ptsMm,
+            oiTxMm3250
+        )
+
+        drawContour3250(
+            od3250.ptsMm,
+            odTxMm3250
+        )
+
+        /*
+         * Puente: exactamente entre el borde nasal de ambas cajas.
+         */
+        val bridgeY3250 =
+            0.0
+
+        val bridgeLeft3250 =
+            map3250(
+                -bridgeMm3250 * 0.5,
+                bridgeY3250
+            )
+
+        val bridgeRight3250 =
+            map3250(
+                bridgeMm3250 * 0.5,
+                bridgeY3250
+            )
+
+        canvas3250.drawLine(
+            bridgeLeft3250.x,
+            bridgeLeft3250.y,
+            bridgeRight3250.x,
+            bridgeRight3250.y,
+            paintMeasure3250
+        )
+
+        val tickPt3250 =
+            (
+                1.5 *
+                    ptPerMm3250
+                ).toFloat()
+
+        canvas3250.drawLine(
+            bridgeLeft3250.x,
+            bridgeLeft3250.y -
+                tickPt3250,
+            bridgeLeft3250.x,
+            bridgeLeft3250.y +
+                tickPt3250,
+            paintMeasure3250
+        )
+
+        canvas3250.drawLine(
+            bridgeRight3250.x,
+            bridgeRight3250.y -
+                tickPt3250,
+            bridgeRight3250.x,
+            bridgeRight3250.y +
+                tickPt3250,
+            paintMeasure3250
+        )
+
+        if (bridgeMm3250.isFinite()) {
+            val bridgeText3250 =
+                ctx3250.getString(
+                    R.string.pdf_bridge
+                ) +
+                    " " +
+                    mm3250(
+                        bridgeMm3250
+                    )
+
+            paintText3250.textAlign =
+                Paint.Align.CENTER
+
+            canvas3250.drawText(
+                bridgeText3250,
+                (
+                    bridgeLeft3250.x +
+                        bridgeRight3250.x
+                    ) * 0.5f,
+                bridgeLeft3250.y -
+                    5f,
+                paintText3250
+            )
+
+            paintText3250.textAlign =
+                Paint.Align.LEFT
+        }
+
+        /*
+         * Línea central del armazón.
+         */
+        val centerTop3250 =
+            map3250(
+                0.0,
+                25.0
+            )
+
+        val centerBottom3250 =
+            map3250(
+                0.0,
+                -25.0
+            )
+
+        canvas3250.drawLine(
+            centerTop3250.x,
+            centerTop3250.y,
+            centerBottom3250.x,
+            centerBottom3250.y,
+            paintGuide3250
+        )
+
+        fun bottomAtX3250(
+            pts3250: List<PointF>,
+            xLocalMm3250: Double
+        ): Double? {
+            if (pts3250.size < 2) return null
+
+            var bestBottom3250 =
+                Double.POSITIVE_INFINITY
+
+            for (i3250 in pts3250.indices) {
+                val a3250 =
+                    pts3250[i3250]
+
+                val b3250 =
+                    pts3250[
+                        (i3250 + 1) %
+                            pts3250.size
+                    ]
+
+                val ax3250 =
+                    a3250.x.toDouble()
+
+                val bx3250 =
+                    b3250.x.toDouble()
+
+                if (
+                    xLocalMm3250 <
+                        minOf(
+                            ax3250,
+                            bx3250
+                        ) ||
+                    xLocalMm3250 >
+                        maxOf(
+                            ax3250,
+                            bx3250
+                        )
+                ) {
+                    continue
+                }
+
+                val dx3250 =
+                    bx3250 -
+                        ax3250
+
+                val y3250 =
+                    if (
+                        kotlin.math.abs(
+                            dx3250
+                        ) <
+                        1e-9
+                    ) {
+                        minOf(
+                            a3250.y.toDouble(),
+                            b3250.y.toDouble()
+                        )
+                    } else {
+                        val t3250 =
+                            (
+                                xLocalMm3250 -
+                                    ax3250
+                                ) /
+                                dx3250
+
+                        a3250.y.toDouble() +
+                            t3250 *
+                            (
+                                b3250.y.toDouble() -
+                                    a3250.y.toDouble()
+                                )
+                    }
+
+                if (
+                    y3250.isFinite() &&
+                    y3250 <
+                        bestBottom3250
+                ) {
+                    bestBottom3250 =
+                        y3250
+                }
+            }
+
+            return bestBottom3250
+                .takeIf {
+                    it.isFinite()
+                }
+        }
+
+        fun drawEyeMeasures3250(
+            isOd3250: Boolean,
+            contour3250: FilContourBuilder3250.ContourMm3250,
+            txMm3250: Double,
+            dnpMm3250: Double,
+            heightMm3250: Double,
+            diamMm3250: Double
+        ) {
+            if (!dnpMm3250.isFinite()) return
+
+            val pupilXGlobalMm3250 =
+                if (isOd3250) {
+                    dnpMm3250
+                } else {
+                    -dnpMm3250
+                }
+
+            val pupilXLocalMm3250 =
+                pupilXGlobalMm3250 -
+                    txMm3250
+
+            val bottomLocalMm3250 =
+                bottomAtX3250(
+                    contour3250.ptsMm,
+                    pupilXLocalMm3250
+                )
+                    ?: contour3250.minY
+
+            val bottomGlobalMm3250 =
+                bottomLocalMm3250 +
+                    tyMm3250
+
+            val pupilYGlobalMm3250 =
+                if (heightMm3250.isFinite()) {
+                    bottomGlobalMm3250 +
+                        heightMm3250
+                } else {
+                    0.0
+                }
+
+            val pupilPt3250 =
+                map3250(
+                    pupilXGlobalMm3250,
+                    pupilYGlobalMm3250
+                )
+
+            val bottomPt3250 =
+                map3250(
+                    pupilXGlobalMm3250,
+                    bottomGlobalMm3250
+                )
+
+            canvas3250.drawCircle(
+                pupilPt3250.x,
+                pupilPt3250.y,
+                2.2f,
+                paintPupil3250
+            )
+
+            /*
+             * DNP monocular desde la línea central.
+             */
+            val dnpOrigin3250 =
+                map3250(
+                    0.0,
+                    pupilYGlobalMm3250
+                )
+
+            canvas3250.drawLine(
+                dnpOrigin3250.x,
+                dnpOrigin3250.y,
+                pupilPt3250.x,
+                pupilPt3250.y,
+                paintGuide3250
+            )
+
+            val dnpLabel3250 =
+                ctx3250.getString(
+                    if (isOd3250) {
+                        R.string.pdf_dnp_od
+                    } else {
+                        R.string.pdf_dnp_oi
+                    }
+                ) +
+                    " " +
+                    mm3250(
+                        dnpMm3250
+                    )
+
+            paintText3250.textAlign =
+                Paint.Align.CENTER
+
+            canvas3250.drawText(
+                dnpLabel3250,
+                (
+                    dnpOrigin3250.x +
+                        pupilPt3250.x
+                    ) * 0.5f,
+                pupilPt3250.y -
+                    4f,
+                paintText3250
+            )
+
+            if (heightMm3250.isFinite()) {
+                canvas3250.drawLine(
+                    pupilPt3250.x,
+                    pupilPt3250.y,
+                    bottomPt3250.x,
+                    bottomPt3250.y,
+                    paintMeasure3250
+                )
+
+                val heightLabel3250 =
+                    ctx3250.getString(
+                        if (isOd3250) {
+                            R.string.pdf_height_od
+                        } else {
+                            R.string.pdf_height_oi
+                        }
+                    ) +
+                        " " +
+                        mm3250(
+                            heightMm3250
+                        )
+
+                paintText3250.textAlign =
+                    if (isOd3250) {
+                        Paint.Align.LEFT
+                    } else {
+                        Paint.Align.RIGHT
+                    }
+
+                canvas3250.drawText(
+                    heightLabel3250,
+                    pupilPt3250.x +
+                        if (isOd3250) {
+                            4f
+                        } else {
+                            -4f
+                        },
+                    (
+                        pupilPt3250.y +
+                            bottomPt3250.y
+                        ) *
+                        0.5f,
+                    paintText3250
+                )
+            }
+
+            if (
+                diamMm3250.isFinite() &&
+                diamMm3250 >
+                    0.0
+            ) {
+                canvas3250.drawCircle(
+                    pupilPt3250.x,
+                    pupilPt3250.y,
+                    (
+                        diamMm3250 *
+                            0.5 *
+                            ptPerMm3250
+                        ).toFloat(),
+                    paintMeasure3250
+                )
+
+                val diamLabel3250 =
+                    ctx3250.getString(
+                        if (isOd3250) {
+                            R.string.pdf_diam_od
+                        } else {
+                            R.string.pdf_diam_oi
+                        }
+                    ) +
+                        " Ø " +
+                        mm3250(
+                            diamMm3250
+                        )
+
+                paintText3250.textAlign =
+                    Paint.Align.CENTER
+
+                canvas3250.drawText(
+                    diamLabel3250,
+                    pupilPt3250.x,
+                    (
+                        pupilPt3250.y -
+                            diamMm3250 *
+                            0.5 *
+                            ptPerMm3250 -
+                            3.5
+                        ).toFloat(),
+                    paintText3250
+                )
+            }
+
+            paintText3250.textAlign =
+                Paint.Align.LEFT
+        }
+
+        drawEyeMeasures3250(
+            isOd3250 = false,
+            contour3250 = oi3250,
+            txMm3250 = oiTxMm3250,
+            dnpMm3250 = result3250.dnpOiMm,
+            heightMm3250 = result3250.altOiMm,
+            diamMm3250 = result3250.diamUtilOiMm
+        )
+
+        drawEyeMeasures3250(
+            isOd3250 = true,
+            contour3250 = od3250,
+            txMm3250 = odTxMm3250,
+            dnpMm3250 = result3250.dnpOdMm,
+            heightMm3250 = result3250.altOdMm,
+            diamMm3250 = result3250.diamUtilOdMm
+        )
+    }
+
     private fun drawCard3250(
         ctx3250: Context,
         canvas3250: Canvas,
@@ -414,7 +1085,7 @@ object DnpPdfExporter3250 {
             sectionPaint3250
         )
 
-        var y3250 = box3250.top + 55f
+        var y3250 = box3250.top + 44f
 
         rows3250.forEach { (label3250, value3250) ->
             canvas3250.drawText(
@@ -433,17 +1104,20 @@ object DnpPdfExporter3250 {
             )
             valuePaint3250.textAlign = Paint.Align.LEFT
 
-            y3250 += 30f
+            y3250 += 24f
         }
     }
 
-    private fun drawCenterCrop3250(
+    private fun drawFitCenter3250(
         canvas3250: Canvas,
         bitmap3250: Bitmap,
         dst3250: RectF
     ) {
-        val srcW3250 = bitmap3250.width.toFloat()
-        val srcH3250 = bitmap3250.height.toFloat()
+        val srcW3250 =
+            bitmap3250.width.toFloat()
+
+        val srcH3250 =
+            bitmap3250.height.toFloat()
 
         if (
             srcW3250 <= 0f ||
@@ -452,43 +1126,35 @@ object DnpPdfExporter3250 {
             return
         }
 
-        val dstRatio3250 =
-            dst3250.width() / dst3250.height()
+        val scale3250 =
+            minOf(
+                dst3250.width() / srcW3250,
+                dst3250.height() / srcH3250
+            )
 
-        val srcRatio3250 =
-            srcW3250 / srcH3250
+        val drawW3250 =
+            srcW3250 * scale3250
 
-        val src3250 =
-            if (srcRatio3250 > dstRatio3250) {
-                val cropW3250 =
-                    srcH3250 * dstRatio3250
-                val left3250 =
-                    (srcW3250 - cropW3250) * 0.5f
+        val drawH3250 =
+            srcH3250 * scale3250
 
-                android.graphics.Rect(
-                    left3250.toInt(),
-                    0,
-                    (left3250 + cropW3250).toInt(),
-                    bitmap3250.height
-                )
-            } else {
-                val cropH3250 =
-                    srcW3250 / dstRatio3250
-                val top3250 =
-                    (srcH3250 - cropH3250) * 0.5f
+        val left3250 =
+            dst3250.centerX() -
+                drawW3250 * 0.5f
 
-                android.graphics.Rect(
-                    0,
-                    top3250.toInt(),
-                    bitmap3250.width,
-                    (top3250 + cropH3250).toInt()
-                )
-            }
+        val top3250 =
+            dst3250.centerY() -
+                drawH3250 * 0.5f
 
         canvas3250.drawBitmap(
             bitmap3250,
-            src3250,
-            dst3250,
+            null,
+            RectF(
+                left3250,
+                top3250,
+                left3250 + drawW3250,
+                top3250 + drawH3250
+            ),
             null
         )
     }
