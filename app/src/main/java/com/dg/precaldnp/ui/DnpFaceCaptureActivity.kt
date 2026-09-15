@@ -482,6 +482,10 @@ class DnpFaceCaptureActivity : ComponentActivity() {
                         putExtra(ResultsActivity.KEY_IMAGE_URI, out.originalUriStr)
                         putExtra(ResultsActivity.EXTRA_DEBUG_URI_3250, out.dbgPath3250)
                         putExtra(ResultsActivity.EXTRA_ORDER_ID_3250, orderId3250)
+                        putExtra(
+                            ResultsActivity.EXTRA_FIL_URI_3250,
+                            filUri3250.toString()
+                        )
                         putStringArrayListExtra(
                             EXTRA_CLEANUP_ON_EXIT_3250,
                             ArrayList(res.cleanupOnExit)
