@@ -432,9 +432,18 @@ class DnpFaceCaptureActivity : ComponentActivity() {
                 score = { _, sharpness -> sharpness },
 
                 cleanupTokens = { out ->
-                    val toks = ArrayList<String>(2)
-                    val dbg = out.dbgPath3250
-                    if (!dbg.isNullOrBlank()) toks.add(dbg)
+                    val toks = ArrayList<String>(3)
+
+                    val dbg3250 = out.dbgPath3250
+                    if (!dbg3250.isNullOrBlank()) {
+                        toks.add(dbg3250)
+                    }
+
+                    val finalAnnotated3250 = out.finalAnnotatedUriStr3250
+                    if (!finalAnnotated3250.isNullOrBlank()) {
+                        toks.add(finalAnnotated3250)
+                    }
+
                     toks
                 }
 
