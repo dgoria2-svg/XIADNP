@@ -36,6 +36,7 @@ class ResultsActivity : ComponentActivity() {
         // ✅ order id (solo para mostrar en texto)
         const val EXTRA_ORDER_ID_3250 = "extra_order_id_3250"
         const val EXTRA_FIL_URI_3250 = "extra_fil_uri_3250"
+        const val EXTRA_FLAT_FIL_URI_3250 = "extra_flat_fil_uri_3250"
     }
 
     private var result: MeasurementResult? = null
@@ -48,6 +49,7 @@ class ResultsActivity : ComponentActivity() {
 
     private var orderId3250: String? = null
     private var sourceFilUri3250: String? = null
+    private var flatFilUri3250: String? = null
     private var cleanupOnExit3250: MutableList<String> = mutableListOf()
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -63,6 +65,7 @@ class ResultsActivity : ComponentActivity() {
         // ✅ order id (viene del launcher, NO del pipeline)
         orderId3250 = intent.getStringExtra(EXTRA_ORDER_ID_3250)
         sourceFilUri3250 = intent.getStringExtra(EXTRA_FIL_URI_3250)
+        flatFilUri3250 = intent.getStringExtra(EXTRA_FLAT_FIL_URI_3250)
 
         cleanupOnExit3250 =
             intent.getStringArrayListExtra(
@@ -124,12 +127,18 @@ class ResultsActivity : ComponentActivity() {
                         return@setOnClickListener
                     }
 
+            val flatFilText3250 =
+                readFilText3250(
+                    flatFilUri3250
+                )
+
             val pdfFile3250 =
                 DnpPdfExporter3250.create3250(
                     ctx3250 = this,
                     result3250 = result3250,
                     orderId3250 = orderId3250,
-                    imageUri3250 = imageUri3250
+                    imageUri3250 = imageUri3250,
+                    flatFilText3250 = flatFilText3250
                 )
 
             val omaFile3250 =
@@ -309,10 +318,17 @@ class ResultsActivity : ComponentActivity() {
         }
     }
 
-    private fun readSourceFilText3250(): String? {
+    private fun readSourceFilText3250(): String? =
+        readFilText3250(
+            sourceFilUri3250
+        )
+
+    private fun readFilText3250(
+        uriToken3250: String?
+    ): String? {
         val uri3250 =
             parseUriForView(
-                sourceFilUri3250
+                uriToken3250
             ) ?: return null
 
         return try {
