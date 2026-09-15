@@ -1,7 +1,6 @@
 package com.dg.precaldnp.ui
 
 import android.content.ClipData
-import android.content.ClipboardManager
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
@@ -9,12 +8,16 @@ import android.os.Bundle
 import android.widget.Button
 import android.widget.ImageView
 import android.widget.TextView
+import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.core.content.FileProvider
 import androidx.core.net.toUri
 import com.dg.precaldnp.R
 import com.dg.precaldnp.model.MeasurementResult
+import com.dg.precaldnp.ui.share.DnpOmaExporter3250
+import com.dg.precaldnp.ui.share.DnpPdfExporter3250
 import java.io.File
+import java.io.FileInputStream
 import java.util.Locale
 
 @Suppress("DEPRECATION")
@@ -32,6 +35,7 @@ class ResultsActivity : ComponentActivity() {
 
         // ✅ order id (solo para mostrar en texto)
         const val EXTRA_ORDER_ID_3250 = "extra_order_id_3250"
+        const val EXTRA_FIL_URI_3250 = "extra_fil_uri_3250"
     }
 
     private var result: MeasurementResult? = null
@@ -43,7 +47,8 @@ class ResultsActivity : ComponentActivity() {
     private lateinit var btnNext: Button
 
     private var orderId3250: String? = null
-    private var cleanupOnExit3250: List<String> = emptyList()
+    private var sourceFilUri3250: String? = null
+    private var cleanupOnExit3250: MutableList<String> = mutableListOf()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -57,11 +62,13 @@ class ResultsActivity : ComponentActivity() {
 
         // ✅ order id (viene del launcher, NO del pipeline)
         orderId3250 = intent.getStringExtra(EXTRA_ORDER_ID_3250)
+        sourceFilUri3250 = intent.getStringExtra(EXTRA_FIL_URI_3250)
 
         cleanupOnExit3250 =
             intent.getStringArrayListExtra(
                 DnpFaceCaptureActivity.EXTRA_CLEANUP_ON_EXIT_3250
-            )?.toList().orEmpty()
+            )?.toMutableList()
+                ?: mutableListOf()
 
         // 1) Resultado (puede ser null, NO cerramos la pantalla)
         result = savedInstanceState?.getParcelable(STATE_RESULT) ?: run {
@@ -98,34 +105,128 @@ class ResultsActivity : ComponentActivity() {
         )
 
         btnShare.setOnClickListener {
-            val u = shareUri ?: return@setOnClickListener
-            val shareable = toShareableUri(u) ?: return@setOnClickListener
+            val result3250 =
+                result
+                    ?: return@setOnClickListener
 
-            val text = buildMetricsTextOrDebug(
-                r = result,
-                rawExtra = rawExtra,
-                dbgExtra = dbgExtra,
-                viewUri = imgUriForView,
-                shareUri = u,
-                orderId = orderId3250
-            )
+            val imageUri3250 =
+                shareUri
+                    ?: return@setOnClickListener
 
-            // fallback silencioso
-            copyToClipboard(text)
+            val filText3250 =
+                readSourceFilText3250()
+                    ?: run {
+                        Toast.makeText(
+                            this,
+                            getString(R.string.results_share_build_failed),
+                            Toast.LENGTH_LONG
+                        ).show()
+                        return@setOnClickListener
+                    }
 
-            val shareIntent = Intent(Intent.ACTION_SEND).apply {
-                type = contentResolver.getType(shareable) ?: "image/*"
-                putExtra(Intent.EXTRA_STREAM, shareable)
-                putExtra(Intent.EXTRA_TEXT, text)
-                putExtra(Intent.EXTRA_SUBJECT, getString(R.string.results_share_annotated_title))
-                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                clipData = ClipData.newRawUri(getString(R.string.common_clipdata_measurement_label), shareable)
+            val pdfFile3250 =
+                DnpPdfExporter3250.create3250(
+                    ctx3250 = this,
+                    result3250 = result3250,
+                    orderId3250 = orderId3250,
+                    imageUri3250 = imageUri3250
+                )
+
+            val omaFile3250 =
+                DnpOmaExporter3250.create3250(
+                    ctx3250 = this,
+                    result3250 = result3250,
+                    orderId3250 = orderId3250,
+                    sourceFilText3250 = filText3250
+                )
+
+            if (
+                pdfFile3250 == null ||
+                omaFile3250 == null
+            ) {
+                runCatching { pdfFile3250?.delete() }
+                runCatching { omaFile3250?.delete() }
+
+                Toast.makeText(
+                    this,
+                    getString(R.string.results_share_build_failed),
+                    Toast.LENGTH_LONG
+                ).show()
+
+                return@setOnClickListener
             }
+
+            cleanupOnExit3250 +=
+                listOf(
+                    pdfFile3250.absolutePath,
+                    omaFile3250.absolutePath
+                )
+
+            val pdfUri3250 =
+                FileProvider.getUriForFile(
+                    this,
+                    "${packageName}.fileprovider",
+                    pdfFile3250
+                )
+
+            val omaUri3250 =
+                FileProvider.getUriForFile(
+                    this,
+                    "${packageName}.fileprovider",
+                    omaFile3250
+                )
+
+            val shareUris3250 =
+                arrayListOf(
+                    pdfUri3250,
+                    omaUri3250
+                )
+
+            val clip3250 =
+                ClipData.newRawUri(
+                    getString(
+                        R.string.common_clipdata_measurement_label
+                    ),
+                    pdfUri3250
+                ).apply {
+                    addItem(
+                        ClipData.Item(
+                            omaUri3250
+                        )
+                    )
+                }
+
+            val shareIntent3250 =
+                Intent(
+                    Intent.ACTION_SEND_MULTIPLE
+                ).apply {
+                    type = "*/*"
+
+                    putParcelableArrayListExtra(
+                        Intent.EXTRA_STREAM,
+                        shareUris3250
+                    )
+
+                    putExtra(
+                        Intent.EXTRA_SUBJECT,
+                        getString(
+                            R.string.results_share_pdf_oma_title
+                        )
+                    )
+
+                    addFlags(
+                        Intent.FLAG_GRANT_READ_URI_PERMISSION
+                    )
+
+                    clipData = clip3250
+                }
 
             startActivity(
                 Intent.createChooser(
-                    shareIntent,
-                    getString(R.string.results_share_annotated_title)
+                    shareIntent3250,
+                    getString(
+                        R.string.results_share_pdf_oma_title
+                    )
                 )
             )
         }
@@ -152,7 +253,7 @@ class ResultsActivity : ComponentActivity() {
                     }
                 }
             }
-            cleanupOnExit3250 = emptyList()
+            cleanupOnExit3250.clear()
         }
 
         super.onDestroy()
@@ -179,7 +280,7 @@ class ResultsActivity : ComponentActivity() {
             orderId = orderId3250
         )
 
-        btnShare.isEnabled = (shareUri != null)
+        btnShare.isEnabled = (shareUri != null && result != null && !sourceFilUri3250.isNullOrBlank())
         btnNext.isEnabled = true
     }
 
@@ -200,11 +301,36 @@ class ResultsActivity : ComponentActivity() {
         }
     }
 
-    private fun copyToClipboard(text: String) {
-        try {
-            val cm = getSystemService(CLIPBOARD_SERVICE) as ClipboardManager
-            cm.setPrimaryClip(ClipData.newPlainText(getString(R.string.common_clipboard_results_label), text))
-        } catch (_: Throwable) { }
+    private fun readSourceFilText3250(): String? {
+        val uri3250 =
+            parseUriForView(
+                sourceFilUri3250
+            ) ?: return null
+
+        return try {
+            when (uri3250.scheme) {
+                "content" ->
+                    contentResolver
+                        .openInputStream(uri3250)
+                        ?.bufferedReader(Charsets.UTF_8)
+                        ?.use { it.readText() }
+
+                "file", null ->
+                    uri3250.path
+                        ?.let(::File)
+                        ?.takeIf(File::exists)
+                        ?.let { file3250 ->
+                            FileInputStream(file3250)
+                                .bufferedReader(Charsets.UTF_8)
+                                .use { it.readText() }
+                        }
+
+                else ->
+                    null
+            }
+        } catch (_: Throwable) {
+            null
+        }
     }
 
     private fun parseUriForView(s: String?): Uri? {
