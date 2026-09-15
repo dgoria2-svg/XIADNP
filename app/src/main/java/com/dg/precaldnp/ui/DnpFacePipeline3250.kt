@@ -45,7 +45,6 @@ import com.dg.precaldnp.facepipeline.seed.RadialHoleWidthCandidate3250
 import com.dg.precaldnp.facepipeline.seed.RadialHoleWidthInputProposal3250
 import com.dg.precaldnp.facepipeline.seed.RadialHoleWidthRowProbe3250
 import com.dg.precaldnp.facepipeline.seed.SeedFilXLineMatcher3250.findHboxXLine3250
-import com.dg.precaldnp.facepipeline.seed.drawRadialHoleWidthDebugBitmap3250
 import com.dg.precaldnp.facepipeline.seed.radialHoleBilateralValidationLogLine3250
 import com.dg.precaldnp.facepipeline.seed.radialHoleWidthLogLine3250
 import com.dg.precaldnp.facepipeline.seed.selectRadialHoleWidthCandidate3250
@@ -55,7 +54,6 @@ import com.dg.precaldnp.model.DnpShotHint3250
 import com.dg.precaldnp.model.MeasurementResult
 import com.dg.precaldnp.vision.EdgeMapBuilder3250
 import com.dg.precaldnp.vision.EdgeMapPolylineDebug3250
-import com.dg.precaldnp.vision.EdgeMapPolylineDebugRenderer3250
 import com.dg.precaldnp.vision.EyeEllipseMask3250
 import com.dg.precaldnp.vision.FilContourBuilder3250
 import com.dg.precaldnp.vision.IrisDnpLandmarker3250
@@ -903,16 +901,6 @@ object DnpFacePipeline3250 {
                         pxPerMmGuess3250 = pxPerMmGuess3250
                     )
 
-                RimPolylineEvidence3250.dumpAudit3250(
-                    context3250 = ctx,
-                    edgeU83250 = edgeU83250,
-                    w3250 = w3250,
-                    h3250 = h3250,
-                    result3250 = polyEvidenceAudit3250,
-                    name3250 =
-                        "RIM_POLY_EVIDENCE_${eyeLabel3250}_${System.currentTimeMillis()}"
-                )
-
                 return EdgeMapPolylineDebug3250.Result3250(
                     polylines = polyEvidenceAudit3250.participatingPolys3250,
                     width = raw3250.width,
@@ -979,33 +967,6 @@ object DnpFacePipeline3250 {
         val officialEdgePolysOd3250 = edgePolysOd3250.polylines
         val officialEdgePolysOi3250 = edgePolysOi3250.polylines
 
-        traceStage3250("edge_poly_debug_dump_od") {
-            EdgeMapPolylineDebugRenderer3250.dump3250(
-                context = ctx,
-                edgeU8 = edgePackOd3250.detectorInputU83250,
-                w = edgePackOd3250.w3250,
-                h = edgePackOd3250.h3250,
-                result = edgePolysOd3250,
-                name = "EDGE_POLYS_OFFICIAL_OD3250",
-                drawIndex = false,
-                strokePx = 1f,
-                pointRadiusPx = 0f
-            )
-        }
-
-        traceStage3250("edge_poly_debug_dump_oi") {
-            EdgeMapPolylineDebugRenderer3250.dump3250(
-                context = ctx,
-                edgeU8 = edgePackOi3250.detectorInputU83250,
-                w = edgePackOi3250.w3250,
-                h = edgePackOi3250.h3250,
-                result = edgePolysOi3250,
-                name = "EDGE_POLYS_OFFICIAL_OI3250",
-                drawIndex = false,
-                strokePx = 1f,
-                pointRadiusPx = 0f
-            )
-        }
         val preSeedPupilOdLocal3250 = PointF(
             pm.pupilOdForRoi.x - edgePackOd3250.roiRectGlobal3250.left,
             pm.pupilOdForRoi.y - edgePackOd3250.roiRectGlobal3250.top
@@ -1116,7 +1077,7 @@ object DnpFacePipeline3250 {
                     pxPerMmSeed3250 = roiSrc.pxPerMmGuessFace,
                     hboxMm3250 = filHboxMm.toFloat(),
                     vboxMm3250 = filVboxMm.toFloat(),
-                    debugDump3250 = true,
+                    debugDump3250 = false,
                     dumpName3250 = "IRIS_RADIAL_OD.png"
                 )
             )
@@ -1144,7 +1105,7 @@ object DnpFacePipeline3250 {
                     pxPerMmSeed3250 = roiSrc.pxPerMmGuessFace,
                     hboxMm3250 = filHboxMm.toFloat(),
                     vboxMm3250 = filVboxMm.toFloat(),
-                    debugDump3250 = true,
+                    debugDump3250 = false,
                     dumpName3250 = "IRIS_RADIAL_OI.png"
                 )
             )
@@ -1451,24 +1412,6 @@ object DnpFacePipeline3250 {
             )
         )
 
-        val radialHoleDumpOd3250 =
-            drawRadialHoleWidthDebugBitmap3250(
-                roiW3250 = edgePackOd3250.w3250,
-                roiH3250 = edgePackOd3250.h3250,
-                input3250 = radialHoleInputOd3250,
-                selection3250 = radialHoleSelectionOd3250,
-                scannerRawLine3250 = null,
-                grayRoiU83250 = edgePackOd3250.grayU83250,
-                drawAllCandidates3250 = false,
-                drawRejectedFirstContacts3250 = false
-            )
-
-        saveRadialHoleDebugPng3250(
-            ctx3250 = ctx,
-            bmp3250 = radialHoleDumpOd3250,
-            name3250 = "RADIAL_HOLE_WIDTH_OD3250.png"
-        )
-
         val radialHoleInputOi3250 =
             RadialHoleWidthInputProposal3250(
                 eye3250 = "OI",
@@ -1564,24 +1507,6 @@ object DnpFacePipeline3250 {
             radialHoleWidthLogLine3250(
                 radialHoleSelectionOi3250.candidate3250
             )
-        )
-
-        val radialHoleDumpOi3250 =
-            drawRadialHoleWidthDebugBitmap3250(
-                roiW3250 = edgePackOi3250.w3250,
-                roiH3250 = edgePackOi3250.h3250,
-                input3250 = radialHoleInputOi3250,
-                selection3250 = radialHoleSelectionOi3250,
-                scannerRawLine3250 = null,
-                grayRoiU83250 = edgePackOi3250.grayU83250,
-                drawAllCandidates3250 = false,
-                drawRejectedFirstContacts3250 = false
-            )
-
-        saveRadialHoleDebugPng3250(
-            ctx3250 = ctx,
-            bmp3250 = radialHoleDumpOi3250,
-            name3250 = "RADIAL_HOLE_WIDTH_OI3250.png"
         )
 
         // -----------------------------------------------------------------
@@ -2020,27 +1945,6 @@ object DnpFacePipeline3250 {
                     firstIndexedFragments3250 = irisRadialOi3250.firstIndexedFragments3250
                 )
             }
-        traceStage3250("prefit_first_hit_radial_oi_dump") {
-            DebugPieceInHole3250.dump3250(
-                ctx3250 = ctx,
-                side3250 = "OI_PREFIT_FIRST_HIT_RADIAL",
-                grayRoiU83250 = edgePackOi3250.grayU83250,
-                edgeBinaryU83250 = edgePackOi3250.detectorInputU83250,
-                roiW3250 = edgePackOi3250.w3250,
-                roiH3250 = edgePackOi3250.h3250,
-                principalInnerStructure3250 = irisRadialOi3250.firstFragments3250,
-                // No va secondaryInnerStructure3250 en dump3250.
-                filPtsLocal3250 = filScannerSeedOi3250,
-                filPtsLocalFull3250 = emptyList(),
-                filPtsMm3250 = emptyList(),
-                hboxFilMm3250 = filHboxMm.toFloat(),
-                vboxFilMm3250 = filVboxMm.toFloat(),
-                pxmmInner3250 = pxmmScannerOi3250,
-                scaleLocked3250 = true,
-                correspondence3250 = corrFirstHitRadialOi3250,
-                name3250 = "PREFIT_FIRST_HIT_RADIAL_OI.png"
-            )
-        }
         val corrV9RigidOd3250 =
             traceStage3250("v9_rigid_refine_od_compute") {
 
@@ -6228,38 +6132,6 @@ object DnpFacePipeline3250 {
                 ByteArray(n3250)
             }
 // =========================================================
-// ---------------------------------------------------------
-// DEBUG FACE OVAL TODO EN UNO
-//
-// 0   = nada
-// 85  = zona neutral (cara + 0..3 mm)
-// 170 = banda soft (3..6 mm)
-// 255 = zona hard (>6 mm)
-// ---------------------------------------------------------
-
-        val faceOvalAllDebugMask3250 =
-            ByteArray(n3250) { i3250 ->
-
-                val soft3250 =
-                    (outsideFaceSoftMask3250[i3250].toInt() and 0xFF) != 0
-
-                val hard3250 =
-                    (outsideFaceHardMask3250[i3250].toInt() and 0xFF) != 0
-
-                if (soft3250 || hard3250) {
-                    0xFF.toByte()
-                } else {
-                    0
-                }
-            }
-
-        dumpOutsideOnGrayRoi3250(
-            outsideMaskU83250 =
-                faceOvalAllDebugMask3250,
-
-            name3250 =
-                "FACE_OVAL_ZONES_GRAY_${eyeLabel3250}_3250.png"
-        )
 // ---------------------------------------------------------
 // HARD FINAL
 //
