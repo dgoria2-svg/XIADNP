@@ -300,9 +300,35 @@ class ResultsPrecalActivity : ComponentActivity() {
                 return@setOnClickListener
             }
 
+            val flatDnpFilUri3250 =
+                saveFlatDnpFilToCache3250(
+                    orderNum3250 = orderNum
+                )
+
+            if (flatDnpFilUri3250 == null) {
+                Toast.makeText(
+                    this,
+                    getString(R.string.errors_dnp_cannot_read_fil),
+                    Toast.LENGTH_LONG
+                ).show()
+                return@setOnClickListener
+            }
+
             val intent = Intent(this, DnpFaceCaptureActivity::class.java).apply {
                 putExtra(DnpFaceCaptureActivity.EXTRA_SHAPE_TRACE, stLocal)
-                putExtra(DnpFaceCaptureActivity.EXTRA_FIL_URI, filUriLocal)
+
+                // Autoridad geométrica para calce DNP: FIL 2D plano.
+                putExtra(
+                    DnpFaceCaptureActivity.EXTRA_FIL_URI,
+                    flatDnpFilUri3250
+                )
+
+                // Autoridad de exportación: FIL final con compensación fotográfica.
+                putExtra(
+                    DnpFaceCaptureActivity.EXTRA_FINAL_FIL_URI_3250,
+                    filUriLocal
+                )
+
                 putExtra(DnpFaceCaptureActivity.EXTRA_ORDER_ID, orderNum)
                 putExtra("EXTRA_FIL_EYESIZE_MM", currentFinalFilTrace3250(currentRotationDeg)?.fedMm?.toFloat() ?: Float.NaN)
                 putExtra(DnpFaceCaptureActivity.EXTRA_FIL_CURVE_PROFILE_3250, selectedCurveProfile3250.name)
@@ -1413,6 +1439,136 @@ class ResultsPrecalActivity : ComponentActivity() {
             }
             out.appendLine()
             i = end
+        }
+    }
+
+    /**
+     * FIL plano para DNP:
+     * - usa los radios base 2D;
+     * - conserva el giro elegido por el usuario;
+     * - NO aplica curveCorrection3250 (compensación fotográfica Base 4/8).
+     *
+     * El FIL final/exportado permanece intacto y se sigue usando para OMA.
+     */
+    private fun buildFlatDnpFilContent3250(
+        orderNum3250: String,
+        rotationDeg3250: Float
+    ): String? {
+        val base3250 =
+            buildBaseFilContent3250(
+                orderNum = orderNum3250
+            )
+
+        val r3250 =
+            parseRFromFilText3250(
+                base3250
+            )
+
+        if (r3250.isEmpty()) {
+            return null
+        }
+
+        val recon3250 =
+            FilReconstruction3250
+                .reconstructHundredths3250(
+                    r3250
+                )
+
+        val trace3250 =
+            FilReconstruction3250
+                .omaTraceFromPts3250(
+                    ptsMm = recon3250.ptsMm,
+                    rotationDeg = rotationDeg3250.toDouble()
+                )
+
+        return buildString {
+            appendLine("REQ=FIL")
+            appendLine("JOB=\"${orderNum3250}\"")
+            appendLine("STATUS=0")
+
+            appendOmaTrace3250(
+                this,
+                trace3250
+            )
+
+            appendLine()
+            appendLine(
+                "CIRC=%.2f;?".format(
+                    Locale.US,
+                    trace3250.circMm
+                )
+            )
+            appendLine(
+                "FED=%.2f;?".format(
+                    Locale.US,
+                    trace3250.fedMm
+                )
+            )
+            appendLine(
+                "HBOX=%.2f;?".format(
+                    Locale.US,
+                    trace3250.hboxMm
+                )
+            )
+            appendLine(
+                "VBOX=%.2f;?".format(
+                    Locale.US,
+                    trace3250.vboxMm
+                )
+            )
+            appendLine(
+                "EYESIZ=%.2f".format(
+                    Locale.US,
+                    trace3250.fedMm
+                )
+            )
+        }
+    }
+
+    private fun saveFlatDnpFilToCache3250(
+        orderNum3250: String
+    ): Uri? {
+        val text3250 =
+            buildFlatDnpFilContent3250(
+                orderNum3250 = orderNum3250,
+                rotationDeg3250 = currentRotationDeg
+            ) ?: return null
+
+        val dir3250 =
+            File(
+                cacheDir,
+                "dnp_flat_fil_3250"
+            ).apply {
+                mkdirs()
+            }
+
+        val file3250 =
+            File(
+                dir3250,
+                "${orderNum3250}_DNP_FLAT.FIL"
+            )
+
+        return try {
+            FileOutputStream(
+                file3250
+            ).use {
+                it.write(
+                    text3250.toByteArray(
+                        Charsets.UTF_8
+                    )
+                )
+            }
+
+            FileProvider.getUriForFile(
+                this,
+                "${packageName}.fileprovider",
+                file3250
+            )
+        } catch (_: Throwable) {
+            runCatching {
+                file3250.delete()
+            }
+            null
         }
     }
 
