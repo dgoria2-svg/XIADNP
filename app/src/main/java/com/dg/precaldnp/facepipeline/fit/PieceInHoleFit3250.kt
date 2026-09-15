@@ -280,18 +280,6 @@ object PieceInHoleFit3250 {
 
         logSeed3250(input3250)
 
-        dumpPieceInput3250(
-            input3250 = input3250,
-            innerPolys3250 = firstPolys3250,
-            outerPolys3250 = secondAuditPolys3250,
-            classifiedFirst3250 = classifiedFirstAudit3250
-        )
-
-        dumpPiecePeriocularSeedClassification3250(
-            input3250 = input3250,
-            classifiedPeriocular3250 = classifiedPeriocularAudit3250
-        )
-
         Log.d(
             TAG,
             "PIECE_IMMUTABLE_PREFIT3250[${eye3250.wireName3250}] " +
@@ -379,14 +367,6 @@ object PieceInHoleFit3250 {
             metricScale3250.pxPerMm3250
                 .takeIf { pxmmOk3250 }
                 ?: Float.NaN
-
-        dumpPieceOutput3250(
-            input3250 = input3250,
-            fittedLocal3250 = fittedLocal3250,
-            metricScale3250 = metricScale3250,
-            metricValid3250 = metricValid3250,
-            reason3250 = reason3250
-        )
 
         Log.d(
             TAG,
