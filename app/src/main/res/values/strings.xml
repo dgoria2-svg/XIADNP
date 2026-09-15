@@ -99,6 +99,8 @@
     <string name="pdf_section_facial">Medición facial</string>
     <string name="pdf_section_heights">Alturas</string>
     <string name="pdf_section_diameter">Diámetro útil</string>
+    <string name="pdf_section_fil_projection">Proyección FIL</string>
+    <string name="pdf_fil_scale_note">Escala 1:1 · imprimir al 100 %</string>
     <string name="pdf_frame_width">Ancho</string>
     <string name="pdf_frame_height">Alto</string>
     <string name="pdf_frame_diagonal">Diagonal</string>
