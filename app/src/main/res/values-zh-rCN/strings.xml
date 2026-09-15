@@ -92,4 +92,43 @@
     <string name="dnp_stage_sampler">正在细化贴合…</string>
     <string name="dnp_stage_render">正在渲染结果…</string>
     <string name="dnp_stage_debug">正在生成 debug…</string>
+    <!-- Play Store / PDF localization completion -->
+    <string name="results_line_bridge_oma_fmt">OMA 鼻梁：%1$s mm</string>
+    <string name="results_line_bridge_pupil_fmt">瞳孔线鼻梁：%1$s mm</string>
+    <string name="results_line_bridge_dnp_fmt">DNP 线鼻梁：%1$s mm</string>
+    <string name="results_line_dnp_od_fmt">DNP OD：%1$s mm</string>
+    <string name="results_line_dnp_oi_fmt">DNP OI：%1$s mm</string>
+    <string name="results_line_saved_number_fmt">已保存编号：%1$s</string>
+    <string name="pdf_title">测量报告</string>
+    <string name="pdf_job_number">工作编号</string>
+    <string name="pdf_section_frame">镜架</string>
+    <string name="pdf_section_facial">面部测量</string>
+    <string name="pdf_section_heights">高度</string>
+    <string name="pdf_section_diameter">有效直径</string>
+    <string name="pdf_section_fil_projection">FIL 投影</string>
+    <string name="pdf_fil_scale_note">1:1 比例 · 按 100% 打印</string>
+    <string name="pdf_frame_width">宽度</string>
+    <string name="pdf_frame_height">高度</string>
+    <string name="pdf_frame_diagonal">对角线</string>
+    <string name="pdf_bridge">鼻梁</string>
+    <string name="pdf_bridge_dnp">DNP 线鼻梁</string>
+    <string name="pdf_dnp_total">DNP 总计</string>
+    <string name="pdf_dnp_od">DNP OD</string>
+    <string name="pdf_dnp_oi">DNP OI</string>
+    <string name="pdf_height_od">OD 高度</string>
+    <string name="pdf_height_oi">OI 高度</string>
+    <string name="pdf_diam_od">OD</string>
+    <string name="pdf_diam_oi">OI</string>
+    <string name="pdf_footer">Precal DNP · 光学测量报告</string>
+    <string name="results_share_pdf_oma_title">分享报告和 OMA</string>
+    <string name="results_share_subject_fmt">DNPxIA 工作 %1$s</string>
+    <string name="results_share_build_failed">无法生成 PDF 和 OMA 文件。</string>
+    <string name="capture_lighting_error_3250">照明错误。请使用间接光并重新拍摄。</string>
+    <string name="error_smart_rim_scan">智能镜架扫描错误</string>
+    <string name="results_precal_captured_lens_title">已扫描镜片</string>
+    <string name="results_precal_lens_od">OD 镜片</string>
+    <string name="results_precal_lens_oi">OI 镜片</string>
+    <string name="results_precal_estimated_curve_fmt">估算曲率：Base %1$d</string>
+    <string name="results_precal_estimated_curve_unavailable">估算曲率：--</string>
+
 </resources>

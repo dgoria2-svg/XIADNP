@@ -95,4 +95,40 @@
     <string name="dnp_stage_sampler">Refining fit…</string>
     <string name="dnp_stage_render">Rendering result…</string>
     <string name="dnp_stage_debug">Generating debug…</string>
+    <!-- Play Store / PDF localization completion -->
+    <string name="results_line_bridge_oma_fmt">OMA bridge: %1$s mm</string>
+    <string name="results_line_bridge_pupil_fmt">Pupil-line bridge: %1$s mm</string>
+    <string name="results_line_bridge_dnp_fmt">Bridge at DNP: %1$s mm</string>
+    <string name="pdf_title">Measurement report</string>
+    <string name="pdf_job_number">Job number</string>
+    <string name="pdf_section_frame">Frame</string>
+    <string name="pdf_section_facial">Facial measurement</string>
+    <string name="pdf_section_heights">Heights</string>
+    <string name="pdf_section_diameter">Useful diameter</string>
+    <string name="pdf_section_fil_projection">FIL projection</string>
+    <string name="pdf_fil_scale_note">1:1 scale · print at 100%</string>
+    <string name="pdf_frame_width">Width</string>
+    <string name="pdf_frame_height">Height</string>
+    <string name="pdf_frame_diagonal">Diagonal</string>
+    <string name="pdf_bridge">Bridge</string>
+    <string name="pdf_bridge_dnp">Bridge on DNP line</string>
+    <string name="pdf_dnp_total">Total DNP</string>
+    <string name="pdf_dnp_od">DNP OD</string>
+    <string name="pdf_dnp_oi">DNP OI</string>
+    <string name="pdf_height_od">OD height</string>
+    <string name="pdf_height_oi">OI height</string>
+    <string name="pdf_diam_od">OD</string>
+    <string name="pdf_diam_oi">OI</string>
+    <string name="pdf_footer">Precal DNP · Optical measurement report</string>
+    <string name="results_share_pdf_oma_title">Share report and OMA</string>
+    <string name="results_share_subject_fmt">DNPxIA job %1$s</string>
+    <string name="results_share_build_failed">The PDF and OMA file could not be generated.</string>
+    <string name="capture_lighting_error_3250">Lighting error. Use indirect light and repeat the capture.</string>
+    <string name="error_smart_rim_scan">Smart frame scan error</string>
+    <string name="results_precal_captured_lens_title">Scanned lens</string>
+    <string name="results_precal_lens_od">OD lens</string>
+    <string name="results_precal_lens_oi">OI lens</string>
+    <string name="results_precal_estimated_curve_fmt">Estimated curve: Base %1$d</string>
+    <string name="results_precal_estimated_curve_unavailable">Estimated curve: --</string>
+
 </resources>

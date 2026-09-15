@@ -92,4 +92,43 @@
     <string name="dnp_stage_sampler">Refinando ajuste…</string>
     <string name="dnp_stage_render">Renderizando resultado…</string>
     <string name="dnp_stage_debug">Gerando debug…</string>
+    <!-- Lint localization completion -->
+    <string name="results_line_bridge_oma_fmt">Ponte OMA: %1$s mm</string>
+    <string name="results_line_bridge_pupil_fmt">Ponte na linha pupilar: %1$s mm</string>
+    <string name="results_line_bridge_dnp_fmt">Ponte na DNP: %1$s mm</string>
+    <string name="results_line_dnp_od_fmt">DNP OD: %1$s mm</string>
+    <string name="results_line_dnp_oi_fmt">DNP OI: %1$s mm</string>
+    <string name="results_line_saved_number_fmt">Nº salvo: %1$s</string>
+    <string name="pdf_title">Relatório de medição</string>
+    <string name="pdf_job_number">Número do trabalho</string>
+    <string name="pdf_section_frame">Armação</string>
+    <string name="pdf_section_facial">Medição facial</string>
+    <string name="pdf_section_heights">Alturas</string>
+    <string name="pdf_section_diameter">Diâmetro útil</string>
+    <string name="pdf_section_fil_projection">Projeção FIL</string>
+    <string name="pdf_fil_scale_note">Escala 1:1 · imprimir a 100%</string>
+    <string name="pdf_frame_width">Largura</string>
+    <string name="pdf_frame_height">Altura</string>
+    <string name="pdf_frame_diagonal">Diagonal</string>
+    <string name="pdf_bridge">Ponte</string>
+    <string name="pdf_bridge_dnp">Ponte na linha DNP</string>
+    <string name="pdf_dnp_total">DNP total</string>
+    <string name="pdf_dnp_od">DNP OD</string>
+    <string name="pdf_dnp_oi">DNP OI</string>
+    <string name="pdf_height_od">Altura OD</string>
+    <string name="pdf_height_oi">Altura OI</string>
+    <string name="pdf_diam_od">OD</string>
+    <string name="pdf_diam_oi">OI</string>
+    <string name="pdf_footer">Precal DNP · Relatório de medição óptica</string>
+    <string name="results_share_pdf_oma_title">Compartilhar relatório e OMA</string>
+    <string name="results_share_subject_fmt">DNPxIA ordem %1$s</string>
+    <string name="results_share_build_failed">Não foi possível gerar o PDF e o arquivo OMA.</string>
+    <string name="capture_lighting_error_3250">Erro de iluminação. Use luz indireta e repita a captura.</string>
+    <string name="error_smart_rim_scan">Erro na varredura inteligente do aro</string>
+    <string name="results_precal_captured_lens_title">Lente escaneada</string>
+    <string name="results_precal_lens_od">Lente OD</string>
+    <string name="results_precal_lens_oi">Lente OI</string>
+    <string name="results_precal_estimated_curve_fmt">Curva estimada: Base %1$d</string>
+    <string name="results_precal_estimated_curve_unavailable">Curva estimada: --</string>
+
 </resources>

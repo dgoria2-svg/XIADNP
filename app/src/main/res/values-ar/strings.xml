@@ -92,4 +92,43 @@
     <string name="dnp_stage_sampler">جار تحسين الضبط…</string>
     <string name="dnp_stage_render">جار عرض النتيجة…</string>
     <string name="dnp_stage_debug">جار إنشاء debug…</string>
+    <!-- Play Store / PDF localization completion -->
+    <string name="results_line_bridge_oma_fmt">جسر OMA: %1$s مم</string>
+    <string name="results_line_bridge_pupil_fmt">الجسر على خط الحدقة: %1$s مم</string>
+    <string name="results_line_bridge_dnp_fmt">الجسر عند DNP: %1$s مم</string>
+    <string name="results_line_dnp_od_fmt">DNP OD: %1$s مم</string>
+    <string name="results_line_dnp_oi_fmt">DNP OI: %1$s مم</string>
+    <string name="results_line_saved_number_fmt">الرقم المحفوظ: %1$s</string>
+    <string name="pdf_title">تقرير القياس</string>
+    <string name="pdf_job_number">رقم العمل</string>
+    <string name="pdf_section_frame">الإطار</string>
+    <string name="pdf_section_facial">قياس الوجه</string>
+    <string name="pdf_section_heights">الارتفاعات</string>
+    <string name="pdf_section_diameter">القطر المفيد</string>
+    <string name="pdf_section_fil_projection">إسقاط FIL</string>
+    <string name="pdf_fil_scale_note">مقياس 1:1 · اطبع بنسبة 100%</string>
+    <string name="pdf_frame_width">العرض</string>
+    <string name="pdf_frame_height">الارتفاع</string>
+    <string name="pdf_frame_diagonal">القطر</string>
+    <string name="pdf_bridge">الجسر</string>
+    <string name="pdf_bridge_dnp">الجسر على خط DNP</string>
+    <string name="pdf_dnp_total">إجمالي DNP</string>
+    <string name="pdf_dnp_od">DNP OD</string>
+    <string name="pdf_dnp_oi">DNP OI</string>
+    <string name="pdf_height_od">ارتفاع OD</string>
+    <string name="pdf_height_oi">ارتفاع OI</string>
+    <string name="pdf_diam_od">OD</string>
+    <string name="pdf_diam_oi">OI</string>
+    <string name="pdf_footer">Precal DNP · تقرير قياس بصري</string>
+    <string name="results_share_pdf_oma_title">مشاركة التقرير و OMA</string>
+    <string name="results_share_subject_fmt">DNPxIA العمل %1$s</string>
+    <string name="results_share_build_failed">تعذر إنشاء ملفي PDF و OMA.</string>
+    <string name="capture_lighting_error_3250">خطأ في الإضاءة. استخدم إضاءة غير مباشرة وأعد الالتقاط.</string>
+    <string name="error_smart_rim_scan">خطأ في المسح الذكي للإطار</string>
+    <string name="results_precal_captured_lens_title">عدسة ممسوحة</string>
+    <string name="results_precal_lens_od">عدسة OD</string>
+    <string name="results_precal_lens_oi">عدسة OI</string>
+    <string name="results_precal_estimated_curve_fmt">الانحناء المقدر: Base %1$d</string>
+    <string name="results_precal_estimated_curve_unavailable">الانحناء المقدر: --</string>
+
 </resources>

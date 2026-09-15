@@ -92,4 +92,43 @@
     <string name="dnp_stage_sampler">Affinage de l’ajustement…</string>
     <string name="dnp_stage_render">Rendu du résultat…</string>
     <string name="dnp_stage_debug">Génération du debug…</string>
+    <!-- Play Store / PDF localization completion -->
+    <string name="results_line_bridge_oma_fmt">Pont OMA : %1$s mm</string>
+    <string name="results_line_bridge_pupil_fmt">Pont sur ligne pupillaire : %1$s mm</string>
+    <string name="results_line_bridge_dnp_fmt">Pont sur DNP : %1$s mm</string>
+    <string name="results_line_dnp_od_fmt">DNP OD : %1$s mm</string>
+    <string name="results_line_dnp_oi_fmt">DNP OI : %1$s mm</string>
+    <string name="results_line_saved_number_fmt">N° enregistré : %1$s</string>
+    <string name="pdf_title">Rapport de mesure</string>
+    <string name="pdf_job_number">Numéro de travail</string>
+    <string name="pdf_section_frame">Monture</string>
+    <string name="pdf_section_facial">Mesure faciale</string>
+    <string name="pdf_section_heights">Hauteurs</string>
+    <string name="pdf_section_diameter">Diamètre utile</string>
+    <string name="pdf_section_fil_projection">Projection FIL</string>
+    <string name="pdf_fil_scale_note">Échelle 1:1 · imprimer à 100 %</string>
+    <string name="pdf_frame_width">Largeur</string>
+    <string name="pdf_frame_height">Hauteur</string>
+    <string name="pdf_frame_diagonal">Diagonale</string>
+    <string name="pdf_bridge">Pont</string>
+    <string name="pdf_bridge_dnp">Pont sur la ligne DNP</string>
+    <string name="pdf_dnp_total">DNP totale</string>
+    <string name="pdf_dnp_od">DNP OD</string>
+    <string name="pdf_dnp_oi">DNP OI</string>
+    <string name="pdf_height_od">Hauteur OD</string>
+    <string name="pdf_height_oi">Hauteur OI</string>
+    <string name="pdf_diam_od">OD</string>
+    <string name="pdf_diam_oi">OI</string>
+    <string name="pdf_footer">Precal DNP · Rapport de mesure optique</string>
+    <string name="results_share_pdf_oma_title">Partager le rapport et OMA</string>
+    <string name="results_share_subject_fmt">DNPxIA travail %1$s</string>
+    <string name="results_share_build_failed">Impossible de générer le PDF et le fichier OMA.</string>
+    <string name="capture_lighting_error_3250">Erreur d’éclairage. Utilisez une lumière indirecte et recommencez la capture.</string>
+    <string name="error_smart_rim_scan">Erreur de détection intelligente de la monture</string>
+    <string name="results_precal_captured_lens_title">Verre numérisé</string>
+    <string name="results_precal_lens_od">Verre OD</string>
+    <string name="results_precal_lens_oi">Verre OI</string>
+    <string name="results_precal_estimated_curve_fmt">Courbure estimée : Base %1$d</string>
+    <string name="results_precal_estimated_curve_unavailable">Courbure estimée : --</string>
+
 </resources>

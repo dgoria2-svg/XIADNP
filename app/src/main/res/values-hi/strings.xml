@@ -92,4 +92,43 @@
     <string name="dnp_stage_sampler">फिट को सुधारा जा रहा है…</string>
     <string name="dnp_stage_render">परिणाम रेंडर हो रहा है…</string>
     <string name="dnp_stage_debug">debug जनरेट हो रहा है…</string>
+    <!-- Play Store / PDF localization completion -->
+    <string name="results_line_bridge_oma_fmt">OMA ब्रिज: %1$s mm</string>
+    <string name="results_line_bridge_pupil_fmt">प्यूपिल लाइन ब्रिज: %1$s mm</string>
+    <string name="results_line_bridge_dnp_fmt">DNP पर ब्रिज: %1$s mm</string>
+    <string name="results_line_dnp_od_fmt">DNP OD: %1$s mm</string>
+    <string name="results_line_dnp_oi_fmt">DNP OI: %1$s mm</string>
+    <string name="results_line_saved_number_fmt">सेव नंबर: %1$s</string>
+    <string name="pdf_title">मापन रिपोर्ट</string>
+    <string name="pdf_job_number">कार्य संख्या</string>
+    <string name="pdf_section_frame">फ्रेम</string>
+    <string name="pdf_section_facial">चेहरे का मापन</string>
+    <string name="pdf_section_heights">ऊंचाइयां</string>
+    <string name="pdf_section_diameter">उपयोगी व्यास</string>
+    <string name="pdf_section_fil_projection">FIL प्रोजेक्शन</string>
+    <string name="pdf_fil_scale_note">1:1 स्केल · 100% पर प्रिंट करें</string>
+    <string name="pdf_frame_width">चौड़ाई</string>
+    <string name="pdf_frame_height">ऊंचाई</string>
+    <string name="pdf_frame_diagonal">विकर्ण</string>
+    <string name="pdf_bridge">ब्रिज</string>
+    <string name="pdf_bridge_dnp">DNP लाइन पर ब्रिज</string>
+    <string name="pdf_dnp_total">कुल DNP</string>
+    <string name="pdf_dnp_od">DNP OD</string>
+    <string name="pdf_dnp_oi">DNP OI</string>
+    <string name="pdf_height_od">OD ऊंचाई</string>
+    <string name="pdf_height_oi">OI ऊंचाई</string>
+    <string name="pdf_diam_od">OD</string>
+    <string name="pdf_diam_oi">OI</string>
+    <string name="pdf_footer">Precal DNP · ऑप्टिकल मापन रिपोर्ट</string>
+    <string name="results_share_pdf_oma_title">रिपोर्ट और OMA साझा करें</string>
+    <string name="results_share_subject_fmt">DNPxIA कार्य %1$s</string>
+    <string name="results_share_build_failed">PDF और OMA फ़ाइल तैयार नहीं हो सकीं।</string>
+    <string name="capture_lighting_error_3250">प्रकाश त्रुटि। अप्रत्यक्ष रोशनी का उपयोग करें और कैप्चर दोहराएं।</string>
+    <string name="error_smart_rim_scan">स्मार्ट फ्रेम स्कैन त्रुटि</string>
+    <string name="results_precal_captured_lens_title">स्कैन किया गया लेंस</string>
+    <string name="results_precal_lens_od">OD लेंस</string>
+    <string name="results_precal_lens_oi">OI लेंस</string>
+    <string name="results_precal_estimated_curve_fmt">अनुमानित वक्र: Base %1$d</string>
+    <string name="results_precal_estimated_curve_unavailable">अनुमानित वक्र: --</string>
+
 </resources>

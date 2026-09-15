@@ -636,7 +636,7 @@ object SeedObservedLateralScanner3250 {
             )
 
             val selectedXLine3250 =
-                if (xLineCompatible3250 && maxSample3250 != null) {
+                if (xLineCompatible3250) {
                     val leftX3250 = maxSample3250.leftX3250
                     val rightX3250 = maxSample3250.rightX3250
                     val yPx3250 = maxSample3250.y3250.toFloat()

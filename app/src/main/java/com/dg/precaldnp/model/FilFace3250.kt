@@ -100,8 +100,8 @@ object FilFaceUtils3250 {
 
         // HBOX/VBOX "vistos" desde la cara con esta escala:
         // usamos el promedio de las dos cajas para suavizar.
-        val avgBoxWidthPx = ((boxOd.width() + boxOi.width()) * 0.5).toDouble()
-        val avgBoxHeightPx = ((boxOd.height() + boxOi.height()) * 0.5).toDouble()
+        val avgBoxWidthPx = ((boxOd.width() + boxOi.width()) * 0.5)
+        val avgBoxHeightPx = ((boxOd.height() + boxOi.height()) * 0.5)
 
         val hboxMmFromFace = avgBoxWidthPx / pxPerMmFace
         val vboxMmFromFace = avgBoxHeightPx / pxPerMmFace
