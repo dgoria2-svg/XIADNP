@@ -268,16 +268,6 @@ object DnpResultsRoiRenderer3250 {
             color = ORANGE
             strokeWidth = baseStroke * 1.10f
         }
-        val paintFilRadial = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            style = Paint.Style.STROKE
-            color = Color.rgb(255, 35, 35)
-            strokeWidth = baseStroke * 1.20f
-        }
-        val paintFilOther = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            style = Paint.Style.STROKE
-            color = Color.rgb(0, 255, 110)
-            strokeWidth = baseStroke
-        }
         val paintDot = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             style = Paint.Style.FILL
             color = CYAN
@@ -296,18 +286,6 @@ object DnpResultsRoiRenderer3250 {
         }
         drawPupil(tileOd.pupil, tileOd)
         drawPupil(tileOi.pupil, tileOi)
-
-        fun drawPlacedFil(tile: Tile3250) {
-            val pts = tile.placed ?: return
-            if (pts.size < 2) return
-            val paint = if (tile.source3250.contains("iris_radial", ignoreCase = true)) paintFilRadial else paintFilOther
-            for (i in 1 until pts.size) {
-                c.drawLine(mapX(pts[i - 1].x, tile), mapY(pts[i - 1].y, tile), mapX(pts[i].x, tile), mapY(pts[i].y, tile), paint)
-            }
-            c.drawLine(mapX(pts.last().x, tile), mapY(pts.last().y, tile), mapX(pts.first().x, tile), mapY(pts.first().y, tile), paint)
-        }
-        drawPlacedFil(tileOd)
-        drawPlacedFil(tileOi)
 
         // Altura (pupila -> bottom rim)
         fun drawHeight(p: PointF?, bottomY: Float?, tile: Tile3250) {
