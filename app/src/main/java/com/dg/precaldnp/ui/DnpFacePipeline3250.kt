@@ -2988,36 +2988,12 @@ object DnpFacePipeline3250 {
         stage?.onStage(R.string.dnp_stage_render)
 
 // ============================================================
-// RENDER 1
-// PIECE ACTUAL: se guarda solamente como auditoría.
 // ============================================================
-        val pieceAuditUri3250 =
-            traceStage3250("render_piece_audit") {
-                try {
-                    DnpResultsRoiRenderer3250
-                        .renderAndSaveFinalRois3250(
-                            ctx = ctx,
-                            stillBmp = stillBmp,
-                            pm = pm,
-                            fit = fit,
-                            metrics = metricsPiece3250,
-                            orderId3250 = orderId3250
-                        )
-                } catch (t: Throwable) {
-                    Log.e(
-                        TAG,
-                        "RENDER_PIECE_AUDIT3250 fail",
-                        t
-                    )
-                    null
-                }
-            }
-
+// RENDER FINAL
+// V9 se guarda cuando está listo.
+// Piece se genera solamente como fallback si V9 no está disponible.
 // ============================================================
-// RENDER 2
-// V9: se guarda y además es el que se muestra en pantalla.
-// ============================================================
-        val v9FinalUri3250 =
+        val finalUriStr3250 =
             if (v9Ready3250) {
                 traceStage3250("render_v9_final") {
                     try {
@@ -3040,20 +3016,31 @@ object DnpFacePipeline3250 {
                     }
                 }
             } else {
-                null
+                traceStage3250("render_piece_fallback") {
+                    try {
+                        DnpResultsRoiRenderer3250
+                            .renderAndSaveFinalRois3250(
+                                ctx = ctx,
+                                stillBmp = stillBmp,
+                                pm = pm,
+                                fit = fit,
+                                metrics = metricsPiece3250,
+                                orderId3250 = orderId3250
+                            )
+                    } catch (t: Throwable) {
+                        Log.e(
+                            TAG,
+                            "RENDER_PIECE_FALLBACK3250 fail",
+                            t
+                        )
+                        null
+                    }
+                }
             }
-
-// V9 manda en pantalla.
-// Piece queda como fallback si V9 no pudo producir imagen.
-        val finalUriStr3250 =
-            v9FinalUri3250
-                ?: pieceAuditUri3250
 
         Log.d(
             TAG,
-            "RENDER_DUAL3250 " +
-                    "pieceAudit=$pieceAuditUri3250 " +
-                    "v9Final=$v9FinalUri3250 " +
+            "RENDER_SINGLE3250 " +
                     "shown=$finalUriStr3250 " +
                     "authority=${if (v9Ready3250) "V9_FROZEN_POSE" else "PIECE_FALLBACK"}"
         )
