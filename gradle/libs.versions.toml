@@ -14,7 +14,7 @@ appcompat = "1.7.1"
 material = "1.13.0"
 materialVersion = "1.13.0"
 remoteCreationCompose = "1.0.0-alpha02"
-tasksVision = "0.20230731"
+tasksVision = "0.10.26"
 uiGeometry = "1.10.3"
 constraintlayout = "2.2.2"
 
