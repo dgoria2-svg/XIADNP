@@ -137,21 +137,23 @@ class ResultsActivity : ComponentActivity() {
     }
 
     override fun onDestroy() {
-        cleanupOnExit3250.forEach { token3250 ->
-            runCatching {
-                when {
-                    token3250.startsWith("content:") ->
-                        contentResolver.delete(Uri.parse(token3250), null, null)
+        if (!isChangingConfigurations) {
+            cleanupOnExit3250.forEach { token3250 ->
+                runCatching {
+                    when {
+                        token3250.startsWith("content:") ->
+                            contentResolver.delete(Uri.parse(token3250), null, null)
 
-                    token3250.startsWith("file:") ->
-                        Uri.parse(token3250).path?.let { File(it).delete() }
+                        token3250.startsWith("file:") ->
+                            Uri.parse(token3250).path?.let { File(it).delete() }
 
-                    else ->
-                        File(token3250).delete()
+                        else ->
+                            File(token3250).delete()
+                    }
                 }
             }
+            cleanupOnExit3250 = emptyList()
         }
-        cleanupOnExit3250 = emptyList()
 
         super.onDestroy()
     }
