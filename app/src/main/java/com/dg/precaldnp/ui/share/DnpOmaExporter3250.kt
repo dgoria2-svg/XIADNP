@@ -185,8 +185,6 @@ object DnpOmaExporter3250 {
             )
 
             appendLine("FDSRC=1")
-            appendLine("FMFR=PRECALDNP")
-            appendLine("FRAM=${orderId3250}")
         }
     }
 
