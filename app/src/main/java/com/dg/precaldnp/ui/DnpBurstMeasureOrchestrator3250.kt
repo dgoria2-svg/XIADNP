@@ -218,10 +218,23 @@ object DnpBurstOrchestrator3250 {
                         }
                         if (out != null) {
                             val sc = score(out, s.sharpness)
+
                             if (sc > bestScore) {
+                                // El candidato anterior deja de ser winner:
+                                // sus imágenes/temporales derivados se eliminan ya.
+                                bestOut?.let { previousBest3250 ->
+                                    cleanupTokens(previousBest3250)
+                                        .forEach(::safeDeleteToken)
+                                }
+
                                 bestScore = sc
                                 bestOut = out
                                 bestShot = s
+
+                            } else {
+                                // Este candidato no será mostrado ni compartido.
+                                cleanupTokens(out)
+                                    .forEach(::safeDeleteToken)
                             }
                         }
                     }
