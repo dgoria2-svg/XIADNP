@@ -488,18 +488,18 @@ object DnpPdfExporter3250 {
                 ?: 0.0
 
         /*
-         * Plantilla física normalizada:
-         * OI a la izquierda, OD a la derecha.
+         * Plantilla física normalizada vista de frente:
+         * OD a la izquierda, OI a la derecha.
          * Los dos aros están en la misma línea horizontal.
          * La separación entre las cajas nasales es el puente real.
          */
         val odTxMm3250 =
-            bridgeMm3250 * 0.5 -
-                od3250.minX
+            -bridgeMm3250 * 0.5 -
+                od3250.maxX
 
         val oiTxMm3250 =
-            -bridgeMm3250 * 0.5 -
-                oi3250.maxX
+            bridgeMm3250 * 0.5 -
+                oi3250.minX
 
         val centerYLocalMm3250 =
             od3250.bboxCenterMm.y.toDouble()
@@ -854,9 +854,9 @@ object DnpPdfExporter3250 {
 
             val pupilXGlobalMm3250 =
                 if (isOd3250) {
-                    dnpMm3250
-                } else {
                     -dnpMm3250
+                } else {
+                    dnpMm3250
                 }
 
             val pupilXLocalMm3250 =
