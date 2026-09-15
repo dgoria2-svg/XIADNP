@@ -51,6 +51,7 @@ class DnpFaceCaptureActivity : ComponentActivity() {
         private const val TAG = "DnpFaceCapture"
 
         const val EXTRA_FIL_URI = "extra_fil_uri"
+        const val EXTRA_FINAL_FIL_URI_3250 = "extra_final_fil_uri_3250"
         const val EXTRA_ORDER_ID = "extra_order_id"
         const val EXTRA_SHAPE_TRACE = "extra_shape_trace"
         const val EXTRA_FIL_CURVE_PROFILE_3250 = "extra_fil_curve_profile_3250"
@@ -66,6 +67,7 @@ class DnpFaceCaptureActivity : ComponentActivity() {
 
     // --- Extras
     private lateinit var filUri3250: Uri
+    private lateinit var finalFilUri3250: Uri
     private lateinit var orderId3250: String
     private lateinit var shapeTrace3250: ShapeTraceResult
     private var filCurveProfile3250: String = "BASE4_DEFAULT"
@@ -73,6 +75,7 @@ class DnpFaceCaptureActivity : ComponentActivity() {
     // --- FIL
     private lateinit var filOdMm3250: FilContourBuilder3250.ContourMm3250
     private lateinit var filOiMm3250: FilContourBuilder3250.ContourMm3250
+    private lateinit var finalFilOdMm3250: FilContourBuilder3250.ContourMm3250
 
 
     // --- CameraX
@@ -152,6 +155,11 @@ class DnpFaceCaptureActivity : ComponentActivity() {
         } else {
             @Suppress("DEPRECATION") intent.getParcelableExtra(EXTRA_FIL_URI)
         }
+        val finalFilUri = if (Build.VERSION.SDK_INT >= 33) {
+            intent.getParcelableExtra(EXTRA_FINAL_FIL_URI_3250, Uri::class.java)
+        } else {
+            @Suppress("DEPRECATION") intent.getParcelableExtra(EXTRA_FINAL_FIL_URI_3250)
+        }
         val orderId = intent.getStringExtra(EXTRA_ORDER_ID)
         val shapeTrace = if (Build.VERSION.SDK_INT >= 33) {
             intent.getParcelableExtra(EXTRA_SHAPE_TRACE, ShapeTraceResult::class.java)
@@ -159,13 +167,14 @@ class DnpFaceCaptureActivity : ComponentActivity() {
             @Suppress("DEPRECATION") intent.getParcelableExtra(EXTRA_SHAPE_TRACE)
         }
 
-        if (filUri == null || orderId.isNullOrBlank() || shapeTrace == null) {
+        if (filUri == null || finalFilUri == null || orderId.isNullOrBlank() || shapeTrace == null) {
             Toast.makeText(this, getString(R.string.errors_dnp_missing_inputs), Toast.LENGTH_LONG).show()
             finish()
             return
         }
 
         filUri3250 = filUri
+        finalFilUri3250 = finalFilUri
         orderId3250 = orderId
         shapeTrace3250 = shapeTrace
         filCurveProfile3250 = intent.getStringExtra(EXTRA_FIL_CURVE_PROFILE_3250) ?: "BASE4_DEFAULT"
@@ -185,6 +194,27 @@ class DnpFaceCaptureActivity : ComponentActivity() {
         val oi = FilContourBuilder3250.flipOdToOi3250(od)
         filOdMm3250 = od
         filOiMm3250 = oi
+
+        val finalFilText3250 =
+            DnpFacePipeline3250.readTextFromUri(
+                this,
+                finalFilUri3250
+            ) ?: run {
+                Toast.makeText(
+                    this,
+                    getString(R.string.errors_dnp_cannot_read_fil),
+                    Toast.LENGTH_LONG
+                ).show()
+                finish()
+                return
+            }
+
+        finalFilOdMm3250 =
+            FilContourBuilder3250.buildOdFromParsed3250(
+                FilParser3250.parseFromText(
+                    finalFilText3250
+                )
+            )
 
         Log.d(
             TAG,
@@ -472,10 +502,10 @@ class DnpFaceCaptureActivity : ComponentActivity() {
                         anchoMm = ancho,
                         altoMm = alto,
                         diagMayorMm = diag,
-                        filHboxMm = filOdMm3250.hboxFromPts,
-                        filVboxMm = filOdMm3250.vboxFromPts,
+                        filHboxMm = finalFilOdMm3250.hboxFromPts,
+                        filVboxMm = finalFilOdMm3250.vboxFromPts,
                         filEyeSizeMm = filEyeSizeMm,
-                        filCircMm = filOdMm3250.circFromPts
+                        filCircMm = finalFilOdMm3250.circFromPts
                     )
                     val intent = Intent(this, ResultsActivity::class.java).apply {
                         addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
@@ -485,7 +515,7 @@ class DnpFaceCaptureActivity : ComponentActivity() {
                         putExtra(ResultsActivity.EXTRA_ORDER_ID_3250, orderId3250)
                         putExtra(
                             ResultsActivity.EXTRA_FIL_URI_3250,
-                            filUri3250.toString()
+                            finalFilUri3250.toString()
                         )
                         putStringArrayListExtra(
                             EXTRA_CLEANUP_ON_EXIT_3250,
