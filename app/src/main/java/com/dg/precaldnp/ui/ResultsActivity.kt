@@ -210,7 +210,11 @@ class ResultsActivity : ComponentActivity() {
                     putExtra(
                         Intent.EXTRA_SUBJECT,
                         getString(
-                            R.string.results_share_pdf_oma_title
+                            R.string.results_share_subject_fmt,
+                            orderId3250
+                                ?.trim()
+                                ?.takeIf { it.isNotEmpty() }
+                                ?: "-"
                         )
                     )
 
@@ -225,7 +229,11 @@ class ResultsActivity : ComponentActivity() {
                 Intent.createChooser(
                     shareIntent3250,
                     getString(
-                        R.string.results_share_pdf_oma_title
+                        R.string.results_share_subject_fmt,
+                        orderId3250
+                            ?.trim()
+                            ?.takeIf { it.isNotEmpty() }
+                            ?: "-"
                     )
                 )
             )
