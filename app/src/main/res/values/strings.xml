@@ -92,6 +92,29 @@
     <string name="results_debug_share_uri_fmt">shareUri=%1$s -&gt; %2$s</string>
     <string name="results_debug_tip">Tip: enviá EXTRA_DEBUG_URI_3250 como String content:// o file:// y se ve igual.</string>
 
+    <!-- PDF / OMA share -->
+    <string name="pdf_title">Informe de medición</string>
+    <string name="pdf_job_number">Número de trabajo</string>
+    <string name="pdf_section_frame">Armazón</string>
+    <string name="pdf_section_facial">Medición facial</string>
+    <string name="pdf_section_heights">Alturas</string>
+    <string name="pdf_section_diameter">Diámetro útil</string>
+    <string name="pdf_frame_width">Ancho</string>
+    <string name="pdf_frame_height">Alto</string>
+    <string name="pdf_frame_diagonal">Diagonal</string>
+    <string name="pdf_bridge">Puente</string>
+    <string name="pdf_bridge_dnp">Puente en línea DNP</string>
+    <string name="pdf_dnp_total">DNP total</string>
+    <string name="pdf_dnp_od">DNP OD</string>
+    <string name="pdf_dnp_oi">DNP OI</string>
+    <string name="pdf_height_od">Altura OD</string>
+    <string name="pdf_height_oi">Altura OI</string>
+    <string name="pdf_diam_od">OD</string>
+    <string name="pdf_diam_oi">OI</string>
+    <string name="pdf_footer">Precal DNP · Informe de medición óptica</string>
+    <string name="results_share_pdf_oma_title">Compartir informe y OMA</string>
+    <string name="results_share_build_failed">No se pudieron generar el PDF y el archivo OMA.</string>
+
     <!-- Errors -->
     <string name="errors_capture">Error en la captura</string>
     <string name="errors_load_photo">Error al cargar la foto.</string>
