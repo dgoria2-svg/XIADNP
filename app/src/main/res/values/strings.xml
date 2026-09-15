@@ -113,6 +113,7 @@
     <string name="pdf_diam_oi">OI</string>
     <string name="pdf_footer">Precal DNP · Informe de medición óptica</string>
     <string name="results_share_pdf_oma_title">Compartir informe y OMA</string>
+    <string name="results_share_subject_fmt">DNPxIA orden %1$s</string>
     <string name="results_share_build_failed">No se pudieron generar el PDF y el archivo OMA.</string>
 
     <!-- Errors -->
