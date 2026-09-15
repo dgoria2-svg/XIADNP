@@ -12,9 +12,12 @@ import android.graphics.RectF
 import android.graphics.Typeface
 import android.graphics.pdf.PdfDocument
 import android.net.Uri
+import android.util.Log
 import com.dg.precaldnp.R
 import com.dg.precaldnp.model.MeasurementResult
+import com.dg.precaldnp.vision.DnpMeasurementResult3250
 import com.dg.precaldnp.vision.FilContourBuilder3250
+import com.dg.precaldnp.vision.IrisDnpLandmarker3250
 import java.io.File
 import java.io.FileInputStream
 import java.io.FileOutputStream
@@ -223,6 +226,47 @@ object DnpPdfExporter3250 {
                     )
                 }
 
+        /*
+         * Autoridad pupilar del PDF:
+         * volver a consultar MediaPipe sobre la captura ORIGINAL.
+         * No reconstruimos X de pupila desde el FIL.
+         */
+        val irisForPdf3250 =
+            result3250.originalPath
+                .takeIf { it.isNotBlank() }
+                ?.let(::Uri)
+                ?.let { originalUri3250 ->
+                    loadBitmap3250(
+                        ctx3250,
+                        originalUri3250
+                    )
+                }
+                ?.let { originalBmp3250 ->
+                    try {
+                        IrisDnpLandmarker3250(
+                            ctx3250
+                        ).use { landmarker3250 ->
+                            landmarker3250.estimateDnp(
+                                bitmap = originalBmp3250,
+                                timestampMs = System.currentTimeMillis(),
+                                pxPerMmOverride3250 = null
+                            )
+                        }
+                    } catch (t3250: Throwable) {
+                        Log.w(
+                            "DnpPdfExporter3250",
+                            "PDF_IRIS_AUTHORITY3250 failed=${t3250.javaClass.simpleName}:${t3250.message}"
+                        )
+                        null
+                    } finally {
+                        if (originalBmp3250 !== image3250) {
+                            runCatching {
+                                originalBmp3250.recycle()
+                            }
+                        }
+                    }
+                }
+
         val imageBox3250 =
             RectF(
                 34f,
@@ -260,6 +304,7 @@ object DnpPdfExporter3250 {
             box3250 = filProjectionBox3250,
             result3250 = result3250,
             flatFilText3250 = flatFilText3250,
+            irisForPdf3250 = irisForPdf3250,
             cardPaint3250 = paintCard3250,
             sectionPaint3250 = paintSection3250,
             labelPaint3250 = paintLabel3250
@@ -420,6 +465,7 @@ object DnpPdfExporter3250 {
         box3250: RectF,
         result3250: MeasurementResult,
         flatFilText3250: String?,
+        irisForPdf3250: DnpMeasurementResult3250?,
         cardPaint3250: Paint,
         sectionPaint3250: Paint,
         labelPaint3250: Paint
@@ -506,6 +552,127 @@ object DnpPdfExporter3250 {
 
         val tyMm3250 =
             -centerYLocalMm3250
+
+        /*
+         * X pupilar oficial para la proyección:
+         * IrisDnpLandmarker entrega los iris ordenados visualmente
+         * izquierda -> derecha. En la foto frontal:
+         * visual izquierda = OD, visual derecha = OI.
+         */
+        fun midXAtIrisY3250(
+            yPx3250: Float
+        ): Float? {
+            val a3250 =
+                irisForPdf3250?.midlineApx
+
+            val b3250 =
+                irisForPdf3250?.midlineBpx
+
+            if (
+                a3250 != null &&
+                b3250 != null
+            ) {
+                val dy3250 =
+                    b3250.y -
+                        a3250.y
+
+                return if (
+                    kotlin.math.abs(
+                        dy3250
+                    ) <
+                    1e-3f
+                ) {
+                    (
+                        a3250.x +
+                            b3250.x
+                        ) *
+                        0.5f
+                } else {
+                    val t3250 =
+                        (
+                            yPx3250 -
+                                a3250.y
+                            ) /
+                            dy3250
+
+                    a3250.x +
+                        t3250 *
+                        (
+                            b3250.x -
+                                a3250.x
+                            )
+                }
+            }
+
+            return irisForPdf3250
+                ?.midlineXpx
+                ?.takeIf {
+                    it.isFinite()
+                }
+        }
+
+        fun landmarkDnpMm3250(
+            pupilPx3250: PointF?,
+            pxPerMm3250: Double
+        ): Double? {
+            val pupil3250 =
+                pupilPx3250
+                    ?: return null
+
+            if (
+                !pupil3250.x.isFinite() ||
+                !pupil3250.y.isFinite() ||
+                !pxPerMm3250.isFinite() ||
+                pxPerMm3250 <=
+                1e-6
+            ) {
+                return null
+            }
+
+            val midX3250 =
+                midXAtIrisY3250(
+                    pupil3250.y
+                )
+                    ?: return null
+
+            return (
+                kotlin.math.abs(
+                    pupil3250.x -
+                        midX3250
+                ) /
+                    pxPerMm3250
+                )
+                .takeIf {
+                    it.isFinite() &&
+                        it > 0.0
+                }
+        }
+
+        val landmarkOdDnpMm3250 =
+            landmarkDnpMm3250(
+                irisForPdf3250
+                    ?.leftIrisCenterPx,
+                result3250
+                    .pxPerMmOd3250
+            )
+
+        val landmarkOiDnpMm3250 =
+            landmarkDnpMm3250(
+                irisForPdf3250
+                    ?.rightIrisCenterPx,
+                result3250
+                    .pxPerMmOi3250
+            )
+
+        Log.d(
+            "DnpPdfExporter3250",
+            "PDF_IRIS_AUTHORITY3250 " +
+                "ok=${irisForPdf3250 != null} " +
+                "odLandmarkDnp=${landmarkOdDnpMm3250 ?: Double.NaN} " +
+                "oiLandmarkDnp=${landmarkOiDnpMm3250 ?: Double.NaN} " +
+                "odMetricDnp=${result3250.dnpOdMm} " +
+                "oiMetricDnp=${result3250.dnpOiMm}"
+        )
 
         val ptPerMm3250 =
             72.0 / 25.4
@@ -847,31 +1014,42 @@ object DnpPdfExporter3250 {
             contour3250: FilContourBuilder3250.ContourMm3250,
             txMm3250: Double,
             dnpMm3250: Double,
+            landmarkDnpMm3250: Double?,
             heightMm3250: Double,
             diamMm3250: Double
         ) {
             if (!dnpMm3250.isFinite()) return
 
+            /*
+             * NO reconstruir la X pupilar desde el FIL:
+             * primero landmark oficial; sólo fallback a la DNP ya medida.
+             */
+            val dnpForCenterMm3250 =
+                landmarkDnpMm3250
+                    ?.takeIf {
+                        it.isFinite() &&
+                            it > 0.0
+                    }
+                    ?: dnpMm3250
+
             val pupilXGlobalMm3250 =
                 if (isOd3250) {
-                    -dnpMm3250
+                    -dnpForCenterMm3250
                 } else {
-                    dnpMm3250
+                    dnpForCenterMm3250
                 }
 
-            val pupilXLocalMm3250 =
-                pupilXGlobalMm3250 -
-                    txMm3250
-
-            val bottomLocalMm3250 =
-                bottomAtX3250(
-                    contour3250.ptsMm,
-                    pupilXLocalMm3250
-                )
-                    ?: contour3250.minY
-
+            /*
+             * La altura 3250 fue medida contra finalBottom*Ypx:
+             * es decir, contra el BOTTOM global del FIL colocado,
+             * no contra la intersección vertical del contorno en pupilX.
+             *
+             * Por eso el PDF debe usar minY del FIL normalizado.
+             * Usar bottomAtX() movía artificialmente la pupila y podía
+             * hacer que el círculo Ø útil pisara el FIL.
+             */
             val bottomGlobalMm3250 =
-                bottomLocalMm3250 +
+                contour3250.minY +
                     tyMm3250
 
             val pupilYGlobalMm3250 =
@@ -1046,6 +1224,7 @@ object DnpPdfExporter3250 {
             contour3250 = oi3250,
             txMm3250 = oiTxMm3250,
             dnpMm3250 = result3250.dnpOiMm,
+            landmarkDnpMm3250 = landmarkOiDnpMm3250,
             heightMm3250 = result3250.altOiMm,
             diamMm3250 = result3250.diamUtilOiMm
         )
@@ -1055,6 +1234,7 @@ object DnpPdfExporter3250 {
             contour3250 = od3250,
             txMm3250 = odTxMm3250,
             dnpMm3250 = result3250.dnpOdMm,
+            landmarkDnpMm3250 = landmarkOdDnpMm3250,
             heightMm3250 = result3250.altOdMm,
             diamMm3250 = result3250.diamUtilOdMm
         )
