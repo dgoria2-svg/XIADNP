@@ -43,6 +43,7 @@ class ResultsActivity : ComponentActivity() {
     private lateinit var btnNext: Button
 
     private var orderId3250: String? = null
+    private var cleanupOnExit3250: List<String> = emptyList()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -56,6 +57,11 @@ class ResultsActivity : ComponentActivity() {
 
         // ✅ order id (viene del launcher, NO del pipeline)
         orderId3250 = intent.getStringExtra(EXTRA_ORDER_ID_3250)
+
+        cleanupOnExit3250 =
+            intent.getStringArrayListExtra(
+                DnpFaceCaptureActivity.EXTRA_CLEANUP_ON_EXIT_3250
+            )?.toList().orEmpty()
 
         // 1) Resultado (puede ser null, NO cerramos la pantalla)
         result = savedInstanceState?.getParcelable(STATE_RESULT) ?: run {
@@ -128,6 +134,26 @@ class ResultsActivity : ComponentActivity() {
             startActivity(Intent(this, DnpFaceCaptureActivity::class.java))
             finish()
         }
+    }
+
+    override fun onDestroy() {
+        cleanupOnExit3250.forEach { token3250 ->
+            runCatching {
+                when {
+                    token3250.startsWith("content:") ->
+                        contentResolver.delete(Uri.parse(token3250), null, null)
+
+                    token3250.startsWith("file:") ->
+                        Uri.parse(token3250).path?.let { File(it).delete() }
+
+                    else ->
+                        File(token3250).delete()
+                }
+            }
+        }
+        cleanupOnExit3250 = emptyList()
+
+        super.onDestroy()
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
