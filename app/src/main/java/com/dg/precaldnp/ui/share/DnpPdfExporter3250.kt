@@ -234,7 +234,11 @@ object DnpPdfExporter3250 {
         val irisForPdf3250 =
             result3250.originalPath
                 .takeIf { it.isNotBlank() }
-                ?.let(::Uri)
+                ?.let { originalPath3250 ->
+                    Uri.parse(
+                        originalPath3250
+                    )
+                }
                 ?.let { originalUri3250 ->
                     loadBitmap3250(
                         ctx3250,
