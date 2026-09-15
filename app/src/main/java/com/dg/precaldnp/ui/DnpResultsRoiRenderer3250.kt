@@ -1,6 +1,5 @@
 package com.dg.precaldnp.ui
 
-import android.content.ContentValues
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Canvas
@@ -9,9 +8,11 @@ import android.graphics.Paint
 import android.graphics.PointF
 import android.graphics.Rect
 import android.graphics.RectF
-import android.provider.MediaStore
+import android.net.Uri
 import android.util.Log
 import androidx.core.graphics.createBitmap
+import java.io.File
+import java.io.FileOutputStream
 import kotlin.math.abs
 import kotlin.math.hypot
 import kotlin.math.max
@@ -20,7 +21,6 @@ import kotlin.math.roundToInt
 object DnpResultsRoiRenderer3250 {
 
     private const val TAG = "DnpResultsRoiRenderer3250"
-    private const val REL_PATH = "Pictures/PrecalDNP/RESULTS"
 
     // Colores acordados
     private const val ORANGE = 0xFFFF9800.toInt()   // armazón / métricas de aro
@@ -448,8 +448,9 @@ object DnpResultsRoiRenderer3250 {
                     "dstOd=(${tileOd.dstX},${tileOd.dstY}) dstOi=(${tileOi.dstX},${tileOi.dstY})"
         )
 
-        // Guardar
-        val uriStr = savePngToMediaStore3250(ctx, outBmp, orderId3250)
+        // Guardar sólo en cache interno. ResultsActivity lo muestra/compartirá
+        // y lo elimina al salir mediante cleanupOnExit.
+        val uriStr = savePngToCache3250(ctx, outBmp, orderId3250)
 
         try {
             bmpOd.recycle()
@@ -463,21 +464,46 @@ object DnpResultsRoiRenderer3250 {
         return uriStr
     }
 
-    private fun savePngToMediaStore3250(ctx: Context, bmp: Bitmap, orderId: String): String? {
+    private fun savePngToCache3250(
+        ctx: Context,
+        bmp: Bitmap,
+        orderId: String
+    ): String? {
         return try {
-            val name = "DNP_${orderId}_${System.currentTimeMillis()}.png"
-            val cv = ContentValues().apply {
-                put(MediaStore.MediaColumns.DISPLAY_NAME, name)
-                put(MediaStore.MediaColumns.MIME_TYPE, "image/png")
-                put(MediaStore.MediaColumns.RELATIVE_PATH, REL_PATH)
+            val dir3250 =
+                File(
+                    ctx.cacheDir,
+                    "dnp_results_3250"
+                ).apply {
+                    mkdirs()
+                }
+
+            val file3250 =
+                File(
+                    dir3250,
+                    "DNP_${orderId}_${System.currentTimeMillis()}.png"
+                )
+
+            FileOutputStream(file3250).use { out3250 ->
+                check(
+                    bmp.compress(
+                        Bitmap.CompressFormat.PNG,
+                        100,
+                        out3250
+                    )
+                ) {
+                    "result_png_compress_failed"
+                }
             }
-            val uri = ctx.contentResolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, cv) ?: return null
-            ctx.contentResolver.openOutputStream(uri)?.use { os ->
-                bmp.compress(Bitmap.CompressFormat.PNG, 100, os)
-            }
-            uri.toString()
+
+            Uri.fromFile(file3250).toString()
+
         } catch (t: Throwable) {
-            Log.e(TAG, "savePngToMediaStore error", t)
+            Log.e(
+                TAG,
+                "savePngToCache3250 error",
+                t
+            )
             null
         }
     }
