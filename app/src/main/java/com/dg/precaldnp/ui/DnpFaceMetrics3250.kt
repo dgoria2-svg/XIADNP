@@ -50,7 +50,8 @@ object DnpFaceMetrics3250 {
         pm: DnpFacePipeline3250.PupilsMidPack3250,
         fit: DnpFacePipeline3250.FitPack3250,
         pupilSrc: String,
-        filOverInnerMmPerSide3250: Double = 0.0
+        hboxFilMm3250: Double,
+        filOverInnerMmPerSide3250: Double = 0.50
     ): DnpMetrics3250 {
 
         val w = stillBmp.width
@@ -245,18 +246,93 @@ object DnpFaceMetrics3250 {
             pxPerMmOd3250 = pxPerMmOd3250,
             pxPerMmOi3250 = pxPerMmOi3250
         )
-        val bridgeOmaMm = bridgeOmaMmFromPlacedFil3250(
-            placedOd = placedOdEff,
-            placedOi = placedOiEff,
-            sideSignOd = odSideSign,
-            sideSignOi = oiSideSign,
-            pxPerMmOd3250 = pxPerMmOd3250,
-            pxPerMmOi3250 = pxPerMmOi3250,
-            h = h,
-            midXAt = { y3250 -> midXAt(y3250) },
-            filOverInnerMmPerSide3250 = filOverForInnerFitMm3250(fit, filOverInnerMmPerSide3250)
-        )
 
+
+// ------------------------------------------------------------
+// PUENTE OMA
+//
+// Autoridad geométrica:
+// límite nasal FIL OD -> línea media
+// +
+// línea media -> límite nasal FIL OI
+//
+// El FIL entra dentro del aro:
+// 0.30 mm por lado.
+// Por eso al gap entre FIL se le RESTAN 0.60 mm.
+// ------------------------------------------------------------
+// ------------------------------------------------------------
+// ESCALA ESPECÍFICA DEL PUENTE
+//
+// Piece mide el límite físico visible del aro.
+// El FIL penetra aproximadamente 0.50 mm por cada lado.
+//
+// Por lo tanto:
+// ancho físico representado por el límite detectado =
+// HBOX_FIL - 1.00 mm
+//
+// NO modifica la escala oficial Piece del resto de métricas.
+// ------------------------------------------------------------
+
+        val bridgeInsetPerSideMm3250 =
+            filOverInnerMmPerSide3250
+                .takeIf { it.isFinite() && it >= 0.0 }
+                ?: 0.0
+
+        val bridgeInsetTotalMm3250 =
+            2.0 * bridgeInsetPerSideMm3250
+
+        val hboxEffectiveBridgeMm3250 =
+            (hboxFilMm3250 - bridgeInsetTotalMm3250)
+                .takeIf { it.isFinite() && it > 1.0 }
+
+        val bridgeScaleFactor3250 =
+            if (
+                hboxFilMm3250.isFinite() &&
+                hboxFilMm3250 > 1.0 &&
+                hboxEffectiveBridgeMm3250 != null
+            ) {
+                hboxFilMm3250 / hboxEffectiveBridgeMm3250
+            } else {
+                1.0
+            }
+
+        val pxPerMmBridgeOd3250 =
+            pxPerMmOd3250 * bridgeScaleFactor3250
+
+        val pxPerMmBridgeOi3250 =
+            pxPerMmOi3250 * bridgeScaleFactor3250
+
+        Log.d(
+            TAG,
+            "BRIDGE_SCALE3250 " +
+                    "hboxFil=${fmt43250(hboxFilMm3250)} " +
+                    "effectiveHbox=${hboxEffectiveBridgeMm3250?.let { fmt43250(it) } ?: "NaN"} " +
+                    "insetPerSide=${fmt43250(bridgeInsetPerSideMm3250)} " +
+                    "factor=${fmt43250(bridgeScaleFactor3250)} " +
+                    "pieceOd=${fmt43250(pxPerMmOd3250)} " +
+                    "pieceOi=${fmt43250(pxPerMmOi3250)} " +
+                    "bridgeOd=${fmt43250(pxPerMmBridgeOd3250)} " +
+                    "bridgeOi=${fmt43250(pxPerMmBridgeOi3250)}"
+        )
+        val bridgeOmaMm =
+            bridgeOmaMmFromPlacedFil3250(
+                placedOd = placedOdEff,
+                placedOi = placedOiEff,
+                sideSignOd = odSideSign,
+                sideSignOi = oiSideSign,
+
+                // OJO:
+                // escala corregida SOLO para puente
+                pxPerMmOd3250 = pxPerMmBridgeOd3250,
+                pxPerMmOi3250 = pxPerMmBridgeOi3250,
+
+                h = h,
+                midXAt = { y3250 -> midXAt(y3250) },
+
+                // misma penetración física:
+                // 0.50 mm por lado
+                filOverInnerMmPerSide3250 = bridgeInsetPerSideMm3250
+            )
         // Puente preferido (solo si BINOC y tenemos todo)
         val bridgeDnpMm =
             if (mode == "BINOC" && dnpTotalMm.isFinite() && pnOdMm.isFinite() && pnOiMm.isFinite()) {
@@ -303,8 +379,15 @@ object DnpFaceMetrics3250 {
         val heightOiMm = computeHeightMm(oiPupil, fit.finalBottomOiYpx3250, pxPerMmOi3250)
 
         // ============================================================
-        // 4) Ø útil (pupila -> placed FIL) + 0.5 mm
-        // ============================================================
+// 4) Ø útil
+//
+// Distancia máxima pupila -> placed FIL
+// + 1.0 mm por radio
+// = + 2.0 mm sobre el diámetro total.
+//
+// ESTA ES LA ÚNICA DEMASÍA OFICIAL.
+// Render, Results y PDF deben consumir este valor.
+// ============================================================
         val diamUtilOdMm =
             if (odPupil != null) diameterUtilMmFromPlacedFil(
                 odPupil,
@@ -443,7 +526,6 @@ object DnpFaceMetrics3250 {
         }
         return picked
     }
-
     private fun bridgeOmaMmFromPlacedFil3250(
         placedOd: List<PointF>?,
         placedOi: List<PointF>?,
@@ -455,75 +537,427 @@ object DnpFaceMetrics3250 {
         midXAt: (Float) -> Float,
         filOverInnerMmPerSide3250: Double
     ): Double {
-        if (placedOd.isNullOrEmpty() || placedOi.isNullOrEmpty()) return Double.NaN
-        if (!pxPerMmOd3250.isFinite() || !pxPerMmOi3250.isFinite()) return Double.NaN
 
-        fun yRange(pts: List<PointF>): Pair<Float, Float>? {
-            var minY = Float.POSITIVE_INFINITY
-            var maxY = Float.NEGATIVE_INFINITY
-            for (p in pts) {
-                if (!p.y.isFinite()) continue
-                if (p.y < minY) minY = p.y
-                if (p.y > maxY) maxY = p.y
+        if (placedOd.isNullOrEmpty() || placedOi.isNullOrEmpty()) {
+            return Double.NaN
+        }
+
+        if (
+            !pxPerMmOd3250.isFinite() ||
+            !pxPerMmOi3250.isFinite() ||
+            pxPerMmOd3250 <= 0.0 ||
+            pxPerMmOi3250 <= 0.0
+        ) {
+            return Double.NaN
+        }
+
+        // ------------------------------------------------------------
+        // Rango Y de cada FIL
+        // ------------------------------------------------------------
+        fun yRange3250(
+            pts3250: List<PointF>
+        ): Pair<Float, Float>? {
+
+            var minY3250 =
+                Float.POSITIVE_INFINITY
+
+            var maxY3250 =
+                Float.NEGATIVE_INFINITY
+
+            for (p3250 in pts3250) {
+
+                if (!p3250.y.isFinite()) {
+                    continue
+                }
+
+                minY3250 =
+                    min(
+                        minY3250,
+                        p3250.y
+                    )
+
+                maxY3250 =
+                    max(
+                        maxY3250,
+                        p3250.y
+                    )
             }
-            return if (minY.isFinite() && maxY.isFinite()) minY to maxY else null
+
+            return if (
+                minY3250.isFinite() &&
+                maxY3250.isFinite()
+            ) {
+                minY3250 to maxY3250
+            } else {
+                null
+            }
         }
 
-        val odRange = yRange(placedOd) ?: return Double.NaN
-        val oiRange = yRange(placedOi) ?: return Double.NaN
-        val top = max(0f, max(odRange.first, oiRange.first))
-        val bottom = min((h - 1).toFloat(), min(odRange.second, oiRange.second))
-        if (!top.isFinite() || !bottom.isFinite() || bottom <= top) return Double.NaN
 
-        val steps = 56
-        val bandOd = bandHalfPx3250(2.0, pxPerMmOd3250)
-        val bandOi = bandHalfPx3250(2.0, pxPerMmOi3250)
-        var best = Double.NaN
-        for (i in 0..steps) {
-            val y = top + (bottom - top) * (i.toFloat() / steps.toFloat())
-            val mid = midXAt(y)
-            val nasalOd = nasalFromPlacedTowardMidline3250(
-                placedPtsGlobal = placedOd,
-                sideSign = sideSignOd,
-                midXAtRef = mid,
-                yRefGlobal = y,
-                bandHalfPx = bandOd,
-                pupilXOrNull = null,
-                log3250 = false
+        // ------------------------------------------------------------
+        // Intersecciones exactas de un FIL con una línea horizontal Y.
+        //
+        // No usamos banda.
+        // No usamos percentiles.
+        //
+        // Interpolamos cada segmento del FIL.
+        // ------------------------------------------------------------
+        fun intersectionsAtY3250(
+            pts3250: List<PointF>,
+            y3250: Float
+        ): List<Float> {
+
+            if (pts3250.size < 2) {
+                return emptyList()
+            }
+
+            val xs3250 =
+                ArrayList<Float>(4)
+
+            for (i3250 in pts3250.indices) {
+
+                val p13250 =
+                    pts3250[i3250]
+
+                val p23250 =
+                    pts3250[
+                        (i3250 + 1) %
+                                pts3250.size
+                    ]
+
+                if (
+                    !p13250.x.isFinite() ||
+                    !p13250.y.isFinite() ||
+                    !p23250.x.isFinite() ||
+                    !p23250.y.isFinite()
+                ) {
+                    continue
+                }
+
+                val y13250 =
+                    p13250.y
+
+                val y23250 =
+                    p23250.y
+
+                // Segmento horizontal:
+                // no aporta una intersección única.
+                if (abs(y23250 - y13250) < 1e-6f) {
+                    continue
+                }
+
+                // Regla half-open para no contar vértices dos veces.
+                val crosses3250 =
+                    (
+                            y13250 <= y3250 &&
+                                    y23250 > y3250
+                            ) ||
+                            (
+                                    y23250 <= y3250 &&
+                                            y13250 > y3250
+                                    )
+
+                if (!crosses3250) {
+                    continue
+                }
+
+                val t3250 =
+                    (y3250 - y13250) /
+                            (y23250 - y13250)
+
+                val x3250 =
+                    p13250.x +
+                            t3250 *
+                            (p23250.x - p13250.x)
+
+                if (x3250.isFinite()) {
+                    xs3250.add(x3250)
+                }
+            }
+
+            return xs3250
+        }
+
+
+        // ------------------------------------------------------------
+        // De todas las intersecciones del FIL con esa Y,
+        // elegimos la NASAL:
+        //
+        // sideSign > 0  -> ojo a la derecha de midline
+        //                  elegimos el X más cercano desde la derecha.
+        //
+        // sideSign < 0  -> ojo a la izquierda de midline
+        //                  elegimos el X más cercano desde la izquierda.
+        // ------------------------------------------------------------
+        fun nasalIntersection3250(
+            xs3250: List<Float>,
+            midX3250: Float,
+            sideSign3250: Float
+        ): Float? {
+
+            if (
+                xs3250.isEmpty() ||
+                !midX3250.isFinite() ||
+                !sideSign3250.isFinite() ||
+                sideSign3250 == 0f
+            ) {
+                return null
+            }
+
+            val tolerancePx3250 =
+                2.0f
+
+            return if (sideSign3250 > 0f) {
+
+                xs3250
+                    .filter {
+                        it >=
+                                midX3250 -
+                                tolerancePx3250
+                    }
+                    .minOrNull()
+
+            } else {
+
+                xs3250
+                    .filter {
+                        it <=
+                                midX3250 +
+                                tolerancePx3250
+                    }
+                    .maxOrNull()
+            }
+        }
+
+
+        val odRange3250 =
+            yRange3250(placedOd)
+                ?: return Double.NaN
+
+        val oiRange3250 =
+            yRange3250(placedOi)
+                ?: return Double.NaN
+
+
+        // ------------------------------------------------------------
+        // Sólo recorremos la zona Y donde EXISTEN ambos FIL.
+        // ------------------------------------------------------------
+        val top3250 =
+            max(
+                0f,
+                max(
+                    odRange3250.first,
+                    oiRange3250.first
+                )
             )
-            val nasalOi = nasalFromPlacedTowardMidline3250(
-                placedPtsGlobal = placedOi,
-                sideSign = sideSignOi,
-                midXAtRef = mid,
-                yRefGlobal = y,
-                bandHalfPx = bandOi,
-                pupilXOrNull = null,
-                log3250 = false
+
+        val bottom3250 =
+            min(
+                (h - 1).toFloat(),
+                min(
+                    odRange3250.second,
+                    oiRange3250.second
+                )
             )
-            val mm = bridgeAcrossMidlineMm3250(nasalOd, nasalOi, mid, pxPerMmOd3250, pxPerMmOi3250)
-            if (mm.isFinite() && (!best.isFinite() || mm < best)) best = mm
-        }
-        val filOverBridgeMmPerSide3250 =
-            (filOverInnerMmPerSide3250
-                .takeIf { it.isFinite() && it > 0.0 } ?: 0.0) + 0.5
 
-        val filOverTotalMm3250 =
-            filOverBridgeMmPerSide3250 * 2.0
-        return if (best.isFinite()) (best - filOverTotalMm3250).coerceAtLeast(0.0) else best
-    }
-
-    private fun filOverForInnerFitMm3250(
-        fit3250: DnpFacePipeline3250.FitPack3250,
-        filOverInnerMmPerSide3250: Double
-    ): Double {
-        if (!filOverInnerMmPerSide3250.isFinite() || filOverInnerMmPerSide3250 <= 0.0) return 0.0
-        val sources3250 = listOf(fit3250.fitSourceOd3250, fit3250.fitSourceOi3250)
-        val fitAgainstInner3250 = sources3250.any { source3250 ->
-            source3250.contains("inner", ignoreCase = true) ||
-                source3250.contains("piece_in_hole", ignoreCase = true) ||
-                source3250.contains("green_to_fil", ignoreCase = true)
+        if (
+            !top3250.isFinite() ||
+            !bottom3250.isFinite() ||
+            bottom3250 <= top3250
+        ) {
+            return Double.NaN
         }
-        return if (fitAgainstInner3250) filOverInnerMmPerSide3250 else 0.0
+
+
+        // ------------------------------------------------------------
+        // Búsqueda del PUENTE MÍNIMO.
+        //
+        // Cada 0.5 px:
+        //
+        // FIL OD nasal -> MIDLINE
+        // +
+        // MIDLINE -> FIL OI nasal
+        //
+        // usando la escala propia de cada ojo.
+        // ------------------------------------------------------------
+        var bestBridgeFilMm3250 =
+            Double.NaN
+
+        var bestY3250 =
+            Float.NaN
+
+        var bestOdX3250 =
+            Float.NaN
+
+        var bestOiX3250 =
+            Float.NaN
+
+        var y3250 =
+            top3250
+
+        while (y3250 <= bottom3250) {
+
+            val midX3250 =
+                midXAt(y3250)
+
+            if (!midX3250.isFinite()) {
+                y3250 += 0.5f
+                continue
+            }
+
+            val odXs3250 =
+                intersectionsAtY3250(
+                    placedOd,
+                    y3250
+                )
+
+            val oiXs3250 =
+                intersectionsAtY3250(
+                    placedOi,
+                    y3250
+                )
+
+            val nasalOdX3250 =
+                nasalIntersection3250(
+                    odXs3250,
+                    midX3250,
+                    sideSignOd
+                )
+
+            val nasalOiX3250 =
+                nasalIntersection3250(
+                    oiXs3250,
+                    midX3250,
+                    sideSignOi
+                )
+
+            if (
+                nasalOdX3250 != null &&
+                nasalOiX3250 != null
+            ) {
+
+                val odHalfMm3250 =
+                    abs(
+                        nasalOdX3250 -
+                                midX3250
+                    ).toDouble() /
+                            pxPerMmOd3250
+
+                val oiHalfMm3250 =
+                    abs(
+                        nasalOiX3250 -
+                                midX3250
+                    ).toDouble() /
+                            pxPerMmOi3250
+
+                val bridgeFilMm3250 =
+                    odHalfMm3250 +
+                            oiHalfMm3250
+
+                if (
+                    bridgeFilMm3250.isFinite() &&
+                    (
+                            !bestBridgeFilMm3250.isFinite() ||
+                                    bridgeFilMm3250 <
+                                    bestBridgeFilMm3250
+                            )
+                ) {
+
+                    bestBridgeFilMm3250 =
+                        bridgeFilMm3250
+
+                    bestY3250 =
+                        y3250
+
+                    bestOdX3250 =
+                        nasalOdX3250
+
+                    bestOiX3250 =
+                        nasalOiX3250
+                }
+            }
+
+            y3250 +=
+                0.5f
+        }
+
+
+        if (!bestBridgeFilMm3250.isFinite()) {
+            return Double.NaN
+        }
+
+
+        // ------------------------------------------------------------
+        // El FIL está dentro del aro.
+        //
+        // 0.30 mm por lado:
+        //
+        // gap FIL = puente aro + 0.30 + 0.30
+        //
+        // por lo tanto:
+        //
+        // puente aro = gap FIL - 0.60
+        // ------------------------------------------------------------
+        val insetPerSideMm3250 =
+            filOverInnerMmPerSide3250
+                .takeIf { it.isFinite() && it >= 0.0 }
+                ?: 0.0
+
+// El inset ya fue aplicado antes al recalcular la escala
+// mediante el HBOX efectivo.
+// No volver a restarlo al puente.
+        val bridgeRealMm3250 =
+            bestBridgeFilMm3250
+
+
+        val bestMidX3250 =
+            midXAt(bestY3250)
+
+        val odHalfPx3250 =
+            abs(
+                bestOdX3250 -
+                        bestMidX3250
+            )
+
+        val oiHalfPx3250 =
+            abs(
+                bestOiX3250 -
+                        bestMidX3250
+            )
+
+        val gapPx3250 =
+            abs(
+                bestOiX3250 -
+                        bestOdX3250
+            )
+
+        Log.d(
+            TAG,
+            "BRIDGE_RAW_PX3250 " +
+                    "y=${"%.1f".format(bestY3250)} " +
+                    "odX=${"%.1f".format(bestOdX3250)} " +
+                    "midX=${"%.1f".format(bestMidX3250)} " +
+                    "oiX=${"%.1f".format(bestOiX3250)} " +
+                    "odHalfPx=${"%.2f".format(odHalfPx3250)} " +
+                    "oiHalfPx=${"%.2f".format(oiHalfPx3250)} " +
+                    "sumHalfPx=${"%.2f".format(odHalfPx3250 + oiHalfPx3250)} " +
+                    "directGapPx=${"%.2f".format(gapPx3250)}"
+        )
+
+        Log.d(
+            TAG,
+            "BRIDGE_FIL_MIN3250 " +
+                    "y=${"%.1f".format(bestY3250)} " +
+                    "odX=${"%.1f".format(bestOdX3250)} " +
+                    "oiX=${"%.1f".format(bestOiX3250)} " +
+                    "midX=${"%.1f".format(bestMidX3250)} " +
+                    "pxmmOd=${fmt43250(pxPerMmOd3250)} " +
+                    "pxmmOi=${fmt43250(pxPerMmOi3250)} " +
+                    "bridgeFil=${fmt23250(bestBridgeFilMm3250)} " +
+                    "bridgeReal=${fmt23250(bridgeRealMm3250)}"
+        )
+
+        return bridgeRealMm3250
     }
 
     private fun bridgeAcrossMidlineMm3250(
@@ -583,7 +1017,7 @@ object DnpFaceMetrics3250 {
         if (!maxDistPx.isFinite()) return Double.NaN
 
         val diamMm = (2.0 * maxDistPx) / pxPerMm3250
-        return (diamMm + 0.50 ).coerceAtLeast(0.0)
+        return (diamMm + 2.0 ).coerceAtLeast(0.0)
     }
 
     private fun fmt23250(v: Double): String =

@@ -56,9 +56,9 @@ class DnpFaceCaptureActivity : ComponentActivity() {
         const val EXTRA_SHAPE_TRACE = "extra_shape_trace"
         const val EXTRA_FIL_CURVE_PROFILE_3250 = "extra_fil_curve_profile_3250"
 
-        private const val FIL_INNER_REDUCTION_TOTAL_MM_3250 = 0.6
+        private const val FIL_INNER_REDUCTION_TOTAL_MM_3250 = 1.0
         private const val FIL_OVER_INNER_MM_PER_SIDE_3250 =
-            FIL_INNER_REDUCTION_TOTAL_MM_3250 / 2.0 // = 0.30 mm por lado
+            FIL_INNER_REDUCTION_TOTAL_MM_3250 / 2.0 // = 0.50 mm por lado
         private const val DNP_TORCH_FILL_MS_3250 = 1500L
         private const val DNP_TORCH_WARMUP_MS_3250 = 250L
 

@@ -38,7 +38,6 @@ import androidx.camera.lifecycle.ProcessCameraProvider
 import androidx.camera.view.PreviewView
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.Observer
-import com.dg.precaldemolens.ui.PrecalBurst3250
 import com.dg.precaldnp.R
 import com.dg.precaldnp.model.PhotoProjectionGeometry3250
 import com.dg.precaldnp.model.ShapeTraceResult
@@ -439,7 +438,7 @@ class StillCaptureActivity : ComponentActivity() {
             cfg3250 = PrecalBurst3250.Config3250(
                 maxShots3250 = 5,
                 delayMs3250 = 180L,
-                maxDecodeDim3250 = 2800
+                maxDecodeDim3250 = 4032
             ),
 
             poseErrorProvider3250 = { geometry3250 ->

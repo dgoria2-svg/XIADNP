@@ -42,7 +42,7 @@ object SignedEdgeDrawingTracer3250 {
     private const val RADIAL_STEP_PX3250 = 0.1
 
     private const val SED_LOWDEF_ENABLED3250 = true
-    private const val SED_LOWDEF_TARGET_HEIGHT3250 = 720
+    private const val SED_LOWDEF_TARGET_HEIGHT3250 = 2160
 
     data class Params3250(
         // Ø90 mm dentro del aro patrón Ø100 mm => radio inicial 45 mm.

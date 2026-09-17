@@ -2586,4 +2586,41 @@ object DebugPieceInHole3250 {
     } else {
         "NaN"
     }
+    fun applyPublishedRigidPoseToPoint3250(
+        pointBaseLocal3250: PointF,
+        filBaseLocal3250: List<PointF>,
+        result3250: CorrespondenceResult3250
+    ): PointF? {
+
+        if (
+            !result3250.valid3250 ||
+            !pointBaseLocal3250.x.isFinite() ||
+            !pointBaseLocal3250.y.isFinite()
+        ) {
+            return null
+        }
+
+        val pivot3250 =
+            findFilSeedGeometricCenter3250(
+                filBaseLocal3250
+            ) ?: return null
+
+        val rotRad3250 =
+            Math.toRadians(
+                result3250.rotDeg3250.toDouble()
+            ).toFloat()
+
+        return applyRigidPose3250(
+            points3250 =
+                listOf(pointBaseLocal3250),
+            pivotX3250 =
+                pivot3250.x3250,
+            pivotY3250 =
+                pivot3250.y3250,
+            dyPx3250 =
+                result3250.dy3250,
+            rotRad3250 =
+                rotRad3250
+        ).singleOrNull()
+    }
 }

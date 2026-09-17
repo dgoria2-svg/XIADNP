@@ -1,4 +1,4 @@
-package com.dg.precaldemolens.ui
+package com.dg.precaldnp.ui
 
 import android.annotation.SuppressLint
 import android.content.Context
@@ -10,9 +10,9 @@ import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.util.Log
+import androidx.annotation.RequiresApi
 import androidx.camera.core.ImageCapture
 import androidx.camera.core.ImageCaptureException
-import androidx.annotation.RequiresApi
 import com.dg.precaldnp.vision.LightingQuality3250
 import com.dg.precaldnp.vision.TemplateGeometryRectifier3250
 import com.dg.precaldnp.vision.TemplateGeometryResult3250
@@ -276,6 +276,12 @@ object PrecalBurst3250 {
                             return@mapNotNull null
                         }
 
+                        Log.d(
+                            TAG,
+                            "PRECAL_BURST_RECTIFY_BEGIN3250 " +
+                                    "index=${shot3250.index3250}"
+                        )
+
                         val geometry3250 =
                             try {
 
@@ -289,6 +295,15 @@ object PrecalBurst3250 {
                                 }
                             }
 
+                        Log.d(
+                            TAG,
+                            "PRECAL_BURST_RECTIFY_END3250 " +
+                                    "index=${shot3250.index3250} " +
+                                    "ok=${geometry3250.ok} " +
+                                    "circleDiameterPx=${geometry3250.circleDiameterPx} " +
+                                    "pxPerMmCircle=${geometry3250.pxPerMmCircle} " +
+                                    "pxPerMmUsed=${geometry3250.pxPerMmUsed}"
+                        )
                         /*
                          * Sólo tiene sentido resolver pose
                          * si la geometría 2D del papel ya fue

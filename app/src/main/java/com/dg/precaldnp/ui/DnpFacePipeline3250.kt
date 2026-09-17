@@ -11,14 +11,12 @@ import android.graphics.Matrix
 import android.graphics.PointF
 import android.graphics.RectF
 import android.net.Uri
-import android.os.Environment
 import android.os.Handler
 import android.os.Looper
 import android.provider.MediaStore
 import android.util.Log
 import android.widget.Toast
 import androidx.annotation.StringRes
-import androidx.core.graphics.createBitmap
 import androidx.core.graphics.get
 import androidx.exifinterface.media.ExifInterface
 import com.dg.precaldnp.R
@@ -467,6 +465,10 @@ object DnpFacePipeline3250 {
             val centerMm3250: PointF,
             val originLocal3250: PointF,
             val pxPerMmGuess3250: Float,
+
+            // HBOX REAL DEL FIL RECONSTRUIDO DESDE SUS PUNTOS
+            val hboxFromPtsMm3250: Double,
+
             val source3250: String
         )
 
@@ -572,6 +574,7 @@ object DnpFacePipeline3250 {
                 centerMm3250 = centerMm3250,
                 originLocal3250 = originLocal3250,
                 pxPerMmGuess3250 = pxMm3250,
+                hboxFromPtsMm3250 = contour3250.hboxFromPts,
                 source3250 = "FIL_PARSER_PRIOR_ONLY"
             )
         }
@@ -794,6 +797,8 @@ object DnpFacePipeline3250 {
                 centerMm3250 = filInput3250.centerMm3250,
                 originLocal3250 = correctedOrigin3250,
                 pxPerMmGuess3250 = filInput3250.pxPerMmGuess3250,
+                hboxFromPtsMm3250 =
+                    filInput3250.hboxFromPtsMm3250,
                 source3250 = source3250
             )
         }
@@ -1821,6 +1826,47 @@ object DnpFacePipeline3250 {
                     "scaleAuthority=RADIAL_HOLE_WIDTH_PER_EYE " +
                     "finalYAuthority=DEBUG_PIECE_RIGID_DY_ROTATION"
         )
+        val hboxNasalSeedOdLocal3250 =
+            filHboxLineForScannerOd3250?.let { line3250 ->
+                placeFilMmOnRadialHoleProbe3250(
+                    filPtsMm3250 =
+                        listOf(
+                            PointF(
+                                line3250.nasalMm3250,
+                                line3250.yMm3250
+                            )
+                        ),
+                    radialProbe3250 =
+                        radialHolePoseProbeOd3250,
+                    pxmm3250 =
+                        pxmmScannerOd3250,
+                    hboxYmm3250 =
+                        filAxisToHboxDyOdMm3250,
+                    hboxCenterMm3250 =
+                        0f
+                ).singleOrNull()
+            }
+
+        val hboxNasalSeedOiLocal3250 =
+            filHboxLineForScannerOi3250?.let { line3250 ->
+                placeFilMmOnRadialHoleProbe3250(
+                    filPtsMm3250 =
+                        listOf(
+                            PointF(
+                                line3250.nasalMm3250,
+                                line3250.yMm3250
+                            )
+                        ),
+                    radialProbe3250 =
+                        radialHolePoseProbeOi3250,
+                    pxmm3250 =
+                        pxmmScannerOi3250,
+                    hboxYmm3250 =
+                        filAxisToHboxDyOiMm3250,
+                    hboxCenterMm3250 =
+                        0f
+                ).singleOrNull()
+            }
         fun resolveRequiredWidthPolys3250(
             candidate3250: RadialHoleWidthRowProbe3250,
             sourcePolysFull3250: List<EdgeMapPolylineDebug3250.Polyline3250>
@@ -1869,14 +1915,28 @@ object DnpFacePipeline3250 {
                 .size
 
         val requiredWidthSourcesOkOd3250 =
-            requiredWidthSourceCountOd3250 > 0 &&
-                    requiredWidthPolysOd3250.size ==
-                    requiredWidthSourceCountOd3250
+            if (
+                radialHolePoseProbeOd3250.leftSourcePolyIndex3250 < 0 &&
+                radialHolePoseProbeOd3250.rightSourcePolyIndex3250 < 0
+            ) {
+                true
+            } else {
+                requiredWidthSourceCountOd3250 > 0 &&
+                        requiredWidthPolysOd3250.size ==
+                        requiredWidthSourceCountOd3250
+            }
 
         val requiredWidthSourcesOkOi3250 =
-            requiredWidthSourceCountOi3250 > 0 &&
-                    requiredWidthPolysOi3250.size ==
-                    requiredWidthSourceCountOi3250
+            if (
+                radialHolePoseProbeOi3250.leftSourcePolyIndex3250 < 0 &&
+                radialHolePoseProbeOi3250.rightSourcePolyIndex3250 < 0
+            ) {
+                true
+            } else {
+                requiredWidthSourceCountOi3250 > 0 &&
+                        requiredWidthPolysOi3250.size ==
+                        requiredWidthSourceCountOi3250
+            }
 
         Log.d(
             TAG,
@@ -1995,7 +2055,54 @@ object DnpFacePipeline3250 {
                         irisRadialOd3250.firstIndexedFragments3250
                 )
             }
+        val hboxNasalFinalOdLocal3250 =
+            hboxNasalSeedOdLocal3250?.let { point3250 ->
+                DebugPieceInHole3250.applyPublishedRigidPoseToPoint3250(
+                    pointBaseLocal3250 = point3250,
+                    filBaseLocal3250 = filScannerSeedOd3250,
+                    result3250 = corrFirstHitRadialOd3250
+                )
+            }
 
+        val hboxNasalFinalOiLocal3250 =
+            hboxNasalSeedOiLocal3250?.let { point3250 ->
+                DebugPieceInHole3250.applyPublishedRigidPoseToPoint3250(
+                    pointBaseLocal3250 = point3250,
+                    filBaseLocal3250 = filScannerSeedOi3250,
+                    result3250 = corrFirstHitRadialOi3250
+                )
+            }
+
+        val hboxNasalFinalOdGlobal3250 =
+            hboxNasalFinalOdLocal3250?.let { p3250 ->
+                PointF(
+                    p3250.x +
+                            edgePackOd3250.roiRectGlobal3250.left.toFloat(),
+                    p3250.y +
+                            edgePackOd3250.roiRectGlobal3250.top.toFloat()
+                )
+            }
+
+        val hboxNasalFinalOiGlobal3250 =
+            hboxNasalFinalOiLocal3250?.let { p3250 ->
+                PointF(
+                    p3250.x +
+                            edgePackOi3250.roiRectGlobal3250.left.toFloat(),
+                    p3250.y +
+                            edgePackOi3250.roiRectGlobal3250.top.toFloat()
+                )
+            }
+
+        Log.d(
+            TAG,
+            "BRIDGE_HBOX_FINAL_POINT3250 " +
+                    "odSeed=$hboxNasalSeedOdLocal3250 " +
+                    "odFinalLocal=$hboxNasalFinalOdLocal3250 " +
+                    "odFinalGlobal=$hboxNasalFinalOdGlobal3250 " +
+                    "oiSeed=$hboxNasalSeedOiLocal3250 " +
+                    "oiFinalLocal=$hboxNasalFinalOiLocal3250 " +
+                    "oiFinalGlobal=$hboxNasalFinalOiGlobal3250"
+        )
 
         val corrV9RigidOi3250 =
             traceStage3250("v9_rigid_refine_oi_compute") {
@@ -2058,6 +2165,7 @@ object DnpFacePipeline3250 {
                     "residualDy=${fmt13250(corrV9RigidOi3250.dy3250)} " +
                     "valid=${corrV9RigidOi3250.valid3250}"
         )
+
         val firstHitPieceSeedOk3250 =
             corrFirstHitRadialOd3250.valid3250 &&
                     corrFirstHitRadialOi3250.valid3250 &&
@@ -2724,9 +2832,9 @@ object DnpFacePipeline3250 {
                 pm = pm,
                 fit = fit,
                 pupilSrc = pm.pupilPick.src,
+                hboxFilMm3250 = filHboxMm,
                 filOverInnerMmPerSide3250 = filOverInnerMmPerSide
             )
-
 // ============================================================
 // V9 = POSE INICIAL
 // DEBUGPIECE = REFINAMIENTO RÍGIDO FINAL DE Y + ROTACIÓN
@@ -2901,8 +3009,8 @@ object DnpFacePipeline3250 {
                     pm = pm,
                     fit = fitV93250,
                     pupilSrc = pm.pupilPick.src,
-                    filOverInnerMmPerSide3250 =
-                        filOverInnerMmPerSide
+                    hboxFilMm3250 = filHboxMm,
+                    filOverInnerMmPerSide3250 = filOverInnerMmPerSide
                 )
             }
 // ------------------------------------------------------------
@@ -2915,10 +3023,10 @@ object DnpFacePipeline3250 {
 //   fallback = Piece actual.
 // ------------------------------------------------------------
         val fitForUi3250 =
-            fitV9Test3250 ?: fit
+            fit
 
         val metricsForUi3250 =
-            metricsV9Test3250 ?: metricsPiece3250
+            metricsPiece3250
 
         Log.d(
             TAG,
@@ -4981,11 +5089,22 @@ object DnpFacePipeline3250 {
         )
 
         val rimSrcBmpToRecycle: Bitmap? = null
+        val pupilOdForRoiAligned3250 =
+            PointF(
+                pm.pupilOdForRoi.x,
+                bridgeY
+            )
+
+        val pupilOiForRoiAligned3250 =
+            PointF(
+                pm.pupilOiForRoi.x,
+                bridgeY
+            )
 
         val roiOD0 = roiFromMidline40603250(
             mid = pm.midline3250,
             yRefGlobal = bridgeY,
-            pupil = pm.pupilOdForRoi,
+            pupil = pupilOdForRoiAligned3250,
             bmpW = stillBmp.width,
             bmpH = stillBmp.height,
             expWpx = expWpx,
@@ -4997,7 +5116,7 @@ object DnpFacePipeline3250 {
         val roiOI0 = roiFromMidline40603250(
             mid = pm.midline3250,
             yRefGlobal = bridgeY,
-            pupil = pm.pupilOiForRoi,
+            pupil = pupilOiForRoiAligned3250,
             bmpW = stillBmp.width,
             bmpH = stillBmp.height,
             expWpx = expWpx,
@@ -5005,9 +5124,42 @@ object DnpFacePipeline3250 {
             roiWOverride3250 = commonRoiW3250,
             roiHOverride3250 = commonRoiH3250
         )
-        val roiOdRectF = clampRectFToBmp3250(roiOD0, stillBmp.width, stillBmp.height)
-        val roiOiRectF = clampRectFToBmp3250(roiOI0, stillBmp.width, stillBmp.height)
 
+        val roiOdRectF =
+            clampRectFToBmp3250(
+                roiOD0,
+                stillBmp.width,
+                stillBmp.height
+            )
+
+        val roiOiRectF =
+            clampRectFToBmp3250(
+                roiOI0,
+                stillBmp.width,
+                stillBmp.height
+            )
+
+        Log.d(
+            TAG,
+            String.format(
+                Locale.US,
+                "ROI_Y_ALIGNED3250 " +
+                        "bridgeY=%.2f " +
+                        "realPupilOdY=%.2f realPupilOiY=%.2f " +
+                        "roiOdT=%.2f roiOdB=%.2f " +
+                        "roiOiT=%.2f roiOiB=%.2f " +
+                        "deltaTop=%.3f deltaBottom=%.3f",
+                bridgeY,
+                pm.pupilOdForRoi.y,
+                pm.pupilOiForRoi.y,
+                roiOdRectF.top,
+                roiOdRectF.bottom,
+                roiOiRectF.top,
+                roiOiRectF.bottom,
+                roiOiRectF.top - roiOdRectF.top,
+                roiOiRectF.bottom - roiOdRectF.bottom
+            )
+        )
         if (saveRingRoiDebug) {
             cropBitmap(stillBmp, roiOdRectF)?.let { saveDebugBitmap3250(ctx, it, "roi_od") }
             cropBitmap(stillBmp, roiOiRectF)?.let { saveDebugBitmap3250(ctx, it, "roi_oi") }
