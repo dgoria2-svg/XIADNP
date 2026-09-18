@@ -845,7 +845,8 @@ object DnpFacePipeline3250 {
             h3250: Int,
             roiLeft3250: Int,
             roiTop3250: Int,
-            pxPerMmGuess3250: Float
+            pxPerMmGuess3250: Float,
+            pupilGlobal3250: PointF
         ): EdgeMapPolylineDebug3250.Result3250 {
             traceStage3250("build_edge_polys") {
                 val raw3250 = EdgeMapPolylineDebug3250.extractAll3250(
@@ -906,6 +907,22 @@ object DnpFacePipeline3250 {
                         pxPerMmGuess3250 = pxPerMmGuess3250
                     )
 
+                val pupilLocalDebug3250 =
+                    PointF(
+                        pupilGlobal3250.x - roiLeft3250.toFloat(),
+                        pupilGlobal3250.y - roiTop3250.toFloat()
+                    )
+
+                RimPolylineEvidence3250.dumpAudit3250(
+                    context3250 = ctx,
+                    edgeU83250 = edgeU83250,
+                    w3250 = w3250,
+                    h3250 = h3250,
+                    result3250 = polyEvidenceAudit3250,
+                    name3250 = "RIM_CLASSIFICATION_${eyeLabel3250}_3250.png",
+                    pupilLocal3250 = pupilLocalDebug3250
+                )
+
                 return EdgeMapPolylineDebug3250.Result3250(
                     polylines = polyEvidenceAudit3250.participatingPolys3250,
                     width = raw3250.width,
@@ -957,7 +974,8 @@ object DnpFacePipeline3250 {
             h3250 = edgePackOd3250.h3250,
             roiLeft3250 = edgePackOd3250.roiRectGlobal3250.left,
             roiTop3250 = edgePackOd3250.roiRectGlobal3250.top,
-            pxPerMmGuess3250 = filInputOd3250.pxPerMmGuess3250
+            pxPerMmGuess3250 = filInputOd3250.pxPerMmGuess3250,
+            pupilGlobal3250 = pm.pupilOdForRoi
         )
 
         val edgePolysOi3250 = buildEdgePolys3250(
@@ -967,7 +985,8 @@ object DnpFacePipeline3250 {
             h3250 = edgePackOi3250.h3250,
             roiLeft3250 = edgePackOi3250.roiRectGlobal3250.left,
             roiTop3250 = edgePackOi3250.roiRectGlobal3250.top,
-            pxPerMmGuess3250 = filInputOi3250.pxPerMmGuess3250
+            pxPerMmGuess3250 = filInputOi3250.pxPerMmGuess3250,
+            pupilGlobal3250 = pm.pupilOiForRoi
         )
         val officialEdgePolysOd3250 = edgePolysOd3250.polylines
         val officialEdgePolysOi3250 = edgePolysOi3250.polylines
