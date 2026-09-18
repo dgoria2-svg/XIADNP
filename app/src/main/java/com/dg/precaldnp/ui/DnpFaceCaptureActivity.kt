@@ -3,6 +3,8 @@ package com.dg.precaldnp.ui
 import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.graphics.Bitmap
+import android.graphics.Matrix
 import android.hardware.camera2.CameraCharacteristics
 import android.net.Uri
 import android.os.Build
@@ -23,6 +25,7 @@ import androidx.camera.core.Camera
 import androidx.camera.core.CameraSelector
 import androidx.camera.core.ImageAnalysis
 import androidx.camera.core.ImageCapture
+import androidx.camera.core.ImageProxy
 import androidx.camera.core.Preview
 import androidx.camera.core.UseCaseGroup
 import androidx.camera.core.ViewPort
@@ -36,10 +39,14 @@ import com.dg.precaldnp.model.DnpShotHint3250
 import com.dg.precaldnp.model.ShapeTraceResult
 import com.dg.precaldnp.model.WorkEye3250
 import com.dg.precaldnp.overlay.DnpFilOverlayFrame3250
+import com.dg.precaldnp.vision.CameraGeometryDistance3250
+import com.dg.precaldnp.vision.DnpDistanceProbeMath3250
+import com.dg.precaldnp.vision.DnpDistanceRollingMedian3250
 import com.dg.precaldnp.vision.FilContourBuilder3250
 import com.dg.precaldnp.vision.FilParser3250
 import com.dg.precaldnp.vision.IrisDnpLandmarker3250
 import com.dg.precaldnp.vision.PupilFrameEngine3250
+import com.google.mediapipe.tasks.vision.core.RunningMode
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
 
@@ -97,6 +104,14 @@ class DnpFaceCaptureActivity : ComponentActivity() {
     // --- Engines
     private lateinit var pupilEngine3250: PupilFrameEngine3250
     private var irisEngine3250: IrisDnpLandmarker3250? = null
+    private var irisPreviewEngine3250: IrisDnpLandmarker3250? = null
+
+    // --- Distance probe (preview only, authority=false)
+    private var cameraGeometryDistance3250: CameraGeometryDistance3250? = null
+    private val distanceRollingMedian3250 =
+        DnpDistanceRollingMedian3250(
+            maxSamples3250 = 10
+        )
 
     // --- Runtime
     @Volatile
@@ -227,6 +242,20 @@ class DnpFaceCaptureActivity : ComponentActivity() {
             null
         }
 
+        irisPreviewEngine3250 = try {
+            IrisDnpLandmarker3250(
+                context = this,
+                runningMode3250 = RunningMode.VIDEO
+            )
+        } catch (t3250: Throwable) {
+            Log.w(
+                TAG,
+                "DISTANCE_PROBE3250 preview_landmarker_init_failed=" +
+                        "${t3250.javaClass.simpleName}:${t3250.message}"
+            )
+            null
+        }
+
         tvInfo.text = getString(R.string.capture_face_order_label, orderId3250)
 
         btnCapture.setOnClickListener { startBurstAndMeasure3250() }
@@ -240,6 +269,7 @@ class DnpFaceCaptureActivity : ComponentActivity() {
     override fun onStop() {
         super.onStop()
         stopTorchFill3250("activity_stop")
+        distanceRollingMedian3250.clear3250()
         cameraProvider?.unbindAll()
     }
 
@@ -249,6 +279,7 @@ class DnpFaceCaptureActivity : ComponentActivity() {
         try { analysisExecutor.shutdown() } catch (_: Throwable) {}
         try { measureExecutor.shutdown() } catch (_: Throwable) {}
         try { irisEngine3250?.close() } catch (_: Throwable) {}
+        try { irisPreviewEngine3250?.close() } catch (_: Throwable) {}
     }
 
     // ============================================================
@@ -301,6 +332,7 @@ class DnpFaceCaptureActivity : ComponentActivity() {
 
                 // throttle UI invalidation (sin runOnUiThread por frame)
                 var lastHintUiTs3250 = 0L
+                var lastDistanceProbeTs3250 = 0L
 
                 ia.setAnalyzer(analysisExecutor) { imageProxy ->
                     imageProxy.use {
@@ -323,6 +355,19 @@ class DnpFaceCaptureActivity : ComponentActivity() {
                                     "SHOT_HINT_CONTRACT_SKIP3250 reason=overlay_buildShotHint_null"
                                 )
                             }
+                        }
+
+                        // Auditoría pasiva: 5 Hz aprox.
+                        // NO habilita, bloquea ni modifica el disparo.
+                        if (
+                            !busyCapture3250 &&
+                            now - lastDistanceProbeTs3250 >= 200L
+                        ) {
+                            lastDistanceProbeTs3250 = now
+                            runDistanceProbeOnPreview3250(
+                                imageProxy3250 = imageProxy,
+                                timestampMs3250 = now
+                            )
                         }
                     }
                 }
@@ -350,6 +395,11 @@ class DnpFaceCaptureActivity : ComponentActivity() {
                     camera?.cameraControl?.setZoomRatio(1.0f)
                 } catch (_: Throwable) {
                 }
+
+                cameraGeometryDistance3250 =
+                    readCameraGeometryDistance3250(
+                        camera
+                    )
 
                 logCamera2ControlAudit3250(camera)
 
@@ -387,6 +437,478 @@ class DnpFaceCaptureActivity : ComponentActivity() {
             )
         }.onFailure {
             Log.w(TAG, "CAMERA2_CONTROL_AUDIT3250 failed=${it.javaClass.simpleName}:${it.message}")
+        }
+    }
+
+
+    private fun readCameraGeometryDistance3250(
+        camera3250: Camera?
+    ): CameraGeometryDistance3250? {
+
+        val cam3250 =
+            camera3250 ?: return null
+
+        return runCatching {
+
+            val info3250 =
+                Camera2CameraInfo.from(
+                    cam3250.cameraInfo
+                )
+
+            val cameraId3250 =
+                info3250.cameraId
+
+            val intrinsics3250 =
+                info3250.getCameraCharacteristic(
+                    CameraCharacteristics.LENS_INTRINSIC_CALIBRATION
+                )
+
+            val distortion3250 =
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                    info3250.getCameraCharacteristic(
+                        CameraCharacteristics.LENS_DISTORTION
+                    )
+                } else {
+                    null
+                }
+
+            val preCorrection3250 =
+                info3250.getCameraCharacteristic(
+                    CameraCharacteristics.SENSOR_INFO_PRE_CORRECTION_ACTIVE_ARRAY_SIZE
+                )
+
+            val active3250 =
+                info3250.getCameraCharacteristic(
+                    CameraCharacteristics.SENSOR_INFO_ACTIVE_ARRAY_SIZE
+                )
+
+            val focalLengths3250 =
+                info3250.getCameraCharacteristic(
+                    CameraCharacteristics.LENS_INFO_AVAILABLE_FOCAL_LENGTHS
+                )
+
+            val sensorPhysicalSize3250 =
+                info3250.getCameraCharacteristic(
+                    CameraCharacteristics.SENSOR_INFO_PHYSICAL_SIZE
+                )
+
+            val pixelArraySize3250 =
+                info3250.getCameraCharacteristic(
+                    CameraCharacteristics.SENSOR_INFO_PIXEL_ARRAY_SIZE
+                )
+
+            val sensorOrientation3250 =
+                info3250.getCameraCharacteristic(
+                    CameraCharacteristics.SENSOR_ORIENTATION
+                )
+
+            val manufacturerValid3250 =
+                intrinsics3250 != null &&
+                        intrinsics3250.size >= 5 &&
+                        intrinsics3250[0].isFinite() &&
+                        intrinsics3250[1].isFinite() &&
+                        intrinsics3250[2].isFinite() &&
+                        intrinsics3250[3].isFinite() &&
+                        intrinsics3250[4].isFinite() &&
+                        intrinsics3250[0] > 0f &&
+                        intrinsics3250[1] > 0f
+
+            val focalMm3250 =
+                focalLengths3250
+                    ?.firstOrNull()
+                    ?.takeIf {
+                        it.isFinite() &&
+                                it > 0f
+                    }
+                    ?.toDouble()
+
+            val sensorWidthMm3250 =
+                sensorPhysicalSize3250
+                    ?.width
+                    ?.takeIf {
+                        it.isFinite() &&
+                                it > 0f
+                    }
+                    ?.toDouble()
+
+            val sensorHeightMm3250 =
+                sensorPhysicalSize3250
+                    ?.height
+                    ?.takeIf {
+                        it.isFinite() &&
+                                it > 0f
+                    }
+                    ?.toDouble()
+
+            val pixelWidth3250 =
+                pixelArraySize3250
+                    ?.width
+                    ?.takeIf {
+                        it > 0
+                    }
+
+            val pixelHeight3250 =
+                pixelArraySize3250
+                    ?.height
+                    ?.takeIf {
+                        it > 0
+                    }
+
+            val physicalFallbackValid3250 =
+                focalMm3250 != null &&
+                        sensorWidthMm3250 != null &&
+                        sensorHeightMm3250 != null &&
+                        pixelWidth3250 != null &&
+                        pixelHeight3250 != null
+
+            val source3250: String
+            val fx3250: Double
+            val fy3250: Double
+            val cx3250: Double
+            val cy3250: Double
+            val skew3250: Double
+            val referenceWidth3250: Int
+            val referenceHeight3250: Int
+
+            if (manufacturerValid3250) {
+
+                val refWidth3250 =
+                    preCorrection3250
+                        ?.width()
+                        ?.takeIf { it > 0 }
+                        ?: pixelWidth3250
+                        ?: active3250
+                            ?.width()
+                            ?.takeIf { it > 0 }
+
+                val refHeight3250 =
+                    preCorrection3250
+                        ?.height()
+                        ?.takeIf { it > 0 }
+                        ?: pixelHeight3250
+                        ?: active3250
+                            ?.height()
+                            ?.takeIf { it > 0 }
+
+                if (
+                    refWidth3250 == null ||
+                    refHeight3250 == null
+                ) {
+                    throw IllegalStateException(
+                        "manufacturer_intrinsics_without_reference_array"
+                    )
+                }
+
+                source3250 =
+                    "MANUFACTURER_CALIBRATION"
+
+                fx3250 =
+                    intrinsics3250!![0].toDouble()
+
+                fy3250 =
+                    intrinsics3250[1].toDouble()
+
+                cx3250 =
+                    intrinsics3250[2].toDouble()
+
+                cy3250 =
+                    intrinsics3250[3].toDouble()
+
+                skew3250 =
+                    intrinsics3250[4].toDouble()
+
+                referenceWidth3250 =
+                    refWidth3250
+
+                referenceHeight3250 =
+                    refHeight3250
+
+            } else if (physicalFallbackValid3250) {
+
+                source3250 =
+                    "PHYSICAL_SENSOR_DERIVED"
+
+                fx3250 =
+                    focalMm3250!! /
+                            sensorWidthMm3250!! *
+                            pixelWidth3250!!
+
+                fy3250 =
+                    focalMm3250 /
+                            sensorHeightMm3250!! *
+                            pixelHeight3250!!
+
+                cx3250 =
+                    pixelWidth3250 * 0.5
+
+                cy3250 =
+                    pixelHeight3250 * 0.5
+
+                skew3250 =
+                    0.0
+
+                referenceWidth3250 =
+                    pixelWidth3250
+
+                referenceHeight3250 =
+                    pixelHeight3250
+
+            } else {
+
+                Log.w(
+                    TAG,
+                    "CAMERA_GEOMETRY_DISTANCE3250 " +
+                            "cameraId=$cameraId3250 " +
+                            "source=UNAVAILABLE valid=false authority=false"
+                )
+
+                return@runCatching null
+            }
+
+            val valid3250 =
+                fx3250.isFinite() &&
+                        fy3250.isFinite() &&
+                        cx3250.isFinite() &&
+                        cy3250.isFinite() &&
+                        skew3250.isFinite() &&
+                        fx3250 > 0.0 &&
+                        fy3250 > 0.0 &&
+                        referenceWidth3250 > 0 &&
+                        referenceHeight3250 > 0
+
+            val model3250 =
+                CameraGeometryDistance3250(
+                    source3250 = source3250,
+                    fxSensorPx3250 = fx3250,
+                    fySensorPx3250 = fy3250,
+                    cxSensorPx3250 = cx3250,
+                    cySensorPx3250 = cy3250,
+                    skewSensorPx3250 = skew3250,
+                    sensorReferenceWidthPx3250 = referenceWidth3250,
+                    sensorReferenceHeightPx3250 = referenceHeight3250,
+                    valid3250 = valid3250
+                )
+
+            Log.d(
+                TAG,
+                "CAMERA_GEOMETRY_DISTANCE3250 " +
+                        "cameraId=$cameraId3250 " +
+                        "source=$source3250 " +
+                        "valid=$valid3250 " +
+                        "fx=$fx3250 fy=$fy3250 " +
+                        "cx=$cx3250 cy=$cy3250 skew=$skew3250 " +
+                        "referenceArray=${referenceWidth3250}x${referenceHeight3250} " +
+                        "intrinsics=${intrinsics3250?.contentToString()} " +
+                        "distortion=${distortion3250?.contentToString()} " +
+                        "focalMm=${focalLengths3250?.contentToString()} " +
+                        "sensorPhysicalMm=" +
+                        "${sensorPhysicalSize3250?.width}x${sensorPhysicalSize3250?.height} " +
+                        "pixelArray=" +
+                        "${pixelArraySize3250?.width}x${pixelArraySize3250?.height} " +
+                        "activeArray=$active3250 " +
+                        "preCorrection=$preCorrection3250 " +
+                        "sensorOrientation=$sensorOrientation3250 " +
+                        "authority=false"
+            )
+
+            model3250
+                .takeIf {
+                    it.valid3250
+                }
+
+        }.getOrElse { t3250 ->
+
+            Log.w(
+                TAG,
+                "CAMERA_GEOMETRY_DISTANCE3250 " +
+                        "valid=false authority=false " +
+                        "reason=${t3250.javaClass.simpleName}:${t3250.message}"
+            )
+
+            null
+        }
+    }
+
+    private fun runDistanceProbeOnPreview3250(
+        imageProxy3250: ImageProxy,
+        timestampMs3250: Long
+    ) {
+
+        val cameraGeometry3250 =
+            cameraGeometryDistance3250
+                ?: return
+
+        val irisPreview3250 =
+            irisPreviewEngine3250
+                ?: return
+
+        val zoomRatio3250 =
+            camera
+                ?.cameraInfo
+                ?.zoomState
+                ?.value
+                ?.zoomRatio
+                ?.toDouble()
+                ?: 1.0
+
+        val frameIntrinsics3250 =
+            DnpDistanceProbeMath3250.frameIntrinsics3250(
+                camera3250 = cameraGeometry3250,
+                bufferWidthPx3250 = imageProxy3250.width,
+                bufferHeightPx3250 = imageProxy3250.height,
+                rotationDeg3250 =
+                    imageProxy3250
+                        .imageInfo
+                        .rotationDegrees,
+                zoomRatio3250 = zoomRatio3250
+            ) ?: return
+
+        var sourceBitmap3250: Bitmap? =
+            null
+
+        var uprightBitmap3250: Bitmap? =
+            null
+
+        try {
+
+            sourceBitmap3250 =
+                imageProxy3250.toBitmap()
+
+            val rotationDeg3250 =
+                (
+                        (
+                                imageProxy3250
+                                    .imageInfo
+                                    .rotationDegrees % 360
+                                ) + 360
+                        ) % 360
+
+            uprightBitmap3250 =
+                if (rotationDeg3250 == 0) {
+
+                    sourceBitmap3250
+
+                } else {
+
+                    val matrix3250 =
+                        Matrix().apply {
+                            postRotate(
+                                rotationDeg3250.toFloat()
+                            )
+                        }
+
+                    Bitmap.createBitmap(
+                        sourceBitmap3250,
+                        0,
+                        0,
+                        sourceBitmap3250.width,
+                        sourceBitmap3250.height,
+                        matrix3250,
+                        true
+                    )
+                }
+
+            val landmarkResult3250 =
+                irisPreview3250.estimateDnp(
+                    bitmap = uprightBitmap3250,
+                    timestampMs = timestampMs3250
+                ) ?: return
+
+            val estimate3250 =
+                DnpDistanceProbeMath3250.estimateDistance3250(
+                    frameIntrinsics3250 =
+                        frameIntrinsics3250,
+
+                    leftIrisDiameterPx3250 =
+                        landmarkResult3250
+                            .leftIrisDiameterPx3250
+                            ?.toDouble(),
+
+                    rightIrisDiameterPx3250 =
+                        landmarkResult3250
+                            .rightIrisDiameterPx3250
+                            ?.toDouble()
+                ) ?: return
+
+            val medianDistanceMm3250 =
+                distanceRollingMedian3250
+                    .add3250(
+                        estimate3250.rawDistanceMm3250
+                    )
+                    ?: estimate3250.rawDistanceMm3250
+
+            val sampleCount3250 =
+                distanceRollingMedian3250
+                    .count3250()
+
+            val stableEnough3250 =
+                sampleCount3250 >= 5
+
+            val inTargetBand3250 =
+                stableEnough3250 &&
+                        medianDistanceMm3250 in
+                        DnpDistanceProbeMath3250.TARGET_MIN_MM_3250..
+                                DnpDistanceProbeMath3250.TARGET_MAX_MM_3250
+
+            overlay.post {
+                overlay.setDistanceProbe3250(
+                    distanceMm3250 =
+                        medianDistanceMm3250,
+
+                    inTargetBand3250 =
+                        inTargetBand3250,
+
+                    sampleCount3250 =
+                        sampleCount3250,
+
+                    source3250 =
+                        cameraGeometry3250
+                            .source3250
+                )
+            }
+
+            Log.d(
+                TAG,
+                "DISTANCE_PROBE3250 " +
+                        "authority=false " +
+                        "source=${cameraGeometry3250.source3250} " +
+                        "buffer=${imageProxy3250.width}x${imageProxy3250.height} " +
+                        "rotation=${imageProxy3250.imageInfo.rotationDegrees} " +
+                        "zoom=$zoomRatio3250 " +
+                        "fxFrame=${frameIntrinsics3250.fxPx3250} " +
+                        "fyFrame=${frameIntrinsics3250.fyPx3250} " +
+                        "irisLeftPx=${estimate3250.leftIrisDiameterPx3250} " +
+                        "irisRightPx=${estimate3250.rightIrisDiameterPx3250} " +
+                        "irisUsedPx=${estimate3250.irisDiameterPx3250} " +
+                        "rawMm=${estimate3250.rawDistanceMm3250} " +
+                        "medianMm=$medianDistanceMm3250 " +
+                        "samples=$sampleCount3250 " +
+                        "inBand=$inTargetBand3250"
+            )
+
+        } catch (t3250: Throwable) {
+
+            Log.w(
+                TAG,
+                "DISTANCE_PROBE3250 " +
+                        "authority=false valid=false " +
+                        "reason=${t3250.javaClass.simpleName}:${t3250.message}"
+            )
+
+        } finally {
+
+            if (
+                uprightBitmap3250 != null &&
+                uprightBitmap3250 !== sourceBitmap3250
+            ) {
+                runCatching {
+                    uprightBitmap3250.recycle()
+                }
+            }
+
+            runCatching {
+                sourceBitmap3250?.recycle()
+            }
         }
     }
 

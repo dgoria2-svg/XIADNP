@@ -8,11 +8,13 @@ import com.google.mediapipe.framework.image.BitmapImageBuilder
 import com.google.mediapipe.framework.image.MPImage
 import com.google.mediapipe.tasks.components.containers.NormalizedLandmark
 import com.google.mediapipe.tasks.core.BaseOptions
+import com.google.mediapipe.tasks.vision.core.RunningMode
 import com.google.mediapipe.tasks.vision.facelandmarker.FaceLandmarker
 import com.google.mediapipe.tasks.vision.facelandmarker.FaceLandmarker.FaceLandmarkerOptions
 import com.google.mediapipe.tasks.vision.facelandmarker.FaceLandmarkerResult
 import java.io.Closeable
 import kotlin.math.abs
+import kotlin.math.hypot
 
 // ------------------------------
 // Result
@@ -45,12 +47,15 @@ data class DnpMeasurementResult3250(
     val faceOvalFineGlobal3250: List<PointF> = emptyList(),
     val leftFaceSideFineGlobal3250: List<PointF> = emptyList(),
     val rightFaceSideFineGlobal3250: List<PointF> = emptyList(),
-    val earPolysFineGlobal3250: List<List<PointF>> = emptyList()
+    val earPolysFineGlobal3250: List<List<PointF>> = emptyList(),
+    val leftIrisDiameterPx3250: Float? = null,
+    val rightIrisDiameterPx3250: Float? = null
 )
 
 class IrisDnpLandmarker3250(
     context: Context,
-    private val pxPerMm3250: Float? = null
+    private val pxPerMm3250: Float? = null,
+    private val runningMode3250: RunningMode = RunningMode.IMAGE
 ) : Closeable {
 
     companion object {
@@ -185,6 +190,7 @@ class IrisDnpLandmarker3250(
             .setMinFaceDetectionConfidence(0.6f)
             .setMinFacePresenceConfidence(0.6f)
             .setMinTrackingConfidence(0.6f)
+            .setRunningMode(runningMode3250)
             .build()
 
         landmarker = FaceLandmarker.createFromOptions(context, options)
@@ -199,9 +205,29 @@ class IrisDnpLandmarker3250(
         val mpImage: MPImage = BitmapImageBuilder(bitmap).build()
 
         val result: FaceLandmarkerResult = try {
-            landmarker.detect(mpImage)
+            when (runningMode3250) {
+                RunningMode.IMAGE ->
+                    landmarker.detect(
+                        mpImage
+                    )
+
+                RunningMode.VIDEO ->
+                    landmarker.detectForVideo(
+                        mpImage,
+                        timestampMs
+                    )
+
+                RunningMode.LIVE_STREAM ->
+                    throw IllegalStateException(
+                        "estimateDnp does not support LIVE_STREAM"
+                    )
+            }
         } catch (t: Throwable) {
-            Log.e(TAG, "FaceLandmarker.detect()", t)
+            Log.e(
+                TAG,
+                "FaceLandmarker mode=$runningMode3250",
+                t
+            )
             return null
         }
 
@@ -225,6 +251,24 @@ class IrisDnpLandmarker3250(
         val leftCenterNorm = irisCenter(landmarks, LEFT_IRIS)
         val rightCenterNorm = irisCenter(landmarks, RIGHT_IRIS)
 
+        var leftIrisDiameterPx3250 =
+            irisHorizontalDiameterPx3250(
+                landmarks = landmarks,
+                rightEdgeIndex3250 = 469,
+                leftEdgeIndex3250 = 471,
+                w3250 = w,
+                h3250 = h
+            )
+
+        var rightIrisDiameterPx3250 =
+            irisHorizontalDiameterPx3250(
+                landmarks = landmarks,
+                rightEdgeIndex3250 = 474,
+                leftEdgeIndex3250 = 476,
+                w3250 = w,
+                h3250 = h
+            )
+
         var leftIrisPx = PointF(
             leftCenterNorm.x * w,
             leftCenterNorm.y * h
@@ -240,6 +284,15 @@ class IrisDnpLandmarker3250(
             val t = leftIrisPx
             leftIrisPx = rightIrisPx
             rightIrisPx = t
+
+            val td3250 =
+                leftIrisDiameterPx3250
+
+            leftIrisDiameterPx3250 =
+                rightIrisDiameterPx3250
+
+            rightIrisDiameterPx3250 =
+                td3250
         }
 
         val distPxH = abs(rightIrisPx.x - leftIrisPx.x)
@@ -606,8 +659,53 @@ class IrisDnpLandmarker3250(
             faceOvalFineGlobal3250 = faceOvalFineGlobal3250,
             leftFaceSideFineGlobal3250 = leftFaceSideFineGlobal3250,
             rightFaceSideFineGlobal3250 = rightFaceSideFineGlobal3250,
-            earPolysFineGlobal3250 = earPolysFineGlobal3250
+            earPolysFineGlobal3250 = earPolysFineGlobal3250,
+            leftIrisDiameterPx3250 = leftIrisDiameterPx3250,
+            rightIrisDiameterPx3250 = rightIrisDiameterPx3250
         )
+    }
+
+    private fun irisHorizontalDiameterPx3250(
+        landmarks: List<NormalizedLandmark>,
+        rightEdgeIndex3250: Int,
+        leftEdgeIndex3250: Int,
+        w3250: Float,
+        h3250: Float
+    ): Float? {
+
+        val right3250 =
+            landmarks.getOrNull(
+                rightEdgeIndex3250
+            ) ?: return null
+
+        val left3250 =
+            landmarks.getOrNull(
+                leftEdgeIndex3250
+            ) ?: return null
+
+        val dx3250 =
+            (
+                    right3250.x() -
+                            left3250.x()
+                    ) * w3250
+
+        val dy3250 =
+            (
+                    right3250.y() -
+                            left3250.y()
+                    ) * h3250
+
+        val diameter3250 =
+            hypot(
+                dx3250.toDouble(),
+                dy3250.toDouble()
+            ).toFloat()
+
+        return diameter3250
+            .takeIf {
+                it.isFinite() &&
+                        it > 1f
+            }
     }
 
     private fun irisCenter(

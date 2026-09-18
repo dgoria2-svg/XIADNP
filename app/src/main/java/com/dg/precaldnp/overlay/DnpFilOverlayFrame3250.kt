@@ -19,6 +19,7 @@ import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
 import kotlin.math.sin
+import java.util.Locale
 
 /**
  * Overlay FIL para DNP (3250):
@@ -57,6 +58,12 @@ class DnpFilOverlayFrame3250 @JvmOverloads constructor(
     private var odR1Mm3250 = PointF()
     private var oiR1Mm3250 = PointF()
 
+    // ====== Distance probe (visual only) ======
+    private var distanceMm3250: Double? = null
+    private var distanceInTargetBand3250 = false
+    private var distanceSampleCount3250 = 0
+    private var distanceSource3250: String? = null
+
     // ====== Paints ======
     private val contourPaint3250 = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
@@ -79,6 +86,19 @@ class DnpFilOverlayFrame3250 @JvmOverloads constructor(
         strokeCap = Paint.Cap.ROUND
     }
 
+    private val distanceBadgePaint3250 =
+        Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.FILL
+        }
+
+    private val distanceTextPaint3250 =
+        Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.FILL
+            color = Color.WHITE
+            textAlign = Paint.Align.CENTER
+            textSize = dp(16f)
+        }
+
     // ====== API pública ======
 
     /** Opcional: si querés que el midline sea el del iris engine (px en el overlay). */
@@ -92,6 +112,32 @@ class DnpFilOverlayFrame3250 @JvmOverloads constructor(
     fun setCenterYFrac3250(frac: Float) {
         centerYFrac3250 = frac.coerceIn(0.20f, 0.70f)
         layoutDirty3250 = true
+        postInvalidateOnAnimation()
+    }
+
+    fun setDistanceProbe3250(
+        distanceMm3250: Double?,
+        inTargetBand3250: Boolean,
+        sampleCount3250: Int,
+        source3250: String?
+    ) {
+        this.distanceMm3250 =
+            distanceMm3250
+                ?.takeIf {
+                    it.isFinite() &&
+                            it > 0.0
+                }
+
+        this.distanceInTargetBand3250 =
+            inTargetBand3250
+
+        this.distanceSampleCount3250 =
+            sampleCount3250
+                .coerceAtLeast(0)
+
+        this.distanceSource3250 =
+            source3250
+
         postInvalidateOnAnimation()
     }
 
@@ -215,6 +261,31 @@ class DnpFilOverlayFrame3250 @JvmOverloads constructor(
         val midX = midlineXOverridePx3250 ?: (width * 0.5f)
         canvas.drawLine(midX, 0f, midX, height.toFloat(), midlinePaint3250)
 
+        val distanceReady3250 =
+            distanceMm3250 != null &&
+                    distanceSampleCount3250 >= 5
+
+        contourPaint3250.color =
+            if (!distanceReady3250) {
+                Color.rgb(
+                    0,
+                    255,
+                    0
+                )
+            } else if (distanceInTargetBand3250) {
+                Color.rgb(
+                    0,
+                    200,
+                    83
+                )
+            } else {
+                Color.rgb(
+                    255,
+                    152,
+                    0
+                )
+            }
+
         // Contornos
         canvas.drawPath(buildPathFromContour3250(od.ptsMm, odCenterPx3250), contourPaint3250)
         canvas.drawPath(buildPathFromContour3250(oi.ptsMm, oiCenterPx3250), contourPaint3250)
@@ -223,6 +294,112 @@ class DnpFilOverlayFrame3250 @JvmOverloads constructor(
         val pOd = mapMmToPx3250(odR1Mm3250, odCenterPx3250)
         val pOi = mapMmToPx3250(oiR1Mm3250, oiCenterPx3250)
         canvas.drawLine(pOd.x, pOd.y, pOi.x, pOi.y, bridgePaint3250)
+
+        drawDistanceBadge3250(
+            canvas
+        )
+    }
+
+    private fun drawDistanceBadge3250(
+        canvas3250: Canvas
+    ) {
+
+        val distance3250 =
+            distanceMm3250
+                ?: return
+
+        val ready3250 =
+            distanceSampleCount3250 >= 5
+
+        distanceBadgePaint3250.color =
+            if (!ready3250) {
+                Color.argb(
+                    210,
+                    90,
+                    90,
+                    90
+                )
+            } else if (distanceInTargetBand3250) {
+                Color.argb(
+                    225,
+                    0,
+                    160,
+                    70
+                )
+            } else {
+                Color.argb(
+                    225,
+                    230,
+                    120,
+                    0
+                )
+            }
+
+        val badgeWidth3250 =
+            dp(178f)
+
+        val badgeHeight3250 =
+            dp(42f)
+
+        val left3250 =
+            (
+                    width -
+                            badgeWidth3250
+                    ) * 0.5f
+
+        val top3250 =
+            dp(14f)
+
+        val rect3250 =
+            RectF(
+                left3250,
+                top3250,
+                left3250 +
+                        badgeWidth3250,
+                top3250 +
+                        badgeHeight3250
+            )
+
+        canvas3250.drawRoundRect(
+            rect3250,
+            dp(12f),
+            dp(12f),
+            distanceBadgePaint3250
+        )
+
+        val suffix3250 =
+            when {
+                !ready3250 ->
+                    " CAL"
+
+                distanceInTargetBand3250 ->
+                    " OK"
+
+                else ->
+                    ""
+            }
+
+        val text3250 =
+            String.format(
+                Locale.US,
+                "DIST %.2f m%s",
+                distance3250 / 1000.0,
+                suffix3250
+            )
+
+        val baseline3250 =
+            rect3250.centerY() -
+                    (
+                            distanceTextPaint3250.ascent() +
+                                    distanceTextPaint3250.descent()
+                            ) * 0.5f
+
+        canvas3250.drawText(
+            text3250,
+            rect3250.centerX(),
+            baseline3250,
+            distanceTextPaint3250
+        )
     }
 
     // ====== Internals ======
