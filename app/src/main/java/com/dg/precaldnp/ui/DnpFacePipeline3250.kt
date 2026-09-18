@@ -2730,26 +2730,80 @@ object DnpFacePipeline3250 {
         val officialPlacedOi3250 = eyeFitResultRunOi3250.metricGlobal3250
         val sourceOd3250 = eyeFitResultRunOd3250.source3250
         val sourceOi3250 = eyeFitResultRunOi3250.source3250
+        // -------------------------------------------------------------
+// ESCALA MÉTRICA FINAL DESDE V8.
+//
+// V8 ya encontró los dos límites físicos FIRST enfrentados
+// y ya calculó:
+//
+//      px/mm = widthPx / HBOX_mm
+//
+// Desde acá la escala queda CONGELADA.
+// Piece conserva solamente la pose/geometría final.
+// -------------------------------------------------------------
+
+        val v8PairOdForMetrics3250 =
+            radialHoleSelectionOd3250
+                .arcLimitsAudit3250
+                ?.localV8SelectedPair3250
+                ?.takeIf {
+                    it.locallySupported3250 &&
+                            it.widthPx3250.isFinite() &&
+                            it.widthPx3250 > 1f &&
+                            it.pxPerMm3250.isFinite() &&
+                            it.pxPerMm3250 > 1e-6f
+                }
+
+        val v8PairOiForMetrics3250 =
+            radialHoleSelectionOi3250
+                .arcLimitsAudit3250
+                ?.localV8SelectedPair3250
+                ?.takeIf {
+                    it.locallySupported3250 &&
+                            it.widthPx3250.isFinite() &&
+                            it.widthPx3250 > 1f &&
+                            it.pxPerMm3250.isFinite() &&
+                            it.pxPerMm3250 > 1e-6f
+                }
+
         val pxPerMmOdForMetrics3250 =
-            eyeFitResultRunOd3250.pxPerMm3250
-                ?.takeIf { eyeFitResultRunOd3250.metricAllowed3250 && it.isFinite() && it > 1e-6f }
+            v8PairOdForMetrics3250
+                ?.pxPerMm3250
+                ?.takeIf {
+                    eyeFitResultRunOd3250.metricAllowed3250
+                }
                 ?: Float.NaN
+
         val pxPerMmOiForMetrics3250 =
-            eyeFitResultRunOi3250.pxPerMm3250
-                ?.takeIf { eyeFitResultRunOi3250.metricAllowed3250 && it.isFinite() && it > 1e-6f }
+            v8PairOiForMetrics3250
+                ?.pxPerMm3250
+                ?.takeIf {
+                    eyeFitResultRunOi3250.metricAllowed3250
+                }
                 ?: Float.NaN
-        val metricScaleSourceOd3250 = when {
-            metricAuthorityOd3250.status3250 == MetricAuthorityStatus3250.SCALE_GUESS_ONLY -> "SEED_GUESS_ONLY"
-            !pxPerMmOdForMetrics3250.isFinite() -> "NO_SCALE_AUTHORITY"
-            metricStateOd3250.official3250 -> "INNER_PHYSICAL_PIECE"
-            else -> "ESTIMATED_FIT_SCALE"
-        }
-        val metricScaleSourceOi3250 = when {
-            metricAuthorityOi3250.status3250 == MetricAuthorityStatus3250.SCALE_GUESS_ONLY -> "SEED_GUESS_ONLY"
-            !pxPerMmOiForMetrics3250.isFinite() -> "NO_SCALE_AUTHORITY"
-            metricStateOi3250.official3250 -> "INNER_PHYSICAL_PIECE"
-            else -> "ESTIMATED_FIT_SCALE"
-        }
+
+        val metricScaleSourceOd3250 =
+            if (pxPerMmOdForMetrics3250.isFinite()) {
+                "V8_FIRST_COMMON_Y_HBOX"
+            } else {
+                "NO_SCALE_AUTHORITY"
+            }
+
+        val metricScaleSourceOi3250 =
+            if (pxPerMmOiForMetrics3250.isFinite()) {
+                "V8_FIRST_COMMON_Y_HBOX"
+            } else {
+                "NO_SCALE_AUTHORITY"
+            }
+
+        Log.d(
+            TAG,
+            "METRIC_V8_SCALE3250 " +
+                    "odWidth=${v8PairOdForMetrics3250?.widthPx3250 ?: Float.NaN} " +
+                    "oiWidth=${v8PairOiForMetrics3250?.widthPx3250 ?: Float.NaN} " +
+                    "odPxmm=$pxPerMmOdForMetrics3250 " +
+                    "oiPxmm=$pxPerMmOiForMetrics3250"
+        )
         val hasEyeScaleForMetrics3250 =
             (pxPerMmOdForMetrics3250.isFinite() && pxPerMmOdForMetrics3250 > 1e-6f) ||
                     (pxPerMmOiForMetrics3250.isFinite() && pxPerMmOiForMetrics3250 > 1e-6f)
