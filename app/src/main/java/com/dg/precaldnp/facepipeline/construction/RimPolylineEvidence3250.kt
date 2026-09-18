@@ -1422,6 +1422,7 @@ object RimPolylineEvidence3250 {
         w3250: Int,
         h3250: Int,
         result3250: AuditResult3250,
+        pupilLocal3250: PointF? = null,
         maxRelationsToDraw3250: Int = 12
     ): Bitmap {
 
@@ -1459,55 +1460,79 @@ object RimPolylineEvidence3250 {
         val canvas3250 =
             Canvas(base3250)
 
-        val excludedPaint3250 =
-            Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                style = Paint.Style.STROKE
-                strokeWidth = 3.0f
-                color = Color.YELLOW
+        fun sectorColor3250(sector3250: String?): Int =
+            when (sector3250) {
+                "NASAL" -> Color.RED
+                "TEMPORAL" -> Color.BLUE
+                "TOP" -> Color.MAGENTA
+                "BOTTOM" -> Color.CYAN
+                else -> Color.YELLOW
             }
 
-        val participatingPaint3250 =
+        val polyPaint3250 =
             Paint(Paint.ANTI_ALIAS_FLAG).apply {
                 style = Paint.Style.STROKE
                 strokeWidth = 3.5f
-                color = Color.GREEN
             }
 
-        /*
-         * AMARILLO:
-         * visible para diagnóstico, pero NO participa.
-         */
-        result3250.fragments3250
-            .asSequence()
-            .filterNot {
-                it.isAnchor3250
+        val textPaint3250 =
+            Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                style = Paint.Style.FILL
+                color = Color.WHITE
+                textSize = 14f
+                strokeWidth = 1f
             }
-            .forEach {
-                    fragment3250 ->
 
-                drawObservedPolyline3250(
-                    canvas3250 =
-                        canvas3250,
-                    pts3250 =
-                        fragment3250.poly3250.pointsLocal,
-                    paint3250 =
-                        excludedPaint3250
+        val referencePaint3250 =
+            Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                style = Paint.Style.STROKE
+                strokeWidth = 1.5f
+                color = Color.WHITE
+            }
+
+        pupilLocal3250
+            ?.takeIf { it.x.isFinite() && it.y.isFinite() }
+            ?.let { pupil3250 ->
+                canvas3250.drawLine(
+                    pupil3250.x,
+                    0f,
+                    pupil3250.x,
+                    h3250.toFloat(),
+                    referencePaint3250
+                )
+                canvas3250.drawLine(
+                    0f,
+                    pupil3250.y,
+                    w3250.toFloat(),
+                    pupil3250.y,
+                    referencePaint3250
+                )
+                canvas3250.drawCircle(
+                    pupil3250.x,
+                    pupil3250.y,
+                    5f,
+                    referencePaint3250
                 )
             }
 
         /*
-         * VERDE:
-         * participa.
+         * CLASIFICACIÓN REAL QUE LLEGA AL PIPELINE:
          *
-         * Se pinta último para prevalecer visualmente.
+         * ROJO     = NASAL
+         * AZUL     = TEMPORAL
+         * MAGENTA  = TOP
+         * CYAN     = BOTTOM
+         * AMARILLO = EXCLUIDA / NOISE / NON-ANCHOR
+         *
+         * El dibujo es exclusivamente diagnóstico.
          */
         result3250.fragments3250
-            .asSequence()
-            .filter {
-                it.isAnchor3250
-            }
-            .forEach {
-                    fragment3250 ->
+            .forEach { fragment3250 ->
+
+                polyPaint3250.color =
+                    sectorColor3250(
+                        fragment3250.anchorSector3250
+                    )
 
                 drawObservedPolyline3250(
                     canvas3250 =
@@ -1515,8 +1540,37 @@ object RimPolylineEvidence3250 {
                     pts3250 =
                         fragment3250.poly3250.pointsLocal,
                     paint3250 =
-                        participatingPaint3250
+                        polyPaint3250
                 )
+
+                fragment3250.center3250?.let { center3250 ->
+                    val sectorShort3250 =
+                        when (fragment3250.anchorSector3250) {
+                            "NASAL" -> "N"
+                            "TEMPORAL" -> "T"
+                            "TOP" -> "UP"
+                            "BOTTOM" -> "B"
+                            else -> "X"
+                        }
+
+                    val scoreText3250 =
+                        fragment3250.anchorScore3250
+                            ?.takeIf { it.isFinite() }
+                            ?.let {
+                                " %.2f".format(
+                                    Locale.US,
+                                    it
+                                )
+                            }
+                            ?: ""
+
+                    canvas3250.drawText(
+                        "#${fragment3250.sourcePolyIndex3250} $sectorShort3250$scoreText3250",
+                        center3250.x + 4f,
+                        center3250.y - 4f,
+                        textPaint3250
+                    )
+                }
             }
 
         return base3250
@@ -1528,7 +1582,8 @@ object RimPolylineEvidence3250 {
         w3250: Int,
         h3250: Int,
         result3250: AuditResult3250,
-        name3250: String
+        name3250: String,
+        pupilLocal3250: PointF? = null
     ): String? {
 
         val bitmap3250 =
@@ -1540,7 +1595,9 @@ object RimPolylineEvidence3250 {
                 h3250 =
                     h3250,
                 result3250 =
-                    result3250
+                    result3250,
+                pupilLocal3250 =
+                    pupilLocal3250
             )
 
         val uri3250 =
