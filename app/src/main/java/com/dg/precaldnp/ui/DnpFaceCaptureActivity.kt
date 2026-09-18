@@ -771,8 +771,11 @@ class DnpFaceCaptureActivity : ComponentActivity() {
 
         try {
 
-            sourceBitmap3250 =
+            val sourceNow3250 =
                 imageProxy3250.toBitmap()
+
+            sourceBitmap3250 =
+                sourceNow3250
 
             val rotationDeg3250 =
                 (
@@ -783,10 +786,10 @@ class DnpFaceCaptureActivity : ComponentActivity() {
                                 ) + 360
                         ) % 360
 
-            uprightBitmap3250 =
+            val uprightNow3250: Bitmap =
                 if (rotationDeg3250 == 0) {
 
-                    sourceBitmap3250
+                    sourceNow3250
 
                 } else {
 
@@ -798,19 +801,22 @@ class DnpFaceCaptureActivity : ComponentActivity() {
                         }
 
                     Bitmap.createBitmap(
-                        sourceBitmap3250,
+                        sourceNow3250,
                         0,
                         0,
-                        sourceBitmap3250.width,
-                        sourceBitmap3250.height,
+                        sourceNow3250.width,
+                        sourceNow3250.height,
                         matrix3250,
                         true
                     )
                 }
 
+            uprightBitmap3250 =
+                uprightNow3250
+
             val landmarkResult3250 =
                 irisPreview3250.estimateDnp(
-                    bitmap = uprightBitmap3250,
+                    bitmap = uprightNow3250,
                     timestampMs = timestampMs3250
                 ) ?: return
 
