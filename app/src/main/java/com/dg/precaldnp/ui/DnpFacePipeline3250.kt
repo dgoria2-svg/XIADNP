@@ -2992,7 +2992,62 @@ object DnpFacePipeline3250 {
                 null
             }
 
+        val finalNasalIndexOd3250 =
+            v9PlacedOdGlobal3250
+                ?.indices
+                ?.maxByOrNull { index3250 ->
+                    v9PlacedOdGlobal3250[index3250].x
+                }
 
+        val finalNasalIndexOi3250 =
+            v9PlacedOiGlobal3250
+                ?.indices
+                ?.minByOrNull { index3250 ->
+                    v9PlacedOiGlobal3250[index3250].x
+                }
+
+        val finalNasalOd3250 =
+            finalNasalIndexOd3250?.let { index3250 ->
+                v9PlacedOdGlobal3250?.get(index3250)
+            }
+
+        val finalNasalOi3250 =
+            finalNasalIndexOi3250?.let { index3250 ->
+                v9PlacedOiGlobal3250?.get(index3250)
+            }
+
+        val finalNasalDeltaY3250 =
+            if (
+                finalNasalOd3250 != null &&
+                finalNasalOi3250 != null
+            ) {
+                finalNasalOi3250.y -
+                        finalNasalOd3250.y
+            } else {
+                Float.NaN
+            }
+
+        val finalNasalGapXPx3250 =
+            if (
+                finalNasalOd3250 != null &&
+                finalNasalOi3250 != null
+            ) {
+                finalNasalOi3250.x -
+                        finalNasalOd3250.x
+            } else {
+                Float.NaN
+            }
+
+        Log.d(
+            TAG,
+            "BRIDGE_FINAL_HBOX_NASAL3250 " +
+                    "odIndex=${finalNasalIndexOd3250 ?: -1} " +
+                    "odXY=$finalNasalOd3250 " +
+                    "oiIndex=${finalNasalIndexOi3250 ?: -1} " +
+                    "oiXY=$finalNasalOi3250 " +
+                    "deltaYpx=${fmt33250(finalNasalDeltaY3250)} " +
+                    "gapXpx=${fmt33250(finalNasalGapXPx3250)}"
+        )
 // ------------------------------------------------------------
 // Log del contrato final.
 //

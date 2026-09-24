@@ -39,10 +39,10 @@ object DnpDistanceProbeMath3250 {
         11.7
 
     const val TARGET_MIN_MM_3250 =
-        1000.0
+        590.0
 
     const val TARGET_MAX_MM_3250 =
-        1100.0
+        610.0
 
     fun frameIntrinsics3250(
         camera3250: CameraGeometryDistance3250,
