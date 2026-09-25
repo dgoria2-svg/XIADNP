@@ -900,8 +900,8 @@ object EdgeMapBuilder3250 {
                         "saved=HScore,VScore,Edges " +
                         "source=GRAY_ORIGINAL " +
                         "pctl=99.0 gamma=0.70 softKeep=0.40 " +
-                        "hCapRaw=${String.format(Locale.US, \"%.1f\", legacy3250.hCapRaw3250)} " +
-                        "vCapRaw=${String.format(Locale.US, \"%.1f\", legacy3250.vCapRaw3250)} " +
+                        "hCapRaw=${String.format(Locale.US, "%.1f", legacy3250.hCapRaw3250)} " +
+                        "vCapRaw=${String.format(Locale.US, "%.1f", legacy3250.vCapRaw3250)} " +
                         "edgeNZ=${legacy3250.edgeNz3250} " +
                         "hardNZ=${countNonZero3250(vetoMaskRoiU83250 ?: ByteArray(0))} " +
                         "softNZ=${countNonZero3250(softVetoMaskRoiU83250 ?: ByteArray(0))}"
