@@ -54,7 +54,7 @@ object EdgeMapBuilder3250 {
 
     private const val EDGEMAP_MAG_CAP_PCTL_3250 = 0.998f
     private const val EDGEMAP_STRONG_3250 = 85
-    private const val EDGEMAP_WEAK_FLOOR_3250 = 30
+    private const val EDGEMAP_WEAK_FLOOR_3250 = 45
     private const val USE_CLAHE_PRECONTRAST_3250 = false
     private const val CLAHE_CLIP_LIMIT_3250 = 1.5
     private const val CLAHE_TILE_SIZE_3250 = 8.0
