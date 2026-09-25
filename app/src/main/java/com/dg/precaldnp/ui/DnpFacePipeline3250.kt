@@ -36,6 +36,7 @@ import com.dg.precaldnp.facepipeline.fit.PieceInHoleFitResult3250
 import com.dg.precaldnp.facepipeline.fit.PieceInHoleSeedPose3250
 import com.dg.precaldnp.facepipeline.metrics.DnpMetricsBuilder3250
 import com.dg.precaldnp.facepipeline.seed.DebugPieceInHole3250
+import com.dg.precaldnp.facepipeline.seed.GlobalFilRegistration3250
 import com.dg.precaldnp.facepipeline.seed.IrisRadialHole3250
 import com.dg.precaldnp.facepipeline.seed.RadialHoleContactProposal3250
 import com.dg.precaldnp.facepipeline.seed.RadialHoleSourcePolyProposal3250
@@ -1690,6 +1691,86 @@ object DnpFacePipeline3250 {
             radialHoleWidthLogLine3250(
                 radialHoleSelectionOi3250.candidate3250
             )
+        )
+
+        // ==============================================================
+        // GLOBAL FIL REGISTRATION 3250 - AUDIT ONLY
+        //
+        // V8 fija la escala. Este experimento resuelve solamente:
+        // Tx + Ty + rotacion contra evidencia global.
+        //
+        // NO cambia autoridad, NO cambia metricas y NO reemplaza V9/DebugPiece.
+        // Genera un dibujo por ojo para comparar:
+        // WHITE  = polilineas observadas
+        // YELLOW = FIL sembrado desde V8
+        // GREEN  = FIL luego del registro global
+        // ==============================================================
+        val globalFilAuditOd3250 =
+            traceStage3250("global_fil_registration_od_audit") {
+                GlobalFilRegistration3250.solveFromV83250(
+                    eye3250 = "OD",
+                    filPtsMm3250 = filPriorOd3250.ptsMm3250,
+                    hboxMm3250 = filHboxMm.toFloat(),
+                    filAxisToHboxDyMm3250 = filAxisToHboxDyOdMm3250,
+                    v8Pair3250 =
+                        radialHoleSelectionOd3250
+                            .arcLimitsAudit3250
+                            ?.localV8SelectedPair3250,
+                    evidencePolys3250 = officialEdgePolysOd3250
+                )
+            }
+
+        val globalFilAuditOi3250 =
+            traceStage3250("global_fil_registration_oi_audit") {
+                GlobalFilRegistration3250.solveFromV83250(
+                    eye3250 = "OI",
+                    filPtsMm3250 = filPriorOi3250.ptsMm3250,
+                    hboxMm3250 = filHboxMm.toFloat(),
+                    filAxisToHboxDyMm3250 = filAxisToHboxDyOiMm3250,
+                    v8Pair3250 =
+                        radialHoleSelectionOi3250
+                            .arcLimitsAudit3250
+                            ?.localV8SelectedPair3250,
+                    evidencePolys3250 = officialEdgePolysOi3250
+                )
+            }
+
+        traceStage3250("global_fil_registration_od_dump") {
+            GlobalFilRegistration3250.dump3250(
+                ctx3250 = ctx,
+                side3250 = "OD",
+                grayRoiU83250 = edgePackOd3250.grayU83250,
+                roiW3250 = edgePackOd3250.w3250,
+                roiH3250 = edgePackOd3250.h3250,
+                evidencePolys3250 = officialEdgePolysOd3250,
+                result3250 = globalFilAuditOd3250,
+                name3250 = "GLOBAL_FIL_OD_3250.png"
+            )
+        }
+
+        traceStage3250("global_fil_registration_oi_dump") {
+            GlobalFilRegistration3250.dump3250(
+                ctx3250 = ctx,
+                side3250 = "OI",
+                grayRoiU83250 = edgePackOi3250.grayU83250,
+                roiW3250 = edgePackOi3250.w3250,
+                roiH3250 = edgePackOi3250.h3250,
+                evidencePolys3250 = officialEdgePolysOi3250,
+                result3250 = globalFilAuditOi3250,
+                name3250 = "GLOBAL_FIL_OI_3250.png"
+            )
+        }
+
+        Log.d(
+            TAG,
+            "GLOBAL_FIL_AUDIT_ONLY3250 " +
+                    "odAvailable=" + globalFilAuditOd3250.available3250 + " " +
+                    "oiAvailable=" + globalFilAuditOi3250.available3250 + " " +
+                    "odScale=" + fmt33250(globalFilAuditOd3250.scalePxPerMm3250) + " " +
+                    "oiScale=" + fmt33250(globalFilAuditOi3250.scalePxPerMm3250) + " " +
+                    "odRot=" + fmt13250(globalFilAuditOd3250.rotationDeg3250) + " " +
+                    "oiRot=" + fmt13250(globalFilAuditOi3250.rotationDeg3250) + " " +
+                    "authorityChanged=false metricsChanged=false"
         )
 
         // -----------------------------------------------------------------
