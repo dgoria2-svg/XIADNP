@@ -576,6 +576,36 @@ object DnpFacePipeline3250 {
             )
         if (DEBUG_SAVE_LEGACY_RIM_REPRO_3250) {
 
+            val legacyAnatomyMasksOd3250 =
+                buildEdgeAnatomyMasksRoiLocal3250(
+                    ctx3250 = ctx,
+                    stillBmp3250 = stillBmp,
+                    eyeLabel3250 = "OD_LEGACY",
+                    iris3250 = iris,
+                    roi3250 = roiOdEdgeGlobal3250,
+                    pupilGlobal3250 = pm.pupilOdForRoi,
+                    pxPerMmGuess3250 = roiSrc.pxPerMmGuessFace,
+                    w3250 = roiOdEdgeGlobal3250.width(),
+                    h3250 = roiOdEdgeGlobal3250.height(),
+                    eyeKernelW3250Override = 23,
+                    eyeKernelH3250Override = 39
+                )
+
+            val legacyAnatomyMasksOi3250 =
+                buildEdgeAnatomyMasksRoiLocal3250(
+                    ctx3250 = ctx,
+                    stillBmp3250 = stillBmp,
+                    eyeLabel3250 = "OI_LEGACY",
+                    iris3250 = iris,
+                    roi3250 = roiOiEdgeGlobal3250,
+                    pupilGlobal3250 = pm.pupilOiForRoi,
+                    pxPerMmGuess3250 = roiSrc.pxPerMmGuessFace,
+                    w3250 = roiOiEdgeGlobal3250.width(),
+                    h3250 = roiOiEdgeGlobal3250.height(),
+                    eyeKernelW3250Override = 23,
+                    eyeKernelH3250Override = 39
+                )
+
             traceStage3250("legacy_rim_repro_od") {
                 LegacyRimRepro3250.runAuditFromBitmap3250(
                     ctx3250 = ctx,
@@ -583,9 +613,9 @@ object DnpFacePipeline3250 {
                     roi3250 = roiOdEdgeGlobal3250,
                     debugTag3250 = "OD",
                     hardVetoMaskU83250 =
-                        edgeAnatomyMasksOd3250.hardVetoU83250,
+                        legacyAnatomyMasksOd3250.hardVetoU83250,
                     softVetoMaskU83250 =
-                        edgeAnatomyMasksOd3250.softVetoU83250
+                        legacyAnatomyMasksOd3250.softVetoU83250
                 )
             }
 
@@ -596,9 +626,9 @@ object DnpFacePipeline3250 {
                     roi3250 = roiOiEdgeGlobal3250,
                     debugTag3250 = "OI",
                     hardVetoMaskU83250 =
-                        edgeAnatomyMasksOi3250.hardVetoU83250,
+                        legacyAnatomyMasksOi3250.hardVetoU83250,
                     softVetoMaskU83250 =
-                        edgeAnatomyMasksOi3250.softVetoU83250
+                        legacyAnatomyMasksOi3250.softVetoU83250
                 )
             }
         }
@@ -5806,7 +5836,9 @@ object DnpFacePipeline3250 {
         pupilGlobal3250: PointF,
         pxPerMmGuess3250: Float,
         w3250: Int,
-        h3250: Int
+        h3250: Int,
+        eyeKernelW3250Override: Int = 27,
+        eyeKernelH3250Override: Int = 47
     ): EdgeAnatomyRoiMasks3250 {
 
         val n3250 = w3250 * h3250
@@ -5849,10 +5881,15 @@ object DnpFacePipeline3250 {
                 }
                 ?: 5.5f
 
-        // Ojo HARD: reducción moderada para no comerse el aro próximo.
-        val eyeKernelW3250 = 23
-        val eyeKernelH3250 = 39
-        val eyeStrokePx3250 = 15
+        val eyeKernelW3250 =
+            eyeKernelW3250Override
+                .coerceAtLeast(1)
+
+        val eyeKernelH3250 =
+            eyeKernelH3250Override
+                .coerceAtLeast(1)
+
+        val eyeStrokePx3250 = 19
 
         val irisKernelW3250 = 11
         val irisKernelH3250 = 11
