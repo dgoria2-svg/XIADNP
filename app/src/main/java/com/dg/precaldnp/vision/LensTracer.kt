@@ -19,7 +19,7 @@ object LensTracer {
     data class Params(
         val searchRadiusMm3250: Double = 45.0,
         val maxBridgeMm3250: Double = 3.0,
-        val refineHalfWidthMm3250: Double = 0.1
+        val refineHalfWidthMm3250: Double = 0.8
     )
 
     fun trace(
