@@ -25,11 +25,7 @@ object EdgeMapBuilder3250 {
 
     private const val TAG = "EdgeMapBuilder3250"
     private const val DEBUG_EDGE_SOURCE_AUDIT_3250 = false
-
-    // Rama test-legacy-rim-repro-20260925:
-    // apagar todos los dumps del EdgeMap actual y dejar sólo el repro histórico.
-    private const val DEBUG_SAVE_EDGE_PNG_3250 = false
-    private const val DEBUG_SAVE_LEGACY_RIM_REPRO_3250 = true
+    private const val DEBUG_SAVE_EDGE_PNG_3250 = true
 
     // ============================================================
     // EDGEMAP MAGNITUD + RECONSTRUCCIÓN ORIENTADA
@@ -846,67 +842,6 @@ object EdgeMapBuilder3250 {
                     "highlightNZ=${countNonZero3250(highlightMaskU83250)} " +
                     "edgeRemoved=$highlightEdgeRemoved3250"
         )
-
-        // ---------------------------------------------------------
-        // LEGACY RIM REPRO - AUDITORÍA VISUAL AISLADA
-        //
-        // No alimenta detectorInput ni cambia ninguna autoridad.
-        // Usa el gray ORIGINAL del ROI y guarda solamente:
-        // - Hscore
-        // - Vscore
-        // - edges
-        // ---------------------------------------------------------
-        if (DEBUG_SAVE_LEGACY_RIM_REPRO_3250 && ctx3250 != null) {
-
-            val legacy3250 =
-                LegacyRimRepro3250.build3250(
-                    grayU83250 = grayOriginalU83250,
-                    w3250 = roi.width(),
-                    h3250 = roi.height(),
-                    hardVetoMaskU83250 = vetoMaskRoiU83250,
-                    softVetoMaskU83250 = softVetoMaskRoiU83250
-                )
-
-            saveDebugU8ToPictures3250(
-                ctx3250 = ctx3250,
-                dataU83250 = legacy3250.hScoreU83250,
-                w3250 = roi.width(),
-                h3250 = roi.height(),
-                fileName3250 =
-                    "LEGACY_REPRO_${debugTag3250}_HSCORE.png"
-            )
-
-            saveDebugU8ToPictures3250(
-                ctx3250 = ctx3250,
-                dataU83250 = legacy3250.vScoreU83250,
-                w3250 = roi.width(),
-                h3250 = roi.height(),
-                fileName3250 =
-                    "LEGACY_REPRO_${debugTag3250}_VSCORE.png"
-            )
-
-            saveDebugU8ToPictures3250(
-                ctx3250 = ctx3250,
-                dataU83250 = legacy3250.edgesU83250,
-                w3250 = roi.width(),
-                h3250 = roi.height(),
-                fileName3250 =
-                    "LEGACY_REPRO_${debugTag3250}_EDGES.png"
-            )
-
-            Log.d(
-                TAG,
-                "LEGACY_RIM_REPRO3250[$debugTag3250] " +
-                        "saved=HScore,VScore,Edges " +
-                        "source=GRAY_ORIGINAL " +
-                        "pctl=99.0 gamma=0.70 softKeep=0.40 " +
-                        "hCapRaw=${String.format(Locale.US, "%.1f", legacy3250.hCapRaw3250)} " +
-                        "vCapRaw=${String.format(Locale.US, "%.1f", legacy3250.vCapRaw3250)} " +
-                        "edgeNZ=${legacy3250.edgeNz3250} " +
-                        "hardNZ=${countNonZero3250(vetoMaskRoiU83250 ?: ByteArray(0))} " +
-                        "softNZ=${countNonZero3250(softVetoMaskRoiU83250 ?: ByteArray(0))}"
-            )
-        }
 
         if (DEBUG_SAVE_EDGE_PNG_3250 && ctx3250 != null) {
 
