@@ -376,10 +376,11 @@ object SignedEdgeDrawingTracer3250 {
                 glareRunMm3250
             )
         }
-
-        val radii3250 = smoothCircularRadii3250(
-            rawRadii3250
-        )
+        val radii3250 =
+            normalizeOuterRadii3250(
+                input3250 = rawRadii3250,
+                radius3250 = 2
+            )
 
         if (
             radii3250.size != params3250.omaCount3250 ||
@@ -1272,40 +1273,111 @@ object SignedEdgeDrawingTracer3250 {
         return maxSpanPx3250 / pxPerMm3250
     }
 
-    private fun smoothCircularRadii3250(
-        input3250: DoubleArray
+    private fun normalizeOuterRadii3250(
+        input3250: DoubleArray,
+        radius3250: Int = 2
     ): DoubleArray {
+
         val n3250 = input3250.size
 
-        if (n3250 < 5) {
+        if (n3250 < 3 || radius3250 <= 0) {
             return input3250.copyOf()
         }
 
-        val output3250 = DoubleArray(n3250)
+        fun index3250(i3250: Int): Int =
+            (i3250 % n3250 + n3250) % n3250
+
+        /*
+         * CLOSING 1D CIRCULAR SOBRE LOS RADIOS.
+         *
+         * Objetivo:
+         * - cerrar pozos cortos hacia adentro;
+         * - jamás llevar evidencia hacia adentro;
+         * - conservar los máximos exteriores.
+         */
+
+        // ---------------------------------------------------------
+        // 1. DILATACIÓN
+        //
+        // En cada vecindad conserva el radio más exterior.
+        // ---------------------------------------------------------
+        val dilated3250 =
+            DoubleArray(n3250)
 
         for (i3250 in 0 until n3250) {
-            val im23250 =
-                (i3250 - 2 + n3250) % n3250
-            val im13250 =
-                (i3250 - 1 + n3250) % n3250
-            val ip13250 =
-                (i3250 + 1) % n3250
-            val ip23250 =
-                (i3250 + 2) % n3250
 
-            output3250[i3250] =
-                (
-                        input3250[im23250] +
-                                2.0 * input3250[im13250] +
-                                3.0 * input3250[i3250] +
-                                2.0 * input3250[ip13250] +
-                                input3250[ip23250]
-                        ) / 9.0
+            var maxRadius3250 =
+                input3250[i3250]
+
+            for (k3250 in -radius3250..radius3250) {
+
+                val candidate3250 =
+                    input3250[
+                        index3250(i3250 + k3250)
+                    ]
+
+                if (
+                    candidate3250.isFinite() &&
+                    candidate3250 > maxRadius3250
+                ) {
+                    maxRadius3250 =
+                        candidate3250
+                }
+            }
+
+            dilated3250[i3250] =
+                maxRadius3250
         }
 
-        return output3250
-    }
+        // ---------------------------------------------------------
+        // 2. EROSIÓN DE LA DILATADA
+        //
+        // Recupera la forma general pero deja cerrados
+        // los pozos interiores más cortos que la ventana.
+        // ---------------------------------------------------------
+        val closed3250 =
+            DoubleArray(n3250)
 
+        for (i3250 in 0 until n3250) {
+
+            var minRadius3250 =
+                Double.POSITIVE_INFINITY
+
+            for (k3250 in -radius3250..radius3250) {
+
+                val candidate3250 =
+                    dilated3250[
+                        index3250(i3250 + k3250)
+                    ]
+
+                if (
+                    candidate3250.isFinite() &&
+                    candidate3250 < minRadius3250
+                ) {
+                    minRadius3250 =
+                        candidate3250
+                }
+            }
+
+            /*
+             * CLAVE:
+             *
+             * Nunca permitimos que el resultado sea menor
+             * que la evidencia original.
+             */
+            closed3250[i3250] =
+                if (minRadius3250.isFinite()) {
+                    maxOf(
+                        input3250[i3250],
+                        minRadius3250
+                    )
+                } else {
+                    input3250[i3250]
+                }
+        }
+
+        return closed3250
+    }
     private fun buildOmaOutline3250(
         radii3250: DoubleArray,
         center3250: SignedEdgeGeometry3250.Point3250

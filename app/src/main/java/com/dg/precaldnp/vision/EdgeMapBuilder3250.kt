@@ -55,7 +55,9 @@ object EdgeMapBuilder3250 {
     private const val EDGEMAP_MAG_CAP_PCTL_3250 = 0.998f
     private const val EDGEMAP_STRONG_3250 = 85
     private const val EDGEMAP_WEAK_FLOOR_3250 = 30
-
+    private const val USE_CLAHE_PRECONTRAST_3250 = false
+    private const val CLAHE_CLIP_LIMIT_3250 = 1.5
+    private const val CLAHE_TILE_SIZE_3250 = 8.0
     private const val EDGEMAP_COHERENCE_RADIUS_3250 = 2 // 5x5
     private const val EDGEMAP_COHERENCE_MIN_NEIGHBORS_3250 = 2
 
@@ -257,10 +259,19 @@ object EdgeMapBuilder3250 {
 
         for (i3250 in 0 until n3250) {
 
+            val magFrac3250 =
+                (magMap3250[i3250] / normalizationDen3250)
+                    .coerceIn(0f, 1f)
+
             val normalized3250 =
-                ((magMap3250[i3250] / normalizationDen3250) * 255f)
-                    .coerceIn(0f, 255f)
+                (
+                        Math.pow(
+                            magFrac3250.toDouble(),
+                            0.85
+                        ) * 255.0
+                        )
                     .roundToInt()
+                    .coerceIn(0, 255)
 
             magU83250[i3250] =
                 normalized3250.toByte()
@@ -723,28 +734,87 @@ object EdgeMapBuilder3250 {
             Imgproc.COLOR_BGR2GRAY
         )
 
-        val grayRawU83250 =
+// ---------------------------------------------------------
+// GRIS ORIGINAL
+//
+// Sigue siendo la referencia fotométrica:
+// - highlight 245
+// - grayU83250 del pack
+// ---------------------------------------------------------
+        val grayOriginalU83250 =
             matU8ToByteArray3250(gray)
+
+// ---------------------------------------------------------
+// CLAHE SUAVE
+//
+// Solamente para mejorar contraste local antes de Sobel.
+// ---------------------------------------------------------
+        val grayClahe3250 = Mat()
+
+        if (USE_CLAHE_PRECONTRAST_3250) {
+
+            val clahe3250 =
+                Imgproc.createCLAHE(
+                    CLAHE_CLIP_LIMIT_3250,
+                    org.opencv.core.Size(
+                        CLAHE_TILE_SIZE_3250,
+                        CLAHE_TILE_SIZE_3250
+                    )
+                )
+
+            clahe3250.apply(
+                gray,
+                grayClahe3250
+            )
+
+            clahe3250.collectGarbage()
+
+        } else {
+
+            gray.copyTo(
+                grayClahe3250
+            )
+        }
+// Este gris es EXCLUSIVAMENTE la fuente del EdgeMap.
+        val grayEdgeU83250 =
+            matU8ToByteArray3250(grayClahe3250)
+
+// ---------------------------------------------------------
+// HIGHLIGHT
+//
+// Se mantiene sobre el gris ORIGINAL.
+// No dejamos que CLAHE altere el significado del 245.
+// ---------------------------------------------------------
         val highlightMaskU83250 =
             buildHighlightMask3250(
-                grayU83250 = grayRawU83250,
+                grayU83250 = grayOriginalU83250,
                 w3250 = roi.width(),
                 h3250 = roi.height(),
                 threshold3250 = 245,
                 radius3250 = 0
             )
 
+        Log.d(
+            TAG,
+            "EDGE_CLAHE3250[$debugTag3250] " +
+                    "enabled=true " +
+                    "clip=1.5 " +
+                    "grid=8x8 " +
+                    "edgeSource=CLAHE " +
+                    "highlightSource=ORIGINAL_GRAY"
+        )
 
 
         val officialEdge3250 =
             buildOfficialEdgeMapFromGrayU83250(
-                grayU83250 = grayRawU83250,
+                grayU83250 = grayEdgeU83250,
                 w3250 = roi.width(),
                 h3250 = roi.height(),
                 hardVetoMaskU83250 = vetoMaskRoiU83250,
                 softVetoMaskU83250 = softVetoMaskRoiU83250,
                 debugTag3250 = debugTag3250
             )
+
         val edgeFinalNoHighlight3250 =
             officialEdge3250.edgeFinalU83250.copyOf()
 
@@ -783,11 +853,20 @@ object EdgeMapBuilder3250 {
 
             saveDebugU8ToPictures3250(
                 ctx3250 = ctx3250,
-                dataU83250 = grayRawU83250,
+                dataU83250 = grayOriginalU83250,
                 w3250 = roi.width(),
                 h3250 = roi.height(),
                 fileName3250 =
-                    "EDGE_RECON_${debugTag3250}_01_GRAY_$stamp3250.png"
+                    "EDGE_RECON_${debugTag3250}_01_GRAY_ORIGINAL_$stamp3250.png"
+            )
+
+            saveDebugU8ToPictures3250(
+                ctx3250 = ctx3250,
+                dataU83250 = grayEdgeU83250,
+                w3250 = roi.width(),
+                h3250 = roi.height(),
+                fileName3250 =
+                    "EDGE_RECON_${debugTag3250}_01B_GRAY_CLAHE_$stamp3250.png"
             )
 
             saveDebugU8ToPictures3250(
@@ -815,7 +894,7 @@ object EdgeMapBuilder3250 {
                 w3250 = roi.width(),
                 h3250 = roi.height(),
 
-                grayU83250 = grayRawU83250,
+                grayU83250 = grayOriginalU83250,
 
                 edgeRawU83250 =
                     officialEdge3250.edgePreMaskU83250,
@@ -881,7 +960,8 @@ object EdgeMapBuilder3250 {
         listOf(
             rgba,
             bgr,
-            gray
+            gray,
+            grayClahe3250
         ).forEach {
             it.release()
         }
