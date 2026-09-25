@@ -5849,9 +5849,10 @@ object DnpFacePipeline3250 {
                 }
                 ?: 5.5f
 
-        val eyeKernelW3250 = 27
-        val eyeKernelH3250 = 47
-        val eyeStrokePx3250 = 19
+        // Ojo HARD: reducción moderada para no comerse el aro próximo.
+        val eyeKernelW3250 = 23
+        val eyeKernelH3250 = 39
+        val eyeStrokePx3250 = 15
 
         val irisKernelW3250 = 11
         val irisKernelH3250 = 11
