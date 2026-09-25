@@ -862,7 +862,9 @@ object EdgeMapBuilder3250 {
                 LegacyRimRepro3250.build3250(
                     grayU83250 = grayOriginalU83250,
                     w3250 = roi.width(),
-                    h3250 = roi.height()
+                    h3250 = roi.height(),
+                    hardVetoMaskU83250 = vetoMaskRoiU83250,
+                    softVetoMaskU83250 = softVetoMaskRoiU83250
                 )
 
             saveDebugU8ToPictures3250(
@@ -896,7 +898,13 @@ object EdgeMapBuilder3250 {
                 TAG,
                 "LEGACY_RIM_REPRO3250[$debugTag3250] " +
                         "saved=HScore,VScore,Edges " +
-                        "source=GRAY_ORIGINAL"
+                        "source=GRAY_ORIGINAL " +
+                        "pctl=99.0 gamma=0.70 softKeep=0.40 " +
+                        "hCapRaw=${String.format(Locale.US, \"%.1f\", legacy3250.hCapRaw3250)} " +
+                        "vCapRaw=${String.format(Locale.US, \"%.1f\", legacy3250.vCapRaw3250)} " +
+                        "edgeNZ=${legacy3250.edgeNz3250} " +
+                        "hardNZ=${countNonZero3250(vetoMaskRoiU83250 ?: ByteArray(0))} " +
+                        "softNZ=${countNonZero3250(softVetoMaskRoiU83250 ?: ByteArray(0))}"
             )
         }
 
