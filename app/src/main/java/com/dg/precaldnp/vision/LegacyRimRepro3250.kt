@@ -1,5 +1,10 @@
 package com.dg.precaldnp.vision
 
+import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.Color
+import android.util.Log
+import org.opencv.android.Utils
 import org.opencv.core.CvType
 import org.opencv.core.Mat
 import org.opencv.core.Scalar
@@ -289,6 +294,173 @@ object LegacyRimRepro3250 {
         dilated3250.release()
 
         return result3250
+    }
+
+
+    fun runAuditFromBitmap3250(
+        ctx3250: Context,
+        stillBmp3250: Bitmap,
+        roi3250: android.graphics.Rect,
+        debugTag3250: String,
+        hardVetoMaskU83250: ByteArray?,
+        softVetoMaskU83250: ByteArray?
+    ) {
+
+        require(roi3250.width() > 0 && roi3250.height() > 0)
+
+        val roiBmp3250 =
+            Bitmap.createBitmap(
+                stillBmp3250,
+                roi3250.left,
+                roi3250.top,
+                roi3250.width(),
+                roi3250.height()
+            )
+
+        val rgba3250 = Mat()
+        val gray3250 = Mat()
+
+        Utils.bitmapToMat(
+            roiBmp3250,
+            rgba3250
+        )
+
+        when (rgba3250.channels()) {
+
+            4 ->
+                Imgproc.cvtColor(
+                    rgba3250,
+                    gray3250,
+                    Imgproc.COLOR_RGBA2GRAY
+                )
+
+            3 ->
+                Imgproc.cvtColor(
+                    rgba3250,
+                    gray3250,
+                    Imgproc.COLOR_RGB2GRAY
+                )
+
+            1 ->
+                rgba3250.copyTo(
+                    gray3250
+                )
+
+            else ->
+                error(
+                    "LEGACY_RIM_REPRO3250 channels inesperados=${rgba3250.channels()}"
+                )
+        }
+
+        val grayU83250 =
+            readU83250(
+                gray3250
+            )
+
+        val result3250 =
+            build3250(
+                grayU83250 = grayU83250,
+                w3250 = roi3250.width(),
+                h3250 = roi3250.height(),
+                hardVetoMaskU83250 = hardVetoMaskU83250,
+                softVetoMaskU83250 = softVetoMaskU83250
+            )
+
+        fun save3250(
+            dataU83250: ByteArray,
+            name3250: String
+        ) {
+
+            val bmp3250 =
+                u8ToBitmap3250(
+                    dataU83250 = dataU83250,
+                    w3250 = roi3250.width(),
+                    h3250 = roi3250.height()
+                )
+
+            EdgeMapPolylineDebugRenderer3250
+                .saveBitmapToGallery3250(
+                    context = ctx3250,
+                    bitmap = bmp3250,
+                    name = name3250
+                )
+
+            bmp3250.recycle()
+        }
+
+        save3250(
+            result3250.hScoreU83250,
+            "LEGACY_REPRO_${debugTag3250}_HSCORE.png"
+        )
+
+        save3250(
+            result3250.vScoreU83250,
+            "LEGACY_REPRO_${debugTag3250}_VSCORE.png"
+        )
+
+        save3250(
+            result3250.edgesU83250,
+            "LEGACY_REPRO_${debugTag3250}_EDGES.png"
+        )
+
+        Log.d(
+            "LegacyRimRepro3250",
+            "LEGACY_RIM_REPRO3250[$debugTag3250] " +
+                    "source=GRAY_ORIGINAL " +
+                    "pctl=99.0 gamma=0.70 softKeep=0.40 " +
+                    "hCapRaw=${String.format(java.util.Locale.US, "%.1f", result3250.hCapRaw3250)} " +
+                    "vCapRaw=${String.format(java.util.Locale.US, "%.1f", result3250.vCapRaw3250)} " +
+                    "edgeNZ=${result3250.edgeNz3250}"
+        )
+
+        gray3250.release()
+        rgba3250.release()
+        roiBmp3250.recycle()
+    }
+
+    private fun u8ToBitmap3250(
+        dataU83250: ByteArray,
+        w3250: Int,
+        h3250: Int
+    ): Bitmap {
+
+        require(dataU83250.size == w3250 * h3250)
+
+        val pixels3250 =
+            IntArray(
+                dataU83250.size
+            )
+
+        for (i3250 in dataU83250.indices) {
+
+            val v3250 =
+                dataU83250[i3250].toInt() and 0xFF
+
+            pixels3250[i3250] =
+                Color.rgb(
+                    v3250,
+                    v3250,
+                    v3250
+                )
+        }
+
+        return Bitmap
+            .createBitmap(
+                w3250,
+                h3250,
+                Bitmap.Config.ARGB_8888
+            )
+            .apply {
+                setPixels(
+                    pixels3250,
+                    0,
+                    w3250,
+                    0,
+                    0,
+                    w3250,
+                    h3250
+                )
+            }
     }
 
     private data class BoostedScore3250(
