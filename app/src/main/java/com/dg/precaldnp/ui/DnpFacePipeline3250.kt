@@ -79,6 +79,12 @@ object DnpFacePipeline3250 {
 
     private const val TAG = "DnpFacePipeline3250"
 
+    // Rama de auditoría legacy-rim:
+    // ningún dibujo/debug del pipeline se guarda en galería.
+    // Los únicos PNG visibles deben salir desde LegacyRimRepro3250
+    // a través de EdgeMapBuilder3250.
+    private const val DEBUG_SAVE_PIPELINE_DRAWINGS_3250 = false
+
     private const val MAX_FINAL_FIT_CANDIDATES_3250 = 80
     private const val MAX_FINAL_FIT_POINTS_3250 = 700
     private const val MAX_FINAL_FIT_FIL_SAMPLES_3250 = 160
@@ -357,12 +363,14 @@ object DnpFacePipeline3250 {
                 pRightGlobal3250 != null
             ) {
 
-                dumpGlobalPupilFrame3250(
-                    ctx3250 = ctx,
-                    stillBmp3250 = stillBmp,
-                    pLeft3250 = pLeftGlobal3250,
-                    pRight3250 = pRightGlobal3250
-                )
+                if (DEBUG_SAVE_PIPELINE_DRAWINGS_3250) {
+                    dumpGlobalPupilFrame3250(
+                        ctx3250 = ctx,
+                        stillBmp3250 = stillBmp,
+                        pLeft3250 = pLeftGlobal3250,
+                        pRight3250 = pRightGlobal3250
+                    )
+                }
 
                 buildRoiFrameFromPupilLine3250(
                     stillBmp3250 = stillBmp,
@@ -378,6 +386,7 @@ object DnpFacePipeline3250 {
 
 // SOLO DEBUG POR AHORA
         if (
+            DEBUG_SAVE_PIPELINE_DRAWINGS_3250 &&
             roiFrame3250 != null &&
             pLeftGlobal3250 != null &&
             pRightGlobal3250 != null
@@ -1073,15 +1082,17 @@ object DnpFacePipeline3250 {
                         pupilGlobal3250.y - roiTop3250.toFloat()
                     )
 
-                RimPolylineEvidence3250.dumpAudit3250(
-                    context3250 = ctx,
-                    edgeU83250 = edgeU83250,
-                    w3250 = w3250,
-                    h3250 = h3250,
-                    result3250 = polyEvidenceAudit3250,
-                    name3250 = "RIM_CLASSIFICATION_${eyeLabel3250}_3250.png",
-                    pupilLocal3250 = pupilLocalDebug3250
-                )
+                if (DEBUG_SAVE_PIPELINE_DRAWINGS_3250) {
+                    RimPolylineEvidence3250.dumpAudit3250(
+                        context3250 = ctx,
+                        edgeU83250 = edgeU83250,
+                        w3250 = w3250,
+                        h3250 = h3250,
+                        result3250 = polyEvidenceAudit3250,
+                        name3250 = "RIM_CLASSIFICATION_${eyeLabel3250}_3250.png",
+                        pupilLocal3250 = pupilLocalDebug3250
+                    )
+                }
 
                 return EdgeMapPolylineDebug3250.Result3250(
                     polylines = polyEvidenceAudit3250.participatingPolys3250,
@@ -1735,30 +1746,32 @@ object DnpFacePipeline3250 {
                 )
             }
 
-        traceStage3250("global_fil_registration_od_dump") {
-            GlobalFilRegistration3250.dump3250(
-                ctx3250 = ctx,
-                side3250 = "OD",
-                grayRoiU83250 = edgePackOd3250.grayU83250,
-                roiW3250 = edgePackOd3250.w3250,
-                roiH3250 = edgePackOd3250.h3250,
-                evidencePolys3250 = officialEdgePolysOd3250,
-                result3250 = globalFilAuditOd3250,
-                name3250 = "GLOBAL_FIL_OD_3250.png"
-            )
-        }
+        if (DEBUG_SAVE_PIPELINE_DRAWINGS_3250) {
+            traceStage3250("global_fil_registration_od_dump") {
+                GlobalFilRegistration3250.dump3250(
+                    ctx3250 = ctx,
+                    side3250 = "OD",
+                    grayRoiU83250 = edgePackOd3250.grayU83250,
+                    roiW3250 = edgePackOd3250.w3250,
+                    roiH3250 = edgePackOd3250.h3250,
+                    evidencePolys3250 = officialEdgePolysOd3250,
+                    result3250 = globalFilAuditOd3250,
+                    name3250 = "GLOBAL_FIL_OD_3250.png"
+                )
+            }
 
-        traceStage3250("global_fil_registration_oi_dump") {
-            GlobalFilRegistration3250.dump3250(
-                ctx3250 = ctx,
-                side3250 = "OI",
-                grayRoiU83250 = edgePackOi3250.grayU83250,
-                roiW3250 = edgePackOi3250.w3250,
-                roiH3250 = edgePackOi3250.h3250,
-                evidencePolys3250 = officialEdgePolysOi3250,
-                result3250 = globalFilAuditOi3250,
-                name3250 = "GLOBAL_FIL_OI_3250.png"
-            )
+            traceStage3250("global_fil_registration_oi_dump") {
+                GlobalFilRegistration3250.dump3250(
+                    ctx3250 = ctx,
+                    side3250 = "OI",
+                    grayRoiU83250 = edgePackOi3250.grayU83250,
+                    roiW3250 = edgePackOi3250.w3250,
+                    roiH3250 = edgePackOi3250.h3250,
+                    evidencePolys3250 = officialEdgePolysOi3250,
+                    result3250 = globalFilAuditOi3250,
+                    name3250 = "GLOBAL_FIL_OI_3250.png"
+                )
+            }
         }
 
         Log.d(
@@ -5564,6 +5577,10 @@ object DnpFacePipeline3250 {
     }
 
     private fun saveDebugBitmap3250(ctx: Context, bmp: Bitmap, namePrefix: String): String? {
+        if (!DEBUG_SAVE_PIPELINE_DRAWINGS_3250) {
+            return null
+        }
+
         return try {
             val time = SimpleDateFormat("yyyyMMdd_HHmmss_SSS", Locale.US).format(Date())
             val fileName3250 = "${namePrefix}_$time.png"
