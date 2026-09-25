@@ -188,7 +188,12 @@ object PrecalEdgeMapTest3250 {
         val radialEvidence3250: RadialEdgeEvidence3250?,
         val outsideRunCount3250: Int,
         val insideRunCount3250: Int,
-        val matchedRunCount3250: Int
+        val matchedRunCount3250: Int,
+
+        // Un radio por rayo después de la congruencia radial.
+        // NaN = sin evidencia congruente.
+        // Si sobreviven varias capas, conserva la más externa.
+        val congruentFirstRadiiPx3250: DoubleArray
     )
 
     private data class RadialSample3250(
@@ -425,6 +430,51 @@ object PrecalEdgeMapTest3250 {
                 ?.sumOf { it.size }
                 ?: 0
 
+        // ---------------------------------------------------------
+        // FIRST CONGRUENTE POR RAYO
+        //
+        // La congruencia ya quitó la evidencia radial aislada.
+        // Acá NO se pega, NO se interpola y NO se usan tracks:
+        // si quedan varias capas congruentes en un rayo, se toma
+        // solamente la más externa (máximo radio).
+        // ---------------------------------------------------------
+        val congruentFirstRadiiPx3250 =
+            if (congruentEvidence3250 != null) {
+                DoubleArray(
+                    congruentEvidence3250.matchedRuns3250.size
+                ) { rayIndex3250 ->
+                    congruentEvidence3250
+                        .matchedRuns3250[rayIndex3250]
+                        .maxOfOrNull { match3250 ->
+                            match3250.radiusPx3250
+                        }
+                        ?: Double.NaN
+                }
+            } else {
+                DoubleArray(0)
+            }
+
+        val congruentFirstCount3250 =
+            congruentFirstRadiiPx3250.count { radius3250 ->
+                radius3250.isFinite() && radius3250 > 0.0
+            }
+
+        if (congruentFirstRadiiPx3250.isNotEmpty()) {
+            Log.d(
+                TAG,
+                "PRECAL_EDGE_CONGRUENT_FIRST3250 " +
+                        "rays=${congruentFirstRadiiPx3250.size} " +
+                        "direct=${congruentFirstCount3250} " +
+                        "coverage=" +
+                        String.format(
+                            java.util.Locale.US,
+                            "%.4f",
+                            congruentFirstCount3250.toDouble() /
+                                    congruentFirstRadiiPx3250.size.toDouble()
+                        )
+            )
+        }
+
         val congruentOverlayUri3250 =
             if (
                 congruentEvidence3250 != null &&
@@ -644,7 +694,8 @@ object PrecalEdgeMapTest3250 {
             radialEvidence3250 = radialEvidence3250,
             outsideRunCount3250 = outsideRunCount3250,
             insideRunCount3250 = insideRunCount3250,
-            matchedRunCount3250 = matchedRunCount3250
+            matchedRunCount3250 = matchedRunCount3250,
+            congruentFirstRadiiPx3250 = congruentFirstRadiiPx3250
         )
     }
 
@@ -2778,7 +2829,8 @@ object PrecalEdgeMapTest3250 {
             radialEvidence3250 = null,
             outsideRunCount3250 = 0,
             insideRunCount3250 = 0,
-            matchedRunCount3250 = 0
+            matchedRunCount3250 = 0,
+            congruentFirstRadiiPx3250 = DoubleArray(0)
         )
     }
 }

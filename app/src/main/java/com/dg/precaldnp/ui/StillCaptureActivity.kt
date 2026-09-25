@@ -563,34 +563,56 @@ class StillCaptureActivity : ComponentActivity() {
         //
         // Genera dumps de auditoría en Galería.
         // ---------------------------------------------------------
-        PrecalEdgeMapTest3250.runFromBitmap3250(
-            context3250 = this,
-            precalBitmap3250 = rectifiedBmp,
+        val precalEdgeResult3250 =
+            PrecalEdgeMapTest3250.runFromBitmap3250(
+                context3250 = this,
+                precalBitmap3250 = rectifiedBmp,
 
-            radialParams3250 =
-                PrecalEdgeMapTest3250.RadialParams3250(
-                    centerX3250 =
-                        rectifiedBmp.width * 0.5,
+                radialParams3250 =
+                    PrecalEdgeMapTest3250.RadialParams3250(
+                        // Mismo centro geométrico que usa LensTracer.
+                        centerX3250 =
+                            ref.cx.toDouble(),
 
-                    centerY3250 =
-                        rectifiedBmp.height * 0.5,
+                        centerY3250 =
+                            ref.cy.toDouble(),
 
-                    searchRadiusPx3250 =
-                        45.0 * pxPerMm.toDouble(),
+                        searchRadiusPx3250 =
+                            45.0 * pxPerMm.toDouble(),
 
-                    matchTolerancePx3250 =
-                        1.0,
+                        matchTolerancePx3250 =
+                            1.0,
 
-                    rayCount3250 =
-                        800
-                )
+                        rayCount3250 =
+                            800
+                    )
+            )
+
+        val congruentFirstRadiiPx3250 =
+            precalEdgeResult3250
+                .congruentFirstRadiiPx3250
+                .takeIf { radii3250 ->
+                    precalEdgeResult3250.ok3250 &&
+                            radii3250.size == 800
+                }
+
+        Log.d(
+            TAG,
+            "PRECAL_TO_TRACER3250 " +
+                    "ok=${precalEdgeResult3250.ok3250} " +
+                    "rays=${congruentFirstRadiiPx3250?.size ?: 0} " +
+                    "direct=${congruentFirstRadiiPx3250?.count { radius3250 ->
+                        radius3250.isFinite() && radius3250 > 0.0
+                    } ?: 0}"
         )
+
         val metrics = LensTracer.trace(
             bitmap = rectifiedBmp,
             pxPerMm = pxPerMm,
             cameraId = cameraId,
             zoom = zoomRatio,
-            refCircle = ref
+            refCircle = ref,
+            congruentFirstRadiiPx3250 = congruentFirstRadiiPx3250
         )
 
          ?: return runOnUi {

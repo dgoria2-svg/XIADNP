@@ -28,7 +28,8 @@ object LensTracer {
         cameraId: String,
         zoom: Float,
         refCircle: RefCalibrator75.Ref75? = null,
-        params: Params = Params()
+        params: Params = Params(),
+        congruentFirstRadiiPx3250: DoubleArray? = null
     ): PrecalMetrics? {
 
         if (
@@ -99,7 +100,9 @@ object LensTracer {
                 pxPerMm = pxPerMm,
                 params = params,
                 refCircle = refCircle,
-                edgePack3250 = edgePack3250
+                edgePack3250 = edgePack3250,
+                congruentFirstRadiiPx3250 =
+                    congruentFirstRadiiPx3250
             )?.copy(
                 cameraId = cameraId,
                 zoom = zoom
@@ -116,7 +119,8 @@ object LensTracer {
         pxPerMm: Float,
         params: Params = Params(),
         refCircle: RefCalibrator75.Ref75? = null,
-        edgePack3250: EdgeMapBuilder3250.RoiEdgePack3250
+        edgePack3250: EdgeMapBuilder3250.RoiEdgePack3250,
+        congruentFirstRadiiPx3250: DoubleArray? = null
     ): PrecalMetrics? {
 
         if (matBgr.empty()) {
@@ -213,6 +217,9 @@ object LensTracer {
 
                 pxPerMm3250 =
                     pxPerMmUsed3250.toDouble(),
+
+                congruentFirstRadiiPx3250 =
+                    congruentFirstRadiiPx3250,
 
                 params3250 =
                     SignedEdgeDrawingTracer3250.Params3250(

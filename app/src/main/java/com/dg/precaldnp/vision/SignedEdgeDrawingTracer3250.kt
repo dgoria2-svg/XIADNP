@@ -97,6 +97,7 @@ object SignedEdgeDrawingTracer3250 {
         centerX3250: Double,
         centerY3250: Double,
         pxPerMm3250: Double,
+        congruentFirstRadiiPx3250: DoubleArray? = null,
         params3250: Params3250 = Params3250()
     ): Result3250 {
         val startedNs3250 = System.nanoTime()
@@ -151,19 +152,50 @@ object SignedEdgeDrawingTracer3250 {
          * Desde R=45 mm hacia el centro, cada rayo toma exclusivamente
          * el primer hit del EdgeMap como semilla del borde exterior.
          */
+        val hitSource3250 =
+            if (congruentFirstRadiiPx3250 != null) {
+                "congruent_multihit"
+            } else {
+                "edgemap_first_hit"
+            }
+
         val hits3250 = try {
-            buildFirstEdgeHits3250(
-                edgePack3250 = edgePack3250,
-                prepared3250 = prepared3250,
-                centerX3250 = centerX3250,
-                centerY3250 = centerY3250,
-                pxPerMm3250 = pxPerMm3250,
-                params3250 = params3250
-            )
+
+            if (congruentFirstRadiiPx3250 != null) {
+
+                buildCongruentFirstEdgeHits3250(
+                    congruentFirstRadiiPx3250 =
+                        congruentFirstRadiiPx3250,
+                    centerX3250 =
+                        centerX3250,
+                    centerY3250 =
+                        centerY3250,
+                    pxPerMm3250 =
+                        pxPerMm3250,
+                    params3250 =
+                        params3250
+                )
+
+            } else {
+
+                buildFirstEdgeHits3250(
+                    edgePack3250 = edgePack3250,
+                    prepared3250 = prepared3250,
+                    centerX3250 = centerX3250,
+                    centerY3250 = centerY3250,
+                    pxPerMm3250 = pxPerMm3250,
+                    params3250 = params3250
+                )
+            }
+
         } catch (t3250: Throwable) {
             prepared3250.release3250()
             graySed3250.release()
-            Log.w(TAG_HIT_3250, "ok=0 reason=${t3250.javaClass.simpleName}")
+            Log.w(
+                TAG_HIT_3250,
+                "ok=0 source=$hitSource3250 " +
+                        "reason=${t3250.javaClass.simpleName}"
+            )
             return failure3250("edge_first_hit_failed", startedNs3250)
         }
 
@@ -195,7 +227,7 @@ object SignedEdgeDrawingTracer3250 {
 
         Log.d(
             TAG_HIT_3250,
-            "ok=1 source=edgemap_first_hit " +
+            "ok=1 source=$hitSource3250 " +
                     "rays=${hits3250.rayCount3250} " +
                     "coverage=${"%.3f".format(hits3250.coverage3250)}"
         )
@@ -431,7 +463,7 @@ object SignedEdgeDrawingTracer3250 {
 
         Log.d(
             TAG_LOOP_3250,
-            "accept=edgemap_first_hit_loop pts=${refined3250.size}"
+            "accept=${hitSource3250}_loop pts=${refined3250.size}"
         )
 
         Log.d(
@@ -454,6 +486,85 @@ object SignedEdgeDrawingTracer3250 {
             confidence3250 = confidence3250,
             glareRunMm3250 = glareRunMm3250,
             elapsedMs3250 = elapsedMs3250
+        )
+    }
+
+    /**
+     * Convierte MULTIHIT + congruencia en la estructura que ya consume
+     * el refinamiento Sobel.
+     *
+     * No vuelve a buscar en EdgeMap.
+     * No interpola.
+     * No pega tracks.
+     * NaN sigue siendo ausencia de evidencia directa.
+     */
+    private fun buildCongruentFirstEdgeHits3250(
+        congruentFirstRadiiPx3250: DoubleArray,
+        centerX3250: Double,
+        centerY3250: Double,
+        pxPerMm3250: Double,
+        params3250: Params3250
+    ): RadialEdgeHits3250? {
+
+        val rayCount3250 =
+            params3250.omaCount3250.coerceAtLeast(360)
+
+        if (congruentFirstRadiiPx3250.size != rayCount3250) {
+            Log.w(
+                TAG_HIT_3250,
+                "congruent_size_mismatch " +
+                        "expected=$rayCount3250 " +
+                        "actual=${congruentFirstRadiiPx3250.size}"
+            )
+            return null
+        }
+
+        val maxRadiusPx3250 =
+            params3250.searchRadiusMm3250 *
+                    pxPerMm3250
+
+        val directRadii3250 =
+            DoubleArray(rayCount3250) {
+                Double.NaN
+            }
+
+        var hitCount3250 = 0
+
+        for (i3250 in 0 until rayCount3250) {
+
+            val radius3250 =
+                congruentFirstRadiiPx3250[i3250]
+
+            if (
+                !radius3250.isFinite() ||
+                radius3250 <= 1.0 ||
+                radius3250 > maxRadiusPx3250 + 1.0
+            ) {
+                continue
+            }
+
+            directRadii3250[i3250] =
+                radius3250
+
+            hitCount3250++
+        }
+
+        if (hitCount3250 < 12) {
+            return null
+        }
+
+        return RadialEdgeHits3250(
+            radiusByAngle3250 =
+                directRadii3250,
+            rayCount3250 =
+                rayCount3250,
+            centerX3250 =
+                centerX3250,
+            centerY3250 =
+                centerY3250,
+            coverage3250 =
+                hitCount3250.toDouble() /
+                        rayCount3250.toDouble()
         )
     }
 
