@@ -56,6 +56,7 @@ import com.dg.precaldnp.vision.EdgeMapPolylineDebug3250
 import com.dg.precaldnp.vision.EyeEllipseMask3250
 import com.dg.precaldnp.vision.FilContourBuilder3250
 import com.dg.precaldnp.vision.IrisDnpLandmarker3250
+import com.dg.precaldnp.vision.LegacyRimRepro3250
 import com.dg.precaldnp.vision.PolyArcFilFit3250
 import com.dg.precaldnp.vision.PupilFrameEngine3250
 import org.opencv.core.Rect
@@ -81,9 +82,9 @@ object DnpFacePipeline3250 {
 
     // Rama de auditoría legacy-rim:
     // ningún dibujo/debug del pipeline se guarda en galería.
-    // Los únicos PNG visibles deben salir desde LegacyRimRepro3250
-    // a través de EdgeMapBuilder3250.
+    // LegacyRimRepro3250 corre en paralelo e independiente del EdgeMap oficial.
     private const val DEBUG_SAVE_PIPELINE_DRAWINGS_3250 = false
+    private const val DEBUG_SAVE_LEGACY_RIM_REPRO_3250 = true
 
     private const val MAX_FINAL_FIT_CANDIDATES_3250 = 80
     private const val MAX_FINAL_FIT_POINTS_3250 = 700
@@ -573,10 +574,39 @@ object DnpFacePipeline3250 {
                 w3250 = roiOiEdgeGlobal3250.width(),
                 h3250 = roiOiEdgeGlobal3250.height()
             )
+        if (DEBUG_SAVE_LEGACY_RIM_REPRO_3250) {
+
+            traceStage3250("legacy_rim_repro_od") {
+                LegacyRimRepro3250.runAuditFromBitmap3250(
+                    ctx3250 = ctx,
+                    stillBmp3250 = stillBmp,
+                    roi3250 = roiOdEdgeGlobal3250,
+                    debugTag3250 = "OD",
+                    hardVetoMaskU83250 =
+                        edgeAnatomyMasksOd3250.hardVetoU83250,
+                    softVetoMaskU83250 =
+                        edgeAnatomyMasksOd3250.softVetoU83250
+                )
+            }
+
+            traceStage3250("legacy_rim_repro_oi") {
+                LegacyRimRepro3250.runAuditFromBitmap3250(
+                    ctx3250 = ctx,
+                    stillBmp3250 = stillBmp,
+                    roi3250 = roiOiEdgeGlobal3250,
+                    debugTag3250 = "OI",
+                    hardVetoMaskU83250 =
+                        edgeAnatomyMasksOi3250.hardVetoU83250,
+                    softVetoMaskU83250 =
+                        edgeAnatomyMasksOi3250.softVetoU83250
+                )
+            }
+        }
+
         val edgePackOd3250 = traceStage3250("edge_od") {
             try {
                 EdgeMapBuilder3250.buildRoiEdgePackFromBitmap3250(
-                    ctx3250 = ctx,
+                    ctx3250 = null,
                     stillBmp = stillBmp,
                     roiRectGlobal3250 = roiOdEdgeGlobal3250,
                     debugTag3250 = "OD",
@@ -596,7 +626,7 @@ object DnpFacePipeline3250 {
         val edgePackOi3250 = traceStage3250("edge_oi") {
             try {
                 EdgeMapBuilder3250.buildRoiEdgePackFromBitmap3250(
-                    ctx3250 = ctx,
+                    ctx3250 = null,
                     stillBmp = stillBmp,
                     roiRectGlobal3250 = roiOiEdgeGlobal3250,
                     debugTag3250 = "OI",
