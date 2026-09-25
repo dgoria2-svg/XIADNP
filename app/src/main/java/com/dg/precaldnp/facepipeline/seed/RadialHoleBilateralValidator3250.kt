@@ -150,7 +150,19 @@ fun validateRadialHoleWidthCrossEye3250(
             selection3250 = oiSelection3250,
             probes3250 = oiProbes3250
         )
+    val odV8PxPerMm3250 =
+        odSelection3250.arcLimitsAudit3250
+            ?.localV8SelectedPair3250
+            ?.takeIf { it.locallySupported3250 }
+            ?.pxPerMm3250
+            ?: Float.NaN
 
+    val oiV8PxPerMm3250 =
+        oiSelection3250.arcLimitsAudit3250
+            ?.localV8SelectedPair3250
+            ?.takeIf { it.locallySupported3250 }
+            ?.pxPerMm3250
+            ?: Float.NaN
     val odDy3250 =
         odAnchor3250?.dyFromPupilPx3250 ?: Float.NaN
 
@@ -235,6 +247,8 @@ fun validateRadialHoleWidthCrossEye3250(
                 vboxRefPx3250 = vboxRefPx3250,
                 maxAllowedDyPx3250 = yTriggerPx3250,
                 requireDyCompatibility3250 = false,
+                odV8PxPerMm3250 = odV8PxPerMm3250,
+                oiV8PxPerMm3250 = oiV8PxPerMm3250,
                 maxAllowedWidthDeltaFrac3250 =
                     maxWidthDeltaFrac3250,
                 minProbeShapeQuality3250 =
@@ -332,6 +346,7 @@ fun validateRadialHoleWidthCrossEye3250(
             requireDyCompatibility3250 = true,
             maxAllowedWidthDeltaFrac3250 = maxWidthDeltaFrac3250,
             minProbeShapeQuality3250 = minProbeShapeQuality3250,
+
             minProbeSupport3250 = minProbeSupport3250
         )
 
@@ -443,6 +458,7 @@ fun validateRadialHoleWidthCrossEye3250(
             requireDyCompatibility3250 = true,
             maxAllowedWidthDeltaFrac3250 = maxWidthDeltaFrac3250,
             minProbeShapeQuality3250 = minProbeShapeQuality3250,
+
             minProbeSupport3250 = minProbeSupport3250
         )
 
@@ -700,6 +716,8 @@ private fun buildBilateralHypothesis3250(
     requireDyCompatibility3250: Boolean,
     maxAllowedWidthDeltaFrac3250: Float,
     minProbeShapeQuality3250: Float,
+    odV8PxPerMm3250: Float = Float.NaN,
+    oiV8PxPerMm3250: Float = Float.NaN,
     minProbeSupport3250: Float
 ): RadialHoleBilateralHypothesis3250 {
     if (odProbe3250 == null || oiProbe3250 == null) {
@@ -729,12 +747,32 @@ private fun buildBilateralHypothesis3250(
         } else {
             Float.NaN
         }
-
     val widthDeltaFrac3250 =
-        bilateralWidthDeltaFrac3250(
-            widthA3250 = odProbe3250.widthPx3250,
-            widthB3250 = oiProbe3250.widthPx3250
-        )
+        if (
+            mode3250 == "BOTH_MONOCULAR_ORIGINAL" &&
+            odV8PxPerMm3250.isFinite() &&
+            odV8PxPerMm3250 > 0.1f &&
+            oiV8PxPerMm3250.isFinite() &&
+            oiV8PxPerMm3250 > 0.1f
+        ) {
+            val widthRatio3250 =
+                odProbe3250.widthPx3250 /
+                        oiProbe3250.widthPx3250
+
+            val perspectiveRatio3250 =
+                odV8PxPerMm3250 /
+                        oiV8PxPerMm3250
+
+            bilateralWidthDeltaFrac3250(
+                widthA3250 = widthRatio3250,
+                widthB3250 = perspectiveRatio3250
+            )
+        } else {
+            bilateralWidthDeltaFrac3250(
+                widthA3250 = odProbe3250.widthPx3250,
+                widthB3250 = oiProbe3250.widthPx3250
+            )
+        }
 
     val shape3250 =
         min(

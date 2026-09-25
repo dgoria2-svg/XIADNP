@@ -43,6 +43,7 @@ import com.dg.precaldnp.model.PhotoProjectionGeometry3250
 import com.dg.precaldnp.model.ShapeTraceResult
 import com.dg.precaldnp.overlay.OverlayGuide75View
 import com.dg.precaldnp.vision.LensTracer
+import com.dg.precaldnp.vision.PrecalEdgeMapTest3250
 import com.dg.precaldnp.vision.RefCalibrator75
 import com.dg.precaldnp.vision.TemplateGeometryRectifier3250
 import com.dg.precaldnp.vision.TemplateGeometryResult3250
@@ -68,7 +69,6 @@ import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.sqrt
 import org.opencv.core.Size as CvSize
-
 
 @OptIn(ExperimentalCamera2Interop::class)
 @Suppress("DEPRECATION", "SameParameterValue")
@@ -524,26 +524,76 @@ class StillCaptureActivity : ComponentActivity() {
                 )
         )
 
-
         if (!pxPerMm.isFinite() || pxPerMm <= 0f) {
             deleteCacheFile3250(uri)
             deleteCacheFile3250(rectifiedUri)
+
             return runOnUi {
                 showProcessing(false)
-                Toast.makeText(this, getString(R.string.capture_no_ref_guide), Toast.LENGTH_LONG)
-                    .show()
+
+                Toast.makeText(
+                    this,
+                    getString(R.string.capture_no_ref_guide),
+                    Toast.LENGTH_LONG
+                ).show()
+
                 finish()
             }
         }
 
+        // ---------------------------------------------------------
+        // EXPERIMENTO PRECAL -> EDGEMAP DNP -> MULTIHIT
+        //
+        // Usa exactamente el mismo rectifiedBmp y la misma escala
+        // px/mm que entran inmediatamente después a LensTracer.
+        //
+        // Construye evidencia solamente:
+        //
+        // 800 rayos
+        // OUT -> IN  : todos los runs EdgeMap
+        // IN  -> OUT : todos los runs EdgeMap
+        // matching 1:1 por radio
+        //
+        // NO selecciona aro.
+        // NO usa FIRST / SECOND / THIRD.
+        // NO hace continuidad angular.
+        // NO hace Sobel.
+        // NO genera OMA.
+        // NO participa de ninguna decisión de LensTracer.
+        //
+        // Genera dumps de auditoría en Galería.
+        // ---------------------------------------------------------
+        PrecalEdgeMapTest3250.runFromBitmap3250(
+            context3250 = this,
+            precalBitmap3250 = rectifiedBmp,
+
+            radialParams3250 =
+                PrecalEdgeMapTest3250.RadialParams3250(
+                    centerX3250 =
+                        rectifiedBmp.width * 0.5,
+
+                    centerY3250 =
+                        rectifiedBmp.height * 0.5,
+
+                    searchRadiusPx3250 =
+                        45.0 * pxPerMm.toDouble(),
+
+                    matchTolerancePx3250 =
+                        1.0,
+
+                    rayCount3250 =
+                        800
+                )
+        )
         val metrics = LensTracer.trace(
             bitmap = rectifiedBmp,
             pxPerMm = pxPerMm,
             cameraId = cameraId,
             zoom = zoomRatio,
             refCircle = ref
+        )
 
-        ) ?: return runOnUi {
+         ?: return runOnUi {
             deleteCacheFile3250(uri)
             deleteCacheFile3250(rectifiedUri)
             showProcessing(false)

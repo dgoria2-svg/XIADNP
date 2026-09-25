@@ -25,7 +25,7 @@ object EdgeMapBuilder3250 {
 
     private const val TAG = "EdgeMapBuilder3250"
     private const val DEBUG_EDGE_SOURCE_AUDIT_3250 = false
-    private const val DEBUG_SAVE_EDGE_PNG_3250 = false
+    private const val DEBUG_SAVE_EDGE_PNG_3250 = true
 
     // ============================================================
     // EDGEMAP MAGNITUD + RECONSTRUCCIÓN ORIENTADA
@@ -54,7 +54,7 @@ object EdgeMapBuilder3250 {
 
     private const val EDGEMAP_MAG_CAP_PCTL_3250 = 0.998f
     private const val EDGEMAP_STRONG_3250 = 85
-    private const val EDGEMAP_WEAK_FLOOR_3250 = 45
+    private const val EDGEMAP_WEAK_FLOOR_3250 = 30
 
     private const val EDGEMAP_COHERENCE_RADIUS_3250 = 2 // 5x5
     private const val EDGEMAP_COHERENCE_MIN_NEIGHBORS_3250 = 2
@@ -725,6 +725,16 @@ object EdgeMapBuilder3250 {
 
         val grayRawU83250 =
             matU8ToByteArray3250(gray)
+        val highlightMaskU83250 =
+            buildHighlightMask3250(
+                grayU83250 = grayRawU83250,
+                w3250 = roi.width(),
+                h3250 = roi.height(),
+                threshold3250 = 245,
+                radius3250 = 0
+            )
+
+
 
         val officialEdge3250 =
             buildOfficialEdgeMapFromGrayU83250(
@@ -735,6 +745,33 @@ object EdgeMapBuilder3250 {
                 softVetoMaskU83250 = softVetoMaskRoiU83250,
                 debugTag3250 = debugTag3250
             )
+        val edgeFinalNoHighlight3250 =
+            officialEdge3250.edgeFinalU83250.copyOf()
+
+        val edgeDirNoHighlight3250 =
+            officialEdge3250.edgeDirU83250.copyOf()
+
+        var highlightEdgeRemoved3250 = 0
+
+        for (i3250 in edgeFinalNoHighlight3250.indices) {
+
+            if (
+                (highlightMaskU83250[i3250].toInt() and 0xFF) != 0 &&
+                (edgeFinalNoHighlight3250[i3250].toInt() and 0xFF) != 0
+            ) {
+                edgeFinalNoHighlight3250[i3250] = 0
+                edgeDirNoHighlight3250[i3250] = 255.toByte()
+                highlightEdgeRemoved3250++
+            }
+        }
+
+        Log.d(
+            TAG,
+            "EDGE_HIGHLIGHT_POST3250[$debugTag3250] " +
+                    "threshold=245 " +
+                    "highlightNZ=${countNonZero3250(highlightMaskU83250)} " +
+                    "edgeRemoved=$highlightEdgeRemoved3250"
+        )
 
         if (DEBUG_SAVE_EDGE_PNG_3250 && ctx3250 != null) {
 
@@ -764,7 +801,7 @@ object EdgeMapBuilder3250 {
 
             saveDebugU8ToPictures3250(
                 ctx3250 = ctx3250,
-                dataU83250 = officialEdge3250.edgeFinalU83250,
+                dataU83250 = edgeFinalNoHighlight3250,
                 w3250 = roi.width(),
                 h3250 = roi.height(),
                 fileName3250 =
@@ -784,13 +821,13 @@ object EdgeMapBuilder3250 {
                     officialEdge3250.edgePreMaskU83250,
 
                 edgePostU83250 =
-                    officialEdge3250.edgeFinalU83250,
+                    edgeFinalNoHighlight3250,
 
                 detectorInputU83250 =
-                    officialEdge3250.edgeFinalU83250,
+                    edgeFinalNoHighlight3250,
 
                 edgeDirU83250 =
-                    officialEdge3250.edgeDirU83250,
+                    edgeDirNoHighlight3250,
 
                 thrScore3250 =
                     officialEdge3250.thrHigh3250,
@@ -804,7 +841,7 @@ object EdgeMapBuilder3250 {
                     officialEdge3250.preMaskNz3250,
 
                 nonZeroPost3250 =
-                    officialEdge3250.finalNz3250,
+                    countNonZero3250(edgeFinalNoHighlight3250),
 
                 cannyAddedNz3250 = 0
             )
@@ -853,7 +890,97 @@ object EdgeMapBuilder3250 {
 
         return pack
     }
+    private fun buildHighlightMask3250(
+        grayU83250: ByteArray,
+        w3250: Int,
+        h3250: Int,
+        threshold3250: Int = 240,
+        radius3250: Int = 1
+    ): ByteArray {
 
+        val n3250 =
+            w3250 * h3250
+
+        require(grayU83250.size == n3250)
+
+        val seed3250 =
+            ByteArray(n3250)
+
+        // ---------------------------------------------------------
+        // 1. SATURACIÓN / BRILLO FUERTE
+        // ---------------------------------------------------------
+
+        for (i3250 in 0 until n3250) {
+
+            val gray3250 =
+                grayU83250[i3250].toInt() and 0xFF
+
+            if (gray3250 >= threshold3250) {
+                seed3250[i3250] =
+                    0xFF.toByte()
+            }
+        }
+
+        if (radius3250 <= 0) {
+            return seed3250
+        }
+
+        // ---------------------------------------------------------
+        // 2. CORONA DE SEGURIDAD
+        //
+        // El centro saturado no es lo peligroso:
+        // el Sobel fuerte aparece principalmente en su frontera.
+        // ---------------------------------------------------------
+
+        val out3250 =
+            seed3250.copyOf()
+
+        for (y3250 in 0 until h3250) {
+
+            for (x3250 in 0 until w3250) {
+
+                val i3250 =
+                    y3250 * w3250 + x3250
+
+                if (
+                    (seed3250[i3250].toInt() and 0xFF) == 0
+                ) {
+                    continue
+                }
+
+                for (
+                dy3250 in
+                -radius3250..radius3250
+                ) {
+
+                    for (
+                    dx3250 in
+                    -radius3250..radius3250
+                    ) {
+
+                        val xx3250 =
+                            x3250 + dx3250
+
+                        val yy3250 =
+                            y3250 + dy3250
+
+                        if (
+                            xx3250 in 0 until w3250 &&
+                            yy3250 in 0 until h3250
+                        ) {
+                            out3250[
+                                yy3250 * w3250 +
+                                        xx3250
+                            ] =
+                                0xFF.toByte()
+                        }
+                    }
+                }
+            }
+        }
+
+        return out3250
+    }
     private fun percentileSorted3250(
         sorted3250: FloatArray,
         q3250: Float

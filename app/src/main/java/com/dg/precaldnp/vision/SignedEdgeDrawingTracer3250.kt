@@ -14,28 +14,25 @@ import kotlin.math.roundToInt
 import kotlin.math.sin
 
 /**
- * Trazador exterior basado en BARRIDO BINARIO + refinamiento Sobel local.
+ * Trazador exterior basado en EDGEMAP + refinamiento Sobel local.
  *
  * Geometría conocida:
  * - El centro del aro patrón Ø100 mm ya es conocido.
  * - El universo de búsqueda comienza en Ø90 mm => R=45 mm.
  *
  * Flujo:
- * 1) Se compensa iluminación local sobre el gris y se genera una máscara binaria
- *    de trazo oscuro (blanco = trazo oscuro respecto de su fondo local).
+ * 1) El EdgeMap se construye una sola vez sobre la imagen rectificada completa.
  * 2) Se barren 360° desde R=45 mm hacia adentro.
- * 3) Cada rayo toma la primera corrida blanca CERRADA: entrada blanco -> salida negro.
- *    Esa corrida define una banda radial física propia de ese rayo.
- * 4) Dentro de ESA banda se vuelve al gris/Sobel full resolution y se refina
- *    conservando la polaridad de la cara exterior cuando está disponible.
- * 5) Nunca se vuelve a explorar indiscriminadamente el universo interior.
- * 6) El contorno refinado se valida de forma neutra respecto de la forma y
- *    recién entonces se convierte a OMA.
+ * 3) Cada rayo toma el PRIMER HIT del EdgeMap como semilla del borde exterior.
+ * 4) Alrededor de esa semilla se refina localmente sobre gris/Sobel full resolution.
+ * 5) Los huecos angulares cortos pueden interpolarse según maxBridgeMm3250.
+ * 6) El contorno refinado se valida y recién entonces se convierte a OMA.
+ *
  */
 object SignedEdgeDrawingTracer3250 {
 
     private const val TAG_PRE_3250 = "SED/PRE"
-    private const val TAG_BAND_3250 = "SED/BAND"
+    private const val TAG_HIT_3250 = "SED/HIT"
     private const val TAG_REF_3250 = "SED/REF"
     private const val TAG_LOOP_3250 = "SED/LOOP"
 
@@ -47,24 +44,15 @@ object SignedEdgeDrawingTracer3250 {
     data class Params3250(
         // Ø90 mm dentro del aro patrón Ø100 mm => radio inicial 45 mm.
         val searchRadiusMm3250: Double = 45.0,
+
+        // Máximo puente angular admisible entre hits directos.
         val maxBridgeMm3250: Double = 3.0,
 
-        // Escala física del fondo local. 3.4 mm reproduce la normalización
-        // del binario validado visualmente (sigma≈28 px en la foto de prueba).
-        val localBackgroundSigmaMm3250: Double = 3.4,
-
-        // Compatibilidad de API: ya NO definen el universo de refinamiento.
-        // La banda real la define entrada/salida de la corrida binaria.
-        val workBandMm3250: Double = maxBridgeMm3250,
+        // Ventana física alrededor del first-hit para el refinamiento Sobel.
         val refineHalfWidthMm3250: Double = 0.0,
 
         val minBoxMm3250: Double = 18.0,
         val maxBoxMm3250: Double = 90.0,
-
-        // Se conservan por compatibilidad de API. Ya no gobiernan una
-        // reconstrucción global de cadenas.
-        val minPositivePolarityFraction3250: Double = 0.56,
-        val minSegmentLengthMm3250: Double = 1.2,
 
         val omaCount3250: Int = 800
     )
@@ -83,21 +71,14 @@ object SignedEdgeDrawingTracer3250 {
         val elapsedMs3250: Double
     )
 
-    private class BinaryRadialBand3250(
-        // Radios en coordenadas COARSE. outer >= inner.
-        // NaN = ese rayo no tuvo una corrida blanca cerrada directa.
-        val outerRadiusByAngleCoarse3250: DoubleArray,
-        val innerRadiusByAngleCoarse3250: DoubleArray,
+    private class RadialEdgeHits3250(
+        // Radio del primer hit directo de EdgeMap por ángulo.
+        // NaN = ese rayo no encontró evidencia directa.
+        val radiusByAngle3250: DoubleArray,
         val rayCount3250: Int,
-        val centerXCoarse3250: Double,
-        val centerYCoarse3250: Double,
-        val coverage3250: Double,
-        val otsuThreshold3250: Double,
-        val medianBandMm3250: Double,
-        val binaryFull3250: ByteArray,
-        val widthFull3250: Int,
-        val heightFull3250: Int,
-        val maxBandMm3250: Double
+        val centerX3250: Double,
+        val centerY3250: Double,
+        val coverage3250: Double
     )
 
     private data class RefinedContour3250(
@@ -109,8 +90,10 @@ object SignedEdgeDrawingTracer3250 {
         val subpixelPeakRays3250: Int
     )
 
+
     fun trace(
         gray3250: Mat,
+        edgePack3250: EdgeMapBuilder3250.RoiEdgePack3250,
         centerX3250: Double,
         centerY3250: Double,
         pxPerMm3250: Double,
@@ -124,6 +107,14 @@ object SignedEdgeDrawingTracer3250 {
             pxPerMm3250 <= 0.0
         ) {
             return failure3250("invalid_input", startedNs3250)
+        }
+
+        if (
+            edgePack3250.w3250 != gray3250.cols() ||
+            edgePack3250.h3250 != gray3250.rows() ||
+            edgePack3250.detectorInputU83250.size != gray3250.cols() * gray3250.rows()
+        ) {
+            return failure3250("edge_map_size_mismatch", startedNs3250)
         }
 
         val graySed3250 =
@@ -157,12 +148,12 @@ object SignedEdgeDrawingTracer3250 {
         /*
          * ETAPA 1
          * -------
-         * Gris -> normalización local -> binario. Desde R=45 mm se toma por
-         * rayo la primera corrida blanca CERRADA. Esa corrida define la banda.
+         * Desde R=45 mm hacia el centro, cada rayo toma exclusivamente
+         * el primer hit del EdgeMap como semilla del borde exterior.
          */
-        val band3250 = try {
-            buildFirstHitBand3250(
-                gray3250 = graySed3250,
+        val hits3250 = try {
+            buildFirstEdgeHits3250(
+                edgePack3250 = edgePack3250,
                 prepared3250 = prepared3250,
                 centerX3250 = centerX3250,
                 centerY3250 = centerY3250,
@@ -172,25 +163,26 @@ object SignedEdgeDrawingTracer3250 {
         } catch (t3250: Throwable) {
             prepared3250.release3250()
             graySed3250.release()
-            Log.w(TAG_BAND_3250, "ok=0 reason=${t3250.javaClass.simpleName}")
-            return failure3250("binary_band_failed", startedNs3250)
+            Log.w(TAG_HIT_3250, "ok=0 reason=${t3250.javaClass.simpleName}")
+            return failure3250("edge_first_hit_failed", startedNs3250)
         }
 
-        if (band3250 == null) {
+        if (hits3250 == null) {
             val glareSpanMm3250 = maxGlareComponentSpanMm3250(
                 prepared3250.glareMaskFull3250,
                 pxPerMm3250
             )
             prepared3250.release3250()
             graySed3250.release()
+
             val reason3250 = if (glareSpanMm3250 > params3250.maxBridgeMm3250) {
                 "lighting_error"
             } else {
-                "no_closed_binary_band"
+                "no_edge_first_hit"
             }
 
             Log.w(
-                TAG_BAND_3250,
+                TAG_HIT_3250,
                 "ok=0 reason=$reason3250 glare=${"%.2f".format(glareSpanMm3250)}"
             )
 
@@ -202,29 +194,22 @@ object SignedEdgeDrawingTracer3250 {
         }
 
         Log.d(
-            TAG_BAND_3250,
-            "ok=1 rays=${band3250.rayCount3250} " +
-                    "coverage=${"%.3f".format(band3250.coverage3250)} " +
-                    "bin=local_otsu_median3 scan=full " +
-                    "otsu=${"%.1f".format(band3250.otsuThreshold3250)} " +
-                    "sigmaMm=${"%.2f".format(params3250.localBackgroundSigmaMm3250)} " +
-                    "bandMedMm=${"%.2f".format(band3250.medianBandMm3250)} " +
-                    "bandMaxMm=${"%.2f".format(band3250.maxBandMm3250)}"
+            TAG_HIT_3250,
+            "ok=1 source=edgemap_first_hit " +
+                    "rays=${hits3250.rayCount3250} " +
+                    "coverage=${"%.3f".format(hits3250.coverage3250)}"
         )
 
         /*
          * ETAPA 2
          * -------
-         * La corrida binaria ya fijó el universo radial permitido.
-         * NO volvemos a lanzar Edge Drawing global.
-         *
-         * Dentro de esa banda exacta se refina en full resolution:
-         * - polaridad de la cara exterior cuando existe,
-         * - máximo Sobel radial compatible dentro del run.
+         * El first-hit del EdgeMap fija la posición inicial del borde.
+         * Sobel trabaja sólo en una pequeña ventana física alrededor
+         * de esa posición para obtener el máximo radial/subpixel.
          */
         val refinedContour3250 = try {
             refineFirstHitContour3250(
-                band3250 = band3250,
+                hits3250 = hits3250,
                 prepared3250 = prepared3250,
                 centerX3250 = centerX3250,
                 centerY3250 = centerY3250,
@@ -233,9 +218,12 @@ object SignedEdgeDrawingTracer3250 {
             )
         } catch (t3250: Throwable) {
             prepared3250.release3250()
+            graySed3250.release()
             Log.w(TAG_REF_3250, "ok=0 reason=${t3250.javaClass.simpleName}")
-            return failure3250("band_refine_failed", startedNs3250)
+            return failure3250("edge_refine_failed", startedNs3250)
         }
+
+        graySed3250.release()
 
         if (refinedContour3250 == null || refinedContour3250.points3250.size < 12) {
             val glareSpanMm3250 = maxGlareComponentSpanMm3250(
@@ -292,10 +280,10 @@ object SignedEdgeDrawingTracer3250 {
 
         Log.d(
             TAG_REF_3250,
-            "binary_band_refined pts=${refined3250.size} " +
+            "edgemap_first_hit_refined pts=${refined3250.size} " +
                     "interp=${refinedContour3250.interpolatedRays3250} " +
-                    "polMatch=${refinedContour3250.polarityMatchedRays3250}/${band3250.rayCount3250} " +
-                    "subpx=${refinedContour3250.subpixelPeakRays3250}/${band3250.rayCount3250} " +
+                    "polMatch=${refinedContour3250.polarityMatchedRays3250}/${hits3250.rayCount3250} " +
+                    "subpx=${refinedContour3250.subpixelPeakRays3250}/${hits3250.rayCount3250} " +
                     "strength=${"%.1f".format(refinedContour3250.meanStrength3250)}"
         )
 
@@ -328,10 +316,6 @@ object SignedEdgeDrawingTracer3250 {
             )
         }
 
-        /*
-         * Desde acá el flujo vuelve a ser el original:
-         * boxing center -> OMA -> HBOX/VBOX.
-         */
         val center3250 = SignedEdgeGeometry3250.boxingCenter(refined3250)
 
         if (!SignedEdgeGeometry3250.pointInPolygon(center3250, refined3250)) {
@@ -447,7 +431,7 @@ object SignedEdgeDrawingTracer3250 {
 
         Log.d(
             TAG_LOOP_3250,
-            "accept=binary_band_loop pts=${refined3250.size}"
+            "accept=edgemap_first_hit_loop pts=${refined3250.size}"
         )
 
         Log.d(
@@ -474,283 +458,158 @@ object SignedEdgeDrawingTracer3250 {
     }
 
     /**
-     * Construye una banda radial desde una máscara binaria de trazo oscuro.
+     * Barrido radial sobre el EdgeMap.
      *
-     * El binario se obtiene como en la prueba visual validada:
-     *   gray / fondoLocal -> suavizado 3x3 -> Otsu invertido.
-     *
-     * Por cada rayo R45 -> centro se toma la primera corrida BLANCA CERRADA.
-     * El primer blanco es la cara exterior y el último blanco antes de volver
-     * a negro es la cara interior. No interviene Sobel en esta selección.
+     * Cada rayo parte de R=45 mm y avanza hacia el centro hasta encontrar
+     * el primer píxel válido del EdgeMap. Ese radio es la semilla directa
+     * del borde exterior para ese ángulo.
      */
-    private fun buildFirstHitBand3250(
-        gray3250: Mat,
+    private fun buildFirstEdgeHits3250(
+        edgePack3250: EdgeMapBuilder3250.RoiEdgePack3250,
         prepared3250: SignedEdgePreprocessor3250.Prepared3250,
         centerX3250: Double,
         centerY3250: Double,
         pxPerMm3250: Double,
         params3250: Params3250
-    ): BinaryRadialBand3250? {
-        // El barrido binario se hace directamente en resolución FULL.
-        // No reducimos a coarse: evitamos cuantizar entrada/salida de la pintura.
-        val width3250 = gray3250.cols()
-        val height3250 = gray3250.rows()
+    ): RadialEdgeHits3250? {
+        val width3250 = edgePack3250.w3250
+        val height3250 = edgePack3250.h3250
+        val edgeU83250 = edgePack3250.detectorInputU83250
+
+        require(edgeU83250.size == width3250 * height3250) {
+            "EDGE3250: size mismatch"
+        }
+
+        require(
+            prepared3250.validMaskFull3250.cols() == width3250 &&
+                    prepared3250.validMaskFull3250.rows() == height3250 &&
+                    prepared3250.glareMaskFull3250.cols() == width3250 &&
+                    prepared3250.glareMaskFull3250.rows() == height3250
+        ) {
+            "EDGE3250: prepared/edge dimension mismatch"
+        }
 
         val valid3250 = readByteMat3250(
             prepared3250.validMaskFull3250
         )
+
         val glare3250 = readByteMat3250(
             prepared3250.glareMaskFull3250
         )
 
-        /*
-         * Compensación de iluminación local.
-         * El sigma se expresa en mm para conservar el mismo fenómeno físico
-         * aunque cambie px/mm.
-         */
-        val sigmaPx3250 = (
-                params3250.localBackgroundSigmaMm3250 * pxPerMm3250
-                ).coerceAtLeast(1.0)
+        val startRadius3250 =
+            params3250.searchRadiusMm3250 * pxPerMm3250
 
-        val backgroundFull3250 = Mat()
-        val normalizedFull3250 = Mat()
-        val normalizedSmoothFull3250 = Mat()
-        val darkMaskFull3250 = Mat()
-        val normalizedBinaryFull3250 = Mat()
+        val rayCount3250 =
+            params3250.omaCount3250.coerceAtLeast(360)
 
-        try {
-            Imgproc.GaussianBlur(
-                gray3250,
-                backgroundFull3250,
-                Size(0.0, 0.0),
-                sigmaPx3250,
-                sigmaPx3250
-            )
+        val hitRadii3250 =
+            DoubleArray(rayCount3250) { Double.NaN }
 
-            Core.divide(
-                gray3250,
-                backgroundFull3250,
-                normalizedFull3250,
-                255.0
-            )
+        var hitCount3250 = 0
 
-            Imgproc.GaussianBlur(
-                normalizedFull3250,
-                normalizedSmoothFull3250,
-                Size(3.0, 3.0),
-                0.0
-            )
+        for (i3250 in 0 until rayCount3250) {
+            val angle3250 =
+                2.0 * PI * i3250 / rayCount3250
 
-            val otsuThreshold3250 = Imgproc.threshold(
-                normalizedSmoothFull3250,
-                darkMaskFull3250,
-                0.0,
-                255.0,
-                Imgproc.THRESH_BINARY_INV or Imgproc.THRESH_OTSU
-            )
+            val cos3250 = cos(angle3250)
+            val sin3250 = sin(angle3250)
 
-            /*
-             * Normalización del binario.
-             *
-             * No engorda.
-             * No desplaza intencionalmente.
-             * Ordena píxeles:
-             * - saca puntos sueltos
-             * - corta serrucho fino
-             * - mantiene cuerpo continuo
-             */
-            Imgproc.medianBlur(
-                darkMaskFull3250,
-                normalizedBinaryFull3250,
-                3
-            )
+            var radius3250 = startRadius3250
+            var previousIndex3250 = -1
 
-            val binary3250 =
-                readByteMat3250(
-                    normalizedBinaryFull3250
-                )
+            while (radius3250 >= 1.0) {
+                val x3250 = (
+                        centerX3250 + cos3250 * radius3250
+                        ).roundToInt()
 
-            // Mantenemos los nombres *Coarse3250 sólo para no ampliar este cambio
-            // a estructuras auxiliares. Desde aquí sus unidades son FULL.
-            val scale3250 = 1.0
-            val centerXCoarse3250 = centerX3250
-            val centerYCoarse3250 = centerY3250
-            val pxPerMmCoarse3250 = pxPerMm3250
+                val y3250 = (
+                        centerY3250 + sin3250 * radius3250
+                        ).roundToInt()
 
-            val startRadiusCoarse3250 =
-                params3250.searchRadiusMm3250 * pxPerMmCoarse3250
-
-            val rayCount3250 =
-                params3250.omaCount3250.coerceAtLeast(360)
-
-            val outerRadii3250 =
-                DoubleArray(rayCount3250) { Double.NaN }
-            val innerRadii3250 =
-                DoubleArray(rayCount3250) { Double.NaN }
-
-            val widthsMm3250 = ArrayList<Double>(rayCount3250)
-            var hitCount3250 = 0
-
-            for (i3250 in 0 until rayCount3250) {
-                val angle3250 =
-                    2.0 * PI * i3250 / rayCount3250
-
-                val cos3250 = cos(angle3250)
-                val sin3250 = sin(angle3250)
-
-                val sampledRadii3250 = ArrayList<Double>()
-                val sampledMask3250 = ArrayList<Byte>()
-
-                var radius3250 = startRadiusCoarse3250
-                var previousIndex3250 = -1
-
-                while (radius3250 >= 1.0) {
-                    val x3250 = (
-                            centerXCoarse3250 + cos3250 * radius3250
-                            ).roundToInt()
-                    val y3250 = (
-                            centerYCoarse3250 + sin3250 * radius3250
-                            ).roundToInt()
-
-                    radius3250 -= 1.0
-
-                    if (
-                        x3250 !in 1 until width3250 - 1 ||
-                        y3250 !in 1 until height3250 - 1
-                    ) {
-                        continue
-                    }
-
-                    val index3250 = y3250 * width3250 + x3250
-                    if (index3250 == previousIndex3250) continue
-                    previousIndex3250 = index3250
-
-                    val usable3250 =
-                        (valid3250[index3250].toInt() and 0xff) != 0 &&
-                                (glare3250[index3250].toInt() and 0xff) == 0
-
-                    val white3250 =
-                        usable3250 &&
-                                (binary3250[index3250].toInt() and 0xff) != 0
-
-                    sampledRadii3250 += hypot(
-                        x3250 - centerXCoarse3250,
-                        y3250 - centerYCoarse3250
-                    )
-                    sampledMask3250 += if (white3250) 0xff.toByte() else 0
-                }
-
-                if (sampledMask3250.isEmpty()) continue
-
-                val run3250 = RadialBinaryRunInline3250.firstClosedWhiteRun3250(
-                    sampledMask3250.toByteArray()
-                ) ?: continue
-
-                val outerRadius3250 =
-                    sampledRadii3250[run3250.startIndex3250]
-                val innerRadius3250 =
-                    sampledRadii3250[run3250.endIndex3250]
+                radius3250 -= 1.0
 
                 if (
-                    !outerRadius3250.isFinite() ||
-                    !innerRadius3250.isFinite() ||
-                    outerRadius3250 < innerRadius3250
+                    x3250 !in 1 until width3250 - 1 ||
+                    y3250 !in 1 until height3250 - 1
                 ) {
                     continue
                 }
 
-                outerRadii3250[i3250] = outerRadius3250
-                innerRadii3250[i3250] = innerRadius3250
-                widthsMm3250 +=
-                    (outerRadius3250 - innerRadius3250) /
-                            pxPerMmCoarse3250.coerceAtLeast(1e-6)
+                val index3250 = y3250 * width3250 + x3250
+
+                if (index3250 == previousIndex3250) {
+                    continue
+                }
+
+                previousIndex3250 = index3250
+
+                val usable3250 =
+                    (valid3250[index3250].toInt() and 0xff) != 0 &&
+                            (glare3250[index3250].toInt() and 0xff) == 0
+
+                if (!usable3250) {
+                    continue
+                }
+
+                val edgeHit3250 =
+                    (edgeU83250[index3250].toInt() and 0xff) != 0
+
+                if (!edgeHit3250) {
+                    continue
+                }
+
+                hitRadii3250[i3250] = hypot(
+                    x3250 - centerX3250,
+                    y3250 - centerY3250
+                )
+
                 hitCount3250++
+                break
             }
-
-            if (hitCount3250 < 12) {
-                return null
-            }
-
-            val sortedWidths3250 = widthsMm3250.sorted()
-            val medianBandMm3250 = if (sortedWidths3250.isEmpty()) {
-                Double.NaN
-            } else if (sortedWidths3250.size % 2 == 1) {
-                sortedWidths3250[sortedWidths3250.size / 2]
-            } else {
-                val hi3250 = sortedWidths3250.size / 2
-                (sortedWidths3250[hi3250 - 1] + sortedWidths3250[hi3250]) * 0.5
-            }
-
-            val maxBandMm3250 =
-                widthsMm3250.maxOrNull() ?: Double.NaN
-
-            return BinaryRadialBand3250(
-                outerRadiusByAngleCoarse3250 = outerRadii3250,
-                innerRadiusByAngleCoarse3250 = innerRadii3250,
-                rayCount3250 = rayCount3250,
-                centerXCoarse3250 = centerXCoarse3250,
-                centerYCoarse3250 = centerYCoarse3250,
-                coverage3250 = hitCount3250.toDouble() / rayCount3250,
-                otsuThreshold3250 = otsuThreshold3250,
-                medianBandMm3250 = medianBandMm3250,
-                maxBandMm3250 = maxBandMm3250,
-                binaryFull3250 = binary3250,
-                widthFull3250 = width3250,
-                heightFull3250 = height3250
-            )
-        } finally {
-            backgroundFull3250.release()
-            normalizedFull3250.release()
-            normalizedSmoothFull3250.release()
-            normalizedBinaryFull3250.release()
-            normalizedBinaryFull3250.release()
-            darkMaskFull3250.release()
         }
+
+        if (hitCount3250 < 12) {
+            return null
+        }
+
+        return RadialEdgeHits3250(
+            radiusByAngle3250 = hitRadii3250,
+            rayCount3250 = rayCount3250,
+            centerX3250 = centerX3250,
+            centerY3250 = centerY3250,
+            coverage3250 = hitCount3250.toDouble() / rayCount3250
+        )
     }
 
     /**
-     * Refina exclusivamente dentro de la banda binaria entrada/salida.
+     * Refina localmente cada first-hit del EdgeMap sobre Sobel full resolution.
      */
     private fun refineFirstHitContour3250(
-        band3250: BinaryRadialBand3250,
+        hits3250: RadialEdgeHits3250,
         prepared3250: SignedEdgePreprocessor3250.Prepared3250,
         centerX3250: Double,
         centerY3250: Double,
         pxPerMm3250: Double,
         params3250: Params3250
     ): RefinedContour3250? {
-        // La banda ya viene expresada en píxeles FULL.
-        // scale=1 evita volver a expandir radios que ya no son coarse.
-        val scale3250 = 1.0
-
-        val filledOuterCoarse3250 = fillMissingFirstHitRadii3250(
-            rawRadiiCoarse3250 = band3250.outerRadiusByAngleCoarse3250,
-            centerXCoarse3250 = band3250.centerXCoarse3250,
-            centerYCoarse3250 = band3250.centerYCoarse3250,
+        val filledRadii3250 = fillMissingFirstHitRadii3250(
+            rawRadii3250 = hits3250.radiusByAngle3250,
+            centerX3250 = hits3250.centerX3250,
+            centerY3250 = hits3250.centerY3250,
             pxPerMm3250 = pxPerMm3250,
-            coarseScale3250 = scale3250,
             maxBridgeMm3250 = params3250.maxBridgeMm3250
         ) ?: return null
 
-        val filledInnerCoarse3250 = fillMissingFirstHitRadii3250(
-            rawRadiiCoarse3250 = band3250.innerRadiusByAngleCoarse3250,
-            centerXCoarse3250 = band3250.centerXCoarse3250,
-            centerYCoarse3250 = band3250.centerYCoarse3250,
-            pxPerMm3250 = pxPerMm3250,
-            coarseScale3250 = scale3250,
-            maxBridgeMm3250 = params3250.maxBridgeMm3250
-        ) ?: return null
-
-        val interpolatedRays3250 = band3250.outerRadiusByAngleCoarse3250.indices.count {
-            !band3250.outerRadiusByAngleCoarse3250[it].isFinite() ||
-                    !band3250.innerRadiusByAngleCoarse3250[it].isFinite()
+        val interpolatedRays3250 = hits3250.radiusByAngle3250.count {
+            !it.isFinite()
         }
 
         val minimumFullStrength3250 =
             prepared3250.anchorThreshold3250.toDouble().coerceAtLeast(3.0)
 
         val output3250 = ArrayList<SignedEdgeGeometry3250.Point3250>(
-            band3250.rayCount3250
+            hits3250.rayCount3250
         )
 
         var strengthSum3250 = 0.0
@@ -758,46 +617,38 @@ object SignedEdgeDrawingTracer3250 {
         var polarityMatchedRays3250 = 0
         var subpixelPeakRays3250 = 0
 
-        for (i3250 in 0 until band3250.rayCount3250) {
+        for (i3250 in 0 until hits3250.rayCount3250) {
             val angle3250 =
-                2.0 * PI * i3250 / band3250.rayCount3250
+                2.0 * PI * i3250 / hits3250.rayCount3250
 
             val ux3250 = cos(angle3250)
             val uy3250 = sin(angle3250)
 
-            val outerRadiusFull3250 =
-                filledOuterCoarse3250[i3250] / scale3250
-            val innerRadiusFull3250 =
-                filledInnerCoarse3250[i3250] / scale3250
+            val seedRadius3250 = filledRadii3250[i3250]
 
             if (
-                !outerRadiusFull3250.isFinite() ||
-                !innerRadiusFull3250.isFinite() ||
-                outerRadiusFull3250 < innerRadiusFull3250 ||
-                innerRadiusFull3250 <= 1.0
+                !seedRadius3250.isFinite() ||
+                seedRadius3250 <= 1.0
             ) {
                 return null
             }
 
-            val outerSeed3250 = SignedEdgeGeometry3250.Point3250(
-                centerX3250 + ux3250 * outerRadiusFull3250,
-                centerY3250 + uy3250 * outerRadiusFull3250
+            val seedPoint3250 = SignedEdgeGeometry3250.Point3250(
+                centerX3250 + ux3250 * seedRadius3250,
+                centerY3250 + uy3250 * seedRadius3250
             )
 
             /*
-             * La polaridad se toma de la CARA EXTERIOR del run binario.
+             * La polaridad se toma del gradiente en el first-hit directo.
              * Si el rayo fue interpolado no inventamos polaridad.
              */
             var requiredSign3250 = 0
 
-            if (
-                band3250.outerRadiusByAngleCoarse3250[i3250].isFinite() &&
-                band3250.innerRadiusByAngleCoarse3250[i3250].isFinite()
-            ) {
+            if (hits3250.radiusByAngle3250[i3250].isFinite()) {
                 val seedGradient3250 = gradientAt3250(
                     prepared3250.gxFull3250,
                     prepared3250.gyFull3250,
-                    outerSeed3250
+                    seedPoint3250
                 )
 
                 val seedSigned3250 =
@@ -820,30 +671,23 @@ object SignedEdgeDrawingTracer3250 {
             var bestAnyRadius3250 = Double.NaN
 
             /*
-             * Lectura exterior:
-             * El run binario ya encontró la cara exterior y la cara interior.
-             * Para no saltar a la cara interna de la pintura, el Sobel se busca
-             * sólo desde outerRadius hacia adentro hasta refineHalfWidthMm3250.
+             * EdgeMap ya fijó el borde. Sobel sólo puede moverse dentro de una
+             * pequeña ventana física simétrica alrededor de ese first-hit.
              */
-            val exteriorHalfWidthPx3250 =
+            val halfWidthPx3250 =
                 (params3250.refineHalfWidthMm3250 * pxPerMm3250)
                     .coerceAtLeast(RADIAL_STEP_PX3250)
 
-            val searchInnerRadiusFull3250 =
-                max(
-                    innerRadiusFull3250,
-                    outerRadiusFull3250 -
-                            exteriorHalfWidthPx3250
-                )
+            val searchInnerRadius3250 =
+                (seedRadius3250 - halfWidthPx3250)
+                    .coerceAtLeast(1.0)
 
-            val searchOuterRadiusFull3250 =
-                outerRadiusFull3250 +
-                        exteriorHalfWidthPx3250
+            val searchOuterRadius3250 =
+                seedRadius3250 + halfWidthPx3250
 
-            var candidateRadius3250 =
-                searchOuterRadiusFull3250
+            var candidateRadius3250 = searchOuterRadius3250
 
-            while (candidateRadius3250 >= searchInnerRadiusFull3250 - 1e-6) {
+            while (candidateRadius3250 >= searchInnerRadius3250 - 1e-6) {
                 val candidate3250 = SignedEdgeGeometry3250.Point3250(
                     centerX3250 + ux3250 * candidateRadius3250,
                     centerY3250 + uy3250 * candidateRadius3250
@@ -872,57 +716,28 @@ object SignedEdgeDrawingTracer3250 {
                     val strength3250 = abs(signedRadial3250)
 
                     if (strength3250 >= minimumFullStrength3250) {
+                        if (strength3250 > bestAnyStrength3250) {
+                            bestAnyStrength3250 = strength3250
+                            bestAnyPoint3250 = candidate3250
+                            bestAnyRadius3250 = candidateRadius3250
+                        }
 
-                        val hasBodyBehind3250 =
-                            hasDarkBodyBehind3250(
-                                band3250 = band3250,
-                                centerX3250 = centerX3250,
-                                centerY3250 = centerY3250,
-                                ux3250 = ux3250,
-                                uy3250 = uy3250,
-                                candidateRadius3250 = candidateRadius3250,
-                                pxPerMm3250 = pxPerMm3250
-                            )
+                        val candidateSign3250 = when {
+                            signedRadial3250 > 0.0 -> 1
+                            signedRadial3250 < 0.0 -> -1
+                            else -> 0
+                        }
 
-                        if (hasBodyBehind3250) {
-
-                            /*
-                             * Primer Sobel válido desde afuera.
-                             * No buscamos el más fuerte.
-                             */
-                            if (strength3250 > bestAnyStrength3250) {
-                                bestAnyStrength3250 =
-                                    strength3250
-
-                                bestAnyPoint3250 =
-                                    candidate3250
-
-                                bestAnyRadius3250 =
-                                    candidateRadius3250
+                        if (
+                            requiredSign3250 == 0 ||
+                            candidateSign3250 == requiredSign3250
+                        ) {
+                            if (strength3250 > bestMatchingStrength3250) {
+                                bestMatchingStrength3250 = strength3250
+                                bestMatchingPoint3250 = candidate3250
+                                bestMatchingRadius3250 = candidateRadius3250
                             }
-
-                            val candidateSign3250 =
-                                when {
-                                    signedRadial3250 > 0.0 -> 1
-                                    signedRadial3250 < 0.0 -> -1
-                                    else -> 0
-                                }
-
-                            if (
-                                requiredSign3250 == 0 ||
-                                candidateSign3250 == requiredSign3250
-                            ) {
-                                if (strength3250 > bestMatchingStrength3250) {
-                                    bestMatchingStrength3250 =
-                                        strength3250
-
-                                    bestMatchingPoint3250 =
-                                        candidate3250
-
-                                    bestMatchingRadius3250 =
-                                        candidateRadius3250
-                                }
-                            }                       }
+                        }
                     }
                 }
 
@@ -949,16 +764,13 @@ object SignedEdgeDrawingTracer3250 {
                 chosenRadius3250 = bestAnyRadius3250
                 chosenSign3250 = 0
             } else {
-                // Sin Sobel utilizable: conservamos la cara exterior binaria.
-                chosenPoint3250 = outerSeed3250
+                // Sin Sobel utilizable: conservamos exactamente el first-hit del EdgeMap.
+                chosenPoint3250 = seedPoint3250
                 chosenStrength3250 = 0.0
             }
 
             /*
-             * El máximo discreto se obtuvo muestreando cada RADIAL_STEP_PX3250.
-             * Ahora estimamos el vértice real del pico radial con tres muestras
-             * (r-step, r, r+step). No se empuja el punto hacia afuera ni hacia
-             * adentro: sólo se interpola la posición del máximo observado.
+             * Ajuste subpixel del máximo radial observado dentro de la misma ventana.
              */
             if (chosenRadius3250.isFinite() && chosenStrength3250 > 0.0) {
                 val refinedPeak3250 = refineRadialPeak3250(
@@ -969,8 +781,8 @@ object SignedEdgeDrawingTracer3250 {
                     ux3250 = ux3250,
                     uy3250 = uy3250,
                     centerRadius3250 = chosenRadius3250,
-                    innerRadius3250 = searchInnerRadiusFull3250,
-                    outerRadius3250 = searchOuterRadiusFull3250,
+                    innerRadius3250 = searchInnerRadius3250,
+                    outerRadius3250 = searchOuterRadius3250,
                     requiredSign3250 = chosenSign3250,
                     stepPx3250 = 0.35
                 )
@@ -1005,7 +817,7 @@ object SignedEdgeDrawingTracer3250 {
             } else {
                 0.0
             },
-            directCoverage3250 = band3250.coverage3250,
+            directCoverage3250 = hits3250.coverage3250,
             interpolatedRays3250 = interpolatedRays3250,
             polarityMatchedRays3250 = polarityMatchedRays3250,
             subpixelPeakRays3250 = subpixelPeakRays3250
@@ -1013,33 +825,30 @@ object SignedEdgeDrawingTracer3250 {
     }
 
     /**
-     * Rellena únicamente huecos angulares de una frontera binaria si el puente
-     * físico es corto según maxBridgeMm3250. No reabre el universo interior.
+     * Rellena únicamente huecos angulares cortos entre first-hits directos.
      */
     private fun fillMissingFirstHitRadii3250(
-        rawRadiiCoarse3250: DoubleArray,
-        centerXCoarse3250: Double,
-        centerYCoarse3250: Double,
+        rawRadii3250: DoubleArray,
+        centerX3250: Double,
+        centerY3250: Double,
         pxPerMm3250: Double,
-        coarseScale3250: Double,
         maxBridgeMm3250: Double
     ): DoubleArray? {
-        val n3250 = rawRadiiCoarse3250.size
+        val n3250 = rawRadii3250.size
         if (n3250 < 3) return null
 
-        val finiteIndices3250 = rawRadiiCoarse3250.indices.filter {
-            rawRadiiCoarse3250[it].isFinite()
+        val finiteIndices3250 = rawRadii3250.indices.filter {
+            rawRadii3250[it].isFinite()
         }
 
         if (finiteIndices3250.size < 2) return null
 
         if (finiteIndices3250.size == n3250) {
-            return rawRadiiCoarse3250.copyOf()
+            return rawRadii3250.copyOf()
         }
 
-        val output3250 = rawRadiiCoarse3250.copyOf()
-        val maxBridgePxCoarse3250 =
-            maxBridgeMm3250 * pxPerMm3250 * coarseScale3250
+        val output3250 = rawRadii3250.copyOf()
+        val maxBridgePx3250 = maxBridgeMm3250 * pxPerMm3250
 
         for (k3250 in finiteIndices3250.indices) {
             val startIndex3250 = finiteIndices3250[k3250]
@@ -1061,21 +870,21 @@ object SignedEdgeDrawingTracer3250 {
                 2.0 * PI * endIndex3250 / n3250
 
             val startX3250 =
-                centerXCoarse3250 + cos(startAngle3250) * startRadius3250
+                centerX3250 + cos(startAngle3250) * startRadius3250
             val startY3250 =
-                centerYCoarse3250 + sin(startAngle3250) * startRadius3250
+                centerY3250 + sin(startAngle3250) * startRadius3250
 
             val endX3250 =
-                centerXCoarse3250 + cos(endAngle3250) * endRadius3250
+                centerX3250 + cos(endAngle3250) * endRadius3250
             val endY3250 =
-                centerYCoarse3250 + sin(endAngle3250) * endRadius3250
+                centerY3250 + sin(endAngle3250) * endRadius3250
 
-            val chordPxCoarse3250 = hypot(
+            val chordPx3250 = hypot(
                 endX3250 - startX3250,
                 endY3250 - startY3250
             )
 
-            if (chordPxCoarse3250 > maxBridgePxCoarse3250) {
+            if (chordPx3250 > maxBridgePx3250) {
                 return null
             }
 
@@ -1098,6 +907,7 @@ object SignedEdgeDrawingTracer3250 {
             null
         }
     }
+
 
     private fun removeConsecutiveDuplicates3250(
         points3250: List<SignedEdgeGeometry3250.Point3250>
@@ -1292,101 +1102,6 @@ object SignedEdgeDrawingTracer3250 {
         if (!refinedStrength3250.isFinite()) return null
 
         return refinedRadius3250 to refinedStrength3250
-    }
-    private fun binaryAtRadius3250(
-        band3250: BinaryRadialBand3250,
-        centerX3250: Double,
-        centerY3250: Double,
-        ux3250: Double,
-        uy3250: Double,
-        radius3250: Double
-    ): Boolean {
-
-        if (!radius3250.isFinite()) {
-            return false
-        }
-
-        val x3250 =
-            (
-                    centerX3250 +
-                            ux3250 *
-                            radius3250
-                    ).roundToInt()
-
-        val y3250 =
-            (
-                    centerY3250 +
-                            uy3250 *
-                            radius3250
-                    ).roundToInt()
-
-        if (
-            x3250 !in 0 until band3250.widthFull3250 ||
-            y3250 !in 0 until band3250.heightFull3250
-        ) {
-            return false
-        }
-
-        val index3250 =
-            y3250 *
-                    band3250.widthFull3250 +
-                    x3250
-
-        return (
-                band3250.binaryFull3250[index3250].toInt() and
-                        0xff
-                ) != 0
-    }
-
-    private fun hasDarkBodyBehind3250(
-        band3250: BinaryRadialBand3250,
-        centerX3250: Double,
-        centerY3250: Double,
-        ux3250: Double,
-        uy3250: Double,
-        candidateRadius3250: Double,
-        pxPerMm3250: Double
-    ): Boolean {
-
-        /*
-         * No validamos con offset.
-         * Validamos que detrás del borde candidato exista cuerpo oscuro real.
-         */
-        val stepPx3250 =
-            (0.10 * pxPerMm3250)
-                .coerceAtLeast(1.0)
-
-        var darkCount3250 =
-            0
-
-        var sampleCount3250 =
-            0
-
-        for (k3250 in 1..4) {
-
-            val probeRadius3250 =
-                candidateRadius3250 -
-                        stepPx3250 *
-                        k3250
-
-            sampleCount3250++
-
-            if (
-                binaryAtRadius3250(
-                    band3250 = band3250,
-                    centerX3250 = centerX3250,
-                    centerY3250 = centerY3250,
-                    ux3250 = ux3250,
-                    uy3250 = uy3250,
-                    radius3250 = probeRadius3250
-                )
-            ) {
-                darkCount3250++
-            }
-        }
-
-        return darkCount3250 >= 2 &&
-                sampleCount3250 > 0
     }
     private fun maskAt3250(
         mask3250: Mat,
@@ -1652,41 +1367,5 @@ object SignedEdgeDrawingTracer3250 {
 
     private fun elapsedMs3250(startedNs3250: Long): Double =
         (System.nanoTime() - startedNs3250) / 1_000_000.0
-}
-
-/**
- * Helper local al mismo archivo: detecta la primera corrida blanca cerrada
- * en las muestras ordenadas desde R45 hacia el centro.
- */
-internal object RadialBinaryRunInline3250 {
-    internal data class Run3250(
-        val startIndex3250: Int,
-        val endIndex3250: Int
-    )
-
-    internal fun firstClosedWhiteRun3250(
-        samples3250: ByteArray
-    ): Run3250? {
-        var start3250 = -1
-
-        for (i3250 in samples3250.indices) {
-            val white3250 =
-                (samples3250[i3250].toInt() and 0xff) != 0
-
-            if (start3250 < 0) {
-                if (white3250) {
-                    start3250 = i3250
-                }
-            } else if (!white3250) {
-                return Run3250(
-                    startIndex3250 = start3250,
-                    endIndex3250 = i3250 - 1
-                )
-            }
-        }
-
-        // Si llega blanco hasta el centro, no es una corrida cerrada.
-        return null
-    }
 }
 

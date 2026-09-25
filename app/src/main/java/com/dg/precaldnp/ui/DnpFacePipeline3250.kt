@@ -181,14 +181,27 @@ object DnpFacePipeline3250 {
         val rightFaceSideFineGlobal3250: List<PointF> = emptyList(),
         val earPolysFineGlobal3250: List<List<PointF>> = emptyList()
     )
-
+    data class GlobalPupilFrame3250(
+        val originGlobal3250: PointF,
+        val ux3250: Float,
+        val uy3250: Float,
+        val vx3250: Float,
+        val vy3250: Float,
+        val pupilDistancePx3250: Float
+    )
     data class BoxesPack3250(
         val boxOdF: RectF,
         val boxOiF: RectF,
         val leftIsReal: Boolean,
         val rightIsReal: Boolean
     )
-
+    data class RoiFrame3250(
+        val rectGlobal3250: RectF,
+        val splitXGlobal3250: Float,
+        val pupilMidGlobal3250: PointF,
+        val pupilDistancePx3250: Float,
+        val pxPerMmGuess3250: Float
+    )
     data class PupilPick(
         val od: PointF,
         val oi: PointF,
@@ -300,19 +313,159 @@ object DnpFacePipeline3250 {
         logFilParseContract3250("OI", filOiMm)
         logFilReferences3250("OD", filOdMm)
         logFilReferences3250("OI", filOiMm)
-        // 1) Landmarks primero
+// 1) Landmarks primero
         val iris = traceStage3250("estimate_iris_landmarks") {
             estimateIrisPack3250(stillBmp, irisEngine)
         }
 
+        val globalPupilFrame3250 =
+            if (
+                iris.pLeft != null &&
+                iris.pRight != null
+            ) {
+                buildGlobalPupilFrame3250(
+                    pLeftGlobal3250 = iris.pLeft,
+                    pRightGlobal3250 = iris.pRight
+                )
+            } else {
+                null
+            }
 
-        // 2) Boxes still
+        Log.d(
+            TAG,
+            "GLOBAL_PUPIL_FRAME3250 " +
+                    "origin=${globalPupilFrame3250?.originGlobal3250} " +
+                    "u=(${globalPupilFrame3250?.ux3250},${globalPupilFrame3250?.uy3250}) " +
+                    "v=(${globalPupilFrame3250?.vx3250},${globalPupilFrame3250?.vy3250}) " +
+                    "dist=${globalPupilFrame3250?.pupilDistancePx3250}"
+        )
+
+        val pLeftGlobal3250 =
+            iris.pLeft
+
+        val pRightGlobal3250 =
+            iris.pRight
+
+
+// =========================================================
+// NUEVO CAMINO: ROI FRAME ÚNICO
+// =========================================================
+        val roiFrame3250 =
+            if (
+                pLeftGlobal3250 != null &&
+                pRightGlobal3250 != null
+            ) {
+
+                dumpGlobalPupilFrame3250(
+                    ctx3250 = ctx,
+                    stillBmp3250 = stillBmp,
+                    pLeft3250 = pLeftGlobal3250,
+                    pRight3250 = pRightGlobal3250
+                )
+
+                buildRoiFrameFromPupilLine3250(
+                    stillBmp3250 = stillBmp,
+                    pLeft3250 = pLeftGlobal3250,
+                    pRight3250 = pRightGlobal3250,
+                    filHboxMm3250 = filHboxMm,
+                    filVboxMm3250 = filVboxMm
+                )
+
+            } else {
+                null
+            }
+
+// SOLO DEBUG POR AHORA
+        if (
+            roiFrame3250 != null &&
+            pLeftGlobal3250 != null &&
+            pRightGlobal3250 != null
+        ) {
+
+            val dbgBmp3250 =
+                stillBmp.copy(
+                    Bitmap.Config.ARGB_8888,
+                    true
+                )
+
+            val canvas3250 =
+                android.graphics.Canvas(
+                    dbgBmp3250
+                )
+
+            val framePaint3250 =
+                android.graphics.Paint(
+                    android.graphics.Paint.ANTI_ALIAS_FLAG
+                ).apply {
+                    color = Color.YELLOW
+                    style = android.graphics.Paint.Style.STROKE
+                    strokeWidth = 4f
+                }
+
+            val splitPaint3250 =
+                android.graphics.Paint(
+                    android.graphics.Paint.ANTI_ALIAS_FLAG
+                ).apply {
+                    color = Color.WHITE
+                    style = android.graphics.Paint.Style.STROKE
+                    strokeWidth = 4f
+                }
+
+            val pupilLinePaint3250 =
+                android.graphics.Paint(
+                    android.graphics.Paint.ANTI_ALIAS_FLAG
+                ).apply {
+                    color = Color.GREEN
+                    style = android.graphics.Paint.Style.STROKE
+                    strokeWidth = 4f
+                }
+
+            val r3250 =
+                roiFrame3250.rectGlobal3250
+
+            canvas3250.drawRect(
+                r3250,
+                framePaint3250
+            )
+
+            canvas3250.drawLine(
+                pLeftGlobal3250.x,
+                pLeftGlobal3250.y,
+                pRightGlobal3250.x,
+                pRightGlobal3250.y,
+                pupilLinePaint3250
+            )
+
+            canvas3250.drawLine(
+                roiFrame3250.splitXGlobal3250,
+                r3250.top,
+                roiFrame3250.splitXGlobal3250,
+                r3250.bottom,
+                splitPaint3250
+            )
+
+            saveDebugBitmap3250(
+                ctx,
+                dbgBmp3250,
+                "roi_frame"
+            )
+
+            dbgBmp3250.recycle()
+        }
+
+
+// =========================================================
+// DESDE ACÁ SIGUE EL PIPELINE VIEJO SIN TOCAR
+// =========================================================
+
+// 2) Boxes still
         val boxes = traceStage3250("resolve_boxes_mapping") {
             resolveBoxesStill3250(stillBmp, sp)
         }
 
-        // 3) topKill + máscara full simple no es en este lugar
-        // 4) Pupilas + midline ANTES del edge map
+// 3) topKill + máscara full simple no es en este lugar
+
+// 4) Pupilas + midline ANTES del edge map
         val pm = traceStage3250("resolve_midline_pupils") {
             resolvePupilsAndMidline3250(
                 stillBmp = stillBmp,
@@ -323,20 +476,24 @@ object DnpFacePipeline3250 {
             )
         }
 
-        // 5) ROI packs ANTES del edge map
-        val roiSrc = traceStage3250("build_roi") {
-            buildRoiAndRimSource3250(
+// 5) ROI packs ANTES del edge map
+        val roiFrameReady3250 =
+            roiFrame3250
+                ?: return recoverableMeasureOut3250(
+                    savedUri = savedUri,
+                    reason3250 = "ROI_FRAME3250 missing"
+                )
+
+        val roiSrc = traceStage3250("build_roi_from_frame") {
+            buildRoiAndRimSourceFromFrame3250(
                 ctx = ctx,
                 stillBmp = stillBmp,
                 iris = iris,
-                boxes = boxes,
                 pm = pm,
-                filHboxMm = filHboxMm,
-                filVboxMm = filVboxMm,
+                roiFrame3250 = roiFrameReady3250,
                 saveRingRoiDebug = saveRingRoiDebug
             )
         }
-
         // 6) EDGE MAP ROI-LOCAL
         val w = stillBmp.width
         val h = stillBmp.height
@@ -409,6 +566,7 @@ object DnpFacePipeline3250 {
         val edgePackOd3250 = traceStage3250("edge_od") {
             try {
                 EdgeMapBuilder3250.buildRoiEdgePackFromBitmap3250(
+                    ctx3250 = ctx,
                     stillBmp = stillBmp,
                     roiRectGlobal3250 = roiOdEdgeGlobal3250,
                     debugTag3250 = "OD",
@@ -428,6 +586,7 @@ object DnpFacePipeline3250 {
         val edgePackOi3250 = traceStage3250("edge_oi") {
             try {
                 EdgeMapBuilder3250.buildRoiEdgePackFromBitmap3250(
+                    ctx3250 = ctx,
                     stillBmp = stillBmp,
                     roiRectGlobal3250 = roiOiEdgeGlobal3250,
                     debugTag3250 = "OI",
@@ -5569,8 +5728,8 @@ object DnpFacePipeline3250 {
         val irisKernelW3250 = 11
         val irisKernelH3250 = 11
 
-        val noseKernelW3250 = 21
-        val noseKernelH3250 = 31
+        val noseKernelW3250 = 8
+        val noseKernelH3250 = 15
 
         val faceSideKernelW3250 = 41
         val faceSideKernelH3250 = 69
@@ -6692,5 +6851,538 @@ object DnpFacePipeline3250 {
             )
         }
     }
+    private fun buildGlobalPupilFrame3250(
+        pLeftGlobal3250: PointF,
+        pRightGlobal3250: PointF
+    ): GlobalPupilFrame3250? {
 
+        val dx3250 =
+            pRightGlobal3250.x - pLeftGlobal3250.x
+
+        val dy3250 =
+            pRightGlobal3250.y - pLeftGlobal3250.y
+
+        val dist3250 =
+            hypot(
+                dx3250.toDouble(),
+                dy3250.toDouble()
+            ).toFloat()
+
+        if (!dist3250.isFinite() || dist3250 <= 1f) {
+            return null
+        }
+
+        val ux3250 = dx3250 / dist3250
+        val uy3250 = dy3250 / dist3250
+
+        // perpendicular exacta a la línea pupilar
+        val vx3250 = -uy3250
+        val vy3250 = ux3250
+
+        val origin3250 =
+            PointF(
+                (pLeftGlobal3250.x + pRightGlobal3250.x) * 0.5f,
+                (pLeftGlobal3250.y + pRightGlobal3250.y) * 0.5f
+            )
+
+        return GlobalPupilFrame3250(
+            originGlobal3250 = origin3250,
+            ux3250 = ux3250,
+            uy3250 = uy3250,
+            vx3250 = vx3250,
+            vy3250 = vy3250,
+            pupilDistancePx3250 = dist3250
+        )
+    }
+    private fun globalToPupilFrame3250(
+        pGlobal3250: PointF,
+        frame3250: GlobalPupilFrame3250
+    ): PointF {
+
+        val dx3250 =
+            pGlobal3250.x - frame3250.originGlobal3250.x
+
+        val dy3250 =
+            pGlobal3250.y - frame3250.originGlobal3250.y
+
+        return PointF(
+            dx3250 * frame3250.ux3250 +
+                    dy3250 * frame3250.uy3250,
+
+            dx3250 * frame3250.vx3250 +
+                    dy3250 * frame3250.vy3250
+        )
+    }
+    private fun dumpGlobalPupilFrame3250(
+        ctx3250: Context,
+        stillBmp3250: Bitmap,
+        pLeft3250: PointF,
+        pRight3250: PointF
+    ) {
+        val dbg3250 =
+            stillBmp3250.copy(
+                Bitmap.Config.ARGB_8888,
+                true
+            )
+
+        val canvas3250 =
+            android.graphics.Canvas(dbg3250)
+
+        val linePaint3250 =
+            android.graphics.Paint(
+                android.graphics.Paint.ANTI_ALIAS_FLAG
+            ).apply {
+                color = Color.GREEN
+                strokeWidth = 6f
+                style = android.graphics.Paint.Style.STROKE
+            }
+
+        val pointPaint3250 =
+            android.graphics.Paint(
+                android.graphics.Paint.ANTI_ALIAS_FLAG
+            ).apply {
+                color = Color.RED
+                style = android.graphics.Paint.Style.FILL
+            }
+
+        val centerPaint3250 =
+            android.graphics.Paint(
+                android.graphics.Paint.ANTI_ALIAS_FLAG
+            ).apply {
+                color = Color.YELLOW
+                style = android.graphics.Paint.Style.FILL
+            }
+
+        val midX3250 =
+            (pLeft3250.x + pRight3250.x) * 0.5f
+
+        val midY3250 =
+            (pLeft3250.y + pRight3250.y) * 0.5f
+
+        // línea REAL entre las dos pupilas
+        canvas3250.drawLine(
+            pLeft3250.x,
+            pLeft3250.y,
+            pRight3250.x,
+            pRight3250.y,
+            linePaint3250
+        )
+
+        // pupilas
+        canvas3250.drawCircle(
+            pLeft3250.x,
+            pLeft3250.y,
+            10f,
+            pointPaint3250
+        )
+
+        canvas3250.drawCircle(
+            pRight3250.x,
+            pRight3250.y,
+            10f,
+            pointPaint3250
+        )
+
+        // centro exacto de la línea
+        canvas3250.drawCircle(
+            midX3250,
+            midY3250,
+            12f,
+            centerPaint3250
+        )
+
+        saveDebugBitmap3250(
+            ctx3250,
+            dbg3250,
+            "global_pupil_frame"
+        )
+
+        dbg3250.recycle()
+    }
+    private fun buildRoiFrameFromPupilLine3250(
+        stillBmp3250: Bitmap,
+        pLeft3250: PointF,
+        pRight3250: PointF,
+        filHboxMm3250: Double,
+        filVboxMm3250: Double
+    ): RoiFrame3250? {
+
+        val dx3250 =
+            pRight3250.x - pLeft3250.x
+
+        val dy3250 =
+            pRight3250.y - pLeft3250.y
+
+        val pupilDistancePx3250 =
+            hypot(
+                dx3250.toDouble(),
+                dy3250.toDouble()
+            ).toFloat()
+
+        if (
+            !pupilDistancePx3250.isFinite() ||
+            pupilDistancePx3250 <= 1f
+        ) {
+            return null
+        }
+
+        // Centro REAL de la línea de pupilas.
+        val midX3250 =
+            (pLeft3250.x + pRight3250.x) * 0.5f
+
+        val midY3250 =
+            (pLeft3250.y + pRight3250.y) * 0.5f
+
+        // Misma escala aproximada que ya usamos,
+        // pero ahora desde la distancia REAL entre ambas pupilas.
+        val pxPerMmGuess3250 =
+            (pupilDistancePx3250 / 65f)
+                .coerceIn(
+                    3.0f,
+                    12.0f
+                )
+
+        val expWpx3250 =
+            filHboxMm3250.toFloat() *
+                    pxPerMmGuess3250
+
+        val expHpx3250 =
+            filVboxMm3250.toFloat() *
+                    pxPerMmGuess3250
+
+        // ---------------------------------------------------------
+        // MISMA POLÍTICA DEL ROI ACTUAL:
+        //
+        // ancho por ojo:
+        // max(expW * 1.40, expW + 80)
+        //
+        // ahora primero hacemos EL FRAME COMPLETO.
+        // ---------------------------------------------------------
+        val eyeWidth3250 =
+            max(
+                expWpx3250 * 1.50f,
+                expWpx3250 + 80f
+            )
+
+        val frameWRequested3250 =
+            eyeWidth3250 * 2f
+
+        val frameHRequested3250 =
+            expHpx3250 * 1.60f + 90f
+
+        // ---------------------------------------------------------
+        // El frame queda centrado en X sobre el punto medio
+        // de las pupilas.
+        //
+        // No usamos midline.
+        // No usamos bridgeY.
+        // No alineamos Y de ninguna pupila.
+        // ---------------------------------------------------------
+
+        val maxHalfW3250 =
+            min(
+                midX3250,
+                stillBmp3250.width.toFloat() - midX3250
+            )
+                .coerceAtLeast(1f)
+
+        val halfW3250 =
+            min(
+                frameWRequested3250 * 0.5f,
+                maxHalfW3250
+            )
+
+        // Conservamos la ubicación vertical del ROI actual:
+        // referencia al 45% desde arriba / 55% hacia abajo.
+        val maxHFromTop3250 =
+            midY3250 / 0.40f
+
+        val maxHFromBottom3250 =
+            (
+                    stillBmp3250.height.toFloat() -
+                            midY3250
+                    ) / 0.60f
+
+        val frameH3250 =
+            min(
+                frameHRequested3250,
+                min(
+                    maxHFromTop3250,
+                    maxHFromBottom3250
+                )
+            )
+                .coerceAtLeast(2f)
+
+        val left3250 =
+            midX3250 - halfW3250
+
+        val right3250 =
+            midX3250 + halfW3250
+
+        val top3250 =
+            midY3250 -
+                    frameH3250 * 0.40f
+
+        val bottom3250 =
+            midY3250 +
+                    frameH3250 * 0.60f
+
+        val rect3250 =
+            RectF(
+                left3250,
+                top3250,
+                right3250,
+                bottom3250
+            )
+
+        Log.d(
+            TAG,
+            "ROI_FRAME3250 " +
+                    "pLeft=$pLeft3250 " +
+                    "pRight=$pRight3250 " +
+                    "mid=($midX3250,$midY3250) " +
+                    "pupilDist=$pupilDistancePx3250 " +
+                    "pxmmGuess=$pxPerMmGuess3250 " +
+                    "expW=$expWpx3250 expH=$expHpx3250 " +
+                    "frameW=${rect3250.width()} " +
+                    "frameH=${rect3250.height()} " +
+                    "rect=$rect3250 " +
+                    "splitX=$midX3250"
+        )
+
+        return RoiFrame3250(
+            rectGlobal3250 = rect3250,
+            splitXGlobal3250 = midX3250,
+            pupilMidGlobal3250 =
+                PointF(
+                    midX3250,
+                    midY3250
+                ),
+            pupilDistancePx3250 =
+                pupilDistancePx3250,
+            pxPerMmGuess3250 =
+                pxPerMmGuess3250
+        )
+    }
+    private fun buildRoiAndRimSourceFromFrame3250(
+        ctx: Context,
+        stillBmp: Bitmap,
+        iris: IrisPack3250,
+        pm: PupilsMidPack3250,
+        roiFrame3250: RoiFrame3250,
+        saveRingRoiDebug: Boolean
+    ): RoiSrcPack3250 {
+
+        // ---------------------------------------------------------
+        // 1) EL FRAME YA ESTÁ DECIDIDO.
+        // Clamp una sola vez sobre el frame padre.
+        // ---------------------------------------------------------
+        val frameRect3250 =
+            clampRectFToBmp3250(
+                roiFrame3250.rectGlobal3250,
+                stillBmp.width,
+                stillBmp.height
+            )
+
+        val splitX3250 =
+            roiFrame3250.splitXGlobal3250
+                .coerceIn(
+                    frameRect3250.left + 2f,
+                    frameRect3250.right - 2f
+                )
+
+        // ---------------------------------------------------------
+        // 2) DOS MITADES GEOMÉTRICAS.
+        // Todavía NO son OD/OI.
+        // ---------------------------------------------------------
+        val leftHalf3250 =
+            RectF(
+                frameRect3250.left,
+                frameRect3250.top,
+                splitX3250,
+                frameRect3250.bottom
+            )
+
+        val rightHalf3250 =
+            RectF(
+                splitX3250,
+                frameRect3250.top,
+                frameRect3250.right,
+                frameRect3250.bottom
+            )
+
+        // ---------------------------------------------------------
+        // 3) SÓLO ETIQUETAMOS LAS MITADES.
+        //
+        // La pupila OD/OI NO modifica geometría.
+        // Únicamente dice cuál mitad es OD y cuál es OI.
+        // ---------------------------------------------------------
+        val odIsLeftHalf3250 =
+            pm.pupilOdDet.x < splitX3250
+
+        val roiOdRectF3250 =
+            if (odIsLeftHalf3250) {
+                leftHalf3250
+            } else {
+                rightHalf3250
+            }
+
+        val roiOiRectF3250 =
+            if (odIsLeftHalf3250) {
+                rightHalf3250
+            } else {
+                leftHalf3250
+            }
+
+        // ---------------------------------------------------------
+        // 4) RECT OpenCV DESDE ESAS MISMAS MITADES.
+        // ---------------------------------------------------------
+        val roiOdCv3250 =
+            rectFToCvRect3250(
+                roiOdRectF3250,
+                stillBmp.width,
+                stillBmp.height
+            )
+
+        val roiOiCv3250 =
+            rectFToCvRect3250(
+                roiOiRectF3250,
+                stillBmp.width,
+                stillBmp.height
+            )
+
+        // ---------------------------------------------------------
+        // 5) CEJAS:
+        // NO participan de la geometría del ROI.
+        // Sólo preservamos la información anatómica downstream.
+        //
+        // iris.pLeft / browLeft pertenecen al mismo lado landmark.
+        // ---------------------------------------------------------
+        val leftLandmarkIsOd3250 =
+            iris.pLeft
+                ?.let { p3250 ->
+                    kotlin.math.abs(
+                        p3250.x - pm.pupilOdDet.x
+                    ) <=
+                            kotlin.math.abs(
+                                p3250.x - pm.pupilOiDet.x
+                            )
+                }
+
+        val browBottomOdY3250 =
+            when (leftLandmarkIsOd3250) {
+                true ->
+                    iris.browLeftBottomYpx
+
+                false ->
+                    iris.browRightBottomYpx
+
+                null ->
+                    null
+            }
+
+        val browBottomOiY3250 =
+            when (leftLandmarkIsOd3250) {
+                true ->
+                    iris.browRightBottomYpx
+
+                false ->
+                    iris.browLeftBottomYpx
+
+                null ->
+                    null
+            }
+
+        Log.d(
+            TAG,
+            "ROI_FRAME_SPLIT3250 " +
+                    "frame=$frameRect3250 " +
+                    "splitX=$splitX3250 " +
+                    "odIsLeft=$odIsLeftHalf3250 " +
+                    "pOD=${pm.pupilOdDet} " +
+                    "pOI=${pm.pupilOiDet} " +
+                    "roiOD=$roiOdRectF3250 " +
+                    "roiOI=$roiOiRectF3250"
+        )
+
+        // ---------------------------------------------------------
+        // 6) DEBUG EXISTENTE.
+        // No inventamos otro sistema de guardado.
+        // ---------------------------------------------------------
+        if (saveRingRoiDebug) {
+
+            cropBitmap(
+                stillBmp,
+                frameRect3250
+            )?.let { bmp3250 ->
+                saveDebugBitmap3250(
+                    ctx,
+                    bmp3250,
+                    "roi_frame_full"
+                )
+                bmp3250.recycle()
+            }
+
+            cropBitmap(
+                stillBmp,
+                roiOdRectF3250
+            )?.let { bmp3250 ->
+                saveDebugBitmap3250(
+                    ctx,
+                    bmp3250,
+                    "roi_od"
+                )
+                bmp3250.recycle()
+            }
+
+            cropBitmap(
+                stillBmp,
+                roiOiRectF3250
+            )?.let { bmp3250 ->
+                saveDebugBitmap3250(
+                    ctx,
+                    bmp3250,
+                    "roi_oi"
+                )
+                bmp3250.recycle()
+            }
+        }
+
+        // ---------------------------------------------------------
+        // 7) ADAPTADOR AL RoiSrcPack3250 EXISTENTE.
+        //
+        // Los nombres bridgeRowY / midXBridge son legacy.
+        // Acá NO construyen nada:
+        // sólo transportamos centro Y del frame y split X
+        // porque el pack todavía los exige downstream.
+        // ---------------------------------------------------------
+        return RoiSrcPack3250(
+            roiOdRectF = roiOdRectF3250,
+            roiOiRectF = roiOiRectF3250,
+
+            roiOdCv = roiOdCv3250,
+            roiOiCv = roiOiCv3250,
+
+            pxPerMmGuessFace =
+                roiFrame3250.pxPerMmGuess3250,
+
+            bridgeRowYGlobal3250 =
+                roiFrame3250.pupilMidGlobal3250.y,
+
+            midXBridgeGlobal3250 =
+                splitX3250,
+
+            rimSrcBmp =
+                stillBmp,
+
+            rimSrcBmpToRecycle =
+                null,
+
+            browBottomOdY =
+                browBottomOdY3250,
+
+            browBottomOiY =
+                browBottomOiY3250
+        )
+    }
 }
