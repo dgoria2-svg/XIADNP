@@ -49,7 +49,7 @@ object SignedEdgeDrawingTracer3250 {
         val maxBridgeMm3250: Double = 3.0,
 
         // Ventana física alrededor del first-hit para el refinamiento Sobel.
-        val refineHalfWidthMm3250: Double = 0.0,
+        val refineHalfWidthMm3250: Double = 0.1,
 
         val minBoxMm3250: Double = 18.0,
         val maxBoxMm3250: Double = 90.0,
@@ -379,7 +379,7 @@ object SignedEdgeDrawingTracer3250 {
         val radii3250 =
             normalizeOuterRadii3250(
                 input3250 = rawRadii3250,
-                radius3250 = 2
+                maxDentSpanRays3250 = 12
             )
 
         if (
@@ -388,7 +388,7 @@ object SignedEdgeDrawingTracer3250 {
         ) {
             prepared3250.release3250()
             return failure3250(
-                "invalid_smoothed_oma_radii",
+                "invalid_normalized_oma_radii",
                 startedNs3250,
                 glareRunMm3250
             )
@@ -409,20 +409,20 @@ object SignedEdgeDrawingTracer3250 {
             pxPerMm3250
         )
 
-        val smoothBox3250 = boxMm3250(
+        val normalizedBox3250 = boxMm3250(
             omaOutline3250,
             pxPerMm3250
         )
 
         Log.d(
             TAG_REF_3250,
-            "oma_smooth " +
+            "oma_outer_normalized " +
                     "rawC=${"%.2f".format(perimeterMm3250(rawOmaOutline3250, pxPerMm3250))} " +
-                    "smoothC=${"%.2f".format(perimeterMm3250(omaOutline3250, pxPerMm3250))} " +
+                    "normalizedC=${"%.2f".format(perimeterMm3250(omaOutline3250, pxPerMm3250))} " +
                     "rawH=${"%.2f".format(rawBox3250.first)} " +
                     "rawV=${"%.2f".format(rawBox3250.second)} " +
-                    "smoothH=${"%.2f".format(smoothBox3250.first)} " +
-                    "smoothV=${"%.2f".format(smoothBox3250.second)}"
+                    "normalizedH=${"%.2f".format(normalizedBox3250.first)} " +
+                    "normalizedV=${"%.2f".format(normalizedBox3250.second)}"
         )
 
         val minX3250 = omaOutline3250.minOf { it.x3250 }
@@ -1275,109 +1275,166 @@ object SignedEdgeDrawingTracer3250 {
 
     private fun normalizeOuterRadii3250(
         input3250: DoubleArray,
-        radius3250: Int = 2
+        maxDentSpanRays3250: Int = 12
     ): DoubleArray {
 
         val n3250 = input3250.size
 
-        if (n3250 < 3 || radius3250 <= 0) {
+        if (
+            n3250 < 3 ||
+            maxDentSpanRays3250 < 2
+        ) {
             return input3250.copyOf()
         }
+
+        /*
+         * NORMALIZACIÓN EXTERIOR POST-CONSTRUCCIÓN.
+         *
+         * La curva OMA ya existe. A partir de acá NO se vuelve a detectar
+         * ningún borde y NO se baja ningún radio.
+         *
+         * Regla:
+         * - localizar máximos locales (apoyos exteriores);
+         * - entre dos máximos próximos, construir la unión lineal radial;
+         * - levantar únicamente los puntos que caen por DEBAJO de esa unión;
+         * - cualquier punto que ya esté más afuera se conserva intacto.
+         *
+         * Así se cierran mordiscos/pozos cortos hacia adentro sin generar
+         * las mesetas horizontales del closing morfológico.
+         */
+
+        val output3250 =
+            input3250.copyOf()
+
+        val peaks3250 =
+            ArrayList<Int>()
 
         fun index3250(i3250: Int): Int =
             (i3250 % n3250 + n3250) % n3250
 
-        /*
-         * CLOSING 1D CIRCULAR SOBRE LOS RADIOS.
-         *
-         * Objetivo:
-         * - cerrar pozos cortos hacia adentro;
-         * - jamás llevar evidencia hacia adentro;
-         * - conservar los máximos exteriores.
-         */
-
-        // ---------------------------------------------------------
-        // 1. DILATACIÓN
-        //
-        // En cada vecindad conserva el radio más exterior.
-        // ---------------------------------------------------------
-        val dilated3250 =
-            DoubleArray(n3250)
-
         for (i3250 in 0 until n3250) {
 
-            var maxRadius3250 =
+            val previous3250 =
+                input3250[index3250(i3250 - 1)]
+
+            val current3250 =
                 input3250[i3250]
 
-            for (k3250 in -radius3250..radius3250) {
+            val next3250 =
+                input3250[index3250(i3250 + 1)]
 
-                val candidate3250 =
-                    input3250[
-                        index3250(i3250 + k3250)
-                    ]
-
-                if (
-                    candidate3250.isFinite() &&
-                    candidate3250 > maxRadius3250
-                ) {
-                    maxRadius3250 =
-                        candidate3250
-                }
+            if (
+                current3250.isFinite() &&
+                previous3250.isFinite() &&
+                next3250.isFinite() &&
+                current3250 >= previous3250 &&
+                current3250 >= next3250 &&
+                (
+                        current3250 > previous3250 ||
+                                current3250 > next3250
+                        )
+            ) {
+                peaks3250 += i3250
             }
-
-            dilated3250[i3250] =
-                maxRadius3250
         }
 
-        // ---------------------------------------------------------
-        // 2. EROSIÓN DE LA DILATADA
-        //
-        // Recupera la forma general pero deja cerrados
-        // los pozos interiores más cortos que la ventana.
-        // ---------------------------------------------------------
-        val closed3250 =
-            DoubleArray(n3250)
+        if (peaks3250.size < 2) {
+            return output3250
+        }
 
-        for (i3250 in 0 until n3250) {
+        var raisedCount3250 = 0
+        var maxRaisePx3250 = 0.0
 
-            var minRadius3250 =
-                Double.POSITIVE_INFINITY
+        for (peakIndex3250 in peaks3250.indices) {
 
-            for (k3250 in -radius3250..radius3250) {
+            val startIndex3250 =
+                peaks3250[peakIndex3250]
 
-                val candidate3250 =
-                    dilated3250[
-                        index3250(i3250 + k3250)
-                    ]
+            val endIndex3250 =
+                peaks3250[
+                    (peakIndex3250 + 1) %
+                            peaks3250.size
+                ]
 
-                if (
-                    candidate3250.isFinite() &&
-                    candidate3250 < minRadius3250
-                ) {
-                    minRadius3250 =
-                        candidate3250
-                }
-            }
+            val spanRays3250 =
+                (
+                        endIndex3250 -
+                                startIndex3250 +
+                                n3250
+                        ) % n3250
 
             /*
-             * CLAVE:
-             *
-             * Nunca permitimos que el resultado sea menor
-             * que la evidencia original.
+             * Sólo corregimos pozos locales.
+             * Una forma real de mayor extensión no se aplana.
              */
-            closed3250[i3250] =
-                if (minRadius3250.isFinite()) {
-                    maxOf(
-                        input3250[i3250],
-                        minRadius3250
-                    )
-                } else {
-                    input3250[i3250]
+            if (
+                spanRays3250 <= 1 ||
+                spanRays3250 > maxDentSpanRays3250
+            ) {
+                continue
+            }
+
+            val startRadius3250 =
+                input3250[startIndex3250]
+
+            val endRadius3250 =
+                input3250[endIndex3250]
+
+            for (step3250 in 1 until spanRays3250) {
+
+                val rayIndex3250 =
+                    (startIndex3250 + step3250) %
+                            n3250
+
+                val t3250 =
+                    step3250.toDouble() /
+                            spanRays3250.toDouble()
+
+                val outerJoinRadius3250 =
+                    startRadius3250 +
+                            (
+                                    endRadius3250 -
+                                            startRadius3250
+                                    ) * t3250
+
+                /*
+                 * Regla dura:
+                 * la normalización puede ir hacia afuera,
+                 * jamás hacia adentro.
+                 */
+                if (
+                    outerJoinRadius3250 >
+                    output3250[rayIndex3250]
+                ) {
+                    val raisePx3250 =
+                        outerJoinRadius3250 -
+                                output3250[rayIndex3250]
+
+                    output3250[rayIndex3250] =
+                        outerJoinRadius3250
+
+                    raisedCount3250++
+
+                    if (raisePx3250 > maxRaisePx3250) {
+                        maxRaisePx3250 =
+                            raisePx3250
+                    }
                 }
+            }
         }
 
-        return closed3250
+        Log.d(
+            TAG_REF_3250,
+            "outer_normalize " +
+                    "peaks=${peaks3250.size} " +
+                    "raised=$raisedCount3250 " +
+                    "maxRaisePx=${"%.3f".format(maxRaisePx3250)} " +
+                    "maxSpanRays=$maxDentSpanRays3250"
+        )
+
+        return output3250
     }
+
     private fun buildOmaOutline3250(
         radii3250: DoubleArray,
         center3250: SignedEdgeGeometry3250.Point3250
