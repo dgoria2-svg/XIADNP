@@ -25,12 +25,12 @@ import kotlin.math.sqrt
  *
  * Flujo actual:
  * gray RAW
- * -> Gaussian 3x3
- * -> Scharr X/Y con escala física 1/32
+ * -> Scharr X/Y con escala 1/16
  * -> tensor de estructura local Jxx/Jyy/Jxy
- * -> integración Gaussiana local
+ * -> integración Gaussiana local SOLO para orientación/coherencia
  * -> coherencia = (lambda1-lambda2)/(lambda1+lambda2)
- * -> energía coherente proyectada por orientación
+ * -> amplitud tomada del gradiente RAW, no del tensor suavizado
+ * -> ruteo H/V EXCLUSIVO por eje dominante
  *
  * H recibe energía cuya normal dominante es vertical.
  * V recibe energía cuya normal dominante es horizontal.
@@ -49,7 +49,12 @@ import kotlin.math.sqrt
 object LegacyRimRepro3250 {
 
     private const val TAG = "LegacyRimRepro3250"
-    private const val SCHARR_SCALE_3250 = 1.0 / 32.0
+    // Scharr: la suma del lóbulo positivo es 16.
+    // 1/16 lleva un salto ideal 0->255 aproximadamente a 255.
+    private const val SCHARR_SCALE_3250 = 1.0 / 16.0
+
+    // La ventana del tensor puede ser amplia porque sólo estima orientación/coherencia.
+    // NO se usa su energía suavizada para pintar la evidencia.
     private const val TENSOR_SIGMA_3250 = 2.0
 
     data class Evidence3250(
@@ -78,7 +83,6 @@ object LegacyRimRepro3250 {
                 )
             }
 
-        val blur3250 = Mat()
         val gx3250 = Mat()
         val gy3250 = Mat()
 
@@ -92,23 +96,11 @@ object LegacyRimRepro3250 {
 
         return try {
 
-            // Suavizado mínimo. No intentamos borrar textura acá;
-            // la discriminación la hace la coherencia local.
-            Imgproc.GaussianBlur(
-                gray3250,
-                blur3250,
-                Size(
-                    3.0,
-                    3.0
-                ),
-                0.0
-            )
-
-            // Scharr normalizado por la suma de pesos (32) para conservar
-            // una escala aproximadamente ligada al contraste de intensidad,
-            // evitando renormalizar la imagen completa.
+            // IMPORTANTE:
+            // Scharr trabaja sobre el gris RAW. No hay blur previo.
+            // Queremos conservar la localización fina del borde del aro.
             Imgproc.Scharr(
-                blur3250,
+                gray3250,
                 gx3250,
                 CvType.CV_32F,
                 1,
@@ -118,7 +110,7 @@ object LegacyRimRepro3250 {
             )
 
             Imgproc.Scharr(
-                blur3250,
+                gray3250,
                 gy3250,
                 CvType.CV_32F,
                 0,
@@ -145,8 +137,9 @@ object LegacyRimRepro3250 {
                 jxyRaw3250
             )
 
-            // Integración local del tensor: la piel con microgradientes
-            // en muchas direcciones tiende a Jxx ~= Jyy y baja coherencia.
+            // El tensor sí se integra en una vecindad.
+            // Esa suavización decide si la orientación local es coherente,
+            // pero NO ensancha la evidencia final.
             Imgproc.GaussianBlur(
                 jxxRaw3250,
                 jxx3250,
@@ -167,6 +160,16 @@ object LegacyRimRepro3250 {
                 Size(0.0, 0.0),
                 TENSOR_SIGMA_3250
             )
+
+            val gxF3250 =
+                readF323250(
+                    gx3250
+                )
+
+            val gyF3250 =
+                readF323250(
+                    gy3250
+                )
 
             val jxxF3250 =
                 readF323250(
@@ -193,6 +196,24 @@ object LegacyRimRepro3250 {
                 1e-6f
 
             for (i3250 in 0 until n3250) {
+
+                val gxV3250 =
+                    gxF3250[i3250]
+
+                val gyV3250 =
+                    gyF3250[i3250]
+
+                // Amplitud SIN suavizado espacial:
+                // esto mantiene el borde fino.
+                val rawStrength3250 =
+                    sqrt(
+                        gxV3250 * gxV3250 +
+                                gyV3250 * gyV3250
+                    )
+
+                if (rawStrength3250 <= eps3250) {
+                    continue
+                }
 
                 val jxxV3250 =
                     jxxF3250[i3250]
@@ -225,13 +246,6 @@ object LegacyRimRepro3250 {
                                 jxyV3250
                     )
 
-                val lambda13250 =
-                    (
-                            trace3250 +
-                                    disc3250
-                            ) *
-                            0.5f
-
                 val coherence3250 =
                     (
                             disc3250 /
@@ -242,7 +256,7 @@ object LegacyRimRepro3250 {
                             1f
                         )
 
-                // Ángulo de la normal dominante (eigenvector principal).
+                // Ángulo de la NORMAL dominante.
                 val theta3250 =
                     0.5 *
                             atan2(
@@ -259,9 +273,8 @@ object LegacyRimRepro3250 {
                     sin(theta3250)
                         .toFloat()
 
-                // Proyección energética:
-                // normal vertical => borde horizontal => H.
-                // normal horizontal => borde vertical => V.
+                // normal vertical -> borde horizontal -> H
+                // normal horizontal -> borde vertical -> V
                 val hWeight3250 =
                     sin3250 *
                             sin3250
@@ -270,40 +283,39 @@ object LegacyRimRepro3250 {
                     cos3250 *
                             cos3250
 
-                val coherentStrength3250 =
-                    sqrt(
-                        lambda13250
-                            .coerceAtLeast(0f)
-                    ) *
-                            coherence3250
+                // Cerca de 45 grados ambos pesos son parecidos.
+                // En vez de premiar los dos canales, reducimos la evidencia.
+                val axisDominance3250 =
+                    kotlin.math.abs(
+                        hWeight3250 -
+                                vWeight3250
+                    )
 
-                val h3250 =
-                    (
-                            coherentStrength3250 *
-                                    hWeight3250
-                            )
-                        .toInt()
+                val evidenceStrength3250 =
+                    rawStrength3250 *
+                            coherence3250 *
+                            axisDominance3250
+
+                val score3250 =
+                    evidenceStrength3250
+                        .roundToInt()
                         .coerceIn(
                             0,
                             255
                         )
 
-                val v3250 =
-                    (
-                            coherentStrength3250 *
-                                    vWeight3250
-                            )
-                        .toInt()
-                        .coerceIn(
-                            0,
-                            255
-                        )
+                // Ruteo exclusivo:
+                // un píxel no puede alimentar H y V simultáneamente.
+                if (hWeight3250 >= vWeight3250) {
 
-                hEvidenceU83250[i3250] =
-                    h3250.toByte()
+                    hEvidenceU83250[i3250] =
+                        score3250.toByte()
 
-                vEvidenceU83250[i3250] =
-                    v3250.toByte()
+                } else {
+
+                    vEvidenceU83250[i3250] =
+                        score3250.toByte()
+                }
             }
 
             Evidence3250(
@@ -316,7 +328,6 @@ object LegacyRimRepro3250 {
         } finally {
 
             gray3250.release()
-            blur3250.release()
             gx3250.release()
             gy3250.release()
 
@@ -428,9 +439,10 @@ object LegacyRimRepro3250 {
             Log.d(
                 TAG,
                 "LEGACY_DIRECTIONAL_EVIDENCE3250[$debugTag3250] " +
-                        "source=STRUCTURE_TENSOR_RAW_GRAY " +
+                        "source=SHARP_RAW_GRAD_TENSOR_ORIENTATION " +
                         "scharrScale=$SCHARR_SCALE_3250 " +
                         "tensorSigma=$TENSOR_SIGMA_3250 " +
+                        "exclusiveHV=true " +
                         "hNZ=${countNonZero3250(evidence3250.hEvidenceU83250)} " +
                         "vNZ=${countNonZero3250(evidence3250.vEvidenceU83250)}"
             )
