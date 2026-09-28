@@ -33,14 +33,15 @@ import kotlin.math.min
  *   -> V = max(|Gx| - 0.60*|Gy|, 0)
  *   -> NORM_MINMAX
  *   -> H/V EVIDENCE intacta
+ *   -> copia de evidencia
+ *   -> máscaras anatómicas sobre la copia
  *   -> crestas direccionales observadas
  *   -> cadenas por continuidad local
  *   -> anclajes posibles
  *
- * Las cadenas contienen únicamente muestras observadas del score.
- * Las máscaras anatómicas NO modifican H/V, NO generan negro y
- * NO participan de ridges/chains/anchors. Se reservan para una etapa
- * posterior de decisión/veto.
+ * La evidencia H/V original queda intacta.
+ * Las máscaras anatómicas se aplican DESPUÉS, sobre una copia,
+ * y sólo esa copia filtrada alimenta ridges/chains/anchors.
  * No se interpolan huecos y no se inventa geometría.
  *
  * Sigue siendo AUDIT ONLY.
@@ -50,6 +51,7 @@ object LegacyRimRepro3250 {
     private const val TAG = "LegacyRimRepro3250"
 
     private const val ORIENTATION_PENALTY_3250 = 0.60
+    private const val SOFT_KEEP_3250 = 0.40
 
     // Piso mínimo para aceptar una cresta del score como evidencia observable.
     // No convierte el mapa completo a binario: sólo evita encadenar ruido casi cero.
@@ -101,8 +103,10 @@ object LegacyRimRepro3250 {
     )
 
     data class Result3250(
-        val hScoreU83250: ByteArray,
-        val vScoreU83250: ByteArray,
+        val hEvidenceU83250: ByteArray,
+        val vEvidenceU83250: ByteArray,
+        val hMaskedU83250: ByteArray,
+        val vMaskedU83250: ByteArray,
         val hChains3250: List<Chain3250>,
         val vChains3250: List<Chain3250>,
         val anchors3250: List<Anchor3250>
@@ -269,22 +273,45 @@ object LegacyRimRepro3250 {
             CvType.CV_8U
         )
 
-        val hScoreU83250 =
+        val hEvidenceU83250 =
             readU83250(
                 hScore3250
             )
 
-        val vScoreU83250 =
+        val vEvidenceU83250 =
             readU83250(
                 vScore3250
             )
 
-        // IMPORTANTE:
-        // H/V quedan intactos. Las máscaras anatómicas NO participan
-        // de la construcción de evidencia.
-        // hardVetoMaskU83250 / softVetoMaskU83250 se reciben solamente
-        // para mantener la firma del experimento y usarlas más adelante
-        // en una etapa separada de decisión, nunca sobre el score.
+        // ---------------------------------------------------------
+        // MÁSCARAS DESPUÉS DE LA EVIDENCIA
+        //
+        // H/V EVIDENCE ya quedó construido y normalizado.
+        // No se modifica.
+        //
+        // Las máscaras trabajan sobre una COPIA:
+        // HARD -> 0
+        // SOFT -> x0.40
+        //
+        // Sólo la copia filtrada alimenta ridges/chains/anchors.
+        // ---------------------------------------------------------
+        val hMaskedU83250 =
+            hEvidenceU83250.copyOf()
+
+        val vMaskedU83250 =
+            vEvidenceU83250.copyOf()
+
+        applyAnatomyMasksToScore3250(
+            scoreU83250 = hMaskedU83250,
+            hardVetoMaskU83250 = hardVetoMaskU83250,
+            softVetoMaskU83250 = softVetoMaskU83250
+        )
+
+        applyAnatomyMasksToScore3250(
+            scoreU83250 = vMaskedU83250,
+            hardVetoMaskU83250 = hardVetoMaskU83250,
+            softVetoMaskU83250 = softVetoMaskU83250
+        )
 
         // ---------------------------------------------------------
         // CRESTAS DIRECCIONALES
@@ -297,7 +324,7 @@ object LegacyRimRepro3250 {
         // ---------------------------------------------------------
         val hRidges3250 =
             extractDirectionalRidges3250(
-                scoreU83250 = hScoreU83250,
+                scoreU83250 = hMaskedU83250,
                 w3250 = w3250,
                 h3250 = h3250,
                 direction3250 = Direction3250.H
@@ -305,7 +332,7 @@ object LegacyRimRepro3250 {
 
         val vRidges3250 =
             extractDirectionalRidges3250(
-                scoreU83250 = vScoreU83250,
+                scoreU83250 = vMaskedU83250,
                 w3250 = w3250,
                 h3250 = h3250,
                 direction3250 = Direction3250.V
@@ -344,8 +371,10 @@ object LegacyRimRepro3250 {
 
         val result3250 =
             Result3250(
-                hScoreU83250 = hScoreU83250,
-                vScoreU83250 = vScoreU83250,
+                hEvidenceU83250 = hEvidenceU83250,
+                vEvidenceU83250 = vEvidenceU83250,
+                hMaskedU83250 = hMaskedU83250,
+                vMaskedU83250 = vMaskedU83250,
                 hChains3250 = hChains3250,
                 vChains3250 = vChains3250,
                 anchors3250 = anchors3250
@@ -462,13 +491,23 @@ object LegacyRimRepro3250 {
         }
 
         saveU83250(
-            result3250.hScoreU83250,
+            result3250.hEvidenceU83250,
             "LEGACY_REPRO_${debugTag3250}_H_EVIDENCE.png"
         )
 
         saveU83250(
-            result3250.vScoreU83250,
+            result3250.vEvidenceU83250,
             "LEGACY_REPRO_${debugTag3250}_V_EVIDENCE.png"
+        )
+
+        saveU83250(
+            result3250.hMaskedU83250,
+            "LEGACY_REPRO_${debugTag3250}_H_MASKED.png"
+        )
+
+        saveU83250(
+            result3250.vMaskedU83250,
+            "LEGACY_REPRO_${debugTag3250}_V_MASKED.png"
         )
 
         val chainsBmp3250 =
@@ -491,7 +530,7 @@ object LegacyRimRepro3250 {
         Log.d(
             TAG,
             "LEGACY_RIM_REPRO3250[$debugTag3250] " +
-                    "mode=UNMASKED_HV_EVIDENCE_CHAINS " +
+                    "mode=EVIDENCE_THEN_MASKS_CHAINS " +
                     "hChains=${result3250.hChains3250.size} " +
                     "vChains=${result3250.vChains3250.size} " +
                     "anchors=${result3250.anchors3250.size} " +
@@ -1135,6 +1174,70 @@ object LegacyRimRepro3250 {
             }
 
         return base3250
+    }
+
+    private fun applyAnatomyMasksToScore3250(
+        scoreU83250: ByteArray,
+        hardVetoMaskU83250: ByteArray?,
+        softVetoMaskU83250: ByteArray?
+    ) {
+
+        if (hardVetoMaskU83250 != null) {
+            require(
+                hardVetoMaskU83250.size ==
+                        scoreU83250.size
+            )
+        }
+
+        if (softVetoMaskU83250 != null) {
+            require(
+                softVetoMaskU83250.size ==
+                        scoreU83250.size
+            )
+        }
+
+        for (i3250 in scoreU83250.indices) {
+
+            val hardHit3250 =
+                hardVetoMaskU83250 != null &&
+                        (
+                                hardVetoMaskU83250[i3250]
+                                    .toInt() and 0xFF
+                                ) != 0
+
+            if (hardHit3250) {
+                scoreU83250[i3250] = 0
+                continue
+            }
+
+            val softHit3250 =
+                softVetoMaskU83250 != null &&
+                        (
+                                softVetoMaskU83250[i3250]
+                                    .toInt() and 0xFF
+                                ) != 0
+
+            if (softHit3250) {
+
+                val old3250 =
+                    scoreU83250[i3250]
+                        .toInt() and 0xFF
+
+                val new3250 =
+                    (
+                            old3250 *
+                                    SOFT_KEEP_3250
+                            )
+                        .toInt()
+                        .coerceIn(
+                            0,
+                            255
+                        )
+
+                scoreU83250[i3250] =
+                    new3250.toByte()
+            }
+        }
     }
 
     private fun u8ToBitmap3250(
