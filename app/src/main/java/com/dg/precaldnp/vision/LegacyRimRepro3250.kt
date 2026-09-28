@@ -55,6 +55,14 @@ object LegacyRimRepro3250 {
     private const val ORIENTATION_PENALTY_3250 = 0.60
     private const val SOFT_KEEP_3250 = 0.40
 
+    private const val BINARY_WEAK_FLOOR_3250 = 45
+    private const val BINARY_STRONG_3250 = 85
+    private const val BINARY_COHERENCE_RADIUS_3250 = 2
+    private const val BINARY_COHERENCE_MIN_NEIGHBORS_3250 = 2
+    private const val BINARY_ORIENTATION_COS_35_3250 = 0.8191520f
+    private const val BINARY_TANGENT_TO_NORMAL_MIN_RATIO_3250 = 0.55f
+    private const val LEGACY_DARK_SUPPORT_WEIGHT_3250 = 0.75f
+
     // Piso mínimo para aceptar una cresta del score como evidencia observable.
     // No convierte el mapa completo a binario: sólo evita encadenar ruido casi cero.
     private const val RIDGE_MIN_SCORE_3250 = 45
@@ -1275,6 +1283,40 @@ object LegacyRimRepro3250 {
                     new3250.toByte()
             }
         }
+    }
+
+    private fun buildLegacySupportScore3250(
+        hEvidenceU83250: ByteArray,
+        vEvidenceU83250: ByteArray
+    ): ByteArray {
+
+        require(hEvidenceU83250.size == vEvidenceU83250.size)
+
+        val out3250 =
+            ByteArray(hEvidenceU83250.size)
+
+        for (i3250 in out3250.indices) {
+
+            val h3250 =
+                hEvidenceU83250[i3250].toInt() and 0xFF
+
+            val v3250 =
+                vEvidenceU83250[i3250].toInt() and 0xFF
+
+            val weightedV3250 =
+                (v3250.toFloat() * LEGACY_DARK_SUPPORT_WEIGHT_3250)
+                    .toInt()
+                    .coerceIn(0, 255)
+
+            out3250[i3250] =
+                if (h3250 >= weightedV3250) {
+                    h3250.toByte()
+                } else {
+                    weightedV3250.toByte()
+                }
+        }
+
+        return out3250
     }
 
     private fun u8ToBitmap3250(
