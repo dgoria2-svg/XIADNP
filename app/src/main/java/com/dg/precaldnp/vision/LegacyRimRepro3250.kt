@@ -55,10 +55,10 @@ object LegacyRimRepro3250 {
 
     // Piso mínimo para aceptar una cresta del score como evidencia observable.
     // No convierte el mapa completo a binario: sólo evita encadenar ruido casi cero.
-    private const val RIDGE_MIN_SCORE_3250 = 28
+    private const val RIDGE_MIN_SCORE_3250 = 45
 
     // En cada columna (H) / fila (V) conservamos varias hipótesis.
-    private const val MAX_RIDGES_PER_SLICE_3250 = 6
+    private const val MAX_RIDGES_PER_SLICE_3250 = 3
 
     // Uniones exclusivamente locales: no se rellenan huecos largos.
     private const val MAX_PRIMARY_GAP_3250 = 4
