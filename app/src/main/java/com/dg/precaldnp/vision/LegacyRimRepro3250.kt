@@ -9,30 +9,37 @@ import org.opencv.android.Utils
 import org.opencv.core.Core
 import org.opencv.core.CvType
 import org.opencv.core.Mat
-import org.opencv.core.Scalar
 import org.opencv.core.Size
 import org.opencv.imgproc.Imgproc
+import kotlin.math.atan2
+import kotlin.math.cos
+import kotlin.math.sin
+import kotlin.math.sqrt
 
 /**
  * Auditoría pura de evidencia direccional H/V.
  *
  * Objetivo:
- * verificar que los canales horizontal y vertical nazcan realmente separados
- * ANTES de cualquier score compuesto, máscara, binario o detector.
+ * limpiar la evidencia ANTES de cualquier score compuesto, máscara,
+ * binario o detector.
  *
- * Basado en el camino RIM_ONLY_ABLATION de 33494e4:
- *
+ * Flujo actual:
  * gray RAW
  * -> Gaussian 3x3
- * -> Scharr X/Y
- * -> |Gx| / |Gy|
- * -> H = max(|Gy| - 0.60*|Gx|, 0)
- * -> V = max(|Gx| - 0.60*|Gy|, 0)
+ * -> Scharr X/Y con escala física 1/32
+ * -> tensor de estructura local Jxx/Jyy/Jxy
+ * -> integración Gaussiana local
+ * -> coherencia = (lambda1-lambda2)/(lambda1+lambda2)
+ * -> energía coherente proyectada por orientación
+ *
+ * H recibe energía cuya normal dominante es vertical.
+ * V recibe energía cuya normal dominante es horizontal.
+ *
+ * La textura local casi isotrópica tiende a coherencia baja y se apaga.
  *
  * No CLAHE.
  * No DoG.
- * No grad total.
- * No mezcla scoreTrans/scoreDark.
+ * No grad total mezclado.
  * No máscaras.
  * No binario.
  * No ridges/chains.
@@ -42,7 +49,8 @@ import org.opencv.imgproc.Imgproc
 object LegacyRimRepro3250 {
 
     private const val TAG = "LegacyRimRepro3250"
-    private const val ORIENTATION_PENALTY_3250 = 0.60
+    private const val SCHARR_SCALE_3250 = 1.0 / 32.0
+    private const val TENSOR_SIGMA_3250 = 2.0
 
     data class Evidence3250(
         val hEvidenceU83250: ByteArray,
@@ -71,19 +79,21 @@ object LegacyRimRepro3250 {
             }
 
         val blur3250 = Mat()
-        val gx163250 = Mat()
-        val gy163250 = Mat()
-        val absGxU83250 = Mat()
-        val absGyU83250 = Mat()
-        val absGxF3250 = Mat()
-        val absGyF3250 = Mat()
-        val hForceF3250 = Mat()
-        val vForceF3250 = Mat()
-        val hEvidence3250 = Mat()
-        val vEvidence3250 = Mat()
+        val gx3250 = Mat()
+        val gy3250 = Mat()
+
+        val jxxRaw3250 = Mat()
+        val jyyRaw3250 = Mat()
+        val jxyRaw3250 = Mat()
+
+        val jxx3250 = Mat()
+        val jyy3250 = Mat()
+        val jxy3250 = Mat()
 
         return try {
 
+            // Suavizado mínimo. No intentamos borrar textura acá;
+            // la discriminación la hace la coherencia local.
             Imgproc.GaussianBlur(
                 gray3250,
                 blur3250,
@@ -94,119 +104,229 @@ object LegacyRimRepro3250 {
                 0.0
             )
 
+            // Scharr normalizado por la suma de pesos (32) para conservar
+            // una escala aproximadamente ligada al contraste de intensidad,
+            // evitando renormalizar la imagen completa.
             Imgproc.Scharr(
                 blur3250,
-                gx163250,
-                CvType.CV_16S,
+                gx3250,
+                CvType.CV_32F,
                 1,
                 0,
-                1.0,
+                SCHARR_SCALE_3250,
                 0.0
             )
 
             Imgproc.Scharr(
                 blur3250,
-                gy163250,
-                CvType.CV_16S,
+                gy3250,
+                CvType.CV_32F,
                 0,
                 1,
-                1.0,
+                SCHARR_SCALE_3250,
                 0.0
             )
 
-            Core.convertScaleAbs(
-                gx163250,
-                absGxU83250
+            Core.multiply(
+                gx3250,
+                gx3250,
+                jxxRaw3250
             )
 
-            Core.convertScaleAbs(
-                gy163250,
-                absGyU83250
+            Core.multiply(
+                gy3250,
+                gy3250,
+                jyyRaw3250
             )
 
-            absGxU83250.convertTo(
-                absGxF3250,
-                CvType.CV_32F
+            Core.multiply(
+                gx3250,
+                gy3250,
+                jxyRaw3250
             )
 
-            absGyU83250.convertTo(
-                absGyF3250,
-                CvType.CV_32F
+            // Integración local del tensor: la piel con microgradientes
+            // en muchas direcciones tiende a Jxx ~= Jyy y baja coherencia.
+            Imgproc.GaussianBlur(
+                jxxRaw3250,
+                jxx3250,
+                Size(0.0, 0.0),
+                TENSOR_SIGMA_3250
             )
 
-            // H: borde aproximadamente horizontal => gradiente vertical.
-            Core.addWeighted(
-                absGyF3250,
-                1.0,
-                absGxF3250,
-                -ORIENTATION_PENALTY_3250,
-                0.0,
-                hForceF3250
+            Imgproc.GaussianBlur(
+                jyyRaw3250,
+                jyy3250,
+                Size(0.0, 0.0),
+                TENSOR_SIGMA_3250
             )
 
-            // V: borde aproximadamente vertical => gradiente horizontal.
-            Core.addWeighted(
-                absGxF3250,
-                1.0,
-                absGyF3250,
-                -ORIENTATION_PENALTY_3250,
-                0.0,
-                vForceF3250
+            Imgproc.GaussianBlur(
+                jxyRaw3250,
+                jxy3250,
+                Size(0.0, 0.0),
+                TENSOR_SIGMA_3250
             )
 
-            Imgproc.threshold(
-                hForceF3250,
-                hForceF3250,
-                0.0,
-                0.0,
-                Imgproc.THRESH_TOZERO
-            )
+            val jxxF3250 =
+                readF323250(
+                    jxx3250
+                )
 
-            Imgproc.threshold(
-                vForceF3250,
-                vForceF3250,
-                0.0,
-                0.0,
-                Imgproc.THRESH_TOZERO
-            )
+            val jyyF3250 =
+                readF323250(
+                    jyy3250
+                )
 
-            // Mismo comportamiento del camino histórico 33494e4:
-            // no se renormaliza cada canal a 0..255.
-            Core.convertScaleAbs(
-                hForceF3250,
-                hEvidence3250
-            )
+            val jxyF3250 =
+                readF323250(
+                    jxy3250
+                )
 
-            Core.convertScaleAbs(
-                vForceF3250,
-                vEvidence3250
-            )
+            val hEvidenceU83250 =
+                ByteArray(n3250)
+
+            val vEvidenceU83250 =
+                ByteArray(n3250)
+
+            val eps3250 =
+                1e-6f
+
+            for (i3250 in 0 until n3250) {
+
+                val jxxV3250 =
+                    jxxF3250[i3250]
+                        .coerceAtLeast(0f)
+
+                val jyyV3250 =
+                    jyyF3250[i3250]
+                        .coerceAtLeast(0f)
+
+                val jxyV3250 =
+                    jxyF3250[i3250]
+
+                val trace3250 =
+                    jxxV3250 +
+                            jyyV3250
+
+                if (trace3250 <= eps3250) {
+                    continue
+                }
+
+                val diff3250 =
+                    jxxV3250 -
+                            jyyV3250
+
+                val disc3250 =
+                    sqrt(
+                        diff3250 * diff3250 +
+                                4f *
+                                jxyV3250 *
+                                jxyV3250
+                    )
+
+                val lambda13250 =
+                    (
+                            trace3250 +
+                                    disc3250
+                            ) *
+                            0.5f
+
+                val coherence3250 =
+                    (
+                            disc3250 /
+                                    (trace3250 + eps3250)
+                            )
+                        .coerceIn(
+                            0f,
+                            1f
+                        )
+
+                // Ángulo de la normal dominante (eigenvector principal).
+                val theta3250 =
+                    0.5 *
+                            atan2(
+                                2.0 *
+                                        jxyV3250.toDouble(),
+                                diff3250.toDouble()
+                            )
+
+                val cos3250 =
+                    cos(theta3250)
+                        .toFloat()
+
+                val sin3250 =
+                    sin(theta3250)
+                        .toFloat()
+
+                // Proyección energética:
+                // normal vertical => borde horizontal => H.
+                // normal horizontal => borde vertical => V.
+                val hWeight3250 =
+                    sin3250 *
+                            sin3250
+
+                val vWeight3250 =
+                    cos3250 *
+                            cos3250
+
+                val coherentStrength3250 =
+                    sqrt(
+                        lambda13250
+                            .coerceAtLeast(0f)
+                    ) *
+                            coherence3250
+
+                val h3250 =
+                    (
+                            coherentStrength3250 *
+                                    hWeight3250
+                            )
+                        .toInt()
+                        .coerceIn(
+                            0,
+                            255
+                        )
+
+                val v3250 =
+                    (
+                            coherentStrength3250 *
+                                    vWeight3250
+                            )
+                        .toInt()
+                        .coerceIn(
+                            0,
+                            255
+                        )
+
+                hEvidenceU83250[i3250] =
+                    h3250.toByte()
+
+                vEvidenceU83250[i3250] =
+                    v3250.toByte()
+            }
 
             Evidence3250(
                 hEvidenceU83250 =
-                    readU83250(
-                        hEvidence3250
-                    ),
+                    hEvidenceU83250,
                 vEvidenceU83250 =
-                    readU83250(
-                        vEvidence3250
-                    )
+                    vEvidenceU83250
             )
 
         } finally {
 
             gray3250.release()
             blur3250.release()
-            gx163250.release()
-            gy163250.release()
-            absGxU83250.release()
-            absGyU83250.release()
-            absGxF3250.release()
-            absGyF3250.release()
-            hForceF3250.release()
-            vForceF3250.release()
-            hEvidence3250.release()
-            vEvidence3250.release()
+            gx3250.release()
+            gy3250.release()
+
+            jxxRaw3250.release()
+            jyyRaw3250.release()
+            jxyRaw3250.release()
+
+            jxx3250.release()
+            jyy3250.release()
+            jxy3250.release()
         }
     }
 
@@ -308,8 +428,9 @@ object LegacyRimRepro3250 {
             Log.d(
                 TAG,
                 "LEGACY_DIRECTIONAL_EVIDENCE3250[$debugTag3250] " +
-                        "source=RAW_GRAY_GAUSS3_SCHARR " +
-                        "crossPenalty=$ORIENTATION_PENALTY_3250 " +
+                        "source=STRUCTURE_TENSOR_RAW_GRAY " +
+                        "scharrScale=$SCHARR_SCALE_3250 " +
+                        "tensorSigma=$TENSOR_SIGMA_3250 " +
                         "hNZ=${countNonZero3250(evidence3250.hEvidenceU83250)} " +
                         "vNZ=${countNonZero3250(evidence3250.vEvidenceU83250)}"
             )
