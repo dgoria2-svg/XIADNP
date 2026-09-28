@@ -31,8 +31,8 @@ import kotlin.math.min
  *   -> Scharr X/Y
  *   -> H = max(|Gy| - 0.60*|Gx|, 0)
  *   -> V = max(|Gx| - 0.60*|Gy|, 0)
+ *   -> máscaras anatómicas SOBRE RAW
  *   -> NORM_MINMAX
- *   -> máscaras anatómicas
  *   -> crestas direccionales observadas
  *   -> cadenas por continuidad local
  *   -> anclajes posibles
@@ -215,6 +215,12 @@ object LegacyRimRepro3250 {
             Imgproc.THRESH_TOZERO
         )
 
+        applyAnatomyMasksToRaw3250(
+            raw32F3250 = hRaw3250,
+            hardVetoMaskU83250 = hardVetoMaskU83250,
+            softVetoMaskU83250 = softVetoMaskU83250
+        )
+
         val hScore3250 = Mat()
 
         Core.normalize(
@@ -256,6 +262,12 @@ object LegacyRimRepro3250 {
             Imgproc.THRESH_TOZERO
         )
 
+        applyAnatomyMasksToRaw3250(
+            raw32F3250 = vRaw3250,
+            hardVetoMaskU83250 = hardVetoMaskU83250,
+            softVetoMaskU83250 = softVetoMaskU83250
+        )
+
         val vScore3250 = Mat()
 
         Core.normalize(
@@ -276,21 +288,6 @@ object LegacyRimRepro3250 {
             readU83250(
                 vScore3250
             )
-
-        // Anatomía después del score:
-        // HARD elimina evidencia.
-        // SOFT conserva evidencia pero con menor autoridad.
-        applyAnatomyMasksToScore3250(
-            scoreU83250 = hScoreU83250,
-            hardVetoMaskU83250 = hardVetoMaskU83250,
-            softVetoMaskU83250 = softVetoMaskU83250
-        )
-
-        applyAnatomyMasksToScore3250(
-            scoreU83250 = vScoreU83250,
-            hardVetoMaskU83250 = hardVetoMaskU83250,
-            softVetoMaskU83250 = softVetoMaskU83250
-        )
 
         // ---------------------------------------------------------
         // CRESTAS DIRECCIONALES
@@ -1143,13 +1140,45 @@ object LegacyRimRepro3250 {
         return base3250
     }
 
-    private fun applyAnatomyMasksToScore3250(
-        scoreU83250: ByteArray,
+    private fun applyAnatomyMasksToRaw3250(
+        raw32F3250: Mat,
         hardVetoMaskU83250: ByteArray?,
         softVetoMaskU83250: ByteArray?
     ) {
 
-        for (i3250 in scoreU83250.indices) {
+        require(
+            raw32F3250.type() ==
+                    CvType.CV_32FC1
+        )
+
+        val n3250 =
+            raw32F3250.rows() *
+                    raw32F3250.cols()
+
+        if (hardVetoMaskU83250 != null) {
+            require(
+                hardVetoMaskU83250.size ==
+                        n3250
+            )
+        }
+
+        if (softVetoMaskU83250 != null) {
+            require(
+                softVetoMaskU83250.size ==
+                        n3250
+            )
+        }
+
+        val values3250 =
+            FloatArray(n3250)
+
+        raw32F3250.get(
+            0,
+            0,
+            values3250
+        )
+
+        for (i3250 in values3250.indices) {
 
             val hardHit3250 =
                 hardVetoMaskU83250 != null &&
@@ -1159,7 +1188,7 @@ object LegacyRimRepro3250 {
                                 ) != 0
 
             if (hardHit3250) {
-                scoreU83250[i3250] = 0
+                values3250[i3250] = 0f
                 continue
             }
 
@@ -1171,26 +1200,16 @@ object LegacyRimRepro3250 {
                                 ) != 0
 
             if (softHit3250) {
-
-                val old3250 =
-                    scoreU83250[i3250]
-                        .toInt() and 0xFF
-
-                val new3250 =
-                    (
-                            old3250 *
-                                    SOFT_KEEP_3250
-                            )
-                        .toInt()
-                        .coerceIn(
-                            0,
-                            255
-                        )
-
-                scoreU83250[i3250] =
-                    new3250.toByte()
+                values3250[i3250] *=
+                    SOFT_KEEP_3250.toFloat()
             }
         }
+
+        raw32F3250.put(
+            0,
+            0,
+            values3250
+        )
     }
 
     private fun u8ToBitmap3250(
