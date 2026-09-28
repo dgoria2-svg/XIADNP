@@ -497,6 +497,30 @@ object LegacyRimRepro3250 {
         return out3250
     }
 
+    private fun readF323250(
+        mat3250: Mat
+    ): FloatArray {
+
+        require(
+            mat3250.type() ==
+                    CvType.CV_32FC1
+        )
+
+        val out3250 =
+            FloatArray(
+                mat3250.rows() *
+                        mat3250.cols()
+            )
+
+        mat3250.get(
+            0,
+            0,
+            out3250
+        )
+
+        return out3250
+    }
+
     private fun u8ToBitmap3250(
         dataU83250: ByteArray,
         w3250: Int,
