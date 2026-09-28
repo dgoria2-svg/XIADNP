@@ -53,7 +53,6 @@ object LegacyRimRepro3250 {
     private const val TAG = "LegacyRimRepro3250"
 
     private const val ORIENTATION_PENALTY_3250 = 0.60
-    private const val SOFT_KEEP_3250 = 0.40
 
     private const val BINARY_WEAK_FLOOR_3250 = 45
     private const val BINARY_STRONG_3250 = 85
@@ -1287,25 +1286,15 @@ object LegacyRimRepro3250 {
                                     .toInt() and 0xFF
                                 ) != 0
 
-            if (softHit3250) {
+            val score3250 =
+                scoreU83250[i3250].toInt() and 0xFF
 
-                val old3250 =
-                    scoreU83250[i3250]
-                        .toInt() and 0xFF
-
-                val new3250 =
-                    (
-                            old3250 *
-                                    SOFT_KEEP_3250
-                            )
-                        .toInt()
-                        .coerceIn(
-                            0,
-                            255
-                        )
-
-                scoreU83250[i3250] =
-                    new3250.toByte()
+            if (
+                softHit3250 &&
+                score3250 >= BINARY_WEAK_FLOOR_3250 &&
+                score3250 < BINARY_STRONG_3250
+            ) {
+                scoreU83250[i3250] = 0
             }
         }
     }
