@@ -32,12 +32,15 @@ import kotlin.math.min
  *   -> H = max(|Gy| - 0.60*|Gx|, 0)
  *   -> V = max(|Gx| - 0.60*|Gy|, 0)
  *   -> NORM_MINMAX
- *   -> máscaras anatómicas SOBRE SCORE
+ *   -> H/V EVIDENCE intacta
  *   -> crestas direccionales observadas
  *   -> cadenas por continuidad local
  *   -> anclajes posibles
  *
  * Las cadenas contienen únicamente muestras observadas del score.
+ * Las máscaras anatómicas NO modifican H/V, NO generan negro y
+ * NO participan de ridges/chains/anchors. Se reservan para una etapa
+ * posterior de decisión/veto.
  * No se interpolan huecos y no se inventa geometría.
  *
  * Sigue siendo AUDIT ONLY.
@@ -47,7 +50,6 @@ object LegacyRimRepro3250 {
     private const val TAG = "LegacyRimRepro3250"
 
     private const val ORIENTATION_PENALTY_3250 = 0.60
-    private const val SOFT_KEEP_3250 = 0.40
 
     // Piso mínimo para aceptar una cresta del score como evidencia observable.
     // No convierte el mapa completo a binario: sólo evita encadenar ruido casi cero.
@@ -277,20 +279,12 @@ object LegacyRimRepro3250 {
                 vScore3250
             )
 
-        // Primero se construye la evidencia completa y fuerte.
-        // Recién después la anatomía condiciona autoridad:
-        // HARD elimina; SOFT atenúa.
-        applyAnatomyMasksToScore3250(
-            scoreU83250 = hScoreU83250,
-            hardVetoMaskU83250 = hardVetoMaskU83250,
-            softVetoMaskU83250 = softVetoMaskU83250
-        )
-
-        applyAnatomyMasksToScore3250(
-            scoreU83250 = vScoreU83250,
-            hardVetoMaskU83250 = hardVetoMaskU83250,
-            softVetoMaskU83250 = softVetoMaskU83250
-        )
+        // IMPORTANTE:
+        // H/V quedan intactos. Las máscaras anatómicas NO participan
+        // de la construcción de evidencia.
+        // hardVetoMaskU83250 / softVetoMaskU83250 se reciben solamente
+        // para mantener la firma del experimento y usarlas más adelante
+        // en una etapa separada de decisión, nunca sobre el score.
 
         // ---------------------------------------------------------
         // CRESTAS DIRECCIONALES
@@ -469,12 +463,12 @@ object LegacyRimRepro3250 {
 
         saveU83250(
             result3250.hScoreU83250,
-            "LEGACY_REPRO_${debugTag3250}_HSCORE.png"
+            "LEGACY_REPRO_${debugTag3250}_H_EVIDENCE.png"
         )
 
         saveU83250(
             result3250.vScoreU83250,
-            "LEGACY_REPRO_${debugTag3250}_VSCORE.png"
+            "LEGACY_REPRO_${debugTag3250}_V_EVIDENCE.png"
         )
 
         val chainsBmp3250 =
@@ -497,7 +491,7 @@ object LegacyRimRepro3250 {
         Log.d(
             TAG,
             "LEGACY_RIM_REPRO3250[$debugTag3250] " +
-                    "mode=SOFT_HV_CHAINS " +
+                    "mode=UNMASKED_HV_EVIDENCE_CHAINS " +
                     "hChains=${result3250.hChains3250.size} " +
                     "vChains=${result3250.vChains3250.size} " +
                     "anchors=${result3250.anchors3250.size} " +
@@ -1141,70 +1135,6 @@ object LegacyRimRepro3250 {
             }
 
         return base3250
-    }
-
-    private fun applyAnatomyMasksToScore3250(
-        scoreU83250: ByteArray,
-        hardVetoMaskU83250: ByteArray?,
-        softVetoMaskU83250: ByteArray?
-    ) {
-
-        if (hardVetoMaskU83250 != null) {
-            require(
-                hardVetoMaskU83250.size ==
-                        scoreU83250.size
-            )
-        }
-
-        if (softVetoMaskU83250 != null) {
-            require(
-                softVetoMaskU83250.size ==
-                        scoreU83250.size
-            )
-        }
-
-        for (i3250 in scoreU83250.indices) {
-
-            val hardHit3250 =
-                hardVetoMaskU83250 != null &&
-                        (
-                                hardVetoMaskU83250[i3250]
-                                    .toInt() and 0xFF
-                                ) != 0
-
-            if (hardHit3250) {
-                scoreU83250[i3250] = 0
-                continue
-            }
-
-            val softHit3250 =
-                softVetoMaskU83250 != null &&
-                        (
-                                softVetoMaskU83250[i3250]
-                                    .toInt() and 0xFF
-                                ) != 0
-
-            if (softHit3250) {
-
-                val old3250 =
-                    scoreU83250[i3250]
-                        .toInt() and 0xFF
-
-                val new3250 =
-                    (
-                            old3250 *
-                                    SOFT_KEEP_3250
-                            )
-                        .toInt()
-                        .coerceIn(
-                            0,
-                            255
-                        )
-
-                scoreU83250[i3250] =
-                    new3250.toByte()
-            }
-        }
     }
 
     private fun u8ToBitmap3250(
