@@ -12,7 +12,9 @@ import org.opencv.core.Core
 import org.opencv.core.CvType
 import org.opencv.core.Mat
 import org.opencv.core.Scalar
+import org.opencv.core.Size
 import org.opencv.imgproc.Imgproc
+import org.opencv.imgproc.Imgproc.createCLAHE
 import kotlin.math.abs
 import kotlin.math.hypot
 import kotlin.math.max
@@ -1309,6 +1311,167 @@ object LegacyRimRepro3250 {
             0,
             out3250
         )
+
+        return out3250
+    }
+
+    private fun readF323250(
+        mat3250: Mat
+    ): FloatArray {
+
+        require(
+            mat3250.type() ==
+                    CvType.CV_32FC1
+        )
+
+        val out3250 =
+            FloatArray(
+                mat3250.rows() *
+                        mat3250.cols()
+            )
+
+        mat3250.get(
+            0,
+            0,
+            out3250
+        )
+
+        return out3250
+    }
+
+    private fun normalizeByPercentileU83250(
+        values3250: FloatArray,
+        percentile3250: Double = 99.95
+    ): ByteArray {
+
+        if (values3250.isEmpty()) {
+            return ByteArray(0)
+        }
+
+        val positives3250 =
+            values3250
+                .map {
+                    if (it.isFinite() && it > 0f) {
+                        it
+                    } else {
+                        0f
+                    }
+                }
+                .sorted()
+
+        val p3250 =
+            if (positives3250.isNotEmpty()) {
+
+                val idx3250 =
+                    (
+                            (positives3250.size - 1) *
+                                    (percentile3250 / 100.0)
+                            )
+                        .toInt()
+                        .coerceIn(
+                            0,
+                            positives3250.lastIndex
+                        )
+
+                positives3250[idx3250]
+                    .coerceAtLeast(1e-6f)
+
+            } else {
+                1e-6f
+            }
+
+        val out3250 =
+            ByteArray(values3250.size)
+
+        for (i3250 in values3250.indices) {
+
+            val v3250 =
+                (
+                        values3250[i3250] /
+                                p3250
+                        )
+                    .coerceIn(
+                        0f,
+                        1f
+                    )
+
+            out3250[i3250] =
+                (
+                        v3250 *
+                                255f
+                        )
+                    .toInt()
+                    .coerceIn(
+                        0,
+                        255
+                    )
+                    .toByte()
+        }
+
+        return out3250
+    }
+
+    private fun blendScores3250(
+        a3250: ByteArray,
+        wa3250: Float,
+        b3250: ByteArray,
+        wb3250: Float,
+        c3250: ByteArray? = null,
+        wc3250: Float = 0f,
+        d3250: ByteArray? = null,
+        wd3250: Float = 0f
+    ): ByteArray {
+
+        require(a3250.size == b3250.size)
+
+        if (c3250 != null) {
+            require(c3250.size == a3250.size)
+        }
+
+        if (d3250 != null) {
+            require(d3250.size == a3250.size)
+        }
+
+        val out3250 =
+            ByteArray(a3250.size)
+
+        for (i3250 in out3250.indices) {
+
+            val av3250 =
+                (a3250[i3250].toInt() and 0xFF).toFloat()
+
+            val bv3250 =
+                (b3250[i3250].toInt() and 0xFF).toFloat()
+
+            val cv3250 =
+                if (c3250 != null) {
+                    (c3250[i3250].toInt() and 0xFF).toFloat()
+                } else {
+                    0f
+                }
+
+            val dv3250 =
+                if (d3250 != null) {
+                    (d3250[i3250].toInt() and 0xFF).toFloat()
+                } else {
+                    0f
+                }
+
+            val sum3250 =
+                wa3250 * av3250 +
+                        wb3250 * bv3250 +
+                        wc3250 * cv3250 +
+                        wd3250 * dv3250
+
+            out3250[i3250] =
+                sum3250
+                    .toInt()
+                    .coerceIn(
+                        0,
+                        255
+                    )
+                    .toByte()
+        }
 
         return out3250
     }
