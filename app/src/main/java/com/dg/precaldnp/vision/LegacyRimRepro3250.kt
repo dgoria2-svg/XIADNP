@@ -579,6 +579,11 @@ object LegacyRimRepro3250 {
             "LEGACY_REPRO_${debugTag3250}_V_MASKED.png"
         )
 
+        saveU83250(
+            result3250.finalBinaryU83250,
+            "LEGACY_REPRO_${debugTag3250}_BIN_FINAL.png"
+        )
+
         val chainsBmp3250 =
             renderChains3250(
                 grayU83250 = grayU83250,
@@ -599,7 +604,8 @@ object LegacyRimRepro3250 {
         Log.d(
             TAG,
             "LEGACY_RIM_REPRO3250[$debugTag3250] " +
-                    "mode=EVIDENCE_THEN_MASKS_CHAINS " +
+                    "mode=LEGACY_SUPPORT_45_85_RECON " +
+                    "binFinalNZ=${result3250.finalBinaryU83250.count { (it.toInt() and 0xFF) != 0 }} " +
                     "hChains=${result3250.hChains3250.size} " +
                     "vChains=${result3250.vChains3250.size} " +
                     "anchors=${result3250.anchors3250.size} " +
