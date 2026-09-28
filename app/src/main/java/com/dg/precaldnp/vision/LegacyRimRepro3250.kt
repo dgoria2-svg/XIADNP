@@ -159,11 +159,67 @@ object LegacyRimRepro3250 {
                 )
             }
 
+        val claheGray3250 = Mat()
+
+        val clahe3250 =
+            createCLAHE(
+                1.5,
+                Size(
+                    8.0,
+                    8.0
+                )
+            )
+
+        clahe3250.apply(
+            gray3250,
+            claheGray3250
+        )
+
+        clahe3250.collectGarbage()
+
+        val blurSmall3250 = Mat()
+        val blurLarge3250 = Mat()
+
+        Imgproc.GaussianBlur(
+            claheGray3250,
+            blurSmall3250,
+            Size(0.0, 0.0),
+            1.0
+        )
+
+        Imgproc.GaussianBlur(
+            claheGray3250,
+            blurLarge3250,
+            Size(0.0, 0.0),
+            6.0
+        )
+
+        val blurSmallF3250 = Mat()
+        val blurLargeF3250 = Mat()
+
+        blurSmall3250.convertTo(
+            blurSmallF3250,
+            CvType.CV_32F
+        )
+
+        blurLarge3250.convertTo(
+            blurLargeF3250,
+            CvType.CV_32F
+        )
+
+        val dog3250 = Mat()
+
+        Core.absdiff(
+            blurSmallF3250,
+            blurLargeF3250,
+            dog3250
+        )
+
         val gx3250 = Mat()
         val gy3250 = Mat()
 
         Imgproc.Scharr(
-            gray3250,
+            claheGray3250,
             gx3250,
             CvType.CV_32F,
             1,
@@ -171,7 +227,7 @@ object LegacyRimRepro3250 {
         )
 
         Imgproc.Scharr(
-            gray3250,
+            claheGray3250,
             gy3250,
             CvType.CV_32F,
             0,
@@ -193,110 +249,106 @@ object LegacyRimRepro3250 {
             absGy3250
         )
 
-        // ---------------------------------------------------------
-        // H SCORE
-        //
-        // Evidencia cuyo gradiente dominante es vertical:
-        // útil para fragmentos aproximadamente horizontales.
-        // ---------------------------------------------------------
-        val gxPenalty3250 = Mat()
+        val hPenalty3250 = Mat()
+        val vPenalty3250 = Mat()
 
         Core.multiply(
             absGx3250,
             Scalar(ORIENTATION_PENALTY_3250),
-            gxPenalty3250
+            hPenalty3250
         )
 
-        val hRaw3250 = Mat()
+        Core.multiply(
+            absGy3250,
+            Scalar(ORIENTATION_PENALTY_3250),
+            vPenalty3250
+        )
+
+        val hForce3250 = Mat()
+        val vForce3250 = Mat()
 
         Core.subtract(
             absGy3250,
-            gxPenalty3250,
-            hRaw3250
+            hPenalty3250,
+            hForce3250
+        )
+
+        Core.subtract(
+            absGx3250,
+            vPenalty3250,
+            vForce3250
         )
 
         Imgproc.threshold(
-            hRaw3250,
-            hRaw3250,
+            hForce3250,
+            hForce3250,
             0.0,
             0.0,
             Imgproc.THRESH_TOZERO
         )
 
-        val hScore3250 = Mat()
-
-        Core.normalize(
-            hRaw3250,
-            hScore3250,
-            0.0,
-            255.0,
-            Core.NORM_MINMAX,
-            CvType.CV_8U
-        )
-
-        // ---------------------------------------------------------
-        // V SCORE
-        //
-        // Evidencia cuyo gradiente dominante es horizontal:
-        // útil para fragmentos aproximadamente verticales.
-        // ---------------------------------------------------------
-        val gyPenalty3250 = Mat()
-
-        Core.multiply(
-            absGy3250,
-            Scalar(ORIENTATION_PENALTY_3250),
-            gyPenalty3250
-        )
-
-        val vRaw3250 = Mat()
-
-        Core.subtract(
-            absGx3250,
-            gyPenalty3250,
-            vRaw3250
-        )
-
         Imgproc.threshold(
-            vRaw3250,
-            vRaw3250,
+            vForce3250,
+            vForce3250,
             0.0,
             0.0,
             Imgproc.THRESH_TOZERO
         )
 
-        val vScore3250 = Mat()
+        val grad3250 = Mat()
 
-        Core.normalize(
-            vRaw3250,
-            vScore3250,
-            0.0,
-            255.0,
-            Core.NORM_MINMAX,
-            CvType.CV_8U
+        Core.max(
+            absGx3250,
+            absGy3250,
+            grad3250
         )
+
+        val dogN3250 =
+            normalizeByPercentileU83250(
+                values3250 = readF323250(dog3250),
+                percentile3250 = 99.95
+            )
+
+        val gradN3250 =
+            normalizeByPercentileU83250(
+                values3250 = readF323250(grad3250),
+                percentile3250 = 99.95
+            )
+
+        val hForceN3250 =
+            normalizeByPercentileU83250(
+                values3250 = readF323250(hForce3250),
+                percentile3250 = 99.95
+            )
+
+        val vForceN3250 =
+            normalizeByPercentileU83250(
+                values3250 = readF323250(vForce3250),
+                percentile3250 = 99.95
+            )
 
         val hEvidenceU83250 =
-            readU83250(
-                hScore3250
+            blendScores3250(
+                a3250 = dogN3250,
+                wa3250 = 0.70f,
+                b3250 = vForceN3250,
+                wb3250 = 0.22f,
+                c3250 = hForceN3250,
+                wc3250 = 0.08f
             )
 
         val vEvidenceU83250 =
-            readU83250(
-                vScore3250
+            blendScores3250(
+                a3250 = dogN3250,
+                wa3250 = 0.10f,
+                b3250 = gradN3250,
+                wb3250 = 0.42f,
+                c3250 = vForceN3250,
+                wc3250 = 0.16f,
+                d3250 = hForceN3250,
+                wd3250 = 0.02f
             )
 
-        // ---------------------------------------------------------
-        // MÁSCARAS DESPUÉS DE LA EVIDENCIA
-        //
-        // H/V EVIDENCE ya quedó construido y normalizado.
-        // No se modifica.
-        //
-        // Las máscaras trabajan sobre una COPIA:
-        // HARD -> 0
-        // SOFT -> x0.40
-        //
-        // Sólo la copia filtrada alimenta ridges/chains/anchors.
-        // ---------------------------------------------------------
         val hMaskedU83250 =
             hEvidenceU83250.copyOf()
 
@@ -315,15 +367,6 @@ object LegacyRimRepro3250 {
             softVetoMaskU83250 = softVetoMaskU83250
         )
 
-        // ---------------------------------------------------------
-        // CRESTAS DIRECCIONALES
-        //
-        // H: máximo local vertical por columna.
-        // V: máximo local horizontal por fila.
-        //
-        // Esto NO es un edge map binario.
-        // Cada muestra conserva su score 0..255.
-        // ---------------------------------------------------------
         val hRidges3250 =
             extractDirectionalRidges3250(
                 scoreU83250 = hMaskedU83250,
@@ -340,13 +383,6 @@ object LegacyRimRepro3250 {
                 direction3250 = Direction3250.V
             )
 
-        // ---------------------------------------------------------
-        // CADENAS LOCALES
-        //
-        // Sólo unimos muestras observadas cercanas.
-        // No interpolamos huecos.
-        // No asignamos sector anatómico.
-        // ---------------------------------------------------------
         val hChains3250 =
             buildChains3250(
                 ridges3250 = hRidges3250,
@@ -359,12 +395,6 @@ object LegacyRimRepro3250 {
                 direction3250 = Direction3250.V
             )
 
-        // ---------------------------------------------------------
-        // ANCLAJES POSIBLES
-        //
-        // Un anclaje = punto observado de score máximo de una cadena
-        // suficientemente coherente. Todavía NO significa aro.
-        // ---------------------------------------------------------
         val anchors3250 =
             buildPossibleAnchors3250(
                 hChains3250 = hChains3250,
@@ -383,16 +413,21 @@ object LegacyRimRepro3250 {
             )
 
         gray3250.release()
+        claheGray3250.release()
+        blurSmall3250.release()
+        blurLarge3250.release()
+        blurSmallF3250.release()
+        blurLargeF3250.release()
+        dog3250.release()
         gx3250.release()
         gy3250.release()
         absGx3250.release()
         absGy3250.release()
-        gxPenalty3250.release()
-        gyPenalty3250.release()
-        hRaw3250.release()
-        vRaw3250.release()
-        hScore3250.release()
-        vScore3250.release()
+        hPenalty3250.release()
+        vPenalty3250.release()
+        hForce3250.release()
+        vForce3250.release()
+        grad3250.release()
 
         return result3250
     }
