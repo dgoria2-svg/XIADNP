@@ -117,6 +117,7 @@ object LegacyRimRepro3250 {
         val vEvidenceU83250: ByteArray,
         val hMaskedU83250: ByteArray,
         val vMaskedU83250: ByteArray,
+        val finalBinaryU83250: ByteArray,
         val hChains3250: List<Chain3250>,
         val vChains3250: List<Chain3250>,
         val anchors3250: List<Anchor3250>
@@ -375,6 +376,29 @@ object LegacyRimRepro3250 {
             softVetoMaskU83250 = softVetoMaskU83250
         )
 
+        val supportScoreU83250 =
+            buildLegacySupportScore3250(
+                hEvidenceU83250 = hEvidenceU83250,
+                vEvidenceU83250 = vEvidenceU83250
+            )
+
+        val gxF3250 =
+            readF323250(gx3250)
+
+        val gyF3250 =
+            readF323250(gy3250)
+
+        val finalBinaryU83250 =
+            buildFinalBinary3250(
+                scoreU83250 = supportScoreU83250,
+                gxF3250 = gxF3250,
+                gyF3250 = gyF3250,
+                w3250 = w3250,
+                h3250 = h3250,
+                hardVetoMaskU83250 = hardVetoMaskU83250,
+                softVetoMaskU83250 = softVetoMaskU83250
+            )
+
         val hRidges3250 =
             extractDirectionalRidges3250(
                 scoreU83250 = hMaskedU83250,
@@ -415,6 +439,7 @@ object LegacyRimRepro3250 {
                 vEvidenceU83250 = vEvidenceU83250,
                 hMaskedU83250 = hMaskedU83250,
                 vMaskedU83250 = vMaskedU83250,
+                finalBinaryU83250 = finalBinaryU83250,
                 hChains3250 = hChains3250,
                 vChains3250 = vChains3250,
                 anchors3250 = anchors3250
