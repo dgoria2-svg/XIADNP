@@ -1319,6 +1319,381 @@ object LegacyRimRepro3250 {
         return out3250
     }
 
+    private fun buildFinalBinary3250(
+        scoreU83250: ByteArray,
+        gxF3250: FloatArray,
+        gyF3250: FloatArray,
+        w3250: Int,
+        h3250: Int,
+        hardVetoMaskU83250: ByteArray?,
+        softVetoMaskU83250: ByteArray?
+    ): ByteArray {
+
+        val n3250 =
+            w3250 * h3250
+
+        require(scoreU83250.size == n3250)
+        require(gxF3250.size == n3250)
+        require(gyF3250.size == n3250)
+
+        if (hardVetoMaskU83250 != null) {
+            require(hardVetoMaskU83250.size == n3250)
+        }
+
+        if (softVetoMaskU83250 != null) {
+            require(softVetoMaskU83250.size == n3250)
+        }
+
+        val nxMap3250 =
+            FloatArray(n3250)
+
+        val nyMap3250 =
+            FloatArray(n3250)
+
+        for (i3250 in 0 until n3250) {
+
+            val gx3250 =
+                gxF3250[i3250]
+
+            val gy3250 =
+                gyF3250[i3250]
+
+            val mag3250 =
+                hypot(
+                    gx3250.toDouble(),
+                    gy3250.toDouble()
+                ).toFloat()
+
+            if (mag3250 > 1e-6f) {
+                nxMap3250[i3250] = gx3250 / mag3250
+                nyMap3250[i3250] = gy3250 / mag3250
+            }
+        }
+
+        val candidateMask3250 =
+            ByteArray(n3250)
+
+        val strongMask3250 =
+            ByteArray(n3250)
+
+        for (i3250 in 0 until n3250) {
+
+            val hardHit3250 =
+                hardVetoMaskU83250 != null &&
+                        (hardVetoMaskU83250[i3250].toInt() and 0xFF) != 0
+
+            if (hardHit3250) {
+                continue
+            }
+
+            val score3250 =
+                scoreU83250[i3250].toInt() and 0xFF
+
+            val softHit3250 =
+                softVetoMaskU83250 != null &&
+                        (softVetoMaskU83250[i3250].toInt() and 0xFF) != 0
+
+            val blockedBySoft3250 =
+                softHit3250 &&
+                        score3250 >= BINARY_WEAK_FLOOR_3250 &&
+                        score3250 < BINARY_STRONG_3250
+
+            if (
+                score3250 >= BINARY_WEAK_FLOOR_3250 &&
+                !blockedBySoft3250
+            ) {
+                candidateMask3250[i3250] = 1
+            }
+
+            if (score3250 >= BINARY_STRONG_3250) {
+                strongMask3250[i3250] = 1
+            }
+        }
+
+        val coherentMask3250 =
+            ByteArray(n3250)
+
+        val r3250 =
+            BINARY_COHERENCE_RADIUS_3250
+
+        for (y3250 in r3250 until h3250 - r3250) {
+
+            for (x3250 in r3250 until w3250 - r3250) {
+
+                val i3250 =
+                    y3250 * w3250 + x3250
+
+                if (candidateMask3250[i3250].toInt() == 0) {
+                    continue
+                }
+
+                val nx3250 =
+                    nxMap3250[i3250]
+
+                val ny3250 =
+                    nyMap3250[i3250]
+
+                if (nx3250 == 0f && ny3250 == 0f) {
+                    continue
+                }
+
+                val tx3250 =
+                    -ny3250
+
+                val ty3250 =
+                    nx3250
+
+                var goodNeighbors3250 = 0
+
+                loopNeighbors@ for (dy3250 in -r3250..r3250) {
+
+                    for (dx3250 in -r3250..r3250) {
+
+                        if (dx3250 == 0 && dy3250 == 0) {
+                            continue
+                        }
+
+                        val xx3250 =
+                            x3250 + dx3250
+
+                        val yy3250 =
+                            y3250 + dy3250
+
+                        val j3250 =
+                            yy3250 * w3250 + xx3250
+
+                        if (candidateMask3250[j3250].toInt() == 0) {
+                            continue
+                        }
+
+                        val nx23250 =
+                            nxMap3250[j3250]
+
+                        val ny23250 =
+                            nyMap3250[j3250]
+
+                        if (nx23250 == 0f && ny23250 == 0f) {
+                            continue
+                        }
+
+                        val orientationDot3250 =
+                            abs(
+                                nx3250 * nx23250 +
+                                        ny3250 * ny23250
+                            )
+
+                        if (
+                            orientationDot3250 <
+                            BINARY_ORIENTATION_COS_35_3250
+                        ) {
+                            continue
+                        }
+
+                        val dxF3250 =
+                            dx3250.toFloat()
+
+                        val dyF3250 =
+                            dy3250.toFloat()
+
+                        val along3250 =
+                            abs(
+                                dxF3250 * tx3250 +
+                                        dyF3250 * ty3250
+                            )
+
+                        val across3250 =
+                            abs(
+                                dxF3250 * nx3250 +
+                                        dyF3250 * ny3250
+                            )
+
+                        if (along3250 >= across3250) {
+
+                            goodNeighbors3250++
+
+                            if (
+                                goodNeighbors3250 >=
+                                BINARY_COHERENCE_MIN_NEIGHBORS_3250
+                            ) {
+                                coherentMask3250[i3250] = 1
+                                break@loopNeighbors
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        for (i3250 in 0 until n3250) {
+            if (strongMask3250[i3250].toInt() != 0) {
+                coherentMask3250[i3250] = 1
+            }
+        }
+
+        val reconstructedU83250 =
+            ByteArray(n3250)
+
+        val queue3250 =
+            IntArray(n3250)
+
+        var qHead3250 = 0
+        var qTail3250 = 0
+
+        for (i3250 in 0 until n3250) {
+
+            if (strongMask3250[i3250].toInt() != 0) {
+
+                reconstructedU83250[i3250] =
+                    0xFF.toByte()
+
+                queue3250[qTail3250++] =
+                    i3250
+            }
+        }
+
+        while (qHead3250 < qTail3250) {
+
+            val i3250 =
+                queue3250[qHead3250++]
+
+            val x3250 =
+                i3250 % w3250
+
+            val y3250 =
+                i3250 / w3250
+
+            val nx3250 =
+                nxMap3250[i3250]
+
+            val ny3250 =
+                nyMap3250[i3250]
+
+            if (nx3250 == 0f && ny3250 == 0f) {
+                continue
+            }
+
+            val tx3250 =
+                -ny3250
+
+            val ty3250 =
+                nx3250
+
+            for (dy3250 in -1..1) {
+
+                for (dx3250 in -1..1) {
+
+                    if (dx3250 == 0 && dy3250 == 0) {
+                        continue
+                    }
+
+                    val xx3250 =
+                        x3250 + dx3250
+
+                    val yy3250 =
+                        y3250 + dy3250
+
+                    if (xx3250 <= 0 || xx3250 >= w3250 - 1) {
+                        continue
+                    }
+
+                    if (yy3250 <= 0 || yy3250 >= h3250 - 1) {
+                        continue
+                    }
+
+                    val j3250 =
+                        yy3250 * w3250 + xx3250
+
+                    val hardHit3250 =
+                        hardVetoMaskU83250 != null &&
+                                (hardVetoMaskU83250[j3250].toInt() and 0xFF) != 0
+
+                    if (hardHit3250) {
+                        continue
+                    }
+
+                    if (
+                        (reconstructedU83250[j3250].toInt() and 0xFF) != 0
+                    ) {
+                        continue
+                    }
+
+                    if (coherentMask3250[j3250].toInt() == 0) {
+                        continue
+                    }
+
+                    val nx23250 =
+                        nxMap3250[j3250]
+
+                    val ny23250 =
+                        nyMap3250[j3250]
+
+                    if (nx23250 == 0f && ny23250 == 0f) {
+                        continue
+                    }
+
+                    val orientationDot3250 =
+                        abs(
+                            nx3250 * nx23250 +
+                                    ny3250 * ny23250
+                        )
+
+                    if (
+                        orientationDot3250 <
+                        BINARY_ORIENTATION_COS_35_3250
+                    ) {
+                        continue
+                    }
+
+                    val dxF3250 =
+                        dx3250.toFloat()
+
+                    val dyF3250 =
+                        dy3250.toFloat()
+
+                    val along3250 =
+                        abs(
+                            dxF3250 * tx3250 +
+                                    dyF3250 * ty3250
+                        )
+
+                    val across3250 =
+                        abs(
+                            dxF3250 * nx3250 +
+                                    dyF3250 * ny3250
+                        )
+
+                    if (
+                        along3250 + 1e-6f <
+                        BINARY_TANGENT_TO_NORMAL_MIN_RATIO_3250 *
+                        across3250
+                    ) {
+                        continue
+                    }
+
+                    reconstructedU83250[j3250] =
+                        0xFF.toByte()
+
+                    queue3250[qTail3250++] =
+                        j3250
+                }
+            }
+        }
+
+        if (hardVetoMaskU83250 != null) {
+
+            for (i3250 in 0 until n3250) {
+
+                if (
+                    (hardVetoMaskU83250[i3250].toInt() and 0xFF) != 0
+                ) {
+                    reconstructedU83250[i3250] = 0
+                }
+            }
+        }
+
+        return reconstructedU83250
+    }
+
     private fun u8ToBitmap3250(
         dataU83250: ByteArray,
         w3250: Int,
