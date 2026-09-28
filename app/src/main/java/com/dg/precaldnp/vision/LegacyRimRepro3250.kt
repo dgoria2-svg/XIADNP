@@ -2,46 +2,123 @@ package com.dg.precaldnp.vision
 
 import android.content.Context
 import android.graphics.Bitmap
+import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.Paint
+import android.graphics.PointF
 import android.util.Log
 import org.opencv.android.Utils
 import org.opencv.core.Core
 import org.opencv.core.CvType
 import org.opencv.core.Mat
 import org.opencv.core.Scalar
-import org.opencv.core.Size
 import org.opencv.imgproc.Imgproc
+import kotlin.math.abs
+import kotlin.math.hypot
+import kotlin.math.max
+import kotlin.math.min
 
 /**
- * Camino experimental DNP rescatado desde los viejos rim_*.
+ * Experimento DNP sobre evidencia direccional continua.
  *
- * Base recuperada:
- * - Scharr X/Y
- * - H = max(|Gy| - 0.60*|Gx|, 0)
- * - V = max(|Gx| - 0.60*|Gy|, 0)
- * - NORM_MINMAX
- * - Canny 50/150 + dilate CROSS 3x3
+ * NO construye un binario de aro.
+ * NO decide TOP/BOTTOM/NASAL/TEMPORAL.
+ * NO usa posición ni escala previa del FIL.
  *
- * Único agregado actual:
- * - máscaras anatómicas DNP
+ * Hace solamente:
+ *
+ * gray
+ *   -> Scharr X/Y
+ *   -> H = max(|Gy| - 0.60*|Gx|, 0)
+ *   -> V = max(|Gx| - 0.60*|Gy|, 0)
+ *   -> NORM_MINMAX
+ *   -> máscaras anatómicas
+ *   -> crestas direccionales observadas
+ *   -> cadenas por continuidad local
+ *   -> anclajes posibles
+ *
+ * Las cadenas contienen únicamente muestras observadas del score.
+ * No se interpolan huecos y no se inventa geometría.
  *
  * Sigue siendo AUDIT ONLY.
  */
 object LegacyRimRepro3250 {
 
-    private const val ORIENTATION_PENALTY_3250 = 0.60
-    private const val CANNY_LOW_3250 = 50.0
-    private const val CANNY_HIGH_3250 = 150.0
+    private const val TAG = "LegacyRimRepro3250"
 
-    // SOFT no elimina: solamente baja la evidencia.
+    private const val ORIENTATION_PENALTY_3250 = 0.60
     private const val SOFT_KEEP_3250 = 0.40
+
+    // Piso mínimo para aceptar una cresta del score como evidencia observable.
+    // No convierte el mapa completo a binario: sólo evita encadenar ruido casi cero.
+    private const val RIDGE_MIN_SCORE_3250 = 28
+
+    // En cada columna (H) / fila (V) conservamos varias hipótesis.
+    private const val MAX_RIDGES_PER_SLICE_3250 = 6
+
+    // Uniones exclusivamente locales: no se rellenan huecos largos.
+    private const val MAX_PRIMARY_GAP_3250 = 4
+    private const val MAX_SECONDARY_JUMP_BASE_3250 = 3.0f
+    private const val MAX_SECONDARY_JUMP_PER_GAP_3250 = 1.75f
+
+    private const val MIN_CHAIN_POINTS_3250 = 5
+    private const val MIN_CHAIN_SPAN_3250 = 14f
+    private const val MIN_CHAIN_MEAN_SCORE_3250 = 24f
+
+    private const val MAX_ANCHORS_PER_DIRECTION_3250 = 12
+    private const val MAX_CHAINS_TO_DRAW_PER_DIRECTION_3250 = 24
+
+    enum class Direction3250 {
+        H,
+        V
+    }
+
+    data class RidgePoint3250(
+        val point3250: PointF,
+        val score3250: Int
+    )
+
+    data class Chain3250(
+        val chainId3250: Int,
+        val direction3250: Direction3250,
+        val points3250: List<RidgePoint3250>,
+        val meanScore3250: Float,
+        val maxScore3250: Int,
+        val primarySpanPx3250: Float,
+        val arcLengthPx3250: Float,
+        val smoothnessPx3250: Float,
+        val quality3250: Float
+    )
+
+    data class Anchor3250(
+        val chainId3250: Int,
+        val direction3250: Direction3250,
+        val point3250: PointF,
+        val score3250: Int,
+        val chainQuality3250: Float
+    )
 
     data class Result3250(
         val hScoreU83250: ByteArray,
         val vScoreU83250: ByteArray,
-        val edgesU83250: ByteArray,
-        val edgeNz3250: Int
+        val hChains3250: List<Chain3250>,
+        val vChains3250: List<Chain3250>,
+        val anchors3250: List<Anchor3250>
     )
+
+    private data class RidgeSample3250(
+        val primary3250: Int,
+        val secondary3250: Int,
+        val score3250: Int
+    )
+
+    private class MutableChain3250(
+        val chainId3250: Int,
+        val direction3250: Direction3250
+    ) {
+        val samples3250 =
+            ArrayList<RidgeSample3250>()
+    }
 
     fun build3250(
         grayU83250: ByteArray,
@@ -51,7 +128,8 @@ object LegacyRimRepro3250 {
         softVetoMaskU83250: ByteArray? = null
     ): Result3250 {
 
-        val n3250 = w3250 * h3250
+        val n3250 =
+            w3250 * h3250
 
         require(w3250 > 0 && h3250 > 0)
         require(grayU83250.size == n3250)
@@ -66,7 +144,11 @@ object LegacyRimRepro3250 {
 
         val gray3250 =
             Mat(h3250, w3250, CvType.CV_8UC1).apply {
-                put(0, 0, grayU83250)
+                put(
+                    0,
+                    0,
+                    grayU83250
+                )
             }
 
         val gx3250 = Mat()
@@ -103,7 +185,12 @@ object LegacyRimRepro3250 {
             absGy3250
         )
 
-        // H = max(|Gy| - 0.60 * |Gx|, 0)
+        // ---------------------------------------------------------
+        // H SCORE
+        //
+        // Evidencia cuyo gradiente dominante es vertical:
+        // útil para fragmentos aproximadamente horizontales.
+        // ---------------------------------------------------------
         val gxPenalty3250 = Mat()
 
         Core.multiply(
@@ -139,7 +226,12 @@ object LegacyRimRepro3250 {
             CvType.CV_8U
         )
 
-        // V = max(|Gx| - 0.60 * |Gy|, 0)
+        // ---------------------------------------------------------
+        // V SCORE
+        //
+        // Evidencia cuyo gradiente dominante es horizontal:
+        // útil para fragmentos aproximadamente verticales.
+        // ---------------------------------------------------------
         val gyPenalty3250 = Mat()
 
         Core.multiply(
@@ -185,6 +277,9 @@ object LegacyRimRepro3250 {
                 vScore3250
             )
 
+        // Anatomía después del score:
+        // HARD elimina evidencia.
+        // SOFT conserva evidencia pero con menor autoridad.
         applyAnatomyMasksToScore3250(
             scoreU83250 = hScoreU83250,
             hardVetoMaskU83250 = hardVetoMaskU83250,
@@ -197,55 +292,70 @@ object LegacyRimRepro3250 {
             softVetoMaskU83250 = softVetoMaskU83250
         )
 
-        // Edge histórico intacto:
-        // Canny(gray, 50, 150, aperture=3, L2=false) + CROSS 3x3.
-        val canny3250 = Mat()
-
-        Imgproc.Canny(
-            gray3250,
-            canny3250,
-            CANNY_LOW_3250,
-            CANNY_HIGH_3250,
-            3,
-            false
-        )
-
-        val cross3250 =
-            Imgproc.getStructuringElement(
-                Imgproc.MORPH_CROSS,
-                Size(3.0, 3.0)
+        // ---------------------------------------------------------
+        // CRESTAS DIRECCIONALES
+        //
+        // H: máximo local vertical por columna.
+        // V: máximo local horizontal por fila.
+        //
+        // Esto NO es un edge map binario.
+        // Cada muestra conserva su score 0..255.
+        // ---------------------------------------------------------
+        val hRidges3250 =
+            extractDirectionalRidges3250(
+                scoreU83250 = hScoreU83250,
+                w3250 = w3250,
+                h3250 = h3250,
+                direction3250 = Direction3250.H
             )
 
-        val edges3250 = Mat()
-
-        Imgproc.dilate(
-            canny3250,
-            edges3250,
-            cross3250
-        )
-
-        val edgesU83250 =
-            readU83250(
-                edges3250
+        val vRidges3250 =
+            extractDirectionalRidges3250(
+                scoreU83250 = vScoreU83250,
+                w3250 = w3250,
+                h3250 = h3250,
+                direction3250 = Direction3250.V
             )
 
-        // HARD sí se aplica al binario.
-        // SOFT no: un edge binario no tiene nivel que atenuar sin cambiar
-        // el comportamiento histórico.
-        if (hardVetoMaskU83250 != null) {
-            for (i3250 in edgesU83250.indices) {
-                if (
-                    (hardVetoMaskU83250[i3250].toInt() and 0xFF) != 0
-                ) {
-                    edgesU83250[i3250] = 0
-                }
-            }
-        }
+        // ---------------------------------------------------------
+        // CADENAS LOCALES
+        //
+        // Sólo unimos muestras observadas cercanas.
+        // No interpolamos huecos.
+        // No asignamos sector anatómico.
+        // ---------------------------------------------------------
+        val hChains3250 =
+            buildChains3250(
+                ridges3250 = hRidges3250,
+                direction3250 = Direction3250.H
+            )
 
-        val edgeNz3250 =
-            edgesU83250.count {
-                (it.toInt() and 0xFF) != 0
-            }
+        val vChains3250 =
+            buildChains3250(
+                ridges3250 = vRidges3250,
+                direction3250 = Direction3250.V
+            )
+
+        // ---------------------------------------------------------
+        // ANCLAJES POSIBLES
+        //
+        // Un anclaje = punto observado de score máximo de una cadena
+        // suficientemente coherente. Todavía NO significa aro.
+        // ---------------------------------------------------------
+        val anchors3250 =
+            buildPossibleAnchors3250(
+                hChains3250 = hChains3250,
+                vChains3250 = vChains3250
+            )
+
+        val result3250 =
+            Result3250(
+                hScoreU83250 = hScoreU83250,
+                vScoreU83250 = vScoreU83250,
+                hChains3250 = hChains3250,
+                vChains3250 = vChains3250,
+                anchors3250 = anchors3250
+            )
 
         gray3250.release()
         gx3250.release()
@@ -258,16 +368,8 @@ object LegacyRimRepro3250 {
         vRaw3250.release()
         hScore3250.release()
         vScore3250.release()
-        canny3250.release()
-        cross3250.release()
-        edges3250.release()
 
-        return Result3250(
-            hScoreU83250 = hScoreU83250,
-            vScoreU83250 = vScoreU83250,
-            edgesU83250 = edgesU83250,
-            edgeNz3250 = edgeNz3250
-        )
+        return result3250
     }
 
     fun runAuditFromBitmap3250(
@@ -343,7 +445,7 @@ object LegacyRimRepro3250 {
                 softVetoMaskU83250 = softVetoMaskU83250
             )
 
-        fun save3250(
+        fun saveU83250(
             dataU83250: ByteArray,
             name3250: String
         ) {
@@ -365,33 +467,680 @@ object LegacyRimRepro3250 {
             bmp3250.recycle()
         }
 
-        save3250(
+        saveU83250(
             result3250.hScoreU83250,
             "LEGACY_REPRO_${debugTag3250}_HSCORE.png"
         )
 
-        save3250(
+        saveU83250(
             result3250.vScoreU83250,
             "LEGACY_REPRO_${debugTag3250}_VSCORE.png"
         )
 
-        save3250(
-            result3250.edgesU83250,
-            "LEGACY_REPRO_${debugTag3250}_EDGES.png"
-        )
+        val chainsBmp3250 =
+            renderChains3250(
+                grayU83250 = grayU83250,
+                w3250 = roi3250.width(),
+                h3250 = roi3250.height(),
+                result3250 = result3250
+            )
+
+        EdgeMapPolylineDebugRenderer3250
+            .saveBitmapToGallery3250(
+                context = ctx3250,
+                bitmap = chainsBmp3250,
+                name = "LEGACY_REPRO_${debugTag3250}_CHAINS.png"
+            )
+
+        chainsBmp3250.recycle()
 
         Log.d(
-            "LegacyRimRepro3250",
+            TAG,
             "LEGACY_RIM_REPRO3250[$debugTag3250] " +
-                    "source=GRAY_ORIGINAL " +
-                    "base=NORM_MINMAX_CANNY_50_150 " +
-                    "softKeep=$SOFT_KEEP_3250 " +
-                    "edgeNZ=${result3250.edgeNz3250}"
+                    "mode=SOFT_HV_CHAINS " +
+                    "hChains=${result3250.hChains3250.size} " +
+                    "vChains=${result3250.vChains3250.size} " +
+                    "anchors=${result3250.anchors3250.size} " +
+                    "ridgeMin=$RIDGE_MIN_SCORE_3250 " +
+                    "maxGap=$MAX_PRIMARY_GAP_3250"
         )
+
+        result3250.hChains3250
+            .take(8)
+            .forEach { chain3250 ->
+                Log.d(
+                    TAG,
+                    "LEGACY_CHAIN3250[$debugTag3250] " +
+                            "id=${chain3250.chainId3250} dir=H " +
+                            "pts=${chain3250.points3250.size} " +
+                            "span=${fmt13250(chain3250.primarySpanPx3250)} " +
+                            "mean=${fmt13250(chain3250.meanScore3250)} " +
+                            "smooth=${fmt13250(chain3250.smoothnessPx3250)} " +
+                            "q=${fmt13250(chain3250.quality3250)}"
+                )
+            }
+
+        result3250.vChains3250
+            .take(8)
+            .forEach { chain3250 ->
+                Log.d(
+                    TAG,
+                    "LEGACY_CHAIN3250[$debugTag3250] " +
+                            "id=${chain3250.chainId3250} dir=V " +
+                            "pts=${chain3250.points3250.size} " +
+                            "span=${fmt13250(chain3250.primarySpanPx3250)} " +
+                            "mean=${fmt13250(chain3250.meanScore3250)} " +
+                            "smooth=${fmt13250(chain3250.smoothnessPx3250)} " +
+                            "q=${fmt13250(chain3250.quality3250)}"
+                )
+            }
 
         gray3250.release()
         rgba3250.release()
         roiBmp3250.recycle()
+    }
+
+    private fun extractDirectionalRidges3250(
+        scoreU83250: ByteArray,
+        w3250: Int,
+        h3250: Int,
+        direction3250: Direction3250
+    ): List<RidgeSample3250> {
+
+        val out3250 =
+            ArrayList<RidgeSample3250>()
+
+        val primarySize3250 =
+            if (direction3250 == Direction3250.H) {
+                w3250
+            } else {
+                h3250
+            }
+
+        val secondarySize3250 =
+            if (direction3250 == Direction3250.H) {
+                h3250
+            } else {
+                w3250
+            }
+
+        fun scoreAt3250(
+            primary3250: Int,
+            secondary3250: Int
+        ): Int {
+
+            val x3250 =
+                if (direction3250 == Direction3250.H) {
+                    primary3250
+                } else {
+                    secondary3250
+                }
+
+            val y3250 =
+                if (direction3250 == Direction3250.H) {
+                    secondary3250
+                } else {
+                    primary3250
+                }
+
+            return scoreU83250[
+                y3250 * w3250 + x3250
+            ].toInt() and 0xFF
+        }
+
+        for (primary3250 in 0 until primarySize3250) {
+
+            val slice3250 =
+                ArrayList<RidgeSample3250>()
+
+            for (secondary3250 in 1 until secondarySize3250 - 1) {
+
+                val s3250 =
+                    scoreAt3250(
+                        primary3250,
+                        secondary3250
+                    )
+
+                if (s3250 < RIDGE_MIN_SCORE_3250) {
+                    continue
+                }
+
+                val before3250 =
+                    scoreAt3250(
+                        primary3250,
+                        secondary3250 - 1
+                    )
+
+                val after3250 =
+                    scoreAt3250(
+                        primary3250,
+                        secondary3250 + 1
+                    )
+
+                if (
+                    s3250 < before3250 ||
+                    s3250 < after3250
+                ) {
+                    continue
+                }
+
+                slice3250 +=
+                    RidgeSample3250(
+                        primary3250 = primary3250,
+                        secondary3250 = secondary3250,
+                        score3250 = s3250
+                    )
+            }
+
+            slice3250
+                .sortedWith(
+                    compareByDescending<RidgeSample3250> {
+                        it.score3250
+                    }
+                        .thenBy {
+                            it.secondary3250
+                        }
+                )
+                .take(MAX_RIDGES_PER_SLICE_3250)
+                .forEach {
+                    out3250 += it
+                }
+        }
+
+        return out3250
+    }
+
+    private fun buildChains3250(
+        ridges3250: List<RidgeSample3250>,
+        direction3250: Direction3250
+    ): List<Chain3250> {
+
+        if (ridges3250.isEmpty()) {
+            return emptyList()
+        }
+
+        val byPrimary3250 =
+            ridges3250
+                .groupBy {
+                    it.primary3250
+                }
+
+        val mutableChains3250 =
+            ArrayList<MutableChain3250>()
+
+        var nextChainId3250 = 0
+
+        val primaryKeys3250 =
+            byPrimary3250.keys.sorted()
+
+        for (primary3250 in primaryKeys3250) {
+
+            val slice3250 =
+                byPrimary3250[primary3250]
+                    .orEmpty()
+                    .sortedByDescending {
+                        it.score3250
+                    }
+
+            val usedChainIds3250 =
+                HashSet<Int>()
+
+            for (candidate3250 in slice3250) {
+
+                var bestChain3250: MutableChain3250? = null
+                var bestCost3250 =
+                    Float.POSITIVE_INFINITY
+
+                for (chain3250 in mutableChains3250) {
+
+                    if (chain3250.chainId3250 in usedChainIds3250) {
+                        continue
+                    }
+
+                    val last3250 =
+                        chain3250.samples3250.lastOrNull()
+                            ?: continue
+
+                    val gap3250 =
+                        candidate3250.primary3250 -
+                                last3250.primary3250
+
+                    if (
+                        gap3250 <= 0 ||
+                        gap3250 > MAX_PRIMARY_GAP_3250
+                    ) {
+                        continue
+                    }
+
+                    val predictedSecondary3250 =
+                        predictSecondary3250(
+                            chain3250.samples3250,
+                            gap3250
+                        )
+
+                    val delta3250 =
+                        abs(
+                            candidate3250.secondary3250.toFloat() -
+                                    predictedSecondary3250
+                        )
+
+                    val allowed3250 =
+                        MAX_SECONDARY_JUMP_BASE_3250 +
+                                MAX_SECONDARY_JUMP_PER_GAP_3250 *
+                                gap3250.toFloat()
+
+                    if (delta3250 > allowed3250) {
+                        continue
+                    }
+
+                    // Menor desviación geométrica gana.
+                    // Score sólo rompe empates; no reemplaza continuidad.
+                    val cost3250 =
+                        delta3250 -
+                                candidate3250.score3250.toFloat() * 0.002f
+
+                    if (cost3250 < bestCost3250) {
+                        bestCost3250 = cost3250
+                        bestChain3250 = chain3250
+                    }
+                }
+
+                if (bestChain3250 != null) {
+
+                    bestChain3250.samples3250 +=
+                        candidate3250
+
+                    usedChainIds3250 +=
+                        bestChain3250.chainId3250
+
+                } else {
+
+                    val newChain3250 =
+                        MutableChain3250(
+                            chainId3250 = nextChainId3250++,
+                            direction3250 = direction3250
+                        )
+
+                    newChain3250.samples3250 +=
+                        candidate3250
+
+                    mutableChains3250 +=
+                        newChain3250
+
+                    usedChainIds3250 +=
+                        newChain3250.chainId3250
+                }
+            }
+        }
+
+        return mutableChains3250
+            .mapNotNull {
+                finalizeChain3250(it)
+            }
+            .sortedWith(
+                compareByDescending<Chain3250> {
+                    it.quality3250
+                }
+                    .thenByDescending {
+                        it.primarySpanPx3250
+                    }
+                    .thenByDescending {
+                        it.meanScore3250
+                    }
+            )
+    }
+
+    private fun predictSecondary3250(
+        samples3250: List<RidgeSample3250>,
+        gap3250: Int
+    ): Float {
+
+        val last3250 =
+            samples3250.last()
+
+        if (samples3250.size < 2) {
+            return last3250.secondary3250.toFloat()
+        }
+
+        val prev3250 =
+            samples3250[
+                samples3250.lastIndex - 1
+            ]
+
+        val dp3250 =
+            last3250.primary3250 -
+                    prev3250.primary3250
+
+        if (dp3250 <= 0) {
+            return last3250.secondary3250.toFloat()
+        }
+
+        val slope3250 =
+            (
+                    last3250.secondary3250 -
+                            prev3250.secondary3250
+                    ).toFloat() /
+                    dp3250.toFloat()
+
+        return last3250.secondary3250.toFloat() +
+                slope3250 * gap3250.toFloat()
+    }
+
+    private fun finalizeChain3250(
+        mutable3250: MutableChain3250
+    ): Chain3250? {
+
+        val samples3250 =
+            mutable3250.samples3250
+
+        if (samples3250.size < MIN_CHAIN_POINTS_3250) {
+            return null
+        }
+
+        val primarySpan3250 =
+            (
+                    samples3250.last().primary3250 -
+                            samples3250.first().primary3250
+                    ).toFloat()
+
+        if (primarySpan3250 < MIN_CHAIN_SPAN_3250) {
+            return null
+        }
+
+        val meanScore3250 =
+            samples3250
+                .map {
+                    it.score3250
+                }
+                .average()
+                .toFloat()
+
+        if (meanScore3250 < MIN_CHAIN_MEAN_SCORE_3250) {
+            return null
+        }
+
+        val maxScore3250 =
+            samples3250.maxOf {
+                it.score3250
+            }
+
+        val points3250 =
+            samples3250.map {
+                val point3250 =
+                    if (
+                        mutable3250.direction3250 ==
+                        Direction3250.H
+                    ) {
+                        PointF(
+                            it.primary3250.toFloat(),
+                            it.secondary3250.toFloat()
+                        )
+                    } else {
+                        PointF(
+                            it.secondary3250.toFloat(),
+                            it.primary3250.toFloat()
+                        )
+                    }
+
+                RidgePoint3250(
+                    point3250 = point3250,
+                    score3250 = it.score3250
+                )
+            }
+
+        var arcLength3250 = 0f
+
+        for (i3250 in 1 until points3250.size) {
+
+            val a3250 =
+                points3250[i3250 - 1].point3250
+
+            val b3250 =
+                points3250[i3250].point3250
+
+            arcLength3250 +=
+                hypot(
+                    (b3250.x - a3250.x).toDouble(),
+                    (b3250.y - a3250.y).toDouble()
+                ).toFloat()
+        }
+
+        val smoothness3250 =
+            chainSmoothness3250(
+                samples3250
+            )
+
+        val lengthFactor3250 =
+            min(
+                1f,
+                primarySpan3250 / 80f
+            )
+
+        val smoothFactor3250 =
+            1f /
+                    (
+                            1f +
+                                    smoothness3250 * 0.30f
+                            )
+
+        val quality3250 =
+            meanScore3250 *
+                    (
+                            0.35f +
+                                    0.65f * lengthFactor3250
+                            ) *
+                    smoothFactor3250
+
+        return Chain3250(
+            chainId3250 = mutable3250.chainId3250,
+            direction3250 = mutable3250.direction3250,
+            points3250 = points3250,
+            meanScore3250 = meanScore3250,
+            maxScore3250 = maxScore3250,
+            primarySpanPx3250 = primarySpan3250,
+            arcLengthPx3250 = arcLength3250,
+            smoothnessPx3250 = smoothness3250,
+            quality3250 = quality3250
+        )
+    }
+
+    private fun chainSmoothness3250(
+        samples3250: List<RidgeSample3250>
+    ): Float {
+
+        if (samples3250.size < 3) {
+            return 0f
+        }
+
+        var sum3250 = 0f
+        var n3250 = 0
+
+        for (i3250 in 2 until samples3250.size) {
+
+            val a3250 =
+                samples3250[i3250 - 2]
+
+            val b3250 =
+                samples3250[i3250 - 1]
+
+            val c3250 =
+                samples3250[i3250]
+
+            val d1Primary3250 =
+                b3250.primary3250 -
+                        a3250.primary3250
+
+            val d2Primary3250 =
+                c3250.primary3250 -
+                        b3250.primary3250
+
+            if (
+                d1Primary3250 <= 0 ||
+                d2Primary3250 <= 0
+            ) {
+                continue
+            }
+
+            val slope13250 =
+                (
+                        b3250.secondary3250 -
+                                a3250.secondary3250
+                        ).toFloat() /
+                        d1Primary3250.toFloat()
+
+            val slope23250 =
+                (
+                        c3250.secondary3250 -
+                                b3250.secondary3250
+                        ).toFloat() /
+                        d2Primary3250.toFloat()
+
+            sum3250 +=
+                abs(
+                    slope23250 -
+                            slope13250
+                )
+
+            n3250++
+        }
+
+        return if (n3250 > 0) {
+            sum3250 / n3250.toFloat()
+        } else {
+            0f
+        }
+    }
+
+    private fun buildPossibleAnchors3250(
+        hChains3250: List<Chain3250>,
+        vChains3250: List<Chain3250>
+    ): List<Anchor3250> {
+
+        fun anchorsFrom3250(
+            chains3250: List<Chain3250>
+        ): List<Anchor3250> {
+
+            return chains3250
+                .take(MAX_ANCHORS_PER_DIRECTION_3250)
+                .mapNotNull { chain3250 ->
+
+                    val strongest3250 =
+                        chain3250.points3250
+                            .maxByOrNull {
+                                it.score3250
+                            }
+                            ?: return@mapNotNull null
+
+                    Anchor3250(
+                        chainId3250 = chain3250.chainId3250,
+                        direction3250 = chain3250.direction3250,
+                        point3250 = strongest3250.point3250,
+                        score3250 = strongest3250.score3250,
+                        chainQuality3250 = chain3250.quality3250
+                    )
+                }
+        }
+
+        return anchorsFrom3250(hChains3250) +
+                anchorsFrom3250(vChains3250)
+    }
+
+    private fun renderChains3250(
+        grayU83250: ByteArray,
+        w3250: Int,
+        h3250: Int,
+        result3250: Result3250
+    ): Bitmap {
+
+        val base3250 =
+            u8ToBitmap3250(
+                dataU83250 = grayU83250,
+                w3250 = w3250,
+                h3250 = h3250
+            )
+                .copy(
+                    Bitmap.Config.ARGB_8888,
+                    true
+                )
+
+        val canvas3250 =
+            Canvas(base3250)
+
+        val hPaint3250 =
+            Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = Color.rgb(255, 140, 0)
+                style = Paint.Style.STROKE
+                strokeWidth = 2.0f
+            }
+
+        val vPaint3250 =
+            Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = Color.CYAN
+                style = Paint.Style.STROKE
+                strokeWidth = 2.0f
+            }
+
+        val anchorPaint3250 =
+            Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = Color.YELLOW
+                style = Paint.Style.FILL
+            }
+
+        fun drawChains3250(
+            chains3250: List<Chain3250>,
+            paint3250: Paint
+        ) {
+
+            chains3250
+                .take(MAX_CHAINS_TO_DRAW_PER_DIRECTION_3250)
+                .forEach { chain3250 ->
+
+                    val pts3250 =
+                        chain3250.points3250
+
+                    for (i3250 in 1 until pts3250.size) {
+
+                        val a3250 =
+                            pts3250[i3250 - 1].point3250
+
+                        val b3250 =
+                            pts3250[i3250].point3250
+
+                        // Sólo se dibuja la relación observada que ya
+                        // cumplió el máximo de gap local.
+                        canvas3250.drawLine(
+                            a3250.x,
+                            a3250.y,
+                            b3250.x,
+                            b3250.y,
+                            paint3250
+                        )
+                    }
+                }
+        }
+
+        drawChains3250(
+            result3250.hChains3250,
+            hPaint3250
+        )
+
+        drawChains3250(
+            result3250.vChains3250,
+            vPaint3250
+        )
+
+        result3250.anchors3250
+            .forEach { anchor3250 ->
+
+                canvas3250.drawCircle(
+                    anchor3250.point3250.x,
+                    anchor3250.point3250.y,
+                    3.5f,
+                    anchorPaint3250
+                )
+            }
+
+        return base3250
     }
 
     private fun applyAnatomyMasksToScore3250(
@@ -405,7 +1154,8 @@ object LegacyRimRepro3250 {
             val hardHit3250 =
                 hardVetoMaskU83250 != null &&
                         (
-                                hardVetoMaskU83250[i3250].toInt() and 0xFF
+                                hardVetoMaskU83250[i3250]
+                                    .toInt() and 0xFF
                                 ) != 0
 
             if (hardHit3250) {
@@ -416,16 +1166,21 @@ object LegacyRimRepro3250 {
             val softHit3250 =
                 softVetoMaskU83250 != null &&
                         (
-                                softVetoMaskU83250[i3250].toInt() and 0xFF
+                                softVetoMaskU83250[i3250]
+                                    .toInt() and 0xFF
                                 ) != 0
 
             if (softHit3250) {
 
                 val old3250 =
-                    scoreU83250[i3250].toInt() and 0xFF
+                    scoreU83250[i3250]
+                        .toInt() and 0xFF
 
                 val new3250 =
-                    (old3250 * SOFT_KEEP_3250)
+                    (
+                            old3250 *
+                                    SOFT_KEEP_3250
+                            )
                         .toInt()
                         .coerceIn(
                             0,
@@ -457,7 +1212,8 @@ object LegacyRimRepro3250 {
         for (i3250 in dataU83250.indices) {
 
             val v3250 =
-                dataU83250[i3250].toInt() and 0xFF
+                dataU83250[i3250]
+                    .toInt() and 0xFF
 
             pixels3250[i3250] =
                 Color.rgb(
@@ -509,4 +1265,13 @@ object LegacyRimRepro3250 {
 
         return out3250
     }
+
+    private fun fmt13250(
+        value3250: Float
+    ): String =
+        String.format(
+            java.util.Locale.US,
+            "%.1f",
+            value3250
+        )
 }
