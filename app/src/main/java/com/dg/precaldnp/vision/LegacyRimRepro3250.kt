@@ -27,18 +27,13 @@ import kotlin.math.sqrt
  *
  * Flujo actual:
  * gray RAW
- * -> Scharr X/Y con escala 1/16
- * -> tensor de estructura local Jxx/Jyy/Jxy
- * -> integración Gaussiana local SOLO para orientación/coherencia
- * -> coherencia = (lambda1-lambda2)/(lambda1+lambda2)
- * -> amplitud tomada del gradiente RAW, no del tensor suavizado
- * -> ruteo H/V EXCLUSIVO por eje dominante
- * -> persistencia tangencial continua a ambos lados (2/4/6 px, tolerancia ±1 px)
+ * -> Gaussian opcional (sigma configurable)
+ * -> Sobel X/Y 3x3
+ * -> V = |Gx| / 2, clip 0..255
+ * -> H = |Gy| / 2, clip 0..255
  *
- * H recibe energía cuya normal dominante es vertical.
- * V recibe energía cuya normal dominante es horizontal.
- *
- * La textura local casi isotrópica tiende a coherencia baja y se apaga.
+ * H y V conservan amplitud física relativa entre capturas.
+ * No hay normalización por imagen ni mezcla entre canales.
  *
  * No CLAHE.
  * No DoG.
@@ -52,20 +47,14 @@ import kotlin.math.sqrt
 object LegacyRimRepro3250 {
 
     private const val TAG = "LegacyRimRepro3250"
-    // Scharr: la suma del lóbulo positivo es 16.
-    // 1/16 lleva un salto ideal 0->255 aproximadamente a 255.
-    private const val SCHARR_SCALE_3250 = 1.0 / 16.0
-
-    // La ventana del tensor puede ser amplia porque sólo estima orientación/coherencia.
-    // NO se usa su energía suavizada para pintar la evidencia.
-    private const val TENSOR_SIGMA_3250 = 2.0
-
-    // Persistencia tangencial continua.
-    // No binariza: sólo reduce la amplitud de evidencia que no se sostiene
-    // a ambos lados siguiendo la tangente local.
-    private val TANGENT_DISTANCES_PX_3250 = intArrayOf(2, 4, 6)
-    private const val TANGENT_NORMAL_TOLERANCE_PX_3250 = 1
-    private const val TANGENT_ORIENTATION_POWER_3250 = 4
+    // Score direccional base, deliberadamente simple y comparable con la referencia Python:
+    // V = |Sobel_x(gray)| / 2
+    // H = |Sobel_y(gray)| / 2
+    //
+    // El Gaussian previo queda como único ajuste de limpieza de textura.
+    // 0.0 = gris RAW. Arrancamos en 0.8 para no borrar la doble pared del aro.
+    private const val SCORE_GAUSS_SIGMA_3250 = 0.8
+    private const val SOBEL_SCORE_SCALE_3250 = 0.5
 
     data class Evidence3250(
         val hEvidenceU83250: ByteArray,
@@ -93,82 +82,59 @@ object LegacyRimRepro3250 {
                 )
             }
 
-        val gx3250 = Mat()
-        val gy3250 = Mat()
+        val grayForScore3250 =
+            Mat()
 
-        val jxxRaw3250 = Mat()
-        val jyyRaw3250 = Mat()
-        val jxyRaw3250 = Mat()
+        val gx3250 =
+            Mat()
 
-        val jxx3250 = Mat()
-        val jyy3250 = Mat()
-        val jxy3250 = Mat()
+        val gy3250 =
+            Mat()
 
         return try {
 
-            // IMPORTANTE:
-            // Scharr trabaja sobre el gris RAW. No hay blur previo.
-            // Queremos conservar la localización fina del borde del aro.
-            Imgproc.Scharr(
-                gray3250,
+            // Único prefiltrado permitido en esta etapa.
+            // Si sigma=0, usamos el gris RAW.
+            if (SCORE_GAUSS_SIGMA_3250 > 0.0) {
+
+                Imgproc.GaussianBlur(
+                    gray3250,
+                    grayForScore3250,
+                    Size(0.0, 0.0),
+                    SCORE_GAUSS_SIGMA_3250,
+                    SCORE_GAUSS_SIGMA_3250
+                )
+
+            } else {
+
+                gray3250.copyTo(
+                    grayForScore3250
+                )
+            }
+
+            // Referencia directa:
+            // Vscore ~= |Sobel_x(gray)| / 2
+            // Hscore ~= |Sobel_y(gray)| / 2
+            Imgproc.Sobel(
+                grayForScore3250,
                 gx3250,
                 CvType.CV_32F,
                 1,
                 0,
-                SCHARR_SCALE_3250,
+                3,
+                SOBEL_SCORE_SCALE_3250,
                 0.0
             )
 
-            Imgproc.Scharr(
-                gray3250,
+            Imgproc.Sobel(
+                grayForScore3250,
                 gy3250,
                 CvType.CV_32F,
                 0,
                 1,
-                SCHARR_SCALE_3250,
+                3,
+                SOBEL_SCORE_SCALE_3250,
                 0.0
-            )
-
-            Core.multiply(
-                gx3250,
-                gx3250,
-                jxxRaw3250
-            )
-
-            Core.multiply(
-                gy3250,
-                gy3250,
-                jyyRaw3250
-            )
-
-            Core.multiply(
-                gx3250,
-                gy3250,
-                jxyRaw3250
-            )
-
-            // El tensor sí se integra en una vecindad.
-            // Esa suavización decide si la orientación local es coherente,
-            // pero NO ensancha la evidencia final.
-            Imgproc.GaussianBlur(
-                jxxRaw3250,
-                jxx3250,
-                Size(0.0, 0.0),
-                TENSOR_SIGMA_3250
-            )
-
-            Imgproc.GaussianBlur(
-                jyyRaw3250,
-                jyy3250,
-                Size(0.0, 0.0),
-                TENSOR_SIGMA_3250
-            )
-
-            Imgproc.GaussianBlur(
-                jxyRaw3250,
-                jxy3250,
-                Size(0.0, 0.0),
-                TENSOR_SIGMA_3250
             )
 
             val gxF3250 =
@@ -181,181 +147,40 @@ object LegacyRimRepro3250 {
                     gy3250
                 )
 
-            val jxxF3250 =
-                readF323250(
-                    jxx3250
-                )
+            val hEvidenceU83250 =
+                ByteArray(n3250)
 
-            val jyyF3250 =
-                readF323250(
-                    jyy3250
-                )
-
-            val jxyF3250 =
-                readF323250(
-                    jxy3250
-                )
-
-            val hBaseF3250 =
-                FloatArray(n3250)
-
-            val vBaseF3250 =
-                FloatArray(n3250)
-
-            val normalXF3250 =
-                FloatArray(n3250)
-
-            val normalYF3250 =
-                FloatArray(n3250)
-
-            val eps3250 =
-                1e-6f
+            val vEvidenceU83250 =
+                ByteArray(n3250)
 
             for (i3250 in 0 until n3250) {
 
-                val gxV3250 =
-                    gxF3250[i3250]
-
-                val gyV3250 =
-                    gyF3250[i3250]
-
-                // Amplitud SIN suavizado espacial:
-                // esto mantiene el borde fino.
-                val rawStrength3250 =
-                    sqrt(
-                        gxV3250 * gxV3250 +
-                                gyV3250 * gyV3250
+                val vScore3250 =
+                    abs(
+                        gxF3250[i3250]
                     )
-
-                if (rawStrength3250 <= eps3250) {
-                    continue
-                }
-
-                val jxxV3250 =
-                    jxxF3250[i3250]
-                        .coerceAtLeast(0f)
-
-                val jyyV3250 =
-                    jyyF3250[i3250]
-                        .coerceAtLeast(0f)
-
-                val jxyV3250 =
-                    jxyF3250[i3250]
-
-                val trace3250 =
-                    jxxV3250 +
-                            jyyV3250
-
-                if (trace3250 <= eps3250) {
-                    continue
-                }
-
-                val diff3250 =
-                    jxxV3250 -
-                            jyyV3250
-
-                val disc3250 =
-                    sqrt(
-                        diff3250 * diff3250 +
-                                4f *
-                                jxyV3250 *
-                                jxyV3250
-                    )
-
-                val coherence3250 =
-                    (
-                            disc3250 /
-                                    (trace3250 + eps3250)
-                            )
-                        .coerceIn(
-                            0f,
-                            1f
-                        )
-
-                // Ángulo de la NORMAL dominante.
-                val theta3250 =
-                    0.5 *
-                            atan2(
-                                2.0 *
-                                        jxyV3250.toDouble(),
-                                diff3250.toDouble()
-                            )
-
-                val cos3250 =
-                    cos(theta3250)
-                        .toFloat()
-
-                val sin3250 =
-                    sin(theta3250)
-                        .toFloat()
-
-                // normal vertical -> borde horizontal -> H
-                // normal horizontal -> borde vertical -> V
-                val hWeight3250 =
-                    sin3250 *
-                            sin3250
-
-                val vWeight3250 =
-                    cos3250 *
-                            cos3250
-
-                // Cerca de 45 grados ambos pesos son parecidos.
-                // En vez de premiar los dos canales, reducimos la evidencia.
-                val axisDominance3250 =
-                    kotlin.math.abs(
-                        hWeight3250 -
-                                vWeight3250
-                    )
-
-                val evidenceStrength3250 =
-                    rawStrength3250 *
-                            coherence3250 *
-                            axisDominance3250
-
-                val score3250 =
-                    evidenceStrength3250
                         .coerceIn(
                             0f,
                             255f
                         )
+                        .roundToInt()
 
-                normalXF3250[i3250] =
-                    cos3250
+                val hScore3250 =
+                    abs(
+                        gyF3250[i3250]
+                    )
+                        .coerceIn(
+                            0f,
+                            255f
+                        )
+                        .roundToInt()
 
-                normalYF3250[i3250] =
-                    sin3250
+                vEvidenceU83250[i3250] =
+                    vScore3250.toByte()
 
-                // Ruteo exclusivo:
-                // un píxel no puede alimentar H y V simultáneamente.
-                if (hWeight3250 >= vWeight3250) {
-
-                    hBaseF3250[i3250] =
-                        score3250
-
-                } else {
-
-                    vBaseF3250[i3250] =
-                        score3250
-                }
+                hEvidenceU83250[i3250] =
+                    hScore3250.toByte()
             }
-
-            val hEvidenceU83250 =
-                applyTangentialPersistence3250(
-                    baseF3250 = hBaseF3250,
-                    normalXF3250 = normalXF3250,
-                    normalYF3250 = normalYF3250,
-                    w3250 = w3250,
-                    h3250 = h3250
-                )
-
-            val vEvidenceU83250 =
-                applyTangentialPersistence3250(
-                    baseF3250 = vBaseF3250,
-                    normalXF3250 = normalXF3250,
-                    normalYF3250 = normalYF3250,
-                    w3250 = w3250,
-                    h3250 = h3250
-                )
 
             Evidence3250(
                 hEvidenceU83250 =
@@ -367,16 +192,9 @@ object LegacyRimRepro3250 {
         } finally {
 
             gray3250.release()
+            grayForScore3250.release()
             gx3250.release()
             gy3250.release()
-
-            jxxRaw3250.release()
-            jyyRaw3250.release()
-            jxyRaw3250.release()
-
-            jxx3250.release()
-            jyy3250.release()
-            jxy3250.release()
         }
     }
 
