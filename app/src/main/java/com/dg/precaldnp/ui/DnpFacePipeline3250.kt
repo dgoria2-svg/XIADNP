@@ -55,6 +55,7 @@ import com.dg.precaldnp.vision.EdgeMapBuilder3250
 import com.dg.precaldnp.vision.EdgeMapPolylineDebug3250
 import com.dg.precaldnp.vision.EyeEllipseMask3250
 import com.dg.precaldnp.vision.FilContourBuilder3250
+import com.dg.precaldnp.vision.GlobalPupilFrameAudit3250
 import com.dg.precaldnp.vision.IrisDnpLandmarker3250
 import com.dg.precaldnp.vision.LegacyRimRepro3250
 import com.dg.precaldnp.vision.PolyArcFilFit3250
@@ -591,6 +592,17 @@ object DnpFacePipeline3250 {
                     stillBmp3250 = stillBmp,
                     roi3250 = roiOiEdgeGlobal3250,
                     debugTag3250 = "OI"
+                )
+            }
+
+            traceStage3250("global_pupil_frame_audit") {
+                GlobalPupilFrameAudit3250.runAuditFromBitmap3250(
+                    ctx3250 = ctx,
+                    stillBmp3250 = stillBmp,
+                    pupilOdGlobal3250 = pm.pupilOdForRoi,
+                    pupilOiGlobal3250 = pm.pupilOiForRoi,
+                    roiOdGlobal3250 = roiOdEdgeGlobal3250,
+                    roiOiGlobal3250 = roiOiEdgeGlobal3250
                 )
             }
         }
