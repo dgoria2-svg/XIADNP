@@ -623,10 +623,18 @@ object DnpFacePipeline3250 {
             stillBmp.height
         )
 
+        val burstFusionSessionId3250 =
+            burstAuditMeta3250
+                ?.sessionId3250
+
+        val burstFusionRunTag3250 =
+            burstAuditMeta3250
+                ?.runTag3250
+
         if (
             DEBUG_COLLECT_BURST_FUSED_EVIDENCE_3250 &&
-            burstAuditMeta3250?.sessionId3250 != null &&
-            burstAuditMeta3250.runTag3250 != null
+            burstFusionSessionId3250 != null &&
+            burstFusionRunTag3250 != null
         ) {
             traceStage3250(
                 "burst_fused_evidence_collect"
@@ -636,11 +644,12 @@ object DnpFacePipeline3250 {
                         stillBmp3250 =
                             stillBmp,
                         sessionId3250 =
-                            burstAuditMeta3250.sessionId3250,
+                            burstFusionSessionId3250,
                         runTag3250 =
-                            burstAuditMeta3250.runTag3250,
+                            burstFusionRunTag3250,
                         phase3250 =
-                            burstAuditMeta3250.phase3250
+                            burstAuditMeta3250
+                                ?.phase3250
                                 ?: "UNKNOWN",
                         pupilOdGlobal3250 =
                             pm.pupilOdForRoi,
