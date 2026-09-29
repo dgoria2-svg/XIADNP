@@ -532,6 +532,11 @@ object DnpBurstOrchestrator3250 {
             finalized = true
 
             bgExecutor.execute {
+
+                var candidatesToMeasure3250:
+                    List<Shot3250> =
+                    emptyList()
+
                 try {
                     if (retainedShots3250.isEmpty()) {
                         main.post {
@@ -549,7 +554,7 @@ object DnpBurstOrchestrator3250 {
                     }
 
                     // seleccionar exactamente las candidatas diversas que vamos a comparar
-                    val candidatesToMeasure3250 =
+                    candidatesToMeasure3250 =
                         selectDiverseCandidates3250()
 
                     val selectedPaths3250 =
@@ -592,7 +597,7 @@ object DnpBurstOrchestrator3250 {
                                     }
                     )
 
-                                        var bestOut: T? = null
+                    var bestOut: T? = null
                     var bestShot: Shot3250? = null
                     var bestScore = Double.NEGATIVE_INFINITY
 
