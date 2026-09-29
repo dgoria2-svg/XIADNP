@@ -25,7 +25,10 @@ import kotlin.math.min
  * U = OD -> OI, V = perpendicular hacia abajo, escala = distancia pupilar.
  *
  * Fusiona H/V continua de LegacyRimRepro3250 con MAX por píxel.
- * No usa FIL, HBOX/VBOX, bridgeY, máscaras, threshold, binario ni contours.
+ * Además registra el EDGE binario de cada frame y conserva sólo
+ * evidencia repetida en >=2 capturas.
+ *
+ * No usa FIL, HBOX/VBOX, bridgeY, máscaras ni contours.
  * Es evidencia, no decisión de aro.
  */
 object BurstFusedEvidence3250 {
@@ -46,7 +49,8 @@ object BurstFusedEvidence3250 {
         val w3250: Int,
         val h3250: Int,
         val hU83250: ByteArray,
-        val vU83250: ByteArray
+        val vU83250: ByteArray,
+        val edgeU83250: ByteArray
     )
 
     private data class FrameEvidence3250(
@@ -242,9 +246,18 @@ object BurstFusedEvidence3250 {
         val n3250 = outW3250 * outH3250
         val fusedH3250 = ByteArray(n3250)
         val fusedV3250 = ByteArray(n3250)
+        val edgeVotes3250 = ByteArray(n3250)
+
+        val edgeVoteThreshold3250 =
+            if (frames3250.size >= 2) {
+                2
+            } else {
+                1
+            }
 
         var hNz3250 = 0
         var vNz3250 = 0
+        var edgeNz3250 = 0
 
         for (y3250 in 0 until outH3250) {
             val vNorm3250 =
@@ -260,6 +273,7 @@ object BurstFusedEvidence3250 {
 
                 var bestH3250 = 0
                 var bestV3250 = 0
+                var edgeVoteCount3250 = 0
 
                 frames3250.forEach { frame3250 ->
                     val basis3250 = frame3250.basis3250
@@ -323,6 +337,19 @@ object BurstFusedEvidence3250 {
                                     localY3250
                                 )
                             )
+
+                        val edgeSample3250 =
+                            sampleBilinearU83250(
+                                eye3250.edgeU83250,
+                                eye3250.w3250,
+                                eye3250.h3250,
+                                localX3250,
+                                localY3250
+                            )
+
+                        if (edgeSample3250 >= 128) {
+                            edgeVoteCount3250++
+                        }
                     }
                 }
 
@@ -330,8 +357,19 @@ object BurstFusedEvidence3250 {
                 fusedH3250[i3250] = bestH3250.toByte()
                 fusedV3250[i3250] = bestV3250.toByte()
 
+                val edgeFinal3250 =
+                    if (edgeVoteCount3250 >= edgeVoteThreshold3250) {
+                        255
+                    } else {
+                        0
+                    }
+
+                edgeVotes3250[i3250] =
+                    edgeFinal3250.toByte()
+
                 if (bestH3250 > 0) hNz3250++
                 if (bestV3250 > 0) vNz3250++
+                if (edgeFinal3250 > 0) edgeNz3250++
             }
         }
 
@@ -350,6 +388,21 @@ object BurstFusedEvidence3250 {
                 )
         }
 
+        val edgePixels3250 =
+            IntArray(n3250)
+
+        for (i3250 in 0 until n3250) {
+            val v3250 =
+                edgeVotes3250[i3250].toInt() and 0xFF
+
+            edgePixels3250[i3250] =
+                Color.rgb(
+                    v3250,
+                    v3250,
+                    v3250
+                )
+        }
+
         val out3250 =
             Bitmap.createBitmap(
                 outW3250,
@@ -359,6 +412,23 @@ object BurstFusedEvidence3250 {
 
         out3250.setPixels(
             pixels3250,
+            0,
+            outW3250,
+            0,
+            0,
+            outW3250,
+            outH3250
+        )
+
+        val edgeOut3250 =
+            Bitmap.createBitmap(
+                outW3250,
+                outH3250,
+                Bitmap.Config.ARGB_8888
+            )
+
+        edgeOut3250.setPixels(
+            edgePixels3250,
             0,
             outW3250,
             0,
@@ -438,6 +508,19 @@ object BurstFusedEvidence3250 {
                                     "_3250.png"
                     )
 
+            val edgeUri3250 =
+                EdgeMapPolylineDebugRenderer3250
+                    .saveBitmapToGallery3250(
+                        context = ctx3250,
+                        bitmap = edgeOut3250,
+                        name =
+                            "BURST_EDGE_VOTE" +
+                                    edgeVoteThreshold3250 +
+                                    "_" +
+                                    sessionId3250 +
+                                    "_3250.png"
+                    )
+
             val onCount3250 =
                 frames3250.count {
                     it.phase3250 == "TORCH_ON"
@@ -459,13 +542,17 @@ object BurstFusedEvidence3250 {
                         "canonicalPupilDist=${String.format(Locale.US, "%.2f", canonicalPupilDistancePx3250)} " +
                         "hFinalNZ=$hNz3250 " +
                         "vFinalNZ=$vNz3250 " +
-                        "mode=REGISTER_REAL_PUPILS_MAX_HV " +
-                        "saved=${uri3250 != null}"
+                        "edgeVote=$edgeVoteThreshold3250/${frames3250.size} " +
+                        "edgeNZ=$edgeNz3250 " +
+                        "mode=REGISTER_REAL_PUPILS_MAX_HV_EDGE_VOTE " +
+                        "saved=${uri3250 != null} " +
+                        "edgeSaved=${edgeUri3250 != null}"
             )
 
             return uri3250
 
         } finally {
+            edgeOut3250.recycle()
             out3250.recycle()
         }
     }
@@ -607,7 +694,8 @@ object BurstFusedEvidence3250 {
                 w3250 = roi3250.width(),
                 h3250 = roi3250.height(),
                 hU83250 = evidence3250.hEvidenceU83250,
-                vU83250 = evidence3250.vEvidenceU83250
+                vU83250 = evidence3250.vEvidenceU83250,
+                edgeU83250 = evidence3250.edgeBinaryU83250
             )
 
         } finally {
