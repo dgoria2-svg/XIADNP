@@ -69,7 +69,10 @@ object DnpBurstOrchestrator3250 {
         cleanupTokens: (T) -> List<String> = {
             emptyList()
         },
-        onCandidatesProcessed3250: ((sessionId3250: String) -> Unit)? = null,
+        onCandidatesProcessed3250: ((
+            sessionId3250: String,
+            winnerRunTag3250: String?
+        ) -> Unit)? = null,
         onDoneMain: (Result3250<T>) -> Unit
     ) {
 
@@ -101,7 +104,10 @@ object DnpBurstOrchestrator3250 {
         private val score3250: (T, Double) -> Double,
         private val lightPhaseProvider3250: () -> LightPhase3250,
         private val cleanupTokens3250: (T) -> List<String>,
-        private val onCandidatesProcessed3250: ((sessionId3250: String) -> Unit)?,
+        private val onCandidatesProcessed3250: ((
+            sessionId3250: String,
+            winnerRunTag3250: String?
+        ) -> Unit)?,
         private val onDoneMain3250: (Result3250<T>) -> Unit
     ) {
 
@@ -492,6 +498,29 @@ object DnpBurstOrchestrator3250 {
             return selected3250
         }
 
+        private fun runTagFromShot3250(
+            shot3250: Shot3250
+        ): String? {
+
+            val match3250 =
+                Regex(
+                    "_(\\d{8}_\\d{6}_\\d{3})_" +
+                            "(\\d+)_" +
+                            "(TORCH_ON|TORCH_OFF|UNKNOWN)\\.jpe?g$",
+                    RegexOption.IGNORE_CASE
+                )
+                    .find(
+                        shot3250.file3250.name
+                    )
+                    ?: return null
+
+            return match3250.groupValues[1] +
+                    "_" +
+                    match3250.groupValues[2] +
+                    "_" +
+                    match3250.groupValues[3]
+        }
+
         private fun finalizeAndMeasure3250() {
 
             if (
@@ -687,10 +716,26 @@ object DnpBurstOrchestrator3250 {
                         }
                     }
 
+                    val winnerRunTag3250 =
+                        bestShot3250
+                            ?.let(
+                                ::runTagFromShot3250
+                            )
+
+                    Log.d(
+                        TAG,
+                        "DNP_BURST_WINNER_FOR_COMPLETION3250 " +
+                                "session=" +
+                                burstSessionId3250 +
+                                " run=" +
+                                (winnerRunTag3250 ?: "null")
+                    )
+
                     runCatching {
                         onCandidatesProcessed3250
                             ?.invoke(
-                                burstSessionId3250
+                                burstSessionId3250,
+                                winnerRunTag3250
                             )
                     }
                         .onFailure { t3250 ->
