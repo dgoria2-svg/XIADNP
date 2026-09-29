@@ -3,8 +3,6 @@ package com.dg.precaldnp.ui
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
-import android.graphics.ImageFormat
-import android.graphics.Matrix
 import android.net.Uri
 import android.os.Handler
 import android.os.Looper
@@ -12,10 +10,8 @@ import android.os.SystemClock
 import android.util.Log
 import androidx.camera.core.ImageCapture
 import androidx.camera.core.ImageCaptureException
-import androidx.camera.core.ImageProxy
 import androidx.core.content.FileProvider
 import java.io.File
-import java.io.FileOutputStream
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -38,14 +34,12 @@ object DnpBurstOrchestrator3250 {
         val delayMs: Long = 80L,
         val topK: Int = 3,
         val perLightPhaseK3250: Int = 2,
-        // si querés dataset: guardar además los topK aunque fallen en measure
         val keepTopKOnFail: Boolean = false
     )
 
     data class Result3250<T : Any>(
         val bestOut: T?,
         val bestUri: Uri?,
-        // borrar estos tokens al salir de Results (winner + debug(s) si agregás)
         val cleanupOnExit: List<String>,
         val capturedCount: Int,
         val keptCount: Int
@@ -53,193 +47,186 @@ object DnpBurstOrchestrator3250 {
 
     private data class Shot3250(
         val index3250: Int,
-        val file: File,
-        val uri: Uri,
-        val sharpness: Double,
+        val file3250: File,
+        val uri3250: Uri,
         val lightPhase3250: LightPhase3250,
-        val requestElapsedMs3250: Long
+        val requestElapsedMs3250: Long,
+        var sharpness3250: Double = Double.NaN
     )
 
     fun <T : Any> run3250(
         ctx: Context,
         imageCapture: ImageCapture,
-        authority: String,                  // "${packageName}.fileprovider"
+        authority: String,
         orderId: String,
         cfg: BurstConfig3250,
         bgExecutor: ExecutorService,
-        measure: (Uri) -> T?,               // tu measureArcFitOnlyCore3250
+        measure: (Uri) -> T?,
         score: (out: T, sharpness: Double) -> Double,
-        lightPhaseProvider3250: () -> LightPhase3250 = { LightPhase3250.UNKNOWN },
-        cleanupTokens: (T) -> List<String> = { emptyList() },
+        lightPhaseProvider3250: () -> LightPhase3250 = {
+            LightPhase3250.UNKNOWN
+        },
+        cleanupTokens: (T) -> List<String> = {
+            emptyList()
+        },
         onDoneMain: (Result3250<T>) -> Unit
     ) {
+
         Runner3250(
-            ctx = ctx,
-            imageCapture = imageCapture,
-            authority = authority,
-            orderId = orderId,
-            cfg = cfg,
-            bgExecutor = bgExecutor,
-            measure = measure,
-            score = score,
+            ctx3250 = ctx,
+            imageCapture3250 = imageCapture,
+            authority3250 = authority,
+            orderId3250 = orderId,
+            cfg3250 = cfg,
+            bgExecutor3250 = bgExecutor,
+            measure3250 = measure,
+            score3250 = score,
             lightPhaseProvider3250 = lightPhaseProvider3250,
-            cleanupTokens = cleanupTokens,
-            onDoneMain = onDoneMain
-        ).start()
+            cleanupTokens3250 = cleanupTokens,
+            onDoneMain3250 = onDoneMain
+        )
+            .start3250()
     }
 
     private class Runner3250<T : Any>(
-        private val ctx: Context,
-        private val imageCapture: ImageCapture,
-        private val authority: String,
-        private val orderId: String,
-        private val cfg: BurstConfig3250,
-        private val bgExecutor: ExecutorService,
-        private val measure: (Uri) -> T?,
-        private val score: (T, Double) -> Double,
+        private val ctx3250: Context,
+        private val imageCapture3250: ImageCapture,
+        private val authority3250: String,
+        private val orderId3250: String,
+        private val cfg3250: BurstConfig3250,
+        private val bgExecutor3250: ExecutorService,
+        private val measure3250: (Uri) -> T?,
+        private val score3250: (T, Double) -> Double,
         private val lightPhaseProvider3250: () -> LightPhase3250,
-        private val cleanupTokens: (T) -> List<String>,
-        private val onDoneMain: (Result3250<T>) -> Unit
+        private val cleanupTokens3250: (T) -> List<String>,
+        private val onDoneMain3250: (Result3250<T>) -> Unit
     ) {
-        private val main = Handler(Looper.getMainLooper())
+
+        private val main3250 =
+            Handler(
+                Looper.getMainLooper()
+            )
 
         private val burstStartUptimeMs3250 =
             SystemClock.uptimeMillis()
 
         private val deadlineUptimeMs3250 =
             burstStartUptimeMs3250 +
-                    cfg.durationMs
+                    cfg3250.durationMs
 
-        private var capturedCount = 0
-        private var issuedCount3250 = 0
-        private var finalized = false
+        private var capturedCount3250 =
+            0
 
-        // Hasta perLightPhaseK + 1 por fase:
-        // permite 2 ON + 2 OFF + 1 extra global sin guardar las 10 completas.
-        private val retainedShots3250 =
+        private var issuedCount3250 =
+            0
+
+        private var finalized3250 =
+            false
+
+        /*
+         * Arquitectura:
+         *
+         * CAPTURA:
+         *   CameraX -> JPG temporal directo.
+         *
+         * DESPUÉS DEL BURST:
+         *   decode chico -> sharpness -> 5 candidatas -> pipeline.
+         *
+         * No hay ImageProxy -> Bitmap -> PNG durante adquisición.
+         */
+        private val capturedShots3250 =
             ArrayList<Shot3250>(
                 max(
                     1,
-                    cfg.topK + 2
+                    cfg3250.maxShots
                 )
             )
 
-        fun start() {
-            File(ctx.cacheDir, "dnp_burst_3250")
+        fun start3250() {
+
+            burstDir3250()
                 .listFiles()
                 ?.forEach { staleFile3250 ->
-                    runCatching { staleFile3250.delete() }
+
+                    runCatching {
+                        staleFile3250.delete()
+                    }
                 }
 
-            captureNext()
+            captureNext3250()
         }
 
-        private fun buildTempFilePng(
+        private fun burstDir3250(): File =
+            File(
+                ctx3250.cacheDir,
+                "dnp_burst_3250"
+            )
+                .apply {
+                    mkdirs()
+                }
+
+        private fun buildTempFileJpeg3250(
             index3250: Int,
             lightPhase3250: LightPhase3250
         ): File {
-
-            val dir3250 =
-                File(
-                    ctx.cacheDir,
-                    "dnp_burst_3250"
-                ).apply {
-                    mkdirs()
-                }
 
             val stamp3250 =
                 SimpleDateFormat(
                     "yyyyMMdd_HHmmss_SSS",
                     Locale.US
-                ).format(Date())
+                )
+                    .format(
+                        Date()
+                    )
 
-            val name3250 =
+            return File(
+                burstDir3250(),
                 "face_" +
-                        orderId +
+                        orderId3250 +
                         "_" +
                         stamp3250 +
                         "_" +
                         index3250 +
                         "_" +
                         lightPhase3250.name +
-                        ".png"
-
-            return File(
-                dir3250,
-                name3250
+                        ".jpg"
             )
         }
 
-        private fun uriForFile(f: File): Uri =
-            FileProvider.getUriForFile(ctx, authority, f)
+        private fun uriForFile3250(
+            file3250: File
+        ): Uri =
+            FileProvider.getUriForFile(
+                ctx3250,
+                authority3250,
+                file3250
+            )
 
-        private fun qualifiesForRetention3250(
-            phase3250: LightPhase3250,
-            sharpness3250: Double
-        ): Boolean {
-
-            val keep3250 =
-                if (
-                    phase3250 ==
-                    LightPhase3250.UNKNOWN
-                ) {
-                    1
-                } else {
-                    cfg.perLightPhaseK3250
-                        .coerceAtLeast(1) +
-                            1
-                }
-
-            val phaseShots3250 =
-                retainedShots3250
-                    .filter {
-                        it.lightPhase3250 ==
-                                phase3250
-                    }
+        private fun captureNext3250() {
 
             if (
-                phaseShots3250.size <
-                keep3250
+                finalized3250
             ) {
-                return true
-            }
-
-            val minSharp3250 =
-                phaseShots3250
-                    .minOfOrNull {
-                        it.sharpness
-                    }
-                    ?: Double.NEGATIVE_INFINITY
-
-            return sharpness3250 >
-                    minSharp3250
-        }
-
-        private fun captureNext() {
-
-            if (finalized) {
                 return
             }
 
-            val nowUptime3250 =
+            val nowUptimeMs3250 =
                 SystemClock.uptimeMillis()
 
             if (
-                nowUptime3250 >=
+                nowUptimeMs3250 >=
                 deadlineUptimeMs3250 ||
-                capturedCount >=
-                cfg.maxShots ||
                 issuedCount3250 >=
-                cfg.maxShots
+                cfg3250.maxShots
             ) {
-                finalizeAndMeasure()
+
+                finalizeAndMeasure3250()
                 return
             }
 
             val requestIndex3250 =
                 issuedCount3250++
 
-            // Snapshot de la fase al EMITIR takePicture(), no al callback.
             val requestLightPhase3250 =
                 runCatching {
                     lightPhaseProvider3250()
@@ -249,275 +236,151 @@ object DnpBurstOrchestrator3250 {
                     )
 
             val requestElapsedMs3250 =
-                nowUptime3250 -
+                nowUptimeMs3250 -
                         burstStartUptimeMs3250
+
+            val file3250 =
+                buildTempFileJpeg3250(
+                    index3250 =
+                        requestIndex3250,
+                    lightPhase3250 =
+                        requestLightPhase3250
+                )
+
+            val output3250 =
+                ImageCapture.OutputFileOptions
+                    .Builder(
+                        file3250
+                    )
+                    .build()
 
             Log.d(
                 TAG,
-                "DNP_BURST_REQUEST3250 index=" +
+                "DNP_BURST_REQUEST3250 " +
+                        "index=" +
                         requestIndex3250 +
                         " elapsedMs=" +
                         requestElapsedMs3250 +
                         " phase=" +
-                        requestLightPhase3250
+                        requestLightPhase3250 +
+                        " mode=DIRECT_TEMP_JPEG"
             )
 
-            imageCapture.takePicture(
-                bgExecutor,
+            imageCapture3250.takePicture(
+                output3250,
+                bgExecutor3250,
+
                 object :
-                    ImageCapture.OnImageCapturedCallback() {
+                    ImageCapture.OnImageSavedCallback {
 
                     override fun onError(
-                        exc: ImageCaptureException
+                        exc3250: ImageCaptureException
                     ) {
+
+                        runCatching {
+                            file3250.delete()
+                        }
 
                         Log.w(
                             TAG,
-                            "shot error index=" +
+                            "DNP_BURST_CAPTURE_ERROR3250 " +
+                                    "index=" +
                                     requestIndex3250 +
                                     " phase=" +
                                     requestLightPhase3250 +
                                     " reason=" +
-                                    exc.message,
-                            exc
+                                    exc3250.message,
+                            exc3250
                         )
 
-                        main.postDelayed(
-                            {
-                                captureNext()
-                            },
-                            cfg.delayMs
-                        )
+                        scheduleNext3250()
                     }
 
-                    override fun onCaptureSuccess(
-                        image: ImageProxy
+                    override fun onImageSaved(
+                        outputFileResults3250:
+                        ImageCapture.OutputFileResults
                     ) {
 
-                        try {
+                        capturedCount3250++
 
-                            capturedCount++
-
-                            val sharp3250 =
-                                computeSharpnessScoreFromImageProxy3250(
-                                    image
-                                )
-
-                            if (
-                                !qualifiesForRetention3250(
-                                    phase3250 =
-                                        requestLightPhase3250,
-                                    sharpness3250 =
-                                        sharp3250
-                                )
-                            ) {
-
-                                Log.d(
-                                    TAG,
-                                    "DNP_BURST_SKIP_RETENTION3250 index=" +
-                                            requestIndex3250 +
-                                            " phase=" +
-                                            requestLightPhase3250 +
-                                            " sharp=" +
-                                            String.format(
-                                                Locale.US,
-                                                "%.3f",
-                                                sharp3250
-                                            )
-                                )
-
-                                return
-                            }
-
-                            val bmp3250 =
-                                imageProxyToBitmapArgb88883250(
-                                    image
-                                )
-
-                            if (bmp3250 == null) {
-
-                                Log.w(
-                                    TAG,
-                                    "skip frame: cannot decode to bitmap " +
-                                            "index=" +
-                                            requestIndex3250 +
-                                            " phase=" +
-                                            requestLightPhase3250 +
-                                            " fmt=" +
-                                            image.format +
-                                            " planes=" +
-                                            image.planes.size
-                                )
-
-                                return
-                            }
-
-                            val bmpRot3250 =
-                                rotateBitmapIfNeeded3250(
-                                    bmp3250,
-                                    image.imageInfo.rotationDegrees
-                                )
-
-                            val file3250 =
-                                buildTempFilePng(
-                                    index3250 =
-                                        requestIndex3250,
-                                    lightPhase3250 =
-                                        requestLightPhase3250
-                                )
-
-                            savePng3250(
-                                file3250,
-                                bmpRot3250
+                        val shot3250 =
+                            Shot3250(
+                                index3250 =
+                                    requestIndex3250,
+                                file3250 =
+                                    file3250,
+                                uri3250 =
+                                    uriForFile3250(
+                                        file3250
+                                    ),
+                                lightPhase3250 =
+                                    requestLightPhase3250,
+                                requestElapsedMs3250 =
+                                    requestElapsedMs3250
                             )
 
-                            try {
-                                if (
-                                    bmpRot3250 !==
-                                    bmp3250
-                                ) {
-                                    bmpRot3250.recycle()
-                                }
-                            } catch (_: Throwable) {
-                            }
+                        capturedShots3250 +=
+                            shot3250
 
-                            try {
-                                bmp3250.recycle()
-                            } catch (_: Throwable) {
-                            }
+                        Log.d(
+                            TAG,
+                            "DNP_BURST_CAPTURED3250 " +
+                                    "index=" +
+                                    shot3250.index3250 +
+                                    " elapsedMs=" +
+                                    shot3250.requestElapsedMs3250 +
+                                    " phase=" +
+                                    shot3250.lightPhase3250 +
+                                    " captured=" +
+                                    capturedCount3250 +
+                                    " fileBytes=" +
+                                    file3250.length() +
+                                    " mode=DIRECT_TEMP_JPEG"
+                        )
 
-                            val shot3250 =
-                                Shot3250(
-                                    index3250 =
-                                        requestIndex3250,
-                                    file =
-                                        file3250,
-                                    uri =
-                                        uriForFile(
-                                            file3250
-                                        ),
-                                    sharpness =
-                                        sharp3250,
-                                    lightPhase3250 =
-                                        requestLightPhase3250,
-                                    requestElapsedMs3250 =
-                                        requestElapsedMs3250
-                                )
-
-                            retainedShots3250 +=
-                                shot3250
-
-                            trimRetainedByLightPhase3250()
-
-                            Log.d(
-                                TAG,
-                                "DNP_BURST_CAPTURED3250 index=" +
-                                        shot3250.index3250 +
-                                        " elapsedMs=" +
-                                        shot3250.requestElapsedMs3250 +
-                                        " phase=" +
-                                        shot3250.lightPhase3250 +
-                                        " sharp=" +
-                                        String.format(
-                                            Locale.US,
-                                            "%.3f",
-                                            shot3250.sharpness
-                                        ) +
-                                        " captured=" +
-                                        capturedCount +
-                                        " retained=" +
-                                        retainedShots3250.size
-                            )
-
-                        } catch (t: Throwable) {
-
-                            Log.w(
-                                TAG,
-                                "captureSuccess processing failed",
-                                t
-                            )
-
-                        } finally {
-
-                            try {
-                                image.close()
-                            } catch (_: Throwable) {
-                            }
-
-                            main.postDelayed(
-                                {
-                                    captureNext()
-                                },
-                                cfg.delayMs
-                            )
-                        }
+                        scheduleNext3250()
                     }
                 }
             )
         }
 
-        private fun trimRetainedByLightPhase3250() {
+        private fun scheduleNext3250() {
 
-            val phaseKeep3250 =
-                (
-                        cfg.perLightPhaseK3250
-                            .coerceAtLeast(1) +
-                                1
+            main3250.postDelayed(
+                {
+                    captureNext3250()
+                },
+                cfg3250.delayMs
+            )
+        }
+
+        private fun analyzeSharpnessAfterCapture3250() {
+
+            capturedShots3250
+                .forEach { shot3250 ->
+
+                    shot3250.sharpness3250 =
+                        computeSharpnessFromJpegFile3250(
+                            shot3250.file3250
                         )
-                    .coerceAtLeast(2)
 
-            fun trimPhase3250(
-                phase3250: LightPhase3250,
-                keep3250: Int
-            ) {
-
-                val phaseShots3250 =
-                    retainedShots3250
-                        .filter {
-                            it.lightPhase3250 ==
-                                    phase3250
-                        }
-                        .sortedByDescending {
-                            it.sharpness
-                        }
-
-                if (
-                    phaseShots3250.size <=
-                    keep3250
-                ) {
-                    return
-                }
-
-                phaseShots3250
-                    .drop(
-                        keep3250
+                    Log.d(
+                        TAG,
+                        "DNP_BURST_ANALYZE3250 " +
+                                "index=" +
+                                shot3250.index3250 +
+                                " phase=" +
+                                shot3250.lightPhase3250 +
+                                " elapsedMs=" +
+                                shot3250.requestElapsedMs3250 +
+                                " sharp=" +
+                                String.format(
+                                    Locale.US,
+                                    "%.3f",
+                                    shot3250.sharpness3250
+                                )
                     )
-                    .forEach { drop3250 ->
-
-                        retainedShots3250.remove(
-                            drop3250
-                        )
-
-                        safeDeleteToken(
-                            drop3250.file.absolutePath
-                        )
-                    }
-            }
-
-            trimPhase3250(
-                LightPhase3250.TORCH_ON,
-                phaseKeep3250
-            )
-
-            trimPhase3250(
-                LightPhase3250.TORCH_OFF,
-                phaseKeep3250
-            )
-
-            trimPhase3250(
-                LightPhase3250.UNKNOWN,
-                1
-            )
+                }
         }
 
         private fun selectDiverseCandidates3250():
@@ -526,12 +389,15 @@ object DnpBurstOrchestrator3250 {
             val targetK3250 =
                 max(
                     1,
-                    cfg.topK
+                    cfg3250.topK
                 )
 
             val perPhaseK3250 =
-                cfg.perLightPhaseK3250
-                    .coerceAtLeast(1)
+                cfg3250
+                    .perLightPhaseK3250
+                    .coerceAtLeast(
+                        1
+                    )
 
             val selected3250 =
                 ArrayList<Shot3250>(
@@ -542,14 +408,14 @@ object DnpBurstOrchestrator3250 {
                 phase3250: LightPhase3250
             ) {
 
-                retainedShots3250
+                capturedShots3250
                     .asSequence()
                     .filter {
                         it.lightPhase3250 ==
                                 phase3250
                     }
                     .sortedByDescending {
-                        it.sharpness
+                        it.sharpness3250
                     }
                     .take(
                         perPhaseK3250
@@ -560,7 +426,8 @@ object DnpBurstOrchestrator3250 {
                             selected3250.size <
                             targetK3250
                         ) {
-                            selected3250 += it
+                            selected3250 +=
+                                it
                         }
                     }
             }
@@ -573,14 +440,14 @@ object DnpBurstOrchestrator3250 {
                 LightPhase3250.TORCH_OFF
             )
 
-            retainedShots3250
+            capturedShots3250
                 .asSequence()
                 .filter {
                     it !in
                             selected3250
                 }
                 .sortedByDescending {
-                    it.sharpness
+                    it.sharpness3250
                 }
                 .forEach {
 
@@ -588,58 +455,83 @@ object DnpBurstOrchestrator3250 {
                         selected3250.size <
                         targetK3250
                     ) {
-                        selected3250 += it
+                        selected3250 +=
+                            it
                     }
                 }
 
             return selected3250
         }
 
-        private fun finalizeAndMeasure() {
-            if (finalized) return
-            finalized = true
+        private fun finalizeAndMeasure3250() {
 
-            bgExecutor.execute {
+            if (
+                finalized3250
+            ) {
+                return
+            }
+
+            finalized3250 =
+                true
+
+            bgExecutor3250.execute {
 
                 var candidatesToMeasure3250:
                     List<Shot3250> =
                     emptyList()
 
                 try {
-                    if (retainedShots3250.isEmpty()) {
-                        main.post {
-                            onDoneMain(
+
+                    if (
+                        capturedShots3250.isEmpty()
+                    ) {
+
+                        main3250.post {
+
+                            onDoneMain3250(
                                 Result3250(
-                                    bestOut = null,
-                                    bestUri = null,
-                                    cleanupOnExit = emptyList(),
-                                    capturedCount = capturedCount,
-                                    keptCount = 0
+                                    bestOut =
+                                        null,
+                                    bestUri =
+                                        null,
+                                    cleanupOnExit =
+                                        emptyList(),
+                                    capturedCount =
+                                        capturedCount3250,
+                                    keptCount =
+                                        0
                                 )
                             )
                         }
+
                         return@execute
                     }
 
-                    // seleccionar exactamente las candidatas diversas que vamos a comparar
+                    /*
+                     * RECIÉN ACÁ empieza procesamiento.
+                     * Toda la adquisición ya terminó.
+                     */
+                    analyzeSharpnessAfterCapture3250()
+
                     candidatesToMeasure3250 =
                         selectDiverseCandidates3250()
 
                     val selectedPaths3250 =
                         candidatesToMeasure3250
                             .map {
-                                it.file.absolutePath
+                                it.file3250.absolutePath
                             }
                             .toSet()
 
-                    retainedShots3250
+                    capturedShots3250
                         .filter {
-                            it.file.absolutePath !in
+                            it.file3250.absolutePath !in
                                     selectedPaths3250
                         }
                         .forEach {
-                            safeDeleteToken(
-                                it.file.absolutePath
+
+                            safeDeleteToken3250(
+                                it.file3250.absolutePath
                             )
                         }
 
@@ -648,7 +540,8 @@ object DnpBurstOrchestrator3250 {
                         "DNP_BURST_DIVERSE_SELECTED3250 " +
                                 candidatesToMeasure3250
                                     .joinToString(
-                                        separator = " | "
+                                        separator =
+                                            " | "
                                     ) {
                                         "idx=" +
                                                 it.index3250 +
@@ -660,100 +553,221 @@ object DnpBurstOrchestrator3250 {
                                                 String.format(
                                                     Locale.US,
                                                     "%.3f",
-                                                    it.sharpness
+                                                    it.sharpness3250
                                                 )
                                     }
                     )
 
-                    var bestOut: T? = null
-                    var bestShot: Shot3250? = null
-                    var bestScore = Double.NEGATIVE_INFINITY
+                    var bestOut3250:
+                        T? =
+                        null
 
-                    for (s in candidatesToMeasure3250) {
+                    var bestShot3250:
+                        Shot3250? =
+                        null
+
+                    var bestScore3250 =
+                        Double.NEGATIVE_INFINITY
+
+                    for (
+                        shot3250 in
+                        candidatesToMeasure3250
+                    ) {
 
                         Log.d(
                             TAG,
-                            "DNP_BURST_MEASURE3250 index=" +
-                                    s.index3250 +
+                            "DNP_BURST_MEASURE3250 " +
+                                    "index=" +
+                                    shot3250.index3250 +
                                     " phase=" +
-                                    s.lightPhase3250 +
+                                    shot3250.lightPhase3250 +
                                     " elapsedMs=" +
-                                    s.requestElapsedMs3250 +
+                                    shot3250.requestElapsedMs3250 +
                                     " sharp=" +
                                     String.format(
                                         Locale.US,
                                         "%.3f",
-                                        s.sharpness
+                                        shot3250.sharpness3250
                                     )
                         )
 
-                        val out = try { measure(s.uri) } catch (t: Throwable) {
-                            Log.w(TAG, "measure failed: ${s.uri}", t)
-                            null
-                        }
-                        if (out != null) {
-                            val sc = score(out, s.sharpness)
+                        val out3250 =
+                            try {
 
-                            if (sc > bestScore) {
-                                // El candidato anterior deja de ser winner:
-                                // sus imágenes/temporales derivados se eliminan ya.
-                                bestOut?.let { previousBest3250 ->
-                                    cleanupTokens(previousBest3250)
-                                        .forEach(::safeDeleteToken)
-                                }
+                                measure3250(
+                                    shot3250.uri3250
+                                )
 
-                                bestScore = sc
-                                bestOut = out
-                                bestShot = s
+                            } catch (t3250: Throwable) {
+
+                                Log.w(
+                                    TAG,
+                                    "measure failed: " +
+                                            shot3250.uri3250,
+                                    t3250
+                                )
+
+                                null
+                            }
+
+                        if (
+                            out3250 != null
+                        ) {
+
+                            val score3250 =
+                                score3250(
+                                    out3250,
+                                    shot3250.sharpness3250
+                                )
+
+                            if (
+                                score3250 >
+                                bestScore3250
+                            ) {
+
+                                bestOut3250
+                                    ?.let {
+                                        previousBest3250 ->
+
+                                        cleanupTokens3250(
+                                            previousBest3250
+                                        )
+                                            .forEach(
+                                                ::safeDeleteToken3250
+                                            )
+                                    }
+
+                                bestScore3250 =
+                                    score3250
+
+                                bestOut3250 =
+                                    out3250
+
+                                bestShot3250 =
+                                    shot3250
 
                             } else {
-                                // Este candidato no será mostrado ni compartido.
-                                cleanupTokens(out)
-                                    .forEach(::safeDeleteToken)
+
+                                cleanupTokens3250(
+                                    out3250
+                                )
+                                    .forEach(
+                                        ::safeDeleteToken3250
+                                    )
                             }
                         }
                     }
 
-                    // borrar losers YA (todo menos winner)
-                    val winner = bestShot
-                    if (winner != null) {
-                        for (s in candidatesToMeasure3250) {
-                            if (s.file.absolutePath != winner.file.absolutePath) {
-                                safeDeleteToken(s.file.absolutePath)
+                    val winner3250 =
+                        bestShot3250
+
+                    if (
+                        winner3250 != null
+                    ) {
+
+                        candidatesToMeasure3250
+                            .filter {
+                                it.file3250.absolutePath !=
+                                        winner3250.file3250.absolutePath
                             }
-                        }
-                    } else if (!cfg.keepTopKOnFail) {
-                        // si nadie midió bien y no querés dataset -> borrar todo
-                        for (s in candidatesToMeasure3250) safeDeleteToken(s.file.absolutePath)
+                            .forEach {
+
+                                safeDeleteToken3250(
+                                    it.file3250.absolutePath
+                                )
+                            }
+
+                    } else if (
+                        !cfg3250.keepTopKOnFail
+                    ) {
+
+                        candidatesToMeasure3250
+                            .forEach {
+
+                                safeDeleteToken3250(
+                                    it.file3250.absolutePath
+                                )
+                            }
                     }
 
-                    // cleanup para exit (winner + tokens del out)
-                    val cleanup = ArrayList<String>(8)
-                    if (winner != null) cleanup.add(winner.file.absolutePath)
-                    if (bestOut != null) cleanup.addAll(cleanupTokens(bestOut))
+                    val cleanup3250 =
+                        ArrayList<String>(
+                            8
+                        )
 
-                    main.post {
-                        onDoneMain(
+                    if (
+                        winner3250 != null
+                    ) {
+
+                        /*
+                         * El winner se conserva temporalmente para Results.
+                         * ResultsActivity lo elimina en onDestroy.
+                         */
+                        cleanup3250 +=
+                            winner3250
+                                .file3250
+                                .absolutePath
+                    }
+
+                    if (
+                        bestOut3250 != null
+                    ) {
+
+                        cleanup3250 +=
+                            cleanupTokens3250(
+                                bestOut3250
+                            )
+                    }
+
+                    main3250.post {
+
+                        onDoneMain3250(
                             Result3250(
-                                bestOut = bestOut,
-                                bestUri = winner?.uri,
-                                cleanupOnExit = cleanup,
-                                capturedCount = capturedCount,
-                                keptCount = candidatesToMeasure3250.size
+                                bestOut =
+                                    bestOut3250,
+                                bestUri =
+                                    winner3250
+                                        ?.uri3250,
+                                cleanupOnExit =
+                                    cleanup3250,
+                                capturedCount =
+                                    capturedCount3250,
+                                keptCount =
+                                    candidatesToMeasure3250.size
                             )
                         )
                     }
-                } catch (t: Throwable) {
-                    Log.e(TAG, "finalize failed", t)
-                    try { for (s in candidatesToMeasure3250) safeDeleteToken(s.file.absolutePath) } catch (_: Throwable) {}
-                    main.post {
-                        onDoneMain(
+
+                } catch (t3250: Throwable) {
+
+                    Log.e(
+                        TAG,
+                        "finalize failed",
+                        t3250
+                    )
+
+                    capturedShots3250
+                        .forEach {
+
+                            safeDeleteToken3250(
+                                it.file3250.absolutePath
+                            )
+                        }
+
+                    main3250.post {
+
+                        onDoneMain3250(
                             Result3250(
-                                bestOut = null,
-                                bestUri = null,
-                                cleanupOnExit = emptyList(),
-                                capturedCount = capturedCount,
-                                keptCount = candidatesToMeasure3250.size
+                                bestOut =
+                                    null,
+                                bestUri =
+                                    null,
+                                cleanupOnExit =
+                                    emptyList(),
+                                capturedCount =
+                                    capturedCount3250,
+                                keptCount =
+                                    candidatesToMeasure3250.size
                             )
                         )
                     }
@@ -761,249 +775,277 @@ object DnpBurstOrchestrator3250 {
             }
         }
 
-        private fun safeDeleteToken(token: String) {
+        private fun safeDeleteToken3250(
+            token3250: String
+        ) {
+
             try {
+
                 when {
-                    token.startsWith("content:") -> ctx.contentResolver.delete(Uri.parse(token), null, null)
-                    token.startsWith("file:") -> Uri.parse(token).path?.let { File(it).delete() }
-                    else -> File(token).delete()
+
+                    token3250.startsWith(
+                        "content:"
+                    ) ->
+
+                        ctx3250.contentResolver.delete(
+                            Uri.parse(
+                                token3250
+                            ),
+                            null,
+                            null
+                        )
+
+                    token3250.startsWith(
+                        "file:"
+                    ) ->
+
+                        Uri.parse(
+                            token3250
+                        )
+                            .path
+                            ?.let {
+                                File(
+                                    it
+                                ).delete()
+                            }
+
+                    else ->
+
+                        File(
+                            token3250
+                        )
+                            .delete()
                 }
-            } catch (_: Throwable) { }
+
+            } catch (_: Throwable) {
+            }
         }
 
-        // ---------------------------
-        // Sharpness (YUV rápido o JPEG con decode chico)
-        // ---------------------------
-        private fun computeSharpnessScoreFromImageProxy3250(image: ImageProxy): Double {
+        private fun computeSharpnessFromJpegFile3250(
+            file3250: File
+        ): Double {
+
             return try {
-                when (image.format) {
-                    ImageFormat.YUV_420_888 -> computeSharpnessFromYPlane3250(image)
-                    ImageFormat.JPEG -> computeSharpnessFromJpegProxy3250(image)
-                    else -> 0.0
+
+                val options3250 =
+                    BitmapFactory.Options()
+                        .apply {
+                            inPreferredConfig =
+                                Bitmap.Config.ARGB_8888
+
+                            // Sólo ranking de nitidez.
+                            // No toca la imagen que luego usa el pipeline.
+                            inSampleSize =
+                                8
+                        }
+
+                val bmp3250 =
+                    BitmapFactory.decodeFile(
+                        file3250.absolutePath,
+                        options3250
+                    )
+                        ?: return 0.0
+
+                try {
+
+                    computeSharpnessFromSmallBitmap3250(
+                        bmp3250
+                    )
+
+                } finally {
+
+                    runCatching {
+                        bmp3250.recycle()
+                    }
                 }
+
             } catch (_: Throwable) {
+
                 0.0
             }
         }
 
-        private fun computeSharpnessFromYPlane3250(image: ImageProxy): Double {
-            if (image.planes.isEmpty()) return 0.0
-            val yPlane = image.planes[0]
-            val yBuf = yPlane.buffer.duplicate().apply { rewind() }
+        private fun computeSharpnessFromSmallBitmap3250(
+            bmp3250: Bitmap
+        ): Double {
 
-            val w = image.width
-            val h = image.height
-            if (w < 8 || h < 8) return 0.0
+            val w3250 =
+                bmp3250.width
 
-            val yRowStride = yPlane.rowStride
-            val yPixStride = yPlane.pixelStride
-            val yBytes = ByteArray(yBuf.remaining())
-            yBuf.get(yBytes)
+            val h3250 =
+                bmp3250.height
 
-            var n = 0
-            var sum = 0.0
-            var sumSq = 0.0
-
-            val step = 2 // subsample
-            var y = 1
-            while (y < h - 1) {
-                val row = y * yRowStride
-                val rowU = (y - 1) * yRowStride
-                val rowD = (y + 1) * yRowStride
-
-                var x = 1
-                while (x < w - 1) {
-                    val idx = row + x * yPixStride
-                    if (idx !in yBytes.indices) return 0.0
-
-                    val c = (yBytes[idx].toInt() and 0xFF)
-                    val l = (yBytes[row + (x - 1) * yPixStride].toInt() and 0xFF)
-                    val r = (yBytes[row + (x + 1) * yPixStride].toInt() and 0xFF)
-                    val u = (yBytes[rowU + x * yPixStride].toInt() and 0xFF)
-                    val d = (yBytes[rowD + x * yPixStride].toInt() and 0xFF)
-
-                    val lap = (l + r + u + d) - 4 * c
-                    val v = lap.toDouble()
-                    sum += v
-                    sumSq += v * v
-                    n++
-
-                    x += step
-                }
-                y += step
+            if (
+                w3250 < 8 ||
+                h3250 < 8
+            ) {
+                return 0.0
             }
 
-            return if (n <= 10) 0.0 else {
-                val mean = sum / n
-                val varLap = (sumSq / n) - (mean * mean)
-                varLap.coerceAtLeast(0.0)
-            }
-        }
+            val px3250 =
+                IntArray(
+                    w3250 *
+                            h3250
+                )
 
-        private fun computeSharpnessFromJpegProxy3250(image: ImageProxy): Double {
-            if (image.planes.isEmpty()) return 0.0
-            val buf = image.planes[0].buffer.duplicate().apply { rewind() }
-            val bytes = ByteArray(buf.remaining())
-            buf.get(bytes)
+            bmp3250.getPixels(
+                px3250,
+                0,
+                w3250,
+                0,
+                0,
+                w3250,
+                h3250
+            )
 
-            val opt = BitmapFactory.Options().apply {
-                inPreferredConfig = Bitmap.Config.ARGB_8888
-                inSampleSize = 8 // 4 si querés más fino (más CPU)
-            }
-            val bmp = BitmapFactory.decodeByteArray(bytes, 0, bytes.size, opt) ?: return 0.0
-            val sc = computeSharpnessFromSmallBitmap3250(bmp)
-            try { bmp.recycle() } catch (_: Throwable) {}
-            return sc
-        }
+            fun luma3250(
+                color3250: Int
+            ): Int {
 
-        private fun computeSharpnessFromSmallBitmap3250(bmp: Bitmap): Double {
-            val w = bmp.width
-            val h = bmp.height
-            if (w < 8 || h < 8) return 0.0
+                val r3250 =
+                    color3250 shr 16 and 0xFF
 
-            val px = IntArray(w * h)
-            bmp.getPixels(px, 0, w, 0, 0, w, h)
+                val g3250 =
+                    color3250 shr 8 and 0xFF
 
-            fun luma(c: Int): Int {
-                val r = (c shr 16) and 0xFF
-                val g = (c shr 8) and 0xFF
-                val b = c and 0xFF
-                return (77 * r + 150 * g + 29 * b) shr 8
-            }
+                val b3250 =
+                    color3250 and 0xFF
 
-            var n = 0
-            var sum = 0.0
-            var sumSq = 0.0
-            val step = 2
-
-            var y = 1
-            while (y < h - 1) {
-                var x = 1
-                while (x < w - 1) {
-                    val c = luma(px[y * w + x])
-                    val l = luma(px[y * w + (x - 1)])
-                    val r = luma(px[y * w + (x + 1)])
-                    val u = luma(px[(y - 1) * w + x])
-                    val d = luma(px[(y + 1) * w + x])
-
-                    val lap = (l + r + u + d) - 4 * c
-                    val v = lap.toDouble()
-                    sum += v
-                    sumSq += v * v
-                    n++
-
-                    x += step
-                }
-                y += step
+                return (
+                        77 *
+                                r3250 +
+                                150 *
+                                g3250 +
+                                29 *
+                                b3250
+                        ) shr 8
             }
 
-            if (n <= 10) return 0.0
-            val mean = sum / n
-            return ((sumSq / n) - mean * mean).coerceAtLeast(0.0)
-        }
+            var n3250 =
+                0
 
-        // ---------------------------
-        // ImageProxy -> Bitmap ARGB_8888 (robusto: U/V stride separado)
-        // ---------------------------
-        private fun imageProxyToBitmapArgb88883250(image: ImageProxy): Bitmap? {
-            val w = image.width
-            val h = image.height
-            val fmt = image.format
-            val planes = image.planes
+            var sum3250 =
+                0.0
 
-            if (fmt == ImageFormat.JPEG && planes.isNotEmpty()) {
-                val buffer = planes[0].buffer.duplicate().apply { rewind() }
-                val bytes = ByteArray(buffer.remaining())
-                buffer.get(bytes)
-                val decoded = BitmapFactory.decodeByteArray(bytes, 0, bytes.size) ?: return null
-                return if (decoded.config == Bitmap.Config.ARGB_8888) decoded
-                else decoded.copy(Bitmap.Config.ARGB_8888, false)
-            }
+            var sumSq3250 =
+                0.0
 
-            if (fmt != ImageFormat.YUV_420_888 || planes.size < 3) {
-                Log.w(TAG, "Unsupported ImageProxy for decode: fmt=$fmt planes=${planes.size}")
-                return null
-            }
+            val step3250 =
+                2
 
-            val yPlane = planes[0]
-            val uPlane = planes[1]
-            val vPlane = planes[2]
+            var y3250 =
+                1
 
-            val yBuf = yPlane.buffer.duplicate().apply { rewind() }
-            val uBuf = uPlane.buffer.duplicate().apply { rewind() }
-            val vBuf = vPlane.buffer.duplicate().apply { rewind() }
+            while (
+                y3250 <
+                h3250 - 1
+            ) {
 
-            val yBytes = ByteArray(yBuf.remaining()); yBuf.get(yBytes)
-            val uBytes = ByteArray(uBuf.remaining()); uBuf.get(uBytes)
-            val vBytes = ByteArray(vBuf.remaining()); vBuf.get(vBytes)
+                var x3250 =
+                    1
 
-            val yRowStride = yPlane.rowStride
-            val yPixStride = yPlane.pixelStride
+                while (
+                    x3250 <
+                    w3250 - 1
+                ) {
 
-            // ✅ clave: stride separado para U y V
-            val uRowStride = uPlane.rowStride
-            val vRowStride = vPlane.rowStride
-            val uPixStride = uPlane.pixelStride
-            val vPixStride = vPlane.pixelStride
-
-            val out = IntArray(w * h)
-            var yp = 0
-
-            for (yy in 0 until h) {
-                val yRow = yy * yRowStride
-                val uRow = (yy / 2) * uRowStride
-                val vRow = (yy / 2) * vRowStride
-
-                for (xx in 0 until w) {
-                    val yIdx = yRow + xx * yPixStride
-                    val uIdx = uRow + (xx / 2) * uPixStride
-                    val vIdx = vRow + (xx / 2) * vPixStride
-
-                    if (yIdx !in yBytes.indices || uIdx !in uBytes.indices || vIdx !in vBytes.indices) {
-                        Log.w(
-                            TAG,
-                            "YUV index OOB (y=$yIdx u=$uIdx v=$vIdx) sizes y=${yBytes.size} u=${uBytes.size} v=${vBytes.size} " +
-                                    "strides y(r=$yRowStride p=$yPixStride) u(r=$uRowStride p=$uPixStride) v(r=$vRowStride p=$vPixStride)"
+                    val center3250 =
+                        luma3250(
+                            px3250[
+                                y3250 *
+                                        w3250 +
+                                        x3250
+                            ]
                         )
-                        return null
-                    }
 
-                    val Y = (yBytes[yIdx].toInt() and 0xFF)
-                    val U = (uBytes[uIdx].toInt() and 0xFF)
-                    val V = (vBytes[vIdx].toInt() and 0xFF)
+                    val left3250 =
+                        luma3250(
+                            px3250[
+                                y3250 *
+                                        w3250 +
+                                        x3250 -
+                                        1
+                            ]
+                        )
 
-                    // YUV -> RGB (BT.601)
-                    val c = Y - 16
-                    val d = U - 128
-                    val e = V - 128
+                    val right3250 =
+                        luma3250(
+                            px3250[
+                                y3250 *
+                                        w3250 +
+                                        x3250 +
+                                        1
+                            ]
+                        )
 
-                    var r = (298 * c + 409 * e + 128) shr 8
-                    var g = (298 * c - 100 * d - 208 * e + 128) shr 8
-                    var b = (298 * c + 516 * d + 128) shr 8
+                    val up3250 =
+                        luma3250(
+                            px3250[
+                                (y3250 - 1) *
+                                        w3250 +
+                                        x3250
+                            ]
+                        )
 
-                    if (r < 0) r = 0 else if (r > 255) r = 255
-                    if (g < 0) g = 0 else if (g > 255) g = 255
-                    if (b < 0) b = 0 else if (b > 255) b = 255
+                    val down3250 =
+                        luma3250(
+                            px3250[
+                                (y3250 + 1) *
+                                        w3250 +
+                                        x3250
+                            ]
+                        )
 
-                    out[yp++] = (0xFF shl 24) or (r shl 16) or (g shl 8) or b
+                    val lap3250 =
+                        (
+                                left3250 +
+                                        right3250 +
+                                        up3250 +
+                                        down3250
+                                ) -
+                                4 *
+                                center3250
+
+                    val value3250 =
+                        lap3250.toDouble()
+
+                    sum3250 +=
+                        value3250
+
+                    sumSq3250 +=
+                        value3250 *
+                                value3250
+
+                    n3250++
+
+                    x3250 +=
+                        step3250
                 }
+
+                y3250 +=
+                    step3250
             }
 
-            return Bitmap.createBitmap(out, w, h, Bitmap.Config.ARGB_8888)
-        }
-
-        private fun rotateBitmapIfNeeded3250(bmp: Bitmap, rotationDeg: Int): Bitmap {
-            val deg = ((rotationDeg % 360) + 360) % 360
-            if (deg == 0) return bmp
-            val m = Matrix().apply { postRotate(deg.toFloat()) }
-            return Bitmap.createBitmap(bmp, 0, 0, bmp.width, bmp.height, m, true)
-        }
-
-        private fun savePng3250(file: File, bmp: Bitmap) {
-            FileOutputStream(file).use { out ->
-                bmp.compress(Bitmap.CompressFormat.PNG, 100, out) // PNG: lossless
+            if (
+                n3250 <=
+                10
+            ) {
+                return 0.0
             }
-            Log.d(TAG, "saved PNG: ${file.absolutePath}  (${bmp.width}x${bmp.height})")
+
+            val mean3250 =
+                sum3250 /
+                        n3250
+
+            return (
+                    sumSq3250 /
+                            n3250 -
+                            mean3250 *
+                            mean3250
+                    )
+                .coerceAtLeast(
+                    0.0
+                )
         }
     }
 }
