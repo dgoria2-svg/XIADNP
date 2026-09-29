@@ -69,6 +69,14 @@ class DnpFaceCaptureActivity : ComponentActivity() {
         private const val DNP_TORCH_FILL_MS_3250 = 1500L
         private const val DNP_TORCH_WARMUP_MS_3250 = 250L
 
+        // Burst experimental:
+        // 1500 ms con torch + 1500 ms sin torch.
+        // Se capturan tantas tomas como permita CameraX dentro de 3 s
+        // (hasta un techo alto), pero sólo se comparan 5 candidatas diversas.
+        private const val DNP_BURST_DURATION_MS_3250 = 3000L
+        private const val DNP_BURST_MAX_SHOTS_3250 = 20
+        private const val DNP_BURST_COMPARE_K_3250 = 5
+
         const val EXTRA_CLEANUP_ON_EXIT_3250 = "extra_cleanup_on_exit_3250"
     }
 
@@ -952,10 +960,11 @@ class DnpFaceCaptureActivity : ComponentActivity() {
         Toast.makeText(this, getString(R.string.capture_dnp_capturing_best_frames), Toast.LENGTH_SHORT).show()
 
         val cfg = DnpBurstOrchestrator3250.BurstConfig3250(
-            durationMs = 1000L,
-            maxShots = 10,
+            durationMs = DNP_BURST_DURATION_MS_3250,
+            maxShots = DNP_BURST_MAX_SHOTS_3250,
             delayMs = 80L,
-            topK = 3
+            topK = DNP_BURST_COMPARE_K_3250,
+            perLightPhaseK3250 = 2
         )
 
         startTorchFillForDnpShot3250 {
@@ -988,6 +997,14 @@ class DnpFaceCaptureActivity : ComponentActivity() {
                 },
 
                 score = { _, sharpness -> sharpness },
+
+                lightPhaseProvider3250 = {
+                    if (torchFillActive3250) {
+                        DnpBurstOrchestrator3250.LightPhase3250.TORCH_ON
+                    } else {
+                        DnpBurstOrchestrator3250.LightPhase3250.TORCH_OFF
+                    }
+                },
 
                 cleanupTokens = { out ->
                     val toks = ArrayList<String>(3)
@@ -1062,33 +1079,145 @@ class DnpFaceCaptureActivity : ComponentActivity() {
         }
     }
 
-    private fun startTorchFillForDnpShot3250(startCapture3250: () -> Unit) {
-        val cam3250 = camera
-        val hasFlash3250 = runCatching { cam3250?.cameraInfo?.hasFlashUnit() == true }.getOrDefault(false)
+    private fun startTorchFillForDnpShot3250(
+        startCapture3250: () -> Unit
+    ) {
+
+        val cam3250 =
+            camera
+
+        val hasFlash3250 =
+            runCatching {
+                cam3250
+                    ?.cameraInfo
+                    ?.hasFlashUnit() ==
+                        true
+            }
+                .getOrDefault(
+                    false
+                )
+
         Log.d(
             TAG,
-            "DNP_TORCH_FILL3250 requested=true hasFlash=$hasFlash3250 " +
-                    "durationMs=$DNP_TORCH_FILL_MS_3250 warmupMs=$DNP_TORCH_WARMUP_MS_3250"
+            "DNP_TORCH_FILL3250 requested=true " +
+                    "hasFlash=" +
+                    hasFlash3250 +
+                    " torchBurstMs=" +
+                    DNP_TORCH_FILL_MS_3250 +
+                    " totalBurstMs=" +
+                    DNP_BURST_DURATION_MS_3250 +
+                    " warmupMs=" +
+                    DNP_TORCH_WARMUP_MS_3250
         )
-        if (cam3250 == null || !hasFlash3250) {
-            Log.d(TAG, "DNP_TORCH_FILL3250 enabled=false reason=no_flash_or_camera action=capture_without_torch")
+
+        if (
+            cam3250 == null ||
+            !hasFlash3250
+        ) {
+
+            Log.d(
+                TAG,
+                "DNP_TORCH_FILL3250 enabled=false " +
+                        "reason=no_flash_or_camera " +
+                        "action=capture_without_torch"
+            )
+
             startCapture3250()
             return
         }
-        stopTorchFill3250("restart")
-        torchFillActive3250 = true
-        val off3250 = Runnable { stopTorchFill3250("timer_${DNP_TORCH_FILL_MS_3250}ms") }
-        torchFillOffRunnable3250 = off3250
+
+        stopTorchFill3250(
+            "restart"
+        )
+
+        torchFillActive3250 =
+            true
+
         runCatching {
-            cam3250.cameraControl.enableTorch(true)
-        }.onSuccess {
-            Log.d(TAG, "DNP_TORCH_FILL3250 enabled=true reason=fill_light_before_burst")
-        }.onFailure {
-            torchFillActive3250 = false
-            Log.w(TAG, "DNP_TORCH_FILL3250 enabled=false reason=${it.javaClass.simpleName}:${it.message}")
+
+            cam3250
+                .cameraControl
+                .enableTorch(
+                    true
+                )
+
         }
-        previewView.postDelayed({ startCapture3250() }, DNP_TORCH_WARMUP_MS_3250)
-        previewView.postDelayed(off3250, DNP_TORCH_FILL_MS_3250)
+            .onSuccess {
+
+                Log.d(
+                    TAG,
+                    "DNP_TORCH_FILL3250 enabled=true " +
+                            "reason=fill_light_before_burst"
+                )
+
+            }
+            .onFailure {
+
+                torchFillActive3250 =
+                    false
+
+                Log.w(
+                    TAG,
+                    "DNP_TORCH_FILL3250 enabled=false reason=" +
+                            it.javaClass.simpleName +
+                            ":" +
+                            it.message
+                )
+            }
+
+        /*
+         * IMPORTANTE:
+         * el reloj de los 1500 ms CON torch empieza cuando ARRANCA el burst,
+         * no cuando encendemos la linterna.
+         *
+         * Timeline:
+         *   torch ON
+         *   +250 ms warmup
+         *   t=0 burst start
+         *   t=1500 torch OFF
+         *   t=3000 burst end
+         */
+        previewView.postDelayed(
+            {
+
+                Log.d(
+                    TAG,
+                    "DNP_BURST_LIGHT_PHASE3250 " +
+                            "phase=TORCH_ON tMs=0"
+                )
+
+                startCapture3250()
+
+                if (torchFillActive3250) {
+
+                    val off3250 =
+                        Runnable {
+
+                            Log.d(
+                                TAG,
+                                "DNP_BURST_LIGHT_PHASE3250 " +
+                                        "phase=TORCH_OFF tMs=" +
+                                        DNP_TORCH_FILL_MS_3250
+                            )
+
+                            stopTorchFill3250(
+                                "burst_phase_" +
+                                        DNP_TORCH_FILL_MS_3250 +
+                                        "ms"
+                            )
+                        }
+
+                    torchFillOffRunnable3250 =
+                        off3250
+
+                    previewView.postDelayed(
+                        off3250,
+                        DNP_TORCH_FILL_MS_3250
+                    )
+                }
+            },
+            DNP_TORCH_WARMUP_MS_3250
+        )
     }
 
     private fun stopTorchFill3250(reason3250: String) {
