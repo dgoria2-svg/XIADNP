@@ -628,8 +628,21 @@ object LegacyRimRepro3250 {
         ctx3250: Context,
         stillBmp3250: Bitmap,
         roi3250: android.graphics.Rect,
-        debugTag3250: String
+        debugTag3250: String,
+        runTag3250: String? = null
     ) {
+
+        val outputTag3250 =
+            runTag3250
+                ?.takeIf {
+                    it.isNotBlank()
+                }
+                ?.let {
+                    debugTag3250 +
+                            "_" +
+                            it
+                }
+                ?: debugTag3250
 
         require(
             roi3250.width() > 0 &&
@@ -704,7 +717,7 @@ object LegacyRimRepro3250 {
                 h3250 =
                     roi3250.height(),
                 name3250 =
-                    "LEGACY_REPRO_${debugTag3250}_H_EVIDENCE.png"
+                    "LEGACY_REPRO_${outputTag3250}_H_EVIDENCE.png"
             )
 
             saveU83250(
@@ -716,12 +729,12 @@ object LegacyRimRepro3250 {
                 h3250 =
                     roi3250.height(),
                 name3250 =
-                    "LEGACY_REPRO_${debugTag3250}_V_EVIDENCE.png"
+                    "LEGACY_REPRO_${outputTag3250}_V_EVIDENCE.png"
             )
 
             Log.d(
                 TAG,
-                "LEGACY_DIRECTIONAL_EVIDENCE3250[$debugTag3250] " +
+                "LEGACY_DIRECTIONAL_EVIDENCE3250[$outputTag3250] " +
                         "source=SHARP_RAW_GRAD_TENSOR_TANGENT_PERSISTENCE " +
                         "scharrScale=$SCHARR_SCALE_3250 " +
                         "tensorSigma=$TENSOR_SIGMA_3250 " +
