@@ -62,7 +62,8 @@ object GlobalPupilFrameAudit3250 {
         pupilOdGlobal3250: PointF,
         pupilOiGlobal3250: PointF,
         roiOdGlobal3250: Rect,
-        roiOiGlobal3250: Rect
+        roiOiGlobal3250: Rect,
+        runTag3250: String? = null
     ) {
         val frame3250 =
             buildFrame3250(
@@ -104,7 +105,8 @@ object GlobalPupilFrameAudit3250 {
             pupilGlobal3250 = pupilOdGlobal3250,
             otherPupilGlobal3250 = pupilOiGlobal3250,
             roiGlobal3250 = roiOdGlobal3250,
-            frame3250 = frame3250
+            frame3250 = frame3250,
+            runTag3250 = runTag3250
         )
 
         auditEye3250(
@@ -114,7 +116,8 @@ object GlobalPupilFrameAudit3250 {
             pupilGlobal3250 = pupilOiGlobal3250,
             otherPupilGlobal3250 = pupilOdGlobal3250,
             roiGlobal3250 = roiOiGlobal3250,
-            frame3250 = frame3250
+            frame3250 = frame3250,
+            runTag3250 = runTag3250
         )
     }
 
@@ -159,7 +162,8 @@ object GlobalPupilFrameAudit3250 {
         pupilGlobal3250: PointF,
         otherPupilGlobal3250: PointF,
         roiGlobal3250: Rect,
-        frame3250: Frame3250
+        frame3250: Frame3250,
+        runTag3250: String?
     ) {
         if (roiGlobal3250.width() <= 0 || roiGlobal3250.height() <= 0) return
 
@@ -296,7 +300,20 @@ object GlobalPupilFrameAudit3250 {
                     .saveBitmapToGallery3250(
                         context = ctx3250,
                         bitmap = auditBmp3250,
-                        name = "GLOBAL_PUPIL_FRAME_" + eye3250 + "_3250.png"
+                        name =
+                            "GLOBAL_PUPIL_FRAME_" +
+                                    eye3250 +
+                                    (
+                                            runTag3250
+                                                ?.takeIf {
+                                                    it.isNotBlank()
+                                                }
+                                                ?.let {
+                                                    "_" + it
+                                                }
+                                                ?: ""
+                                            ) +
+                                    "_3250.png"
                     )
             } finally {
                 auditBmp3250.recycle()
