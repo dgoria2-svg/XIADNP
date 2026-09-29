@@ -52,6 +52,7 @@ object BurstFusedEvidence3250 {
         val roiGlobal3250: Rect,
         val w3250: Int,
         val h3250: Int,
+        val grayU83250: ByteArray,
         val hU83250: ByteArray,
         val vU83250: ByteArray,
         val edgeU83250: ByteArray
@@ -414,6 +415,22 @@ object BurstFusedEvidence3250 {
                 anchorIndex3250
             ]
 
+        // Entrada REAL del score del winner, sin Sobel/Canny/fusión/registro.
+        // Estos dos PNG se usan para alimentar exactamente los dos scripts Python.
+        val winnerOdGrayBmp3250 =
+            grayU8ToBitmap3250(
+                anchorFrame3250.od3250.grayU83250,
+                anchorFrame3250.od3250.w3250,
+                anchorFrame3250.od3250.h3250
+            )
+
+        val winnerOiGrayBmp3250 =
+            grayU8ToBitmap3250(
+                anchorFrame3250.oi3250.grayU83250,
+                anchorFrame3250.oi3250.w3250,
+                anchorFrame3250.oi3250.h3250
+            )
+
         // -------------------------------------------------------------
         // RESULTADO 1: WINNER PURO
         // -------------------------------------------------------------
@@ -638,6 +655,28 @@ object BurstFusedEvidence3250 {
 
         try {
 
+            val winnerOdGrayUri3250 =
+                EdgeMapPolylineDebugRenderer3250
+                    .saveBitmapToGallery3250(
+                        context = ctx3250,
+                        bitmap = winnerOdGrayBmp3250,
+                        name =
+                            "BURST_WINNER_OD_GRAY_" +
+                                    sessionId3250 +
+                                    "_3250.png"
+                    )
+
+            val winnerOiGrayUri3250 =
+                EdgeMapPolylineDebugRenderer3250
+                    .saveBitmapToGallery3250(
+                        context = ctx3250,
+                        bitmap = winnerOiGrayBmp3250,
+                        name =
+                            "BURST_WINNER_OI_GRAY_" +
+                                    sessionId3250 +
+                                    "_3250.png"
+                    )
+
             val winnerEvidenceUri3250 =
                 EdgeMapPolylineDebugRenderer3250
                     .saveBitmapToGallery3250(
@@ -800,6 +839,7 @@ object BurstFusedEvidence3250 {
                         "fusedEdgeVote=$edgeVoteThreshold3250/${frames3250.size} " +
                         "fusedEdgeNZ=$fusedEdgeNz3250 " +
                         "mode=WINNER_VS_FUSION_NO_COMPLETION " +
+                        "winnerGraySaved=${winnerOdGrayUri3250 != null && winnerOiGrayUri3250 != null} " +
                         "winnerSaved=${winnerEvidenceUri3250 != null && winnerEdgeUri3250 != null} " +
                         "fusionSaved=${fusedEvidenceUri3250 != null && fusedEdgeUri3250 != null}"
             )
@@ -808,6 +848,8 @@ object BurstFusedEvidence3250 {
 
         } finally {
 
+            winnerOdGrayBmp3250.recycle()
+            winnerOiGrayBmp3250.recycle()
             winnerEvidenceBmp3250.recycle()
             winnerEdgeBmp3250.recycle()
             fusedEvidenceBmp3250.recycle()
@@ -951,6 +993,7 @@ object BurstFusedEvidence3250 {
                 roiGlobal3250 = Rect(roi3250),
                 w3250 = roi3250.width(),
                 h3250 = roi3250.height(),
+                grayU83250 = grayU83250,
                 hU83250 = evidence3250.hEvidenceU83250,
                 vU83250 = evidence3250.vEvidenceU83250,
                 edgeU83250 = evidence3250.edgeBinaryU83250
@@ -972,6 +1015,54 @@ object BurstFusedEvidence3250 {
                 x3250 <= (roi3250.right - 1).toFloat() &&
                 y3250 >= roi3250.top.toFloat() &&
                 y3250 <= (roi3250.bottom - 1).toFloat()
+
+    private fun grayU8ToBitmap3250(
+        dataU83250: ByteArray,
+        w3250: Int,
+        h3250: Int
+    ): Bitmap {
+
+        require(
+            dataU83250.size ==
+                    w3250 * h3250
+        )
+
+        val pixels3250 =
+            IntArray(
+                dataU83250.size
+            )
+
+        for (i3250 in dataU83250.indices) {
+
+            val value3250 =
+                dataU83250[i3250]
+                    .toInt() and 0xFF
+
+            pixels3250[i3250] =
+                Color.rgb(
+                    value3250,
+                    value3250,
+                    value3250
+                )
+        }
+
+        return Bitmap.createBitmap(
+            w3250,
+            h3250,
+            Bitmap.Config.ARGB_8888
+        )
+            .apply {
+                setPixels(
+                    pixels3250,
+                    0,
+                    w3250,
+                    0,
+                    0,
+                    w3250,
+                    h3250
+                )
+            }
+    }
 
     private fun sampleNearestU83250(
         data3250: ByteArray,
