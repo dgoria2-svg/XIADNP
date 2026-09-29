@@ -142,28 +142,52 @@ object DnpBurstOrchestrator3250 {
                 )
             )
 
-        fun start3250() {
+        /*
+         * Cada Runner usa SU propia carpeta temporal.
+         *
+         * Motivo: una nueva captura no debe borrar los JPG de un burst
+         * anterior que todavía esté siendo procesado en background.
+         */
+        private val burstSessionId3250 =
+            SimpleDateFormat(
+                "yyyyMMdd_HHmmss_SSS",
+                Locale.US
+            )
+                .format(
+                    Date()
+                ) +
+                    "_" +
+                    SystemClock.uptimeMillis()
 
-            burstDir3250()
-                .listFiles()
-                ?.forEach { staleFile3250 ->
-
-                    runCatching {
-                        staleFile3250.delete()
-                    }
-                }
-
-            captureNext3250()
-        }
-
-        private fun burstDir3250(): File =
+        private val burstSessionDir3250 =
             File(
-                ctx3250.cacheDir,
-                "dnp_burst_3250"
+                File(
+                    ctx3250.cacheDir,
+                    "dnp_burst_3250"
+                )
+                    .apply {
+                        mkdirs()
+                    },
+                "burst_" +
+                        burstSessionId3250
             )
                 .apply {
                     mkdirs()
                 }
+
+        fun start3250() {
+
+            Log.d(
+                TAG,
+                "DNP_BURST_SESSION3250 " +
+                        "id=" +
+                        burstSessionId3250 +
+                        " dir=" +
+                        burstSessionDir3250.absolutePath
+            )
+
+            captureNext3250()
+        }
 
         private fun buildTempFileJpeg3250(
             index3250: Int,
@@ -180,7 +204,7 @@ object DnpBurstOrchestrator3250 {
                     )
 
             return File(
-                burstDir3250(),
+                burstSessionDir3250,
                 "face_" +
                         orderId3250 +
                         "_" +
@@ -719,6 +743,13 @@ object DnpBurstOrchestrator3250 {
                             )
                     }
 
+                    /*
+                     * Va último: cuando ResultsActivity elimine el winner y
+                     * los derivados, la carpeta ya queda vacía y se borra.
+                     */
+                    cleanup3250 +=
+                        burstSessionDir3250.absolutePath
+
                     main3250.post {
 
                         onDoneMain3250(
@@ -753,6 +784,10 @@ object DnpBurstOrchestrator3250 {
                                 it.file3250.absolutePath
                             )
                         }
+
+                    safeDeleteToken3250(
+                        burstSessionDir3250.absolutePath
+                    )
 
                     main3250.post {
 
