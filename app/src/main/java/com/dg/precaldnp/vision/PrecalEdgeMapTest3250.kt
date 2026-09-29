@@ -51,6 +51,11 @@ object PrecalEdgeMapTest3250 {
 
     private const val TAG = "PrecalEdgeMapTest3250"
 
+    // Auditoría visual de Precal: OFF.
+    // Mantiene TODO el cálculo EdgeMap/congruencia que hoy alimenta LensTracer,
+    // pero no escribe PNGs en Pictures/DNPxIA/debug3250.
+    private const val SAVE_DEBUG_IMAGES_3250 = false
+
     private const val EDGE_DIR_OUTSIDE_IN_3250 = -1
     private const val EDGE_DIR_INSIDE_OUT_3250 = 1
 
@@ -2428,6 +2433,10 @@ object PrecalEdgeMapTest3250 {
         displayName3250: String
     ): Uri? {
 
+        if (!SAVE_DEBUG_IMAGES_3250) {
+            return null
+        }
+
         val resolver3250 =
             context3250.contentResolver
 
@@ -2634,6 +2643,10 @@ object PrecalEdgeMapTest3250 {
         height3250: Int,
         displayName3250: String
     ): Uri? {
+
+        if (!SAVE_DEBUG_IMAGES_3250) {
+            return null
+        }
 
         if (
             width3250 <= 0 ||
