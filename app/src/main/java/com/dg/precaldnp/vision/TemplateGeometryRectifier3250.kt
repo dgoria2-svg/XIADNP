@@ -923,37 +923,63 @@ object TemplateGeometryRectifier3250 {
             0.0
         )
 
-        val binInv =
-            Mat()
-
-        Imgproc.threshold(
-            gray,
-            binInv,
-            0.0,
-            255.0,
-            Imgproc.THRESH_BINARY_INV +
-                    Imgproc.THRESH_OTSU
-        )
-
-        val k =
-            Imgproc.getStructuringElement(
-                Imgproc.MORPH_RECT,
-                Size(
-                    3.0,
-                    3.0
-                )
+        // ---------------------------------------------------------
+        // MARKERS DESDE EDGEMAP
+        //
+        // Otsu queda completamente fuera del camino de detección
+        // de los cuatro markers. La fuente binaria es exactamente
+        // el EdgeMap oficial, sin veto anatómico y sin CLAHE.
+        //
+        // El gris se conserva solamente para darkFillScore3250().
+        // ---------------------------------------------------------
+        val markerBitmap3250 =
+            createBitmap(
+                wS,
+                hS
             )
 
-        Imgproc.morphologyEx(
-            binInv,
-            binInv,
-            Imgproc.MORPH_CLOSE,
-            k,
-            Point(
-                -1.0,
-                -1.0
-            ),
-            1
+        Utils.matToBitmap(
+            rgbaS,
+            markerBitmap3250
+        )
+
+        val markerEdgePack3250 =
+            EdgeMapBuilder3250.buildRoiEdgePackFromBitmap3250(
+                ctx3250 = null,
+                stillBmp = markerBitmap3250,
+                roiRectGlobal3250 =
+                    android.graphics.Rect(
+                        0,
+                        0,
+                        wS,
+                        hS
+                    ),
+                debugTag3250 = "PAPER_MARKERS",
+                vetoMaskRoiU83250 = null,
+                softVetoMaskRoiU83250 = null
+            )
+
+        markerBitmap3250.recycle()
+
+        val markerEdgeBinary3250 =
+            Mat(
+                hS,
+                wS,
+                CvType.CV_8UC1
+            )
+
+        markerEdgeBinary3250.put(
+            0,
+            0,
+            markerEdgePack3250.edgePostU83250
+        )
+
+        Log.d(
+            TAG,
+            "PAPER_MARKER_SOURCE3250 " +
+                    "source=EDGEMAP " +
+                    "w=$wS h=$hS " +
+                    "edgeNZ=${markerEdgePack3250.nonZeroPost3250}"
         )
 
         val contours =
@@ -963,7 +989,7 @@ object TemplateGeometryRectifier3250 {
             Mat()
 
         Imgproc.findContours(
-            binInv,
+            markerEdgeBinary3250,
             contours,
             hierarchy,
             Imgproc.RETR_EXTERNAL,
@@ -1160,7 +1186,7 @@ object TemplateGeometryRectifier3250 {
 
             val nestedScore =
                 nestedMarkerScore3250(
-                    binInv,
+                    markerEdgeBinary3250,
                     rect
                 )
 
@@ -1256,8 +1282,7 @@ object TemplateGeometryRectifier3250 {
         }
 
         hierarchy.release()
-        k.release()
-        binInv.release()
+        markerEdgeBinary3250.release()
         gray.release()
         rgbaS.release()
 
