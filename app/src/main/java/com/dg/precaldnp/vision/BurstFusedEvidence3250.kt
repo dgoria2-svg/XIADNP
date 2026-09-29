@@ -2,9 +2,7 @@ package com.dg.precaldnp.vision
 
 import android.content.Context
 import android.graphics.Bitmap
-import android.graphics.Canvas
 import android.graphics.Color
-import android.graphics.Paint
 import android.graphics.PointF
 import android.graphics.Rect
 import android.util.Log
@@ -27,13 +25,12 @@ import kotlin.math.roundToInt
  *
  * Registra todos los candidatos por las pupilas reales.
  *
- * Un candidato ANCLA conserva su geometría completa.
- * Los demás candidatos NO se fusionan por MAX: sólo pueden completar
- * tramos EDGE ausentes del ancla cuando existe consenso entre donantes
- * y ese consenso está conectado a una línea ya presente en el ancla.
+ * Genera DOS resultados independientes para comparar:
+ * 1) WINNER: sólo el candidato ganador, registrado al frame pupilar común.
+ * 2) FUSION: fusión MAX H/V y voto EDGE entre todos los candidatos.
  *
- * H/V final parte exclusivamente del ancla y sólo incorpora H/V del
- * donante en píxeles EDGE realmente agregados durante el completado.
+ * No se completa el winner con evidencia de otros frames.
+ * No se mezclan posiciones relativas dentro del winner.
  *
  * No usa FIL, HBOX/VBOX, bridgeY, máscaras ni contours.
  * Es evidencia, no decisión de aro.
@@ -417,511 +414,404 @@ object BurstFusedEvidence3250 {
                 anchorIndex3250
             ]
 
-        val fusedH3250 =
+        // -------------------------------------------------------------
+        // RESULTADO 1: WINNER PURO
+        // -------------------------------------------------------------
+        val winnerH3250 =
             registeredH3250[
                 anchorIndex3250
             ]
-                .copyOf()
 
-        val fusedV3250 =
+        val winnerV3250 =
             registeredV3250[
                 anchorIndex3250
             ]
-                .copyOf()
 
-        val completedEdge3250 =
+        val winnerEdge3250 =
             registeredEdge3250[
                 anchorIndex3250
             ]
-                .copyOf()
 
-        val donorCount3250 =
-            frames3250.size -
-                    1
+        // -------------------------------------------------------------
+        // RESULTADO 2: FUSION, completamente separada del winner.
+        // No se usa para completar ni modificar el ganador.
+        // -------------------------------------------------------------
+        val fusedH3250 =
+            ByteArray(n3250)
 
-        // Con 4 donantes, exigimos 2 coincidencias.
-        // Con un único donante disponible, basta ese único candidato.
-        val donorConsensusMin3250 =
-            when {
-                donorCount3250 <= 0 ->
-                    Int.MAX_VALUE
+        val fusedV3250 =
+            ByteArray(n3250)
 
-                donorCount3250 == 1 ->
-                    1
+        val fusedEdge3250 =
+            ByteArray(n3250)
 
-                else ->
-                    2
+        val edgeVoteThreshold3250 =
+            if (
+                frames3250.size >= 2
+            ) {
+                2
+            } else {
+                1
             }
 
-        val donorConsensus3250 =
-            BooleanArray(n3250)
+        for (i3250 in 0 until n3250) {
 
-        val donorBestH3250 =
-            ByteArray(n3250)
+            var bestH3250 =
+                0
 
-        val donorBestV3250 =
-            ByteArray(n3250)
+            var bestV3250 =
+                0
 
-        var donorConsensusNz3250 =
-            0
+            var edgeVotes3250 =
+                0
 
-        if (
-            donorCount3250 > 0
-        ) {
+            for (
+                frameIndex3250 in
+                frames3250.indices
+            ) {
+
+                val hValue3250 =
+                    registeredH3250[
+                        frameIndex3250
+                    ][
+                        i3250
+                    ]
+                        .toInt() and 0xFF
+
+                val vValue3250 =
+                    registeredV3250[
+                        frameIndex3250
+                    ][
+                        i3250
+                    ]
+                        .toInt() and 0xFF
+
+                bestH3250 =
+                    max(
+                        bestH3250,
+                        hValue3250
+                    )
+
+                bestV3250 =
+                    max(
+                        bestV3250,
+                        vValue3250
+                    )
+
+                if (
+                    (
+                            registeredEdge3250[
+                                frameIndex3250
+                            ][
+                                i3250
+                            ]
+                                .toInt() and 0xFF
+                            ) >=
+                    128
+                ) {
+                    edgeVotes3250++
+                }
+            }
+
+            fusedH3250[i3250] =
+                bestH3250.toByte()
+
+            fusedV3250[i3250] =
+                bestV3250.toByte()
+
+            fusedEdge3250[i3250] =
+                if (
+                    edgeVotes3250 >=
+                    edgeVoteThreshold3250
+                ) {
+                    255.toByte()
+                } else {
+                    0
+                }
+        }
+
+        fun evidencePixels3250(
+            h3250: ByteArray,
+            v3250: ByteArray
+        ): IntArray {
+
+            val out3250 =
+                IntArray(n3250)
 
             for (i3250 in 0 until n3250) {
 
-                // Donde el ancla ya tiene EDGE, nadie la toca.
-                if (
-                    (completedEdge3250[i3250].toInt() and 0xFF) >=
-                    128
-                ) {
-                    continue
-                }
+                val hValue3250 =
+                    h3250[i3250]
+                        .toInt() and 0xFF
 
-                var votes3250 =
-                    0
+                val vValue3250 =
+                    v3250[i3250]
+                        .toInt() and 0xFF
 
-                var bestStrength3250 =
-                    -1
-
-                var bestH3250 =
-                    0
-
-                var bestV3250 =
-                    0
-
-                for (
-                    frameIndex3250 in
-                    frames3250.indices
-                ) {
-
-                    if (
-                        frameIndex3250 ==
-                        anchorIndex3250
-                    ) {
-                        continue
-                    }
-
-                    val edgeValue3250 =
-                        registeredEdge3250[
-                            frameIndex3250
-                        ][
-                            i3250
-                        ]
-                            .toInt() and 0xFF
-
-                    if (
-                        edgeValue3250 <
-                        128
-                    ) {
-                        continue
-                    }
-
-                    votes3250++
-
-                    val hValue3250 =
-                        registeredH3250[
-                            frameIndex3250
-                        ][
-                            i3250
-                        ]
-                            .toInt() and 0xFF
-
-                    val vValue3250 =
-                        registeredV3250[
-                            frameIndex3250
-                        ][
-                            i3250
-                        ]
-                            .toInt() and 0xFF
-
-                    val strength3250 =
-                        max(
-                            hValue3250,
-                            vValue3250
-                        )
-
-                    if (
-                        strength3250 >
-                        bestStrength3250
-                    ) {
-                        bestStrength3250 =
-                            strength3250
-
-                        bestH3250 =
-                            hValue3250
-
-                        bestV3250 =
-                            vValue3250
-                    }
-                }
-
-                if (
-                    votes3250 >=
-                    donorConsensusMin3250
-                ) {
-
-                    donorConsensus3250[i3250] =
-                        true
-
-                    donorBestH3250[i3250] =
-                        bestH3250.toByte()
-
-                    donorBestV3250[i3250] =
-                        bestV3250.toByte()
-
-                    donorConsensusNz3250++
-                }
-            }
-        }
-
-        // El ancla manda.
-        //
-        // El consenso de donantes sólo puede crecer desde una línea
-        // que YA existe en el ancla. Así evitamos sumar componentes
-        // aislados que aparecieron en otras capturas.
-        val queue3250 =
-            IntArray(n3250)
-
-        var queueHead3250 =
-            0
-
-        var queueTail3250 =
-            0
-
-        for (i3250 in 0 until n3250) {
-
-            if (
-                (completedEdge3250[i3250].toInt() and 0xFF) >=
-                128
-            ) {
-
-                queue3250[
-                    queueTail3250++
-                ] =
-                    i3250
-            }
-        }
-
-        var addedFromDonors3250 =
-            0
-
-        while (
-            queueHead3250 <
-            queueTail3250
-        ) {
-
-            val i3250 =
-                queue3250[
-                    queueHead3250++
-                ]
-
-            val x3250 =
-                i3250 %
-                        outW3250
-
-            val y3250 =
-                i3250 /
-                        outW3250
-
-            for (dy3250 in -1..1) {
-
-                val yy3250 =
-                    y3250 +
-                            dy3250
-
-                if (
-                    yy3250 !in
-                    0 until outH3250
-                ) {
-                    continue
-                }
-
-                for (dx3250 in -1..1) {
-
-                    if (
-                        dx3250 == 0 &&
-                        dy3250 == 0
-                    ) {
-                        continue
-                    }
-
-                    val xx3250 =
-                        x3250 +
-                                dx3250
-
-                    if (
-                        xx3250 !in
-                        0 until outW3250
-                    ) {
-                        continue
-                    }
-
-                    val j3250 =
-                        yy3250 *
-                                outW3250 +
-                                xx3250
-
-                    if (
-                        !donorConsensus3250[
-                            j3250
-                        ]
-                    ) {
-                        continue
-                    }
-
-                    if (
-                        (completedEdge3250[j3250].toInt() and 0xFF) >=
-                        128
-                    ) {
-                        continue
-                    }
-
-                    completedEdge3250[j3250] =
-                        255.toByte()
-
-                    fusedH3250[j3250] =
-                        donorBestH3250[j3250]
-
-                    fusedV3250[j3250] =
-                        donorBestV3250[j3250]
-
-                    addedFromDonors3250++
-
-                    queue3250[
-                        queueTail3250++
-                    ] =
-                        j3250
-                }
-            }
-        }
-
-        var hNz3250 =
-            0
-
-        var vNz3250 =
-            0
-
-        var edgeNz3250 =
-            0
-
-        for (i3250 in 0 until n3250) {
-
-            if (
-                (fusedH3250[i3250].toInt() and 0xFF) >
-                0
-            ) {
-                hNz3250++
+                // H rojo, V cyan.
+                out3250[i3250] =
+                    Color.rgb(
+                        hValue3250,
+                        vValue3250,
+                        vValue3250
+                    )
             }
 
-            if (
-                (fusedV3250[i3250].toInt() and 0xFF) >
-                0
-            ) {
-                vNz3250++
+            return out3250
+        }
+
+        fun edgePixels3250(
+            edge3250: ByteArray
+        ): IntArray {
+
+            val out3250 =
+                IntArray(n3250)
+
+            for (i3250 in 0 until n3250) {
+
+                val value3250 =
+                    edge3250[i3250]
+                        .toInt() and 0xFF
+
+                out3250[i3250] =
+                    Color.rgb(
+                        value3250,
+                        value3250,
+                        value3250
+                    )
             }
 
-            if (
-                (completedEdge3250[i3250].toInt() and 0xFF) >=
-                128
-            ) {
-                edgeNz3250++
-            }
+            return out3250
         }
 
-        val pixels3250 =
-            IntArray(n3250)
+        fun bitmapFromPixels3250(
+            pixels3250: IntArray
+        ): Bitmap {
 
-        for (i3250 in 0 until n3250) {
-
-            val hValue3250 =
-                fusedH3250[i3250]
-                    .toInt() and 0xFF
-
-            val vValue3250 =
-                fusedV3250[i3250]
-                    .toInt() and 0xFF
-
-            // H rojo, V cyan.
-            pixels3250[i3250] =
-                Color.rgb(
-                    hValue3250,
-                    vValue3250,
-                    vValue3250
-                )
-        }
-
-        val edgePixels3250 =
-            IntArray(n3250)
-
-        for (i3250 in 0 until n3250) {
-
-            val v3250 =
-                completedEdge3250[i3250]
-                    .toInt() and 0xFF
-
-            edgePixels3250[i3250] =
-                Color.rgb(
-                    v3250,
-                    v3250,
-                    v3250
-                )
-        }
-
-        val out3250 =
-            Bitmap.createBitmap(
+            return Bitmap.createBitmap(
                 outW3250,
                 outH3250,
                 Bitmap.Config.ARGB_8888
             )
+                .apply {
+                    setPixels(
+                        pixels3250,
+                        0,
+                        outW3250,
+                        0,
+                        0,
+                        outW3250,
+                        outH3250
+                    )
+                }
+        }
 
-        out3250.setPixels(
-            pixels3250,
-            0,
-            outW3250,
-            0,
-            0,
-            outW3250,
-            outH3250
-        )
-
-        val edgeOut3250 =
-            Bitmap.createBitmap(
-                outW3250,
-                outH3250,
-                Bitmap.Config.ARGB_8888
+        val winnerEvidenceBmp3250 =
+            bitmapFromPixels3250(
+                evidencePixels3250(
+                    winnerH3250,
+                    winnerV3250
+                )
             )
 
-        edgeOut3250.setPixels(
-            edgePixels3250,
-            0,
-            outW3250,
-            0,
-            0,
-            outW3250,
-            outH3250
-        )
+        val winnerEdgeBmp3250 =
+            bitmapFromPixels3250(
+                edgePixels3250(
+                    winnerEdge3250
+                )
+            )
+
+        val fusedEvidenceBmp3250 =
+            bitmapFromPixels3250(
+                evidencePixels3250(
+                    fusedH3250,
+                    fusedV3250
+                )
+            )
+
+        val fusedEdgeBmp3250 =
+            bitmapFromPixels3250(
+                edgePixels3250(
+                    fusedEdge3250
+                )
+            )
 
         try {
-            val canvas3250 = Canvas(out3250)
 
-            val axisPaint3250 =
-                Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                    color = Color.argb(150, 255, 255, 255)
-                    strokeWidth = 1.5f
-                    style = Paint.Style.STROKE
-                }
-
-            val pupilPaint3250 =
-                Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                    color = Color.WHITE
-                    strokeWidth = 2f
-                    style = Paint.Style.STROKE
-                }
-
-            fun xForU3250(u3250: Float): Float =
-                marginPx3250 +
-                        (u3250 - minU3250) *
-                        canonicalPupilDistancePx3250
-
-            fun yForV3250(v3250: Float): Float =
-                marginPx3250 +
-                        (v3250 - minV3250) *
-                        canonicalPupilDistancePx3250
-
-            val axisY3250 = yForV3250(0f)
-            val axisX3250 = xForU3250(0f)
-
-            canvas3250.drawLine(
-                0f,
-                axisY3250,
-                outW3250.toFloat(),
-                axisY3250,
-                axisPaint3250
-            )
-
-            canvas3250.drawLine(
-                axisX3250,
-                0f,
-                axisX3250,
-                outH3250.toFloat(),
-                axisPaint3250
-            )
-
-            canvas3250.drawCircle(
-                xForU3250(-0.5f),
-                axisY3250,
-                7f,
-                pupilPaint3250
-            )
-
-            canvas3250.drawCircle(
-                xForU3250(0.5f),
-                axisY3250,
-                7f,
-                pupilPaint3250
-            )
-
-            val uri3250 =
+            val winnerEvidenceUri3250 =
                 EdgeMapPolylineDebugRenderer3250
                     .saveBitmapToGallery3250(
                         context = ctx3250,
-                        bitmap = out3250,
+                        bitmap =
+                            winnerEvidenceBmp3250,
                         name =
-                            "BURST_ANCHOR_COMPLETED_EVIDENCE_" +
+                            "BURST_WINNER_EVIDENCE_" +
                                     sessionId3250 +
                                     "_3250.png"
                     )
 
-            val edgeUri3250 =
+            val winnerEdgeUri3250 =
                 EdgeMapPolylineDebugRenderer3250
                     .saveBitmapToGallery3250(
                         context = ctx3250,
-                        bitmap = edgeOut3250,
+                        bitmap =
+                            winnerEdgeBmp3250,
                         name =
-                            "BURST_ANCHOR_COMPLETED_EDGE_" +
+                            "BURST_WINNER_EDGE_" +
                                     sessionId3250 +
                                     "_3250.png"
                     )
+
+            val fusedEvidenceUri3250 =
+                EdgeMapPolylineDebugRenderer3250
+                    .saveBitmapToGallery3250(
+                        context = ctx3250,
+                        bitmap =
+                            fusedEvidenceBmp3250,
+                        name =
+                            "BURST_FUSED_EVIDENCE_" +
+                                    sessionId3250 +
+                                    "_3250.png"
+                    )
+
+            val fusedEdgeUri3250 =
+                EdgeMapPolylineDebugRenderer3250
+                    .saveBitmapToGallery3250(
+                        context = ctx3250,
+                        bitmap =
+                            fusedEdgeBmp3250,
+                        name =
+                            "BURST_FUSED_EDGE_VOTE" +
+                                    edgeVoteThreshold3250 +
+                                    "_" +
+                                    sessionId3250 +
+                                    "_3250.png"
+                    )
+
+            var winnerHNz3250 =
+                0
+
+            var winnerVNz3250 =
+                0
+
+            var winnerEdgeNz3250 =
+                0
+
+            var fusedHNz3250 =
+                0
+
+            var fusedVNz3250 =
+                0
+
+            var fusedEdgeNz3250 =
+                0
+
+            for (i3250 in 0 until n3250) {
+
+                if (
+                    (
+                            winnerH3250[i3250]
+                                .toInt() and 0xFF
+                            ) >
+                    0
+                ) {
+                    winnerHNz3250++
+                }
+
+                if (
+                    (
+                            winnerV3250[i3250]
+                                .toInt() and 0xFF
+                            ) >
+                    0
+                ) {
+                    winnerVNz3250++
+                }
+
+                if (
+                    (
+                            winnerEdge3250[i3250]
+                                .toInt() and 0xFF
+                            ) >=
+                    128
+                ) {
+                    winnerEdgeNz3250++
+                }
+
+                if (
+                    (
+                            fusedH3250[i3250]
+                                .toInt() and 0xFF
+                            ) >
+                    0
+                ) {
+                    fusedHNz3250++
+                }
+
+                if (
+                    (
+                            fusedV3250[i3250]
+                                .toInt() and 0xFF
+                            ) >
+                    0
+                ) {
+                    fusedVNz3250++
+                }
+
+                if (
+                    (
+                            fusedEdge3250[i3250]
+                                .toInt() and 0xFF
+                            ) >=
+                    128
+                ) {
+                    fusedEdgeNz3250++
+                }
+            }
 
             val onCount3250 =
                 frames3250.count {
-                    it.phase3250 == "TORCH_ON"
+                    it.phase3250 ==
+                            "TORCH_ON"
                 }
 
             val offCount3250 =
                 frames3250.count {
-                    it.phase3250 == "TORCH_OFF"
+                    it.phase3250 ==
+                            "TORCH_OFF"
                 }
 
             Log.d(
                 TAG,
-                "BURST_FUSION3250 " +
+                "BURST_COMPARE3250 " +
                         "session=$sessionId3250 " +
                         "frames=${frames3250.size} " +
                         "on=$onCount3250 " +
                         "off=$offCount3250 " +
                         "size=${outW3250}x$outH3250 " +
                         "canonicalPupilDist=${String.format(Locale.US, "%.2f", canonicalPupilDistancePx3250)} " +
-                        "anchor=${anchorFrame3250.runTag3250} " +
-                        "anchorRequested=${anchorRunTag3250 ?: "null"} " +
-                        "donorConsensusMin=$donorConsensusMin3250 " +
-                        "donorConsensusNZ=$donorConsensusNz3250 " +
-                        "addedFromDonors=$addedFromDonors3250 " +
-                        "hFinalNZ=$hNz3250 " +
-                        "vFinalNZ=$vNz3250 " +
-                        "edgeNZ=$edgeNz3250 " +
-                        "mode=REGISTER_REAL_PUPILS_ANCHOR_COMPLETE " +
-                        "saved=${uri3250 != null} " +
-                        "edgeSaved=${edgeUri3250 != null}"
+                        "winner=${anchorFrame3250.runTag3250} " +
+                        "winnerRequested=${anchorRunTag3250 ?: "null"} " +
+                        "winnerHNZ=$winnerHNz3250 " +
+                        "winnerVNZ=$winnerVNz3250 " +
+                        "winnerEdgeNZ=$winnerEdgeNz3250 " +
+                        "fusedHNZ=$fusedHNz3250 " +
+                        "fusedVNZ=$fusedVNz3250 " +
+                        "fusedEdgeVote=$edgeVoteThreshold3250/${frames3250.size} " +
+                        "fusedEdgeNZ=$fusedEdgeNz3250 " +
+                        "mode=WINNER_VS_FUSION_NO_COMPLETION " +
+                        "winnerSaved=${winnerEvidenceUri3250 != null && winnerEdgeUri3250 != null} " +
+                        "fusionSaved=${fusedEvidenceUri3250 != null && fusedEdgeUri3250 != null}"
             )
 
-            return uri3250
+            return winnerEvidenceUri3250
 
         } finally {
-            edgeOut3250.recycle()
-            out3250.recycle()
+
+            winnerEvidenceBmp3250.recycle()
+            winnerEdgeBmp3250.recycle()
+            fusedEvidenceBmp3250.recycle()
+            fusedEdgeBmp3250.recycle()
         }
     }
 
