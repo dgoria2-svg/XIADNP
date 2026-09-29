@@ -303,6 +303,25 @@ object DnpFacePipeline3250 {
                 savedUri = savedUri,
                 reason3250 = "No se pudo leer la foto."
             )
+
+        val burstAuditTag3250 =
+            savedUri
+                .lastPathSegment
+                ?.let { name3250 ->
+                    Regex(
+                        "_(\\d+)_(TORCH_ON|TORCH_OFF|UNKNOWN)\\.png$"
+                    )
+                        .find(
+                            name3250
+                        )
+                }
+                ?.let { match3250 ->
+                    match3250
+                        .groupValues[1] +
+                            "_" +
+                            match3250
+                                .groupValues[2]
+                }
         val filHboxMm = filOdMm.hboxFromPts
         val filVboxMm = filOdMm.vboxFromPts
         val pipelineTiming3250 = linkedMapOf<String, Long>()
@@ -582,7 +601,8 @@ object DnpFacePipeline3250 {
                     ctx3250 = ctx,
                     stillBmp3250 = stillBmp,
                     roi3250 = roiOdEdgeGlobal3250,
-                    debugTag3250 = "OD"
+                    debugTag3250 = "OD",
+                    runTag3250 = burstAuditTag3250
                 )
             }
 
@@ -591,7 +611,8 @@ object DnpFacePipeline3250 {
                     ctx3250 = ctx,
                     stillBmp3250 = stillBmp,
                     roi3250 = roiOiEdgeGlobal3250,
-                    debugTag3250 = "OI"
+                    debugTag3250 = "OI",
+                    runTag3250 = burstAuditTag3250
                 )
             }
 
@@ -602,7 +623,8 @@ object DnpFacePipeline3250 {
                     pupilOdGlobal3250 = pm.pupilOdForRoi,
                     pupilOiGlobal3250 = pm.pupilOiForRoi,
                     roiOdGlobal3250 = roiOdEdgeGlobal3250,
-                    roiOiGlobal3250 = roiOiEdgeGlobal3250
+                    roiOiGlobal3250 = roiOiEdgeGlobal3250,
+                    runTag3250 = burstAuditTag3250
                 )
             }
         }
