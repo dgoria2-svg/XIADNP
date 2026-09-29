@@ -8,7 +8,6 @@ import androidx.core.graphics.createBitmap
 import org.opencv.android.Utils
 import org.opencv.core.CvType
 import org.opencv.core.Mat
-import org.opencv.core.Size
 import org.opencv.imgproc.Imgproc
 import kotlin.math.abs
 import kotlin.math.roundToInt
@@ -22,12 +21,13 @@ import kotlin.math.roundToInt
  *
  * Flujo actual:
  * gray RAW
- * -> Gaussian opcional (sigma configurable)
  * -> Sobel X/Y 3x3
  * -> V = |Gx| / 2, clip 0..255
  * -> H = |Gy| / 2, clip 0..255
+ * -> Canny(gray, 60, 150, L2=true)
  *
  * H y V conservan amplitud física relativa entre capturas.
+ * El binario nace del gray, no de binarizar H/V.
  * No hay normalización por imagen ni mezcla entre canales.
  *
  * No CLAHE.
@@ -42,18 +42,18 @@ import kotlin.math.roundToInt
 object LegacyRimRepro3250 {
 
     private const val TAG = "LegacyRimRepro3250"
-    // Score direccional base, deliberadamente simple y comparable con la referencia Python:
+    // Referencia directa de bordes_desde_foto.py:
     // V = |Sobel_x(gray)| / 2
     // H = |Sobel_y(gray)| / 2
-    //
-    // El Gaussian previo queda como único ajuste de limpieza de textura.
-    // 0.0 = gris RAW. Arrancamos en 0.8 para no borrar la doble pared del aro.
-    private const val SCORE_GAUSS_SIGMA_3250 = 0.8
+    // EDGE = Canny(gray, 60, 150, L2gradient=true)
     private const val SOBEL_SCORE_SCALE_3250 = 0.5
+    private const val CANNY_LOW_3250 = 60.0
+    private const val CANNY_HIGH_3250 = 150.0
 
     data class Evidence3250(
         val hEvidenceU83250: ByteArray,
-        val vEvidenceU83250: ByteArray
+        val vEvidenceU83250: ByteArray,
+        val edgeBinaryU83250: ByteArray
     )
 
     fun buildEvidence3250(
@@ -77,41 +77,21 @@ object LegacyRimRepro3250 {
                 )
             }
 
-        val grayForScore3250 =
-            Mat()
-
         val gx3250 =
             Mat()
 
         val gy3250 =
             Mat()
 
+        val edge3250 =
+            Mat()
+
         return try {
 
-            // Único prefiltrado permitido en esta etapa.
-            // Si sigma=0, usamos el gris RAW.
-            if (SCORE_GAUSS_SIGMA_3250 > 0.0) {
-
-                Imgproc.GaussianBlur(
-                    gray3250,
-                    grayForScore3250,
-                    Size(0.0, 0.0),
-                    SCORE_GAUSS_SIGMA_3250,
-                    SCORE_GAUSS_SIGMA_3250
-                )
-
-            } else {
-
-                gray3250.copyTo(
-                    grayForScore3250
-                )
-            }
-
-            // Referencia directa:
-            // Vscore ~= |Sobel_x(gray)| / 2
-            // Hscore ~= |Sobel_y(gray)| / 2
+            // Exactamente la idea de bordes_desde_foto.py:
+            // score sobre gray RAW, sin normalización por imagen.
             Imgproc.Sobel(
-                grayForScore3250,
+                gray3250,
                 gx3250,
                 CvType.CV_32F,
                 1,
@@ -122,7 +102,7 @@ object LegacyRimRepro3250 {
             )
 
             Imgproc.Sobel(
-                grayForScore3250,
+                gray3250,
                 gy3250,
                 CvType.CV_32F,
                 0,
@@ -130,6 +110,16 @@ object LegacyRimRepro3250 {
                 3,
                 SOBEL_SCORE_SCALE_3250,
                 0.0
+            )
+
+            // El borde fino nace del gray, no del H/V fusionado.
+            Imgproc.Canny(
+                gray3250,
+                edge3250,
+                CANNY_LOW_3250,
+                CANNY_HIGH_3250,
+                3,
+                true
             )
 
             val gxF3250 =
@@ -181,15 +171,19 @@ object LegacyRimRepro3250 {
                 hEvidenceU83250 =
                     hEvidenceU83250,
                 vEvidenceU83250 =
-                    vEvidenceU83250
+                    vEvidenceU83250,
+                edgeBinaryU83250 =
+                    readU83250(
+                        edge3250
+                    )
             )
 
         } finally {
 
             gray3250.release()
-            grayForScore3250.release()
             gx3250.release()
             gy3250.release()
+            edge3250.release()
         }
     }
 
@@ -301,15 +295,28 @@ object LegacyRimRepro3250 {
                     "LEGACY_REPRO_${outputTag3250}_V_EVIDENCE.png"
             )
 
+            saveU83250(
+                ctx3250 = ctx3250,
+                dataU83250 =
+                    evidence3250.edgeBinaryU83250,
+                w3250 =
+                    roi3250.width(),
+                h3250 =
+                    roi3250.height(),
+                name3250 =
+                    "LEGACY_REPRO_${outputTag3250}_EDGE_BINARY.png"
+            )
+
             Log.d(
                 TAG,
                 "LEGACY_DIRECTIONAL_EVIDENCE3250[$outputTag3250] " +
-                        "source=SOBEL_DIRECTIONAL_SCORE " +
-                        "gaussSigma=$SCORE_GAUSS_SIGMA_3250 " +
+                        "source=SOBEL_CANNY_REFERENCE " +
                         "sobelScale=$SOBEL_SCORE_SCALE_3250 " +
+                        "canny=$CANNY_LOW_3250/$CANNY_HIGH_3250 " +
                         "formula=V_absGx_H_absGy " +
                         "hNZ=${countNonZero3250(evidence3250.hEvidenceU83250)} " +
-                        "vNZ=${countNonZero3250(evidence3250.vEvidenceU83250)}"
+                        "vNZ=${countNonZero3250(evidence3250.vEvidenceU83250)} " +
+                        "edgeNZ=${countNonZero3250(evidence3250.edgeBinaryU83250)}"
             )
 
         } finally {
