@@ -1024,12 +1024,17 @@ class DnpFaceCaptureActivity : ComponentActivity() {
                     toks
                 },
 
-                onCandidatesProcessed3250 = { sessionId3250 ->
+                onCandidatesProcessed3250 = {
+                    sessionId3250,
+                    winnerRunTag3250 ->
+
                     BurstFusedEvidence3250
                         .finalizeAndSave3250(
                             ctx3250 = this,
                             sessionId3250 =
-                                sessionId3250
+                                sessionId3250,
+                            anchorRunTag3250 =
+                                winnerRunTag3250
                         )
                 }
 
