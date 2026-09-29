@@ -69,6 +69,7 @@ object DnpBurstOrchestrator3250 {
         cleanupTokens: (T) -> List<String> = {
             emptyList()
         },
+        onCandidatesProcessed3250: ((sessionId3250: String) -> Unit)? = null,
         onDoneMain: (Result3250<T>) -> Unit
     ) {
 
@@ -83,6 +84,7 @@ object DnpBurstOrchestrator3250 {
             score3250 = score,
             lightPhaseProvider3250 = lightPhaseProvider3250,
             cleanupTokens3250 = cleanupTokens,
+            onCandidatesProcessed3250 = onCandidatesProcessed3250,
             onDoneMain3250 = onDoneMain
         )
             .start3250()
@@ -99,6 +101,7 @@ object DnpBurstOrchestrator3250 {
         private val score3250: (T, Double) -> Double,
         private val lightPhaseProvider3250: () -> LightPhase3250,
         private val cleanupTokens3250: (T) -> List<String>,
+        private val onCandidatesProcessed3250: ((sessionId3250: String) -> Unit)?,
         private val onDoneMain3250: (Result3250<T>) -> Unit
     ) {
 
@@ -207,6 +210,8 @@ object DnpBurstOrchestrator3250 {
                 burstSessionDir3250,
                 "face_" +
                         orderId3250 +
+                        "_BURST_" +
+                        burstSessionId3250 +
                         "_" +
                         stamp3250 +
                         "_" +
@@ -681,6 +686,24 @@ object DnpBurstOrchestrator3250 {
                             }
                         }
                     }
+
+                    runCatching {
+                        onCandidatesProcessed3250
+                            ?.invoke(
+                                burstSessionId3250
+                            )
+                    }
+                        .onFailure { t3250 ->
+                            Log.w(
+                                TAG,
+                                "DNP_BURST_POST_PROCESS3250 " +
+                                        "session=" +
+                                        burstSessionId3250 +
+                                        " reason=" +
+                                        t3250.message,
+                                t3250
+                            )
+                        }
 
                     val winner3250 =
                         bestShot3250
