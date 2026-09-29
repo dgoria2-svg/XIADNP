@@ -51,6 +51,7 @@ import com.dg.precaldnp.facepipeline.seed.solveRadialHoleV9FilFit3250
 import com.dg.precaldnp.facepipeline.seed.validateRadialHoleWidthCrossEye3250
 import com.dg.precaldnp.model.DnpShotHint3250
 import com.dg.precaldnp.model.MeasurementResult
+import com.dg.precaldnp.vision.BurstFusedEvidence3250
 import com.dg.precaldnp.vision.EdgeMapBuilder3250
 import com.dg.precaldnp.vision.EdgeMapPolylineDebug3250
 import com.dg.precaldnp.vision.EyeEllipseMask3250
@@ -85,7 +86,11 @@ object DnpFacePipeline3250 {
     // ningún dibujo/debug del pipeline se guarda en galería.
     // LegacyRimRepro3250 corre en paralelo e independiente del EdgeMap oficial.
     private const val DEBUG_SAVE_PIPELINE_DRAWINGS_3250 = false
-    private const val DEBUG_SAVE_LEGACY_RIM_REPRO_3250 = true
+
+    // La pila de PNGs por candidato ya cumplió su función.
+    // Conservamos sólo el mapa final fusionado del burst.
+    private const val DEBUG_SAVE_LEGACY_RIM_REPRO_3250 = false
+    private const val DEBUG_COLLECT_BURST_FUSED_EVIDENCE_3250 = true
 
     private const val MAX_FINAL_FIT_CANDIDATES_3250 = 80
     private const val MAX_FINAL_FIT_POINTS_3250 = 700
@@ -94,6 +99,84 @@ object DnpFacePipeline3250 {
     private const val STAGE_WARN_MS_3250 = 1500L
     private const val STAGE_FATAL_MS_3250 = 8000L
     private val stageTimingsLocal3250 = ThreadLocal<MutableMap<String, Long>?>()
+
+
+    private data class BurstAuditMeta3250(
+        val sessionId3250: String?,
+        val runTag3250: String?,
+        val phase3250: String?
+    )
+
+    private fun parseBurstAuditMeta3250(
+        savedUri3250: Uri
+    ): BurstAuditMeta3250? {
+        val name3250 =
+            savedUri3250.lastPathSegment
+                ?: return null
+
+        val newMatch3250 =
+            Regex(
+                "_BURST_(\\d{8}_\\d{6}_\\d{3}_\\d+)_" +
+                        "(\\d{8}_\\d{6}_\\d{3})_" +
+                        "(\\d+)_" +
+                        "(TORCH_ON|TORCH_OFF|UNKNOWN)\\.(?:png|jpe?g)$",
+                RegexOption.IGNORE_CASE
+            )
+                .find(
+                    name3250
+                )
+
+        if (
+            newMatch3250 != null
+        ) {
+            val sessionId3250 =
+                newMatch3250.groupValues[1]
+
+            val runTag3250 =
+                newMatch3250.groupValues[2] +
+                        "_" +
+                        newMatch3250.groupValues[3] +
+                        "_" +
+                        newMatch3250.groupValues[4]
+
+            return BurstAuditMeta3250(
+                sessionId3250 =
+                    sessionId3250,
+                runTag3250 =
+                    runTag3250,
+                phase3250 =
+                    newMatch3250.groupValues[4]
+            )
+        }
+
+        // Compatibilidad con temporales creados antes de introducir sessionId.
+        val oldMatch3250 =
+            Regex(
+                "_(\\d{8}_\\d{6}_\\d{3})_" +
+                        "(\\d+)_" +
+                        "(TORCH_ON|TORCH_OFF|UNKNOWN)\\.(?:png|jpe?g)$",
+                RegexOption.IGNORE_CASE
+            )
+                .find(
+                    name3250
+                )
+
+        return oldMatch3250
+            ?.let { match3250 ->
+                BurstAuditMeta3250(
+                    sessionId3250 =
+                        null,
+                    runTag3250 =
+                        match3250.groupValues[1] +
+                                "_" +
+                                match3250.groupValues[2] +
+                                "_" +
+                                match3250.groupValues[3],
+                    phase3250 =
+                        match3250.groupValues[3]
+                )
+            }
+    }
 
     private inline fun <T> traceStage3250(
         name3250: String,
@@ -304,28 +387,14 @@ object DnpFacePipeline3250 {
                 reason3250 = "No se pudo leer la foto."
             )
 
+        val burstAuditMeta3250 =
+            parseBurstAuditMeta3250(
+                savedUri
+            )
+
         val burstAuditTag3250 =
-            savedUri
-                .lastPathSegment
-                ?.let { name3250 ->
-                    Regex(
-                        "_(\\d{8}_\\d{6}_\\d{3})_(\\d+)_(TORCH_ON|TORCH_OFF|UNKNOWN)\\.(?:png|jpe?g)$",
-                        RegexOption.IGNORE_CASE
-                    )
-                        .find(
-                            name3250
-                        )
-                }
-                ?.let { match3250 ->
-                    match3250
-                        .groupValues[1] +
-                            "_" +
-                            match3250
-                                .groupValues[2] +
-                            "_" +
-                            match3250
-                                .groupValues[3]
-                }
+            burstAuditMeta3250
+                ?.runTag3250
         val filHboxMm = filOdMm.hboxFromPts
         val filVboxMm = filOdMm.vboxFromPts
         val pipelineTiming3250 = linkedMapOf<String, Long>()
@@ -553,6 +622,37 @@ object DnpFacePipeline3250 {
             stillBmp.width,
             stillBmp.height
         )
+
+        if (
+            DEBUG_COLLECT_BURST_FUSED_EVIDENCE_3250 &&
+            burstAuditMeta3250?.sessionId3250 != null &&
+            burstAuditMeta3250.runTag3250 != null
+        ) {
+            traceStage3250(
+                "burst_fused_evidence_collect"
+            ) {
+                BurstFusedEvidence3250
+                    .collectFrameFromBitmap3250(
+                        stillBmp3250 =
+                            stillBmp,
+                        sessionId3250 =
+                            burstAuditMeta3250.sessionId3250,
+                        runTag3250 =
+                            burstAuditMeta3250.runTag3250,
+                        phase3250 =
+                            burstAuditMeta3250.phase3250
+                                ?: "UNKNOWN",
+                        pupilOdGlobal3250 =
+                            pm.pupilOdForRoi,
+                        pupilOiGlobal3250 =
+                            pm.pupilOiForRoi,
+                        roiOdGlobal3250 =
+                            roiOdEdgeGlobal3250,
+                        roiOiGlobal3250 =
+                            roiOiEdgeGlobal3250
+                    )
+            }
+        }
 
         val captureQualityOd3250 =
             auditCaptureQuality3250(ctx, savedUri, stillBmp, roiOdEdgeGlobal3250, "OD")
