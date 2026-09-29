@@ -71,10 +71,11 @@ class DnpFaceCaptureActivity : ComponentActivity() {
 
         // Burst experimental:
         // 1500 ms con torch + 1500 ms sin torch.
-        // Se capturan tantas tomas como permita CameraX dentro de 3 s
-        // (hasta un techo alto), pero sólo se comparan 5 candidatas diversas.
+        // Se capturan hasta 10 JPG temporales dentro de 3 s.
+        // El procesamiento empieza recién al terminar la adquisición
+        // y sólo se comparan 5 candidatas diversas.
         private const val DNP_BURST_DURATION_MS_3250 = 3000L
-        private const val DNP_BURST_MAX_SHOTS_3250 = 20
+        private const val DNP_BURST_MAX_SHOTS_3250 = 10
         private const val DNP_BURST_COMPARE_K_3250 = 5
 
         const val EXTRA_CLEANUP_ON_EXIT_3250 = "extra_cleanup_on_exit_3250"
