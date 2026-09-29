@@ -173,6 +173,48 @@ object DnpBurstOrchestrator3250 {
         private fun uriForFile(f: File): Uri =
             FileProvider.getUriForFile(ctx, authority, f)
 
+        private fun qualifiesForRetention3250(
+            phase3250: LightPhase3250,
+            sharpness3250: Double
+        ): Boolean {
+
+            val keep3250 =
+                if (
+                    phase3250 ==
+                    LightPhase3250.UNKNOWN
+                ) {
+                    1
+                } else {
+                    cfg.perLightPhaseK3250
+                        .coerceAtLeast(1) +
+                            1
+                }
+
+            val phaseShots3250 =
+                retainedShots3250
+                    .filter {
+                        it.lightPhase3250 ==
+                                phase3250
+                    }
+
+            if (
+                phaseShots3250.size <
+                keep3250
+            ) {
+                return true
+            }
+
+            val minSharp3250 =
+                phaseShots3250
+                    .minOfOrNull {
+                        it.sharpness
+                    }
+                    ?: Double.NEGATIVE_INFINITY
+
+            return sharpness3250 >
+                    minSharp3250
+        }
+
         private fun captureNext() {
 
             if (finalized) {
@@ -260,6 +302,32 @@ object DnpBurstOrchestrator3250 {
                                 computeSharpnessScoreFromImageProxy3250(
                                     image
                                 )
+
+                            if (
+                                !qualifiesForRetention3250(
+                                    phase3250 =
+                                        requestLightPhase3250,
+                                    sharpness3250 =
+                                        sharp3250
+                                )
+                            ) {
+
+                                Log.d(
+                                    TAG,
+                                    "DNP_BURST_SKIP_RETENTION3250 index=" +
+                                            requestIndex3250 +
+                                            " phase=" +
+                                            requestLightPhase3250 +
+                                            " sharp=" +
+                                            String.format(
+                                                Locale.US,
+                                                "%.3f",
+                                                sharp3250
+                                            )
+                                )
+
+                                return
+                            }
 
                             val bmp3250 =
                                 imageProxyToBitmapArgb88883250(
