@@ -309,7 +309,8 @@ object DnpFacePipeline3250 {
                 .lastPathSegment
                 ?.let { name3250 ->
                     Regex(
-                        "_(\\d+)_(TORCH_ON|TORCH_OFF|UNKNOWN)\\.png$"
+                        "_(\\d{8}_\\d{6}_\\d{3})_(\\d+)_(TORCH_ON|TORCH_OFF|UNKNOWN)\\.(?:png|jpe?g)$",
+                        RegexOption.IGNORE_CASE
                     )
                         .find(
                             name3250
@@ -320,7 +321,10 @@ object DnpFacePipeline3250 {
                         .groupValues[1] +
                             "_" +
                             match3250
-                                .groupValues[2]
+                                .groupValues[2] +
+                            "_" +
+                            match3250
+                                .groupValues[3]
                 }
         val filHboxMm = filOdMm.hboxFromPts
         val filVboxMm = filOdMm.vboxFromPts
