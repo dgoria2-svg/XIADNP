@@ -6,17 +6,12 @@ import android.graphics.Color
 import android.util.Log
 import androidx.core.graphics.createBitmap
 import org.opencv.android.Utils
-import org.opencv.core.Core
 import org.opencv.core.CvType
 import org.opencv.core.Mat
 import org.opencv.core.Size
 import org.opencv.imgproc.Imgproc
 import kotlin.math.abs
-import kotlin.math.atan2
-import kotlin.math.cos
-import kotlin.math.sin
 import kotlin.math.roundToInt
-import kotlin.math.sqrt
 
 /**
  * Auditoría pura de evidencia direccional H/V.
@@ -198,250 +193,6 @@ object LegacyRimRepro3250 {
         }
     }
 
-    private fun applyTangentialPersistence3250(
-        baseF3250: FloatArray,
-        normalXF3250: FloatArray,
-        normalYF3250: FloatArray,
-        w3250: Int,
-        h3250: Int
-    ): ByteArray {
-
-        val n3250 =
-            w3250 * h3250
-
-        require(baseF3250.size == n3250)
-        require(normalXF3250.size == n3250)
-        require(normalYF3250.size == n3250)
-
-        val outU83250 =
-            ByteArray(n3250)
-
-        val eps3250 =
-            1e-6f
-
-        fun sideSupport3250(
-            x3250: Int,
-            y3250: Int,
-            centerScore3250: Float,
-            centerNx3250: Float,
-            centerNy3250: Float,
-            side3250: Int
-        ): Float {
-
-            // Tangente = normal rotada 90°.
-            val tx3250 =
-                -centerNy3250
-
-            val ty3250 =
-                centerNx3250
-
-            var accumulated3250 =
-                0f
-
-            var samples3250 =
-                0
-
-            for (distancePx3250 in TANGENT_DISTANCES_PX_3250) {
-
-                val direction3250 =
-                    side3250.toFloat()
-
-                val baseX3250 =
-                    x3250.toFloat() +
-                            tx3250 *
-                            distancePx3250.toFloat() *
-                            direction3250
-
-                val baseY3250 =
-                    y3250.toFloat() +
-                            ty3250 *
-                            distancePx3250.toFloat() *
-                            direction3250
-
-                var best3250 =
-                    0f
-
-                for (
-                    normalOffset3250 in
-                    -TANGENT_NORMAL_TOLERANCE_PX_3250..
-                    TANGENT_NORMAL_TOLERANCE_PX_3250
-                ) {
-
-                    val xx3250 =
-                        (
-                                baseX3250 +
-                                        centerNx3250 *
-                                        normalOffset3250.toFloat()
-                                )
-                            .roundToInt()
-
-                    val yy3250 =
-                        (
-                                baseY3250 +
-                                        centerNy3250 *
-                                        normalOffset3250.toFloat()
-                                )
-                            .roundToInt()
-
-                    if (
-                        xx3250 !in 0 until w3250 ||
-                        yy3250 !in 0 until h3250
-                    ) {
-                        continue
-                    }
-
-                    val j3250 =
-                        yy3250 *
-                                w3250 +
-                                xx3250
-
-                    val neighborScore3250 =
-                        baseF3250[j3250]
-
-                    if (neighborScore3250 <= eps3250) {
-                        continue
-                    }
-
-                    val neighborNx3250 =
-                        normalXF3250[j3250]
-
-                    val neighborNy3250 =
-                        normalYF3250[j3250]
-
-                    val orientationDot3250 =
-                        abs(
-                            centerNx3250 *
-                                    neighborNx3250 +
-                                    centerNy3250 *
-                                    neighborNy3250
-                        )
-                            .coerceIn(
-                                0f,
-                                1f
-                            )
-
-                    var orientationCompat3250 =
-                        1f
-
-                    repeat(
-                        TANGENT_ORIENTATION_POWER_3250
-                    ) {
-                        orientationCompat3250 *=
-                            orientationDot3250
-                    }
-
-                    val amplitudeCompat3250 =
-                        (
-                                neighborScore3250 /
-                                        centerScore3250
-                                            .coerceAtLeast(1f)
-                                )
-                            .coerceIn(
-                                0f,
-                                1f
-                            )
-
-                    val support3250 =
-                        amplitudeCompat3250 *
-                                orientationCompat3250
-
-                    if (support3250 > best3250) {
-                        best3250 =
-                            support3250
-                    }
-                }
-
-                accumulated3250 +=
-                    best3250
-
-                samples3250++
-            }
-
-            return if (samples3250 > 0) {
-
-                accumulated3250 /
-                        samples3250.toFloat()
-
-            } else {
-
-                0f
-            }
-        }
-
-        for (y3250 in 0 until h3250) {
-
-            for (x3250 in 0 until w3250) {
-
-                val i3250 =
-                    y3250 *
-                            w3250 +
-                            x3250
-
-                val centerScore3250 =
-                    baseF3250[i3250]
-
-                if (centerScore3250 <= eps3250) {
-                    continue
-                }
-
-                val centerNx3250 =
-                    normalXF3250[i3250]
-
-                val centerNy3250 =
-                    normalYF3250[i3250]
-
-                val leftSupport3250 =
-                    sideSupport3250(
-                        x3250 = x3250,
-                        y3250 = y3250,
-                        centerScore3250 = centerScore3250,
-                        centerNx3250 = centerNx3250,
-                        centerNy3250 = centerNy3250,
-                        side3250 = -1
-                    )
-
-                val rightSupport3250 =
-                    sideSupport3250(
-                        x3250 = x3250,
-                        y3250 = y3250,
-                        centerScore3250 = centerScore3250,
-                        centerNx3250 = centerNx3250,
-                        centerNy3250 = centerNy3250,
-                        side3250 = 1
-                    )
-
-                // Se exige persistencia bilateral de forma continua,
-                // no un umbral binario. La media geométrica castiga
-                // con fuerza la evidencia aislada de un solo lado.
-                val tangentSupport3250 =
-                    sqrt(
-                        leftSupport3250 *
-                                rightSupport3250
-                    )
-                        .coerceIn(
-                            0f,
-                            1f
-                        )
-
-                val cleanScore3250 =
-                    (
-                            centerScore3250 *
-                                    tangentSupport3250
-                            )
-                        .roundToInt()
-                        .coerceIn(
-                            0,
-                            255
-                        )
-
-                outU83250[i3250] =
-                    cleanScore3250.toByte()
-            }
-        }
-
-        return outU83250
-    }
-
     fun runAuditFromBitmap3250(
         ctx3250: Context,
         stillBmp3250: Bitmap,
@@ -553,10 +304,10 @@ object LegacyRimRepro3250 {
             Log.d(
                 TAG,
                 "LEGACY_DIRECTIONAL_EVIDENCE3250[$outputTag3250] " +
-                        "source=SHARP_RAW_GRAD_TENSOR_TANGENT_PERSISTENCE " +
-                        "scharrScale=$SCHARR_SCALE_3250 " +
-                        "tensorSigma=$TENSOR_SIGMA_3250 " +
-                        "exclusiveHV=true " +
+                        "source=SOBEL_DIRECTIONAL_SCORE " +
+                        "gaussSigma=$SCORE_GAUSS_SIGMA_3250 " +
+                        "sobelScale=$SOBEL_SCORE_SCALE_3250 " +
+                        "formula=V_absGx_H_absGy " +
                         "hNZ=${countNonZero3250(evidence3250.hEvidenceU83250)} " +
                         "vNZ=${countNonZero3250(evidence3250.vEvidenceU83250)}"
             )
