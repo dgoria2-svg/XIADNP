@@ -502,11 +502,15 @@ object LegacyRimRepro3250 {
                                 1f
                             )
 
-                    val orientationCompat3250 =
-                        orientationDot3250 *
-                                orientationDot3250 *
-                                orientationDot3250 *
-                                orientationDot3250
+                    var orientationCompat3250 =
+                        1f
+
+                    repeat(
+                        TANGENT_ORIENTATION_POWER_3250
+                    ) {
+                        orientationCompat3250 *=
+                            orientationDot3250
+                    }
 
                     val amplitudeCompat3250 =
                         (
