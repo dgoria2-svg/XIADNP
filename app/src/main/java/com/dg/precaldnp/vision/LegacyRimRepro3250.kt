@@ -34,10 +34,9 @@ import kotlin.math.roundToInt
  * No DoG.
  * No grad total mezclado.
  * No máscaras.
- * No binario.
  * No ridges/chains.
  *
- * Sólo se guardan H_EVIDENCE y V_EVIDENCE.
+ * Se generan H_EVIDENCE, V_EVIDENCE y EDGE_BINARY desde el mismo gray.
  */
 object LegacyRimRepro3250 {
 
