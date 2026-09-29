@@ -17,6 +17,7 @@ import kotlin.math.floor
 import kotlin.math.hypot
 import kotlin.math.max
 import kotlin.math.min
+import kotlin.math.roundToInt
 
 /**
  * Auditoría experimental multi-captura.
@@ -24,9 +25,15 @@ import kotlin.math.min
  * Registra cada frame sólo por las dos pupilas reales:
  * U = OD -> OI, V = perpendicular hacia abajo, escala = distancia pupilar.
  *
- * Fusiona H/V continua de LegacyRimRepro3250 con MAX por píxel.
- * Además registra el EDGE binario de cada frame y conserva sólo
- * evidencia repetida en >=2 capturas.
+ * Registra todos los candidatos por las pupilas reales.
+ *
+ * Un candidato ANCLA conserva su geometría completa.
+ * Los demás candidatos NO se fusionan por MAX: sólo pueden completar
+ * tramos EDGE ausentes del ancla cuando existe consenso entre donantes
+ * y ese consenso está conectado a una línea ya presente en el ancla.
+ *
+ * H/V final parte exclusivamente del ancla y sólo incorpora H/V del
+ * donante en píxeles EDGE realmente agregados durante el completado.
  *
  * No usa FIL, HBOX/VBOX, bridgeY, máscaras ni contours.
  * Es evidencia, no decisión de aro.
@@ -130,7 +137,8 @@ object BurstFusedEvidence3250 {
     @Synchronized
     fun finalizeAndSave3250(
         ctx3250: Context,
-        sessionId3250: String
+        sessionId3250: String,
+        anchorRunTag3250: String? = null
     ): String? {
         val frames3250 =
             sessions3250.remove(sessionId3250)
@@ -244,41 +252,59 @@ object BurstFusedEvidence3250 {
                     ).coerceAtLeast(64)
 
         val n3250 = outW3250 * outH3250
-        val fusedH3250 = ByteArray(n3250)
-        val fusedV3250 = ByteArray(n3250)
-        val edgeVotes3250 = ByteArray(n3250)
 
-        val edgeVoteThreshold3250 =
-            if (frames3250.size >= 2) {
-                2
-            } else {
-                1
-            }
+        val registeredH3250 =
+            ArrayList<ByteArray>(
+                frames3250.size
+            )
 
-        var hNz3250 = 0
-        var vNz3250 = 0
-        var edgeNz3250 = 0
+        val registeredV3250 =
+            ArrayList<ByteArray>(
+                frames3250.size
+            )
 
-        for (y3250 in 0 until outH3250) {
-            val vNorm3250 =
-                minV3250 +
-                        (y3250 - marginPx3250) /
-                        canonicalPupilDistancePx3250
+        val registeredEdge3250 =
+            ArrayList<ByteArray>(
+                frames3250.size
+            )
 
-            for (x3250 in 0 until outW3250) {
-                val uNorm3250 =
-                    minU3250 +
-                            (x3250 - marginPx3250) /
+        // Registrar CADA candidato por las pupilas.
+        // Todavía no se mezclan candidatos.
+        frames3250.forEach { frame3250 ->
+
+            val frameH3250 =
+                ByteArray(n3250)
+
+            val frameV3250 =
+                ByteArray(n3250)
+
+            val frameEdge3250 =
+                ByteArray(n3250)
+
+            for (y3250 in 0 until outH3250) {
+
+                val vNorm3250 =
+                    minV3250 +
+                            (y3250 - marginPx3250) /
                             canonicalPupilDistancePx3250
 
-                var bestH3250 = 0
-                var bestV3250 = 0
-                var edgeVoteCount3250 = 0
+                for (x3250 in 0 until outW3250) {
 
-                frames3250.forEach { frame3250 ->
-                    val basis3250 = frame3250.basis3250
-                    val uPx3250 = uNorm3250 * basis3250.pupilDistancePx3250
-                    val vPx3250 = vNorm3250 * basis3250.pupilDistancePx3250
+                    val uNorm3250 =
+                        minU3250 +
+                                (x3250 - marginPx3250) /
+                                canonicalPupilDistancePx3250
+
+                    val basis3250 =
+                        frame3250.basis3250
+
+                    val uPx3250 =
+                        uNorm3250 *
+                                basis3250.pupilDistancePx3250
+
+                    val vPx3250 =
+                        vNorm3250 *
+                                basis3250.pupilDistancePx3250
 
                     val gx3250 =
                         basis3250.center3250.x +
@@ -292,92 +318,430 @@ object BurstFusedEvidence3250 {
 
                     val eye3250 =
                         when {
+
                             containsFloat3250(
                                 frame3250.od3250.roiGlobal3250,
                                 gx3250,
                                 gy3250
-                            ) -> frame3250.od3250
+                            ) ->
+                                frame3250.od3250
 
                             containsFloat3250(
                                 frame3250.oi3250.roiGlobal3250,
                                 gx3250,
                                 gy3250
-                            ) -> frame3250.oi3250
+                            ) ->
+                                frame3250.oi3250
 
-                            else -> null
+                            else ->
+                                null
                         }
 
-                    if (eye3250 != null) {
-                        val localX3250 =
-                            gx3250 - eye3250.roiGlobal3250.left
+                    if (eye3250 == null) {
+                        continue
+                    }
 
-                        val localY3250 =
-                            gy3250 - eye3250.roiGlobal3250.top
+                    val localX3250 =
+                        gx3250 -
+                                eye3250.roiGlobal3250.left
+
+                    val localY3250 =
+                        gy3250 -
+                                eye3250.roiGlobal3250.top
+
+                    val i3250 =
+                        y3250 *
+                                outW3250 +
+                                x3250
+
+                    frameH3250[i3250] =
+                        sampleBilinearU83250(
+                            eye3250.hU83250,
+                            eye3250.w3250,
+                            eye3250.h3250,
+                            localX3250,
+                            localY3250
+                        )
+                            .toByte()
+
+                    frameV3250[i3250] =
+                        sampleBilinearU83250(
+                            eye3250.vU83250,
+                            eye3250.w3250,
+                            eye3250.h3250,
+                            localX3250,
+                            localY3250
+                        )
+                            .toByte()
+
+                    // EDGE es binario y debe seguir fino:
+                    // nearest neighbour, no bilinear.
+                    frameEdge3250[i3250] =
+                        sampleNearestU83250(
+                            eye3250.edgeU83250,
+                            eye3250.w3250,
+                            eye3250.h3250,
+                            localX3250,
+                            localY3250
+                        )
+                            .toByte()
+                }
+            }
+
+            registeredH3250 +=
+                frameH3250
+
+            registeredV3250 +=
+                frameV3250
+
+            registeredEdge3250 +=
+                frameEdge3250
+        }
+
+        val anchorIndex3250 =
+            anchorRunTag3250
+                ?.let { requested3250 ->
+                    frames3250
+                        .indexOfFirst {
+                            it.runTag3250 ==
+                                    requested3250
+                        }
+                }
+                ?.takeIf {
+                    it >= 0
+                }
+                ?: 0
+
+        val anchorFrame3250 =
+            frames3250[
+                anchorIndex3250
+            ]
+
+        val fusedH3250 =
+            registeredH3250[
+                anchorIndex3250
+            ]
+                .copyOf()
+
+        val fusedV3250 =
+            registeredV3250[
+                anchorIndex3250
+            ]
+                .copyOf()
+
+        val completedEdge3250 =
+            registeredEdge3250[
+                anchorIndex3250
+            ]
+                .copyOf()
+
+        val donorCount3250 =
+            frames3250.size -
+                    1
+
+        // Con 4 donantes, exigimos 2 coincidencias.
+        // Con un único donante disponible, basta ese único candidato.
+        val donorConsensusMin3250 =
+            when {
+                donorCount3250 <= 0 ->
+                    Int.MAX_VALUE
+
+                donorCount3250 == 1 ->
+                    1
+
+                else ->
+                    2
+            }
+
+        val donorConsensus3250 =
+            BooleanArray(n3250)
+
+        val donorBestH3250 =
+            ByteArray(n3250)
+
+        val donorBestV3250 =
+            ByteArray(n3250)
+
+        var donorConsensusNz3250 =
+            0
+
+        if (
+            donorCount3250 > 0
+        ) {
+
+            for (i3250 in 0 until n3250) {
+
+                // Donde el ancla ya tiene EDGE, nadie la toca.
+                if (
+                    (completedEdge3250[i3250].toInt() and 0xFF) >=
+                    128
+                ) {
+                    continue
+                }
+
+                var votes3250 =
+                    0
+
+                var bestStrength3250 =
+                    -1
+
+                var bestH3250 =
+                    0
+
+                var bestV3250 =
+                    0
+
+                for (
+                    frameIndex3250 in
+                    frames3250.indices
+                ) {
+
+                    if (
+                        frameIndex3250 ==
+                        anchorIndex3250
+                    ) {
+                        continue
+                    }
+
+                    val edgeValue3250 =
+                        registeredEdge3250[
+                            frameIndex3250
+                        ][
+                            i3250
+                        ]
+                            .toInt() and 0xFF
+
+                    if (
+                        edgeValue3250 <
+                        128
+                    ) {
+                        continue
+                    }
+
+                    votes3250++
+
+                    val hValue3250 =
+                        registeredH3250[
+                            frameIndex3250
+                        ][
+                            i3250
+                        ]
+                            .toInt() and 0xFF
+
+                    val vValue3250 =
+                        registeredV3250[
+                            frameIndex3250
+                        ][
+                            i3250
+                        ]
+                            .toInt() and 0xFF
+
+                    val strength3250 =
+                        max(
+                            hValue3250,
+                            vValue3250
+                        )
+
+                    if (
+                        strength3250 >
+                        bestStrength3250
+                    ) {
+                        bestStrength3250 =
+                            strength3250
 
                         bestH3250 =
-                            max(
-                                bestH3250,
-                                sampleBilinearU83250(
-                                    eye3250.hU83250,
-                                    eye3250.w3250,
-                                    eye3250.h3250,
-                                    localX3250,
-                                    localY3250
-                                )
-                            )
+                            hValue3250
 
                         bestV3250 =
-                            max(
-                                bestV3250,
-                                sampleBilinearU83250(
-                                    eye3250.vU83250,
-                                    eye3250.w3250,
-                                    eye3250.h3250,
-                                    localX3250,
-                                    localY3250
-                                )
-                            )
-
-                        val edgeSample3250 =
-                            sampleBilinearU83250(
-                                eye3250.edgeU83250,
-                                eye3250.w3250,
-                                eye3250.h3250,
-                                localX3250,
-                                localY3250
-                            )
-
-                        if (edgeSample3250 >= 128) {
-                            edgeVoteCount3250++
-                        }
+                            vValue3250
                     }
                 }
 
-                val i3250 = y3250 * outW3250 + x3250
-                fusedH3250[i3250] = bestH3250.toByte()
-                fusedV3250[i3250] = bestV3250.toByte()
+                if (
+                    votes3250 >=
+                    donorConsensusMin3250
+                ) {
 
-                val edgeFinal3250 =
-                    if (edgeVoteCount3250 >= edgeVoteThreshold3250) {
-                        255
-                    } else {
-                        0
-                    }
+                    donorConsensus3250[i3250] =
+                        true
 
-                edgeVotes3250[i3250] =
-                    edgeFinal3250.toByte()
+                    donorBestH3250[i3250] =
+                        bestH3250.toByte()
 
-                if (bestH3250 > 0) hNz3250++
-                if (bestV3250 > 0) vNz3250++
-                if (edgeFinal3250 > 0) edgeNz3250++
+                    donorBestV3250[i3250] =
+                        bestV3250.toByte()
+
+                    donorConsensusNz3250++
+                }
             }
         }
 
-        val pixels3250 = IntArray(n3250)
+        // El ancla manda.
+        //
+        // El consenso de donantes sólo puede crecer desde una línea
+        // que YA existe en el ancla. Así evitamos sumar componentes
+        // aislados que aparecieron en otras capturas.
+        val queue3250 =
+            IntArray(n3250)
+
+        var queueHead3250 =
+            0
+
+        var queueTail3250 =
+            0
 
         for (i3250 in 0 until n3250) {
-            val hValue3250 = fusedH3250[i3250].toInt() and 0xFF
-            val vValue3250 = fusedV3250[i3250].toInt() and 0xFF
+
+            if (
+                (completedEdge3250[i3250].toInt() and 0xFF) >=
+                128
+            ) {
+
+                queue3250[
+                    queueTail3250++
+                ] =
+                    i3250
+            }
+        }
+
+        var addedFromDonors3250 =
+            0
+
+        while (
+            queueHead3250 <
+            queueTail3250
+        ) {
+
+            val i3250 =
+                queue3250[
+                    queueHead3250++
+                ]
+
+            val x3250 =
+                i3250 %
+                        outW3250
+
+            val y3250 =
+                i3250 /
+                        outW3250
+
+            for (dy3250 in -1..1) {
+
+                val yy3250 =
+                    y3250 +
+                            dy3250
+
+                if (
+                    yy3250 !in
+                    0 until outH3250
+                ) {
+                    continue
+                }
+
+                for (dx3250 in -1..1) {
+
+                    if (
+                        dx3250 == 0 &&
+                        dy3250 == 0
+                    ) {
+                        continue
+                    }
+
+                    val xx3250 =
+                        x3250 +
+                                dx3250
+
+                    if (
+                        xx3250 !in
+                        0 until outW3250
+                    ) {
+                        continue
+                    }
+
+                    val j3250 =
+                        yy3250 *
+                                outW3250 +
+                                xx3250
+
+                    if (
+                        !donorConsensus3250[
+                            j3250
+                        ]
+                    ) {
+                        continue
+                    }
+
+                    if (
+                        (completedEdge3250[j3250].toInt() and 0xFF) >=
+                        128
+                    ) {
+                        continue
+                    }
+
+                    completedEdge3250[j3250] =
+                        255.toByte()
+
+                    fusedH3250[j3250] =
+                        donorBestH3250[j3250]
+
+                    fusedV3250[j3250] =
+                        donorBestV3250[j3250]
+
+                    addedFromDonors3250++
+
+                    queue3250[
+                        queueTail3250++
+                    ] =
+                        j3250
+                }
+            }
+        }
+
+        var hNz3250 =
+            0
+
+        var vNz3250 =
+            0
+
+        var edgeNz3250 =
+            0
+
+        for (i3250 in 0 until n3250) {
+
+            if (
+                (fusedH3250[i3250].toInt() and 0xFF) >
+                0
+            ) {
+                hNz3250++
+            }
+
+            if (
+                (fusedV3250[i3250].toInt() and 0xFF) >
+                0
+            ) {
+                vNz3250++
+            }
+
+            if (
+                (completedEdge3250[i3250].toInt() and 0xFF) >=
+                128
+            ) {
+                edgeNz3250++
+            }
+        }
+
+        val pixels3250 =
+            IntArray(n3250)
+
+        for (i3250 in 0 until n3250) {
+
+            val hValue3250 =
+                fusedH3250[i3250]
+                    .toInt() and 0xFF
+
+            val vValue3250 =
+                fusedV3250[i3250]
+                    .toInt() and 0xFF
 
             // H rojo, V cyan.
             pixels3250[i3250] =
@@ -392,8 +756,10 @@ object BurstFusedEvidence3250 {
             IntArray(n3250)
 
         for (i3250 in 0 until n3250) {
+
             val v3250 =
-                edgeVotes3250[i3250].toInt() and 0xFF
+                completedEdge3250[i3250]
+                    .toInt() and 0xFF
 
             edgePixels3250[i3250] =
                 Color.rgb(
@@ -503,7 +869,7 @@ object BurstFusedEvidence3250 {
                         context = ctx3250,
                         bitmap = out3250,
                         name =
-                            "BURST_FUSED_EVIDENCE_" +
+                            "BURST_ANCHOR_COMPLETED_EVIDENCE_" +
                                     sessionId3250 +
                                     "_3250.png"
                     )
@@ -514,9 +880,7 @@ object BurstFusedEvidence3250 {
                         context = ctx3250,
                         bitmap = edgeOut3250,
                         name =
-                            "BURST_EDGE_VOTE" +
-                                    edgeVoteThreshold3250 +
-                                    "_" +
+                            "BURST_ANCHOR_COMPLETED_EDGE_" +
                                     sessionId3250 +
                                     "_3250.png"
                     )
@@ -540,11 +904,15 @@ object BurstFusedEvidence3250 {
                         "off=$offCount3250 " +
                         "size=${outW3250}x$outH3250 " +
                         "canonicalPupilDist=${String.format(Locale.US, "%.2f", canonicalPupilDistancePx3250)} " +
+                        "anchor=${anchorFrame3250.runTag3250} " +
+                        "anchorRequested=${anchorRunTag3250 ?: "null"} " +
+                        "donorConsensusMin=$donorConsensusMin3250 " +
+                        "donorConsensusNZ=$donorConsensusNz3250 " +
+                        "addedFromDonors=$addedFromDonors3250 " +
                         "hFinalNZ=$hNz3250 " +
                         "vFinalNZ=$vNz3250 " +
-                        "edgeVote=$edgeVoteThreshold3250/${frames3250.size} " +
                         "edgeNZ=$edgeNz3250 " +
-                        "mode=REGISTER_REAL_PUPILS_MAX_HV_EDGE_VOTE " +
+                        "mode=REGISTER_REAL_PUPILS_ANCHOR_COMPLETE " +
                         "saved=${uri3250 != null} " +
                         "edgeSaved=${edgeUri3250 != null}"
             )
@@ -714,6 +1082,47 @@ object BurstFusedEvidence3250 {
                 x3250 <= (roi3250.right - 1).toFloat() &&
                 y3250 >= roi3250.top.toFloat() &&
                 y3250 <= (roi3250.bottom - 1).toFloat()
+
+    private fun sampleNearestU83250(
+        data3250: ByteArray,
+        w3250: Int,
+        h3250: Int,
+        x3250: Float,
+        y3250: Float
+    ): Int {
+
+        if (
+            x3250 < 0f ||
+            y3250 < 0f ||
+            x3250 > (w3250 - 1).toFloat() ||
+            y3250 > (h3250 - 1).toFloat()
+        ) {
+            return 0
+        }
+
+        val xx3250 =
+            x3250
+                .roundToInt()
+                .coerceIn(
+                    0,
+                    w3250 - 1
+                )
+
+        val yy3250 =
+            y3250
+                .roundToInt()
+                .coerceIn(
+                    0,
+                    h3250 - 1
+                )
+
+        return data3250[
+            yy3250 *
+                    w3250 +
+                    xx3250
+        ]
+            .toInt() and 0xFF
+    }
 
     private fun sampleBilinearU83250(
         data3250: ByteArray,
