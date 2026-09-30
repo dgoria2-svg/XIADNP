@@ -92,6 +92,11 @@ object DnpFacePipeline3250 {
     private const val DEBUG_SAVE_LEGACY_RIM_REPRO_3250 = false
     private const val DEBUG_COLLECT_BURST_FUSED_EVIDENCE_3250 = true
 
+    // Experimento DNP aislado: el EdgeMap oficial permanece intacto para Precal.
+    // Sólo cambia la fuente de polilíneas dentro de DnpFacePipeline3250.
+    private const val USE_DNP_V2_RIM_EXPERIMENT_3250 = true
+    private const val DEBUG_DNP_V2_RIM_EXPERIMENT_3250 = true
+
     private const val MAX_FINAL_FIT_CANDIDATES_3250 = 80
     private const val MAX_FINAL_FIT_POINTS_3250 = 700
     private const val MAX_FINAL_FIT_FIL_SAMPLES_3250 = 160
@@ -1166,14 +1171,84 @@ object DnpFacePipeline3250 {
 //
 // La rama blurSoft + blurStrong queda sólo para comparación.
 // -----------------------------------------------------------------
+        fun applyDnpV2HardVeto3250(
+            edgeU83250: ByteArray,
+            hardMaskU83250: ByteArray?
+        ): ByteArray {
+            val out3250 = edgeU83250.copyOf()
+            if (hardMaskU83250 == null || hardMaskU83250.size != out3250.size) {
+                return out3250
+            }
+            for (i3250 in out3250.indices) {
+                if ((hardMaskU83250[i3250].toInt() and 0xFF) != 0) {
+                    out3250[i3250] = 0
+                }
+            }
+            return out3250
+        }
+
+        val dnpV2EvidenceOd3250 =
+            if (USE_DNP_V2_RIM_EXPERIMENT_3250) {
+                LegacyRimRepro3250.buildEvidence3250(
+                    grayU83250 = edgePackOd3250.grayU83250,
+                    w3250 = edgePackOd3250.w3250,
+                    h3250 = edgePackOd3250.h3250
+                )
+            } else {
+                null
+            }
+
+        val dnpV2EvidenceOi3250 =
+            if (USE_DNP_V2_RIM_EXPERIMENT_3250) {
+                LegacyRimRepro3250.buildEvidence3250(
+                    grayU83250 = edgePackOi3250.grayU83250,
+                    w3250 = edgePackOi3250.w3250,
+                    h3250 = edgePackOi3250.h3250
+                )
+            } else {
+                null
+            }
+
         val officialEdgeInputSource3250 =
-            "DETECTOR_INPUT_RAW_GRAY_HARD_ANATOMY_VETO3250"
+            if (USE_DNP_V2_RIM_EXPERIMENT_3250) {
+                "DNP_EXPERIMENT_PY_V2_CLAHE_DUAL_CANNY_HARD_ANATOMY3250"
+            } else {
+                "DETECTOR_INPUT_RAW_GRAY_HARD_ANATOMY_VETO3250"
+            }
 
         val officialEdgeInputOdU83250 =
-            edgePackOd3250.detectorInputU83250
+            dnpV2EvidenceOd3250
+                ?.edgeBinaryU83250
+                ?.let { edge3250 ->
+                    applyDnpV2HardVeto3250(
+                        edgeU83250 = edge3250,
+                        hardMaskU83250 = edgeAnatomyMasksOd3250.hardVetoU83250
+                    )
+                }
+                ?: edgePackOd3250.detectorInputU83250
 
         val officialEdgeInputOiU83250 =
-            edgePackOi3250.detectorInputU83250
+            dnpV2EvidenceOi3250
+                ?.edgeBinaryU83250
+                ?.let { edge3250 ->
+                    applyDnpV2HardVeto3250(
+                        edgeU83250 = edge3250,
+                        hardMaskU83250 = edgeAnatomyMasksOi3250.hardVetoU83250
+                    )
+                }
+                ?: edgePackOi3250.detectorInputU83250
+
+        Log.d(
+            TAG,
+            "DNP_RIM_EXPERIMENT_BINARY3250 " +
+                    "enabled=$USE_DNP_V2_RIM_EXPERIMENT_3250 " +
+                    "source=$officialEdgeInputSource3250 " +
+                    "edgeMapPrecalUntouched=true " +
+                    "odV2RawNZ=${dnpV2EvidenceOd3250?.edgeBinaryU83250?.let(::countNzU83250) ?: -1} " +
+                    "odHardNZ=${countNzU83250(officialEdgeInputOdU83250)} " +
+                    "oiV2RawNZ=${dnpV2EvidenceOi3250?.edgeBinaryU83250?.let(::countNzU83250) ?: -1} " +
+                    "oiHardNZ=${countNzU83250(officialEdgeInputOiU83250)}"
+        )
 
 
         fun buildEdgePolys3250(
@@ -1328,8 +1403,49 @@ object DnpFacePipeline3250 {
             pxPerMmGuess3250 = filInputOi3250.pxPerMmGuess3250,
             pupilGlobal3250 = pm.pupilOiForRoi
         )
-        val officialEdgePolysOd3250 = edgePolysOd3250.polylines
-        val officialEdgePolysOi3250 = edgePolysOi3250.polylines
+        val officialEdgePolysOd3250 =
+            if (USE_DNP_V2_RIM_EXPERIMENT_3250) {
+                filterPeriocularInternalPolys3250(
+                    eyeLabel3250 = "OD",
+                    input3250 = edgePolysOd3250.polylines,
+                    protectedNasalFromAgws3250 = emptyList(),
+                    roiW3250 = edgePackOd3250.w3250,
+                    roiH3250 = edgePackOd3250.h3250,
+                    pupilLocal3250 = edgePupilOdLocal3250,
+                    eyeHardMaskU83250 = edgeAnatomyMasksOd3250.hardVetoU83250,
+                    eyeSoftMaskU83250 = edgeAnatomyMasksOd3250.softVetoU83250,
+                    pxPerMmGuess3250 = roiSrc.pxPerMmGuessFace
+                )
+            } else {
+                edgePolysOd3250.polylines
+            }
+
+        val officialEdgePolysOi3250 =
+            if (USE_DNP_V2_RIM_EXPERIMENT_3250) {
+                filterPeriocularInternalPolys3250(
+                    eyeLabel3250 = "OI",
+                    input3250 = edgePolysOi3250.polylines,
+                    protectedNasalFromAgws3250 = emptyList(),
+                    roiW3250 = edgePackOi3250.w3250,
+                    roiH3250 = edgePackOi3250.h3250,
+                    pupilLocal3250 = edgePupilOiLocal3250,
+                    eyeHardMaskU83250 = edgeAnatomyMasksOi3250.hardVetoU83250,
+                    eyeSoftMaskU83250 = edgeAnatomyMasksOi3250.softVetoU83250,
+                    pxPerMmGuess3250 = roiSrc.pxPerMmGuessFace
+                )
+            } else {
+                edgePolysOi3250.polylines
+            }
+
+        Log.d(
+            TAG,
+            "DNP_RIM_EXPERIMENT_POLYS3250 " +
+                    "source=$officialEdgeInputSource3250 " +
+                    "hardAppliedBeforeContours=$USE_DNP_V2_RIM_EXPERIMENT_3250 " +
+                    "periocularApplied=$USE_DNP_V2_RIM_EXPERIMENT_3250 " +
+                    "odBefore=${edgePolysOd3250.polylines.size} odAfter=${officialEdgePolysOd3250.size} " +
+                    "oiBefore=${edgePolysOi3250.polylines.size} oiAfter=${officialEdgePolysOi3250.size}"
+        )
 
         val preSeedPupilOdLocal3250 = PointF(
             pm.pupilOdForRoi.x - edgePackOd3250.roiRectGlobal3250.left,
@@ -1427,7 +1543,7 @@ object DnpFacePipeline3250 {
                     roiW3250 = edgePackOd3250.w3250,
                     roiH3250 = edgePackOd3250.h3250,
                     grayRoiU83250 = edgePackOd3250.grayU83250,
-                    edgeU83250 = edgePackOd3250.detectorInputU83250,
+                    edgeU83250 = officialEdgeInputOdU83250,
 
                     radialSourcePolys3250 = officialEdgePolysOd3250,
 
@@ -1441,7 +1557,7 @@ object DnpFacePipeline3250 {
                     pxPerMmSeed3250 = roiSrc.pxPerMmGuessFace,
                     hboxMm3250 = filHboxMm.toFloat(),
                     vboxMm3250 = filVboxMm.toFloat(),
-                    debugDump3250 = false,
+                    debugDump3250 = DEBUG_DNP_V2_RIM_EXPERIMENT_3250,
                     dumpName3250 = "IRIS_RADIAL_OD.png"
                 )
             )
@@ -1455,7 +1571,7 @@ object DnpFacePipeline3250 {
                     roiW3250 = edgePackOi3250.w3250,
                     roiH3250 = edgePackOi3250.h3250,
                     grayRoiU83250 = edgePackOi3250.grayU83250,
-                    edgeU83250 = edgePackOi3250.detectorInputU83250,
+                    edgeU83250 = officialEdgeInputOiU83250,
 
                     radialSourcePolys3250 = officialEdgePolysOi3250,
 
@@ -1469,7 +1585,7 @@ object DnpFacePipeline3250 {
                     pxPerMmSeed3250 = roiSrc.pxPerMmGuessFace,
                     hboxMm3250 = filHboxMm.toFloat(),
                     vboxMm3250 = filVboxMm.toFloat(),
-                    debugDump3250 = false,
+                    debugDump3250 = DEBUG_DNP_V2_RIM_EXPERIMENT_3250,
                     dumpName3250 = "IRIS_RADIAL_OI.png"
                 )
             )
@@ -2446,6 +2562,52 @@ object DnpFacePipeline3250 {
                     firstIndexedFragments3250 = irisRadialOi3250.firstIndexedFragments3250
                 )
             }
+        if (DEBUG_DNP_V2_RIM_EXPERIMENT_3250) {
+            traceStage3250("dnp_v2_debug_piece_od_dump") {
+                DebugPieceInHole3250.dump3250(
+                    ctx3250 = ctx,
+                    side3250 = "OD_PREFIT_FIRST_HIT_RADIAL",
+                    grayRoiU83250 = edgePackOd3250.grayU83250,
+                    edgeBinaryU83250 = officialEdgeInputOdU83250,
+                    roiW3250 = edgePackOd3250.w3250,
+                    roiH3250 = edgePackOd3250.h3250,
+                    principalInnerStructure3250 = irisRadialOd3250.firstFragments3250,
+                    filPtsLocal3250 = filScannerSeedOd3250,
+                    filPtsLocalFull3250 = filScannerSeedOd3250,
+                    filPtsMm3250 = filPriorOd3250.ptsMm3250,
+                    hboxFilMm3250 = filHboxMm.toFloat(),
+                    vboxFilMm3250 = filVboxMm.toFloat(),
+                    pxmmInner3250 = pxmmScannerOd3250,
+                    scaleLocked3250 = true,
+                    correspondence3250 = corrFirstHitRadialOd3250,
+                    name3250 = "DNP_V2_DEBUG_PIECE_OD_3250.png",
+                    secondaryInnerStructure3250 = irisRadialOd3250.secondFragments3250
+                )
+            }
+
+            traceStage3250("dnp_v2_debug_piece_oi_dump") {
+                DebugPieceInHole3250.dump3250(
+                    ctx3250 = ctx,
+                    side3250 = "OI_PREFIT_FIRST_HIT_RADIAL",
+                    grayRoiU83250 = edgePackOi3250.grayU83250,
+                    edgeBinaryU83250 = officialEdgeInputOiU83250,
+                    roiW3250 = edgePackOi3250.w3250,
+                    roiH3250 = edgePackOi3250.h3250,
+                    principalInnerStructure3250 = irisRadialOi3250.firstFragments3250,
+                    filPtsLocal3250 = filScannerSeedOi3250,
+                    filPtsLocalFull3250 = filScannerSeedOi3250,
+                    filPtsMm3250 = filPriorOi3250.ptsMm3250,
+                    hboxFilMm3250 = filHboxMm.toFloat(),
+                    vboxFilMm3250 = filVboxMm.toFloat(),
+                    pxmmInner3250 = pxmmScannerOi3250,
+                    scaleLocked3250 = true,
+                    correspondence3250 = corrFirstHitRadialOi3250,
+                    name3250 = "DNP_V2_DEBUG_PIECE_OI_3250.png",
+                    secondaryInnerStructure3250 = irisRadialOi3250.secondFragments3250
+                )
+            }
+        }
+
         val corrV9RigidOd3250 =
             traceStage3250("v9_rigid_refine_od_compute") {
 
