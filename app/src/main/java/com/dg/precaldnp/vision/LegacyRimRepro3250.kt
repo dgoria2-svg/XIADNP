@@ -6,48 +6,58 @@ import android.graphics.Color
 import android.util.Log
 import androidx.core.graphics.createBitmap
 import org.opencv.android.Utils
+import org.opencv.core.Core
 import org.opencv.core.CvType
 import org.opencv.core.Mat
+import org.opencv.core.Size
 import org.opencv.imgproc.Imgproc
 import kotlin.math.abs
-import kotlin.math.roundToInt
 
 /**
- * Auditoría pura de evidencia direccional H/V.
+ * Auditoría de evidencia direccional H/V + binario de aro V2.
  *
- * Objetivo:
- * limpiar la evidencia ANTES de cualquier score compuesto, máscara,
- * binario o detector.
- *
- * Flujo actual:
+ * H/V siguen saliendo del gray RAW:
  * gray RAW
  * -> Sobel X/Y 3x3
  * -> V = |Gx| / 2, clip 0..255
  * -> H = |Gy| / 2, clip 0..255
- * -> Canny(gray, 60, 150, L2=true)
  *
- * H y V conservan amplitud física relativa entre capturas.
- * El binario nace del gray, no de binarizar H/V.
- * No hay normalización por imagen ni mezcla entre canales.
+ * El EDGE_BINARY reproduce procesar_gray.py V2:
+ * gray RAW
+ * -> CLAHE clip=2.0, grid=4x4
+ * -> rama fina:   Gaussian sigma=1.5 -> Canny 35/90 L2
+ * -> rama gruesa: Gaussian sigma=3.0 -> Canny 12/35 L2
+ * -> OR de ambas ramas
+ * -> connected components 8-neighbor, conservar area >= 80 px
  *
- * No CLAHE.
- * No DoG.
- * No grad total mezclado.
- * No máscaras.
- * No ridges/chains.
+ * Importante:
+ * - no resize
+ * - no LUT
+ * - no normalización global
+ * - no banda gris
+ * - no máscaras anatómicas dentro de esta etapa
  *
- * Se generan H_EVIDENCE, V_EVIDENCE y EDGE_BINARY desde el mismo gray.
+ * Las máscaras/filtros anatómicos deben operar DESPUÉS sobre el binario
+ * resultante, no participar de su generación.
  */
 object LegacyRimRepro3250 {
 
     private const val TAG = "LegacyRimRepro3250"
-    // Referencia directa de bordes_desde_foto.py:
-    // V = |Sobel_x(gray)| / 2
-    // H = |Sobel_y(gray)| / 2
-    // EDGE = Canny(gray, 60, 150, L2gradient=true)
+
     private const val SOBEL_SCORE_SCALE_3250 = 0.5
-    private const val CANNY_LOW_3250 = 60.0
-    private const val CANNY_HIGH_3250 = 150.0
+
+    private const val CLAHE_CLIP_3250 = 2.0
+    private const val CLAHE_GRID_3250 = 4.0
+
+    private const val SIGMA_FINE_3250 = 1.5
+    private const val CANNY_FINE_LOW_3250 = 35.0
+    private const val CANNY_FINE_HIGH_3250 = 90.0
+
+    private const val SIGMA_COARSE_3250 = 3.0
+    private const val CANNY_COARSE_LOW_3250 = 12.0
+    private const val CANNY_COARSE_HIGH_3250 = 35.0
+
+    private const val MIN_COMPONENT_PIXELS_3250 = 80
 
     data class Evidence3250(
         val hEvidenceU83250: ByteArray,
@@ -61,34 +71,31 @@ object LegacyRimRepro3250 {
         h3250: Int
     ): Evidence3250 {
 
-        val n3250 =
-            w3250 * h3250
+        val n3250 = w3250 * h3250
 
         require(w3250 > 0 && h3250 > 0)
         require(grayU83250.size == n3250)
 
         val gray3250 =
             Mat(h3250, w3250, CvType.CV_8UC1).apply {
-                put(
-                    0,
-                    0,
-                    grayU83250
-                )
+                put(0, 0, grayU83250)
             }
 
-        val gx3250 =
-            Mat()
+        val gx3250 = Mat()
+        val gy3250 = Mat()
 
-        val gy3250 =
-            Mat()
-
-        val edge3250 =
-            Mat()
+        val claheGray3250 = Mat()
+        val fineBlur3250 = Mat()
+        val coarseBlur3250 = Mat()
+        val fineEdge3250 = Mat()
+        val coarseEdge3250 = Mat()
+        val combinedEdge3250 = Mat()
 
         return try {
 
-            // Exactamente la idea de bordes_desde_foto.py:
-            // score sobre gray RAW, sin normalización por imagen.
+            // ---------------------------------------------------------
+            // V/H: exactamente scores(gray) del Python.
+            // ---------------------------------------------------------
             Imgproc.Sobel(
                 gray3250,
                 gx3250,
@@ -111,78 +118,158 @@ object LegacyRimRepro3250 {
                 0.0
             )
 
-            // El borde fino nace del gray, no del H/V fusionado.
+            val gxF3250 = readF323250(gx3250)
+            val gyF3250 = readF323250(gy3250)
+
+            val hEvidenceU83250 = ByteArray(n3250)
+            val vEvidenceU83250 = ByteArray(n3250)
+
+            for (i3250 in 0 until n3250) {
+                // np.astype(np.uint8) trunca; no redondea.
+                val vScore3250 =
+                    abs(gxF3250[i3250])
+                        .coerceIn(0f, 255f)
+                        .toInt()
+
+                val hScore3250 =
+                    abs(gyF3250[i3250])
+                        .coerceIn(0f, 255f)
+                        .toInt()
+
+                vEvidenceU83250[i3250] = vScore3250.toByte()
+                hEvidenceU83250[i3250] = hScore3250.toByte()
+            }
+
+            // ---------------------------------------------------------
+            // EDGE_BINARY: reproducción literal del Python V2.
+            // ---------------------------------------------------------
+            val clahe3250 =
+                Imgproc.createCLAHE(
+                    CLAHE_CLIP_3250,
+                    Size(CLAHE_GRID_3250, CLAHE_GRID_3250)
+                )
+
+            clahe3250.apply(gray3250, claheGray3250)
+
+            Imgproc.GaussianBlur(
+                claheGray3250,
+                fineBlur3250,
+                Size(0.0, 0.0),
+                SIGMA_FINE_3250
+            )
+
             Imgproc.Canny(
-                gray3250,
-                edge3250,
-                CANNY_LOW_3250,
-                CANNY_HIGH_3250,
+                fineBlur3250,
+                fineEdge3250,
+                CANNY_FINE_LOW_3250,
+                CANNY_FINE_HIGH_3250,
                 3,
                 true
             )
 
-            val gxF3250 =
-                readF323250(
-                    gx3250
+            Imgproc.GaussianBlur(
+                claheGray3250,
+                coarseBlur3250,
+                Size(0.0, 0.0),
+                SIGMA_COARSE_3250
+            )
+
+            Imgproc.Canny(
+                coarseBlur3250,
+                coarseEdge3250,
+                CANNY_COARSE_LOW_3250,
+                CANNY_COARSE_HIGH_3250,
+                3,
+                true
+            )
+
+            Core.bitwise_or(
+                fineEdge3250,
+                coarseEdge3250,
+                combinedEdge3250
+            )
+
+            val edgeBinaryU83250 =
+                keepConnectedComponents3250(
+                    binaryU83250 = combinedEdge3250,
+                    minPixels3250 = MIN_COMPONENT_PIXELS_3250
                 )
-
-            val gyF3250 =
-                readF323250(
-                    gy3250
-                )
-
-            val hEvidenceU83250 =
-                ByteArray(n3250)
-
-            val vEvidenceU83250 =
-                ByteArray(n3250)
-
-            for (i3250 in 0 until n3250) {
-
-                val vScore3250 =
-                    abs(
-                        gxF3250[i3250]
-                    )
-                        .coerceIn(
-                            0f,
-                            255f
-                        )
-                        .roundToInt()
-
-                val hScore3250 =
-                    abs(
-                        gyF3250[i3250]
-                    )
-                        .coerceIn(
-                            0f,
-                            255f
-                        )
-                        .roundToInt()
-
-                vEvidenceU83250[i3250] =
-                    vScore3250.toByte()
-
-                hEvidenceU83250[i3250] =
-                    hScore3250.toByte()
-            }
 
             Evidence3250(
-                hEvidenceU83250 =
-                    hEvidenceU83250,
-                vEvidenceU83250 =
-                    vEvidenceU83250,
-                edgeBinaryU83250 =
-                    readU83250(
-                        edge3250
-                    )
+                hEvidenceU83250 = hEvidenceU83250,
+                vEvidenceU83250 = vEvidenceU83250,
+                edgeBinaryU83250 = edgeBinaryU83250
             )
 
         } finally {
-
             gray3250.release()
             gx3250.release()
             gy3250.release()
-            edge3250.release()
+            claheGray3250.release()
+            fineBlur3250.release()
+            coarseBlur3250.release()
+            fineEdge3250.release()
+            coarseEdge3250.release()
+            combinedEdge3250.release()
+        }
+    }
+
+    private fun keepConnectedComponents3250(
+        binaryU83250: Mat,
+        minPixels3250: Int
+    ): ByteArray {
+
+        require(binaryU83250.type() == CvType.CV_8UC1)
+
+        val labels3250 = Mat()
+        val stats3250 = Mat()
+        val centroids3250 = Mat()
+
+        return try {
+            val componentCount3250 =
+                Imgproc.connectedComponentsWithStats(
+                    binaryU83250,
+                    labels3250,
+                    stats3250,
+                    centroids3250,
+                    8,
+                    CvType.CV_32S
+                )
+
+            val keep3250 = BooleanArray(componentCount3250)
+
+            for (label3250 in 1 until componentCount3250) {
+                val area3250 =
+                    stats3250
+                        .get(label3250, Imgproc.CC_STAT_AREA)
+                        ?.firstOrNull()
+                        ?.toInt()
+                        ?: 0
+
+                keep3250[label3250] = area3250 >= minPixels3250
+            }
+
+            val n3250 = labels3250.rows() * labels3250.cols()
+            val labelsData3250 = IntArray(n3250)
+            labels3250.get(0, 0, labelsData3250)
+
+            ByteArray(n3250) { i3250 ->
+                val label3250 = labelsData3250[i3250]
+                if (
+                    label3250 > 0 &&
+                    label3250 < keep3250.size &&
+                    keep3250[label3250]
+                ) {
+                    255.toByte()
+                } else {
+                    0
+                }
+            }
+
+        } finally {
+            labels3250.release()
+            stats3250.release()
+            centroids3250.release()
         }
     }
 
@@ -196,14 +283,8 @@ object LegacyRimRepro3250 {
 
         val outputTag3250 =
             runTag3250
-                ?.takeIf {
-                    it.isNotBlank()
-                }
-                ?.let {
-                    debugTag3250 +
-                            "_" +
-                            it
-                }
+                ?.takeIf { it.isNotBlank() }
+                ?.let { debugTag3250 + "_" + it }
                 ?: debugTag3250
 
         require(
@@ -231,7 +312,6 @@ object LegacyRimRepro3250 {
             )
 
             when (rgba3250.channels()) {
-
                 4 ->
                     Imgproc.cvtColor(
                         rgba3250,
@@ -247,9 +327,7 @@ object LegacyRimRepro3250 {
                     )
 
                 1 ->
-                    rgba3250.copyTo(
-                        gray3250
-                    )
+                    rgba3250.copyTo(gray3250)
 
                 else ->
                     error(
@@ -260,58 +338,44 @@ object LegacyRimRepro3250 {
 
             val evidence3250 =
                 buildEvidence3250(
-                    grayU83250 =
-                        readU83250(
-                            gray3250
-                        ),
-                    w3250 =
-                        roi3250.width(),
-                    h3250 =
-                        roi3250.height()
+                    grayU83250 = readU83250(gray3250),
+                    w3250 = roi3250.width(),
+                    h3250 = roi3250.height()
                 )
 
             saveU83250(
                 ctx3250 = ctx3250,
-                dataU83250 =
-                    evidence3250.hEvidenceU83250,
-                w3250 =
-                    roi3250.width(),
-                h3250 =
-                    roi3250.height(),
-                name3250 =
-                    "LEGACY_REPRO_${outputTag3250}_H_EVIDENCE.png"
+                dataU83250 = evidence3250.hEvidenceU83250,
+                w3250 = roi3250.width(),
+                h3250 = roi3250.height(),
+                name3250 = "LEGACY_REPRO_${outputTag3250}_H_EVIDENCE.png"
             )
 
             saveU83250(
                 ctx3250 = ctx3250,
-                dataU83250 =
-                    evidence3250.vEvidenceU83250,
-                w3250 =
-                    roi3250.width(),
-                h3250 =
-                    roi3250.height(),
-                name3250 =
-                    "LEGACY_REPRO_${outputTag3250}_V_EVIDENCE.png"
+                dataU83250 = evidence3250.vEvidenceU83250,
+                w3250 = roi3250.width(),
+                h3250 = roi3250.height(),
+                name3250 = "LEGACY_REPRO_${outputTag3250}_V_EVIDENCE.png"
             )
 
             saveU83250(
                 ctx3250 = ctx3250,
-                dataU83250 =
-                    evidence3250.edgeBinaryU83250,
-                w3250 =
-                    roi3250.width(),
-                h3250 =
-                    roi3250.height(),
-                name3250 =
-                    "LEGACY_REPRO_${outputTag3250}_EDGE_BINARY.png"
+                dataU83250 = evidence3250.edgeBinaryU83250,
+                w3250 = roi3250.width(),
+                h3250 = roi3250.height(),
+                name3250 = "LEGACY_REPRO_${outputTag3250}_EDGE_BINARY.png"
             )
 
             Log.d(
                 TAG,
                 "LEGACY_DIRECTIONAL_EVIDENCE3250[$outputTag3250] " +
-                        "source=SOBEL_CANNY_REFERENCE " +
+                        "source=PY_V2_CLAHE_DUAL_CANNY " +
                         "sobelScale=$SOBEL_SCORE_SCALE_3250 " +
-                        "canny=$CANNY_LOW_3250/$CANNY_HIGH_3250 " +
+                        "clahe=$CLAHE_CLIP_3250/${CLAHE_GRID_3250.toInt()}x${CLAHE_GRID_3250.toInt()} " +
+                        "fine=sigma$SIGMA_FINE_3250,$CANNY_FINE_LOW_3250/$CANNY_FINE_HIGH_3250 " +
+                        "coarse=sigma$SIGMA_COARSE_3250,$CANNY_COARSE_LOW_3250/$CANNY_COARSE_HIGH_3250 " +
+                        "minComponent=$MIN_COMPONENT_PIXELS_3250 " +
                         "formula=V_absGx_H_absGy " +
                         "hNZ=${countNonZero3250(evidence3250.hEvidenceU83250)} " +
                         "vNZ=${countNonZero3250(evidence3250.vEvidenceU83250)} " +
@@ -319,7 +383,6 @@ object LegacyRimRepro3250 {
             )
 
         } finally {
-
             gray3250.release()
             rgba3250.release()
             roiBmp3250.recycle()
@@ -342,16 +405,13 @@ object LegacyRimRepro3250 {
             )
 
         try {
-
             EdgeMapPolylineDebugRenderer3250
                 .saveBitmapToGallery3250(
                     context = ctx3250,
                     bitmap = bmp3250,
                     name = name3250
                 )
-
         } finally {
-
             bmp3250.recycle()
         }
     }
@@ -360,22 +420,12 @@ object LegacyRimRepro3250 {
         mat3250: Mat
     ): ByteArray {
 
-        require(
-            mat3250.type() ==
-                    CvType.CV_8UC1
-        )
+        require(mat3250.type() == CvType.CV_8UC1)
 
         val out3250 =
-            ByteArray(
-                mat3250.rows() *
-                        mat3250.cols()
-            )
+            ByteArray(mat3250.rows() * mat3250.cols())
 
-        mat3250.get(
-            0,
-            0,
-            out3250
-        )
+        mat3250.get(0, 0, out3250)
 
         return out3250
     }
@@ -384,22 +434,12 @@ object LegacyRimRepro3250 {
         mat3250: Mat
     ): FloatArray {
 
-        require(
-            mat3250.type() ==
-                    CvType.CV_32FC1
-        )
+        require(mat3250.type() == CvType.CV_32FC1)
 
         val out3250 =
-            FloatArray(
-                mat3250.rows() *
-                        mat3250.cols()
-            )
+            FloatArray(mat3250.rows() * mat3250.cols())
 
-        mat3250.get(
-            0,
-            0,
-            out3250
-        )
+        mat3250.get(0, 0, out3250)
 
         return out3250
     }
@@ -410,34 +450,20 @@ object LegacyRimRepro3250 {
         h3250: Int
     ): Bitmap {
 
-        require(
-            dataU83250.size ==
-                    w3250 * h3250
-        )
+        require(dataU83250.size == w3250 * h3250)
 
-        val pixels3250 =
-            IntArray(
-                dataU83250.size
-            )
+        val pixels3250 = IntArray(dataU83250.size)
 
         for (i3250 in dataU83250.indices) {
-
             val v3250 =
                 dataU83250[i3250]
                     .toInt() and 0xFF
 
             pixels3250[i3250] =
-                Color.rgb(
-                    v3250,
-                    v3250,
-                    v3250
-                )
+                Color.rgb(v3250, v3250, v3250)
         }
 
-        return createBitmap(
-            w3250,
-            h3250
-        )
+        return createBitmap(w3250, h3250)
             .apply {
                 setPixels(
                     pixels3250,
@@ -458,10 +484,7 @@ object LegacyRimRepro3250 {
         var count3250 = 0
 
         for (b3250 in dataU83250) {
-
-            if (
-                (b3250.toInt() and 0xFF) != 0
-            ) {
+            if ((b3250.toInt() and 0xFF) != 0) {
                 count3250++
             }
         }
