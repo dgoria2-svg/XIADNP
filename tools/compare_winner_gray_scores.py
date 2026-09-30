@@ -1,19 +1,19 @@
 #!/usr/bin/env python3
 """
-Compara el MISMO gray RAW del winner contra una variante con un parche gris
-LITERAL pintado en el borde superior del ROI.
+Prueba de control para los GRAY RAW del winner.
 
-Objetivo: reproducir la idea visual de la muestra y medir qué le hace ese
-parche a H/V y a los bordes, sin tocar Android todavía.
+Se agrega una banda gris de referencia de 10 px PEGADA por arriba del ROI,
+sin reemplazar ningún píxel del ROI y sin dejar que participe del score.
 
-Variantes:
-  A_RAW             : gray sin tocar.
-  B_TOP_PATCH_182   : franja superior pintada a gris 182.
+La imagen de control queda así:
 
-El parche ocupa el 18% superior del ROI y cubre todo el ancho.
-No hay resize.
+    [ banda gris 182, 10 px ]   <- referencia solamente
+    [ ROI gray original      ]   <- esto es lo único que procesan Sobel/Canny
 
-A cada variante se le aplican los dos pipelines de referencia:
+Por lo tanto la banda NO cumple ninguna otra función: no normaliza, no cambia
+ganancia, no entra en Sobel y no entra en Canny.
+
+Sobre el ROI original se ejecutan los dos pipelines de referencia:
   DIRECT = |Sobel|/2 + Canny 60/150.
   MARCO  = Gaussian sigma=2 + Sobel normalizado + Canny relativo.
 
@@ -26,14 +26,14 @@ from __future__ import annotations
 
 import argparse
 from pathlib import Path
-from typing import Dict, Tuple
+from typing import Dict
 
 import cv2
 import numpy as np
 
 
-PATCH_GRAY = 182
-PATCH_HEIGHT_FRAC = 0.18
+REFERENCE_GRAY = 182
+REFERENCE_BAND_PX = 10
 
 DIRECT_CANNY_LOW = 60
 DIRECT_CANNY_HIGH = 150
@@ -50,24 +50,19 @@ def load_gray(path: Path) -> np.ndarray:
     return gray
 
 
-def variant_raw(gray: np.ndarray) -> Tuple[np.ndarray, Dict[str, float]]:
-    return gray.copy(), {"patch_gray": -1.0, "patch_h": 0.0}
+def attach_reference_band(gray: np.ndarray) -> np.ndarray:
+    """Agrega la referencia POR ENCIMA del ROI. No pisa el ROI."""
+    band = np.full(
+        (REFERENCE_BAND_PX, gray.shape[1]),
+        REFERENCE_GRAY,
+        dtype=np.uint8,
+    )
+    return np.vstack([band, gray])
 
 
-def variant_top_patch(gray: np.ndarray) -> Tuple[np.ndarray, Dict[str, float]]:
-    out = gray.copy()
-    h, w = out.shape
-    patch_h = max(1, int(round(h * PATCH_HEIGHT_FRAC)))
-
-    # Parche REAL: se pinta dentro del ROI, desde el borde superior.
-    out[:patch_h, :] = PATCH_GRAY
-
-    return out, {
-        "patch_gray": float(PATCH_GRAY),
-        "patch_h": float(patch_h),
-        "patch_frac": float(PATCH_HEIGHT_FRAC),
-        "width": float(w),
-    }
+def roi_from_control(control: np.ndarray) -> np.ndarray:
+    """Devuelve únicamente el ROI; la banda nunca participa del procesamiento."""
+    return control[REFERENCE_BAND_PX:, :]
 
 
 def direct_pipeline(gray: np.ndarray) -> Dict[str, np.ndarray]:
@@ -142,86 +137,72 @@ def labelled(img: np.ndarray, title: str) -> np.ndarray:
     return canvas
 
 
-def contact_sheet(rows):
-    row_imgs = []
-    for row in rows:
-        target_h = max(x.shape[0] for x in row)
-        padded = []
-        for x in row:
-            if x.shape[0] < target_h:
-                p = np.zeros((target_h, x.shape[1], 3), dtype=np.uint8)
-                p[:x.shape[0], :x.shape[1]] = x
-                x = p
-            padded.append(x)
-        row_imgs.append(cv2.hconcat(padded))
-
-    target_w = max(x.shape[1] for x in row_imgs)
-    final_rows = []
-    for x in row_imgs:
-        if x.shape[1] < target_w:
-            p = np.zeros((x.shape[0], target_w, 3), dtype=np.uint8)
-            p[:, :x.shape[1]] = x
+def contact_sheet(images):
+    target_h = max(x.shape[0] for x in images)
+    padded = []
+    for x in images:
+        if x.shape[0] < target_h:
+            p = np.zeros((target_h, x.shape[1], 3), dtype=np.uint8)
+            p[:x.shape[0], :x.shape[1]] = x
             x = p
-        final_rows.append(x)
-
-    return cv2.vconcat(final_rows)
+        padded.append(x)
+    return cv2.hconcat(padded)
 
 
 def process_one(path: Path) -> None:
-    gray = load_gray(path)
+    raw = load_gray(path)
 
-    variants = {
-        "A_RAW": variant_raw(gray),
-        "B_TOP_PATCH_182": variant_top_patch(gray),
-    }
+    # Control visual/fotométrico: banda de 10 px por arriba del ROI.
+    control = attach_reference_band(raw)
+
+    # Procesamiento real: se recorta la banda antes de TODO operador.
+    gray = roi_from_control(control)
+
+    direct = direct_pipeline(gray)
+    marco = marco_pipeline(gray)
 
     out_dir = path.parent / "score_compare" / path.stem
     out_dir.mkdir(parents=True, exist_ok=True)
 
-    report_lines = [
-        f"input={path}",
-        f"shape={gray.shape[1]}x{gray.shape[0]}",
-        f"patchGray={PATCH_GRAY}",
-        f"patchHeightFrac={PATCH_HEIGHT_FRAC:.3f}",
-        "",
-    ]
+    cv2.imwrite(str(out_dir / "CONTROL_GRAY_WITH_10PX_REFERENCE.png"), control)
+    cv2.imwrite(str(out_dir / "ROI_GRAY_PROCESSED.png"), gray)
 
-    sheet_rows = []
+    for key, img in direct.items():
+        cv2.imwrite(str(out_dir / f"DIRECT_{key}.png"), img)
 
-    for name, (g, meta) in variants.items():
-        cv2.imwrite(str(out_dir / f"{name}_GRAY.png"), g)
+    for key, img in marco.items():
+        cv2.imwrite(str(out_dir / f"MARCO_{key}.png"), img)
 
-        direct = direct_pipeline(g)
-        marco = marco_pipeline(g)
+    # Verificación explícita de que el control no alteró el ROI.
+    roi_diff = cv2.absdiff(raw, gray)
+    roi_diff_nz = int(np.count_nonzero(roi_diff))
+    roi_diff_max = int(roi_diff.max()) if roi_diff.size else 0
 
-        for key, img in direct.items():
-            cv2.imwrite(str(out_dir / f"{name}_DIRECT_{key}.png"), img)
+    report = (
+        f"input={path}\n"
+        f"roiShape={raw.shape[1]}x{raw.shape[0]}\n"
+        f"referenceGray={REFERENCE_GRAY}\n"
+        f"referenceBandPx={REFERENCE_BAND_PX}\n"
+        f"controlShape={control.shape[1]}x{control.shape[0]}\n"
+        f"roiDiffNZ={roi_diff_nz}\n"
+        f"roiDiffMax={roi_diff_max}\n"
+        f"directEdgeNZ={int(np.count_nonzero(direct['EDGE']))}\n"
+        f"marcoEdgeNZ={int(np.count_nonzero(marco['EDGE']))}\n"
+    )
 
-        for key, img in marco.items():
-            cv2.imwrite(str(out_dir / f"{name}_MARCO_{key}.png"), img)
-
-        report_lines.append(
-            f"{name}: "
-            + " ".join(f"{k}={v:.4f}" for k, v in meta.items())
-            + f" directEdgeNZ={int(np.count_nonzero(direct['EDGE']))}"
-            + f" marcoEdgeNZ={int(np.count_nonzero(marco['EDGE']))}"
-        )
-
-        sheet_rows.append([
-            labelled(g, f"{name} GRAY"),
-            labelled(direct["V"], "DIRECT V"),
-            labelled(direct["H"], "DIRECT H"),
-            labelled(direct["EDGE"], "DIRECT EDGE"),
-            labelled(marco["V"], "MARCO V"),
-            labelled(marco["H"], "MARCO H"),
-            labelled(marco["EDGE"], "MARCO EDGE"),
-        ])
-
-    sheet = contact_sheet(sheet_rows)
-    cv2.imwrite(str(out_dir / "COMPARE_CONTACT_SHEET.png"), sheet)
-
-    report = "\n".join(report_lines) + "\n"
     (out_dir / "REPORT.txt").write_text(report, encoding="utf-8")
+
+    sheet = contact_sheet([
+        labelled(control, "CONTROL + REF 10px"),
+        labelled(gray, "ROI PROCESSED"),
+        labelled(direct["V"], "DIRECT V"),
+        labelled(direct["H"], "DIRECT H"),
+        labelled(direct["EDGE"], "DIRECT EDGE"),
+        labelled(marco["V"], "MARCO V"),
+        labelled(marco["H"], "MARCO H"),
+        labelled(marco["EDGE"], "MARCO EDGE"),
+    ])
+    cv2.imwrite(str(out_dir / "COMPARE_CONTACT_SHEET.png"), sheet)
 
     print(report, end="")
     print(f"salida={out_dir}")
