@@ -7,7 +7,7 @@ sin reemplazar ningún píxel del ROI y sin dejar que participe del score.
 
 La imagen de control queda así:
 
-    [ banda gris 182, 10 px ]   <- referencia solamente
+    [ banda gris 128, 10 px ]   <- referencia solamente
     [ ROI gray original      ]   <- esto es lo único que procesan Sobel/Canny
 
 Por lo tanto la banda NO cumple ninguna otra función: no normaliza, no cambia
@@ -32,7 +32,7 @@ import cv2
 import numpy as np
 
 
-REFERENCE_GRAY = 182
+REFERENCE_GRAY = 128
 REFERENCE_BAND_PX = 10
 
 DIRECT_CANNY_LOW = 60
@@ -193,7 +193,7 @@ def process_one(path: Path) -> None:
     (out_dir / "REPORT.txt").write_text(report, encoding="utf-8")
 
     sheet = contact_sheet([
-        labelled(control, "CONTROL + REF 10px"),
+        labelled(control, "CONTROL + REF 10px (128)"),
         labelled(gray, "ROI PROCESSED"),
         labelled(direct["V"], "DIRECT V"),
         labelled(direct["H"], "DIRECT H"),
