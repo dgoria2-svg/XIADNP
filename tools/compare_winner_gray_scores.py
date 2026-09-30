@@ -1,27 +1,25 @@
 #!/usr/bin/env python3
 """
-Compara, sobre el MISMO gray RAW del winner, tres preprocesados y los dos
-pipelines Python usados como referencia en DNPxIA.
+Compara el MISMO gray RAW del winner contra una variante con un parche gris
+LITERAL pintado en el borde superior del ROI.
 
-Variantes de entrada:
-  A_RAW              : gray sin tocar.
-  B_TOP_BAND_NORM    : la franja superior SOLO mide la referencia fotométrica.
-  C_TOP_PATCHES_NORM : dos parches superiores laterales SOLO miden la referencia.
+Objetivo: reproducir la idea visual de la muestra y medir qué le hace ese
+parche a H/V y a los bordes, sin tocar Android todavía.
 
-Importante:
-- Nunca se pinta un parche dentro de la imagen.
-- Nunca se redimensiona.
-- La normalización aplica una ganancia GLOBAL calculada desde la referencia.
-- Se ejecutan ambos caminos:
-    DIRECT  = |Sobel|/2 + Canny 60/150.
-    MARCO   = Gaussian sigma=2 + Sobel normalizado + Canny relativo.
+Variantes:
+  A_RAW             : gray sin tocar.
+  B_TOP_PATCH_182   : franja superior pintada a gris 182.
+
+El parche ocupa el 18% superior del ROI y cubre todo el ancho.
+No hay resize.
+
+A cada variante se le aplican los dos pipelines de referencia:
+  DIRECT = |Sobel|/2 + Canny 60/150.
+  MARCO  = Gaussian sigma=2 + Sobel normalizado + Canny relativo.
 
 Uso:
   python tools/compare_winner_gray_scores.py BURST_WINNER_OD_GRAY_....png
   python tools/compare_winner_gray_scores.py BURST_WINNER_OD_GRAY_....png BURST_WINNER_OI_GRAY_....png
-
-Salida:
-  <carpeta_input>/score_compare/<stem>/
 """
 
 from __future__ import annotations
@@ -34,10 +32,8 @@ import cv2
 import numpy as np
 
 
-TARGET_GRAY = 180.0
-GAIN_MIN = 0.65
-GAIN_MAX = 1.65
-LOW_GRAD_PERCENTILE = 60.0
+PATCH_GRAY = 182
+PATCH_HEIGHT_FRAC = 0.18
 
 DIRECT_CANNY_LOW = 60
 DIRECT_CANNY_HIGH = 150
@@ -54,82 +50,23 @@ def load_gray(path: Path) -> np.ndarray:
     return gray
 
 
-def robust_reference_level(region: np.ndarray) -> float:
-    """Mediana de píxeles tranquilos: evita que aro/pelo/reflejo dominen la referencia."""
-    if region.size == 0:
-        return 128.0
-
-    f = region.astype(np.float32)
-    gx = cv2.Sobel(f, cv2.CV_32F, 1, 0, ksize=3)
-    gy = cv2.Sobel(f, cv2.CV_32F, 0, 1, ksize=3)
-    mag = np.hypot(gx, gy)
-
-    grad_limit = np.percentile(mag, LOW_GRAD_PERCENTILE)
-    low_grad = mag <= grad_limit
-
-    # También descartamos extremos fotométricos para no tomar negro profundo
-    # ni reflejos saturados como referencia.
-    lo = np.percentile(f, 5.0)
-    hi = np.percentile(f, 95.0)
-    valid = low_grad & (f >= lo) & (f <= hi)
-
-    values = f[valid]
-    if values.size < max(32, region.size // 100):
-        values = f.reshape(-1)
-
-    return float(np.median(values))
-
-
-def apply_global_gain(gray: np.ndarray, ref_level: float) -> Tuple[np.ndarray, float]:
-    gain = TARGET_GRAY / max(ref_level, 1.0)
-    gain = float(np.clip(gain, GAIN_MIN, GAIN_MAX))
-    out = np.clip(gray.astype(np.float32) * gain, 0, 255).astype(np.uint8)
-    return out, gain
-
-
 def variant_raw(gray: np.ndarray) -> Tuple[np.ndarray, Dict[str, float]]:
-    return gray.copy(), {"ref": float(np.median(gray)), "gain": 1.0}
+    return gray.copy(), {"patch_gray": -1.0, "patch_h": 0.0}
 
 
-def variant_top_band(gray: np.ndarray) -> Tuple[np.ndarray, Dict[str, float]]:
-    h, w = gray.shape
-    y1 = max(8, int(round(h * 0.12)))
-    region = gray[:y1, :]
-    ref = robust_reference_level(region)
-    out, gain = apply_global_gain(gray, ref)
-    return out, {"ref": ref, "gain": gain, "y1": float(y1), "w": float(w)}
+def variant_top_patch(gray: np.ndarray) -> Tuple[np.ndarray, Dict[str, float]]:
+    out = gray.copy()
+    h, w = out.shape
+    patch_h = max(1, int(round(h * PATCH_HEIGHT_FRAC)))
 
-
-def variant_top_patches(gray: np.ndarray) -> Tuple[np.ndarray, Dict[str, float]]:
-    h, w = gray.shape
-    y1 = max(8, int(round(h * 0.14)))
-
-    margin = int(round(w * 0.04))
-    patch_w = max(12, int(round(w * 0.22)))
-
-    lx0 = min(max(0, margin), max(0, w - 1))
-    lx1 = min(w, lx0 + patch_w)
-
-    rx1 = max(1, w - margin)
-    rx0 = max(0, rx1 - patch_w)
-
-    left = gray[:y1, lx0:lx1]
-    right = gray[:y1, rx0:rx1]
-
-    ref_left = robust_reference_level(left)
-    ref_right = robust_reference_level(right)
-
-    # Mediana de ambos parches: si uno cae sobre pelo/reflejo, el otro ayuda.
-    ref = float(np.median([ref_left, ref_right]))
-    out, gain = apply_global_gain(gray, ref)
+    # Parche REAL: se pinta dentro del ROI, desde el borde superior.
+    out[:patch_h, :] = PATCH_GRAY
 
     return out, {
-        "ref": ref,
-        "gain": gain,
-        "left_ref": ref_left,
-        "right_ref": ref_right,
-        "y1": float(y1),
-        "patch_w": float(patch_w),
+        "patch_gray": float(PATCH_GRAY),
+        "patch_h": float(patch_h),
+        "patch_frac": float(PATCH_HEIGHT_FRAC),
+        "width": float(w),
     }
 
 
@@ -235,8 +172,7 @@ def process_one(path: Path) -> None:
 
     variants = {
         "A_RAW": variant_raw(gray),
-        "B_TOP_BAND_NORM": variant_top_band(gray),
-        "C_TOP_PATCHES_NORM": variant_top_patches(gray),
+        "B_TOP_PATCH_182": variant_top_patch(gray),
     }
 
     out_dir = path.parent / "score_compare" / path.stem
@@ -245,6 +181,8 @@ def process_one(path: Path) -> None:
     report_lines = [
         f"input={path}",
         f"shape={gray.shape[1]}x{gray.shape[0]}",
+        f"patchGray={PATCH_GRAY}",
+        f"patchHeightFrac={PATCH_HEIGHT_FRAC:.3f}",
         "",
     ]
 
@@ -262,14 +200,11 @@ def process_one(path: Path) -> None:
         for key, img in marco.items():
             cv2.imwrite(str(out_dir / f"{name}_MARCO_{key}.png"), img)
 
-        direct_edge_nz = int(np.count_nonzero(direct["EDGE"]))
-        marco_edge_nz = int(np.count_nonzero(marco["EDGE"]))
-
         report_lines.append(
             f"{name}: "
             + " ".join(f"{k}={v:.4f}" for k, v in meta.items())
-            + f" directEdgeNZ={direct_edge_nz}"
-            + f" marcoEdgeNZ={marco_edge_nz}"
+            + f" directEdgeNZ={int(np.count_nonzero(direct['EDGE']))}"
+            + f" marcoEdgeNZ={int(np.count_nonzero(marco['EDGE']))}"
         )
 
         sheet_rows.append([
