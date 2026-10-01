@@ -1275,9 +1275,17 @@ object DnpFacePipeline3250 {
                     approxEpsilonPx = 0.0
                 )
 
+                // V2: cortar quiebres bruscos antes del filtro estructural.
+                // No une fragmentos y no usa FIL/pupila/escala/pose.
+                val tangentCutDiscard3250 =
+                    com.dg.precaldnp.vision.PolylineTangentCutDiscard3250.cutAndDiscard3250(
+                        eyeLabel3250 = eyeLabel3250,
+                        input3250 = raw3250.polylines
+                    )
+
                 val noiseFiltered3250 = filterExtractedPolylineNoise3250(
                     eyeLabel3250 = eyeLabel3250,
-                    input3250 = raw3250.polylines,
+                    input3250 = tangentCutDiscard3250,
                     roiW3250 = w3250,
                     roiH3250 = h3250
                 )
