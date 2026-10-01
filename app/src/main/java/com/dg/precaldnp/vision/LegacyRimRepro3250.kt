@@ -12,6 +12,7 @@ import org.opencv.core.Mat
 import org.opencv.core.Size
 import org.opencv.imgproc.Imgproc
 import kotlin.math.abs
+import kotlin.math.sqrt
 
 /**
  * Auditoría de evidencia direccional H/V + binario de aro V2.
@@ -59,22 +60,35 @@ object LegacyRimRepro3250 {
 
     private const val MIN_COMPONENT_PIXELS_3250 = 80
 
+    // DNP-only gate: V2 sigue encontrando; el criterio de EdgeMap vuelve a decidir.
+    // FINE se trata como evidencia fuerte. COARSE-only es débil y debe superar
+    // SOFT + coherencia local de orientación antes del connected-components final.
+    private const val V2_COHERENCE_RADIUS_3250 = 2 // 5x5
+    private const val V2_COHERENCE_MIN_NEIGHBORS_3250 = 2
+    private const val V2_ORIENTATION_COS_35_3250 = 0.8191520f
+
     data class Evidence3250(
         val hEvidenceU83250: ByteArray,
         val vEvidenceU83250: ByteArray,
+        val edgeRawBinaryU83250: ByteArray,
         val edgeBinaryU83250: ByteArray
     )
 
     fun buildEvidence3250(
         grayU83250: ByteArray,
         w3250: Int,
-        h3250: Int
+        h3250: Int,
+        softVetoMaskU83250: ByteArray? = null,
+        debugTag3250: String = "V2"
     ): Evidence3250 {
 
         val n3250 = w3250 * h3250
 
         require(w3250 > 0 && h3250 > 0)
         require(grayU83250.size == n3250)
+        require(softVetoMaskU83250 == null || softVetoMaskU83250.size == n3250) {
+            "V2_EDGE_GATE3250 soft mask size mismatch expected=$n3250 actual=${softVetoMaskU83250?.size}"
+        }
 
         val gray3250 =
             Mat(h3250, w3250, CvType.CV_8UC1).apply {
@@ -90,6 +104,7 @@ object LegacyRimRepro3250 {
         val fineEdge3250 = Mat()
         val coarseEdge3250 = Mat()
         val combinedEdge3250 = Mat()
+        val gatedEdge3250 = Mat()
 
         return try {
 
@@ -189,15 +204,167 @@ object LegacyRimRepro3250 {
                 combinedEdge3250
             )
 
-            val edgeBinaryU83250 =
+            // ---------------------------------------------------------
+            // DNP V2 EDGE GATE
+            //
+            // Conservamos el V2 literal como referencia RAW. Después:
+            // - FINE = fuerte: no lo mata SOFT ni coherencia.
+            // - COARSE-only = débil: SOFT puede vetarlo y además debe
+            //   tener >=2 vecinos con orientación <=35° y recorrido
+            //   preferentemente tangencial dentro de 5x5.
+            // - HARD sigue afuera, en DnpFacePipeline, después de este gate.
+            //
+            // No usa FIL, pupila, HBOX, VBOX, escala ni posición.
+            // ---------------------------------------------------------
+            val edgeRawBinaryU83250 =
                 keepConnectedComponents3250(
                     binaryU83250 = combinedEdge3250,
                     minPixels3250 = MIN_COMPONENT_PIXELS_3250
                 )
 
+            val fineU83250 = readU83250(fineEdge3250)
+            val coarseU83250 = readU83250(coarseEdge3250)
+            val gatedPreCcU83250 = ByteArray(n3250)
+
+            var fineStrongCount3250 = 0
+            var coarseWeakCount3250 = 0
+            var softBlockedWeak3250 = 0
+            var weakCoherentCount3250 = 0
+            var weakRejectedCoherence3250 = 0
+
+            fun isLocallyCoherentWeak3250(i3250: Int): Boolean {
+                val x3250 = i3250 % w3250
+                val y3250 = i3250 / w3250
+                val r3250 = V2_COHERENCE_RADIUS_3250
+
+                if (
+                    x3250 < r3250 || x3250 >= w3250 - r3250 ||
+                    y3250 < r3250 || y3250 >= h3250 - r3250
+                ) {
+                    return false
+                }
+
+                val gxLocal3250 = gxF3250[i3250]
+                val gyLocal3250 = gyF3250[i3250]
+                val magLocal3250 =
+                    sqrt((gxLocal3250 * gxLocal3250 + gyLocal3250 * gyLocal3250).toDouble())
+                        .toFloat()
+
+                if (magLocal3250 <= 1e-6f) return false
+
+                val nx3250 = gxLocal3250 / magLocal3250
+                val ny3250 = gyLocal3250 / magLocal3250
+                val tx3250 = -ny3250
+                val ty3250 = nx3250
+
+                var goodNeighbors3250 = 0
+
+                for (dy3250 in -r3250..r3250) {
+                    for (dx3250 in -r3250..r3250) {
+                        if (dx3250 == 0 && dy3250 == 0) continue
+
+                        val xx3250 = x3250 + dx3250
+                        val yy3250 = y3250 + dy3250
+                        val j3250 = yy3250 * w3250 + xx3250
+
+                        // Sólo vecinos que ya pertenecían al V2 literal.
+                        if ((edgeRawBinaryU83250[j3250].toInt() and 0xFF) == 0) continue
+
+                        val gx23250 = gxF3250[j3250]
+                        val gy23250 = gyF3250[j3250]
+                        val mag23250 =
+                            sqrt((gx23250 * gx23250 + gy23250 * gy23250).toDouble())
+                                .toFloat()
+
+                        if (mag23250 <= 1e-6f) continue
+
+                        val orientationDot3250 =
+                            abs(
+                                (gxLocal3250 * gx23250 + gyLocal3250 * gy23250) /
+                                        (magLocal3250 * mag23250)
+                            )
+
+                        if (orientationDot3250 < V2_ORIENTATION_COS_35_3250) continue
+
+                        val dxF3250 = dx3250.toFloat()
+                        val dyF3250 = dy3250.toFloat()
+                        val along3250 = abs(dxF3250 * tx3250 + dyF3250 * ty3250)
+                        val across3250 = abs(dxF3250 * nx3250 + dyF3250 * ny3250)
+
+                        if (along3250 < across3250) continue
+
+                        goodNeighbors3250++
+                        if (goodNeighbors3250 >= V2_COHERENCE_MIN_NEIGHBORS_3250) {
+                            return true
+                        }
+                    }
+                }
+
+                return false
+            }
+
+            for (i3250 in 0 until n3250) {
+                if ((edgeRawBinaryU83250[i3250].toInt() and 0xFF) == 0) continue
+
+                val fineStrong3250 =
+                    (fineU83250[i3250].toInt() and 0xFF) != 0
+
+                if (fineStrong3250) {
+                    gatedPreCcU83250[i3250] = 0xFF.toByte()
+                    fineStrongCount3250++
+                    continue
+                }
+
+                val coarseWeak3250 =
+                    (coarseU83250[i3250].toInt() and 0xFF) != 0
+
+                if (!coarseWeak3250) continue
+                coarseWeakCount3250++
+
+                val softMaskHit3250 =
+                    softVetoMaskU83250 != null &&
+                            (softVetoMaskU83250[i3250].toInt() and 0xFF) != 0
+
+                if (softMaskHit3250) {
+                    softBlockedWeak3250++
+                    continue
+                }
+
+                if (isLocallyCoherentWeak3250(i3250)) {
+                    gatedPreCcU83250[i3250] = 0xFF.toByte()
+                    weakCoherentCount3250++
+                } else {
+                    weakRejectedCoherence3250++
+                }
+            }
+
+            gatedEdge3250.create(h3250, w3250, CvType.CV_8UC1)
+            gatedEdge3250.put(0, 0, gatedPreCcU83250)
+
+            val edgeBinaryU83250 =
+                keepConnectedComponents3250(
+                    binaryU83250 = gatedEdge3250,
+                    minPixels3250 = MIN_COMPONENT_PIXELS_3250
+                )
+
+            Log.d(
+                TAG,
+                "V2_EDGE_GATE3250[$debugTag3250] " +
+                        "rawNZ=${countNonZero3250(edgeRawBinaryU83250)} " +
+                        "fineStrong=$fineStrongCount3250 " +
+                        "coarseWeak=$coarseWeakCount3250 " +
+                        "softBlockedWeak=$softBlockedWeak3250 " +
+                        "weakCoherent=$weakCoherentCount3250 " +
+                        "weakRejectedCoherence=$weakRejectedCoherence3250 " +
+                        "finalNZ=${countNonZero3250(edgeBinaryU83250)} " +
+                        "window=5x5 minNeighbors=$V2_COHERENCE_MIN_NEIGHBORS_3250 angle=35deg " +
+                        "usesFil=false usesPupil=false"
+            )
+
             Evidence3250(
                 hEvidenceU83250 = hEvidenceU83250,
                 vEvidenceU83250 = vEvidenceU83250,
+                edgeRawBinaryU83250 = edgeRawBinaryU83250,
                 edgeBinaryU83250 = edgeBinaryU83250
             )
 
@@ -211,6 +378,7 @@ object LegacyRimRepro3250 {
             fineEdge3250.release()
             coarseEdge3250.release()
             combinedEdge3250.release()
+            gatedEdge3250.release()
         }
     }
 

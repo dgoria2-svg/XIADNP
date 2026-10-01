@@ -1193,7 +1193,9 @@ object DnpFacePipeline3250 {
                 LegacyRimRepro3250.buildEvidence3250(
                     grayU83250 = edgePackOd3250.grayU83250,
                     w3250 = edgePackOd3250.w3250,
-                    h3250 = edgePackOd3250.h3250
+                    h3250 = edgePackOd3250.h3250,
+                    softVetoMaskU83250 = edgeAnatomyMasksOd3250.softVetoU83250,
+                    debugTag3250 = "OD"
                 )
             } else {
                 null
@@ -1204,7 +1206,9 @@ object DnpFacePipeline3250 {
                 LegacyRimRepro3250.buildEvidence3250(
                     grayU83250 = edgePackOi3250.grayU83250,
                     w3250 = edgePackOi3250.w3250,
-                    h3250 = edgePackOi3250.h3250
+                    h3250 = edgePackOi3250.h3250,
+                    softVetoMaskU83250 = edgeAnatomyMasksOi3250.softVetoU83250,
+                    debugTag3250 = "OI"
                 )
             } else {
                 null
@@ -1212,7 +1216,7 @@ object DnpFacePipeline3250 {
 
         val officialEdgeInputSource3250 =
             if (USE_DNP_V2_RIM_EXPERIMENT_3250) {
-                "DNP_EXPERIMENT_PY_V2_CLAHE_DUAL_CANNY_HARD_ANATOMY3250"
+                "DNP_EXPERIMENT_PY_V2_SOFT_COHERENCE_HARD3250"
             } else {
                 "DETECTOR_INPUT_RAW_GRAY_HARD_ANATOMY_VETO3250"
             }
@@ -1245,9 +1249,11 @@ object DnpFacePipeline3250 {
                     "enabled=$USE_DNP_V2_RIM_EXPERIMENT_3250 " +
                     "source=$officialEdgeInputSource3250 " +
                     "edgeMapPrecalUntouched=true " +
-                    "odV2RawNZ=${dnpV2EvidenceOd3250?.edgeBinaryU83250?.let(::countNzU83250) ?: -1} " +
+                    "odV2RawNZ=${dnpV2EvidenceOd3250?.edgeRawBinaryU83250?.let(::countNzU83250) ?: -1} " +
+                    "odGateNZ=${dnpV2EvidenceOd3250?.edgeBinaryU83250?.let(::countNzU83250) ?: -1} " +
                     "odHardNZ=${countNzU83250(officialEdgeInputOdU83250)} " +
-                    "oiV2RawNZ=${dnpV2EvidenceOi3250?.edgeBinaryU83250?.let(::countNzU83250) ?: -1} " +
+                    "oiV2RawNZ=${dnpV2EvidenceOi3250?.edgeRawBinaryU83250?.let(::countNzU83250) ?: -1} " +
+                    "oiGateNZ=${dnpV2EvidenceOi3250?.edgeBinaryU83250?.let(::countNzU83250) ?: -1} " +
                     "oiHardNZ=${countNzU83250(officialEdgeInputOiU83250)}"
         )
 
