@@ -4487,10 +4487,21 @@ object DnpFacePipeline3250 {
                 spanX3250 >= roiW3250 * 0.44f &&
                         arc3250 >= roiW3250 * 0.34f
 
+            // Protección TOP puramente geométrica/anatómica: no usa FIL, HBOX, VBOX ni V10.
+            // Caso observado OD: una curva superior larga y horizontal estaba siendo
+            // eliminada por brow_soft_poly_veto sólo por solaparse con la máscara de ceja.
+            // Exigimos un arco MUY ancho y con excursión vertical contenida para no
+            // rescatar cejas/laterales más irregulares.
+            val topRimArc3250 =
+                centerY3250 < pupilLocal3250.y &&
+                        spanX3250 >= roiW3250 * 0.55f &&
+                        spanX3250 >= spanY3250 * 2.00f &&
+                        arc3250 >= roiW3250 * 0.50f
+
             val protectedRimLike3250Local =
-                lateralWall3250 || bottomArc3250 || wideRimSpan3250
+                lateralWall3250 || bottomArc3250 || wideRimSpan3250 || topRimArc3250
             val protectedFromBrowKill3250 =
-                lateralWall3250 || bottomArc3250
+                lateralWall3250 || bottomArc3250 || topRimArc3250
 
             val upperBrowBand3250 =
                 centerY3250 <= pupilLocal3250.y - max(pxMm3250 * 3.0f, roiH3250 * 0.035f)
