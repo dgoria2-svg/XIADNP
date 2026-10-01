@@ -32,7 +32,7 @@ jobs:
 
       - name: Apply source patch
         shell: bash
-        run: python tools/patch_v9_v10_sequence.py
+        run: python tools/fix_tangent_removal_then_patch.py
 
       - name: GREEN - verify sequence
         shell: bash
@@ -60,10 +60,11 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git rm -f .github/workflows/patch-v9-v10-sequence.yml
+          git rm -f tools/patch_v9_v10_sequence.py
+          git rm -f tools/fix_tangent_removal_then_patch.py
           git add app/src/main/java/com/dg/precaldnp/ui/DnpFacePipeline3250.kt
           git add app/src/main/java/com/dg/precaldnp/facepipeline/seed/GlobalFilRegistration3250.kt
           git add -u app/src/main/java/com/dg/precaldnp/vision/PolylineTangentCutDiscard3250.kt
           git add tools/test_dnp_v9_v10_sequence.py
-          git add tools/patch_v9_v10_sequence.py
           git commit -m "Sequence V10 after V9 and remove tangent cutter"
           git push origin HEAD:test-legacy-rim-repro-20260925
