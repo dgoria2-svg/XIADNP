@@ -1,0 +1,100 @@
+name: Patch top rim protection
+
+on:
+  push:
+    branches:
+      - test-legacy-rim-repro-20260925
+
+permissions:
+  contents: write
+
+jobs:
+  patch-build-commit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+        with:
+          ref: test-legacy-rim-repro-20260925
+          fetch-depth: 0
+
+      - name: RED - confirm top rim is not brow-protected yet
+        shell: bash
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          p = Path('app/src/main/java/com/dg/precaldnp/ui/DnpFacePipeline3250.kt')
+          s = p.read_text(encoding='utf-8')
+          assert 'val topRimArc3250 =' not in s, 'topRimArc3250 already present'
+          old = '''            val protectedRimLike3250Local =\n                lateralWall3250 || bottomArc3250 || wideRimSpan3250\n            val protectedFromBrowKill3250 =\n                lateralWall3250 || bottomArc3250\n'''
+          assert old in s, 'expected current protection block not found'
+          raise SystemExit(1)
+          PY
+        continue-on-error: true
+
+      - name: Apply surgical top rim protection
+        shell: bash
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          p = Path('app/src/main/java/com/dg/precaldnp/ui/DnpFacePipeline3250.kt')
+          s = p.read_text(encoding='utf-8')
+          old = '''            val protectedRimLike3250Local =\n                lateralWall3250 || bottomArc3250 || wideRimSpan3250\n            val protectedFromBrowKill3250 =\n                lateralWall3250 || bottomArc3250\n'''
+          new = '''            // Protección TOP puramente geométrica/anatómica: no usa FIL, HBOX, VBOX ni V10.\n            // Caso observado OD: una curva superior larga y horizontal estaba siendo\n            // eliminada por brow_soft_poly_veto sólo por solaparse con la máscara de ceja.\n            // Exigimos un arco MUY ancho y con excursión vertical contenida para no\n            // rescatar cejas/laterales más irregulares.\n            val topRimArc3250 =\n                centerY3250 < pupilLocal3250.y &&\n                        spanX3250 >= roiW3250 * 0.55f &&\n                        spanX3250 >= spanY3250 * 2.00f &&\n                        arc3250 >= roiW3250 * 0.50f\n\n            val protectedRimLike3250Local =\n                lateralWall3250 || bottomArc3250 || wideRimSpan3250 || topRimArc3250\n            val protectedFromBrowKill3250 =\n                lateralWall3250 || bottomArc3250 || topRimArc3250\n'''
+          if s.count(old) != 1:
+              raise SystemExit(f'expected exactly one protection block, found {s.count(old)}')
+          p.write_text(s.replace(old, new), encoding='utf-8')
+          PY
+
+      - name: GREEN - verify rule and observed geometry separation
+        shell: bash
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          s = Path('app/src/main/java/com/dg/precaldnp/ui/DnpFacePipeline3250.kt').read_text(encoding='utf-8')
+          assert 'val topRimArc3250 =' in s
+          assert 'lateralWall3250 || bottomArc3250 || topRimArc3250' in s
+          block = s[s.index('val topRimArc3250 ='):s.index('val upperBrowBand3250 =')]
+          for forbidden in ('filPrior', 'hbox', 'vbox', 'globalFil', 'V10'):
+              assert forbidden not in block, f'forbidden FIL-anchored dependency in top rule: {forbidden}'
+
+          def top_rim(span_x, span_y, arc, roi_w, center_y, pupil_y):
+              return (center_y < pupil_y and
+                      span_x >= roi_w * 0.55 and
+                      span_x >= span_y * 2.0 and
+                      arc >= roi_w * 0.50)
+
+          # OD polyId=2 de la corrida 18:34: bbox 98..370 x 42..152, arc 1372.2.
+          assert top_rim(272.0, 110.0, 1372.2, 375.0, 97.0, 150.0)
+          # OI polyId=1 rechazado: mucho más profundo/irregular, ratio X/Y 1.77.
+          assert not top_rim(281.0, 159.0, 2136.6, 375.0, 128.5, 150.0)
+          print('GREEN: OD top arc protected; OI broad irregular brow candidate remains rejectable; no FIL/V10 dependency')
+          PY
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Compile debug Kotlin
+        shell: bash
+        run: |
+          sed -i '/^org\.gradle\.java\.home=/d' gradle.properties
+          chmod +x gradlew
+          ./gradlew :app:compileDebugKotlin --stacktrace
+
+      - name: Commit correction
+        shell: bash
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git rm -f .github/workflows/patch-top-rim-protection.yml
+          git add app/src/main/java/com/dg/precaldnp/ui/DnpFacePipeline3250.kt
+          git commit -m 'Protect wide top rim arc from brow veto'
+          git push origin HEAD:test-legacy-rim-repro-20260925
