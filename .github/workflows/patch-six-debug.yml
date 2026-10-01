@@ -38,12 +38,12 @@ jobs:
                   raise SystemExit(f'{label}: expected 1 occurrence, found {n}')
               s = s.replace(old, new, 1)
 
+          # Nada del burst/fusion ni del DebugPiece viejo debe generar PNGs.
           replace_once(
               '    private const val DEBUG_COLLECT_BURST_FUSED_EVIDENCE_3250 = true',
               '    private const val DEBUG_COLLECT_BURST_FUSED_EVIDENCE_3250 = false',
               'disable burst fused debug'
           )
-
           replace_once(
               '    private const val DEBUG_DNP_V2_RIM_EXPERIMENT_3250 = true',
               '    private const val DEBUG_DNP_V2_RIM_EXPERIMENT_3250 = false\n' +
@@ -51,15 +51,10 @@ jobs:
               'add six image debug flag'
           )
 
-          old_filter = '''    private fun filterExtractedPolylineNoise3250(
-              eyeLabel3250: String,
-              input3250: List<EdgeMapPolylineDebug3250.Polyline3250>,
-              roiW3250: Int,
-              roiH3250: Int
-          ): List<EdgeMapPolylineDebug3250.Polyline3250> {
-              return input3250
-          }
-          '''
+          # Reactivar el filtro estructural YA existente, pero sin FIL: usa solamente
+          # geometria de la polyline y del ROI (span, arco, continuidad, borde ROI).
+          filter_start = s.index('    private fun filterExtractedPolylineNoise3250(')
+          filter_end = s.index('    private fun filterPeriocularInternalPolys3250(', filter_start)
 
           new_filter = '''    private fun filterExtractedPolylineNoise3250(
               eyeLabel3250: String,
@@ -109,22 +104,20 @@ jobs:
 
               return kept3250
           }
-          '''
-          replace_once(old_filter, new_filter, 'enable structural poly filter')
 
-          anchor = '''        val preSeedPupilOdLocal3250 = PointF(
-          '''
+'''
+          s = s[:filter_start] + new_filter + s[filter_end:]
+
+          # Dump de la evidencia REAL usada: despues de HARD + estructural + periocular,
+          # y ANTES de buildCorrectedFilPriorFromFilInput3250 (ningun anclaje al FIL).
+          anchor = '        val preSeedPupilOdLocal3250 = PointF('
           if s.count(anchor) != 1:
               raise SystemExit(f'poly-used insert anchor: expected 1, found {s.count(anchor)}')
 
           poly_dump = '''        // ==============================================================
-          // DEBUG MINIMO DEL EXPERIMENTO: POLILINEAS REALMENTE USADAS.
-          //
-          // Este dump ocurre DESPUES de:
-          //   V2 -> HARD anatomico -> contornos -> filtro estructural -> periocular
-          // y ANTES de cualquier correccion/registro dependiente del FIL.
-          //
-          // Por contrato, Radial y GlobalFil/V10 reciben exactamente estas listas.
+          // DEBUG MINIMO: POLILINEAS REALMENTE USADAS POR RADIAL Y V10.
+          // Secuencia: V2 -> HARD -> contornos -> estructural -> periocular.
+          // Este punto es ANTERIOR a cualquier correccion/anclaje al FIL.
           // ==============================================================
           if (DEBUG_DNP_V2_SIX_IMAGES_3250) {
               val polyUsedOdResult3250 =
@@ -172,9 +165,10 @@ jobs:
               }
           }
 
-          '''
+'''
           s = s.replace(anchor, poly_dump + anchor, 1)
 
+          # Radial: exactamente una imagen por ojo, sobre officialEdgePolys.
           n = s.count('debugDump3250 = DEBUG_DNP_V2_RIM_EXPERIMENT_3250')
           if n != 2:
               raise SystemExit(f'radial debug flag: expected 2, found {n}')
@@ -182,21 +176,37 @@ jobs:
               'debugDump3250 = DEBUG_DNP_V2_RIM_EXPERIMENT_3250',
               'debugDump3250 = DEBUG_DNP_V2_SIX_IMAGES_3250'
           )
-
-          replace_once('dumpName3250 = "IRIS_RADIAL_OD.png"', 'dumpName3250 = "OD_IRIS_RADIAL_3250.png"', 'rename radial OD')
-          replace_once('dumpName3250 = "IRIS_RADIAL_OI.png"', 'dumpName3250 = "OI_IRIS_RADIAL_3250.png"', 'rename radial OI')
-
           replace_once(
-              '        if (DEBUG_SAVE_PIPELINE_DRAWINGS_3250) {\n            traceStage3250("global_fil_registration_od_dump") {',
+              'dumpName3250 = "IRIS_RADIAL_OD.png"',
+              'dumpName3250 = "OD_IRIS_RADIAL_3250.png"',
+              'rename radial OD'
+          )
+          replace_once(
+              'dumpName3250 = "IRIS_RADIAL_OI.png"',
+              'dumpName3250 = "OI_IRIS_RADIAL_3250.png"',
+              'rename radial OI'
+          )
+
+          # V10: habilitar SOLO sus dos dumps; no reactivar dibujos globales del pipeline.
+          global_anchor = '        if (DEBUG_SAVE_PIPELINE_DRAWINGS_3250) {\n            traceStage3250("global_fil_registration_od_dump") {'
+          replace_once(
+              global_anchor,
               '        if (DEBUG_DNP_V2_SIX_IMAGES_3250) {\n            traceStage3250("global_fil_registration_od_dump") {',
               'enable V10-only dumps'
           )
+          replace_once(
+              'name3250 = "GLOBAL_FIL_OD_3250.png"',
+              'name3250 = "OD_GLOBALFIL_V10_3250.png"',
+              'rename V10 OD'
+          )
+          replace_once(
+              'name3250 = "GLOBAL_FIL_OI_3250.png"',
+              'name3250 = "OI_GLOBALFIL_V10_3250.png"',
+              'rename V10 OI'
+          )
 
-          replace_once('name3250 = "GLOBAL_FIL_OD_3250.png"', 'name3250 = "OD_GLOBALFIL_V10_3250.png"', 'rename V10 OD')
-          replace_once('name3250 = "GLOBAL_FIL_OI_3250.png"', 'name3250 = "OI_GLOBALFIL_V10_3250.png"', 'rename V10 OI')
-
-          # Sanity contractual: el viejo bloque DebugPiece queda apagado y los seis dumps dedicados quedan encendidos.
           required = [
+              'DEBUG_COLLECT_BURST_FUSED_EVIDENCE_3250 = false',
               'DEBUG_DNP_V2_RIM_EXPERIMENT_3250 = false',
               'DEBUG_DNP_V2_SIX_IMAGES_3250 = true',
               'OD_POLY_USED_3250.png',
@@ -211,6 +221,19 @@ jobs:
           missing = [x for x in required if x not in s]
           if missing:
               raise SystemExit(f'missing expected markers: {missing}')
+
+          # Guardas de secuencia: PolyUsed debe quedar antes del prior corregido,
+          # y ambos consumidores deben seguir usando officialEdgePolys.
+          if s.index('OD_POLY_USED_3250.png') > s.index('val filPriorOd3250 ='):
+              raise SystemExit('POLY_USED was inserted after FIL prior correction')
+          if 'radialSourcePolys3250 = officialEdgePolysOd3250' not in s:
+              raise SystemExit('Radial OD no longer uses officialEdgePolysOd3250')
+          if 'radialSourcePolys3250 = officialEdgePolysOi3250' not in s:
+              raise SystemExit('Radial OI no longer uses officialEdgePolysOi3250')
+          if s.count('evidencePolys3250 = officialEdgePolysOd3250') < 1:
+              raise SystemExit('V10 OD no longer uses officialEdgePolysOd3250')
+          if s.count('evidencePolys3250 = officialEdgePolysOi3250') < 1:
+              raise SystemExit('V10 OI no longer uses officialEdgePolysOi3250')
 
           p.write_text(s, encoding='utf-8')
           PY
