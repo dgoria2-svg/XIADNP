@@ -1,0 +1,242 @@
+name: One-shot patch DNP six debug images
+
+on:
+  push:
+    branches:
+      - test-legacy-rim-repro-20260925
+    paths:
+      - .github/workflows/patch-six-debug.yml
+
+permissions:
+  contents: write
+
+jobs:
+  patch-build-commit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+
+    steps:
+      - name: Checkout branch
+        uses: actions/checkout@v5
+        with:
+          ref: test-legacy-rim-repro-20260925
+          fetch-depth: 0
+
+      - name: Patch DNP experiment
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+
+          p = Path('app/src/main/java/com/dg/precaldnp/ui/DnpFacePipeline3250.kt')
+          s = p.read_text(encoding='utf-8')
+
+          def replace_once(old: str, new: str, label: str):
+              global s
+              n = s.count(old)
+              if n != 1:
+                  raise SystemExit(f'{label}: expected 1 occurrence, found {n}')
+              s = s.replace(old, new, 1)
+
+          replace_once(
+              '    private const val DEBUG_COLLECT_BURST_FUSED_EVIDENCE_3250 = true',
+              '    private const val DEBUG_COLLECT_BURST_FUSED_EVIDENCE_3250 = false',
+              'disable burst fused debug'
+          )
+
+          replace_once(
+              '    private const val DEBUG_DNP_V2_RIM_EXPERIMENT_3250 = true',
+              '    private const val DEBUG_DNP_V2_RIM_EXPERIMENT_3250 = false\n' +
+              '    private const val DEBUG_DNP_V2_SIX_IMAGES_3250 = true',
+              'add six image debug flag'
+          )
+
+          old_filter = '''    private fun filterExtractedPolylineNoise3250(
+              eyeLabel3250: String,
+              input3250: List<EdgeMapPolylineDebug3250.Polyline3250>,
+              roiW3250: Int,
+              roiH3250: Int
+          ): List<EdgeMapPolylineDebug3250.Polyline3250> {
+              return input3250
+          }
+          '''
+
+          new_filter = '''    private fun filterExtractedPolylineNoise3250(
+              eyeLabel3250: String,
+              input3250: List<EdgeMapPolylineDebug3250.Polyline3250>,
+              roiW3250: Int,
+              roiH3250: Int
+          ): List<EdgeMapPolylineDebug3250.Polyline3250> {
+              if (input3250.isEmpty()) {
+                  Log.d(
+                      TAG,
+                      "POLY_STRUCTURAL_FILTER3250[$eyeLabel3250] input=0 kept=0 dropped=0 usesFil=false"
+                  )
+                  return emptyList()
+              }
+
+              val kept3250 = ArrayList<EdgeMapPolylineDebug3250.Polyline3250>(input3250.size)
+              var dropped3250 = 0
+
+              input3250.forEachIndexed { polyId3250, poly3250 ->
+                  val role3250 =
+                      classifyPrePolylineRole3250(
+                          eyeLabel3250 = eyeLabel3250,
+                          poly3250 = poly3250,
+                          roiW3250 = roiW3250,
+                          roiH3250 = roiH3250
+                      )
+
+                  if (role3250.structural3250) {
+                      kept3250 += poly3250
+                  } else {
+                      dropped3250++
+                      Log.d(
+                          TAG,
+                          "POLY_STRUCTURAL_DROP3250[$eyeLabel3250] polyId=$polyId3250 " +
+                                  "sector=${role3250.sector3250} reason=${role3250.reason3250} " +
+                                  "score=${fmt33250(role3250.score3250)} usesFil=false"
+                      )
+                  }
+              }
+
+              Log.d(
+                  TAG,
+                  "POLY_STRUCTURAL_FILTER3250[$eyeLabel3250] " +
+                          "input=${input3250.size} kept=${kept3250.size} dropped=$dropped3250 " +
+                          "usesFil=false authority=ROI_GEOMETRY_ONLY"
+              )
+
+              return kept3250
+          }
+          '''
+          replace_once(old_filter, new_filter, 'enable structural poly filter')
+
+          anchor = '''        val preSeedPupilOdLocal3250 = PointF(
+          '''
+          if s.count(anchor) != 1:
+              raise SystemExit(f'poly-used insert anchor: expected 1, found {s.count(anchor)}')
+
+          poly_dump = '''        // ==============================================================
+          // DEBUG MINIMO DEL EXPERIMENTO: POLILINEAS REALMENTE USADAS.
+          //
+          // Este dump ocurre DESPUES de:
+          //   V2 -> HARD anatomico -> contornos -> filtro estructural -> periocular
+          // y ANTES de cualquier correccion/registro dependiente del FIL.
+          //
+          // Por contrato, Radial y GlobalFil/V10 reciben exactamente estas listas.
+          // ==============================================================
+          if (DEBUG_DNP_V2_SIX_IMAGES_3250) {
+              val polyUsedOdResult3250 =
+                  EdgeMapPolylineDebug3250.Result3250(
+                      polylines = officialEdgePolysOd3250,
+                      width = edgePackOd3250.w3250,
+                      height = edgePackOd3250.h3250
+                  )
+
+              val polyUsedOiResult3250 =
+                  EdgeMapPolylineDebug3250.Result3250(
+                      polylines = officialEdgePolysOi3250,
+                      width = edgePackOi3250.w3250,
+                      height = edgePackOi3250.h3250
+                  )
+
+              traceStage3250("dnp_v2_poly_used_od_dump") {
+                  com.dg.precaldnp.vision.EdgeMapPolylineDebugRenderer3250.dump3250(
+                      context = ctx,
+                      edgeU8 = ByteArray(edgePackOd3250.w3250 * edgePackOd3250.h3250),
+                      w = edgePackOd3250.w3250,
+                      h = edgePackOd3250.h3250,
+                      result = polyUsedOdResult3250,
+                      name = "OD_POLY_USED_3250.png",
+                      drawIndex = false,
+                      strokePx = 2f,
+                      pointRadiusPx = 0f,
+                      maxItemsToLog = 0
+                  )
+              }
+
+              traceStage3250("dnp_v2_poly_used_oi_dump") {
+                  com.dg.precaldnp.vision.EdgeMapPolylineDebugRenderer3250.dump3250(
+                      context = ctx,
+                      edgeU8 = ByteArray(edgePackOi3250.w3250 * edgePackOi3250.h3250),
+                      w = edgePackOi3250.w3250,
+                      h = edgePackOi3250.h3250,
+                      result = polyUsedOiResult3250,
+                      name = "OI_POLY_USED_3250.png",
+                      drawIndex = false,
+                      strokePx = 2f,
+                      pointRadiusPx = 0f,
+                      maxItemsToLog = 0
+                  )
+              }
+          }
+
+          '''
+          s = s.replace(anchor, poly_dump + anchor, 1)
+
+          n = s.count('debugDump3250 = DEBUG_DNP_V2_RIM_EXPERIMENT_3250')
+          if n != 2:
+              raise SystemExit(f'radial debug flag: expected 2, found {n}')
+          s = s.replace(
+              'debugDump3250 = DEBUG_DNP_V2_RIM_EXPERIMENT_3250',
+              'debugDump3250 = DEBUG_DNP_V2_SIX_IMAGES_3250'
+          )
+
+          replace_once('dumpName3250 = "IRIS_RADIAL_OD.png"', 'dumpName3250 = "OD_IRIS_RADIAL_3250.png"', 'rename radial OD')
+          replace_once('dumpName3250 = "IRIS_RADIAL_OI.png"', 'dumpName3250 = "OI_IRIS_RADIAL_3250.png"', 'rename radial OI')
+
+          replace_once(
+              '        if (DEBUG_SAVE_PIPELINE_DRAWINGS_3250) {\n            traceStage3250("global_fil_registration_od_dump") {',
+              '        if (DEBUG_DNP_V2_SIX_IMAGES_3250) {\n            traceStage3250("global_fil_registration_od_dump") {',
+              'enable V10-only dumps'
+          )
+
+          replace_once('name3250 = "GLOBAL_FIL_OD_3250.png"', 'name3250 = "OD_GLOBALFIL_V10_3250.png"', 'rename V10 OD')
+          replace_once('name3250 = "GLOBAL_FIL_OI_3250.png"', 'name3250 = "OI_GLOBALFIL_V10_3250.png"', 'rename V10 OI')
+
+          # Sanity contractual: el viejo bloque DebugPiece queda apagado y los seis dumps dedicados quedan encendidos.
+          required = [
+              'DEBUG_DNP_V2_RIM_EXPERIMENT_3250 = false',
+              'DEBUG_DNP_V2_SIX_IMAGES_3250 = true',
+              'OD_POLY_USED_3250.png',
+              'OI_POLY_USED_3250.png',
+              'OD_IRIS_RADIAL_3250.png',
+              'OI_IRIS_RADIAL_3250.png',
+              'OD_GLOBALFIL_V10_3250.png',
+              'OI_GLOBALFIL_V10_3250.png',
+              'POLY_STRUCTURAL_FILTER3250',
+              'usesFil=false authority=ROI_GEOMETRY_ONLY',
+          ]
+          missing = [x for x in required if x not in s]
+          if missing:
+              raise SystemExit(f'missing expected markers: {missing}')
+
+          p.write_text(s, encoding='utf-8')
+          PY
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Compile debug Kotlin
+        shell: bash
+        run: |
+          sed -i '/^org\.gradle\.java\.home=/d' gradle.properties
+          chmod +x gradlew
+          ./gradlew :app:compileDebugKotlin --stacktrace
+
+      - name: Commit patch and remove one-shot workflow
+        shell: bash
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git rm .github/workflows/patch-six-debug.yml
+          git add app/src/main/java/com/dg/precaldnp/ui/DnpFacePipeline3250.kt
+          git commit -m "Focus DNP experiment on six filtered debug views"
+          git push origin HEAD:test-legacy-rim-repro-20260925
