@@ -1275,17 +1275,9 @@ object DnpFacePipeline3250 {
                     approxEpsilonPx = 0.0
                 )
 
-                // V2: cortar quiebres bruscos antes del filtro estructural.
-                // No une fragmentos y no usa FIL/pupila/escala/pose.
-                val tangentCutDiscard3250 =
-                    com.dg.precaldnp.vision.PolylineTangentCutDiscard3250.cutAndDiscard3250(
-                        eyeLabel3250 = eyeLabel3250,
-                        input3250 = raw3250.polylines
-                    )
-
                 val noiseFiltered3250 = filterExtractedPolylineNoise3250(
                     eyeLabel3250 = eyeLabel3250,
-                    input3250 = tangentCutDiscard3250,
+                    input3250 = raw3250.polylines,
                     roiW3250 = w3250,
                     roiH3250 = h3250
                 )
@@ -2058,35 +2050,29 @@ object DnpFacePipeline3250 {
         // NO cambia autoridad, NO cambia metricas y NO reemplaza V9/DebugPiece.
         // Genera un dibujo por ojo para comparar:
         // WHITE  = polilineas observadas
-        // YELLOW = FIL sembrado desde V8
+        // YELLOW = FIL ya colocado por V9 (V8 + RADIAL)
         // GREEN  = FIL luego del registro global
         // ==============================================================
         val globalFilAuditOd3250 =
             traceStage3250("global_fil_registration_od_audit") {
-                GlobalFilRegistration3250.solveFromV83250(
+                GlobalFilRegistration3250.solveFromV93250(
                     eye3250 = "OD",
                     filPtsMm3250 = filPriorOd3250.ptsMm3250,
                     hboxMm3250 = filHboxMm.toFloat(),
                     filAxisToHboxDyMm3250 = filAxisToHboxDyOdMm3250,
-                    v8Pair3250 =
-                        radialHoleSelectionOd3250
-                            .arcLimitsAudit3250
-                            ?.localV8SelectedPair3250,
+                    v9Fit3250 = v9FitOd3250,
                     evidencePolys3250 = officialEdgePolysOd3250
                 )
             }
 
         val globalFilAuditOi3250 =
             traceStage3250("global_fil_registration_oi_audit") {
-                GlobalFilRegistration3250.solveFromV83250(
+                GlobalFilRegistration3250.solveFromV93250(
                     eye3250 = "OI",
                     filPtsMm3250 = filPriorOi3250.ptsMm3250,
                     hboxMm3250 = filHboxMm.toFloat(),
                     filAxisToHboxDyMm3250 = filAxisToHboxDyOiMm3250,
-                    v8Pair3250 =
-                        radialHoleSelectionOi3250
-                            .arcLimitsAudit3250
-                            ?.localV8SelectedPair3250,
+                    v9Fit3250 = v9FitOi3250,
                     evidencePolys3250 = officialEdgePolysOi3250
                 )
             }
