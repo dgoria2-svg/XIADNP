@@ -1,4 +1,4 @@
-name: Tune per-eye ROI to reference gray
+name: Tune ROI reference geometry
 
 on:
   push:
@@ -9,7 +9,7 @@ permissions:
   contents: write
 
 jobs:
-  patch-test-build-commit:
+  tune-roi:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -19,173 +19,17 @@ jobs:
           ref: test-legacy-rim-repro-20260925
           fetch-depth: 0
 
-      - name: Apply bounded capture and ROI cleanup
-        shell: bash
-        run: |
-          python - <<'PY'
-          from pathlib import Path
+      - name: Apply patch
+        run: python tools/patch_roi_reference_tune.py
 
-          pipeline = Path('app/src/main/java/com/dg/precaldnp/ui/DnpFacePipeline3250.kt')
-          burst = Path('app/src/main/java/com/dg/precaldnp/ui/DnpBurstMeasureOrchestrator3250.kt')
-          capture = Path('app/src/main/java/com/dg/precaldnp/ui/DnpFaceCaptureActivity.kt')
+      - name: Verify contract
+        run: python tools/test_roi_reference_contract.py
 
-          p = pipeline.read_text(encoding='utf-8')
-          marker = '    private const val DEBUG_DNP_EDGE_COMPARE_3250 = true\n\n'
-          insert = (
-              '    private const val DEBUG_DNP_EDGE_COMPARE_3250 = true\n\n'
-              '    // Geometría temporal de referencia: conserva el ancho por ojo de la lógica\n'
-              '    // legacy, pero acerca la altura del ROI al gray de referencia (~306 px\n'
-              '    // para expH~191 px). No reescala imagen: sólo define el recorte.\n'
-              '    private const val ROI_REFERENCE_HEIGHT_SCALE_3250 = 1.13f\n\n'
-          )
-          if 'ROI_REFERENCE_HEIGHT_SCALE_3250' not in p:
-              assert marker in p, 'constant marker not found'
-              p = p.replace(marker, insert, 1)
-
-          old_common = '''        val commonDistMidToPupil3250 =
-            max(
-                distMidToPupilOd3250,
-                distMidToPupilOi3250
-            )
-
-        val commonRoiW3250 =
-            max(
-                commonDistMidToPupil3250 / 0.33f,
-                (expWpx * 1.40f)
-                    .coerceAtLeast(
-                        expWpx + 80f
-                    )
-            )
-                .coerceIn(
-                    180f,
-                    stillBmp.width * 0.95f
-                )
-
-        val commonRoiH3250 =
-            (expHpx * 1.60f + 90f)
-                .coerceIn(
-                    180f,
-                    stillBmp.height * 0.90f
-                )
-
-        Log.d(
-            TAG,
-            "ROI_COMMON_SIZE3250 " +
-                    "odDist=${fmt13250(distMidToPupilOd3250)} " +
-                    "oiDist=${fmt13250(distMidToPupilOi3250)} " +
-                    "commonDist=${fmt13250(commonDistMidToPupil3250)} " +
-                    "commonW=${fmt13250(commonRoiW3250)} " +
-                    "commonH=${fmt13250(commonRoiH3250)}"
-        )
-'''
-          new_common = '''        Log.d(
-            TAG,
-            "ROI_REFERENCE_INPUT3250 " +
-                    "odDist=${fmt13250(distMidToPupilOd3250)} " +
-                    "oiDist=${fmt13250(distMidToPupilOi3250)} " +
-                    "expW=${fmt13250(expWpx)} expH=${fmt13250(expHpx)} " +
-                    "heightScale=${fmt23250(ROI_REFERENCE_HEIGHT_SCALE_3250)}"
-        )
-'''
-          if old_common in p:
-              p = p.replace(old_common, new_common, 1)
-
-          od_old = '''            expWpx = expWpx,
-            expHpx = expHpx
-        )'''
-          od_new = '''            expWpx = expWpx,
-            expHpx = expHpx,
-            heightScale = ROI_REFERENCE_HEIGHT_SCALE_3250
-        )'''
-          # Exactly the two per-eye ROI calls should get the reference height.
-          if p.count('heightScale = ROI_REFERENCE_HEIGHT_SCALE_3250') < 2:
-              first = p.find('// Geometría estable por ojo.')
-              assert first >= 0, 'per-eye ROI comment not found'
-              tail = p[first:]
-              assert tail.count(od_old) >= 2, 'expected two ROI calls not found'
-              tail = tail.replace(od_old, od_new, 2)
-              p = p[:first] + tail
-
-          p = p.replace(
-              '// Geometría estable por ojo. No forzar una caja común ni alinear la Y\n'
-              '        // de ambas pupilas al bridge: cada ojo conserva su pupil.y real.',
-              '// Geometría por ojo, sin resize. Conserva pupil.y real y el ancho legacy;\n'
-              '        // sólo se reduce la altura para aproximar el gray de referencia.'
-          )
-          p = p.replace('"ROI_LEGACY_GEOMETRY3250 " +', '"ROI_REFERENCE_GEOMETRY3250 " +', 1)
-          p = p.replace('"ROI_Y_ALIGNED3250 " +', '"ROI_PER_EYE_FINAL3250 " +', 1)
-
-          # Add final dimensions to the existing final ROI log once.
-          needle = '''                        "roiOiT=%.2f roiOiB=%.2f " +
-                        "deltaTop=%.3f deltaBottom=%.3f",'''
-          repl = '''                        "roiOiT=%.2f roiOiB=%.2f " +
-                        "odSize=%.1fx%.1f oiSize=%.1fx%.1f " +
-                        "deltaTop=%.3f deltaBottom=%.3f",'''
-          if needle in p:
-              p = p.replace(needle, repl, 1)
-              args_old = '''                roiOiRectF.top,
-                roiOiRectF.bottom,
-                roiOiRectF.top - roiOdRectF.top,
-                roiOiRectF.bottom - roiOdRectF.bottom'''
-              args_new = '''                roiOiRectF.top,
-                roiOiRectF.bottom,
-                roiOdRectF.width(),
-                roiOdRectF.height(),
-                roiOiRectF.width(),
-                roiOiRectF.height(),
-                roiOiRectF.top - roiOdRectF.top,
-                roiOiRectF.bottom - roiOdRectF.bottom'''
-              assert args_old in p, 'final ROI log args not found'
-              p = p.replace(args_old, args_new, 1)
-
-          pipeline.write_text(p, encoding='utf-8')
-
-          b = burst.read_text(encoding='utf-8')
-          b = b.replace(
-              '         * 1) CameraX captura el burst completo a JPG temporales.\n'
-              '         * 2) Al terminar la adquisición se calcula sharpness sobre copia chica.\n'
-              '         * 3) Se elige UNA sola foto: mayor sharpness global, sin obligar fase.\n'
-              '         * 4) Sólo esa foto entra una vez a DnpFacePipeline3250.',
-              '         * 1) CameraX entrega cada candidato como ImageProxy a resolución completa.\n'
-              '         * 2) Sharpness se calcula sobre el ImageProxy; no reduce la imagen medida.\n'
-              '         * 3) Sólo la mejor hasta ese momento se persiste como PNG lossless full-res.\n'
-              '         * 4) Al cerrar el burst queda UNA ganadora y entra una sola vez al pipeline.'
-          )
-          burst.write_text(b, encoding='utf-8')
-
-          c = capture.read_text(encoding='utf-8')
-          c = c.replace(
-              '// Se capturan hasta 10 JPG temporales dentro de 3 s.',
-              '// Se capturan hasta 10 ImageProxy dentro de 3 s; sólo la mejor queda como PNG lossless.'
-          )
-          capture.write_text(c, encoding='utf-8')
-
-          # Contract checks.
-          p = pipeline.read_text(encoding='utf-8')
-          b = burst.read_text(encoding='utf-8')
-          c = capture.read_text(encoding='utf-8')
-          assert 'private const val ROI_REFERENCE_HEIGHT_SCALE_3250 = 1.13f' in p
-          assert p.count('heightScale = ROI_REFERENCE_HEIGHT_SCALE_3250') == 2
-          assert 'ROI_REFERENCE_GEOMETRY3250' in p
-          assert 'ROI_PER_EYE_FINAL3250' in p
-          assert 'mode=IMAGE_PROXY_PNG_LOSSLESS' in b
-          assert 'DIRECT_TEMP_JPEG' not in b
-          assert 'DNP_BURST_DURATION_MS_3250 = 3000L' in c
-          assert 'DNP_TORCH_WARMUP_MS_3250 = 250L' in c
-          print('capture/ROI reference contract: OK')
-          PY
-
-      - name: Verify detector and fit code untouched
-        shell: bash
+      - name: Verify detector and V10 untouched
         run: |
           git diff --exit-code HEAD -- app/src/main/java/com/dg/precaldnp/vision/EdgeMapBuilder3250.kt
           git diff --exit-code HEAD -- app/src/main/java/com/dg/precaldnp/vision/LegacyRimRepro3250.kt
           git diff --exit-code HEAD -- app/src/main/java/com/dg/precaldnp/facepipeline/seed/GlobalFilRegistration3250.kt
-
-      - name: Show bounded diff
-        shell: bash
-        run: |
-          git diff -- app/src/main/java/com/dg/precaldnp/ui/DnpBurstMeasureOrchestrator3250.kt app/src/main/java/com/dg/precaldnp/ui/DnpFaceCaptureActivity.kt app/src/main/java/com/dg/precaldnp/ui/DnpFacePipeline3250.kt
 
       - name: Set up JDK 17
         uses: actions/setup-java@v5
@@ -197,19 +41,17 @@ jobs:
         uses: gradle/actions/setup-gradle@v4
 
       - name: Compile debug Kotlin
-        shell: bash
         run: |
           sed -i '/^org\.gradle\.java\.home=/d' gradle.properties
           chmod +x gradlew
           ./gradlew :app:compileDebugKotlin --stacktrace
 
-      - name: Commit implementation and remove workflow
-        shell: bash
+      - name: Commit production patch and remove scaffolding
         run: |
           git restore gradle.properties gradlew || true
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-          git rm -f .github/workflows/run-roi-reference-tune.yml
+          git rm -f .github/workflows/run-roi-reference-tune.yml tools/patch_roi_reference_tune.py tools/test_roi_reference_contract.py
           git add app/src/main/java/com/dg/precaldnp/ui/DnpBurstMeasureOrchestrator3250.kt app/src/main/java/com/dg/precaldnp/ui/DnpFaceCaptureActivity.kt app/src/main/java/com/dg/precaldnp/ui/DnpFacePipeline3250.kt
           git commit -m 'Tune per-eye ROI to reference gray geometry'
           git push origin HEAD:test-legacy-rim-repro-20260925
