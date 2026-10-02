@@ -72,7 +72,7 @@ class DnpFaceCaptureActivity : ComponentActivity() {
 
         // Burst experimental diagnóstico:
         // torch encendido durante TODA la adquisición del burst.
-        // Se capturan hasta 10 JPG temporales dentro de 3 s.
+        // Se capturan hasta 10 ImageProxy dentro de 3 s; sólo la mejor queda como PNG lossless.
         // La linterna se apaga cuando el orchestrator confirma que terminó
         // la adquisición, antes del análisis/medición de la foto ganadora.
         private const val DNP_BURST_DURATION_MS_3250 = 3000L

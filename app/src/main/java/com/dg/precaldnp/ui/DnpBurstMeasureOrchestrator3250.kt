@@ -129,10 +129,10 @@ object DnpBurstOrchestrator3250 {
         /*
          * Contrato SINGLE_RUN:
          *
-         * 1) CameraX captura el burst completo a JPG temporales.
-         * 2) Al terminar la adquisición se calcula sharpness sobre copia chica.
-         * 3) Se elige UNA sola foto: mayor sharpness global, sin obligar fase.
-         * 4) Sólo esa foto entra una vez a DnpFacePipeline3250.
+         * 1) CameraX entrega cada candidato como ImageProxy a resolución completa.
+         * 2) Sharpness se calcula sobre el ImageProxy; no reduce la imagen medida.
+         * 3) Sólo la mejor hasta ese momento se persiste como PNG lossless full-res.
+         * 4) Al cerrar el burst queda UNA ganadora y entra una sola vez al pipeline.
          *
          * De esta forma V2 edge -> anatomía -> polilíneas alimenta una única
          * corrida de Radial y una única corrida del registro global/V10.

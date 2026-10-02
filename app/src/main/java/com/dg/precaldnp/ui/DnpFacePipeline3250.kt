@@ -101,6 +101,11 @@ object DnpFacePipeline3250 {
     private const val DEBUG_DNP_V2_SIX_IMAGES_3250 = false
     private const val DEBUG_DNP_EDGE_COMPARE_3250 = true
 
+    // Geometría temporal de referencia: conserva el ancho por ojo de la lógica
+    // legacy, pero acerca la altura del ROI al gray de referencia (~306 px
+    // para expH~191 px). No reescala imagen: sólo define el recorte.
+    private const val ROI_REFERENCE_HEIGHT_SCALE_3250 = 1.13f
+
     private const val MAX_FINAL_FIT_CANDIDATES_3250 = 80
     private const val MAX_FINAL_FIT_POINTS_3250 = 700
     private const val MAX_FINAL_FIT_FIL_SAMPLES_3250 = 160
@@ -6039,40 +6044,13 @@ object DnpFacePipeline3250 {
                         midXOiForRoi3250
             )
 
-        val commonDistMidToPupil3250 =
-            max(
-                distMidToPupilOd3250,
-                distMidToPupilOi3250
-            )
-
-        val commonRoiW3250 =
-            max(
-                commonDistMidToPupil3250 / 0.33f,
-                (expWpx * 1.40f)
-                    .coerceAtLeast(
-                        expWpx + 80f
-                    )
-            )
-                .coerceIn(
-                    180f,
-                    stillBmp.width * 0.95f
-                )
-
-        val commonRoiH3250 =
-            (expHpx * 1.60f + 90f)
-                .coerceIn(
-                    180f,
-                    stillBmp.height * 0.90f
-                )
-
         Log.d(
             TAG,
-            "ROI_COMMON_SIZE3250 " +
+            "ROI_REFERENCE_INPUT3250 " +
                     "odDist=${fmt13250(distMidToPupilOd3250)} " +
                     "oiDist=${fmt13250(distMidToPupilOi3250)} " +
-                    "commonDist=${fmt13250(commonDistMidToPupil3250)} " +
-                    "commonW=${fmt13250(commonRoiW3250)} " +
-                    "commonH=${fmt13250(commonRoiH3250)}"
+                    "expW=${fmt13250(expWpx)} expH=${fmt13250(expHpx)} " +
+                    "heightScale=${fmt13250(ROI_REFERENCE_HEIGHT_SCALE_3250)}"
         )
         Log.d(
             TAG,
@@ -6088,8 +6066,8 @@ object DnpFacePipeline3250 {
 
         val rimSrcBmpToRecycle: Bitmap? = null
 
-        // Geometría estable por ojo. No forzar una caja común ni alinear la Y
-        // de ambas pupilas al bridge: cada ojo conserva su pupil.y real.
+        // Geometría por ojo, sin resize. Conserva pupil.y real y el ancho legacy;
+        // sólo se reduce la altura para aproximar el gray de referencia.
         val roiOD0 = roiFromMidline40603250(
             mid = pm.midline3250,
             yRefGlobal = bridgeY,
@@ -6097,7 +6075,8 @@ object DnpFacePipeline3250 {
             bmpW = stillBmp.width,
             bmpH = stillBmp.height,
             expWpx = expWpx,
-            expHpx = expHpx
+            expHpx = expHpx,
+            heightScale = ROI_REFERENCE_HEIGHT_SCALE_3250
         )
 
         val roiOI0 = roiFromMidline40603250(
@@ -6107,12 +6086,13 @@ object DnpFacePipeline3250 {
             bmpW = stillBmp.width,
             bmpH = stillBmp.height,
             expWpx = expWpx,
-            expHpx = expHpx
+            expHpx = expHpx,
+            heightScale = ROI_REFERENCE_HEIGHT_SCALE_3250
         )
 
         Log.d(
             TAG,
-            "ROI_LEGACY_GEOMETRY3250 " +
+            "ROI_REFERENCE_GEOMETRY3250 " +
                     "odRaw=$roiOD0 oiRaw=$roiOI0 " +
                     "pOD=${pm.pupilOdForRoi} pOI=${pm.pupilOiForRoi}"
         )
@@ -6135,11 +6115,12 @@ object DnpFacePipeline3250 {
             TAG,
             String.format(
                 Locale.US,
-                "ROI_Y_ALIGNED3250 " +
+                "ROI_PER_EYE_FINAL3250 " +
                         "bridgeY=%.2f " +
                         "realPupilOdY=%.2f realPupilOiY=%.2f " +
                         "roiOdT=%.2f roiOdB=%.2f " +
                         "roiOiT=%.2f roiOiB=%.2f " +
+                        "odSize=%.1fx%.1f oiSize=%.1fx%.1f " +
                         "deltaTop=%.3f deltaBottom=%.3f",
                 bridgeY,
                 pm.pupilOdForRoi.y,
@@ -6148,6 +6129,10 @@ object DnpFacePipeline3250 {
                 roiOdRectF.bottom,
                 roiOiRectF.top,
                 roiOiRectF.bottom,
+                roiOdRectF.width(),
+                roiOdRectF.height(),
+                roiOiRectF.width(),
+                roiOiRectF.height(),
                 roiOiRectF.top - roiOdRectF.top,
                 roiOiRectF.bottom - roiOdRectF.bottom
             )
