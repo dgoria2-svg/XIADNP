@@ -1,0 +1,71 @@
+name: Run old/new EdgeMap poly debug patch
+
+on:
+  push:
+    branches:
+      - test-legacy-rim-repro-20260925
+
+permissions:
+  contents: write
+
+jobs:
+  patch-test-build-commit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+        with:
+          ref: test-legacy-rim-repro-20260925
+          fetch-depth: 0
+
+      - name: RED confirm debug contract is missing
+        shell: bash
+        run: |
+          if python tools/test_old_new_edgemap_poly_debug_contract.py; then
+            echo 'Contract unexpectedly already passes before patch'
+            exit 1
+          else
+            echo 'RED confirmed: old/new/gray 6-image diagnostic is not wired yet'
+          fi
+
+      - name: Apply bounded debug patch
+        shell: bash
+        run: python tools/patch_old_new_edgemap_poly_debug.py
+
+      - name: GREEN verify debug contract
+        shell: bash
+        run: python tools/test_old_new_edgemap_poly_debug_contract.py
+
+      - name: Verify algorithm sources untouched
+        shell: bash
+        run: |
+          git diff --exit-code HEAD -- app/src/main/java/com/dg/precaldnp/vision/EdgeMapBuilder3250.kt
+          git diff --exit-code HEAD -- app/src/main/java/com/dg/precaldnp/vision/LegacyRimRepro3250.kt
+          git diff --exit-code HEAD -- app/src/main/java/com/dg/precaldnp/facepipeline/seed/GlobalFilRegistration3250.kt
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Compile debug Kotlin
+        shell: bash
+        run: |
+          sed -i '/^org\.gradle\.java\.home=/d' gradle.properties
+          chmod +x gradlew
+          ./gradlew :app:compileDebugKotlin --stacktrace
+
+      - name: Commit implementation and remove patch scaffolding
+        shell: bash
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git rm -f .github/workflows/run-old-new-edgemap-poly-debug.yml tools/patch_old_new_edgemap_poly_debug.py
+          git add app/src/main/java/com/dg/precaldnp/ui/DnpFacePipeline3250.kt tools/test_old_new_edgemap_poly_debug_contract.py
+          git commit -m 'Dump old and new EdgeMap polylines with clean gray ROIs'
+          git push origin HEAD:test-legacy-rim-repro-20260925
