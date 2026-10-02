@@ -1,0 +1,130 @@
+name: Apply full-burst torch diagnostic
+
+on:
+  push:
+    branches:
+      - test-legacy-rim-repro-20260925
+
+permissions:
+  contents: write
+
+jobs:
+  patch-build-commit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+        with:
+          ref: test-legacy-rim-repro-20260925
+          fetch-depth: 0
+
+      - name: Patch torch to cover full acquisition
+        shell: bash
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+
+          activity_path = Path('app/src/main/java/com/dg/precaldnp/ui/DnpFaceCaptureActivity.kt')
+          orch_path = Path('app/src/main/java/com/dg/precaldnp/ui/DnpBurstMeasureOrchestrator3250.kt')
+
+          def once(text, old, new, label):
+              n = text.count(old)
+              if n != 1:
+                  raise SystemExit(f'{label}: expected 1 match, got {n}')
+              return text.replace(old, new, 1)
+
+          a = activity_path.read_text(encoding='utf-8')
+          a = once(
+              a,
+              '        private const val DNP_TORCH_FILL_MS_3250 = 1500L\n',
+              '        private const val DNP_TORCH_FILL_MS_3250 = 3000L\n',
+              'torch duration constant'
+          )
+          a = once(
+              a,
+              '''        // Burst experimental:\n        // 1500 ms con torch + 1500 ms sin torch.\n        // Se capturan hasta 10 JPG temporales dentro de 3 s.\n        // El procesamiento empieza recién al terminar la adquisición\n        // y sólo se comparan 5 candidatas diversas.\n''',
+              '''        // Burst experimental diagnóstico:\n        // torch encendido durante TODA la adquisición del burst.\n        // Se capturan hasta 10 JPG temporales dentro de 3 s.\n        // La linterna se apaga cuando el orchestrator confirma que terminó\n        // la adquisición, antes del análisis/medición de la foto ganadora.\n''',
+              'burst comment'
+          )
+          a = once(
+              a,
+              '''                lightPhaseProvider3250 = {\n                    if (torchFillActive3250) {\n                        DnpBurstOrchestrator3250.LightPhase3250.TORCH_ON\n                    } else {\n                        DnpBurstOrchestrator3250.LightPhase3250.TORCH_OFF\n                    }\n                },\n\n                cleanupTokens = { out ->\n''',
+              '''                lightPhaseProvider3250 = {\n                    if (torchFillActive3250) {\n                        DnpBurstOrchestrator3250.LightPhase3250.TORCH_ON\n                    } else {\n                        DnpBurstOrchestrator3250.LightPhase3250.TORCH_OFF\n                    }\n                },\n\n                onAcquisitionFinished3250 = {\n                    stopTorchFill3250("burst_acquisition_done")\n                },\n\n                cleanupTokens = { out ->\n''',
+              'acquisition callback callsite'
+          )
+          old_tail = '''                startCapture3250()\n\n                if (torchFillActive3250) {\n\n                    val off3250 =\n                        Runnable {\n\n                            Log.d(\n                                TAG,\n                                "DNP_BURST_LIGHT_PHASE3250 " +\n                                        "phase=TORCH_OFF tMs=" +\n                                        DNP_TORCH_FILL_MS_3250\n                            )\n\n                            stopTorchFill3250(\n                                "burst_phase_" +\n                                        DNP_TORCH_FILL_MS_3250 +\n                                        "ms"\n                            )\n                        }\n\n                    torchFillOffRunnable3250 =\n                        off3250\n\n                    previewView.postDelayed(\n                        off3250,\n                        DNP_TORCH_FILL_MS_3250\n                    )\n                }\n'''
+          new_tail = '''                startCapture3250()\n\n                Log.d(\n                    TAG,\n                    "DNP_BURST_LIGHT_PHASE3250 " +\n                            "mode=TORCH_FULL_BURST " +\n                            "offAuthority=acquisition_done"\n                )\n'''
+          a = once(a, old_tail, new_tail, 'remove half-burst torch timer')
+          a = once(
+              a,
+              '''         * IMPORTANTE:\n         * el reloj de los 1500 ms CON torch empieza cuando ARRANCA el burst,\n         * no cuando encendemos la linterna.\n         *\n         * Timeline:\n         *   torch ON\n         *   +250 ms warmup\n         *   t=0 burst start\n         *   t=1500 torch OFF\n         *   t=3000 burst end\n''',
+              '''         * IMPORTANTE:\n         * para esta prueba la linterna permanece ON durante toda la adquisición.\n         * No hay cambio de fase a mitad del burst.\n         *\n         * Timeline:\n         *   torch ON\n         *   +250 ms warmup\n         *   t=0 burst start\n         *   adquisición completa\n         *   orchestrator -> onAcquisitionFinished -> torch OFF\n''',
+              'torch timeline comment'
+          )
+          activity_path.write_text(a, encoding='utf-8')
+
+          o = orch_path.read_text(encoding='utf-8')
+          o = once(
+              o,
+              '''        cleanupTokens: (T) -> List<String> = {\n            emptyList()\n        },\n        onCandidatesProcessed3250: ((\n''',
+              '''        cleanupTokens: (T) -> List<String> = {\n            emptyList()\n        },\n        onAcquisitionFinished3250: (() -> Unit)? = null,\n        onCandidatesProcessed3250: ((\n''',
+              'orchestrator public callback'
+          )
+          o = once(
+              o,
+              '''            cleanupTokens3250 = cleanupTokens,\n            onCandidatesProcessed3250 = onCandidatesProcessed3250,\n''',
+              '''            cleanupTokens3250 = cleanupTokens,\n            onAcquisitionFinished3250 = onAcquisitionFinished3250,\n            onCandidatesProcessed3250 = onCandidatesProcessed3250,\n''',
+              'runner callback forwarding'
+          )
+          o = once(
+              o,
+              '''        private val cleanupTokens3250: (T) -> List<String>,\n        private val onCandidatesProcessed3250: ((\n''',
+              '''        private val cleanupTokens3250: (T) -> List<String>,\n        private val onAcquisitionFinished3250: (() -> Unit)?,\n        private val onCandidatesProcessed3250: ((\n''',
+              'runner callback field'
+          )
+          o = once(
+              o,
+              '''        private fun finalizeAndMeasure3250() {\n            if (finalized3250) return\n            finalized3250 = true\n\n            bgExecutor3250.execute {\n''',
+              '''        private fun finalizeAndMeasure3250() {\n            if (finalized3250) return\n            finalized3250 = true\n\n            val acquisitionElapsedMs3250 =\n                SystemClock.uptimeMillis() - burstStartUptimeMs3250\n\n            Log.d(\n                TAG,\n                "DNP_BURST_ACQUISITION_DONE3250 " +\n                        "captured=$capturedCount3250 issued=$issuedCount3250 " +\n                        "elapsedMs=$acquisitionElapsedMs3250 " +\n                        "action=torch_off_before_analysis"\n            )\n\n            main3250.post {\n                onAcquisitionFinished3250?.invoke()\n            }\n\n            bgExecutor3250.execute {\n''',
+              'acquisition completion hook'
+          )
+          orch_path.write_text(o, encoding='utf-8')
+
+          # Contract checks for this diagnostic.
+          aa = activity_path.read_text(encoding='utf-8')
+          oo = orch_path.read_text(encoding='utf-8')
+          assert 'DNP_TORCH_FILL_MS_3250 = 3000L' in aa
+          assert 'mode=TORCH_FULL_BURST' in aa
+          assert 'onAcquisitionFinished3250 = {' in aa
+          assert 'burst_phase_' not in aa
+          assert 'onAcquisitionFinished3250: (() -> Unit)? = null' in oo
+          assert 'DNP_BURST_ACQUISITION_DONE3250' in oo
+          print('full-burst torch contract OK')
+          PY
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Compile debug Kotlin
+        shell: bash
+        run: |
+          sed -i '/^org\.gradle\.java\.home=/d' gradle.properties
+          chmod +x gradlew
+          ./gradlew :app:compileDebugKotlin --stacktrace
+
+      - name: Commit diagnostic and remove workflow
+        shell: bash
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git rm -f .github/workflows/run-torch-full-burst-test.yml
+          git add app/src/main/java/com/dg/precaldnp/ui/DnpFaceCaptureActivity.kt app/src/main/java/com/dg/precaldnp/ui/DnpBurstMeasureOrchestrator3250.kt
+          git commit -m 'Keep torch on for entire DNP burst acquisition'
+          git push origin HEAD:test-legacy-rim-repro-20260925
