@@ -71,6 +71,7 @@ object DnpBurstOrchestrator3250 {
         cleanupTokens: (T) -> List<String> = {
             emptyList()
         },
+        onAcquisitionFinished3250: (() -> Unit)? = null,
         onCandidatesProcessed3250: ((
             sessionId3250: String,
             winnerRunTag3250: String?
@@ -88,6 +89,7 @@ object DnpBurstOrchestrator3250 {
             score3250 = score,
             lightPhaseProvider3250 = lightPhaseProvider3250,
             cleanupTokens3250 = cleanupTokens,
+            onAcquisitionFinished3250 = onAcquisitionFinished3250,
             onCandidatesProcessed3250 = onCandidatesProcessed3250,
             onDoneMain3250 = onDoneMain
         ).start3250()
@@ -104,6 +106,7 @@ object DnpBurstOrchestrator3250 {
         private val score3250: (T, Double) -> Double,
         private val lightPhaseProvider3250: () -> LightPhase3250,
         private val cleanupTokens3250: (T) -> List<String>,
+        private val onAcquisitionFinished3250: (() -> Unit)?,
         private val onCandidatesProcessed3250: ((
             sessionId3250: String,
             winnerRunTag3250: String?
@@ -299,6 +302,21 @@ object DnpBurstOrchestrator3250 {
         private fun finalizeAndMeasure3250() {
             if (finalized3250) return
             finalized3250 = true
+
+            val acquisitionElapsedMs3250 =
+                SystemClock.uptimeMillis() - burstStartUptimeMs3250
+
+            Log.d(
+                TAG,
+                "DNP_BURST_ACQUISITION_DONE3250 " +
+                        "captured=$capturedCount3250 issued=$issuedCount3250 " +
+                        "elapsedMs=$acquisitionElapsedMs3250 " +
+                        "action=torch_off_before_analysis"
+            )
+
+            main3250.post {
+                onAcquisitionFinished3250?.invoke()
+            }
 
             bgExecutor3250.execute {
                 var selectedShot3250: Shot3250? = null

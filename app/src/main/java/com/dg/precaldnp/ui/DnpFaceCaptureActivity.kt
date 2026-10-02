@@ -67,14 +67,14 @@ class DnpFaceCaptureActivity : ComponentActivity() {
         private const val FIL_INNER_REDUCTION_TOTAL_MM_3250 = 1.0
         private const val FIL_OVER_INNER_MM_PER_SIDE_3250 =
             FIL_INNER_REDUCTION_TOTAL_MM_3250 / 2.0 // = 0.50 mm por lado
-        private const val DNP_TORCH_FILL_MS_3250 = 1500L
+        private const val DNP_TORCH_FILL_MS_3250 = 3000L
         private const val DNP_TORCH_WARMUP_MS_3250 = 250L
 
-        // Burst experimental:
-        // 1500 ms con torch + 1500 ms sin torch.
+        // Burst experimental diagnóstico:
+        // torch encendido durante TODA la adquisición del burst.
         // Se capturan hasta 10 JPG temporales dentro de 3 s.
-        // El procesamiento empieza recién al terminar la adquisición
-        // y sólo se comparan 5 candidatas diversas.
+        // La linterna se apaga cuando el orchestrator confirma que terminó
+        // la adquisición, antes del análisis/medición de la foto ganadora.
         private const val DNP_BURST_DURATION_MS_3250 = 3000L
         private const val DNP_BURST_MAX_SHOTS_3250 = 10
         private const val DNP_BURST_COMPARE_K_3250 = 5
@@ -1008,6 +1008,10 @@ class DnpFaceCaptureActivity : ComponentActivity() {
                     }
                 },
 
+                onAcquisitionFinished3250 = {
+                    stopTorchFill3250("burst_acquisition_done")
+                },
+
                 cleanupTokens = { out ->
                     val toks = ArrayList<String>(3)
 
@@ -1183,15 +1187,15 @@ class DnpFaceCaptureActivity : ComponentActivity() {
 
         /*
          * IMPORTANTE:
-         * el reloj de los 1500 ms CON torch empieza cuando ARRANCA el burst,
-         * no cuando encendemos la linterna.
+         * para esta prueba la linterna permanece ON durante toda la adquisición.
+         * No hay cambio de fase a mitad del burst.
          *
          * Timeline:
          *   torch ON
          *   +250 ms warmup
          *   t=0 burst start
-         *   t=1500 torch OFF
-         *   t=3000 burst end
+         *   adquisición completa
+         *   orchestrator -> onAcquisitionFinished -> torch OFF
          */
         previewView.postDelayed(
             {
@@ -1204,33 +1208,12 @@ class DnpFaceCaptureActivity : ComponentActivity() {
 
                 startCapture3250()
 
-                if (torchFillActive3250) {
-
-                    val off3250 =
-                        Runnable {
-
-                            Log.d(
-                                TAG,
-                                "DNP_BURST_LIGHT_PHASE3250 " +
-                                        "phase=TORCH_OFF tMs=" +
-                                        DNP_TORCH_FILL_MS_3250
-                            )
-
-                            stopTorchFill3250(
-                                "burst_phase_" +
-                                        DNP_TORCH_FILL_MS_3250 +
-                                        "ms"
-                            )
-                        }
-
-                    torchFillOffRunnable3250 =
-                        off3250
-
-                    previewView.postDelayed(
-                        off3250,
-                        DNP_TORCH_FILL_MS_3250
-                    )
-                }
+                Log.d(
+                    TAG,
+                    "DNP_BURST_LIGHT_PHASE3250 " +
+                            "mode=TORCH_FULL_BURST " +
+                            "offAuthority=acquisition_done"
+                )
             },
             DNP_TORCH_WARMUP_MS_3250
         )
