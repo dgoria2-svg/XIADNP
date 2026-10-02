@@ -61,7 +61,7 @@ new_common = '''        Log.d(
                     "odDist=${fmt13250(distMidToPupilOd3250)} " +
                     "oiDist=${fmt13250(distMidToPupilOi3250)} " +
                     "expW=${fmt13250(expWpx)} expH=${fmt13250(expHpx)} " +
-                    "heightScale=${fmt23250(ROI_REFERENCE_HEIGHT_SCALE_3250)}"
+                    "heightScale=${fmt13250(ROI_REFERENCE_HEIGHT_SCALE_3250)}"
         )
 '''
 if old_common in p:
