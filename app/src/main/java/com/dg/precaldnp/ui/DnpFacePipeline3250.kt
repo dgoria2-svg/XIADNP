@@ -590,23 +590,27 @@ object DnpFacePipeline3250 {
         }
 
 // 5) ROI packs ANTES del edge map
-        val roiFrameReady3250 =
-            roiFrame3250
-                ?: return recoverableMeasureOut3250(
-                    savedUri = savedUri,
-                    reason3250 = "ROI_FRAME3250 missing"
-                )
-
-        val roiSrc = traceStage3250("build_roi_from_frame") {
-            buildRoiAndRimSourceFromFrame3250(
+        // El Global Frame sigue calculándose y se conserva como auditoría de posición.
+        // La autoridad de recorte vuelve al ROI per-eye estable: midline + pupila real + FIL esperado.
+        val roiSrc = traceStage3250("build_roi_legacy_geometry") {
+            buildRoiAndRimSource3250(
                 ctx = ctx,
                 stillBmp = stillBmp,
                 iris = iris,
+                boxes = boxes,
                 pm = pm,
-                roiFrame3250 = roiFrameReady3250,
+                filHboxMm = filHboxMm,
+                filVboxMm = filVboxMm,
                 saveRingRoiDebug = saveRingRoiDebug
             )
         }
+
+        Log.d(
+            TAG,
+            "ROI_AUTHORITY3250 source=LEGACY_MIDLINE_4060 " +
+                    "globalFrameAuditOnly=${roiFrame3250 != null} " +
+                    "od=${roiSrc.roiOdRectF} oi=${roiSrc.roiOiRectF}"
+        )
         // 6) EDGE MAP ROI-LOCAL
         val w = stillBmp.width
         val h = stillBmp.height
@@ -5853,7 +5857,7 @@ object DnpFacePipeline3250 {
         yRefGlobal: Float,
         pupilXFracFromMid: Float = 0.33f,
         gapPx: Float = 0f,
-        widthScale: Float = 1.30f,
+        widthScale: Float = 1.40f,
         heightScale: Float = 1.60f,
         pupilYFracFromTop: Float = 0.45f,
         roiWOverride3250: Float? = null,
@@ -6083,40 +6087,34 @@ object DnpFacePipeline3250 {
         )
 
         val rimSrcBmpToRecycle: Bitmap? = null
-        val pupilOdForRoiAligned3250 =
-            PointF(
-                pm.pupilOdForRoi.x,
-                bridgeY
-            )
 
-        val pupilOiForRoiAligned3250 =
-            PointF(
-                pm.pupilOiForRoi.x,
-                bridgeY
-            )
-
+        // Geometría estable por ojo. No forzar una caja común ni alinear la Y
+        // de ambas pupilas al bridge: cada ojo conserva su pupil.y real.
         val roiOD0 = roiFromMidline40603250(
             mid = pm.midline3250,
             yRefGlobal = bridgeY,
-            pupil = pupilOdForRoiAligned3250,
+            pupil = pm.pupilOdForRoi,
             bmpW = stillBmp.width,
             bmpH = stillBmp.height,
             expWpx = expWpx,
-            expHpx = expHpx,
-            roiWOverride3250 = commonRoiW3250,
-            roiHOverride3250 = commonRoiH3250
+            expHpx = expHpx
         )
 
         val roiOI0 = roiFromMidline40603250(
             mid = pm.midline3250,
             yRefGlobal = bridgeY,
-            pupil = pupilOiForRoiAligned3250,
+            pupil = pm.pupilOiForRoi,
             bmpW = stillBmp.width,
             bmpH = stillBmp.height,
             expWpx = expWpx,
-            expHpx = expHpx,
-            roiWOverride3250 = commonRoiW3250,
-            roiHOverride3250 = commonRoiH3250
+            expHpx = expHpx
+        )
+
+        Log.d(
+            TAG,
+            "ROI_LEGACY_GEOMETRY3250 " +
+                    "odRaw=$roiOD0 oiRaw=$roiOI0 " +
+                    "pOD=${pm.pupilOdForRoi} pOI=${pm.pupilOiForRoi}"
         )
 
         val roiOdRectF =
