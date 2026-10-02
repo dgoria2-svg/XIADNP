@@ -53,6 +53,12 @@ object GlobalFilRegistration3250 {
     private const val EVIDENCE_WINDOW_MARGIN_MM_3250 = 5.0f
     private const val TRIM_KEEP_FRACTION_3250 = 0.60f
 
+    // Pupil-centered V10 audit. Keep the same 800-ray sampling used by the
+    // radial stage so the global comparison has a stable physical origin.
+    private const val V10_RADIAL_RAY_COUNT_3250 = 800
+    private const val V10_MIN_RADIAL_SUPPORT_3250 = 8
+    private const val V10_RADIAL_HIT_DEDUPE_PX_3250 = 0.35f
+
     // V10 replica el criterio físico de DebugPiece: una X sólo puede votar
     // si tiene TOP + BOTTOM compatibles con el FIL ya escalado/colocado por V9.
     private const val V10_COLUMN_STEP_PX_3250 = 2
@@ -70,6 +76,7 @@ object GlobalFilRegistration3250 {
         val rotationDeg3250: Float = Float.NaN,
         val initialCenter3250: PointF? = null,
         val finalCenter3250: PointF? = null,
+        val pupilLocal3250: PointF? = null,
         val v8Left3250: PointF? = null,
         val v8Right3250: PointF? = null,
         val initialFilPtsPx3250: List<PointF> = emptyList(),
@@ -110,12 +117,21 @@ object GlobalFilRegistration3250 {
         val seedFilBottomY3250: Float
     )
 
+    private data class RadialSupport3250(
+        val angleRad3250: Float,
+        val seedRadiusPx3250: Float,
+        val observedRadiusPx3250: Float,
+        val deltaRadiusPx3250: Float,
+        val observedPointPx3250: PointF
+    )
+
     fun solveFromV93250(
         eye3250: String,
         filPtsMm3250: List<PointF>,
         hboxMm3250: Float,
         filAxisToHboxDyMm3250: Float,
         v9Fit3250: RadialHoleV9FilFit3250?,
+        pupilLocal3250: PointF,
         evidencePolys3250: List<EdgeMapPolylineDebug3250.Polyline3250>
     ): Result3250 {
         val v93250 =
@@ -124,6 +140,9 @@ object GlobalFilRegistration3250 {
 
         if (!v93250.available3250) {
             return Result3250(false, eye3250, "global_v9_unavailable")
+        }
+        if (!pupilLocal3250.x.isFinite() || !pupilLocal3250.y.isFinite()) {
+            return Result3250(false, eye3250, "global_invalid_pupil_origin")
         }
 
         val fil3250 = filPtsMm3250.filter { it.x.isFinite() && it.y.isFinite() }
@@ -188,42 +207,58 @@ object GlobalFilRegistration3250 {
                 ?: initialFilRebuilt3250
 
         // -------------------------------------------------------------
-        // V10 EVIDENCE AUTHORITY
-        // NO usar toda la nube cercana. Barrer X dentro de las paredes V9 y
-        // conservar sólo pares TOP/BOTTOM cuya altura coincide con el FIL V9.
+        // V10 EVIDENCE AUTHORITY - PUPIL CENTERED
+        //
+        // V9 already supplies scale + approximate pose. The known pupil is
+        // the observation origin. For each of the 800 pupil rays we compute
+        // where the V9-scaled FIL should lie, inspect ALL observed hits on
+        // that same ray, and keep only the hit nearest to the expected FIL
+        // radius inside the existing 5 mm evidence window.
+        //
+        // First contact has no special authority here: internal and external
+        // loose lines do not participate when they are radially inconsistent
+        // with the already-scaled/placed FIL.
         // -------------------------------------------------------------
         val pairedColumns3250 =
-            buildPairedColumnsFromV93250(
+            buildPupilRadialSupportFromV93250(
+                pupilLocal3250 = pupilLocal3250,
                 initialFil3250 = initialFil3250,
                 evidencePolys3250 = evidencePolys3250,
-                xMin3250 = min(leftV93250.x, rightV93250.x),
-                xMax3250 = max(leftV93250.x, rightV93250.x),
-                pivotY3250 = initialCenter3250.y,
-                scale3250 = scale3250
+                scale3250 = scale3250,
+                eye3250 = eye3250
             )
 
         val pairedEvidencePts3250 =
-            pairedColumns3250.flatMap { column3250 ->
-                listOf(
-                    PointF(column3250.x3250, column3250.observedTopY3250),
-                    PointF(column3250.x3250, column3250.observedBottomY3250)
-                )
-            }
+            pairedColumns3250.map { it.observedPointPx3250 }
+
+        val absDeltaMm3250 =
+            pairedColumns3250
+                .map { abs(it.deltaRadiusPx3250) / scale3250 }
+                .sorted()
+
+        val innerCount3250 = pairedColumns3250.count { it.deltaRadiusPx3250 < -0.25f }
+        val outerCount3250 = pairedColumns3250.count { it.deltaRadiusPx3250 > 0.25f }
+        val nearCount3250 = pairedColumns3250.size - innerCount3250 - outerCount3250
 
         Log.d(
             TAG,
-            "GLOBAL_FIL_V10_COLUMNS3250[$eye3250] " +
-                    "pairs=${pairedColumns3250.size} evidence=${pairedEvidencePts3250.size} " +
-                    "policy=V9_SCALED_TOP_BOTTOM_SAME_X"
+            "GLOBAL_FIL_V10_PUPIL_RADIAL3250[$eye3250] " +
+                    "supports=${pairedColumns3250.size}/$V10_RADIAL_RAY_COUNT_3250 " +
+                    "inner=$innerCount3250 outer=$outerCount3250 near=$nearCount3250 " +
+                    "medianAbsDeltaMm=${fmt33250(percentile3250(absDeltaMm3250, 0.50f))} " +
+                    "p80AbsDeltaMm=${fmt33250(percentile3250(absDeltaMm3250, 0.80f))} " +
+                    "windowMm=$EVIDENCE_WINDOW_MARGIN_MM_3250 " +
+                    "policy=PUPIL_RADIAL_NEAREST_TO_V9"
         )
 
-        if (pairedColumns3250.size < V10_MIN_PAIRED_COLUMNS_3250) {
+        if (pairedColumns3250.size < V10_MIN_RADIAL_SUPPORT_3250) {
             return Result3250(
                 available3250 = false,
                 eye3250 = eye3250,
-                reason3250 = "global_v10_insufficient_paired_columns",
+                reason3250 = "global_v10_insufficient_pupil_radial_support",
                 scalePxPerMm3250 = scale3250,
                 initialCenter3250 = initialCenter3250,
+                pupilLocal3250 = PointF(pupilLocal3250.x, pupilLocal3250.y),
                 v8Left3250 = PointF(leftV93250.x, leftV93250.y),
                 v8Right3250 = PointF(rightV93250.x, rightV93250.y),
                 initialFilPtsPx3250 = initialFil3250,
@@ -232,6 +267,9 @@ object GlobalFilRegistration3250 {
                 pairedEvidencePtsPx3250 = pairedEvidencePts3250
             )
         }
+
+        val scoringEvidencePts3250 =
+            sampleEvenly3250(pairedEvidencePts3250, MAX_EVIDENCE_POINTS_3250)
 
         val filScoreBase3250 = sampleEvenly3250(fil3250, MAX_FIL_SCORE_POINTS_3250)
         val supportTolPx3250 = SUPPORT_TOL_MM_3250 * scale3250
@@ -269,10 +307,10 @@ object GlobalFilRegistration3250 {
                     rotationDeg3250 = rotDeg3250
                 )
             val score3250 =
-                scoreCandidateRigidColumns3250(
+                scoreCandidatePupilRadialEvidence3250(
                     transformedFil3250 = transformed3250,
-                    pairedColumns3250 = pairedColumns3250,
-                    center3250 = center3250,
+                    evidencePts3250 = scoringEvidencePts3250,
+                    pupilLocal3250 = pupilLocal3250,
                     supportTolPx3250 = supportTolPx3250
                 )
             val candidate3250 = Candidate3250(center3250, rotDeg3250, score3250)
@@ -308,6 +346,7 @@ object GlobalFilRegistration3250 {
                 reason3250 = "global_no_coarse_candidate",
                 scalePxPerMm3250 = scale3250,
                 initialCenter3250 = initialCenter3250,
+                pupilLocal3250 = PointF(pupilLocal3250.x, pupilLocal3250.y),
                 v8Left3250 = PointF(leftV93250.x, leftV93250.y),
                 v8Right3250 = PointF(rightV93250.x, rightV93250.y),
                 initialFilPtsPx3250 = initialFil3250,
@@ -350,12 +389,13 @@ object GlobalFilRegistration3250 {
             Result3250(
                 available3250 = true,
                 eye3250 = eye3250,
-                reason3250 = "global_v9_rigid_columns_tx_ty_rot_audit",
+                reason3250 = "global_v9_pupil_radial_tx_ty_rot_audit",
                 scalePxPerMm3250 = scale3250,
                 txPx3250 = winner3250.center3250.x - initialCenter3250.x,
                 tyPx3250 = winner3250.center3250.y - initialCenter3250.y,
                 rotationDeg3250 = winner3250.rotationDeg3250,
                 initialCenter3250 = initialCenter3250,
+                pupilLocal3250 = PointF(pupilLocal3250.x, pupilLocal3250.y),
                 finalCenter3250 = winner3250.center3250,
                 v8Left3250 = PointF(leftV93250.x, leftV93250.y),
                 v8Right3250 = PointF(rightV93250.x, rightV93250.y),
@@ -501,7 +541,7 @@ object GlobalFilRegistration3250 {
         val lines3250 =
             listOf(
                 "GLOBAL FIL " + side3250 + " - AUDIT ONLY",
-                "WHITE=all edge  CYAN=paired X  YELLOW=V9  GREEN=V10",
+                "WHITE=all edge  CYAN=pupil radial  YELLOW=V9  GREEN=V10",
                 "scale=" + fmt43250(result3250.scalePxPerMm3250) + " px/mm",
                 "tx=" + fmt23250(result3250.txPx3250) +
                         " ty=" + fmt23250(result3250.tyPx3250) + " px",
@@ -510,7 +550,7 @@ object GlobalFilRegistration3250 {
                         " sectors=" + result3250.supportedSectorCount3250 + "/4",
                 "med=" + fmt23250(result3250.trimmedMedianPx3250) +
                         " p80=" + fmt23250(result3250.p80Px3250) + " px",
-                "pairs=" + result3250.pairedColumnCount3250 +
+                "rays=" + result3250.pairedColumnCount3250 +
                         " evidence=" + result3250.evidencePointCount3250 +
                         " candidates=" + result3250.candidateCount3250,
                 "reason=" + result3250.reason3250
@@ -538,6 +578,267 @@ object GlobalFilRegistration3250 {
 
         bmp3250.recycle()
         return uri3250
+    }
+
+
+    private fun buildPupilRadialSupportFromV93250(
+        pupilLocal3250: PointF,
+        initialFil3250: List<PointF>,
+        evidencePolys3250: List<EdgeMapPolylineDebug3250.Polyline3250>,
+        scale3250: Float,
+        eye3250: String
+    ): List<RadialSupport3250> {
+        if (
+            initialFil3250.size < 8 ||
+            !pupilLocal3250.x.isFinite() || !pupilLocal3250.y.isFinite() ||
+            !scale3250.isFinite() || scale3250 <= 0.1f
+        ) return emptyList()
+
+        val observedSegments3250 = ArrayList<ObservedSegment3250>()
+        evidencePolys3250.forEach { poly3250 ->
+            val pts3250 = poly3250.pointsLocal.filter { it.x.isFinite() && it.y.isFinite() }
+            for (i3250 in 0 until pts3250.lastIndex) {
+                val a3250 = pts3250[i3250]
+                val b3250 = pts3250[i3250 + 1]
+                if (abs(a3250.x - b3250.x) + abs(a3250.y - b3250.y) > 1.0e-4f) {
+                    observedSegments3250 += ObservedSegment3250(a3250, b3250)
+                }
+            }
+        }
+        if (observedSegments3250.isEmpty()) return emptyList()
+
+        val maxDeltaPx3250 = EVIDENCE_WINDOW_MARGIN_MM_3250 * scale3250
+        val out3250 = ArrayList<RadialSupport3250>(V10_RADIAL_RAY_COUNT_3250)
+        var seedRayCount3250 = 0
+        var observedRayCount3250 = 0
+        var rejectedFar3250 = 0
+
+        for (ray3250 in 0 until V10_RADIAL_RAY_COUNT_3250) {
+            val angle3250 =
+                (2.0 * Math.PI * ray3250.toDouble() / V10_RADIAL_RAY_COUNT_3250.toDouble()).toFloat()
+            val ux3250 = cos(angle3250)
+            val uy3250 = sin(angle3250)
+
+            val seedRadius3250 =
+                rayHitsClosedContour3250(
+                    origin3250 = pupilLocal3250,
+                    ux3250 = ux3250,
+                    uy3250 = uy3250,
+                    contour3250 = initialFil3250
+                ).minOrNull()
+                    ?: continue
+            seedRayCount3250++
+
+            val observedHits3250 =
+                rayHitsSegments3250(
+                    origin3250 = pupilLocal3250,
+                    ux3250 = ux3250,
+                    uy3250 = uy3250,
+                    segments3250 = observedSegments3250
+                )
+            if (observedHits3250.isEmpty()) continue
+            observedRayCount3250++
+
+            val nearestObservedRadius3250 =
+                observedHits3250.minByOrNull { abs(it - seedRadius3250) }
+                    ?: continue
+            val delta3250 = nearestObservedRadius3250 - seedRadius3250
+            if (abs(delta3250) > maxDeltaPx3250) {
+                rejectedFar3250++
+                continue
+            }
+
+            out3250 += RadialSupport3250(
+                angleRad3250 = angle3250,
+                seedRadiusPx3250 = seedRadius3250,
+                observedRadiusPx3250 = nearestObservedRadius3250,
+                deltaRadiusPx3250 = delta3250,
+                observedPointPx3250 = PointF(
+                    pupilLocal3250.x + ux3250 * nearestObservedRadius3250,
+                    pupilLocal3250.y + uy3250 * nearestObservedRadius3250
+                )
+            )
+        }
+
+        Log.d(
+            TAG,
+            "GLOBAL_FIL_V10_RADIAL_SCAN3250[$eye3250] " +
+                    "seedRays=$seedRayCount3250 observedRays=$observedRayCount3250 " +
+                    "kept=${out3250.size} rejectedFar=$rejectedFar3250 " +
+                    "windowMm=$EVIDENCE_WINDOW_MARGIN_MM_3250 usesFirstHit=false"
+        )
+        return out3250
+    }
+
+    private fun rayHitsSegments3250(
+        origin3250: PointF,
+        ux3250: Float,
+        uy3250: Float,
+        segments3250: List<ObservedSegment3250>
+    ): List<Float> {
+        val hits3250 = ArrayList<Float>()
+        segments3250.forEach { segment3250 ->
+            raySegmentDistance3250(
+                origin3250,
+                ux3250,
+                uy3250,
+                segment3250.a3250,
+                segment3250.b3250
+            )?.let { hits3250 += it }
+        }
+        return dedupeRadialHits3250(hits3250)
+    }
+
+    private fun rayHitsClosedContour3250(
+        origin3250: PointF,
+        ux3250: Float,
+        uy3250: Float,
+        contour3250: List<PointF>
+    ): List<Float> {
+        if (contour3250.size < 3) return emptyList()
+        val hits3250 = ArrayList<Float>()
+        for (i3250 in contour3250.indices) {
+            val a3250 = contour3250[i3250]
+            val b3250 = contour3250[(i3250 + 1) % contour3250.size]
+            raySegmentDistance3250(origin3250, ux3250, uy3250, a3250, b3250)
+                ?.let { hits3250 += it }
+        }
+        return dedupeRadialHits3250(hits3250)
+    }
+
+    private fun raySegmentDistance3250(
+        origin3250: PointF,
+        ux3250: Float,
+        uy3250: Float,
+        a3250: PointF,
+        b3250: PointF
+    ): Float? {
+        val vx3250 = b3250.x - a3250.x
+        val vy3250 = b3250.y - a3250.y
+        val wx3250 = a3250.x - origin3250.x
+        val wy3250 = a3250.y - origin3250.y
+        val den3250 = ux3250 * vy3250 - uy3250 * vx3250
+        if (abs(den3250) < 1.0e-5f) return null
+
+        val t3250 = (wx3250 * vy3250 - wy3250 * vx3250) / den3250
+        val s3250 = (wx3250 * uy3250 - wy3250 * ux3250) / den3250
+        if (!t3250.isFinite() || !s3250.isFinite()) return null
+        if (t3250 <= 0f || s3250 < 0f || s3250 > 1f) return null
+        return t3250
+    }
+
+    private fun dedupeRadialHits3250(values3250: List<Float>): List<Float> {
+        val sorted3250 = values3250.filter { it.isFinite() && it > 0f }.sorted()
+        if (sorted3250.isEmpty()) return emptyList()
+        val out3250 = ArrayList<Float>(sorted3250.size)
+        sorted3250.forEach { value3250 ->
+            if (
+                out3250.isEmpty() ||
+                abs(out3250.last() - value3250) > V10_RADIAL_HIT_DEDUPE_PX_3250
+            ) {
+                out3250 += value3250
+            }
+        }
+        return out3250
+    }
+
+    private fun scoreCandidatePupilRadialEvidence3250(
+        transformedFil3250: List<PointF>,
+        evidencePts3250: List<PointF>,
+        pupilLocal3250: PointF,
+        supportTolPx3250: Float
+    ): Score3250 {
+        if (transformedFil3250.size < 3 || evidencePts3250.isEmpty()) {
+            return Score3250(0f, Float.POSITIVE_INFINITY, Float.POSITIVE_INFINITY, 0)
+        }
+
+        val distances3250 = ArrayList<Float>(evidencePts3250.size)
+        val sectorTotal3250 = IntArray(4)
+        val sectorSupported3250 = IntArray(4)
+        var supported3250 = 0
+
+        evidencePts3250.forEach { p3250 ->
+            val d3250 = distancePointToClosedPolyline3250(p3250, transformedFil3250)
+            distances3250 += d3250
+
+            val dx3250 = p3250.x - pupilLocal3250.x
+            val dy3250 = p3250.y - pupilLocal3250.y
+            val sector3250 =
+                if (abs(dx3250) >= abs(dy3250)) {
+                    if (dx3250 >= 0f) 0 else 2 // right / left
+                } else {
+                    if (dy3250 >= 0f) 1 else 3 // bottom / top
+                }
+            sectorTotal3250[sector3250]++
+            if (d3250 <= supportTolPx3250) {
+                supported3250++
+                sectorSupported3250[sector3250]++
+            }
+        }
+
+        val finiteSorted3250 = distances3250.filter { it.isFinite() }.sorted()
+        if (finiteSorted3250.isEmpty()) {
+            return Score3250(0f, Float.POSITIVE_INFINITY, Float.POSITIVE_INFINITY, 0)
+        }
+        val keepCount3250 =
+            max(1, (finiteSorted3250.size * TRIM_KEEP_FRACTION_3250).roundToInt())
+        val trimmed3250 = finiteSorted3250.take(keepCount3250)
+
+        var sectorCount3250 = 0
+        for (sector3250 in 0..3) {
+            val total3250 = sectorTotal3250[sector3250]
+            if (
+                total3250 > 0 &&
+                sectorSupported3250[sector3250].toFloat() / total3250.toFloat() >= 0.15f
+            ) {
+                sectorCount3250++
+            }
+        }
+
+        return Score3250(
+            coverage3250 = supported3250.toFloat() / evidencePts3250.size.toFloat(),
+            trimmedMedianPx3250 = percentile3250(trimmed3250, 0.50f),
+            p80Px3250 = percentile3250(finiteSorted3250, 0.80f),
+            supportedSectorCount3250 = sectorCount3250
+        )
+    }
+
+    private fun distancePointToClosedPolyline3250(
+        p3250: PointF,
+        contour3250: List<PointF>
+    ): Float {
+        if (contour3250.size < 2) return Float.POSITIVE_INFINITY
+        var best3250 = Float.POSITIVE_INFINITY
+        for (i3250 in contour3250.indices) {
+            val a3250 = contour3250[i3250]
+            val b3250 = contour3250[(i3250 + 1) % contour3250.size]
+            val d3250 = distancePointToSegment3250(p3250, a3250, b3250)
+            if (d3250 < best3250) best3250 = d3250
+        }
+        return best3250
+    }
+
+    private fun distancePointToSegment3250(
+        p3250: PointF,
+        a3250: PointF,
+        b3250: PointF
+    ): Float {
+        val vx3250 = b3250.x - a3250.x
+        val vy3250 = b3250.y - a3250.y
+        val len23250 = vx3250 * vx3250 + vy3250 * vy3250
+        if (len23250 <= 1.0e-8f) {
+            val dx3250 = p3250.x - a3250.x
+            val dy3250 = p3250.y - a3250.y
+            return sqrt(dx3250 * dx3250 + dy3250 * dy3250)
+        }
+        val t3250 =
+            (((p3250.x - a3250.x) * vx3250 + (p3250.y - a3250.y) * vy3250) / len23250)
+                .coerceIn(0f, 1f)
+        val qx3250 = a3250.x + t3250 * vx3250
+        val qy3250 = a3250.y + t3250 * vy3250
+        val dx3250 = p3250.x - qx3250
+        val dy3250 = p3250.y - qy3250
+        return sqrt(dx3250 * dx3250 + dy3250 * dy3250)
     }
 
     private fun buildPairedColumnsFromV93250(
