@@ -16,5 +16,12 @@ for i, line in enumerate(lines):
 if not (fixed_old and fixed_new):
     raise SystemExit(f'could not repair regex source lines old={fixed_old} new={fixed_new}')
 
-path.write_text(''.join(lines), encoding='utf-8')
-print('repaired patch script regex string literals')
+text = ''.join(lines)
+old_format = r'\"%.3f\"'
+format_count = text.count(old_format)
+if format_count != 2:
+    raise SystemExit(f'expected 2 escaped Kotlin format literals, got {format_count}')
+text = text.replace(old_format, '"%.3f"')
+
+path.write_text(text, encoding='utf-8')
+print('repaired patch script syntax and Kotlin format literals')
