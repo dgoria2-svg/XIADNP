@@ -29,6 +29,10 @@ jobs:
             echo 'RED confirmed: capture/ROI path is not aligned yet'
           fi
 
+      - name: Repair patch script syntax
+        shell: bash
+        run: python tools/fix_capture_roi_patch_syntax.py
+
       - name: Apply bounded capture ROI patch
         shell: bash
         run: python tools/patch_capture_roi_alignment.py
@@ -69,7 +73,7 @@ jobs:
         run: |
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-          git rm -f .github/workflows/run-capture-roi-alignment.yml tools/patch_capture_roi_alignment.py tools/test_capture_roi_alignment_contract.py
+          git rm -f .github/workflows/run-capture-roi-alignment.yml tools/patch_capture_roi_alignment.py tools/test_capture_roi_alignment_contract.py tools/fix_capture_roi_patch_syntax.py
           git add app/src/main/java/com/dg/precaldnp/ui/DnpBurstMeasureOrchestrator3250.kt app/src/main/java/com/dg/precaldnp/ui/DnpFacePipeline3250.kt
           git commit -m 'Restore stable capture and per-eye ROI geometry'
           git push origin HEAD:test-legacy-rim-repro-20260925
