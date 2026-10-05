@@ -74,6 +74,250 @@ object LegacyRimRepro3250 {
         val edgeBinaryU83250: ByteArray
     )
 
+    /**
+     * Comparación DNP aislada sobre el MISMO grayU83250 del RoiEdgePack.
+     * DIRECT: gray exacto -> Canny 60/150 L2.
+     * MARCO: gray exacto -> Gaussian sigma=2 -> Sobel para m=max(hypot)
+     *        -> Canny sobre blur con 0.40*m/4 y 0.80*m/4, L2.
+     * No aplica máscaras ni cambia autoridad; eso ocurre después en DNP.
+     */
+    data class DirectMarcoEdges3250(
+        val directEdgeU83250: ByteArray,
+        val marcoEdgeU83250: ByteArray,
+        val marcoMaxMagnitude3250: Double,
+        val marcoLowThreshold3250: Double,
+        val marcoHighThreshold3250: Double
+    )
+
+    fun buildSubsampledWinnerGrayRestoredRoi3250(
+        stillBmp3250: Bitmap,
+        roiGlobal3250: android.graphics.Rect,
+        scale3250: Float,
+        outW3250: Int,
+        outH3250: Int,
+        debugTag3250: String
+    ): ByteArray {
+        require(scale3250 > 0f && scale3250 < 1f)
+        require(outW3250 > 0 && outH3250 > 0)
+
+        val rgba3250 = Mat()
+        val bgr3250 = Mat()
+        val downBgr3250 = Mat()
+        val grayHalf3250 = Mat()
+        val grayRestored3250 = Mat()
+
+        try {
+            Utils.bitmapToMat(stillBmp3250, rgba3250)
+
+            when (rgba3250.channels()) {
+                4 -> Imgproc.cvtColor(rgba3250, bgr3250, Imgproc.COLOR_RGBA2BGR)
+                3 -> rgba3250.copyTo(bgr3250)
+                1 -> Imgproc.cvtColor(rgba3250, bgr3250, Imgproc.COLOR_GRAY2BGR)
+                else -> error("SUBSAMPLE_WINNER3250 unsupported channels=${rgba3250.channels()}")
+            }
+
+            val downW3250 =
+                kotlin.math.round(stillBmp3250.width * scale3250)
+                    .toInt()
+                    .coerceAtLeast(2)
+
+            val downH3250 =
+                kotlin.math.round(stillBmp3250.height * scale3250)
+                    .toInt()
+                    .coerceAtLeast(2)
+
+            Imgproc.resize(
+                bgr3250,
+                downBgr3250,
+                Size(downW3250.toDouble(), downH3250.toDouble()),
+                0.0,
+                0.0,
+                Imgproc.INTER_AREA
+            )
+
+            val sx3250 =
+                downW3250.toFloat() / stillBmp3250.width.toFloat()
+
+            val sy3250 =
+                downH3250.toFloat() / stillBmp3250.height.toFloat()
+
+            val l3250 =
+                kotlin.math.floor(roiGlobal3250.left * sx3250)
+                    .toInt()
+                    .coerceIn(0, downW3250 - 2)
+
+            val t3250 =
+                kotlin.math.floor(roiGlobal3250.top * sy3250)
+                    .toInt()
+                    .coerceIn(0, downH3250 - 2)
+
+            val r3250 =
+                kotlin.math.ceil(roiGlobal3250.right * sx3250)
+                    .toInt()
+                    .coerceIn(l3250 + 2, downW3250)
+
+            val b3250 =
+                kotlin.math.ceil(roiGlobal3250.bottom * sy3250)
+                    .toInt()
+                    .coerceIn(t3250 + 2, downH3250)
+
+            val cropBgr3250 =
+                downBgr3250.submat(
+                    org.opencv.core.Rect(
+                        l3250,
+                        t3250,
+                        r3250 - l3250,
+                        b3250 - t3250
+                    )
+                )
+
+            try {
+                Imgproc.cvtColor(
+                    cropBgr3250,
+                    grayHalf3250,
+                    Imgproc.COLOR_BGR2GRAY
+                )
+            } finally {
+                cropBgr3250.release()
+            }
+
+            // Sólo adaptador de coordenadas: el detalle perdido por INTER_AREA
+            // no vuelve. Así el resto del pipeline conserva w/h y máscaras.
+            Imgproc.resize(
+                grayHalf3250,
+                grayRestored3250,
+                Size(outW3250.toDouble(), outH3250.toDouble()),
+                0.0,
+                0.0,
+                Imgproc.INTER_LINEAR
+            )
+
+            Log.d(
+                TAG,
+                "SUBSAMPLE_WINNER_GRAY3250[$debugTag3250] " +
+                        "full=${stillBmp3250.width}x${stillBmp3250.height} " +
+                        "down=${downW3250}x${downH3250} " +
+                        "roiDown=${r3250 - l3250}x${b3250 - t3250} " +
+                        "restored=${outW3250}x${outH3250} " +
+                        "scale=($sx3250,$sy3250) " +
+                        "order=WINNER_INTER_AREA_THEN_CROP_THEN_GRAY_THEN_COORD_RESTORE"
+            )
+
+            return readU83250(grayRestored3250)
+        } finally {
+            rgba3250.release()
+            bgr3250.release()
+            downBgr3250.release()
+            grayHalf3250.release()
+            grayRestored3250.release()
+        }
+    }
+
+    fun buildDirectEdge3250(
+        grayU83250: ByteArray,
+        w3250: Int,
+        h3250: Int
+    ): ByteArray {
+        require(w3250 > 0 && h3250 > 0)
+        require(grayU83250.size == w3250 * h3250)
+
+        val gray3250 =
+            Mat(h3250, w3250, CvType.CV_8UC1).apply {
+                put(0, 0, grayU83250)
+            }
+
+        val edge3250 = Mat()
+
+        return try {
+            Imgproc.Canny(
+                gray3250,
+                edge3250,
+                60.0,
+                150.0,
+                3,
+                true
+            )
+            readU83250(edge3250)
+        } finally {
+            gray3250.release()
+            edge3250.release()
+        }
+    }
+
+    fun buildDirectMarcoEdges3250(
+        grayU83250: ByteArray,
+        w3250: Int,
+        h3250: Int,
+        debugTag3250: String = "DIRECT_MARCO"
+    ): DirectMarcoEdges3250 {
+        val n3250 = w3250 * h3250
+        require(w3250 > 0 && h3250 > 0)
+        require(grayU83250.size == n3250) {
+            "DIRECT_MARCO3250 gray size mismatch expected=$n3250 actual=${grayU83250.size}"
+        }
+
+        val gray3250 = Mat(h3250, w3250, CvType.CV_8UC1).apply { put(0, 0, grayU83250) }
+        val directEdge3250 = Mat()
+        val marcoBlur3250 = Mat()
+        val marcoGx3250 = Mat()
+        val marcoGy3250 = Mat()
+        val marcoEdge3250 = Mat()
+
+        return try {
+            Imgproc.Canny(gray3250, directEdge3250, 60.0, 150.0, 3, true)
+
+            Imgproc.GaussianBlur(gray3250, marcoBlur3250, Size(0.0, 0.0), 2.0)
+            Imgproc.Sobel(marcoBlur3250, marcoGx3250, CvType.CV_32F, 1, 0, 3)
+            Imgproc.Sobel(marcoBlur3250, marcoGy3250, CvType.CV_32F, 0, 1, 3)
+
+            val gx3250 = readF323250(marcoGx3250)
+            val gy3250 = readF323250(marcoGy3250)
+            var maxMagnitude3250 = 0.0
+            for (i3250 in 0 until n3250) {
+                val gxValue3250 = gx3250[i3250].toDouble()
+                val gyValue3250 = gy3250[i3250].toDouble()
+                val magnitude3250 = sqrt(gxValue3250 * gxValue3250 + gyValue3250 * gyValue3250)
+                if (magnitude3250 > maxMagnitude3250) maxMagnitude3250 = magnitude3250
+            }
+
+            val marcoLow3250 = 0.40 * maxMagnitude3250 / 4.0
+            val marcoHigh3250 = 0.80 * maxMagnitude3250 / 4.0
+            val marcoBytes3250 =
+                if (maxMagnitude3250 > 0.0) {
+                    Imgproc.Canny(marcoBlur3250, marcoEdge3250, marcoLow3250, marcoHigh3250, 3, true)
+                    readU83250(marcoEdge3250)
+                } else {
+                    ByteArray(n3250)
+                }
+            val directBytes3250 = readU83250(directEdge3250)
+
+            Log.d(
+                TAG,
+                "DIRECT_MARCO_EDGE3250[$debugTag3250] " +
+                        "gray=${w3250}x${h3250} directLow=60 directHigh=150 " +
+                        "directNZ=${countNonZero3250(directBytes3250)} " +
+                        "marcoSigma=2 marcoMaxMag=$maxMagnitude3250 " +
+                        "marcoLow=$marcoLow3250 marcoHigh=$marcoHigh3250 " +
+                        "marcoNZ=${countNonZero3250(marcoBytes3250)}"
+            )
+
+            DirectMarcoEdges3250(
+                directEdgeU83250 = directBytes3250,
+                marcoEdgeU83250 = marcoBytes3250,
+                marcoMaxMagnitude3250 = maxMagnitude3250,
+                marcoLowThreshold3250 = marcoLow3250,
+                marcoHighThreshold3250 = marcoHigh3250
+            )
+        } finally {
+            gray3250.release()
+            directEdge3250.release()
+            marcoBlur3250.release()
+            marcoGx3250.release()
+            marcoGy3250.release()
+            marcoEdge3250.release()
+        }
+    }
+
     fun buildEvidence3250(
         grayU83250: ByteArray,
         w3250: Int,
