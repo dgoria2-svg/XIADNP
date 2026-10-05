@@ -213,6 +213,440 @@ object LegacyRimRepro3250 {
         }
     }
 
+    data class IlluminationNormalizedGray3250(
+        val grayU83250: ByteArray,
+        val illuminationU83250: ByteArray,
+        val sigma3250: Double,
+        val lowClip3250: Double,
+        val highClip3250: Double
+    )
+
+    fun buildIlluminationNormalizedGray3250(
+        grayU83250: ByteArray,
+        w3250: Int,
+        h3250: Int,
+        sigmaFraction3250: Double = 0.10,
+        lowPercentile3250: Double = 0.02,
+        highPercentile3250: Double = 0.98,
+        debugTag3250: String = "SSR"
+    ): IlluminationNormalizedGray3250 {
+        val n3250 = w3250 * h3250
+        require(w3250 > 0 && h3250 > 0)
+        require(grayU83250.size == n3250)
+        require(highPercentile3250 > lowPercentile3250)
+
+        val grayU8Mat3250 = Mat(h3250, w3250, CvType.CV_8UC1).apply { put(0, 0, grayU83250) }
+        val grayF3250 = Mat()
+        val illuminationF3250 = Mat()
+        val illuminationU8Mat3250 = Mat()
+
+        return try {
+            grayU8Mat3250.convertTo(grayF3250, CvType.CV_32F)
+            val sigma3250 = (kotlin.math.min(w3250, h3250).toDouble() * sigmaFraction3250).coerceIn(18.0, 48.0)
+            Imgproc.GaussianBlur(grayF3250, illuminationF3250, Size(0.0, 0.0), sigma3250, sigma3250, Core.BORDER_REPLICATE)
+            val illuminationFData3250 = readF323250(illuminationF3250)
+            val reflectance3250 = FloatArray(n3250)
+            for (i3250 in 0 until n3250) {
+                val signal3250 = (grayU83250[i3250].toInt() and 0xFF).toDouble()
+                val light3250 = illuminationFData3250[i3250].toDouble().coerceAtLeast(0.0)
+                reflectance3250[i3250] = (kotlin.math.ln(signal3250 + 1.0) - kotlin.math.ln(light3250 + 1.0)).toFloat()
+            }
+            val sorted3250 = reflectance3250.copyOf().apply { sort() }
+            val lowIndex3250 = (((n3250 - 1) * lowPercentile3250).toInt()).coerceIn(0, n3250 - 1)
+            val highIndex3250 = (((n3250 - 1) * highPercentile3250).toInt()).coerceIn(0, n3250 - 1)
+            val lowClip3250 = sorted3250[lowIndex3250].toDouble()
+            val highClip3250 = sorted3250[highIndex3250].toDouble()
+            val span3250 = (highClip3250 - lowClip3250).coerceAtLeast(1e-9)
+            val normalizedU83250 = ByteArray(n3250)
+            for (i3250 in 0 until n3250) {
+                val unit3250 = ((reflectance3250[i3250].toDouble() - lowClip3250) / span3250).coerceIn(0.0, 1.0)
+                normalizedU83250[i3250] = kotlin.math.round(unit3250 * 255.0).toInt().coerceIn(0,255).toByte()
+            }
+            illuminationF3250.convertTo(illuminationU8Mat3250, CvType.CV_8UC1)
+            val illuminationU83250 = readU83250(illuminationU8Mat3250)
+            Log.d(TAG,"ILLUM_NORM_SSR3250[$debugTag3250] gray=${w3250}x${h3250} sigma=$sigma3250 sigmaFrac=$sigmaFraction3250 clipPct=${lowPercentile3250}..${highPercentile3250} clipValue=$lowClip3250..$highClip3250 inputNZ=${countNonZero3250(grayU83250)} outputNZ=${countNonZero3250(normalizedU83250)}")
+            IlluminationNormalizedGray3250(normalizedU83250,illuminationU83250,sigma3250,lowClip3250,highClip3250)
+        } finally {
+            grayU8Mat3250.release(); grayF3250.release(); illuminationF3250.release(); illuminationU8Mat3250.release()
+        }
+    }
+
+    data class SharedGlobalLightRois3250(
+        val odGrayU83250: ByteArray,
+        val oiGrayU83250: ByteArray,
+        val bilateralLightU83250: ByteArray,
+        val bilateralLightW3250: Int,
+        val bilateralLightH3250: Int,
+        val sigma3250: Double,
+        val referenceLight3250: Double,
+        val observedGainMin3250: Double,
+        val observedGainMax3250: Double
+    )
+
+    fun buildSharedGlobalLightNormalizedRestoredRois3250(
+        stillBmp3250: Bitmap,
+        roiOdGlobal3250: android.graphics.Rect,
+        roiOiGlobal3250: android.graphics.Rect,
+        scale3250: Float,
+        outOdW3250: Int,
+        outOdH3250: Int,
+        outOiW3250: Int,
+        outOiH3250: Int,
+        sigmaFraction3250: Double = 0.08,
+        blendAlpha3250: Double = 0.55,
+        minGain3250: Double = 0.65,
+        maxGain3250: Double = 1.55,
+        debugTag3250: String = "BILATERAL"
+    ): SharedGlobalLightRois3250 {
+        require(scale3250 > 0f && scale3250 < 1f)
+        require(outOdW3250 > 0 && outOdH3250 > 0)
+        require(outOiW3250 > 0 && outOiH3250 > 0)
+        require(sigmaFraction3250 > 0.0)
+        require(blendAlpha3250 in 0.0..1.0)
+        require(minGain3250 > 0.0 && maxGain3250 > minGain3250)
+
+        val rgba3250 = Mat()
+        val bgr3250 = Mat()
+        val downBgr3250 = Mat()
+        val downGray3250 = Mat()
+        val downGrayF3250 = Mat()
+        val illuminationF3250 = Mat()
+        val correctedGray3250 = Mat()
+        val odRestored3250 = Mat()
+        val oiRestored3250 = Mat()
+        val bilateralLightPreview3250 = Mat()
+
+        try {
+            Utils.bitmapToMat(stillBmp3250, rgba3250)
+
+            when (rgba3250.channels()) {
+                4 -> Imgproc.cvtColor(rgba3250, bgr3250, Imgproc.COLOR_RGBA2BGR)
+                3 -> rgba3250.copyTo(bgr3250)
+                1 -> Imgproc.cvtColor(rgba3250, bgr3250, Imgproc.COLOR_GRAY2BGR)
+                else -> error(
+                    "GLOBAL_LIGHT_SHARED3250 unsupported channels=" +
+                            rgba3250.channels()
+                )
+            }
+
+            val downW3250 =
+                kotlin.math.round(stillBmp3250.width * scale3250)
+                    .toInt()
+                    .coerceAtLeast(2)
+
+            val downH3250 =
+                kotlin.math.round(stillBmp3250.height * scale3250)
+                    .toInt()
+                    .coerceAtLeast(2)
+
+            Imgproc.resize(
+                bgr3250,
+                downBgr3250,
+                Size(downW3250.toDouble(), downH3250.toDouble()),
+                0.0,
+                0.0,
+                Imgproc.INTER_AREA
+            )
+
+            Imgproc.cvtColor(
+                downBgr3250,
+                downGray3250,
+                Imgproc.COLOR_BGR2GRAY
+            )
+
+            downGray3250.convertTo(
+                downGrayF3250,
+                CvType.CV_32F
+            )
+
+            val sx3250 =
+                downW3250.toFloat() /
+                        stillBmp3250.width.toFloat()
+
+            val sy3250 =
+                downH3250.toFloat() /
+                        stillBmp3250.height.toFloat()
+
+            fun downRect3250(
+                roi3250: android.graphics.Rect
+            ): org.opencv.core.Rect {
+                val l3250 =
+                    kotlin.math.floor(roi3250.left * sx3250)
+                        .toInt()
+                        .coerceIn(0, downW3250 - 2)
+
+                val t3250 =
+                    kotlin.math.floor(roi3250.top * sy3250)
+                        .toInt()
+                        .coerceIn(0, downH3250 - 2)
+
+                val r3250 =
+                    kotlin.math.ceil(roi3250.right * sx3250)
+                        .toInt()
+                        .coerceIn(l3250 + 2, downW3250)
+
+                val b3250 =
+                    kotlin.math.ceil(roi3250.bottom * sy3250)
+                        .toInt()
+                        .coerceIn(t3250 + 2, downH3250)
+
+                return org.opencv.core.Rect(
+                    l3250,
+                    t3250,
+                    r3250 - l3250,
+                    b3250 - t3250
+                )
+            }
+
+            val odDown3250 =
+                downRect3250(roiOdGlobal3250)
+
+            val oiDown3250 =
+                downRect3250(roiOiGlobal3250)
+
+            val unionL3250 =
+                kotlin.math.min(odDown3250.x, oiDown3250.x)
+
+            val unionT3250 =
+                kotlin.math.min(odDown3250.y, oiDown3250.y)
+
+            val unionR3250 =
+                kotlin.math.max(
+                    odDown3250.x + odDown3250.width,
+                    oiDown3250.x + oiDown3250.width
+                )
+
+            val unionB3250 =
+                kotlin.math.max(
+                    odDown3250.y + odDown3250.height,
+                    oiDown3250.y + oiDown3250.height
+                )
+
+            val unionRect3250 =
+                org.opencv.core.Rect(
+                    unionL3250,
+                    unionT3250,
+                    unionR3250 - unionL3250,
+                    unionB3250 - unionT3250
+                )
+
+            val sigma3250 =
+                (
+                    kotlin.math.min(downW3250, downH3250) *
+                            sigmaFraction3250
+                ).coerceIn(80.0, 180.0)
+
+            Imgproc.GaussianBlur(
+                downGrayF3250,
+                illuminationF3250,
+                Size(0.0, 0.0),
+                sigma3250,
+                sigma3250,
+                Core.BORDER_REPLICATE
+            )
+
+            val grayBytes3250 =
+                readU83250(downGray3250)
+
+            val illuminationData3250 =
+                readF323250(illuminationF3250)
+
+            val refValues3250 =
+                FloatArray(
+                    unionRect3250.width *
+                            unionRect3250.height
+                )
+
+            var refIndex3250 = 0
+
+            for (
+                y3250 in unionRect3250.y until
+                        unionRect3250.y + unionRect3250.height
+            ) {
+                val row3250 = y3250 * downW3250
+
+                for (
+                    x3250 in unionRect3250.x until
+                            unionRect3250.x + unionRect3250.width
+                ) {
+                    refValues3250[refIndex3250++] =
+                        illuminationData3250[row3250 + x3250]
+                }
+            }
+
+            refValues3250.sort()
+
+            val referenceLight3250 =
+                if (refValues3250.isNotEmpty()) {
+                    refValues3250[
+                        refValues3250.size / 2
+                    ].toDouble()
+                } else {
+                    128.0
+                }.coerceAtLeast(1.0)
+
+            val correctedBytes3250 =
+                ByteArray(grayBytes3250.size)
+
+            var observedGainMin3250 =
+                Double.POSITIVE_INFINITY
+
+            var observedGainMax3250 =
+                Double.NEGATIVE_INFINITY
+
+            for (i3250 in grayBytes3250.indices) {
+                val original3250 =
+                    (grayBytes3250[i3250].toInt() and 0xFF)
+                        .toDouble()
+
+                val light3250 =
+                    illuminationData3250[i3250]
+                        .toDouble()
+                        .coerceAtLeast(1.0)
+
+                val gain3250 =
+                    (referenceLight3250 / light3250)
+                        .coerceIn(minGain3250, maxGain3250)
+
+                if (gain3250 < observedGainMin3250) {
+                    observedGainMin3250 = gain3250
+                }
+
+                if (gain3250 > observedGainMax3250) {
+                    observedGainMax3250 = gain3250
+                }
+
+                val lightCorrected3250 =
+                    original3250 * gain3250
+
+                val mixed3250 =
+                    (1.0 - blendAlpha3250) * original3250 +
+                            blendAlpha3250 * lightCorrected3250
+
+                correctedBytes3250[i3250] =
+                    kotlin.math.round(
+                        mixed3250.coerceIn(0.0, 255.0)
+                    ).toInt().toByte()
+            }
+
+            correctedGray3250.create(
+                downH3250,
+                downW3250,
+                CvType.CV_8UC1
+            )
+
+            correctedGray3250.put(
+                0,
+                0,
+                correctedBytes3250
+            )
+
+            fun cropRestore3250(
+                rect3250: org.opencv.core.Rect,
+                outW3250: Int,
+                outH3250: Int,
+                out3250: Mat
+            ) {
+                val crop3250 =
+                    correctedGray3250.submat(rect3250)
+
+                try {
+                    Imgproc.resize(
+                        crop3250,
+                        out3250,
+                        Size(
+                            outW3250.toDouble(),
+                            outH3250.toDouble()
+                        ),
+                        0.0,
+                        0.0,
+                        Imgproc.INTER_LINEAR
+                    )
+                } finally {
+                    crop3250.release()
+                }
+            }
+
+            cropRestore3250(
+                odDown3250,
+                outOdW3250,
+                outOdH3250,
+                odRestored3250
+            )
+
+            cropRestore3250(
+                oiDown3250,
+                outOiW3250,
+                outOiH3250,
+                oiRestored3250
+            )
+
+            val bilateralLightCrop3250 =
+                illuminationF3250.submat(
+                    unionRect3250
+                )
+
+            try {
+                bilateralLightCrop3250.convertTo(
+                    bilateralLightPreview3250,
+                    CvType.CV_8UC1
+                )
+            } finally {
+                bilateralLightCrop3250.release()
+            }
+
+            Log.d(
+                TAG,
+                "GLOBAL_LIGHT_SHARED3250[$debugTag3250] " +
+                        "full=${stillBmp3250.width}x${stillBmp3250.height} " +
+                        "down=${downW3250}x${downH3250} " +
+                        "odDown=${odDown3250.width}x${odDown3250.height} " +
+                        "oiDown=${oiDown3250.width}x${oiDown3250.height} " +
+                        "bilateral=${unionRect3250.width}x${unionRect3250.height} " +
+                        "sigma=$sigma3250 sigmaFrac=$sigmaFraction3250 " +
+                        "refLight=$referenceLight3250 " +
+                        "gainClamp=$minGain3250..$maxGain3250 " +
+                        "observedGain=$observedGainMin3250.." +
+                        "$observedGainMax3250 " +
+                        "blend=$blendAlpha3250 " +
+                        "originalKeep=${1.0 - blendAlpha3250} " +
+                        "order=GLOBAL_HALF_THEN_SHARED_LIGHT_THEN_EYE_CROP"
+            )
+
+            return SharedGlobalLightRois3250(
+                odGrayU83250 =
+                    readU83250(odRestored3250),
+                oiGrayU83250 =
+                    readU83250(oiRestored3250),
+                bilateralLightU83250 =
+                    readU83250(bilateralLightPreview3250),
+                bilateralLightW3250 =
+                    unionRect3250.width,
+                bilateralLightH3250 =
+                    unionRect3250.height,
+                sigma3250 =
+                    sigma3250,
+                referenceLight3250 =
+                    referenceLight3250,
+                observedGainMin3250 =
+                    observedGainMin3250,
+                observedGainMax3250 =
+                    observedGainMax3250
+            )
+        } finally {
+            rgba3250.release()
+            bgr3250.release()
+            downBgr3250.release()
+            downGray3250.release()
+            downGrayF3250.release()
+            illuminationF3250.release()
+            correctedGray3250.release()
+            odRestored3250.release()
+            oiRestored3250.release()
+            bilateralLightPreview3250.release()
+        }
+    }
+
     fun buildDirectEdge3250(
         grayU83250: ByteArray,
         w3250: Int,
@@ -280,8 +714,8 @@ object LegacyRimRepro3250 {
                 if (magnitude3250 > maxMagnitude3250) maxMagnitude3250 = magnitude3250
             }
 
-            val marcoLow3250 = 0.40 * maxMagnitude3250 / 4.0
-            val marcoHigh3250 = 0.80 * maxMagnitude3250 / 4.0
+            val marcoLow3250 = 0.30 * maxMagnitude3250 / 4.0
+            val marcoHigh3250 = 0.90 * maxMagnitude3250 / 4.0
             val marcoBytes3250 =
                 if (maxMagnitude3250 > 0.0) {
                     Imgproc.Canny(marcoBlur3250, marcoEdge3250, marcoLow3250, marcoHigh3250, 3, true)

@@ -104,6 +104,9 @@ object DnpFacePipeline3250 {
     private const val DEBUG_DNP_HALF_WINNER_DIRECT_3250 = false
     private const val USE_DNP_HALF_WINNER_MARCO_3250 = true
     private const val DEBUG_DNP_HALF_WINNER_MARCO_3250 = true
+    private const val DEBUG_DNP_SHARED_GLOBAL_LIGHT_MARCO_3250 = true
+    private const val DEBUG_DNP_HALF_SSR_MARCO_3250 = false
+    private const val DEBUG_DNP_HALF_OLD_EDGEMAP_COMPARE_3250 = false
     private const val SUBSAMPLE_SCALE_3250 = 0.50f
 
     // Geometría temporal de referencia: conserva el ancho por ojo de la lógica
@@ -1258,6 +1261,77 @@ object DnpFacePipeline3250 {
                 debugTag3250 = "OI"
             )
 
+        // ---------------------------------------------------------
+        // DIAGNÓSTICO: iluminación GLOBAL COMPARTIDA OD/OI.
+        // ---------------------------------------------------------
+        val sharedGlobalLight3250 =
+            if (DEBUG_DNP_SHARED_GLOBAL_LIGHT_MARCO_3250) {
+                LegacyRimRepro3250.buildSharedGlobalLightNormalizedRestoredRois3250(
+                    stillBmp3250 = stillBmp,
+                    roiOdGlobal3250 = edgePackOd3250.roiRectGlobal3250,
+                    roiOiGlobal3250 = edgePackOi3250.roiRectGlobal3250,
+                    scale3250 = SUBSAMPLE_SCALE_3250,
+                    outOdW3250 = edgePackOd3250.w3250,
+                    outOdH3250 = edgePackOd3250.h3250,
+                    outOiW3250 = edgePackOi3250.w3250,
+                    outOiH3250 = edgePackOi3250.h3250,
+                    debugTag3250 = "OD_OI_SHARED"
+                )
+            } else {
+                null
+            }
+
+        val sharedGlobalMarcoOd3250 =
+            sharedGlobalLight3250
+                ?.let {
+                    LegacyRimRepro3250.buildDirectMarcoEdges3250(
+                        grayU83250 = it.odGrayU83250,
+                        w3250 = edgePackOd3250.w3250,
+                        h3250 = edgePackOd3250.h3250,
+                        debugTag3250 = "OD_HALF_GLOBAL_LIGHT"
+                    )
+                }
+
+        val sharedGlobalMarcoOi3250 =
+            sharedGlobalLight3250
+                ?.let {
+                    LegacyRimRepro3250.buildDirectMarcoEdges3250(
+                        grayU83250 = it.oiGrayU83250,
+                        w3250 = edgePackOi3250.w3250,
+                        h3250 = edgePackOi3250.h3250,
+                        debugTag3250 = "OI_HALF_GLOBAL_LIGHT"
+                    )
+                }
+
+        val halfSsrNormOd3250 =
+            if (DEBUG_DNP_HALF_SSR_MARCO_3250) LegacyRimRepro3250.buildIlluminationNormalizedGray3250(
+                grayU83250 = subsampledGrayOdU83250,
+                w3250 = edgePackOd3250.w3250,
+                h3250 = edgePackOd3250.h3250,
+                debugTag3250 = "OD_HALF_SSR"
+            ) else null
+
+        val halfSsrNormOi3250 =
+            if (DEBUG_DNP_HALF_SSR_MARCO_3250) LegacyRimRepro3250.buildIlluminationNormalizedGray3250(
+                grayU83250 = subsampledGrayOiU83250,
+                w3250 = edgePackOi3250.w3250,
+                h3250 = edgePackOi3250.h3250,
+                debugTag3250 = "OI_HALF_SSR"
+            ) else null
+
+        val halfSsrMarcoOd3250 = halfSsrNormOd3250?.let { LegacyRimRepro3250.buildDirectMarcoEdges3250(
+            grayU83250 = it.grayU83250,
+            w3250 = edgePackOd3250.w3250,
+            h3250 = edgePackOd3250.h3250,
+            debugTag3250 = "OD_HALF_SSR_NORM"
+        ) }
+        val halfSsrMarcoOi3250 = halfSsrNormOi3250?.let { LegacyRimRepro3250.buildDirectMarcoEdges3250(
+            grayU83250 = it.grayU83250,
+            w3250 = edgePackOi3250.w3250,
+            h3250 = edgePackOi3250.h3250,
+            debugTag3250 = "OI_HALF_SSR_NORM"
+        ) }
+
         val halfDirectMarcoOd3250 =
             LegacyRimRepro3250.buildDirectMarcoEdges3250(
                 grayU83250 = subsampledGrayOdU83250,
@@ -1543,6 +1617,353 @@ object DnpFacePipeline3250 {
             } else {
                 edgePolysOi3250.polylines
             }
+
+        if (DEBUG_DNP_HALF_OLD_EDGEMAP_COMPARE_3250) {
+            fun grayU8Bitmap3250(grayU83250: ByteArray, w3250: Int, h3250: Int): Bitmap {
+                require(grayU83250.size == w3250 * h3250)
+                val argb3250 = IntArray(grayU83250.size)
+                for (i3250 in grayU83250.indices) {
+                    val g3250 = grayU83250[i3250].toInt() and 0xFF
+                    argb3250[i3250] = Color.rgb(g3250, g3250, g3250)
+                }
+                return Bitmap.createBitmap(w3250, h3250, Bitmap.Config.ARGB_8888).apply {
+                    setPixels(argb3250, 0, w3250, 0, 0, w3250, h3250)
+                }
+            }
+
+            fun halfOldPack3250(
+                grayU83250: ByteArray,
+                w3250: Int,
+                h3250: Int,
+                hardU83250: ByteArray?,
+                softU83250: ByteArray?,
+                tag3250: String
+            ): EdgeMapBuilder3250.RoiEdgePack3250 {
+                val grayBmp3250 = grayU8Bitmap3250(grayU83250, w3250, h3250)
+                return try {
+                    EdgeMapBuilder3250.buildRoiEdgePackFromBitmap3250(
+                        ctx3250 = null,
+                        stillBmp = grayBmp3250,
+                        roiRectGlobal3250 = android.graphics.Rect(0, 0, w3250, h3250),
+                        debugTag3250 = tag3250,
+                        vetoMaskRoiU83250 = hardU83250,
+                        softVetoMaskRoiU83250 = softU83250
+                    )
+                } finally {
+                    grayBmp3250.recycle()
+                }
+            }
+
+            val halfOldEdgePackOd3250 =
+                halfOldPack3250(
+                    grayU83250 = subsampledGrayOdU83250,
+                    w3250 = edgePackOd3250.w3250,
+                    h3250 = edgePackOd3250.h3250,
+                    hardU83250 = edgeAnatomyMasksOd3250.hardVetoU83250,
+                    softU83250 = edgeAnatomyMasksOd3250.softVetoU83250,
+                    tag3250 = "OD_HALF_OLD_EDGEMAP"
+                )
+            val halfOldEdgePackOi3250 =
+                halfOldPack3250(
+                    grayU83250 = subsampledGrayOiU83250,
+                    w3250 = edgePackOi3250.w3250,
+                    h3250 = edgePackOi3250.h3250,
+                    hardU83250 = edgeAnatomyMasksOi3250.hardVetoU83250,
+                    softU83250 = edgeAnatomyMasksOi3250.softVetoU83250,
+                    tag3250 = "OI_HALF_OLD_EDGEMAP"
+                )
+
+            val halfOldEdgePolysOd3250 = buildEdgePolys3250(
+                "OD", halfOldEdgePackOd3250.detectorInputU83250,
+                edgePackOd3250.w3250, edgePackOd3250.h3250,
+                edgePackOd3250.roiRectGlobal3250.left, edgePackOd3250.roiRectGlobal3250.top,
+                filInputOd3250.pxPerMmGuess3250, pm.pupilOdForRoi
+            )
+            val halfOldEdgePolysOi3250 = buildEdgePolys3250(
+                "OI", halfOldEdgePackOi3250.detectorInputU83250,
+                edgePackOi3250.w3250, edgePackOi3250.h3250,
+                edgePackOi3250.roiRectGlobal3250.left, edgePackOi3250.roiRectGlobal3250.top,
+                filInputOi3250.pxPerMmGuess3250, pm.pupilOiForRoi
+            )
+
+            val halfOldOfficialPolysOd3250 = filterPeriocularInternalPolys3250(
+                "OD", halfOldEdgePolysOd3250.polylines, emptyList(),
+                edgePackOd3250.w3250, edgePackOd3250.h3250,
+                edgePupilOdLocal3250,
+                edgeAnatomyMasksOd3250.hardVetoU83250,
+                edgeAnatomyMasksOd3250.softVetoU83250,
+                roiSrc.pxPerMmGuessFace
+            )
+            val halfOldOfficialPolysOi3250 = filterPeriocularInternalPolys3250(
+                "OI", halfOldEdgePolysOi3250.polylines, emptyList(),
+                edgePackOi3250.w3250, edgePackOi3250.h3250,
+                edgePupilOiLocal3250,
+                edgeAnatomyMasksOi3250.hardVetoU83250,
+                edgeAnatomyMasksOi3250.softVetoU83250,
+                roiSrc.pxPerMmGuessFace
+            )
+
+            fun oldResult3250(p3250: List<EdgeMapPolylineDebug3250.Polyline3250>, w3250: Int, h3250: Int) =
+                EdgeMapPolylineDebug3250.Result3250(polylines = p3250, width = w3250, height = h3250)
+
+            com.dg.precaldnp.vision.EdgeMapPolylineDebugRenderer3250.dump3250(
+                context = ctx,
+                edgeU8 = ByteArray(edgePackOd3250.w3250 * edgePackOd3250.h3250),
+                w = edgePackOd3250.w3250, h = edgePackOd3250.h3250,
+                result = oldResult3250(halfOldOfficialPolysOd3250, edgePackOd3250.w3250, edgePackOd3250.h3250),
+                name = "OD_POLY_HALF_OLD_EDGEMAP_3250.png",
+                drawIndex = false, strokePx = 2f, pointRadiusPx = 0f, maxItemsToLog = 0
+            )
+            com.dg.precaldnp.vision.EdgeMapPolylineDebugRenderer3250.dump3250(
+                context = ctx,
+                edgeU8 = ByteArray(edgePackOi3250.w3250 * edgePackOi3250.h3250),
+                w = edgePackOi3250.w3250, h = edgePackOi3250.h3250,
+                result = oldResult3250(halfOldOfficialPolysOi3250, edgePackOi3250.w3250, edgePackOi3250.h3250),
+                name = "OI_POLY_HALF_OLD_EDGEMAP_3250.png",
+                drawIndex = false, strokePx = 2f, pointRadiusPx = 0f, maxItemsToLog = 0
+            )
+
+            Log.d(
+                TAG,
+                "DNP_HALF_OLD_EDGEMAP_COMPARE3250 " +
+                        "scale=$SUBSAMPLE_SCALE_3250 " +
+                        "odOldRawNZ=${halfOldEdgePackOd3250.nonZeroRaw3250} " +
+                        "odOldPostNZ=${halfOldEdgePackOd3250.nonZeroPost3250} " +
+                        "oiOldRawNZ=${halfOldEdgePackOi3250.nonZeroRaw3250} " +
+                        "oiOldPostNZ=${halfOldEdgePackOi3250.nonZeroPost3250} " +
+                        "odOldBefore=${halfOldEdgePolysOd3250.polylines.size} odOldAfter=${halfOldOfficialPolysOd3250.size} " +
+                        "oiOldBefore=${halfOldEdgePolysOi3250.polylines.size} oiOldAfter=${halfOldOfficialPolysOi3250.size} " +
+                        "odMarcoAfter=${officialEdgePolysOd3250.size} oiMarcoAfter=${officialEdgePolysOi3250.size} " +
+                        "authority=DIAGNOSTIC_ONLY officialAuthority=$officialEdgeInputSource3250 " +
+                        "edgeMapBuilderModified=false"
+            )
+        }
+
+        // ==============================================================
+        // DIAGNÓSTICO GLOBAL COMPARTIDO.
+        // ==============================================================
+        if (DEBUG_DNP_SHARED_GLOBAL_LIGHT_MARCO_3250) {
+            val g3250 =
+                requireNotNull(sharedGlobalLight3250)
+
+            val gmOd3250 =
+                requireNotNull(sharedGlobalMarcoOd3250)
+
+            val gmOi3250 =
+                requireNotNull(sharedGlobalMarcoOi3250)
+
+            val sharedGlobalHardOd3250 =
+                applyDnpV2HardVeto3250(
+                    gmOd3250.marcoEdgeU83250,
+                    edgeAnatomyMasksOd3250.hardVetoU83250
+                )
+
+            val sharedGlobalHardOi3250 =
+                applyDnpV2HardVeto3250(
+                    gmOi3250.marcoEdgeU83250,
+                    edgeAnatomyMasksOi3250.hardVetoU83250
+                )
+
+            val sharedGlobalPolysOd3250 =
+                buildEdgePolys3250(
+                    "OD",
+                    sharedGlobalHardOd3250,
+                    edgePackOd3250.w3250,
+                    edgePackOd3250.h3250,
+                    edgePackOd3250.roiRectGlobal3250.left,
+                    edgePackOd3250.roiRectGlobal3250.top,
+                    filInputOd3250.pxPerMmGuess3250,
+                    pm.pupilOdForRoi
+                )
+
+            val sharedGlobalPolysOi3250 =
+                buildEdgePolys3250(
+                    "OI",
+                    sharedGlobalHardOi3250,
+                    edgePackOi3250.w3250,
+                    edgePackOi3250.h3250,
+                    edgePackOi3250.roiRectGlobal3250.left,
+                    edgePackOi3250.roiRectGlobal3250.top,
+                    filInputOi3250.pxPerMmGuess3250,
+                    pm.pupilOiForRoi
+                )
+
+            val sharedGlobalOfficialOd3250 =
+                filterPeriocularInternalPolys3250(
+                    "OD",
+                    sharedGlobalPolysOd3250.polylines,
+                    emptyList(),
+                    edgePackOd3250.w3250,
+                    edgePackOd3250.h3250,
+                    edgePupilOdLocal3250,
+                    edgeAnatomyMasksOd3250.hardVetoU83250,
+                    edgeAnatomyMasksOd3250.softVetoU83250,
+                    roiSrc.pxPerMmGuessFace
+                )
+
+            val sharedGlobalOfficialOi3250 =
+                filterPeriocularInternalPolys3250(
+                    "OI",
+                    sharedGlobalPolysOi3250.polylines,
+                    emptyList(),
+                    edgePackOi3250.w3250,
+                    edgePackOi3250.h3250,
+                    edgePupilOiLocal3250,
+                    edgeAnatomyMasksOi3250.hardVetoU83250,
+                    edgeAnatomyMasksOi3250.softVetoU83250,
+                    roiSrc.pxPerMmGuessFace
+                )
+
+            fun glResult3250(
+                polys3250: List<EdgeMapPolylineDebug3250.Polyline3250>,
+                w3250: Int,
+                h3250: Int
+            ) =
+                EdgeMapPolylineDebug3250.Result3250(
+                    polylines = polys3250,
+                    width = w3250,
+                    height = h3250
+                )
+
+            val blankOdGl3250 =
+                ByteArray(
+                    edgePackOd3250.w3250 *
+                            edgePackOd3250.h3250
+                )
+
+            val blankOiGl3250 =
+                ByteArray(
+                    edgePackOi3250.w3250 *
+                            edgePackOi3250.h3250
+                )
+
+            com.dg.precaldnp.vision.EdgeMapPolylineDebugRenderer3250.dump3250(
+                context = ctx,
+                edgeU8 = g3250.bilateralLightU83250,
+                w = g3250.bilateralLightW3250,
+                h = g3250.bilateralLightH3250,
+                result = glResult3250(
+                    emptyList(),
+                    g3250.bilateralLightW3250,
+                    g3250.bilateralLightH3250
+                ),
+                name = "GLOBAL_LIGHTMAP_BILATERAL_HALF_3250.png",
+                drawIndex = false,
+                strokePx = 1f,
+                pointRadiusPx = 0f,
+                maxItemsToLog = 0
+            )
+
+            com.dg.precaldnp.vision.EdgeMapPolylineDebugRenderer3250.dump3250(
+                context = ctx,
+                edgeU8 = g3250.odGrayU83250,
+                w = edgePackOd3250.w3250,
+                h = edgePackOd3250.h3250,
+                result = glResult3250(
+                    emptyList(),
+                    edgePackOd3250.w3250,
+                    edgePackOd3250.h3250
+                ),
+                name = "OD_GRAY_HALF_GLOBAL_LIGHT_3250.png",
+                drawIndex = false,
+                strokePx = 1f,
+                pointRadiusPx = 0f,
+                maxItemsToLog = 0
+            )
+
+            com.dg.precaldnp.vision.EdgeMapPolylineDebugRenderer3250.dump3250(
+                context = ctx,
+                edgeU8 = g3250.oiGrayU83250,
+                w = edgePackOi3250.w3250,
+                h = edgePackOi3250.h3250,
+                result = glResult3250(
+                    emptyList(),
+                    edgePackOi3250.w3250,
+                    edgePackOi3250.h3250
+                ),
+                name = "OI_GRAY_HALF_GLOBAL_LIGHT_3250.png",
+                drawIndex = false,
+                strokePx = 1f,
+                pointRadiusPx = 0f,
+                maxItemsToLog = 0
+            )
+
+            com.dg.precaldnp.vision.EdgeMapPolylineDebugRenderer3250.dump3250(
+                context = ctx,
+                edgeU8 = blankOdGl3250,
+                w = edgePackOd3250.w3250,
+                h = edgePackOd3250.h3250,
+                result = glResult3250(
+                    sharedGlobalOfficialOd3250,
+                    edgePackOd3250.w3250,
+                    edgePackOd3250.h3250
+                ),
+                name = "OD_POLY_HALF_GLOBAL_LIGHT_MARCO_3250.png",
+                drawIndex = false,
+                strokePx = 2f,
+                pointRadiusPx = 0f,
+                maxItemsToLog = 0
+            )
+
+            com.dg.precaldnp.vision.EdgeMapPolylineDebugRenderer3250.dump3250(
+                context = ctx,
+                edgeU8 = blankOiGl3250,
+                w = edgePackOi3250.w3250,
+                h = edgePackOi3250.h3250,
+                result = glResult3250(
+                    sharedGlobalOfficialOi3250,
+                    edgePackOi3250.w3250,
+                    edgePackOi3250.h3250
+                ),
+                name = "OI_POLY_HALF_GLOBAL_LIGHT_MARCO_3250.png",
+                drawIndex = false,
+                strokePx = 2f,
+                pointRadiusPx = 0f,
+                maxItemsToLog = 0
+            )
+
+            Log.d(
+                TAG,
+                "DNP_SHARED_GLOBAL_LIGHT_MARCO3250 " +
+                        "sigma=${g3250.sigma3250} " +
+                        "refLight=${g3250.referenceLight3250} " +
+                        "observedGain=${g3250.observedGainMin3250}.." +
+                        "${g3250.observedGainMax3250} " +
+                        "odMarcoRawNZ=${countNzU83250(gmOd3250.marcoEdgeU83250)} " +
+                        "oiMarcoRawNZ=${countNzU83250(gmOi3250.marcoEdgeU83250)} " +
+                        "odHardNZ=${countNzU83250(sharedGlobalHardOd3250)} " +
+                        "oiHardNZ=${countNzU83250(sharedGlobalHardOi3250)} " +
+                        "odBefore=${sharedGlobalPolysOd3250.polylines.size} " +
+                        "odAfter=${sharedGlobalOfficialOd3250.size} " +
+                        "oiBefore=${sharedGlobalPolysOi3250.polylines.size} " +
+                        "oiAfter=${sharedGlobalOfficialOi3250.size} " +
+                        "authority=DIAGNOSTIC_ONLY " +
+                        "officialAuthority=$officialEdgeInputSource3250 " +
+                        "edgeMapBuilderModified=false"
+            )
+        }
+
+        if (DEBUG_DNP_HALF_SSR_MARCO_3250) {
+            val nOd = requireNotNull(halfSsrNormOd3250)
+            val nOi = requireNotNull(halfSsrNormOi3250)
+            val mOd = requireNotNull(halfSsrMarcoOd3250)
+            val mOi = requireNotNull(halfSsrMarcoOi3250)
+            val halfSsrMarcoHardOd3250 = applyDnpV2HardVeto3250(mOd.marcoEdgeU83250, edgeAnatomyMasksOd3250.hardVetoU83250)
+            val halfSsrMarcoHardOi3250 = applyDnpV2HardVeto3250(mOi.marcoEdgeU83250, edgeAnatomyMasksOi3250.hardVetoU83250)
+            val halfSsrEdgePolysOd3250 = buildEdgePolys3250("OD",halfSsrMarcoHardOd3250,edgePackOd3250.w3250,edgePackOd3250.h3250,edgePackOd3250.roiRectGlobal3250.left,edgePackOd3250.roiRectGlobal3250.top,filInputOd3250.pxPerMmGuess3250,pm.pupilOdForRoi)
+            val halfSsrEdgePolysOi3250 = buildEdgePolys3250("OI",halfSsrMarcoHardOi3250,edgePackOi3250.w3250,edgePackOi3250.h3250,edgePackOi3250.roiRectGlobal3250.left,edgePackOi3250.roiRectGlobal3250.top,filInputOi3250.pxPerMmGuess3250,pm.pupilOiForRoi)
+            val halfSsrOfficialPolysOd3250 = filterPeriocularInternalPolys3250("OD",halfSsrEdgePolysOd3250.polylines,emptyList(),edgePackOd3250.w3250,edgePackOd3250.h3250,edgePupilOdLocal3250,edgeAnatomyMasksOd3250.hardVetoU83250,edgeAnatomyMasksOd3250.softVetoU83250,roiSrc.pxPerMmGuessFace)
+            val halfSsrOfficialPolysOi3250 = filterPeriocularInternalPolys3250("OI",halfSsrEdgePolysOi3250.polylines,emptyList(),edgePackOi3250.w3250,edgePackOi3250.h3250,edgePupilOiLocal3250,edgeAnatomyMasksOi3250.hardVetoU83250,edgeAnatomyMasksOi3250.softVetoU83250,roiSrc.pxPerMmGuessFace)
+            fun rr(ps: List<EdgeMapPolylineDebug3250.Polyline3250>,w:Int,h:Int)=EdgeMapPolylineDebug3250.Result3250(polylines=ps,width=w,height=h)
+            val bOd=ByteArray(edgePackOd3250.w3250*edgePackOd3250.h3250); val bOi=ByteArray(edgePackOi3250.w3250*edgePackOi3250.h3250)
+            com.dg.precaldnp.vision.EdgeMapPolylineDebugRenderer3250.dump3250(ctx,nOd.illuminationU83250,edgePackOd3250.w3250,edgePackOd3250.h3250,rr(emptyList(),edgePackOd3250.w3250,edgePackOd3250.h3250),"OD_LIGHTMAP_HALF_SSR_3250.png",false,1f,0f,0)
+            com.dg.precaldnp.vision.EdgeMapPolylineDebugRenderer3250.dump3250(ctx,nOi.illuminationU83250,edgePackOi3250.w3250,edgePackOi3250.h3250,rr(emptyList(),edgePackOi3250.w3250,edgePackOi3250.h3250),"OI_LIGHTMAP_HALF_SSR_3250.png",false,1f,0f,0)
+            com.dg.precaldnp.vision.EdgeMapPolylineDebugRenderer3250.dump3250(ctx,nOd.grayU83250,edgePackOd3250.w3250,edgePackOd3250.h3250,rr(emptyList(),edgePackOd3250.w3250,edgePackOd3250.h3250),"OD_GRAY_HALF_SSR_NORM_3250.png",false,1f,0f,0)
+            com.dg.precaldnp.vision.EdgeMapPolylineDebugRenderer3250.dump3250(ctx,nOi.grayU83250,edgePackOi3250.w3250,edgePackOi3250.h3250,rr(emptyList(),edgePackOi3250.w3250,edgePackOi3250.h3250),"OI_GRAY_HALF_SSR_NORM_3250.png",false,1f,0f,0)
+            com.dg.precaldnp.vision.EdgeMapPolylineDebugRenderer3250.dump3250(ctx,bOd,edgePackOd3250.w3250,edgePackOd3250.h3250,rr(halfSsrOfficialPolysOd3250,edgePackOd3250.w3250,edgePackOd3250.h3250),"OD_POLY_HALF_SSR_MARCO_3250.png",false,2f,0f,0)
+            com.dg.precaldnp.vision.EdgeMapPolylineDebugRenderer3250.dump3250(ctx,bOi,edgePackOi3250.w3250,edgePackOi3250.h3250,rr(halfSsrOfficialPolysOi3250,edgePackOi3250.w3250,edgePackOi3250.h3250),"OI_POLY_HALF_SSR_MARCO_3250.png",false,2f,0f,0)
+            Log.d(TAG,"DNP_HALF_SSR_MARCO3250 odSigma=${nOd.sigma3250} oiSigma=${nOi.sigma3250} odMarcoRawNZ=${countNzU83250(mOd.marcoEdgeU83250)} oiMarcoRawNZ=${countNzU83250(mOi.marcoEdgeU83250)} odHardNZ=${countNzU83250(halfSsrMarcoHardOd3250)} oiHardNZ=${countNzU83250(halfSsrMarcoHardOi3250)} odBefore=${halfSsrEdgePolysOd3250.polylines.size} odAfter=${halfSsrOfficialPolysOd3250.size} oiBefore=${halfSsrEdgePolysOi3250.polylines.size} oiAfter=${halfSsrOfficialPolysOi3250.size} authority=DIAGNOSTIC_ONLY officialAuthority=$officialEdgeInputSource3250 edgeMapBuilderModified=false")
+        }
 
         Log.d(
             TAG,
