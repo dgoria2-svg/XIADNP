@@ -104,9 +104,9 @@ object DnpFacePipeline3250 {
     private const val DEBUG_DNP_HALF_WINNER_DIRECT_3250 = false
     private const val USE_DNP_HALF_WINNER_MARCO_3250 = true
     private const val DEBUG_DNP_HALF_WINNER_MARCO_3250 = true
-    private const val DEBUG_DNP_SHARED_GLOBAL_LIGHT_MARCO_3250 = true
+    private const val DEBUG_DNP_SHARED_GLOBAL_LIGHT_MARCO_3250 = false
     private const val DEBUG_DNP_HALF_SSR_MARCO_3250 = false
-    private const val DEBUG_DNP_HALF_OLD_EDGEMAP_COMPARE_3250 = false
+    private const val DEBUG_DNP_HALF_OLD_EDGEMAP_COMPARE_3250 = true
     private const val SUBSAMPLE_SCALE_3250 = 0.50f
 
     // Geometría temporal de referencia: conserva el ancho por ojo de la lógica
