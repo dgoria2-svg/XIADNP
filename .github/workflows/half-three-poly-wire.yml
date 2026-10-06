@@ -1,4 +1,4 @@
-# trigger-after-registration
+# trigger-regex-guarded-replacement
 name: Wire three HALF polylines
 
 on:
@@ -34,6 +34,12 @@ jobs:
             text.sub!(old_s, new_s)
           end
 
+          def replace_regex_once!(text, regex, replacement, label)
+            count = text.scan(regex).length
+            abort("#{label}: expected exactly 1 match, found #{count}") unless count == 1
+            text.sub!(regex, replacement)
+          end
+
           replace_once!(
             text,
             'private const val DEBUG_DNP_DIRECT_MARCO_COMPARE_3250 = false',
@@ -48,31 +54,21 @@ jobs:
             'disable redundant MARCO-only dump'
           )
 
-          old_od = <<~'OLD'.rstrip
-                      val directMarcoOd3250 = LegacyRimRepro3250.buildDirectMarcoEdges3250(
-                          grayU83250 = edgePackOd3250.grayU83250,
-                          w3250 = edgePackOd3250.w3250,
-                          h3250 = edgePackOd3250.h3250,
-                          debugTag3250 = "OD"
-                      )
-          OLD
-          new_od = <<~'NEW'.rstrip
-                      val directMarcoOd3250 = halfDirectMarcoOd3250
-          NEW
-          replace_once!(text, old_od, new_od, 'reuse HALF DIRECT/MARCO OD')
+          od_regex = %r{            val directMarcoOd3250 = LegacyRimRepro3250\.buildDirectMarcoEdges3250\(\n                grayU83250 = edgePackOd3250\.grayU83250,\n                w3250 = edgePackOd3250\.w3250,\n                h3250 = edgePackOd3250\.h3250,\n                debugTag3250 = "OD"\n            \)}
+          replace_regex_once!(
+            text,
+            od_regex,
+            '            val directMarcoOd3250 = halfDirectMarcoOd3250',
+            'reuse HALF DIRECT/MARCO OD'
+          )
 
-          old_oi = <<~'OLD'.rstrip
-                      val directMarcoOi3250 = LegacyRimRepro3250.buildDirectMarcoEdges3250(
-                          grayU83250 = edgePackOi3250.grayU83250,
-                          w3250 = edgePackOi3250.w3250,
-                          h3250 = edgePackOi3250.h3250,
-                          debugTag3250 = "OI"
-                      )
-          OLD
-          new_oi = <<~'NEW'.rstrip
-                      val directMarcoOi3250 = halfDirectMarcoOi3250
-          NEW
-          replace_once!(text, old_oi, new_oi, 'reuse HALF DIRECT/MARCO OI')
+          oi_regex = %r{            val directMarcoOi3250 = LegacyRimRepro3250\.buildDirectMarcoEdges3250\(\n                grayU83250 = edgePackOi3250\.grayU83250,\n                w3250 = edgePackOi3250\.w3250,\n                h3250 = edgePackOi3250\.h3250,\n                debugTag3250 = "OI"\n            \)}
+          replace_regex_once!(
+            text,
+            oi_regex,
+            '            val directMarcoOi3250 = halfDirectMarcoOi3250',
+            'reuse HALF DIRECT/MARCO OI'
+          )
 
           replacements = {
             'OD_GRAY_INPUT_3250.png' => 'OD_GRAY_HALF_RESTORED_COMPARE_3250.png',
