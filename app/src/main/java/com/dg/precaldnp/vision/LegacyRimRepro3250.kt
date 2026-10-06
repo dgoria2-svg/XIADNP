@@ -76,9 +76,14 @@ object LegacyRimRepro3250 {
 
     /**
      * Comparación DNP aislada sobre el MISMO grayU83250 del RoiEdgePack.
-     * DIRECT: gray exacto -> Canny 60/150 L2.
-     * MARCO: gray exacto -> Gaussian sigma=2 -> Sobel para m=max(hypot)
-     *        -> Canny sobre blur con 0.40*m/4 y 0.80*m/4, L2.
+     *
+     * Autoridad de entrada común para HALF_DIRECT / HALF_MARCO:
+     * gray exacto -> DnpCardinalScore3250 -> scoreU8.
+     *
+     * DIRECT: scoreU8 -> Canny 60/150 L2.
+     * MARCO: scoreU8 -> Gaussian sigma=2 -> Sobel para m=max(hypot)
+     *        -> Canny sobre blur con umbral relativo, L2.
+     *
      * No aplica máscaras ni cambia autoridad; eso ocurre después en DNP.
      */
     data class DirectMarcoEdges3250(
@@ -221,16 +226,25 @@ object LegacyRimRepro3250 {
         require(w3250 > 0 && h3250 > 0)
         require(grayU83250.size == w3250 * h3250)
 
-        val gray3250 =
+        val scorePack3250 =
+            DnpCardinalScore3250.build3250(
+                grayU83250 = grayU83250,
+                w3250 = w3250,
+                h3250 = h3250
+            )
+
+        val directSourceU83250 = scorePack3250.scoreU83250
+
+        val score3250 =
             Mat(h3250, w3250, CvType.CV_8UC1).apply {
-                put(0, 0, grayU83250)
+                put(0, 0, directSourceU83250)
             }
 
         val edge3250 = Mat()
 
         return try {
             Imgproc.Canny(
-                gray3250,
+                score3250,
                 edge3250,
                 60.0,
                 150.0,
@@ -239,7 +253,7 @@ object LegacyRimRepro3250 {
             )
             readU83250(edge3250)
         } finally {
-            gray3250.release()
+            score3250.release()
             edge3250.release()
         }
     }
@@ -256,7 +270,27 @@ object LegacyRimRepro3250 {
             "DIRECT_MARCO3250 gray size mismatch expected=$n3250 actual=${grayU83250.size}"
         }
 
-        val gray3250 = Mat(h3250, w3250, CvType.CV_8UC1).apply { put(0, 0, grayU83250) }
+        val scorePack3250 =
+            DnpCardinalScore3250.build3250(
+                grayU83250 = grayU83250,
+                w3250 = w3250,
+                h3250 = h3250
+            )
+
+        // Los dos caminos leen exactamente la misma evidencia.
+        val directSourceU83250 = scorePack3250.scoreU83250
+        val marcoSourceU83250 = scorePack3250.scoreU83250
+
+        val directSource3250 =
+            Mat(h3250, w3250, CvType.CV_8UC1).apply {
+                put(0, 0, directSourceU83250)
+            }
+
+        val marcoSource3250 =
+            Mat(h3250, w3250, CvType.CV_8UC1).apply {
+                put(0, 0, marcoSourceU83250)
+            }
+
         val directEdge3250 = Mat()
         val marcoBlur3250 = Mat()
         val marcoGx3250 = Mat()
@@ -264,9 +298,21 @@ object LegacyRimRepro3250 {
         val marcoEdge3250 = Mat()
 
         return try {
-            Imgproc.Canny(gray3250, directEdge3250, 60.0, 150.0, 3, true)
+            Imgproc.Canny(
+                directSource3250,
+                directEdge3250,
+                60.0,
+                150.0,
+                3,
+                true
+            )
 
-            Imgproc.GaussianBlur(gray3250, marcoBlur3250, Size(0.0, 0.0), 2.0)
+            Imgproc.GaussianBlur(
+                marcoSource3250,
+                marcoBlur3250,
+                Size(0.0, 0.0),
+                2.0
+            )
             Imgproc.Sobel(marcoBlur3250, marcoGx3250, CvType.CV_32F, 1, 0, 3)
             Imgproc.Sobel(marcoBlur3250, marcoGy3250, CvType.CV_32F, 0, 1, 3)
 
@@ -280,11 +326,19 @@ object LegacyRimRepro3250 {
                 if (magnitude3250 > maxMagnitude3250) maxMagnitude3250 = magnitude3250
             }
 
+            // Conservamos los umbrales vigentes de esta rama.
             val marcoLow3250 = 0.30 * maxMagnitude3250 / 4.0
             val marcoHigh3250 = 0.90 * maxMagnitude3250 / 4.0
             val marcoBytes3250 =
                 if (maxMagnitude3250 > 0.0) {
-                    Imgproc.Canny(marcoBlur3250, marcoEdge3250, marcoLow3250, marcoHigh3250, 3, true)
+                    Imgproc.Canny(
+                        marcoBlur3250,
+                        marcoEdge3250,
+                        marcoLow3250,
+                        marcoHigh3250,
+                        3,
+                        true
+                    )
                     readU83250(marcoEdge3250)
                 } else {
                     ByteArray(n3250)
@@ -294,8 +348,11 @@ object LegacyRimRepro3250 {
             Log.d(
                 TAG,
                 "DIRECT_MARCO_EDGE3250[$debugTag3250] " +
-                        "gray=${w3250}x${h3250} directLow=60 directHigh=150 " +
-                        "directNZ=${countNonZero3250(directBytes3250)} " +
+                        "source=COMMON_CARDINAL_SCORE_40_85 " +
+                        "scoreNZ=${countNonZero3250(scorePack3250.scoreU83250)} " +
+                        "hScoreNZ=${countNonZero3250(scorePack3250.hScoreU83250)} " +
+                        "vScoreNZ=${countNonZero3250(scorePack3250.vScoreU83250)} " +
+                        "directLow=60 directHigh=150 directNZ=${countNonZero3250(directBytes3250)} " +
                         "marcoSigma=2 marcoMaxMag=$maxMagnitude3250 " +
                         "marcoLow=$marcoLow3250 marcoHigh=$marcoHigh3250 " +
                         "marcoNZ=${countNonZero3250(marcoBytes3250)}"
@@ -309,7 +366,8 @@ object LegacyRimRepro3250 {
                 marcoHighThreshold3250 = marcoHigh3250
             )
         } finally {
-            gray3250.release()
+            directSource3250.release()
+            marcoSource3250.release()
             directEdge3250.release()
             marcoBlur3250.release()
             marcoGx3250.release()
