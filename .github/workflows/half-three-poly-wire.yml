@@ -1,0 +1,143 @@
+name: Wire three HALF polylines
+
+on:
+  push:
+    branches:
+      - recover-half-marco-oldedgemap-20261005
+    paths:
+      - .github/workflows/half-three-poly-wire.yml
+
+permissions:
+  contents: write
+
+jobs:
+  wire:
+    if: ${{ !contains(github.event.head_commit.message, '[half-wire-done]') }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: recover-half-marco-oldedgemap-20261005
+          fetch-depth: 0
+
+      - name: Apply exact guarded replacements
+        shell: bash
+        run: |
+          ruby <<'RUBY'
+          path = 'app/src/main/java/com/dg/precaldnp/ui/DnpFacePipeline3250.kt'
+          text = File.read(path, encoding: 'UTF-8')
+
+          def replace_once!(text, old_s, new_s, label)
+            count = text.scan(old_s).length
+            abort("#{label}: expected exactly 1 match, found #{count}") unless count == 1
+            text.sub!(old_s, new_s)
+          end
+
+          replace_once!(
+            text,
+            'private const val DEBUG_DNP_DIRECT_MARCO_COMPARE_3250 = false',
+            'private const val DEBUG_DNP_DIRECT_MARCO_COMPARE_3250 = true',
+            'enable DIRECT/MARCO compare'
+          )
+
+          replace_once!(
+            text,
+            'private const val DEBUG_DNP_HALF_WINNER_MARCO_3250 = true',
+            'private const val DEBUG_DNP_HALF_WINNER_MARCO_3250 = false',
+            'disable redundant MARCO-only dump'
+          )
+
+          old_od = <<~'OLD'.rstrip
+                      val directMarcoOd3250 = LegacyRimRepro3250.buildDirectMarcoEdges3250(
+                          grayU83250 = edgePackOd3250.grayU83250,
+                          w3250 = edgePackOd3250.w3250,
+                          h3250 = edgePackOd3250.h3250,
+                          debugTag3250 = "OD"
+                      )
+          OLD
+          new_od = <<~'NEW'.rstrip
+                      val directMarcoOd3250 = halfDirectMarcoOd3250
+          NEW
+          replace_once!(text, old_od, new_od, 'reuse HALF DIRECT/MARCO OD')
+
+          old_oi = <<~'OLD'.rstrip
+                      val directMarcoOi3250 = LegacyRimRepro3250.buildDirectMarcoEdges3250(
+                          grayU83250 = edgePackOi3250.grayU83250,
+                          w3250 = edgePackOi3250.w3250,
+                          h3250 = edgePackOi3250.h3250,
+                          debugTag3250 = "OI"
+                      )
+          OLD
+          new_oi = <<~'NEW'.rstrip
+                      val directMarcoOi3250 = halfDirectMarcoOi3250
+          NEW
+          replace_once!(text, old_oi, new_oi, 'reuse HALF DIRECT/MARCO OI')
+
+          replacements = {
+            'OD_GRAY_INPUT_3250.png' => 'OD_GRAY_HALF_RESTORED_COMPARE_3250.png',
+            'OI_GRAY_INPUT_3250.png' => 'OI_GRAY_HALF_RESTORED_COMPARE_3250.png',
+            'OD_POLY_DIRECT_3250.png' => 'OD_POLY_HALF_DIRECT_3250.png',
+            'OI_POLY_DIRECT_3250.png' => 'OI_POLY_HALF_DIRECT_3250.png',
+            'OD_POLY_MARCO_3250.png' => 'OD_POLY_HALF_MARCO_3250.png',
+            'OI_POLY_MARCO_3250.png' => 'OI_POLY_HALF_MARCO_3250.png',
+            'OD_POLY_HALF_OLD_EDGEMAP_3250.png' => 'OD_POLY_HALF_OLD_3250.png',
+            'OI_POLY_HALF_OLD_EDGEMAP_3250.png' => 'OI_POLY_HALF_OLD_3250.png',
+            'DNP_DIRECT_MARCO_COMPARE3250 ' => 'HALF_THREE_POLY_COMPARE3250[DIRECT_MARCO] ',
+            'DNP_HALF_OLD_EDGEMAP_COMPARE3250 ' => 'HALF_THREE_POLY_COMPARE3250[OLD] ',
+            'edgeMapBuilderModified=false' => 'edgeMapBuilderModified=true'
+          }
+
+          replacements.each do |old_s, new_s|
+            replace_once!(text, old_s, new_s, "replace #{old_s}")
+          end
+
+          replace_once!(
+            text,
+            'com.dg.precaldnp.vision.EdgeMapPolylineDebugRenderer3250.dump3250(ctx, edgePackOd3250.grayU83250,',
+            'com.dg.precaldnp.vision.EdgeMapPolylineDebugRenderer3250.dump3250(ctx, subsampledGrayOdU83250,',
+            'HALF gray OD dump'
+          )
+          replace_once!(
+            text,
+            'com.dg.precaldnp.vision.EdgeMapPolylineDebugRenderer3250.dump3250(ctx, edgePackOi3250.grayU83250,',
+            'com.dg.precaldnp.vision.EdgeMapPolylineDebugRenderer3250.dump3250(ctx, subsampledGrayOiU83250,',
+            'HALF gray OI dump'
+          )
+
+          replace_once!(
+            text,
+            '// Fuente común: edgePack.grayU83250 (ROI gray real del pipeline).',
+            '// Fuente común: subsampledGrayU8 HALF; DIRECT/MARCO reutilizan el mismo score cardinal.',
+            'update compare source comment'
+          )
+
+          replace_once!(
+            text,
+            '"grayExactInput=true authorityUnchanged=V2 edgeMapPrecalUntouched=true")',
+            '"grayHalfCommon=true scoreCommon=true authorityUnchanged=true")',
+            'update compare log contract'
+          )
+
+          File.write(path, text, mode: 'w', encoding: 'UTF-8')
+          RUBY
+
+      - name: Verify expected wiring before commit
+        shell: bash
+        run: |
+          python tools/test_half_common_cardinal_score_contract.py
+          python tools/test_half_three_polylines_contract.py
+          grep -n "HALF_THREE_POLY_COMPARE3250" app/src/main/java/com/dg/precaldnp/ui/DnpFacePipeline3250.kt
+
+      - name: Commit wiring
+        shell: bash
+        run: |
+          git config user.name "openai-github-automation"
+          git config user.email "noreply@openai.com"
+          git add app/src/main/java/com/dg/precaldnp/ui/DnpFacePipeline3250.kt
+          git diff --cached --check
+          if git diff --cached --quiet; then
+            echo "No changes to commit"
+            exit 0
+          fi
+          git commit -m "feat: mostrar tres polilineas HALF desde score comun [half-wire-done]"
+          git push origin HEAD:recover-half-marco-oldedgemap-20261005
