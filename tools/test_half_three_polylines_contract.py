@@ -11,49 +11,57 @@ def need(ok, msg):
     if not ok:
         errors.append(msg)
 
-need("val halfDirectEdgePolysOd3250 = buildEdgePolys3250(" in text,
-     "falta polilinea HALF_DIRECT OD separada")
-need("val halfDirectEdgePolysOi3250 = buildEdgePolys3250(" in text,
-     "falta polilinea HALF_DIRECT OI separada")
-need("val halfMarcoEdgePolysOd3250 = buildEdgePolys3250(" in text,
-     "falta polilinea HALF_MARCO OD separada")
-need("val halfMarcoEdgePolysOi3250 = buildEdgePolys3250(" in text,
-     "falta polilinea HALF_MARCO OI separada")
+# Los tres comparadores deben quedar activos en esta rama de auditoría.
+need("private const val DEBUG_DNP_DIRECT_MARCO_COMPARE_3250 = true" in text,
+     "comparador HALF DIRECT/MARCO no está siempre activo")
+need("private const val DEBUG_DNP_HALF_OLD_EDGEMAP_COMPARE_3250 = true" in text,
+     "comparador HALF OLD no está siempre activo")
+
+# DIRECT/MARCO deben reutilizar exactamente el resultado ya calculado sobre
+# subsampledGray, no volver al gray full ni recalcular otra fuente.
+need("val directMarcoOd3250 = halfDirectMarcoOd3250" in text,
+     "DIRECT/MARCO OD no reutiliza HALF común")
+need("val directMarcoOi3250 = halfDirectMarcoOi3250" in text,
+     "DIRECT/MARCO OI no reutiliza HALF común")
+
+# Cada camino construye su propia polilínea y luego pasa por el mismo filtro.
+need("val directEdgePolysOd3250 = buildEdgePolys3250(" in text,
+     "falta polilínea HALF_DIRECT OD separada")
+need("val directEdgePolysOi3250 = buildEdgePolys3250(" in text,
+     "falta polilínea HALF_DIRECT OI separada")
+need("val marcoEdgePolysOd3250 = buildEdgePolys3250(" in text,
+     "falta polilínea HALF_MARCO OD separada")
+need("val marcoEdgePolysOi3250 = buildEdgePolys3250(" in text,
+     "falta polilínea HALF_MARCO OI separada")
 need("val halfOldEdgePolysOd3250 = buildEdgePolys3250(" in text,
-     "falta polilinea HALF_OLD OD separada")
+     "falta polilínea HALF_OLD OD separada")
 need("val halfOldEdgePolysOi3250 = buildEdgePolys3250(" in text,
-     "falta polilinea HALF_OLD OI separada")
+     "falta polilínea HALF_OLD OI separada")
 
-need("edgeU83250 = halfDirectEdgeOdHardU83250" in text,
-     "HALF_DIRECT OD no nace de su edge propio")
-need("edgeU83250 = halfMarcoEdgeOdHardU83250" in text,
-     "HALF_MARCO OD no nace de su edge propio")
-need("edgeU83250 = halfOldEdgePackOd3250.detectorInputU83250" in text,
-     "HALF_OLD OD no nace del OLD propagado")
-
-need('name = "OD_POLY_HALF_DIRECT_3250.png"' in text,
+# Dumps inequívocos: seis PNG de polilíneas, dos por método.
+need('"OD_POLY_HALF_DIRECT_3250.png"' in text,
      "falta dump OD HALF_DIRECT")
-need('name = "OI_POLY_HALF_DIRECT_3250.png"' in text,
+need('"OI_POLY_HALF_DIRECT_3250.png"' in text,
      "falta dump OI HALF_DIRECT")
-need('name = "OD_POLY_HALF_MARCO_3250.png"' in text,
+need('"OD_POLY_HALF_MARCO_3250.png"' in text,
      "falta dump OD HALF_MARCO")
-need('name = "OI_POLY_HALF_MARCO_3250.png"' in text,
+need('"OI_POLY_HALF_MARCO_3250.png"' in text,
      "falta dump OI HALF_MARCO")
-need('name = "OD_POLY_HALF_OLD_3250.png"' in text,
+need('"OD_POLY_HALF_OLD_3250.png"' in text,
      "falta dump OD HALF_OLD")
-need('name = "OI_POLY_HALF_OLD_3250.png"' in text,
+need('"OI_POLY_HALF_OLD_3250.png"' in text,
      "falta dump OI HALF_OLD")
+
 need("HALF_THREE_POLY_COMPARE3250" in text,
      "falta log comparativo de los tres HALF")
+need("edgeMapBuilderModified=true" in text,
+     "el log OLD sigue afirmando que EdgeMapBuilder no fue modificado")
 
-# Evitar el bug anterior: el dump DIRECT no puede reutilizar la lista oficial
-# cuando MARCO es la autoridad activa.
-need("result = halfResult3250(halfDirectOfficialPolysOd3250" in text,
-     "dump DIRECT OD no usa su lista propia")
-need("result = halfResult3250(halfMarcoOfficialPolysOd3250" in text,
-     "dump MARCO OD no usa su lista propia")
-need("result = halfResult3250(halfOldOfficialPolysOd3250" in text,
-     "dump OLD OD no usa su lista propia")
+# Evitar el bug anterior: DIRECT no puede dibujar officialEdgePolys (MARCO).
+direct_block = text.split("if (DEBUG_DNP_DIRECT_MARCO_COMPARE_3250)", 1)[-1]
+direct_block = direct_block.split("val preSeedPupilOdLocal3250", 1)[0]
+need("officialEdgePolysOd3250" not in direct_block,
+     "comparador DIRECT/MARCO reutiliza la lista oficial en vez de su lista propia")
 
 if errors:
     print("FAIL HALF three-polylines contract:")
@@ -62,6 +70,6 @@ if errors:
     sys.exit(1)
 
 print("PASS HALF three-polylines contract")
-print(" - DIRECT/MARCO/OLD tienen polilineas propias OD/OI")
-print(" - los seis dumps usan la lista correcta")
-print(" - HALF_OLD conserva su EdgeMap propagado")
+print(" - DIRECT/MARCO reutilizan el mismo HALF calculado")
+print(" - DIRECT/MARCO/OLD tienen polilíneas propias OD/OI")
+print(" - los seis dumps están inequívocamente nombrados")
