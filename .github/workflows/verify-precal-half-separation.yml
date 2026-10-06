@@ -1,0 +1,22 @@
+name: Verify Precal HALF separation
+
+on:
+  push:
+    branches:
+      - recover-half-marco-oldedgemap-20261005
+    paths:
+      - .github/workflows/verify-precal-half-separation.yml
+      - tools/test_precal_half_edgemap_separation_contract.py
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: recover-half-marco-oldedgemap-20261005
+      - name: Separation contract
+        run: python tools/test_precal_half_edgemap_separation_contract.py
