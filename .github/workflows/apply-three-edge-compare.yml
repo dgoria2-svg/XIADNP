@@ -45,8 +45,8 @@ jobs:
 
       - uses: actions/setup-java@v5
         with:
-          distribution: temurin
-          java-version: '17'
+          distribution: jetbrains
+          java-version: '21'
 
       - name: Compile debug Kotlin
         run: ./gradlew :app:compileDebugKotlin --stacktrace
@@ -61,4 +61,4 @@ jobs:
           git commit -m "refactor: comparar HALF MARCO OLD contra EdgeMap autoridad [three-edge-done]"
           git push origin HEAD:recover-half-marco-oldedgemap-20261005
 
-# retrigger after contract correction
+# retrigger with repository daemon toolchain JETBRAINS 21
