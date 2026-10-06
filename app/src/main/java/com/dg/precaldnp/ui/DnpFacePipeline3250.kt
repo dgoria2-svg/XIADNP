@@ -1626,10 +1626,10 @@ object DnpFacePipeline3250 {
                 hardU83250: ByteArray?,
                 softU83250: ByteArray?,
                 tag3250: String
-            ): EdgeMapBuilder3250.RoiEdgePack3250 {
+            ): com.dg.precaldnp.vision.DnpHalfOldEdgeMap3250.RoiEdgePack3250 {
                 val grayBmp3250 = grayU8Bitmap3250(grayU83250, w3250, h3250)
                 return try {
-                    EdgeMapBuilder3250.buildRoiEdgePackFromBitmap3250(
+                    com.dg.precaldnp.vision.DnpHalfOldEdgeMap3250.buildRoiEdgePackFromBitmap3250(
                         ctx3250 = null,
                         stillBmp = grayBmp3250,
                         roiRectGlobal3250 = android.graphics.Rect(0, 0, w3250, h3250),
@@ -1723,7 +1723,7 @@ object DnpFacePipeline3250 {
                         "oiOldBefore=${halfOldEdgePolysOi3250.polylines.size} oiOldAfter=${halfOldOfficialPolysOi3250.size} " +
                         "odMarcoAfter=${officialEdgePolysOd3250.size} oiMarcoAfter=${officialEdgePolysOi3250.size} " +
                         "authority=DIAGNOSTIC_ONLY officialAuthority=$officialEdgeInputSource3250 " +
-                        "edgeMapBuilderModified=true"
+                        "edgeMapBuilderModified=false halfOldBuilderIsolated=true"
             )
         }
 

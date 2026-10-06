@@ -4,7 +4,7 @@ import sys
 
 ROOT = Path(__file__).resolve().parents[1]
 LEGACY = ROOT / "app/src/main/java/com/dg/precaldnp/vision/LegacyRimRepro3250.kt"
-EDGE = ROOT / "app/src/main/java/com/dg/precaldnp/vision/EdgeMapBuilder3250.kt"
+EDGE = ROOT / "app/src/main/java/com/dg/precaldnp/vision/DnpHalfOldEdgeMap3250.kt"
 SCORE = ROOT / "app/src/main/java/com/dg/precaldnp/vision/DnpCardinalScore3250.kt"
 
 legacy = LEGACY.read_text(encoding="utf-8")

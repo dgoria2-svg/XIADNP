@@ -19,6 +19,7 @@ import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.min
 import kotlin.math.roundToInt
+import kotlin.math.sqrt
 
 object EdgeMapBuilder3250 {
 
@@ -27,17 +28,16 @@ object EdgeMapBuilder3250 {
     private const val DEBUG_SAVE_EDGE_PNG_3250 = true
 
     // ============================================================
-    // EDGEMAP SCORE CARDINAL + RECONSTRUCCIÓN ORIENTADA
+    // EDGEMAP MAGNITUD + RECONSTRUCCIÓN ORIENTADA
     //
     // - fuente: Y / gray
-    // - score común: DnpCardinalScore3250
-    // - H/V con limpieza cardinal |cos(2 theta)|
-    // - a 45° / 135° => 0
-    // - a 0° / 90° / 180° => máximo
-    // - STRONG = 85
-    // - WEAK/FLOOR = 40
-    // - SOFT VETO solamente sobre [40, 85)
-    // - STRONG >= 85 NO es eliminado por soft veto
+    // - Sobel 3x3
+    // - magnitud sqrt(gx² + gy²)
+    // - normalización P99.8 -> 0..255
+    // - STRONG = 88
+    // - WEAK/FLOOR = 45
+    // - SOFT VETO solamente sobre [45, 88)
+    // - STRONG >= 88 NO es eliminado por soft veto
     // - coherencia local 5x5
     // - mínimo 2 vecinos coherentes
     // - tolerancia angular 35°
@@ -52,8 +52,9 @@ object EdgeMapBuilder3250 {
     // se aplica al final y elimina incluso STRONG.
     // ============================================================
 
+    private const val EDGEMAP_MAG_CAP_PCTL_3250 = 0.998f
     private const val EDGEMAP_STRONG_3250 = 85
-    private const val EDGEMAP_WEAK_FLOOR_3250 = 40
+    private const val EDGEMAP_WEAK_FLOOR_3250 = 30
 
     private const val EDGEMAP_COHERENCE_RADIUS_3250 = 2 // 5x5
     private const val EDGEMAP_COHERENCE_MIN_NEIGHBORS_3250 = 2
@@ -129,53 +130,123 @@ object EdgeMapBuilder3250 {
         )
 
         // ------------------------------------------------------------
-        // 1) SCORE CARDINAL COMÚN.
-        //
-        // EXACTAMENTE la misma evidencia que consumen HALF_DIRECT y
-        // HALF_MARCO. HALF_OLD no recalcula otra autoridad de borde.
+        // 1) SOBEL 3x3 DIRECTO SOBRE Y/GRAY.
         // ------------------------------------------------------------
 
-        val scorePack3250 =
-            DnpCardinalScore3250.build3250(
-                grayU83250 = grayU83250,
-                w3250 = w3250,
-                h3250 = h3250
-            )
+        val gxMap3250 = FloatArray(n3250)
+        val gyMap3250 = FloatArray(n3250)
+        val magMap3250 = FloatArray(n3250)
 
-        val scoreU83250 = scorePack3250.scoreU83250
-        val gxMap3250 = scorePack3250.gxMap3250
-        val gyMap3250 = scorePack3250.gyMap3250
-        val nxMap3250 = scorePack3250.nxMap3250
-        val nyMap3250 = scorePack3250.nyMap3250
+        val nxMap3250 = FloatArray(n3250)
+        val nyMap3250 = FloatArray(n3250)
 
         val dir3250 = ByteArray(n3250) { 255.toByte() }
 
-        for (i3250 in 0 until n3250) {
-            val gx3250 = gxMap3250[i3250]
-            val gy3250 = gyMap3250[i3250]
+        var positiveCount3250 = 0
+        var maxMagnitude3250 = 0f
 
-            if (gx3250 == 0f && gy3250 == 0f) continue
+        fun grayAt3250(i3250: Int): Float =
+            (grayU83250[i3250].toInt() and 0xFF).toFloat()
 
-            val gxI3250 = gx3250.roundToInt()
-            val gyI3250 = gy3250.roundToInt()
+        for (y3250 in 1 until h3250 - 1) {
 
-            dir3250[i3250] =
-                edgeMapQuantizeDir3250(
-                    gx3250 = gxI3250,
-                    gy3250 = gyI3250,
-                    ax3250 = abs(gxI3250),
-                    ay3250 = abs(gyI3250)
-                ).toByte()
+            val off3250 = y3250 * w3250
+            val offUp3250 = (y3250 - 1) * w3250
+            val offDn3250 = (y3250 + 1) * w3250
+
+            for (x3250 in 1 until w3250 - 1) {
+
+                val i3250 = off3250 + x3250
+
+                val p00 = grayAt3250(offUp3250 + x3250 - 1)
+                val p01 = grayAt3250(offUp3250 + x3250)
+                val p02 = grayAt3250(offUp3250 + x3250 + 1)
+
+                val p10 = grayAt3250(off3250 + x3250 - 1)
+                val p12 = grayAt3250(off3250 + x3250 + 1)
+
+                val p20 = grayAt3250(offDn3250 + x3250 - 1)
+                val p21 = grayAt3250(offDn3250 + x3250)
+                val p22 = grayAt3250(offDn3250 + x3250 + 1)
+
+                val gx3250 =
+                    (p02 - p00) +
+                            2f * (p12 - p10) +
+                            (p22 - p20)
+
+                val gy3250 =
+                    (p20 - p00) +
+                            2f * (p21 - p01) +
+                            (p22 - p02)
+
+                gxMap3250[i3250] = gx3250
+                gyMap3250[i3250] = gy3250
+
+                val mag3250 =
+                    sqrt(gx3250 * gx3250 + gy3250 * gy3250)
+
+                magMap3250[i3250] = mag3250
+
+                if (mag3250 > 1e-6f) {
+
+                    positiveCount3250++
+
+                    if (mag3250 > maxMagnitude3250) {
+                        maxMagnitude3250 = mag3250
+                    }
+
+                    nxMap3250[i3250] = gx3250 / mag3250
+                    nyMap3250[i3250] = gy3250 / mag3250
+
+                    val gxI3250 = gx3250.roundToInt()
+                    val gyI3250 = gy3250.roundToInt()
+
+                    dir3250[i3250] =
+                        edgeMapQuantizeDir3250(
+                            gx3250 = gxI3250,
+                            gy3250 = gyI3250,
+                            ax3250 = abs(gxI3250),
+                            ay3250 = abs(gyI3250)
+                        ).toByte()
+                }
+            }
         }
 
         // ------------------------------------------------------------
-        // 2) GATES 40 / 85 + HARD/SOFT.
+        // 2) NORMALIZACIÓN ROBUSTA P99.8 -> 255.
         //
-        // candidate/strong nacen del MISMO score común.
-        // HARD es absoluto.
-        // SOFT puede eliminar solamente WEAK [40,85).
-        // STRONG >=85 sobrevive al SOFT.
+        // SOFT MASK:
+        //
+        // < 45      -> ya queda afuera
+        // 45..87    -> soft mask puede eliminar
+        // >= 88     -> STRONG, soft mask NO elimina
         // ------------------------------------------------------------
+
+        val positives3250 = FloatArray(positiveCount3250)
+        var positiveIndex3250 = 0
+
+        for (mag3250 in magMap3250) {
+            if (mag3250 > 0f) {
+                positives3250[positiveIndex3250++] = mag3250
+            }
+        }
+
+        positives3250.sort()
+
+        val p998Magnitude3250 =
+            percentileSorted3250(
+                sorted3250 = positives3250,
+                q3250 = EDGEMAP_MAG_CAP_PCTL_3250
+            )
+
+        val normalizationDen3250 =
+            if (p998Magnitude3250 > 1e-6f) {
+                p998Magnitude3250
+            } else {
+                1f
+            }
+
+        val magU83250 = ByteArray(n3250)
 
         var strongCount3250 = 0
         var weakCandidateCount3250 = 0
@@ -185,21 +256,31 @@ object EdgeMapBuilder3250 {
         val candidateMask3250 = ByteArray(n3250)
 
         for (i3250 in 0 until n3250) {
-            val score3250 = scoreU83250[i3250].toInt() and 0xFF
+
+            val normalized3250 =
+                ((magMap3250[i3250] / normalizationDen3250) * 255f)
+                    .coerceIn(0f, 255f)
+                    .roundToInt()
+
+            magU83250[i3250] =
+                normalized3250.toByte()
 
             val hardMaskHit3250 =
                 hardVetoMaskU83250 != null &&
                         (hardVetoMaskU83250[i3250].toInt() and 0xFF) != 0
 
+            /*
+             * HARD es absoluto desde el nacimiento de la evidencia.
+             *
+             * Un píxel dentro de HARD:
+             * - no puede ser candidato;
+             * - no puede ser STRONG;
+             * - no puede sembrar reconstrucción;
+             * - no puede propagar geometría hacia afuera.
+             */
             if (hardMaskHit3250) {
                 continue
             }
-
-            val sourceCandidate3250 =
-                scorePack3250.candidateMaskU83250[i3250].toInt() != 0
-
-            val sourceStrong3250 =
-                scorePack3250.strongMaskU83250[i3250].toInt() != 0
 
             val softMaskHit3250 =
                 softVetoMaskU83250 != null &&
@@ -207,30 +288,35 @@ object EdgeMapBuilder3250 {
 
             val blockedBySoft3250 =
                 softMaskHit3250 &&
-                        sourceCandidate3250 &&
-                        !sourceStrong3250 &&
-                        score3250 >= EDGEMAP_WEAK_FLOOR_3250 &&
-                        score3250 < EDGEMAP_STRONG_3250
+                        normalized3250 >= EDGEMAP_WEAK_FLOOR_3250 &&
+                        normalized3250 < EDGEMAP_STRONG_3250
 
             if (blockedBySoft3250) {
                 softBlockedCount3250++
             }
 
-            if (sourceCandidate3250 && !blockedBySoft3250) {
+            if (
+                normalized3250 >= EDGEMAP_WEAK_FLOOR_3250 &&
+                !blockedBySoft3250
+            ) {
                 candidateMask3250[i3250] = 1
                 weakCandidateCount3250++
             }
 
-            if (sourceStrong3250) {
+            /*
+             * Por ahora STRONG sigue sobreviviendo al SOFT.
+             *
+             * Eso lo auditamos después.
+             * HARD ya fue excluido arriba.
+             */
+            if (normalized3250 >= EDGEMAP_STRONG_3250) {
                 strongMask3250[i3250] = 1
                 strongCount3250++
             }
         }
-
         // ------------------------------------------------------------
         // 3) COHERENCIA LOCAL 5x5.
         //
-        // HALF_OLD conserva esta etapa. DIRECT/MARCO no la agregan.
         // Un candidato WEAK no vive por intensidad sola.
         // Debe encontrar al menos 2 vecinos:
         // - también candidatos;
@@ -342,9 +428,6 @@ object EdgeMapBuilder3250 {
 
         // ------------------------------------------------------------
         // 4) RECONSTRUCCIÓN ORIENTADA.
-        //
-        // Esta propagación es lo que distingue HALF_OLD de los otros
-        // dos caminos que leen el mismo score.
         // ------------------------------------------------------------
 
         val reconstructedU83250 = ByteArray(n3250)
@@ -520,13 +603,12 @@ object EdgeMapBuilder3250 {
             Log.d(
                 TAG,
                 "OFFICIAL_EDGEMAP_RECON3250[$debugTag3250] " +
-                        "source=COMMON_CARDINAL_SCORE " +
-                        "normalizationRaw=${String.format(Locale.US, "%.2f", scorePack3250.normalizationMagnitude3250)} " +
+                        "source=SOBEL_MAGNITUDE " +
+                        "pctl=${EDGEMAP_MAG_CAP_PCTL_3250} " +
+                        "p998Raw=${String.format(Locale.US, "%.2f", p998Magnitude3250)} " +
+                        "maxRaw=${String.format(Locale.US, "%.2f", maxMagnitude3250)} " +
                         "strongThr=$EDGEMAP_STRONG_3250 " +
                         "weakFloor=$EDGEMAP_WEAK_FLOOR_3250 " +
-                        "scoreNZ=${countNonZero3250(scoreU83250)} " +
-                        "hScoreNZ=${countNonZero3250(scorePack3250.hScoreU83250)} " +
-                        "vScoreNZ=${countNonZero3250(scorePack3250.vScoreU83250)} " +
                         "strongNZ=$strongCount3250 " +
                         "weakCandidatesNZ=$weakCandidateCount3250 " +
                         "softMaskNZ=$softMaskNz3250 " +
@@ -546,9 +628,9 @@ object EdgeMapBuilder3250 {
             edgePreMaskU83250 = reconstructedU83250,
             edgeFinalU83250 = finalU83250,
             edgeDirU83250 = dirFinalU83250,
-            magNormalizedU83250 = scoreU83250,
+            magNormalizedU83250 = magU83250,
             thrHigh3250 = EDGEMAP_STRONG_3250,
-            pctlRawMagnitude3250 = scorePack3250.normalizationMagnitude3250.roundToInt(),
+            pctlRawMagnitude3250 = p998Magnitude3250.roundToInt(),
             preMaskNz3250 = preMaskNz3250,
             finalNz3250 = finalNz3250,
             cannyAddedNz3250 = 0
@@ -565,7 +647,7 @@ object EdgeMapBuilder3250 {
         vetoMaskRoiU83250: ByteArray? = null,
 
         // Soft veto ROI-local:
-        // solamente elimina score [WEAK_FLOOR, STRONG).
+        // solamente elimina magnitudes [WEAK_FLOOR, STRONG).
         softVetoMaskRoiU83250: ByteArray? = null
     ): RoiEdgePack3250 {
 
@@ -714,7 +796,7 @@ object EdgeMapBuilder3250 {
                 w3250 = roi.width(),
                 h3250 = roi.height(),
                 fileName3250 =
-                    "EDGE_RECON_${debugTag3250}_02_SCORE_CARDINAL_$stamp3250.png"
+                    "EDGE_RECON_${debugTag3250}_02_MAG_P998_$stamp3250.png"
             )
 
             saveDebugU8ToPictures3250(
@@ -723,7 +805,7 @@ object EdgeMapBuilder3250 {
                 w3250 = roi.width(),
                 h3250 = roi.height(),
                 fileName3250 =
-                    "EDGE_RECON_${debugTag3250}_03_FINAL_40_85_$stamp3250.png"
+                    "EDGE_RECON_${debugTag3250}_03_FINAL_45_35_$stamp3250.png"
             )
         }
 
@@ -770,8 +852,8 @@ object EdgeMapBuilder3250 {
                 Locale.US,
                 "OFFICIAL_EDGEMAP3250[%s] " +
                         "roi=(%d,%d %dx%d) " +
-                        "source=COMMON_CARDINAL_SCORE_RECON " +
-                        "norm=P99.8 strong=%d weak=%d " +
+                        "source=SOBEL_MAG_RECON " +
+                        "pctl=99.8 strong=%d weak=%d " +
                         "angle=35 window=5 minNeighbors=2 " +
                         "rawNZ=%d postNZ=%d",
                 debugTag3250,

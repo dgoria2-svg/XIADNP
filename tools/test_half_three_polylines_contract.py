@@ -54,8 +54,8 @@ need('"OI_POLY_HALF_OLD_3250.png"' in text,
 
 need("HALF_THREE_POLY_COMPARE3250" in text,
      "falta log comparativo de los tres HALF")
-need("edgeMapBuilderModified=true" in text,
-     "el log OLD sigue afirmando que EdgeMapBuilder no fue modificado")
+need("edgeMapBuilderModified=false halfOldBuilderIsolated=true" in text,
+     "HALF_OLD no declara aislamiento del EdgeMapBuilder oficial")
 
 # Evitar el bug anterior: DIRECT no puede dibujar officialEdgePolys (MARCO).
 direct_block = text.split("if (DEBUG_DNP_DIRECT_MARCO_COMPARE_3250)", 1)[-1]
