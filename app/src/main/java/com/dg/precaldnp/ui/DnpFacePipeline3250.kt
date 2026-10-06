@@ -99,11 +99,11 @@ object DnpFacePipeline3250 {
     // Diagnostico temporal: exactamente 6 PNG = OLD poly OD/OI + NEW poly OD/OI + gray limpio OD/OI.
     // Radial/V10 quedan sin dump en esta corrida para no mezclar evidencia.
     private const val DEBUG_DNP_V2_SIX_IMAGES_3250 = false
-    private const val DEBUG_DNP_DIRECT_MARCO_COMPARE_3250 = false
+    private const val DEBUG_DNP_DIRECT_MARCO_COMPARE_3250 = true
     private const val USE_DNP_HALF_WINNER_DIRECT_3250 = true
     private const val DEBUG_DNP_HALF_WINNER_DIRECT_3250 = false
     private const val USE_DNP_HALF_WINNER_MARCO_3250 = true
-    private const val DEBUG_DNP_HALF_WINNER_MARCO_3250 = true
+    private const val DEBUG_DNP_HALF_WINNER_MARCO_3250 = false
     private const val DEBUG_DNP_HALF_OLD_EDGEMAP_COMPARE_3250 = true
     private const val SUBSAMPLE_SCALE_3250 = 0.50f
 
@@ -1699,7 +1699,7 @@ object DnpFacePipeline3250 {
                 edgeU8 = ByteArray(edgePackOd3250.w3250 * edgePackOd3250.h3250),
                 w = edgePackOd3250.w3250, h = edgePackOd3250.h3250,
                 result = oldResult3250(halfOldOfficialPolysOd3250, edgePackOd3250.w3250, edgePackOd3250.h3250),
-                name = "OD_POLY_HALF_OLD_EDGEMAP_3250.png",
+                name = "OD_POLY_HALF_OLD_3250.png",
                 drawIndex = false, strokePx = 2f, pointRadiusPx = 0f, maxItemsToLog = 0
             )
             com.dg.precaldnp.vision.EdgeMapPolylineDebugRenderer3250.dump3250(
@@ -1707,13 +1707,13 @@ object DnpFacePipeline3250 {
                 edgeU8 = ByteArray(edgePackOi3250.w3250 * edgePackOi3250.h3250),
                 w = edgePackOi3250.w3250, h = edgePackOi3250.h3250,
                 result = oldResult3250(halfOldOfficialPolysOi3250, edgePackOi3250.w3250, edgePackOi3250.h3250),
-                name = "OI_POLY_HALF_OLD_EDGEMAP_3250.png",
+                name = "OI_POLY_HALF_OLD_3250.png",
                 drawIndex = false, strokePx = 2f, pointRadiusPx = 0f, maxItemsToLog = 0
             )
 
             Log.d(
                 TAG,
-                "DNP_HALF_OLD_EDGEMAP_COMPARE3250 " +
+                "HALF_THREE_POLY_COMPARE3250[OLD] " +
                         "scale=$SUBSAMPLE_SCALE_3250 " +
                         "odOldRawNZ=${halfOldEdgePackOd3250.nonZeroRaw3250} " +
                         "odOldPostNZ=${halfOldEdgePackOd3250.nonZeroPost3250} " +
@@ -1723,7 +1723,7 @@ object DnpFacePipeline3250 {
                         "oiOldBefore=${halfOldEdgePolysOi3250.polylines.size} oiOldAfter=${halfOldOfficialPolysOi3250.size} " +
                         "odMarcoAfter=${officialEdgePolysOd3250.size} oiMarcoAfter=${officialEdgePolysOi3250.size} " +
                         "authority=DIAGNOSTIC_ONLY officialAuthority=$officialEdgeInputSource3250 " +
-                        "edgeMapBuilderModified=false"
+                        "edgeMapBuilderModified=true"
             )
         }
 
@@ -1900,23 +1900,13 @@ object DnpFacePipeline3250 {
 
         // ==============================================================
         // DEBUG DIRECT vs MARCO - 6 IMAGENES EXACTAS
-        // Fuente común: edgePack.grayU83250 (ROI gray real del pipeline).
+        // Fuente común: subsampledGrayU8 HALF; DIRECT/MARCO reutilizan el mismo score cardinal.
         // Ambos: HARD -> buildEdgePolys -> filtro periocular.
         // Autoridad V2/RADIAL/V9/V10 permanece intacta.
         // ==============================================================
         if (DEBUG_DNP_DIRECT_MARCO_COMPARE_3250) {
-            val directMarcoOd3250 = LegacyRimRepro3250.buildDirectMarcoEdges3250(
-                grayU83250 = edgePackOd3250.grayU83250,
-                w3250 = edgePackOd3250.w3250,
-                h3250 = edgePackOd3250.h3250,
-                debugTag3250 = "OD"
-            )
-            val directMarcoOi3250 = LegacyRimRepro3250.buildDirectMarcoEdges3250(
-                grayU83250 = edgePackOi3250.grayU83250,
-                w3250 = edgePackOi3250.w3250,
-                h3250 = edgePackOi3250.h3250,
-                debugTag3250 = "OI"
-            )
+            val directMarcoOd3250 = halfDirectMarcoOd3250
+            val directMarcoOi3250 = halfDirectMarcoOi3250
 
             val directOdHard3250 = applyDnpV2HardVeto3250(directMarcoOd3250.directEdgeU83250, edgeAnatomyMasksOd3250.hardVetoU83250)
             val directOiHard3250 = applyDnpV2HardVeto3250(directMarcoOi3250.directEdgeU83250, edgeAnatomyMasksOi3250.hardVetoU83250)
@@ -1939,19 +1929,19 @@ object DnpFacePipeline3250 {
             val blankOd3250 = ByteArray(edgePackOd3250.w3250 * edgePackOd3250.h3250)
             val blankOi3250 = ByteArray(edgePackOi3250.w3250 * edgePackOi3250.h3250)
 
-            com.dg.precaldnp.vision.EdgeMapPolylineDebugRenderer3250.dump3250(ctx, edgePackOd3250.grayU83250, edgePackOd3250.w3250, edgePackOd3250.h3250, dmResult3250(emptyList(), edgePackOd3250.w3250, edgePackOd3250.h3250), "OD_GRAY_INPUT_3250.png", false, 1f, 0f, 0)
-            com.dg.precaldnp.vision.EdgeMapPolylineDebugRenderer3250.dump3250(ctx, edgePackOi3250.grayU83250, edgePackOi3250.w3250, edgePackOi3250.h3250, dmResult3250(emptyList(), edgePackOi3250.w3250, edgePackOi3250.h3250), "OI_GRAY_INPUT_3250.png", false, 1f, 0f, 0)
-            com.dg.precaldnp.vision.EdgeMapPolylineDebugRenderer3250.dump3250(ctx, blankOd3250, edgePackOd3250.w3250, edgePackOd3250.h3250, dmResult3250(directEdgePolysOdUsed3250, edgePackOd3250.w3250, edgePackOd3250.h3250), "OD_POLY_DIRECT_3250.png", false, 2f, 0f, 0)
-            com.dg.precaldnp.vision.EdgeMapPolylineDebugRenderer3250.dump3250(ctx, blankOi3250, edgePackOi3250.w3250, edgePackOi3250.h3250, dmResult3250(directEdgePolysOiUsed3250, edgePackOi3250.w3250, edgePackOi3250.h3250), "OI_POLY_DIRECT_3250.png", false, 2f, 0f, 0)
-            com.dg.precaldnp.vision.EdgeMapPolylineDebugRenderer3250.dump3250(ctx, blankOd3250, edgePackOd3250.w3250, edgePackOd3250.h3250, dmResult3250(marcoEdgePolysOdUsed3250, edgePackOd3250.w3250, edgePackOd3250.h3250), "OD_POLY_MARCO_3250.png", false, 2f, 0f, 0)
-            com.dg.precaldnp.vision.EdgeMapPolylineDebugRenderer3250.dump3250(ctx, blankOi3250, edgePackOi3250.w3250, edgePackOi3250.h3250, dmResult3250(marcoEdgePolysOiUsed3250, edgePackOi3250.w3250, edgePackOi3250.h3250), "OI_POLY_MARCO_3250.png", false, 2f, 0f, 0)
+            com.dg.precaldnp.vision.EdgeMapPolylineDebugRenderer3250.dump3250(ctx, subsampledGrayOdU83250, edgePackOd3250.w3250, edgePackOd3250.h3250, dmResult3250(emptyList(), edgePackOd3250.w3250, edgePackOd3250.h3250), "OD_GRAY_HALF_RESTORED_COMPARE_3250.png", false, 1f, 0f, 0)
+            com.dg.precaldnp.vision.EdgeMapPolylineDebugRenderer3250.dump3250(ctx, subsampledGrayOiU83250, edgePackOi3250.w3250, edgePackOi3250.h3250, dmResult3250(emptyList(), edgePackOi3250.w3250, edgePackOi3250.h3250), "OI_GRAY_HALF_RESTORED_COMPARE_3250.png", false, 1f, 0f, 0)
+            com.dg.precaldnp.vision.EdgeMapPolylineDebugRenderer3250.dump3250(ctx, blankOd3250, edgePackOd3250.w3250, edgePackOd3250.h3250, dmResult3250(directEdgePolysOdUsed3250, edgePackOd3250.w3250, edgePackOd3250.h3250), "OD_POLY_HALF_DIRECT_3250.png", false, 2f, 0f, 0)
+            com.dg.precaldnp.vision.EdgeMapPolylineDebugRenderer3250.dump3250(ctx, blankOi3250, edgePackOi3250.w3250, edgePackOi3250.h3250, dmResult3250(directEdgePolysOiUsed3250, edgePackOi3250.w3250, edgePackOi3250.h3250), "OI_POLY_HALF_DIRECT_3250.png", false, 2f, 0f, 0)
+            com.dg.precaldnp.vision.EdgeMapPolylineDebugRenderer3250.dump3250(ctx, blankOd3250, edgePackOd3250.w3250, edgePackOd3250.h3250, dmResult3250(marcoEdgePolysOdUsed3250, edgePackOd3250.w3250, edgePackOd3250.h3250), "OD_POLY_HALF_MARCO_3250.png", false, 2f, 0f, 0)
+            com.dg.precaldnp.vision.EdgeMapPolylineDebugRenderer3250.dump3250(ctx, blankOi3250, edgePackOi3250.w3250, edgePackOi3250.h3250, dmResult3250(marcoEdgePolysOiUsed3250, edgePackOi3250.w3250, edgePackOi3250.h3250), "OI_POLY_HALF_MARCO_3250.png", false, 2f, 0f, 0)
 
-            Log.d(TAG, "DNP_DIRECT_MARCO_COMPARE3250 " +
+            Log.d(TAG, "HALF_THREE_POLY_COMPARE3250[DIRECT_MARCO] " +
                     "odDirectEdgeNZ=${countNzU83250(directOdHard3250)} odMarcoEdgeNZ=${countNzU83250(marcoOdHard3250)} " +
                     "oiDirectEdgeNZ=${countNzU83250(directOiHard3250)} oiMarcoEdgeNZ=${countNzU83250(marcoOiHard3250)} " +
                     "odDirectPolys=${directEdgePolysOdUsed3250.size} odMarcoPolys=${marcoEdgePolysOdUsed3250.size} " +
                     "oiDirectPolys=${directEdgePolysOiUsed3250.size} oiMarcoPolys=${marcoEdgePolysOiUsed3250.size} " +
-                    "grayExactInput=true authorityUnchanged=V2 edgeMapPrecalUntouched=true")
+                    "grayHalfCommon=true scoreCommon=true authorityUnchanged=true")
         }
 
         val preSeedPupilOdLocal3250 = PointF(
