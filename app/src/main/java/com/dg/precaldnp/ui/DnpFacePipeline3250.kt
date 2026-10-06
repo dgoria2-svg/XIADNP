@@ -1738,6 +1738,120 @@ object DnpFacePipeline3250 {
                 roiSrc.pxPerMmGuessFace
             )
 
+            fun logPolylineTraceCoherence3250(
+                eye3250: String,
+                source3250: String,
+                polys3250: List<EdgeMapPolylineDebug3250.Polyline3250>
+            ) {
+                fun localTraceAngleDeg3250(
+                    pts3250: List<PointF>,
+                    center3250: Int,
+                    halfWindow3250: Int = 6
+                ): Float? {
+                    if (pts3250.size < 2 * halfWindow3250 + 1) return null
+                    val i03250 = (center3250 - halfWindow3250).coerceAtLeast(0)
+                    val i13250 = (center3250 + halfWindow3250).coerceAtMost(pts3250.lastIndex)
+                    if (i13250 <= i03250) return null
+
+                    val a3250 = pts3250[i03250]
+                    val b3250 = pts3250[i13250]
+                    val dx3250 = b3250.x - a3250.x
+                    val dy3250 = b3250.y - a3250.y
+                    if (hypot(dx3250, dy3250) < 1f) return null
+
+                    var deg3250 =
+                        (atan2(dy3250.toDouble(), dx3250.toDouble()) * 180.0 / PI)
+                            .toFloat()
+
+                    while (deg3250 < 0f) deg3250 += 180f
+                    while (deg3250 >= 180f) deg3250 -= 180f
+                    return deg3250
+                }
+
+                fun undirectedDeltaDeg3250(a3250: Float, b3250: Float): Float {
+                    var d3250 = abs(a3250 - b3250) % 180f
+                    if (d3250 > 90f) d3250 = 180f - d3250
+                    return d3250
+                }
+
+                var comparedSamples3250 = 0
+                var turn35Count3250 = 0
+                var turn55Count3250 = 0
+                var wildPolys3250 = 0
+                var maxTurnDeg3250 = 0f
+
+                polys3250.forEach { poly3250 ->
+                    val pts3250 = poly3250.pointsLocal
+                    if (pts3250.size < 16) return@forEach
+
+                    var previousAngle3250: Float? = null
+                    var localComparisons3250 = 0
+                    var localWild3250 = 0
+
+                    var i3250 = 6
+                    while (i3250 <= pts3250.lastIndex - 6) {
+                        val angle3250 =
+                            localTraceAngleDeg3250(
+                                pts3250 = pts3250,
+                                center3250 = i3250,
+                                halfWindow3250 = 6
+                            )
+
+                        if (angle3250 != null) {
+                            val prev3250 = previousAngle3250
+                            if (prev3250 != null) {
+                                val delta3250 =
+                                    undirectedDeltaDeg3250(
+                                        prev3250,
+                                        angle3250
+                                    )
+
+                                comparedSamples3250++
+                                localComparisons3250++
+                                maxTurnDeg3250 = max(maxTurnDeg3250, delta3250)
+
+                                if (delta3250 >= 35f) {
+                                    turn35Count3250++
+                                }
+                                if (delta3250 >= 55f) {
+                                    turn55Count3250++
+                                    localWild3250++
+                                }
+                            }
+                            previousAngle3250 = angle3250
+                        }
+
+                        i3250 += 4
+                    }
+
+                    if (
+                        localComparisons3250 >= 3 &&
+                        localWild3250 >= 2
+                    ) {
+                        wildPolys3250++
+                    }
+                }
+
+                val wildRatio3250 =
+                    if (comparedSamples3250 > 0) {
+                        turn55Count3250.toFloat() / comparedSamples3250.toFloat()
+                    } else {
+                        0f
+                    }
+
+                Log.d(
+                    TAG,
+                    "POLY_TRACE_COHERENCE3250[$eye3250][$source3250] " +
+                            "polys=${polys3250.size} " +
+                            "samples=$comparedSamples3250 " +
+                            "turn35=$turn35Count3250 turn55=$turn55Count3250 " +
+                            "wildPolys=$wildPolys3250 " +
+                            "wildRatio=${fmt33250(wildRatio3250)} " +
+                            "maxTurnDeg=${fmt13250(maxTurnDeg3250)} " +
+                            "window=13 sampleStep=4 authorityChanged=false"
+                )
+            }
+
             // DUMPS: dos gray de referencia + seis polilíneas (tres por ojo).
             val blankOd3250 = ByteArray(edgePackOd3250.w3250 * edgePackOd3250.h3250)
             val blankOi3250 = ByteArray(edgePackOi3250.w3250 * edgePackOi3250.h3250)
@@ -1753,6 +1867,46 @@ object DnpFacePipeline3250 {
                 edgePackOi3250.w3250, edgePackOi3250.h3250,
                 compareResult3250(emptyList(), edgePackOi3250.w3250, edgePackOi3250.h3250),
                 "OI_GRAY_HALF_RESTORED_COMPARE_3250.png", false, 1f, 0f, 0
+            )
+
+
+            // BINARIOS ANTES DE findContours: permiten separar problema de EdgeMap
+            // de problema de construcción/recorrido de polilínea.
+            com.dg.precaldnp.vision.EdgeMapPolylineDebugRenderer3250.dump3250(
+                ctx, halfMarcoOdHard3250,
+                edgePackOd3250.w3250, edgePackOd3250.h3250,
+                compareResult3250(emptyList(), edgePackOd3250.w3250, edgePackOd3250.h3250),
+                "OD_EDGE_HALF_MARCO_3250.png", false, 1f, 0f, 0
+            )
+            com.dg.precaldnp.vision.EdgeMapPolylineDebugRenderer3250.dump3250(
+                ctx, halfMarcoOiHard3250,
+                edgePackOi3250.w3250, edgePackOi3250.h3250,
+                compareResult3250(emptyList(), edgePackOi3250.w3250, edgePackOi3250.h3250),
+                "OI_EDGE_HALF_MARCO_3250.png", false, 1f, 0f, 0
+            )
+            com.dg.precaldnp.vision.EdgeMapPolylineDebugRenderer3250.dump3250(
+                ctx, halfOldPackOd3250.detectorInputU83250,
+                edgePackOd3250.w3250, edgePackOd3250.h3250,
+                compareResult3250(emptyList(), edgePackOd3250.w3250, edgePackOd3250.h3250),
+                "OD_EDGE_HALF_OLD_3250.png", false, 1f, 0f, 0
+            )
+            com.dg.precaldnp.vision.EdgeMapPolylineDebugRenderer3250.dump3250(
+                ctx, halfOldPackOi3250.detectorInputU83250,
+                edgePackOi3250.w3250, edgePackOi3250.h3250,
+                compareResult3250(emptyList(), edgePackOi3250.w3250, edgePackOi3250.h3250),
+                "OI_EDGE_HALF_OLD_3250.png", false, 1f, 0f, 0
+            )
+            com.dg.precaldnp.vision.EdgeMapPolylineDebugRenderer3250.dump3250(
+                ctx, officialEdgeInputOdU83250,
+                edgePackOd3250.w3250, edgePackOd3250.h3250,
+                compareResult3250(emptyList(), edgePackOd3250.w3250, edgePackOd3250.h3250),
+                "OD_EDGE_MAP_ACTUAL_BINARY_3250.png", false, 1f, 0f, 0
+            )
+            com.dg.precaldnp.vision.EdgeMapPolylineDebugRenderer3250.dump3250(
+                ctx, officialEdgeInputOiU83250,
+                edgePackOi3250.w3250, edgePackOi3250.h3250,
+                compareResult3250(emptyList(), edgePackOi3250.w3250, edgePackOi3250.h3250),
+                "OI_EDGE_MAP_ACTUAL_BINARY_3250.png", false, 1f, 0f, 0
             )
 
             com.dg.precaldnp.vision.EdgeMapPolylineDebugRenderer3250.dump3250(
@@ -1821,6 +1975,25 @@ object DnpFacePipeline3250 {
                 edgePolysOi3250.polylines.size, officialEdgePolysOi3250,
                 edgePackOi3250.w3250, edgePackOi3250.h3250,
                 authority3250 = true, graySource3250 = "FULL_ROI"
+            )
+
+            logPolylineTraceCoherence3250(
+                "OD", "HALF_MARCO", halfMarcoUsedOd3250
+            )
+            logPolylineTraceCoherence3250(
+                "OI", "HALF_MARCO", halfMarcoUsedOi3250
+            )
+            logPolylineTraceCoherence3250(
+                "OD", "HALF_OLD", halfOldUsedOd3250
+            )
+            logPolylineTraceCoherence3250(
+                "OI", "HALF_OLD", halfOldUsedOi3250
+            )
+            logPolylineTraceCoherence3250(
+                "OD", "EDGE_MAP_ACTUAL", officialEdgePolysOd3250
+            )
+            logPolylineTraceCoherence3250(
+                "OI", "EDGE_MAP_ACTUAL", officialEdgePolysOi3250
             )
 
             logEdgeDelta3250("OD", "HALF_MARCO", halfMarcoOdHard3250, officialEdgeInputOdU83250)
