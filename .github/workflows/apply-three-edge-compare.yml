@@ -60,3 +60,5 @@ jobs:
           git diff --cached --check
           git commit -m "refactor: comparar HALF MARCO OLD contra EdgeMap autoridad [three-edge-done]"
           git push origin HEAD:recover-half-marco-oldedgemap-20261005
+
+# retrigger after contract correction
