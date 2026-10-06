@@ -1852,7 +1852,7 @@ object DnpFacePipeline3250 {
                 )
             }
 
-            // DUMPS: dos gray de referencia + seis polilíneas (tres por ojo).
+            // DUMPS: dos gray de referencia + seis polilíneas: HALF_MARCO, HALF_OLD_EDGEMAP y EDGE_MAP_ACTUAL.
             val blankOd3250 = ByteArray(edgePackOd3250.w3250 * edgePackOd3250.h3250)
             val blankOi3250 = ByteArray(edgePackOi3250.w3250 * edgePackOi3250.h3250)
 
@@ -1870,45 +1870,6 @@ object DnpFacePipeline3250 {
             )
 
 
-            // BINARIOS ANTES DE findContours: permiten separar problema de EdgeMap
-            // de problema de construcción/recorrido de polilínea.
-            com.dg.precaldnp.vision.EdgeMapPolylineDebugRenderer3250.dump3250(
-                ctx, halfMarcoOdHard3250,
-                edgePackOd3250.w3250, edgePackOd3250.h3250,
-                compareResult3250(emptyList(), edgePackOd3250.w3250, edgePackOd3250.h3250),
-                "OD_EDGE_HALF_MARCO_3250.png", false, 1f, 0f, 0
-            )
-            com.dg.precaldnp.vision.EdgeMapPolylineDebugRenderer3250.dump3250(
-                ctx, halfMarcoOiHard3250,
-                edgePackOi3250.w3250, edgePackOi3250.h3250,
-                compareResult3250(emptyList(), edgePackOi3250.w3250, edgePackOi3250.h3250),
-                "OI_EDGE_HALF_MARCO_3250.png", false, 1f, 0f, 0
-            )
-            com.dg.precaldnp.vision.EdgeMapPolylineDebugRenderer3250.dump3250(
-                ctx, halfOldPackOd3250.detectorInputU83250,
-                edgePackOd3250.w3250, edgePackOd3250.h3250,
-                compareResult3250(emptyList(), edgePackOd3250.w3250, edgePackOd3250.h3250),
-                "OD_EDGE_HALF_OLD_3250.png", false, 1f, 0f, 0
-            )
-            com.dg.precaldnp.vision.EdgeMapPolylineDebugRenderer3250.dump3250(
-                ctx, halfOldPackOi3250.detectorInputU83250,
-                edgePackOi3250.w3250, edgePackOi3250.h3250,
-                compareResult3250(emptyList(), edgePackOi3250.w3250, edgePackOi3250.h3250),
-                "OI_EDGE_HALF_OLD_3250.png", false, 1f, 0f, 0
-            )
-            com.dg.precaldnp.vision.EdgeMapPolylineDebugRenderer3250.dump3250(
-                ctx, officialEdgeInputOdU83250,
-                edgePackOd3250.w3250, edgePackOd3250.h3250,
-                compareResult3250(emptyList(), edgePackOd3250.w3250, edgePackOd3250.h3250),
-                "OD_EDGE_MAP_ACTUAL_BINARY_3250.png", false, 1f, 0f, 0
-            )
-            com.dg.precaldnp.vision.EdgeMapPolylineDebugRenderer3250.dump3250(
-                ctx, officialEdgeInputOiU83250,
-                edgePackOi3250.w3250, edgePackOi3250.h3250,
-                compareResult3250(emptyList(), edgePackOi3250.w3250, edgePackOi3250.h3250),
-                "OI_EDGE_MAP_ACTUAL_BINARY_3250.png", false, 1f, 0f, 0
-            )
-
             com.dg.precaldnp.vision.EdgeMapPolylineDebugRenderer3250.dump3250(
                 ctx, blankOd3250, edgePackOd3250.w3250, edgePackOd3250.h3250,
                 compareResult3250(halfMarcoUsedOd3250, edgePackOd3250.w3250, edgePackOd3250.h3250),
@@ -1922,12 +1883,12 @@ object DnpFacePipeline3250 {
             com.dg.precaldnp.vision.EdgeMapPolylineDebugRenderer3250.dump3250(
                 ctx, blankOd3250, edgePackOd3250.w3250, edgePackOd3250.h3250,
                 compareResult3250(halfOldUsedOd3250, edgePackOd3250.w3250, edgePackOd3250.h3250),
-                "OD_POLY_HALF_OLD_3250.png", false, 2f, 0f, 0
+                "OD_POLY_HALF_OLD_EDGEMAP_3250.png", false, 2f, 0f, 0
             )
             com.dg.precaldnp.vision.EdgeMapPolylineDebugRenderer3250.dump3250(
                 ctx, blankOi3250, edgePackOi3250.w3250, edgePackOi3250.h3250,
                 compareResult3250(halfOldUsedOi3250, edgePackOi3250.w3250, edgePackOi3250.h3250),
-                "OI_POLY_HALF_OLD_3250.png", false, 2f, 0f, 0
+                "OI_POLY_HALF_OLD_EDGEMAP_3250.png", false, 2f, 0f, 0
             )
             com.dg.precaldnp.vision.EdgeMapPolylineDebugRenderer3250.dump3250(
                 ctx, blankOd3250, edgePackOd3250.w3250, edgePackOd3250.h3250,
@@ -1953,13 +1914,13 @@ object DnpFacePipeline3250 {
                 authority3250 = false, graySource3250 = "HALF_RESTORED"
             )
             logEdgeCompare3250(
-                "OD", "HALF_OLD", halfOldPackOd3250.detectorInputU83250,
+                "OD", "HALF_OLD_EDGEMAP", halfOldPackOd3250.detectorInputU83250,
                 halfOldRawPolysOd3250.polylines.size, halfOldUsedOd3250,
                 edgePackOd3250.w3250, edgePackOd3250.h3250,
                 authority3250 = false, graySource3250 = "HALF_RESTORED"
             )
             logEdgeCompare3250(
-                "OI", "HALF_OLD", halfOldPackOi3250.detectorInputU83250,
+                "OI", "HALF_OLD_EDGEMAP", halfOldPackOi3250.detectorInputU83250,
                 halfOldRawPolysOi3250.polylines.size, halfOldUsedOi3250,
                 edgePackOi3250.w3250, edgePackOi3250.h3250,
                 authority3250 = false, graySource3250 = "HALF_RESTORED"
@@ -1984,10 +1945,10 @@ object DnpFacePipeline3250 {
                 "OI", "HALF_MARCO", halfMarcoUsedOi3250
             )
             logPolylineTraceCoherence3250(
-                "OD", "HALF_OLD", halfOldUsedOd3250
+                "OD", "HALF_OLD_EDGEMAP", halfOldUsedOd3250
             )
             logPolylineTraceCoherence3250(
-                "OI", "HALF_OLD", halfOldUsedOi3250
+                "OI", "HALF_OLD_EDGEMAP", halfOldUsedOi3250
             )
             logPolylineTraceCoherence3250(
                 "OD", "EDGE_MAP_ACTUAL", officialEdgePolysOd3250
@@ -1998,13 +1959,13 @@ object DnpFacePipeline3250 {
 
             logEdgeDelta3250("OD", "HALF_MARCO", halfMarcoOdHard3250, officialEdgeInputOdU83250)
             logEdgeDelta3250("OI", "HALF_MARCO", halfMarcoOiHard3250, officialEdgeInputOiU83250)
-            logEdgeDelta3250("OD", "HALF_OLD", halfOldPackOd3250.detectorInputU83250, officialEdgeInputOdU83250)
-            logEdgeDelta3250("OI", "HALF_OLD", halfOldPackOi3250.detectorInputU83250, officialEdgeInputOiU83250)
+            logEdgeDelta3250("OD", "HALF_OLD_EDGEMAP", halfOldPackOd3250.detectorInputU83250, officialEdgeInputOdU83250)
+            logEdgeDelta3250("OI", "HALF_OLD_EDGEMAP", halfOldPackOi3250.detectorInputU83250, officialEdgeInputOiU83250)
 
             Log.d(
                 TAG,
                 "EDGE_COMPARE_SUMMARY3250 authority=EDGE_MAP_ACTUAL " +
-                        "candidates=HALF_MARCO,HALF_OLD " +
+                        "candidates=HALF_MARCO,HALF_OLD_EDGEMAP " +
                         "halfScale=$SUBSAMPLE_SCALE_3250 " +
                         "precalEdgeMapUntouched=true"
             )
