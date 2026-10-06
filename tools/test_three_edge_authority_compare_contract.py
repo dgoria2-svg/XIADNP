@@ -52,8 +52,10 @@ need('EDGE_COMPARE_DELTA3250[' in text,
      "faltan logs de aporte diferencial contra EdgeMap actual")
 need('candidateOnlyNZ=' in text and 'authorityOnlyNZ=' in text and 'sharedNZ=' in text,
      "faltan métricas de solapamiento/aporte")
-need('authority=true' in text and 'authority=false' in text,
-     "logs no distinguen autoridad de candidatos")
+need(text.count('authority3250 = true') >= 2,
+     "EDGE_MAP_ACTUAL no está marcado como autoridad en OD/OI")
+need(text.count('authority3250 = false') >= 4,
+     "HALF_MARCO/HALF_OLD no están marcados como candidatos en OD/OI")
 
 # HALF OLD debe seguir aislado; Precal/EdgeMapBuilder no puede consumir score HALF.
 HALF = ROOT / "app/src/main/java/com/dg/precaldnp/vision/DnpHalfOldEdgeMap3250.kt"
