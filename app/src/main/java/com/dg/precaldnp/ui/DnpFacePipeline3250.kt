@@ -242,7 +242,9 @@ object DnpFacePipeline3250 {
         val originalUriStr: String,
         val dbgPath3250: String?,
         val metrics: DnpMetrics3250,
-        val finalAnnotatedUriStr3250: String? = null   // ✅ nuevo (no rompe)
+        val finalAnnotatedUriStr3250: String? = null,
+        // Vista de auditoría V10 para Results. No cambia métricas ni autoridad.
+        val v10PreviewUriStr3250: String? = null
     )
 
     data class CaptureQuality3250(
@@ -1978,6 +1980,52 @@ object DnpFacePipeline3250 {
         )
 
         // ==============================================================
+        // RGB VECTOR + NMS, RECORTADO POR CORREDOR V9
+        //
+        // El EdgeMap 10 permanece intacto. Este 11 sólo conserva evidencia
+        // dentro de +/-5 mm del FIL ya colocado por V9.
+        // ==============================================================
+        if (DEBUG_DNPAPP_DETECTOR_EDGE_3250) {
+            traceStage3250("dnpapp_rgb_vector_v9_corridor_od") {
+                DetectorBinaryEdgeAudit3250
+                    .buildAndDumpV9Corridor3250(
+                        ctx3250 = ctx,
+                        stillBmp3250 = stillBmp,
+                        roiRectGlobal3250 = roiOdEdgeGlobal3250,
+                        eyeLabel3250 = "OD",
+                        v9FilPtsLocal3250 =
+                            v9FitOd3250
+                                ?.transformedFilPtsPx3250
+                                ?: emptyList(),
+                        v9PxPerMm3250 =
+                            v9FitOd3250
+                                ?.pxPerMm3250
+                                ?: Float.NaN,
+                        corridorHalfWidthMm3250 = 5.0f
+                    )
+            }
+
+            traceStage3250("dnpapp_rgb_vector_v9_corridor_oi") {
+                DetectorBinaryEdgeAudit3250
+                    .buildAndDumpV9Corridor3250(
+                        ctx3250 = ctx,
+                        stillBmp3250 = stillBmp,
+                        roiRectGlobal3250 = roiOiEdgeGlobal3250,
+                        eyeLabel3250 = "OI",
+                        v9FilPtsLocal3250 =
+                            v9FitOi3250
+                                ?.transformedFilPtsPx3250
+                                ?: emptyList(),
+                        v9PxPerMm3250 =
+                            v9FitOi3250
+                                ?.pxPerMm3250
+                                ?: Float.NaN,
+                        corridorHalfWidthMm3250 = 5.0f
+                    )
+            }
+        }
+
+        // ==============================================================
         // GLOBAL FIL REGISTRATION 3250 - AUDIT ONLY
         //
         // V8 fija la escala. Este experimento resuelve solamente:
@@ -2015,33 +2063,58 @@ object DnpFacePipeline3250 {
                 )
             }
 
-        if (DEBUG_DNP_AUTHORITY_V10_DUMPS_3250) {
-            traceStage3250("global_fil_registration_od_dump") {
-                GlobalFilRegistration3250.dump3250(
-                    ctx3250 = ctx,
-                    side3250 = "OD",
-                    grayRoiU83250 = edgePackOd3250.grayU83250,
-                    roiW3250 = edgePackOd3250.w3250,
-                    roiH3250 = edgePackOd3250.h3250,
-                    evidencePolys3250 = officialEdgePolysOd3250,
-                    result3250 = globalFilAuditOd3250,
-                    name3250 = "OD_GLOBALFIL_V10_3250.png"
-                )
-            }
+        var v10DumpOdUri3250: String? = null
+        var v10DumpOiUri3250: String? = null
 
-            traceStage3250("global_fil_registration_oi_dump") {
-                GlobalFilRegistration3250.dump3250(
-                    ctx3250 = ctx,
-                    side3250 = "OI",
-                    grayRoiU83250 = edgePackOi3250.grayU83250,
-                    roiW3250 = edgePackOi3250.w3250,
-                    roiH3250 = edgePackOi3250.h3250,
-                    evidencePolys3250 = officialEdgePolysOi3250,
-                    result3250 = globalFilAuditOi3250,
-                    name3250 = "OI_GLOBALFIL_V10_3250.png"
-                )
-            }
+        if (DEBUG_DNP_AUTHORITY_V10_DUMPS_3250) {
+            v10DumpOdUri3250 =
+                traceStage3250("global_fil_registration_od_dump") {
+                    GlobalFilRegistration3250.dump3250(
+                        ctx3250 = ctx,
+                        side3250 = "OD",
+                        grayRoiU83250 = edgePackOd3250.grayU83250,
+                        roiW3250 = edgePackOd3250.w3250,
+                        roiH3250 = edgePackOd3250.h3250,
+                        evidencePolys3250 = officialEdgePolysOd3250,
+                        result3250 = globalFilAuditOd3250,
+                        name3250 = "OD_GLOBALFIL_V10_3250.png"
+                    )
+                }
+
+            v10DumpOiUri3250 =
+                traceStage3250("global_fil_registration_oi_dump") {
+                    GlobalFilRegistration3250.dump3250(
+                        ctx3250 = ctx,
+                        side3250 = "OI",
+                        grayRoiU83250 = edgePackOi3250.grayU83250,
+                        roiW3250 = edgePackOi3250.w3250,
+                        roiH3250 = edgePackOi3250.h3250,
+                        evidencePolys3250 = officialEdgePolysOi3250,
+                        result3250 = globalFilAuditOi3250,
+                        name3250 = "OI_GLOBALFIL_V10_3250.png"
+                    )
+                }
         }
+
+        val v10ResultsPreviewUri3250 =
+            if (
+                DEBUG_DNP_AUTHORITY_V10_DUMPS_3250 &&
+                (
+                    !v10DumpOdUri3250.isNullOrBlank() ||
+                    !v10DumpOiUri3250.isNullOrBlank()
+                )
+            ) {
+                traceStage3250("global_fil_registration_results_preview") {
+                    GlobalFilRegistration3250
+                        .combineDumpsForResults3250(
+                            ctx3250 = ctx,
+                            odUriStr3250 = v10DumpOdUri3250,
+                            oiUriStr3250 = v10DumpOiUri3250
+                        )
+                }
+            } else {
+                null
+            }
 
         Log.d(
             TAG,
@@ -3875,9 +3948,14 @@ object DnpFacePipeline3250 {
             metrics =
                 metricsForUi3250,
 
-            // IMAGEN que verá la app = V9.
+            // Imagen oficial / compartida: conserva el camino actual.
             finalAnnotatedUriStr3250 =
-                finalAnnotated3250
+                finalAnnotated3250,
+
+            // Results muestra esta vista V10 si está disponible.
+            // No cambia métricas ni autoridad.
+            v10PreviewUriStr3250 =
+                v10ResultsPreviewUri3250
         )
 
     }
