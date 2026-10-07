@@ -5,6 +5,7 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.util.Log
 import android.widget.Button
 import android.widget.ImageView
 import android.widget.TextView
@@ -24,6 +25,7 @@ import java.util.Locale
 class ResultsActivity : ComponentActivity() {
 
     companion object {
+        private const val TAG = "ResultsActivity3250"
         const val KEY_RESULT = "key_measurement_result"
         private const val STATE_RESULT = "state_result"
 
@@ -116,6 +118,16 @@ class ResultsActivity : ComponentActivity() {
 
         // 5) SHARE: conserva el resultado oficial actual; V10 NO participa.
         shareUri = annotatedUri ?: rawUri ?: originalUri ?: dbgUri
+
+        Log.d(
+            TAG,
+            "RESULTS_INPUT3250 " +
+                    "hasResult=${result != null} " +
+                    "annotated=${result?.annotatedPath ?: "null"} " +
+                    "original=${result?.originalPath ?: "null"} " +
+                    "raw=${rawExtra ?: "null"} " +
+                    "view=${imgUriForView ?: "null"}"
+        )
 
         // 6) UI
         bindUi(
