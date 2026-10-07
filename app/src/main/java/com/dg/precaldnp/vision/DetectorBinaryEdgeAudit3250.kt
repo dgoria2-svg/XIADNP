@@ -17,7 +17,9 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import kotlin.math.max
+import kotlin.math.min
 import kotlin.math.roundToInt
+import kotlin.math.sqrt
 
 /**
  * Auditoría aislada del EdgeMap histórico de dnpapp que alimentaba
@@ -54,6 +56,13 @@ object DetectorBinaryEdgeAudit3250 {
     private const val BRIDGE_GAP_PX_3250 = 5
     private const val BRIDGE_MIN_RUN_PX_3250 = 2
 
+    // EdgeMap alternativo RGB vectorial (auditoría aislada).
+    // Se normaliza por P99.5 para evitar que reflejos aislados dominen todo el ROI.
+    // El binario usa histéresis: STRONG si >=55; WEAK si >=20 y conectado a STRONG.
+    private const val RGB_VECTOR_CAP_PCTL_3250 = 0.995
+    private const val RGB_VECTOR_WEAK_3250 = 20
+    private const val RGB_VECTOR_STRONG_3250 = 55
+
     data class Result3250(
         val edgePostU83250: ByteArray,
         val w3250: Int,
@@ -72,6 +81,17 @@ object DetectorBinaryEdgeAudit3250 {
         val thrB3250: Int,
         val thrG3250: Int,
         val thrR3250: Int,
+        val rawNz3250: Int,
+        val postNz3250: Int
+    )
+
+    data class VectorColorResult3250(
+        val edgePostU83250: ByteArray,
+        val w3250: Int,
+        val h3250: Int,
+        val capMagnitude3250: Double,
+        val weakNz3250: Int,
+        val strongNz3250: Int,
         val rawNz3250: Int,
         val postNz3250: Int
     )
@@ -126,6 +146,36 @@ object DetectorBinaryEdgeAudit3250 {
                     "rawNZ=${colorResult3250.rawNz3250} " +
                     "postNZ=${colorResult3250.postNz3250} " +
                     "fusion=OR_BGR masksApplied=false"
+        )
+
+        val vectorResult3250 =
+            buildVectorColorEdge3250(
+                stillBmp3250 = stillBmp3250,
+                roiRectGlobal3250 = roiRectGlobal3250
+            )
+
+        saveU8Png3250(
+            ctx3250 = ctx3250,
+            dataU83250 = vectorResult3250.edgePostU83250,
+            w3250 = vectorResult3250.w3250,
+            h3250 = vectorResult3250.h3250,
+            baseName3250 =
+                "${eyeLabel3250}_EDGE_DNPAPP_10_RGB_VECTOR_P995_W20_S55_NOMASK_3250"
+        )
+
+        Log.d(
+            TAG,
+            "DNPAPP_RGB_VECTOR_EDGE3250[$eyeLabel3250] " +
+                    "roi=${vectorResult3250.w3250}x${vectorResult3250.h3250} " +
+                    "capPctl=$RGB_VECTOR_CAP_PCTL_3250 " +
+                    "capMag=${"%.3f".format(Locale.US, vectorResult3250.capMagnitude3250)} " +
+                    "weak=$RGB_VECTOR_WEAK_3250 " +
+                    "strong=$RGB_VECTOR_STRONG_3250 " +
+                    "weakNZ=${vectorResult3250.weakNz3250} " +
+                    "strongNZ=${vectorResult3250.strongNz3250} " +
+                    "rawNZ=${vectorResult3250.rawNz3250} " +
+                    "postNZ=${vectorResult3250.postNz3250} " +
+                    "fusion=DI_ZENZO_RGB masksApplied=false"
         )
 
         Log.d(
@@ -387,6 +437,511 @@ object DetectorBinaryEdgeAudit3250 {
         }
     }
 
+
+
+    /**
+     * EdgeMap alternativo RGB vectorial.
+     *
+     * BGR -> Gaussian 3x3 por canal -> Scharr X/Y CV_32F ->
+     * tensor de estructura de color (Di Zenzo) -> magnitud máxima ->
+     * normalización robusta P99.5 -> histéresis 20/55 ->
+     * mismo postproceso geométrico histórico.
+     *
+     * No usa GRAY, Canny, máscaras ni polilíneas.
+     * Produce solamente el binario final de auditoría.
+     */
+    private fun buildVectorColorEdge3250(
+        stillBmp3250: Bitmap,
+        roiRectGlobal3250: Rect
+    ): VectorColorResult3250 {
+
+        val roi3250 =
+            clampRect3250(
+                roiRectGlobal3250,
+                stillBmp3250.width,
+                stillBmp3250.height
+            )
+
+        require(
+            roi3250.width() > 4 &&
+                    roi3250.height() > 4
+        )
+
+        val w3250 = roi3250.width()
+        val h3250 = roi3250.height()
+        val n3250 = w3250 * h3250
+
+        val roiBmp3250 =
+            Bitmap.createBitmap(
+                stillBmp3250,
+                roi3250.left,
+                roi3250.top,
+                w3250,
+                h3250
+            )
+
+        val rgba3250 = Mat()
+        val bgr3250 = Mat()
+        val channels3250 = ArrayList<Mat>(3)
+
+        val blurredChannels3250 = ArrayList<Mat>(3)
+        val gxChannels3250 = ArrayList<Mat>(3)
+        val gyChannels3250 = ArrayList<Mat>(3)
+
+        try {
+            Utils.bitmapToMat(
+                roiBmp3250,
+                rgba3250
+            )
+
+            when (rgba3250.channels()) {
+                4 ->
+                    Imgproc.cvtColor(
+                        rgba3250,
+                        bgr3250,
+                        Imgproc.COLOR_RGBA2BGR
+                    )
+
+                3 ->
+                    rgba3250.copyTo(
+                        bgr3250
+                    )
+
+                1 ->
+                    Imgproc.cvtColor(
+                        rgba3250,
+                        bgr3250,
+                        Imgproc.COLOR_GRAY2BGR
+                    )
+
+                else ->
+                    error(
+                        "DNPAPP_RGB_VECTOR_EDGE3250 channels inesperados=${rgba3250.channels()}"
+                    )
+            }
+
+            org.opencv.core.Core.split(
+                bgr3250,
+                channels3250
+            )
+
+            require(channels3250.size == 3) {
+                "DNPAPP_RGB_VECTOR_EDGE3250 esperaba BGR de 3 canales actual=${channels3250.size}"
+            }
+
+            for (channel3250 in channels3250) {
+                val blur3250 = Mat()
+                val gx3250 = Mat()
+                val gy3250 = Mat()
+
+                Imgproc.GaussianBlur(
+                    channel3250,
+                    blur3250,
+                    Size(
+                        BLUR_K_3250.toDouble(),
+                        BLUR_K_3250.toDouble()
+                    ),
+                    0.0
+                )
+
+                Imgproc.Scharr(
+                    blur3250,
+                    gx3250,
+                    CvType.CV_32F,
+                    1,
+                    0,
+                    SCHARR_WEIGHT_3250,
+                    0.0
+                )
+
+                Imgproc.Scharr(
+                    blur3250,
+                    gy3250,
+                    CvType.CV_32F,
+                    0,
+                    1,
+                    SCHARR_WEIGHT_3250,
+                    0.0
+                )
+
+                blurredChannels3250.add(
+                    blur3250
+                )
+                gxChannels3250.add(
+                    gx3250
+                )
+                gyChannels3250.add(
+                    gy3250
+                )
+            }
+
+            val gxB3250 = FloatArray(n3250)
+            val gxG3250 = FloatArray(n3250)
+            val gxR3250 = FloatArray(n3250)
+
+            val gyB3250 = FloatArray(n3250)
+            val gyG3250 = FloatArray(n3250)
+            val gyR3250 = FloatArray(n3250)
+
+            gxChannels3250[0].get(0, 0, gxB3250)
+            gxChannels3250[1].get(0, 0, gxG3250)
+            gxChannels3250[2].get(0, 0, gxR3250)
+
+            gyChannels3250[0].get(0, 0, gyB3250)
+            gyChannels3250[1].get(0, 0, gyG3250)
+            gyChannels3250[2].get(0, 0, gyR3250)
+
+            val magnitude3250 =
+                FloatArray(n3250)
+
+            for (i3250 in 0 until n3250) {
+                val bx3250 =
+                    gxB3250[i3250].toDouble()
+                val gx3250 =
+                    gxG3250[i3250].toDouble()
+                val rx3250 =
+                    gxR3250[i3250].toDouble()
+
+                val by3250 =
+                    gyB3250[i3250].toDouble()
+                val gy3250 =
+                    gyG3250[i3250].toDouble()
+                val ry3250 =
+                    gyR3250[i3250].toDouble()
+
+                val gxx3250 =
+                    bx3250 * bx3250 +
+                            gx3250 * gx3250 +
+                            rx3250 * rx3250
+
+                val gyy3250 =
+                    by3250 * by3250 +
+                            gy3250 * gy3250 +
+                            ry3250 * ry3250
+
+                val gxy3250 =
+                    bx3250 * by3250 +
+                            gx3250 * gy3250 +
+                            rx3250 * ry3250
+
+                val diff3250 =
+                    gxx3250 - gyy3250
+
+                val disc3250 =
+                    sqrt(
+                        max(
+                            0.0,
+                            diff3250 * diff3250 +
+                                    4.0 * gxy3250 * gxy3250
+                        )
+                    )
+
+                val lambdaMax3250 =
+                    0.5 * (
+                            gxx3250 +
+                                    gyy3250 +
+                                    disc3250
+                            )
+
+                magnitude3250[i3250] =
+                    sqrt(
+                        max(
+                            0.0,
+                            lambdaMax3250
+                        )
+                    ).toFloat()
+            }
+
+            val capMagnitude3250 =
+                percentileFloat3250(
+                    values3250 = magnitude3250,
+                    percentile3250 = RGB_VECTOR_CAP_PCTL_3250
+                )
+                    .coerceAtLeast(
+                        1e-6
+                    )
+
+            val normalizedU83250 =
+                ByteArray(n3250)
+
+            var weakNz3250 = 0
+            var strongNz3250 = 0
+
+            for (i3250 in 0 until n3250) {
+                val normalized3250 =
+                    (
+                        magnitude3250[i3250].toDouble() /
+                                capMagnitude3250 *
+                                255.0
+                        )
+                        .coerceIn(
+                            0.0,
+                            255.0
+                        )
+                        .roundToInt()
+
+                normalizedU83250[i3250] =
+                    normalized3250
+                        .toByte()
+
+                if (
+                    normalized3250 >=
+                    RGB_VECTOR_WEAK_3250
+                ) {
+                    weakNz3250++
+                }
+
+                if (
+                    normalized3250 >=
+                    RGB_VECTOR_STRONG_3250
+                ) {
+                    strongNz3250++
+                }
+            }
+
+            val edgeRawU83250 =
+                hysteresis8Connected3250(
+                    normalizedU83250 = normalizedU83250,
+                    w3250 = w3250,
+                    h3250 = h3250,
+                    weak3250 = RGB_VECTOR_WEAK_3250,
+                    strong3250 = RGB_VECTOR_STRONG_3250
+                )
+
+            val edgeRaw3250 =
+                Mat(
+                    h3250,
+                    w3250,
+                    CvType.CV_8UC1
+                ).apply {
+                    put(
+                        0,
+                        0,
+                        edgeRawU83250
+                    )
+                }
+
+            val edgePost3250 =
+                try {
+                    postProcessEdgeU83250(
+                        srcU83250 = edgeRaw3250,
+                        closeRadius3250 = CLOSE_RADIUS_3250,
+                        bridgeGapPx3250 = BRIDGE_GAP_PX_3250,
+                        bridgeMinRunPx3250 = BRIDGE_MIN_RUN_PX_3250,
+                        dilateIters3250 = DILATE_ITERS_3250
+                    )
+                } finally {
+                    edgeRaw3250.release()
+                }
+
+            return try {
+                val postU83250 =
+                    matU8ToByteArray3250(
+                        edgePost3250
+                    )
+
+                VectorColorResult3250(
+                    edgePostU83250 =
+                        postU83250,
+                    w3250 =
+                        w3250,
+                    h3250 =
+                        h3250,
+                    capMagnitude3250 =
+                        capMagnitude3250,
+                    weakNz3250 =
+                        weakNz3250,
+                    strongNz3250 =
+                        strongNz3250,
+                    rawNz3250 =
+                        countNonZero3250(
+                            edgeRawU83250
+                        ),
+                    postNz3250 =
+                        countNonZero3250(
+                            postU83250
+                        )
+                )
+            } finally {
+                edgePost3250.release()
+            }
+        } finally {
+            gyChannels3250.forEach {
+                it.release()
+            }
+
+            gxChannels3250.forEach {
+                it.release()
+            }
+
+            blurredChannels3250.forEach {
+                it.release()
+            }
+
+            channels3250.forEach {
+                it.release()
+            }
+
+            rgba3250.release()
+            bgr3250.release()
+            roiBmp3250.recycle()
+        }
+    }
+
+    private fun percentileFloat3250(
+        values3250: FloatArray,
+        percentile3250: Double
+    ): Double {
+
+        require(values3250.isNotEmpty())
+
+        val sorted3250 =
+            values3250.copyOf()
+
+        sorted3250.sort()
+
+        val p3250 =
+            percentile3250
+                .coerceIn(
+                    0.0,
+                    1.0
+                )
+
+        val index3250 =
+            (
+                (sorted3250.size - 1) *
+                        p3250
+                )
+                .roundToInt()
+                .coerceIn(
+                    0,
+                    sorted3250.size - 1
+                )
+
+        return sorted3250[index3250]
+            .toDouble()
+    }
+
+    /**
+     * Histéresis clásica sin adelgazar:
+     * STRONG entra seguro; WEAK entra sólo si está 8-conectado a algún STRONG.
+     *
+     * La salida sigue siendo binaria 0/255 y conserva el espesor que luego
+     * controla el postproceso histórico.
+     */
+    private fun hysteresis8Connected3250(
+        normalizedU83250: ByteArray,
+        w3250: Int,
+        h3250: Int,
+        weak3250: Int,
+        strong3250: Int
+    ): ByteArray {
+
+        require(
+            normalizedU83250.size ==
+                    w3250 * h3250
+        )
+
+        require(
+            weak3250 in 1..254 &&
+                    strong3250 in (weak3250 + 1)..255
+        )
+
+        val n3250 =
+            normalizedU83250.size
+
+        val out3250 =
+            ByteArray(n3250)
+
+        val weakMask3250 =
+            BooleanArray(n3250)
+
+        val queue3250 =
+            IntArray(n3250)
+
+        var head3250 = 0
+        var tail3250 = 0
+
+        for (i3250 in 0 until n3250) {
+            val v3250 =
+                normalizedU83250[i3250]
+                    .toInt() and 0xFF
+
+            if (v3250 >= weak3250) {
+                weakMask3250[i3250] = true
+            }
+
+            if (v3250 >= strong3250) {
+                out3250[i3250] =
+                    0xFF.toByte()
+
+                queue3250[tail3250++] =
+                    i3250
+            }
+        }
+
+        val dx3250 =
+            intArrayOf(
+                -1, 0, 1,
+                -1,    1,
+                -1, 0, 1
+            )
+
+        val dy3250 =
+            intArrayOf(
+                -1, -1, -1,
+                 0,      0,
+                 1,  1,  1
+            )
+
+        while (head3250 < tail3250) {
+            val idx3250 =
+                queue3250[head3250++]
+
+            val x3250 =
+                idx3250 % w3250
+
+            val y3250 =
+                idx3250 / w3250
+
+            for (k3250 in 0 until 8) {
+                val xx3250 =
+                    x3250 + dx3250[k3250]
+
+                val yy3250 =
+                    y3250 + dy3250[k3250]
+
+                if (
+                    xx3250 !in 0 until w3250 ||
+                    yy3250 !in 0 until h3250
+                ) {
+                    continue
+                }
+
+                val nIdx3250 =
+                    yy3250 * w3250 +
+                            xx3250
+
+                if (
+                    !weakMask3250[nIdx3250] ||
+                    (
+                        out3250[nIdx3250]
+                            .toInt() and 0xFF
+                    ) != 0
+                ) {
+                    continue
+                }
+
+                out3250[nIdx3250] =
+                    0xFF.toByte()
+
+                queue3250[tail3250++] =
+                    nIdx3250
+            }
+        }
+
+        return out3250
+    }
 
     private data class ChannelRawEdge3250(
         val edgeRaw3250: Mat,
