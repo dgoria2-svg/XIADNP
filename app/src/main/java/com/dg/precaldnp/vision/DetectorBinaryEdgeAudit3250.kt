@@ -26,9 +26,10 @@ import kotlin.math.roundToInt
  * IMPORTANTE:
  * - No participa de la autoridad actual.
  * - No alimenta polilíneas, radial ni V10.
- * - Reproduce el edgePostU8 / "07_detector_input" histórico.
- * - Después aplica las máscaras anatómicas ya validadas por DNPxIA:
- *   HARD elimina toda evidencia; SOFT elimina sólo evidencia no-fuerte.
+ * - Reproduce el edgePostU8 / "07_detector_input" histórico SIN aplicar máscaras.
+ * - Las máscaras anatómicas actuales se usan solamente como overlay visual:
+ *   SOFT verde transparente suave, HARD verde transparente más intenso.
+ * - Ninguna máscara altera edgePostU8.
  *
  * Camino histórico:
  * gray -> Gaussian 3x3 -> Scharr X/Y -> max(absGx,absGy)
@@ -60,8 +61,8 @@ object DetectorBinaryEdgeAudit3250 {
         val thrScore3250: Int,
         val rawNz3250: Int,
         val postNz3250: Int,
-        val hardRemovedNz3250: Int,
-        val softRemovedNz3250: Int
+        val hardOverlapNz3250: Int,
+        val softOverlapNz3250: Int
     )
 
     fun buildAndDump3250(
@@ -86,7 +87,18 @@ object DetectorBinaryEdgeAudit3250 {
             w3250 = result3250.w3250,
             h3250 = result3250.h3250,
             baseName3250 =
-                "${eyeLabel3250}_EDGE_DNPAPP_DETECTOR_INPUT_3250"
+                "${eyeLabel3250}_EDGE_DNPAPP_07_DETECTOR_INPUT_NOMASK_3250"
+        )
+
+        saveMaskOverlayPng3250(
+            ctx3250 = ctx3250,
+            edgeU83250 = result3250.edgePostU83250,
+            hardMaskU83250 = hardVetoMaskU83250,
+            softMaskU83250 = softVetoMaskU83250,
+            w3250 = result3250.w3250,
+            h3250 = result3250.h3250,
+            baseName3250 =
+                "${eyeLabel3250}_EDGE_DNPAPP_08_DETECTOR_INPUT_MASKS_OVERLAY_3250"
         )
 
         Log.d(
@@ -97,8 +109,9 @@ object DetectorBinaryEdgeAudit3250 {
                     "pctl=$SCORE_PERCENTILE_3250 " +
                     "rawNZ=${result3250.rawNz3250} " +
                     "postNZ=${result3250.postNz3250} " +
-                    "hardRemoved=${result3250.hardRemovedNz3250} " +
-                    "softRemoved=${result3250.softRemovedNz3250}"
+                    "hardOverlap=${result3250.hardOverlapNz3250} " +
+                    "softOverlap=${result3250.softOverlapNz3250} " +
+                    "masksApplied=false"
         )
 
         return result3250
@@ -279,56 +292,36 @@ object DetectorBinaryEdgeAudit3250 {
                     dilateIters3250 = DILATE_ITERS_3250
                 )
 
-            // La máscara SOFT conserva evidencia fuerte de Scharr:
-            // reproducimos el mismo postproceso sólo sobre scoreBin para saber
-            // qué píxeles del resultado provienen de evidencia fuerte.
-            val strongPost3250 =
-                postProcessEdgeU83250(
-                    srcU83250 = scoreBin3250,
-                    closeRadius3250 = CLOSE_RADIUS_3250,
-                    bridgeGapPx3250 = BRIDGE_GAP_PX_3250,
-                    bridgeMinRunPx3250 = BRIDGE_MIN_RUN_PX_3250,
-                    dilateIters3250 = DILATE_ITERS_3250
-                )
-
             return try {
                 val rawU83250 =
                     matU8ToByteArray3250(edgeRaw3250)
 
+                // CONTRATO DE ESTA AUDITORÍA:
+                // edgePostU8 queda EXACTAMENTE como sale del generador histórico.
+                // HARD/SOFT no modifican ningún píxel.
                 val postU83250 =
                     matU8ToByteArray3250(edgePost3250)
 
-                val strongPostU83250 =
-                    matU8ToByteArray3250(strongPost3250)
-
-                var hardRemoved3250 = 0
-                var softRemoved3250 = 0
+                var hardOverlap3250 = 0
+                var softOverlap3250 = 0
 
                 for (i3250 in postU83250.indices) {
                     if ((postU83250[i3250].toInt() and 0xFF) == 0) {
                         continue
                     }
 
-                    val hard3250 =
+                    if (
                         hardVetoMaskU83250 != null &&
-                                (hardVetoMaskU83250[i3250].toInt() and 0xFF) != 0
-
-                    if (hard3250) {
-                        postU83250[i3250] = 0
-                        hardRemoved3250++
-                        continue
+                        (hardVetoMaskU83250[i3250].toInt() and 0xFF) != 0
+                    ) {
+                        hardOverlap3250++
                     }
 
-                    val soft3250 =
+                    if (
                         softVetoMaskU83250 != null &&
-                                (softVetoMaskU83250[i3250].toInt() and 0xFF) != 0
-
-                    val strong3250 =
-                        (strongPostU83250[i3250].toInt() and 0xFF) != 0
-
-                    if (soft3250 && !strong3250) {
-                        postU83250[i3250] = 0
-                        softRemoved3250++
+                        (softVetoMaskU83250[i3250].toInt() and 0xFF) != 0
+                    ) {
+                        softOverlap3250++
                     }
                 }
 
@@ -339,11 +332,10 @@ object DetectorBinaryEdgeAudit3250 {
                     thrScore3250 = scoreThr3250,
                     rawNz3250 = countNonZero3250(rawU83250),
                     postNz3250 = countNonZero3250(postU83250),
-                    hardRemovedNz3250 = hardRemoved3250,
-                    softRemovedNz3250 = softRemoved3250
+                    hardOverlapNz3250 = hardOverlap3250,
+                    softOverlapNz3250 = softOverlap3250
                 )
             } finally {
-                strongPost3250.release()
                 edgePost3250.release()
             }
         } finally {
@@ -723,6 +715,200 @@ object DetectorBinaryEdgeAudit3250 {
         )
     }
 
+    private fun saveMaskOverlayPng3250(
+        ctx3250: Context,
+        edgeU83250: ByteArray,
+        hardMaskU83250: ByteArray?,
+        softMaskU83250: ByteArray?,
+        w3250: Int,
+        h3250: Int,
+        baseName3250: String
+    ) {
+        val n3250 = w3250 * h3250
+
+        require(edgeU83250.size == n3250)
+        require(hardMaskU83250 == null || hardMaskU83250.size == n3250)
+        require(softMaskU83250 == null || softMaskU83250.size == n3250)
+
+        val pixels3250 = IntArray(n3250)
+
+        // Ambas máscaras son verdes.
+        // HARD usa mayor alpha sólo para distinguir intensidad visual.
+        val softAlpha3250 = 60
+        val hardAlpha3250 = 120
+
+        for (i3250 in 0 until n3250) {
+            val base3250 =
+                edgeU83250[i3250].toInt() and 0xFF
+
+            val hard3250 =
+                hardMaskU83250 != null &&
+                        (hardMaskU83250[i3250].toInt() and 0xFF) != 0
+
+            val soft3250 =
+                softMaskU83250 != null &&
+                        (softMaskU83250[i3250].toInt() and 0xFF) != 0
+
+            val alpha3250 =
+                when {
+                    hard3250 -> hardAlpha3250
+                    soft3250 -> softAlpha3250
+                    else -> 0
+                }
+
+            if (alpha3250 == 0) {
+                pixels3250[i3250] =
+                    Color.argb(
+                        255,
+                        base3250,
+                        base3250,
+                        base3250
+                    )
+            } else {
+                val invAlpha3250 = 255 - alpha3250
+
+                val red3250 =
+                    (
+                        base3250 *
+                                invAlpha3250
+                    ) / 255
+
+                val green3250 =
+                    (
+                        base3250 *
+                                invAlpha3250 +
+                                255 *
+                                alpha3250
+                    ) / 255
+
+                val blue3250 =
+                    (
+                        base3250 *
+                                invAlpha3250
+                    ) / 255
+
+                pixels3250[i3250] =
+                    Color.argb(
+                        255,
+                        red3250,
+                        green3250,
+                        blue3250
+                    )
+            }
+        }
+
+        val bmp3250 =
+            Bitmap.createBitmap(
+                pixels3250,
+                w3250,
+                h3250,
+                Bitmap.Config.ARGB_8888
+            )
+
+        try {
+            saveBitmapPng3250(
+                ctx3250 = ctx3250,
+                bmp3250 = bmp3250,
+                baseName3250 = baseName3250
+            )
+        } finally {
+            bmp3250.recycle()
+        }
+    }
+
+    private fun saveBitmapPng3250(
+        ctx3250: Context,
+        bmp3250: Bitmap,
+        baseName3250: String
+    ) {
+        val stamp3250 =
+            SimpleDateFormat(
+                "yyyyMMdd_HHmmss_SSS",
+                Locale.US
+            ).format(
+                Date()
+            )
+
+        val fileName3250 =
+            "${baseName3250}_$stamp3250.png"
+
+        val values3250 =
+            ContentValues().apply {
+                put(
+                    MediaStore.Images.Media.DISPLAY_NAME,
+                    fileName3250
+                )
+                put(
+                    MediaStore.Images.Media.MIME_TYPE,
+                    "image/png"
+                )
+                put(
+                    MediaStore.Images.Media.RELATIVE_PATH,
+                    "Pictures/medirDNP"
+                )
+                put(
+                    MediaStore.Images.Media.IS_PENDING,
+                    1
+                )
+            }
+
+        val resolver3250 =
+            ctx3250.contentResolver
+
+        val uri3250 =
+            resolver3250.insert(
+                MediaStore.Images.Media.EXTERNAL_CONTENT_URI,
+                values3250
+            ) ?: return
+
+        try {
+            resolver3250
+                .openOutputStream(uri3250)
+                ?.use { out3250 ->
+                    bmp3250.compress(
+                        Bitmap.CompressFormat.PNG,
+                        100,
+                        out3250
+                    )
+                }
+
+            val done3250 =
+                ContentValues().apply {
+                    put(
+                        MediaStore.Images.Media.IS_PENDING,
+                        0
+                    )
+                }
+
+            resolver3250.update(
+                uri3250,
+                done3250,
+                null,
+                null
+            )
+
+            Log.d(
+                TAG,
+                "saved $fileName3250"
+            )
+        } catch (t3250: Throwable) {
+            Log.e(
+                TAG,
+                "save failed $fileName3250",
+                t3250
+            )
+
+            try {
+                resolver3250.delete(
+                    uri3250,
+                    null,
+                    null
+                )
+            } catch (_: Throwable) {
+            }
+        }
+    }
+
     private fun saveU8Png3250(
         ctx3250: Context,
         dataU83250: ByteArray,
@@ -744,7 +930,6 @@ object DetectorBinaryEdgeAudit3250 {
             i3250 in
             dataU83250.indices
         ) {
-
             val v3250 =
                 dataU83250[i3250]
                     .toInt() and
@@ -768,94 +953,14 @@ object DetectorBinaryEdgeAudit3250 {
             )
 
         try {
-            val stamp3250 =
-                SimpleDateFormat(
-                    "yyyyMMdd_HHmmss_SSS",
-                    Locale.US
-                ).format(
-                    Date()
-                )
-
-            val fileName3250 =
-                "${baseName3250}_$stamp3250.png"
-
-            val values3250 =
-                ContentValues().apply {
-                    put(
-                        MediaStore.Images.Media.DISPLAY_NAME,
-                        fileName3250
-                    )
-                    put(
-                        MediaStore.Images.Media.MIME_TYPE,
-                        "image/png"
-                    )
-                    put(
-                        MediaStore.Images.Media.RELATIVE_PATH,
-                        "Pictures/medirDNP"
-                    )
-                    put(
-                        MediaStore.Images.Media.IS_PENDING,
-                        1
-                    )
-                }
-
-            val resolver3250 =
-                ctx3250.contentResolver
-
-            val uri3250 =
-                resolver3250.insert(
-                    MediaStore.Images.Media.EXTERNAL_CONTENT_URI,
-                    values3250
-                ) ?: return
-
-            try {
-                resolver3250
-                    .openOutputStream(uri3250)
-                    ?.use { out3250 ->
-                        bmp3250.compress(
-                            Bitmap.CompressFormat.PNG,
-                            100,
-                            out3250
-                        )
-                    }
-
-                val done3250 =
-                    ContentValues().apply {
-                        put(
-                            MediaStore.Images.Media.IS_PENDING,
-                            0
-                        )
-                    }
-
-                resolver3250.update(
-                    uri3250,
-                    done3250,
-                    null,
-                    null
-                )
-
-                Log.d(
-                    TAG,
-                    "saved $fileName3250"
-                )
-            } catch (t3250: Throwable) {
-                Log.e(
-                    TAG,
-                    "save failed $fileName3250",
-                    t3250
-                )
-
-                try {
-                    resolver3250.delete(
-                        uri3250,
-                        null,
-                        null
-                    )
-                } catch (_: Throwable) {
-                }
-            }
+            saveBitmapPng3250(
+                ctx3250 = ctx3250,
+                bmp3250 = bmp3250,
+                baseName3250 = baseName3250
+            )
         } finally {
             bmp3250.recycle()
         }
     }
+
 }
