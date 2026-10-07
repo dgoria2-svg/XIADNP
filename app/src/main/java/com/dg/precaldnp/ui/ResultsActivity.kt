@@ -33,6 +33,9 @@ class ResultsActivity : ComponentActivity() {
         // DEBUG (por si querés ver dumps)
         const val EXTRA_DEBUG_URI_3250 = "EXTRA_DEBUG_URI_3250"
 
+        // Vista combinada del V10 actual. Sólo pantalla; no cambia métricas ni share.
+        const val EXTRA_V10_PREVIEW_URI_3250 = "EXTRA_V10_PREVIEW_URI_3250"
+
         // ✅ order id (solo para mostrar en texto)
         const val EXTRA_ORDER_ID_3250 = "extra_order_id_3250"
         const val EXTRA_FIL_URI_3250 = "extra_fil_uri_3250"
@@ -83,21 +86,34 @@ class ResultsActivity : ComponentActivity() {
             }
         }
 
-        // 2) Extras de imagen (RAW/DEBUG)
+        // 2) Extras de imagen (RAW/DEBUG/V10)
         val rawExtra = intent.getStringExtra(KEY_IMAGE_URI)
         val dbgExtra = intent.getStringExtra(EXTRA_DEBUG_URI_3250)
+        val v10PreviewExtra3250 =
+            intent.getStringExtra(
+                EXTRA_V10_PREVIEW_URI_3250
+            )
 
         val rawUri = parseUriForView(rawExtra)
         val dbgUri = parseUriForView(dbgExtra)
+        val v10PreviewUri3250 =
+            parseUriForView(
+                v10PreviewExtra3250
+            )
 
         // 3) URIs desde MeasurementResult (ANNOTATED/ORIGINAL)
         val annotatedUri = parseUriForView(result?.annotatedPath)
         val originalUri = parseUriForView(result?.originalPath)
 
-        // 4) Qué mostramos: ANNOTATED > RAW > ORIGINAL > DEBUG
-        val imgUriForView: Uri? = annotatedUri ?: rawUri ?: originalUri ?: dbgUri
+        // 4) PANTALLA: V10 primero. Es sólo auditoría visual.
+        val imgUriForView: Uri? =
+            v10PreviewUri3250
+                ?: annotatedUri
+                ?: rawUri
+                ?: originalUri
+                ?: dbgUri
 
-        // 5) Qué compartimos: ANNOTATED > RAW > ORIGINAL > DEBUG
+        // 5) SHARE: conserva el resultado oficial actual; V10 NO participa.
         shareUri = annotatedUri ?: rawUri ?: originalUri ?: dbgUri
 
         // 6) UI
