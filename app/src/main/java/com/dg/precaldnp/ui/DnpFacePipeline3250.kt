@@ -770,7 +770,9 @@ object DnpFacePipeline3250 {
                     ctx3250 = ctx,
                     stillBmp3250 = stillBmp,
                     roiRectGlobal3250 = roiOdEdgeGlobal3250,
-                    eyeLabel3250 = "OD"
+                    eyeLabel3250 = "OD",
+                    hardVetoMaskU83250 = edgeAnatomyMasksOd3250.hardVetoU83250,
+                    softVetoMaskU83250 = edgeAnatomyMasksOd3250.softVetoU83250
                 )
             }
 
@@ -779,7 +781,9 @@ object DnpFacePipeline3250 {
                     ctx3250 = ctx,
                     stillBmp3250 = stillBmp,
                     roiRectGlobal3250 = roiOiEdgeGlobal3250,
-                    eyeLabel3250 = "OI"
+                    eyeLabel3250 = "OI",
+                    hardVetoMaskU83250 = edgeAnatomyMasksOi3250.hardVetoU83250,
+                    softVetoMaskU83250 = edgeAnatomyMasksOi3250.softVetoU83250
                 )
             }
         }
