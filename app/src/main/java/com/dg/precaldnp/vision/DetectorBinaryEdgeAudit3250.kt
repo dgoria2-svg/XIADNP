@@ -29,7 +29,7 @@ import kotlin.math.sqrt
  *
  * IMPORTANTE:
  * - No participa de la autoridad actual.
- * - No alimenta polilíneas, radial ni V10.
+ * - 07/09/10/11 siguen siendo auditoría visual; 12 puede alimentar V10 en el camino experimental.
  * - Reproduce el edgePostU8 / "07_detector_input" histórico SIN aplicar máscaras.
  * - Las máscaras anatómicas actuales se usan solamente como overlay visual:
  *   SOFT verde transparente suave, HARD verde transparente más intenso.
@@ -95,7 +95,10 @@ object DetectorBinaryEdgeAudit3250 {
         val weakNz3250: Int,
         val strongNz3250: Int,
         val rawNz3250: Int,
-        val postNz3250: Int
+        val postNz3250: Int,
+        // Magnitud RGB después de NMS, antes de normalizar/binzar.
+        // Se expone sólo para construir el experimento 12 sin alterar el 10.
+        val nmsMagnitude3250: FloatArray
     )
     data class CorridorResult3250(
         val edgeU83250: ByteArray,
@@ -807,7 +810,9 @@ object DetectorBinaryEdgeAudit3250 {
                     postNz3250 =
                         countNonZero3250(
                             postU83250
-                        )
+                        ),
+                    nmsMagnitude3250 =
+                        nmsMagnitude3250
                 )
             } finally {
                 edgePost3250.release()
@@ -1105,6 +1110,284 @@ object DetectorBinaryEdgeAudit3250 {
             corridorMask3250.release()
             edge3250.release()
         }
+    }
+
+
+    /**
+     * Auditoría 12:
+     *
+     * RGB -> Di Zenzo -> NMS FLOAT -> corredor V9 +/-5 mm ->
+     * P99 calculado SOLAMENTE dentro del corredor ->
+     * normalización -> histéresis 40/85.
+     *
+     * A diferencia del 11, el threshold no nace del ROI completo.
+     * La ceja/pelo/reflejos externos ya no elevan la escala antes de mirar
+     * el sector nasal del aro.
+     *
+     * No usa máscaras, Canny, close, bridge, dilate ni findContours.
+     */
+    fun buildAndDumpV9CorridorLocalNormalized3250(
+        ctx3250: Context,
+        stillBmp3250: Bitmap,
+        roiRectGlobal3250: Rect,
+        eyeLabel3250: String,
+        v9FilPtsLocal3250: List<PointF>,
+        v9PxPerMm3250: Float,
+        corridorHalfWidthMm3250: Float = 5.0f
+    ): CorridorResult3250? {
+
+        if (
+            v9FilPtsLocal3250.size < 8 ||
+            !v9PxPerMm3250.isFinite() ||
+            v9PxPerMm3250 <= 0.1f ||
+            !corridorHalfWidthMm3250.isFinite() ||
+            corridorHalfWidthMm3250 <= 0f
+        ) {
+            Log.w(
+                TAG,
+                "DNPAPP_RGB_VECTOR_LOCAL_CORRIDOR3250[$eyeLabel3250] skipped invalid_v9"
+            )
+            return null
+        }
+
+        val vector3250 =
+            buildVectorColorEdge3250(
+                stillBmp3250 = stillBmp3250,
+                roiRectGlobal3250 = roiRectGlobal3250
+            )
+
+        val w3250 = vector3250.w3250
+        val h3250 = vector3250.h3250
+        val n3250 = w3250 * h3250
+
+        val halfWidthPx3250 =
+            corridorHalfWidthMm3250 *
+                    v9PxPerMm3250
+
+        val strokePx3250 =
+            (
+                2f *
+                        halfWidthPx3250 +
+                        1f
+                )
+                .roundToInt()
+                .coerceAtLeast(1)
+
+        val cleanPts3250 =
+            v9FilPtsLocal3250
+                .filter {
+                    it.x.isFinite() &&
+                            it.y.isFinite()
+                }
+
+        if (cleanPts3250.size < 8) {
+            Log.w(
+                TAG,
+                "DNPAPP_RGB_VECTOR_LOCAL_CORRIDOR3250[$eyeLabel3250] skipped insufficient_clean_v9"
+            )
+            return null
+        }
+
+        val corridorMask3250 =
+            Mat.zeros(
+                h3250,
+                w3250,
+                CvType.CV_8UC1
+            )
+
+        try {
+            for (i3250 in cleanPts3250.indices) {
+                val a3250 =
+                    cleanPts3250[i3250]
+
+                val b3250 =
+                    cleanPts3250[
+                        (i3250 + 1) %
+                                cleanPts3250.size
+                    ]
+
+                Imgproc.line(
+                    corridorMask3250,
+                    Point(
+                        a3250.x.toDouble(),
+                        a3250.y.toDouble()
+                    ),
+                    Point(
+                        b3250.x.toDouble(),
+                        b3250.y.toDouble()
+                    ),
+                    Scalar(255.0),
+                    strokePx3250,
+                    Imgproc.LINE_8
+                )
+            }
+
+            val corridorMaskU83250 =
+                matU8ToByteArray3250(
+                    corridorMask3250
+                )
+
+            var corridorCount3250 = 0
+            for (i3250 in 0 until n3250) {
+                if (
+                    (corridorMaskU83250[i3250].toInt() and 0xFF) != 0
+                ) {
+                    corridorCount3250++
+                }
+            }
+
+            if (corridorCount3250 <= 0) {
+                Log.w(
+                    TAG,
+                    "DNPAPP_RGB_VECTOR_LOCAL_CORRIDOR3250[$eyeLabel3250] skipped empty_corridor"
+                )
+                return null
+            }
+
+            // Incluimos también ceros NMS que caen dentro del corredor.
+            // Así P99 representa al corredor completo y no sólo al 1% superior
+            // de las crestas que ya sobrevivieron.
+            val corridorMagnitudes3250 =
+                FloatArray(
+                    corridorCount3250
+                )
+
+            var j3250 = 0
+            for (i3250 in 0 until n3250) {
+                if (
+                    (corridorMaskU83250[i3250].toInt() and 0xFF) == 0
+                ) {
+                    continue
+                }
+
+                corridorMagnitudes3250[j3250++] =
+                    vector3250.nmsMagnitude3250[i3250]
+            }
+
+            val localCapMagnitude3250 =
+                percentileFloat3250(
+                    values3250 = corridorMagnitudes3250,
+                    percentile3250 = RGB_VECTOR_CAP_PCTL_3250
+                )
+                    .coerceAtLeast(
+                        1e-6
+                    )
+
+            val normalizedU83250 =
+                ByteArray(
+                    n3250
+                )
+
+            var weakNz3250 = 0
+            var strongNz3250 = 0
+
+            for (i3250 in 0 until n3250) {
+                if (
+                    (corridorMaskU83250[i3250].toInt() and 0xFF) == 0
+                ) {
+                    continue
+                }
+
+                val normalized3250 =
+                    (
+                        vector3250.nmsMagnitude3250[i3250].toDouble() /
+                                localCapMagnitude3250 *
+                                255.0
+                        )
+                        .coerceIn(
+                            0.0,
+                            255.0
+                        )
+                        .roundToInt()
+
+                normalizedU83250[i3250] =
+                    normalized3250
+                        .toByte()
+
+                if (
+                    normalized3250 >=
+                    RGB_VECTOR_WEAK_3250
+                ) {
+                    weakNz3250++
+                }
+
+                if (
+                    normalized3250 >=
+                    RGB_VECTOR_STRONG_3250
+                ) {
+                    strongNz3250++
+                }
+            }
+
+            // La histéresis corre sobre una imagen donde fuera del corredor = 0.
+            // Por lo tanto nada exterior puede conectar o rescatar evidencia.
+            val edgeU83250 =
+                hysteresis8Connected3250(
+                    normalizedU83250 = normalizedU83250,
+                    w3250 = w3250,
+                    h3250 = h3250,
+                    weak3250 = RGB_VECTOR_WEAK_3250,
+                    strong3250 = RGB_VECTOR_STRONG_3250
+                )
+
+            val keptNz3250 =
+                countNonZero3250(
+                    edgeU83250
+                )
+
+            saveU8Png3250(
+                ctx3250 = ctx3250,
+                dataU83250 = edgeU83250,
+                w3250 = w3250,
+                h3250 = h3250,
+                baseName3250 =
+                    "${eyeLabel3250}_EDGE_DNPAPP_12_RGB_VECTOR_NMS_V9_CORRIDOR_LOCALP99_W40_S85_3250"
+            )
+
+            Log.d(
+                TAG,
+                "DNPAPP_RGB_VECTOR_LOCAL_CORRIDOR3250[$eyeLabel3250] " +
+                        "halfWidthMm=$corridorHalfWidthMm3250 " +
+                        "halfWidthPx=${"%.2f".format(Locale.US, halfWidthPx3250)} " +
+                        "corridorPx=$corridorCount3250 " +
+                        "globalCap=${"%.3f".format(Locale.US, vector3250.capMagnitude3250)} " +
+                        "localCap=${"%.3f".format(Locale.US, localCapMagnitude3250)} " +
+                        "weak=$RGB_VECTOR_WEAK_3250 strong=$RGB_VECTOR_STRONG_3250 " +
+                        "weakNZ=$weakNz3250 strongNZ=$strongNz3250 keptNZ=$keptNz3250 " +
+                        "source=NMS_FLOAT_THEN_CORRIDOR_THEN_LOCAL_P99"
+            )
+
+            return CorridorResult3250(
+                edgeU83250 = edgeU83250,
+                w3250 = w3250,
+                h3250 = h3250,
+                inputNz3250 =
+                    countNonZeroFloat3250(
+                        vector3250.nmsMagnitude3250
+                    ),
+                keptNz3250 = keptNz3250,
+                halfWidthPx3250 = halfWidthPx3250
+            )
+        } finally {
+            corridorMask3250.release()
+        }
+    }
+
+    private fun countNonZeroFloat3250(
+        values3250: FloatArray
+    ): Int {
+        var n3250 = 0
+
+        values3250.forEach {
+            if (
+                it.isFinite() &&
+                it > 0f
+            ) {
+                n3250++
+            }
+        }
+
+        return n3250
     }
 
     private fun percentileFloat3250(
