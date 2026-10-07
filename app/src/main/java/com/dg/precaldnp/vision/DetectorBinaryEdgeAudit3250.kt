@@ -97,6 +97,14 @@ object DetectorBinaryEdgeAudit3250 {
         val rawNz3250: Int,
         val postNz3250: Int
     )
+    data class CorridorResult3250(
+        val edgeU83250: ByteArray,
+        val w3250: Int,
+        val h3250: Int,
+        val inputNz3250: Int,
+        val keptNz3250: Int,
+        val halfWidthPx3250: Float
+    )
 
     fun buildAndDump3250(
         ctx3250: Context,
@@ -944,7 +952,7 @@ object DetectorBinaryEdgeAudit3250 {
         v9FilPtsLocal3250: List<PointF>,
         v9PxPerMm3250: Float,
         corridorHalfWidthMm3250: Float = 5.0f
-    ) {
+    ): CorridorResult3250? {
         if (
             v9FilPtsLocal3250.size < 8 ||
             !v9PxPerMm3250.isFinite() ||
@@ -956,7 +964,7 @@ object DetectorBinaryEdgeAudit3250 {
                 TAG,
                 "DNPAPP_RGB_VECTOR_CORRIDOR3250[$eyeLabel3250] skipped invalid_v9"
             )
-            return
+            return null
         }
 
         val vector3250 =
@@ -1019,7 +1027,7 @@ object DetectorBinaryEdgeAudit3250 {
                     TAG,
                     "DNPAPP_RGB_VECTOR_CORRIDOR3250[$eyeLabel3250] skipped insufficient_clean_v9"
                 )
-                return
+                return null
             }
 
             for (i3250 in cleanPts3250.indices) {
@@ -1082,6 +1090,15 @@ object DetectorBinaryEdgeAudit3250 {
                         "keptNZ=$keptNz3250 " +
                         "removedNZ=${vector3250.postNz3250 - keptNz3250} " +
                         "authorityChanged=false"
+            )
+
+            return CorridorResult3250(
+                edgeU83250 = filteredU83250,
+                w3250 = w3250,
+                h3250 = h3250,
+                inputNz3250 = vector3250.postNz3250,
+                keptNz3250 = keptNz3250,
+                halfWidthPx3250 = halfWidthPx3250
             )
         } finally {
             filtered3250.release()
