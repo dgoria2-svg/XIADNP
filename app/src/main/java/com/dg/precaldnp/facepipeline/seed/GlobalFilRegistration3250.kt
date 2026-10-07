@@ -134,7 +134,10 @@ object GlobalFilRegistration3250 {
         filAxisToHboxDyMm3250: Float,
         v9Fit3250: RadialHoleV9FilFit3250?,
         pupilLocal3250: PointF,
-        evidencePolys3250: List<EdgeMapPolylineDebug3250.Polyline3250>
+        evidencePolys3250: List<EdgeMapPolylineDebug3250.Polyline3250> = emptyList(),
+        evidenceBinaryU83250: ByteArray? = null,
+        evidenceBinaryW3250: Int = 0,
+        evidenceBinaryH3250: Int = 0
     ): Result3250 {
         val v93250 =
             v9Fit3250
@@ -221,14 +224,40 @@ object GlobalFilRegistration3250 {
         // loose lines do not participate when they are radially inconsistent
         // with the already-scaled/placed FIL.
         // -------------------------------------------------------------
+        val binaryEvidenceValid3250 =
+            evidenceBinaryU83250 != null &&
+                    evidenceBinaryW3250 > 0 &&
+                    evidenceBinaryH3250 > 0 &&
+                    evidenceBinaryU83250.size >=
+                    evidenceBinaryW3250 * evidenceBinaryH3250
+
+        val evidenceSource3250 =
+            if (binaryEvidenceValid3250) {
+                "RGB_VECTOR_NMS_V9_CORRIDOR_BINARY"
+            } else {
+                "OFFICIAL_EDGE_POLYLINES"
+            }
+
         val pairedColumns3250 =
-            buildPupilRadialSupportFromV93250(
-                pupilLocal3250 = pupilLocal3250,
-                initialFil3250 = initialFil3250,
-                evidencePolys3250 = evidencePolys3250,
-                scale3250 = scale3250,
-                eye3250 = eye3250
-            )
+            if (binaryEvidenceValid3250) {
+                buildPupilRadialSupportFromBinaryV93250(
+                    pupilLocal3250 = pupilLocal3250,
+                    initialFil3250 = initialFil3250,
+                    evidenceBinaryU83250 = evidenceBinaryU83250!!,
+                    evidenceW3250 = evidenceBinaryW3250,
+                    evidenceH3250 = evidenceBinaryH3250,
+                    scale3250 = scale3250,
+                    eye3250 = eye3250
+                )
+            } else {
+                buildPupilRadialSupportFromV93250(
+                    pupilLocal3250 = pupilLocal3250,
+                    initialFil3250 = initialFil3250,
+                    evidencePolys3250 = evidencePolys3250,
+                    scale3250 = scale3250,
+                    eye3250 = eye3250
+                )
+            }
 
         val pairedEvidencePts3250 =
             pairedColumns3250.map { it.observedPointPx3250 }
@@ -250,7 +279,7 @@ object GlobalFilRegistration3250 {
                     "medianAbsDeltaMm=${fmt33250(percentile3250(absDeltaMm3250, 0.50f))} " +
                     "p80AbsDeltaMm=${fmt33250(percentile3250(absDeltaMm3250, 0.80f))} " +
                     "windowMm=$EVIDENCE_WINDOW_MARGIN_MM_3250 " +
-                    "policy=PUPIL_RADIAL_NEAREST_TO_V9"
+                    "policy=PUPIL_RADIAL_NEAREST_TO_V9 source=$evidenceSource3250"
         )
 
         if (pairedColumns3250.size < V10_MIN_RADIAL_SUPPORT_3250) {
@@ -568,7 +597,8 @@ object GlobalFilRegistration3250 {
         roiH3250: Int,
         evidencePolys3250: List<EdgeMapPolylineDebug3250.Polyline3250>,
         result3250: Result3250,
-        name3250: String
+        name3250: String,
+        evidenceBinaryU83250: ByteArray? = null
     ): String? {
         if (
             roiW3250 <= 0 ||
@@ -588,9 +618,21 @@ object GlobalFilRegistration3250 {
 
         val pixels3250 = IntArray(roiW3250 * roiH3250)
 
+        val binaryDumpValid3250 =
+            evidenceBinaryU83250 != null &&
+                    evidenceBinaryU83250.size >= roiW3250 * roiH3250
+
         for (i3250 in pixels3250.indices) {
             val g3250 = grayRoiU83250[i3250].toInt() and 0xFF
-            pixels3250[i3250] = Color.rgb(g3250, g3250, g3250)
+            pixels3250[i3250] =
+                if (
+                    binaryDumpValid3250 &&
+                    ((evidenceBinaryU83250!![i3250].toInt() and 0xFF) != 0)
+                ) {
+                    Color.WHITE
+                } else {
+                    Color.rgb(g3250, g3250, g3250)
+                }
         }
 
         bmp3250.setPixels(
@@ -631,13 +673,15 @@ object GlobalFilRegistration3250 {
                 style = Paint.Style.FILL
             }
 
-        evidencePolys3250.forEach { poly3250 ->
-            drawPath3250(
-                canvas3250,
-                poly3250.pointsLocal,
-                pEvidence3250,
-                false
-            )
+        if (!binaryDumpValid3250) {
+            evidencePolys3250.forEach { poly3250 ->
+                drawPath3250(
+                    canvas3250,
+                    poly3250.pointsLocal,
+                    pEvidence3250,
+                    false
+                )
+            }
         }
 
         result3250.pairedEvidencePtsPx3250.forEach { p3250 ->
@@ -708,6 +752,209 @@ object GlobalFilRegistration3250 {
         return uri3250
     }
 
+
+    /**
+     * V10 directo sobre el binario 11.
+     *
+     * No usa findContours ni reconstruye segmentos. Para cada uno de los
+     * 800 rayos centrados en pupila, toma el radio esperado del FIL V9 y
+     * busca píxeles activos únicamente dentro de +/-5 mm. Conserva el
+     * impacto cuya proyección radial queda más cerca del radio esperado.
+     */
+    private fun buildPupilRadialSupportFromBinaryV93250(
+        pupilLocal3250: PointF,
+        initialFil3250: List<PointF>,
+        evidenceBinaryU83250: ByteArray,
+        evidenceW3250: Int,
+        evidenceH3250: Int,
+        scale3250: Float,
+        eye3250: String
+    ): List<RadialSupport3250> {
+        if (
+            initialFil3250.size < 8 ||
+            !pupilLocal3250.x.isFinite() ||
+            !pupilLocal3250.y.isFinite() ||
+            !scale3250.isFinite() ||
+            scale3250 <= 0.1f ||
+            evidenceW3250 <= 0 ||
+            evidenceH3250 <= 0 ||
+            evidenceBinaryU83250.size < evidenceW3250 * evidenceH3250
+        ) {
+            return emptyList()
+        }
+
+        val maxDeltaPx3250 =
+            EVIDENCE_WINDOW_MARGIN_MM_3250 * scale3250
+
+        val out3250 =
+            ArrayList<RadialSupport3250>(
+                V10_RADIAL_RAY_COUNT_3250
+            )
+
+        var seedRayCount3250 = 0
+        var observedRayCount3250 = 0
+
+        for (ray3250 in 0 until V10_RADIAL_RAY_COUNT_3250) {
+            val angle3250 =
+                (
+                    2.0 * Math.PI * ray3250.toDouble() /
+                            V10_RADIAL_RAY_COUNT_3250.toDouble()
+                    ).toFloat()
+
+            val ux3250 = cos(angle3250)
+            val uy3250 = sin(angle3250)
+
+            val seedRadius3250 =
+                rayHitsClosedContour3250(
+                    origin3250 = pupilLocal3250,
+                    ux3250 = ux3250,
+                    uy3250 = uy3250,
+                    contour3250 = initialFil3250
+                )
+                    .minOrNull()
+                    ?: continue
+
+            seedRayCount3250++
+
+            val observedRadius3250 =
+                nearestBinaryRadiusToSeed3250(
+                    origin3250 = pupilLocal3250,
+                    ux3250 = ux3250,
+                    uy3250 = uy3250,
+                    seedRadiusPx3250 = seedRadius3250,
+                    maxDeltaPx3250 = maxDeltaPx3250,
+                    evidenceBinaryU83250 = evidenceBinaryU83250,
+                    evidenceW3250 = evidenceW3250,
+                    evidenceH3250 = evidenceH3250
+                )
+                    ?: continue
+
+            observedRayCount3250++
+
+            val delta3250 =
+                observedRadius3250 - seedRadius3250
+
+            out3250 += RadialSupport3250(
+                angleRad3250 = angle3250,
+                seedRadiusPx3250 = seedRadius3250,
+                observedRadiusPx3250 = observedRadius3250,
+                deltaRadiusPx3250 = delta3250,
+                observedPointPx3250 = PointF(
+                    pupilLocal3250.x + ux3250 * observedRadius3250,
+                    pupilLocal3250.y + uy3250 * observedRadius3250
+                )
+            )
+        }
+
+        Log.d(
+            TAG,
+            "GLOBAL_FIL_V10_RADIAL_SCAN3250[$eye3250] " +
+                    "seedRays=$seedRayCount3250 observedRays=$observedRayCount3250 " +
+                    "kept=${out3250.size} rejectedFar=0 " +
+                    "windowMm=$EVIDENCE_WINDOW_MARGIN_MM_3250 usesFirstHit=false " +
+                    "source=RGB_VECTOR_NMS_V9_CORRIDOR_BINARY directBinary=true"
+        )
+
+        return out3250
+    }
+
+    private fun nearestBinaryRadiusToSeed3250(
+        origin3250: PointF,
+        ux3250: Float,
+        uy3250: Float,
+        seedRadiusPx3250: Float,
+        maxDeltaPx3250: Float,
+        evidenceBinaryU83250: ByteArray,
+        evidenceW3250: Int,
+        evidenceH3250: Int
+    ): Float? {
+        if (
+            !seedRadiusPx3250.isFinite() ||
+            seedRadiusPx3250 <= 0f ||
+            !maxDeltaPx3250.isFinite() ||
+            maxDeltaPx3250 <= 0f
+        ) {
+            return null
+        }
+
+        val minRadius3250 =
+            max(0.5f, seedRadiusPx3250 - maxDeltaPx3250)
+
+        val maxRadius3250 =
+            seedRadiusPx3250 + maxDeltaPx3250
+
+        var bestRadius3250 = Float.NaN
+        var bestAbsDelta3250 = Float.POSITIVE_INFINITY
+
+        // Medio píxel evita saltarnos crestas NMS de un píxel cuando el rayo
+        // cae entre centros de píxel. El vecindario 3x3 sólo da tolerancia
+        // lateral; la selección sigue siendo por distancia radial a V9.
+        var radiusProbe3250 = minRadius3250
+        while (radiusProbe3250 <= maxRadius3250 + 1.0e-4f) {
+            val cx3250 =
+                (origin3250.x + ux3250 * radiusProbe3250)
+                    .roundToInt()
+
+            val cy3250 =
+                (origin3250.y + uy3250 * radiusProbe3250)
+                    .roundToInt()
+
+            for (yy3250 in cy3250 - 1..cy3250 + 1) {
+                if (yy3250 !in 0 until evidenceH3250) continue
+
+                for (xx3250 in cx3250 - 1..cx3250 + 1) {
+                    if (xx3250 !in 0 until evidenceW3250) continue
+
+                    val idx3250 =
+                        yy3250 * evidenceW3250 + xx3250
+
+                    if (
+                        (evidenceBinaryU83250[idx3250].toInt() and 0xFF) == 0
+                    ) {
+                        continue
+                    }
+
+                    val dx3250 =
+                        xx3250.toFloat() - origin3250.x
+
+                    val dy3250 =
+                        yy3250.toFloat() - origin3250.y
+
+                    val projectedRadius3250 =
+                        dx3250 * ux3250 +
+                                dy3250 * uy3250
+
+                    if (projectedRadius3250 <= 0f) continue
+
+                    val lateralDistance3250 =
+                        abs(
+                            dx3250 * uy3250 -
+                                    dy3250 * ux3250
+                        )
+
+                    if (lateralDistance3250 > 1.25f) continue
+
+                    val absDelta3250 =
+                        abs(
+                            projectedRadius3250 -
+                                    seedRadiusPx3250
+                        )
+
+                    if (absDelta3250 > maxDeltaPx3250) continue
+
+                    if (absDelta3250 < bestAbsDelta3250) {
+                        bestAbsDelta3250 = absDelta3250
+                        bestRadius3250 = projectedRadius3250
+                    }
+                }
+            }
+
+            radiusProbe3250 += 0.5f
+        }
+
+        return bestRadius3250
+            .takeIf { it.isFinite() }
+    }
 
     private fun buildPupilRadialSupportFromV93250(
         pupilLocal3250: PointF,
