@@ -17,7 +17,6 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import kotlin.math.max
-import kotlin.math.min
 import kotlin.math.roundToInt
 import kotlin.math.sqrt
 
@@ -51,15 +50,15 @@ object DetectorBinaryEdgeAudit3250 {
     private const val CANNY_HIGH_FRAC_3250 = 1.00
     private const val SCORE_PERCENTILE_3250 = 95.0
     private const val SCORE_MIN_FRAC_3250 = 0.12
-    private const val CLOSE_RADIUS_3250 = 1
-    private const val DILATE_ITERS_3250 = 1
-    private const val BRIDGE_GAP_PX_3250 = 5
+    private const val CLOSE_RADIUS_3250 = 0
+    private const val DILATE_ITERS_3250 = 0
+    private const val BRIDGE_GAP_PX_3250 = 0
     private const val BRIDGE_MIN_RUN_PX_3250 = 2
 
     // EdgeMap alternativo RGB vectorial (auditoría aislada).
     // Se normaliza por P99.5 para evitar que reflejos aislados dominen todo el ROI.
     // El binario usa histéresis: STRONG si >=85; WEAK si >=40 y conectado a STRONG.
-    private const val RGB_VECTOR_CAP_PCTL_3250 = 0.995
+    private const val RGB_VECTOR_CAP_PCTL_3250 = 0.99
     private const val RGB_VECTOR_WEAK_3250 = 40
     private const val RGB_VECTOR_STRONG_3250 = 85
 
