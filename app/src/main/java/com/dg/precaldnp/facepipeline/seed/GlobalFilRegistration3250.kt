@@ -2,10 +2,12 @@ package com.dg.precaldnp.facepipeline.seed
 
 import android.content.Context
 import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.PointF
+import android.net.Uri
 import android.util.Log
 import com.dg.precaldnp.vision.EdgeMapPolylineDebug3250
 import com.dg.precaldnp.vision.EdgeMapPolylineDebugRenderer3250
@@ -430,6 +432,132 @@ object GlobalFilRegistration3250 {
             )
         )
         return result3250
+    }
+
+    /**
+     * Combina los dos dumps V10 ya generados para mostrarlos juntos en Results.
+     * Sólo cambia la vista en pantalla; no cambia autoridad ni métricas.
+     */
+    fun combineDumpsForResults3250(
+        ctx3250: Context,
+        odUriStr3250: String?,
+        oiUriStr3250: String?,
+        name3250: String = "GLOBALFIL_V10_RESULTS_3250.png"
+    ): String? {
+
+        fun decode3250(token3250: String?): Bitmap? {
+            val raw3250 =
+                token3250
+                    ?.trim()
+                    ?.takeIf { it.isNotEmpty() }
+                    ?: return null
+
+            return try {
+                val uri3250 =
+                    Uri.parse(
+                        raw3250
+                    )
+
+                ctx3250.contentResolver
+                    .openInputStream(
+                        uri3250
+                    )
+                    ?.use {
+                        BitmapFactory.decodeStream(
+                            it
+                        )
+                    }
+            } catch (t3250: Throwable) {
+                Log.w(
+                    TAG,
+                    "GLOBAL_FIL_RESULTS_COMBINE3250 decode fail uri=$raw3250",
+                    t3250
+                )
+                null
+            }
+        }
+
+        val odBmp3250 =
+            decode3250(
+                odUriStr3250
+            )
+
+        val oiBmp3250 =
+            decode3250(
+                oiUriStr3250
+            )
+
+        val bmps3250 =
+            listOfNotNull(
+                odBmp3250,
+                oiBmp3250
+            )
+
+        if (bmps3250.isEmpty()) {
+            return null
+        }
+
+        val outW3250 =
+            bmps3250.sumOf {
+                it.width
+            }
+                .coerceAtLeast(1)
+
+        val outH3250 =
+            bmps3250.maxOf {
+                it.height
+            }
+                .coerceAtLeast(1)
+
+        val out3250 =
+            Bitmap.createBitmap(
+                outW3250,
+                outH3250,
+                Bitmap.Config.ARGB_8888
+            )
+
+        return try {
+            val canvas3250 =
+                Canvas(
+                    out3250
+                )
+
+            canvas3250.drawColor(
+                Color.BLACK
+            )
+
+            var x3250 = 0f
+
+            bmps3250.forEach {
+                canvas3250.drawBitmap(
+                    it,
+                    x3250,
+                    0f,
+                    null
+                )
+
+                x3250 +=
+                    it.width.toFloat()
+            }
+
+            EdgeMapPolylineDebugRenderer3250
+                .saveBitmapToGallery3250(
+                    ctx3250,
+                    out3250,
+                    name3250
+                )
+        } finally {
+            out3250.recycle()
+
+            odBmp3250?.recycle()
+
+            if (
+                oiBmp3250 !==
+                odBmp3250
+            ) {
+                oiBmp3250?.recycle()
+            }
+        }
     }
 
     fun dump3250(
