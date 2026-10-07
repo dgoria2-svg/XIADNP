@@ -233,8 +233,8 @@ fun validateRadialHoleWidthCrossEye3250(
     }
 
     // Dos mediciones monoculares válidas:
-    // se conservan ambas, pero la coherencia bilateral de ancho
-    // sí decide si la pareja completa puede avanzar.
+    // se conservan ambas. La diferencia bilateral de ancho queda como
+    // diagnóstico, pero NO invalida dos mediciones monoculares válidas.
     if (odAnchor3250 != null && oiAnchor3250 != null) {
 
         val originalHypothesis3250 =
@@ -798,6 +798,17 @@ private fun buildBilateralHypothesis3250(
                 widthDeltaFrac3250 <=
                 maxAllowedWidthDeltaFrac3250
 
+    // Contrato del validador:
+    // BOTH_MONOCULAR_ORIGINAL conserva ambos ojos válidos y NO exige
+    // igualdad bilateral de ancho. El gate de ancho sólo corresponde
+    // a rescates del ojo faltante.
+    val widthCompatibleForAuthority3250 =
+        if (mode3250 == "BOTH_MONOCULAR_ORIGINAL") {
+            true
+        } else {
+            widthCompatible3250
+        }
+
     val shapeCompatible3250 =
         shape3250.isFinite() &&
                 shape3250 >= minProbeShapeQuality3250
@@ -844,7 +855,7 @@ private fun buildBilateralHypothesis3250(
                 oiProbe3250.probeable3250 &&
                 innerPairCompatible3250 &&
                 strictContractCompatible3250 &&
-                widthCompatible3250 &&
+                widthCompatibleForAuthority3250 &&
                 shapeCompatible3250 &&
                 supportCompatible3250
 
@@ -889,7 +900,7 @@ private fun buildBilateralHypothesis3250(
             !strictContractCompatible3250 ->
                 "strict_probe_contract_not_met"
 
-            !widthCompatible3250 ->
+            !widthCompatibleForAuthority3250 ->
                 "bilateral_x_width_incompatible"
 
             !shapeCompatible3250 ->
@@ -912,7 +923,14 @@ private fun buildBilateralHypothesis3250(
                     "missing_eye_mirror_xy_valid"
 
                 else ->
-                    "both_monocular_original_pair_valid"
+                    if (
+                        mode3250 == "BOTH_MONOCULAR_ORIGINAL" &&
+                        !widthCompatible3250
+                    ) {
+                        "both_monocular_original_kept_width_diagnostic_only"
+                    } else {
+                        "both_monocular_original_pair_valid"
+                    }
             }
         }
     )
