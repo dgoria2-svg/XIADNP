@@ -65,6 +65,17 @@ object DetectorBinaryEdgeAudit3250 {
         val softOverlapNz3250: Int
     )
 
+    data class ColorResult3250(
+        val edgePostU83250: ByteArray,
+        val w3250: Int,
+        val h3250: Int,
+        val thrB3250: Int,
+        val thrG3250: Int,
+        val thrR3250: Int,
+        val rawNz3250: Int,
+        val postNz3250: Int
+    )
+
     fun buildAndDump3250(
         ctx3250: Context,
         stillBmp3250: Bitmap,
@@ -90,15 +101,31 @@ object DetectorBinaryEdgeAudit3250 {
                 "${eyeLabel3250}_EDGE_DNPAPP_07_DETECTOR_INPUT_NOMASK_3250"
         )
 
-        saveMaskOverlayPng3250(
+        val colorResult3250 =
+            buildColorFused3250(
+                stillBmp3250 = stillBmp3250,
+                roiRectGlobal3250 = roiRectGlobal3250
+            )
+
+        saveU8Png3250(
             ctx3250 = ctx3250,
-            edgeU83250 = result3250.edgePostU83250,
-            hardMaskU83250 = hardVetoMaskU83250,
-            softMaskU83250 = softVetoMaskU83250,
-            w3250 = result3250.w3250,
-            h3250 = result3250.h3250,
+            dataU83250 = colorResult3250.edgePostU83250,
+            w3250 = colorResult3250.w3250,
+            h3250 = colorResult3250.h3250,
             baseName3250 =
-                "${eyeLabel3250}_EDGE_DNPAPP_08_DETECTOR_INPUT_MASKS_OVERLAY_3250"
+                "${eyeLabel3250}_EDGE_DNPAPP_09_RGB_FUSED_BINARY_NOMASK_3250"
+        )
+
+        Log.d(
+            TAG,
+            "DNPAPP_RGB_EDGE3250[$eyeLabel3250] " +
+                    "roi=${colorResult3250.w3250}x${colorResult3250.h3250} " +
+                    "thrB=${colorResult3250.thrB3250} " +
+                    "thrG=${colorResult3250.thrG3250} " +
+                    "thrR=${colorResult3250.thrR3250} " +
+                    "rawNZ=${colorResult3250.rawNz3250} " +
+                    "postNZ=${colorResult3250.postNz3250} " +
+                    "fusion=OR_BGR masksApplied=false"
         )
 
         Log.d(
@@ -357,6 +384,341 @@ object DetectorBinaryEdgeAudit3250 {
             }
 
             roiBmp3250.recycle()
+        }
+    }
+
+
+    private data class ChannelRawEdge3250(
+        val edgeRaw3250: Mat,
+        val threshold3250: Int
+    )
+
+    /**
+     * Auditoría COLOR:
+     * - mismo ROI, misma resolución;
+     * - B, G y R se procesan por separado con el detector histórico;
+     * - se fusionan los TRES binarios RAW por OR/max;
+     * - el postproceso se ejecuta UNA sola vez sobre la fusión;
+     * - no usa máscaras.
+     *
+     * No produce imágenes intermedias por canal. Sólo el binario final.
+     */
+    private fun buildColorFused3250(
+        stillBmp3250: Bitmap,
+        roiRectGlobal3250: Rect
+    ): ColorResult3250 {
+
+        val roi3250 =
+            clampRect3250(
+                roiRectGlobal3250,
+                stillBmp3250.width,
+                stillBmp3250.height
+            )
+
+        require(
+            roi3250.width() > 4 &&
+                    roi3250.height() > 4
+        )
+
+        val roiBmp3250 =
+            Bitmap.createBitmap(
+                stillBmp3250,
+                roi3250.left,
+                roi3250.top,
+                roi3250.width(),
+                roi3250.height()
+            )
+
+        val rgba3250 = Mat()
+        val bgr3250 = Mat()
+        val channels3250 = ArrayList<Mat>(3)
+
+        var bRaw3250: ChannelRawEdge3250? = null
+        var gRaw3250: ChannelRawEdge3250? = null
+        var rRaw3250: ChannelRawEdge3250? = null
+
+        val bgMax3250 = Mat()
+        val rgbRaw3250 = Mat()
+
+        try {
+            Utils.bitmapToMat(
+                roiBmp3250,
+                rgba3250
+            )
+
+            when (rgba3250.channels()) {
+                4 ->
+                    Imgproc.cvtColor(
+                        rgba3250,
+                        bgr3250,
+                        Imgproc.COLOR_RGBA2BGR
+                    )
+
+                3 ->
+                    rgba3250.copyTo(
+                        bgr3250
+                    )
+
+                1 ->
+                    Imgproc.cvtColor(
+                        rgba3250,
+                        bgr3250,
+                        Imgproc.COLOR_GRAY2BGR
+                    )
+
+                else ->
+                    error(
+                        "DNPAPP_RGB_EDGE3250 channels inesperados=${rgba3250.channels()}"
+                    )
+            }
+
+            org.opencv.core.Core.split(
+                bgr3250,
+                channels3250
+            )
+
+            require(channels3250.size == 3) {
+                "DNPAPP_RGB_EDGE3250 esperaba BGR de 3 canales actual=${channels3250.size}"
+            }
+
+            // OpenCV BGR:
+            // 0 = B
+            // 1 = G
+            // 2 = R
+            bRaw3250 =
+                buildHistoricalRawEdgeFromSingleChannel3250(
+                    channels3250[0]
+                )
+
+            gRaw3250 =
+                buildHistoricalRawEdgeFromSingleChannel3250(
+                    channels3250[1]
+                )
+
+            rRaw3250 =
+                buildHistoricalRawEdgeFromSingleChannel3250(
+                    channels3250[2]
+                )
+
+            org.opencv.core.Core.max(
+                bRaw3250.edgeRaw3250,
+                gRaw3250.edgeRaw3250,
+                bgMax3250
+            )
+
+            org.opencv.core.Core.max(
+                bgMax3250,
+                rRaw3250.edgeRaw3250,
+                rgbRaw3250
+            )
+
+            val rgbPost3250 =
+                postProcessEdgeU83250(
+                    srcU83250 = rgbRaw3250,
+                    closeRadius3250 = CLOSE_RADIUS_3250,
+                    bridgeGapPx3250 = BRIDGE_GAP_PX_3250,
+                    bridgeMinRunPx3250 = BRIDGE_MIN_RUN_PX_3250,
+                    dilateIters3250 = DILATE_ITERS_3250
+                )
+
+            return try {
+                val rawU83250 =
+                    matU8ToByteArray3250(
+                        rgbRaw3250
+                    )
+
+                val postU83250 =
+                    matU8ToByteArray3250(
+                        rgbPost3250
+                    )
+
+                ColorResult3250(
+                    edgePostU83250 = postU83250,
+                    w3250 = roi3250.width(),
+                    h3250 = roi3250.height(),
+                    thrB3250 = bRaw3250.threshold3250,
+                    thrG3250 = gRaw3250.threshold3250,
+                    thrR3250 = rRaw3250.threshold3250,
+                    rawNz3250 =
+                        countNonZero3250(
+                            rawU83250
+                        ),
+                    postNz3250 =
+                        countNonZero3250(
+                            postU83250
+                        )
+                )
+            } finally {
+                rgbPost3250.release()
+            }
+        } finally {
+            bRaw3250
+                ?.edgeRaw3250
+                ?.release()
+
+            gRaw3250
+                ?.edgeRaw3250
+                ?.release()
+
+            rRaw3250
+                ?.edgeRaw3250
+                ?.release()
+
+            bgMax3250.release()
+            rgbRaw3250.release()
+
+            channels3250.forEach {
+                it.release()
+            }
+
+            rgba3250.release()
+            bgr3250.release()
+            roiBmp3250.recycle()
+        }
+    }
+
+    /**
+     * Detector histórico aplicado a UN canal U8.
+     *
+     * channel -> Gaussian 3x3 -> Scharr -> score P95/minFrac
+     * + Canny adaptativo -> OR.
+     *
+     * No hace close/bridge/dilate: eso se hace después de fusionar B/G/R.
+     */
+    private fun buildHistoricalRawEdgeFromSingleChannel3250(
+        channelU83250: Mat
+    ): ChannelRawEdge3250 {
+
+        require(
+            channelU83250.type() ==
+                    CvType.CV_8UC1
+        ) {
+            "DNPAPP_RGB_EDGE3250 esperaba canal CV_8UC1 type=${channelU83250.type()}"
+        }
+
+        val blur3250 = Mat()
+        val gx163250 = Mat()
+        val gy163250 = Mat()
+        val absGx3250 = Mat()
+        val absGy3250 = Mat()
+        val score3250 = Mat()
+        val scoreBin3250 = Mat()
+        val canny3250 = Mat()
+        val edgeRaw3250 = Mat()
+
+        try {
+            Imgproc.GaussianBlur(
+                channelU83250,
+                blur3250,
+                Size(
+                    BLUR_K_3250.toDouble(),
+                    BLUR_K_3250.toDouble()
+                ),
+                0.0
+            )
+
+            Imgproc.Scharr(
+                blur3250,
+                gx163250,
+                CvType.CV_16S,
+                1,
+                0,
+                SCHARR_WEIGHT_3250,
+                0.0
+            )
+
+            Imgproc.Scharr(
+                blur3250,
+                gy163250,
+                CvType.CV_16S,
+                0,
+                1,
+                SCHARR_WEIGHT_3250,
+                0.0
+            )
+
+            org.opencv.core.Core.convertScaleAbs(
+                gx163250,
+                absGx3250
+            )
+
+            org.opencv.core.Core.convertScaleAbs(
+                gy163250,
+                absGy3250
+            )
+
+            org.opencv.core.Core.max(
+                absGx3250,
+                absGy3250,
+                score3250
+            )
+
+            val scoreU83250 =
+                matU8ToByteArray3250(
+                    score3250
+                )
+
+            val threshold3250 =
+                computeScoreThreshold3250(
+                    scoreU83250 = scoreU83250,
+                    percentile3250 = SCORE_PERCENTILE_3250,
+                    minFrac3250 = SCORE_MIN_FRAC_3250
+                )
+
+            Imgproc.threshold(
+                score3250,
+                scoreBin3250,
+                threshold3250.toDouble(),
+                255.0,
+                Imgproc.THRESH_BINARY
+            )
+
+            val cannyHigh3250 =
+                max(
+                    10.0,
+                    threshold3250 *
+                            CANNY_HIGH_FRAC_3250
+                )
+
+            val cannyLow3250 =
+                max(
+                    5.0,
+                    cannyHigh3250 *
+                            CANNY_LOW_FRAC_3250
+                )
+
+            Imgproc.Canny(
+                blur3250,
+                canny3250,
+                cannyLow3250,
+                cannyHigh3250,
+                3,
+                false
+            )
+
+            org.opencv.core.Core.max(
+                scoreBin3250,
+                canny3250,
+                edgeRaw3250
+            )
+
+            return ChannelRawEdge3250(
+                edgeRaw3250 = edgeRaw3250,
+                threshold3250 = threshold3250
+            )
+        } finally {
+            listOf(
+                blur3250,
+                gx163250,
+                gy163250,
+                absGx3250,
+                absGy3250,
+                score3250,
+                scoreBin3250,
+                canny3250
+            ).forEach {
+                it.release()
+            }
         }
     }
 
