@@ -4,6 +4,7 @@ import android.content.ContentValues
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Color
+import android.graphics.PointF
 import android.graphics.Rect
 import android.provider.MediaStore
 import android.util.Log
@@ -11,6 +12,7 @@ import org.opencv.android.Utils
 import org.opencv.core.CvType
 import org.opencv.core.Mat
 import org.opencv.core.Point
+import org.opencv.core.Scalar
 import org.opencv.core.Size
 import org.opencv.imgproc.Imgproc
 import java.text.SimpleDateFormat
@@ -926,6 +928,166 @@ object DetectorBinaryEdgeAudit3250 {
         }
 
         return out3250
+    }
+
+    /**
+     * Auditoría 11: conserva del EdgeMap vectorial/NMS únicamente la evidencia
+     * situada dentro de un corredor físico alrededor del FIL ya colocado por V9.
+     *
+     * No modifica el EdgeMap 10 ni la autoridad. No usa máscaras faciales.
+     */
+    fun buildAndDumpV9Corridor3250(
+        ctx3250: Context,
+        stillBmp3250: Bitmap,
+        roiRectGlobal3250: Rect,
+        eyeLabel3250: String,
+        v9FilPtsLocal3250: List<PointF>,
+        v9PxPerMm3250: Float,
+        corridorHalfWidthMm3250: Float = 5.0f
+    ) {
+        if (
+            v9FilPtsLocal3250.size < 8 ||
+            !v9PxPerMm3250.isFinite() ||
+            v9PxPerMm3250 <= 0.1f ||
+            !corridorHalfWidthMm3250.isFinite() ||
+            corridorHalfWidthMm3250 <= 0f
+        ) {
+            Log.w(
+                TAG,
+                "DNPAPP_RGB_VECTOR_CORRIDOR3250[$eyeLabel3250] skipped invalid_v9"
+            )
+            return
+        }
+
+        val vector3250 =
+            buildVectorColorEdge3250(
+                stillBmp3250 = stillBmp3250,
+                roiRectGlobal3250 = roiRectGlobal3250
+            )
+
+        val w3250 = vector3250.w3250
+        val h3250 = vector3250.h3250
+
+        val edge3250 =
+            Mat(
+                h3250,
+                w3250,
+                CvType.CV_8UC1
+            ).apply {
+                put(
+                    0,
+                    0,
+                    vector3250.edgePostU83250
+                )
+            }
+
+        val corridorMask3250 =
+            Mat.zeros(
+                h3250,
+                w3250,
+                CvType.CV_8UC1
+            )
+
+        val filtered3250 =
+            Mat()
+
+        try {
+            val halfWidthPx3250 =
+                corridorHalfWidthMm3250 *
+                        v9PxPerMm3250
+
+            // Imgproc.line recibe espesor total. Para una banda aproximada
+            // de +/-halfWidthPx usamos 2*halfWidth + 1.
+            val strokePx3250 =
+                (
+                    2f *
+                            halfWidthPx3250 +
+                            1f
+                    )
+                    .roundToInt()
+                    .coerceAtLeast(1)
+
+            val cleanPts3250 =
+                v9FilPtsLocal3250
+                    .filter {
+                        it.x.isFinite() &&
+                                it.y.isFinite()
+                    }
+
+            if (cleanPts3250.size < 8) {
+                Log.w(
+                    TAG,
+                    "DNPAPP_RGB_VECTOR_CORRIDOR3250[$eyeLabel3250] skipped insufficient_clean_v9"
+                )
+                return
+            }
+
+            for (i3250 in cleanPts3250.indices) {
+                val a3250 =
+                    cleanPts3250[i3250]
+
+                val b3250 =
+                    cleanPts3250[
+                        (i3250 + 1) %
+                                cleanPts3250.size
+                    ]
+
+                Imgproc.line(
+                    corridorMask3250,
+                    Point(
+                        a3250.x.toDouble(),
+                        a3250.y.toDouble()
+                    ),
+                    Point(
+                        b3250.x.toDouble(),
+                        b3250.y.toDouble()
+                    ),
+                    Scalar(255.0),
+                    strokePx3250,
+                    Imgproc.LINE_8
+                )
+            }
+
+            org.opencv.core.Core.bitwise_and(
+                edge3250,
+                corridorMask3250,
+                filtered3250
+            )
+
+            val filteredU83250 =
+                matU8ToByteArray3250(
+                    filtered3250
+                )
+
+            val keptNz3250 =
+                countNonZero3250(
+                    filteredU83250
+                )
+
+            saveU8Png3250(
+                ctx3250 = ctx3250,
+                dataU83250 = filteredU83250,
+                w3250 = w3250,
+                h3250 = h3250,
+                baseName3250 =
+                    "${eyeLabel3250}_EDGE_DNPAPP_11_RGB_VECTOR_NMS_V9_CORRIDOR_5MM_3250"
+            )
+
+            Log.d(
+                TAG,
+                "DNPAPP_RGB_VECTOR_CORRIDOR3250[$eyeLabel3250] " +
+                        "halfWidthMm=$corridorHalfWidthMm3250 " +
+                        "halfWidthPx=${"%.2f".format(Locale.US, halfWidthPx3250)} " +
+                        "inputNZ=${vector3250.postNz3250} " +
+                        "keptNZ=$keptNz3250 " +
+                        "removedNZ=${vector3250.postNz3250 - keptNz3250} " +
+                        "authorityChanged=false"
+            )
+        } finally {
+            filtered3250.release()
+            corridorMask3250.release()
+            edge3250.release()
+        }
     }
 
     private fun percentileFloat3250(
