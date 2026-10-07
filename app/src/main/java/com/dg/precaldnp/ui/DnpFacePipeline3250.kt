@@ -1167,8 +1167,7 @@ object DnpFacePipeline3250 {
 //
 // Esta autoridad NO cambia por la auditoría dnpapp.
 // -----------------------------------------------------------------
-        // La autoridad real sigue siendo el EdgeMap FULL actual.
-        // El gray HALF se construye sólo dentro del bloque de comparación.
+        // La autoridad real sigue siendo el EdgeMap actual.
         val officialEdgeInputSource3250 = "EDGE_MAP_ACTUAL"
 
         // Autoridad real del pipeline.
