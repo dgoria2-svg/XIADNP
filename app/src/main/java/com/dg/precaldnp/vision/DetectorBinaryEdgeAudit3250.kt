@@ -485,30 +485,33 @@ object DetectorBinaryEdgeAudit3250 {
             // 0 = B
             // 1 = G
             // 2 = R
-            bRaw3250 =
+            val bBuilt3250 =
                 buildHistoricalRawEdgeFromSingleChannel3250(
                     channels3250[0]
                 )
+            bRaw3250 = bBuilt3250
 
-            gRaw3250 =
+            val gBuilt3250 =
                 buildHistoricalRawEdgeFromSingleChannel3250(
                     channels3250[1]
                 )
+            gRaw3250 = gBuilt3250
 
-            rRaw3250 =
+            val rBuilt3250 =
                 buildHistoricalRawEdgeFromSingleChannel3250(
                     channels3250[2]
                 )
+            rRaw3250 = rBuilt3250
 
             org.opencv.core.Core.max(
-                bRaw3250.edgeRaw3250,
-                gRaw3250.edgeRaw3250,
+                bBuilt3250.edgeRaw3250,
+                gBuilt3250.edgeRaw3250,
                 bgMax3250
             )
 
             org.opencv.core.Core.max(
                 bgMax3250,
-                rRaw3250.edgeRaw3250,
+                rBuilt3250.edgeRaw3250,
                 rgbRaw3250
             )
 
@@ -536,9 +539,9 @@ object DetectorBinaryEdgeAudit3250 {
                     edgePostU83250 = postU83250,
                     w3250 = roi3250.width(),
                     h3250 = roi3250.height(),
-                    thrB3250 = bRaw3250.threshold3250,
-                    thrG3250 = gRaw3250.threshold3250,
-                    thrR3250 = rRaw3250.threshold3250,
+                    thrB3250 = bBuilt3250.threshold3250,
+                    thrG3250 = gBuilt3250.threshold3250,
+                    thrR3250 = rBuilt3250.threshold3250,
                     rawNz3250 =
                         countNonZero3250(
                             rawU83250
