@@ -1,0 +1,783 @@
+package com.dg.precaldnp.vision
+
+import android.content.ContentValues
+import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.Color
+import android.graphics.Rect
+import android.provider.MediaStore
+import android.util.Log
+import org.opencv.android.Utils
+import org.opencv.core.CvType
+import org.opencv.core.Mat
+import org.opencv.core.Point
+import org.opencv.core.Size
+import org.opencv.imgproc.Imgproc
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+import kotlin.math.max
+import kotlin.math.roundToInt
+
+/**
+ * Auditoría aislada del EdgeMap histórico de dnpapp que alimentaba
+ * RimDetectorBlock3250.
+ *
+ * IMPORTANTE:
+ * - No participa de la autoridad actual.
+ * - No alimenta polilíneas, radial ni V10.
+ * - Reproduce únicamente el edgePostU8 / "07_detector_input" histórico.
+ *
+ * Camino histórico:
+ * gray -> Gaussian 3x3 -> Scharr X/Y -> max(absGx,absGy)
+ * -> threshold adaptativo P95/minFrac 0.12
+ * + Canny adaptativo
+ * -> OR/max
+ * -> close r=1 -> bridge horizontal gap<=5 (runs>=2)
+ * -> dilate 1
+ */
+object DetectorBinaryEdgeAudit3250 {
+
+    private const val TAG = "DetectorBinaryEdgeAudit3250"
+
+    private const val BLUR_K_3250 = 3
+    private const val SCHARR_WEIGHT_3250 = 1.0
+    private const val CANNY_LOW_FRAC_3250 = 0.55
+    private const val CANNY_HIGH_FRAC_3250 = 1.00
+    private const val SCORE_PERCENTILE_3250 = 95.0
+    private const val SCORE_MIN_FRAC_3250 = 0.12
+    private const val CLOSE_RADIUS_3250 = 1
+    private const val DILATE_ITERS_3250 = 1
+    private const val BRIDGE_GAP_PX_3250 = 5
+    private const val BRIDGE_MIN_RUN_PX_3250 = 2
+
+    data class Result3250(
+        val edgePostU83250: ByteArray,
+        val w3250: Int,
+        val h3250: Int,
+        val thrScore3250: Int,
+        val rawNz3250: Int,
+        val postNz3250: Int
+    )
+
+    fun buildAndDump3250(
+        ctx3250: Context,
+        stillBmp3250: Bitmap,
+        roiRectGlobal3250: Rect,
+        eyeLabel3250: String
+    ): Result3250 {
+        val result3250 =
+            build3250(
+                stillBmp3250 = stillBmp3250,
+                roiRectGlobal3250 = roiRectGlobal3250
+            )
+
+        saveU8Png3250(
+            ctx3250 = ctx3250,
+            dataU83250 = result3250.edgePostU83250,
+            w3250 = result3250.w3250,
+            h3250 = result3250.h3250,
+            baseName3250 =
+                "${eyeLabel3250}_EDGE_DNPAPP_DETECTOR_INPUT_3250"
+        )
+
+        Log.d(
+            TAG,
+            "DNPAPP_EDGE3250[$eyeLabel3250] " +
+                    "roi=${result3250.w3250}x${result3250.h3250} " +
+                    "thr=${result3250.thrScore3250} " +
+                    "pctl=$SCORE_PERCENTILE_3250 " +
+                    "rawNZ=${result3250.rawNz3250} " +
+                    "postNZ=${result3250.postNz3250}"
+        )
+
+        return result3250
+    }
+
+    fun build3250(
+        stillBmp3250: Bitmap,
+        roiRectGlobal3250: Rect
+    ): Result3250 {
+
+        val roi3250 =
+            clampRect3250(
+                roiRectGlobal3250,
+                stillBmp3250.width,
+                stillBmp3250.height
+            )
+
+        require(roi3250.width() > 4 && roi3250.height() > 4) {
+            "DNPAPP_EDGE3250 ROI invalido ${roi3250.width()}x${roi3250.height()}"
+        }
+
+        val roiBmp3250 =
+            Bitmap.createBitmap(
+                stillBmp3250,
+                roi3250.left,
+                roi3250.top,
+                roi3250.width(),
+                roi3250.height()
+            )
+
+        val rgba3250 = Mat()
+        val bgr3250 = Mat()
+        val gray3250 = Mat()
+        val blur3250 = Mat()
+        val gx163250 = Mat()
+        val gy163250 = Mat()
+        val absGx3250 = Mat()
+        val absGy3250 = Mat()
+        val score3250 = Mat()
+        val scoreBin3250 = Mat()
+        val canny3250 = Mat()
+        val edgeRaw3250 = Mat()
+
+        try {
+            Utils.bitmapToMat(roiBmp3250, rgba3250)
+
+            when (rgba3250.channels()) {
+                4 -> Imgproc.cvtColor(rgba3250, bgr3250, Imgproc.COLOR_RGBA2BGR)
+                3 -> rgba3250.copyTo(bgr3250)
+                1 -> Imgproc.cvtColor(rgba3250, bgr3250, Imgproc.COLOR_GRAY2BGR)
+                else -> error(
+                    "DNPAPP_EDGE3250 channels inesperados=${rgba3250.channels()}"
+                )
+            }
+
+            Imgproc.cvtColor(
+                bgr3250,
+                gray3250,
+                Imgproc.COLOR_BGR2GRAY
+            )
+
+            Imgproc.GaussianBlur(
+                gray3250,
+                blur3250,
+                Size(
+                    BLUR_K_3250.toDouble(),
+                    BLUR_K_3250.toDouble()
+                ),
+                0.0
+            )
+
+            Imgproc.Scharr(
+                blur3250,
+                gx163250,
+                CvType.CV_16S,
+                1,
+                0,
+                SCHARR_WEIGHT_3250,
+                0.0
+            )
+
+            Imgproc.Scharr(
+                blur3250,
+                gy163250,
+                CvType.CV_16S,
+                0,
+                1,
+                SCHARR_WEIGHT_3250,
+                0.0
+            )
+
+            org.opencv.core.Core.convertScaleAbs(
+                gx163250,
+                absGx3250
+            )
+
+            org.opencv.core.Core.convertScaleAbs(
+                gy163250,
+                absGy3250
+            )
+
+            org.opencv.core.Core.max(
+                absGx3250,
+                absGy3250,
+                score3250
+            )
+
+            val scoreU83250 =
+                matU8ToByteArray3250(score3250)
+
+            val scoreThr3250 =
+                computeScoreThreshold3250(
+                    scoreU83250 = scoreU83250,
+                    percentile3250 = SCORE_PERCENTILE_3250,
+                    minFrac3250 = SCORE_MIN_FRAC_3250
+                )
+
+            Imgproc.threshold(
+                score3250,
+                scoreBin3250,
+                scoreThr3250.toDouble(),
+                255.0,
+                Imgproc.THRESH_BINARY
+            )
+
+            val cannyHigh3250 =
+                max(
+                    10.0,
+                    scoreThr3250 * CANNY_HIGH_FRAC_3250
+                )
+
+            val cannyLow3250 =
+                max(
+                    5.0,
+                    cannyHigh3250 * CANNY_LOW_FRAC_3250
+                )
+
+            Imgproc.Canny(
+                blur3250,
+                canny3250,
+                cannyLow3250,
+                cannyHigh3250,
+                3,
+                false
+            )
+
+            org.opencv.core.Core.max(
+                scoreBin3250,
+                canny3250,
+                edgeRaw3250
+            )
+
+            val edgePost3250 =
+                postProcessEdgeU83250(
+                    srcU83250 = edgeRaw3250,
+                    closeRadius3250 = CLOSE_RADIUS_3250,
+                    bridgeGapPx3250 = BRIDGE_GAP_PX_3250,
+                    bridgeMinRunPx3250 = BRIDGE_MIN_RUN_PX_3250,
+                    dilateIters3250 = DILATE_ITERS_3250
+                )
+
+            return try {
+                val rawU83250 =
+                    matU8ToByteArray3250(edgeRaw3250)
+
+                val postU83250 =
+                    matU8ToByteArray3250(edgePost3250)
+
+                Result3250(
+                    edgePostU83250 = postU83250,
+                    w3250 = roi3250.width(),
+                    h3250 = roi3250.height(),
+                    thrScore3250 = scoreThr3250,
+                    rawNz3250 = countNonZero3250(rawU83250),
+                    postNz3250 = countNonZero3250(postU83250)
+                )
+            } finally {
+                edgePost3250.release()
+            }
+        } finally {
+            listOf(
+                rgba3250,
+                bgr3250,
+                gray3250,
+                blur3250,
+                gx163250,
+                gy163250,
+                absGx3250,
+                absGy3250,
+                score3250,
+                scoreBin3250,
+                canny3250,
+                edgeRaw3250
+            ).forEach {
+                it.release()
+            }
+
+            roiBmp3250.recycle()
+        }
+    }
+
+    private fun postProcessEdgeU83250(
+        srcU83250: Mat,
+        closeRadius3250: Int,
+        bridgeGapPx3250: Int,
+        bridgeMinRunPx3250: Int,
+        dilateIters3250: Int
+    ): Mat {
+
+        val work3250 = Mat()
+        srcU83250.copyTo(work3250)
+
+        if (closeRadius3250 > 0) {
+            val k3250 =
+                2 * closeRadius3250 + 1
+
+            val kernel3250 =
+                Imgproc.getStructuringElement(
+                    Imgproc.MORPH_ELLIPSE,
+                    Size(
+                        k3250.toDouble(),
+                        k3250.toDouble()
+                    )
+                )
+
+            Imgproc.morphologyEx(
+                work3250,
+                work3250,
+                Imgproc.MORPH_CLOSE,
+                kernel3250
+            )
+
+            kernel3250.release()
+        }
+
+        val bridged3250 =
+            bridgeHorizontalGaps3250(
+                srcU83250 = work3250,
+                maxGapPx3250 = bridgeGapPx3250,
+                minRunPx3250 = bridgeMinRunPx3250
+            )
+
+        work3250.release()
+
+        if (dilateIters3250 > 0) {
+            val kernel3250 =
+                Imgproc.getStructuringElement(
+                    Imgproc.MORPH_ELLIPSE,
+                    Size(3.0, 3.0)
+                )
+
+            Imgproc.dilate(
+                bridged3250,
+                bridged3250,
+                kernel3250,
+                Point(-1.0, -1.0),
+                dilateIters3250
+            )
+
+            kernel3250.release()
+        }
+
+        return bridged3250
+    }
+
+    private fun bridgeHorizontalGaps3250(
+        srcU83250: Mat,
+        maxGapPx3250: Int,
+        minRunPx3250: Int
+    ): Mat {
+
+        val w3250 = srcU83250.cols()
+        val h3250 = srcU83250.rows()
+
+        val arr3250 =
+            ByteArray(
+                w3250 * h3250
+            )
+
+        srcU83250.get(
+            0,
+            0,
+            arr3250
+        )
+
+        fun isOn3250(
+            x3250: Int,
+            y3250: Int
+        ): Boolean =
+            (
+                arr3250[
+                    y3250 * w3250 +
+                            x3250
+                ].toInt() and 0xFF
+            ) != 0
+
+        fun setOn3250(
+            x3250: Int,
+            y3250: Int
+        ) {
+            arr3250[
+                y3250 * w3250 +
+                        x3250
+            ] = 0xFF.toByte()
+        }
+
+        for (y3250 in 0 until h3250) {
+
+            var x3250 = 0
+
+            while (x3250 < w3250) {
+
+                if (!isOn3250(x3250, y3250)) {
+                    x3250++
+                    continue
+                }
+
+                var run1End3250 = x3250
+
+                while (
+                    run1End3250 + 1 < w3250 &&
+                    isOn3250(
+                        run1End3250 + 1,
+                        y3250
+                    )
+                ) {
+                    run1End3250++
+                }
+
+                val run1Len3250 =
+                    run1End3250 - x3250 + 1
+
+                val gapStart3250 =
+                    run1End3250 + 1
+
+                var gapEnd3250 =
+                    gapStart3250
+
+                while (
+                    gapEnd3250 < w3250 &&
+                    !isOn3250(
+                        gapEnd3250,
+                        y3250
+                    )
+                ) {
+                    gapEnd3250++
+                }
+
+                if (gapEnd3250 >= w3250) {
+                    x3250 =
+                        run1End3250 + 1
+                    continue
+                }
+
+                val run2Start3250 =
+                    gapEnd3250
+
+                var run2End3250 =
+                    run2Start3250
+
+                while (
+                    run2End3250 + 1 < w3250 &&
+                    isOn3250(
+                        run2End3250 + 1,
+                        y3250
+                    )
+                ) {
+                    run2End3250++
+                }
+
+                val run2Len3250 =
+                    run2End3250 - run2Start3250 + 1
+
+                val gapLen3250 =
+                    run2Start3250 - gapStart3250
+
+                if (
+                    run1Len3250 >= minRunPx3250 &&
+                    run2Len3250 >= minRunPx3250 &&
+                    gapLen3250 in 1..maxGapPx3250
+                ) {
+                    for (
+                        xx3250 in
+                        gapStart3250 until run2Start3250
+                    ) {
+                        setOn3250(
+                            xx3250,
+                            y3250
+                        )
+                    }
+                }
+
+                x3250 =
+                    run2End3250 + 1
+            }
+        }
+
+        return Mat(
+            h3250,
+            w3250,
+            CvType.CV_8UC1
+        ).apply {
+            put(
+                0,
+                0,
+                arr3250
+            )
+        }
+    }
+
+    private fun computeScoreThreshold3250(
+        scoreU83250: ByteArray,
+        percentile3250: Double,
+        minFrac3250: Double
+    ): Int {
+
+        val hist3250 =
+            IntArray(256)
+
+        var maxV3250 = 0
+
+        for (b3250 in scoreU83250) {
+
+            val v3250 =
+                b3250.toInt() and 0xFF
+
+            hist3250[v3250]++
+
+            if (v3250 > maxV3250) {
+                maxV3250 = v3250
+            }
+        }
+
+        if (maxV3250 <= 0) {
+            return 1
+        }
+
+        val target3250 =
+            (
+                scoreU83250.size *
+                        (
+                            percentile3250 /
+                                    100.0
+                        )
+            ).roundToInt()
+
+        var acc3250 = 0
+        var pctl3250 = maxV3250
+
+        for (v3250 in 0..255) {
+
+            acc3250 +=
+                hist3250[v3250]
+
+            if (acc3250 >= target3250) {
+                pctl3250 = v3250
+                break
+            }
+        }
+
+        val minThr3250 =
+            max(
+                1,
+                (
+                    maxV3250 *
+                            minFrac3250
+                ).roundToInt()
+            )
+
+        return max(
+            pctl3250,
+            minThr3250
+        )
+    }
+
+    private fun matU8ToByteArray3250(
+        mat3250: Mat
+    ): ByteArray {
+
+        require(
+            mat3250.type() ==
+                    CvType.CV_8UC1
+        ) {
+            "DNPAPP_EDGE3250 esperaba CV_8UC1 type=${mat3250.type()}"
+        }
+
+        return ByteArray(
+            mat3250.rows() *
+                    mat3250.cols()
+        ).also {
+            mat3250.get(
+                0,
+                0,
+                it
+            )
+        }
+    }
+
+    private fun countNonZero3250(
+        arr3250: ByteArray
+    ): Int {
+
+        var count3250 = 0
+
+        for (b3250 in arr3250) {
+            if (
+                (
+                    b3250.toInt() and
+                            0xFF
+                ) != 0
+            ) {
+                count3250++
+            }
+        }
+
+        return count3250
+    }
+
+    private fun clampRect3250(
+        rect3250: Rect,
+        maxW3250: Int,
+        maxH3250: Int
+    ): Rect {
+
+        val left3250 =
+            rect3250.left.coerceIn(
+                0,
+                maxW3250 - 1
+            )
+
+        val top3250 =
+            rect3250.top.coerceIn(
+                0,
+                maxH3250 - 1
+            )
+
+        val right3250 =
+            rect3250.right.coerceIn(
+                left3250 + 1,
+                maxW3250
+            )
+
+        val bottom3250 =
+            rect3250.bottom.coerceIn(
+                top3250 + 1,
+                maxH3250
+            )
+
+        return Rect(
+            left3250,
+            top3250,
+            right3250,
+            bottom3250
+        )
+    }
+
+    private fun saveU8Png3250(
+        ctx3250: Context,
+        dataU83250: ByteArray,
+        w3250: Int,
+        h3250: Int,
+        baseName3250: String
+    ) {
+        require(
+            dataU83250.size ==
+                    w3250 * h3250
+        )
+
+        val pixels3250 =
+            IntArray(
+                dataU83250.size
+            )
+
+        for (
+            i3250 in
+            dataU83250.indices
+        ) {
+
+            val v3250 =
+                dataU83250[i3250]
+                    .toInt() and
+                        0xFF
+
+            pixels3250[i3250] =
+                Color.argb(
+                    255,
+                    v3250,
+                    v3250,
+                    v3250
+                )
+        }
+
+        val bmp3250 =
+            Bitmap.createBitmap(
+                pixels3250,
+                w3250,
+                h3250,
+                Bitmap.Config.ARGB_8888
+            )
+
+        try {
+            val stamp3250 =
+                SimpleDateFormat(
+                    "yyyyMMdd_HHmmss_SSS",
+                    Locale.US
+                ).format(
+                    Date()
+                )
+
+            val fileName3250 =
+                "${baseName3250}_$stamp3250.png"
+
+            val values3250 =
+                ContentValues().apply {
+                    put(
+                        MediaStore.Images.Media.DISPLAY_NAME,
+                        fileName3250
+                    )
+                    put(
+                        MediaStore.Images.Media.MIME_TYPE,
+                        "image/png"
+                    )
+                    put(
+                        MediaStore.Images.Media.RELATIVE_PATH,
+                        "Pictures/medirDNP"
+                    )
+                    put(
+                        MediaStore.Images.Media.IS_PENDING,
+                        1
+                    )
+                }
+
+            val resolver3250 =
+                ctx3250.contentResolver
+
+            val uri3250 =
+                resolver3250.insert(
+                    MediaStore.Images.Media.EXTERNAL_CONTENT_URI,
+                    values3250
+                ) ?: return
+
+            try {
+                resolver3250
+                    .openOutputStream(uri3250)
+                    ?.use { out3250 ->
+                        bmp3250.compress(
+                            Bitmap.CompressFormat.PNG,
+                            100,
+                            out3250
+                        )
+                    }
+
+                val done3250 =
+                    ContentValues().apply {
+                        put(
+                            MediaStore.Images.Media.IS_PENDING,
+                            0
+                        )
+                    }
+
+                resolver3250.update(
+                    uri3250,
+                    done3250,
+                    null,
+                    null
+                )
+
+                Log.d(
+                    TAG,
+                    "saved $fileName3250"
+                )
+            } catch (t3250: Throwable) {
+                Log.e(
+                    TAG,
+                    "save failed $fileName3250",
+                    t3250
+                )
+
+                try {
+                    resolver3250.delete(
+                        uri3250,
+                        null,
+                        null
+                    )
+                } catch (_: Throwable) {
+                }
+            }
+        } finally {
+            bmp3250.recycle()
+        }
+    }
+}
