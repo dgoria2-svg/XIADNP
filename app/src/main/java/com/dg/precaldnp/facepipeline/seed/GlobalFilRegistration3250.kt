@@ -233,7 +233,7 @@ object GlobalFilRegistration3250 {
 
         val evidenceSource3250 =
             if (binaryEvidenceValid3250) {
-                "RGB_VECTOR_NMS_V9_CORRIDOR_BINARY"
+                "DIRECT_BINARY_EVIDENCE"
             } else {
                 "OFFICIAL_EDGE_POLYLINES"
             }
@@ -852,7 +852,7 @@ object GlobalFilRegistration3250 {
                     "seedRays=$seedRayCount3250 observedRays=$observedRayCount3250 " +
                     "kept=${out3250.size} rejectedFar=0 " +
                     "windowMm=$EVIDENCE_WINDOW_MARGIN_MM_3250 usesFirstHit=false " +
-                    "source=RGB_VECTOR_NMS_V9_CORRIDOR_BINARY directBinary=true"
+                    "source=DIRECT_BINARY_EVIDENCE directBinary=true"
         )
 
         return out3250
