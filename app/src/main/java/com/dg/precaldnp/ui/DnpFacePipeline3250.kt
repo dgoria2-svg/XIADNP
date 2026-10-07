@@ -1982,49 +1982,63 @@ object DnpFacePipeline3250 {
         // ==============================================================
         // RGB VECTOR + NMS, RECORTADO POR CORREDOR V9
         //
-        // El EdgeMap 10 permanece intacto. Este 11 sólo conserva evidencia
-        // dentro de +/-5 mm del FIL ya colocado por V9.
+        // El EdgeMap 10 permanece intacto. El 11 se conserva como ByteArray
+        // y V10 lo consume directamente, sin findContours ni máscaras.
         // ==============================================================
-        if (DEBUG_DNPAPP_DETECTOR_EDGE_3250) {
-            traceStage3250("dnpapp_rgb_vector_v9_corridor_od") {
-                DetectorBinaryEdgeAudit3250
-                    .buildAndDumpV9Corridor3250(
-                        ctx3250 = ctx,
-                        stillBmp3250 = stillBmp,
-                        roiRectGlobal3250 = roiOdEdgeGlobal3250,
-                        eyeLabel3250 = "OD",
-                        v9FilPtsLocal3250 =
-                            v9FitOd3250
-                                ?.transformedFilPtsPx3250
-                                ?: emptyList(),
-                        v9PxPerMm3250 =
-                            v9FitOd3250
-                                ?.pxPerMm3250
-                                ?: Float.NaN,
-                        corridorHalfWidthMm3250 = 5.0f
-                    )
+        val rgbVectorCorridorOd3250 =
+            if (DEBUG_DNPAPP_DETECTOR_EDGE_3250) {
+                traceStage3250("dnpapp_rgb_vector_v9_corridor_od") {
+                    DetectorBinaryEdgeAudit3250
+                        .buildAndDumpV9Corridor3250(
+                            ctx3250 = ctx,
+                            stillBmp3250 = stillBmp,
+                            roiRectGlobal3250 = roiOdEdgeGlobal3250,
+                            eyeLabel3250 = "OD",
+                            v9FilPtsLocal3250 =
+                                v9FitOd3250
+                                    ?.transformedFilPtsPx3250
+                                    ?: emptyList(),
+                            v9PxPerMm3250 =
+                                v9FitOd3250
+                                    ?.pxPerMm3250
+                                    ?: Float.NaN,
+                            corridorHalfWidthMm3250 = 5.0f
+                        )
+                }
+            } else {
+                null
             }
 
-            traceStage3250("dnpapp_rgb_vector_v9_corridor_oi") {
-                DetectorBinaryEdgeAudit3250
-                    .buildAndDumpV9Corridor3250(
-                        ctx3250 = ctx,
-                        stillBmp3250 = stillBmp,
-                        roiRectGlobal3250 = roiOiEdgeGlobal3250,
-                        eyeLabel3250 = "OI",
-                        v9FilPtsLocal3250 =
-                            v9FitOi3250
-                                ?.transformedFilPtsPx3250
-                                ?: emptyList(),
-                        v9PxPerMm3250 =
-                            v9FitOi3250
-                                ?.pxPerMm3250
-                                ?: Float.NaN,
-                        corridorHalfWidthMm3250 = 5.0f
-                    )
+        val rgbVectorCorridorOi3250 =
+            if (DEBUG_DNPAPP_DETECTOR_EDGE_3250) {
+                traceStage3250("dnpapp_rgb_vector_v9_corridor_oi") {
+                    DetectorBinaryEdgeAudit3250
+                        .buildAndDumpV9Corridor3250(
+                            ctx3250 = ctx,
+                            stillBmp3250 = stillBmp,
+                            roiRectGlobal3250 = roiOiEdgeGlobal3250,
+                            eyeLabel3250 = "OI",
+                            v9FilPtsLocal3250 =
+                                v9FitOi3250
+                                    ?.transformedFilPtsPx3250
+                                    ?: emptyList(),
+                            v9PxPerMm3250 =
+                                v9FitOi3250
+                                    ?.pxPerMm3250
+                                    ?: Float.NaN,
+                            corridorHalfWidthMm3250 = 5.0f
+                        )
+                }
+            } else {
+                null
             }
-        }
 
+        Log.d(
+            TAG,
+            "GLOBAL_FIL_V10_EVIDENCE_SOURCE3250 " +
+                    "od=${if (rgbVectorCorridorOd3250 != null) "RGB_VECTOR_NMS_V9_CORRIDOR_BINARY" else "OFFICIAL_EDGE_POLYLINES_FALLBACK"} " +
+                    "oi=${if (rgbVectorCorridorOi3250 != null) "RGB_VECTOR_NMS_V9_CORRIDOR_BINARY" else "OFFICIAL_EDGE_POLYLINES_FALLBACK"}"
+        )
         // ==============================================================
         // GLOBAL FIL REGISTRATION 3250 - AUDIT ONLY
         //
@@ -2046,7 +2060,23 @@ object DnpFacePipeline3250 {
                     filAxisToHboxDyMm3250 = filAxisToHboxDyOdMm3250,
                     v9Fit3250 = v9FitOd3250,
                     pupilLocal3250 = edgePupilOdLocal3250,
-                    evidencePolys3250 = officialEdgePolysOd3250
+                    evidencePolys3250 =
+                        if (rgbVectorCorridorOd3250 == null) {
+                            officialEdgePolysOd3250
+                        } else {
+                            emptyList()
+                        },
+                    evidenceBinaryU83250 =
+                        rgbVectorCorridorOd3250
+                            ?.edgeU83250,
+                    evidenceBinaryW3250 =
+                        rgbVectorCorridorOd3250
+                            ?.w3250
+                            ?: 0,
+                    evidenceBinaryH3250 =
+                        rgbVectorCorridorOd3250
+                            ?.h3250
+                            ?: 0
                 )
             }
 
@@ -2059,7 +2089,23 @@ object DnpFacePipeline3250 {
                     filAxisToHboxDyMm3250 = filAxisToHboxDyOiMm3250,
                     v9Fit3250 = v9FitOi3250,
                     pupilLocal3250 = edgePupilOiLocal3250,
-                    evidencePolys3250 = officialEdgePolysOi3250
+                    evidencePolys3250 =
+                        if (rgbVectorCorridorOi3250 == null) {
+                            officialEdgePolysOi3250
+                        } else {
+                            emptyList()
+                        },
+                    evidenceBinaryU83250 =
+                        rgbVectorCorridorOi3250
+                            ?.edgeU83250,
+                    evidenceBinaryW3250 =
+                        rgbVectorCorridorOi3250
+                            ?.w3250
+                            ?: 0,
+                    evidenceBinaryH3250 =
+                        rgbVectorCorridorOi3250
+                            ?.h3250
+                            ?: 0
                 )
             }
 
@@ -2075,9 +2121,17 @@ object DnpFacePipeline3250 {
                         grayRoiU83250 = edgePackOd3250.grayU83250,
                         roiW3250 = edgePackOd3250.w3250,
                         roiH3250 = edgePackOd3250.h3250,
-                        evidencePolys3250 = officialEdgePolysOd3250,
+                        evidencePolys3250 =
+                            if (rgbVectorCorridorOd3250 == null) {
+                                officialEdgePolysOd3250
+                            } else {
+                                emptyList()
+                            },
                         result3250 = globalFilAuditOd3250,
-                        name3250 = "OD_GLOBALFIL_V10_3250.png"
+                        name3250 = "OD_GLOBALFIL_V10_3250.png",
+                        evidenceBinaryU83250 =
+                            rgbVectorCorridorOd3250
+                                ?.edgeU83250
                     )
                 }
 
@@ -2089,9 +2143,17 @@ object DnpFacePipeline3250 {
                         grayRoiU83250 = edgePackOi3250.grayU83250,
                         roiW3250 = edgePackOi3250.w3250,
                         roiH3250 = edgePackOi3250.h3250,
-                        evidencePolys3250 = officialEdgePolysOi3250,
+                        evidencePolys3250 =
+                            if (rgbVectorCorridorOi3250 == null) {
+                                officialEdgePolysOi3250
+                            } else {
+                                emptyList()
+                            },
                         result3250 = globalFilAuditOi3250,
-                        name3250 = "OI_GLOBALFIL_V10_3250.png"
+                        name3250 = "OI_GLOBALFIL_V10_3250.png",
+                        evidenceBinaryU83250 =
+                            rgbVectorCorridorOi3250
+                                ?.edgeU83250
                     )
                 }
         }
