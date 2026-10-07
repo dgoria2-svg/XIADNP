@@ -26,7 +26,9 @@ import kotlin.math.roundToInt
  * IMPORTANTE:
  * - No participa de la autoridad actual.
  * - No alimenta polilíneas, radial ni V10.
- * - Reproduce únicamente el edgePostU8 / "07_detector_input" histórico.
+ * - Reproduce el edgePostU8 / "07_detector_input" histórico.
+ * - Después aplica las máscaras anatómicas ya validadas por DNPxIA:
+ *   HARD elimina toda evidencia; SOFT elimina sólo evidencia no-fuerte.
  *
  * Camino histórico:
  * gray -> Gaussian 3x3 -> Scharr X/Y -> max(absGx,absGy)
@@ -57,19 +59,25 @@ object DetectorBinaryEdgeAudit3250 {
         val h3250: Int,
         val thrScore3250: Int,
         val rawNz3250: Int,
-        val postNz3250: Int
+        val postNz3250: Int,
+        val hardRemovedNz3250: Int,
+        val softRemovedNz3250: Int
     )
 
     fun buildAndDump3250(
         ctx3250: Context,
         stillBmp3250: Bitmap,
         roiRectGlobal3250: Rect,
-        eyeLabel3250: String
+        eyeLabel3250: String,
+        hardVetoMaskU83250: ByteArray? = null,
+        softVetoMaskU83250: ByteArray? = null
     ): Result3250 {
         val result3250 =
             build3250(
                 stillBmp3250 = stillBmp3250,
-                roiRectGlobal3250 = roiRectGlobal3250
+                roiRectGlobal3250 = roiRectGlobal3250,
+                hardVetoMaskU83250 = hardVetoMaskU83250,
+                softVetoMaskU83250 = softVetoMaskU83250
             )
 
         saveU8Png3250(
@@ -88,7 +96,9 @@ object DetectorBinaryEdgeAudit3250 {
                     "thr=${result3250.thrScore3250} " +
                     "pctl=$SCORE_PERCENTILE_3250 " +
                     "rawNZ=${result3250.rawNz3250} " +
-                    "postNZ=${result3250.postNz3250}"
+                    "postNZ=${result3250.postNz3250} " +
+                    "hardRemoved=${result3250.hardRemovedNz3250} " +
+                    "softRemoved=${result3250.softRemovedNz3250}"
         )
 
         return result3250
@@ -96,7 +106,9 @@ object DetectorBinaryEdgeAudit3250 {
 
     fun build3250(
         stillBmp3250: Bitmap,
-        roiRectGlobal3250: Rect
+        roiRectGlobal3250: Rect,
+        hardVetoMaskU83250: ByteArray? = null,
+        softVetoMaskU83250: ByteArray? = null
     ): Result3250 {
 
         val roi3250 =
@@ -109,6 +121,23 @@ object DetectorBinaryEdgeAudit3250 {
         require(roi3250.width() > 4 && roi3250.height() > 4) {
             "DNPAPP_EDGE3250 ROI invalido ${roi3250.width()}x${roi3250.height()}"
         }
+
+        val n3250 = roi3250.width() * roi3250.height()
+
+        require(
+            hardVetoMaskU83250 == null ||
+                    hardVetoMaskU83250.size == n3250
+        ) {
+            "DNPAPP_EDGE3250 hard mask size mismatch expected=$n3250 actual=${hardVetoMaskU83250?.size}"
+        }
+
+        require(
+            softVetoMaskU83250 == null ||
+                    softVetoMaskU83250.size == n3250
+        ) {
+            "DNPAPP_EDGE3250 soft mask size mismatch expected=$n3250 actual=${softVetoMaskU83250?.size}"
+        }
+
 
         val roiBmp3250 =
             Bitmap.createBitmap(
@@ -250,6 +279,18 @@ object DetectorBinaryEdgeAudit3250 {
                     dilateIters3250 = DILATE_ITERS_3250
                 )
 
+            // La máscara SOFT conserva evidencia fuerte de Scharr:
+            // reproducimos el mismo postproceso sólo sobre scoreBin para saber
+            // qué píxeles del resultado provienen de evidencia fuerte.
+            val strongPost3250 =
+                postProcessEdgeU83250(
+                    srcU83250 = scoreBin3250,
+                    closeRadius3250 = CLOSE_RADIUS_3250,
+                    bridgeGapPx3250 = BRIDGE_GAP_PX_3250,
+                    bridgeMinRunPx3250 = BRIDGE_MIN_RUN_PX_3250,
+                    dilateIters3250 = DILATE_ITERS_3250
+                )
+
             return try {
                 val rawU83250 =
                     matU8ToByteArray3250(edgeRaw3250)
@@ -257,15 +298,52 @@ object DetectorBinaryEdgeAudit3250 {
                 val postU83250 =
                     matU8ToByteArray3250(edgePost3250)
 
+                val strongPostU83250 =
+                    matU8ToByteArray3250(strongPost3250)
+
+                var hardRemoved3250 = 0
+                var softRemoved3250 = 0
+
+                for (i3250 in postU83250.indices) {
+                    if ((postU83250[i3250].toInt() and 0xFF) == 0) {
+                        continue
+                    }
+
+                    val hard3250 =
+                        hardVetoMaskU83250 != null &&
+                                (hardVetoMaskU83250[i3250].toInt() and 0xFF) != 0
+
+                    if (hard3250) {
+                        postU83250[i3250] = 0
+                        hardRemoved3250++
+                        continue
+                    }
+
+                    val soft3250 =
+                        softVetoMaskU83250 != null &&
+                                (softVetoMaskU83250[i3250].toInt() and 0xFF) != 0
+
+                    val strong3250 =
+                        (strongPostU83250[i3250].toInt() and 0xFF) != 0
+
+                    if (soft3250 && !strong3250) {
+                        postU83250[i3250] = 0
+                        softRemoved3250++
+                    }
+                }
+
                 Result3250(
                     edgePostU83250 = postU83250,
                     w3250 = roi3250.width(),
                     h3250 = roi3250.height(),
                     thrScore3250 = scoreThr3250,
                     rawNz3250 = countNonZero3250(rawU83250),
-                    postNz3250 = countNonZero3250(postU83250)
+                    postNz3250 = countNonZero3250(postU83250),
+                    hardRemovedNz3250 = hardRemoved3250,
+                    softRemovedNz3250 = softRemoved3250
                 )
             } finally {
+                strongPost3250.release()
                 edgePost3250.release()
             }
         } finally {
