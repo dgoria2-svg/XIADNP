@@ -58,10 +58,10 @@ object DetectorBinaryEdgeAudit3250 {
 
     // EdgeMap alternativo RGB vectorial (auditoría aislada).
     // Se normaliza por P99.5 para evitar que reflejos aislados dominen todo el ROI.
-    // El binario usa histéresis: STRONG si >=55; WEAK si >=20 y conectado a STRONG.
+    // El binario usa histéresis: STRONG si >=85; WEAK si >=40 y conectado a STRONG.
     private const val RGB_VECTOR_CAP_PCTL_3250 = 0.995
-    private const val RGB_VECTOR_WEAK_3250 = 20
-    private const val RGB_VECTOR_STRONG_3250 = 55
+    private const val RGB_VECTOR_WEAK_3250 = 40
+    private const val RGB_VECTOR_STRONG_3250 = 85
 
     data class Result3250(
         val edgePostU83250: ByteArray,
@@ -444,7 +444,7 @@ object DetectorBinaryEdgeAudit3250 {
      *
      * BGR -> Gaussian 3x3 por canal -> Scharr X/Y CV_32F ->
      * tensor de estructura de color (Di Zenzo) -> magnitud máxima ->
-     * normalización robusta P99.5 -> histéresis 20/55 ->
+     * normalización robusta P99.5 -> histéresis 40/85 ->
      * mismo postproceso geométrico histórico.
      *
      * No usa GRAY, Canny, máscaras ni polilíneas.
