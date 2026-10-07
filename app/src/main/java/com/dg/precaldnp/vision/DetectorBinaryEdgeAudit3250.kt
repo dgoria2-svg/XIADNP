@@ -16,6 +16,7 @@ import org.opencv.imgproc.Imgproc
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import kotlin.math.atan2
 import kotlin.math.max
 import kotlin.math.roundToInt
 import kotlin.math.sqrt
@@ -159,7 +160,7 @@ object DetectorBinaryEdgeAudit3250 {
             w3250 = vectorResult3250.w3250,
             h3250 = vectorResult3250.h3250,
             baseName3250 =
-                "${eyeLabel3250}_EDGE_DNPAPP_10_RGB_VECTOR_P995_W20_S55_NOMASK_3250"
+                "${eyeLabel3250}_EDGE_DNPAPP_10_RGB_VECTOR_P99_W40_S85_NMS_NOMASK_3250"
         )
 
         Log.d(
@@ -174,7 +175,7 @@ object DetectorBinaryEdgeAudit3250 {
                     "strongNZ=${vectorResult3250.strongNz3250} " +
                     "rawNZ=${vectorResult3250.rawNz3250} " +
                     "postNZ=${vectorResult3250.postNz3250} " +
-                    "fusion=DI_ZENZO_RGB masksApplied=false"
+                    "fusion=DI_ZENZO_RGB nms=4dir masksApplied=false"
         )
 
         Log.d(
@@ -442,9 +443,11 @@ object DetectorBinaryEdgeAudit3250 {
      * EdgeMap alternativo RGB vectorial.
      *
      * BGR -> Gaussian 3x3 por canal -> Scharr X/Y CV_32F ->
-     * tensor de estructura de color (Di Zenzo) -> magnitud máxima ->
-     * normalización robusta P99.5 -> histéresis 40/85 ->
-     * mismo postproceso geométrico histórico.
+     * tensor de estructura de color (Di Zenzo) -> magnitud + dirección dominante ->
+     * NMS 4-direcciones -> normalización robusta P99 -> histéresis 40/85.
+     *
+     * En este snapshot close=0, bridge=0 y dilate=0, por lo que la salida
+     * refleja únicamente gradiente vectorial + NMS + histéresis.
      *
      * No usa GRAY, Canny, máscaras ni polilíneas.
      * Produce solamente el binario final de auditoría.
@@ -593,6 +596,12 @@ object DetectorBinaryEdgeAudit3250 {
             val magnitude3250 =
                 FloatArray(n3250)
 
+            // Dirección del autovector dominante del tensor de color.
+            // Es la dirección NORMAL al borde y, por lo tanto,
+            // la dirección correcta para hacer Non-Maximum Suppression.
+            val directionDeg3250 =
+                FloatArray(n3250)
+
             for (i3250 in 0 until n3250) {
                 val bx3250 =
                     gxB3250[i3250].toDouble()
@@ -649,8 +658,29 @@ object DetectorBinaryEdgeAudit3250 {
                             lambdaMax3250
                         )
                     ).toFloat()
+
+                // Di Zenzo: orientación del autovector asociado a lambdaMax.
+                // atan2 devuelve [-PI, PI]; como una dirección de gradiente
+                // es equivalente a +180 grados, normalizamos a [0, 180).
+                var directionDegValue3250 =
+                    Math.toDegrees(
+                        0.5 *
+                                atan2(
+                                    2.0 * gxy3250,
+                                    diff3250
+                                )
+                    )
+
+                if (directionDegValue3250 < 0.0) {
+                    directionDegValue3250 += 180.0
+                }
+
+                directionDeg3250[i3250] =
+                    directionDegValue3250.toFloat()
             }
 
+            // Conservamos exactamente el mismo cap robusto que en el snapshot
+            // pre-NMS para no mover dos variables a la vez.
             val capMagnitude3250 =
                 percentileFloat3250(
                     values3250 = magnitude3250,
@@ -659,6 +689,14 @@ object DetectorBinaryEdgeAudit3250 {
                     .coerceAtLeast(
                         1e-6
                     )
+
+            val nmsMagnitude3250 =
+                nonMaximumSuppress4Dir3250(
+                    magnitude3250 = magnitude3250,
+                    directionDeg3250 = directionDeg3250,
+                    w3250 = w3250,
+                    h3250 = h3250
+                )
 
             val normalizedU83250 =
                 ByteArray(n3250)
@@ -669,7 +707,7 @@ object DetectorBinaryEdgeAudit3250 {
             for (i3250 in 0 until n3250) {
                 val normalized3250 =
                     (
-                        magnitude3250[i3250].toDouble() /
+                        nmsMagnitude3250[i3250].toDouble() /
                                 capMagnitude3250 *
                                 255.0
                         )
@@ -785,6 +823,109 @@ object DetectorBinaryEdgeAudit3250 {
             bgr3250.release()
             roiBmp3250.recycle()
         }
+    }
+
+    /**
+     * Non-Maximum Suppression clásico, cuantizado a 4 direcciones.
+     *
+     * Para cada píxel conserva la magnitud sólo si es un máximo local
+     * a lo largo de la dirección del gradiente (normal al borde).
+     *
+     * No conecta, no dilata, no cierra huecos y no usa máscaras.
+     */
+    private fun nonMaximumSuppress4Dir3250(
+        magnitude3250: FloatArray,
+        directionDeg3250: FloatArray,
+        w3250: Int,
+        h3250: Int
+    ): FloatArray {
+
+        require(
+            magnitude3250.size ==
+                    w3250 * h3250
+        )
+
+        require(
+            directionDeg3250.size ==
+                    magnitude3250.size
+        )
+
+        val out3250 =
+            FloatArray(
+                magnitude3250.size
+            )
+
+        // Dejamos el borde exterior del ROI en cero porque no tiene
+        // dos vecinos válidos para comparar.
+        for (y3250 in 1 until h3250 - 1) {
+            for (x3250 in 1 until w3250 - 1) {
+
+                val idx3250 =
+                    y3250 * w3250 +
+                            x3250
+
+                val m3250 =
+                    magnitude3250[idx3250]
+
+                if (m3250 <= 0.0f) {
+                    continue
+                }
+
+                val angle3250 =
+                    directionDeg3250[idx3250]
+                        .toDouble()
+
+                val n1Index3250: Int
+                val n2Index3250: Int
+
+                when {
+                    angle3250 < 22.5 ||
+                            angle3250 >= 157.5 -> {
+                        // Gradiente horizontal.
+                        n1Index3250 =
+                            idx3250 - 1
+                        n2Index3250 =
+                            idx3250 + 1
+                    }
+
+                    angle3250 < 67.5 -> {
+                        // Gradiente diagonal \.
+                        n1Index3250 =
+                            idx3250 - w3250 - 1
+                        n2Index3250 =
+                            idx3250 + w3250 + 1
+                    }
+
+                    angle3250 < 112.5 -> {
+                        // Gradiente vertical.
+                        n1Index3250 =
+                            idx3250 - w3250
+                        n2Index3250 =
+                            idx3250 + w3250
+                    }
+
+                    else -> {
+                        // Gradiente diagonal /.
+                        n1Index3250 =
+                            idx3250 - w3250 + 1
+                        n2Index3250 =
+                            idx3250 + w3250 - 1
+                    }
+                }
+
+                if (
+                    m3250 >=
+                    magnitude3250[n1Index3250] &&
+                    m3250 >=
+                    magnitude3250[n2Index3250]
+                ) {
+                    out3250[idx3250] =
+                        m3250
+                }
+            }
+        }
+
+        return out3250
     }
 
     private fun percentileFloat3250(
