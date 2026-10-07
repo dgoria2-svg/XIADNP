@@ -2047,7 +2047,8 @@ object DnpFacePipeline3250 {
         //
         // NO cambia autoridad, NO cambia metricas y NO reemplaza V9/DebugPiece.
         // Genera un dibujo por ojo para comparar:
-        // WHITE  = polilineas observadas
+        // WHITE  = evidencia usada por V10 (11 binario; fallback polilineas)
+        // CYAN   = impactos radiales elegidos desde pupila
         // YELLOW = FIL ya colocado por V9 (V8 + RADIAL)
         // GREEN  = FIL luego del registro global
         // ==============================================================
