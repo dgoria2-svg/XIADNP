@@ -2032,12 +2032,74 @@ object DnpFacePipeline3250 {
             } else {
                 null
             }
+        // ==============================================================
+        // EXPERIMENTO 12: P99 LOCAL DENTRO DEL CORREDOR V9.
+        //
+        // El 11 se conserva para comparar. El 12 vuelve al NMS FLOAT,
+        // limita primero al corredor y recién ahí calcula P99 + 40/85.
+        // Objetivo: recuperar evidencia nasal débil del aro translúcido.
+        // ==============================================================
+        val rgbVectorLocalCorridorOd3250 =
+            if (DEBUG_DNPAPP_DETECTOR_EDGE_3250) {
+                traceStage3250("dnpapp_rgb_vector_v9_corridor_localp99_od") {
+                    DetectorBinaryEdgeAudit3250
+                        .buildAndDumpV9CorridorLocalNormalized3250(
+                            ctx3250 = ctx,
+                            stillBmp3250 = stillBmp,
+                            roiRectGlobal3250 = roiOdEdgeGlobal3250,
+                            eyeLabel3250 = "OD",
+                            v9FilPtsLocal3250 =
+                                v9FitOd3250
+                                    ?.transformedFilPtsPx3250
+                                    ?: emptyList(),
+                            v9PxPerMm3250 =
+                                v9FitOd3250
+                                    ?.pxPerMm3250
+                                    ?: Float.NaN,
+                            corridorHalfWidthMm3250 = 5.0f
+                        )
+                }
+            } else {
+                null
+            }
+
+        val rgbVectorLocalCorridorOi3250 =
+            if (DEBUG_DNPAPP_DETECTOR_EDGE_3250) {
+                traceStage3250("dnpapp_rgb_vector_v9_corridor_localp99_oi") {
+                    DetectorBinaryEdgeAudit3250
+                        .buildAndDumpV9CorridorLocalNormalized3250(
+                            ctx3250 = ctx,
+                            stillBmp3250 = stillBmp,
+                            roiRectGlobal3250 = roiOiEdgeGlobal3250,
+                            eyeLabel3250 = "OI",
+                            v9FilPtsLocal3250 =
+                                v9FitOi3250
+                                    ?.transformedFilPtsPx3250
+                                    ?: emptyList(),
+                            v9PxPerMm3250 =
+                                v9FitOi3250
+                                    ?.pxPerMm3250
+                                    ?: Float.NaN,
+                            corridorHalfWidthMm3250 = 5.0f
+                        )
+                }
+            } else {
+                null
+            }
+
+        val v10EvidenceOd3250 =
+            rgbVectorLocalCorridorOd3250
+                ?: rgbVectorCorridorOd3250
+
+        val v10EvidenceOi3250 =
+            rgbVectorLocalCorridorOi3250
+                ?: rgbVectorCorridorOi3250
 
         Log.d(
             TAG,
             "GLOBAL_FIL_V10_EVIDENCE_SOURCE3250 " +
-                    "od=${if (rgbVectorCorridorOd3250 != null) "RGB_VECTOR_NMS_V9_CORRIDOR_BINARY" else "OFFICIAL_EDGE_POLYLINES_FALLBACK"} " +
-                    "oi=${if (rgbVectorCorridorOi3250 != null) "RGB_VECTOR_NMS_V9_CORRIDOR_BINARY" else "OFFICIAL_EDGE_POLYLINES_FALLBACK"}"
+                    "od=${when { rgbVectorLocalCorridorOd3250 != null -> "RGB_VECTOR_NMS_V9_CORRIDOR_LOCALP99_BINARY"; rgbVectorCorridorOd3250 != null -> "RGB_VECTOR_NMS_V9_CORRIDOR_BINARY"; else -> "OFFICIAL_EDGE_POLYLINES_FALLBACK" }} " +
+                    "oi=${when { rgbVectorLocalCorridorOi3250 != null -> "RGB_VECTOR_NMS_V9_CORRIDOR_LOCALP99_BINARY"; rgbVectorCorridorOi3250 != null -> "RGB_VECTOR_NMS_V9_CORRIDOR_BINARY"; else -> "OFFICIAL_EDGE_POLYLINES_FALLBACK" }}"
         )
         // ==============================================================
         // GLOBAL FIL REGISTRATION 3250 - AUDIT ONLY
@@ -2047,7 +2109,7 @@ object DnpFacePipeline3250 {
         //
         // NO cambia autoridad, NO cambia metricas y NO reemplaza V9/DebugPiece.
         // Genera un dibujo por ojo para comparar:
-        // WHITE  = evidencia usada por V10 (11 binario; fallback polilineas)
+        // WHITE  = evidencia usada por V10 (12 local-P99; fallback 11/polilineas)
         // CYAN   = impactos radiales elegidos desde pupila
         // YELLOW = FIL ya colocado por V9 (V8 + RADIAL)
         // GREEN  = FIL luego del registro global
@@ -2062,20 +2124,20 @@ object DnpFacePipeline3250 {
                     v9Fit3250 = v9FitOd3250,
                     pupilLocal3250 = edgePupilOdLocal3250,
                     evidencePolys3250 =
-                        if (rgbVectorCorridorOd3250 == null) {
+                        if (v10EvidenceOd3250 == null) {
                             officialEdgePolysOd3250
                         } else {
                             emptyList()
                         },
                     evidenceBinaryU83250 =
-                        rgbVectorCorridorOd3250
+                        v10EvidenceOd3250
                             ?.edgeU83250,
                     evidenceBinaryW3250 =
-                        rgbVectorCorridorOd3250
+                        v10EvidenceOd3250
                             ?.w3250
                             ?: 0,
                     evidenceBinaryH3250 =
-                        rgbVectorCorridorOd3250
+                        v10EvidenceOd3250
                             ?.h3250
                             ?: 0
                 )
@@ -2091,20 +2153,20 @@ object DnpFacePipeline3250 {
                     v9Fit3250 = v9FitOi3250,
                     pupilLocal3250 = edgePupilOiLocal3250,
                     evidencePolys3250 =
-                        if (rgbVectorCorridorOi3250 == null) {
+                        if (v10EvidenceOi3250 == null) {
                             officialEdgePolysOi3250
                         } else {
                             emptyList()
                         },
                     evidenceBinaryU83250 =
-                        rgbVectorCorridorOi3250
+                        v10EvidenceOi3250
                             ?.edgeU83250,
                     evidenceBinaryW3250 =
-                        rgbVectorCorridorOi3250
+                        v10EvidenceOi3250
                             ?.w3250
                             ?: 0,
                     evidenceBinaryH3250 =
-                        rgbVectorCorridorOi3250
+                        v10EvidenceOi3250
                             ?.h3250
                             ?: 0
                 )
@@ -2123,7 +2185,7 @@ object DnpFacePipeline3250 {
                         roiW3250 = edgePackOd3250.w3250,
                         roiH3250 = edgePackOd3250.h3250,
                         evidencePolys3250 =
-                            if (rgbVectorCorridorOd3250 == null) {
+                            if (v10EvidenceOd3250 == null) {
                                 officialEdgePolysOd3250
                             } else {
                                 emptyList()
@@ -2131,7 +2193,7 @@ object DnpFacePipeline3250 {
                         result3250 = globalFilAuditOd3250,
                         name3250 = "OD_GLOBALFIL_V10_3250.png",
                         evidenceBinaryU83250 =
-                            rgbVectorCorridorOd3250
+                            v10EvidenceOd3250
                                 ?.edgeU83250
                     )
                 }
@@ -2145,7 +2207,7 @@ object DnpFacePipeline3250 {
                         roiW3250 = edgePackOi3250.w3250,
                         roiH3250 = edgePackOi3250.h3250,
                         evidencePolys3250 =
-                            if (rgbVectorCorridorOi3250 == null) {
+                            if (v10EvidenceOi3250 == null) {
                                 officialEdgePolysOi3250
                             } else {
                                 emptyList()
@@ -2153,7 +2215,7 @@ object DnpFacePipeline3250 {
                         result3250 = globalFilAuditOi3250,
                         name3250 = "OI_GLOBALFIL_V10_3250.png",
                         evidenceBinaryU83250 =
-                            rgbVectorCorridorOi3250
+                            v10EvidenceOi3250
                                 ?.edgeU83250
                     )
                 }
