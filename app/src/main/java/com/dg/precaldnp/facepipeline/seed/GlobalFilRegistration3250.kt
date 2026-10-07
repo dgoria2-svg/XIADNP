@@ -55,6 +55,11 @@ object GlobalFilRegistration3250 {
     private const val EVIDENCE_WINDOW_MARGIN_MM_3250 = 5.0f
     private const val TRIM_KEEP_FRACTION_3250 = 0.60f
 
+    // Una espiga corta no puede comprar una pose global apenas sumando
+    // uno o pocos puntos de cobertura. Sólo diferencias de cobertura
+    // mayores a este deadband vencen antes que el score robusto.
+    private const val V10_COVERAGE_DEADBAND_3250 = 0.02f
+
     // Pupil-centered V10 audit. Keep the same 800-ray sampling used by the
     // radial stage so the global comparison has a stable physical origin.
     private const val V10_RADIAL_RAY_COUNT_3250 = 800
@@ -312,12 +317,23 @@ object GlobalFilRegistration3250 {
             current3250 ?: return true
             val a3250 = candidate3250.score3250
             val b3250 = current3250.score3250
+
+            // 1) Conservar cobertura angular global.
             if (a3250.supportedSectorCount3250 != b3250.supportedSectorCount3250) {
                 return a3250.supportedSectorCount3250 > b3250.supportedSectorCount3250
             }
-            if (abs(a3250.coverage3250 - b3250.coverage3250) > 1e-5f) {
-                return a3250.coverage3250 > b3250.coverage3250
+
+            // 2) La cobertura sólo manda si la mejora es material.
+            // Un pico local corto puede agregar unos pocos soportes y antes
+            // ganaba automáticamente, aunque empeorara el ajuste del resto.
+            val coverageDelta3250 =
+                a3250.coverage3250 - b3250.coverage3250
+
+            if (abs(coverageDelta3250) > V10_COVERAGE_DEADBAND_3250) {
+                return coverageDelta3250 > 0f
             }
+
+            // 3) Dentro del deadband manda la geometría robusta del conjunto.
             if (
                 a3250.trimmedMedianPx3250.isFinite() &&
                 b3250.trimmedMedianPx3250.isFinite() &&
@@ -325,7 +341,17 @@ object GlobalFilRegistration3250 {
             ) {
                 return a3250.trimmedMedianPx3250 < b3250.trimmedMedianPx3250
             }
-            return a3250.p80Px3250 < b3250.p80Px3250
+
+            if (
+                a3250.p80Px3250.isFinite() &&
+                b3250.p80Px3250.isFinite() &&
+                abs(a3250.p80Px3250 - b3250.p80Px3250) > 1e-5f
+            ) {
+                return a3250.p80Px3250 < b3250.p80Px3250
+            }
+
+            // 4) Desempate final: más cobertura.
+            return a3250.coverage3250 > b3250.coverage3250
         }
 
         fun evalCandidate3250(center3250: PointF, rotDeg3250: Float) {
@@ -441,6 +467,13 @@ object GlobalFilRegistration3250 {
                 pairedEvidencePtsPx3250 = pairedEvidencePts3250,
                 candidateCount3250 = candidateCount3250
             )
+
+        Log.d(
+            TAG,
+            "GLOBAL_FIL_V10_SCORE_POLICY3250[$eye3250] " +
+                    "order=SECTORS_THEN_MATERIAL_COVERAGE_THEN_TRIMMED_MEDIAN_THEN_P80 " +
+                    "coverageDeadband=$V10_COVERAGE_DEADBAND_3250"
+        )
 
         Log.d(
             TAG,
