@@ -105,13 +105,14 @@ class ResultsActivity : ComponentActivity() {
         val annotatedUri = parseUriForView(result?.annotatedPath)
         val originalUri = parseUriForView(result?.originalPath)
 
-        // 4) PANTALLA: V10 primero. Es sólo auditoría visual.
+        // 4) PANTALLA: vuelve el resultado final original como parámetro de control.
+        // V10 se sigue generando y guardando aparte, pero NO reemplaza esta imagen.
         val imgUriForView: Uri? =
-            v10PreviewUri3250
-                ?: annotatedUri
+            annotatedUri
                 ?: rawUri
                 ?: originalUri
                 ?: dbgUri
+                ?: v10PreviewUri3250
 
         // 5) SHARE: conserva el resultado oficial actual; V10 NO participa.
         shareUri = annotatedUri ?: rawUri ?: originalUri ?: dbgUri
