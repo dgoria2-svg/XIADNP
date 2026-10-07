@@ -52,14 +52,13 @@ import com.dg.precaldnp.facepipeline.seed.validateRadialHoleWidthCrossEye3250
 import com.dg.precaldnp.model.DnpShotHint3250
 import com.dg.precaldnp.model.MeasurementResult
 import com.dg.precaldnp.vision.BurstFusedEvidence3250
+import com.dg.precaldnp.vision.DetectorBinaryEdgeAudit3250
 import com.dg.precaldnp.vision.EdgeMapBuilder3250
 import com.dg.precaldnp.vision.EdgeMapPolylineDebug3250
 import com.dg.precaldnp.vision.EdgeMapPolylineDebugRenderer3250
 import com.dg.precaldnp.vision.EyeEllipseMask3250
 import com.dg.precaldnp.vision.FilContourBuilder3250
-import com.dg.precaldnp.vision.GlobalPupilFrameAudit3250
 import com.dg.precaldnp.vision.IrisDnpLandmarker3250
-import com.dg.precaldnp.vision.LegacyRimRepro3250
 import com.dg.precaldnp.vision.PolyArcFilFit3250
 import com.dg.precaldnp.vision.PupilFrameEngine3250
 import org.opencv.core.Rect
@@ -83,15 +82,13 @@ object DnpFacePipeline3250 {
 
     private const val TAG = "DnpFacePipeline3250"
 
-    // Rama de auditoría legacy-rim:
-    // ningún dibujo/debug del pipeline se guarda en galería.
-    // LegacyRimRepro3250 corre en paralelo e independiente del EdgeMap oficial.
     private const val DEBUG_SAVE_PIPELINE_DRAWINGS_3250 = false
-
-    // La pila de PNGs por candidato ya cumplió su función.
-    // Conservamos sólo el mapa final fusionado del burst.
-    private const val DEBUG_SAVE_LEGACY_RIM_REPRO_3250 = false
     private const val DEBUG_COLLECT_BURST_FUSED_EVIDENCE_3250 = false
+
+    // ÚNICA auditoría paralela:
+    // reproduce el edgePostU8 histórico de dnpapp que entraba a RimDetectorBlock3250.
+    // No modifica autoridad, polilíneas, radial ni V10.
+    private const val DEBUG_DNPAPP_DETECTOR_EDGE_3250 = true
 
     // Experimento DNP aislado: el EdgeMap oficial permanece intacto para Precal.
     // Sólo cambia la fuente de polilíneas dentro de DnpFacePipeline3250.
@@ -101,11 +98,6 @@ object DnpFacePipeline3250 {
     // Se generan antes del gate bilateral, por lo que sobreviven aunque la medición falle.
     private const val DEBUG_DNP_V2_SIX_IMAGES_3250 = false
     private const val DEBUG_DNP_AUTHORITY_V10_DUMPS_3250 = true
-
-    // Comparación controlada: MISMO EdgeMapBuilder, sólo cambia el origen del gray.
-    // FULL = ROI original. HALF = downsample INTER_AREA x0.50 + restore de coordenadas.
-    private const val DEBUG_DNP_FULL_HALF_EDGE_COMPARE_3250 = true
-    private const val SUBSAMPLE_SCALE_3250 = 0.50f
 
     // Geometría temporal de referencia: conserva el ancho por ojo de la lógica
     // legacy, pero acerca la altura del ROI al gray de referencia (~306 px
@@ -731,41 +723,6 @@ object DnpFacePipeline3250 {
                 w3250 = roiOiEdgeGlobal3250.width(),
                 h3250 = roiOiEdgeGlobal3250.height()
             )
-        if (DEBUG_SAVE_LEGACY_RIM_REPRO_3250) {
-
-            traceStage3250("legacy_rim_repro_od") {
-                LegacyRimRepro3250.runAuditFromBitmap3250(
-                    ctx3250 = ctx,
-                    stillBmp3250 = stillBmp,
-                    roi3250 = roiOdEdgeGlobal3250,
-                    debugTag3250 = "OD",
-                    runTag3250 = burstAuditTag3250
-                )
-            }
-
-            traceStage3250("legacy_rim_repro_oi") {
-                LegacyRimRepro3250.runAuditFromBitmap3250(
-                    ctx3250 = ctx,
-                    stillBmp3250 = stillBmp,
-                    roi3250 = roiOiEdgeGlobal3250,
-                    debugTag3250 = "OI",
-                    runTag3250 = burstAuditTag3250
-                )
-            }
-
-            traceStage3250("global_pupil_frame_audit") {
-                GlobalPupilFrameAudit3250.runAuditFromBitmap3250(
-                    ctx3250 = ctx,
-                    stillBmp3250 = stillBmp,
-                    pupilOdGlobal3250 = pm.pupilOdForRoi,
-                    pupilOiGlobal3250 = pm.pupilOiForRoi,
-                    roiOdGlobal3250 = roiOdEdgeGlobal3250,
-                    roiOiGlobal3250 = roiOiEdgeGlobal3250,
-                    runTag3250 = burstAuditTag3250
-                )
-            }
-        }
-
         val edgePackOd3250 = traceStage3250("edge_od") {
             try {
                 EdgeMapBuilder3250.buildRoiEdgePackFromBitmap3250(
@@ -803,6 +760,26 @@ object DnpFacePipeline3250 {
                 return recoverableMeasureOut3250(
                     savedUri = savedUri,
                     reason3250 = "ROI edge OI failed: ${t.javaClass.simpleName}"
+                )
+            }
+        }
+
+        if (DEBUG_DNPAPP_DETECTOR_EDGE_3250) {
+            traceStage3250("dnpapp_detector_edge_od") {
+                DetectorBinaryEdgeAudit3250.buildAndDump3250(
+                    ctx3250 = ctx,
+                    stillBmp3250 = stillBmp,
+                    roiRectGlobal3250 = roiOdEdgeGlobal3250,
+                    eyeLabel3250 = "OD"
+                )
+            }
+
+            traceStage3250("dnpapp_detector_edge_oi") {
+                DetectorBinaryEdgeAudit3250.buildAndDump3250(
+                    ctx3250 = ctx,
+                    stillBmp3250 = stillBmp,
+                    roiRectGlobal3250 = roiOiEdgeGlobal3250,
+                    eyeLabel3250 = "OI"
                 )
             }
         }
@@ -1184,11 +1161,11 @@ object DnpFacePipeline3250 {
 // FUENTE OFICIAL PARA CONSTRUIR POLILÍNEAS
 //
 // gray crudo
-// → EdgeMap
-// → hard anatómico
+// → EdgeMap actual
+// → hard/soft anatómico
 // → polilíneas
 //
-// La rama blurSoft + blurStrong queda sólo para comparación.
+// Esta autoridad NO cambia por la auditoría dnpapp.
 // -----------------------------------------------------------------
         // La autoridad real sigue siendo el EdgeMap FULL actual.
         // El gray HALF se construye sólo dentro del bloque de comparación.
@@ -1453,408 +1430,6 @@ object DnpFacePipeline3250 {
                     maxItemsToLog = 0
                 )
             }
-        }
-
-        // ==============================================================
-        // COMPARACIÓN CONTROLADA FULL vs HALF
-        //
-        // ÚNICA VARIABLE:
-        //   FULL -> gray del ROI original
-        //   HALF -> mismo origen, reducido INTER_AREA x0.50 y restaurado a w/h ROI
-        //
-        // PROCESO IDÉNTICO EN AMBOS:
-        //   EdgeMapBuilder3250
-        //   Sobel magnitude -> P99.8 -> weak/strong actuales
-        //   coherencia -> propagación -> HARD/SOFT -> highlight post
-        //   buildEdgePolys -> filtro periocular
-        //
-        // FULL sigue siendo la autoridad. HALF es sólo auditoría.
-        // ==============================================================
-        if (DEBUG_DNP_FULL_HALF_EDGE_COMPARE_3250) {
-
-            fun grayU8Bitmap3250(
-                grayU83250: ByteArray,
-                w3250: Int,
-                h3250: Int
-            ): Bitmap {
-                require(grayU83250.size == w3250 * h3250)
-                val argb3250 = IntArray(grayU83250.size)
-                for (i3250 in grayU83250.indices) {
-                    val g3250 = grayU83250[i3250].toInt() and 0xFF
-                    argb3250[i3250] = Color.rgb(g3250, g3250, g3250)
-                }
-                return Bitmap.createBitmap(
-                    w3250,
-                    h3250,
-                    Bitmap.Config.ARGB_8888
-                ).apply {
-                    setPixels(
-                        argb3250,
-                        0,
-                        w3250,
-                        0,
-                        0,
-                        w3250,
-                        h3250
-                    )
-                }
-            }
-
-            fun compareResult3250(
-                polys3250: List<EdgeMapPolylineDebug3250.Polyline3250>,
-                w3250: Int,
-                h3250: Int
-            ) =
-                EdgeMapPolylineDebug3250.Result3250(
-                    polylines = polys3250,
-                    width = w3250,
-                    height = h3250
-                )
-
-            fun buildHalfEdgePack3250(
-                grayHalfRestoredU83250: ByteArray,
-                w3250: Int,
-                h3250: Int,
-                hardU83250: ByteArray?,
-                softU83250: ByteArray?,
-                tag3250: String
-            ): EdgeMapBuilder3250.RoiEdgePack3250 {
-                val grayBmp3250 =
-                    grayU8Bitmap3250(
-                        grayHalfRestoredU83250,
-                        w3250,
-                        h3250
-                    )
-
-                return try {
-                    EdgeMapBuilder3250.buildRoiEdgePackFromBitmap3250(
-                        ctx3250 = null,
-                        stillBmp = grayBmp3250,
-                        roiRectGlobal3250 =
-                            android.graphics.Rect(
-                                0,
-                                0,
-                                w3250,
-                                h3250
-                            ),
-                        debugTag3250 = tag3250,
-                        vetoMaskRoiU83250 = hardU83250,
-                        softVetoMaskRoiU83250 = softU83250
-                    )
-                } finally {
-                    grayBmp3250.recycle()
-                }
-            }
-
-            fun logFullHalfEdgeCompare3250(
-                eye3250: String,
-                source3250: String,
-                edgeU83250: ByteArray,
-                rawPolys3250: Int,
-                usedPolys3250:
-                    List<EdgeMapPolylineDebug3250.Polyline3250>,
-                authority3250: Boolean,
-                graySource3250: String
-            ) {
-                val totalPts3250 =
-                    usedPolys3250.sumOf {
-                        it.pointsLocal.size
-                    }
-
-                val longestPts3250 =
-                    usedPolys3250.maxOfOrNull {
-                        it.pointsLocal.size
-                    } ?: 0
-
-                Log.d(
-                    TAG,
-                    "EDGE_FULL_HALF_COMPARE3250[$eye3250][$source3250] " +
-                            "authority=$authority3250 " +
-                            "sameProcess=EdgeMapBuilder3250 " +
-                            "graySource=$graySource3250 " +
-                            "halfScale=$SUBSAMPLE_SCALE_3250 " +
-                            "edgeNZ=${countNzU83250(edgeU83250)} " +
-                            "rawPolys=$rawPolys3250 " +
-                            "usedPolys=${usedPolys3250.size} " +
-                            "totalPts=$totalPts3250 " +
-                            "longestPts=$longestPts3250"
-                )
-            }
-
-            fun logFullHalfDelta3250(
-                eye3250: String,
-                halfU83250: ByteArray,
-                fullU83250: ByteArray
-            ) {
-                require(halfU83250.size == fullU83250.size)
-
-                var shared3250 = 0
-                var halfOnly3250 = 0
-                var fullOnly3250 = 0
-
-                for (i3250 in halfU83250.indices) {
-                    val h3250 =
-                        (halfU83250[i3250].toInt() and 0xFF) != 0
-                    val f3250 =
-                        (fullU83250[i3250].toInt() and 0xFF) != 0
-
-                    when {
-                        h3250 && f3250 -> shared3250++
-                        h3250 -> halfOnly3250++
-                        f3250 -> fullOnly3250++
-                    }
-                }
-
-                Log.d(
-                    TAG,
-                    "EDGE_FULL_HALF_DELTA3250[$eye3250] " +
-                            "sharedNZ=$shared3250 " +
-                            "halfOnlyNZ=$halfOnly3250 " +
-                            "fullOnlyNZ=$fullOnly3250"
-                )
-            }
-
-            val grayHalfOdU83250 =
-                LegacyRimRepro3250
-                    .buildSubsampledWinnerGrayRestoredRoi3250(
-                        stillBmp3250 = stillBmp,
-                        roiGlobal3250 =
-                            edgePackOd3250.roiRectGlobal3250,
-                        scale3250 = SUBSAMPLE_SCALE_3250,
-                        outW3250 = edgePackOd3250.w3250,
-                        outH3250 = edgePackOd3250.h3250,
-                        debugTag3250 = "OD_EDGE_HALF"
-                    )
-
-            val grayHalfOiU83250 =
-                LegacyRimRepro3250
-                    .buildSubsampledWinnerGrayRestoredRoi3250(
-                        stillBmp3250 = stillBmp,
-                        roiGlobal3250 =
-                            edgePackOi3250.roiRectGlobal3250,
-                        scale3250 = SUBSAMPLE_SCALE_3250,
-                        outW3250 = edgePackOi3250.w3250,
-                        outH3250 = edgePackOi3250.h3250,
-                        debugTag3250 = "OI_EDGE_HALF"
-                    )
-
-            val edgeHalfPackOd3250 =
-                buildHalfEdgePack3250(
-                    grayHalfRestoredU83250 = grayHalfOdU83250,
-                    w3250 = edgePackOd3250.w3250,
-                    h3250 = edgePackOd3250.h3250,
-                    hardU83250 =
-                        edgeAnatomyMasksOd3250.hardVetoU83250,
-                    softU83250 =
-                        edgeAnatomyMasksOd3250.softVetoU83250,
-                    tag3250 = "OD_EDGE_HALF"
-                )
-
-            val edgeHalfPackOi3250 =
-                buildHalfEdgePack3250(
-                    grayHalfRestoredU83250 = grayHalfOiU83250,
-                    w3250 = edgePackOi3250.w3250,
-                    h3250 = edgePackOi3250.h3250,
-                    hardU83250 =
-                        edgeAnatomyMasksOi3250.hardVetoU83250,
-                    softU83250 =
-                        edgeAnatomyMasksOi3250.softVetoU83250,
-                    tag3250 = "OI_EDGE_HALF"
-                )
-
-            val edgeHalfPolysOdRaw3250 =
-                buildEdgePolys3250(
-                    "OD",
-                    edgeHalfPackOd3250.detectorInputU83250,
-                    edgePackOd3250.w3250,
-                    edgePackOd3250.h3250,
-                    edgePackOd3250.roiRectGlobal3250.left,
-                    edgePackOd3250.roiRectGlobal3250.top,
-                    filInputOd3250.pxPerMmGuess3250,
-                    pm.pupilOdForRoi
-                )
-
-            val edgeHalfPolysOiRaw3250 =
-                buildEdgePolys3250(
-                    "OI",
-                    edgeHalfPackOi3250.detectorInputU83250,
-                    edgePackOi3250.w3250,
-                    edgePackOi3250.h3250,
-                    edgePackOi3250.roiRectGlobal3250.left,
-                    edgePackOi3250.roiRectGlobal3250.top,
-                    filInputOi3250.pxPerMmGuess3250,
-                    pm.pupilOiForRoi
-                )
-
-            val edgeHalfPolysOdUsed3250 =
-                filterPeriocularInternalPolys3250(
-                    "OD",
-                    edgeHalfPolysOdRaw3250.polylines,
-                    emptyList(),
-                    edgePackOd3250.w3250,
-                    edgePackOd3250.h3250,
-                    edgePupilOdLocal3250,
-                    edgeAnatomyMasksOd3250.hardVetoU83250,
-                    edgeAnatomyMasksOd3250.softVetoU83250,
-                    roiSrc.pxPerMmGuessFace
-                )
-
-            val edgeHalfPolysOiUsed3250 =
-                filterPeriocularInternalPolys3250(
-                    "OI",
-                    edgeHalfPolysOiRaw3250.polylines,
-                    emptyList(),
-                    edgePackOi3250.w3250,
-                    edgePackOi3250.h3250,
-                    edgePupilOiLocal3250,
-                    edgeAnatomyMasksOi3250.hardVetoU83250,
-                    edgeAnatomyMasksOi3250.softVetoU83250,
-                    roiSrc.pxPerMmGuessFace
-                )
-
-            val blankOd3250 =
-                ByteArray(
-                    edgePackOd3250.w3250 *
-                            edgePackOd3250.h3250
-                )
-
-            val blankOi3250 =
-                ByteArray(
-                    edgePackOi3250.w3250 *
-                            edgePackOi3250.h3250
-                )
-
-            // ÚNICOS CUATRO DUMPS DEL COMPARATIVO.
-            EdgeMapPolylineDebugRenderer3250.dump3250(
-                ctx,
-                blankOd3250,
-                edgePackOd3250.w3250,
-                edgePackOd3250.h3250,
-                compareResult3250(
-                    officialEdgePolysOd3250,
-                    edgePackOd3250.w3250,
-                    edgePackOd3250.h3250
-                ),
-                "OD_POLY_EDGE_MAP_FULL_3250.png",
-                false,
-                2f,
-                0f,
-                0
-            )
-
-            EdgeMapPolylineDebugRenderer3250.dump3250(
-                ctx,
-                blankOi3250,
-                edgePackOi3250.w3250,
-                edgePackOi3250.h3250,
-                compareResult3250(
-                    officialEdgePolysOi3250,
-                    edgePackOi3250.w3250,
-                    edgePackOi3250.h3250
-                ),
-                "OI_POLY_EDGE_MAP_FULL_3250.png",
-                false,
-                2f,
-                0f,
-                0
-            )
-
-            EdgeMapPolylineDebugRenderer3250.dump3250(
-                ctx,
-                blankOd3250,
-                edgePackOd3250.w3250,
-                edgePackOd3250.h3250,
-                compareResult3250(
-                    edgeHalfPolysOdUsed3250,
-                    edgePackOd3250.w3250,
-                    edgePackOd3250.h3250
-                ),
-                "OD_POLY_EDGE_MAP_HALF_3250.png",
-                false,
-                2f,
-                0f,
-                0
-            )
-
-            EdgeMapPolylineDebugRenderer3250.dump3250(
-                ctx,
-                blankOi3250,
-                edgePackOi3250.w3250,
-                edgePackOi3250.h3250,
-                compareResult3250(
-                    edgeHalfPolysOiUsed3250,
-                    edgePackOi3250.w3250,
-                    edgePackOi3250.h3250
-                ),
-                "OI_POLY_EDGE_MAP_HALF_3250.png",
-                false,
-                2f,
-                0f,
-                0
-            )
-
-            logFullHalfEdgeCompare3250(
-                "OD",
-                "EDGE_MAP_FULL",
-                officialEdgeInputOdU83250,
-                edgePolysOd3250.polylines.size,
-                officialEdgePolysOd3250,
-                authority3250 = true,
-                graySource3250 = "FULL_ROI"
-            )
-
-            logFullHalfEdgeCompare3250(
-                "OI",
-                "EDGE_MAP_FULL",
-                officialEdgeInputOiU83250,
-                edgePolysOi3250.polylines.size,
-                officialEdgePolysOi3250,
-                authority3250 = true,
-                graySource3250 = "FULL_ROI"
-            )
-
-            logFullHalfEdgeCompare3250(
-                "OD",
-                "EDGE_MAP_HALF",
-                edgeHalfPackOd3250.detectorInputU83250,
-                edgeHalfPolysOdRaw3250.polylines.size,
-                edgeHalfPolysOdUsed3250,
-                authority3250 = false,
-                graySource3250 = "INTER_AREA_0.50_RESTORED"
-            )
-
-            logFullHalfEdgeCompare3250(
-                "OI",
-                "EDGE_MAP_HALF",
-                edgeHalfPackOi3250.detectorInputU83250,
-                edgeHalfPolysOiRaw3250.polylines.size,
-                edgeHalfPolysOiUsed3250,
-                authority3250 = false,
-                graySource3250 = "INTER_AREA_0.50_RESTORED"
-            )
-
-            logFullHalfDelta3250(
-                "OD",
-                edgeHalfPackOd3250.detectorInputU83250,
-                officialEdgeInputOdU83250
-            )
-
-            logFullHalfDelta3250(
-                "OI",
-                edgeHalfPackOi3250.detectorInputU83250,
-                officialEdgeInputOiU83250
-            )
-
-            Log.d(
-                TAG,
-                "EDGE_FULL_HALF_SUMMARY3250 " +
-                        "authority=EDGE_MAP_FULL " +
-                        "candidate=EDGE_MAP_HALF " +
-                        "sameProcess=EdgeMapBuilder3250 " +
-                        "onlyChanged=GRAY_SOURCE_RESOLUTION " +
-                        "halfScale=$SUBSAMPLE_SCALE_3250 " +
-                        "precalEdgeMapAlgorithmUntouched=true"
-            )
         }
 
         val preSeedPupilOdLocal3250 = PointF(
