@@ -3,6 +3,7 @@ package com.dg.precaldnp.ui
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Canvas
+import android.graphics.DashPathEffect
 import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.PointF
@@ -60,6 +61,9 @@ object DnpResultsRoiRenderer3250 {
         metrics: DnpMetrics3250,
         orderId3250: String,
         drawPlacedFil3250: Boolean = false,
+        // Segunda geometría VISUAL, no participa en medidas ni share.
+        normalizedOdPtsGlobal3250: List<PointF>? = null,
+        normalizedOiPtsGlobal3250: List<PointF>? = null,
         experimentalTitle3250: String? = null
     ): String? {
         val wFull = stillBmp.width
@@ -280,6 +284,12 @@ object DnpResultsRoiRenderer3250 {
             color = Color.GREEN
             strokeWidth = baseStroke * 0.95f
         }
+        val paintFilNormalized3250 = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
+            color = Color.MAGENTA
+            strokeWidth = baseStroke * 0.85f
+            pathEffect = DashPathEffect(floatArrayOf(12f, 8f), 0f)
+        }
 
         // Línea pupilar única, ya horizontal porque alineamos por irisline
         c.drawLine(0f, topNeed, (outW - 1).toFloat(), topNeed, paintCyan)
@@ -319,6 +329,33 @@ object DnpResultsRoiRenderer3250 {
             }
             drawPlacedFil3250(tileOd)
             drawPlacedFil3250(tileOi)
+
+            // Magenta = corrección fotográfica REAL del mismo FIL de Precal.
+            // La curva verde anterior se conserva sin modificar.
+            fun drawNormalizedFil3250(
+                tile3250: Tile3250,
+                pts3250: List<PointF>?
+            ) {
+                if (pts3250 == null || pts3250.size < 8) return
+                for (i3250 in pts3250.indices) {
+                    val a3250 = pts3250[i3250]
+                    val b3250 = pts3250[(i3250 + 1) % pts3250.size]
+                    if (
+                        !a3250.x.isFinite() || !a3250.y.isFinite() ||
+                        !b3250.x.isFinite() || !b3250.y.isFinite()
+                    ) continue
+
+                    c.drawLine(
+                        mapX(a3250.x, tile3250),
+                        mapY(a3250.y, tile3250),
+                        mapX(b3250.x, tile3250),
+                        mapY(b3250.y, tile3250),
+                        paintFilNormalized3250
+                    )
+                }
+            }
+            drawNormalizedFil3250(tileOd, normalizedOdPtsGlobal3250)
+            drawNormalizedFil3250(tileOi, normalizedOiPtsGlobal3250)
         }
 
         // Altura (pupila -> bottom rim)
@@ -503,8 +540,12 @@ object DnpResultsRoiRenderer3250 {
                     ?: "EXPERIMENTAL"
 
             val lines3250 =
-                listOf(
+                listOfNotNull(
                     title3250 + "  GREEN=FIL",
+                    if (
+                        !normalizedOdPtsGlobal3250.isNullOrEmpty() ||
+                        !normalizedOiPtsGlobal3250.isNullOrEmpty()
+                    ) "MAGENTA=FIL NORMALIZADO PRECAL - SOLO VISUAL" else null,
                     "px/mm OD=" + fmtScale3250(metrics.pxPerMmOd3250) +
                             "  OI=" + fmtScale3250(metrics.pxPerMmOi3250),
                     "DNP OD=" + fmtMm3250(metrics.dnpOdMm) +
