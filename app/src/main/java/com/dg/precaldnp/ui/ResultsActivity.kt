@@ -35,8 +35,10 @@ class ResultsActivity : ComponentActivity() {
         // DEBUG (por si querés ver dumps)
         const val EXTRA_DEBUG_URI_3250 = "EXTRA_DEBUG_URI_3250"
 
-        // Vista combinada del V10 actual. Sólo pantalla; no cambia métricas ni share.
+        // Vista/resultados experimentales V10.1. Sólo pantalla; el share
+        // sigue usando el resultado oficial mientras validamos.
         const val EXTRA_V10_PREVIEW_URI_3250 = "EXTRA_V10_PREVIEW_URI_3250"
+        const val EXTRA_V10_METRICS_TEXT_3250 = "EXTRA_V10_METRICS_TEXT_3250"
 
         // ✅ order id (solo para mostrar en texto)
         const val EXTRA_ORDER_ID_3250 = "extra_order_id_3250"
@@ -95,6 +97,10 @@ class ResultsActivity : ComponentActivity() {
             intent.getStringExtra(
                 EXTRA_V10_PREVIEW_URI_3250
             )
+        val v10MetricsText3250 =
+            intent.getStringExtra(
+                EXTRA_V10_METRICS_TEXT_3250
+            )
 
         val rawUri = parseUriForView(rawExtra)
         val dbgUri = parseUriForView(dbgExtra)
@@ -107,16 +113,17 @@ class ResultsActivity : ComponentActivity() {
         val annotatedUri = parseUriForView(result?.annotatedPath)
         val originalUri = parseUriForView(result?.originalPath)
 
-        // 4) PANTALLA: vuelve el resultado final original como parámetro de control.
-        // V10 se sigue generando y guardando aparte, pero NO reemplaza esta imagen.
+        // 4) PANTALLA DE VALIDACIÓN:
+        // mientras V10.1 siga en experimento, Results muestra primero su salida
+        // completa (FIL + métricas propias). El share continúa oficial.
         val imgUriForView: Uri? =
-            annotatedUri
+            v10PreviewUri3250
+                ?: annotatedUri
                 ?: rawUri
                 ?: originalUri
                 ?: dbgUri
-                ?: v10PreviewUri3250
 
-        // 5) SHARE: conserva el resultado oficial actual; V10 NO participa.
+        // 5) SHARE: conserva el resultado oficial actual; V10.1 NO participa.
         shareUri = annotatedUri ?: rawUri ?: originalUri ?: dbgUri
 
         Log.d(
@@ -133,7 +140,8 @@ class ResultsActivity : ComponentActivity() {
         bindUi(
             imgUri = imgUriForView,
             rawExtra = rawExtra,
-            dbgExtra = dbgExtra
+            dbgExtra = dbgExtra,
+            v10MetricsText3250 = v10MetricsText3250
         )
 
         btnShare.setOnClickListener {
@@ -310,21 +318,29 @@ class ResultsActivity : ComponentActivity() {
         result?.let { outState.putParcelable(STATE_RESULT, it) }
     }
 
-    private fun bindUi(imgUri: Uri?, rawExtra: String?, dbgExtra: String?) {
+    private fun bindUi(
+        imgUri: Uri?,
+        rawExtra: String?,
+        dbgExtra: String?,
+        v10MetricsText3250: String?
+    ) {
         iv.contentDescription = getString(R.string.results_image_cd)
 
         // reset para evitar “cache visual” raro en algunos devices
         iv.setImageDrawable(null)
         if (imgUri != null) iv.setImageURI(imgUri)
 
-        tvMetrics.text = buildMetricsTextOrDebug(
-            r = result,
-            rawExtra = rawExtra,
-            dbgExtra = dbgExtra,
-            viewUri = imgUri,
-            shareUri = shareUri,
-            orderId = orderId3250
-        )
+        tvMetrics.text =
+            v10MetricsText3250
+                ?.takeIf { it.isNotBlank() }
+                ?: buildMetricsTextOrDebug(
+                    r = result,
+                    rawExtra = rawExtra,
+                    dbgExtra = dbgExtra,
+                    viewUri = imgUri,
+                    shareUri = shareUri,
+                    orderId = orderId3250
+                )
 
         btnShare.isEnabled = (shareUri != null && result != null && !sourceFilUri3250.isNullOrBlank())
         btnNext.isEnabled = true
