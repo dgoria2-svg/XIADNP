@@ -70,13 +70,15 @@ object GlobalFilRegistration3250 {
     private const val V101_MAX_TRANS_FROM_GLOBAL_MM_3250 = 0.50f
     private const val V101_MAX_ROT_FROM_GLOBAL_DEG_3250 = 0.50f
     private const val V101_MAX_ACCEPTED_STEPS_3250 = 8
-    private const val V101_GLOBAL_MAX_COVERAGE_DROP_3250 = 0.01f
-    private const val V101_SECTOR_MAX_COVERAGE_DROP_3250 = 0.03f
-    private const val V101_GLOBAL_MAX_MEDIAN_WORSEN_MM_3250 = 0.03f
-    private const val V101_GLOBAL_MAX_P80_WORSEN_MM_3250 = 0.05f
-    private const val V101_GLOBAL_OBJECTIVE_MIN_IMPROVE_MM_3250 = 0.01f
+    private const val V101_MIN_VALID_SECTORS_3250 = 8
+    private const val V101_WORST_SPONSOR_COUNT_3250 = 4
+    private const val V101_SECTOR_MAX_COVERAGE_DROP_3250 = 0.05f
+    private const val V101_HEALTHY_SECTOR_MAX_WORSEN_MM_3250 = 0.08f
+    private const val V101_BALANCED_MEDIAN_COVERAGE_MAX_DROP_3250 = 0.02f
+    private const val V101_BALANCED_OBJECTIVE_MIN_IMPROVE_MM_3250 = 0.005f
     private const val V101_SECTOR_OBJECTIVE_MIN_IMPROVE_MM_3250 = 0.03f
     private const val V101_P80_WEIGHT_3250 = 0.35f
+    private const val V101_WORST_WEIGHT_3250 = 0.15f
 
     // Pupil-centered V10 audit. Keep the same 800-ray sampling used by the
     // radial stage so the global comparison has a stable physical origin.
@@ -144,12 +146,23 @@ object GlobalFilRegistration3250 {
         val p80Px3250: Float
     )
 
+    private data class SectorBalancedScore3250(
+        val validSectorCount3250: Int,
+        val objectiveMm3250: Float,
+        val medianObjectiveMm3250: Float,
+        val p80ObjectiveMm3250: Float,
+        val worstObjectiveMm3250: Float,
+        val medianCoverage3250: Float
+    )
+
     private data class RefineProposal3250(
         val candidate3250: Candidate3250,
         val transformedScoreFil3250: List<PointF>,
         val sectorIndex3250: Int,
         val sectorBefore3250: SectorScore3250,
         val sectorAfter3250: SectorScore3250,
+        val balancedBefore3250: SectorBalancedScore3250,
+        val balancedAfter3250: SectorBalancedScore3250,
         val moveLabel3250: String
     )
 
@@ -1376,14 +1389,9 @@ object GlobalFilRegistration3250 {
                 support3250.observedPointPx3250
         }
 
-        val anchorMedianMm3250 =
-            anchor3250.score3250.trimmedMedianPx3250 /
-                    scale3250
-        val anchorP80Mm3250 =
-            anchor3250.score3250.p80Px3250 /
-                    scale3250
-
-        fun transformScoreFil3250(candidate3250: Candidate3250): List<PointF> =
+        fun transformScoreFil3250(
+            candidate3250: Candidate3250
+        ): List<PointF> =
             transformFil3250(
                 filMm3250 = filScoreBase3250,
                 baseCenterMm3250 = baseCenterMm3250,
@@ -1423,104 +1431,179 @@ object GlobalFilRegistration3250 {
             )
         }
 
-        fun globalObjectiveMm3250(score3250: Score3250): Float =
-            score3250.trimmedMedianPx3250 /
-                    scale3250 +
-                    V101_P80_WEIGHT_3250 *
-                    score3250.p80Px3250 /
-                    scale3250
-
-        fun sectorObjectiveMm3250(score3250: SectorScore3250): Float =
+        fun sectorObjectiveMm3250(
+            score3250: SectorScore3250
+        ): Float =
             score3250.medianPx3250 /
                     scale3250 +
                     V101_P80_WEIGHT_3250 *
                     score3250.p80Px3250 /
                     scale3250
 
-        fun globallyAdmissible3250(
-            current3250: Score3250,
-            candidate3250: Score3250
-        ): Boolean {
-            if (
-                candidate3250.supportedSectorCount3250 <
-                current3250.supportedSectorCount3250
-            ) {
-                return false
-            }
+        fun scoreAllSectors3250(
+            transformedFil3250: List<PointF>
+        ): Array<SectorScore3250?> =
+            Array<SectorScore3250?>(
+                V101_SECTOR_COUNT_3250
+            ) { sector3250 ->
+                val points3250 =
+                    sectorEvidence3250[sector3250]
 
-            if (
-                candidate3250.supportedSectorCount3250 <
-                anchor3250.score3250.supportedSectorCount3250
-            ) {
-                return false
-            }
-
-            if (
-                candidate3250.coverage3250 <
-                current3250.coverage3250 -
-                        V101_GLOBAL_MAX_COVERAGE_DROP_3250
-            ) {
-                return false
-            }
-
-            if (
-                candidate3250.coverage3250 <
-                anchor3250.score3250.coverage3250 -
-                        V101_GLOBAL_MAX_COVERAGE_DROP_3250
-            ) {
-                return false
-            }
-
-            val candMedianMm3250 =
-                candidate3250.trimmedMedianPx3250 /
-                        scale3250
-            val candP80Mm3250 =
-                candidate3250.p80Px3250 /
-                        scale3250
-
-            val currentMedianMm3250 =
-                current3250.trimmedMedianPx3250 /
-                        scale3250
-            val currentP80Mm3250 =
-                current3250.p80Px3250 /
-                        scale3250
-
-            if (
-                candMedianMm3250 >
-                currentMedianMm3250 +
-                        V101_GLOBAL_MAX_MEDIAN_WORSEN_MM_3250 ||
-                candP80Mm3250 >
-                currentP80Mm3250 +
-                        V101_GLOBAL_MAX_P80_WORSEN_MM_3250
-            ) {
-                return false
-            }
-
-            if (
-                candMedianMm3250 >
-                anchorMedianMm3250 +
-                        V101_GLOBAL_MAX_MEDIAN_WORSEN_MM_3250 ||
-                candP80Mm3250 >
-                anchorP80Mm3250 +
-                        V101_GLOBAL_MAX_P80_WORSEN_MM_3250
-            ) {
-                return false
-            }
-
-            val objectiveImprovementMm3250 =
-                globalObjectiveMm3250(current3250) -
-                        globalObjectiveMm3250(candidate3250)
-
-            val coverageImprovement3250 =
-                candidate3250.coverage3250 -
-                        current3250.coverage3250
-
-            return objectiveImprovementMm3250 >=
-                    V101_GLOBAL_OBJECTIVE_MIN_IMPROVE_MM_3250 ||
-                    (
-                        coverageImprovement3250 >= 0.005f &&
-                        objectiveImprovementMm3250 >= -0.005f
+                if (
+                    points3250.size <
+                    V101_MIN_EVIDENCE_PER_SECTOR_3250
+                ) {
+                    null
+                } else {
+                    scoreSectorEvidence3250(
+                        transformedFil3250 =
+                            transformedFil3250,
+                        evidencePts3250 =
+                            points3250,
+                        supportTolPx3250 =
+                            supportTolPx3250
                     )
+                }
+            }
+
+        fun balancedScore3250(
+            scores3250: Array<SectorScore3250?>
+        ): SectorBalancedScore3250 {
+            val valid3250 =
+                scores3250
+                    .filterNotNull()
+                    .filter {
+                        it.evidenceCount3250 >=
+                                V101_MIN_EVIDENCE_PER_SECTOR_3250 &&
+                                it.medianPx3250.isFinite() &&
+                                it.p80Px3250.isFinite()
+                    }
+
+            if (
+                valid3250.size <
+                V101_MIN_VALID_SECTORS_3250
+            ) {
+                return SectorBalancedScore3250(
+                    validSectorCount3250 =
+                        valid3250.size,
+                    objectiveMm3250 =
+                        Float.POSITIVE_INFINITY,
+                    medianObjectiveMm3250 =
+                        Float.POSITIVE_INFINITY,
+                    p80ObjectiveMm3250 =
+                        Float.POSITIVE_INFINITY,
+                    worstObjectiveMm3250 =
+                        Float.POSITIVE_INFINITY,
+                    medianCoverage3250 =
+                        0f
+                )
+            }
+
+            val objectives3250 =
+                valid3250
+                    .map {
+                        sectorObjectiveMm3250(it)
+                    }
+                    .sorted()
+
+            val coverages3250 =
+                valid3250
+                    .map {
+                        it.coverage3250
+                    }
+                    .sorted()
+
+            val medianObj3250 =
+                percentile3250(
+                    objectives3250,
+                    0.50f
+                )
+
+            val p80Obj3250 =
+                percentile3250(
+                    objectives3250,
+                    0.80f
+                )
+
+            val worstObj3250 =
+                objectives3250.last()
+
+            val medianCoverage3250 =
+                percentile3250(
+                    coverages3250,
+                    0.50f
+                )
+
+            val objective3250 =
+                medianObj3250 +
+                        V101_P80_WEIGHT_3250 *
+                        p80Obj3250 +
+                        V101_WORST_WEIGHT_3250 *
+                        worstObj3250
+
+            return SectorBalancedScore3250(
+                validSectorCount3250 =
+                    valid3250.size,
+                objectiveMm3250 =
+                    objective3250,
+                medianObjectiveMm3250 =
+                    medianObj3250,
+                p80ObjectiveMm3250 =
+                    p80Obj3250,
+                worstObjectiveMm3250 =
+                    worstObj3250,
+                medianCoverage3250 =
+                    medianCoverage3250
+            )
+        }
+
+        fun candidateDoesNotDamageHealthySectors3250(
+            before3250: Array<SectorScore3250?>,
+            after3250: Array<SectorScore3250?>,
+            balancedBefore3250: SectorBalancedScore3250
+        ): Boolean {
+            for (
+                sector3250 in
+                0 until V101_SECTOR_COUNT_3250
+            ) {
+                val b3250 =
+                    before3250[sector3250]
+                        ?: continue
+
+                val a3250 =
+                    after3250[sector3250]
+                        ?: return false
+
+                val beforeObj3250 =
+                    sectorObjectiveMm3250(
+                        b3250
+                    )
+
+                val afterObj3250 =
+                    sectorObjectiveMm3250(
+                        a3250
+                    )
+
+                if (
+                    beforeObj3250 <=
+                    balancedBefore3250.medianObjectiveMm3250 &&
+                    afterObj3250 >
+                    beforeObj3250 +
+                            V101_HEALTHY_SECTOR_MAX_WORSEN_MM_3250
+                ) {
+                    return false
+                }
+
+                if (
+                    a3250.coverage3250 <
+                    b3250.coverage3250 -
+                            V101_SECTOR_MAX_COVERAGE_DROP_3250
+                ) {
+                    return false
+                }
+            }
+
+            return true
         }
 
         fun betterProposal3250(
@@ -1529,31 +1612,14 @@ object GlobalFilRegistration3250 {
         ): Boolean {
             b3250 ?: return true
 
-            val aGlobalObj3250 =
-                globalObjectiveMm3250(
-                    a3250.candidate3250.score3250
-                )
-            val bGlobalObj3250 =
-                globalObjectiveMm3250(
-                    b3250.candidate3250.score3250
-                )
-
-            if (
-                abs(aGlobalObj3250 - bGlobalObj3250) >
-                0.002f
-            ) {
-                return aGlobalObj3250 <
-                        bGlobalObj3250
-            }
-
             if (
                 abs(
-                    a3250.candidate3250.score3250.coverage3250 -
-                            b3250.candidate3250.score3250.coverage3250
-                ) > 1.0e-4f
+                    a3250.balancedAfter3250.objectiveMm3250 -
+                            b3250.balancedAfter3250.objectiveMm3250
+                ) > 0.001f
             ) {
-                return a3250.candidate3250.score3250.coverage3250 >
-                        b3250.candidate3250.score3250.coverage3250
+                return a3250.balancedAfter3250.objectiveMm3250 <
+                        b3250.balancedAfter3250.objectiveMm3250
             }
 
             val aSectorGain3250 =
@@ -1576,6 +1642,46 @@ object GlobalFilRegistration3250 {
                     bSectorGain3250
         }
 
+        val moves3250 =
+            listOf(
+                RefineMove3250(
+                    V101_TRANS_STEP_MM_3250,
+                    0f,
+                    0f,
+                    "+X"
+                ),
+                RefineMove3250(
+                    -V101_TRANS_STEP_MM_3250,
+                    0f,
+                    0f,
+                    "-X"
+                ),
+                RefineMove3250(
+                    0f,
+                    V101_TRANS_STEP_MM_3250,
+                    0f,
+                    "+Y"
+                ),
+                RefineMove3250(
+                    0f,
+                    -V101_TRANS_STEP_MM_3250,
+                    0f,
+                    "-Y"
+                ),
+                RefineMove3250(
+                    0f,
+                    0f,
+                    V101_ROT_STEP_DEG_3250,
+                    "+R"
+                ),
+                RefineMove3250(
+                    0f,
+                    0f,
+                    -V101_ROT_STEP_DEG_3250,
+                    "-R"
+                )
+            )
+
         var current3250 =
             anchor3250
 
@@ -1584,6 +1690,53 @@ object GlobalFilRegistration3250 {
                 current3250
             )
 
+        var currentSectorScores3250 =
+            scoreAllSectors3250(
+                currentTransformed3250
+            )
+
+        var currentBalanced3250 =
+            balancedScore3250(
+                currentSectorScores3250
+            )
+
+        if (
+            !currentBalanced3250.objectiveMm3250.isFinite()
+        ) {
+            Log.d(
+                TAG,
+                "GLOBAL_FIL_V101_BALANCED_SKIP3250[" +
+                        eye3250 +
+                        "] validSectors=" +
+                        currentBalanced3250.validSectorCount3250 +
+                        "/12"
+            )
+
+            return RefineOutcome3250(
+                candidate3250 =
+                    anchor3250,
+                acceptedSteps3250 =
+                    0,
+                evaluatedCandidates3250 =
+                    0
+            )
+        }
+
+        Log.d(
+            TAG,
+            String.format(
+                Locale.US,
+                "GLOBAL_FIL_V101_BALANCED_START3250[%s] valid=%d/12 objMm=%.3f medMm=%.3f p80Mm=%.3f worstMm=%.3f medCov=%.3f",
+                eye3250,
+                currentBalanced3250.validSectorCount3250,
+                currentBalanced3250.objectiveMm3250,
+                currentBalanced3250.medianObjectiveMm3250,
+                currentBalanced3250.p80ObjectiveMm3250,
+                currentBalanced3250.worstObjectiveMm3250,
+                currentBalanced3250.medianCoverage3250
+            )
+        )
+
         var acceptedSteps3250 = 0
         var evaluatedCandidates3250 = 0
 
@@ -1591,70 +1744,28 @@ object GlobalFilRegistration3250 {
             acceptedSteps3250 <
             V101_MAX_ACCEPTED_STEPS_3250
         ) {
-            val currentSectorScores3250 =
-                Array<SectorScore3250?>(
-                    V101_SECTOR_COUNT_3250
-                ) {
-                    sector3250 ->
-                    val points3250 =
-                        sectorEvidence3250[sector3250]
-
-                    if (
-                        points3250.size <
-                        V101_MIN_EVIDENCE_PER_SECTOR_3250
-                    ) {
-                        null
-                    } else {
-                        scoreSectorEvidence3250(
-                            transformedFil3250 =
-                                currentTransformed3250,
-                            evidencePts3250 =
-                                points3250,
-                            supportTolPx3250 =
-                                supportTolPx3250
-                        )
+            val sponsorSectors3250 =
+                currentSectorScores3250
+                    .mapIndexedNotNull {
+                            index3250,
+                            score3250 ->
+                        score3250?.let {
+                            Pair(
+                                index3250,
+                                sectorObjectiveMm3250(it)
+                            )
+                        }
                     }
-                }
-
-            val moves3250 =
-                listOf(
-                    RefineMove3250(
-                        V101_TRANS_STEP_MM_3250,
-                        0f,
-                        0f,
-                        "+X"
-                    ),
-                    RefineMove3250(
-                        -V101_TRANS_STEP_MM_3250,
-                        0f,
-                        0f,
-                        "-X"
-                    ),
-                    RefineMove3250(
-                        0f,
-                        V101_TRANS_STEP_MM_3250,
-                        0f,
-                        "+Y"
-                    ),
-                    RefineMove3250(
-                        0f,
-                        -V101_TRANS_STEP_MM_3250,
-                        0f,
-                        "-Y"
-                    ),
-                    RefineMove3250(
-                        0f,
-                        0f,
-                        V101_ROT_STEP_DEG_3250,
-                        "+R"
-                    ),
-                    RefineMove3250(
-                        0f,
-                        0f,
-                        -V101_ROT_STEP_DEG_3250,
-                        "-R"
+                    .sortedByDescending {
+                        it.second
+                    }
+                    .take(
+                        V101_WORST_SPONSOR_COUNT_3250
                     )
-                )
+                    .map {
+                        it.first
+                    }
+                    .toSet()
 
             var bestProposal3250: RefineProposal3250? =
                 null
@@ -1722,21 +1833,61 @@ object GlobalFilRegistration3250 {
                 val transformed3250 =
                     candidatePair3250.second
 
+                val candidateSectorScores3250 =
+                    scoreAllSectors3250(
+                        transformed3250
+                    )
+
+                val candidateBalanced3250 =
+                    balancedScore3250(
+                        candidateSectorScores3250
+                    )
+
                 if (
-                    !globallyAdmissible3250(
-                        current3250 =
-                            current3250.score3250,
-                        candidate3250 =
-                            candidate3250.score3250
+                    !candidateBalanced3250.objectiveMm3250.isFinite() ||
+                    candidateBalanced3250.validSectorCount3250 <
+                    currentBalanced3250.validSectorCount3250
+                ) {
+                    continue
+                }
+
+                if (
+                    candidateBalanced3250.medianCoverage3250 <
+                    currentBalanced3250.medianCoverage3250 -
+                            V101_BALANCED_MEDIAN_COVERAGE_MAX_DROP_3250
+                ) {
+                    continue
+                }
+
+                if (
+                    !candidateDoesNotDamageHealthySectors3250(
+                        before3250 =
+                            currentSectorScores3250,
+                        after3250 =
+                            candidateSectorScores3250,
+                        balancedBefore3250 =
+                            currentBalanced3250
                     )
                 ) {
                     continue
                 }
 
-                for (
-                    sector3250 in
-                    0 until V101_SECTOR_COUNT_3250
+                val balancedGainMm3250 =
+                    currentBalanced3250.objectiveMm3250 -
+                            candidateBalanced3250.objectiveMm3250
+
+                if (
+                    balancedGainMm3250 <
+                    V101_BALANCED_OBJECTIVE_MIN_IMPROVE_MM_3250
                 ) {
+                    continue
+                }
+
+                var bestSponsor3250 = -1
+                var bestSponsorGainMm3250 =
+                    Float.NEGATIVE_INFINITY
+
+                for (sector3250 in sponsorSectors3250) {
                     val before3250 =
                         currentSectorScores3250[
                             sector3250
@@ -1744,26 +1895,12 @@ object GlobalFilRegistration3250 {
                             ?: continue
 
                     val after3250 =
-                        scoreSectorEvidence3250(
-                            transformedFil3250 =
-                                transformed3250,
-                            evidencePts3250 =
-                                sectorEvidence3250[
-                                    sector3250
-                                ],
-                            supportTolPx3250 =
-                                supportTolPx3250
-                        )
+                        candidateSectorScores3250[
+                            sector3250
+                        ]
+                            ?: continue
 
-                    if (
-                        after3250.coverage3250 <
-                        before3250.coverage3250 -
-                                V101_SECTOR_MAX_COVERAGE_DROP_3250
-                    ) {
-                        continue
-                    }
-
-                    val sectorImprovementMm3250 =
+                    val sectorGainMm3250 =
                         sectorObjectiveMm3250(
                             before3250
                         ) -
@@ -1772,37 +1909,56 @@ object GlobalFilRegistration3250 {
                                 )
 
                     if (
-                        sectorImprovementMm3250 <
-                        V101_SECTOR_OBJECTIVE_MIN_IMPROVE_MM_3250
+                        sectorGainMm3250 >
+                        bestSponsorGainMm3250
                     ) {
-                        continue
+                        bestSponsorGainMm3250 =
+                            sectorGainMm3250
+                        bestSponsor3250 =
+                            sector3250
                     }
+                }
 
-                    val proposal3250 =
-                        RefineProposal3250(
-                            candidate3250 =
-                                candidate3250,
-                            transformedScoreFil3250 =
-                                transformed3250,
-                            sectorIndex3250 =
-                                sector3250,
-                            sectorBefore3250 =
-                                before3250,
-                            sectorAfter3250 =
-                                after3250,
-                            moveLabel3250 =
-                                move3250.label3250
-                        )
+                if (
+                    bestSponsor3250 < 0 ||
+                    bestSponsorGainMm3250 <
+                    V101_SECTOR_OBJECTIVE_MIN_IMPROVE_MM_3250
+                ) {
+                    continue
+                }
 
-                    if (
-                        betterProposal3250(
-                            proposal3250,
-                            bestProposal3250
-                        )
-                    ) {
-                        bestProposal3250 =
-                            proposal3250
-                    }
+                val proposal3250 =
+                    RefineProposal3250(
+                        candidate3250 =
+                            candidate3250,
+                        transformedScoreFil3250 =
+                            transformed3250,
+                        sectorIndex3250 =
+                            bestSponsor3250,
+                        sectorBefore3250 =
+                            currentSectorScores3250[
+                                bestSponsor3250
+                            ]!!,
+                        sectorAfter3250 =
+                            candidateSectorScores3250[
+                                bestSponsor3250
+                            ]!!,
+                        balancedBefore3250 =
+                            currentBalanced3250,
+                        balancedAfter3250 =
+                            candidateBalanced3250,
+                        moveLabel3250 =
+                            move3250.label3250
+                    )
+
+                if (
+                    betterProposal3250(
+                        proposal3250,
+                        bestProposal3250
+                    )
+                ) {
+                    bestProposal3250 =
+                        proposal3250
                 }
             }
 
@@ -1816,13 +1972,23 @@ object GlobalFilRegistration3250 {
             currentTransformed3250 =
                 accepted3250.transformedScoreFil3250
 
+            currentSectorScores3250 =
+                scoreAllSectors3250(
+                    currentTransformed3250
+                )
+
+            currentBalanced3250 =
+                balancedScore3250(
+                    currentSectorScores3250
+                )
+
             acceptedSteps3250++
 
             Log.d(
                 TAG,
                 String.format(
                     Locale.US,
-                    "GLOBAL_FIL_V101_STEP3250[%s] step=%d sector=%d/12 move=%s dxMm=%.3f dyMm=%.3f dRot=%.3f cov=%.3f medMm=%.3f p80Mm=%.3f sectorMedMm=%.3f->%.3f sectorP80Mm=%.3f->%.3f",
+                    "GLOBAL_FIL_V101_STEP3250[%s] step=%d sponsor=%d/12 move=%s dxMm=%.3f dyMm=%.3f dRot=%.3f balObjMm=%.3f->%.3f balMedMm=%.3f->%.3f balP80Mm=%.3f->%.3f worstMm=%.3f->%.3f sectorMedMm=%.3f->%.3f sectorP80Mm=%.3f->%.3f",
                     eye3250,
                     acceptedSteps3250,
                     accepted3250.sectorIndex3250,
@@ -1837,11 +2003,14 @@ object GlobalFilRegistration3250 {
                         ) / scale3250,
                     current3250.rotationDeg3250 -
                             anchor3250.rotationDeg3250,
-                    current3250.score3250.coverage3250,
-                    current3250.score3250.trimmedMedianPx3250 /
-                            scale3250,
-                    current3250.score3250.p80Px3250 /
-                            scale3250,
+                    accepted3250.balancedBefore3250.objectiveMm3250,
+                    accepted3250.balancedAfter3250.objectiveMm3250,
+                    accepted3250.balancedBefore3250.medianObjectiveMm3250,
+                    accepted3250.balancedAfter3250.medianObjectiveMm3250,
+                    accepted3250.balancedBefore3250.p80ObjectiveMm3250,
+                    accepted3250.balancedAfter3250.p80ObjectiveMm3250,
+                    accepted3250.balancedBefore3250.worstObjectiveMm3250,
+                    accepted3250.balancedAfter3250.worstObjectiveMm3250,
                     accepted3250.sectorBefore3250.medianPx3250 /
                             scale3250,
                     accepted3250.sectorAfter3250.medianPx3250 /
@@ -1853,6 +2022,22 @@ object GlobalFilRegistration3250 {
                 )
             )
         }
+
+        Log.d(
+            TAG,
+            String.format(
+                Locale.US,
+                "GLOBAL_FIL_V101_BALANCED_END3250[%s] steps=%d valid=%d/12 objMm=%.3f medMm=%.3f p80Mm=%.3f worstMm=%.3f medCov=%.3f",
+                eye3250,
+                acceptedSteps3250,
+                currentBalanced3250.validSectorCount3250,
+                currentBalanced3250.objectiveMm3250,
+                currentBalanced3250.medianObjectiveMm3250,
+                currentBalanced3250.p80ObjectiveMm3250,
+                currentBalanced3250.worstObjectiveMm3250,
+                currentBalanced3250.medianCoverage3250
+            )
+        )
 
         return RefineOutcome3250(
             candidate3250 =
