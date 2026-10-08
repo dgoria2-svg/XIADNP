@@ -387,6 +387,9 @@ object DnpFacePipeline3250 {
         sp: DnpShotHint3250,
         filOdMm: FilContourBuilder3250.ContourMm3250,
         filOiMm: FilContourBuilder3250.ContourMm3250,
+        // FIL final de Precal (fotocorregido). Solo prueba V10.
+        // El FIL plano permanece como entrada oficial V9/metrics.
+        filPhotoCorrectedOdMm3250: FilContourBuilder3250.ContourMm3250? = null,
         orderId3250: String,
         irisEngine: IrisDnpLandmarker3250?,
         pupilEngine: PupilFrameEngine3250,
@@ -2102,6 +2105,56 @@ object DnpFacePipeline3250 {
                     "oi=${when { rgbVectorLocalCorridorOi3250 != null -> "RGB_VECTOR_NMS_V9_CORRIDOR_LOCALP99_BINARY"; rgbVectorCorridorOi3250 != null -> "RGB_VECTOR_NMS_V9_CORRIDOR_BINARY"; else -> "OFFICIAL_EDGE_POLYLINES_FALLBACK" }}"
         )
         // ==============================================================
+        // CORRECCION FOTO FIL PRECAL - SOLO GEOMETRIA V10
+        //
+        // Los puntos originales planos siguen siendo V9 y fijan HBOX,
+        // px/mm, pivot y pose inicial. Precal calculo la correccion
+        // fotografica Base4/Base8 para el FIL final: usar esos puntos
+        // en V10 sin multiplicar ni inventar un factor.
+        // El amarillo (V9) y la autoridad oficial NO cambian.
+        // ==============================================================
+        val precalCorrectedOdV10Mm3250 =
+            filPhotoCorrectedOdMm3250
+                ?.takeIf { contour3250 ->
+                    contour3250.ptsMm.size == filPriorOd3250.ptsMm3250.size &&
+                            contour3250.ptsMm.size >= 16 &&
+                            contour3250.hboxFromPts.isFinite() &&
+                            contour3250.hboxFromPts > 0.0 &&
+                            contour3250.vboxFromPts.isFinite() &&
+                            contour3250.vboxFromPts > 0.0 &&
+                            contour3250.ptsMm.all { it.x.isFinite() && it.y.isFinite() }
+                }
+
+        val precalCorrectedOiV10Mm3250 =
+            precalCorrectedOdV10Mm3250?.let {
+                FilContourBuilder3250.flipOdToOi3250(it)
+            }
+
+        val filPtsV10OdMm3250 =
+            precalCorrectedOdV10Mm3250?.ptsMm
+                ?: filPriorOd3250.ptsMm3250
+
+        val filPtsV10OiMm3250 =
+            precalCorrectedOiV10Mm3250?.ptsMm
+                ?: filPriorOi3250.ptsMm3250
+
+        Log.d(
+            TAG,
+            "V10_FIL_PHOTO_CORRECTION3250 " +
+                    "source=" +
+                    (if (precalCorrectedOdV10Mm3250 != null) "PRECAL_FINAL_FIL" else "FLAT_FALLBACK") +
+                    " flatH=" + filOdMm.hboxFromPts +
+                    " flatV=" + filOdMm.vboxFromPts +
+                    " photoH=" + precalCorrectedOdV10Mm3250?.hboxFromPts +
+                    " photoV=" + precalCorrectedOdV10Mm3250?.vboxFromPts +
+                    " deltaH=" + precalCorrectedOdV10Mm3250?.let { it.hboxFromPts - filOdMm.hboxFromPts } +
+                    " deltaV=" + precalCorrectedOdV10Mm3250?.let { it.vboxFromPts - filOdMm.vboxFromPts } +
+                    " flatPoints=" + filPriorOd3250.ptsMm3250.size +
+                    " v10Points=" + filPtsV10OdMm3250.size +
+                    " v9ScaleLocked=true metricsChanged=false omaChanged=false"
+        )
+
+        // ==============================================================
         // GLOBAL FIL REGISTRATION 3250 - AUDIT ONLY
         //
         // V8 fija la escala. Este experimento resuelve solamente:
@@ -2118,7 +2171,7 @@ object DnpFacePipeline3250 {
             traceStage3250("global_fil_registration_od_audit") {
                 GlobalFilRegistration3250.solveFromV93250(
                     eye3250 = "OD",
-                    filPtsMm3250 = filPriorOd3250.ptsMm3250,
+                    filPtsMm3250 = filPtsV10OdMm3250,
                     hboxMm3250 = filHboxMm.toFloat(),
                     filAxisToHboxDyMm3250 = filAxisToHboxDyOdMm3250,
                     v9Fit3250 = v9FitOd3250,
@@ -2147,7 +2200,7 @@ object DnpFacePipeline3250 {
             traceStage3250("global_fil_registration_oi_audit") {
                 GlobalFilRegistration3250.solveFromV93250(
                     eye3250 = "OI",
-                    filPtsMm3250 = filPriorOi3250.ptsMm3250,
+                    filPtsMm3250 = filPtsV10OiMm3250,
                     hboxMm3250 = filHboxMm.toFloat(),
                     filAxisToHboxDyMm3250 = filAxisToHboxDyOiMm3250,
                     v9Fit3250 = v9FitOi3250,
