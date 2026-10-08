@@ -7,6 +7,7 @@ import android.graphics.Canvas
 import android.graphics.DashPathEffect
 import android.graphics.Color
 import android.graphics.Paint
+import android.graphics.Path
 import android.graphics.PointF
 import android.net.Uri
 import android.util.Log
@@ -978,12 +979,25 @@ object GlobalFilRegistration3250 {
         )
 
         if (normalizedFilPtsLocal3250.size >= 8) {
-            drawPath3250(
-                canvas3250,
-                normalizedFilPtsLocal3250,
-                pNormalized3250,
-                true
-            )
+            // Trazo continuo: la línea magenta debe mantener sus guiones
+            // en los 800 puntos (sin reiniciar cada segmento).
+            val normalizedPath3250 = Path()
+            var startedNormalized3250 = false
+            normalizedFilPtsLocal3250.forEach { point3250 ->
+                if (!point3250.x.isFinite() || !point3250.y.isFinite()) {
+                    return@forEach
+                }
+                if (!startedNormalized3250) {
+                    normalizedPath3250.moveTo(point3250.x, point3250.y)
+                    startedNormalized3250 = true
+                } else {
+                    normalizedPath3250.lineTo(point3250.x, point3250.y)
+                }
+            }
+            if (startedNormalized3250) {
+                normalizedPath3250.close()
+                canvas3250.drawPath(normalizedPath3250, pNormalized3250)
+            }
         }
 
         result3250.v8Left3250?.let {
