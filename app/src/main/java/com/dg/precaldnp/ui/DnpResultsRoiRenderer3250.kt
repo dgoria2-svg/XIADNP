@@ -13,6 +13,7 @@ import android.util.Log
 import androidx.core.graphics.createBitmap
 import java.io.File
 import java.io.FileOutputStream
+import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.hypot
 import kotlin.math.max
@@ -57,7 +58,9 @@ object DnpResultsRoiRenderer3250 {
         pm: DnpFacePipeline3250.PupilsMidPack3250,
         fit: DnpFacePipeline3250.FitPack3250,
         metrics: DnpMetrics3250,
-        orderId3250: String
+        orderId3250: String,
+        drawPlacedFil3250: Boolean = false,
+        experimentalTitle3250: String? = null
     ): String? {
         val wFull = stillBmp.width
         val hFull = stillBmp.height
@@ -272,6 +275,11 @@ object DnpResultsRoiRenderer3250 {
             style = Paint.Style.FILL
             color = CYAN
         }
+        val paintFil3250 = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
+            color = Color.GREEN
+            strokeWidth = baseStroke * 0.95f
+        }
 
         // Línea pupilar única, ya horizontal porque alineamos por irisline
         c.drawLine(0f, topNeed, (outW - 1).toFloat(), topNeed, paintCyan)
@@ -286,6 +294,32 @@ object DnpResultsRoiRenderer3250 {
         }
         drawPupil(tileOd.pupil, tileOd)
         drawPupil(tileOi.pupil, tileOi)
+
+        if (drawPlacedFil3250) {
+            fun drawPlacedFil3250(tile3250: Tile3250) {
+                val pts3250 = tile3250.placed ?: return
+                if (pts3250.size < 2) return
+                for (i3250 in pts3250.indices) {
+                    val a3250 = pts3250[i3250]
+                    val b3250 = pts3250[(i3250 + 1) % pts3250.size]
+                    if (
+                        !a3250.x.isFinite() || !a3250.y.isFinite() ||
+                        !b3250.x.isFinite() || !b3250.y.isFinite()
+                    ) {
+                        continue
+                    }
+                    c.drawLine(
+                        mapX(a3250.x, tile3250),
+                        mapY(a3250.y, tile3250),
+                        mapX(b3250.x, tile3250),
+                        mapY(b3250.y, tile3250),
+                        paintFil3250
+                    )
+                }
+            }
+            drawPlacedFil3250(tileOd)
+            drawPlacedFil3250(tileOi)
+        }
 
         // Altura (pupila -> bottom rim)
         fun drawHeight(p: PointF?, bottomY: Float?, tile: Tile3250) {
@@ -304,11 +338,24 @@ object DnpResultsRoiRenderer3250 {
         fun drawDiamUtil(
             pupil: PointF?,
             placed: List<PointF>?,
-            tile: Tile3250
+            tile: Tile3250,
+            eyePxPerMm3250: Double
         ) {
             if (pupil == null) return
             if (placed.isNullOrEmpty()) return
-            if (!pxPerMm.isFinite() || pxPerMm <= 1e-6) return
+
+            val drawScale3250 =
+                if (
+                    drawPlacedFil3250 &&
+                    eyePxPerMm3250.isFinite() &&
+                    eyePxPerMm3250 > 1e-6
+                ) {
+                    eyePxPerMm3250
+                } else {
+                    pxPerMm
+                }
+
+            if (!drawScale3250.isFinite() || drawScale3250 <= 1e-6) return
 
             val cx = mapX(pupil.x, tile)
             val cy = mapY(pupil.y, tile)
@@ -319,7 +366,7 @@ object DnpResultsRoiRenderer3250 {
             val fy = mapY(far.y, tile)
 
             val rBasePx = hypot((far.x - pupil.x).toDouble(), (far.y - pupil.y).toDouble()).toFloat()
-            val extraPx = pxPerMm.toFloat() // +1 mm de radio = +2 mm de diámetro
+            val extraPx = drawScale3250.toFloat() // +1 mm de radio = +2 mm de diámetro
             val rPx = (rBasePx + extraPx).coerceIn(6f, 2000f)
 
             c.drawCircle(cx, cy, rPx, paintOrange)
@@ -330,13 +377,15 @@ object DnpResultsRoiRenderer3250 {
         drawDiamUtil(
             pupil = tileOd.pupil,
             placed = tileOd.placed,
-            tile = tileOd
+            tile = tileOd,
+            eyePxPerMm3250 = metrics.pxPerMmOd3250
         )
 
         drawDiamUtil(
             pupil = tileOi.pupil,
             placed = tileOi.placed,
-            tile = tileOi
+            tile = tileOi,
+            eyePxPerMm3250 = metrics.pxPerMmOi3250
         )
 
         val odSideSign = when {
@@ -416,6 +465,85 @@ object DnpResultsRoiRenderer3250 {
             c.drawLine(xOi, topNeed - tick, xOi, topNeed + tick, paintOrange)
         } else {
             Log.w(TAG, "bridge draw skipped: nasalOdX=$nasalOdX nasalOiX=$nasalOiX")
+        }
+
+        if (drawPlacedFil3250) {
+            val panelPaint3250 =
+                Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    style = Paint.Style.FILL
+                    color = Color.argb(190, 0, 0, 0)
+                }
+
+            val textPaint3250 =
+                Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    style = Paint.Style.FILL
+                    color = Color.WHITE
+                    textSize =
+                        (max(outW, outH) / 42f)
+                            .coerceIn(17f, 28f)
+                }
+
+            fun fmtMm3250(v3250: Double): String =
+                if (v3250.isFinite()) {
+                    String.format(Locale.US, "%.2f", v3250)
+                } else {
+                    "-"
+                }
+
+            fun fmtScale3250(v3250: Double): String =
+                if (v3250.isFinite()) {
+                    String.format(Locale.US, "%.4f", v3250)
+                } else {
+                    "-"
+                }
+
+            val title3250 =
+                experimentalTitle3250
+                    ?.takeIf { it.isNotBlank() }
+                    ?: "EXPERIMENTAL"
+
+            val lines3250 =
+                listOf(
+                    title3250 + "  GREEN=FIL",
+                    "px/mm OD=" + fmtScale3250(metrics.pxPerMmOd3250) +
+                            "  OI=" + fmtScale3250(metrics.pxPerMmOi3250),
+                    "DNP OD=" + fmtMm3250(metrics.dnpOdMm) +
+                            "  OI=" + fmtMm3250(metrics.dnpOiMm) +
+                            "  TOTAL=" + fmtMm3250(metrics.dnpTotalMm),
+                    "Puente=" + fmtMm3250(metrics.bridgeMm) +
+                            "  Alt OD=" + fmtMm3250(metrics.heightOdMm) +
+                            "  Alt OI=" + fmtMm3250(metrics.heightOiMm),
+                    "Diam OD=" + fmtMm3250(metrics.diamUtilOdMm) +
+                            "  Diam OI=" + fmtMm3250(metrics.diamUtilOiMm)
+                )
+
+            val lineH3250 =
+                textPaint3250.textSize * 1.28f
+
+            val panelH3250 =
+                lineH3250 * lines3250.size +
+                        textPaint3250.textSize * 0.8f
+
+            c.drawRect(
+                0f,
+                0f,
+                outW.toFloat(),
+                panelH3250,
+                panelPaint3250
+            )
+
+            var textY3250 =
+                textPaint3250.textSize * 1.15f
+
+            lines3250.forEach { line3250 ->
+                c.drawText(
+                    line3250,
+                    textPaint3250.textSize * 0.45f,
+                    textY3250,
+                    textPaint3250
+                )
+                textY3250 += lineH3250
+            }
         }
 
         Log.d(
