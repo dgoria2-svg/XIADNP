@@ -58,12 +58,15 @@ object DetectorBinaryEdgeAudit3250 {
     private const val BRIDGE_GAP_PX_3250 = 0
     private const val BRIDGE_MIN_RUN_PX_3250 = 2
 
-    // EdgeMap alternativo RGB vectorial (auditoría aislada).
-    // Se normaliza por P99.5 para evitar que reflejos aislados dominen todo el ROI.
-    // El binario usa histéresis: STRONG si >=85; WEAK si >=40 y conectado a STRONG.
+    // EdgeMap RGB vectorial: cap P99, NMS, histéresis.
+    // Experimento OD: WEAK=30. OI conserva 40. STRONG=85 en ambos.
     private const val RGB_VECTOR_CAP_PCTL_3250 = 0.99
     private const val RGB_VECTOR_WEAK_3250 = 40
+    private const val RGB_VECTOR_WEAK_OD_3250 = 30
     private const val RGB_VECTOR_STRONG_3250 = 85
+
+    private fun weakThresholdForEye3250(eyeLabel3250: String): Int =
+        if (eyeLabel3250 == "OD") RGB_VECTOR_WEAK_OD_3250 else RGB_VECTOR_WEAK_3250
 
     data class Result3250(
         val edgePostU83250: ByteArray,
@@ -161,10 +164,12 @@ object DetectorBinaryEdgeAudit3250 {
                     "fusion=OR_BGR masksApplied=false"
         )
 
+        val weakThreshold3250 = weakThresholdForEye3250(eyeLabel3250)
         val vectorResult3250 =
             buildVectorColorEdge3250(
                 stillBmp3250 = stillBmp3250,
-                roiRectGlobal3250 = roiRectGlobal3250
+                roiRectGlobal3250 = roiRectGlobal3250,
+                weakThreshold3250 = weakThreshold3250
             )
 
         saveU8Png3250(
@@ -173,7 +178,7 @@ object DetectorBinaryEdgeAudit3250 {
             w3250 = vectorResult3250.w3250,
             h3250 = vectorResult3250.h3250,
             baseName3250 =
-                "${eyeLabel3250}_EDGE_DNPAPP_10_RGB_VECTOR_P99_W40_S85_NMS_NOMASK_3250"
+                "${eyeLabel3250}_EDGE_DNPAPP_10_RGB_VECTOR_P99_W${weakThreshold3250}_S85_NMS_NOMASK_3250"
         )
 
         Log.d(
@@ -182,7 +187,7 @@ object DetectorBinaryEdgeAudit3250 {
                     "roi=${vectorResult3250.w3250}x${vectorResult3250.h3250} " +
                     "capPctl=$RGB_VECTOR_CAP_PCTL_3250 " +
                     "capMag=${"%.3f".format(Locale.US, vectorResult3250.capMagnitude3250)} " +
-                    "weak=$RGB_VECTOR_WEAK_3250 " +
+                    "weak=$weakThreshold3250 " +
                     "strong=$RGB_VECTOR_STRONG_3250 " +
                     "weakNZ=${vectorResult3250.weakNz3250} " +
                     "strongNZ=${vectorResult3250.strongNz3250} " +
@@ -457,7 +462,7 @@ object DetectorBinaryEdgeAudit3250 {
      *
      * BGR -> Gaussian 3x3 por canal -> Scharr X/Y CV_32F ->
      * tensor de estructura de color (Di Zenzo) -> magnitud + dirección dominante ->
-     * NMS 4-direcciones -> normalización robusta P99 -> histéresis 40/85.
+     * NMS 4-direcciones -> normalización P99 -> histéresis OD 30/85, OI 40/85.
      *
      * En este snapshot close=0, bridge=0 y dilate=0, por lo que la salida
      * refleja únicamente gradiente vectorial + NMS + histéresis.
@@ -467,8 +472,10 @@ object DetectorBinaryEdgeAudit3250 {
      */
     private fun buildVectorColorEdge3250(
         stillBmp3250: Bitmap,
-        roiRectGlobal3250: Rect
+        roiRectGlobal3250: Rect,
+        weakThreshold3250: Int
     ): VectorColorResult3250 {
+        require(weakThreshold3250 in 1 until RGB_VECTOR_STRONG_3250)
 
         val roi3250 =
             clampRect3250(
@@ -736,7 +743,7 @@ object DetectorBinaryEdgeAudit3250 {
 
                 if (
                     normalized3250 >=
-                    RGB_VECTOR_WEAK_3250
+                    weakThreshold3250
                 ) {
                     weakNz3250++
                 }
@@ -754,7 +761,7 @@ object DetectorBinaryEdgeAudit3250 {
                     normalizedU83250 = normalizedU83250,
                     w3250 = w3250,
                     h3250 = h3250,
-                    weak3250 = RGB_VECTOR_WEAK_3250,
+                    weak3250 = weakThreshold3250,
                     strong3250 = RGB_VECTOR_STRONG_3250
                 )
 
@@ -972,10 +979,12 @@ object DetectorBinaryEdgeAudit3250 {
             return null
         }
 
+        val weakThreshold3250 = weakThresholdForEye3250(eyeLabel3250)
         val vector3250 =
             buildVectorColorEdge3250(
                 stillBmp3250 = stillBmp3250,
-                roiRectGlobal3250 = roiRectGlobal3250
+                roiRectGlobal3250 = roiRectGlobal3250,
+                weakThreshold3250 = weakThreshold3250
             )
 
         val w3250 = vector3250.w3250
@@ -1150,10 +1159,12 @@ object DetectorBinaryEdgeAudit3250 {
             return null
         }
 
+        val weakThreshold3250 = weakThresholdForEye3250(eyeLabel3250)
         val vector3250 =
             buildVectorColorEdge3250(
                 stillBmp3250 = stillBmp3250,
-                roiRectGlobal3250 = roiRectGlobal3250
+                roiRectGlobal3250 = roiRectGlobal3250,
+                weakThreshold3250 = weakThreshold3250
             )
 
         val w3250 = vector3250.w3250
@@ -1306,7 +1317,7 @@ object DetectorBinaryEdgeAudit3250 {
 
                 if (
                     normalized3250 >=
-                    RGB_VECTOR_WEAK_3250
+                    weakThreshold3250
                 ) {
                     weakNz3250++
                 }
@@ -1326,7 +1337,7 @@ object DetectorBinaryEdgeAudit3250 {
                     normalizedU83250 = normalizedU83250,
                     w3250 = w3250,
                     h3250 = h3250,
-                    weak3250 = RGB_VECTOR_WEAK_3250,
+                    weak3250 = weakThreshold3250,
                     strong3250 = RGB_VECTOR_STRONG_3250
                 )
 
@@ -1341,7 +1352,7 @@ object DetectorBinaryEdgeAudit3250 {
                 w3250 = w3250,
                 h3250 = h3250,
                 baseName3250 =
-                    "${eyeLabel3250}_EDGE_DNPAPP_12_RGB_VECTOR_NMS_V9_CORRIDOR_LOCALP99_W40_S85_3250"
+                    "${eyeLabel3250}_EDGE_DNPAPP_12_RGB_VECTOR_NMS_V9_CORRIDOR_LOCALP99_W${weakThreshold3250}_S85_3250"
             )
 
             Log.d(
@@ -1352,7 +1363,7 @@ object DetectorBinaryEdgeAudit3250 {
                         "corridorPx=$corridorCount3250 " +
                         "globalCap=${"%.3f".format(Locale.US, vector3250.capMagnitude3250)} " +
                         "localCap=${"%.3f".format(Locale.US, localCapMagnitude3250)} " +
-                        "weak=$RGB_VECTOR_WEAK_3250 strong=$RGB_VECTOR_STRONG_3250 " +
+                        "weak=$weakThreshold3250 strong=$RGB_VECTOR_STRONG_3250 " +
                         "weakNZ=$weakNz3250 strongNZ=$strongNz3250 keptNZ=$keptNz3250 " +
                         "source=NMS_FLOAT_THEN_CORRIDOR_THEN_LOCAL_P99"
             )
