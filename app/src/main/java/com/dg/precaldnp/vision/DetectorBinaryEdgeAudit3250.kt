@@ -58,15 +58,11 @@ object DetectorBinaryEdgeAudit3250 {
     private const val BRIDGE_GAP_PX_3250 = 0
     private const val BRIDGE_MIN_RUN_PX_3250 = 2
 
-    // EdgeMap RGB vectorial: cap P99, NMS, histéresis.
-    // Experimento OD: WEAK=30. OI conserva 40. STRONG=85 en ambos.
+    // EdgeMap RGB vectorial: cap P99, NMS, histeresis.
+    // Umbrales iguales para ambos ojos; no elegir segun una captura aislada.
     private const val RGB_VECTOR_CAP_PCTL_3250 = 0.99
-    private const val RGB_VECTOR_WEAK_3250 = 40
-    private const val RGB_VECTOR_WEAK_OD_3250 = 30
+    private const val RGB_VECTOR_WEAK_3250 = 30
     private const val RGB_VECTOR_STRONG_3250 = 85
-
-    private fun weakThresholdForEye3250(eyeLabel3250: String): Int =
-        if (eyeLabel3250 == "OD") RGB_VECTOR_WEAK_OD_3250 else RGB_VECTOR_WEAK_3250
 
     data class Result3250(
         val edgePostU83250: ByteArray,
@@ -164,7 +160,7 @@ object DetectorBinaryEdgeAudit3250 {
                     "fusion=OR_BGR masksApplied=false"
         )
 
-        val weakThreshold3250 = weakThresholdForEye3250(eyeLabel3250)
+        val weakThreshold3250 = RGB_VECTOR_WEAK_3250
         val vectorResult3250 =
             buildVectorColorEdge3250(
                 stillBmp3250 = stillBmp3250,
@@ -462,7 +458,7 @@ object DetectorBinaryEdgeAudit3250 {
      *
      * BGR -> Gaussian 3x3 por canal -> Scharr X/Y CV_32F ->
      * tensor de estructura de color (Di Zenzo) -> magnitud + dirección dominante ->
-     * NMS 4-direcciones -> normalización P99 -> histéresis OD 30/85, OI 40/85.
+     * NMS 4-direcciones -> normalización P99 -> histéresis 30/85 en OD y OI.
      *
      * En este snapshot close=0, bridge=0 y dilate=0, por lo que la salida
      * refleja únicamente gradiente vectorial + NMS + histéresis.
@@ -979,7 +975,7 @@ object DetectorBinaryEdgeAudit3250 {
             return null
         }
 
-        val weakThreshold3250 = weakThresholdForEye3250(eyeLabel3250)
+        val weakThreshold3250 = RGB_VECTOR_WEAK_3250
         val vector3250 =
             buildVectorColorEdge3250(
                 stillBmp3250 = stillBmp3250,
@@ -1127,7 +1123,7 @@ object DetectorBinaryEdgeAudit3250 {
      *
      * RGB -> Di Zenzo -> NMS FLOAT -> corredor V9 +/-5 mm ->
      * P99 calculado SOLAMENTE dentro del corredor ->
-     * normalización -> histéresis 40/85.
+     * normalización -> histéresis 30/85.
      *
      * A diferencia del 11, el threshold no nace del ROI completo.
      * La ceja/pelo/reflejos externos ya no elevan la escala antes de mirar
@@ -1159,7 +1155,7 @@ object DetectorBinaryEdgeAudit3250 {
             return null
         }
 
-        val weakThreshold3250 = weakThresholdForEye3250(eyeLabel3250)
+        val weakThreshold3250 = RGB_VECTOR_WEAK_3250
         val vector3250 =
             buildVectorColorEdge3250(
                 stillBmp3250 = stillBmp3250,
