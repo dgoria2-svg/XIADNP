@@ -819,19 +819,30 @@ object GlobalFilRegistration3250 {
         val cos3250 = cos(radians3250).toFloat()
         val sin3250 = sin(radians3250).toFloat()
 
-        return result3250.transformedFilPtsPx3250.map { p3250 ->
+        // Centro de caja local: Precal aplica la corrección fotográfica
+        // alrededor del bbox del FIL, no alrededor del pivote HBOX de V10.1.
+        val localPts3250 = result3250.transformedFilPtsPx3250.map { p3250 ->
             val dx3250 = p3250.x - pivot3250.x
             val dy3250 = p3250.y - pivot3250.y
+            PointF(
+                dx3250 * cos3250 + dy3250 * sin3250,
+                -dx3250 * sin3250 + dy3250 * cos3250
+            )
+        }
 
-            // Imagen -> sistema local del FIL (deshacer el giro).
-            val localX3250 = dx3250 * cos3250 + dy3250 * sin3250
-            val localY3250 = -dx3250 * sin3250 + dy3250 * cos3250
+        val centerX3250 =
+            (localPts3250.minOf { it.x } + localPts3250.maxOf { it.x }) * 0.5f
+        val centerY3250 =
+            (localPts3250.minOf { it.y } + localPts3250.maxOf { it.y }) * 0.5f
 
-            // Normalizar la geometría, nunca la pose ni la escala px/mm.
-            val scaledX3250 = localX3250 * scaleX3250
-            val scaledY3250 = localY3250 * scaleY3250
+        return localPts3250.map { p3250 ->
+            // Escalado del FIL alrededor de su centro geométrico LOCAL,
+            // manteniendo el centro de caja y el giro de la foto.
+            val scaledX3250 =
+                centerX3250 + (p3250.x - centerX3250) * scaleX3250
+            val scaledY3250 =
+                centerY3250 + (p3250.y - centerY3250) * scaleY3250
 
-            // Volver a imagen con el mismo centro y giro.
             PointF(
                 pivot3250.x + scaledX3250 * cos3250 - scaledY3250 * sin3250,
                 pivot3250.y + scaledX3250 * sin3250 + scaledY3250 * cos3250
