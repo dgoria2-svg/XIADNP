@@ -2035,7 +2035,7 @@ object DnpFacePipeline3250 {
                 null
             }
         // ==============================================================
-        // EXPERIMENTO 12: P99 LOCAL DENTRO DEL CORREDOR V9 +/-3 mm.
+        // EXPERIMENTO 12: P99 LOCAL DENTRO DEL CORREDOR V9 +/-5 mm.
         //
         // El 11 se conserva para comparar. El 12 vuelve al NMS FLOAT,
         // limita primero al corredor y recién ahí calcula P99 + 40/85.
@@ -2058,7 +2058,7 @@ object DnpFacePipeline3250 {
                                 v9FitOd3250
                                     ?.pxPerMm3250
                                     ?: Float.NaN,
-                            corridorHalfWidthMm3250 = 3.0f
+                            corridorHalfWidthMm3250 = 5.0f
                         )
                 }
             } else {
@@ -2082,7 +2082,7 @@ object DnpFacePipeline3250 {
                                 v9FitOi3250
                                     ?.pxPerMm3250
                                     ?: Float.NaN,
-                            corridorHalfWidthMm3250 = 3.0f
+                            corridorHalfWidthMm3250 = 5.0f
                         )
                 }
             } else {
