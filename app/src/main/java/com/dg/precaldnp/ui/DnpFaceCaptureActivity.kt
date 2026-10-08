@@ -986,6 +986,9 @@ class DnpFaceCaptureActivity : ComponentActivity() {
                         orderId3250 = orderId3250,
                         filOdMm = filOdMm3250,
                         filOiMm = filOiMm3250,
+                        // Solo diagnóstico: comparar FIL plano vs FIL corregido
+                        // por Precal. La autoridad DNP sigue usando el plano.
+                        filPhotoCorrectedOdMm3250 = finalFilOdMm3250,
                         irisEngine = irisEngine3250,
                         pupilEngine = pupilEngine3250,
                         filOverInnerMmPerSide = FIL_OVER_INNER_MM_PER_SIDE_3250,
