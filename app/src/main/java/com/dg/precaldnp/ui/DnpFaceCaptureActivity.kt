@@ -1086,6 +1086,10 @@ class DnpFaceCaptureActivity : ComponentActivity() {
                             ResultsActivity.EXTRA_V10_PREVIEW_URI_3250,
                             out.v10PreviewUriStr3250
                         )
+                        putExtra(
+                            ResultsActivity.EXTRA_V10_METRICS_TEXT_3250,
+                            out.v10MetricsText3250
+                        )
                         putExtra(ResultsActivity.EXTRA_ORDER_ID_3250, orderId3250)
                         putExtra(
                             ResultsActivity.EXTRA_FIL_URI_3250,
