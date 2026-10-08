@@ -246,6 +246,7 @@ object DnpFacePipeline3250 {
         // Salida experimental V10/V10.1 para Results. La autoridad oficial
         // y el share siguen usando metrics/finalAnnotated hasta decidir el corte.
         val v10PreviewUriStr3250: String? = null,
+        val v10CompareUriStr3250: String? = null,
         val v10MetricsText3250: String? = null
     )
 
@@ -2502,7 +2503,8 @@ object DnpFacePipeline3250 {
                                     fmtV101Mm3250(m3250.diamUtilOiMm)
                         )
                         if (photoFilNormActive3250) {
-                            append("\nFIL VERDE=V10.1 / MAGENTA=normalizado Precal (solo visual)")
+                            append("\nComparativa aparte: VERDE=V10.1 MAGENTA=Precal corregido")
+                            append("\nCIAN=proyeccion fisica 3D no disponible sin pose DNP verificada")
                         }
                     }
                 }
@@ -2525,10 +2527,7 @@ object DnpFacePipeline3250 {
                                     orderId3250 + "_V101_EXP",
                                 drawPlacedFil3250 =
                                     true,
-                                normalizedOdPtsGlobal3250 =
-                                    photoNormalizedFilOdGlobal3250,
-                                normalizedOiPtsGlobal3250 =
-                                    photoNormalizedFilOiGlobal3250,
+                                // Render VERDE sin cambios, conservado en Results.
                                 experimentalTitle3250 =
                                     "V10.1 EXPERIMENTAL"
                             )
@@ -2545,9 +2544,50 @@ object DnpFacePipeline3250 {
                 null
             }
 
+        // COMPARATIVA SEPARADA: no sobrescribe el render V10.1 original.
+        // Los datos de Precal corrigen la geometría, no la autoridad DNP.
+        // CYAN 3D requiere pose/distancia del still DNP todavía no verificadas.
+        val v101ComparisonRenderUri3250 =
+            if (
+                v101Fit3250 != null &&
+                v101Metrics3250 != null &&
+                photoFilNormActive3250 &&
+                !photoNormalizedFilOdGlobal3250.isNullOrEmpty() &&
+                !photoNormalizedFilOiGlobal3250.isNullOrEmpty()
+            ) {
+                traceStage3250("global_fil_v101_comparison_render") {
+                    try {
+                        DnpResultsRoiRenderer3250.renderAndSaveFinalRois3250(
+                            ctx = ctx,
+                            stillBmp = stillBmp,
+                            pm = pm,
+                            fit = v101Fit3250,
+                            metrics = v101Metrics3250,
+                            orderId3250 = orderId3250 + "_V101_COMPARISON",
+                            drawPlacedFil3250 = true,
+                            normalizedOdPtsGlobal3250 = photoNormalizedFilOdGlobal3250,
+                            normalizedOiPtsGlobal3250 = photoNormalizedFilOiGlobal3250,
+                            experimentalTitle3250 = "V10.1 COMPARATIVA VERDE/MAGENTA - CYAN 3D NO DISPONIBLE"
+                        )
+                    } catch (t: Throwable) {
+                        Log.e(TAG, "V101_COMPARISON_RENDER3250 failed", t)
+                        null
+                    }
+                }
+            } else {
+                null
+            }
+
         val v10ResultsPreviewUri3250 =
             v101ExperimentalRenderUri3250
                 ?: v10DebugPreviewUri3250
+
+        Log.d(
+            TAG,
+            "V101_RESULTS_ARTIFACTS3250 original=" + v10ResultsPreviewUri3250 +
+                " comparison=" + v101ComparisonRenderUri3250 +
+                " normalized=" + photoFilNormActive3250
+        )
 
         if (v101Metrics3250 != null) {
             Log.d(
@@ -3354,7 +3394,14 @@ object DnpFacePipeline3250 {
                     metricReasonOd3250 = "first_hit_piece_seed_fail",
                     metricReasonOi3250 = "first_hit_piece_seed_fail"
                 ),
-                finalAnnotatedUriStr3250 = null
+                finalAnnotatedUriStr3250 = null,
+                // Rescate AUDIT-ONLY aunque falle el flujo oficial posterior.
+                v10PreviewUriStr3250 = v10ResultsPreviewUri3250,
+                v10CompareUriStr3250 = v101ComparisonRenderUri3250,
+                v10MetricsText3250 =
+                    v101MetricsText3250?.plus(
+                        "\nOFICIAL NO DISPONIBLE: FIRST_HIT_PIECE_SEED_FAIL"
+                    )
             )
         }
 
@@ -4418,6 +4465,9 @@ object DnpFacePipeline3250 {
             // No cambia métricas ni autoridad.
             v10PreviewUriStr3250 =
                 v10ResultsPreviewUri3250,
+
+            v10CompareUriStr3250 =
+                v101ComparisonRenderUri3250,
 
             v10MetricsText3250 =
                 v101MetricsText3250
