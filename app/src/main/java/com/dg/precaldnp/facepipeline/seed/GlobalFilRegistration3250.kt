@@ -4,6 +4,7 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Canvas
+import android.graphics.DashPathEffect
 import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.PointF
@@ -789,6 +790,55 @@ object GlobalFilRegistration3250 {
         }
     }
 
+    /**
+     * Normalización visual del FIL según las dimensiones reales del FIL
+     * fotográficamente corregido por Precal respecto del FIL plano de DNP.
+     *
+     * No vuelve a registrar la pose, ni cambia px/mm, ni sustituye métricas.
+     * Los ejes X/Y son LOCALES al FIL: se conserva centro y giro V10.1.
+     */
+    fun normalizedPlacedFilLocal3250(
+        result3250: Result3250,
+        scaleX3250: Float,
+        scaleY3250: Float
+    ): List<PointF> {
+        val pivot3250 = result3250.finalCenter3250 ?: return emptyList()
+        if (
+            !result3250.available3250 ||
+            result3250.transformedFilPtsPx3250.size < 8 ||
+            !result3250.rotationDeg3250.isFinite() ||
+            !pivot3250.x.isFinite() ||
+            !pivot3250.y.isFinite() ||
+            !scaleX3250.isFinite() || scaleX3250 <= 0f ||
+            !scaleY3250.isFinite() || scaleY3250 <= 0f
+        ) {
+            return emptyList()
+        }
+
+        val radians3250 = Math.toRadians(result3250.rotationDeg3250.toDouble())
+        val cos3250 = cos(radians3250).toFloat()
+        val sin3250 = sin(radians3250).toFloat()
+
+        return result3250.transformedFilPtsPx3250.map { p3250 ->
+            val dx3250 = p3250.x - pivot3250.x
+            val dy3250 = p3250.y - pivot3250.y
+
+            // Imagen -> sistema local del FIL (deshacer el giro).
+            val localX3250 = dx3250 * cos3250 + dy3250 * sin3250
+            val localY3250 = -dx3250 * sin3250 + dy3250 * cos3250
+
+            // Normalizar la geometría, nunca la pose ni la escala px/mm.
+            val scaledX3250 = localX3250 * scaleX3250
+            val scaledY3250 = localY3250 * scaleY3250
+
+            // Volver a imagen con el mismo centro y giro.
+            PointF(
+                pivot3250.x + scaledX3250 * cos3250 - scaledY3250 * sin3250,
+                pivot3250.y + scaledX3250 * sin3250 + scaledY3250 * cos3250
+            )
+        }
+    }
+
     fun dump3250(
         ctx3250: Context,
         side3250: String,
@@ -798,7 +848,8 @@ object GlobalFilRegistration3250 {
         evidencePolys3250: List<EdgeMapPolylineDebug3250.Polyline3250>,
         result3250: Result3250,
         name3250: String,
-        evidenceBinaryU83250: ByteArray? = null
+        evidenceBinaryU83250: ByteArray? = null,
+        normalizedFilPtsLocal3250: List<PointF> = emptyList()
     ): String? {
         if (
             roiW3250 <= 0 ||
@@ -865,6 +916,9 @@ object GlobalFilRegistration3250 {
         val pInitial3250 = stroke3250(Color.YELLOW, 2.0f)
         val pGlobalWinner3250 = stroke3250(Color.rgb(0, 128, 255), 2.0f)
         val pFinal3250 = stroke3250(Color.GREEN, 2.4f)
+        val pNormalized3250 = stroke3250(Color.MAGENTA, 2.0f).apply {
+            pathEffect = DashPathEffect(floatArrayOf(7f, 5f), 0f)
+        }
         val pLeft3250 = fill3250(Color.CYAN)
         val pRight3250 = fill3250(Color.MAGENTA)
         val pText3250 =
@@ -912,6 +966,15 @@ object GlobalFilRegistration3250 {
             true
         )
 
+        if (normalizedFilPtsLocal3250.size >= 8) {
+            drawPath3250(
+                canvas3250,
+                normalizedFilPtsLocal3250,
+                pNormalized3250,
+                true
+            )
+        }
+
         result3250.v8Left3250?.let {
             canvas3250.drawCircle(it.x, it.y, 4.0f, pLeft3250)
         }
@@ -924,6 +987,11 @@ object GlobalFilRegistration3250 {
             listOf(
                 "GLOBAL FIL " + side3250 + " - AUDIT ONLY",
                 "WHITE=edge CYAN=radial YELLOW=V9 BLUE=V10global GREEN=V10.1",
+                if (normalizedFilPtsLocal3250.size >= 8) {
+                    "MAGENTA=FIL_PRECAL_PHOTO_NORMALIZED (same center/rotation)"
+                } else {
+                    "MAGENTA=unavailable (no Precal correction or no V10.1)"
+                },
                 "scale=" + fmt43250(result3250.scalePxPerMm3250) + " px/mm",
                 "tx=" + fmt23250(result3250.txPx3250) +
                         " ty=" + fmt23250(result3250.tyPx3250) + " px",
