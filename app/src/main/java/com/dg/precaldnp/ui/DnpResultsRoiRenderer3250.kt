@@ -6,6 +6,7 @@ import android.graphics.Canvas
 import android.graphics.DashPathEffect
 import android.graphics.Color
 import android.graphics.Paint
+import android.graphics.Path
 import android.graphics.PointF
 import android.graphics.Rect
 import android.graphics.RectF
@@ -337,21 +338,24 @@ object DnpResultsRoiRenderer3250 {
                 pts3250: List<PointF>?
             ) {
                 if (pts3250 == null || pts3250.size < 8) return
-                for (i3250 in pts3250.indices) {
-                    val a3250 = pts3250[i3250]
-                    val b3250 = pts3250[(i3250 + 1) % pts3250.size]
-                    if (
-                        !a3250.x.isFinite() || !a3250.y.isFinite() ||
-                        !b3250.x.isFinite() || !b3250.y.isFinite()
-                    ) continue
-
-                    c.drawLine(
-                        mapX(a3250.x, tile3250),
-                        mapY(a3250.y, tile3250),
-                        mapX(b3250.x, tile3250),
-                        mapY(b3250.y, tile3250),
-                        paintFilNormalized3250
-                    )
+                // Path continuo: DashPathEffect debe conservar la fase
+                // entre los segmentos (800 muestras), no reiniciarse cada punto.
+                val path3250 = Path()
+                var started3250 = false
+                for (p3250 in pts3250) {
+                    if (!p3250.x.isFinite() || !p3250.y.isFinite()) continue
+                    val x3250 = mapX(p3250.x, tile3250)
+                    val y3250 = mapY(p3250.y, tile3250)
+                    if (!started3250) {
+                        path3250.moveTo(x3250, y3250)
+                        started3250 = true
+                    } else {
+                        path3250.lineTo(x3250, y3250)
+                    }
+                }
+                if (started3250) {
+                    path3250.close()
+                    c.drawPath(path3250, paintFilNormalized3250)
                 }
             }
             drawNormalizedFil3250(tileOd, normalizedOdPtsGlobal3250)
