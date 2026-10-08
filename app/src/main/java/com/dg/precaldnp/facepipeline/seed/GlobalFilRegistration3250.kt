@@ -60,6 +60,24 @@ object GlobalFilRegistration3250 {
     // mayores a este deadband vencen antes que el score robusto.
     private const val V10_COVERAGE_DEADBAND_3250 = 0.02f
 
+    // V10.1: refinamiento POSTERIOR al ganador global V10.
+    // No reemplaza coarse/fine, no cambia escala y nunca se aleja más de
+    // medio milímetro / medio grado del ganador global.
+    private const val V101_SECTOR_COUNT_3250 = 12
+    private const val V101_MIN_EVIDENCE_PER_SECTOR_3250 = 20
+    private const val V101_TRANS_STEP_MM_3250 = 0.10f
+    private const val V101_ROT_STEP_DEG_3250 = 0.10f
+    private const val V101_MAX_TRANS_FROM_GLOBAL_MM_3250 = 0.50f
+    private const val V101_MAX_ROT_FROM_GLOBAL_DEG_3250 = 0.50f
+    private const val V101_MAX_ACCEPTED_STEPS_3250 = 8
+    private const val V101_GLOBAL_MAX_COVERAGE_DROP_3250 = 0.01f
+    private const val V101_SECTOR_MAX_COVERAGE_DROP_3250 = 0.03f
+    private const val V101_GLOBAL_MAX_MEDIAN_WORSEN_MM_3250 = 0.03f
+    private const val V101_GLOBAL_MAX_P80_WORSEN_MM_3250 = 0.05f
+    private const val V101_GLOBAL_OBJECTIVE_MIN_IMPROVE_MM_3250 = 0.01f
+    private const val V101_SECTOR_OBJECTIVE_MIN_IMPROVE_MM_3250 = 0.03f
+    private const val V101_P80_WEIGHT_3250 = 0.35f
+
     // Pupil-centered V10 audit. Keep the same 800-ray sampling used by the
     // radial stage so the global comparison has a stable physical origin.
     private const val V10_RADIAL_RAY_COUNT_3250 = 800
@@ -95,7 +113,15 @@ object GlobalFilRegistration3250 {
         val evidencePointCount3250: Int = 0,
         val pairedColumnCount3250: Int = 0,
         val pairedEvidencePtsPx3250: List<PointF> = emptyList(),
-        val candidateCount3250: Int = 0
+        val candidateCount3250: Int = 0,
+        // V10 global winner before V10.1, kept only for audit/dump.
+        val globalWinnerFilPtsPx3250: List<PointF> = emptyList(),
+        val globalWinnerCenter3250: PointF? = null,
+        val globalWinnerRotationDeg3250: Float = Float.NaN,
+        val sectorRefineSteps3250: Int = 0,
+        val sectorRefineDxMm3250: Float = 0f,
+        val sectorRefineDyMm3250: Float = 0f,
+        val sectorRefineDRotDeg3250: Float = 0f
     )
 
     private data class Candidate3250(
@@ -109,6 +135,28 @@ object GlobalFilRegistration3250 {
         val trimmedMedianPx3250: Float,
         val p80Px3250: Float,
         val supportedSectorCount3250: Int
+    )
+
+    private data class SectorScore3250(
+        val evidenceCount3250: Int,
+        val coverage3250: Float,
+        val medianPx3250: Float,
+        val p80Px3250: Float
+    )
+
+    private data class RefineProposal3250(
+        val candidate3250: Candidate3250,
+        val transformedScoreFil3250: List<PointF>,
+        val sectorIndex3250: Int,
+        val sectorBefore3250: SectorScore3250,
+        val sectorAfter3250: SectorScore3250,
+        val moveLabel3250: String
+    )
+
+    private data class RefineOutcome3250(
+        val candidate3250: Candidate3250,
+        val acceptedSteps3250: Int,
+        val evaluatedCandidates3250: Int
     )
 
     private data class ObservedSegment3250(
@@ -431,8 +479,56 @@ object GlobalFilRegistration3250 {
             fineRotDelta3250 += FINE_ROT_STEP_DEG_3250
         }
 
-        val winner3250 = best3250
+        val globalWinner3250 = best3250
             ?: return Result3250(false, eye3250, "global_no_fine_candidate")
+
+        val globalWinnerFil3250 =
+            transformFil3250(
+                filMm3250 = fil3250,
+                baseCenterMm3250 = baseCenterMm3250,
+                targetCenterPx3250 = globalWinner3250.center3250,
+                scale3250 = scale3250,
+                rotationDeg3250 = globalWinner3250.rotationDeg3250
+            )
+
+        Log.d(
+            TAG,
+            String.format(
+                Locale.US,
+                "GLOBAL_FIL_V10_GLOBAL_WINNER3250[%s] tx=%.2f ty=%.2f rot=%.3f cov=%.3f medMm=%.3f p80Mm=%.3f",
+                eye3250,
+                globalWinner3250.center3250.x - initialCenter3250.x,
+                globalWinner3250.center3250.y - initialCenter3250.y,
+                globalWinner3250.rotationDeg3250,
+                globalWinner3250.score3250.coverage3250,
+                globalWinner3250.score3250.trimmedMedianPx3250 / scale3250,
+                globalWinner3250.score3250.p80Px3250 / scale3250
+            )
+        )
+
+        // V10.1: el ganador global ya encontró la cuenca correcta.
+        // Ahora 12 sectores sólo pueden proponer micro-movimientos RÍGIDOS
+        // del FIL completo. Se acepta un único mejor paso por ronda cuando
+        // mejora un sector y también mejora/conserva globalmente la pose.
+        val refineOutcome3250 =
+            refineGlobalWinnerBySectors3250(
+                eye3250 = eye3250,
+                anchor3250 = globalWinner3250,
+                filScoreBase3250 = filScoreBase3250,
+                baseCenterMm3250 = baseCenterMm3250,
+                scale3250 = scale3250,
+                pupilLocal3250 = pupilLocal3250,
+                radialSupports3250 = pairedColumns3250,
+                globalEvidencePts3250 = scoringEvidencePts3250,
+                supportTolPx3250 = supportTolPx3250
+            )
+
+        val winner3250 =
+            refineOutcome3250.candidate3250
+
+        candidateCount3250 +=
+            refineOutcome3250.evaluatedCandidates3250
+
         val finalFil3250 =
             transformFil3250(
                 filMm3250 = fil3250,
@@ -442,11 +538,46 @@ object GlobalFilRegistration3250 {
                 rotationDeg3250 = winner3250.rotationDeg3250
             )
 
+        val refineDxMm3250 =
+            (winner3250.center3250.x - globalWinner3250.center3250.x) /
+                    scale3250
+        val refineDyMm3250 =
+            (winner3250.center3250.y - globalWinner3250.center3250.y) /
+                    scale3250
+        val refineDRotDeg3250 =
+            winner3250.rotationDeg3250 -
+                    globalWinner3250.rotationDeg3250
+
+        Log.d(
+            TAG,
+            String.format(
+                Locale.US,
+                "GLOBAL_FIL_V101_REFINE3250[%s] steps=%d evaluated=%d dxMm=%.3f dyMm=%.3f dRot=%.3f cov=%.3f->%.3f medMm=%.3f->%.3f p80Mm=%.3f->%.3f",
+                eye3250,
+                refineOutcome3250.acceptedSteps3250,
+                refineOutcome3250.evaluatedCandidates3250,
+                refineDxMm3250,
+                refineDyMm3250,
+                refineDRotDeg3250,
+                globalWinner3250.score3250.coverage3250,
+                winner3250.score3250.coverage3250,
+                globalWinner3250.score3250.trimmedMedianPx3250 / scale3250,
+                winner3250.score3250.trimmedMedianPx3250 / scale3250,
+                globalWinner3250.score3250.p80Px3250 / scale3250,
+                winner3250.score3250.p80Px3250 / scale3250
+            )
+        )
+
         val result3250 =
             Result3250(
                 available3250 = true,
                 eye3250 = eye3250,
-                reason3250 = "global_v9_pupil_radial_tx_ty_rot_audit",
+                reason3250 =
+                    if (refineOutcome3250.acceptedSteps3250 > 0) {
+                        "global_v9_pupil_radial_tx_ty_rot_sector_refined_audit"
+                    } else {
+                        "global_v9_pupil_radial_tx_ty_rot_sector_refine_noop_audit"
+                    },
                 scalePxPerMm3250 = scale3250,
                 txPx3250 = winner3250.center3250.x - initialCenter3250.x,
                 tyPx3250 = winner3250.center3250.y - initialCenter3250.y,
@@ -465,7 +596,23 @@ object GlobalFilRegistration3250 {
                 evidencePointCount3250 = pairedEvidencePts3250.size,
                 pairedColumnCount3250 = pairedColumns3250.size,
                 pairedEvidencePtsPx3250 = pairedEvidencePts3250,
-                candidateCount3250 = candidateCount3250
+                candidateCount3250 = candidateCount3250,
+                globalWinnerFilPtsPx3250 = globalWinnerFil3250,
+                globalWinnerCenter3250 =
+                    PointF(
+                        globalWinner3250.center3250.x,
+                        globalWinner3250.center3250.y
+                    ),
+                globalWinnerRotationDeg3250 =
+                    globalWinner3250.rotationDeg3250,
+                sectorRefineSteps3250 =
+                    refineOutcome3250.acceptedSteps3250,
+                sectorRefineDxMm3250 =
+                    refineDxMm3250,
+                sectorRefineDyMm3250 =
+                    refineDyMm3250,
+                sectorRefineDRotDeg3250 =
+                    refineDRotDeg3250
             )
 
         Log.d(
@@ -696,6 +843,7 @@ object GlobalFilRegistration3250 {
         val pEvidence3250 = stroke3250(Color.WHITE, 0.8f)
         val pPaired3250 = fill3250(Color.CYAN)
         val pInitial3250 = stroke3250(Color.YELLOW, 2.0f)
+        val pGlobalWinner3250 = stroke3250(Color.rgb(0, 128, 255), 2.0f)
         val pFinal3250 = stroke3250(Color.GREEN, 2.4f)
         val pLeft3250 = fill3250(Color.CYAN)
         val pRight3250 = fill3250(Color.MAGENTA)
@@ -728,6 +876,15 @@ object GlobalFilRegistration3250 {
             true
         )
 
+        if (result3250.globalWinnerFilPtsPx3250.isNotEmpty()) {
+            drawPath3250(
+                canvas3250,
+                result3250.globalWinnerFilPtsPx3250,
+                pGlobalWinner3250,
+                true
+            )
+        }
+
         drawPath3250(
             canvas3250,
             result3250.transformedFilPtsPx3250,
@@ -746,7 +903,7 @@ object GlobalFilRegistration3250 {
         val lines3250 =
             listOf(
                 "GLOBAL FIL " + side3250 + " - AUDIT ONLY",
-                "WHITE=all edge  CYAN=pupil radial  YELLOW=V9  GREEN=V10",
+                "WHITE=edge CYAN=radial YELLOW=V9 BLUE=V10global GREEN=V10.1",
                 "scale=" + fmt43250(result3250.scalePxPerMm3250) + " px/mm",
                 "tx=" + fmt23250(result3250.txPx3250) +
                         " ty=" + fmt23250(result3250.tyPx3250) + " px",
@@ -758,6 +915,10 @@ object GlobalFilRegistration3250 {
                 "rays=" + result3250.pairedColumnCount3250 +
                         " evidence=" + result3250.evidencePointCount3250 +
                         " candidates=" + result3250.candidateCount3250,
+                "refine steps=" + result3250.sectorRefineSteps3250 +
+                        " dX=" + fmt33250(result3250.sectorRefineDxMm3250) +
+                        " dY=" + fmt33250(result3250.sectorRefineDyMm3250) +
+                        " dR=" + fmt33250(result3250.sectorRefineDRotDeg3250),
                 "reason=" + result3250.reason3250
             )
 
@@ -1148,6 +1309,622 @@ object GlobalFilRegistration3250 {
             }
         }
         return out3250
+    }
+
+    private fun refineGlobalWinnerBySectors3250(
+        eye3250: String,
+        anchor3250: Candidate3250,
+        filScoreBase3250: List<PointF>,
+        baseCenterMm3250: PointF,
+        scale3250: Float,
+        pupilLocal3250: PointF,
+        radialSupports3250: List<RadialSupport3250>,
+        globalEvidencePts3250: List<PointF>,
+        supportTolPx3250: Float
+    ): RefineOutcome3250 {
+        if (
+            filScoreBase3250.size < 8 ||
+            radialSupports3250.isEmpty() ||
+            globalEvidencePts3250.isEmpty() ||
+            !scale3250.isFinite() ||
+            scale3250 <= 0.1f
+        ) {
+            return RefineOutcome3250(
+                candidate3250 = anchor3250,
+                acceptedSteps3250 = 0,
+                evaluatedCandidates3250 = 0
+            )
+        }
+
+        val twoPi3250 =
+            (2.0 * Math.PI).toFloat()
+
+        val sectorEvidence3250 =
+            List(V101_SECTOR_COUNT_3250) {
+                ArrayList<PointF>()
+            }
+
+        radialSupports3250.forEach { support3250 ->
+            var angle3250 =
+                support3250.angleRad3250 %
+                        twoPi3250
+
+            if (angle3250 < 0f) {
+                angle3250 += twoPi3250
+            }
+
+            val sector3250 =
+                (
+                    angle3250 /
+                            twoPi3250 *
+                            V101_SECTOR_COUNT_3250.toFloat()
+                    )
+                    .toInt()
+                    .coerceIn(
+                        0,
+                        V101_SECTOR_COUNT_3250 - 1
+                    )
+
+            sectorEvidence3250[sector3250] +=
+                support3250.observedPointPx3250
+        }
+
+        val anchorMedianMm3250 =
+            anchor3250.score3250.trimmedMedianPx3250 /
+                    scale3250
+        val anchorP80Mm3250 =
+            anchor3250.score3250.p80Px3250 /
+                    scale3250
+
+        fun transformScoreFil3250(candidate3250: Candidate3250): List<PointF> =
+            transformFil3250(
+                filMm3250 = filScoreBase3250,
+                baseCenterMm3250 = baseCenterMm3250,
+                targetCenterPx3250 = candidate3250.center3250,
+                scale3250 = scale3250,
+                rotationDeg3250 = candidate3250.rotationDeg3250
+            )
+
+        fun globalScoreForPose3250(
+            center3250: PointF,
+            rotationDeg3250: Float
+        ): Pair<Candidate3250, List<PointF>> {
+            val transformed3250 =
+                transformFil3250(
+                    filMm3250 = filScoreBase3250,
+                    baseCenterMm3250 = baseCenterMm3250,
+                    targetCenterPx3250 = center3250,
+                    scale3250 = scale3250,
+                    rotationDeg3250 = rotationDeg3250
+                )
+
+            val score3250 =
+                scoreCandidatePupilRadialEvidence3250(
+                    transformedFil3250 = transformed3250,
+                    evidencePts3250 = globalEvidencePts3250,
+                    pupilLocal3250 = pupilLocal3250,
+                    supportTolPx3250 = supportTolPx3250
+                )
+
+            return Pair(
+                Candidate3250(
+                    center3250 = center3250,
+                    rotationDeg3250 = rotationDeg3250,
+                    score3250 = score3250
+                ),
+                transformed3250
+            )
+        }
+
+        fun globalObjectiveMm3250(score3250: Score3250): Float =
+            score3250.trimmedMedianPx3250 /
+                    scale3250 +
+                    V101_P80_WEIGHT_3250 *
+                    score3250.p80Px3250 /
+                    scale3250
+
+        fun sectorObjectiveMm3250(score3250: SectorScore3250): Float =
+            score3250.medianPx3250 /
+                    scale3250 +
+                    V101_P80_WEIGHT_3250 *
+                    score3250.p80Px3250 /
+                    scale3250
+
+        fun globallyAdmissible3250(
+            current3250: Score3250,
+            candidate3250: Score3250
+        ): Boolean {
+            if (
+                candidate3250.supportedSectorCount3250 <
+                current3250.supportedSectorCount3250
+            ) {
+                return false
+            }
+
+            if (
+                candidate3250.supportedSectorCount3250 <
+                anchor3250.score3250.supportedSectorCount3250
+            ) {
+                return false
+            }
+
+            if (
+                candidate3250.coverage3250 <
+                current3250.coverage3250 -
+                        V101_GLOBAL_MAX_COVERAGE_DROP_3250
+            ) {
+                return false
+            }
+
+            if (
+                candidate3250.coverage3250 <
+                anchor3250.score3250.coverage3250 -
+                        V101_GLOBAL_MAX_COVERAGE_DROP_3250
+            ) {
+                return false
+            }
+
+            val candMedianMm3250 =
+                candidate3250.trimmedMedianPx3250 /
+                        scale3250
+            val candP80Mm3250 =
+                candidate3250.p80Px3250 /
+                        scale3250
+
+            val currentMedianMm3250 =
+                current3250.trimmedMedianPx3250 /
+                        scale3250
+            val currentP80Mm3250 =
+                current3250.p80Px3250 /
+                        scale3250
+
+            if (
+                candMedianMm3250 >
+                currentMedianMm3250 +
+                        V101_GLOBAL_MAX_MEDIAN_WORSEN_MM_3250 ||
+                candP80Mm3250 >
+                currentP80Mm3250 +
+                        V101_GLOBAL_MAX_P80_WORSEN_MM_3250
+            ) {
+                return false
+            }
+
+            if (
+                candMedianMm3250 >
+                anchorMedianMm3250 +
+                        V101_GLOBAL_MAX_MEDIAN_WORSEN_MM_3250 ||
+                candP80Mm3250 >
+                anchorP80Mm3250 +
+                        V101_GLOBAL_MAX_P80_WORSEN_MM_3250
+            ) {
+                return false
+            }
+
+            val objectiveImprovementMm3250 =
+                globalObjectiveMm3250(current3250) -
+                        globalObjectiveMm3250(candidate3250)
+
+            val coverageImprovement3250 =
+                candidate3250.coverage3250 -
+                        current3250.coverage3250
+
+            return objectiveImprovementMm3250 >=
+                    V101_GLOBAL_OBJECTIVE_MIN_IMPROVE_MM_3250 ||
+                    (
+                        coverageImprovement3250 >= 0.005f &&
+                        objectiveImprovementMm3250 >= -0.005f
+                    )
+        }
+
+        fun betterProposal3250(
+            a3250: RefineProposal3250,
+            b3250: RefineProposal3250?
+        ): Boolean {
+            b3250 ?: return true
+
+            val aGlobalObj3250 =
+                globalObjectiveMm3250(
+                    a3250.candidate3250.score3250
+                )
+            val bGlobalObj3250 =
+                globalObjectiveMm3250(
+                    b3250.candidate3250.score3250
+                )
+
+            if (
+                abs(aGlobalObj3250 - bGlobalObj3250) >
+                0.002f
+            ) {
+                return aGlobalObj3250 <
+                        bGlobalObj3250
+            }
+
+            if (
+                abs(
+                    a3250.candidate3250.score3250.coverage3250 -
+                            b3250.candidate3250.score3250.coverage3250
+                ) > 1.0e-4f
+            ) {
+                return a3250.candidate3250.score3250.coverage3250 >
+                        b3250.candidate3250.score3250.coverage3250
+            }
+
+            val aSectorGain3250 =
+                sectorObjectiveMm3250(
+                    a3250.sectorBefore3250
+                ) -
+                        sectorObjectiveMm3250(
+                            a3250.sectorAfter3250
+                        )
+
+            val bSectorGain3250 =
+                sectorObjectiveMm3250(
+                    b3250.sectorBefore3250
+                ) -
+                        sectorObjectiveMm3250(
+                            b3250.sectorAfter3250
+                        )
+
+            return aSectorGain3250 >
+                    bSectorGain3250
+        }
+
+        var current3250 =
+            anchor3250
+
+        var currentTransformed3250 =
+            transformScoreFil3250(
+                current3250
+            )
+
+        var acceptedSteps3250 = 0
+        var evaluatedCandidates3250 = 0
+
+        while (
+            acceptedSteps3250 <
+            V101_MAX_ACCEPTED_STEPS_3250
+        ) {
+            val currentSectorScores3250 =
+                Array<SectorScore3250?>(
+                    V101_SECTOR_COUNT_3250
+                ) {
+                    sector3250 ->
+                    val points3250 =
+                        sectorEvidence3250[sector3250]
+
+                    if (
+                        points3250.size <
+                        V101_MIN_EVIDENCE_PER_SECTOR_3250
+                    ) {
+                        null
+                    } else {
+                        scoreSectorEvidence3250(
+                            transformedFil3250 =
+                                currentTransformed3250,
+                            evidencePts3250 =
+                                points3250,
+                            supportTolPx3250 =
+                                supportTolPx3250
+                        )
+                    }
+                }
+
+            data class Move3250(
+                val dxMm3250: Float,
+                val dyMm3250: Float,
+                val dRotDeg3250: Float,
+                val label3250: String
+            )
+
+            val moves3250 =
+                listOf(
+                    Move3250(
+                        V101_TRANS_STEP_MM_3250,
+                        0f,
+                        0f,
+                        "+X"
+                    ),
+                    Move3250(
+                        -V101_TRANS_STEP_MM_3250,
+                        0f,
+                        0f,
+                        "-X"
+                    ),
+                    Move3250(
+                        0f,
+                        V101_TRANS_STEP_MM_3250,
+                        0f,
+                        "+Y"
+                    ),
+                    Move3250(
+                        0f,
+                        -V101_TRANS_STEP_MM_3250,
+                        0f,
+                        "-Y"
+                    ),
+                    Move3250(
+                        0f,
+                        0f,
+                        V101_ROT_STEP_DEG_3250,
+                        "+R"
+                    ),
+                    Move3250(
+                        0f,
+                        0f,
+                        -V101_ROT_STEP_DEG_3250,
+                        "-R"
+                    )
+                )
+
+            var bestProposal3250: RefineProposal3250? =
+                null
+
+            for (move3250 in moves3250) {
+                val candidateCenter3250 =
+                    PointF(
+                        current3250.center3250.x +
+                                move3250.dxMm3250 *
+                                scale3250,
+                        current3250.center3250.y +
+                                move3250.dyMm3250 *
+                                scale3250
+                    )
+
+                val candidateRot3250 =
+                    current3250.rotationDeg3250 +
+                            move3250.dRotDeg3250
+
+                val dxFromAnchorMm3250 =
+                    (
+                        candidateCenter3250.x -
+                                anchor3250.center3250.x
+                        ) /
+                            scale3250
+
+                val dyFromAnchorMm3250 =
+                    (
+                        candidateCenter3250.y -
+                                anchor3250.center3250.y
+                        ) /
+                            scale3250
+
+                val dRotFromAnchor3250 =
+                    candidateRot3250 -
+                            anchor3250.rotationDeg3250
+
+                if (
+                    abs(dxFromAnchorMm3250) >
+                    V101_MAX_TRANS_FROM_GLOBAL_MM_3250 +
+                            1.0e-4f ||
+                    abs(dyFromAnchorMm3250) >
+                    V101_MAX_TRANS_FROM_GLOBAL_MM_3250 +
+                            1.0e-4f ||
+                    abs(dRotFromAnchor3250) >
+                    V101_MAX_ROT_FROM_GLOBAL_DEG_3250 +
+                            1.0e-4f
+                ) {
+                    continue
+                }
+
+                val candidatePair3250 =
+                    globalScoreForPose3250(
+                        center3250 =
+                            candidateCenter3250,
+                        rotationDeg3250 =
+                            candidateRot3250
+                    )
+
+                evaluatedCandidates3250++
+
+                val candidate3250 =
+                    candidatePair3250.first
+
+                val transformed3250 =
+                    candidatePair3250.second
+
+                if (
+                    !globallyAdmissible3250(
+                        current3250 =
+                            current3250.score3250,
+                        candidate3250 =
+                            candidate3250.score3250
+                    )
+                ) {
+                    continue
+                }
+
+                for (
+                    sector3250 in
+                    0 until V101_SECTOR_COUNT_3250
+                ) {
+                    val before3250 =
+                        currentSectorScores3250[
+                            sector3250
+                        ]
+                            ?: continue
+
+                    val after3250 =
+                        scoreSectorEvidence3250(
+                            transformedFil3250 =
+                                transformed3250,
+                            evidencePts3250 =
+                                sectorEvidence3250[
+                                    sector3250
+                                ],
+                            supportTolPx3250 =
+                                supportTolPx3250
+                        )
+
+                    if (
+                        after3250.coverage3250 <
+                        before3250.coverage3250 -
+                                V101_SECTOR_MAX_COVERAGE_DROP_3250
+                    ) {
+                        continue
+                    }
+
+                    val sectorImprovementMm3250 =
+                        sectorObjectiveMm3250(
+                            before3250
+                        ) -
+                                sectorObjectiveMm3250(
+                                    after3250
+                                )
+
+                    if (
+                        sectorImprovementMm3250 <
+                        V101_SECTOR_OBJECTIVE_MIN_IMPROVE_MM_3250
+                    ) {
+                        continue
+                    }
+
+                    val proposal3250 =
+                        RefineProposal3250(
+                            candidate3250 =
+                                candidate3250,
+                            transformedScoreFil3250 =
+                                transformed3250,
+                            sectorIndex3250 =
+                                sector3250,
+                            sectorBefore3250 =
+                                before3250,
+                            sectorAfter3250 =
+                                after3250,
+                            moveLabel3250 =
+                                move3250.label3250
+                        )
+
+                    if (
+                        betterProposal3250(
+                            proposal3250,
+                            bestProposal3250
+                        )
+                    ) {
+                        bestProposal3250 =
+                            proposal3250
+                    }
+                }
+            }
+
+            val accepted3250 =
+                bestProposal3250
+                    ?: break
+
+            current3250 =
+                accepted3250.candidate3250
+
+            currentTransformed3250 =
+                accepted3250.transformedScoreFil3250
+
+            acceptedSteps3250++
+
+            Log.d(
+                TAG,
+                String.format(
+                    Locale.US,
+                    "GLOBAL_FIL_V101_STEP3250[%s] step=%d sector=%d/12 move=%s dxMm=%.3f dyMm=%.3f dRot=%.3f cov=%.3f medMm=%.3f p80Mm=%.3f sectorMedMm=%.3f->%.3f sectorP80Mm=%.3f->%.3f",
+                    eye3250,
+                    acceptedSteps3250,
+                    accepted3250.sectorIndex3250,
+                    accepted3250.moveLabel3250,
+                    (
+                        current3250.center3250.x -
+                                anchor3250.center3250.x
+                        ) / scale3250,
+                    (
+                        current3250.center3250.y -
+                                anchor3250.center3250.y
+                        ) / scale3250,
+                    current3250.rotationDeg3250 -
+                            anchor3250.rotationDeg3250,
+                    current3250.score3250.coverage3250,
+                    current3250.score3250.trimmedMedianPx3250 /
+                            scale3250,
+                    current3250.score3250.p80Px3250 /
+                            scale3250,
+                    accepted3250.sectorBefore3250.medianPx3250 /
+                            scale3250,
+                    accepted3250.sectorAfter3250.medianPx3250 /
+                            scale3250,
+                    accepted3250.sectorBefore3250.p80Px3250 /
+                            scale3250,
+                    accepted3250.sectorAfter3250.p80Px3250 /
+                            scale3250
+                )
+            )
+        }
+
+        return RefineOutcome3250(
+            candidate3250 =
+                current3250,
+            acceptedSteps3250 =
+                acceptedSteps3250,
+            evaluatedCandidates3250 =
+                evaluatedCandidates3250
+        )
+    }
+
+    private fun scoreSectorEvidence3250(
+        transformedFil3250: List<PointF>,
+        evidencePts3250: List<PointF>,
+        supportTolPx3250: Float
+    ): SectorScore3250 {
+        if (
+            transformedFil3250.size < 3 ||
+            evidencePts3250.isEmpty()
+        ) {
+            return SectorScore3250(
+                evidenceCount3250 = 0,
+                coverage3250 = 0f,
+                medianPx3250 = Float.POSITIVE_INFINITY,
+                p80Px3250 = Float.POSITIVE_INFINITY
+            )
+        }
+
+        val distances3250 =
+            evidencePts3250
+                .map {
+                    distancePointToClosedPolyline3250(
+                        it,
+                        transformedFil3250
+                    )
+                }
+                .filter {
+                    it.isFinite()
+                }
+                .sorted()
+
+        if (distances3250.isEmpty()) {
+            return SectorScore3250(
+                evidenceCount3250 = 0,
+                coverage3250 = 0f,
+                medianPx3250 = Float.POSITIVE_INFINITY,
+                p80Px3250 = Float.POSITIVE_INFINITY
+            )
+        }
+
+        val supported3250 =
+            distances3250.count {
+                it <= supportTolPx3250
+            }
+
+        return SectorScore3250(
+            evidenceCount3250 =
+                distances3250.size,
+            coverage3250 =
+                supported3250.toFloat() /
+                        distances3250.size.toFloat(),
+            medianPx3250 =
+                percentile3250(
+                    distances3250,
+                    0.50f
+                ),
+            p80Px3250 =
+                percentile3250(
+                    distances3250,
+                    0.80f
+                )
+        )
     }
 
     private fun scoreCandidatePupilRadialEvidence3250(
