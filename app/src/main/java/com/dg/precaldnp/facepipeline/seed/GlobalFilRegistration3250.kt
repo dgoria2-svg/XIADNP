@@ -159,6 +159,13 @@ object GlobalFilRegistration3250 {
         val evaluatedCandidates3250: Int
     )
 
+    private data class RefineMove3250(
+        val dxMm3250: Float,
+        val dyMm3250: Float,
+        val dRotDeg3250: Float,
+        val label3250: String
+    )
+
     private data class ObservedSegment3250(
         val a3250: PointF,
         val b3250: PointF
@@ -1609,46 +1616,39 @@ object GlobalFilRegistration3250 {
                     }
                 }
 
-            data class Move3250(
-                val dxMm3250: Float,
-                val dyMm3250: Float,
-                val dRotDeg3250: Float,
-                val label3250: String
-            )
-
             val moves3250 =
                 listOf(
-                    Move3250(
+                    RefineMove3250(
                         V101_TRANS_STEP_MM_3250,
                         0f,
                         0f,
                         "+X"
                     ),
-                    Move3250(
+                    RefineMove3250(
                         -V101_TRANS_STEP_MM_3250,
                         0f,
                         0f,
                         "-X"
                     ),
-                    Move3250(
+                    RefineMove3250(
                         0f,
                         V101_TRANS_STEP_MM_3250,
                         0f,
                         "+Y"
                     ),
-                    Move3250(
+                    RefineMove3250(
                         0f,
                         -V101_TRANS_STEP_MM_3250,
                         0f,
                         "-Y"
                     ),
-                    Move3250(
+                    RefineMove3250(
                         0f,
                         0f,
                         V101_ROT_STEP_DEG_3250,
                         "+R"
                     ),
-                    Move3250(
+                    RefineMove3250(
                         0f,
                         0f,
                         -V101_ROT_STEP_DEG_3250,
