@@ -243,8 +243,10 @@ object DnpFacePipeline3250 {
         val dbgPath3250: String?,
         val metrics: DnpMetrics3250,
         val finalAnnotatedUriStr3250: String? = null,
-        // Vista de auditoría V10 para Results. No cambia métricas ni autoridad.
-        val v10PreviewUriStr3250: String? = null
+        // Salida experimental V10/V10.1 para Results. La autoridad oficial
+        // y el share siguen usando metrics/finalAnnotated hasta decidir el corte.
+        val v10PreviewUriStr3250: String? = null,
+        val v10MetricsText3250: String? = null
     )
 
     data class CaptureQuality3250(
@@ -2221,7 +2223,7 @@ object DnpFacePipeline3250 {
                 }
         }
 
-        val v10ResultsPreviewUri3250 =
+        val v10DebugPreviewUri3250 =
             if (
                 DEBUG_DNP_AUTHORITY_V10_DUMPS_3250 &&
                 (
@@ -2240,6 +2242,245 @@ object DnpFacePipeline3250 {
             } else {
                 null
             }
+
+        // ==============================================================
+        // V10.1 EXPERIMENTAL RESULT
+        // Pose + escala + FIL colocado + métricas salen del MISMO camino.
+        // Sigue en paralelo: no cambia autoridad oficial ni share.
+        // ==============================================================
+        val v101Ready3250 =
+            globalFilAuditOd3250.available3250 &&
+                    globalFilAuditOi3250.available3250 &&
+                    globalFilAuditOd3250.scalePxPerMm3250.isFinite() &&
+                    globalFilAuditOd3250.scalePxPerMm3250 > 0.1f &&
+                    globalFilAuditOi3250.scalePxPerMm3250.isFinite() &&
+                    globalFilAuditOi3250.scalePxPerMm3250 > 0.1f &&
+                    globalFilAuditOd3250.transformedFilPtsPx3250.size >= 16 &&
+                    globalFilAuditOi3250.transformedFilPtsPx3250.size >= 16
+
+        val v101PlacedOdGlobal3250 =
+            if (v101Ready3250) {
+                globalFilAuditOd3250
+                    .transformedFilPtsPx3250
+                    .map { p3250 ->
+                        PointF(
+                            p3250.x +
+                                    edgePackOd3250.roiRectGlobal3250.left.toFloat(),
+                            p3250.y +
+                                    edgePackOd3250.roiRectGlobal3250.top.toFloat()
+                        )
+                    }
+            } else {
+                null
+            }
+
+        val v101PlacedOiGlobal3250 =
+            if (v101Ready3250) {
+                globalFilAuditOi3250
+                    .transformedFilPtsPx3250
+                    .map { p3250 ->
+                        PointF(
+                            p3250.x +
+                                    edgePackOi3250.roiRectGlobal3250.left.toFloat(),
+                            p3250.y +
+                                    edgePackOi3250.roiRectGlobal3250.top.toFloat()
+                        )
+                    }
+            } else {
+                null
+            }
+
+        val v101Fit3250 =
+            if (
+                v101Ready3250 &&
+                !v101PlacedOdGlobal3250.isNullOrEmpty() &&
+                !v101PlacedOiGlobal3250.isNullOrEmpty()
+            ) {
+                val pxmmOd3250 =
+                    globalFilAuditOd3250.scalePxPerMm3250
+
+                val pxmmOi3250 =
+                    globalFilAuditOi3250.scalePxPerMm3250
+
+                FitPack3250(
+                    pxPerMmFaceD =
+                        ((pxmmOd3250 + pxmmOi3250) * 0.5f).toDouble(),
+                    pxPerMmOd3250 =
+                        pxmmOd3250,
+                    pxPerMmOi3250 =
+                        pxmmOi3250,
+                    placedOdUsed =
+                        v101PlacedOdGlobal3250,
+                    placedOiUsed =
+                        v101PlacedOiGlobal3250,
+                    finalBottomOdYpx3250 =
+                        v101PlacedOdGlobal3250.maxOfOrNull { it.y },
+                    finalBottomOiYpx3250 =
+                        v101PlacedOiGlobal3250.maxOfOrNull { it.y },
+                    fitSourceOd3250 =
+                        "global_fil_v101",
+                    fitSourceOi3250 =
+                        "global_fil_v101",
+                    metricStatusOd3250 =
+                        "EXPERIMENTAL_V101",
+                    metricStatusOi3250 =
+                        "EXPERIMENTAL_V101",
+                    metricReasonOd3250 =
+                        globalFilAuditOd3250.reason3250,
+                    metricReasonOi3250 =
+                        globalFilAuditOi3250.reason3250,
+                    oldDetectorUsed3250 =
+                        false,
+                    allowMirrorFallback3250 =
+                        false,
+                    dbgPath3250 =
+                        v10DebugPreviewUri3250
+                )
+            } else {
+                null
+            }
+
+        val v101Metrics3250 =
+            v101Fit3250
+                ?.let { fitV1013250 ->
+                    DnpFaceMetrics3250.computeMetrics3250(
+                        stillBmp = stillBmp,
+                        pm = pm,
+                        fit = fitV1013250,
+                        pupilSrc = pm.pupilPick.src,
+                        hboxFilMm3250 = filHboxMm,
+                        filOverInnerMmPerSide3250 =
+                            filOverInnerMmPerSide
+                    )
+                }
+
+        fun fmtV101Mm3250(value3250: Double): String =
+            if (value3250.isFinite()) {
+                String.format(
+                    Locale.US,
+                    "%.2f",
+                    value3250
+                )
+            } else {
+                "-"
+            }
+
+        fun fmtV101Scale3250(value3250: Double): String =
+            if (value3250.isFinite()) {
+                String.format(
+                    Locale.US,
+                    "%.4f",
+                    value3250
+                )
+            } else {
+                "-"
+            }
+
+        val v101MetricsText3250 =
+            v101Metrics3250
+                ?.let { m3250 ->
+                    buildString {
+                        append("V10.1 EXPERIMENTAL\n")
+                        append(
+                            "Escala OD=" +
+                                    fmtV101Scale3250(m3250.pxPerMmOd3250) +
+                                    "  OI=" +
+                                    fmtV101Scale3250(m3250.pxPerMmOi3250)
+                        )
+                        append("\n")
+                        append(
+                            "DNP OD=" +
+                                    fmtV101Mm3250(m3250.dnpOdMm) +
+                                    "  OI=" +
+                                    fmtV101Mm3250(m3250.dnpOiMm) +
+                                    "  Total=" +
+                                    fmtV101Mm3250(m3250.dnpTotalMm)
+                        )
+                        append("\n")
+                        append(
+                            "Puente=" +
+                                    fmtV101Mm3250(m3250.bridgeMm) +
+                                    "  Alt OD=" +
+                                    fmtV101Mm3250(m3250.heightOdMm) +
+                                    "  Alt OI=" +
+                                    fmtV101Mm3250(m3250.heightOiMm)
+                        )
+                        append("\n")
+                        append(
+                            "Diam OD=" +
+                                    fmtV101Mm3250(m3250.diamUtilOdMm) +
+                                    "  Diam OI=" +
+                                    fmtV101Mm3250(m3250.diamUtilOiMm)
+                        )
+                    }
+                }
+
+        val v101ExperimentalRenderUri3250 =
+            if (
+                v101Fit3250 != null &&
+                v101Metrics3250 != null
+            ) {
+                traceStage3250("global_fil_v101_experimental_render") {
+                    try {
+                        DnpResultsRoiRenderer3250
+                            .renderAndSaveFinalRois3250(
+                                ctx = ctx,
+                                stillBmp = stillBmp,
+                                pm = pm,
+                                fit = v101Fit3250,
+                                metrics = v101Metrics3250,
+                                orderId3250 =
+                                    orderId3250 + "_V101_EXP",
+                                drawPlacedFil3250 =
+                                    true,
+                                experimentalTitle3250 =
+                                    "V10.1 EXPERIMENTAL"
+                            )
+                    } catch (t: Throwable) {
+                        Log.e(
+                            TAG,
+                            "V101_EXPERIMENTAL_RENDER3250 fail",
+                            t
+                        )
+                        null
+                    }
+                }
+            } else {
+                null
+            }
+
+        val v10ResultsPreviewUri3250 =
+            v101ExperimentalRenderUri3250
+                ?: v10DebugPreviewUri3250
+
+        if (v101Metrics3250 != null) {
+            Log.d(
+                TAG,
+                String.format(
+                    Locale.US,
+                    "V101_EXPERIMENTAL_METRICS3250 pxmmOd=%.4f pxmmOi=%.4f dnpOd=%.2f dnpOi=%.2f dnpTotal=%.2f bridge=%.2f heightOd=%.2f heightOi=%.2f diamOd=%.2f diamOi=%.2f render=%s",
+                    v101Metrics3250.pxPerMmOd3250,
+                    v101Metrics3250.pxPerMmOi3250,
+                    v101Metrics3250.dnpOdMm,
+                    v101Metrics3250.dnpOiMm,
+                    v101Metrics3250.dnpTotalMm,
+                    v101Metrics3250.bridgeMm,
+                    v101Metrics3250.heightOdMm,
+                    v101Metrics3250.heightOiMm,
+                    v101Metrics3250.diamUtilOdMm,
+                    v101Metrics3250.diamUtilOiMm,
+                    v101ExperimentalRenderUri3250 ?: "null"
+                )
+            )
+        } else {
+            Log.d(
+                TAG,
+                "V101_EXPERIMENTAL_METRICS3250 unavailable " +
+                        "ready=" + v101Ready3250 +
+                        " odAvailable=" + globalFilAuditOd3250.available3250 +
+                        " oiAvailable=" + globalFilAuditOi3250.available3250
+            )
+        }
 
         Log.d(
             TAG,
@@ -4080,7 +4321,10 @@ object DnpFacePipeline3250 {
             // Results muestra esta vista V10 si está disponible.
             // No cambia métricas ni autoridad.
             v10PreviewUriStr3250 =
-                v10ResultsPreviewUri3250
+                v10ResultsPreviewUri3250,
+
+            v10MetricsText3250 =
+                v101MetricsText3250
         )
 
     }
