@@ -394,7 +394,9 @@ object DnpFacePipeline3250 {
         pupilEngine: PupilFrameEngine3250,
         filOverInnerMmPerSide: Double,
         saveRingRoiDebug: Boolean = false,
-        stage: StageCb3250? = null
+        stage: StageCb3250? = null,
+        // Solo auditoría visual: FIL corregido entregado por Precal.
+        filPhotoCorrectedOdMm3250: FilContourBuilder3250.ContourMm3250? = null
     ): MeasureOut3250 {
 
         val stillBmp = loadBitmapOriented(ctx, savedUri)
@@ -2174,6 +2176,70 @@ object DnpFacePipeline3250 {
                 )
             }
 
+        // FIL PRECAL normalizado: ratios reales corregido/plano de esta
+        // captura. No altera escala V9, pose V10.1, métricas ni OMA.
+        val photoFilNormAvailable3250 =
+            filPhotoCorrectedOdMm3250 != null &&
+                    filOdMm.hboxFromPts.isFinite() &&
+                    filOdMm.vboxFromPts.isFinite() &&
+                    filOdMm.hboxFromPts > 1e-6 &&
+                    filOdMm.vboxFromPts > 1e-6 &&
+                    filPhotoCorrectedOdMm3250.hboxFromPts.isFinite() &&
+                    filPhotoCorrectedOdMm3250.vboxFromPts.isFinite() &&
+                    filPhotoCorrectedOdMm3250.hboxFromPts > 1e-6 &&
+                    filPhotoCorrectedOdMm3250.vboxFromPts > 1e-6
+
+        val photoFilScaleX3250 =
+            if (photoFilNormAvailable3250) {
+                (filPhotoCorrectedOdMm3250!!.hboxFromPts /
+                        filOdMm.hboxFromPts).toFloat()
+            } else 1f
+
+        val photoFilScaleY3250 =
+            if (photoFilNormAvailable3250) {
+                (filPhotoCorrectedOdMm3250!!.vboxFromPts /
+                        filOdMm.vboxFromPts).toFloat()
+            } else 1f
+
+        val photoFilNormActive3250 =
+            photoFilNormAvailable3250 &&
+                    (kotlin.math.abs(photoFilScaleX3250 - 1f) > 0.0001f ||
+                            kotlin.math.abs(photoFilScaleY3250 - 1f) > 0.0001f)
+
+        val photoNormalizedFilOdLocal3250 =
+            if (photoFilNormActive3250) {
+                GlobalFilRegistration3250.normalizedPlacedFilLocal3250(
+                    result3250 = globalFilAuditOd3250,
+                    scaleX3250 = photoFilScaleX3250,
+                    scaleY3250 = photoFilScaleY3250
+                )
+            } else emptyList()
+
+        val photoNormalizedFilOiLocal3250 =
+            if (photoFilNormActive3250) {
+                GlobalFilRegistration3250.normalizedPlacedFilLocal3250(
+                    result3250 = globalFilAuditOi3250,
+                    scaleX3250 = photoFilScaleX3250,
+                    scaleY3250 = photoFilScaleY3250
+                )
+            } else emptyList()
+
+        Log.d(
+            TAG,
+            "FIL_PRECAL_NORMALIZE_V101_AUDIT3250 " +
+                    "available=" + photoFilNormAvailable3250 +
+                    " active=" + photoFilNormActive3250 +
+                    " flatHbox=" + filOdMm.hboxFromPts +
+                    " flatVbox=" + filOdMm.vboxFromPts +
+                    " photoHbox=" + filPhotoCorrectedOdMm3250?.hboxFromPts +
+                    " photoVbox=" + filPhotoCorrectedOdMm3250?.vboxFromPts +
+                    " scaleX=" + photoFilScaleX3250 +
+                    " scaleY=" + photoFilScaleY3250 +
+                    " ptsOD=" + photoNormalizedFilOdLocal3250.size +
+                    " ptsOI=" + photoNormalizedFilOiLocal3250.size +
+                    " geometryAuthorityChanged=false outputOnly=true"
+        )
+
         var v10DumpOdUri3250: String? = null
         var v10DumpOiUri3250: String? = null
 
@@ -2193,6 +2259,7 @@ object DnpFacePipeline3250 {
                                 emptyList()
                             },
                         result3250 = globalFilAuditOd3250,
+                        normalizedFilPtsLocal3250 = photoNormalizedFilOdLocal3250,
                         name3250 = "OD_GLOBALFIL_V10_3250.png",
                         evidenceBinaryU83250 =
                             v10EvidenceOd3250
@@ -2215,6 +2282,7 @@ object DnpFacePipeline3250 {
                                 emptyList()
                             },
                         result3250 = globalFilAuditOi3250,
+                        normalizedFilPtsLocal3250 = photoNormalizedFilOiLocal3250,
                         name3250 = "OI_GLOBALFIL_V10_3250.png",
                         evidenceBinaryU83250 =
                             v10EvidenceOi3250
@@ -2289,6 +2357,27 @@ object DnpFacePipeline3250 {
             } else {
                 null
             }
+
+        // Los segundos contornos se reproyectan con el MISMO ROI global.
+        // El ajuste oficial y el contorno verde siguen siendo V10.1 intacto.
+        val photoNormalizedFilOdGlobal3250 =
+            photoNormalizedFilOdLocal3250
+                .takeIf { it.size >= 8 }
+                ?.map { p3250 ->
+                    PointF(
+                        p3250.x + edgePackOd3250.roiRectGlobal3250.left,
+                        p3250.y + edgePackOd3250.roiRectGlobal3250.top
+                    )
+                }
+        val photoNormalizedFilOiGlobal3250 =
+            photoNormalizedFilOiLocal3250
+                .takeIf { it.size >= 8 }
+                ?.map { p3250 ->
+                    PointF(
+                        p3250.x + edgePackOi3250.roiRectGlobal3250.left,
+                        p3250.y + edgePackOi3250.roiRectGlobal3250.top
+                    )
+                }
 
         val v101Fit3250 =
             if (
@@ -2412,6 +2501,9 @@ object DnpFacePipeline3250 {
                                     "  Diam OI=" +
                                     fmtV101Mm3250(m3250.diamUtilOiMm)
                         )
+                        if (photoFilNormActive3250) {
+                            append("\nFIL VERDE=V10.1 / MAGENTA=normalizado Precal (solo visual)")
+                        }
                     }
                 }
 
@@ -2433,6 +2525,10 @@ object DnpFacePipeline3250 {
                                     orderId3250 + "_V101_EXP",
                                 drawPlacedFil3250 =
                                     true,
+                                normalizedOdPtsGlobal3250 =
+                                    photoNormalizedFilOdGlobal3250,
+                                normalizedOiPtsGlobal3250 =
+                                    photoNormalizedFilOiGlobal3250,
                                 experimentalTitle3250 =
                                     "V10.1 EXPERIMENTAL"
                             )
