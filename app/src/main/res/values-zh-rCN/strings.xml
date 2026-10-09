@@ -24,7 +24,7 @@
     <string name="capture_processing">正在处理轨迹…</string>
     <string name="capture_no_ref_guide">未检测到 100 mm 指南。</string>
     <string name="capture_trace_failed">无法追踪镜片。</string>
-    <string name="capture_face_hint">让患者距离 1 m 并直视前方。当镜架镜圈与绿色轮廓吻合时拍摄。</string>
+    <string name="capture_face_hint">让患者直视前方。指示器变绿后将自动拍照。</string>
     <string name="capture_face_cd_capture">采集面部照片</string>
     <string name="capture_face_order_label">订单：%1$s</string>
     <string name="capture_face_debug_placeholder">镜片和比例信息将显示在这里（debug 模式）。</string>
@@ -131,4 +131,7 @@
     <string name="results_precal_estimated_curve_fmt">估算曲率：Base %1$d</string>
     <string name="results_precal_estimated_curve_unavailable">估算曲率：--</string>
 
+
+    <string name="capture_auto_position_3250">调整距离</string>
+    <string name="capture_auto_ready_3250">就绪 · 自动拍摄</string>
 </resources>
