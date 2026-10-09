@@ -24,7 +24,7 @@
     <string name="capture_processing">Processando traçado…</string>
     <string name="capture_no_ref_guide">O guia de 100 mm não foi detectado.</string>
     <string name="capture_trace_failed">Não foi possível traçar a lente.</string>
-    <string name="capture_face_hint">Coloque o paciente a 1 m, olhando para frente. Quando o aro da armação encaixar no contorno verde, capture.</string>
+    <string name="capture_face_hint">Posicione o paciente olhando para a frente. A foto será tirada automaticamente quando o indicador ficar verde.</string>
     <string name="capture_face_cd_capture">Capturar foto do rosto</string>
     <string name="capture_face_order_label">Ordem: %1$s</string>
     <string name="capture_face_debug_placeholder">As informações da lente e da escala serão mostradas aqui (modo debug).</string>
@@ -131,4 +131,7 @@
     <string name="results_precal_estimated_curve_fmt">Curva estimada: Base %1$d</string>
     <string name="results_precal_estimated_curve_unavailable">Curva estimada: --</string>
 
+
+    <string name="capture_auto_position_3250">AJUSTAR DISTÂNCIA</string>
+    <string name="capture_auto_ready_3250">PRONTO · AUTO</string>
 </resources>
