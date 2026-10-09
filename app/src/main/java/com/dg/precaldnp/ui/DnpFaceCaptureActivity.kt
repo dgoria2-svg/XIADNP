@@ -14,7 +14,6 @@ import android.util.Log
 import android.util.Rational
 import android.view.Surface
 import android.view.View
-import android.widget.ImageButton
 import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.ComponentActivity
@@ -68,7 +67,7 @@ class DnpFaceCaptureActivity : ComponentActivity() {
         private const val FIL_OVER_INNER_MM_PER_SIDE_3250 =
             FIL_INNER_REDUCTION_TOTAL_MM_3250 / 2.0 // = 0.50 mm por lado
         // Maximo de exposicion continua del paciente a torch (watchdog REAL).
-        private const val DNP_TORCH_FILL_MS_3250 = 1600L
+        private const val DNP_TORCH_FILL_MS_3250 = 1500L
         private const val DNP_TORCH_WARMUP_MS_3250 = 150L
 
         // Rafaga facial corta: el mejor JPEG se conserva en RAM durante captura.
@@ -77,6 +76,11 @@ class DnpFaceCaptureActivity : ComponentActivity() {
         private const val DNP_BURST_DURATION_MS_3250 = 1100L
         private const val DNP_BURST_MAX_SHOTS_3250 = 3
         private const val DNP_BURST_COMPARE_K_3250 = 5
+
+        // Mediana de al menos cinco muestras mas dos lecturas recientes
+        // consecutivas en 590..610 mm. Sin autoridad metrica.
+        private const val DNP_AUTO_MIN_CONSECUTIVE_3250 = 2
+        private const val DNP_AUTO_GREEN_PREVIEW_MS_3250 = 120L
 
         const val EXTRA_CLEANUP_ON_EXIT_3250 = "extra_cleanup_on_exit_3250"
     }
@@ -103,7 +107,6 @@ class DnpFaceCaptureActivity : ComponentActivity() {
     private lateinit var previewView: PreviewView
     private lateinit var overlay: DnpFilOverlayFrame3250
     private lateinit var tvInfo: TextView
-    private lateinit var btnCapture: ImageButton
     private lateinit var layoutProcessing: View
 
     // --- Exec (separados)
@@ -133,6 +136,13 @@ class DnpFaceCaptureActivity : ComponentActivity() {
     private var torchFillActive3250 = false
     private var torchFillOffRunnable3250: Runnable? = null
 
+    // Control de autodisparo: solo hilo principal.
+    private var autoCaptureArmed3250 = true
+    private var autoFailedNeedsExit3250 = false
+    private var autoInBandSamples3250 = 0
+    private var autoLastProbeUiMs3250 = 0L
+    private var autoPendingStart3250: Runnable? = null
+
     private val reqCam = registerForActivityResult(
         ActivityResultContracts.RequestPermission()
     ) { granted ->
@@ -160,7 +170,6 @@ class DnpFaceCaptureActivity : ComponentActivity() {
         previewView = findViewById(R.id.previewView)
         overlay = findViewById(R.id.overlayFrame)
         tvInfo = findViewById(R.id.tvInfoDnp)
-        btnCapture = findViewById(R.id.btnCaptureFace)
         layoutProcessing = findViewById(R.id.layoutProcessing)
 
         previewView.implementationMode = PreviewView.ImplementationMode.COMPATIBLE
@@ -267,7 +276,8 @@ class DnpFaceCaptureActivity : ComponentActivity() {
 
         tvInfo.text = getString(R.string.capture_face_order_label, orderId3250)
 
-        btnCapture.setOnClickListener { startBurstAndMeasure3250() }
+        // Captura automatica: el paciente no espera una pulsacion.
+        overlay.setDistanceProbe3250(null, false, 0, null)
     }
 
     override fun onStart() {
@@ -278,13 +288,19 @@ class DnpFaceCaptureActivity : ComponentActivity() {
     override fun onStop() {
         super.onStop()
         stopTorchFill3250("activity_stop")
+        resetAutoCapture3250("activity_stop")
         distanceRollingMedian3250.clear3250()
+        imageCapture = null
+        camera = null
+        cameraGeometryDistance3250 = null
+        lastShotHint3250 = null
         cameraProvider?.unbindAll()
     }
 
     override fun onDestroy() {
         super.onDestroy()
         stopTorchFill3250("activity_destroy")
+        resetAutoCapture3250("activity_destroy")
         try { analysisExecutor.shutdown() } catch (_: Throwable) {}
         try { measureExecutor.shutdown() } catch (_: Throwable) {}
         try { irisEngine3250?.close() } catch (_: Throwable) {}
@@ -366,8 +382,8 @@ class DnpFaceCaptureActivity : ComponentActivity() {
                             }
                         }
 
-                        // Auditoría pasiva: 5 Hz aprox.
-                        // NO habilita, bloquea ni modifica el disparo.
+                        // Probe a ~5 Hz: publica distancia y autodisparo
+                        // en el hilo principal, sin tocar el motor V10.
                         if (
                             !busyCapture3250 &&
                             now - lastDistanceProbeTs3250 >= 200L
@@ -866,19 +882,12 @@ class DnpFaceCaptureActivity : ComponentActivity() {
                                 DnpDistanceProbeMath3250.TARGET_MAX_MM_3250
 
             overlay.post {
-                overlay.setDistanceProbe3250(
-                    distanceMm3250 =
-                        medianDistanceMm3250,
-
-                    inTargetBand3250 =
-                        inTargetBand3250,
-
-                    sampleCount3250 =
-                        sampleCount3250,
-
-                    source3250 =
-                        cameraGeometry3250
-                            .source3250
+                consumeDistanceForAutoShot3250(
+                    rawMm3250 = estimate3250.rawDistanceMm3250,
+                    medianMm3250 = medianDistanceMm3250,
+                    sampleCount3250 = sampleCount3250,
+                    timestampMs3250 = timestampMs3250,
+                    source3250 = cameraGeometry3250.source3250
                 )
             }
 
@@ -928,6 +937,126 @@ class DnpFaceCaptureActivity : ComponentActivity() {
     }
 
     // ============================================================
+    // AUTODISPARO - control de captura, sin autoridad de medicion
+    // ============================================================
+
+    private fun cancelPendingAutoCapture3250() {
+        autoPendingStart3250?.let { overlay.removeCallbacks(it) }
+        autoPendingStart3250 = null
+    }
+
+    private fun resetAutoCapture3250(reason3250: String) {
+        cancelPendingAutoCapture3250()
+        autoCaptureArmed3250 = true
+        autoFailedNeedsExit3250 = false
+        autoInBandSamples3250 = 0
+        autoLastProbeUiMs3250 = 0L
+        if (::overlay.isInitialized) {
+            overlay.setDistanceProbe3250(null, false, 0, null)
+        }
+        Log.d(TAG, "DNP_AUTO_CAPTURE_RESET3250 reason=$reason3250")
+    }
+
+    private fun hasCaptureHintForAuto3250(): Boolean {
+        val snap3250 = lastShotHint3250 ?: return false
+        return when (snap3250.workEye3250) {
+            WorkEye3250.RIGHT_OD ->
+                snap3250.rightBoxPreview != null && snap3250.rightBoxReal3250
+            WorkEye3250.LEFT_OI ->
+                snap3250.leftBoxPreview != null && snap3250.leftBoxReal3250
+        }
+    }
+
+    // Solo main. La indicacion VERDE y el disparo comparten la misma
+    // condicion de distancia y de disponibilidad del encuadre.
+    private fun consumeDistanceForAutoShot3250(
+        rawMm3250: Double,
+        medianMm3250: Double,
+        sampleCount3250: Int,
+        timestampMs3250: Long,
+        source3250: String
+    ) {
+        if (busyCapture3250 || isFinishing || isDestroyed ||
+            imageCapture == null || !hasWindowFocus()
+        ) return
+
+        if (timestampMs3250 <= autoLastProbeUiMs3250) return
+        autoLastProbeUiMs3250 = timestampMs3250
+
+        val minMm3250 = DnpDistanceProbeMath3250.TARGET_MIN_MM_3250
+        val maxMm3250 = DnpDistanceProbeMath3250.TARGET_MAX_MM_3250
+        val inBand3250 =
+            sampleCount3250 >= 5 &&
+                    rawMm3250.isFinite() &&
+                    medianMm3250.isFinite() &&
+                    rawMm3250 in minMm3250..maxMm3250 &&
+                    medianMm3250 in minMm3250..maxMm3250
+
+        if (inBand3250) {
+            autoInBandSamples3250++
+        } else {
+            autoInBandSamples3250 = 0
+            if (autoPendingStart3250 != null) {
+                cancelPendingAutoCapture3250()
+                autoCaptureArmed3250 = true
+                Log.d(TAG, "DNP_AUTO_CAPTURE_CANCEL3250 reason=distance_out_of_band")
+            }
+            // Tras error se exige salir y volver a ingresar a la banda.
+            if (autoFailedNeedsExit3250) {
+                autoFailedNeedsExit3250 = false
+                autoCaptureArmed3250 = true
+                Log.d(TAG, "DNP_AUTO_CAPTURE_REARM3250 reason=left_band_after_failure")
+            }
+        }
+
+        val ready3250 =
+            inBand3250 &&
+                    autoInBandSamples3250 >= DNP_AUTO_MIN_CONSECUTIVE_3250 &&
+                    hasCaptureHintForAuto3250() &&
+                    !autoFailedNeedsExit3250
+
+        overlay.setDistanceProbe3250(
+            distanceMm3250 = medianMm3250,
+            inTargetBand3250 = ready3250,
+            sampleCount3250 = sampleCount3250,
+            source3250 = source3250
+        )
+
+        if (!ready3250 || !autoCaptureArmed3250 ||
+            autoPendingStart3250 != null
+        ) return
+
+        autoCaptureArmed3250 = false
+        Log.d(
+            TAG,
+            "DNP_AUTO_CAPTURE_READY3250 " +
+                    "rawMm=$rawMm3250 medianMm=$medianMm3250 " +
+                    "samples=$sampleCount3250 consecutive=$autoInBandSamples3250 " +
+                    "action=green_then_auto_shot"
+        )
+
+        // Tiempo breve para que VERDE sea visible antes del processing.
+        val start3250 = Runnable {
+            autoPendingStart3250 = null
+            if (busyCapture3250 || isFinishing || isDestroyed ||
+                imageCapture == null || !hasWindowFocus()
+            ) {
+                Log.d(TAG, "DNP_AUTO_CAPTURE_CANCEL3250 reason=lifecycle_or_camera")
+                return@Runnable
+            }
+            Log.d(TAG, "DNP_AUTO_CAPTURE_FIRE3250 mode=distance_green")
+            startBurstAndMeasure3250()
+            if (!busyCapture3250) {
+                // Si no pudo empezar, permite un nuevo intento.
+                autoCaptureArmed3250 = true
+                autoInBandSamples3250 = 0
+            }
+        }
+        autoPendingStart3250 = start3250
+        overlay.postDelayed(start3250, DNP_AUTO_GREEN_PREVIEW_MS_3250)
+    }
+
+    // ============================================================
     // Burst + Measure
     // ============================================================
     private fun startBurstAndMeasure3250() {
@@ -955,7 +1084,6 @@ class DnpFaceCaptureActivity : ComponentActivity() {
         )
 
         busyCapture3250 = true
-        btnCapture.isEnabled = false
         showProcessing(true)
 
         Toast.makeText(this, getString(R.string.capture_dnp_capturing_best_frames), Toast.LENGTH_SHORT).show()
@@ -1053,11 +1181,20 @@ class DnpFaceCaptureActivity : ComponentActivity() {
                 runOnUiThread {
                     stopTorchFill3250("burst_done")
                     busyCapture3250 = false
-                    btnCapture.isEnabled = true
                     showProcessing(false)
 
                     val out = res.bestOut
                     if (out == null) {
+                        autoFailedNeedsExit3250 = true
+                        autoCaptureArmed3250 = false
+                        autoInBandSamples3250 = 0
+                        overlay.setDistanceProbe3250(null, false, 0, null)
+                        Log.w(
+                            TAG,
+                            "DNP_AUTO_CAPTURE_FAILED3250 " +
+                                    "captured=${res.capturedCount} " +
+                                    "action=leave_and_reenter_target_band"
+                        )
                         Toast.makeText(this, getString(R.string.errors_dnp_measure_failed), Toast.LENGTH_LONG).show()
                         return@runOnUiThread
                     }
@@ -1213,7 +1350,7 @@ class DnpFaceCaptureActivity : ComponentActivity() {
          *   torch ON + 150 ms para estabilizar AE.
          *   burst hasta 1100 ms / 3 fotos.
          *   torch OFF al terminar adquisicion (antes del PNG).
-         *   watchdog de 1600 ms desde ON, independiente de CameraX.
+         *   watchdog de 1500 ms desde ON, independiente de CameraX.
          */
         previewView.postDelayed(
             {
