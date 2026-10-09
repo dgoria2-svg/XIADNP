@@ -2191,74 +2191,148 @@ object DnpFacePipeline3250 {
                 )
             }
 
-        var v10DumpOdUri3250: String? = null
-        var v10DumpOiUri3250: String? = null
 
-        if (DEBUG_DNP_AUTHORITY_V10_DUMPS_3250) {
-            v10DumpOdUri3250 =
-                traceStage3250("global_fil_registration_od_dump") {
-                    GlobalFilRegistration3250.dump3250(
-                        ctx3250 = ctx,
-                        side3250 = "OD",
-                        grayRoiU83250 = edgePackOd3250.grayU83250,
-                        roiW3250 = edgePackOd3250.w3250,
-                        roiH3250 = edgePackOd3250.h3250,
-                        evidencePolys3250 =
-                            if (v10EvidenceOd3250 == null) {
-                                officialEdgePolysOd3250
-                            } else {
-                                emptyList()
-                            },
-                        result3250 = globalFilAuditOd3250,
-                        name3250 = "OD_GLOBALFIL_V10_3250.png",
-                        evidenceBinaryU83250 =
-                            v10EvidenceOd3250
-                                ?.edgeU83250
-                    )
-                }
-
-            v10DumpOiUri3250 =
-                traceStage3250("global_fil_registration_oi_dump") {
-                    GlobalFilRegistration3250.dump3250(
-                        ctx3250 = ctx,
-                        side3250 = "OI",
-                        grayRoiU83250 = edgePackOi3250.grayU83250,
-                        roiW3250 = edgePackOi3250.w3250,
-                        roiH3250 = edgePackOi3250.h3250,
-                        evidencePolys3250 =
-                            if (v10EvidenceOi3250 == null) {
-                                officialEdgePolysOi3250
-                            } else {
-                                emptyList()
-                            },
-                        result3250 = globalFilAuditOi3250,
-                        name3250 = "OI_GLOBALFIL_V10_3250.png",
-                        evidenceBinaryU83250 =
-                            v10EvidenceOi3250
-                                ?.edgeU83250
-                    )
-                }
+        // =============================================================
+        // Tres CALCES independientes con la misma foto/pose inicial V9:
+        // AUTH11: binario del #11; AUTH13: binario del #13; MIX: ambos
+        // con vecino euclideo <1 mm en AMBAS direcciones.
+        // La autoridad operativa del pipeline no cambia.
+        // No usar fallback de polilineas en los tres comparativos.
+        // =============================================================
+        fun solveComparisonOd3250(
+            evidence3250: ByteArray?,
+            w3250: Int,
+            h3250: Int,
+            name3250: String
+        ): GlobalFilRegistration3250.Result3250 {
+            if (evidence3250 == null || w3250 <= 0 || h3250 <= 0 ||
+                evidence3250.size != w3250 * h3250) {
+                return GlobalFilRegistration3250.Result3250(
+                    available3250 = false, eye3250 = "OD",
+                    reason3250 = "compare_" + name3250 + "_missing_evidence"
+                )
+            }
+            return GlobalFilRegistration3250.solveFromV93250(
+                eye3250 = "OD",
+                filPtsMm3250 = filPtsV10OdMm3250,
+                hboxMm3250 = filHboxMm.toFloat(),
+                filAxisToHboxDyMm3250 = filAxisToHboxDyOdMm3250,
+                v9Fit3250 = v9FitOd3250,
+                pupilLocal3250 = edgePupilOdLocal3250,
+                evidenceBinaryU83250 = evidence3250,
+                evidenceBinaryW3250 = w3250,
+                evidenceBinaryH3250 = h3250
+            )
         }
 
-        val v10ResultsPreviewUri3250 =
-            if (
-                DEBUG_DNP_AUTHORITY_V10_DUMPS_3250 &&
-                (
-                    !v10DumpOdUri3250.isNullOrBlank() ||
-                    !v10DumpOiUri3250.isNullOrBlank()
+        fun solveComparisonOi3250(
+            evidence3250: ByteArray?,
+            w3250: Int,
+            h3250: Int,
+            name3250: String
+        ): GlobalFilRegistration3250.Result3250 {
+            if (evidence3250 == null || w3250 <= 0 || h3250 <= 0 ||
+                evidence3250.size != w3250 * h3250) {
+                return GlobalFilRegistration3250.Result3250(
+                    available3250 = false, eye3250 = "OI",
+                    reason3250 = "compare_" + name3250 + "_missing_evidence"
                 )
-            ) {
-                traceStage3250("global_fil_registration_results_preview") {
-                    GlobalFilRegistration3250
-                        .combineDumpsForResults3250(
-                            ctx3250 = ctx,
-                            odUriStr3250 = v10DumpOdUri3250,
-                            oiUriStr3250 = v10DumpOiUri3250
-                        )
-                }
-            } else {
-                null
             }
+            return GlobalFilRegistration3250.solveFromV93250(
+                eye3250 = "OI",
+                filPtsMm3250 = filPtsV10OiMm3250,
+                hboxMm3250 = filHboxMm.toFloat(),
+                filAxisToHboxDyMm3250 = filAxisToHboxDyOiMm3250,
+                v9Fit3250 = v9FitOi3250,
+                pupilLocal3250 = edgePupilOiLocal3250,
+                evidenceBinaryU83250 = evidence3250,
+                evidenceBinaryW3250 = w3250,
+                evidenceBinaryH3250 = h3250
+            )
+        }
+
+        val v10Fit11Od3250 = traceStage3250("v10_compare11_od") {
+            solveComparisonOd3250(
+                rgbVectorCorridorOd3250?.edgeU83250,
+                rgbVectorCorridorOd3250?.w3250 ?: 0,
+                rgbVectorCorridorOd3250?.h3250 ?: 0,
+                "auth11"
+            )
+        }
+        val v10Fit11Oi3250 = traceStage3250("v10_compare11_oi") {
+            solveComparisonOi3250(
+                rgbVectorCorridorOi3250?.edgeU83250,
+                rgbVectorCorridorOi3250?.w3250 ?: 0,
+                rgbVectorCorridorOi3250?.h3250 ?: 0,
+                "auth11"
+            )
+        }
+
+        // Compartimos el calce V10 ya calculado, SOLO si realmente uso #13.
+        // Si no existe #13, se marca no disponible (nunca se disfraza #11).
+        val v10Fit13Od3250 =
+            if (rgbVectorSpatialOd3250 != null) globalFilAuditOd3250
+            else GlobalFilRegistration3250.Result3250(
+                available3250 = false, eye3250 = "OD",
+                reason3250 = "compare_auth13_missing_evidence"
+            )
+        val v10Fit13Oi3250 =
+            if (rgbVectorSpatialOi3250 != null) globalFilAuditOi3250
+            else GlobalFilRegistration3250.Result3250(
+                available3250 = false, eye3250 = "OI",
+                reason3250 = "compare_auth13_missing_evidence"
+            )
+
+        val v10MixOdU83250 =
+            if (rgbVectorCorridorOd3250 != null && rgbVectorSpatialOd3250 != null &&
+                rgbVectorCorridorOd3250.w3250 == rgbVectorSpatialOd3250.w3250 &&
+                rgbVectorCorridorOd3250.h3250 == rgbVectorSpatialOd3250.h3250) {
+                traceStage3250("v10_mix11_13_od") {
+                    GlobalFilRegistration3250.mixEvidence11And13Lt1Mm3250(
+                        eye3250 = "OD",
+                        binary113250 = rgbVectorCorridorOd3250.edgeU83250,
+                        binary133250 = rgbVectorSpatialOd3250.edgeU83250,
+                        w3250 = rgbVectorCorridorOd3250.w3250,
+                        h3250 = rgbVectorCorridorOd3250.h3250,
+                        pxPerMm3250 = v9FitOd3250?.pxPerMm3250 ?: Float.NaN
+                    )
+                }
+            } else null
+        val v10MixOiU83250 =
+            if (rgbVectorCorridorOi3250 != null && rgbVectorSpatialOi3250 != null &&
+                rgbVectorCorridorOi3250.w3250 == rgbVectorSpatialOi3250.w3250 &&
+                rgbVectorCorridorOi3250.h3250 == rgbVectorSpatialOi3250.h3250) {
+                traceStage3250("v10_mix11_13_oi") {
+                    GlobalFilRegistration3250.mixEvidence11And13Lt1Mm3250(
+                        eye3250 = "OI",
+                        binary113250 = rgbVectorCorridorOi3250.edgeU83250,
+                        binary133250 = rgbVectorSpatialOi3250.edgeU83250,
+                        w3250 = rgbVectorCorridorOi3250.w3250,
+                        h3250 = rgbVectorCorridorOi3250.h3250,
+                        pxPerMm3250 = v9FitOi3250?.pxPerMm3250 ?: Float.NaN
+                    )
+                }
+            } else null
+
+        val v10FitMixOd3250 = traceStage3250("v10_compareMix_od") {
+            solveComparisonOd3250(
+                v10MixOdU83250,
+                rgbVectorCorridorOd3250?.w3250 ?: 0,
+                rgbVectorCorridorOd3250?.h3250 ?: 0,
+                "mix11_13"
+            )
+        }
+        val v10FitMixOi3250 = traceStage3250("v10_compareMix_oi") {
+            solveComparisonOi3250(
+                v10MixOiU83250,
+                rgbVectorCorridorOi3250?.w3250 ?: 0,
+                rgbVectorCorridorOi3250?.h3250 ?: 0,
+                "mix11_13"
+            )
+        }
+
+        // Se asigna al render final, cuando las métricas oficiales ya existen.
+        var v10ResultsPreviewUri3250: String? = null
 
         Log.d(
             TAG,
