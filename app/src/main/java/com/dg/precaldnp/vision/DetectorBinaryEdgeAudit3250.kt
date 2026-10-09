@@ -64,6 +64,8 @@ object DetectorBinaryEdgeAudit3250 {
     private const val RGB_VECTOR_CAP_PCTL_3250 = 0.99
     private const val RGB_VECTOR_WEAK_3250 = 30
     private const val RGB_VECTOR_STRONG_3250 = 60
+    // Sólo los 3 comparativos finales se guardan en Galería en esta rama.
+    private const val SAVE_INTERMEDIATE_RGB_PNG_3250 = false
 
     // Experimento RGB V10: comprimir altas luces ANTES de Scharr/Di Zenzo.
     // Transformacion tonal monotona, sin inpainting ni borrado de pixeles.
@@ -213,6 +215,7 @@ object DetectorBinaryEdgeAudit3250 {
                 weakThreshold3250 = weakThreshold3250
             )
 
+        if (SAVE_INTERMEDIATE_RGB_PNG_3250) {
         saveU8Png3250(
             ctx3250 = ctx3250,
             dataU83250 = vectorResult3250.edgePostU83250,
@@ -221,6 +224,8 @@ object DetectorBinaryEdgeAudit3250 {
             baseName3250 =
                 "${eyeLabel3250}_EDGE_DNPAPP_10_RGB_VECTOR_P99_W${weakThreshold3250}_S${RGB_VECTOR_STRONG_3250}_NMS_NOMASK_3250"
         )
+
+        }
 
         Log.d(
             TAG,
@@ -1308,6 +1313,7 @@ object DetectorBinaryEdgeAudit3250 {
                     filteredU83250
                 )
 
+            if (SAVE_INTERMEDIATE_RGB_PNG_3250) {
             saveU8Png3250(
                 ctx3250 = ctx3250,
                 dataU83250 = filteredU83250,
@@ -1316,6 +1322,8 @@ object DetectorBinaryEdgeAudit3250 {
                 baseName3250 =
                     "${eyeLabel3250}_EDGE_DNPAPP_11_RGB_VECTOR_NMS_V9_CORRIDOR_5MM_3250"
             )
+
+            }
 
             Log.d(
                 TAG,
@@ -1578,6 +1586,7 @@ object DetectorBinaryEdgeAudit3250 {
                     edgeU83250
                 )
 
+            if (SAVE_INTERMEDIATE_RGB_PNG_3250) {
             saveU8Png3250(
                 ctx3250 = ctx3250,
                 dataU83250 = edgeU83250,
@@ -1590,6 +1599,8 @@ object DetectorBinaryEdgeAudit3250 {
                         "${eyeLabel3250}_EDGE_DNPAPP_12_RGB_VECTOR_NMS_V9_CORRIDOR_LOCALP99_W${weakThreshold3250}_S${RGB_VECTOR_STRONG_3250}_3250"
                     }
             )
+
+            }
 
             Log.d(
                 TAG,
