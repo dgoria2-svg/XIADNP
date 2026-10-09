@@ -937,12 +937,12 @@ object DetectorBinaryEdgeAudit3250 {
         val sourceH3250 = roi3250.height()
         require(sourceW3250 > 4 && sourceH3250 > 4)
 
-        // Equivalente a una imagen completa 1280x960 (horizontal)
-        // o 960x1280 (vertical). No forzar 4:3 si el sensor no lo es.
+        // Equivalente a una imagen completa 2016x1512 (horizontal)
+        // o 1512x2016 (vertical). No forzar 4:3 si el sensor no lo es.
         val frameTargetW3250 =
-            if (stillBmp3250.width >= stillBmp3250.height) 1280 else 960
+            if (stillBmp3250.width >= stillBmp3250.height) 2016 else 1512
         val frameTargetH3250 =
-            if (stillBmp3250.width >= stillBmp3250.height) 960 else 1280
+            if (stillBmp3250.width >= stillBmp3250.height) 1512 else 2016
 
         val scale3250 = min(
             1.0,
@@ -1599,7 +1599,7 @@ object DetectorBinaryEdgeAudit3250 {
                 h3250 = h3250,
                 baseName3250 =
                     if (spatialNormalized3250) {
-                        "${eyeLabel3250}_EDGE_DNPAPP_13_RGB_SPATIAL_1280_LOCALP99_W${weakThreshold3250}_S85_3250"
+                        "${eyeLabel3250}_EDGE_DNPAPP_13_RGB_SPATIAL_2016_LOCALP99_W${weakThreshold3250}_S85_3250"
                     } else {
                         "${eyeLabel3250}_EDGE_DNPAPP_12_RGB_VECTOR_NMS_V9_CORRIDOR_LOCALP99_W${weakThreshold3250}_S85_3250"
                     }
