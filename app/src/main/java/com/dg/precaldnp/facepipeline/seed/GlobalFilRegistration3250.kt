@@ -622,6 +622,277 @@ object GlobalFilRegistration3250 {
         }
     }
 
+
+    /**
+     * Evidencia MIX: cruce bidireccional con distancia EUCLIDEA estricta < 1 mm.
+     * Conserva las coordenadas originales de #11 y #13. No hace OR bruto,
+     * dilatacion, adelgazamiento ni interpolacion de los mapas.
+     * Los puntos sin respaldo cercano quedan fuera del MIX (pero siguen en
+     * sus evidencias independientes #11 y #13).
+     */
+    fun mixEvidence11And13Lt1Mm3250(
+        eye3250: String,
+        binary113250: ByteArray?,
+        binary133250: ByteArray?,
+        w3250: Int,
+        h3250: Int,
+        pxPerMm3250: Float
+    ): ByteArray? {
+        if (
+            binary113250 == null || binary133250 == null ||
+            w3250 <= 0 || h3250 <= 0 ||
+            binary113250.size != w3250 * h3250 ||
+            binary133250.size != w3250 * h3250 ||
+            !pxPerMm3250.isFinite() || pxPerMm3250 <= 0f
+        ) {
+            Log.w(TAG, "GLOBAL_FIL_MIX11_13_3250[" + eye3250 + "] unavailable_invalid_input")
+            return null
+        }
+
+        val out3250 = ByteArray(w3250 * h3250)
+        val radius3250 = ceil(pxPerMm3250.toDouble()).toInt()
+        val strictDistanceSq3250 = pxPerMm3250.toDouble() * pxPerMm3250.toDouble()
+
+        fun hasNearby3250(target3250: ByteArray, x3250: Int, y3250: Int): Boolean {
+            val minY3250 = max(0, y3250 - radius3250)
+            val maxY3250 = min(h3250 - 1, y3250 + radius3250)
+            val minX3250 = max(0, x3250 - radius3250)
+            val maxX3250 = min(w3250 - 1, x3250 + radius3250)
+            for (yy3250 in minY3250..maxY3250) {
+                val dy3250 = yy3250 - y3250
+                for (xx3250 in minX3250..maxX3250) {
+                    val dx3250 = xx3250 - x3250
+                    if (
+                        (dx3250 * dx3250 + dy3250 * dy3250).toDouble() < strictDistanceSq3250 &&
+                        (target3250[yy3250 * w3250 + xx3250].toInt() and 0xff) != 0
+                    ) {
+                        return true
+                    }
+                }
+            }
+            return false
+        }
+
+        var input113250 = 0
+        var input133250 = 0
+        var retained113250 = 0
+        var retained133250 = 0
+        for (y3250 in 0 until h3250) {
+            for (x3250 in 0 until w3250) {
+                val idx3250 = y3250 * w3250 + x3250
+                val from113250 = (binary113250[idx3250].toInt() and 0xff) != 0
+                val from133250 = (binary133250[idx3250].toInt() and 0xff) != 0
+                if (from113250) {
+                    input113250++
+                    if (hasNearby3250(binary133250, x3250, y3250)) {
+                        out3250[idx3250] = 0xff.toByte()
+                        retained113250++
+                    }
+                }
+                if (from133250) {
+                    input133250++
+                    if (hasNearby3250(binary113250, x3250, y3250)) {
+                        out3250[idx3250] = 0xff.toByte()
+                        retained133250++
+                    }
+                }
+            }
+        }
+        val unique3250 = out3250.count { (it.toInt() and 0xff) != 0 }
+        Log.d(
+            TAG,
+            "GLOBAL_FIL_MIX11_13_3250[" + eye3250 + "] " +
+                "strictLtMm=1.0 pxPerMm=" + fmt43250(pxPerMm3250) +
+                " input11=" + input113250 + " input13=" + input133250 +
+                " retained11=" + retained113250 + " retained13=" + retained133250 +
+                " uniqueMix=" + unique3250 + " rule=BIDIRECTIONAL_EUCLIDEAN"
+        )
+        return out3250
+    }
+
+    data class ComparisonEye3250(
+        val side3250: String,
+        val grayU83250: ByteArray,
+        val width3250: Int,
+        val height3250: Int,
+        val evidenceBinaryU83250: ByteArray?,
+        val fit3250: Result3250
+    )
+
+    /**
+     * SOLO UN PNG POR AUTORIDAD: ambos ojos y sus propios ajustes, métricas
+     * de V10 por ojo y mediciones clínicas oficiales claramente separadas.
+     * Nunca guarda bitmaps OD/OI individuales en galería.
+     */
+    fun saveComparisonBothToGallery3250(
+        ctx3250: Context,
+        authority3250: String,
+        od3250: ComparisonEye3250,
+        oi3250: ComparisonEye3250,
+        officialMetricLines3250: List<String>,
+        filename3250: String
+    ): String? {
+        val eyes3250 = listOf(od3250, oi3250)
+        if (eyes3250.any {
+                it.width3250 <= 0 || it.height3250 <= 0 ||
+                it.grayU83250.size < it.width3250 * it.height3250 ||
+                (it.evidenceBinaryU83250 != null &&
+                    it.evidenceBinaryU83250.size != it.width3250 * it.height3250)
+            }
+        ) {
+            Log.w(TAG, "GLOBAL_FIL_COMPARE3250 invalid_eye_roi " + authority3250)
+            return null
+        }
+
+        val headerH3250 = 70
+        val imageH3250 = max(od3250.height3250, oi3250.height3250)
+        val metricsStart3250 = headerH3250 + imageH3250 + 24
+        val metricRowH3250 = 18
+        val globalStart3250 = metricsStart3250 + 7 * metricRowH3250 + 16
+        val width3250 = od3250.width3250 + oi3250.width3250
+        val height3250 = globalStart3250 + (officialMetricLines3250.size + 2) * metricRowH3250 + 20
+        val out3250 = Bitmap.createBitmap(width3250, height3250, Bitmap.Config.ARGB_8888)
+
+        return try {
+            val canvas3250 = Canvas(out3250)
+            canvas3250.drawColor(Color.BLACK)
+            val whiteText3250 = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = Color.WHITE
+                textSize = 14f
+                style = Paint.Style.FILL
+            }
+            val mutedText3250 = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = Color.LTGRAY
+                textSize = 12f
+                style = Paint.Style.FILL
+            }
+            val yellow3250 = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = Color.YELLOW
+                style = Paint.Style.STROKE
+                strokeWidth = 2f
+            }
+            val green3250 = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = Color.GREEN
+                style = Paint.Style.STROKE
+                strokeWidth = 2.4f
+            }
+            val cyan3250 = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = Color.CYAN
+                style = Paint.Style.FILL
+            }
+            val magenta3250 = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = Color.MAGENTA
+                style = Paint.Style.FILL
+            }
+
+            canvas3250.drawText("GLOBAL FIL V10 - " + authority3250 + " - AUDIT ONLY", 8f, 19f, whiteText3250)
+            canvas3250.drawText(
+                "WHITE=evidence  CYAN=pupil radial  YELLOW=V9  GREEN=fit " + authority3250,
+                8f, 39f, mutedText3250
+            )
+            canvas3250.drawText("OD / OI: ajustes independientes sobre la MISMA captura", 8f, 57f, mutedText3250)
+
+            fun drawEye3250(eye3250: ComparisonEye3250, xOffset3250: Int) {
+                val n3250 = eye3250.width3250 * eye3250.height3250
+                val rgbPixels3250 = IntArray(n3250)
+                for (idx3250 in 0 until n3250) {
+                    val g3250 = eye3250.grayU83250[idx3250].toInt() and 0xff
+                    val edge3250 = eye3250.evidenceBinaryU83250
+                    rgbPixels3250[idx3250] =
+                        if (edge3250 != null && (edge3250[idx3250].toInt() and 0xff) != 0) {
+                            Color.WHITE
+                        } else {
+                            Color.rgb(g3250, g3250, g3250)
+                        }
+                }
+                val img3250 = Bitmap.createBitmap(
+                    eye3250.width3250, eye3250.height3250, Bitmap.Config.ARGB_8888
+                )
+                try {
+                    img3250.setPixels(rgbPixels3250, 0, eye3250.width3250, 0, 0,
+                        eye3250.width3250, eye3250.height3250)
+                    canvas3250.drawBitmap(img3250, xOffset3250.toFloat(), headerH3250.toFloat(), null)
+                } finally {
+                    img3250.recycle()
+                }
+
+                canvas3250.save()
+                canvas3250.translate(xOffset3250.toFloat(), headerH3250.toFloat())
+                eye3250.fit3250.pairedEvidencePtsPx3250.forEach {
+                    canvas3250.drawCircle(it.x, it.y, 1.9f, cyan3250)
+                }
+                drawPath3250(canvas3250, eye3250.fit3250.initialFilPtsPx3250, yellow3250, true)
+                if (eye3250.fit3250.available3250) {
+                    drawPath3250(canvas3250, eye3250.fit3250.transformedFilPtsPx3250, green3250, true)
+                }
+                eye3250.fit3250.v8Left3250?.let {
+                    canvas3250.drawCircle(it.x, it.y, 3.4f, cyan3250)
+                }
+                eye3250.fit3250.v8Right3250?.let {
+                    canvas3250.drawCircle(it.x, it.y, 3.4f, magenta3250)
+                }
+                canvas3250.restore()
+
+                val r3250 = eye3250.fit3250
+                val mm3250 = r3250.scalePxPerMm3250
+                val medianMm3250 =
+                    if (mm3250.isFinite() && mm3250 > 0f) r3250.trimmedMedianPx3250 / mm3250 else Float.NaN
+                val p80Mm3250 =
+                    if (mm3250.isFinite() && mm3250 > 0f) r3250.p80Px3250 / mm3250 else Float.NaN
+                val rows3250 = listOf(
+                    eye3250.side3250 + " source=" + authority3250 + " fit=" + (if (r3250.available3250) "OK" else "UNAVAILABLE"),
+                    "scale=" + fmt43250(mm3250) + " px/mm",
+                    "tx=" + fmt23250(r3250.txPx3250) + " ty=" + fmt23250(r3250.tyPx3250) + " px",
+                    "rot=" + fmt33250(r3250.rotationDeg3250) + " deg",
+                    "cov=" + fmt33250(r3250.coverage3250) + " sectors=" + r3250.supportedSectorCount3250 + "/4",
+                    "med=" + fmt23250(r3250.trimmedMedianPx3250) + "px/" + fmt23250(medianMm3250) +
+                        "mm p80=" + fmt23250(r3250.p80Px3250) + "px/" + fmt23250(p80Mm3250) + "mm",
+                    "rays=" + r3250.pairedColumnCount3250 + "/800 evid=" +
+                        r3250.evidencePointCount3250 + " candidates=" + r3250.candidateCount3250
+                )
+                rows3250.forEachIndexed { idx3250, row3250 ->
+                    canvas3250.drawText(
+                        row3250,
+                        xOffset3250.toFloat() + 7f,
+                        metricsStart3250.toFloat() + idx3250 * metricRowH3250,
+                        if (idx3250 == 0) whiteText3250 else mutedText3250
+                    )
+                }
+            }
+
+            drawEye3250(od3250, 0)
+            drawEye3250(oi3250, od3250.width3250)
+
+            val separator3250 = Paint().apply { color = Color.DKGRAY; strokeWidth = 1f }
+            canvas3250.drawLine(0f, globalStart3250.toFloat()-12f,
+                width3250.toFloat(), globalStart3250.toFloat()-12f, separator3250)
+            canvas3250.drawText(
+                "METRICAS OFICIALES (NO RECALCULADAS POR V10)",
+                8f, globalStart3250.toFloat(), whiteText3250
+            )
+            officialMetricLines3250.forEachIndexed { idx3250, line3250 ->
+                canvas3250.drawText(
+                    line3250, 8f, globalStart3250.toFloat() + (idx3250 + 1) * metricRowH3250,
+                    mutedText3250
+                )
+            }
+
+            val uri3250 = EdgeMapPolylineDebugRenderer3250.saveBitmapToGallery3250(
+                ctx3250, out3250, filename3250
+            )
+            Log.d(TAG, "GLOBAL_FIL_COMPARE_SAVED3250 authority=" + authority3250 +
+                " odFit=" + od3250.fit3250.available3250 +
+                " oiFit=" + oi3250.fit3250.available3250 +
+                " filename=" + filename3250 + " uri=" + uri3250)
+            uri3250
+        } catch (t3250: Throwable) {
+            Log.e(TAG, "GLOBAL_FIL_COMPARE3250 failed authority=" + authority3250, t3250)
+            null
+        } finally {
+            out3250.recycle()
+        }
+    }
+
     fun dump3250(
         ctx3250: Context,
         side3250: String,
