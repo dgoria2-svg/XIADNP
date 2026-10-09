@@ -20,6 +20,7 @@ import java.util.Date
 import java.util.Locale
 import kotlin.math.atan2
 import kotlin.math.max
+import kotlin.math.min
 import kotlin.math.roundToInt
 import kotlin.math.sqrt
 
@@ -69,6 +70,9 @@ object DetectorBinaryEdgeAudit3250 {
     // La saturacion ya recortada por el sensor no puede recuperarse.
     private const val RGB_HIGHLIGHT_KNEE_3250 = 200.0
     private const val RGB_HIGHLIGHT_SLOPE_3250 = 0.30
+    // Experimento de densidad: desactivada para no mezclar dos variables.
+    // NO modificar la rama base; solo esta rama experimental.
+    private const val RGB_HIGHLIGHT_COMPRESSION_ENABLED_3250 = false
 
     private fun compressRgbHighlights3250(
         bgr3250: Mat,
@@ -593,11 +597,13 @@ object DetectorBinaryEdgeAudit3250 {
                     )
             }
 
-            // Atenuacion RGB previa a gradientes, igual para OD y OI.
-            compressRgbHighlights3250(
-                bgr3250 = bgr3250,
-                n3250 = n3250
-            )
+            // La compresion de brillos se desactiva SOLO en este experimento.
+            if (RGB_HIGHLIGHT_COMPRESSION_ENABLED_3250) {
+                compressRgbHighlights3250(
+                    bgr3250 = bgr3250,
+                    n3250 = n3250
+                )
+            }
 
             org.opencv.core.Core.split(
                 bgr3250,
@@ -905,6 +911,179 @@ object DetectorBinaryEdgeAudit3250 {
     }
 
     /**
+     * SOLO V10 EXPERIMENTAL: normalizar la DENSIDAD antes de Di Zenzo/NMS.
+     *
+     * Nunca se estira ni se recorta el contenido: INTER_AREA en RGBA (misma
+     * proporcion por ambos ejes) y reconstruccion de magnitud NMS en la
+     * cuadricula ORIGINAL del ROI (INTER_LINEAR) para conservar V9/pupilas.
+     *
+     * No se debe confundir la magnitud reinterpolada con precision subpixel:
+     * este camino prueba si la limpieza aporta evidencia util a V10.
+     * La foto original sigue inalterada y el registro sigue en sus pixeles.
+     */
+    private fun buildSpatialNormalizedVector3250(
+        stillBmp3250: Bitmap,
+        roiRectGlobal3250: Rect,
+        weakThreshold3250: Int,
+        eyeLabel3250: String
+    ): VectorColorResult3250 {
+
+        val roi3250 = clampRect3250(
+            roiRectGlobal3250,
+            stillBmp3250.width,
+            stillBmp3250.height
+        )
+        val sourceW3250 = roi3250.width()
+        val sourceH3250 = roi3250.height()
+        require(sourceW3250 > 4 && sourceH3250 > 4)
+
+        // Equivalente a una imagen completa 1280x960 (horizontal)
+        // o 960x1280 (vertical). No forzar 4:3 si el sensor no lo es.
+        val frameTargetW3250 =
+            if (stillBmp3250.width >= stillBmp3250.height) 1280 else 960
+        val frameTargetH3250 =
+            if (stillBmp3250.width >= stillBmp3250.height) 960 else 1280
+
+        val scale3250 = min(
+            1.0,
+            min(
+                frameTargetW3250.toDouble() / stillBmp3250.width.toDouble(),
+                frameTargetH3250.toDouble() / stillBmp3250.height.toDouble()
+            )
+        )
+
+        val scaledW3250 =
+            (sourceW3250 * scale3250).roundToInt().coerceIn(5, sourceW3250)
+        val scaledH3250 =
+            (sourceH3250 * scale3250).roundToInt().coerceIn(5, sourceH3250)
+
+        if (scaledW3250 == sourceW3250 && scaledH3250 == sourceH3250) {
+            Log.d(
+                TAG,
+                "DNPAPP_RGB_SPATIAL_NORM3250[$eyeLabel3250] " +
+                        "skipped=true frame=${stillBmp3250.width}x${stillBmp3250.height} " +
+                        "roi=${sourceW3250}x${sourceH3250} reason=no_downscale_needed"
+            )
+            return buildVectorColorEdge3250(
+                stillBmp3250,
+                roi3250,
+                weakThreshold3250
+            )
+        }
+
+        val originalRoiBmp3250 = Bitmap.createBitmap(
+            stillBmp3250,
+            roi3250.left,
+            roi3250.top,
+            sourceW3250,
+            sourceH3250
+        )
+        val inputRgba3250 = Mat()
+        val scaledRgba3250 = Mat()
+        var normalizedBmp3250: Bitmap? = null
+
+        try {
+            Utils.bitmapToMat(originalRoiBmp3250, inputRgba3250)
+            Imgproc.resize(
+                inputRgba3250,
+                scaledRgba3250,
+                Size(scaledW3250.toDouble(), scaledH3250.toDouble()),
+                0.0,
+                0.0,
+                Imgproc.INTER_AREA
+            )
+
+            val smallBmp3250 = Bitmap.createBitmap(
+                scaledW3250,
+                scaledH3250,
+                Bitmap.Config.ARGB_8888
+            )
+            normalizedBmp3250 = smallBmp3250
+            Utils.matToBitmap(scaledRgba3250, smallBmp3250)
+
+            // Mismo detector vectorial de siempre, en la resolucion normalizada.
+            val smallVector3250 = buildVectorColorEdge3250(
+                stillBmp3250 = smallBmp3250,
+                roiRectGlobal3250 = Rect(0, 0, scaledW3250, scaledH3250),
+                weakThreshold3250 = weakThreshold3250
+            )
+
+            val smallNms3250 = Mat(
+                scaledH3250,
+                scaledW3250,
+                CvType.CV_32FC1
+            )
+            val fullNms3250 = Mat()
+            val smallEdge3250 = Mat(
+                scaledH3250,
+                scaledW3250,
+                CvType.CV_8UC1
+            )
+            val fullEdge3250 = Mat()
+
+            try {
+                smallNms3250.put(0, 0, smallVector3250.nmsMagnitude3250)
+                Imgproc.resize(
+                    smallNms3250,
+                    fullNms3250,
+                    Size(sourceW3250.toDouble(), sourceH3250.toDouble()),
+                    0.0,
+                    0.0,
+                    Imgproc.INTER_LINEAR
+                )
+
+                smallEdge3250.put(0, 0, smallVector3250.edgePostU83250)
+                Imgproc.resize(
+                    smallEdge3250,
+                    fullEdge3250,
+                    Size(sourceW3250.toDouble(), sourceH3250.toDouble()),
+                    0.0,
+                    0.0,
+                    Imgproc.INTER_NEAREST
+                )
+
+                val nmsOriginalCoords3250 = FloatArray(sourceW3250 * sourceH3250)
+                fullNms3250.get(0, 0, nmsOriginalCoords3250)
+                val edgeOriginalCoords3250 = ByteArray(sourceW3250 * sourceH3250)
+                fullEdge3250.get(0, 0, edgeOriginalCoords3250)
+
+                Log.d(
+                    TAG,
+                    "DNPAPP_RGB_SPATIAL_NORM3250[$eyeLabel3250] " +
+                            "frame=${stillBmp3250.width}x${stillBmp3250.height} " +
+                            "roiOriginal=${sourceW3250}x${sourceH3250} " +
+                            "roiWorking=${scaledW3250}x${scaledH3250} " +
+                            "scaleX=${scaledW3250.toDouble() / sourceW3250} " +
+                            "scaleY=${scaledH3250.toDouble() / sourceH3250} " +
+                            "returned=${sourceW3250}x${sourceH3250} " +
+                            "down=INTER_AREA nmsBack=INTER_LINEAR " +
+                            "binBack=INTER_NEAREST highlights=OFF " +
+                            "geometryV9Changed=false"
+                )
+
+                // Solo el vector NMS vuelve a la cuadricula original; el
+                // P99 LOCAL y el corredor siguen en coordenadas de V9.
+                return smallVector3250.copy(
+                    w3250 = sourceW3250,
+                    h3250 = sourceH3250,
+                    nmsMagnitude3250 = nmsOriginalCoords3250,
+                    edgePostU83250 = edgeOriginalCoords3250
+                )
+            } finally {
+                fullEdge3250.release()
+                smallEdge3250.release()
+                fullNms3250.release()
+                smallNms3250.release()
+            }
+        } finally {
+            normalizedBmp3250?.recycle()
+            scaledRgba3250.release()
+            inputRgba3250.release()
+            originalRoiBmp3250.recycle()
+        }
+    }
+
+    /**
      * Non-Maximum Suppression clásico, cuantizado a 4 direcciones.
      *
      * Para cada píxel conserva la magnitud sólo si es un máximo local
@@ -1199,7 +1378,8 @@ object DetectorBinaryEdgeAudit3250 {
         eyeLabel3250: String,
         v9FilPtsLocal3250: List<PointF>,
         v9PxPerMm3250: Float,
-        corridorHalfWidthMm3250: Float = 5.0f
+        corridorHalfWidthMm3250: Float = 5.0f,
+        spatialNormalized3250: Boolean = false
     ): CorridorResult3250? {
 
         if (
@@ -1218,11 +1398,20 @@ object DetectorBinaryEdgeAudit3250 {
 
         val weakThreshold3250 = RGB_VECTOR_WEAK_3250
         val vector3250 =
-            buildVectorColorEdge3250(
-                stillBmp3250 = stillBmp3250,
-                roiRectGlobal3250 = roiRectGlobal3250,
-                weakThreshold3250 = weakThreshold3250
-            )
+            if (spatialNormalized3250) {
+                buildSpatialNormalizedVector3250(
+                    stillBmp3250 = stillBmp3250,
+                    roiRectGlobal3250 = roiRectGlobal3250,
+                    weakThreshold3250 = weakThreshold3250,
+                    eyeLabel3250 = eyeLabel3250
+                )
+            } else {
+                buildVectorColorEdge3250(
+                    stillBmp3250 = stillBmp3250,
+                    roiRectGlobal3250 = roiRectGlobal3250,
+                    weakThreshold3250 = weakThreshold3250
+                )
+            }
 
         val w3250 = vector3250.w3250
         val h3250 = vector3250.h3250
@@ -1409,13 +1598,18 @@ object DetectorBinaryEdgeAudit3250 {
                 w3250 = w3250,
                 h3250 = h3250,
                 baseName3250 =
-                    "${eyeLabel3250}_EDGE_DNPAPP_12_RGB_VECTOR_NMS_V9_CORRIDOR_LOCALP99_W${weakThreshold3250}_S85_3250"
+                    if (spatialNormalized3250) {
+                        "${eyeLabel3250}_EDGE_DNPAPP_13_RGB_SPATIAL_1280_LOCALP99_W${weakThreshold3250}_S85_3250"
+                    } else {
+                        "${eyeLabel3250}_EDGE_DNPAPP_12_RGB_VECTOR_NMS_V9_CORRIDOR_LOCALP99_W${weakThreshold3250}_S85_3250"
+                    }
             )
 
             Log.d(
                 TAG,
                 "DNPAPP_RGB_VECTOR_LOCAL_CORRIDOR3250[$eyeLabel3250] " +
                         "halfWidthMm=$corridorHalfWidthMm3250 " +
+                        "spatialNormalized=$spatialNormalized3250 " +
                         "halfWidthPx=${"%.2f".format(Locale.US, halfWidthPx3250)} " +
                         "corridorPx=$corridorCount3250 " +
                         "globalCap=${"%.3f".format(Locale.US, vector3250.capMagnitude3250)} " +
