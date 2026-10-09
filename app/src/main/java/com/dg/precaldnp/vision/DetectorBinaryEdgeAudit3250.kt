@@ -63,16 +63,16 @@ object DetectorBinaryEdgeAudit3250 {
     // Umbrales iguales para ambos ojos; no elegir segun una captura aislada.
     private const val RGB_VECTOR_CAP_PCTL_3250 = 0.99
     private const val RGB_VECTOR_WEAK_3250 = 30
-    private const val RGB_VECTOR_STRONG_3250 = 85
+    private const val RGB_VECTOR_STRONG_3250 = 60
 
     // Experimento RGB V10: comprimir altas luces ANTES de Scharr/Di Zenzo.
     // Transformacion tonal monotona, sin inpainting ni borrado de pixeles.
     // La saturacion ya recortada por el sensor no puede recuperarse.
     private const val RGB_HIGHLIGHT_KNEE_3250 = 200.0
     private const val RGB_HIGHLIGHT_SLOPE_3250 = 0.30
-    // Experimento de densidad: desactivada para no mezclar dos variables.
+    // Prueba pedida: comprimir altas luces antes de Scharr/Di Zenzo.
     // NO modificar la rama base; solo esta rama experimental.
-    private const val RGB_HIGHLIGHT_COMPRESSION_ENABLED_3250 = false
+    private const val RGB_HIGHLIGHT_COMPRESSION_ENABLED_3250 = true
 
     private fun compressRgbHighlights3250(
         bgr3250: Mat,
@@ -233,7 +233,7 @@ object DetectorBinaryEdgeAudit3250 {
             w3250 = vectorResult3250.w3250,
             h3250 = vectorResult3250.h3250,
             baseName3250 =
-                "${eyeLabel3250}_EDGE_DNPAPP_10_RGB_VECTOR_P99_W${weakThreshold3250}_S85_NMS_NOMASK_3250"
+                "${eyeLabel3250}_EDGE_DNPAPP_10_RGB_VECTOR_P99_W${weakThreshold3250}_S${RGB_VECTOR_STRONG_3250}_NMS_NOMASK_3250"
         )
 
         Log.d(
@@ -517,7 +517,7 @@ object DetectorBinaryEdgeAudit3250 {
      *
      * BGR -> Gaussian 3x3 por canal -> Scharr X/Y CV_32F ->
      * tensor de estructura de color (Di Zenzo) -> magnitud + dirección dominante ->
-     * NMS 4-direcciones -> normalización P99 -> histéresis 30/85 en OD y OI.
+     * NMS 4-direcciones -> normalización P99 -> histéresis 30/60 en OD y OI.
      *
      * En este snapshot close=0, bridge=0 y dilate=0, por lo que la salida
      * refleja únicamente gradiente vectorial + NMS + histéresis.
@@ -597,7 +597,7 @@ object DetectorBinaryEdgeAudit3250 {
                     )
             }
 
-            // La compresion de brillos se desactiva SOLO en este experimento.
+            // Compresion tonal activa: altas luces a gris claro, sin recuperar saturaciones.
             if (RGB_HIGHLIGHT_COMPRESSION_ENABLED_3250) {
                 compressRgbHighlights3250(
                     bgr3250 = bgr3250,
@@ -1057,7 +1057,7 @@ object DetectorBinaryEdgeAudit3250 {
                             "scaleY=${scaledH3250.toDouble() / sourceH3250} " +
                             "returned=${sourceW3250}x${sourceH3250} " +
                             "down=INTER_AREA nmsBack=INTER_LINEAR " +
-                            "binBack=INTER_NEAREST highlights=OFF " +
+                            "binBack=INTER_NEAREST highlights=ON " +
                             "geometryV9Changed=false"
                 )
 
@@ -1599,9 +1599,9 @@ object DetectorBinaryEdgeAudit3250 {
                 h3250 = h3250,
                 baseName3250 =
                     if (spatialNormalized3250) {
-                        "${eyeLabel3250}_EDGE_DNPAPP_13_RGB_SPATIAL_2016_LOCALP99_W${weakThreshold3250}_S85_3250"
+                        "${eyeLabel3250}_EDGE_DNPAPP_13_RGB_SPATIAL_2016_LOCALP99_W${weakThreshold3250}_S${RGB_VECTOR_STRONG_3250}_3250"
                     } else {
-                        "${eyeLabel3250}_EDGE_DNPAPP_12_RGB_VECTOR_NMS_V9_CORRIDOR_LOCALP99_W${weakThreshold3250}_S85_3250"
+                        "${eyeLabel3250}_EDGE_DNPAPP_12_RGB_VECTOR_NMS_V9_CORRIDOR_LOCALP99_W${weakThreshold3250}_S${RGB_VECTOR_STRONG_3250}_3250"
                     }
             )
 
