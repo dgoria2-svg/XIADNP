@@ -24,7 +24,7 @@
     <string name="capture_processing">جار معالجة التتبع…</string>
     <string name="capture_no_ref_guide">لم يتم اكتشاف دليل 100 مم.</string>
     <string name="capture_trace_failed">تعذر تتبع العدسة.</string>
-    <string name="capture_face_hint">ضع المريض على بعد 1 م، مع النظر إلى الأمام. عندما تتطابق حلقة الإطار مع المحيط الأخضر، التقط الصورة.</string>
+    <string name="capture_face_hint">وجّه المريض للنظر للأمام. ستُلتقط الصورة تلقائيًا عندما يتحول المؤشر إلى الأخضر.</string>
     <string name="capture_face_cd_capture">التقاط صورة الوجه</string>
     <string name="capture_face_order_label">الطلب: %1$s</string>
     <string name="capture_face_debug_placeholder">ستظهر هنا معلومات العدسة والمقياس (وضع debug).</string>
@@ -131,4 +131,7 @@
     <string name="results_precal_estimated_curve_fmt">الانحناء المقدر: Base %1$d</string>
     <string name="results_precal_estimated_curve_unavailable">الانحناء المقدر: --</string>
 
+
+    <string name="capture_auto_position_3250">اضبط المسافة</string>
+    <string name="capture_auto_ready_3250">جاهز · تلقائي</string>
 </resources>
