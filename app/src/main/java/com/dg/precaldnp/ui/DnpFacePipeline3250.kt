@@ -1393,56 +1393,8 @@ object DnpFacePipeline3250 {
                     "oiBefore=${edgePolysOi3250.polylines.size} oiAfter=${officialEdgePolysOi3250.size}"
         )
 
-        // ==============================================================
-        // DEBUG MINIMO: POLILINEAS REALMENTE USADAS POR RADIAL Y V10.
-        // V2 -> HARD -> contornos -> estructural -> periocular.
-        // Aca todavia NO se corrigio/anclo el FIL.
-        // ==============================================================
-        if (DEBUG_DNP_AUTHORITY_V10_DUMPS_3250) {
-            val polyUsedOdResult3250 =
-                EdgeMapPolylineDebug3250.Result3250(
-                    polylines = officialEdgePolysOd3250,
-                    width = edgePackOd3250.w3250,
-                    height = edgePackOd3250.h3250
-                )
-
-            val polyUsedOiResult3250 =
-                EdgeMapPolylineDebug3250.Result3250(
-                    polylines = officialEdgePolysOi3250,
-                    width = edgePackOi3250.w3250,
-                    height = edgePackOi3250.h3250
-                )
-
-            traceStage3250("dnp_v2_poly_used_od_dump") {
-                com.dg.precaldnp.vision.EdgeMapPolylineDebugRenderer3250.dump3250(
-                    context = ctx,
-                    edgeU8 = ByteArray(edgePackOd3250.w3250 * edgePackOd3250.h3250),
-                    w = edgePackOd3250.w3250,
-                    h = edgePackOd3250.h3250,
-                    result = polyUsedOdResult3250,
-                    name = "OD_POLY_USED_3250.png",
-                    drawIndex = false,
-                    strokePx = 2f,
-                    pointRadiusPx = 0f,
-                    maxItemsToLog = 0
-                )
-            }
-
-            traceStage3250("dnp_v2_poly_used_oi_dump") {
-                com.dg.precaldnp.vision.EdgeMapPolylineDebugRenderer3250.dump3250(
-                    context = ctx,
-                    edgeU8 = ByteArray(edgePackOi3250.w3250 * edgePackOi3250.h3250),
-                    w = edgePackOi3250.w3250,
-                    h = edgePackOi3250.h3250,
-                    result = polyUsedOiResult3250,
-                    name = "OI_POLY_USED_3250.png",
-                    drawIndex = false,
-                    strokePx = 2f,
-                    pointRadiusPx = 0f,
-                    maxItemsToLog = 0
-                )
-            }
-        }
+        // PNG de polilineas POLY_USED omitidos en este experimento.
+        // El calculo de polilineas y DNP_RIM_EXPERIMENT_POLYS3250 siguen activos.
 
         val preSeedPupilOdLocal3250 = PointF(
             pm.pupilOdForRoi.x - edgePackOd3250.roiRectGlobal3250.left,
