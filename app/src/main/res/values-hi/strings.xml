@@ -24,7 +24,7 @@
     <string name="capture_processing">ट्रेस प्रोसेस हो रहा है…</string>
     <string name="capture_no_ref_guide">100 mm गाइड नहीं मिला।</string>
     <string name="capture_trace_failed">लेंस ट्रेस नहीं हो सका।</string>
-    <string name="capture_face_hint">रोगी को 1 m दूरी पर सामने देखने दें। जब फ्रेम रिम हरे कंटूर से मिल जाए, कैप्चर करें।</string>
+    <string name="capture_face_hint">मरीज को सामने देखने दें। संकेतक हरा होने पर फोटो अपने आप ली जाएगी।</string>
     <string name="capture_face_cd_capture">चेहरे की फोटो कैप्चर करें</string>
     <string name="capture_face_order_label">ऑर्डर: %1$s</string>
     <string name="capture_face_debug_placeholder">लेंस और स्केल की जानकारी यहां दिखाई जाएगी (debug mode)।</string>
@@ -131,4 +131,7 @@
     <string name="results_precal_estimated_curve_fmt">अनुमानित वक्र: Base %1$d</string>
     <string name="results_precal_estimated_curve_unavailable">अनुमानित वक्र: --</string>
 
+
+    <string name="capture_auto_position_3250">दूरी समायोजित करें</string>
+    <string name="capture_auto_ready_3250">तैयार · ऑटो</string>
 </resources>
