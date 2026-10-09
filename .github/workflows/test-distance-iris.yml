@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - test-distance-iris
+      - experiment/v10-rgb-density-1280-20261009
 
 jobs:
   assemble-debug:
