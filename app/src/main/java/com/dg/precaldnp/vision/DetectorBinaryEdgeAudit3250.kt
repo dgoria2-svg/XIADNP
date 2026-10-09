@@ -183,14 +183,7 @@ object DetectorBinaryEdgeAudit3250 {
                 softVetoMaskU83250 = softVetoMaskU83250
             )
 
-        saveU8Png3250(
-            ctx3250 = ctx3250,
-            dataU83250 = result3250.edgePostU83250,
-            w3250 = result3250.w3250,
-            h3250 = result3250.h3250,
-            baseName3250 =
-                "${eyeLabel3250}_EDGE_DNPAPP_07_DETECTOR_INPUT_NOMASK_3250"
-        )
+        // PNG #07 omitido en esta prueba; su cómputo y log se conservan.
 
         val colorResult3250 =
             buildColorFused3250(
@@ -198,14 +191,7 @@ object DetectorBinaryEdgeAudit3250 {
                 roiRectGlobal3250 = roiRectGlobal3250
             )
 
-        saveU8Png3250(
-            ctx3250 = ctx3250,
-            dataU83250 = colorResult3250.edgePostU83250,
-            w3250 = colorResult3250.w3250,
-            h3250 = colorResult3250.h3250,
-            baseName3250 =
-                "${eyeLabel3250}_EDGE_DNPAPP_09_RGB_FUSED_BINARY_NOMASK_3250"
-        )
+        // PNG #09 omitido en esta prueba; su cómputo y log se conservan.
 
         Log.d(
             TAG,
