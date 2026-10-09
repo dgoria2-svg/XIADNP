@@ -4015,6 +4015,103 @@ object DnpFacePipeline3250 {
         val metricsForUi3250 =
             metricsPiece3250
 
+        // =============================================================
+        // GALERIA - EXACTAMENTE TRES COMPARATIVOS V10 POR CAPTURA:
+        // OD + OI y sus metricas de ajuste independientes en cada PNG.
+        // Las metricas clinicas oficiales son las del pipeline, NO V10.
+        // La imagen final oficial sigue en cache mediante el render normal.
+        // =============================================================
+        if (DEBUG_DNP_AUTHORITY_V10_DUMPS_3250) {
+            val officialMetricLines3250 = listOf(
+                "DNP OD=" + fmtD3250(metricsForUi3250.dnpOdMm) +
+                    " OI=" + fmtD3250(metricsForUi3250.dnpOiMm) +
+                    " TOTAL=" + fmtD3250(metricsForUi3250.dnpTotalMm) + " mm",
+                "PUENTE=" + fmtD3250(metricsForUi3250.bridgeMm) +
+                    " ALT OD=" + fmtD3250(metricsForUi3250.heightOdMm) +
+                    " ALT OI=" + fmtD3250(metricsForUi3250.heightOiMm) + " mm",
+                "DIAM OD=" + fmtD3250(metricsForUi3250.diamUtilOdMm) +
+                    " DIAM OI=" + fmtD3250(metricsForUi3250.diamUtilOiMm) + " mm",
+                "FIL HBOX=" + fmtD3250(filHboxMm) +
+                    " VBOX=" + fmtD3250(filVboxMm) + " mm",
+                "Fuente: medicion oficial congelada; V10 solo AUDIT."
+            )
+            val compareStamp3250 =
+                SimpleDateFormat("yyyyMMdd_HHmmss_SSS", Locale.US).format(Date())
+
+            fun saveAuthority3250(
+                authority3250: String,
+                odFit3250: GlobalFilRegistration3250.Result3250,
+                oiFit3250: GlobalFilRegistration3250.Result3250,
+                odBinary3250: ByteArray?,
+                oiBinary3250: ByteArray?,
+                filename3250: String
+            ): String? {
+                return GlobalFilRegistration3250.saveComparisonBothToGallery3250(
+                    ctx3250 = ctx,
+                    authority3250 = authority3250,
+                    od3250 = GlobalFilRegistration3250.ComparisonEye3250(
+                        side3250 = "OD",
+                        grayU83250 = edgePackOd3250.grayU83250,
+                        width3250 = edgePackOd3250.w3250,
+                        height3250 = edgePackOd3250.h3250,
+                        evidenceBinaryU83250 = odBinary3250,
+                        fit3250 = odFit3250
+                    ),
+                    oi3250 = GlobalFilRegistration3250.ComparisonEye3250(
+                        side3250 = "OI",
+                        grayU83250 = edgePackOi3250.grayU83250,
+                        width3250 = edgePackOi3250.w3250,
+                        height3250 = edgePackOi3250.h3250,
+                        evidenceBinaryU83250 = oiBinary3250,
+                        fit3250 = oiFit3250
+                    ),
+                    officialMetricLines3250 = officialMetricLines3250,
+                    filename3250 = filename3250
+                )
+            }
+
+            val compare11Uri3250 = traceStage3250("v10_compare_auth11_save") {
+                saveAuthority3250(
+                    authority3250 = "AUTH11",
+                    odFit3250 = v10Fit11Od3250,
+                    oiFit3250 = v10Fit11Oi3250,
+                    odBinary3250 = rgbVectorCorridorOd3250?.edgeU83250,
+                    oiBinary3250 = rgbVectorCorridorOi3250?.edgeU83250,
+                    filename3250 = "DNP_COMPARE_AUTH11_" + compareStamp3250 + ".png"
+                )
+            }
+            val compare13Uri3250 = traceStage3250("v10_compare_auth13_save") {
+                saveAuthority3250(
+                    authority3250 = "AUTH13",
+                    odFit3250 = v10Fit13Od3250,
+                    oiFit3250 = v10Fit13Oi3250,
+                    odBinary3250 = rgbVectorSpatialOd3250?.edgeU83250,
+                    oiBinary3250 = rgbVectorSpatialOi3250?.edgeU83250,
+                    filename3250 = "DNP_COMPARE_AUTH13_" + compareStamp3250 + ".png"
+                )
+            }
+            val compareMixUri3250 = traceStage3250("v10_compare_mix11_13_save") {
+                saveAuthority3250(
+                    authority3250 = "MIX11_13_LT1MM",
+                    odFit3250 = v10FitMixOd3250,
+                    oiFit3250 = v10FitMixOi3250,
+                    odBinary3250 = v10MixOdU83250,
+                    oiBinary3250 = v10MixOiU83250,
+                    filename3250 = "DNP_COMPARE_MIX11_13_" + compareStamp3250 + ".png"
+                )
+            }
+
+            // En Results, mantener el preview del calce #13 actual.
+            v10ResultsPreviewUri3250 = compare13Uri3250
+            Log.d(
+                TAG,
+                "GLOBAL_FIL_THREE_COMPARISONS3250 auth11=" + compare11Uri3250 +
+                    " auth13=" + compare13Uri3250 + " mix11_13=" + compareMixUri3250 +
+                    " galleryOnlyThree=true metricsOfficialUnchanged=true"
+            )
+        }
+
+
         Log.d(
             TAG,
             "V9_FINAL_SWITCH3250 " +
