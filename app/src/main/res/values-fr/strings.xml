@@ -24,7 +24,7 @@
     <string name="capture_processing">Traitement du tracé…</string>
     <string name="capture_no_ref_guide">Le guide de 100 mm n’a pas été détecté.</string>
     <string name="capture_trace_failed">Impossible de tracer le verre.</string>
-    <string name="capture_face_hint">Placez le patient à 1 m, regard droit devant. Lorsque le cerclage de la monture correspond au contour vert, capturez.</string>
+    <string name="capture_face_hint">Placez le patient face à la caméra. La photo est prise automatiquement lorsque le voyant devient vert.</string>
     <string name="capture_face_cd_capture">Capturer la photo du visage</string>
     <string name="capture_face_order_label">Commande : %1$s</string>
     <string name="capture_face_debug_placeholder">Les informations du verre et de l’échelle seront affichées ici (mode debug).</string>
@@ -131,4 +131,7 @@
     <string name="results_precal_estimated_curve_fmt">Courbure estimée : Base %1$d</string>
     <string name="results_precal_estimated_curve_unavailable">Courbure estimée : --</string>
 
+
+    <string name="capture_auto_position_3250">AJUSTER DISTANCE</string>
+    <string name="capture_auto_ready_3250">PRÊT · AUTO</string>
 </resources>
