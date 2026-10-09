@@ -265,25 +265,13 @@ class DnpFilOverlayFrame3250 @JvmOverloads constructor(
             distanceMm3250 != null &&
                     distanceSampleCount3250 >= 5
 
+        // Naranja desde el inicio: VERDE solo cuando el mismo estado
+        // que habilita el autodisparo esta listo.
         contourPaint3250.color =
-            if (!distanceReady3250) {
-                Color.rgb(
-                    0,
-                    255,
-                    0
-                )
-            } else if (distanceInTargetBand3250) {
-                Color.rgb(
-                    0,
-                    200,
-                    83
-                )
+            if (distanceReady3250 && distanceInTargetBand3250) {
+                Color.rgb(0, 200, 83)
             } else {
-                Color.rgb(
-                    255,
-                    152,
-                    0
-                )
+                Color.rgb(255, 152, 0)
             }
 
         // Contornos
@@ -300,65 +288,31 @@ class DnpFilOverlayFrame3250 @JvmOverloads constructor(
         )
     }
 
-    private fun drawDistanceBadge3250(
-        canvas3250: Canvas
-    ) {
-
-        val distance3250 =
-            distanceMm3250
-                ?: return
-
+    private fun drawDistanceBadge3250(canvas3250: Canvas) {
+        // No publicar metros ni milimetros: el indicador es solo una
+        // autorizacion visual (naranja=esperar, verde=autodisparo).
         val ready3250 =
-            distanceSampleCount3250 >= 5
+            distanceMm3250 != null &&
+                    distanceSampleCount3250 >= 5 &&
+                    distanceInTargetBand3250
 
         distanceBadgePaint3250.color =
-            if (!ready3250) {
-                Color.argb(
-                    210,
-                    90,
-                    90,
-                    90
-                )
-            } else if (distanceInTargetBand3250) {
-                Color.argb(
-                    225,
-                    0,
-                    160,
-                    70
-                )
+            if (ready3250) {
+                Color.argb(225, 0, 160, 70)
             } else {
-                Color.argb(
-                    225,
-                    230,
-                    120,
-                    0
-                )
+                Color.argb(225, 230, 120, 0)
             }
 
-        val badgeWidth3250 =
-            dp(178f)
-
-        val badgeHeight3250 =
-            dp(42f)
-
-        val left3250 =
-            (
-                    width -
-                            badgeWidth3250
-                    ) * 0.5f
-
-        val top3250 =
-            dp(14f)
-
-        val rect3250 =
-            RectF(
-                left3250,
-                top3250,
-                left3250 +
-                        badgeWidth3250,
-                top3250 +
-                        badgeHeight3250
-            )
+        val badgeWidth3250 = dp(178f)
+        val badgeHeight3250 = dp(42f)
+        val left3250 = (width - badgeWidth3250) * 0.5f
+        val top3250 = dp(14f)
+        val rect3250 = RectF(
+            left3250,
+            top3250,
+            left3250 + badgeWidth3250,
+            top3250 + badgeHeight3250
+        )
 
         canvas3250.drawRoundRect(
             rect3250,
@@ -367,32 +321,17 @@ class DnpFilOverlayFrame3250 @JvmOverloads constructor(
             distanceBadgePaint3250
         )
 
-        val suffix3250 =
-            when {
-                !ready3250 ->
-                    " CAL"
-
-                distanceInTargetBand3250 ->
-                    " OK"
-
-                else ->
-                    ""
-            }
-
         val text3250 =
-            String.format(
-                Locale.US,
-                "DIST %.2f m%s",
-                distance3250 / 1000.0,
-                suffix3250
-            )
+            if (ready3250) {
+                context.getString(com.dg.precaldnp.R.string.capture_auto_ready_3250)
+            } else {
+                context.getString(com.dg.precaldnp.R.string.capture_auto_position_3250)
+            }
 
         val baseline3250 =
             rect3250.centerY() -
-                    (
-                            distanceTextPaint3250.ascent() +
-                                    distanceTextPaint3250.descent()
-                            ) * 0.5f
+                    (distanceTextPaint3250.ascent() +
+                            distanceTextPaint3250.descent()) * 0.5f
 
         canvas3250.drawText(
             text3250,
