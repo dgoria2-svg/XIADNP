@@ -67,16 +67,15 @@ class DnpFaceCaptureActivity : ComponentActivity() {
         private const val FIL_INNER_REDUCTION_TOTAL_MM_3250 = 1.0
         private const val FIL_OVER_INNER_MM_PER_SIDE_3250 =
             FIL_INNER_REDUCTION_TOTAL_MM_3250 / 2.0 // = 0.50 mm por lado
-        private const val DNP_TORCH_FILL_MS_3250 = 3000L
-        private const val DNP_TORCH_WARMUP_MS_3250 = 250L
+        // Maximo de exposicion continua del paciente a torch (watchdog REAL).
+        private const val DNP_TORCH_FILL_MS_3250 = 1600L
+        private const val DNP_TORCH_WARMUP_MS_3250 = 150L
 
-        // Burst experimental diagnóstico:
-        // torch encendido durante TODA la adquisición del burst.
-        // Se capturan hasta 10 ImageProxy dentro de 3 s; sólo la mejor queda como PNG lossless.
-        // La linterna se apaga cuando el orchestrator confirma que terminó
-        // la adquisición, antes del análisis/medición de la foto ganadora.
-        private const val DNP_BURST_DURATION_MS_3250 = 3000L
-        private const val DNP_BURST_MAX_SHOTS_3250 = 10
+        // Rafaga facial corta: el mejor JPEG se conserva en RAM durante captura.
+        // Se apaga torch antes de convertir/guardar el PNG full-res ganador.
+        // La duracion cuenta desde el primer pedido de foto, no desde torch ON.
+        private const val DNP_BURST_DURATION_MS_3250 = 1100L
+        private const val DNP_BURST_MAX_SHOTS_3250 = 3
         private const val DNP_BURST_COMPARE_K_3250 = 5
 
         const val EXTRA_CLEANUP_ON_EXIT_3250 = "extra_cleanup_on_exit_3250"
@@ -964,7 +963,7 @@ class DnpFaceCaptureActivity : ComponentActivity() {
         val cfg = DnpBurstOrchestrator3250.BurstConfig3250(
             durationMs = DNP_BURST_DURATION_MS_3250,
             maxShots = DNP_BURST_MAX_SHOTS_3250,
-            delayMs = 80L,
+            delayMs = 60L,
             topK = DNP_BURST_COMPARE_K_3250,
             perLightPhaseK3250 = 2
         )
@@ -1165,6 +1164,18 @@ class DnpFaceCaptureActivity : ComponentActivity() {
         torchFillActive3250 =
             true
 
+        // Corte real independiente de la duracion de CameraX o del guardado.
+        // Incluso si takePicture tarda o falla, la linterna NO espera al PNG.
+        val torchSafetyOff3250 = Runnable {
+            Log.w(
+                TAG,
+                "DNP_TORCH_SAFETY_TIMEOUT3250 maxOnMs=$DNP_TORCH_FILL_MS_3250"
+            )
+            stopTorchFill3250("safety_timeout")
+        }
+        torchFillOffRunnable3250 = torchSafetyOff3250
+        previewView.postDelayed(torchSafetyOff3250, DNP_TORCH_FILL_MS_3250)
+
         runCatching {
 
             cam3250
@@ -1198,16 +1209,11 @@ class DnpFaceCaptureActivity : ComponentActivity() {
             }
 
         /*
-         * IMPORTANTE:
-         * para esta prueba la linterna permanece ON durante toda la adquisición.
-         * No hay cambio de fase a mitad del burst.
-         *
          * Timeline:
-         *   torch ON
-         *   +250 ms warmup
-         *   t=0 burst start
-         *   adquisición completa
-         *   orchestrator -> onAcquisitionFinished -> torch OFF
+         *   torch ON + 150 ms para estabilizar AE.
+         *   burst hasta 1100 ms / 3 fotos.
+         *   torch OFF al terminar adquisicion (antes del PNG).
+         *   watchdog de 1600 ms desde ON, independiente de CameraX.
          */
         previewView.postDelayed(
             {
