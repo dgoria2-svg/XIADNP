@@ -64,6 +64,61 @@ object DetectorBinaryEdgeAudit3250 {
     private const val RGB_VECTOR_WEAK_3250 = 30
     private const val RGB_VECTOR_STRONG_3250 = 85
 
+    // Experimento RGB V10: comprimir altas luces ANTES de Scharr/Di Zenzo.
+    // Transformacion tonal monotona, sin inpainting ni borrado de pixeles.
+    // La saturacion ya recortada por el sensor no puede recuperarse.
+    private const val RGB_HIGHLIGHT_KNEE_3250 = 200.0
+    private const val RGB_HIGHLIGHT_SLOPE_3250 = 0.30
+
+    private fun compressRgbHighlights3250(
+        bgr3250: Mat,
+        n3250: Int
+    ) {
+        require(bgr3250.type() == CvType.CV_8UC3)
+        val data3250 = ByteArray(n3250 * 3)
+        bgr3250.get(0, 0, data3250)
+
+        var brightRaw3250 = 0
+        var clippedRaw3250 = 0
+        var adjusted3250 = 0
+
+        for (i3250 in 0 until n3250) {
+            val k3250 = i3250 * 3
+            val b3250 = data3250[k3250].toInt() and 0xff
+            val g3250 = data3250[k3250 + 1].toInt() and 0xff
+            val r3250 = data3250[k3250 + 2].toInt() and 0xff
+            val y3250 = 0.114 * b3250 + 0.587 * g3250 + 0.299 * r3250
+
+            if (y3250 >= 245.0) brightRaw3250++
+            if (b3250 == 255 && g3250 == 255 && r3250 == 255) clippedRaw3250++
+
+            if (y3250 <= RGB_HIGHLIGHT_KNEE_3250) continue
+
+            val targetY3250 =
+                RGB_HIGHLIGHT_KNEE_3250 +
+                        RGB_HIGHLIGHT_SLOPE_3250 * (y3250 - RGB_HIGHLIGHT_KNEE_3250)
+
+            // Un solo factor B/G/R para preservar la proporcion cromatica.
+            val factor3250 = targetY3250 / y3250
+            data3250[k3250] = (b3250 * factor3250).roundToInt().coerceIn(0, 255).toByte()
+            data3250[k3250 + 1] = (g3250 * factor3250).roundToInt().coerceIn(0, 255).toByte()
+            data3250[k3250 + 2] = (r3250 * factor3250).roundToInt().coerceIn(0, 255).toByte()
+            adjusted3250++
+        }
+
+        bgr3250.put(0, 0, data3250)
+
+        Log.d(
+            TAG,
+            "DNPAPP_RGB_HIGHLIGHT_COMPRESSION3250 " +
+                    "knee=$RGB_HIGHLIGHT_KNEE_3250 slope=$RGB_HIGHLIGHT_SLOPE_3250 " +
+                    "roiPx=$n3250 changedPx=$adjusted3250 " +
+                    "originalLuma245Plus=$brightRaw3250 clippedWhite255=$clippedRaw3250 " +
+                    "input=RGB output=RGB_COMPRESSED stage=BEFORE_SCHARR " +
+                    "recoveryOfClippedDetail=false"
+        )
+    }
+
     data class Result3250(
         val edgePostU83250: ByteArray,
         val w3250: Int,
@@ -537,6 +592,12 @@ object DetectorBinaryEdgeAudit3250 {
                         "DNPAPP_RGB_VECTOR_EDGE3250 channels inesperados=${rgba3250.channels()}"
                     )
             }
+
+            // Atenuacion RGB previa a gradientes, igual para OD y OI.
+            compressRgbHighlights3250(
+                bgr3250 = bgr3250,
+                n3250 = n3250
+            )
 
             org.opencv.core.Core.split(
                 bgr3250,
