@@ -24,7 +24,7 @@
     <string name="capture_processing">Processing trace…</string>
     <string name="capture_no_ref_guide">The 100 mm guide was not detected.</string>
     <string name="capture_trace_failed">The lens could not be traced.</string>
-    <string name="capture_face_hint">Place the patient at 1 m, looking straight ahead. When the frame rim fits the green outline, capture.</string>
+    <string name="capture_face_hint">Keep the patient looking ahead. The photo is taken automatically when the indicator turns green.</string>
     <string name="capture_face_cd_capture">Capture face photo</string>
     <string name="capture_face_order_label">Order: %1$s</string>
     <string name="capture_face_debug_placeholder">Lens and scale information will be shown here (debug mode).</string>
@@ -131,4 +131,7 @@
     <string name="results_precal_estimated_curve_fmt">Estimated curve: Base %1$d</string>
     <string name="results_precal_estimated_curve_unavailable">Estimated curve: --</string>
 
+
+    <string name="capture_auto_position_3250">ADJUST DISTANCE</string>
+    <string name="capture_auto_ready_3250">READY · AUTO</string>
 </resources>
