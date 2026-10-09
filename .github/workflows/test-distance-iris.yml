@@ -7,6 +7,7 @@ on:
       - experiment/v10-rgb-density-1280-20261009
       - experiment/v10-rgb-density-2016-20261009
       - experiment/v10-rgb-2016-w30-s60-highlights-20261009
+      - experiment/v10-compare-auth11-auth13-mix-20261009
 
 jobs:
   assemble-debug:
