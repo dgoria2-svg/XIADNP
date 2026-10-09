@@ -98,6 +98,10 @@ object DnpFacePipeline3250 {
     // Se generan antes del gate bilateral, por lo que sobreviven aunque la medición falle.
     private const val DEBUG_DNP_V2_SIX_IMAGES_3250 = false
     private const val DEBUG_DNP_AUTHORITY_V10_DUMPS_3250 = true
+    // SOLO rama experiment/v10-rgb-density-1280-20261009:
+    // prioriza evidencia 13 (RGB reescalado ANTES de Di Zenzo/NMS).
+    // V9, escala, geometria metrica y EdgeMap original quedan intactos.
+    private const val EXPERIMENT_V10_RGB_SPATIAL_NORM_3250 = true
 
     // Geometría temporal de referencia: conserva el ancho por ojo de la lógica
     // legacy, pero acerca la altura del ROI al gray de referencia (~306 px
@@ -2090,19 +2094,85 @@ object DnpFacePipeline3250 {
                 null
             }
 
+        // ==============================================================
+        // EXPERIMENTO 13: normalizacion espacial ANTES de Di Zenzo/NMS.
+        //
+        // Se calcula en resolucion equivalente a 1280x960 para la foto
+        // completa, SIN deformar el ROI. El NMS vuelve a las coordenadas
+        // originales, y el corredor P99 sigue usando el FIL V9 sin cambios.
+        //
+        // Se generan AMBAS salidas 12 y 13 sobre la misma foto.
+        // En esta rama de prueba V10 usa 13; 12/11 quedan como fallback.
+        // ==============================================================
+        val rgbVectorSpatialOd3250 =
+            if (DEBUG_DNPAPP_DETECTOR_EDGE_3250 &&
+                EXPERIMENT_V10_RGB_SPATIAL_NORM_3250
+            ) {
+                traceStage3250("dnpapp_rgb_spatial_norm_localp99_od") {
+                    DetectorBinaryEdgeAudit3250
+                        .buildAndDumpV9CorridorLocalNormalized3250(
+                            ctx3250 = ctx,
+                            stillBmp3250 = stillBmp,
+                            roiRectGlobal3250 = roiOdEdgeGlobal3250,
+                            eyeLabel3250 = "OD",
+                            v9FilPtsLocal3250 =
+                                v9FitOd3250
+                                    ?.transformedFilPtsPx3250
+                                    ?: emptyList(),
+                            v9PxPerMm3250 =
+                                v9FitOd3250
+                                    ?.pxPerMm3250
+                                    ?: Float.NaN,
+                            corridorHalfWidthMm3250 = 3.0f,
+                            spatialNormalized3250 = true
+                        )
+                }
+            } else {
+                null
+            }
+
+        val rgbVectorSpatialOi3250 =
+            if (DEBUG_DNPAPP_DETECTOR_EDGE_3250 &&
+                EXPERIMENT_V10_RGB_SPATIAL_NORM_3250
+            ) {
+                traceStage3250("dnpapp_rgb_spatial_norm_localp99_oi") {
+                    DetectorBinaryEdgeAudit3250
+                        .buildAndDumpV9CorridorLocalNormalized3250(
+                            ctx3250 = ctx,
+                            stillBmp3250 = stillBmp,
+                            roiRectGlobal3250 = roiOiEdgeGlobal3250,
+                            eyeLabel3250 = "OI",
+                            v9FilPtsLocal3250 =
+                                v9FitOi3250
+                                    ?.transformedFilPtsPx3250
+                                    ?: emptyList(),
+                            v9PxPerMm3250 =
+                                v9FitOi3250
+                                    ?.pxPerMm3250
+                                    ?: Float.NaN,
+                            corridorHalfWidthMm3250 = 3.0f,
+                            spatialNormalized3250 = true
+                        )
+                }
+            } else {
+                null
+            }
+
         val v10EvidenceOd3250 =
-            rgbVectorLocalCorridorOd3250
+            rgbVectorSpatialOd3250
+                ?: rgbVectorLocalCorridorOd3250
                 ?: rgbVectorCorridorOd3250
 
         val v10EvidenceOi3250 =
-            rgbVectorLocalCorridorOi3250
+            rgbVectorSpatialOi3250
+                ?: rgbVectorLocalCorridorOi3250
                 ?: rgbVectorCorridorOi3250
 
         Log.d(
             TAG,
             "GLOBAL_FIL_V10_EVIDENCE_SOURCE3250 " +
-                    "od=${when { rgbVectorLocalCorridorOd3250 != null -> "RGB_VECTOR_NMS_V9_CORRIDOR_LOCALP99_BINARY"; rgbVectorCorridorOd3250 != null -> "RGB_VECTOR_NMS_V9_CORRIDOR_BINARY"; else -> "OFFICIAL_EDGE_POLYLINES_FALLBACK" }} " +
-                    "oi=${when { rgbVectorLocalCorridorOi3250 != null -> "RGB_VECTOR_NMS_V9_CORRIDOR_LOCALP99_BINARY"; rgbVectorCorridorOi3250 != null -> "RGB_VECTOR_NMS_V9_CORRIDOR_BINARY"; else -> "OFFICIAL_EDGE_POLYLINES_FALLBACK" }}"
+                    "od=${when { rgbVectorSpatialOd3250 != null -> "RGB_SPATIAL_1280_NMS_V9_LOCALP99_BINARY"; rgbVectorLocalCorridorOd3250 != null -> "RGB_VECTOR_NMS_V9_CORRIDOR_LOCALP99_BINARY"; rgbVectorCorridorOd3250 != null -> "RGB_VECTOR_NMS_V9_CORRIDOR_BINARY"; else -> "OFFICIAL_EDGE_POLYLINES_FALLBACK" }} " +
+                    "oi=${when { rgbVectorSpatialOi3250 != null -> "RGB_SPATIAL_1280_NMS_V9_LOCALP99_BINARY"; rgbVectorLocalCorridorOi3250 != null -> "RGB_VECTOR_NMS_V9_CORRIDOR_LOCALP99_BINARY"; rgbVectorCorridorOi3250 != null -> "RGB_VECTOR_NMS_V9_CORRIDOR_BINARY"; else -> "OFFICIAL_EDGE_POLYLINES_FALLBACK" }}"
         )
         // ==============================================================
         // CORRECCION FOTO FIL PRECAL - SOLO GEOMETRIA V10
