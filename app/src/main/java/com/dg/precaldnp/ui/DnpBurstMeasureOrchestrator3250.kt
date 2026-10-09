@@ -57,7 +57,10 @@ object DnpBurstOrchestrator3250 {
         val uri3250: Uri,
         val lightPhase3250: LightPhase3250,
         val requestElapsedMs3250: Long,
-        var sharpness3250: Double = Double.NaN
+        var sharpness3250: Double = Double.NaN,
+        // JPEG original retenido en RAM durante la rafaga; PNG solo despues de apagar torch.
+        val jpegBytes3250: ByteArray? = null,
+        val rotationDeg3250: Int = 0
     )
 
     fun <T : Any> run3250(
@@ -131,8 +134,9 @@ object DnpBurstOrchestrator3250 {
          *
          * 1) CameraX entrega cada candidato como ImageProxy a resolución completa.
          * 2) Sharpness se calcula sobre el ImageProxy; no reduce la imagen medida.
-         * 3) Sólo la mejor hasta ese momento se persiste como PNG lossless full-res.
-         * 4) Al cerrar el burst queda UNA ganadora y entra una sola vez al pipeline.
+         * 3) En formato JPEG se retienen temporalmente solo los bytes de la mejor.
+         * 4) Apagada la linterna, se decodifica/rota/guarda UN PNG full-res.
+         * 5) La ganadora entra una sola vez al pipeline.
          *
          * De esta forma V2 edge -> anatomía -> polilíneas alimenta una única
          * corrida de Radial y una única corrida del registro global/V10.
@@ -252,40 +256,50 @@ object DnpBurstOrchestrator3250 {
                             )
 
                             if (keep3250) {
-                                val bmp3250 =
-                                    imageProxyToBitmapArgb88883250(image3250)
-
-                                if (bmp3250 == null) {
-                                    Log.w(
-                                        TAG,
-                                        "DNP_BURST_PNG_SKIP3250 index=$requestIndex3250 " +
-                                                "reason=imageproxy_decode_failed " +
-                                                "format=${image3250.format} planes=${image3250.planes.size}"
-                                    )
-                                    return
-                                }
+                                val jpegBytes3250 =
+                                    if (image3250.format == ImageFormat.JPEG &&
+                                        image3250.planes.isNotEmpty()
+                                    ) {
+                                        val buf3250 =
+                                            image3250.planes[0].buffer.duplicate().apply { rewind() }
+                                        ByteArray(buf3250.remaining()).also { buf3250.get(it) }
+                                    } else {
+                                        null
+                                    }
 
                                 val rotationDeg3250 = image3250.imageInfo.rotationDegrees
-                                val bmpRot3250 =
-                                    rotateBitmapIfNeeded3250(
-                                        bmp3250,
-                                        rotationDeg3250
-                                    )
-
-                                val outW3250 = bmpRot3250.width
-                                val outH3250 = bmpRot3250.height
                                 val file3250 =
                                     buildTempFilePng3250(
                                         requestIndex3250,
                                         requestLightPhase3250
                                     )
 
-                                savePng3250(file3250, bmpRot3250)
-
-                                if (bmpRot3250 !== bmp3250) {
-                                    runCatching { bmpRot3250.recycle() }
+                                // El JPEG se retiene en RAM: NO decodificar, rotar ni
+                                // comprimir PNG mientras el paciente recibe luz.
+                                if (jpegBytes3250 == null) {
+                                    // Respaldo no-JPEG, con watchdog de torch activo.
+                                    val bmp3250 = imageProxyToBitmapArgb88883250(image3250)
+                                    if (bmp3250 == null) {
+                                        Log.w(
+                                            TAG,
+                                            "DNP_BURST_PNG_SKIP3250 index=$requestIndex3250 " +
+                                                    "reason=imageproxy_decode_failed " +
+                                                    "format=${image3250.format} planes=${image3250.planes.size}"
+                                        )
+                                        return
+                                    }
+                                    val rotated3250 = rotateBitmapIfNeeded3250(
+                                        bmp3250, rotationDeg3250
+                                    )
+                                    try {
+                                        savePng3250(file3250, rotated3250)
+                                    } finally {
+                                        if (rotated3250 !== bmp3250) {
+                                            runCatching { rotated3250.recycle() }
+                                        }
+                                        runCatching { bmp3250.recycle() }
+                                    }
                                 }
-                                runCatching { bmp3250.recycle() }
 
                                 capturedShots3250.forEach { old3250 ->
                                     safeDeleteToken3250(old3250.file3250.absolutePath)
@@ -299,14 +313,16 @@ object DnpBurstOrchestrator3250 {
                                         uri3250 = uriForFile3250(file3250),
                                         lightPhase3250 = requestLightPhase3250,
                                         requestElapsedMs3250 = requestElapsedMs3250,
-                                        sharpness3250 = sharpness3250
+                                        sharpness3250 = sharpness3250,
+                                        jpegBytes3250 = jpegBytes3250,
+                                        rotationDeg3250 = rotationDeg3250
                                     )
 
                                 Log.d(
                                     TAG,
-                                    "DNP_BURST_PNG_WINNER3250 index=$requestIndex3250 " +
-                                            "png=${outW3250}x${outH3250} " +
-                                            "fileBytes=${file3250.length()} " +
+                                    "DNP_BURST_CANDIDATE_BUFFERED3250 index=$requestIndex3250 " +
+                                            "format=${image3250.format} jpegBytes=${jpegBytes3250?.size ?: 0} " +
+                                            "pngDeferred=${jpegBytes3250 != null} " +
                                             "sharp=${String.format(Locale.US, "%.3f", sharpness3250)}"
                                 )
                             }
@@ -377,6 +393,46 @@ object DnpBurstOrchestrator3250 {
                     match3250.groupValues[3]
         }
 
+        private fun materializeWinningPngAfterTorchOff3250(shot3250: Shot3250): Boolean {
+            val jpeg3250 = shot3250.jpegBytes3250
+                ?: return shot3250.file3250.exists() && shot3250.file3250.length() > 0L
+
+            val decoded3250 =
+                BitmapFactory.decodeByteArray(jpeg3250, 0, jpeg3250.size)
+                    ?: return false
+            val bmp3250 =
+                if (decoded3250.config == Bitmap.Config.ARGB_8888) {
+                    decoded3250
+                } else {
+                    decoded3250.copy(Bitmap.Config.ARGB_8888, false).also {
+                        runCatching { decoded3250.recycle() }
+                    }
+                }
+
+            try {
+                val rotated3250 =
+                    rotateBitmapIfNeeded3250(bmp3250, shot3250.rotationDeg3250)
+                try {
+                    savePng3250(shot3250.file3250, rotated3250)
+                } finally {
+                    if (rotated3250 !== bmp3250) {
+                        runCatching { rotated3250.recycle() }
+                    }
+                }
+            } finally {
+                runCatching { bmp3250.recycle() }
+            }
+
+            val saved3250 = shot3250.file3250.exists() &&
+                    shot3250.file3250.length() > 0L
+            Log.d(
+                TAG,
+                "DNP_BURST_PNG_AFTER_TORCH_OFF3250 index=${shot3250.index3250} " +
+                        "bytes=${shot3250.file3250.length()} ok=$saved3250"
+            )
+            return saved3250
+        }
+
         private fun finalizeAndMeasure3250() {
             if (finalized3250) return
             finalized3250 = true
@@ -392,11 +448,15 @@ object DnpBurstOrchestrator3250 {
                         "action=torch_off_before_analysis"
             )
 
+            // Garantiza torch OFF en main ANTES del procesamiento del JPEG/PNG.
             main3250.post {
-                onAcquisitionFinished3250?.invoke()
-            }
+                runCatching {
+                    onAcquisitionFinished3250?.invoke()
+                }.onFailure {
+                    Log.w(TAG, "DNP_BURST_TORCH_OFF_CALLBACK_FAILED3250", it)
+                }
 
-            bgExecutor3250.execute {
+                bgExecutor3250.execute {
                 var selectedShot3250: Shot3250? = null
 
                 try {
@@ -435,6 +495,10 @@ object DnpBurstOrchestrator3250 {
                             )
                         }
                         return@execute
+                    }
+
+                    check(materializeWinningPngAfterTorchOff3250(selectedShot3250)) {
+                        "winner_png_materialization_failed"
                     }
 
                     val selectedPath3250 = selectedShot3250.file3250.absolutePath
@@ -575,6 +639,7 @@ object DnpBurstOrchestrator3250 {
                             )
                         )
                     }
+                }
                 }
             }
         }
