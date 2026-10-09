@@ -31,7 +31,7 @@
         app:layout_constraintStart_toStartOf="@id/previewView"
         app:layout_constraintEnd_toEndOf="@id/previewView" />
 
-    <!-- Barra inferior mínima: texto corto + botón captura -->
+    <!-- Barra inferior: informacion, captura automatica sin boton -->
     <LinearLayout
         android:id="@+id/bottomBar"
         android:layout_width="0dp"
@@ -45,7 +45,7 @@
         app:layout_constraintStart_toStartOf="parent"
         app:layout_constraintEnd_toEndOf="parent">
 
-        <!-- Único mensaje: “pará al paciente a 1 m y sacá la foto” -->
+        <!-- Guia de posicionamiento: sin pulsar el disparo -->
         <TextView
             android:id="@+id/tvHintDnp"
             android:layout_width="match_parent"
@@ -70,16 +70,6 @@
             android:ellipsize="end"
             android:text="@string/capture_face_debug_placeholder" />
 
-        <!-- Botón de captura -->
-        <ImageButton
-            android:id="@+id/btnCaptureFace"
-            android:layout_width="72dp"
-            android:layout_height="72dp"
-            android:layout_gravity="center_horizontal"
-            android:layout_marginTop="8dp"
-            android:background="@drawable/bg_shutter_button"
-            android:src="@android:color/transparent"
-            android:contentDescription="@string/capture_face_cd_capture" />
     </LinearLayout>
 
     <!-- Overlay de procesamiento IA: cubre toda la pantalla -->
