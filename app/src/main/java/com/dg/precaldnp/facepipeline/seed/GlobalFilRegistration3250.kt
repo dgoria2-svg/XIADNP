@@ -193,28 +193,21 @@ object GlobalFilRegistration3250 {
                 (leftV93250.y + rightV93250.y) * 0.5f
             )
 
-        val minFilX3250 = fil3250.minOf { it.x }
-        val maxFilX3250 = fil3250.maxOf { it.x }
-        val filCenterX3250 = (minFilX3250 + maxFilX3250) * 0.5f
-        val baseCenterMm3250 = PointF(filCenterX3250, -filAxisToHboxDyMm3250)
-
-        val initialFilRebuilt3250 =
-            transformFil3250(
-                filMm3250 = fil3250,
-                baseCenterMm3250 = baseCenterMm3250,
-                targetCenterPx3250 = initialCenter3250,
-                scale3250 = scale3250,
-                rotationDeg3250 = initialRotationDeg3250
-            )
-
-        // Debug amarillo = exactamente el FIL que salió de V9 cuando está disponible.
+        // CONTRATO V10: el contorno es exactamente el FIL de V9.
+        // Se prohíbe reconstruirlo desde FIL corregido en mm porque puede
+        // introducir un cambio de tamaño/forma incluso con px/mm fijo.
         val initialFil3250 =
             v93250.transformedFilPtsPx3250
                 .takeIf { pts3250 ->
-                    pts3250.size >= 16 && pts3250.all { it.x.isFinite() && it.y.isFinite() }
+                    pts3250.size >= 16 &&
+                        pts3250.all { it.x.isFinite() && it.y.isFinite() }
                 }
                 ?.map { PointF(it.x, it.y) }
-                ?: initialFilRebuilt3250
+                ?: return Result3250(
+                    available3250 = false,
+                    eye3250 = eye3250,
+                    reason3250 = "global_v9_contour_required_no_rescale"
+                )
 
         // -------------------------------------------------------------
         // V10 EVIDENCE AUTHORITY - PUPIL CENTERED
@@ -307,7 +300,7 @@ object GlobalFilRegistration3250 {
         val scoringEvidencePts3250 =
             sampleEvenly3250(pairedEvidencePts3250, MAX_EVIDENCE_POINTS_3250)
 
-        val filScoreBase3250 = sampleEvenly3250(fil3250, MAX_FIL_SCORE_POINTS_3250)
+        val filScoreBase3250 = sampleEvenly3250(initialFil3250, MAX_FIL_SCORE_POINTS_3250)
         val supportTolPx3250 = SUPPORT_TOL_MM_3250 * scale3250
 
         var best3250: Candidate3250? = null
@@ -356,12 +349,11 @@ object GlobalFilRegistration3250 {
 
         fun evalCandidate3250(center3250: PointF, rotDeg3250: Float) {
             val transformed3250 =
-                transformFil3250(
-                    filMm3250 = filScoreBase3250,
-                    baseCenterMm3250 = baseCenterMm3250,
-                    targetCenterPx3250 = center3250,
-                    scale3250 = scale3250,
-                    rotationDeg3250 = rotDeg3250
+                transformRigidFilV93250(
+                    v9Pts3250 = filScoreBase3250,
+                    v9Center3250 = initialCenter3250,
+                    targetCenter3250 = center3250,
+                    rotationDeltaDeg3250 = rotDeg3250 - initialRotationDeg3250
                 )
             val score3250 =
                 scoreCandidatePupilRadialEvidence3250(
@@ -434,13 +426,43 @@ object GlobalFilRegistration3250 {
         val winner3250 = best3250
             ?: return Result3250(false, eye3250, "global_no_fine_candidate")
         val finalFil3250 =
-            transformFil3250(
-                filMm3250 = fil3250,
-                baseCenterMm3250 = baseCenterMm3250,
-                targetCenterPx3250 = winner3250.center3250,
-                scale3250 = scale3250,
-                rotationDeg3250 = winner3250.rotationDeg3250
+            transformRigidFilV93250(
+                v9Pts3250 = initialFil3250,
+                v9Center3250 = initialCenter3250,
+                targetCenter3250 = winner3250.center3250,
+                rotationDeltaDeg3250 = winner3250.rotationDeg3250 - initialRotationDeg3250
             )
+
+        // Audita distancias internas consecutivas del contorno original.
+        // La diferencia entre segmentos debe ser ~= 0 por rigidez.
+        var maxEdgeDeltaPx3250 = 0f
+        for (i3250 in initialFil3250.indices) {
+            val j3250 = (i3250 + 1) % initialFil3250.size
+            val v9a3250 = initialFil3250[i3250]
+            val v9b3250 = initialFil3250[j3250]
+            val v10a3250 = finalFil3250[i3250]
+            val v10b3250 = finalFil3250[j3250]
+            val lenV93250 = sqrt(
+                (v9a3250.x - v9b3250.x) * (v9a3250.x - v9b3250.x) +
+                    (v9a3250.y - v9b3250.y) * (v9a3250.y - v9b3250.y)
+            )
+            val lenV103250 = sqrt(
+                (v10a3250.x - v10b3250.x) * (v10a3250.x - v10b3250.x) +
+                    (v10a3250.y - v10b3250.y) * (v10a3250.y - v10b3250.y)
+            )
+            maxEdgeDeltaPx3250 = max(maxEdgeDeltaPx3250, abs(lenV103250 - lenV93250))
+        }
+        Log.d(
+            TAG,
+            "GLOBAL_FIL_V10_RIGID_CONTRACT3250[" + eye3250 + "] " +
+                "points=" + initialFil3250.size +
+                " source=V9_TRANSFORMED_FIL scaleFactor=1.0000 " +
+                "pxPerMm=" + fmt43250(scale3250) +
+                " maxEdgeDeltaPx=" + fmt43250(maxEdgeDeltaPx3250) +
+                " txPx=" + fmt23250(winner3250.center3250.x - initialCenter3250.x) +
+                " tyPx=" + fmt23250(winner3250.center3250.y - initialCenter3250.y) +
+                " rotDeltaDeg=" + fmt33250(winner3250.rotationDeg3250 - initialRotationDeg3250)
+        )
 
         val result3250 =
             Result3250(
@@ -1711,32 +1733,26 @@ object GlobalFilRegistration3250 {
         )
     }
 
-    private fun transformFil3250(
-        filMm3250: List<PointF>,
-        baseCenterMm3250: PointF,
-        targetCenterPx3250: PointF,
-        scale3250: Float,
-        rotationDeg3250: Float
+    /**
+     * Rigid transformation only: V10 puede desplazar y rotar el FIL V9,
+     * nunca multiplicar su tamaño ni sustituirlo por otra geometría.
+     * Ángulo expresado como delta respecto a la rotación inicial de V9.
+     */
+    private fun transformRigidFilV93250(
+        v9Pts3250: List<PointF>,
+        v9Center3250: PointF,
+        targetCenter3250: PointF,
+        rotationDeltaDeg3250: Float
     ): List<PointF> {
-        val rad3250 =
-            Math.toRadians(rotationDeg3250.toDouble())
-
+        val rad3250 = Math.toRadians(rotationDeltaDeg3250.toDouble())
         val c3250 = cos(rad3250).toFloat()
         val s3250 = sin(rad3250).toFloat()
-
-        return filMm3250.map { p3250 ->
-            val bx3250 = p3250.x
-            val by3250 = -p3250.y
-            val dx3250 = bx3250 - baseCenterMm3250.x
-            val dy3250 = by3250 - baseCenterMm3250.y
-
+        return v9Pts3250.map { p3250 ->
+            val dx3250 = p3250.x - v9Center3250.x
+            val dy3250 = p3250.y - v9Center3250.y
             PointF(
-                targetCenterPx3250.x +
-                        scale3250 *
-                        (dx3250 * c3250 - dy3250 * s3250),
-                targetCenterPx3250.y +
-                        scale3250 *
-                        (dx3250 * s3250 + dy3250 * c3250)
+                targetCenter3250.x + dx3250 * c3250 - dy3250 * s3250,
+                targetCenter3250.y + dx3250 * s3250 + dy3250 * c3250
             )
         }
     }
