@@ -5,6 +5,9 @@ import android.graphics.PointF
 import android.util.Base64
 import android.util.Log
 import com.dg.precaldnp.model.MeasurementResult
+import org.opencv.core.CvType
+import org.opencv.core.Mat
+import org.opencv.imgproc.Imgproc
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.ByteArrayInputStream
@@ -136,7 +139,22 @@ object ManualBoxSession3250 {
         val step=max(1,e.baseFil.size/200)
         val ids=(e.baseFil.indices step step).toList()
         val tol=(scale*0.65f).coerceIn(2f,11f)
-        val rad=ceil(tol).toInt()
+        // ÚNICA distancia euclídea a #11 para toda la optimización:
+        // evita millones de búsquedas vecinales en cada pose candidata.
+        // 0 = pixel de evidencia; 255 = fondo, CV_8UC1.
+        val edgeZero3250=ByteArray(e.w*e.h) { i ->
+            if((e.edge11[i].toInt() and 255)!=0)0 else 255.toByte()
+        }
+        val src3250=Mat(e.h,e.w,CvType.CV_8UC1)
+        val dst3250=Mat()
+        val distances3250=try {
+            src3250.put(0,0,edgeZero3250)
+            Imgproc.distanceTransform(src3250,dst3250,Imgproc.DIST_L2,Imgproc.DIST_MASK_5)
+            FloatArray(e.w*e.h).also { dst3250.get(0,0,it) }
+        } finally {
+            src3250.release()
+            dst3250.release()
+        }
         var best=Fit3250(false,"BOX no compatible con un FIL rigido")
         var bestScore=Float.NEGATIVE_INFINITY
         for(deg in -15..15) {
@@ -159,17 +177,11 @@ object ManualBoxSession3250 {
                 val quadrants=BooleanArray(4)
                 for(id in ids){
                     val p=ps[id];val x=p.x.roundToInt();val y=p.y.roundToInt()
-                    var closest=Float.POSITIVE_INFINITY
-                    val x1=max(0,x-rad);val x2=min(e.w-1,x+rad)
-                    val y1=max(0,y-rad);val y2=min(e.h-1,y+rad)
-                    if(x1<=x2&&y1<=y2)for(yy in y1..y2)for(xx in x1..x2){
-                        if((e.edge11[yy*e.w+xx].toInt() and 255)==0)continue
-                        val d=(xx-p.x)*(xx-p.x)+(yy-p.y)*(yy-p.y)
-                        if(d<closest)closest=d
-                    }
-                    if(closest<=tol*tol){
+                    val nearest3250=if(x in 0 until e.w && y in 0 until e.h)
+                        distances3250[y*e.w+x] else Float.POSITIVE_INFINITY
+                    if(nearest3250<=tol){
                         hits++;quadrants[(if(p.x>=cx)1 else 0)+(if(p.y>=cy)2 else 0)]=true
-                        dist.add(sqrt(closest)/scale)
+                        dist.add(nearest3250/scale)
                     }else dist.add(2*tol/scale)
                 }
                 val cov=hits.toFloat()/ids.size
