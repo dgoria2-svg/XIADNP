@@ -323,6 +323,7 @@ class ManualBoxActivity3250 : ComponentActivity() {
         private var sx=1f
         private var tx=0f
         private var ty=0f
+        private var dragging3250=false
 
         override fun onDraw(c:Canvas){
             super.onDraw(c)
@@ -362,14 +363,34 @@ class ManualBoxActivity3250 : ComponentActivity() {
 
         override fun onTouchEvent(event:MotionEvent):Boolean {
             if(running3250)return true
-            if(event.actionMasked!=MotionEvent.ACTION_DOWN &&
-                event.actionMasked!=MotionEvent.ACTION_MOVE &&
-                event.actionMasked!=MotionEvent.ACTION_UP)return true
             val e=eye3250()
             val x=((event.x-tx)/sx).coerceIn(0f,e.w.toFloat())
             val y=((event.y-ty)/sx).coerceIn(0f,e.h.toFloat())
             val b=e.box
-            val next=when(selectedLimit3250(e)){
+            val active=selectedLimit3250(e)
+            when(event.actionMasked){
+                MotionEvent.ACTION_DOWN->{
+                    // Evita que la barra salte al tocar cualquier parte de la foto.
+                    val distance=when(active){
+                        "LEFT"->abs(x-b.l)
+                        "RIGHT"->abs(x-b.r)
+                        "TOP"->abs(y-b.t)
+                        else->abs(y-b.b)
+                    }
+                    dragging3250=distance<=max(14f,25f/sx)
+                    if(dragging3250) parent?.requestDisallowInterceptTouchEvent(true)
+                    return dragging3250
+                }
+                MotionEvent.ACTION_UP,MotionEvent.ACTION_CANCEL->{
+                    dragging3250=false
+                    return true
+                }
+                MotionEvent.ACTION_MOVE->{
+                    if(!dragging3250)return true
+                }
+                else->return true
+            }
+            val next=when(active){
                 "LEFT"->b.copy(l=x.coerceIn(0f,b.r-16f))
                 "RIGHT"->b.copy(r=x.coerceIn(b.l+16f,e.w.toFloat()))
                 "TOP"->b.copy(t=y.coerceIn(0f,b.b-16f))
