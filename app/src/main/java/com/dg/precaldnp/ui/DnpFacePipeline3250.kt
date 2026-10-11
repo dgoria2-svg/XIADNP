@@ -4027,7 +4027,8 @@ object DnpFacePipeline3250 {
                 pm.odOkReal && pm.oiOkReal &&
                 v10Fit11Od3250.available3250 && v10Fit11Oi3250.available3250 &&
                 rgbVectorCorridorOd3250 != null && rgbVectorCorridorOi3250 != null &&
-                fitForUi3250.placedOdUsed?.size ?: 0 >= 16
+                (fitForUi3250.placedOdUsed?.size ?: 0) >= 16 &&
+                (fitForUi3250.placedOiUsed?.size ?: 0) >= 16
             ) {
                 traceStage3250("manual_box_session_snapshot") {
                     try {
