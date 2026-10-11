@@ -306,7 +306,7 @@ class ManualBoxActivity3250 : ComponentActivity() {
         null
     }
 
-    private inner class ManualBoxView3250:View(this) {
+    private inner class ManualBoxView3250:View(this@ManualBoxActivity3250) {
         private var bmpEye:String?=null
         private var bmp:Bitmap?=null
         private val text=Paint(3).apply{color=Color.WHITE;textSize=14f}
