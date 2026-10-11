@@ -1159,6 +1159,7 @@ class DnpFaceCaptureActivity : ComponentActivity() {
                     if (!v10Preview3250.isNullOrBlank()) {
                         toks.add(v10Preview3250)
                     }
+                    out.manualBoxSnapshotPath3250?.let { toks.add(it) }
 
                     toks
                 },
@@ -1224,6 +1225,10 @@ class DnpFaceCaptureActivity : ComponentActivity() {
                         putExtra(
                             ResultsActivity.EXTRA_V10_PREVIEW_URI_3250,
                             out.v10PreviewUriStr3250
+                        )
+                        putExtra(
+                            ResultsActivity.EXTRA_MANUAL_BOX_SESSION_3250,
+                            out.manualBoxSnapshotPath3250
                         )
                         putExtra(ResultsActivity.EXTRA_ORDER_ID_3250, orderId3250)
                         putExtra(
