@@ -9,6 +9,7 @@ on:
       - experiment/v10-rgb-2016-w30-s60-highlights-20261009
       - experiment/v10-compare-auth11-auth13-mix-20261009
       - fix/v10-three-comparisons-rigid-fil-20261009
+      - feat/manual-box-v10-five-day-20261010
 
 jobs:
   assemble-debug:
