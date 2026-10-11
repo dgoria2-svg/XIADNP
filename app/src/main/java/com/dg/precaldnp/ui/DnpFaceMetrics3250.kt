@@ -52,10 +52,24 @@ object DnpFaceMetrics3250 {
         pupilSrc: String,
         hboxFilMm3250: Double,
         filOverInnerMmPerSide3250: Double = 0.50
+    ): DnpMetrics3250 = computeMetricsFromDimensions3250(
+        stillBmp.width, stillBmp.height, pm, fit, pupilSrc,
+        hboxFilMm3250, filOverInnerMmPerSide3250
+    )
+
+    /** Misma autoridad matemática; permite recalcular sin reabrir la captura. */
+    fun computeMetricsFromDimensions3250(
+        imageW: Int,
+        imageH: Int,
+        pm: DnpFacePipeline3250.PupilsMidPack3250,
+        fit: DnpFacePipeline3250.FitPack3250,
+        pupilSrc: String,
+        hboxFilMm3250: Double,
+        filOverInnerMmPerSide3250: Double = 0.50
     ): DnpMetrics3250 {
 
-        val w = stillBmp.width
-        val h = stillBmp.height
+        val w = imageW
+        val h = imageH
 
         val pxPerMmFaceD = fit.pxPerMmFaceD
             .takeIf { it.isFinite() && it > 1e-6 }
