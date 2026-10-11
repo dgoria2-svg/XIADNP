@@ -42,7 +42,7 @@ object ManualBoxSession3250 {
     }
     data class Eye3250(
         val side: String, val ox: Int, val oy: Int, val w: Int, val h: Int,
-        val gray: ByteArray, val edge13: ByteArray,
+        val gray: ByteArray, val edge11: ByteArray,
         val baseFil: List<PointF>, val officialFilGlobal: List<PointF>,
         val pupil: PointF, val sourceScale: Float,
         val autoBox: Box3250, var box: Box3250 = autoBox,
@@ -84,7 +84,7 @@ object ManualBoxSession3250 {
         fun eye(e:Eye3250)=JSONObject()
             .put("side",e.side).put("ox",e.ox).put("oy",e.oy)
             .put("w",e.w).put("h",e.h)
-            .put("gray",zip(e.gray)).put("edge",zip(e.edge13))
+            .put("gray",zip(e.gray)).put("edge",zip(e.edge11))
             .put("fil",pts(e.baseFil)).put("official",pts(e.officialFilGlobal))
             .put("pupil",point(e.pupil)).put("scale",e.sourceScale.toDouble())
             .put("box",e.autoBox.json())
@@ -124,8 +124,8 @@ object ManualBoxSession3250 {
     fun fit(s:Session3250,e:Eye3250):Fit3250 {
         val box=e.box
         if(!box.valid(e.w,e.h)||e.baseFil.size<16)return Fit3250(false,"BOX/FIL invalido")
-        if(e.edge13.size!=e.w*e.h||e.edge13.none{it.toInt()!=0})
-            return Fit3250(false,"Evidencia #13 no disponible")
+        if(e.edge11.size!=e.w*e.h||e.edge11.none{it.toInt()!=0})
+            return Fit3250(false,"Evidencia #11 no disponible")
         val scale=box.width/s.hboxMm
         if(!scale.isFinite()||scale<1.5f||scale>20f)
             return Fit3250(false,"Escala horizontal invalida")
@@ -163,7 +163,7 @@ object ManualBoxSession3250 {
                     val x1=max(0,x-rad);val x2=min(e.w-1,x+rad)
                     val y1=max(0,y-rad);val y2=min(e.h-1,y+rad)
                     if(x1<=x2&&y1<=y2)for(yy in y1..y2)for(xx in x1..x2){
-                        if((e.edge13[yy*e.w+xx].toInt() and 255)==0)continue
+                        if((e.edge11[yy*e.w+xx].toInt() and 255)==0)continue
                         val d=(xx-p.x)*(xx-p.x)+(yy-p.y)*(yy-p.y)
                         if(d<closest)closest=d
                     }
@@ -218,8 +218,8 @@ object ManualBoxSession3250 {
             fitSourceOi3250=if(s.oi.adjusted)"MANUAL_BOX_V10_VERIFIED" else initial.metricSourceOi3250,
             metricStatusOd3250=if(s.od.adjusted)"MANUAL_CONFIRMED" else initial.metricStatusOd3250,
             metricStatusOi3250=if(s.oi.adjusted)"MANUAL_CONFIRMED" else initial.metricStatusOi3250,
-            metricReasonOd3250=if(s.od.adjusted)"BOX_FIXED_EVIDENCE13_OK" else initial.metricReasonOd3250,
-            metricReasonOi3250=if(s.oi.adjusted)"BOX_FIXED_EVIDENCE13_OK" else initial.metricReasonOi3250,
+            metricReasonOd3250=if(s.od.adjusted)"BOX_FIXED_EVIDENCE11_OK" else initial.metricReasonOd3250,
+            metricReasonOi3250=if(s.oi.adjusted)"BOX_FIXED_EVIDENCE11_OK" else initial.metricReasonOi3250,
             dbgPath3250=null
         )
         val m=DnpFaceMetrics3250.computeMetricsFromDimensions3250(
