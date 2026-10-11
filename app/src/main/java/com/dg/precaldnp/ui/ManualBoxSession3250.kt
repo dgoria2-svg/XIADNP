@@ -20,7 +20,7 @@ import kotlin.math.*
 /**
  * BOX manual: los cuatro limites quedan fijos. H fija una escala uniforme,
  * V restringe; FIL original no se deforma. V10 busca solo rotacion/traslacion.
- * Nunca se acepta un ajuste sin cobertura fisica suficiente en #13.
+ * Nunca se acepta un ajuste sin cobertura fisica suficiente en #11.
  */
 object ManualBoxSession3250 {
     private const val TAG = "MANUAL_BOX3250"
