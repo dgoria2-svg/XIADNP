@@ -248,7 +248,9 @@ object DnpFacePipeline3250 {
         val metrics: DnpMetrics3250,
         val finalAnnotatedUriStr3250: String? = null,
         // Vista de auditoría V10 para Results. No cambia métricas ni autoridad.
-        val v10PreviewUriStr3250: String? = null
+        val v10PreviewUriStr3250: String? = null,
+        // Sesión local editable con límites y binario validado #11.
+        val manualBoxSnapshotPath3250: String? = null
     )
 
     data class CaptureQuality3250(
@@ -4016,6 +4018,95 @@ object DnpFacePipeline3250 {
             metricsPiece3250
 
         // =============================================================
+        // MANUAL BOX - SESION EDITABLE SOLO CON EVIDENCIA RGB #11.
+        // No usa #13 ni MIX, ni modifica el cálculo automático.
+        // Cada ROI incluye base FIL, geometría oficial y pupil REAL.
+        // =============================================================
+        val manualBoxSnapshotPath3250 =
+            if (
+                pm.odOkReal && pm.oiOkReal &&
+                v10Fit11Od3250.available3250 && v10Fit11Oi3250.available3250 &&
+                rgbVectorCorridorOd3250 != null && rgbVectorCorridorOi3250 != null &&
+                fitForUi3250.placedOdUsed?.size ?: 0 >= 16
+            ) {
+                traceStage3250("manual_box_session_snapshot") {
+                    try {
+                        val bOd3250 = rgbVectorCorridorOd3250!!
+                        val bOi3250 = rgbVectorCorridorOi3250!!
+                        val odBase3250 = v10Fit11Od3250.initialFilPtsPx3250
+                        val oiBase3250 = v10Fit11Oi3250.initialFilPtsPx3250
+                        val odAuto3250 = v10Fit11Od3250.transformedFilPtsPx3250
+                        val oiAuto3250 = v10Fit11Oi3250.transformedFilPtsPx3250
+                        val originalOd3250 = fitForUi3250.placedOdUsed!!
+                        val originalOi3250 = fitForUi3250.placedOiUsed!!
+                        if (
+                            bOd3250.w3250 != edgePackOd3250.w3250 ||
+                            bOd3250.h3250 != edgePackOd3250.h3250 ||
+                            bOi3250.w3250 != edgePackOi3250.w3250 ||
+                            bOi3250.h3250 != edgePackOi3250.h3250 ||
+                            bOd3250.edgeU83250.size != bOd3250.w3250 * bOd3250.h3250 ||
+                            bOi3250.edgeU83250.size != bOi3250.w3250 * bOi3250.h3250 ||
+                            odBase3250.size < 16 || oiBase3250.size < 16 ||
+                            odAuto3250.size < 16 || oiAuto3250.size < 16
+                        ) {
+                            Log.w(TAG, "MANUAL_BOX3250 snapshot unavailable: ROI/evidence/FIL mismatch")
+                            null
+                        } else {
+                            fun eye3250(
+                                side3250: String,
+                                edge3250: ByteArray,
+                                base3250: List<PointF>,
+                                auto3250: List<PointF>,
+                                global3250: List<PointF>,
+                                scale3250: Float,
+                                pupil3250: PointF,
+                                roi3250: android.graphics.Rect,
+                                gray3250: ByteArray
+                            ) = ManualBoxSession3250.Eye3250(
+                                side = side3250,
+                                ox = roi3250.left, oy = roi3250.top,
+                                w = roi3250.width(), h = roi3250.height(),
+                                gray = gray3250.copyOf(), edge11 = edge3250.copyOf(),
+                                baseFil = base3250.map { PointF(it.x, it.y) },
+                                officialFilGlobal = global3250.map { PointF(it.x, it.y) },
+                                pupil = PointF(pupil3250.x, pupil3250.y),
+                                sourceScale = scale3250,
+                                autoBox = ManualBoxSession3250.Box3250.fromPoints(auto3250)
+                            )
+                            ManualBoxSession3250.save(
+                                ctx,
+                                ManualBoxSession3250.Session3250(
+                                    imageW = stillBmp.width,
+                                    imageH = stillBmp.height,
+                                    hboxMm = filHboxMm.toFloat(),
+                                    overInnerMm = filOverInnerMmPerSide,
+                                    midA = PointF(pm.midline3250.a.x, pm.midline3250.a.y),
+                                    midB = PointF(pm.midline3250.b.x, pm.midline3250.b.y),
+                                    odReal = pm.odOkReal, oiReal = pm.oiOkReal,
+                                    pupilSource = pm.pupilPick.src,
+                                    od = eye3250(
+                                        "OD", bOd3250.edgeU83250, odBase3250, odAuto3250,
+                                        originalOd3250, v9FitOd3250.pxPerMm3250,
+                                        pm.pupilOdDet, edgePackOd3250.roiRectGlobal3250,
+                                        edgePackOd3250.grayU83250
+                                    ),
+                                    oi = eye3250(
+                                        "OI", bOi3250.edgeU83250, oiBase3250, oiAuto3250,
+                                        originalOi3250, v9FitOi3250.pxPerMm3250,
+                                        pm.pupilOiDet, edgePackOi3250.roiRectGlobal3250,
+                                        edgePackOi3250.grayU83250
+                                    )
+                                )
+                            )
+                        }
+                    } catch (t3250: Throwable) {
+                        Log.e(TAG, "MANUAL_BOX3250 failed to build editable snapshot", t3250)
+                        null
+                    }
+                }
+            } else null
+
+        // =============================================================
         // GALERIA - EXACTAMENTE TRES COMPARATIVOS V10 POR CAPTURA:
         // OD + OI y sus metricas de ajuste independientes en cada PNG.
         // Las metricas clinicas oficiales son las del pipeline, NO V10.
@@ -4270,7 +4361,10 @@ object DnpFacePipeline3250 {
             // Results muestra esta vista V10 si está disponible.
             // No cambia métricas ni autoridad.
             v10PreviewUriStr3250 =
-                v10ResultsPreviewUri3250
+                v10ResultsPreviewUri3250,
+
+            manualBoxSnapshotPath3250 =
+                manualBoxSnapshotPath3250
         )
 
     }
