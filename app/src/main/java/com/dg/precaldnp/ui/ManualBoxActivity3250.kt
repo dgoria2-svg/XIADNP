@@ -1,0 +1,388 @@
+package com.dg.precaldnp.ui
+
+import android.content.Intent
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.Paint
+import android.graphics.Path
+import android.graphics.PointF
+import android.graphics.RectF
+import android.net.Uri
+import android.os.Build
+import android.os.Bundle
+import android.view.MotionEvent
+import android.view.View
+import android.widget.Button
+import android.widget.LinearLayout
+import android.widget.TextView
+import androidx.activity.ComponentActivity
+import com.dg.precaldnp.model.MeasurementResult
+import java.io.File
+import java.util.Locale
+import kotlin.math.*
+
+/**
+ * Editor manual del BOX, separado del pipeline automático.
+ * Nunca mueve dos barras a la vez. No expone controles para deformar FIL.
+ * Confirmar ejecuta la optimización de pose/escala contra #11.
+ */
+@Suppress("DEPRECATION")
+class ManualBoxActivity3250 : ComponentActivity() {
+    companion object {
+        const val EXTRA_SESSION_3250 = "manual_box_session_3250"
+        const val EXTRA_ORIGINAL_RESULT_3250 = "manual_box_original_result_3250"
+        const val EXTRA_FINAL_RESULT_3250 = "manual_box_final_result_3250"
+        const val EXTRA_FINAL_URI_3250 = "manual_box_final_uri_3250"
+    }
+    private lateinit var s3250: ManualBoxSession3250.Session3250
+    private lateinit var initial3250: MeasurementResult
+    private lateinit var screen3250: ManualBoxView3250
+    private lateinit var status3250: TextView
+    private lateinit var btnApply3250: Button
+    private lateinit var btnOd3250: Button
+    private lateinit var btnOi3250: Button
+    private var selected3250 = "OD"
+    private var bar3250 = "NASAL"
+    private var running3250 = false
+
+    private fun eye3250() = if(selected3250 == "OD") s3250.od else s3250.oi
+    private fun fmt3250(n:Float) = if(n.isFinite())
+        String.format(Locale.US,"%.2f",n) else "-"
+    private fun makeButton3250(text:String, click:()->Unit):Button =
+        Button(this).apply {
+            this.text=text
+            textSize=11f
+            setPadding(2,0,2,0)
+            setOnClickListener { click() }
+        }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        val snapshot=intent.getStringExtra(EXTRA_SESSION_3250)
+        val session=ManualBoxSession3250.load(snapshot)
+        val original=if(Build.VERSION.SDK_INT>=33)
+            intent.getParcelableExtra(EXTRA_ORIGINAL_RESULT_3250,MeasurementResult::class.java)
+        else intent.getParcelableExtra(EXTRA_ORIGINAL_RESULT_3250)
+        if(session==null || original==null) { finish(); return }
+        s3250=session
+        initial3250=original
+
+        val root=LinearLayout(this).apply {
+            orientation=LinearLayout.VERTICAL
+            setPadding(8,8,8,8)
+        }
+        val title=TextView(this).apply {
+            text="AJUSTAR LÍMITES · BOX fijo · evidencia #11"
+            textSize=17f
+            setPadding(6,7,6,7)
+        }
+        root.addView(title)
+        val eyesRow=LinearLayout(this)
+        btnOd3250=makeButton3250("OD · derecho"){chooseEye3250("OD")}
+        btnOi3250=makeButton3250("OI · izquierdo"){chooseEye3250("OI")}
+        eyesRow.addView(btnOd3250,LinearLayout.LayoutParams(0,-2,1f))
+        eyesRow.addView(btnOi3250,LinearLayout.LayoutParams(0,-2,1f))
+        root.addView(eyesRow)
+        status3250=TextView(this).apply{
+            textSize=12f
+            setPadding(5,6,5,6)
+        }
+        root.addView(status3250)
+        screen3250=ManualBoxView3250()
+        root.addView(screen3250,LinearLayout.LayoutParams(-1,0,1f))
+        val rowBars=LinearLayout(this)
+        listOf("SUPERIOR","INFERIOR","NASAL","TEMPORAL").forEach { name ->
+            rowBars.addView(makeButton3250(name.take(3)) {
+                if(!running3250){bar3250=name;screen3250.invalidate();updateStatus3250()}
+            },LinearLayout.LayoutParams(0,-2,1f))
+        }
+        root.addView(rowBars)
+        val rowActions=LinearLayout(this)
+        rowActions.addView(makeButton3250("Restaurar ojo"){resetEye3250()},
+            LinearLayout.LayoutParams(0,-2,1f))
+        rowActions.addView(makeButton3250("Validar ojo"){validateEye3250()},
+            LinearLayout.LayoutParams(0,-2,1f))
+        root.addView(rowActions)
+        val rowEnd=LinearLayout(this)
+        rowEnd.addView(makeButton3250("Cancelar"){setResult(RESULT_CANCELED);finish()},
+            LinearLayout.LayoutParams(0,-2,1f))
+        btnApply3250=makeButton3250("Aplicar y recalcular"){apply3250()}
+        rowEnd.addView(btnApply3250,LinearLayout.LayoutParams(0,-2,1f))
+        root.addView(rowEnd)
+        setContentView(root)
+        updateStatus3250()
+    }
+
+    private fun chooseEye3250(side:String){
+        if(running3250)return
+        selected3250=side
+        bar3250="NASAL"
+        screen3250.invalidate()
+        updateStatus3250()
+    }
+
+    private fun isNasalRight3250(e:ManualBoxSession3250.Eye3250):Boolean {
+        val dy=s3250.midB.y-s3250.midA.y
+        val mid=if(abs(dy)>0.001f)
+            s3250.midA.x+(e.pupil.y-s3250.midA.y)*
+                (s3250.midB.x-s3250.midA.x)/dy
+        else (s3250.midA.x+s3250.midB.x)*0.5f
+        return mid>e.pupil.x
+    }
+    private fun selectedLimit3250(e:ManualBoxSession3250.Eye3250):String =
+        when(bar3250){
+            "SUPERIOR"->"TOP"
+            "INFERIOR"->"BOTTOM"
+            "NASAL"->if(isNasalRight3250(e))"RIGHT" else "LEFT"
+            else->if(isNasalRight3250(e))"LEFT" else "RIGHT"
+        }
+
+    private fun updateStatus3250(detail:String?=null) {
+        val e=eye3250()
+        val f=e.confirmed
+        val b=e.box
+        status3250.text=buildString{
+            append(e.side+" · Barra "+bar3250+" · mover sólo esa línea\n")
+            append("H="+fmt3250(b.width)+" px  V="+fmt3250(b.height)+" px")
+            append(" · escala H="+fmt3250(b.width/s3250.hboxMm)+" px/mm\n")
+            append("Auto H="+fmt3250(e.autoBox.width)+"  ΔH="+
+                fmt3250(b.width-e.autoBox.width)+
+                "  ΔV="+fmt3250(b.height-e.autoBox.height)+"\n")
+            if(f!=null)append(
+                "FIL #11: "+(if(f.ok)"VALIDADO" else "NO VALIDADO")+
+                " cobertura="+fmt3250(f.coverage*100)+"%"+
+                " giro="+fmt3250(f.angle)+"°  p80="+fmt3250(f.p80Mm)+" mm"
+            )
+            else append("Sin validar · ajuste pendiente")
+            if(detail!=null)append("\n"+detail)
+        }
+        btnApply3250.isEnabled=!running3250 &&
+            (s3250.od.adjusted || s3250.oi.adjusted) &&
+            (!s3250.od.adjusted || s3250.od.confirmed?.ok==true) &&
+            (!s3250.oi.adjusted || s3250.oi.confirmed?.ok==true)
+        btnOd3250.isEnabled=!running3250
+        btnOi3250.isEnabled=!running3250
+    }
+
+    private fun resetEye3250(){
+        if(running3250)return
+        val e=eye3250()
+        e.box=e.autoBox
+        e.adjusted=false
+        e.confirmed=null
+        screen3250.invalidate()
+        updateStatus3250("BOX automático restaurado")
+    }
+    private fun validateEye3250() {
+        if(running3250)return
+        val e=eye3250()
+        if(!e.adjusted){
+            updateStatus3250("Este ojo conserva el cálculo automático")
+            return
+        }
+        running3250=true
+        updateStatus3250("Calculando cobertura con binario #11…")
+        val checked=e.box
+        val frozen=e.copy(box=checked)
+        Thread {
+            val fit=runCatching { ManualBoxSession3250.fit(s3250,frozen) }
+                .getOrElse { ManualBoxSession3250.Fit3250(false,"Error: "+it.message) }
+            runOnUiThread {
+                running3250=false
+                if(e.box==checked) e.confirmed=fit
+                screen3250.invalidate()
+                updateStatus3250(if(fit.ok) "Pose compatible. Podés aplicar."
+                    else "Ajuste rechazado: "+fit.reason)
+            }
+        }.start()
+    }
+
+    private fun apply3250() {
+        if(running3250)return
+        if((s3250.od.adjusted&&s3250.od.confirmed?.ok!=true) ||
+            (s3250.oi.adjusted&&s3250.oi.confirmed?.ok!=true)) {
+            updateStatus3250("Validar cada ojo corregido antes de aplicar")
+            return
+        }
+        running3250=true
+        updateStatus3250("Recalculando medidas oficiales…")
+        Thread {
+            val result=runCatching {
+                val corrected=ManualBoxSession3250.recompute(s3250,initial3250)
+                    ?: error("No se pudo recalcular la geometría")
+                val picture=exportComposite3250(corrected)
+                    ?: error("No se pudo generar el resultado corregido")
+                Pair(corrected.copy(annotatedPath=picture),picture)
+            }
+            runOnUiThread {
+                running3250=false
+                result.onSuccess { (r,uri) ->
+                    setResult(RESULT_OK,Intent().apply{
+                        putExtra(EXTRA_FINAL_RESULT_3250,r)
+                        putExtra(EXTRA_FINAL_URI_3250,uri)
+                    })
+                    finish()
+                }.onFailure {
+                    updateStatus3250("Sin aplicar: "+(it.message?:"error desconocido"))
+                }
+            }
+        }.start()
+    }
+
+    private fun drawPath3250(
+        canvas:Canvas,points:List<PointF>, paint:Paint,
+        offsetX:Float=0f, offsetY:Float=0f
+    ) {
+        if(points.size<2)return
+        val path=Path()
+        path.moveTo(points.first().x+offsetX,points.first().y+offsetY)
+        for(i in 1 until points.size)
+            path.lineTo(points[i].x+offsetX,points[i].y+offsetY)
+        path.close()
+        canvas.drawPath(path,paint)
+    }
+    private fun grayBitmap3250(e:ManualBoxSession3250.Eye3250):Bitmap {
+        val px=IntArray(e.w*e.h){i->
+            val g=e.gray[i].toInt() and 255
+            Color.rgb(g,g,g)
+        }
+        return Bitmap.createBitmap(px,e.w,e.h,Bitmap.Config.ARGB_8888)
+    }
+
+    /** Generates corrected ROI panel for Results/PDF; never writes to Gallery. */
+    private fun exportComposite3250(result:MeasurementResult):String?=try {
+        val ow=s3250.od.w+s3250.oi.w
+        val oh=max(s3250.od.h,s3250.oi.h)+126
+        val bitmap=Bitmap.createBitmap(ow,oh,Bitmap.Config.ARGB_8888)
+        val canvas=Canvas(bitmap)
+        canvas.drawColor(Color.BLACK)
+        val white=Paint(3).apply{color=Color.WHITE;textSize=18f}
+        val amber=Paint(3).apply{
+            color=Color.YELLOW;style=Paint.Style.STROKE;strokeWidth=2f
+        }
+        val green=Paint(3).apply{
+            color=Color.GREEN;style=Paint.Style.STROKE;strokeWidth=2.5f
+        }
+        val cyan=Paint(3).apply{color=Color.CYAN;strokeWidth=2f}
+        canvas.drawText("DNPxIA 3250 - AJUSTE MANUAL - Evidencia #11",
+            10f,24f,white)
+        fun eye(e:ManualBoxSession3250.Eye3250,x:Int) {
+            val bmp=grayBitmap3250(e)
+            canvas.drawBitmap(bmp,x.toFloat(),40f,null)
+            bmp.recycle()
+            canvas.save()
+            canvas.translate(x.toFloat(),40f)
+            drawPath3250(canvas,e.officialFilGlobal.map{
+                PointF(it.x-e.ox,it.y-e.oy)
+            },amber)
+            val contour=if(e.adjusted)e.confirmed!!.contour
+                else e.officialFilGlobal.map{PointF(it.x-e.ox,it.y-e.oy)}
+            drawPath3250(canvas,contour,green)
+            val b=e.box
+            canvas.drawRect(b.l,b.t,b.r,b.b,green)
+            canvas.drawCircle(e.pupil.x-e.ox,e.pupil.y-e.oy,4f,cyan)
+            canvas.restore()
+            val stamp=if(e.adjusted)"CORREGIDO #11" else "AUTOMATICO"
+            canvas.drawText(e.side+" "+stamp+" H="+fmt3250(b.width)+
+                " V="+fmt3250(b.height),x+7f,
+                max(s3250.od.h,s3250.oi.h)+67f,white)
+        }
+        eye(s3250.od,0);eye(s3250.oi,s3250.od.w)
+        val baseY=max(s3250.od.h,s3250.oi.h)+90f
+        canvas.drawText("DNP OD="+fmt3250(result.dnpOdMm.toFloat())+
+            " OI="+fmt3250(result.dnpOiMm.toFloat())+
+            " | ALT OD="+fmt3250(result.altOdMm.toFloat())+
+            " OI="+fmt3250(result.altOiMm.toFloat()),10f,baseY,white)
+        canvas.drawText("PUENTE="+fmt3250(result.puenteMm.toFloat())+
+            " | DIAM OD="+fmt3250(result.diamUtilOdMm.toFloat())+
+            " OI="+fmt3250(result.diamUtilOiMm.toFloat()),10f,baseY+25f,white)
+        val file=File.createTempFile("dnp_manual_result_",".png",cacheDir)
+        file.outputStream().use{out->bitmap.compress(Bitmap.CompressFormat.PNG,100,out)}
+        bitmap.recycle()
+        Uri.fromFile(file).toString()
+    }catch(t:Throwable){
+        android.util.Log.e("MANUAL_BOX3250","Could not export corrected result",t)
+        null
+    }
+
+    private inner class ManualBoxView3250:View(this) {
+        private var bmpEye:String?=null
+        private var bmp:Bitmap?=null
+        private val text=Paint(3).apply{color=Color.WHITE;textSize=14f}
+        private val lineAuto=Paint(3).apply{
+            color=Color.YELLOW;strokeWidth=1.4f;style=Paint.Style.STROKE
+            pathEffect=android.graphics.DashPathEffect(floatArrayOf(6f,4f),0f)
+        }
+        private val lineEdited=Paint(3).apply{
+            color=Color.GREEN;strokeWidth=2.5f;style=Paint.Style.STROKE
+        }
+        private val lineActive=Paint(3).apply{
+            color=Color.CYAN;strokeWidth=3.2f;style=Paint.Style.STROKE
+        }
+        private var sx=1f
+        private var tx=0f
+        private var ty=0f
+
+        override fun onDraw(c:Canvas){
+            super.onDraw(c)
+            val e=eye3250()
+            if(bmpEye!=e.side){
+                bmp?.recycle()
+                bmp=grayBitmap3250(e)
+                bmpEye=e.side
+            }
+            val bitmap=bmp?:return
+            c.drawColor(Color.BLACK)
+            sx=min(width.toFloat()/e.w,height.toFloat()/e.h).coerceAtLeast(0.01f)
+            tx=(width-e.w*sx)*0.5f
+            ty=(height-e.h*sx)*0.5f
+            c.save()
+            c.translate(tx,ty)
+            c.scale(sx,sx)
+            c.drawBitmap(bitmap,0f,0f,null)
+            val orig=e.autoBox
+            val box=e.box
+            c.drawRect(orig.l,orig.t,orig.r,orig.b,lineAuto)
+            c.drawRect(box.l,box.t,box.r,box.b,lineEdited)
+            val selected=selectedLimit3250(e)
+            when(selected){
+                "TOP"->c.drawLine(box.l,box.t,box.r,box.t,lineActive)
+                "BOTTOM"->c.drawLine(box.l,box.b,box.r,box.b,lineActive)
+                "LEFT"->c.drawLine(box.l,box.t,box.l,box.b,lineActive)
+                else->c.drawLine(box.r,box.t,box.r,box.b,lineActive)
+            }
+            val old=e.officialFilGlobal.map{PointF(it.x-e.ox,it.y-e.oy)}
+            drawPath3250(c,old,lineAuto)
+            e.confirmed?.takeIf{it.ok}?.let{drawPath3250(c,it.contour,lineEdited)}
+            c.drawCircle(e.pupil.x-e.ox,e.pupil.y-e.oy,4f,lineActive)
+            c.restore()
+            c.drawText("Arrastrar: "+bar3250+"  ·  "+e.side,10f,23f,text)
+        }
+
+        override fun onTouchEvent(event:MotionEvent):Boolean {
+            if(running3250)return true
+            if(event.actionMasked!=MotionEvent.ACTION_DOWN &&
+                event.actionMasked!=MotionEvent.ACTION_MOVE &&
+                event.actionMasked!=MotionEvent.ACTION_UP)return true
+            val e=eye3250()
+            val x=((event.x-tx)/sx).coerceIn(0f,e.w.toFloat())
+            val y=((event.y-ty)/sx).coerceIn(0f,e.h.toFloat())
+            val b=e.box
+            val next=when(selectedLimit3250(e)){
+                "LEFT"->b.copy(l=x.coerceIn(0f,b.r-16f))
+                "RIGHT"->b.copy(r=x.coerceIn(b.l+16f,e.w.toFloat()))
+                "TOP"->b.copy(t=y.coerceIn(0f,b.b-16f))
+                else->b.copy(b=y.coerceIn(b.t+16f,e.h.toFloat()))
+            }
+            if(next!=b){
+                e.box=next
+                e.adjusted=next!=e.autoBox
+                e.confirmed=null
+                invalidate()
+                updateStatus3250()
+            }
+            return true
+        }
+    }
+}
