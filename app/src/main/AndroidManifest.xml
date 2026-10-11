@@ -71,6 +71,11 @@
             android:exported="false"
             android:screenOrientation="portrait" />
 
+        <activity
+            android:name="com.dg.precaldnp.ui.ManualBoxActivity3250"
+            android:exported="false"
+            android:screenOrientation="portrait" />
+
         <!-- FileProvider para compartir/leer archivos internos -->
         <provider
             android:name="androidx.core.content.FileProvider"
