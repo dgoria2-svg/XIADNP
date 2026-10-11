@@ -148,7 +148,9 @@ class ManualBoxActivity3250 : ComponentActivity() {
             append(" · escala H="+fmt3250(b.width/s3250.hboxMm)+" px/mm\n")
             append("Auto H="+fmt3250(e.autoBox.width)+"  ΔH="+
                 fmt3250(b.width-e.autoBox.width)+
-                "  ΔV="+fmt3250(b.height-e.autoBox.height)+"\n")
+                "  ΔV="+fmt3250(b.height-e.autoBox.height)+
+                "  ΔX="+fmt3250(b.cx-e.autoBox.cx)+
+                "  ΔY="+fmt3250(b.cy-e.autoBox.cy)+"\n")
             if(f!=null)append(
                 "FIL #11: "+(if(f.ok)"VALIDADO" else "NO VALIDADO")+
                 " cobertura="+fmt3250(f.coverage*100)+"%"+
