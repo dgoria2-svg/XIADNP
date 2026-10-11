@@ -11,6 +11,7 @@ import android.widget.ImageView
 import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.ComponentActivity
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.FileProvider
 import androidx.core.net.toUri
 import com.dg.precaldnp.R
@@ -37,6 +38,8 @@ class ResultsActivity : ComponentActivity() {
 
         // Vista combinada del V10 actual. Sólo pantalla; no cambia métricas ni share.
         const val EXTRA_V10_PREVIEW_URI_3250 = "EXTRA_V10_PREVIEW_URI_3250"
+        const val EXTRA_MANUAL_BOX_SESSION_3250 = "EXTRA_MANUAL_BOX_SESSION_3250"
+        private const val STATE_AUTO_BASE_3250 = "STATE_AUTO_BASE_3250"
 
         // ✅ order id (solo para mostrar en texto)
         const val EXTRA_ORDER_ID_3250 = "extra_order_id_3250"
@@ -51,6 +54,42 @@ class ResultsActivity : ComponentActivity() {
     private lateinit var tvMetrics: TextView
     private lateinit var btnShare: Button
     private lateinit var btnNext: Button
+    private lateinit var btnAdjust3250: Button
+    private var manualSessionPath3250: String? = null
+    private var automaticBaseResult3250: MeasurementResult? = null
+    private val manualEditLauncher3250 =
+        registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { response3250 ->
+            if (response3250.resultCode != RESULT_OK) return@registerForActivityResult
+            val data3250 = response3250.data ?: return@registerForActivityResult
+            val corrected3250 =
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU)
+                    data3250.getParcelableExtra(
+                        ManualBoxActivity3250.EXTRA_FINAL_RESULT_3250, MeasurementResult::class.java
+                    )
+                else {
+                    @Suppress("DEPRECATION")
+                    data3250.getParcelableExtra(
+                        ManualBoxActivity3250.EXTRA_FINAL_RESULT_3250
+                    )
+                }
+            val uriText3250 = data3250.getStringExtra(
+                ManualBoxActivity3250.EXTRA_FINAL_URI_3250
+            )
+            if (corrected3250 == null || uriText3250.isNullOrBlank()) {
+                Toast.makeText(this, "No se aplicó el ajuste", Toast.LENGTH_LONG).show()
+                return@registerForActivityResult
+            }
+            val updatedUri3250 = parseUriForView(uriText3250)
+            if (updatedUri3250 == null) return@registerForActivityResult
+            result = corrected3250
+            shareUri = updatedUri3250
+            updatedUri3250.path?.let { cleanupOnExit3250.add(it) }
+            iv.setImageDrawable(null)
+            iv.setImageURI(updatedUri3250)
+            tvMetrics.text = "AJUSTADO MANUALMENTE (#11)\n" +
+                buildMetricsText(corrected3250, orderId3250)
+            btnShare.isEnabled = !sourceFilUri3250.isNullOrBlank()
+        }
 
     private var orderId3250: String? = null
     private var sourceFilUri3250: String? = null
@@ -66,6 +105,8 @@ class ResultsActivity : ComponentActivity() {
         tvMetrics = findViewById(R.id.tvMetrics)
         btnShare = findViewById(R.id.btnShare)
         btnNext = findViewById(R.id.btnNext)
+        btnAdjust3250 = findViewById(R.id.btnAdjustBox3250)
+        manualSessionPath3250 = intent.getStringExtra(EXTRA_MANUAL_BOX_SESSION_3250)
 
         // ✅ order id (viene del launcher, NO del pipeline)
         orderId3250 = intent.getStringExtra(EXTRA_ORDER_ID_3250)
@@ -87,6 +128,9 @@ class ResultsActivity : ComponentActivity() {
                 intent.getParcelableExtra(KEY_RESULT)
             }
         }
+
+        automaticBaseResult3250 =
+            savedInstanceState?.getParcelable(STATE_AUTO_BASE_3250) ?: result
 
         // 2) Extras de imagen (RAW/DEBUG/V10)
         val rawExtra = intent.getStringExtra(KEY_IMAGE_URI)
@@ -135,6 +179,25 @@ class ResultsActivity : ComponentActivity() {
             rawExtra = rawExtra,
             dbgExtra = dbgExtra
         )
+
+        btnAdjust3250.isEnabled =
+            manualSessionPath3250?.let { File(it).isFile } == true
+        btnAdjust3250.setOnClickListener {
+            val base3250 = automaticBaseResult3250
+            val snapshot3250 = manualSessionPath3250
+            if (base3250 == null || snapshot3250.isNullOrBlank() ||
+                !File(snapshot3250).isFile
+            ) {
+                Toast.makeText(this, "Captura editable no disponible", Toast.LENGTH_LONG).show()
+                return@setOnClickListener
+            }
+            manualEditLauncher3250.launch(
+                Intent(this, ManualBoxActivity3250::class.java).apply {
+                    putExtra(ManualBoxActivity3250.EXTRA_SESSION_3250, snapshot3250)
+                    putExtra(ManualBoxActivity3250.EXTRA_ORIGINAL_RESULT_3250, base3250)
+                }
+            )
+        }
 
         btnShare.setOnClickListener {
             val result3250 =
@@ -308,6 +371,7 @@ class ResultsActivity : ComponentActivity() {
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
         result?.let { outState.putParcelable(STATE_RESULT, it) }
+        automaticBaseResult3250?.let { outState.putParcelable(STATE_AUTO_BASE_3250, it) }
     }
 
     private fun bindUi(imgUri: Uri?, rawExtra: String?, dbgExtra: String?) {
