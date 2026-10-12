@@ -737,6 +737,9 @@ object GlobalFilRegistration3250 {
         val grayU83250: ByteArray,
         val width3250: Int,
         val height3250: Int,
+        // Posición real del ROI en la foto ORIGINAL, no offset visual de mosaico.
+        val roiLeftGlobal3250: Int,
+        val roiTopGlobal3250: Int,
         val evidenceBinaryU83250: ByteArray?,
         val fit3250: Result3250
     )
@@ -758,6 +761,7 @@ object GlobalFilRegistration3250 {
         val eyes3250 = listOf(od3250, oi3250)
         if (eyes3250.any {
                 it.width3250 <= 0 || it.height3250 <= 0 ||
+                it.roiLeftGlobal3250 < 0 || it.roiTopGlobal3250 < 0 ||
                 it.grayU83250.size < it.width3250 * it.height3250 ||
                 (it.evidenceBinaryU83250 != null &&
                     it.evidenceBinaryU83250.size != it.width3250 * it.height3250)
@@ -767,12 +771,70 @@ object GlobalFilRegistration3250 {
             return null
         }
 
+        // ---------------------------------------------------------
+        // UN SOLO MARCO GLOBAL para ambos ojos, no "dos ROI en mosaico".
+        // 1) Convertimos pupilas y esquinas de ROI a pixels de foto global.
+        // 2) GIRAMOS TODO el dibujo una sola vez por el eje de las pupilas.
+        // 3) Traslación y giro del bitmap, evidencia, FIL y pupilas son idénticos.
+        //    No hay reescalado: 1 pixel en la foto = 1 pixel en esta vista.
+        // Esto corrige simultáneamente el salto falso en Y y el gap X inventado.
+        // ---------------------------------------------------------
+        fun globalPupil3250(e3250: ComparisonEye3250): PointF? =
+            e3250.fit3250.pupilLocal3250
+                ?.takeIf { it.x.isFinite() && it.y.isFinite() }
+                ?.let { PointF(it.x + e3250.roiLeftGlobal3250, it.y + e3250.roiTopGlobal3250) }
+
+        val pupilOdGlobal3250 = globalPupil3250(od3250)
+        val pupilOiGlobal3250 = globalPupil3250(oi3250)
+        val pupilDx3250 = if (pupilOdGlobal3250 != null && pupilOiGlobal3250 != null)
+            pupilOiGlobal3250.x - pupilOdGlobal3250.x else Float.NaN
+        val pupilDy3250 = if (pupilOdGlobal3250 != null && pupilOiGlobal3250 != null)
+            pupilOiGlobal3250.y - pupilOdGlobal3250.y else Float.NaN
+
+        val hasPupilAxis3250 = pupilDx3250.isFinite() && pupilDy3250.isFinite() &&
+            kotlin.math.abs(pupilDx3250) > 10f
+        val axisDeg3250 = if (hasPupilAxis3250)
+            Math.toDegrees(kotlin.math.atan2(pupilDy3250.toDouble(), pupilDx3250.toDouble())).toFloat()
+        else 0f
+        val rad3250 = Math.toRadians(axisDeg3250.toDouble())
+        val cos3250 = kotlin.math.cos(rad3250).toFloat()
+        val sin3250 = kotlin.math.sin(rad3250).toFloat()
+
+        // La misma matriz de rotación -axisDeg transforma ambos ROIs.
+        fun normalizedXY3250(x3250: Float, y3250: Float): PointF =
+            PointF(cos3250 * x3250 + sin3250 * y3250,
+                -sin3250 * x3250 + cos3250 * y3250)
+
+        val corners3250 = eyes3250.flatMap { e3250 ->
+            val l3250 = e3250.roiLeftGlobal3250.toFloat()
+            val t3250 = e3250.roiTopGlobal3250.toFloat()
+            val r3250 = l3250 + e3250.width3250
+            val b3250 = t3250 + e3250.height3250
+            listOf(
+                normalizedXY3250(l3250, t3250),
+                normalizedXY3250(r3250, t3250),
+                normalizedXY3250(l3250, b3250),
+                normalizedXY3250(r3250, b3250)
+            )
+        }
+        val minGlobalXNorm3250 = corners3250.minOf { it.x }
+        val maxGlobalXNorm3250 = corners3250.maxOf { it.x }
+        val minGlobalYNorm3250 = corners3250.minOf { it.y }
+        val maxGlobalYNorm3250 = corners3250.maxOf { it.y }
+        val pad3250 = 12f
         val headerH3250 = 70
-        val imageH3250 = max(od3250.height3250, oi3250.height3250)
+        val imageH3250 = kotlin.math.ceil(
+            (maxGlobalYNorm3250 - minGlobalYNorm3250 + pad3250 * 2f).toDouble()
+        ).toInt()
+        val imageW3250 = kotlin.math.ceil(
+            (maxGlobalXNorm3250 - minGlobalXNorm3250 + pad3250 * 2f).toDouble()
+        ).toInt()
+        val originX3250 = pad3250 - minGlobalXNorm3250
+        val originY3250 = headerH3250 + pad3250 - minGlobalYNorm3250
         val metricsStart3250 = headerH3250 + imageH3250 + 24
         val metricRowH3250 = 18
         val globalStart3250 = metricsStart3250 + 7 * metricRowH3250 + 16
-        val width3250 = od3250.width3250 + oi3250.width3250
+        val width3250 = max(imageW3250, od3250.width3250 + oi3250.width3250)
         val officialSectionBottom3250 =
             globalStart3250 + (officialMetricLines3250.size + 1) * metricRowH3250
         val height3250 = officialSectionBottom3250 +
@@ -818,7 +880,7 @@ object GlobalFilRegistration3250 {
             )
             canvas3250.drawText("OD / OI: ajustes independientes sobre la MISMA captura", 8f, 57f, mutedText3250)
 
-            fun drawEye3250(eye3250: ComparisonEye3250, xOffset3250: Int) {
+            fun drawEye3250(eye3250: ComparisonEye3250, textOffset3250: Int) {
                 val n3250 = eye3250.width3250 * eye3250.height3250
                 val rgbPixels3250 = IntArray(n3250)
                 for (idx3250 in 0 until n3250) {
@@ -837,13 +899,26 @@ object GlobalFilRegistration3250 {
                 try {
                     img3250.setPixels(rgbPixels3250, 0, eye3250.width3250, 0, 0,
                         eye3250.width3250, eye3250.height3250)
-                    canvas3250.drawBitmap(img3250, xOffset3250.toFloat(), headerH3250.toFloat(), null)
+                    canvas3250.save()
+                    canvas3250.translate(originX3250, originY3250)
+                    canvas3250.rotate(-axisDeg3250)
+                    canvas3250.translate(
+                        eye3250.roiLeftGlobal3250.toFloat(),
+                        eye3250.roiTopGlobal3250.toFloat()
+                    )
+                    canvas3250.drawBitmap(img3250, 0f, 0f, null)
+                    canvas3250.restore()
                 } finally {
                     img3250.recycle()
                 }
 
                 canvas3250.save()
-                canvas3250.translate(xOffset3250.toFloat(), headerH3250.toFloat())
+                canvas3250.translate(originX3250, originY3250)
+                canvas3250.rotate(-axisDeg3250)
+                canvas3250.translate(
+                    eye3250.roiLeftGlobal3250.toFloat(),
+                    eye3250.roiTopGlobal3250.toFloat()
+                )
                 eye3250.fit3250.pairedEvidencePtsPx3250.forEach {
                     canvas3250.drawCircle(it.x, it.y, 1.9f, cyan3250)
                 }
@@ -879,15 +954,48 @@ object GlobalFilRegistration3250 {
                 rows3250.forEachIndexed { idx3250, row3250 ->
                     canvas3250.drawText(
                         row3250,
-                        xOffset3250.toFloat() + 7f,
+                        textOffset3250.toFloat() + 7f,
                         metricsStart3250.toFloat() + idx3250 * metricRowH3250,
                         if (idx3250 == 0) whiteText3250 else mutedText3250
                     )
                 }
             }
 
+            // Dibujo coherente en global. La superposición real de ROI en la
+            // foto es válida; no se inventa una separación para juntarlos.
             drawEye3250(od3250, 0)
-            drawEye3250(oi3250, od3250.width3250)
+            drawEye3250(oi3250, width3250 / 2)
+
+            if (pupilOdGlobal3250 != null && pupilOiGlobal3250 != null && hasPupilAxis3250) {
+                val axisY3250 = originY3250 +
+                    normalizedXY3250(pupilOdGlobal3250.x, pupilOdGlobal3250.y).y
+                val pAxis3250 = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    color = Color.CYAN
+                    alpha = 115
+                    strokeWidth = 1.3f
+                }
+                canvas3250.drawLine(0f, axisY3250, width3250.toFloat(), axisY3250, pAxis3250)
+            }
+            val pupilOdNormalized3250 = pupilOdGlobal3250?.let {
+                normalizedXY3250(it.x, it.y)
+            }
+            val pupilOiNormalized3250 = pupilOiGlobal3250?.let {
+                normalizedXY3250(it.x, it.y)
+            }
+            val normalizedPupilDy3250 =
+                if (pupilOdNormalized3250 != null && pupilOiNormalized3250 != null)
+                    pupilOiNormalized3250.y - pupilOdNormalized3250.y
+                else Float.NaN
+            Log.d(
+                TAG,
+                "GLOBAL_FIL_COMPARE_FRAME3250 authority=" + authority3250 +
+                    " scale=1.0000 axisDeg=" + fmt33250(axisDeg3250) +
+                    " odRoiGlobal=(" + od3250.roiLeftGlobal3250 + "," + od3250.roiTopGlobal3250 + ")" +
+                    " oiRoiGlobal=(" + oi3250.roiLeftGlobal3250 + "," + oi3250.roiTopGlobal3250 + ")" +
+                    " rawPupilDyPx=" + fmt33250(pupilDy3250) +
+                    " normalizedPupilDyPx=" + fmt33250(normalizedPupilDy3250) +
+                    " imageFrame=GLOBAL_PUPIL_AXIS"
+            )
 
             val separator3250 = Paint().apply { color = Color.DKGRAY; strokeWidth = 1f }
             canvas3250.drawLine(0f, globalStart3250.toFloat()-12f,
