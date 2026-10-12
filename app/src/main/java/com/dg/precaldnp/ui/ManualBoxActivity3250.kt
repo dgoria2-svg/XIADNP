@@ -144,11 +144,11 @@ class ManualBoxActivity3250 : ComponentActivity() {
         val b=e.box
         status3250.text=buildString{
             append(e.side+" · Barra "+bar3250+" · mover sólo esa línea\n")
-            append("H="+fmt3250(b.width)+" px  B="+fmt3250(b.height)+" px")
+            append("HBOX="+fmt3250(b.width)+" px  VBOX="+fmt3250(b.height)+" px")
             append(" · escala original="+fmt3250(e.sourceScale)+" px/mm\n")
-            append("Auto H="+fmt3250(e.autoBox.width)+"  ΔH="+
+            append("Auto HBOX="+fmt3250(e.autoBox.width)+"  ΔHBOX="+
                 fmt3250(b.width-e.autoBox.width)+
-                "  ΔV="+fmt3250(b.height-e.autoBox.height)+
+                "  ΔVBOX="+fmt3250(b.height-e.autoBox.height)+
                 "  ΔX="+fmt3250(b.cx-e.autoBox.cx)+
                 "  ΔY="+fmt3250(b.cy-e.autoBox.cy)+"\n")
             if(f!=null) {
@@ -163,8 +163,8 @@ class ManualBoxActivity3250 : ComponentActivity() {
                     (projectedBox3250.height-b.height)/f.scale
                 else Float.NaN
                 val phaseName3250=when(f.phase) {
-                    "ORIGINAL_SCALE"->"A · ESCALA ORIGINAL"
-                    "UNIFORM_RESCALE"->"B · REESCALADO UNIFORME"
+                    "ORIGINAL_SCALE"->"1 · ESCALA ORIGINAL"
+                    "UNIFORM_RESCALE"->"2 · REESCALADO UNIFORME"
                     else->"SIN SOLUCION"
                 }
                 append(
@@ -173,8 +173,8 @@ class ManualBoxActivity3250 : ComponentActivity() {
                     "\nCobertura="+fmt3250(f.coverage*100)+"%"+
                     " giro relativo V9="+fmt3250(f.angle)+"°"+
                     " escala final="+fmt3250(f.scale)+" px/mm"+
-                    "\nΔH="+fmt3250(hResidualMm3250)+" mm"+
-                    " ΔB="+fmt3250(bResidualMm3250)+" mm"+
+                    "\nΔHBOX="+fmt3250(hResidualMm3250)+" mm"+
+                    " ΔVBOX="+fmt3250(bResidualMm3250)+" mm"+
                     " p80="+fmt3250(f.p80Mm)+" mm"
                 )
             }
@@ -327,8 +327,8 @@ class ManualBoxActivity3250 : ComponentActivity() {
             canvas.drawCircle(e.pupil.x-e.ox,e.pupil.y-e.oy,4f,cyan)
             canvas.restore()
             val stamp=if(e.adjusted)"CORREGIDO #11" else "AUTOMATICO"
-            canvas.drawText(e.side+" "+stamp+" H="+fmt3250(b.width)+
-                " V="+fmt3250(b.height),x+7f,
+            canvas.drawText(e.side+" "+stamp+" HBOX="+fmt3250(b.width)+
+                " VBOX="+fmt3250(b.height),x+7f,
                 alignedPhotoHeight3250+67f,white)
         }
         eye(s3250.od,0);eye(s3250.oi,s3250.od.w)
