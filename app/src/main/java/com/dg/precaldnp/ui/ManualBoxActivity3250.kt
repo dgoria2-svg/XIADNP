@@ -254,8 +254,26 @@ class ManualBoxActivity3250 : ComponentActivity() {
 
     /** Generates corrected ROI panel for Results/PDF; never writes to Gallery. */
     private fun exportComposite3250(result:MeasurementResult):String?=try {
+        // Conservar Y de la foto completa: cada ROI tiene origen 'oy' distinto.
+        // Antes ambos paneles se dibujaban en Y=40 y se creaba un salto visual.
+        // Se concatenan en X para comparar; X NO es distancia binocular física.
+        val minGlobalY3250=min(s3250.od.oy,s3250.oi.oy)
+        val maxGlobalY3250=max(s3250.od.oy+s3250.od.h,s3250.oi.oy+s3250.oi.h)
+        val alignedPhotoHeight3250=maxGlobalY3250-minGlobalY3250
         val ow=s3250.od.w+s3250.oi.w
-        val oh=max(s3250.od.h,s3250.oi.h)+126
+        val oh=alignedPhotoHeight3250+126
+        val yRefGlobal3250=(s3250.od.pupil.y+s3250.oi.pupil.y)*0.5f
+        val yAxisDisplay3250=40f+yRefGlobal3250-minGlobalY3250
+        android.util.Log.d(
+            "MANUAL_BOX3250",
+            "MANUAL_RENDER_AXIS3250 mode=GLOBAL_Y_NOT_LOCAL_TOP " +
+                "odRoiTop="+s3250.od.oy+" oiRoiTop="+s3250.oi.oy+
+                " odPupilGlobalY="+s3250.od.pupil.y+
+                " oiPupilGlobalY="+s3250.oi.pupil.y+
+                " pupilDeltaYGlobalPx="+(s3250.oi.pupil.y-s3250.od.pupil.y)+
+                " refAxisYGlobal="+yRefGlobal3250+
+                " screenshotConcatenatedX=true"
+        )
         val bitmap=Bitmap.createBitmap(ow,oh,Bitmap.Config.ARGB_8888)
         val canvas=Canvas(bitmap)
         canvas.drawColor(Color.BLACK)
@@ -271,10 +289,11 @@ class ManualBoxActivity3250 : ComponentActivity() {
             10f,24f,white)
         fun eye(e:ManualBoxSession3250.Eye3250,x:Int) {
             val bmp=grayBitmap3250(e)
-            canvas.drawBitmap(bmp,x.toFloat(),40f,null)
+            val tileY3250=40f+e.oy-minGlobalY3250
+            canvas.drawBitmap(bmp,x.toFloat(),tileY3250,null)
             bmp.recycle()
             canvas.save()
-            canvas.translate(x.toFloat(),40f)
+            canvas.translate(x.toFloat(),tileY3250)
             drawPath3250(canvas,e.officialFilGlobal.map{
                 PointF(it.x-e.ox,it.y-e.oy)
             },amber)
@@ -288,10 +307,18 @@ class ManualBoxActivity3250 : ComponentActivity() {
             val stamp=if(e.adjusted)"CORREGIDO #11" else "AUTOMATICO"
             canvas.drawText(e.side+" "+stamp+" H="+fmt3250(b.width)+
                 " V="+fmt3250(b.height),x+7f,
-                max(s3250.od.h,s3250.oi.h)+67f,white)
+                alignedPhotoHeight3250+67f,white)
         }
         eye(s3250.od,0);eye(s3250.oi,s3250.od.w)
-        val baseY=max(s3250.od.h,s3250.oi.h)+90f
+
+        // Eje horizontal común de la fotografía completa, no de cada ROI.
+        val xAxis3250=Paint(3).apply{
+            color=Color.CYAN
+            alpha=130
+            strokeWidth=1f
+        }
+        canvas.drawLine(0f,yAxisDisplay3250,ow.toFloat(),yAxisDisplay3250,xAxis3250)
+        val baseY=alignedPhotoHeight3250+90f
         canvas.drawText("DNP OD="+fmt3250(result.dnpOdMm.toFloat())+
             " OI="+fmt3250(result.dnpOiMm.toFloat())+
             " | ALT OD="+fmt3250(result.altOdMm.toFloat())+
