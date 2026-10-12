@@ -144,8 +144,8 @@ class ManualBoxActivity3250 : ComponentActivity() {
         val b=e.box
         status3250.text=buildString{
             append(e.side+" · Barra "+bar3250+" · mover sólo esa línea\n")
-            append("H="+fmt3250(b.width)+" px  V="+fmt3250(b.height)+" px")
-            append(" · escala H nominal="+fmt3250(b.width/s3250.hboxMm)+" px/mm\n")
+            append("H="+fmt3250(b.width)+" px  B="+fmt3250(b.height)+" px")
+            append(" · escala original="+fmt3250(e.sourceScale)+" px/mm\n")
             append("Auto H="+fmt3250(e.autoBox.width)+"  ΔH="+
                 fmt3250(b.width-e.autoBox.width)+
                 "  ΔV="+fmt3250(b.height-e.autoBox.height)+
@@ -154,16 +154,27 @@ class ManualBoxActivity3250 : ComponentActivity() {
             if(f!=null) {
                 val projectedBox3250=f.contour.takeIf{it.size>=16}
                     ?.let{ManualBoxSession3250.Box3250.fromPoints(it)}
-                val vResidualMm3250=if(projectedBox3250!=null &&
+                val hResidualMm3250=if(projectedBox3250!=null &&
+                    f.scale.isFinite() && f.scale>0f)
+                    (projectedBox3250.width-b.width)/f.scale
+                else Float.NaN
+                val bResidualMm3250=if(projectedBox3250!=null &&
                     f.scale.isFinite() && f.scale>0f)
                     (projectedBox3250.height-b.height)/f.scale
                 else Float.NaN
+                val phaseName3250=when(f.phase) {
+                    "ORIGINAL_SCALE"->"A · ESCALA ORIGINAL"
+                    "UNIFORM_RESCALE"->"B · REESCALADO UNIFORME"
+                    else->"SIN SOLUCION"
+                }
                 append(
                     "FIL #11: "+(if(f.ok)"VALIDADO" else "NO VALIDADO")+
-                    " cobertura="+fmt3250(f.coverage*100)+"%"+
+                    " · "+phaseName3250+
+                    "\nCobertura="+fmt3250(f.coverage*100)+"%"+
                     " giro relativo V9="+fmt3250(f.angle)+"°"+
                     " escala final="+fmt3250(f.scale)+" px/mm"+
-                    " ΔV="+fmt3250(vResidualMm3250)+" mm"+
+                    "\nΔH="+fmt3250(hResidualMm3250)+" mm"+
+                    " ΔB="+fmt3250(bResidualMm3250)+" mm"+
                     " p80="+fmt3250(f.p80Mm)+" mm"
                 )
             }
