@@ -752,7 +752,8 @@ object GlobalFilRegistration3250 {
         od3250: ComparisonEye3250,
         oi3250: ComparisonEye3250,
         officialMetricLines3250: List<String>,
-        filename3250: String
+        filename3250: String,
+        bridgeAuditLines3250: List<String> = emptyList()
     ): String? {
         val eyes3250 = listOf(od3250, oi3250)
         if (eyes3250.any {
@@ -772,7 +773,10 @@ object GlobalFilRegistration3250 {
         val metricRowH3250 = 18
         val globalStart3250 = metricsStart3250 + 7 * metricRowH3250 + 16
         val width3250 = od3250.width3250 + oi3250.width3250
-        val height3250 = globalStart3250 + (officialMetricLines3250.size + 2) * metricRowH3250 + 20
+        val officialSectionBottom3250 =
+            globalStart3250 + (officialMetricLines3250.size + 1) * metricRowH3250
+        val height3250 = officialSectionBottom3250 +
+            (if (bridgeAuditLines3250.isEmpty()) 0 else (bridgeAuditLines3250.size + 2) * metricRowH3250) + 20
         val out3250 = Bitmap.createBitmap(width3250, height3250, Bitmap.Config.ARGB_8888)
 
         return try {
@@ -897,6 +901,21 @@ object GlobalFilRegistration3250 {
                     line3250, 8f, globalStart3250.toFloat() + (idx3250 + 1) * metricRowH3250,
                     mutedText3250
                 )
+            }
+
+            if (bridgeAuditLines3250.isNotEmpty()) {
+                val bridgeHeaderY3250 = officialSectionBottom3250 + metricRowH3250
+                canvas3250.drawText(
+                    "AUDITORIA PUENTE V10 (GEOMETRIA INDEPENDIENTE; NO OFICIAL)",
+                    8f, bridgeHeaderY3250.toFloat(), whiteText3250
+                )
+                bridgeAuditLines3250.forEachIndexed { idx3250, line3250 ->
+                    canvas3250.drawText(
+                        line3250, 8f,
+                        bridgeHeaderY3250 + (idx3250 + 1) * metricRowH3250.toFloat(),
+                        mutedText3250
+                    )
+                }
             }
 
             val uri3250 = EdgeMapPolylineDebugRenderer3250.saveBitmapToGallery3250(
