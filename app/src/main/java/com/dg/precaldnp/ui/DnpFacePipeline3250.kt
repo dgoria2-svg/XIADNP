@@ -4146,6 +4146,8 @@ object DnpFacePipeline3250 {
                         grayU83250 = edgePackOd3250.grayU83250,
                         width3250 = edgePackOd3250.w3250,
                         height3250 = edgePackOd3250.h3250,
+                        roiLeftGlobal3250 = edgePackOd3250.roiRectGlobal3250.left,
+                        roiTopGlobal3250 = edgePackOd3250.roiRectGlobal3250.top,
                         evidenceBinaryU83250 = odBinary3250,
                         fit3250 = odFit3250
                     ),
@@ -4154,6 +4156,8 @@ object DnpFacePipeline3250 {
                         grayU83250 = edgePackOi3250.grayU83250,
                         width3250 = edgePackOi3250.w3250,
                         height3250 = edgePackOi3250.h3250,
+                        roiLeftGlobal3250 = edgePackOi3250.roiRectGlobal3250.left,
+                        roiTopGlobal3250 = edgePackOi3250.roiRectGlobal3250.top,
                         evidenceBinaryU83250 = oiBinary3250,
                         fit3250 = oiFit3250
                     ),
