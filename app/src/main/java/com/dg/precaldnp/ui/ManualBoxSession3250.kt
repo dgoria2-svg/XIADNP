@@ -214,6 +214,30 @@ object ManualBoxSession3250 {
         val psOd=if(s.od.adjusted)s.od.confirmed!!.scale else initial.pxPerMmOd3250.toFloat()
         val psOi=if(s.oi.adjusted)s.oi.confirmed!!.scale else initial.pxPerMmOi3250.toFloat()
         if(!psOd.isFinite()||!psOi.isFinite()||psOd<=0||psOi<=0)return null
+
+        // Auditoria: Y del render no participa de estas magnitudes.
+        // Contorno y pupila comparten coordenadas de la FOTO COMPLETA.
+        // El eye ROI-Y solo se suma a cada punto local UNA vez, en placed().
+        fun auditY3250(e:Eye3250,points:List<PointF>,pxmm:Float):String {
+            val bottomGlobalY3250=points.maxOf{it.y}
+            val bottomLocalY3250=bottomGlobalY3250-e.oy
+            val pupilLocalY3250=e.pupil.y-e.oy
+            val expectedHeight3250=(bottomGlobalY3250-e.pupil.y)/pxmm
+            return "eye="+e.side+
+                " source="+(if(e.adjusted)"MANUAL_V10_11" else "AUTOMATIC_PIECE")+
+                " roiTopGlobal="+e.oy+
+                " pupilGlobalY="+e.pupil.y+" pupilLocalY="+pupilLocalY3250+
+                " bottomGlobalY="+bottomGlobalY3250+
+                " bottomLocalY="+bottomLocalY3250+
+                " bottomMinusPupilPx="+(bottomGlobalY3250-e.pupil.y)+
+                " pxPerMm="+pxmm+" computedHeightMm="+expectedHeight3250
+        }
+        Log.d(TAG,"MANUAL_METRIC_Y_CONTRACT3250 "+auditY3250(s.od,od,psOd))
+        Log.d(TAG,"MANUAL_METRIC_Y_CONTRACT3250 "+auditY3250(s.oi,oi,psOi))
+        Log.d(TAG,"MANUAL_METRIC_Y_CROSS_EYE3250 pupilDyGlobalPx="+
+            (s.oi.pupil.y-s.od.pupil.y)+" roiTopDy="+(s.oi.oy-s.od.oy)+
+            " bothEyesUseSameGlobalY=true")
+
         val mid=DnpFacePipeline3250.Midline3250(s.midA,s.midB,"MANUAL_FROZEN",false)
         val pick=DnpFacePipeline3250.PupilPick(s.od.pupil,s.oi.pupil,s.odReal,s.oiReal,s.pupilSource)
         val pm=DnpFacePipeline3250.PupilsMidPack3250(
