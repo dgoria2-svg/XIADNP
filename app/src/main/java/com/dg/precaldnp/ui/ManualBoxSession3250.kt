@@ -18,7 +18,7 @@ import java.util.zip.GZIPOutputStream
 import kotlin.math.*
 
 /**
- * BOX manual: los cuatro limites quedan fijos (H y B conjuntamente).
+ * BOX manual: los cuatro limites quedan fijos (HBOX y VBOX conjuntamente).
  * FASE A: conservar la escala V9 original, buscar giro/traslacion que
  * expliquen ambos tamaños y los cuatro bordes.
  * FASE B: solo si A no logra un calce validado, permitir UNA escala uniforme.
@@ -140,13 +140,13 @@ object ManualBoxSession3250 {
      * BOX INVERSO, con prioridad a la escala ORIGINAL V9.
      *
      * Fase A: factor=1.0 siempre. La rotacion puede explicar simultaneamente
-     * H y B del BOX manual sin modificar px/mm.
+     * HBOX y VBOX del BOX manual sin modificar px/mm.
      *
      * Solo si A no supera geometria + cobertura #11:
      * Fase B: para cada angulo, factor=H_BOX/H_FIL_ROTADO, aplicado igualmente
      * a X e Y (NUNCA dos escalas ni deformacion).
      *
-     * Ambas fases comparten las mismas restricciones de H, B, cuatro barras,
+     * Ambas fases comparten las mismas restricciones de HBOX, VBOX, cuatro barras,
      * cobertura, sectores y p80. Una pose valida de A gana SIEMPRE sobre B.
      */
     fun fit(s:Session3250,e:Eye3250):Fit3250 {
@@ -219,13 +219,13 @@ object ManualBoxSession3250 {
                     continue
                 angleCandidates3250++
 
-                // H y B se prueban juntos. No se permite solucionar H
-                // rompiendo B o desplazando arbitrariamente un extremo.
+                // HBOX y VBOX se prueban juntos. No se permite solucionar HBOX
+                // rompiendo VBOX o desplazando arbitrariamente un extremo.
                 val predictedH3250=projected3250.width*factor3250
-                val predictedB3250=projected3250.height*factor3250
+                val predictedVbox3250=projected3250.height*factor3250
                 val allowedDimensionGapPx3250=2f*maxBoundaryErrorMm3250*scale3250
                 if(abs(predictedH3250-box.width)>allowedDimensionGapPx3250 ||
-                    abs(predictedB3250-box.height)>allowedDimensionGapPx3250)
+                    abs(predictedVbox3250-box.height)>allowedDimensionGapPx3250)
                     continue
 
                 val txCenter3250=box.cx-projected3250.cx*factor3250
@@ -314,14 +314,14 @@ object ManualBoxSession3250 {
         else null
         val best3250=original3250.valid ?: rescaled3250?.valid
             ?: rescaled3250?.rejected ?: original3250.rejected
-            ?: Fit3250(false,"Ninguna rotación explica H y B con el BOX fijo")
+            ?: Fit3250(false,"Ninguna rotación explica HBOX y VBOX con el BOX fijo")
         val projectedBox3250=best3250.contour.takeIf{it.size>=16}
             ?.let{Box3250.fromPoints(it)}
         val residualHMm3250=
             if(projectedBox3250!=null&&best3250.scale.isFinite()&&best3250.scale>0f)
                 (projectedBox3250.width-box.width)/best3250.scale
             else Float.NaN
-        val residualBMm3250=
+        val residualVboxMm3250=
             if(projectedBox3250!=null&&best3250.scale.isFinite()&&best3250.scale>0f)
                 (projectedBox3250.height-box.height)/best3250.scale
             else Float.NaN
@@ -333,12 +333,12 @@ object ManualBoxSession3250 {
             " phaseBBoxCandidates="+(rescaled3250?.boxCount ?: 0)+
             " phaseBValid="+(rescaled3250?.validatedCount ?: 0)+
             " phaseChosen="+best3250.phase+
-            " boxHPx="+box.width+" boxBPx="+box.height+
+            " hboxPx="+box.width+" vboxPx="+box.height+
             " sourcePxMm="+e.sourceScale+" finalPxMm="+best3250.scale+
             " scaleDeltaPct="+(100f*(best3250.scale/e.sourceScale-1f))+
             " rotDeg="+best3250.angle+
             " residualHMm="+residualHMm3250+
-            " residualBMm="+residualBMm3250+
+            " residualVboxMm="+residualVboxMm3250+
             " cov="+best3250.coverage+
             " sectors="+best3250.sectors+" p80Mm="+best3250.p80Mm+
             " maxSideErrorMm="+best3250.boxErrorMm+
