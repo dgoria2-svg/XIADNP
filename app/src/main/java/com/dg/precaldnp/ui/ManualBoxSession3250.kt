@@ -18,9 +18,11 @@ import java.util.zip.GZIPOutputStream
 import kotlin.math.*
 
 /**
- * BOX manual: los cuatro limites quedan fijos. H fija una escala uniforme,
- * V restringe; FIL original no se deforma. V10 busca solo rotacion/traslacion.
- * Nunca se acepta un ajuste sin cobertura fisica suficiente en #11.
+ * BOX manual: los cuatro limites quedan fijos (H y B conjuntamente).
+ * FASE A: conservar la escala V9 original, buscar giro/traslacion que
+ * expliquen ambos tamaños y los cuatro bordes.
+ * FASE B: solo si A no logra un calce validado, permitir UNA escala uniforme.
+ * Nunca deformar el FIL ni aceptar sin evidencia fisica #11.
  */
 object ManualBoxSession3250 {
     private const val TAG = "MANUAL_BOX3250"
@@ -63,7 +65,17 @@ object ManualBoxSession3250 {
         val ok: Boolean, val reason: String, val contour: List<PointF> = emptyList(),
         val scale: Float = Float.NaN, val angle: Float = 0f,
         val coverage: Float = 0f, val p80Mm: Float = Float.NaN,
-        val sectors: Int = 0, val boxErrorMm: Float = Float.NaN
+        val sectors: Int = 0, val boxErrorMm: Float = Float.NaN,
+        val phase: String = "UNVALIDATED"
+    )
+
+    private data class PhaseResult3250(
+        val phase: String,
+        val valid: Fit3250?,
+        val rejected: Fit3250?,
+        val angleCount: Int,
+        val boxCount: Int,
+        val validatedCount: Int
     )
 
     private fun pts(ps: List<PointF>)=JSONArray().apply{
@@ -125,15 +137,17 @@ object ManualBoxSession3250 {
     }catch(t:Throwable){Log.e(TAG,"snapshotLoadFailed",t);null}
 
     /**
-     * INVERSO DE PRECAL:
-     * Para cada rotación del FIL ORIGINAL, hallamos su H proyectado y
-     * calculamos UNA escala uniforme s(theta) = H_box / H_fil_rotado(theta).
-     * Así H corregido es la autoridad, V corregido es una restricción fija.
-     * Sólo elegimos traslación / rotación que respeten las cuatro barras y
-     * mejoren cobertura de la evidencia binaria #11. Nunca deformamos FIL.
+     * BOX INVERSO, con prioridad a la escala ORIGINAL V9.
      *
-     * La geometría guardada en baseFil ya está en píxeles de V9; por tanto:
-     * newPxPerMm = sourcePxPerMm * (H_box / H_baseFil_rotado).
+     * Fase A: factor=1.0 siempre. La rotacion puede explicar simultaneamente
+     * H y B del BOX manual sin modificar px/mm.
+     *
+     * Solo si A no supera geometria + cobertura #11:
+     * Fase B: para cada angulo, factor=H_BOX/H_FIL_ROTADO, aplicado igualmente
+     * a X e Y (NUNCA dos escalas ni deformacion).
+     *
+     * Ambas fases comparten las mismas restricciones de H, B, cuatro barras,
+     * cobertura, sectores y p80. Una pose valida de A gana SIEMPRE sobre B.
      */
     fun fit(s:Session3250,e:Eye3250):Fit3250 {
         val box=e.box
@@ -146,8 +160,8 @@ object ManualBoxSession3250 {
             !e.sourceScale.isFinite() || e.sourceScale<=0f)
             return Fit3250(false,"HBOX físico o escala V9 inválidos")
 
-        // Una sola transformada euclídea de distancia a #11 para TODAS
-        // las poses; ni los comparativos #13/MIX ni Piece intervienen aquí.
+        // #11 es la UNICA evidencia para el ajuste manual.
+        // Transformada de distancia calculada una vez y usada en ambas fases.
         val edgeZero3250=ByteArray(e.w*e.h) { i ->
             if((e.edge11[i].toInt() and 255)!=0)0 else 255.toByte()
         }
@@ -166,134 +180,170 @@ object ManualBoxSession3250 {
         val step=max(1,e.baseFil.size/200)
         val ids=(e.baseFil.indices step step).toList()
         val maxBoundaryErrorMm3250=0.85f
-        var bestValid3250:Fit3250?=null
-        var bestValidScore3250=Float.NEGATIVE_INFINITY
-        var bestRejected3250:Fit3250?=null
-        var bestRejectedScore3250=Float.NEGATIVE_INFINITY
-        var geometricCandidates3250=0
-        var countValid3250=0
-        var angleCandidates3250=0
+        val minCoverage3250=0.38f
+        val maxP80Mm3250=1.2f
 
-        // 0.25º, mismo nivel de refinamiento que la búsqueda V10.
-        // El ángulo es RELATIVO al FIL ya colocado por V9.
-        for(quarterDegree3250 in -60..60) {
-            val deg=quarterDegree3250*0.25f
-            val angle=Math.toRadians(deg.toDouble())
-            val cosA=cos(angle).toFloat()
-            val sinA=sin(angle).toFloat()
+        fun solvePhase3250(keepOriginalScale3250:Boolean):PhaseResult3250 {
+            val phase3250=if(keepOriginalScale3250)"ORIGINAL_SCALE"
+                else "UNIFORM_RESCALE"
+            var bestValid3250:Fit3250?=null
+            var bestValidScore3250=Float.NEGATIVE_INFINITY
+            var bestRejected3250:Fit3250?=null
+            var bestRejectedScore3250=Float.NEGATIVE_INFINITY
+            var geometricCandidates3250=0
+            var countValid3250=0
+            var angleCandidates3250=0
 
-            // Primero proyectar el FIL sin cambiar SU escala.
-            val rotated3250=e.baseFil.map { p ->
-                val x=p.x-base.cx
-                val y=p.y-base.cy
-                PointF(x*cosA-y*sinA,x*sinA+y*cosA)
-            }
-            val projectedBox3250=Box3250.fromPoints(rotated3250)
-            if(!projectedBox3250.width.isFinite()||projectedBox3250.width<=1f ||
-                !projectedBox3250.height.isFinite()||projectedBox3250.height<=1f)
-                continue
-
-            // Inverso exacto: ancho proyectado a theta -> escala en pixeles.
-            // El mismo factor multiplica X e Y (NO hay escala anisotrópica).
-            val factor3250=box.width/projectedBox3250.width
-            val scale3250=e.sourceScale*factor3250
-            if(!scale3250.isFinite() || scale3250<1.5f || scale3250>20f ||
-                abs(factor3250-1f)>0.30f)continue
-            angleCandidates3250++
-
-            val predictedV3250=projectedBox3250.height*factor3250
-            // Una traslación no altera V. Si V no cabe en los límites
-            // corregidos ni con la tolerancia residual, descartar ángulo.
-            val verticalResidualPx3250=abs(predictedV3250-box.height)
-            if(verticalResidualPx3250 > 2f*maxBoundaryErrorMm3250*scale3250)
-                continue
-
-            // Alinear el BOX proyectado con el BOX fijo, no con el
-            // centroide de puntos (ambos centros pueden ser diferentes).
-            val centeredTx3250=box.cx-projectedBox3250.cx*factor3250
-            val centeredTy3250=box.cy-projectedBox3250.cy*factor3250
-            val template3250=rotated3250.map{
-                PointF(it.x*factor3250,it.y*factor3250)
-            }
-            val tol3250=(scale3250*0.65f).coerceIn(2f,11f)
-
-            // Ajuste residual de traslación, sin mover ninguna barra.
-            // Sólo se admite si el FIL sigue siendo compatible con BOX.
-            for(ix in -1..1)for(iy in -2..2){
-                val cxShift3250=ix*scale3250*0.25f
-                val cyShift3250=iy*scale3250*0.25f
-                val tx3250=centeredTx3250+cxShift3250
-                val ty3250=centeredTy3250+cyShift3250
-                val ps=template3250.map{PointF(it.x+tx3250,it.y+ty3250)}
-                val bb=Box3250.fromPoints(ps)
-                val err=max(max(abs(bb.l-box.l),abs(bb.r-box.r)),
-                    max(abs(bb.t-box.t),abs(bb.b-box.b)))/scale3250
-                if(!err.isFinite()||err>maxBoundaryErrorMm3250)continue
-                geometricCandidates3250++
-
-                var hits=0
-                val dist=ArrayList<Float>(ids.size)
-                val quadrants=BooleanArray(4)
-                for(id in ids) {
-                    val p=ps[id]
-                    val x=p.x.roundToInt()
-                    val y=p.y.roundToInt()
-                    val nearest3250=if(x in 0 until e.w && y in 0 until e.h)
-                        distances3250[y*e.w+x] else Float.POSITIVE_INFINITY
-                    if(nearest3250<=tol3250) {
-                        hits++
-                        quadrants[(if(p.x>=box.cx)1 else 0)+
-                            (if(p.y>=box.cy)2 else 0)]=true
-                        dist.add(nearest3250/scale3250)
-                    } else dist.add(2f*tol3250/scale3250)
+            // Giro RELATIVO a la forma V9. Misma malla angular en A y B.
+            for(quarterDegree3250 in -60..60) {
+                val deg3250=quarterDegree3250*0.25f
+                val angle3250=Math.toRadians(deg3250.toDouble())
+                val cosA3250=cos(angle3250).toFloat()
+                val sinA3250=sin(angle3250).toFloat()
+                val rotated3250=e.baseFil.map { p3250 ->
+                    val x3250=p3250.x-base.cx
+                    val y3250=p3250.y-base.cy
+                    PointF(x3250*cosA3250-y3250*sinA3250,
+                        x3250*sinA3250+y3250*cosA3250)
                 }
-                val cov=hits.toFloat()/ids.size
-                dist.sort()
-                val p80=dist[(0.8f*(dist.size-1)).toInt()]
-                val sectors=quadrants.count{it}
-                val score=cov*3f-p80*0.5f-err*0.4f
-                val valid3250=cov>=0.38f && sectors>=3 && p80<=1.2f
-                val candidate3250=Fit3250(
-                    valid3250,
-                    if(valid3250)"VALIDATED" else "Cobertura insuficiente",
-                    ps,scale3250,deg,cov,p80,sectors,err
-                )
-                if(valid3250) {
-                    countValid3250++
-                    if(score>bestValidScore3250){
-                        bestValidScore3250=score
-                        bestValid3250=candidate3250
+                val projected3250=Box3250.fromPoints(rotated3250)
+                if(!projected3250.width.isFinite()||projected3250.width<=1f ||
+                    !projected3250.height.isFinite()||projected3250.height<=1f)
+                    continue
+
+                val factor3250=if(keepOriginalScale3250)1f
+                    else box.width/projected3250.width
+                val scale3250=e.sourceScale*factor3250
+                if(!scale3250.isFinite()||scale3250<1.5f||scale3250>20f||
+                    !factor3250.isFinite()||abs(factor3250-1f)>0.30f)
+                    continue
+                angleCandidates3250++
+
+                // H y B se prueban juntos. No se permite solucionar H
+                // rompiendo B o desplazando arbitrariamente un extremo.
+                val predictedH3250=projected3250.width*factor3250
+                val predictedB3250=projected3250.height*factor3250
+                val allowedDimensionGapPx3250=2f*maxBoundaryErrorMm3250*scale3250
+                if(abs(predictedH3250-box.width)>allowedDimensionGapPx3250 ||
+                    abs(predictedB3250-box.height)>allowedDimensionGapPx3250)
+                    continue
+
+                val txCenter3250=box.cx-projected3250.cx*factor3250
+                val tyCenter3250=box.cy-projected3250.cy*factor3250
+                val template3250=rotated3250.map{
+                    PointF(it.x*factor3250,it.y*factor3250)
+                }
+                val tolerancePx3250=(scale3250*0.65f).coerceIn(2f,11f)
+                // Translacion residual restringida: las barras nunca se mueven.
+                for(ix3250 in -1..1) for(iy3250 in -2..2) {
+                    val tx3250=txCenter3250+ix3250*scale3250*0.25f
+                    val ty3250=tyCenter3250+iy3250*scale3250*0.25f
+                    val placed3250=template3250.map{
+                        PointF(it.x+tx3250,it.y+ty3250)
                     }
-                } else if(score>bestRejectedScore3250) {
-                    bestRejectedScore3250=score
-                    bestRejected3250=candidate3250
+                    val fitBox3250=Box3250.fromPoints(placed3250)
+                    val maxSideGapMm3250=max(
+                        max(abs(fitBox3250.l-box.l),abs(fitBox3250.r-box.r)),
+                        max(abs(fitBox3250.t-box.t),abs(fitBox3250.b-box.b))
+                    )/scale3250
+                    if(!maxSideGapMm3250.isFinite() ||
+                        maxSideGapMm3250>maxBoundaryErrorMm3250)
+                        continue
+                    geometricCandidates3250++
+
+                    var supported3250=0
+                    val errorsMm3250=ArrayList<Float>(ids.size)
+                    val quadrants3250=BooleanArray(4)
+                    for(id3250 in ids) {
+                        val p3250=placed3250[id3250]
+                        val x3250=p3250.x.roundToInt()
+                        val y3250=p3250.y.roundToInt()
+                        val nearestPx3250=
+                            if(x3250 in 0 until e.w && y3250 in 0 until e.h)
+                                distances3250[y3250*e.w+x3250]
+                            else Float.POSITIVE_INFINITY
+                        if(nearestPx3250<=tolerancePx3250) {
+                            supported3250++
+                            quadrants3250[
+                                (if(p3250.x>=box.cx)1 else 0)+
+                                (if(p3250.y>=box.cy)2 else 0)
+                            ]=true
+                            errorsMm3250.add(nearestPx3250/scale3250)
+                        } else errorsMm3250.add(2f*tolerancePx3250/scale3250)
+                    }
+                    val coverage3250=supported3250.toFloat()/ids.size
+                    errorsMm3250.sort()
+                    val p80Mm3250=errorsMm3250[
+                        (0.8f*(errorsMm3250.size-1)).toInt()
+                    ]
+                    val sectors3250=quadrants3250.count{it}
+                    val valid3250=coverage3250>=minCoverage3250 &&
+                        sectors3250>=3 && p80Mm3250<=maxP80Mm3250
+                    // La compatibilidad geométrica es un filtro obligatorio.
+                    // En caso de empate, preferir mejor soporte físico #11.
+                    val score3250=coverage3250*3f-
+                        p80Mm3250*0.5f-maxSideGapMm3250*0.4f
+                    val result3250=Fit3250(
+                        ok=valid3250,
+                        reason=if(valid3250)"VALIDATED" else "Cobertura insuficiente",
+                        contour=placed3250,scale=scale3250,angle=deg3250,
+                        coverage=coverage3250,p80Mm=p80Mm3250,
+                        sectors=sectors3250,boxErrorMm=maxSideGapMm3250,
+                        phase=phase3250
+                    )
+                    if(valid3250) {
+                        countValid3250++
+                        if(score3250>bestValidScore3250) {
+                            bestValidScore3250=score3250
+                            bestValid3250=result3250
+                        }
+                    } else if(score3250>bestRejectedScore3250) {
+                        bestRejectedScore3250=score3250
+                        bestRejected3250=result3250
+                    }
                 }
             }
+            return PhaseResult3250(phase3250,bestValid3250,bestRejected3250,
+                angleCandidates3250,geometricCandidates3250,countValid3250)
         }
-        val best=bestValid3250 ?: bestRejected3250 ?: Fit3250(
-            false,"Ninguna rotación explica H y V dentro del BOX fijo"
-        )
-        val predictedBox3250=best.contour.takeIf{it.size>=16}
+
+        val original3250=solvePhase3250(keepOriginalScale3250=true)
+        // NO buscar una nueva escala si la primera ya da calce válido.
+        val rescaled3250=if(original3250.valid==null)
+            solvePhase3250(keepOriginalScale3250=false)
+        else null
+        val best3250=original3250.valid ?: rescaled3250?.valid
+            ?: rescaled3250?.rejected ?: original3250.rejected
+            ?: Fit3250(false,"Ninguna rotación explica H y B con el BOX fijo")
+        val projectedBox3250=best3250.contour.takeIf{it.size>=16}
             ?.let{Box3250.fromPoints(it)}
-        val predictedV3250=predictedBox3250?.height ?: Float.NaN
-        val verticalResidual3250=if(predictedV3250.isFinite()&&best.scale.isFinite()&&best.scale>0f)
-            (predictedV3250-box.height)/best.scale else Float.NaN
-        Log.d(TAG,"MANUAL_BOX_INVERSE3250["+e.side+"] "+
-            "HboxPx="+box.width+" VboxPx="+box.height+
-            " HphysicalMm="+s.hboxMm+
-            " initialPxMm="+e.sourceScale+
-            " selectedPxMm="+best.scale+
-            " uniformFactor="+(best.scale/e.sourceScale)+
-            " rotDeltaDeg="+best.angle+
-            " projectedVPx="+predictedV3250+
-            " verticalResidualMm="+verticalResidual3250+
-            " candidateAngles="+angleCandidates3250+
-            " boxCandidates="+geometricCandidates3250+
-            " validatedCandidates="+countValid3250+
-            " cov="+best.coverage+" sectors="+best.sectors+
-            " p80mm="+best.p80Mm+" boxErrorMm="+best.boxErrorMm+
-            " result="+best.reason)
-        return best
+        val residualHMm3250=
+            if(projectedBox3250!=null&&best3250.scale.isFinite()&&best3250.scale>0f)
+                (projectedBox3250.width-box.width)/best3250.scale
+            else Float.NaN
+        val residualBMm3250=
+            if(projectedBox3250!=null&&best3250.scale.isFinite()&&best3250.scale>0f)
+                (projectedBox3250.height-box.height)/best3250.scale
+            else Float.NaN
+        Log.d(TAG,"MANUAL_BOX_PHASES3250["+e.side+"] "+
+            "phaseAOriginalValid="+(original3250.valid!=null)+
+            " phaseABoxCandidates="+original3250.boxCount+
+            " phaseAValid="+original3250.validatedCount+
+            " phaseBExecuted="+(rescaled3250!=null)+
+            " phaseBBoxCandidates="+(rescaled3250?.boxCount ?: 0)+
+            " phaseBValid="+(rescaled3250?.validatedCount ?: 0)+
+            " phaseChosen="+best3250.phase+
+            " boxHPx="+box.width+" boxBPx="+box.height+
+            " sourcePxMm="+e.sourceScale+" finalPxMm="+best3250.scale+
+            " scaleDeltaPct="+(100f*(best3250.scale/e.sourceScale-1f))+
+            " rotDeg="+best3250.angle+
+            " residualHMm="+residualHMm3250+
+            " residualBMm="+residualBMm3250+
+            " cov="+best3250.coverage+
+            " sectors="+best3250.sectors+" p80Mm="+best3250.p80Mm+
+            " maxSideErrorMm="+best3250.boxErrorMm+
+            " approved="+best3250.ok)
+        return best3250
     }
 
     fun recompute(s:Session3250,initial:MeasurementResult):MeasurementResult? {
