@@ -145,17 +145,28 @@ class ManualBoxActivity3250 : ComponentActivity() {
         status3250.text=buildString{
             append(e.side+" · Barra "+bar3250+" · mover sólo esa línea\n")
             append("H="+fmt3250(b.width)+" px  V="+fmt3250(b.height)+" px")
-            append(" · escala H="+fmt3250(b.width/s3250.hboxMm)+" px/mm\n")
+            append(" · escala H nominal="+fmt3250(b.width/s3250.hboxMm)+" px/mm\n")
             append("Auto H="+fmt3250(e.autoBox.width)+"  ΔH="+
                 fmt3250(b.width-e.autoBox.width)+
                 "  ΔV="+fmt3250(b.height-e.autoBox.height)+
                 "  ΔX="+fmt3250(b.cx-e.autoBox.cx)+
                 "  ΔY="+fmt3250(b.cy-e.autoBox.cy)+"\n")
-            if(f!=null)append(
-                "FIL #11: "+(if(f.ok)"VALIDADO" else "NO VALIDADO")+
-                " cobertura="+fmt3250(f.coverage*100)+"%"+
-                " giro="+fmt3250(f.angle)+"°  p80="+fmt3250(f.p80Mm)+" mm"
-            )
+            if(f!=null) {
+                val projectedBox3250=f.contour.takeIf{it.size>=16}
+                    ?.let{ManualBoxSession3250.Box3250.fromPoints(it)}
+                val vResidualMm3250=if(projectedBox3250!=null &&
+                    f.scale.isFinite() && f.scale>0f)
+                    (projectedBox3250.height-b.height)/f.scale
+                else Float.NaN
+                append(
+                    "FIL #11: "+(if(f.ok)"VALIDADO" else "NO VALIDADO")+
+                    " cobertura="+fmt3250(f.coverage*100)+"%"+
+                    " giro relativo V9="+fmt3250(f.angle)+"°"+
+                    " escala final="+fmt3250(f.scale)+" px/mm"+
+                    " ΔV="+fmt3250(vResidualMm3250)+" mm"+
+                    " p80="+fmt3250(f.p80Mm)+" mm"
+                )
+            }
             else append("Sin validar · ajuste pendiente")
             if(detail!=null)append("\n"+detail)
         }
