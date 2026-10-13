@@ -3776,6 +3776,39 @@ object DnpFacePipeline3250 {
                                 sourceScale = scale3250,
                                 autoBox = ManualBoxSession3250.Box3250.fromPoints(auto3250)
                             )
+                            // Color original, mismo ROI GLOBAL ya calculado para #11.
+                            // Guardamos SOLO la unión de ambos ROI; no se redefine
+                            // ninguna geometría ni se modifica EdgeMap/escala.
+                            val photoRect3250 = android.graphics.Rect(
+                                minOf(edgePackOd3250.roiRectGlobal3250.left,
+                                    edgePackOi3250.roiRectGlobal3250.left),
+                                minOf(edgePackOd3250.roiRectGlobal3250.top,
+                                    edgePackOi3250.roiRectGlobal3250.top),
+                                maxOf(edgePackOd3250.roiRectGlobal3250.right,
+                                    edgePackOi3250.roiRectGlobal3250.right),
+                                maxOf(edgePackOd3250.roiRectGlobal3250.bottom,
+                                    edgePackOi3250.roiRectGlobal3250.bottom)
+                            )
+                            check(photoRect3250.left >= 0 && photoRect3250.top >= 0 &&
+                                photoRect3250.right <= stillBmp.width &&
+                                photoRect3250.bottom <= stillBmp.height &&
+                                photoRect3250.width() > 0 && photoRect3250.height() > 0) {
+                                "ROI color global fuera de la foto"
+                            }
+                            val colorRoi3250 = Bitmap.createBitmap(
+                                stillBmp, photoRect3250.left, photoRect3250.top,
+                                photoRect3250.width(), photoRect3250.height()
+                            )
+                            val photoJpeg3250 = try {
+                                java.io.ByteArrayOutputStream().use { out3250 ->
+                                    check(colorRoi3250.compress(
+                                        Bitmap.CompressFormat.JPEG, 96, out3250
+                                    )) { "No se pudo conservar ROI en color" }
+                                    out3250.toByteArray()
+                                }
+                            } finally {
+                                colorRoi3250.recycle()
+                            }
                             ManualBoxSession3250.save(
                                 ctx,
                                 ManualBoxSession3250.Session3250(
@@ -3798,7 +3831,10 @@ object DnpFacePipeline3250 {
                                         originalOi3250, v9FitOi3250.pxPerMm3250,
                                         pm.pupilOiDet, edgePackOi3250.roiRectGlobal3250,
                                         edgePackOi3250.grayU83250
-                                    )
+                                    ),
+                                    photoLeft = photoRect3250.left,
+                                    photoTop = photoRect3250.top,
+                                    photoJpeg = photoJpeg3250
                                 )
                             )
                         }
