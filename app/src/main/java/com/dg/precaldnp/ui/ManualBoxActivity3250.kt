@@ -110,7 +110,7 @@ class ManualBoxActivity3250 : ComponentActivity() {
         root.addView(rowBars)
 
         // Flechas grandes: las barras verticales se mueven en X,
-        // y las barras horizontales solamente en Y. Paso fino = 1 px.
+        // y las barras horizontales solamente en Y. Paso fino = 0,2 mm.
         val arrows3250=LinearLayout(this).apply{
             orientation=LinearLayout.HORIZONTAL
             gravity=android.view.Gravity.CENTER_VERTICAL
@@ -124,7 +124,7 @@ class ManualBoxActivity3250 : ComponentActivity() {
             minHeight=(52f*resources.displayMetrics.density).roundToInt()
         }
         arrowHint3250=TextView(this).apply{
-            text="1 px por toque"
+            text="0,2 mm por toque"
             textSize=14f
             gravity=android.view.Gravity.CENTER
         }
@@ -197,8 +197,8 @@ class ManualBoxActivity3250 : ComponentActivity() {
             if(horizontalMovement3250)"Mover límite a la derecha"
             else "Mover límite hacia abajo"
         arrowHint3250.text=if(horizontalMovement3250)
-            "Mover horizontal · 1 px"
-        else "Mover vertical · 1 px"
+            "Mover horizontal · 0,2 mm"
+        else "Mover vertical · 0,2 mm"
 
         barButtons3250.forEach { (name3250,button3250) ->
             button3250.alpha=if(name3250==bar3250)1f else 0.55f
@@ -229,12 +229,20 @@ class ManualBoxActivity3250 : ComponentActivity() {
     private fun moveSelectedBar3250(direction3250:Float) {
         if(running3250)return
         val e3250=eye3250()
+        // Un paso físico fijo, independiente de la densidad del display.
+        // sourceScale es px/mm de la IMAGEN (V9), no px/dp de Android.
+        val pxPerMm3250=e3250.sourceScale
+        if(!pxPerMm3250.isFinite() || pxPerMm3250<=0f) {
+            updateStatus3250("No se puede mover: escala fotográfica inválida")
+            return
+        }
+        val deltaPx3250=direction3250*0.2f*pxPerMm3250
         val b3250=e3250.box
         val moved3250=when(selectedLimit3250(e3250)) {
-            "LEFT"->b3250.copy(l=(b3250.l+direction3250).coerceIn(0f,b3250.r-16f))
-            "RIGHT"->b3250.copy(r=(b3250.r+direction3250).coerceIn(b3250.l+16f,e3250.w.toFloat()))
-            "TOP"->b3250.copy(t=(b3250.t+direction3250).coerceIn(0f,b3250.b-16f))
-            else->b3250.copy(b=(b3250.b+direction3250).coerceIn(b3250.t+16f,e3250.h.toFloat()))
+            "LEFT"->b3250.copy(l=(b3250.l+deltaPx3250).coerceIn(0f,b3250.r-16f))
+            "RIGHT"->b3250.copy(r=(b3250.r+deltaPx3250).coerceIn(b3250.l+16f,e3250.w.toFloat()))
+            "TOP"->b3250.copy(t=(b3250.t+deltaPx3250).coerceIn(0f,b3250.b-16f))
+            else->b3250.copy(b=(b3250.b+deltaPx3250).coerceIn(b3250.t+16f,e3250.h.toFloat()))
         }
         setBox3250(e3250,moved3250)
     }
