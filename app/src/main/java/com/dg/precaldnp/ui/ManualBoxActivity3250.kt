@@ -136,7 +136,7 @@ class ManualBoxActivity3250 : ComponentActivity() {
         val rowActions=LinearLayout(this)
         rowActions.addView(makeButton3250("Restaurar ojo"){resetEye3250()},
             LinearLayout.LayoutParams(0,-2,1f))
-        rowActions.addView(makeButton3250("Validar ojo"){validateEye3250()},
+        rowActions.addView(makeButton3250("Confirmar ojo"){validateEye3250()},
             LinearLayout.LayoutParams(0,-2,1f))
         root.addView(rowActions)
         val rowEnd=LinearLayout(this)
@@ -177,9 +177,9 @@ class ManualBoxActivity3250 : ComponentActivity() {
         val e3250=eye3250()
         val confirmation3250=when {
             !e3250.adjusted->"BOX automático"
-            e3250.confirmed?.ok==true->"Ajuste validado"
-            e3250.confirmed!=null->"Ajuste no validado"
-            else->"Pendiente de validar"
+            e3250.confirmed?.ok==true->"Ajuste confirmado"
+            e3250.confirmed!=null->"Ajuste inconsistente"
+            else->"Pendiente de confirmar"
         }
         status3250.text=buildString {
             append(e3250.side+" · "+bar3250+" · "+confirmation3250)
@@ -264,7 +264,7 @@ class ManualBoxActivity3250 : ComponentActivity() {
             return
         }
         running3250=true
-        updateStatus3250("Calculando cobertura con binario #11…")
+        updateStatus3250("Proyectando FIL en la misma pose, sin cobertura…")
         val checked=e.box
         val frozen=e.copy(box=checked)
         Thread {
@@ -274,7 +274,7 @@ class ManualBoxActivity3250 : ComponentActivity() {
                 running3250=false
                 if(e.box==checked) e.confirmed=fit
                 screen3250.invalidate()
-                updateStatus3250(if(fit.ok) "Pose compatible. Podés aplicar."
+                updateStatus3250(if(fit.ok) "FIL reescalado X/Y. Podés aplicar."
                     else "Ajuste rechazado: "+fit.reason)
             }
         }.start()
@@ -284,7 +284,7 @@ class ManualBoxActivity3250 : ComponentActivity() {
         if(running3250)return
         if((s3250.od.adjusted&&s3250.od.confirmed?.ok!=true) ||
             (s3250.oi.adjusted&&s3250.oi.confirmed?.ok!=true)) {
-            updateStatus3250("Validar cada ojo corregido antes de aplicar")
+            updateStatus3250("Confirmar cada ojo corregido antes de aplicar")
             return
         }
         running3250=true
@@ -507,7 +507,12 @@ class ManualBoxActivity3250 : ComponentActivity() {
             }
             val old=e.officialFilGlobal.map{PointF(it.x-e.ox,it.y-e.oy)}
             drawPath3250(c,old,lineAuto)
-            e.confirmed?.takeIf{it.ok}?.let{drawPath3250(c,it.contour,lineEdited)}
+            // Vista previa EN VIVO, sin esperar confirmación: exactamente los
+            // 800 puntos visibles, en la pose actual y reescalados en X/Y.
+            if(e.adjusted) {
+                ManualBoxSession3250.projectCurrentBox3250(e)
+                    ?.let{drawPath3250(c,it,lineEdited)}
+            }
             c.drawCircle(e.pupil.x-e.ox,e.pupil.y-e.oy,4f,lineActive)
             c.restore()
             c.drawText("Arrastrar: "+bar3250+"  ·  "+e.side,10f,23f,text)
