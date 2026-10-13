@@ -1021,7 +1021,8 @@ object DetectorBinaryEdgeAudit3250 {
         eyeLabel3250: String,
         v9FilPtsLocal3250: List<PointF>,
         v9PxPerMm3250: Float,
-        corridorHalfWidthMm3250: Float = 5.0f
+        corridorHalfWidthMm3250: Float = 5.0f,
+        browSoftMaskU83250: ByteArray? = null
     ): CorridorResult3250? {
         if (
             v9FilPtsLocal3250.size < 8 ||
@@ -1138,6 +1139,123 @@ object DetectorBinaryEdgeAudit3250 {
                 matU8ToByteArray3250(
                     filtered3250
                 )
+
+            // Diagnostico separado: misma magnitud RGB NMS, con ceja SOFT
+            // que bloquea solo candidatos WEAK [30, 59]. STRONG >=60 sobrevive.
+            // No modifica filteredU83250 ni la autoridad de V10.
+            if (browSoftMaskU83250 != null && browSoftMaskU83250.size == w3250 * h3250) {
+                try {
+                    val n3250 = w3250 * h3250
+                    val normalizedSoft3250 = ByteArray(n3250)
+                    val cap3250 = vector3250.capMagnitude3250.coerceAtLeast(1e-6)
+                    var suppressedWeak3250 = 0
+                    for (i3250 in 0 until n3250) {
+                        val value3250 = (vector3250.nmsMagnitude3250[i3250].toDouble() /
+                                cap3250 * 255.0).coerceIn(0.0, 255.0).roundToInt()
+                        val browHit3250 = (browSoftMaskU83250[i3250].toInt() and 255) != 0
+                        val blocked3250 = browHit3250 &&
+                                value3250 >= RGB_VECTOR_WEAK_3250 &&
+                                value3250 < RGB_VECTOR_STRONG_3250
+                        normalizedSoft3250[i3250] =
+                            (if (blocked3250) 0 else value3250).toByte()
+                        if (blocked3250) suppressedWeak3250++
+                    }
+                    val softBinary3250 = hysteresis8Connected3250(
+                        normalizedU83250 = normalizedSoft3250,
+                        w3250 = w3250,
+                        h3250 = h3250,
+                        weak3250 = RGB_VECTOR_WEAK_3250,
+                        strong3250 = RGB_VECTOR_STRONG_3250
+                    )
+                    val corridorU83250 = matU8ToByteArray3250(corridorMask3250)
+                    val originalPixels3250 = IntArray(n3250)
+                    val softPixels3250 = IntArray(n3250)
+                    val overlayPixels3250 = IntArray(n3250)
+                    var removed3250 = 0
+                    var softKept3250 = 0
+                    for (i3250 in 0 until n3250) {
+                        val old3250 = (filteredU83250[i3250].toInt() and 255) != 0
+                        val fresh3250 = (softBinary3250[i3250].toInt() and 255) != 0 &&
+                                (corridorU83250[i3250].toInt() and 255) != 0
+                        originalPixels3250[i3250] = if (old3250) Color.WHITE else Color.BLACK
+                        softPixels3250[i3250] = if (fresh3250) Color.WHITE else Color.BLACK
+                        overlayPixels3250[i3250] = when {
+                            old3250 && !fresh3250 -> Color.RED
+                            old3250 -> Color.WHITE
+                            else -> Color.BLACK
+                        }
+                        if (old3250 && !fresh3250) removed3250++
+                        if (fresh3250) softKept3250++
+                    }
+                    val titleHeight3250 = 38
+                    val outputBmp3250 = Bitmap.createBitmap(
+                        w3250 * 3, h3250 + titleHeight3250, Bitmap.Config.ARGB_8888
+                    )
+                    try {
+                        val canvas3250 = android.graphics.Canvas(outputBmp3250)
+                        canvas3250.drawColor(Color.BLACK)
+                        val labelPaint3250 = android.graphics.Paint(
+                            android.graphics.Paint.ANTI_ALIAS_FLAG
+                        ).apply { color = Color.WHITE; textSize = 20f }
+                        val columns3250 = listOf(
+                            originalPixels3250, softPixels3250, overlayPixels3250
+                        )
+                        val titles3250 = listOf(
+                            "11 ORIGINAL", "11 CEJA SOFT 30-60", "11 ROJO=ELIMINADO"
+                        )
+                        columns3250.forEachIndexed { col3250, pixels3250 ->
+                            val image3250 = Bitmap.createBitmap(
+                                pixels3250, w3250, h3250, Bitmap.Config.ARGB_8888
+                            )
+                            try {
+                                canvas3250.drawText(
+                                    titles3250[col3250],
+                                    col3250 * w3250.toFloat() + 8f,
+                                    27f, labelPaint3250
+                                )
+                                canvas3250.drawBitmap(
+                                    image3250, col3250 * w3250.toFloat(),
+                                    titleHeight3250.toFloat(), null
+                                )
+                            } finally {
+                                image3250.recycle()
+                            }
+                        }
+                        val filename3250 =
+                            "${eyeLabel3250}_11_BROW_SOFT_NMS_${SimpleDateFormat("yyyyMMdd_HHmmss_SSS", Locale.US).format(Date())}.png"
+                        val values3250 = ContentValues().apply {
+                            put(MediaStore.Images.Media.DISPLAY_NAME, filename3250)
+                            put(MediaStore.Images.Media.MIME_TYPE, "image/png")
+                            put(MediaStore.Images.Media.RELATIVE_PATH, "Pictures/medirDNP")
+                            put(MediaStore.Images.Media.IS_PENDING, 1)
+                        }
+                        val resolver3250 = ctx3250.contentResolver
+                        val uri3250 = resolver3250.insert(
+                            MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values3250
+                        ) ?: error("Cannot create audit image")
+                        try {
+                            resolver3250.openOutputStream(uri3250)?.use { out3250 ->
+                                check(outputBmp3250.compress(Bitmap.CompressFormat.PNG, 100, out3250))
+                            } ?: error("Cannot write audit image")
+                            resolver3250.update(uri3250, ContentValues().apply {
+                                put(MediaStore.Images.Media.IS_PENDING, 0)
+                            }, null, null)
+                        } catch (error3250: Throwable) {
+                            resolver3250.delete(uri3250, null, null)
+                            throw error3250
+                        }
+                        Log.d(TAG, "BROW_SOFT_NMS_AUDIT3250[${eyeLabel3250}] " +
+                                "file=$filename3250 suppressedWeak=$suppressedWeak3250 " +
+                                "originalKept=${countNonZero3250(filteredU83250)} " +
+                                "softKept=$softKept3250 removed=$removed3250 " +
+                                "weak=30 strong=60 feedsV10=false")
+                    } finally {
+                        outputBmp3250.recycle()
+                    }
+                } catch (error3250: Throwable) {
+                    Log.e(TAG, "BROW_SOFT_NMS_AUDIT3250[${eyeLabel3250}] failed", error3250)
+                }
+            }
 
             val keptNz3250 =
                 countNonZero3250(
