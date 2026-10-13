@@ -218,6 +218,7 @@ class ManualBoxActivity3250 : ComponentActivity() {
     }
 
     override fun onKeyDown(keyCode:Int,event:KeyEvent):Boolean {
+        if(!::s3250.isInitialized)return super.onKeyDown(keyCode,event)
         val vertical3250=selectedLimit3250(eye3250()) in listOf("LEFT","RIGHT")
         val direction3250=when(keyCode) {
             KeyEvent.KEYCODE_DPAD_LEFT->if(vertical3250)-1 else 0
@@ -235,7 +236,7 @@ class ManualBoxActivity3250 : ComponentActivity() {
 
     override fun onDestroy() {
         stopArrowRepeat3250()
-        colorFace3250?.recycle()
+        if(::s3250.isInitialized)colorFace3250?.recycle()
         super.onDestroy()
     }
 
