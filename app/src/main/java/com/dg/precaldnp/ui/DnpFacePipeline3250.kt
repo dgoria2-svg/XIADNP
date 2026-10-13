@@ -85,10 +85,9 @@ object DnpFacePipeline3250 {
     private const val DEBUG_SAVE_PIPELINE_DRAWINGS_3250 = false
     private const val DEBUG_COLLECT_BURST_FUSED_EVIDENCE_3250 = false
 
-    // ÚNICA auditoría paralela:
-    // reproduce el edgePostU8 histórico de dnpapp que entraba a RimDetectorBlock3250.
-    // No modifica autoridad, polilíneas, radial ni V10.
-    private const val DEBUG_DNPAPP_DETECTOR_EDGE_3250 = true
+    // Activar evidencia #11 únicamente para el BOX manual.
+    // No dispara los antiguos dumps del detector histórico.
+    private const val ENABLE_MANUAL_BOX_11_3250 = true
 
     // Experimento DNP aislado: el EdgeMap oficial permanece intacto para Precal.
     // Sólo cambia la fuente de polilíneas dentro de DnpFacePipeline3250.
@@ -763,30 +762,6 @@ object DnpFacePipeline3250 {
                 return recoverableMeasureOut3250(
                     savedUri = savedUri,
                     reason3250 = "ROI edge OI failed: ${t.javaClass.simpleName}"
-                )
-            }
-        }
-
-        if (DEBUG_DNPAPP_DETECTOR_EDGE_3250) {
-            traceStage3250("dnpapp_detector_edge_od") {
-                DetectorBinaryEdgeAudit3250.buildAndDump3250(
-                    ctx3250 = ctx,
-                    stillBmp3250 = stillBmp,
-                    roiRectGlobal3250 = roiOdEdgeGlobal3250,
-                    eyeLabel3250 = "OD",
-                    hardVetoMaskU83250 = edgeAnatomyMasksOd3250.hardVetoU83250,
-                    softVetoMaskU83250 = edgeAnatomyMasksOd3250.softVetoU83250
-                )
-            }
-
-            traceStage3250("dnpapp_detector_edge_oi") {
-                DetectorBinaryEdgeAudit3250.buildAndDump3250(
-                    ctx3250 = ctx,
-                    stillBmp3250 = stillBmp,
-                    roiRectGlobal3250 = roiOiEdgeGlobal3250,
-                    eyeLabel3250 = "OI",
-                    hardVetoMaskU83250 = edgeAnatomyMasksOi3250.hardVetoU83250,
-                    softVetoMaskU83250 = edgeAnatomyMasksOi3250.softVetoU83250
                 )
             }
         }
@@ -1937,7 +1912,7 @@ object DnpFacePipeline3250 {
         // Sin experimentos #13/MIX, comparadores ni renders de auditoria.
         // ==============================================================
         val rgbVectorCorridorOd3250 =
-            if (DEBUG_DNPAPP_DETECTOR_EDGE_3250) {
+            if (ENABLE_MANUAL_BOX_11_3250) {
                 traceStage3250("dnpapp_rgb_vector_v9_corridor_od") {
                     DetectorBinaryEdgeAudit3250
                         .buildAndDumpV9Corridor3250(
@@ -1961,7 +1936,7 @@ object DnpFacePipeline3250 {
             }
 
         val rgbVectorCorridorOi3250 =
-            if (DEBUG_DNPAPP_DETECTOR_EDGE_3250) {
+            if (ENABLE_MANUAL_BOX_11_3250) {
                 traceStage3250("dnpapp_rgb_vector_v9_corridor_oi") {
                     DetectorBinaryEdgeAudit3250
                         .buildAndDumpV9Corridor3250(
