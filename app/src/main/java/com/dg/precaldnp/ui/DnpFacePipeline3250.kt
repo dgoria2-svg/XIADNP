@@ -97,7 +97,6 @@ object DnpFacePipeline3250 {
     // Dumps persistentes de auditoría del camino oficial y V10.
     // Se generan antes del gate bilateral, por lo que sobreviven aunque la medición falle.
     private const val DEBUG_DNP_V2_SIX_IMAGES_3250 = false
-    private const val DEBUG_DNP_AUTHORITY_V10_DUMPS_3250 = true
     // SOLO rama experiment/v10-rgb-density-1280-20261009:
     // prioriza evidencia 13 (RGB reescalado ANTES de Di Zenzo/NMS).
     // V9, escala, geometria metrica y EdgeMap original quedan intactos.
@@ -2270,71 +2269,8 @@ object DnpFacePipeline3250 {
             )
         }
 
-        // Compartimos el calce V10 ya calculado, SOLO si realmente uso #13.
-        // Si no existe #13, se marca no disponible (nunca se disfraza #11).
-        val v10Fit13Od3250 =
-            if (rgbVectorSpatialOd3250 != null) globalFilAuditOd3250
-            else GlobalFilRegistration3250.Result3250(
-                available3250 = false, eye3250 = "OD",
-                reason3250 = "compare_auth13_missing_evidence"
-            )
-        val v10Fit13Oi3250 =
-            if (rgbVectorSpatialOi3250 != null) globalFilAuditOi3250
-            else GlobalFilRegistration3250.Result3250(
-                available3250 = false, eye3250 = "OI",
-                reason3250 = "compare_auth13_missing_evidence"
-            )
-
-        val v10MixOdU83250 =
-            if (rgbVectorCorridorOd3250 != null && rgbVectorSpatialOd3250 != null &&
-                rgbVectorCorridorOd3250.w3250 == rgbVectorSpatialOd3250.w3250 &&
-                rgbVectorCorridorOd3250.h3250 == rgbVectorSpatialOd3250.h3250) {
-                traceStage3250("v10_mix11_13_od") {
-                    GlobalFilRegistration3250.mixEvidence11And13Lt1Mm3250(
-                        eye3250 = "OD",
-                        binary113250 = rgbVectorCorridorOd3250.edgeU83250,
-                        binary133250 = rgbVectorSpatialOd3250.edgeU83250,
-                        w3250 = rgbVectorCorridorOd3250.w3250,
-                        h3250 = rgbVectorCorridorOd3250.h3250,
-                        pxPerMm3250 = v9FitOd3250?.pxPerMm3250 ?: Float.NaN
-                    )
-                }
-            } else null
-        val v10MixOiU83250 =
-            if (rgbVectorCorridorOi3250 != null && rgbVectorSpatialOi3250 != null &&
-                rgbVectorCorridorOi3250.w3250 == rgbVectorSpatialOi3250.w3250 &&
-                rgbVectorCorridorOi3250.h3250 == rgbVectorSpatialOi3250.h3250) {
-                traceStage3250("v10_mix11_13_oi") {
-                    GlobalFilRegistration3250.mixEvidence11And13Lt1Mm3250(
-                        eye3250 = "OI",
-                        binary113250 = rgbVectorCorridorOi3250.edgeU83250,
-                        binary133250 = rgbVectorSpatialOi3250.edgeU83250,
-                        w3250 = rgbVectorCorridorOi3250.w3250,
-                        h3250 = rgbVectorCorridorOi3250.h3250,
-                        pxPerMm3250 = v9FitOi3250?.pxPerMm3250 ?: Float.NaN
-                    )
-                }
-            } else null
-
-        val v10FitMixOd3250 = traceStage3250("v10_compareMix_od") {
-            solveComparisonOd3250(
-                v10MixOdU83250,
-                rgbVectorCorridorOd3250?.w3250 ?: 0,
-                rgbVectorCorridorOd3250?.h3250 ?: 0,
-                "mix11_13"
-            )
-        }
-        val v10FitMixOi3250 = traceStage3250("v10_compareMix_oi") {
-            solveComparisonOi3250(
-                v10MixOiU83250,
-                rgbVectorCorridorOi3250?.w3250 ?: 0,
-                rgbVectorCorridorOi3250?.h3250 ?: 0,
-                "mix11_13"
-            )
-        }
-
         // Se asigna al render final, cuando las métricas oficiales ya existen.
-        var v10ResultsPreviewUri3250: String? = null
+        val v10ResultsPreviewUri3250: String? = null
 
         Log.d(
             TAG,
@@ -4074,6 +4010,39 @@ object DnpFacePipeline3250 {
                                 sourceScale = scale3250,
                                 autoBox = ManualBoxSession3250.Box3250.fromPoints(auto3250)
                             )
+                            // Un solo recorte RGB de la captura ORIGINAL:
+                            // cubre ambos ROI en sus coordenadas globales, incluye
+                            // el puente y preserva su desplazamiento real X/Y.
+                            val faceLeft3250 = (minOf(
+                                edgePackOd3250.roiRectGlobal3250.left,
+                                edgePackOi3250.roiRectGlobal3250.left
+                            ) - 32).coerceAtLeast(0)
+                            val faceTop3250 = (minOf(
+                                edgePackOd3250.roiRectGlobal3250.top,
+                                edgePackOi3250.roiRectGlobal3250.top
+                            ) - 32).coerceAtLeast(0)
+                            val faceRight3250 = (maxOf(
+                                edgePackOd3250.roiRectGlobal3250.right,
+                                edgePackOi3250.roiRectGlobal3250.right
+                            ) + 32).coerceAtMost(stillBmp.width)
+                            val faceBottom3250 = (maxOf(
+                                edgePackOd3250.roiRectGlobal3250.bottom,
+                                edgePackOi3250.roiRectGlobal3250.bottom
+                            ) + 32).coerceAtMost(stillBmp.height)
+                            require(faceRight3250 > faceLeft3250 && faceBottom3250 > faceTop3250)
+                            val faceRoiBmp3250 = android.graphics.Bitmap.createBitmap(
+                                stillBmp, faceLeft3250, faceTop3250,
+                                faceRight3250 - faceLeft3250,
+                                faceBottom3250 - faceTop3250
+                            )
+                            val colorOut3250 = java.io.ByteArrayOutputStream()
+                            try {
+                                require(faceRoiBmp3250.compress(
+                                    android.graphics.Bitmap.CompressFormat.JPEG, 95, colorOut3250
+                                ))
+                            } finally {
+                                faceRoiBmp3250.recycle()
+                            }
                             ManualBoxSession3250.save(
                                 ctx,
                                 ManualBoxSession3250.Session3250(
@@ -4096,7 +4065,10 @@ object DnpFacePipeline3250 {
                                         originalOi3250, v9FitOi3250.pxPerMm3250,
                                         pm.pupilOiDet, edgePackOi3250.roiRectGlobal3250,
                                         edgePackOi3250.grayU83250
-                                    )
+                                    ),
+                                    photoLeft = faceLeft3250,
+                                    photoTop = faceTop3250,
+                                    photoJpeg = colorOut3250.toByteArray()
                                 )
                             )
                         }
@@ -4107,106 +4079,8 @@ object DnpFacePipeline3250 {
                 }
             } else null
 
-        // =============================================================
-        // GALERIA - EXACTAMENTE TRES COMPARATIVOS V10 POR CAPTURA:
-        // OD + OI y sus metricas de ajuste independientes en cada PNG.
-        // Las metricas clinicas oficiales son las del pipeline, NO V10.
-        // La imagen final oficial sigue en cache mediante el render normal.
-        // =============================================================
-        if (DEBUG_DNP_AUTHORITY_V10_DUMPS_3250) {
-            val officialMetricLines3250 = listOf(
-                "DNP OD=" + fmtD3250(metricsForUi3250.dnpOdMm) +
-                    " OI=" + fmtD3250(metricsForUi3250.dnpOiMm) +
-                    " TOTAL=" + fmtD3250(metricsForUi3250.dnpTotalMm) + " mm",
-                "PUENTE=" + fmtD3250(metricsForUi3250.bridgeMm) +
-                    " ALT OD=" + fmtD3250(metricsForUi3250.heightOdMm) +
-                    " ALT OI=" + fmtD3250(metricsForUi3250.heightOiMm) + " mm",
-                "DIAM OD=" + fmtD3250(metricsForUi3250.diamUtilOdMm) +
-                    " DIAM OI=" + fmtD3250(metricsForUi3250.diamUtilOiMm) + " mm",
-                "FIL HBOX=" + fmtD3250(filHboxMm) +
-                    " VBOX=" + fmtD3250(filVboxMm) + " mm",
-                "Fuente: medicion oficial congelada; V10 solo AUDIT."
-            )
-            val compareStamp3250 =
-                SimpleDateFormat("yyyyMMdd_HHmmss_SSS", Locale.US).format(Date())
-
-            fun saveAuthority3250(
-                authority3250: String,
-                odFit3250: GlobalFilRegistration3250.Result3250,
-                oiFit3250: GlobalFilRegistration3250.Result3250,
-                odBinary3250: ByteArray?,
-                oiBinary3250: ByteArray?,
-                filename3250: String
-            ): String? {
-                return GlobalFilRegistration3250.saveComparisonBothToGallery3250(
-                    ctx3250 = ctx,
-                    authority3250 = authority3250,
-                    od3250 = GlobalFilRegistration3250.ComparisonEye3250(
-                        side3250 = "OD",
-                        grayU83250 = edgePackOd3250.grayU83250,
-                        width3250 = edgePackOd3250.w3250,
-                        height3250 = edgePackOd3250.h3250,
-                        roiLeftGlobal3250 = edgePackOd3250.roiRectGlobal3250.left,
-                        roiTopGlobal3250 = edgePackOd3250.roiRectGlobal3250.top,
-                        evidenceBinaryU83250 = odBinary3250,
-                        fit3250 = odFit3250
-                    ),
-                    oi3250 = GlobalFilRegistration3250.ComparisonEye3250(
-                        side3250 = "OI",
-                        grayU83250 = edgePackOi3250.grayU83250,
-                        width3250 = edgePackOi3250.w3250,
-                        height3250 = edgePackOi3250.h3250,
-                        roiLeftGlobal3250 = edgePackOi3250.roiRectGlobal3250.left,
-                        roiTopGlobal3250 = edgePackOi3250.roiRectGlobal3250.top,
-                        evidenceBinaryU83250 = oiBinary3250,
-                        fit3250 = oiFit3250
-                    ),
-                    officialMetricLines3250 = officialMetricLines3250,
-                    filename3250 = filename3250
-                )
-            }
-
-            val compare11Uri3250 = traceStage3250("v10_compare_auth11_save") {
-                saveAuthority3250(
-                    authority3250 = "AUTH11",
-                    odFit3250 = v10Fit11Od3250,
-                    oiFit3250 = v10Fit11Oi3250,
-                    odBinary3250 = rgbVectorCorridorOd3250?.edgeU83250,
-                    oiBinary3250 = rgbVectorCorridorOi3250?.edgeU83250,
-                    filename3250 = "DNP_COMPARE_AUTH11_" + compareStamp3250 + ".png"
-                )
-            }
-            val compare13Uri3250 = traceStage3250("v10_compare_auth13_save") {
-                saveAuthority3250(
-                    authority3250 = "AUTH13",
-                    odFit3250 = v10Fit13Od3250,
-                    oiFit3250 = v10Fit13Oi3250,
-                    odBinary3250 = rgbVectorSpatialOd3250?.edgeU83250,
-                    oiBinary3250 = rgbVectorSpatialOi3250?.edgeU83250,
-                    filename3250 = "DNP_COMPARE_AUTH13_" + compareStamp3250 + ".png"
-                )
-            }
-            val compareMixUri3250 = traceStage3250("v10_compare_mix11_13_save") {
-                saveAuthority3250(
-                    authority3250 = "MIX11_13_LT1MM",
-                    odFit3250 = v10FitMixOd3250,
-                    oiFit3250 = v10FitMixOi3250,
-                    odBinary3250 = v10MixOdU83250,
-                    oiBinary3250 = v10MixOiU83250,
-                    filename3250 = "DNP_COMPARE_MIX11_13_" + compareStamp3250 + ".png"
-                )
-            }
-
-            // En Results, mantener el preview del calce #13 actual.
-            v10ResultsPreviewUri3250 = compare13Uri3250
-            Log.d(
-                TAG,
-                "GLOBAL_FIL_THREE_COMPARISONS3250 auth11=" + compare11Uri3250 +
-                    " auth13=" + compare13Uri3250 + " mix11_13=" + compareMixUri3250 +
-                    " galleryOnlyThree=true metricsOfficialUnchanged=true"
-            )
-        }
-
+        // Comparativos V10 de galería retirados de la salida del producto.
+        // En Resultados se usa exclusivamente la imagen final en color.
 
         Log.d(
             TAG,
