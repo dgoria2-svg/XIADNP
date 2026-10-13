@@ -4531,19 +4531,39 @@ object DnpFacePipeline3250 {
             }
         }
         try {
-            val dir3250 = java.io.File(
-                ctx3250.getExternalFilesDir(null) ?: ctx3250.filesDir,
-                "audit11_arctop"
-            )
-            check(dir3250.exists() || dir3250.mkdirs())
-            val file3250 = java.io.File(dir3250, "${eye3250}_11_BROW_ARCTOP.png")
-            file3250.outputStream().use { outputStream3250 ->
-                check(output3250.compress(Bitmap.CompressFormat.PNG, 100, outputStream3250))
+            // Auditoria solicitada en galeria: Pictures/medirDNP.
+            // Independiente del switch general de dumps (apagado).
+            val stamp3250 = SimpleDateFormat("yyyyMMdd_HHmmss_SSS", Locale.US).format(Date())
+            val fileName3250 = "${eye3250}_11_BROW_ARCTOP_${stamp3250}.png"
+            val values3250 = ContentValues().apply {
+                put(MediaStore.Images.Media.DISPLAY_NAME, fileName3250)
+                put(MediaStore.Images.Media.MIME_TYPE, "image/png")
+                put(MediaStore.Images.Media.RELATIVE_PATH, "Pictures/medirDNP")
+                put(MediaStore.Images.Media.IS_PENDING, 1)
+            }
+            val resolver3250 = ctx3250.contentResolver
+            val uri3250 = resolver3250.insert(
+                MediaStore.Images.Media.EXTERNAL_CONTENT_URI,
+                values3250
+            ) ?: error("MediaStore insert failed")
+            try {
+                resolver3250.openOutputStream(uri3250)?.use { stream3250 ->
+                    check(output3250.compress(Bitmap.CompressFormat.PNG, 100, stream3250))
+                } ?: error("MediaStore output stream unavailable")
+                resolver3250.update(
+                    uri3250,
+                    ContentValues().apply { put(MediaStore.Images.Media.IS_PENDING, 0) },
+                    null,
+                    null
+                )
+            } catch (t3250: Throwable) {
+                resolver3250.delete(uri3250, null, null)
+                throw t3250
             }
             fun count3250(data3250: ByteArray) = data3250.count { (it.toInt() and 255) != 0 }
             Log.d(
                 TAG,
-                "AUDIT_11_BROW_ARCTOP3250[$eye3250] file=${file3250.absolutePath} " +
+                "AUDIT_11_BROW_ARCTOP3250[$eye3250] galleryUri=$uri3250 file=$fileName3250 " +
                     "originalNZ=${count3250(edgeU83250)} noBrowNZ=${count3250(noBrow3250)} " +
                     "polyArcTopNZ=${count3250(polyFiltered3250)} " +
                     "polysIn=${extracted3250.size} polysKept=${kept3250.size} " +
