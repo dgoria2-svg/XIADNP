@@ -2,6 +2,7 @@ package com.dg.precaldnp.ui
 
 import android.content.Intent
 import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
@@ -11,7 +12,10 @@ import android.graphics.RectF
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.view.MotionEvent
+import android.view.KeyEvent
 import android.view.View
 import android.widget.Button
 import android.widget.LinearLayout
@@ -42,6 +46,16 @@ class ManualBoxActivity3250 : ComponentActivity() {
     private lateinit var btnApply3250: Button
     private lateinit var btnOd3250: Button
     private lateinit var btnOi3250: Button
+    private lateinit var btnMinus3250: Button
+    private lateinit var btnPlus3250: Button
+    private val arrowHandler3250 = Handler(Looper.getMainLooper())
+    private var arrowRepeat3250: Runnable? = null
+    // Foto COLOR única, cubre OD/OI y el puente; solo para el render.
+    private val colorFace3250: Bitmap? by lazy {
+        s3250.photoJpeg.takeIf { it.isNotEmpty() }?.let {
+            BitmapFactory.decodeByteArray(it,0,it.size)
+        }
+    }
     private var selected3250 = "OD"
     private var bar3250 = "NASAL"
     private var running3250 = false
@@ -94,10 +108,30 @@ class ManualBoxActivity3250 : ComponentActivity() {
         val rowBars=LinearLayout(this)
         listOf("SUPERIOR","INFERIOR","NASAL","TEMPORAL").forEach { name ->
             rowBars.addView(makeButton3250(name.take(3)) {
-                if(!running3250){bar3250=name;screen3250.invalidate();updateStatus3250()}
+                if(!running3250){
+                    stopArrowRepeat3250()
+                    bar3250=name
+                    screen3250.invalidate()
+                    updateStatus3250()
+                }
             },LinearLayout.LayoutParams(0,-2,1f))
         }
         root.addView(rowBars)
+
+        // Flechas de precisión: las barras verticales se desplazan en X,
+        // las horizontales en Y, siempre de a 1 píxel por pulsación.
+        val rowArrows3250=LinearLayout(this).apply {
+            orientation=LinearLayout.HORIZONTAL
+            gravity=android.view.Gravity.CENTER
+        }
+        btnMinus3250=arrowButton3250(-1)
+        btnPlus3250=arrowButton3250(+1)
+        rowArrows3250.addView(btnMinus3250,
+            LinearLayout.LayoutParams(0,64.dp3250(),1f))
+        rowArrows3250.addView(btnPlus3250,
+            LinearLayout.LayoutParams(0,64.dp3250(),1f))
+        root.addView(rowArrows3250)
+
         val rowActions=LinearLayout(this)
         rowActions.addView(makeButton3250("Restaurar ojo"){resetEye3250()},
             LinearLayout.LayoutParams(0,-2,1f))
@@ -114,8 +148,100 @@ class ManualBoxActivity3250 : ComponentActivity() {
         updateStatus3250()
     }
 
+    private fun Int.dp3250():Int =
+        (this*resources.displayMetrics.density).roundToInt()
+
+    private fun stopArrowRepeat3250() {
+        arrowRepeat3250?.let { arrowHandler3250.removeCallbacks(it) }
+        arrowRepeat3250=null
+    }
+
+    @Suppress("ClickableViewAccessibility")
+    private fun arrowButton3250(direction3250:Int):Button =
+        makeButton3250(if(direction3250<0)"◀" else "▶") {
+            moveSelectedBar3250(direction3250)
+        }.apply {
+            textSize=27f
+            contentDescription=if(direction3250<0)
+                "Mover límite un píxel hacia la izquierda o arriba"
+            else "Mover límite un píxel hacia la derecha o abajo"
+            setOnTouchListener { _,event3250 ->
+                when(event3250.actionMasked) {
+                    MotionEvent.ACTION_DOWN -> {
+                        if(!running3250) {
+                            moveSelectedBar3250(direction3250)
+                            stopArrowRepeat3250()
+                            val repeat3250=object:Runnable {
+                                override fun run() {
+                                    if(!running3250) {
+                                        moveSelectedBar3250(direction3250)
+                                        arrowHandler3250.postDelayed(this,90L)
+                                    }
+                                }
+                            }
+                            arrowRepeat3250=repeat3250
+                            arrowHandler3250.postDelayed(repeat3250,420L)
+                        }
+                        true
+                    }
+                    MotionEvent.ACTION_UP,MotionEvent.ACTION_CANCEL -> {
+                        stopArrowRepeat3250()
+                        true
+                    }
+                    else->true
+                }
+            }
+        }
+
+    private fun moveSelectedBar3250(direction3250:Int) {
+        if(running3250)return
+        val e3250=eye3250()
+        val b3250=e3250.box
+        val step3250=direction3250.toFloat()
+        val next3250=when(selectedLimit3250(e3250)) {
+            "LEFT"->b3250.copy(l=(b3250.l+step3250)
+                .coerceIn(0f,b3250.r-16f))
+            "RIGHT"->b3250.copy(r=(b3250.r+step3250)
+                .coerceIn(b3250.l+16f,e3250.w.toFloat()))
+            "TOP"->b3250.copy(t=(b3250.t+step3250)
+                .coerceIn(0f,b3250.b-16f))
+            else->b3250.copy(b=(b3250.b+step3250)
+                .coerceIn(b3250.t+16f,e3250.h.toFloat()))
+        }
+        if(next3250!=b3250) {
+            e3250.box=next3250
+            e3250.adjusted=next3250!=e3250.autoBox
+            e3250.confirmed=null // el ajuste previo ya no es válido
+            screen3250.invalidate()
+            updateStatus3250()
+        }
+    }
+
+    override fun onKeyDown(keyCode:Int,event:KeyEvent):Boolean {
+        val vertical3250=selectedLimit3250(eye3250()) in listOf("LEFT","RIGHT")
+        val direction3250=when(keyCode) {
+            KeyEvent.KEYCODE_DPAD_LEFT->if(vertical3250)-1 else 0
+            KeyEvent.KEYCODE_DPAD_RIGHT->if(vertical3250)+1 else 0
+            KeyEvent.KEYCODE_DPAD_UP->if(!vertical3250)-1 else 0
+            KeyEvent.KEYCODE_DPAD_DOWN->if(!vertical3250)+1 else 0
+            else->0
+        }
+        if(direction3250!=0) {
+            moveSelectedBar3250(direction3250)
+            return true
+        }
+        return super.onKeyDown(keyCode,event)
+    }
+
+    override fun onDestroy() {
+        stopArrowRepeat3250()
+        colorFace3250?.recycle()
+        super.onDestroy()
+    }
+
     private fun chooseEye3250(side:String){
         if(running3250)return
+        stopArrowRepeat3250()
         selected3250=side
         bar3250="NASAL"
         screen3250.invalidate()
@@ -139,48 +265,23 @@ class ManualBoxActivity3250 : ComponentActivity() {
         }
 
     private fun updateStatus3250(detail:String?=null) {
-        val e=eye3250()
-        val f=e.confirmed
-        val b=e.box
-        status3250.text=buildString{
-            append(e.side+" · Barra "+bar3250+" · mover sólo esa línea\n")
-            append("HBOX="+fmt3250(b.width)+" px  VBOX="+fmt3250(b.height)+" px")
-            append(" · escala original="+fmt3250(e.sourceScale)+" px/mm\n")
-            append("Auto HBOX="+fmt3250(e.autoBox.width)+"  ΔHBOX="+
-                fmt3250(b.width-e.autoBox.width)+
-                "  ΔVBOX="+fmt3250(b.height-e.autoBox.height)+
-                "  ΔX="+fmt3250(b.cx-e.autoBox.cx)+
-                "  ΔY="+fmt3250(b.cy-e.autoBox.cy)+"\n")
-            if(f!=null) {
-                val projectedBox3250=f.contour.takeIf{it.size>=16}
-                    ?.let{ManualBoxSession3250.Box3250.fromPoints(it)}
-                val hResidualMm3250=if(projectedBox3250!=null &&
-                    f.scale.isFinite() && f.scale>0f)
-                    (projectedBox3250.width-b.width)/f.scale
-                else Float.NaN
-                val bResidualMm3250=if(projectedBox3250!=null &&
-                    f.scale.isFinite() && f.scale>0f)
-                    (projectedBox3250.height-b.height)/f.scale
-                else Float.NaN
-                val phaseName3250=when(f.phase) {
-                    "ORIGINAL_SCALE"->"1 · ESCALA ORIGINAL"
-                    "UNIFORM_RESCALE"->"2 · REESCALADO UNIFORME"
-                    else->"SIN SOLUCION"
-                }
-                append(
-                    "FIL #11: "+(if(f.ok)"VALIDADO" else "NO VALIDADO")+
-                    " · "+phaseName3250+
-                    "\nCobertura="+fmt3250(f.coverage*100)+"%"+
-                    " giro relativo V9="+fmt3250(f.angle)+"°"+
-                    " escala final="+fmt3250(f.scale)+" px/mm"+
-                    "\nΔHBOX="+fmt3250(hResidualMm3250)+" mm"+
-                    " ΔVBOX="+fmt3250(bResidualMm3250)+" mm"+
-                    " p80="+fmt3250(f.p80Mm)+" mm"
-                )
-            }
-            else append("Sin validar · ajuste pendiente")
+        val e3250=eye3250()
+        // Usuario: en la pantalla de corrección no mostrar ninguna métrica.
+        status3250.text=buildString {
+            append(e3250.side+" · "+bar3250.lowercase().replaceFirstChar{it.uppercase()})
+            append(" · "+when {
+                e3250.confirmed?.ok==true -> "Calce validado"
+                e3250.confirmed!=null -> "No validado"
+                e3250.adjusted -> "Pendiente de validar"
+                else -> "Sin cambios"
+            })
             if(detail!=null)append("\n"+detail)
         }
+        val vertical3250=selectedLimit3250(e3250) in listOf("LEFT","RIGHT")
+        btnMinus3250.text=if(vertical3250)"◀" else "▲"
+        btnPlus3250.text=if(vertical3250)"▶" else "▼"
+        btnMinus3250.isEnabled=!running3250
+        btnPlus3250.isEnabled=!running3250
         btnApply3250.isEnabled=!running3250 &&
             (s3250.od.adjusted || s3250.oi.adjusted) &&
             (!s3250.od.adjusted || s3250.od.confirmed?.ok==true) &&
