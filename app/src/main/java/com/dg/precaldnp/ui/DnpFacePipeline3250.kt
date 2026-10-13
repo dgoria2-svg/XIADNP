@@ -1930,6 +1930,7 @@ object DnpFacePipeline3250 {
                                 v9FitOd3250
                                     ?.pxPerMm3250
                                     ?: Float.NaN,
+                            browSoftMaskU83250 = edgeAnatomyMasksOd3250.browRawMaskU83250,
                             corridorHalfWidthMm3250 = 5.0f
                         )
                 }
@@ -1954,36 +1955,13 @@ object DnpFacePipeline3250 {
                                 v9FitOi3250
                                     ?.pxPerMm3250
                                     ?: Float.NaN,
+                            browSoftMaskU83250 = edgeAnatomyMasksOi3250.browRawMaskU83250,
                             corridorHalfWidthMm3250 = 5.0f
                         )
                 }
             } else {
                 null
             }
-        // Comparacion visual aislada: NO modifica la evidencia que consume V10.
-        if (DEBUG_COMPARE_11_BROW_ARCTOP_3250) {
-            listOf(
-                Triple("OD", rgbVectorCorridorOd3250, edgeAnatomyMasksOd3250),
-                Triple("OI", rgbVectorCorridorOi3250, edgeAnatomyMasksOi3250)
-            ).forEach { (eye3250, binary3250, anatomy3250) ->
-                if (binary3250 != null) {
-                    try {
-                        dump11BrowVsArcTop3250(
-                            ctx3250 = ctx,
-                            eye3250 = eye3250,
-                            edgeU83250 = binary3250.edgeU83250,
-                            w3250 = binary3250.w3250,
-                            h3250 = binary3250.h3250,
-                            browRawMaskU83250 = anatomy3250.browRawMaskU83250,
-                            pupilLocal3250 = if (eye3250 == "OD") edgePupilOdLocal3250 else edgePupilOiLocal3250,
-                            pxPerMmGuess3250 = roiSrc.pxPerMmGuessFace
-                        )
-                    } catch (t3250: Throwable) {
-                        Log.e(TAG, "AUDIT_11_BROW_ARCTOP3250[$eye3250] failed", t3250)
-                    }
-                }
-            }
-        }
         // ==============================================================
         // CORRECCION FOTO FIL PRECAL - SOLO GEOMETRIA V10
         //
@@ -4455,168 +4433,6 @@ object DnpFacePipeline3250 {
         return kept3250
     }
 
-
-    // Solo diagnostico: #11 -> (A) mascara ceja cruda, (B) polilineas #11
-    // con el filtro periocular existente y su proteccion topRimArc3250.
-    // No devuelve evidencia al registro V10 ni modifica ninguna metrica.
-    private fun dump11BrowVsArcTop3250(
-        ctx3250: Context,
-        eye3250: String,
-        edgeU83250: ByteArray,
-        w3250: Int,
-        h3250: Int,
-        browRawMaskU83250: ByteArray?,
-        pupilLocal3250: PointF,
-        pxPerMmGuess3250: Float
-    ) {
-        val n3250 = w3250 * h3250
-        if (w3250 <= 0 || h3250 <= 0 || edgeU83250.size != n3250) return
-        val brow3250 = browRawMaskU83250?.takeIf { it.size == n3250 }
-        val noBrow3250 = ByteArray(n3250) { i3250 ->
-            if (brow3250 != null && (brow3250[i3250].toInt() and 255) != 0) 0
-            else edgeU83250[i3250]
-        }
-
-        // El filtro arcTop NO recibe pixeles: se extraen las polilineas DEL #11.
-        // Se ejecuta el filtro periocular ya existente, cuyo topRimArc protege TOP.
-        val extracted3250 = EdgeMapPolylineDebug3250.extractAll3250(
-            edgeU8 = edgeU83250,
-            w = w3250,
-            h = h3250,
-            minAreaPx = 0.0,
-            minPerimeterPx = 6.0,
-            minPoints = 4,
-            approxEpsilonPx = 0.0
-        ).polylines
-        val kept3250 = filterPeriocularInternalPolys3250(
-            eyeLabel3250 = eye3250,
-            input3250 = extracted3250,
-            roiW3250 = w3250,
-            roiH3250 = h3250,
-            pupilLocal3250 = pupilLocal3250,
-            eyeHardMaskU83250 = null,
-            eyeSoftMaskU83250 = brow3250,
-            pxPerMmGuess3250 = pxPerMmGuess3250
-        )
-        val keepMask3250 = ByteArray(n3250)
-        kept3250.forEach { poly3250 ->
-            poly3250.pointsLocal.forEach { p3250 ->
-                val x3250 = p3250.x.roundToInt()
-                val y3250 = p3250.y.roundToInt()
-                if (x3250 in 0 until w3250 && y3250 in 0 until h3250) {
-                    keepMask3250[y3250 * w3250 + x3250] = 0xFF.toByte()
-                }
-            }
-        }
-        val polyFiltered3250 = ByteArray(n3250) { i3250 ->
-            if (keepMask3250[i3250].toInt() != 0) edgeU83250[i3250] else 0
-        }
-
-        // Cuarta vista de DECISIONES: blanco = conservado; rojo = descartado;
-        // verde = conservado por la proteccion topRimArc3250 (TOP ancho).
-        // La misma geometria del filtro existente, sin alterar sus criterios.
-        val pxMm3250 = pxPerMmGuess3250.takeIf { it.isFinite() && it > 0f } ?: 5f
-        val diagnosticPixels3250 = IntArray(n3250) { i3250 ->
-            if ((edgeU83250[i3250].toInt() and 255) != 0) Color.RED else Color.BLACK
-        }
-        var protectedTopPolys3250 = 0
-        for (poly3250 in extracted3250) {
-            if (!kept3250.contains(poly3250)) continue
-            val pts3250 = poly3250.pointsLocal
-            val bbox3250 = bboxOf3250(pts3250)
-            val topRimArc3250 = bbox3250 != null &&
-                bbox3250.centerY() < pupilLocal3250.y &&
-                bbox3250.width() >= w3250 * 0.55f &&
-                bbox3250.width() >= bbox3250.height() * 2.00f &&
-                arcLengthPx3250(pts3250) >= w3250 * 0.50f
-            if (topRimArc3250) protectedTopPolys3250++
-            val color3250 = if (topRimArc3250) Color.GREEN else Color.WHITE
-            pts3250.forEach { p3250 ->
-                val x3250 = p3250.x.roundToInt()
-                val y3250 = p3250.y.roundToInt()
-                if (x3250 in 0 until w3250 && y3250 in 0 until h3250) {
-                    diagnosticPixels3250[y3250 * w3250 + x3250] = color3250
-                }
-            }
-        }
-        val titleH3250 = 38
-        val output3250 = Bitmap.createBitmap(w3250 * 4, h3250 + titleH3250, Bitmap.Config.ARGB_8888)
-        val canvas3250 = android.graphics.Canvas(output3250)
-        canvas3250.drawColor(Color.BLACK)
-        val labelPaint3250 = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
-            color = Color.WHITE
-            textSize = 20f
-        }
-        val columns3250 = listOf(edgeU83250, noBrow3250, polyFiltered3250)
-        val labels3250 = listOf("11 ORIGINAL", "11 - CEJA RAW", "11 - POLY ARCTOP")
-        columns3250.forEachIndexed { col3250, data3250 ->
-            val pixels3250 = IntArray(n3250) { i3250 ->
-                if ((data3250[i3250].toInt() and 255) != 0) Color.WHITE else Color.BLACK
-            }
-            val bmp3250 = Bitmap.createBitmap(pixels3250, w3250, h3250, Bitmap.Config.ARGB_8888)
-            try {
-                val x3250 = col3250 * w3250.toFloat()
-                canvas3250.drawText(labels3250[col3250], x3250 + 8f, 27f, labelPaint3250)
-                canvas3250.drawBitmap(bmp3250, x3250, titleH3250.toFloat(), null)
-            } finally {
-                bmp3250.recycle()
-            }
-        }
-        val diagnosticBmp3250 = Bitmap.createBitmap(
-            diagnosticPixels3250, w3250, h3250, Bitmap.Config.ARGB_8888
-        )
-        try {
-            val x3250 = 3f * w3250
-            canvas3250.drawText("11 - DECISIONES", x3250 + 8f, 27f, labelPaint3250)
-            canvas3250.drawBitmap(diagnosticBmp3250, x3250, titleH3250.toFloat(), null)
-        } finally {
-            diagnosticBmp3250.recycle()
-        }
-        try {
-            // Auditoria solicitada en galeria: Pictures/medirDNP.
-            // Independiente del switch general de dumps (apagado).
-            val stamp3250 = SimpleDateFormat("yyyyMMdd_HHmmss_SSS", Locale.US).format(Date())
-            val fileName3250 = "${eye3250}_11_BROW_ARCTOP_${stamp3250}.png"
-            val values3250 = ContentValues().apply {
-                put(MediaStore.Images.Media.DISPLAY_NAME, fileName3250)
-                put(MediaStore.Images.Media.MIME_TYPE, "image/png")
-                put(MediaStore.Images.Media.RELATIVE_PATH, "Pictures/medirDNP")
-                put(MediaStore.Images.Media.IS_PENDING, 1)
-            }
-            val resolver3250 = ctx3250.contentResolver
-            val uri3250 = resolver3250.insert(
-                MediaStore.Images.Media.EXTERNAL_CONTENT_URI,
-                values3250
-            ) ?: error("MediaStore insert failed")
-            try {
-                resolver3250.openOutputStream(uri3250)?.use { stream3250 ->
-                    check(output3250.compress(Bitmap.CompressFormat.PNG, 100, stream3250))
-                } ?: error("MediaStore output stream unavailable")
-                resolver3250.update(
-                    uri3250,
-                    ContentValues().apply { put(MediaStore.Images.Media.IS_PENDING, 0) },
-                    null,
-                    null
-                )
-            } catch (t3250: Throwable) {
-                resolver3250.delete(uri3250, null, null)
-                throw t3250
-            }
-            fun count3250(data3250: ByteArray) = data3250.count { (it.toInt() and 255) != 0 }
-            Log.d(
-                TAG,
-                "AUDIT_11_BROW_ARCTOP3250[$eye3250] galleryUri=$uri3250 file=$fileName3250 " +
-                    "originalNZ=${count3250(edgeU83250)} noBrowNZ=${count3250(noBrow3250)} " +
-                    "polyArcTopNZ=${count3250(polyFiltered3250)} " +
-                    "polysIn=${extracted3250.size} polysKept=${kept3250.size} " +
-                    "topProtectedPolys=$protectedTopPolys3250 " +
-                    "browMaskNZ=${brow3250?.let { count3250(it) } ?: 0} " +
-                    "feedsV10=false"
-            )
-        } finally {
-            output3250.recycle()
-        }
-    }
 
     private fun filterPeriocularInternalPolys3250(
         eyeLabel3250: String,
