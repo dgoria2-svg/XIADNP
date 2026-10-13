@@ -11,6 +11,7 @@ on:
       - fix/v10-three-comparisons-rigid-fil-20261009
       - feat/manual-box-v10-five-day-20261010
       - refactor/manual-box-only-clean-20261013
+      - audit/bin11-brow-arctop-20261013
 
 jobs:
   assemble-debug:
