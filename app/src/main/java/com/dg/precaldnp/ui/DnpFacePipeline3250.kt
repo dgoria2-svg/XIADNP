@@ -3800,7 +3800,12 @@ object DnpFacePipeline3250 {
                                 officialFilGlobal = global3250.map { PointF(it.x, it.y) },
                                 pupil = PointF(pupil3250.x, pupil3250.y),
                                 sourceScale = scale3250,
-                                autoBox = ManualBoxSession3250.Box3250.fromPoints(auto3250)
+                                // El BOX editable debe envolver el MISMO FIL amarillo que dibuja
+                                // ManualBoxActivity (officialFilGlobal menos origen ROI).
+                                // Se conserva V10 y su evidencia sin modificar.
+                                autoBox = ManualBoxSession3250.Box3250.fromPoints(
+                                    global3250.map { PointF(it.x - roi3250.left, it.y - roi3250.top) }
+                                )
                             )
                             // Color original, mismo ROI GLOBAL ya calculado para #11.
                             // Guardamos SOLO la unión de ambos ROI; no se redefine
