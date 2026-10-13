@@ -4512,8 +4512,35 @@ object DnpFacePipeline3250 {
             if (keepMask3250[i3250].toInt() != 0) edgeU83250[i3250] else 0
         }
 
+        // Cuarta vista de DECISIONES: blanco = conservado; rojo = descartado;
+        // verde = conservado por la proteccion topRimArc3250 (TOP ancho).
+        // La misma geometria del filtro existente, sin alterar sus criterios.
+        val pxMm3250 = pxPerMmGuess3250.takeIf { it.isFinite() && it > 0f } ?: 5f
+        val diagnosticPixels3250 = IntArray(n3250) { i3250 ->
+            if ((edgeU83250[i3250].toInt() and 255) != 0) Color.RED else Color.BLACK
+        }
+        var protectedTopPolys3250 = 0
+        for (poly3250 in extracted3250) {
+            if (!kept3250.contains(poly3250)) continue
+            val pts3250 = poly3250.pointsLocal
+            val bbox3250 = bboxOf3250(pts3250)
+            val topRimArc3250 = bbox3250 != null &&
+                bbox3250.centerY() < pupilLocal3250.y &&
+                bbox3250.width() >= w3250 * 0.55f &&
+                bbox3250.width() >= bbox3250.height() * 2.00f &&
+                arcLengthPx3250(pts3250) >= w3250 * 0.50f
+            if (topRimArc3250) protectedTopPolys3250++
+            val color3250 = if (topRimArc3250) Color.GREEN else Color.WHITE
+            pts3250.forEach { p3250 ->
+                val x3250 = p3250.x.roundToInt()
+                val y3250 = p3250.y.roundToInt()
+                if (x3250 in 0 until w3250 && y3250 in 0 until h3250) {
+                    diagnosticPixels3250[y3250 * w3250 + x3250] = color3250
+                }
+            }
+        }
         val titleH3250 = 38
-        val output3250 = Bitmap.createBitmap(w3250 * 3, h3250 + titleH3250, Bitmap.Config.ARGB_8888)
+        val output3250 = Bitmap.createBitmap(w3250 * 4, h3250 + titleH3250, Bitmap.Config.ARGB_8888)
         val canvas3250 = android.graphics.Canvas(output3250)
         canvas3250.drawColor(Color.BLACK)
         val labelPaint3250 = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
@@ -4534,6 +4561,16 @@ object DnpFacePipeline3250 {
             } finally {
                 bmp3250.recycle()
             }
+        }
+        val diagnosticBmp3250 = Bitmap.createBitmap(
+            diagnosticPixels3250, w3250, h3250, Bitmap.Config.ARGB_8888
+        )
+        try {
+            val x3250 = 3f * w3250
+            canvas3250.drawText("11 - DECISIONES", x3250 + 8f, 27f, labelPaint3250)
+            canvas3250.drawBitmap(diagnosticBmp3250, x3250, titleH3250.toFloat(), null)
+        } finally {
+            diagnosticBmp3250.recycle()
         }
         try {
             // Auditoria solicitada en galeria: Pictures/medirDNP.
@@ -4572,6 +4609,7 @@ object DnpFacePipeline3250 {
                     "originalNZ=${count3250(edgeU83250)} noBrowNZ=${count3250(noBrow3250)} " +
                     "polyArcTopNZ=${count3250(polyFiltered3250)} " +
                     "polysIn=${extracted3250.size} polysKept=${kept3250.size} " +
+                    "topProtectedPolys=$protectedTopPolys3250 " +
                     "browMaskNZ=${brow3250?.let { count3250(it) } ?: 0} " +
                     "feedsV10=false"
             )
