@@ -84,8 +84,7 @@ class ResultsActivity : ComponentActivity() {
             updatedUri3250.path?.let { cleanupOnExit3250.add(it) }
             iv.setImageDrawable(null)
             iv.setImageURI(updatedUri3250)
-            tvMetrics.text = "AJUSTADO MANUALMENTE (#11)\n" +
-                buildMetricsText(corrected3250, orderId3250)
+            tvMetrics.text = buildMetricsText(corrected3250, orderId3250)
             btnShare.isEnabled = !sourceFilUri3250.isNullOrBlank()
         }
 
