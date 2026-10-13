@@ -88,8 +88,6 @@ object DnpFacePipeline3250 {
     // Activar evidencia #11 únicamente para el BOX manual.
     // No dispara los antiguos dumps del detector histórico.
     private const val ENABLE_MANUAL_BOX_11_3250 = true
-    // Rama de auditoria aislada: solo compara #11, ceja y filtro de polilineas con TOP protegido.
-    private const val DEBUG_COMPARE_11_BROW_ARCTOP_3250 = true
 
     // Experimento DNP aislado: el EdgeMap oficial permanece intacto para Precal.
     // Sólo cambia la fuente de polilíneas dentro de DnpFacePipeline3250.
