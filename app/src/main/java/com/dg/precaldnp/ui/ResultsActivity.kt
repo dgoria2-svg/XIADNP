@@ -36,8 +36,6 @@ class ResultsActivity : ComponentActivity() {
         // DEBUG (por si querés ver dumps)
         const val EXTRA_DEBUG_URI_3250 = "EXTRA_DEBUG_URI_3250"
 
-        // Vista combinada del V10 actual. Sólo pantalla; no cambia métricas ni share.
-        const val EXTRA_V10_PREVIEW_URI_3250 = "EXTRA_V10_PREVIEW_URI_3250"
         const val EXTRA_MANUAL_BOX_SESSION_3250 = "EXTRA_MANUAL_BOX_SESSION_3250"
         private const val STATE_AUTO_BASE_3250 = "STATE_AUTO_BASE_3250"
 
@@ -132,35 +130,24 @@ class ResultsActivity : ComponentActivity() {
         automaticBaseResult3250 =
             savedInstanceState?.getParcelable(STATE_AUTO_BASE_3250) ?: result
 
-        // 2) Extras de imagen (RAW/DEBUG/V10)
+        // 2) Imagen oficial y fuente original, sin previews de comparativos.
         val rawExtra = intent.getStringExtra(KEY_IMAGE_URI)
         val dbgExtra = intent.getStringExtra(EXTRA_DEBUG_URI_3250)
-        val v10PreviewExtra3250 =
-            intent.getStringExtra(
-                EXTRA_V10_PREVIEW_URI_3250
-            )
-
         val rawUri = parseUriForView(rawExtra)
         val dbgUri = parseUriForView(dbgExtra)
-        val v10PreviewUri3250 =
-            parseUriForView(
-                v10PreviewExtra3250
-            )
 
         // 3) URIs desde MeasurementResult (ANNOTATED/ORIGINAL)
         val annotatedUri = parseUriForView(result?.annotatedPath)
         val originalUri = parseUriForView(result?.originalPath)
 
-        // 4) PANTALLA: vuelve el resultado final original como parámetro de control.
-        // V10 se sigue generando y guardando aparte, pero NO reemplaza esta imagen.
+        // 4) PANTALLA: render oficial o el corregido si fue confirmado.
         val imgUriForView: Uri? =
             annotatedUri
                 ?: rawUri
                 ?: originalUri
                 ?: dbgUri
-                ?: v10PreviewUri3250
 
-        // 5) SHARE: conserva el resultado oficial actual; V10 NO participa.
+        // 5) SHARE: conserva el resultado oficial confirmado.
         shareUri = annotatedUri ?: rawUri ?: originalUri ?: dbgUri
 
         Log.d(
