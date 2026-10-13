@@ -324,87 +324,124 @@ class ManualBoxActivity3250 : ComponentActivity() {
         return Bitmap.createBitmap(px,e.w,e.h,Bitmap.Config.ARGB_8888)
     }
 
-    /** Generates corrected ROI panel for Results/PDF; never writes to Gallery. */
-    private fun exportComposite3250(result:MeasurementResult):String?=try {
-        // Conservar Y de la foto completa: cada ROI tiene origen 'oy' distinto.
-        // Antes ambos paneles se dibujaban en Y=40 y se creaba un salto visual.
-        // Se concatenan en X para comparar; X NO es distancia binocular física.
-        val minGlobalY3250=min(s3250.od.oy,s3250.oi.oy)
-        val maxGlobalY3250=max(s3250.od.oy+s3250.od.h,s3250.oi.oy+s3250.oi.h)
-        val alignedPhotoHeight3250=maxGlobalY3250-minGlobalY3250
-        val ow=s3250.od.w+s3250.oi.w
-        val oh=alignedPhotoHeight3250+126
-        val yRefGlobal3250=(s3250.od.pupil.y+s3250.oi.pupil.y)*0.5f
-        val yAxisDisplay3250=40f+yRefGlobal3250-minGlobalY3250
-        android.util.Log.d(
-            "MANUAL_BOX3250",
-            "MANUAL_RENDER_AXIS3250 mode=GLOBAL_Y_NOT_LOCAL_TOP " +
-                "odRoiTop="+s3250.od.oy+" oiRoiTop="+s3250.oi.oy+
-                " odPupilGlobalY="+s3250.od.pupil.y+
-                " oiPupilGlobalY="+s3250.oi.pupil.y+
-                " pupilDeltaYGlobalPx="+(s3250.oi.pupil.y-s3250.od.pupil.y)+
-                " refAxisYGlobal="+yRefGlobal3250+
-                " screenshotConcatenatedX=true"
-        )
-        val bitmap=Bitmap.createBitmap(ow,oh,Bitmap.Config.ARGB_8888)
-        val canvas=Canvas(bitmap)
-        canvas.drawColor(Color.BLACK)
-        val white=Paint(3).apply{color=Color.WHITE;textSize=18f}
-        val amber=Paint(3).apply{
-            color=Color.YELLOW;style=Paint.Style.STROKE;strokeWidth=2f
+    /** Extrae el ROI YA DEFINIDO en coordenadas globales, de la foto color original. */
+    private fun colorRoiBitmap3250(e:ManualBoxSession3250.Eye3250):Bitmap {
+        val photo3250=colorPhoto3250
+        val left3250=e.ox-s3250.photoLeft
+        val top3250=e.oy-s3250.photoTop
+        if(photo3250!=null && !photo3250.isRecycled &&
+            left3250>=0 && top3250>=0 &&
+            left3250+e.w<=photo3250.width &&
+            top3250+e.h<=photo3250.height
+        ) {
+            // Copia independiente: el editor puede reciclarla al cambiar de ojo.
+            val roiBitmap3250=Bitmap.createBitmap(e.w,e.h,Bitmap.Config.ARGB_8888)
+            Canvas(roiBitmap3250).drawBitmap(
+                photo3250,
+                android.graphics.Rect(
+                    left3250,top3250,left3250+e.w,top3250+e.h
+                ),
+                android.graphics.Rect(0,0,e.w,e.h),
+                null
+            )
+            return roiBitmap3250
         }
-        val green=Paint(3).apply{
+        // Compatibilidad con snapshots viejos, anteriores al recorte color.
+        return grayBitmap3250(e)
+    }
+
+    /** Render corregido a color, usando los dos ROI existentes y Y global. */
+    private fun exportComposite3250():String?=try {
+        val eyes3250=listOf(s3250.od,s3250.oi).sortedBy{it.ox}
+        val minGlobalY3250=min(s3250.od.oy,s3250.oi.oy)
+        val maxGlobalY3250=max(
+            s3250.od.oy+s3250.od.h,s3250.oi.oy+s3250.oi.h
+        )
+        val alignedHeight3250=maxGlobalY3250-minGlobalY3250
+        val outWidth3250=eyes3250.sumOf{it.w}
+        val outHeight3250=alignedHeight3250+76
+        val topPadding3250=32f
+        val bitmap3250=Bitmap.createBitmap(
+            outWidth3250,outHeight3250,Bitmap.Config.ARGB_8888
+        )
+        val canvas3250=Canvas(bitmap3250)
+        canvas3250.drawColor(Color.BLACK)
+        val label3250=Paint(3).apply{color=Color.WHITE;textSize=17f}
+        val contour3250=Paint(3).apply{
             color=Color.GREEN;style=Paint.Style.STROKE;strokeWidth=2.5f
         }
-        val cyan=Paint(3).apply{color=Color.CYAN;strokeWidth=2f}
-        canvas.drawText("DNPxIA 3250 - AJUSTE MANUAL - Evidencia #11",
-            10f,24f,white)
-        fun eye(e:ManualBoxSession3250.Eye3250,x:Int) {
-            val bmp=grayBitmap3250(e)
-            val tileY3250=40f+e.oy-minGlobalY3250
-            canvas.drawBitmap(bmp,x.toFloat(),tileY3250,null)
-            bmp.recycle()
-            canvas.save()
-            canvas.translate(x.toFloat(),tileY3250)
-            drawPath3250(canvas,e.officialFilGlobal.map{
-                PointF(it.x-e.ox,it.y-e.oy)
-            },amber)
-            val contour=if(e.adjusted)e.confirmed!!.contour
-                else e.officialFilGlobal.map{PointF(it.x-e.ox,it.y-e.oy)}
-            drawPath3250(canvas,contour,green)
-            val b=e.box
-            canvas.drawRect(b.l,b.t,b.r,b.b,green)
-            canvas.drawCircle(e.pupil.x-e.ox,e.pupil.y-e.oy,4f,cyan)
-            canvas.restore()
-            val stamp=if(e.adjusted)"CORREGIDO #11" else "AUTOMATICO"
-            canvas.drawText(e.side+" "+stamp+" HBOX="+fmt3250(b.width)+
-                " VBOX="+fmt3250(b.height),x+7f,
-                alignedPhotoHeight3250+67f,white)
+        val box3250=Paint(3).apply{
+            color=Color.CYAN;style=Paint.Style.STROKE;strokeWidth=1.7f
         }
-        eye(s3250.od,0);eye(s3250.oi,s3250.od.w)
+        val pupil3250=Paint(3).apply{color=Color.CYAN}
+        canvas3250.drawText("DNPxIA · BOX corregido",10f,22f,label3250)
 
-        // Eje horizontal común de la fotografía completa, no de cada ROI.
-        val xAxis3250=Paint(3).apply{
-            color=Color.CYAN
-            alpha=130
-            strokeWidth=1f
+        var drawX3250=0f
+        for(e3250 in eyes3250) {
+            val roiBmp3250=colorRoiBitmap3250(e3250)
+            val drawY3250=topPadding3250+e3250.oy-minGlobalY3250
+            canvas3250.drawBitmap(roiBmp3250,drawX3250,drawY3250,null)
+            roiBmp3250.recycle()
+
+            canvas3250.save()
+            canvas3250.translate(drawX3250,drawY3250)
+            val points3250=if(e3250.adjusted)
+                e3250.confirmed!!.contour
+            else e3250.officialFilGlobal.map{
+                PointF(it.x-e3250.ox,it.y-e3250.oy)
+            }
+            drawPath3250(canvas3250,points3250,contour3250)
+            val b3250=e3250.box
+            canvas3250.drawRect(
+                b3250.l,b3250.t,b3250.r,b3250.b,box3250
+            )
+            canvas3250.drawCircle(
+                e3250.pupil.x-e3250.ox,
+                e3250.pupil.y-e3250.oy,4f,pupil3250
+            )
+            canvas3250.restore()
+
+            canvas3250.drawText(
+                e3250.side+if(e3250.adjusted)" · corregido" else " · automático",
+                drawX3250+8f,alignedHeight3250+topPadding3250+25f,label3250
+            )
+            drawX3250+=e3250.w
         }
-        canvas.drawLine(0f,yAxisDisplay3250,ow.toFloat(),yAxisDisplay3250,xAxis3250)
-        val baseY=alignedPhotoHeight3250+90f
-        canvas.drawText("DNP OD="+fmt3250(result.dnpOdMm.toFloat())+
-            " OI="+fmt3250(result.dnpOiMm.toFloat())+
-            " | ALT OD="+fmt3250(result.altOdMm.toFloat())+
-            " OI="+fmt3250(result.altOiMm.toFloat()),10f,baseY,white)
-        canvas.drawText("PUENTE="+fmt3250(result.puenteMm.toFloat())+
-            " | DIAM OD="+fmt3250(result.diamUtilOdMm.toFloat())+
-            " OI="+fmt3250(result.diamUtilOiMm.toFloat()),10f,baseY+25f,white)
-        val file=File.createTempFile("dnp_manual_result_",".png",cacheDir)
-        file.outputStream().use{out->bitmap.compress(Bitmap.CompressFormat.PNG,100,out)}
-        bitmap.recycle()
-        Uri.fromFile(file).toString()
-    }catch(t:Throwable){
-        android.util.Log.e("MANUAL_BOX3250","Could not export corrected result",t)
+
+        // Conservamos una Y global común, sin simular nueva separación X.
+        val pupilRefY3250=(s3250.od.pupil.y+s3250.oi.pupil.y)*0.5f
+        val axisY3250=topPadding3250+pupilRefY3250-minGlobalY3250
+        val axis3250=Paint(3).apply{
+            color=Color.CYAN;alpha=100;strokeWidth=1f
+        }
+        canvas3250.drawLine(
+            0f,axisY3250,outWidth3250.toFloat(),axisY3250,axis3250
+        )
+
+        val file3250=File.createTempFile(
+            "dnp_manual_result_",".png",cacheDir
+        )
+        try {
+            file3250.outputStream().use{out3250->
+                check(bitmap3250.compress(
+                    Bitmap.CompressFormat.PNG,100,out3250
+                ))
+            }
+        } finally {
+            bitmap3250.recycle()
+        }
+        Uri.fromFile(file3250).toString()
+    }catch(t3250:Throwable){
+        android.util.Log.e(
+            "MANUAL_BOX3250","Could not export color corrected result",t3250
+        )
         null
+    }
+
+    override fun onDestroy() {
+        if(::screen3250.isInitialized)screen3250.releaseBitmap3250()
+        if(colorPhotoLazy3250.isInitialized())colorPhoto3250?.recycle()
+        super.onDestroy()
     }
 
     private inner class ManualBoxView3250:View(this@ManualBoxActivity3250) {
@@ -426,12 +463,18 @@ class ManualBoxActivity3250 : ComponentActivity() {
         private var ty=0f
         private var dragging3250=false
 
+        fun releaseBitmap3250(){
+            bmp?.recycle()
+            bmp=null
+            bmpEye=null
+        }
+
         override fun onDraw(c:Canvas){
             super.onDraw(c)
             val e=eye3250()
             if(bmpEye!=e.side){
                 bmp?.recycle()
-                bmp=grayBitmap3250(e)
+                bmp=colorRoiBitmap3250(e)
                 bmpEye=e.side
             }
             val bitmap=bmp?:return
@@ -497,13 +540,7 @@ class ManualBoxActivity3250 : ComponentActivity() {
                 "TOP"->b.copy(t=y.coerceIn(0f,b.b-16f))
                 else->b.copy(b=y.coerceIn(b.t+16f,e.h.toFloat()))
             }
-            if(next!=b){
-                e.box=next
-                e.adjusted=next!=e.autoBox
-                e.confirmed=null
-                invalidate()
-                updateStatus3250()
-            }
+            setBox3250(e,next)
             return true
         }
     }
