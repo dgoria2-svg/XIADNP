@@ -2121,77 +2121,9 @@ object DnpFacePipeline3250 {
                     " v9ScaleLocked=true metricsChanged=false omaChanged=false"
         )
 
-        // ==============================================================
-        // GLOBAL FIL REGISTRATION 3250 - AUDIT ONLY
-        //
-        // V8 fija la escala. Este experimento resuelve solamente:
-        // Tx + Ty + rotacion contra evidencia global.
-        //
-        // NO cambia autoridad, NO cambia metricas y NO reemplaza V9/DebugPiece.
-        // Genera un dibujo por ojo para comparar:
-        // WHITE  = evidencia usada por V10 (12 local-P99; fallback 11/polilineas)
-        // CYAN   = impactos radiales elegidos desde pupila
-        // YELLOW = FIL ya colocado por V9 (V8 + RADIAL)
-        // GREEN  = FIL luego del registro global
-        // ==============================================================
-        val globalFilAuditOd3250 =
-            traceStage3250("global_fil_registration_od_audit") {
-                GlobalFilRegistration3250.solveFromV93250(
-                    eye3250 = "OD",
-                    filPtsMm3250 = filPtsV10OdMm3250,
-                    hboxMm3250 = filHboxMm.toFloat(),
-                    filAxisToHboxDyMm3250 = filAxisToHboxDyOdMm3250,
-                    v9Fit3250 = v9FitOd3250,
-                    pupilLocal3250 = edgePupilOdLocal3250,
-                    evidencePolys3250 =
-                        if (v10EvidenceOd3250 == null) {
-                            officialEdgePolysOd3250
-                        } else {
-                            emptyList()
-                        },
-                    evidenceBinaryU83250 =
-                        v10EvidenceOd3250
-                            ?.edgeU83250,
-                    evidenceBinaryW3250 =
-                        v10EvidenceOd3250
-                            ?.w3250
-                            ?: 0,
-                    evidenceBinaryH3250 =
-                        v10EvidenceOd3250
-                            ?.h3250
-                            ?: 0
-                )
-            }
-
-        val globalFilAuditOi3250 =
-            traceStage3250("global_fil_registration_oi_audit") {
-                GlobalFilRegistration3250.solveFromV93250(
-                    eye3250 = "OI",
-                    filPtsMm3250 = filPtsV10OiMm3250,
-                    hboxMm3250 = filHboxMm.toFloat(),
-                    filAxisToHboxDyMm3250 = filAxisToHboxDyOiMm3250,
-                    v9Fit3250 = v9FitOi3250,
-                    pupilLocal3250 = edgePupilOiLocal3250,
-                    evidencePolys3250 =
-                        if (v10EvidenceOi3250 == null) {
-                            officialEdgePolysOi3250
-                        } else {
-                            emptyList()
-                        },
-                    evidenceBinaryU83250 =
-                        v10EvidenceOi3250
-                            ?.edgeU83250,
-                    evidenceBinaryW3250 =
-                        v10EvidenceOi3250
-                            ?.w3250
-                            ?: 0,
-                    evidenceBinaryH3250 =
-                        v10EvidenceOi3250
-                            ?.h3250
-                            ?: 0
-                )
-            }
-
+        // Comparativos automáticos descartados: el ajuste manual utiliza
+        // únicamente el calce de referencia #11 y su propio BOX.
+        // Se evitan los dos solves de auditoría extra por captura.
 
         // =============================================================
         // Tres CALCES independientes con la misma foto/pose inicial V9:
@@ -2271,18 +2203,6 @@ object DnpFacePipeline3250 {
 
         // Se asigna al render final, cuando las métricas oficiales ya existen.
         val v10ResultsPreviewUri3250: String? = null
-
-        Log.d(
-            TAG,
-            "GLOBAL_FIL_AUDIT_ONLY3250 " +
-                    "odAvailable=" + globalFilAuditOd3250.available3250 + " " +
-                    "oiAvailable=" + globalFilAuditOi3250.available3250 + " " +
-                    "odScale=" + fmt33250(globalFilAuditOd3250.scalePxPerMm3250) + " " +
-                    "oiScale=" + fmt33250(globalFilAuditOi3250.scalePxPerMm3250) + " " +
-                    "odRot=" + fmt13250(globalFilAuditOd3250.rotationDeg3250) + " " +
-                    "oiRot=" + fmt13250(globalFilAuditOi3250.rotationDeg3250) + " " +
-                    "authorityChanged=false metricsChanged=false"
-        )
 
         // -----------------------------------------------------------------
         // AUTORIDAD BILATERAL RADIAL POR Y RELATIVA A PUPILA
