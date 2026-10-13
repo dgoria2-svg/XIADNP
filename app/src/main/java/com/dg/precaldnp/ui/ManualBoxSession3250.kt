@@ -59,7 +59,12 @@ object ManualBoxSession3250 {
         val imageW: Int, val imageH: Int, val hboxMm: Float, val overInnerMm: Double,
         val midA: PointF, val midB: PointF,
         val odReal: Boolean, val oiReal: Boolean, val pupilSource: String,
-        val od: Eye3250, val oi: Eye3250
+        val od: Eye3250, val oi: Eye3250,
+        // Recorte COLOR de la foto original: referencia GLOBAL para OD/OI.
+        // No participa del calculo. Solo render y edición.
+        val photoLeft: Int = 0,
+        val photoTop: Int = 0,
+        val photoJpeg: ByteArray = byteArrayOf()
     )
     data class Fit3250(
         val ok: Boolean, val reason: String, val contour: List<PointF> = emptyList(),
@@ -108,6 +113,8 @@ object ManualBoxSession3250 {
             .put("midA",point(s.midA)).put("midB",point(s.midB))
             .put("odReal",s.odReal).put("oiReal",s.oiReal)
             .put("src",s.pupilSource).put("od",eye(s.od)).put("oi",eye(s.oi))
+            .put("photoLeft",s.photoLeft).put("photoTop",s.photoTop)
+            .put("photoJpeg",Base64.encodeToString(s.photoJpeg,Base64.NO_WRAP))
         File.createTempFile("dnp_manual_",".json.gz",ctx.cacheDir).also{f->
             GZIPOutputStream(f.outputStream()).bufferedWriter().use{it.write(j.toString())}
         }.absolutePath
@@ -133,7 +140,11 @@ object ManualBoxSession3250 {
             j.getDouble("over"),readPoint(j.getJSONArray("midA")),
             readPoint(j.getJSONArray("midB")),j.getBoolean("odReal"),
             j.getBoolean("oiReal"),j.getString("src"),
-            eye(j.getJSONObject("od")),eye(j.getJSONObject("oi")))
+            eye(j.getJSONObject("od")),eye(j.getJSONObject("oi")),
+            j.optInt("photoLeft",0),j.optInt("photoTop",0),
+            j.optString("photoJpeg","").takeIf { it.isNotEmpty() }
+                ?.let { Base64.decode(it,Base64.DEFAULT) } ?: byteArrayOf()
+        )
     }catch(t:Throwable){Log.e(TAG,"snapshotLoadFailed",t);null}
 
     /**
