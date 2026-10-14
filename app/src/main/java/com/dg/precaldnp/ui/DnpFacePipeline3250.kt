@@ -2025,7 +2025,8 @@ object DnpFacePipeline3250 {
                 pupilLocal3250 = edgePupilOdLocal3250,
                 evidenceBinaryU83250 = rgbVectorCorridorOd3250.edgeU83250,
                 evidenceBinaryW3250 = rgbVectorCorridorOd3250.w3250,
-                evidenceBinaryH3250 = rgbVectorCorridorOd3250.h3250
+                evidenceBinaryH3250 = rgbVectorCorridorOd3250.h3250,
+                browAuditMaskU83250 = edgeAnatomyMasksOd3250.browV10AuditMaskU83250
             )
         }
         val manualFit11Oi3250 = traceStage3250("v10_pose_rgb11_oi") {
@@ -2043,7 +2044,8 @@ object DnpFacePipeline3250 {
                 pupilLocal3250 = edgePupilOiLocal3250,
                 evidenceBinaryU83250 = rgbVectorCorridorOi3250.edgeU83250,
                 evidenceBinaryW3250 = rgbVectorCorridorOi3250.w3250,
-                evidenceBinaryH3250 = rgbVectorCorridorOi3250.h3250
+                evidenceBinaryH3250 = rgbVectorCorridorOi3250.h3250,
+                browAuditMaskU83250 = edgeAnatomyMasksOi3250.browV10AuditMaskU83250
             )
         }
 
@@ -4482,7 +4484,8 @@ object DnpFacePipeline3250 {
     private class EdgeAnatomyRoiMasks3250(
         val hardVetoU83250: ByteArray?,
         val softVetoU83250: ByteArray?,
-        val browRawMaskU83250: ByteArray? = null
+        val browRawMaskU83250: ByteArray? = null,
+        val browV10AuditMaskU83250: ByteArray? = null
     )
 
     private fun buildEdgeAnatomyMasksRoiLocal3250(
@@ -4925,6 +4928,19 @@ object DnpFacePipeline3250 {
                 browKernelH3250
             )
 
+        // V10 A/B ONLY: use ALL available fine eyebrow polygons rather than
+        // the single selected polygon used by the production soft veto.
+        // This never feeds EdgeMap, RGB11 or any official geometry.
+        val browAuditRaw3250 = rasterizeGlobalPolysToRoiMask3250(
+            iris3250.browPolysFineGlobal3250,
+            roi3250, w3250, h3250, dilatePx3250 = 0
+        )
+        val browV10AuditMask3250 = dilateAnisotropic3250(
+            browAuditRaw3250,
+            max(3, (pxMm3250 * 3f).roundToInt() or 1),
+            max(3, (pxMm3250 * 4f).roundToInt() or 1)
+        )
+
         // =========================================================
         // NARIZ
         // =========================================================
@@ -5322,7 +5338,8 @@ object DnpFacePipeline3250 {
             softVetoU83250 =
                 softMask3250,
             browRawMaskU83250 =
-                browRawMask3250
+                browRawMask3250,
+            browV10AuditMaskU83250 = browV10AuditMask3250
         )
     }
     private fun nearestPolysForRoiLocalMask3250(
