@@ -134,7 +134,8 @@ object GlobalFilRegistration3250 {
         evidencePolys3250: List<EdgeMapPolylineDebug3250.Polyline3250> = emptyList(),
         evidenceBinaryU83250: ByteArray? = null,
         evidenceBinaryW3250: Int = 0,
-        evidenceBinaryH3250: Int = 0
+        evidenceBinaryH3250: Int = 0,
+        browAuditMaskU83250: ByteArray? = null
     ): Result3250 {
         val v93250 =
             v9Fit3250
@@ -296,6 +297,10 @@ object GlobalFilRegistration3250 {
         val supportTolPx3250 = SUPPORT_TOL_MM_3250 * scale3250
 
         var best3250: Candidate3250? = null
+        var browBest3250: Candidate3250? = null
+        val browAuditValid3250 = browAuditMaskU83250 != null &&
+            evidenceBinaryW3250 > 0 && evidenceBinaryH3250 > 0 &&
+            browAuditMaskU83250.size >= evidenceBinaryW3250 * evidenceBinaryH3250
         var candidateCount3250 = 0
 
         fun better3250(candidate3250: Candidate3250, current3250: Candidate3250?): Boolean {
@@ -357,6 +362,15 @@ object GlobalFilRegistration3250 {
             val candidate3250 = Candidate3250(center3250, rotDeg3250, score3250)
             candidateCount3250++
             if (better3250(candidate3250, best3250)) best3250 = candidate3250
+            if (browAuditValid3250) {
+                val auditScore3250 = scoreCandidateBrowAudit3250(
+                    transformed3250, scoringEvidencePts3250, pupilLocal3250,
+                    supportTolPx3250, browAuditMaskU83250!!,
+                    evidenceBinaryW3250, evidenceBinaryH3250
+                )
+                val auditCandidate3250 = Candidate3250(center3250, rotDeg3250, auditScore3250)
+                if (better3250(auditCandidate3250, browBest3250)) browBest3250 = auditCandidate3250
+            }
         }
 
         // COARSE rotation is now a delta around V9, not an absolute angle around zero.
