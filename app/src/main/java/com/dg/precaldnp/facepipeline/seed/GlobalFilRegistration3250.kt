@@ -496,6 +496,18 @@ object GlobalFilRegistration3250 {
                 candidateCount3250 = candidateCount3250
             )
 
+        browBest3250?.let { alternate3250 ->
+            Log.d(TAG, "GLOBAL_FIL_V10_BROW_AB3250[$eye3250] " +
+                "auditOnly=true browWeight=0.20 " +
+                "originalTx=" + fmt33250(winner3250.center3250.x - initialCenter3250.x) +
+                " originalTy=" + fmt33250(winner3250.center3250.y - initialCenter3250.y) +
+                " originalRot=" + fmt33250(winner3250.rotationDeg3250) +
+                " weightedTx=" + fmt33250(alternate3250.center3250.x - initialCenter3250.x) +
+                " weightedTy=" + fmt33250(alternate3250.center3250.y - initialCenter3250.y) +
+                " weightedRot=" + fmt33250(alternate3250.rotationDeg3250) +
+                " weightedCoverage=" + fmt33250(alternate3250.score3250.coverage3250) +
+                " weightedSectors=" + alternate3250.score3250.supportedSectorCount3250)
+        }
         Log.d(
             TAG,
             "GLOBAL_FIL_V10_SCORE_POLICY3250[$eye3250] " +
@@ -886,6 +898,64 @@ object GlobalFilRegistration3250 {
             }
         }
         return out3250
+    }
+
+    // Audit-only score: no mutation of the official evidence or winner.
+    private fun scoreCandidateBrowAudit3250(
+        transformedFil3250: List<PointF>, evidencePts3250: List<PointF>,
+        pupilLocal3250: PointF, supportTolPx3250: Float,
+        mask3250: ByteArray, w3250: Int, h3250: Int
+    ): Score3250 {
+        if (transformedFil3250.size < 3 || evidencePts3250.isEmpty())
+            return Score3250(0f, Float.POSITIVE_INFINITY, Float.POSITIVE_INFINITY, 0)
+        val observations3250 = ArrayList<Pair<Float, Float>>()
+        val totals3250 = FloatArray(4)
+        val hits3250 = FloatArray(4)
+        var total3250 = 0f
+        var matched3250 = 0f
+        for (p3250 in evidencePts3250) {
+            val x3250 = p3250.x.roundToInt()
+            val y3250 = p3250.y.roundToInt()
+            val brow3250 = x3250 in 0 until w3250 && y3250 in 0 until h3250 &&
+                (mask3250[y3250 * w3250 + x3250].toInt() and 255) != 0
+            val weight3250 = if (brow3250) 0.20f else 1f
+            val d3250 = distancePointToClosedPolyline3250(p3250, transformedFil3250)
+            if (!d3250.isFinite()) continue
+            observations3250.add(d3250 to weight3250)
+            val dx3250 = p3250.x - pupilLocal3250.x
+            val dy3250 = p3250.y - pupilLocal3250.y
+            val sector3250 = if (abs(dx3250) >= abs(dy3250)) {
+                if (dx3250 >= 0f) 0 else 2
+            } else if (dy3250 >= 0f) 1 else 3
+            totals3250[sector3250] += weight3250
+            total3250 += weight3250
+            if (d3250 <= supportTolPx3250) {
+                matched3250 += weight3250
+                hits3250[sector3250] += weight3250
+            }
+        }
+        if (total3250 <= 0f)
+            return Score3250(0f, Float.POSITIVE_INFINITY, Float.POSITIVE_INFINITY, 0)
+        observations3250.sortBy { it.first }
+        fun quantile3250(frac3250: Float, capFraction3250: Float): Float {
+            val cap3250 = total3250 * capFraction3250
+            val target3250 = cap3250 * frac3250
+            var cumulative3250 = 0f
+            for ((d3250, wgt3250) in observations3250) {
+                cumulative3250 += min(wgt3250, max(0f, cap3250 - cumulative3250))
+                if (cumulative3250 >= target3250) return d3250
+            }
+            return observations3250.last().first
+        }
+        val sectors3250 = (0..3).count { i3250 ->
+            totals3250[i3250] > 0f && hits3250[i3250] / totals3250[i3250] >= 0.15f
+        }
+        return Score3250(
+            matched3250 / total3250,
+            quantile3250(0.50f, TRIM_KEEP_FRACTION_3250),
+            quantile3250(0.80f, 1f),
+            sectors3250
+        )
     }
 
     private fun scoreCandidatePupilRadialEvidence3250(
