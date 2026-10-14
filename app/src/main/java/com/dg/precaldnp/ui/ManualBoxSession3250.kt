@@ -2,6 +2,7 @@ package com.dg.precaldnp.ui
 
 import android.content.Context
 import android.graphics.PointF
+import android.graphics.Rect
 import android.util.Base64
 import android.util.Log
 import com.dg.precaldnp.model.MeasurementResult
@@ -49,6 +50,39 @@ object ManualBoxSession3250 {
     ) {
         fun global(p: PointF)=PointF(p.x+ox,p.y+oy)
     }
+
+    /** Amplía sólo la vista editable; los puntos y la escala siguen globales. */
+    fun prepareEye3250(side3250:String,roi3250:Rect,gray3250:ByteArray,edge113250:ByteArray,
+                       global3250:List<PointF>,pupil3250:PointF,scale3250:Float,
+                       imageW3250:Int,imageH3250:Int):Eye3250? {
+        if(global3250.size<16 || !scale3250.isFinite() || scale3250<=0f ||
+            global3250.any{!it.x.isFinite() || !it.y.isFinite() ||
+                it.x<0f || it.y<0f || it.x>imageW3250 || it.y>imageH3250} ||
+            gray3250.size!=roi3250.width()*roi3250.height() ||
+            edge113250.size!=gray3250.size)return null
+        val left3250=min(roi3250.left,floor(global3250.minOf{it.x}).toInt()-2).coerceAtLeast(0)
+        val top3250=min(roi3250.top,floor(global3250.minOf{it.y}).toInt()-2).coerceAtLeast(0)
+        val right3250=max(roi3250.right,ceil(global3250.maxOf{it.x}).toInt()+2).coerceAtMost(imageW3250)
+        val bottom3250=max(roi3250.bottom,ceil(global3250.maxOf{it.y}).toInt()+2).coerceAtMost(imageH3250)
+        val w3250=right3250-left3250;val h3250=bottom3250-top3250
+        if(w3250<=0 || h3250<=0)return null
+        fun rebase3250(bytes3250:ByteArray):ByteArray {
+            val rebased3250=ByteArray(w3250*h3250)
+            for(row3250 in 0 until roi3250.height()) {
+                bytes3250.copyInto(rebased3250,
+                    (roi3250.top-top3250+row3250)*w3250+roi3250.left-left3250,
+                    row3250*roi3250.width(),(row3250+1)*roi3250.width())
+            }
+            return rebased3250
+        }
+        val local3250=global3250.map{PointF(it.x-left3250,it.y-top3250)}
+        val box3250=Box3250.fromPoints(local3250)
+        if(!box3250.valid(w3250,h3250))return null
+        return Eye3250(side3250,left3250,top3250,w3250,h3250,
+            rebase3250(gray3250),rebase3250(edge113250),local3250,
+            global3250.map{PointF(it.x,it.y)},PointF(pupil3250.x,pupil3250.y),scale3250,box3250)
+    }
+
     data class Session3250(
         val imageW: Int, val imageH: Int, val hboxMm: Float, val overInnerMm: Double,
         val midA: PointF, val midB: PointF,

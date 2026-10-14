@@ -175,7 +175,10 @@ class ManualBoxActivity3250 : ComponentActivity() {
     private fun updateStatus3250(detail:String?=null) {
         val e3250=eye3250()
         val confirmation3250=when {
-            !e3250.adjusted->"BOX automático"
+            !e3250.adjusted->V10OutputSelection3250.automaticLabel3250(
+                if(e3250.side=="OD")initial3250.metricStatusOd3250
+                else initial3250.metricStatusOi3250
+            )
             e3250.confirmed?.ok==true->"Ajuste confirmado"
             e3250.confirmed!=null->"Ajuste inconsistente"
             else->"Pendiente de confirmar"
