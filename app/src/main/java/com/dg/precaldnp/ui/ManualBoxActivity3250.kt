@@ -19,13 +19,12 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.activity.ComponentActivity
 import com.dg.precaldnp.model.MeasurementResult
-import java.io.File
 import kotlin.math.*
 
 /**
  * Editor manual del BOX, separado del pipeline automático.
  * Nunca mueve dos barras a la vez. No expone controles para deformar FIL.
- * Confirmar ejecuta la optimización de pose/escala contra #11.
+ * Confirmar proyecta el BOX sobre el FIL visible; conserva la escala de la foto.
  */
 @Suppress("DEPRECATION")
 class ManualBoxActivity3250 : ComponentActivity() {
@@ -230,7 +229,7 @@ class ManualBoxActivity3250 : ComponentActivity() {
         if(running3250)return
         val e3250=eye3250()
         // Un paso físico fijo, independiente de la densidad del display.
-        // sourceScale es px/mm de la IMAGEN (V9), no px/dp de Android.
+        // sourceScale conserva el px/mm de colocación del FIL en la IMAGEN.
         val pxPerMm3250=e3250.sourceScale
         if(!pxPerMm3250.isFinite() || pxPerMm3250<=0f) {
             updateStatus3250("No se puede mover: escala fotográfica inválida")
@@ -293,7 +292,7 @@ class ManualBoxActivity3250 : ComponentActivity() {
             val result=runCatching {
                 val corrected=ManualBoxSession3250.recompute(s3250,initial3250)
                     ?: error("No se pudo recalcular la geometría")
-                val picture=exportComposite3250()
+                val picture=exportComposite3250(corrected)
                     ?: error("No se pudo generar el resultado corregido")
                 Pair(corrected.copy(annotatedPath=picture),picture)
             }
@@ -358,90 +357,66 @@ class ManualBoxActivity3250 : ComponentActivity() {
         return grayBitmap3250(e)
     }
 
-    /** Render corregido a color, usando los dos ROI existentes y Y global. */
-    private fun exportComposite3250():String?=try {
-        val eyes3250=listOf(s3250.od,s3250.oi).sortedBy{it.ox}
-        val minGlobalY3250=min(s3250.od.oy,s3250.oi.oy)
-        val maxGlobalY3250=max(
-            s3250.od.oy+s3250.od.h,s3250.oi.oy+s3250.oi.h
-        )
-        val alignedHeight3250=maxGlobalY3250-minGlobalY3250
-        val outWidth3250=eyes3250.sumOf{it.w}
-        val outHeight3250=alignedHeight3250+76
-        val topPadding3250=32f
-        val bitmap3250=Bitmap.createBitmap(
-            outWidth3250,outHeight3250,Bitmap.Config.ARGB_8888
-        )
-        val canvas3250=Canvas(bitmap3250)
-        canvas3250.drawColor(Color.BLACK)
-        val label3250=Paint(3).apply{color=Color.WHITE;textSize=17f}
-        val contour3250=Paint(3).apply{
-            color=Color.GREEN;style=Paint.Style.STROKE;strokeWidth=2.5f
-        }
-        val box3250=Paint(3).apply{
-            color=Color.CYAN;style=Paint.Style.STROKE;strokeWidth=1.7f
-        }
-        val pupil3250=Paint(3).apply{color=Color.CYAN}
-        canvas3250.drawText("DNPxIA · BOX corregido",10f,22f,label3250)
-
-        var drawX3250=0f
-        for(e3250 in eyes3250) {
-            val roiBmp3250=colorRoiBitmap3250(e3250)
-            val drawY3250=topPadding3250+e3250.oy-minGlobalY3250
-            canvas3250.drawBitmap(roiBmp3250,drawX3250,drawY3250,null)
-            roiBmp3250.recycle()
-
-            canvas3250.save()
-            canvas3250.translate(drawX3250,drawY3250)
-            val points3250=if(e3250.adjusted)
-                e3250.confirmed!!.contour
-            else e3250.officialFilGlobal.map{
-                PointF(it.x-e3250.ox,it.y-e3250.oy)
-            }
-            drawPath3250(canvas3250,points3250,contour3250)
-            val b3250=e3250.box
-            canvas3250.drawRect(
-                b3250.l,b3250.t,b3250.r,b3250.b,box3250
-            )
-            canvas3250.drawCircle(
-                e3250.pupil.x-e3250.ox,
-                e3250.pupil.y-e3250.oy,4f,pupil3250
-            )
-            canvas3250.restore()
-
-            canvas3250.drawText(
-                e3250.side+if(e3250.adjusted)" · corregido" else " · automático",
-                drawX3250+8f,alignedHeight3250+topPadding3250+25f,label3250
-            )
-            drawX3250+=e3250.w
-        }
-
-        // Conservamos una Y global común, sin simular nueva separación X.
-        val pupilRefY3250=(s3250.od.pupil.y+s3250.oi.pupil.y)*0.5f
-        val axisY3250=topPadding3250+pupilRefY3250-minGlobalY3250
-        val axis3250=Paint(3).apply{
-            color=Color.CYAN;alpha=100;strokeWidth=1f
-        }
-        canvas3250.drawLine(
-            0f,axisY3250,outWidth3250.toFloat(),axisY3250,axis3250
-        )
-
-        val file3250=File.createTempFile(
-            "dnp_manual_result_",".png",cacheDir
-        )
+    /** Mismo render de la salida automática, con el contorno manual confirmado. */
+    private fun exportComposite3250(corrected3250:MeasurementResult):String?=try {
+        // originalPath apunta al PNG orientado que usó el pipeline automático.
+        // No reconstruimos una foto desde tiles ni cambiamos coordenadas globales.
+        val bitmap3250=contentResolver.openInputStream(
+            Uri.parse(initial3250.originalPath)
+        )?.use { BitmapFactory.decodeStream(it) }
+            ?:error("No se pudo abrir la captura original")
         try {
-            file3250.outputStream().use{out3250->
-                check(bitmap3250.compress(
-                    Bitmap.CompressFormat.PNG,100,out3250
-                ))
+            check(bitmap3250.width==s3250.imageW && bitmap3250.height==s3250.imageH) {
+                "La captura original no coincide con la sesión manual"
             }
+            fun placed3250(e3250:ManualBoxSession3250.Eye3250):List<PointF> =
+                if(e3250.adjusted) e3250.confirmed!!.contour.map(e3250::global)
+                else e3250.officialFilGlobal
+            val od3250=placed3250(s3250.od)
+            val oi3250=placed3250(s3250.oi)
+            val mid3250=DnpFacePipeline3250.Midline3250(
+                s3250.midA,s3250.midB,"MANUAL_FROZEN",false
+            )
+            val yRef3250=(s3250.od.pupil.y+s3250.oi.pupil.y)*0.5f
+            val pick3250=DnpFacePipeline3250.PupilPick(
+                s3250.od.pupil,s3250.oi.pupil,s3250.odReal,s3250.oiReal,s3250.pupilSource
+            )
+            val pm3250=DnpFacePipeline3250.PupilsMidPack3250(
+                s3250.od.pupil,s3250.oi.pupil,s3250.odReal,s3250.oiReal,
+                s3250.odReal&&s3250.oiReal,mid3250,
+                mid3250.xAt(yRef3250,s3250.imageW),yRef3250,
+                s3250.od.pupil,s3250.oi.pupil,pick3250
+            )
+            val fit3250=DnpFacePipeline3250.FitPack3250(
+                pxPerMmFaceD=corrected3250.pxPerMmFace3250,
+                pxPerMmOd3250=corrected3250.pxPerMmOd3250.toFloat(),
+                pxPerMmOi3250=corrected3250.pxPerMmOi3250.toFloat(),
+                placedOdUsed=od3250,placedOiUsed=oi3250,
+                finalBottomOdYpx3250=od3250.maxOf{it.y},
+                finalBottomOiYpx3250=oi3250.maxOf{it.y},
+                fitSourceOd3250=corrected3250.metricSourceOd3250,
+                fitSourceOi3250=corrected3250.metricSourceOi3250,
+                metricStatusOd3250=corrected3250.metricStatusOd3250,
+                metricStatusOi3250=corrected3250.metricStatusOi3250,
+                metricReasonOd3250=corrected3250.metricReasonOd3250,
+                metricReasonOi3250=corrected3250.metricReasonOi3250,
+                dbgPath3250=null
+            )
+            val metrics3250=DnpFaceMetrics3250.computeMetricsFromDimensions3250(
+                imageW=s3250.imageW,imageH=s3250.imageH,pm=pm3250,fit=fit3250,
+                pupilSrc=s3250.pupilSource,hboxFilMm3250=s3250.hboxMm.toDouble(),
+                filOverInnerMmPerSide3250=s3250.overInnerMm
+            )
+            DnpResultsRoiRenderer3250.renderAndSaveFinalRois3250(
+                ctx=this,stillBmp=bitmap3250,pm=pm3250,fit=fit3250,
+                metrics=metrics3250,orderId3250="manual"
+            )
         } finally {
             bitmap3250.recycle()
         }
-        Uri.fromFile(file3250).toString()
     }catch(t3250:Throwable){
         android.util.Log.e(
-            "MANUAL_BOX3250","Could not export color corrected result",t3250
+            "MANUAL_BOX3250","Could not render corrected result",t3250
         )
         null
     }

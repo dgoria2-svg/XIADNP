@@ -304,11 +304,12 @@ object DnpResultsRoiRenderer3250 {
         fun drawDiamUtil(
             pupil: PointF?,
             placed: List<PointF>?,
+            eyePxPerMm: Double,
             tile: Tile3250
         ) {
             if (pupil == null) return
             if (placed.isNullOrEmpty()) return
-            if (!pxPerMm.isFinite() || pxPerMm <= 1e-6) return
+            if (!eyePxPerMm.isFinite() || eyePxPerMm <= 1e-6) return
 
             val cx = mapX(pupil.x, tile)
             val cy = mapY(pupil.y, tile)
@@ -319,7 +320,7 @@ object DnpResultsRoiRenderer3250 {
             val fy = mapY(far.y, tile)
 
             val rBasePx = hypot((far.x - pupil.x).toDouble(), (far.y - pupil.y).toDouble()).toFloat()
-            val extraPx = pxPerMm.toFloat() // +1 mm de radio = +2 mm de diámetro
+            val extraPx = eyePxPerMm.toFloat() // +1 mm de radio = +2 mm de diámetro
             val rPx = (rBasePx + extraPx).coerceIn(6f, 2000f)
 
             c.drawCircle(cx, cy, rPx, paintOrange)
@@ -330,12 +331,14 @@ object DnpResultsRoiRenderer3250 {
         drawDiamUtil(
             pupil = tileOd.pupil,
             placed = tileOd.placed,
+            eyePxPerMm = metrics.pxPerMmOd3250,
             tile = tileOd
         )
 
         drawDiamUtil(
             pupil = tileOi.pupil,
             placed = tileOi.placed,
+            eyePxPerMm = metrics.pxPerMmOi3250,
             tile = tileOi
         )
 
@@ -351,7 +354,12 @@ object DnpResultsRoiRenderer3250 {
             else -> +1f
         }
 
-        val bandHalfPx = (3.0 * pxPerMm).toFloat()
+        fun bandHalfPx3250(eyePxPerMm: Double): Float =
+            (3.0 * eyePxPerMm)
+                .takeIf { it.isFinite() && it > 0.0 }
+                ?.toFloat()
+                ?.coerceIn(4f, 80f)
+                ?: 12f
 
         fun nasalFromPlaced(
             placed: List<PointF>?,
@@ -391,7 +399,7 @@ object DnpResultsRoiRenderer3250 {
             sideSign = odSideSign,
             midX = midRef,
             yRefGlobal = yRef,
-            bandHalf = bandHalfPx,
+            bandHalf = bandHalfPx3250(metrics.pxPerMmOd3250),
             pupilX = odPupil?.x
         )
 
@@ -400,7 +408,7 @@ object DnpResultsRoiRenderer3250 {
             sideSign = oiSideSign,
             midX = midRef,
             yRefGlobal = yRef,
-            bandHalf = bandHalfPx,
+            bandHalf = bandHalfPx3250(metrics.pxPerMmOi3250),
             pupilX = oiPupil?.x
         )
 

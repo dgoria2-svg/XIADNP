@@ -3315,15 +3315,11 @@ object DnpFacePipeline3250 {
         val sourceOd3250 = eyeFitResultRunOd3250.source3250
         val sourceOi3250 = eyeFitResultRunOi3250.source3250
         // -------------------------------------------------------------
-// ESCALA MÉTRICA FINAL DESDE V8.
+// ESCALA MÉTRICA FINAL = ESCALA DE COLOCACIÓN DEL FIL.
 //
-// V8 ya encontró los dos límites físicos FIRST enfrentados
-// y ya calculó:
-//
-//      px/mm = widthPx / HBOX_mm
-//
-// Desde acá la escala queda CONGELADA.
-// Piece conserva solamente la pose/geometría final.
+// El prefit sólo corrige Y y giro; Piece conserva esa geometría.
+// Por eso medimos con el MISMO px/mm pasado a placeFilMmOnRadialHoleProbe3250.
+// V8 local y la escala postpose de Piece quedan como auditoría.
 // -------------------------------------------------------------
 
         val v8PairOdForMetrics3250 =
@@ -3351,31 +3347,31 @@ object DnpFacePipeline3250 {
                 }
 
         val pxPerMmOdForMetrics3250 =
-            v8PairOdForMetrics3250
-                ?.pxPerMm3250
-                ?.takeIf {
-                    eyeFitResultRunOd3250.metricAllowed3250
+            pxmmScannerOd3250
+                .takeIf {
+                    it.isFinite() && it > 1e-6f &&
+                            eyeFitResultRunOd3250.metricAllowed3250
                 }
                 ?: Float.NaN
 
         val pxPerMmOiForMetrics3250 =
-            v8PairOiForMetrics3250
-                ?.pxPerMm3250
-                ?.takeIf {
-                    eyeFitResultRunOi3250.metricAllowed3250
+            pxmmScannerOi3250
+                .takeIf {
+                    it.isFinite() && it > 1e-6f &&
+                            eyeFitResultRunOi3250.metricAllowed3250
                 }
                 ?: Float.NaN
 
         val metricScaleSourceOd3250 =
             if (pxPerMmOdForMetrics3250.isFinite()) {
-                "V8_FIRST_COMMON_Y_HBOX"
+                "FIL_PLACEMENT_RADIAL_PROBE_LOCKED"
             } else {
                 "NO_SCALE_AUTHORITY"
             }
 
         val metricScaleSourceOi3250 =
             if (pxPerMmOiForMetrics3250.isFinite()) {
-                "V8_FIRST_COMMON_Y_HBOX"
+                "FIL_PLACEMENT_RADIAL_PROBE_LOCKED"
             } else {
                 "NO_SCALE_AUTHORITY"
             }
@@ -3385,8 +3381,16 @@ object DnpFacePipeline3250 {
             "METRIC_V8_SCALE3250 " +
                     "odWidth=${v8PairOdForMetrics3250?.widthPx3250 ?: Float.NaN} " +
                     "oiWidth=${v8PairOiForMetrics3250?.widthPx3250 ?: Float.NaN} " +
-                    "odPxmm=$pxPerMmOdForMetrics3250 " +
-                    "oiPxmm=$pxPerMmOiForMetrics3250"
+                    "odPxmm=${v8PairOdForMetrics3250?.pxPerMm3250 ?: Float.NaN} " +
+                    "oiPxmm=${v8PairOiForMetrics3250?.pxPerMm3250 ?: Float.NaN} " +
+                    "usedForMetrics=false"
+        )
+        Log.d(
+            TAG,
+            "METRIC_FIL_PLACEMENT_SCALE3250 " +
+                    "odSeedPxmm=$pxmmScannerOd3250 oiSeedPxmm=$pxmmScannerOi3250 " +
+                    "odPxmm=$pxPerMmOdForMetrics3250 oiPxmm=$pxPerMmOiForMetrics3250 " +
+                    "source=FIL_PLACEMENT_RADIAL_PROBE_LOCKED"
         )
         val hasEyeScaleForMetrics3250 =
             (pxPerMmOdForMetrics3250.isFinite() && pxPerMmOdForMetrics3250 > 1e-6f) ||
@@ -3659,6 +3663,9 @@ object DnpFacePipeline3250 {
 
                 fit.copy(
 
+                    pxPerMmOd3250 = v9FitOd3250.pxPerMm3250,
+                    pxPerMmOi3250 = v9FitOi3250.pxPerMm3250,
+
                     placedOdUsed =
                         v9PlacedOdGlobal3250,
 
@@ -3676,16 +3683,16 @@ object DnpFacePipeline3250 {
                         ),
 
                     fitSourceOd3250 =
-                        "v9_rigid_refined_pose_piece_scale",
+                        "v9_rigid_refined_pose_v9_scale_audit",
 
                     fitSourceOi3250 =
-                        "v9_rigid_refined_pose_piece_scale",
+                        "v9_rigid_refined_pose_v9_scale_audit",
 
                     metricReasonOd3250 =
-                        "v9_pose_plus_debugpiece_piece_pxmm",
+                        "v9_pose_plus_debugpiece_v9_pxmm_audit",
 
                     metricReasonOi3250 =
-                        "v9_pose_plus_debugpiece_piece_pxmm"
+                        "v9_pose_plus_debugpiece_v9_pxmm_audit"
                 )
 
             } else {
@@ -3693,7 +3700,7 @@ object DnpFacePipeline3250 {
             }
 
 // ------------------------------------------------------------
-// 5. Métricas calculadas desde pose V9 + escala Piece.
+// 5. Auditoría V9: pose y escala de SU propia colocación.
 // ------------------------------------------------------------
         val metricsV9Test3250 =
             fitV9Test3250?.let { fitV93250 ->
@@ -3707,13 +3714,8 @@ object DnpFacePipeline3250 {
                 )
             }
 // ------------------------------------------------------------
-// 6. Autoridad para ESTA PRUEBA.
-//
-// Si V9 está lista:
-//   pantalla/resultados = V9.
-//
-// Si V9 falla:
-//   fallback = Piece actual.
+// 6. Salida oficial: Piece con la escala de colocación radial congelada.
+// V9 se conserva para comparación, no selecciona la pantalla.
 // ------------------------------------------------------------
         val fitForUi3250 =
             fit
@@ -3829,13 +3831,13 @@ object DnpFacePipeline3250 {
                                     pupilSource = pm.pupilPick.src,
                                     od = eye3250(
                                         "OD", bOd3250.edgeU83250, odBase3250, odAuto3250,
-                                        originalOd3250, v9FitOd3250.pxPerMm3250,
+                                        originalOd3250, fitForUi3250.pxPerMmOd3250,
                                         pm.pupilOdDet, edgePackOd3250.roiRectGlobal3250,
                                         edgePackOd3250.grayU83250
                                     ),
                                     oi = eye3250(
                                         "OI", bOi3250.edgeU83250, oiBase3250, oiAuto3250,
-                                        originalOi3250, v9FitOi3250.pxPerMm3250,
+                                        originalOi3250, fitForUi3250.pxPerMmOi3250,
                                         pm.pupilOiDet, edgePackOi3250.roiRectGlobal3250,
                                         edgePackOi3250.grayU83250
                                     ),
@@ -3854,9 +3856,9 @@ object DnpFacePipeline3250 {
 
         Log.d(
             TAG,
-            "V9_FINAL_SWITCH3250 " +
-                    "v9Ready=$v9Ready3250 " +
-                    "selected=${if (v9Ready3250) "V9_FROZEN_POSE" else "PIECE_FALLBACK"} " +
+            "FINAL_UI_SELECTION3250 " +
+                    "v9AuditReady=$v9Ready3250 " +
+                    "selected=PIECE_FIL_PLACEMENT_SCALE " +
                     "odPxmmPiece=${fmt33250(metricsPiece3250.pxPerMmOd3250.toFloat())} " +
                     "oiPxmmPiece=${fmt33250(metricsPiece3250.pxPerMmOi3250.toFloat())} " +
                     "odPxmmV9=${fmt33250(metricsV9Test3250?.pxPerMmOd3250?.toFloat() ?: Float.NaN)} " +
@@ -3900,11 +3902,7 @@ object DnpFacePipeline3250 {
             String.format(
                 Locale.US,
                 "DNP_FINAL_AUTHORITY3250 source=%s pxmmOd=%.3f pxmmOi=%.3f pupilDistPx=%.1f dnpTotalMm=%.2f",
-                if (v9Ready3250) {
-                    "v9_frozen_pose"
-                } else {
-                    "piece_in_hole_fit_fallback"
-                },
+                "piece_fil_placement_scale",
                 metricsForUi3250.pxPerMmOd3250,
                 metricsForUi3250.pxPerMmOi3250,
                 dnpPupilDistPx3250,
@@ -3921,60 +3919,27 @@ object DnpFacePipeline3250 {
 
 // ============================================================
 // ============================================================
-// RENDER FINAL
-// V9 se guarda cuando está listo.
-// Piece se genera solamente como fallback si V9 no está disponible.
+// RENDER FINAL: geometría Piece y escala de colocación por ojo.
 // ============================================================
-        val finalUriStr3250 =
-            if (v9Ready3250) {
-                traceStage3250("render_v9_final") {
-                    try {
-                        DnpResultsRoiRenderer3250
-                            .renderAndSaveFinalRois3250(
-                                ctx = ctx,
-                                stillBmp = stillBmp,
-                                pm = pm,
-                                fit = fitForUi3250,
-                                metrics = metricsForUi3250,
-                                orderId3250 = orderId3250
-                            )
-                    } catch (t: Throwable) {
-                        Log.e(
-                            TAG,
-                            "RENDER_V9_FINAL3250 fail",
-                            t
-                        )
-                        null
-                    }
-                }
-            } else {
-                traceStage3250("render_piece_fallback") {
-                    try {
-                        DnpResultsRoiRenderer3250
-                            .renderAndSaveFinalRois3250(
-                                ctx = ctx,
-                                stillBmp = stillBmp,
-                                pm = pm,
-                                fit = fit,
-                                metrics = metricsPiece3250,
-                                orderId3250 = orderId3250
-                            )
-                    } catch (t: Throwable) {
-                        Log.e(
-                            TAG,
-                            "RENDER_PIECE_FALLBACK3250 fail",
-                            t
-                        )
-                        null
-                    }
-                }
+        val finalUriStr3250 = traceStage3250("render_piece_final") {
+            try {
+                DnpResultsRoiRenderer3250.renderAndSaveFinalRois3250(
+                    ctx = ctx,
+                    stillBmp = stillBmp,
+                    pm = pm,
+                    fit = fitForUi3250,
+                    metrics = metricsForUi3250,
+                    orderId3250 = orderId3250
+                )
+            } catch (t: Throwable) {
+                Log.e(TAG, "RENDER_PIECE_FINAL3250 fail", t)
+                null
             }
+        }
 
         Log.d(
             TAG,
-            "RENDER_SINGLE3250 " +
-                    "shown=$finalUriStr3250 " +
-                    "authority=${if (v9Ready3250) "V9_FROZEN_POSE" else "PIECE_FALLBACK"}"
+            "RENDER_SINGLE3250 shown=$finalUriStr3250 authority=PIECE_FIL_PLACEMENT_SCALE"
         )
 
         val finalAnnotated3250 =
@@ -3999,7 +3964,7 @@ object DnpFacePipeline3250 {
             dbgPath3250 =
                 fitForUi3250.dbgPath3250,
 
-            // RESULTADOS que verá/recibirá la app = V9.
+            // Resultado oficial: Piece con escala de colocación del FIL.
             metrics =
                 metricsForUi3250,
 

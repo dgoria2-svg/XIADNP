@@ -105,8 +105,9 @@ object ManualBoxSession3250 {
         }.absolutePath
     }catch(t:Throwable){Log.e(TAG,"snapshotSaveFailed",t);null}
 
-    fun load(path:String?):Session3250? = try {
+    fun load(path:String?):Session3250? {
         if(path.isNullOrBlank())return null
+        return try {
         val j=JSONObject(GZIPInputStream(File(path).inputStream()).bufferedReader()
             .use{it.readText()})
         require(j.getInt("schema")==1)
@@ -131,6 +132,7 @@ object ManualBoxSession3250 {
                 ?.let { Base64.decode(it,Base64.DEFAULT) } ?: byteArrayOf()
         )
     }catch(t:Throwable){Log.e(TAG,"snapshotLoadFailed",t);null}
+    }
 
     /**
      * Ajuste manual de la proyección YA VISIBLE.
