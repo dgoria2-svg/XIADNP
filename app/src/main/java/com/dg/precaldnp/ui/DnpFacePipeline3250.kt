@@ -2756,7 +2756,19 @@ object DnpFacePipeline3250 {
                     requiredWidthSourcesOkOd3250 &&
                     requiredWidthSourcesOkOi3250
 
-        if (!firstHitPieceSeedOk3250) {
+        // El rescate radial ya resolvió X y escala. Si falta evidencia para
+        // dy/giro, conservar ese FIL como base editable, sin validar la pose.
+        val firstHitManualRescueReady3250 =
+            pm.odOkReal && pm.oiOkReal &&
+                    manualFit11Od3250.available3250 && manualFit11Oi3250.available3250 &&
+                    rgbVectorCorridorOd3250 != null && rgbVectorCorridorOi3250 != null &&
+                    filScannerSeedOd3250.size >= 16 && filScannerSeedOi3250.size >= 16 &&
+                    filScannerSeedOd3250.all { it.x.isFinite() && it.y.isFinite() } &&
+                    filScannerSeedOi3250.all { it.x.isFinite() && it.y.isFinite() } &&
+                    pxmmScannerOd3250.isFinite() && pxmmScannerOd3250 > 1e-6f &&
+                    pxmmScannerOi3250.isFinite() && pxmmScannerOi3250 > 1e-6f
+
+        if (!firstHitPieceSeedOk3250 && !firstHitManualRescueReady3250) {
             Log.w(
                 TAG,
                 "FIRST_HIT_PIECE_SEED_FAIL3250 " +
@@ -2820,11 +2832,31 @@ object DnpFacePipeline3250 {
             )
         }
 
+        if (!firstHitPieceSeedOk3250) {
+            Log.w(
+                TAG,
+                "FIRST_HIT_PIECE_MANUAL_RESCUE3250 " +
+                        "odValid=${corrFirstHitRadialOd3250.valid3250} " +
+                        "oiValid=${corrFirstHitRadialOi3250.valid3250} " +
+                        "odReason=${corrFirstHitRadialOd3250.reason3250} " +
+                        "oiReason=${corrFirstHitRadialOi3250.reason3250} " +
+                        "action=continue_to_manual frozenPlacementScale=true"
+            )
+        }
+
         val filOfficialSeedOdLocal3250 =
-            corrFirstHitRadialOd3250.ptsLocal3250
+            if (corrFirstHitRadialOd3250.valid3250) {
+                corrFirstHitRadialOd3250.ptsLocal3250
+            } else {
+                filScannerSeedOd3250
+            }
 
         val filOfficialSeedOiLocal3250 =
-            corrFirstHitRadialOi3250.ptsLocal3250
+            if (corrFirstHitRadialOi3250.valid3250) {
+                corrFirstHitRadialOi3250.ptsLocal3250
+            } else {
+                filScannerSeedOi3250
+            }
 
         val filOfficialSeedOdGlobal3250 =
             filOfficialSeedOdLocal3250.map { p3250 ->
@@ -2845,25 +2877,25 @@ object DnpFacePipeline3250 {
         Log.d(
             TAG,
             "SEED_GEOMETRY_CONTRACT3250[OD] " +
-                    "authority=FIRST_HIT_RADIAL_PREFIT " +
+                    "authority=${if (corrFirstHitRadialOd3250.valid3250) "FIRST_HIT_RADIAL_PREFIT" else "RADIAL_SEED_FOR_MANUAL"} " +
                     "scaleSource=SCANNER_XLINE_HBOX " +
                     "pupilLocal=${formatPointF3250(preSeedPupilOdLocal3250)} " +
                     "odPxmm=${fmt33250(pxmmScannerOd3250)} " +
                     "pts=${corrFirstHitRadialOd3250.ptsLocal3250.size} " +
                     "usedForPiece=${true} " +
-                    "reason=first_hit_radial_seed_presented_fil"
+                    "reason=${corrFirstHitRadialOd3250.reason3250}"
         )
 
         Log.d(
             TAG,
             "SEED_GEOMETRY_CONTRACT3250[OI] " +
-                    "authority=FIRST_HIT_RADIAL_PREFIT " +
+                    "authority=${if (corrFirstHitRadialOi3250.valid3250) "FIRST_HIT_RADIAL_PREFIT" else "RADIAL_SEED_FOR_MANUAL"} " +
                     "scaleSource=SCANNER_XLINE_HBOX " +
                     "pupilLocal=${formatPointF3250(preSeedPupilOiLocal3250)} " +
                     "oiPxmm=${fmt33250(pxmmScannerOi3250)} " +
                     "pts=${corrFirstHitRadialOi3250.ptsLocal3250.size} " +
                     "usedForPiece=${true} " +
-                    "reason=first_hit_radial_seed_presented_fil"
+                    "reason=${corrFirstHitRadialOi3250.reason3250}"
         )
 
         val rimInputOd3250 = CommonHole3250(
@@ -2904,7 +2936,8 @@ object DnpFacePipeline3250 {
                         dy3250 = corrFirstHitRadialOd3250.dy3250,
                         rotDeg3250 = corrFirstHitRadialOd3250.rotDeg3250,
                         scale3250 = 1f,
-                        accepted3250 = true,
+                        accepted3250 = corrFirstHitRadialOd3250.valid3250 &&
+                                requiredWidthSourcesOkOd3250,
                         reason3250 = corrFirstHitRadialOd3250.reason3250,
                         filSeedLocal3250 = filScannerSeedOd3250,
                         midlineXLocal3250 = midlineOdXLocal3250
@@ -2975,7 +3008,8 @@ object DnpFacePipeline3250 {
                         dy3250 = corrFirstHitRadialOi3250.dy3250,
                         rotDeg3250 = corrFirstHitRadialOi3250.rotDeg3250,
                         scale3250 = 1f,
-                        accepted3250 = true,
+                        accepted3250 = corrFirstHitRadialOi3250.valid3250 &&
+                                requiredWidthSourcesOkOi3250,
                         reason3250 = corrFirstHitRadialOi3250.reason3250,
                         filSeedLocal3250 = filScannerSeedOi3250,
                         midlineXLocal3250 = midlineOiXLocal3250
@@ -3718,7 +3752,14 @@ object DnpFacePipeline3250 {
 // V9 se conserva para comparación, no selecciona la pantalla.
 // ------------------------------------------------------------
         val fitForUi3250 =
-            fit
+            fit.copy(
+                // Sólo render/editor: la geometría no validada sigue visible.
+                // metricsPiece3250 conserva los gates automáticos por ojo.
+                placedOdUsed = fit.placedOdUsed ?: filOfficialSeedOdGlobal3250,
+                placedOiUsed = fit.placedOiUsed ?: filOfficialSeedOiGlobal3250,
+                pxPerMmOd3250 = pxmmScannerOd3250,
+                pxPerMmOi3250 = pxmmScannerOi3250
+            )
 
         val metricsForUi3250 =
             metricsPiece3250

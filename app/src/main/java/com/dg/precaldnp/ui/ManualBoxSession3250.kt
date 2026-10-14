@@ -213,9 +213,16 @@ object ManualBoxSession3250 {
         if(od.size<16||oi.size<16)return null
         // El px/mm HORIZONTAL ya fue calibrado: corregir el BOX cambia la
         // proyección en píxeles, NO la escala de la cámara ni la pose.
-        val psOd=initial.pxPerMmOd3250.toFloat()
-        val psOi=initial.pxPerMmOi3250.toFloat()
-        if(!psOd.isFinite()||!psOi.isFinite()||psOd<=0||psOi<=0)return null
+        // Un ojo rescatado puede llegar sin escala MÉTRICA automática.
+        // Sólo su corrección confirmada habilita la escala de colocación
+        // congelada en la sesión. El otro ojo mantiene su gate original.
+        fun metricScale(e:Eye3250,automatic:Double):Float {
+            val scale=if(e.adjusted)e.sourceScale else automatic.toFloat()
+            return scale.takeIf { it.isFinite() && it>0f } ?: Float.NaN
+        }
+        val psOd=metricScale(s.od,initial.pxPerMmOd3250)
+        val psOi=metricScale(s.oi,initial.pxPerMmOi3250)
+        if((s.od.adjusted&&!psOd.isFinite())||(s.oi.adjusted&&!psOi.isFinite()))return null
 
         // Auditoria: Y del render no participa de estas magnitudes.
         // Contorno y pupila comparten coordenadas de la FOTO COMPLETA.
