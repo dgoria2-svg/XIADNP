@@ -937,13 +937,28 @@ object GlobalFilRegistration3250 {
         if (total3250 <= 0f)
             return Score3250(0f, Float.POSITIVE_INFINITY, Float.POSITIVE_INFINITY, 0)
         observations3250.sortBy { it.first }
+        // Match the production percentile's linear interpolation when all
+        // weights are equal; otherwise use weighted order-statistic interpolation.
         fun quantile3250(frac3250: Float, capFraction3250: Float): Float {
+            val uniform3250 = observations3250.all { abs(it.second - 1f) < 0.0001f }
+            if (uniform3250) {
+                val sorted3250 = observations3250.map { it.first }
+                val keep3250 = max(1, (sorted3250.size * capFraction3250).roundToInt())
+                return percentile3250(sorted3250.take(keep3250), frac3250)
+            }
             val cap3250 = total3250 * capFraction3250
-            val target3250 = cap3250 * frac3250
-            var cumulative3250 = 0f
-            for ((d3250, wgt3250) in observations3250) {
-                cumulative3250 += min(wgt3250, max(0f, cap3250 - cumulative3250))
-                if (cumulative3250 >= target3250) return d3250
+            val target3250 = (cap3250 - 1f).coerceAtLeast(0f) * frac3250
+            var sum3250 = 0f
+            var prev3250 = observations3250.first().first
+            for ((distance3250, weight3250) in observations3250) {
+                val next3250 = sum3250 + min(weight3250, max(0f, cap3250 - sum3250))
+                if (target3250 <= next3250) {
+                    val alpha3250 = if (next3250 <= sum3250) 1f
+                        else ((target3250 - sum3250) / (next3250 - sum3250)).coerceIn(0f, 1f)
+                    return prev3250 + alpha3250 * (distance3250 - prev3250)
+                }
+                prev3250 = distance3250
+                sum3250 = next3250
             }
             return observations3250.last().first
         }
