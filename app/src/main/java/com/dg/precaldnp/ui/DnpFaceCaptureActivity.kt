@@ -35,6 +35,7 @@ import androidx.camera.view.PreviewView
 import androidx.core.content.ContextCompat
 import com.dg.precaldnp.R
 import com.dg.precaldnp.model.DnpShotHint3250
+import com.dg.precaldnp.model.EyePresence3250
 import com.dg.precaldnp.model.ShapeTraceResult
 import com.dg.precaldnp.model.WorkEye3250
 import com.dg.precaldnp.overlay.DnpFilOverlayFrame3250
@@ -129,6 +130,10 @@ class DnpFaceCaptureActivity : ComponentActivity() {
     @Volatile
     private var lastShotHint3250: DnpShotHint3250? = null
 
+    // Independiente del ojo de trabajo del overlay.
+    @Volatile
+    private var eyePresenceMode3250: EyePresence3250 = EyePresence3250.BOTH
+
     private var frames3250 = 0
 
     @Volatile
@@ -171,6 +176,47 @@ class DnpFaceCaptureActivity : ComponentActivity() {
         overlay = findViewById(R.id.overlayFrame)
         tvInfo = findViewById(R.id.tvInfoDnp)
         layoutProcessing = findViewById(R.id.layoutProcessing)
+
+        // Seleccion clinica de ojos presentes, no de BOX/aro.
+        // Por defecto BINOC conserva la conducta anterior.
+        val presenceRow3250 = android.widget.RadioGroup(this).apply {
+            orientation = android.widget.RadioGroup.HORIZONTAL
+            val options3250 = listOf(
+                EyePresence3250.BOTH to "Ambos",
+                EyePresence3250.OD_ONLY to "Solo OD",
+                EyePresence3250.OI_ONLY to "Solo OI"
+            )
+            val ids3250 = mutableMapOf<Int, EyePresence3250>()
+            options3250.forEach { (mode3250, label3250) ->
+                val rb3250 = android.widget.RadioButton(this@DnpFaceCaptureActivity).apply {
+                    id = View.generateViewId()
+                    text = label3250
+                    textSize = 12f
+                    isSingleLine = true
+                }
+                ids3250[rb3250.id] = mode3250
+                addView(rb3250,
+                    android.widget.RadioGroup.LayoutParams(0,
+                        android.widget.RadioGroup.LayoutParams.WRAP_CONTENT, 1f))
+            }
+            setOnCheckedChangeListener { _, selectedId3250 ->
+                val next3250 = ids3250[selectedId3250] ?: EyePresence3250.BOTH
+                if (eyePresenceMode3250 != next3250) {
+                    eyePresenceMode3250 = next3250
+                    lastShotHint3250 = lastShotHint3250?.copy(
+                        eyePresence3250 = next3250,
+                        workEye3250 = if (next3250 == EyePresence3250.OI_ONLY)
+                            WorkEye3250.LEFT_OI else WorkEye3250.RIGHT_OD
+                    )
+                    resetAutoCapture3250("eye_presence_changed")
+                    Log.d(TAG, "EYE_PRESENCE_MODE3250 selected=$next3250")
+                }
+            }
+            check(getChildAt(0).id)
+        }
+        findViewById<android.widget.LinearLayout>(R.id.bottomBar).addView(
+            presenceRow3250, 0
+        )
 
         previewView.implementationMode = PreviewView.ImplementationMode.COMPATIBLE
 
@@ -380,9 +426,13 @@ class DnpFaceCaptureActivity : ComponentActivity() {
                                     shotHint3250.leftBoxReal3250 &&
                                     (shotHint3250.rightBoxPreview == null ||
                                         !shotHint3250.rightBoxReal3250)
+                                val activePresence3250 = eyePresenceMode3250
                                 val actualHint3250 = shotHint3250.copy(
-                                    workEye3250 = if (useOi3250)
-                                        WorkEye3250.LEFT_OI else WorkEye3250.RIGHT_OD
+                                    eyePresence3250 = activePresence3250,
+                                    workEye3250 =
+                                        if (activePresence3250 == EyePresence3250.OI_ONLY ||
+                                            (activePresence3250 == EyePresence3250.BOTH && useOi3250))
+                                            WorkEye3250.LEFT_OI else WorkEye3250.RIGHT_OD
                                 )
                                 lastShotHint3250 = actualHint3250
                                 if (useOi3250) {
