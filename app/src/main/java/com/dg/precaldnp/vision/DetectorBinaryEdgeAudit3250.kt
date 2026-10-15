@@ -1014,6 +1014,37 @@ object DetectorBinaryEdgeAudit3250 {
      *
      * No modifica el EdgeMap 10 ni la autoridad. No usa máscaras faciales.
      */
+    /**
+     * RGB11 sin corredor, independiente de V7/V8/V9.
+     * Fuente experimental única para extracción de polilíneas y radial inicial.
+     * No cambia el detector vectorial ni elimina píxeles por anatomía.
+     */
+    fun buildPreRadialRgb113250(
+        stillBmp3250: Bitmap,
+        roiRectGlobal3250: Rect,
+        eyeLabel3250: String
+    ): CorridorResult3250 {
+        val vector3250 = buildVectorColorEdge3250(
+            stillBmp3250 = stillBmp3250,
+            roiRectGlobal3250 = roiRectGlobal3250,
+            weakThreshold3250 = RGB_VECTOR_WEAK_3250
+        )
+        val edge3250 = vector3250.edgePostU83250.copyOf()
+        val nonzero3250 = edge3250.count { (it.toInt() and 255) != 0 }
+        Log.d(TAG, "RGB11_PRE_RADIAL3250[$eyeLabel3250] " +
+            "source=DI_ZENZO_RGB_P99_NMS " +
+            "roi=${vector3250.w3250}x${vector3250.h3250} " +
+            "nz=$nonzero3250 masksApplied=false corridor=false v9Dependency=false")
+        return CorridorResult3250(
+            edgeU83250 = edge3250,
+            w3250 = vector3250.w3250,
+            h3250 = vector3250.h3250,
+            inputNz3250 = nonzero3250,
+            keptNz3250 = nonzero3250,
+            halfWidthPx3250 = 0f
+        )
+    }
+
     fun buildAndDumpV9Corridor3250(
         ctx3250: Context,
         stillBmp3250: Bitmap,
