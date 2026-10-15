@@ -2013,6 +2013,38 @@ object DnpFacePipeline3250 {
         // Es el insumo validado para la caja y su posterior ajuste.
         // El resultado V10 contra #11 gobierna salida, métricas y BOX manual.
         // ==============================================================
+        // PHOTOMETRIC 0.20 AUDIT: compute ONCE from the V9 hypothesis,
+        // before running V10. Never use V10 output to classify its own evidence.
+        fun photoBrowAudit3250(
+            anatomy3250: ByteArray?,
+            corridor3250: DetectorBinaryEdgeAudit3250.CorridorResult3250?,
+            roi3250: android.graphics.Rect,
+            v9Fil3250: List<PointF>
+        ): ByteArray? {
+            if (anatomy3250 == null || corridor3250 == null ||
+                corridor3250.w3250 != roi3250.width() ||
+                corridor3250.h3250 != roi3250.height() ||
+                anatomy3250.size < corridor3250.w3250 * corridor3250.h3250) return null
+            return buildBrowPhotometricAudit3250(
+                stillBmp, roi3250, anatomy3250, v9Fil3250,
+                corridor3250.w3250, corridor3250.h3250
+            )
+        }
+        val photoBrowOd3250 = photoBrowAudit3250(
+            edgeAnatomyMasksOd3250.browV10AuditMaskU83250,
+            rgbVectorCorridorOd3250, roiOdEdgeGlobal3250,
+            v9FitOd3250.transformedFilPtsPx3250
+        )
+        val photoBrowOi3250 = photoBrowAudit3250(
+            edgeAnatomyMasksOi3250.browV10AuditMaskU83250,
+            rgbVectorCorridorOi3250, roiOiEdgeGlobal3250,
+            v9FitOi3250.transformedFilPtsPx3250
+        )
+        Log.d(TAG, "V10_BROW_PHOTO_INPUT3250 OD=" +
+            (photoBrowOd3250?.let { countNzU83250(it) } ?: -1) +
+            " OI=" + (photoBrowOi3250?.let { countNzU83250(it) } ?: -1) +
+            " weight=0.20 auditOnly=true")
+
         val manualFit11Od3250 = traceStage3250("v10_pose_rgb11_od") {
             if (rgbVectorCorridorOd3250 == null) {
                 GlobalFilRegistration3250.Result3250(
@@ -2029,7 +2061,7 @@ object DnpFacePipeline3250 {
                 evidenceBinaryU83250 = rgbVectorCorridorOd3250.edgeU83250,
                 evidenceBinaryW3250 = rgbVectorCorridorOd3250.w3250,
                 evidenceBinaryH3250 = rgbVectorCorridorOd3250.h3250,
-                browAuditMaskU83250 = edgeAnatomyMasksOd3250.browV10AuditMaskU83250
+                browAuditMaskU83250 = photoBrowOd3250
             )
         }
         val manualFit11Oi3250 = traceStage3250("v10_pose_rgb11_oi") {
@@ -2048,7 +2080,7 @@ object DnpFacePipeline3250 {
                 evidenceBinaryU83250 = rgbVectorCorridorOi3250.edgeU83250,
                 evidenceBinaryW3250 = rgbVectorCorridorOi3250.w3250,
                 evidenceBinaryH3250 = rgbVectorCorridorOi3250.h3250,
-                browAuditMaskU83250 = edgeAnatomyMasksOi3250.browV10AuditMaskU83250
+                browAuditMaskU83250 = photoBrowOi3250
             )
         }
 
@@ -2062,7 +2094,7 @@ object DnpFacePipeline3250 {
                 edgeAnatomyMasksOd3250.browV10AuditMaskU83250,
                 manualFit11Od3250.pairedEvidencePtsPx3250,
                 manualFit11Od3250.transformedFilPtsPx3250,
-                stillBmp, roiOdEdgeGlobal3250
+                stillBmp, roiOdEdgeGlobal3250, photoBrowOd3250
             )
             saveV10BrowReality3250(
                 ctx, "OI", rgbVectorCorridorOi3250?.edgeU83250,
@@ -2071,7 +2103,7 @@ object DnpFacePipeline3250 {
                 edgeAnatomyMasksOi3250.browV10AuditMaskU83250,
                 manualFit11Oi3250.pairedEvidencePtsPx3250,
                 manualFit11Oi3250.transformedFilPtsPx3250,
-                stillBmp, roiOiEdgeGlobal3250
+                stillBmp, roiOiEdgeGlobal3250, photoBrowOi3250
             )
         }
 
@@ -4387,7 +4419,8 @@ object DnpFacePipeline3250 {
         ctx3250: Context, eye3250: String, edge3250: ByteArray?,
         w3250: Int, h3250: Int, brow3250: ByteArray?,
         points3250: List<PointF>, fil3250: List<PointF>,
-        still3250: Bitmap, roiGlobal3250: android.graphics.Rect
+        still3250: Bitmap, roiGlobal3250: android.graphics.Rect,
+        photoBrowUsed3250: ByteArray?
     ) {
         if (edge3250 == null || w3250 <= 0 || h3250 <= 0 ||
             edge3250.size < w3250 * h3250 || brow3250 == null ||
@@ -4411,9 +4444,11 @@ object DnpFacePipeline3250 {
                 }
                 if (maskOn3250) browNz3250++
             }
-            val photoMask3250 = buildBrowPhotometricAudit3250(
-                still3250, roiGlobal3250, brow3250, fil3250, w3250, h3250
-            )
+            // Exactly the mask used by the alternate V10 scoring, not a
+            // regenerated mask using the V10 result (would be circular).
+            val photoMask3250 = photoBrowUsed3250
+                ?.takeIf { it.size >= w3250 * h3250 }
+                ?: ByteArray(w3250 * h3250)
             val photoOverlay3250 = IntArray(w3250 * h3250)
             var photoNz3250 = 0
             for (i3250 in photoOverlay3250.indices) {
