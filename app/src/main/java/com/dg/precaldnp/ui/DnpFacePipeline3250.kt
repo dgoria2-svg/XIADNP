@@ -1433,9 +1433,13 @@ object DnpFacePipeline3250 {
         fun dumpRgb11PolylineStages3250(
             side3250: String, binary3250: ByteArray, w3250: Int, h3250: Int,
             rawDraw3250: (android.graphics.Canvas, android.graphics.Paint, Float) -> Unit,
-            keptDraw3250: (android.graphics.Canvas, android.graphics.Paint, Float) -> Unit
+            keptDraw3250: (android.graphics.Canvas, android.graphics.Paint, Float) -> Unit,
+            pupilLocal3250: PointF,
+            irisDiameterPx3250: Float?,
+            irisPxmm3250: Float?,
+            oldGuessPxmm3250: Float
         ) {
-            val margin3250 = 28
+            val margin3250 = 52
             val output3250 = android.graphics.Bitmap.createBitmap(
                 w3250 * 3, h3250 + margin3250,
                 android.graphics.Bitmap.Config.ARGB_8888
@@ -1458,6 +1462,32 @@ object DnpFacePipeline3250 {
             canvas3250.drawText("RGB11 RAW", 6f, 19f, paint3250)
             canvas3250.drawText("POLYS BEFORE", w3250 + 6f, 19f, paint3250)
             canvas3250.drawText("POLYS AFTER", 2f * w3250 + 6f, 19f, paint3250)
+            paint3250.textSize = 13f
+            val irisTxt3250 = if (irisDiameterPx3250 != null && irisPxmm3250 != null)
+                "IRIS ${"%.1f".format(Locale.US, irisDiameterPx3250)}px /11.7 = ${"%.3f".format(Locale.US, irisPxmm3250)}px/mm"
+            else "IRIS NO VALIDO / NO ASIGNADO"
+            canvas3250.drawText(irisTxt3250, 6f, 37f, paint3250)
+            canvas3250.drawText(
+                "GUESS65 ${"%.3f".format(Locale.US, oldGuessPxmm3250)} px/mm",
+                w3250 + 6f, 37f, paint3250)
+            if (irisDiameterPx3250 != null &&
+                pupilLocal3250.x in 0f..w3250.toFloat() &&
+                pupilLocal3250.y in 0f..h3250.toFloat()) {
+                // Circunferencia estimada por MediaPipe: solo marcador.
+                // No representa la segmentacion real del iris.
+                paint3250.color = android.graphics.Color.MAGENTA
+                paint3250.style = android.graphics.Paint.Style.STROKE
+                paint3250.strokeWidth = 2.0f
+                canvas3250.drawCircle(
+                    pupilLocal3250.x, pupilLocal3250.y + margin3250,
+                    irisDiameterPx3250 / 2f, paint3250
+                )
+                paint3250.style = android.graphics.Paint.Style.FILL
+                canvas3250.drawCircle(
+                    pupilLocal3250.x, pupilLocal3250.y + margin3250,
+                    2.0f, paint3250
+                )
+            }
             paint3250.color = android.graphics.Color.GREEN
             paint3250.strokeWidth = 1.5f
             rawDraw3250(canvas3250, paint3250, w3250.toFloat() )
@@ -1466,7 +1496,7 @@ object DnpFacePipeline3250 {
             val resolver3250 = ctx.contentResolver
             val values3250 = android.content.ContentValues().apply {
                 put(android.provider.MediaStore.Images.Media.DISPLAY_NAME,
-                    "RGB11_POLYS_${side3250}_${System.currentTimeMillis()}.png")
+                    "RGB11_POLYS_IRIS_${side3250}_${System.currentTimeMillis()}.png")
                 put(android.provider.MediaStore.Images.Media.MIME_TYPE, "image/png")
                 put(android.provider.MediaStore.Images.Media.RELATIVE_PATH, "Pictures/medirDNP")
                 put(android.provider.MediaStore.Images.Media.IS_PENDING, 1)
@@ -1508,24 +1538,32 @@ object DnpFacePipeline3250 {
         dumpRgb11PolylineStages3250("OD", officialEdgeInputOdU83250,
             edgePackOd3250.w3250, edgePackOd3250.h3250,
             { canvas3250, paint3250, x3250 ->
-                drawRgbPolys3250(canvas3250, paint3250, x3250, 28f,
+                drawRgbPolys3250(canvas3250, paint3250, x3250, 52f,
                     edgePolysOd3250.polylines.map { it.pointsLocal })
             },
             { canvas3250, paint3250, x3250 ->
-                drawRgbPolys3250(canvas3250, paint3250, x3250, 28f,
+                drawRgbPolys3250(canvas3250, paint3250, x3250, 52f,
                     officialEdgePolysOd3250.map { it.pointsLocal })
-            }
+            },
+            pupilLocal3250 = edgePupilOdLocal3250,
+            irisDiameterPx3250 = irisDiameterOdAudit3250,
+            irisPxmm3250 = irisPxPerMmOdAudit3250,
+            oldGuessPxmm3250 = roiSrc.pxPerMmGuessFace
         )
         dumpRgb11PolylineStages3250("OI", officialEdgeInputOiU83250,
             edgePackOi3250.w3250, edgePackOi3250.h3250,
             { canvas3250, paint3250, x3250 ->
-                drawRgbPolys3250(canvas3250, paint3250, x3250, 28f,
+                drawRgbPolys3250(canvas3250, paint3250, x3250, 52f,
                     edgePolysOi3250.polylines.map { it.pointsLocal })
             },
             { canvas3250, paint3250, x3250 ->
-                drawRgbPolys3250(canvas3250, paint3250, x3250, 28f,
+                drawRgbPolys3250(canvas3250, paint3250, x3250, 52f,
                     officialEdgePolysOi3250.map { it.pointsLocal })
-            }
+            },
+            pupilLocal3250 = edgePupilOiLocal3250,
+            irisDiameterPx3250 = irisDiameterOiAudit3250,
+            irisPxmm3250 = irisPxPerMmOiAudit3250,
+            oldGuessPxmm3250 = roiSrc.pxPerMmGuessFace
         )
 
         // PNG de polilineas POLY_USED omitidos en este experimento.
@@ -1941,6 +1979,22 @@ object DnpFacePipeline3250 {
                 filPtsMm3250 = filPriorOd3250.ptsMm3250
             )
 
+        fun logV9IrisScaleCompare3250(
+            side3250: String, irisScalePxmm3250: Float?,
+            v9ScalePxmm3250: Float, v9Available3250: Boolean
+        ) {
+            val differencePct3250 =
+                if (irisScalePxmm3250 != null && irisScalePxmm3250 > 0f &&
+                    v9ScalePxmm3250.isFinite() && v9ScalePxmm3250 > 0f)
+                    100f * (v9ScalePxmm3250 / irisScalePxmm3250 - 1f)
+                else Float.NaN
+            Log.d(TAG, "IRIS_V9_SCALE_COMPARE3250[$side3250] " +
+                "irisPxmm=$irisScalePxmm3250 v9Pxmm=$v9ScalePxmm3250 " +
+                "v9Available=$v9Available3250 " +
+                "v9MinusIrisPct=$differencePct3250 " +
+                "irisDepthNotFrameDepth=true auditOnly=true")
+        }
+
         val radialHoleSelectionOd3250 =
             selectRadialHoleWidthCandidate3250(
                 radialHoleInputOd3250
@@ -1955,6 +2009,11 @@ object DnpFacePipeline3250 {
                 radialCandidate3250 =
                     radialHoleSelectionOd3250.candidate3250
             )
+
+        logV9IrisScaleCompare3250(
+            "OD", irisPxPerMmOdAudit3250,
+            v9FitOd3250.pxPerMm3250, v9FitOd3250.available3250
+        )
 
         Log.d(
             TAG,
@@ -2053,6 +2112,11 @@ object DnpFacePipeline3250 {
                 radialCandidate3250 =
                     radialHoleSelectionOi3250.candidate3250
             )
+
+        logV9IrisScaleCompare3250(
+            "OI", irisPxPerMmOiAudit3250,
+            v9FitOi3250.pxPerMm3250, v9FitOi3250.available3250
+        )
 
         Log.d(
             TAG,
