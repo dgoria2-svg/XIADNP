@@ -74,13 +74,19 @@ class ManualBoxActivity3250 : ComponentActivity() {
         if(session==null || original==null) { finish(); return }
         s3250=session
         initial3250=original
+        // MONO: la pantalla empieza directamente en el unico ojo REAL.
+        selected3250 = if (s3250.odReal) "OD" else "OI"
 
         val root=LinearLayout(this).apply {
             orientation=LinearLayout.VERTICAL
             setPadding(8,8,8,8)
         }
         val title=TextView(this).apply {
-            text="AJUSTAR BOX · OD / OI"
+            text=when {
+                !s3250.odReal && s3250.oiReal -> "AJUSTAR BOX · OI (MONOCULAR)"
+                s3250.odReal && !s3250.oiReal -> "AJUSTAR BOX · OD (MONOCULAR)"
+                else -> "AJUSTAR BOX · OD / OI"
+            }
             textSize=17f
             setPadding(6,7,6,7)
         }
@@ -149,7 +155,8 @@ class ManualBoxActivity3250 : ComponentActivity() {
     }
 
     private fun chooseEye3250(side:String){
-        if(running3250)return
+        if(running3250 || (side=="OD" && !s3250.odReal) ||
+            (side=="OI" && !s3250.oiReal)) return
         selected3250=side
         bar3250="NASAL"
         screen3250.invalidate()
@@ -212,8 +219,8 @@ class ManualBoxActivity3250 : ComponentActivity() {
             (s3250.od.adjusted || s3250.oi.adjusted) &&
             (!s3250.od.adjusted || s3250.od.confirmed?.ok==true) &&
             (!s3250.oi.adjusted || s3250.oi.confirmed?.ok==true)
-        btnOd3250.isEnabled=!running3250
-        btnOi3250.isEnabled=!running3250
+        btnOd3250.isEnabled=!running3250 && s3250.odReal
+        btnOi3250.isEnabled=!running3250 && s3250.oiReal
     }
 
     private fun setBox3250(
