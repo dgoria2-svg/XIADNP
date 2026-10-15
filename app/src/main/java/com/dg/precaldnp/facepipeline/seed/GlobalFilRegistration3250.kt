@@ -87,7 +87,9 @@ object GlobalFilRegistration3250 {
         val evidencePointCount3250: Int = 0,
         val pairedColumnCount3250: Int = 0,
         val pairedEvidencePtsPx3250: List<PointF> = emptyList(),
-        val candidateCount3250: Int = 0
+        val candidateCount3250: Int = 0,
+        val auditAlternativeFilPtsPx3250: List<PointF> = emptyList(),
+        val auditNoisePtsPx3250: List<PointF> = emptyList()
     )
 
     private data class Candidate3250(
@@ -512,6 +514,22 @@ object GlobalFilRegistration3250 {
                 evidencePointCount3250 = pairedEvidencePts3250.size,
                 pairedColumnCount3250 = pairedColumns3250.size,
                 pairedEvidencePtsPx3250 = pairedEvidencePts3250,
+                auditAlternativeFilPtsPx3250 = browBest3250?.let { alternative3250 ->
+                    transformRigidFilV93250(
+                        v9Pts3250 = initialFil3250,
+                        v9Center3250 = initialCenter3250,
+                        targetCenter3250 = alternative3250.center3250,
+                        rotationDeltaDeg3250 = alternative3250.rotationDeg3250 - initialRotationDeg3250
+                    )
+                } ?: emptyList(),
+                auditNoisePtsPx3250 = pairedEvidencePts3250.filter { p3250 ->
+                    val x3250 = p3250.x.roundToInt()
+                    val y3250 = p3250.y.roundToInt()
+                    radialNoiseMask3250 != null &&
+                        x3250 in 0 until evidenceBinaryW3250 &&
+                        y3250 in 0 until evidenceBinaryH3250 &&
+                        (radialNoiseMask3250[y3250 * evidenceBinaryW3250 + x3250].toInt() and 255) != 0
+                },
                 candidateCount3250 = candidateCount3250
             )
 
