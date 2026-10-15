@@ -1428,8 +1428,8 @@ object DnpFacePipeline3250 {
                     "oiBefore=${edgePolysOi3250.polylines.size} oiAfter=${officialEdgePolysOi3250.size}"
         )
 
-        // Diagnostico visual a proposito: 3 paneles por ojo, previo al radial.
-        // 1. RGB11 original, 2. polilineas extraidas, 3. polilineas que sobreviven.
+        // Diagnostico visual: FOTO + RGB11 + polilineas antes/despues del filtro.
+        // La foto permite verificar si el circulo MediaPipe realmente coincide con el iris.
         fun dumpRgb11PolylineStages3250(
             side3250: String, binary3250: ByteArray, w3250: Int, h3250: Int,
             rawDraw3250: (android.graphics.Canvas, android.graphics.Paint, Float) -> Unit,
@@ -1437,11 +1437,12 @@ object DnpFacePipeline3250 {
             pupilLocal3250: PointF,
             irisDiameterPx3250: Float?,
             irisPxmm3250: Float?,
-            oldGuessPxmm3250: Float
+            oldGuessPxmm3250: Float,
+            roiRectGlobal3250: Rect
         ) {
             val margin3250 = 52
             val output3250 = android.graphics.Bitmap.createBitmap(
-                w3250 * 3, h3250 + margin3250,
+                w3250 * 4, h3250 + margin3250,
                 android.graphics.Bitmap.Config.ARGB_8888
             )
             val canvas3250 = android.graphics.Canvas(output3250)
@@ -1454,14 +1455,26 @@ object DnpFacePipeline3250 {
             val base3250 = android.graphics.Bitmap.createBitmap(
                 pixel3250, w3250, h3250, android.graphics.Bitmap.Config.ARGB_8888
             )
-            for (panel3250 in 0..2) {
+            val photoCrop3250 = try {
+                android.graphics.Bitmap.createBitmap(
+                    stillBmp, roiRectGlobal3250.x, roiRectGlobal3250.y, w3250, h3250
+                )
+            } catch (error3250: RuntimeException) {
+                Log.w(TAG, "RGB11_IRIS_PHOTO_CROP3250[$side3250] invalid_roi", error3250)
+                null
+            }
+            photoCrop3250?.let {
+                canvas3250.drawBitmap(it, 0f, margin3250.toFloat(), null)
+            }
+            for (panel3250 in 1..3) {
                 canvas3250.drawBitmap(base3250, panel3250 * w3250.toFloat(), margin3250.toFloat(), null)
             }
             paint3250.color = android.graphics.Color.WHITE
             paint3250.textSize = 15f
-            canvas3250.drawText("RGB11 RAW", 6f, 19f, paint3250)
-            canvas3250.drawText("POLYS BEFORE", w3250 + 6f, 19f, paint3250)
-            canvas3250.drawText("POLYS AFTER", 2f * w3250 + 6f, 19f, paint3250)
+            canvas3250.drawText("FOTO + IRIS", 6f, 19f, paint3250)
+            canvas3250.drawText("RGB11 RAW", w3250 + 6f, 19f, paint3250)
+            canvas3250.drawText("POLYS BEFORE", 2f * w3250 + 6f, 19f, paint3250)
+            canvas3250.drawText("POLYS AFTER", 3f * w3250 + 6f, 19f, paint3250)
             paint3250.textSize = 13f
             val irisTxt3250 = if (irisDiameterPx3250 != null && irisPxmm3250 != null)
                 "IRIS ${"%.1f".format(Locale.US, irisDiameterPx3250)}px /11.7 = ${"%.3f".format(Locale.US, irisPxmm3250)}px/mm"
@@ -1473,30 +1486,33 @@ object DnpFacePipeline3250 {
             if (irisDiameterPx3250 != null &&
                 pupilLocal3250.x in 0f..w3250.toFloat() &&
                 pupilLocal3250.y in 0f..h3250.toFloat()) {
-                // Circunferencia estimada por MediaPipe: solo marcador.
-                // No representa la segmentacion real del iris.
+                // Círculo estimado, no segmentación del iris.
                 paint3250.color = android.graphics.Color.MAGENTA
                 paint3250.style = android.graphics.Paint.Style.STROKE
                 paint3250.strokeWidth = 2.0f
-                canvas3250.drawCircle(
-                    pupilLocal3250.x, pupilLocal3250.y + margin3250,
-                    irisDiameterPx3250 / 2f, paint3250
-                )
+                for (panel3250 in 0..1) {
+                    val cx3250 = pupilLocal3250.x + panel3250 * w3250
+                    canvas3250.drawCircle(
+                        cx3250, pupilLocal3250.y + margin3250,
+                        irisDiameterPx3250 / 2f, paint3250
+                    )
+                    paint3250.style = android.graphics.Paint.Style.FILL
+                    canvas3250.drawCircle(
+                        cx3250, pupilLocal3250.y + margin3250, 2f, paint3250
+                    )
+                    paint3250.style = android.graphics.Paint.Style.STROKE
+                }
                 paint3250.style = android.graphics.Paint.Style.FILL
-                canvas3250.drawCircle(
-                    pupilLocal3250.x, pupilLocal3250.y + margin3250,
-                    2.0f, paint3250
-                )
             }
             paint3250.color = android.graphics.Color.GREEN
             paint3250.strokeWidth = 1.5f
-            rawDraw3250(canvas3250, paint3250, w3250.toFloat() )
+            rawDraw3250(canvas3250, paint3250, 2f * w3250)
             paint3250.color = android.graphics.Color.CYAN
-            keptDraw3250(canvas3250, paint3250, 2f * w3250)
+            keptDraw3250(canvas3250, paint3250, 3f * w3250)
             val resolver3250 = ctx.contentResolver
             val values3250 = android.content.ContentValues().apply {
                 put(android.provider.MediaStore.Images.Media.DISPLAY_NAME,
-                    "RGB11_POLYS_IRIS_${side3250}_${System.currentTimeMillis()}.png")
+                    "RGB11_PHOTO_BINARY_POLYS_IRIS_${side3250}_${System.currentTimeMillis()}.png")
                 put(android.provider.MediaStore.Images.Media.MIME_TYPE, "image/png")
                 put(android.provider.MediaStore.Images.Media.RELATIVE_PATH, "Pictures/medirDNP")
                 put(android.provider.MediaStore.Images.Media.IS_PENDING, 1)
@@ -1516,6 +1532,7 @@ object DnpFacePipeline3250 {
                     Log.w(TAG, "RGB11_POLY_GALLERY3250[$side3250] failed", error3250)
                 }
             }
+            photoCrop3250?.recycle()
             base3250.recycle()
             output3250.recycle()
         }
@@ -1548,7 +1565,8 @@ object DnpFacePipeline3250 {
             pupilLocal3250 = edgePupilOdLocal3250,
             irisDiameterPx3250 = irisDiameterOdAudit3250,
             irisPxmm3250 = irisPxPerMmOdAudit3250,
-            oldGuessPxmm3250 = roiSrc.pxPerMmGuessFace
+            oldGuessPxmm3250 = roiSrc.pxPerMmGuessFace,
+            roiRectGlobal3250 = edgePackOd3250.roiRectGlobal3250
         )
         dumpRgb11PolylineStages3250("OI", officialEdgeInputOiU83250,
             edgePackOi3250.w3250, edgePackOi3250.h3250,
@@ -1563,7 +1581,8 @@ object DnpFacePipeline3250 {
             pupilLocal3250 = edgePupilOiLocal3250,
             irisDiameterPx3250 = irisDiameterOiAudit3250,
             irisPxmm3250 = irisPxPerMmOiAudit3250,
-            oldGuessPxmm3250 = roiSrc.pxPerMmGuessFace
+            oldGuessPxmm3250 = roiSrc.pxPerMmGuessFace,
+            roiRectGlobal3250 = edgePackOi3250.roiRectGlobal3250
         )
 
         // PNG de polilineas POLY_USED omitidos en este experimento.
