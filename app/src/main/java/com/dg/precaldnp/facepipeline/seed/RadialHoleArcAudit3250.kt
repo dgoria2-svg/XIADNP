@@ -2998,26 +2998,30 @@ private fun arcChoosePairLocalV8_3250(
      * 3) después misma Y;
      * 4) span sólo desempata.
      */
-    val best3250 =
-        pairs3250
-            .minWithOrNull(
-                compareBy<RadialHoleArcLocalPairAudit3250> {
-                    if (it.locallySupported3250) {
-                        0
-                    } else {
-                        1
-                    }
-                }
-                    .thenBy {
-                        it.widthErrFrac3250
-                    }
-                    .thenBy {
-                        it.commonYDeltaMm3250
-                    }
-                    .thenByDescending {
-                        it.weakestLocalSpanMm3250
-                    }
-            )
+    val v8Order3250 =
+        compareBy<RadialHoleArcLocalPairAudit3250> {
+            if (it.locallySupported3250) 0 else 1
+        }.thenBy { it.widthErrFrac3250 }
+            .thenBy { it.commonYDeltaMm3250 }
+            .thenByDescending { it.weakestLocalSpanMm3250 }
+
+    val best3250 = pairs3250.minWithOrNull(v8Order3250)
+    pairs3250.sortedWith(v8Order3250).take(8).forEachIndexed { rank3250, pair3250 ->
+        Log.d(ARC_AUDIT_TAG_3250,
+            "ARC_LOCAL_V8_IRIS_PAIR3250[${input3250.eye3250}] " +
+            "rank=${rank3250 + 1} " +
+            "L=(${pair3250.leftContact3250.xPx3250},${pair3250.leftContact3250.yPx3250}) " +
+            "R=(${pair3250.rightContact3250.xPx3250},${pair3250.rightContact3250.yPx3250}) " +
+            "widthPx=${pair3250.widthPx3250} " +
+            "pxmm=${pair3250.pxPerMm3250} " +
+            "errFrac=${pair3250.widthErrFrac3250} " +
+            "supported=${pair3250.locallySupported3250} " +
+            "weakSpanMm=${pair3250.weakestLocalSpanMm3250} " +
+            "sameYmm=${pair3250.commonYDeltaMm3250} " +
+            "leftPoly=${pair3250.leftContact3250.sourcePolyIndex3250} " +
+            "rightPoly=${pair3250.rightContact3250.sourcePolyIndex3250} " +
+            "winner=${pair3250 === best3250}")
+    }
 
     Log.d(
         ARC_AUDIT_TAG_3250,
@@ -3216,9 +3220,7 @@ private fun arcChoosePairAgainstHbox3250(
                 "commonYTolMm=${"%.3f".format(ARC_COMMON_Y_TOL_MM_3250)}"
     )
 
-    val best3250 =
-        pairs3250
-            .minWithOrNull(
+    val v7Order3250 =
                 compareBy<ArcAuditPair3250> {
                     it.widthErrFrac3250
                 }
@@ -3244,7 +3246,20 @@ private fun arcChoosePairAgainstHbox3250(
                         it.left3250.deltaYPx3250 +
                                 it.right3250.deltaYPx3250
                     }
-            )
+    val best3250 = pairs3250.minWithOrNull(v7Order3250)
+    pairs3250.sortedWith(v7Order3250).take(8).forEachIndexed { rank3250, pair3250 ->
+        Log.d(ARC_AUDIT_TAG_3250,
+            "ARC_V7_IRIS_PAIR3250[${input3250.eye3250}] " +
+            "rank=${rank3250 + 1} " +
+            "L=(${pair3250.leftMeasureContact3250.xPx3250},${pair3250.leftMeasureContact3250.yPx3250}) " +
+            "R=(${pair3250.rightMeasureContact3250.xPx3250},${pair3250.rightMeasureContact3250.yPx3250}) " +
+            "widthPx=${pair3250.widthPx3250} " +
+            "errFrac=${pair3250.widthErrFrac3250} " +
+            "sameYmm=${pair3250.commonYDeltaMm3250} " +
+            "leftProgress=${pair3250.left3250.progressionScore3250} " +
+            "rightProgress=${pair3250.right3250.progressionScore3250} " +
+            "winner=${pair3250 === best3250}")
+    }
 
     return best3250 to pairs3250.size
 }
