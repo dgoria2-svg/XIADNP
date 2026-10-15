@@ -2094,7 +2094,9 @@ object DnpFacePipeline3250 {
                 edgeAnatomyMasksOd3250.browV10AuditMaskU83250,
                 manualFit11Od3250.pairedEvidencePtsPx3250,
                 manualFit11Od3250.transformedFilPtsPx3250,
-                stillBmp, roiOdEdgeGlobal3250, photoBrowOd3250
+                stillBmp, roiOdEdgeGlobal3250, photoBrowOd3250,
+                manualFit11Od3250.auditAlternativeFilPtsPx3250,
+                manualFit11Od3250.auditNoisePtsPx3250
             )
             saveV10BrowReality3250(
                 ctx, "OI", rgbVectorCorridorOi3250?.edgeU83250,
@@ -2103,7 +2105,9 @@ object DnpFacePipeline3250 {
                 edgeAnatomyMasksOi3250.browV10AuditMaskU83250,
                 manualFit11Oi3250.pairedEvidencePtsPx3250,
                 manualFit11Oi3250.transformedFilPtsPx3250,
-                stillBmp, roiOiEdgeGlobal3250, photoBrowOi3250
+                stillBmp, roiOiEdgeGlobal3250, photoBrowOi3250,
+                manualFit11Oi3250.auditAlternativeFilPtsPx3250,
+                manualFit11Oi3250.auditNoisePtsPx3250
             )
         }
 
@@ -4420,7 +4424,8 @@ object DnpFacePipeline3250 {
         w3250: Int, h3250: Int, brow3250: ByteArray?,
         points3250: List<PointF>, fil3250: List<PointF>,
         still3250: Bitmap, roiGlobal3250: android.graphics.Rect,
-        photoBrowUsed3250: ByteArray?
+        photoBrowUsed3250: ByteArray?,
+        alternativeFil3250: List<PointF>, noisePts3250: List<PointF>
     ) {
         if (edge3250 == null || w3250 <= 0 || h3250 <= 0 ||
             edge3250.size < w3250 * h3250 || brow3250 == null ||
@@ -4475,7 +4480,7 @@ object DnpFacePipeline3250 {
             }
             canvas3250.drawText("V11 REAL $eye3250", 7f, 25f, paint3250)
             canvas3250.drawText("CEJA amarillo / puntos naranja=0.2 verde=1.0", w3250.toFloat() + 7f, 25f, paint3250)
-            canvas3250.drawText("CEJA FOTO magenta / puntos naranja=0.2", (w3250 * 2).toFloat() + 7f, 25f, paint3250)
+            canvas3250.drawText("FOTO magenta / FIL alternativo magenta / ruido ROJO", (w3250 * 2).toFloat() + 7f, 25f, paint3250)
             var inside3250 = 0
             var outside3250 = 0
             points3250.forEach { p3250 ->
@@ -4514,6 +4519,28 @@ object DnpFacePipeline3250 {
                 canvas3250.translate(w3250.toFloat(), 0f)
                 canvas3250.drawPath(path3250, paint3250)
                 canvas3250.restore()
+            }
+            // Audit contour: magenta dashed-looking short strokes; cyan is
+            // the production pose. Red points are noise detected by local radial
+            // inconsistency, independently of anatomical eyebrow classification.
+            paint3250.style = Paint.Style.STROKE
+            paint3250.strokeWidth = 2f
+            paint3250.color = Color.MAGENTA
+            if (alternativeFil3250.size > 2) {
+                val pathAudit3250 = android.graphics.Path()
+                pathAudit3250.moveTo(w3250 * 2f + alternativeFil3250[0].x,
+                    alternativeFil3250[0].y + 38f)
+                for (j3250 in 1 until alternativeFil3250.size) {
+                    pathAudit3250.lineTo(w3250 * 2f + alternativeFil3250[j3250].x,
+                        alternativeFil3250[j3250].y + 38f)
+                }
+                pathAudit3250.close()
+                canvas3250.drawPath(pathAudit3250, paint3250)
+            }
+            paint3250.style = Paint.Style.FILL
+            paint3250.color = Color.RED
+            noisePts3250.forEach { p3250 ->
+                canvas3250.drawCircle(w3250 * 2f + p3250.x, p3250.y + 38f, 4f, paint3250)
             }
             val values3250 = ContentValues().apply {
                 put(MediaStore.Images.Media.DISPLAY_NAME,
