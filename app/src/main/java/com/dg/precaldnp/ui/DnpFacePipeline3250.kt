@@ -1151,6 +1151,7 @@ object DnpFacePipeline3250 {
         // Sin FIL V9, sin corredor y sin eliminar evidencia por máscara.
         val preRadialRgbOd3250 = traceStage3250("rgb11_pre_radial_od") {
             DetectorBinaryEdgeAudit3250.buildPreRadialRgb113250(
+                ctx3250 = ctx,
                 stillBmp3250 = stillBmp,
                 roiRectGlobal3250 = edgePackOd3250.roiRectGlobal3250,
                 eyeLabel3250 = "OD"
@@ -1158,6 +1159,7 @@ object DnpFacePipeline3250 {
         }
         val preRadialRgbOi3250 = traceStage3250("rgb11_pre_radial_oi") {
             DetectorBinaryEdgeAudit3250.buildPreRadialRgb113250(
+                ctx3250 = ctx,
                 stillBmp3250 = stillBmp,
                 roiRectGlobal3250 = edgePackOi3250.roiRectGlobal3250,
                 eyeLabel3250 = "OI"
@@ -1373,6 +1375,106 @@ object DnpFacePipeline3250 {
                     "periocularApplied=$USE_DNP_V2_RIM_EXPERIMENT_3250 " +
                     "odBefore=${edgePolysOd3250.polylines.size} odAfter=${officialEdgePolysOd3250.size} " +
                     "oiBefore=${edgePolysOi3250.polylines.size} oiAfter=${officialEdgePolysOi3250.size}"
+        )
+
+        // Diagnostico visual a proposito: 3 paneles por ojo, previo al radial.
+        // 1. RGB11 original, 2. polilineas extraidas, 3. polilineas que sobreviven.
+        fun dumpRgb11PolylineStages3250(
+            side3250: String, binary3250: ByteArray, w3250: Int, h3250: Int,
+            rawDraw3250: (android.graphics.Canvas, android.graphics.Paint, Float) -> Unit,
+            keptDraw3250: (android.graphics.Canvas, android.graphics.Paint, Float) -> Unit
+        ) {
+            val margin3250 = 28
+            val output3250 = android.graphics.Bitmap.createBitmap(
+                w3250 * 3, h3250 + margin3250,
+                android.graphics.Bitmap.Config.ARGB_8888
+            )
+            val canvas3250 = android.graphics.Canvas(output3250)
+            canvas3250.drawColor(android.graphics.Color.BLACK)
+            val paint3250 = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
+            val pixel3250 = IntArray(w3250 * h3250) { i3250 ->
+                if ((binary3250[i3250].toInt() and 255) != 0)
+                    android.graphics.Color.WHITE else android.graphics.Color.BLACK
+            }
+            val base3250 = android.graphics.Bitmap.createBitmap(
+                pixel3250, w3250, h3250, android.graphics.Bitmap.Config.ARGB_8888
+            )
+            for (panel3250 in 0..2) {
+                canvas3250.drawBitmap(base3250, panel3250 * w3250.toFloat(), margin3250.toFloat(), null)
+            }
+            paint3250.color = android.graphics.Color.WHITE
+            paint3250.textSize = 15f
+            canvas3250.drawText("RGB11 RAW", 6f, 19f, paint3250)
+            canvas3250.drawText("POLYS BEFORE", w3250 + 6f, 19f, paint3250)
+            canvas3250.drawText("POLYS AFTER", 2f * w3250 + 6f, 19f, paint3250)
+            paint3250.color = android.graphics.Color.GREEN
+            paint3250.strokeWidth = 1.5f
+            rawDraw3250(canvas3250, paint3250, w3250.toFloat() )
+            paint3250.color = android.graphics.Color.CYAN
+            keptDraw3250(canvas3250, paint3250, 2f * w3250)
+            val resolver3250 = ctx.contentResolver
+            val values3250 = android.content.ContentValues().apply {
+                put(android.provider.MediaStore.Images.Media.DISPLAY_NAME,
+                    "RGB11_POLYS_${side3250}_${System.currentTimeMillis()}.png")
+                put(android.provider.MediaStore.Images.Media.MIME_TYPE, "image/png")
+                put(android.provider.MediaStore.Images.Media.RELATIVE_PATH, "Pictures/medirDNP")
+                put(android.provider.MediaStore.Images.Media.IS_PENDING, 1)
+            }
+            val uri3250 = resolver3250.insert(
+                android.provider.MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values3250
+            )
+            if (uri3250 != null) {
+                try {
+                    resolver3250.openOutputStream(uri3250)?.use {
+                        output3250.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it)
+                    }
+                    val ready3250 = android.content.ContentValues()
+                    ready3250.put(android.provider.MediaStore.Images.Media.IS_PENDING, 0)
+                    resolver3250.update(uri3250, ready3250, null, null)
+                } catch (error3250: Exception) {
+                    Log.w(TAG, "RGB11_POLY_GALLERY3250[$side3250] failed", error3250)
+                }
+            }
+            base3250.recycle()
+            output3250.recycle()
+        }
+        fun drawRgbPolys3250(
+            canvas3250: android.graphics.Canvas,
+            paint3250: android.graphics.Paint,
+            xOffset3250: Float,
+            yOffset3250: Float,
+            polys3250: List<List<PointF>>
+        ) {
+            for (poly3250 in polys3250) {
+                for (i3250 in 1 until poly3250.size) {
+                    val a3250 = poly3250[i3250 - 1]
+                    val b3250 = poly3250[i3250]
+                    canvas3250.drawLine(xOffset3250 + a3250.x, yOffset3250 + a3250.y,
+                        xOffset3250 + b3250.x, yOffset3250 + b3250.y, paint3250)
+                }
+            }
+        }
+        dumpRgb11PolylineStages3250("OD", officialEdgeInputOdU83250,
+            edgePackOd3250.w3250, edgePackOd3250.h3250,
+            { canvas3250, paint3250, x3250 ->
+                drawRgbPolys3250(canvas3250, paint3250, x3250, 28f,
+                    edgePolysOd3250.polylines.map { it.pointsLocal })
+            },
+            { canvas3250, paint3250, x3250 ->
+                drawRgbPolys3250(canvas3250, paint3250, x3250, 28f,
+                    officialEdgePolysOd3250.map { it.pointsLocal })
+            }
+        )
+        dumpRgb11PolylineStages3250("OI", officialEdgeInputOiU83250,
+            edgePackOi3250.w3250, edgePackOi3250.h3250,
+            { canvas3250, paint3250, x3250 ->
+                drawRgbPolys3250(canvas3250, paint3250, x3250, 28f,
+                    edgePolysOi3250.polylines.map { it.pointsLocal })
+            },
+            { canvas3250, paint3250, x3250 ->
+                drawRgbPolys3250(canvas3250, paint3250, x3250, 28f,
+                    officialEdgePolysOi3250.map { it.pointsLocal })
+            }
         )
 
         // PNG de polilineas POLY_USED omitidos en este experimento.
