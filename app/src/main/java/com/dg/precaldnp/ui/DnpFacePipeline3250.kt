@@ -2931,6 +2931,97 @@ object DnpFacePipeline3250 {
     }
 
 
+    /**
+     * Rescate TOP por geometria de polilinea, independiente del FIL y de px/mm.
+     *
+     * La longitud no es el perimetro completo ni la bounding box: buscamos un
+     * recorrido CONSECUTIVO por el contour (CHAIN_APPROX_NONE), por encima de la
+     * pupila, de >=100 px. La tangente se mide por cuerdas cada ~10 px para
+     * tolerar el serrucho de pixel; un giro local brusco reinicia el tramo.
+     * El avance horizontal >=70 px y la razon arco/avance limitan bucles.
+     * No constituye prueba de aro: solo protege del veto SOFT de ceja.
+     */
+    private fun smoothUpperRun100Px3250(
+        points3250: List<PointF>,
+        pupilY3250: Float
+    ): Triple<Boolean, Float, Float> {
+        if (points3250.size < 70) return Triple(false, 0f, 0f)
+
+        var runPx3250 = 0f
+        var minX3250 = points3250.first().x
+        var maxX3250 = minX3250
+        var checkPoint3250 = points3250.first()
+        var checkDistance3250 = 0f
+        var previousAngle3250: Double? = null
+        var longestPx3250 = 0f
+        var longestSpan3250 = 0f
+        var qualified3250 = false
+
+        fun resetAt3250(p3250: PointF) {
+            runPx3250 = 0f
+            minX3250 = p3250.x
+            maxX3250 = p3250.x
+            checkPoint3250 = p3250
+            checkDistance3250 = 0f
+            previousAngle3250 = null
+        }
+
+        for (i3250 in 1 until points3250.size) {
+            val prev3250 = points3250[i3250 - 1]
+            val now3250 = points3250[i3250]
+            val step3250 = kotlin.math.hypot(
+                (now3250.x - prev3250.x).toDouble(),
+                (now3250.y - prev3250.y).toDouble()
+            ).toFloat()
+
+            // findContours CHAIN_APPROX_NONE: los vecinos son adyacentes.
+            if (prev3250.y >= pupilY3250 || now3250.y >= pupilY3250 ||
+                step3250 <= 0f || step3250 > 2.5f) {
+                resetAt3250(now3250)
+                continue
+            }
+
+            val nextCheck3250 = checkDistance3250 + step3250
+            if (nextCheck3250 >= 10f) {
+                val angle3250 = kotlin.math.atan2(
+                    (now3250.y - checkPoint3250.y).toDouble(),
+                    (now3250.x - checkPoint3250.x).toDouble()
+                )
+                val previous3250 = previousAngle3250
+                if (previous3250 != null) {
+                    val d3250 = kotlin.math.atan2(
+                        kotlin.math.sin(angle3250 - previous3250),
+                        kotlin.math.cos(angle3250 - previous3250)
+                    )
+                    if (kotlin.math.abs(Math.toDegrees(d3250)) > 32.0) {
+                        resetAt3250(now3250)
+                        continue
+                    }
+                }
+                previousAngle3250 = angle3250
+                checkPoint3250 = now3250
+                checkDistance3250 = 0f
+            } else {
+                checkDistance3250 = nextCheck3250
+            }
+
+            runPx3250 += step3250
+            minX3250 = kotlin.math.min(minX3250, now3250.x)
+            maxX3250 = kotlin.math.max(maxX3250, now3250.x)
+            val spanX3250 = maxX3250 - minX3250
+            if (runPx3250 > longestPx3250) {
+                longestPx3250 = runPx3250
+                longestSpan3250 = spanX3250
+            }
+            if (runPx3250 >= 100f && spanX3250 >= 70f &&
+                runPx3250 <= spanX3250 * 1.55f) {
+                qualified3250 = true
+            }
+        }
+
+        return Triple(qualified3250, longestPx3250, longestSpan3250)
+    }
+
     private fun filterPeriocularInternalPolys3250(
         eyeLabel3250: String,
         input3250: List<EdgeMapPolylineDebug3250.Polyline3250>,
@@ -2990,6 +3081,7 @@ object DnpFacePipeline3250 {
         var rejectedRisk3250 = 0
         var rejectedNearPupil3250 = 0
         var rejectedBrow3250 = 0
+        var rescuedBrowSmooth1003250 = 0
         var protectedRimLike3250 = 0
         var protectedAgwsNasal3250 = 0
 
@@ -3102,8 +3194,32 @@ object DnpFacePipeline3250 {
                         centralInternalArc3250 &&
                         !protectedRimLike3250Local
 
+            // Regla 100 px: rescatar SOLO frente al veto de ceja SOFT.
+            // HARD de ojo/nariz y los demas vetos siguen teniendo autoridad.
+            val smoothTop3250 =
+                if (browLikePoly3250 && !protectedFromBrowKill3250) {
+                    smoothUpperRun100Px3250(pts3250, pupilLocal3250.y)
+                } else {
+                    Triple(false, 0f, 0f)
+                }
             val rejectBrow3250 =
-                browLikePoly3250 && !protectedFromBrowKill3250
+                browLikePoly3250 && !protectedFromBrowKill3250 && !smoothTop3250.first
+
+            if (smoothTop3250.first && !rejectCore3250 &&
+                !rejectNearPupil3250 && !rejectRisk3250) {
+                rescuedBrowSmooth1003250++
+                Log.d(TAG, "PERIOCULAR_TOP_100PX_RESCUE3250[$eyeLabel3250] " +
+                    "polyId=$idx3250 runPx=${fmt13250(smoothTop3250.second)} " +
+                    "spanXPx=${fmt13250(smoothTop3250.third)} " +
+                    "browRatio=${fmt33250(browRatio3250)} " +
+                    "policy=SOFT_ONLY hardUnchanged=true")
+            } else if (browLikePoly3250 && !protectedFromBrowKill3250) {
+                Log.d(TAG, "PERIOCULAR_TOP_100PX_AUDIT3250[$eyeLabel3250] " +
+                    "polyId=$idx3250 qualifies=${smoothTop3250.first} " +
+                    "longestRunPx=${fmt13250(smoothTop3250.second)} " +
+                    "spanXPx=${fmt13250(smoothTop3250.third)} " +
+                    "hardReject=$rejectCore3250 riskReject=$rejectRisk3250")
+            }
 
             val reject3250 =
                 rejectCore3250 ||
@@ -3144,6 +3260,7 @@ object DnpFacePipeline3250 {
             "PERIOCULAR_POLY_KILLER3250[$eyeLabel3250] input=${input3250.size} kept=${kept3250.size} " +
                     "rejectedCore=$rejectedCore3250 rejectedRisk=$rejectedRisk3250 " +
                     "rejectedNearPupil=$rejectedNearPupil3250 rejectedBrow=$rejectedBrow3250 " +
+                    "rescuedTop100Px=$rescuedBrowSmooth1003250 " +
                     "protectedRimLike=$protectedRimLike3250 " +
                     "protectedNasalFromAgws=$protectedAgwsNasal3250 " +
                     "riskBox=${formatRectF3250(riskBox3250)} pxmm=${fmt13250(pxMm3250)}"
