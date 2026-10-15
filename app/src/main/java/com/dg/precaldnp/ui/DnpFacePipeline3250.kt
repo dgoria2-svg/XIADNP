@@ -1145,12 +1145,30 @@ object DnpFacePipeline3250 {
 // Esta autoridad NO cambia por la auditoría dnpapp.
 // -----------------------------------------------------------------
         // La autoridad real sigue siendo el EdgeMap actual.
-        val officialEdgeInputSource3250 = "EDGE_MAP_ACTUAL"
+        val officialEdgeInputSource3250 = "RGB11_DI_ZENZO_PRE_RADIAL"
 
-        // Autoridad real del pipeline.
-        // EdgeMapBuilder3250 ya recibió HARD/SOFT anatómicos al crear edgePack.
-        val officialEdgeInputOdU83250 = edgePackOd3250.detectorInputU83250
-        val officialEdgeInputOiU83250 = edgePackOi3250.detectorInputU83250
+        // RGB11 DESDE CERO: una sola fuente para polilíneas y radial inicial.
+        // Sin FIL V9, sin corredor y sin eliminar evidencia por máscara.
+        val preRadialRgbOd3250 = traceStage3250("rgb11_pre_radial_od") {
+            DetectorBinaryEdgeAudit3250.buildPreRadialRgb113250(
+                stillBmp3250 = stillBmp,
+                roiRectGlobal3250 = edgePackOd3250.roiRectGlobal3250,
+                eyeLabel3250 = "OD"
+            )
+        }
+        val preRadialRgbOi3250 = traceStage3250("rgb11_pre_radial_oi") {
+            DetectorBinaryEdgeAudit3250.buildPreRadialRgb113250(
+                stillBmp3250 = stillBmp,
+                roiRectGlobal3250 = edgePackOi3250.roiRectGlobal3250,
+                eyeLabel3250 = "OI"
+            )
+        }
+        check(preRadialRgbOd3250.w3250 == edgePackOd3250.w3250 &&
+              preRadialRgbOd3250.h3250 == edgePackOd3250.h3250)
+        check(preRadialRgbOi3250.w3250 == edgePackOi3250.w3250 &&
+              preRadialRgbOi3250.h3250 == edgePackOi3250.h3250)
+        val officialEdgeInputOdU83250 = preRadialRgbOd3250.edgeU83250
+        val officialEdgeInputOiU83250 = preRadialRgbOi3250.edgeU83250
 
         Log.d(
             TAG,
