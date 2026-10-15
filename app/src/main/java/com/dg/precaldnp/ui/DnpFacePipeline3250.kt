@@ -2520,7 +2520,7 @@ object DnpFacePipeline3250 {
         // =============================================================
         val manualBoxSnapshotPath3250 =
             if (
-                pm.odOkReal && pm.oiOkReal &&
+                (pm.odOkReal || pm.oiOkReal) &&
                 (fitForUi3250.placedOdUsed?.size ?: 0) >= 16 &&
                 (fitForUi3250.placedOiUsed?.size ?: 0) >= 16
             ) {
