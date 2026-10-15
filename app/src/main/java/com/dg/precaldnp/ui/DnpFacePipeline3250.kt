@@ -4480,7 +4480,7 @@ object DnpFacePipeline3250 {
             }
             canvas3250.drawText("V11 REAL $eye3250", 7f, 25f, paint3250)
             canvas3250.drawText("CEJA amarillo / puntos naranja=0.2 verde=1.0", w3250.toFloat() + 7f, 25f, paint3250)
-            canvas3250.drawText("FOTO magenta / FIL alternativo magenta / ruido ROJO", (w3250 * 2).toFloat() + 7f, 25f, paint3250)
+            canvas3250.drawText("FOTO magenta / FIL alternativo AMARILLO / ruido ROJO", (w3250 * 2).toFloat() + 7f, 25f, paint3250)
             var inside3250 = 0
             var outside3250 = 0
             points3250.forEach { p3250 ->
@@ -4525,7 +4525,7 @@ object DnpFacePipeline3250 {
             // inconsistency, independently of anatomical eyebrow classification.
             paint3250.style = Paint.Style.STROKE
             paint3250.strokeWidth = 2f
-            paint3250.color = Color.MAGENTA
+            paint3250.color = Color.YELLOW
             if (alternativeFil3250.size > 2) {
                 val pathAudit3250 = android.graphics.Path()
                 pathAudit3250.moveTo(w3250 * 2f + alternativeFil3250[0].x,
