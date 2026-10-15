@@ -613,17 +613,64 @@ object DnpFacePipeline3250 {
         // BINOC: promedio si los dos iris son consistentes.
         // MONO: el unico iris detectado es suficiente; no usar el punto
         // espejado del ojo ausente para calcular la escala.
-        val irisAuthorityMode3250 = when {
-            irisLeftDiameterForAuthority3250 != null &&
+        // MONOCULAR: elegir EXCLUSIVAMENTE el diametro del iris del ojo
+        // declarado presente. El otro puede tener landmarks fantasma.
+        fun diameterMatchingPupil3250(
+            realPupil3250: PointF,
+            eyeRoi3250: RectF
+        ): Float? {
+            val possibilities3250 = listOfNotNull(
+                if (irisLeftDiameterForAuthority3250 != null && iris.pLeft != null)
+                    iris.pLeft to irisLeftDiameterForAuthority3250
+                else null,
+                if (irisRightDiameterForAuthority3250 != null && iris.pRight != null)
+                    iris.pRight to irisRightDiameterForAuthority3250
+                else null
+            ).filter { (center3250, _) ->
+                center3250.x.isFinite() && center3250.y.isFinite() &&
+                    eyeRoi3250.contains(center3250.x, center3250.y)
+            }
+            val chosen3250 = possibilities3250.minByOrNull { (center3250, _) ->
+                val dx3250 = center3250.x - realPupil3250.x
+                val dy3250 = center3250.y - realPupil3250.y
+                dx3250 * dx3250 + dy3250 * dy3250
+            } ?: return null
+            val distance3250 = kotlin.math.hypot(
+                (chosen3250.first.x - realPupil3250.x).toDouble(),
+                (chosen3250.first.y - realPupil3250.y).toDouble()
+            ).toFloat()
+            return chosen3250.second.takeIf {
+                distance3250 <= max(16f, eyeRoi3250.width() * 0.15f)
+            }
+        }
+        val monoIrisDiameter3250 = when (sp.eyePresence3250) {
+            EyePresence3250.OD_ONLY ->
+                if (pm.odOkReal) diameterMatchingPupil3250(pm.pupilOdDet, boxes.boxOdF)
+                else null
+            EyePresence3250.OI_ONLY ->
+                if (pm.oiOkReal) diameterMatchingPupil3250(pm.pupilOiDet, boxes.boxOiF)
+                else null
+            EyePresence3250.BOTH -> null
+        }
+
+        val irisAuthorityMode3250 = when (sp.eyePresence3250) {
+            EyePresence3250.OD_ONLY ->
+                if (monoIrisDiameter3250 != null) "MONO_OD" else "INVALID_MONO_OD"
+            EyePresence3250.OI_ONLY ->
+                if (monoIrisDiameter3250 != null) "MONO_OI" else "INVALID_MONO_OI"
+            EyePresence3250.BOTH -> when {
+                irisLeftDiameterForAuthority3250 != null &&
+                    irisRightDiameterForAuthority3250 != null &&
+                    irisAsymmetryForAuthority3250 <= 5f -> "BINOC"
+                irisLeftDiameterForAuthority3250 != null &&
+                    irisRightDiameterForAuthority3250 == null -> "MONO_VISUAL_LEFT"
                 irisRightDiameterForAuthority3250 != null &&
-                irisAsymmetryForAuthority3250 <= 5f -> "BINOC"
-            irisLeftDiameterForAuthority3250 != null &&
-                irisRightDiameterForAuthority3250 == null -> "MONO_VISUAL_LEFT"
-            irisRightDiameterForAuthority3250 != null &&
-                irisLeftDiameterForAuthority3250 == null -> "MONO_VISUAL_RIGHT"
-            else -> "INVALID"
+                    irisLeftDiameterForAuthority3250 == null -> "MONO_VISUAL_RIGHT"
+                else -> "INVALID"
+            }
         }
         val irisScaleAuthority3250 = when (irisAuthorityMode3250) {
+            "MONO_OD", "MONO_OI" -> monoIrisDiameter3250!! / 11.7f
             "BINOC" -> (irisLeftDiameterForAuthority3250!! +
                 irisRightDiameterForAuthority3250!!) / 2f / 11.7f
             "MONO_VISUAL_LEFT" -> irisLeftDiameterForAuthority3250!! / 11.7f
@@ -643,6 +690,8 @@ object DnpFacePipeline3250 {
         }
         Log.d(TAG, "IRIS_SCALE_AUTHORITY3250 valid=true " +
             "mode=$irisAuthorityMode3250 " +
+            "userEyePresence=${sp.eyePresence3250} " +
+            "monoSelectedDiameterPx=$monoIrisDiameter3250 " +
             "leftPx=$irisLeftDiameterForAuthority3250 " +
             "rightPx=$irisRightDiameterForAuthority3250 " +
             "asymPct=$irisAsymmetryForAuthority3250 " +
