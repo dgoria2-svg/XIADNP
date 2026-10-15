@@ -608,30 +608,46 @@ object DnpFacePipeline3250 {
                 200f * abs(irisLeftDiameterForAuthority3250 - irisRightDiameterForAuthority3250) /
                     (irisLeftDiameterForAuthority3250 + irisRightDiameterForAuthority3250)
             else Float.NaN
-        val irisScaleAuthority3250 =
-            if (iris.ok && irisLeftDiameterForAuthority3250 != null &&
+        // BINOC: promedio si los dos iris son consistentes.
+        // MONO: el unico iris detectado es suficiente; no usar el punto
+        // espejado del ojo ausente para calcular la escala.
+        val irisAuthorityMode3250 = when {
+            irisLeftDiameterForAuthority3250 != null &&
                 irisRightDiameterForAuthority3250 != null &&
-                irisAsymmetryForAuthority3250 <= 5f)
-                ((irisLeftDiameterForAuthority3250 +
-                    irisRightDiameterForAuthority3250) / 2f / 11.7f)
-                    .takeIf { it.isFinite() && it in 3f..12f }
-            else null
+                irisAsymmetryForAuthority3250 <= 5f -> "BINOC"
+            irisLeftDiameterForAuthority3250 != null &&
+                irisRightDiameterForAuthority3250 == null -> "MONO_VISUAL_LEFT"
+            irisRightDiameterForAuthority3250 != null &&
+                irisLeftDiameterForAuthority3250 == null -> "MONO_VISUAL_RIGHT"
+            else -> "INVALID"
+        }
+        val irisScaleAuthority3250 = when (irisAuthorityMode3250) {
+            "BINOC" -> (irisLeftDiameterForAuthority3250!! +
+                irisRightDiameterForAuthority3250!!) / 2f / 11.7f
+            "MONO_VISUAL_LEFT" -> irisLeftDiameterForAuthority3250!! / 11.7f
+            "MONO_VISUAL_RIGHT" -> irisRightDiameterForAuthority3250!! / 11.7f
+            else -> Float.NaN
+        }.takeIf { iris.ok && it.isFinite() && it in 3f..12f }
+
         if (irisScaleAuthority3250 == null) {
             Log.w(TAG, "IRIS_SCALE_AUTHORITY3250 valid=false " +
+                "mode=$irisAuthorityMode3250 " +
                 "left=$irisLeftDiameterForAuthority3250 right=$irisRightDiameterForAuthority3250 " +
                 "asymPct=$irisAsymmetryForAuthority3250 fallback=NONE")
             return recoverableMeasureOut3250(
                 savedUri = savedUri,
-                reason3250 = "Experimento iris: se necesitan dos diametros fiables."
+                reason3250 = "Experimento iris: ningun diametro util o referencias contradictorias."
             )
         }
         Log.d(TAG, "IRIS_SCALE_AUTHORITY3250 valid=true " +
+            "mode=$irisAuthorityMode3250 " +
             "leftPx=$irisLeftDiameterForAuthority3250 " +
             "rightPx=$irisRightDiameterForAuthority3250 " +
             "asymPct=$irisAsymmetryForAuthority3250 " +
             "pxmm=$irisScaleAuthority3250 " +
             "guess65=$legacyGuess65Pxmm3250 " +
-            "authority=IRIS_11_7_BINOCULAR_PRE_ROI")
+            "realOd=${pm.odOkReal} realOi=${pm.oiOkReal} " +
+            "authority=IRIS_11_7_PRE_ROI singleIrisAllowed=true")
 
         // El Global Frame sigue calculándose y se conserva como auditoría de posición.
         // La autoridad de recorte vuelve al ROI per-eye estable: midline + pupila real + FIL esperado.
@@ -4377,20 +4393,55 @@ object DnpFacePipeline3250 {
         val hF = stillBmp.height.toFloat()
 
         // 1) Pupilas oficiales: LANDMARKS si existen, si no cascade
+        val leftIrisUsable3250 =
+            iris.pLeft?.let { it.x.isFinite() && it.y.isFinite() } == true &&
+                iris.leftIrisDiameterPx3250?.let { it.isFinite() && it > 20f } == true
+        val rightIrisUsable3250 =
+            iris.pRight?.let { it.x.isFinite() && it.y.isFinite() } == true &&
+                iris.rightIrisDiameterPx3250?.let { it.isFinite() && it > 20f } == true
         val pupilPick: PupilPick =
-            if (iris.ok && iris.pLeft != null && iris.pRight != null) {
+            if (iris.ok && leftIrisUsable3250 && rightIrisUsable3250) {
                 val (od0, oi0) = assignIrisToBoxes(
-                    iris.pLeft,
-                    iris.pRight,
+                    iris.pLeft!!,
+                    iris.pRight!!,
                     boxes.boxOdF,
                     boxes.boxOiF
                 )
                 PupilPick(
-                    od = od0,
-                    oi = oi0,
-                    odDetected3250 = true,
-                    oiDetected3250 = true,
+                    od = od0, oi = oi0,
+                    odDetected3250 = true, oiDetected3250 = true,
                     src = "iris"
+                )
+            } else if (iris.ok && (leftIrisUsable3250 || rightIrisUsable3250)) {
+                // Una pupila real y otra AUSENTE: el ROI contrario puede usar
+                // un centro de caja como semilla, pero NUNCA como DNP real.
+                val real3250 = if (leftIrisUsable3250) iris.pLeft!! else iris.pRight!!
+                val inOd3250 = boxes.boxOdF.contains(real3250.x, real3250.y)
+                val inOi3250 = boxes.boxOiF.contains(real3250.x, real3250.y)
+                val belongsOd3250 = when {
+                    inOd3250 && !inOi3250 -> true
+                    inOi3250 && !inOd3250 -> false
+                    else -> {
+                        val dxOd3250 = real3250.x - boxes.boxOdF.centerX()
+                        val dyOd3250 = real3250.y - boxes.boxOdF.centerY()
+                        val dxOi3250 = real3250.x - boxes.boxOiF.centerX()
+                        val dyOi3250 = real3250.y - boxes.boxOiF.centerY()
+                        dxOd3250 * dxOd3250 + dyOd3250 * dyOd3250 <=
+                            dxOi3250 * dxOi3250 + dyOi3250 * dyOi3250
+                    }
+                }
+                Log.d(TAG, "IRIS_MONOCULAR_PUPIL3250 " +
+                    "real=${if (belongsOd3250) "OD" else "OI"} " +
+                    "leftUsable=$leftIrisUsable3250 rightUsable=$rightIrisUsable3250 " +
+                    "missingPupil=NOT_FOR_METRICS")
+                PupilPick(
+                    od = if (belongsOd3250) real3250
+                        else PointF(boxes.boxOdF.centerX(), boxes.boxOdF.centerY()),
+                    oi = if (!belongsOd3250) real3250
+                        else PointF(boxes.boxOiF.centerX(), boxes.boxOiF.centerY()),
+                    odDetected3250 = belongsOd3250,
+                    oiDetected3250 = !belongsOd3250,
+                    src = "iris_mono"
                 )
             } else {
                 detectPupilsAssignOdOi(stillBmp, boxes.boxOdF, boxes.boxOiF, pupilEngine)
