@@ -372,7 +372,23 @@ class DnpFaceCaptureActivity : ComponentActivity() {
                             )
 
                             if (shotHint3250 != null) {
-                                lastShotHint3250 = shotHint3250
+                                // El ojo de trabajo no obliga a que exista OD.
+                                // Si el único BOX real es OI, tanto autodisparo
+                                // como captura manual deben poder seguir.
+                                val useOi3250 =
+                                    shotHint3250.leftBoxPreview != null &&
+                                    shotHint3250.leftBoxReal3250 &&
+                                    (shotHint3250.rightBoxPreview == null ||
+                                        !shotHint3250.rightBoxReal3250)
+                                val actualHint3250 = shotHint3250.copy(
+                                    workEye3250 = if (useOi3250)
+                                        WorkEye3250.LEFT_OI else WorkEye3250.RIGHT_OD
+                                )
+                                lastShotHint3250 = actualHint3250
+                                if (useOi3250) {
+                                    Log.d(TAG, "MONO_CAPTURE_WORK_EYE3250 " +
+                                        "selected=OI source=ONLY_REAL_BOX")
+                                }
                                 overlay.postInvalidateOnAnimation()
                             } else {
                                 Log.w(
