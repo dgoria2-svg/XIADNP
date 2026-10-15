@@ -1020,6 +1020,7 @@ object DetectorBinaryEdgeAudit3250 {
      * No cambia el detector vectorial ni elimina píxeles por anatomía.
      */
     fun buildPreRadialRgb113250(
+        ctx3250: Context,
         stillBmp3250: Bitmap,
         roiRectGlobal3250: Rect,
         eyeLabel3250: String
@@ -1031,6 +1032,13 @@ object DetectorBinaryEdgeAudit3250 {
         )
         val edge3250 = vector3250.edgePostU83250.copyOf()
         val nonzero3250 = edge3250.count { (it.toInt() and 255) != 0 }
+        saveU8Png3250(
+            ctx3250 = ctx3250,
+            dataU83250 = edge3250,
+            w3250 = vector3250.w3250,
+            h3250 = vector3250.h3250,
+            baseName3250 = "RGB11_PRE_RADIAL_RAW_${eyeLabel3250}_3250"
+        )
         Log.d(TAG, "RGB11_PRE_RADIAL3250[$eyeLabel3250] " +
             "source=DI_ZENZO_RGB_P99_NMS " +
             "roi=${vector3250.w3250}x${vector3250.h3250} " +
