@@ -1438,7 +1438,7 @@ object DnpFacePipeline3250 {
             irisDiameterPx3250: Float?,
             irisPxmm3250: Float?,
             oldGuessPxmm3250: Float,
-            roiRectGlobal3250: Rect
+            roiRectGlobal3250: android.graphics.Rect
         ) {
             val margin3250 = 52
             val output3250 = android.graphics.Bitmap.createBitmap(
@@ -1457,7 +1457,7 @@ object DnpFacePipeline3250 {
             )
             val photoCrop3250 = try {
                 android.graphics.Bitmap.createBitmap(
-                    stillBmp, roiRectGlobal3250.x, roiRectGlobal3250.y, w3250, h3250
+                    stillBmp, roiRectGlobal3250.left, roiRectGlobal3250.top, w3250, h3250
                 )
             } catch (error3250: RuntimeException) {
                 Log.w(TAG, "RGB11_IRIS_PHOTO_CROP3250[$side3250] invalid_roi", error3250)
