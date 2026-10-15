@@ -4121,17 +4121,43 @@ object DnpFacePipeline3250 {
         sp: DnpShotHint3250
     ): BoxesPack3250 {
 
-        // Contrato 3250: LEFT = OI, RIGHT = OD.
-        // No hay baseline inventado. Si no hay box real ni pupil ROI, falla el contrato.
-        val boxOiPreviewNN =
-            sp.leftBoxPreview ?: sp.leftPupilRoiPreview ?: error(
-                "BOX_CONTRACT_FAIL3250[OI] missing leftBoxPreview/leftPupilRoiPreview"
+        // Contrato: el ROI de un ojo ausente puede SER ESTIMADO
+        // solamente para geometria de captura. Nunca declara pupila real.
+        // Si hay al menos un ROI, espejamos su rectangulo de PREVIEW.
+        val boxOiRaw3250 = sp.leftBoxPreview ?: sp.leftPupilRoiPreview
+        val boxOdRaw3250 = sp.rightBoxPreview ?: sp.rightPupilRoiPreview
+        if (boxOiRaw3250 == null && boxOdRaw3250 == null) {
+            error("BOX_CONTRACT_FAIL3250 no eye ROI supplied")
+        }
+        val midXPreview3250 = sp.midlineXPreview3250
+            ?.takeIf { it.isFinite() && it in 0f..sp.previewWidth.toFloat() }
+            ?: sp.previewWidth * 0.5f
+        fun mirrorPreviewRoi3250(r3250: RectF): RectF {
+            val mirrored3250 = RectF(
+                2f * midXPreview3250 - r3250.right,
+                r3250.top,
+                2f * midXPreview3250 - r3250.left,
+                r3250.bottom
             )
-
-        val boxOdPreviewNN =
-            sp.rightBoxPreview ?: sp.rightPupilRoiPreview ?: error(
-                "BOX_CONTRACT_FAIL3250[OD] missing rightBoxPreview/rightPupilRoiPreview"
+            val w3250 = sp.previewWidth.toFloat()
+            val h3250 = sp.previewHeight.toFloat()
+            return RectF(
+                mirrored3250.left.coerceIn(0f, w3250),
+                mirrored3250.top.coerceIn(0f, h3250),
+                mirrored3250.right.coerceIn(0f, w3250),
+                mirrored3250.bottom.coerceIn(0f, h3250)
             )
+        }
+        val boxOiPreviewNN = boxOiRaw3250
+            ?: mirrorPreviewRoi3250(requireNotNull(boxOdRaw3250))
+        val boxOdPreviewNN = boxOdRaw3250
+            ?: mirrorPreviewRoi3250(requireNotNull(boxOiRaw3250))
+        if (boxOiRaw3250 == null || boxOdRaw3250 == null) {
+            Log.w(TAG, "MONO_BOX_ROI3250 " +
+                "missing=${if (boxOiRaw3250 == null) "OI" else "OD"} " +
+                "source=MIRRORED_PREVIEW_ROI_ONLY " +
+                "midXPreview=$midXPreview3250 pupilValidity=UNCHANGED")
+        }
 
         val leftIsReal = (sp.leftBoxPreview != null && sp.leftBoxReal3250)     // OI
         val rightIsReal = (sp.rightBoxPreview != null && sp.rightBoxReal3250) // OD
