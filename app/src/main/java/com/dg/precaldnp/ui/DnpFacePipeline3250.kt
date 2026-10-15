@@ -594,6 +594,45 @@ object DnpFacePipeline3250 {
         }
 
 // 5) ROI packs ANTES del edge map
+        // Iris binocular: autoridad desde el ROI, no solamente en metricas.
+        // 11.7mm es una referencia anatomica, pendiente de validar vs plano FIL.
+        val legacyGuess65Pxmm3250 =
+            (abs(pm.pupilOiForRoi.x - pm.pupilOdForRoi.x) / 65f).coerceIn(3f, 12f)
+        val irisLeftDiameterForAuthority3250 =
+            iris.leftIrisDiameterPx3250?.takeIf { it.isFinite() && it > 20f }
+        val irisRightDiameterForAuthority3250 =
+            iris.rightIrisDiameterPx3250?.takeIf { it.isFinite() && it > 20f }
+        val irisAsymmetryForAuthority3250 =
+            if (irisLeftDiameterForAuthority3250 != null &&
+                irisRightDiameterForAuthority3250 != null)
+                200f * abs(irisLeftDiameterForAuthority3250 - irisRightDiameterForAuthority3250) /
+                    (irisLeftDiameterForAuthority3250 + irisRightDiameterForAuthority3250)
+            else Float.NaN
+        val irisScaleAuthority3250 =
+            if (iris.ok && irisLeftDiameterForAuthority3250 != null &&
+                irisRightDiameterForAuthority3250 != null &&
+                irisAsymmetryForAuthority3250 <= 5f)
+                ((irisLeftDiameterForAuthority3250 +
+                    irisRightDiameterForAuthority3250) / 2f / 11.7f)
+                    .takeIf { it.isFinite() && it in 3f..12f }
+            else null
+        if (irisScaleAuthority3250 == null) {
+            Log.w(TAG, "IRIS_SCALE_AUTHORITY3250 valid=false " +
+                "left=$irisLeftDiameterForAuthority3250 right=$irisRightDiameterForAuthority3250 " +
+                "asymPct=$irisAsymmetryForAuthority3250 fallback=NONE")
+            return recoverableMeasureOut3250(
+                savedUri = savedUri,
+                reason3250 = "Experimento iris: se necesitan dos diametros fiables."
+            )
+        }
+        Log.d(TAG, "IRIS_SCALE_AUTHORITY3250 valid=true " +
+            "leftPx=$irisLeftDiameterForAuthority3250 " +
+            "rightPx=$irisRightDiameterForAuthority3250 " +
+            "asymPct=$irisAsymmetryForAuthority3250 " +
+            "pxmm=$irisScaleAuthority3250 " +
+            "guess65=$legacyGuess65Pxmm3250 " +
+            "authority=IRIS_11_7_BINOCULAR_PRE_ROI")
+
         // El Global Frame sigue calculándose y se conserva como auditoría de posición.
         // La autoridad de recorte vuelve al ROI per-eye estable: midline + pupila real + FIL esperado.
         val roiSrc = traceStage3250("build_roi_legacy_geometry") {
@@ -605,7 +644,8 @@ object DnpFacePipeline3250 {
                 pm = pm,
                 filHboxMm = filHboxMm,
                 filVboxMm = filVboxMm,
-                saveRingRoiDebug = saveRingRoiDebug
+                saveRingRoiDebug = saveRingRoiDebug,
+                pxPerMmGuessOverride3250 = irisScaleAuthority3250
             )
         }
 
@@ -653,12 +693,13 @@ object DnpFacePipeline3250 {
             "odPxmm=$irisPxPerMmOdAudit3250 oiPxmm=$irisPxPerMmOiAudit3250 " +
             "meanPxmm=$irisPxPerMmMeanAudit3250 " +
             "asymPct=$irisScaleAsymmetryPctAudit3250 " +
-            "guess65Pxmm=${roiSrc.pxPerMmGuessFace} " +
-            "authority=AUDIT_ONLY plane=IRIS_NOT_FRAME")
+            "guess65Pxmm=$legacyGuess65Pxmm3250 " +
+            "roiActivePxmm=${roiSrc.pxPerMmGuessFace} " +
+            "authority=IRIS_EXPERIMENT plane=IRIS_NOT_FRAME")
 
         Log.d(
             TAG,
-            "ROI_AUTHORITY3250 source=LEGACY_MIDLINE_4060 " +
+            "ROI_AUTHORITY3250 source=IRIS11_7_MIDLINE_4060 " +
                     "globalFrameAuditOnly=${roiFrame3250 != null} " +
                     "od=${roiSrc.roiOdRectF} oi=${roiSrc.roiOiRectF}"
         )
@@ -1565,7 +1606,7 @@ object DnpFacePipeline3250 {
             pupilLocal3250 = edgePupilOdLocal3250,
             irisDiameterPx3250 = irisDiameterOdAudit3250,
             irisPxmm3250 = irisPxPerMmOdAudit3250,
-            oldGuessPxmm3250 = roiSrc.pxPerMmGuessFace,
+            oldGuessPxmm3250 = legacyGuess65Pxmm3250,
             roiRectGlobal3250 = edgePackOd3250.roiRectGlobal3250
         )
         dumpRgb11PolylineStages3250("OI", officialEdgeInputOiU83250,
@@ -1581,7 +1622,7 @@ object DnpFacePipeline3250 {
             pupilLocal3250 = edgePupilOiLocal3250,
             irisDiameterPx3250 = irisDiameterOiAudit3250,
             irisPxmm3250 = irisPxPerMmOiAudit3250,
-            oldGuessPxmm3250 = roiSrc.pxPerMmGuessFace,
+            oldGuessPxmm3250 = legacyGuess65Pxmm3250,
             roiRectGlobal3250 = edgePackOi3250.roiRectGlobal3250
         )
 
@@ -4476,7 +4517,8 @@ object DnpFacePipeline3250 {
         pm: PupilsMidPack3250,
         filHboxMm: Double,
         filVboxMm: Double,
-        saveRingRoiDebug: Boolean
+        saveRingRoiDebug: Boolean,
+        pxPerMmGuessOverride3250: Float? = null
     ): RoiSrcPack3250 {
 
         val browBottomOdY: Float?
@@ -4503,13 +4545,14 @@ object DnpFacePipeline3250 {
         }
 
         val distPupPx = abs(pm.pupilOiForRoi.x - pm.pupilOdForRoi.x)
-        val pxPerMmGuessFace = (distPupPx / 65f).coerceIn(3.0f, 12.0f)
-        Log.d(
-            TAG,
-            "DEBUG_FALLBACK_65_NOT_OFFICIAL metricSource=DEBUG_FALLBACK_65_NOT_OFFICIAL " +
-                    "official=false reason=roi_initial_pxmm_guess_only distPupPx=${fmt13250(distPupPx)} " +
-                    "pxPerMmGuess=${fmt13250(pxPerMmGuessFace)}"
-        )
+        val guess65Pxmm3250 = (distPupPx / 65f).coerceIn(3.0f, 12.0f)
+        val pxPerMmGuessFace =
+            pxPerMmGuessOverride3250?.takeIf { it.isFinite() && it > 0f }
+                ?: guess65Pxmm3250
+        Log.d(TAG, "ROI_SCALE_CONTRACT3250 " +
+            "source=${if (pxPerMmGuessOverride3250 != null) "IRIS_BINOCULAR" else "LEGACY_65"} " +
+            "guess65=$guess65Pxmm3250 selectedPxmm=$pxPerMmGuessFace " +
+            "expHboxPx=${filHboxMm * pxPerMmGuessFace}")
 
         val expWpx = (filHboxMm.toFloat() * pxPerMmGuessFace)
         val expHpx = (filVboxMm.toFloat() * pxPerMmGuessFace)
