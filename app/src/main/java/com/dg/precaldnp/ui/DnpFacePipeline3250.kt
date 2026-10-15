@@ -4352,34 +4352,32 @@ object DnpFacePipeline3250 {
         val skin3250 = if (values3250.isEmpty()) 180f else values3250[values3250.size / 2]
         // La referencia de piel es sólo un umbral inicial de contraste.
         val threshold3250 = skin3250 * 0.62f
-        for (y3250 in 1 until h3250 - 1) {
-            for (x3250 in 1 until w3250 - 1) {
-                val idx3250 = y3250 * w3250 + x3250
-                if ((anatomy3250[idx3250].toInt() and 255) == 0) continue
-                if (luminance3250[idx3250] >= threshold3250) continue
-                // Protegemos una banda de 3 px alrededor de la hipótesis FIL.
-                // No la utilizamos como verdad geométrica.
-                val p3250 = PointF(x3250.toFloat(), y3250.toFloat())
-                var nearFil3250 = false
-                if (fil3250.size > 2) {
-                    for (j3250 in fil3250.indices) {
-                        val a3250 = fil3250[j3250]
-                        val b3250 = fil3250[(j3250 + 1) % fil3250.size]
-                        val dx3250 = b3250.x - a3250.x
-                        val dy3250 = b3250.y - a3250.y
-                        val length23250 = dx3250 * dx3250 + dy3250 * dy3250
-                        val t3250 = if (length23250 < 0.0001f) 0f else
-                            (((p3250.x - a3250.x) * dx3250 +
-                              (p3250.y - a3250.y) * dy3250) / length23250).coerceIn(0f, 1f)
-                        val ex3250 = p3250.x - a3250.x - t3250 * dx3250
-                        val ey3250 = p3250.y - a3250.y - t3250 * dy3250
-                        if (ex3250 * ex3250 + ey3250 * ey3250 <= 9f) {
-                            nearFil3250 = true
-                            break
-                        }
+        val protectedFil3250 = BooleanArray(w3250 * h3250)
+        if (fil3250.size > 2) {
+            for (j3250 in fil3250.indices) {
+                val a3250 = fil3250[j3250]
+                val b3250 = fil3250[(j3250 + 1) % fil3250.size]
+                val length3250 = hypot(b3250.x - a3250.x, b3250.y - a3250.y)
+                val steps3250 = max(1, (length3250 * 2f).roundToInt())
+                for (step3250 in 0..steps3250) {
+                    val t3250 = step3250.toFloat() / steps3250
+                    val x3250 = (a3250.x + (b3250.x - a3250.x) * t3250).roundToInt()
+                    val y3250 = (a3250.y + (b3250.y - a3250.y) * t3250).roundToInt()
+                    for (dy3250 in -3..3) for (dx3250 in -3..3) {
+                        if (dx3250 * dx3250 + dy3250 * dy3250 > 9) continue
+                        val xx3250 = x3250 + dx3250
+                        val yy3250 = y3250 + dy3250
+                        if (xx3250 in 0 until w3250 && yy3250 in 0 until h3250)
+                            protectedFil3250[yy3250 * w3250 + xx3250] = true
                     }
                 }
-                if (!nearFil3250) result3250[idx3250] = 255.toByte()
+            }
+        }
+        for (i3250 in result3250.indices) {
+            if ((anatomy3250[i3250].toInt() and 255) != 0 &&
+                luminance3250[i3250] < threshold3250 &&
+                !protectedFil3250[i3250]) {
+                result3250[i3250] = 255.toByte()
             }
         }
         return result3250
