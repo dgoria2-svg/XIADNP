@@ -7,6 +7,8 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Color
+import android.graphics.Canvas
+import android.graphics.Paint
 import android.graphics.Matrix
 import android.graphics.PointF
 import android.graphics.RectF
@@ -78,6 +80,7 @@ object DnpFacePipeline3250 {
     private const val TAG = "DnpFacePipeline3250"
 
     private const val DEBUG_SAVE_PIPELINE_DRAWINGS_3250 = false
+    private const val DEBUG_V10_BROW_GALLERY_3250 = true
     private const val DEBUG_COLLECT_BURST_FUSED_EVIDENCE_3250 = false
 
     // Activar evidencia #11 únicamente para el BOX manual.
@@ -2046,6 +2049,27 @@ object DnpFacePipeline3250 {
                 evidenceBinaryW3250 = rgbVectorCorridorOi3250.w3250,
                 evidenceBinaryH3250 = rgbVectorCorridorOi3250.h3250,
                 browAuditMaskU83250 = edgeAnatomyMasksOi3250.browV10AuditMaskU83250
+            )
+        }
+
+        // ÚNICO PNG de auditoría habilitado: binario #11 + referencia anatómica
+        // y puntos realmente seleccionados por V10. No modifica ningún resultado.
+        if (DEBUG_V10_BROW_GALLERY_3250) {
+            saveV10BrowReality3250(
+                ctx, "OD", rgbVectorCorridorOd3250?.edgeU83250,
+                rgbVectorCorridorOd3250?.w3250 ?: 0,
+                rgbVectorCorridorOd3250?.h3250 ?: 0,
+                edgeAnatomyMasksOd3250.browV10AuditMaskU83250,
+                manualFit11Od3250.pairedEvidencePtsPx3250,
+                manualFit11Od3250.transformedFilPtsPx3250
+            )
+            saveV10BrowReality3250(
+                ctx, "OI", rgbVectorCorridorOi3250?.edgeU83250,
+                rgbVectorCorridorOi3250?.w3250 ?: 0,
+                rgbVectorCorridorOi3250?.h3250 ?: 0,
+                edgeAnatomyMasksOi3250.browV10AuditMaskU83250,
+                manualFit11Oi3250.pairedEvidencePtsPx3250,
+                manualFit11Oi3250.transformedFilPtsPx3250
             )
         }
 
@@ -4292,6 +4316,100 @@ object DnpFacePipeline3250 {
             Bitmap.createBitmap(src, roi.left, roi.top, w, h)
         } catch (_: Throwable) {
             null
+        }
+    }
+
+    // V11 real: izquierda binario recibido por V10; derecha el mismo binario
+    // con referencia anatómica amarilla y evidencias V10 ponderadas.
+    private fun saveV10BrowReality3250(
+        ctx3250: Context, eye3250: String, edge3250: ByteArray?,
+        w3250: Int, h3250: Int, brow3250: ByteArray?,
+        points3250: List<PointF>, fil3250: List<PointF>
+    ) {
+        if (edge3250 == null || w3250 <= 0 || h3250 <= 0 ||
+            edge3250.size < w3250 * h3250 || brow3250 == null ||
+            brow3250.size < w3250 * h3250) {
+            Log.w(TAG, "V10_BROW_REALITY3250[$eye3250] skipped=invalid_dimensions")
+            return
+        }
+        try {
+            val px3250 = IntArray(w3250 * h3250)
+            val overlay3250 = IntArray(w3250 * h3250)
+            var browNz3250 = 0
+            for (i3250 in px3250.indices) {
+                val edgeOn3250 = (edge3250[i3250].toInt() and 255) != 0
+                val maskOn3250 = (brow3250[i3250].toInt() and 255) != 0
+                px3250[i3250] = if (edgeOn3250) Color.WHITE else Color.BLACK
+                overlay3250[i3250] = when {
+                    maskOn3250 && edgeOn3250 -> Color.rgb(255, 170, 40)
+                    maskOn3250 -> Color.rgb(96, 70, 16)
+                    edgeOn3250 -> Color.WHITE
+                    else -> Color.BLACK
+                }
+                if (maskOn3250) browNz3250++
+            }
+            val bmp3250 = Bitmap.createBitmap(w3250 * 2, h3250 + 38, Bitmap.Config.ARGB_8888)
+            val canvas3250 = Canvas(bmp3250)
+            canvas3250.drawColor(Color.BLACK)
+            val raw3250 = Bitmap.createBitmap(px3250, w3250, h3250, Bitmap.Config.ARGB_8888)
+            val marked3250 = Bitmap.createBitmap(overlay3250, w3250, h3250, Bitmap.Config.ARGB_8888)
+            canvas3250.drawBitmap(raw3250, 0f, 38f, null)
+            canvas3250.drawBitmap(marked3250, w3250.toFloat(), 38f, null)
+            val paint3250 = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                textSize = 19f; color = Color.WHITE; strokeWidth = 2f
+            }
+            canvas3250.drawText("V11 REAL $eye3250", 7f, 25f, paint3250)
+            canvas3250.drawText("CEJA amarillo / puntos naranja=0.2 verde=1.0", w3250.toFloat() + 7f, 25f, paint3250)
+            var inside3250 = 0
+            var outside3250 = 0
+            points3250.forEach { p3250 ->
+                val x3250 = p3250.x.roundToInt()
+                val y3250 = p3250.y.roundToInt()
+                if (x3250 in 0 until w3250 && y3250 in 0 until h3250) {
+                    val inBrow3250 = (brow3250[y3250 * w3250 + x3250].toInt() and 255) != 0
+                    paint3250.color = if (inBrow3250) Color.rgb(255, 80, 0) else Color.rgb(0, 255, 100)
+                    canvas3250.drawCircle(w3250 + p3250.x, p3250.y + 38f, 2.5f, paint3250)
+                    if (inBrow3250) inside3250++ else outside3250++
+                }
+            }
+            paint3250.color = Color.CYAN
+            paint3250.style = Paint.Style.STROKE
+            paint3250.strokeWidth = 2f
+            if (fil3250.size > 2) {
+                val path3250 = android.graphics.Path()
+                path3250.moveTo(w3250 + fil3250[0].x, fil3250[0].y + 38f)
+                for (i3250 in 1 until fil3250.size) {
+                    path3250.lineTo(w3250 + fil3250[i3250].x, fil3250[i3250].y + 38f)
+                }
+                path3250.close()
+                canvas3250.drawPath(path3250, paint3250)
+            }
+            val values3250 = ContentValues().apply {
+                put(MediaStore.Images.Media.DISPLAY_NAME,
+                    "V10_BROW_REALITY_${eye3250}_${System.currentTimeMillis()}.png")
+                put(MediaStore.Images.Media.MIME_TYPE, "image/png")
+                put(MediaStore.Images.Media.RELATIVE_PATH, "Pictures/medirDNP")
+                put(MediaStore.Images.Media.IS_PENDING, 1)
+            }
+            val resolver3250 = ctx3250.contentResolver
+            val uri3250 = resolver3250.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values3250)
+                ?: error("MediaStore insert failed")
+            try {
+                resolver3250.openOutputStream(uri3250)?.use { stream3250 ->
+                    check(bmp3250.compress(Bitmap.CompressFormat.PNG, 100, stream3250))
+                } ?: error("MediaStore stream failed")
+                values3250.clear()
+                values3250.put(MediaStore.Images.Media.IS_PENDING, 0)
+                resolver3250.update(uri3250, values3250, null, null)
+                Log.d(TAG, "V10_BROW_REALITY3250[$eye3250] saved=$uri3250 maskNZ=$browNz3250 pointsBrow=$inside3250 pointsOther=$outside3250")
+            } catch (t3250: Throwable) {
+                resolver3250.delete(uri3250, null, null)
+                throw t3250
+            } finally {
+                raw3250.recycle(); marked3250.recycle(); bmp3250.recycle()
+            }
+        } catch (t3250: Throwable) {
+            Log.e(TAG, "V10_BROW_REALITY3250[$eye3250] save failed", t3250)
         }
     }
 
