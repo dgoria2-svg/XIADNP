@@ -2036,8 +2036,18 @@ object DnpFacePipeline3250 {
                     },
 
                 // FIL físico exacto de OD, expresado en milímetros.
-                filPtsMm3250 = filPriorOd3250.ptsMm3250
+                filPtsMm3250 = filPriorOd3250.ptsMm3250,
+                // EXPERIMENTO IRIS: bandas estrechas para pares V7/V8 y RADIAL.
+                widthSearchTolFrac3250 = 0.055f,
+                widthTolFrac3250 = 0.055f
             )
+
+        Log.d(TAG, "IRIS_V789_PAIR_POLICY3250 " +
+            "roiPxmm=${roiSrc.pxPerMmGuessFace} " +
+            "targetHboxPx=${filHboxMm * roiSrc.pxPerMmGuessFace} " +
+            "v7v8WidthSearchTolFrac=0.055 radialWidthTolFrac=0.055 " +
+            "v9ScaleMaxDeviationFrac=0.040 authority=IRIS_11_7 " +
+            "sameScaleForBothEyes=true")
 
         fun logV9IrisScaleCompare3250(
             side3250: String, irisScalePxmm3250: Float?,
@@ -2155,7 +2165,10 @@ object DnpFacePipeline3250 {
                     },
 
                 // FIL físico exacto de OI, expresado en milímetros.
-                filPtsMm3250 = filPriorOi3250.ptsMm3250
+                filPtsMm3250 = filPriorOi3250.ptsMm3250,
+                // EXPERIMENTO IRIS: bandas estrechas para pares V7/V8 y RADIAL.
+                widthSearchTolFrac3250 = 0.055f,
+                widthTolFrac3250 = 0.055f
             )
 
         val radialHoleSelectionOi3250 =
