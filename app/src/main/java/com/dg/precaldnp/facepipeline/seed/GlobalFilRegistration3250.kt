@@ -253,6 +253,25 @@ object GlobalFilRegistration3250 {
         val pairedEvidencePts3250 =
             pairedColumns3250.map { it.observedPointPx3250 }
 
+        // Audit-only robust radial isolation: detect short, isolated deviations
+        // from neighbouring rays, regardless of whether they are eyebrows.
+        // Never delete a pixel or change the official radial correspondences.
+        val radialNoiseMask3250 =
+            if (binaryEvidenceValid3250) buildRadialNoiseAuditMask3250(
+                pairedColumns3250, evidenceBinaryW3250, evidenceBinaryH3250,
+                scale3250, eye3250
+            ) else null
+        val combinedSuspicionMask3250 =
+            if (binaryEvidenceValid3250 && radialNoiseMask3250 != null) {
+                ByteArray(evidenceBinaryW3250 * evidenceBinaryH3250) { i3250 ->
+                    if ((radialNoiseMask3250[i3250].toInt() and 255) != 0 ||
+                        (browAuditMaskU83250 != null &&
+                            browAuditMaskU83250.size > i3250 &&
+                            (browAuditMaskU83250[i3250].toInt() and 255) != 0))
+                        255.toByte() else 0
+                }
+            } else browAuditMaskU83250
+
         val absDeltaMm3250 =
             pairedColumns3250
                 .map { abs(it.deltaRadiusPx3250) / scale3250 }
@@ -298,9 +317,9 @@ object GlobalFilRegistration3250 {
 
         var best3250: Candidate3250? = null
         var browBest3250: Candidate3250? = null
-        val browAuditValid3250 = browAuditMaskU83250 != null &&
+        val browAuditValid3250 = combinedSuspicionMask3250 != null &&
             evidenceBinaryW3250 > 0 && evidenceBinaryH3250 > 0 &&
-            browAuditMaskU83250.size >= evidenceBinaryW3250 * evidenceBinaryH3250
+            combinedSuspicionMask3250.size >= evidenceBinaryW3250 * evidenceBinaryH3250
         var candidateCount3250 = 0
 
         fun better3250(candidate3250: Candidate3250, current3250: Candidate3250?): Boolean {
@@ -365,7 +384,7 @@ object GlobalFilRegistration3250 {
             if (browAuditValid3250) {
                 val auditScore3250 = scoreCandidateBrowAudit3250(
                     transformed3250, scoringEvidencePts3250, pupilLocal3250,
-                    supportTolPx3250, browAuditMaskU83250!!,
+                    supportTolPx3250, combinedSuspicionMask3250!!,
                     evidenceBinaryW3250, evidenceBinaryH3250
                 )
                 val auditCandidate3250 = Candidate3250(center3250, rotDeg3250, auditScore3250)
@@ -898,6 +917,58 @@ object GlobalFilRegistration3250 {
             }
         }
         return out3250
+    }
+
+    // A short isolated radial deviation is potential eye texture / mole /
+    // reflection / hair. This is evidence confidence, NOT semantic diagnosis.
+    // Circular neighborhood in ray-angle, comparing deviations from V9.
+    private fun buildRadialNoiseAuditMask3250(
+        rays3250: List<RadialSupport3250>,
+        w3250: Int, h3250: Int, scale3250: Float, eye3250: String
+    ): ByteArray {
+        val mask3250 = ByteArray(w3250 * h3250)
+        if (rays3250.size < 25 || scale3250 <= 0f) return mask3250
+        val deltas3250 = FloatArray(V10_RADIAL_RAY_COUNT_3250) { Float.NaN }
+        for (ray3250 in rays3250) {
+            val index3250 = ((ray3250.angleRad3250 * V10_RADIAL_RAY_COUNT_3250 /
+                (2f * Math.PI.toFloat())).roundToInt() % V10_RADIAL_RAY_COUNT_3250 +
+                V10_RADIAL_RAY_COUNT_3250) % V10_RADIAL_RAY_COUNT_3250
+            deltas3250[index3250] = ray3250.deltaRadiusPx3250
+        }
+        var flagged3250 = 0
+        var tested3250 = 0
+        for (ray3250 in rays3250) {
+            val idx3250 = ((ray3250.angleRad3250 * V10_RADIAL_RAY_COUNT_3250 /
+                (2f * Math.PI.toFloat())).roundToInt() % V10_RADIAL_RAY_COUNT_3250 +
+                V10_RADIAL_RAY_COUNT_3250) % V10_RADIAL_RAY_COUNT_3250
+            val neighbors3250 = ArrayList<Float>(8)
+            for (offset3250 in -4..4) {
+                if (offset3250 == 0) continue
+                val ni3250 = (idx3250 + offset3250 + V10_RADIAL_RAY_COUNT_3250) %
+                    V10_RADIAL_RAY_COUNT_3250
+                val value3250 = deltas3250[ni3250]
+                if (value3250.isFinite()) neighbors3250.add(value3250)
+            }
+            if (neighbors3250.size < 5) continue
+            neighbors3250.sort()
+            val median3250 = neighbors3250[neighbors3250.size / 2]
+            tested3250++
+            if (abs(ray3250.deltaRadiusPx3250 - median3250) < 0.70f * scale3250) continue
+            val xx3250 = ray3250.observedPointPx3250.x.roundToInt()
+            val yy3250 = ray3250.observedPointPx3250.y.roundToInt()
+            for (dy3250 in -2..2) for (dx3250 in -2..2) {
+                if (dx3250 * dx3250 + dy3250 * dy3250 > 4) continue
+                val x3250 = xx3250 + dx3250
+                val y3250 = yy3250 + dy3250
+                if (x3250 in 0 until w3250 && y3250 in 0 until h3250)
+                    mask3250[y3250 * w3250 + x3250] = 255.toByte()
+            }
+            flagged3250++
+        }
+        Log.d(TAG, "GLOBAL_FIL_V10_NOISE_AUDIT3250[$eye3250] " +
+            "rays=${rays3250.size} tested=$tested3250 isolated=$flagged3250 " +
+            "thresholdMm=0.70 auditOnly=true")
+        return mask3250
     }
 
     // Audit-only score: no mutation of the official evidence or winner.
