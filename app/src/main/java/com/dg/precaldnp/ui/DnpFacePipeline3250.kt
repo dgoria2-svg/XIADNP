@@ -2210,6 +2210,121 @@ object DnpFacePipeline3250 {
             )
         )
 
+
+        // Comparador visual de los SELECTORES; usa la misma foto y el mismo ROI
+        // de esta corrida. No altera candidatos, metricas ni FIL oficial.
+        fun dumpIrisSelectorPairs3250(
+            eyeLabel3250: String,
+            roi3250: android.graphics.Rect,
+            pupilLocal3250: PointF,
+            pairs3250: List<Triple<String, Pair<PointF, PointF>, Int>>
+        ) {
+            if (roi3250.width() <= 1 || roi3250.height() <= 1) return
+            val bmp3250 = Bitmap.createBitmap(
+                stillBmp, roi3250.left, roi3250.top, roi3250.width(), roi3250.height()
+            ).copy(Bitmap.Config.ARGB_8888, true)
+            val canvas3250 = android.graphics.Canvas(bmp3250)
+            val paint3250 = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
+            paint3250.strokeWidth = 2.5f
+            paint3250.style = android.graphics.Paint.Style.STROKE
+            for ((name3250, endpoints3250, color3250) in pairs3250) {
+                val a3250 = endpoints3250.first
+                val b3250 = endpoints3250.second
+                paint3250.color = color3250
+                canvas3250.drawLine(a3250.x, a3250.y, b3250.x, b3250.y, paint3250)
+                canvas3250.drawCircle(a3250.x, a3250.y, 5f, paint3250)
+                canvas3250.drawCircle(b3250.x, b3250.y, 5f, paint3250)
+            }
+            paint3250.color = Color.MAGENTA
+            canvas3250.drawCircle(pupilLocal3250.x, pupilLocal3250.y, 5f, paint3250)
+            paint3250.style = android.graphics.Paint.Style.FILL
+            paint3250.textSize = 14f
+            val legendH3250 = pairs3250.size * 19 + 32
+            paint3250.color = 0xCC000000.toInt()
+            canvas3250.drawRect(0f, 0f, roi3250.width().toFloat(), legendH3250.toFloat(), paint3250)
+            paint3250.color = Color.WHITE
+            canvas3250.drawText(
+                "IRIS PARES $eyeLabel3250  px/mm=${"%.3f".format(Locale.US, irisScaleAuthority3250)}",
+                6f, 16f, paint3250
+            )
+            pairs3250.forEachIndexed { index3250, item3250 ->
+                paint3250.color = item3250.third
+                val dx3250 = item3250.second.second.x - item3250.second.first.x
+                canvas3250.drawText(
+                    "${item3250.first}  Xwidth=${"%.1f".format(Locale.US, dx3250)}px",
+                    6f, 35f + index3250 * 19f, paint3250
+                )
+            }
+            saveDebugBitmap3250(ctx, bmp3250, "IRIS_V789_SELECTOR_$eyeLabel3250")
+            bmp3250.recycle()
+        }
+
+        val odSelectorPairs3250 =
+            ArrayList<Triple<String, Pair<PointF, PointF>, Int>>()
+        radialHoleSelectionOd3250.arcLimitsAudit3250?.let { audit3250 ->
+            val left3250 = audit3250.leftLimit3250
+            val right3250 = audit3250.rightLimit3250
+            if (left3250 != null && right3250 != null) {
+                odSelectorPairs3250 += Triple("V7",
+                    PointF(left3250.xPx3250, left3250.yPx3250) to
+                        PointF(right3250.xPx3250, right3250.yPx3250), Color.RED)
+            }
+            audit3250.localV8SelectedPair3250?.let { pair3250 ->
+                odSelectorPairs3250 += Triple("V8",
+                    PointF(pair3250.leftContact3250.xPx3250, pair3250.leftContact3250.yPx3250) to
+                        PointF(pair3250.rightContact3250.xPx3250, pair3250.rightContact3250.yPx3250),
+                    Color.CYAN)
+            }
+        }
+        radialHoleSelectionOd3250.candidate3250?.let { candidate3250 ->
+            odSelectorPairs3250 += Triple("RADIAL",
+                PointF(candidate3250.leftInnerWallX3250, candidate3250.yPx3250) to
+                    PointF(candidate3250.rightInnerWallX3250, candidate3250.yPx3250),
+                Color.YELLOW)
+        }
+        if (v9FitOd3250.available3250) {
+            val left3250 = v9FitOd3250.leftPoint3250
+            val right3250 = v9FitOd3250.rightPoint3250
+            if (left3250 != null && right3250 != null) {
+                odSelectorPairs3250 += Triple("V9", left3250 to right3250, Color.GREEN)
+            }
+        }
+        dumpIrisSelectorPairs3250("OD", edgePackOd3250.roiRectGlobal3250,
+            preSeedPupilOdLocal3250, odSelectorPairs3250)
+
+        val oiSelectorPairs3250 =
+            ArrayList<Triple<String, Pair<PointF, PointF>, Int>>()
+        radialHoleSelectionOi3250.arcLimitsAudit3250?.let { audit3250 ->
+            val left3250 = audit3250.leftLimit3250
+            val right3250 = audit3250.rightLimit3250
+            if (left3250 != null && right3250 != null) {
+                oiSelectorPairs3250 += Triple("V7",
+                    PointF(left3250.xPx3250, left3250.yPx3250) to
+                        PointF(right3250.xPx3250, right3250.yPx3250), Color.RED)
+            }
+            audit3250.localV8SelectedPair3250?.let { pair3250 ->
+                oiSelectorPairs3250 += Triple("V8",
+                    PointF(pair3250.leftContact3250.xPx3250, pair3250.leftContact3250.yPx3250) to
+                        PointF(pair3250.rightContact3250.xPx3250, pair3250.rightContact3250.yPx3250),
+                    Color.CYAN)
+            }
+        }
+        radialHoleSelectionOi3250.candidate3250?.let { candidate3250 ->
+            oiSelectorPairs3250 += Triple("RADIAL",
+                PointF(candidate3250.leftInnerWallX3250, candidate3250.yPx3250) to
+                    PointF(candidate3250.rightInnerWallX3250, candidate3250.yPx3250),
+                Color.YELLOW)
+        }
+        if (v9FitOi3250.available3250) {
+            val left3250 = v9FitOi3250.leftPoint3250
+            val right3250 = v9FitOi3250.rightPoint3250
+            if (left3250 != null && right3250 != null) {
+                oiSelectorPairs3250 += Triple("V9", left3250 to right3250, Color.GREEN)
+            }
+        }
+        dumpIrisSelectorPairs3250("OI", edgePackOi3250.roiRectGlobal3250,
+            preSeedPupilOiLocal3250, oiSelectorPairs3250)
+
         // ==============================================================
         // BINARIO #11 para el BOX editable. EdgeMap oficial INTACTO.
         // Sin experimentos #13/MIX, comparadores ni renders de auditoria.
