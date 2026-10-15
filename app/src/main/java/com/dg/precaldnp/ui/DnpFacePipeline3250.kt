@@ -45,6 +45,7 @@ import com.dg.precaldnp.facepipeline.seed.selectRadialHoleWidthCandidate3250
 import com.dg.precaldnp.facepipeline.seed.solveRadialHoleV9FilFit3250
 import com.dg.precaldnp.facepipeline.seed.validateRadialHoleWidthCrossEye3250
 import com.dg.precaldnp.model.DnpShotHint3250
+import com.dg.precaldnp.model.EyePresence3250
 import com.dg.precaldnp.model.MeasurementResult
 import com.dg.precaldnp.vision.BurstFusedEvidence3250
 import com.dg.precaldnp.vision.DetectorBinaryEdgeAudit3250
@@ -589,7 +590,8 @@ object DnpFacePipeline3250 {
                 iris = iris,
                 boxes = boxes,
                 pupilEngine = pupilEngine,
-                isMirrored3250 = sp.isMirrored3250
+                isMirrored3250 = sp.isMirrored3250,
+                eyePresence3250 = sp.eyePresence3250
             )
         }
 
@@ -4412,7 +4414,8 @@ object DnpFacePipeline3250 {
         iris: IrisPack3250,
         boxes: BoxesPack3250,
         pupilEngine: PupilFrameEngine3250,
-        isMirrored3250: Boolean
+        isMirrored3250: Boolean,
+        eyePresence3250: EyePresence3250
     ): PupilsMidPack3250 {
 
         val w = stillBmp.width
@@ -4425,7 +4428,7 @@ object DnpFacePipeline3250 {
         val rightIrisUsable3250 =
             iris.pRight?.let { it.x.isFinite() && it.y.isFinite() } == true &&
                 iris.rightIrisDiameterPx3250?.let { it.isFinite() && it > 20f } == true
-        val pupilPick: PupilPick =
+        val automaticPick3250: PupilPick =
             if (iris.ok && leftIrisUsable3250 && rightIrisUsable3250) {
                 val (od0, oi0) = assignIrisToBoxes(
                     iris.pLeft!!,
@@ -4472,6 +4475,26 @@ object DnpFacePipeline3250 {
             } else {
                 detectPupilsAssignOdOi(stillBmp, boxes.boxOdF, boxes.boxOiF, pupilEngine)
             }
+
+        // La seleccion clinica del paciente tiene prioridad sobre inferencias
+        // de MediaPipe. Un ojo ausente nunca es pupila oficial, aunque exista
+        // su BOX de armazon o MediaPipe prediga un centro.
+        val pupilPick = when (eyePresence3250) {
+            EyePresence3250.BOTH -> automaticPick3250
+            EyePresence3250.OD_ONLY -> automaticPick3250.copy(
+                oi = PointF(boxes.boxOiF.centerX(), boxes.boxOiF.centerY()),
+                oiDetected3250 = false,
+                src = "mono_od_user_${automaticPick3250.src}"
+            )
+            EyePresence3250.OI_ONLY -> automaticPick3250.copy(
+                od = PointF(boxes.boxOdF.centerX(), boxes.boxOdF.centerY()),
+                odDetected3250 = false,
+                src = "mono_oi_user_${automaticPick3250.src}"
+            )
+        }
+        Log.d(TAG, "EYE_PRESENCE_VALIDATION3250 mode=$eyePresence3250 " +
+            "autoOD=${automaticPick3250.odDetected3250} autoOI=${automaticPick3250.oiDetected3250} " +
+            "metricOD=${pupilPick.odDetected3250} metricOI=${pupilPick.oiDetected3250}")
 
         var pupilOdDet = pupilPick.od
         var pupilOiDet = pupilPick.oi
