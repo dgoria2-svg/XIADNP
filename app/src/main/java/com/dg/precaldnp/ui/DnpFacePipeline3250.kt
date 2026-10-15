@@ -730,16 +730,26 @@ object DnpFacePipeline3250 {
                     (odToRight3250 + oiToLeft3250)
             } else null
 
-        val irisDiameterOdAudit3250 = when (irisLeftIsOdAudit3250) {
-            true -> iris.leftIrisDiameterPx3250
-            false -> iris.rightIrisDiameterPx3250
-            null -> null
-        }?.takeIf { it.isFinite() && it > 4f }
-        val irisDiameterOiAudit3250 = when (irisLeftIsOdAudit3250) {
-            true -> iris.rightIrisDiameterPx3250
-            false -> iris.leftIrisDiameterPx3250
-            null -> null
-        }?.takeIf { it.isFinite() && it > 4f }
+        val irisDiameterOdAudit3250 =
+            when (sp.eyePresence3250) {
+                EyePresence3250.OD_ONLY -> monoIrisDiameter3250
+                EyePresence3250.OI_ONLY -> null
+                EyePresence3250.BOTH -> when (irisLeftIsOdAudit3250) {
+                    true -> iris.leftIrisDiameterPx3250
+                    false -> iris.rightIrisDiameterPx3250
+                    null -> null
+                }
+            }?.takeIf { it.isFinite() && it > 4f }
+        val irisDiameterOiAudit3250 =
+            when (sp.eyePresence3250) {
+                EyePresence3250.OD_ONLY -> null
+                EyePresence3250.OI_ONLY -> monoIrisDiameter3250
+                EyePresence3250.BOTH -> when (irisLeftIsOdAudit3250) {
+                    true -> iris.rightIrisDiameterPx3250
+                    false -> iris.leftIrisDiameterPx3250
+                    null -> null
+                }
+            }?.takeIf { it.isFinite() && it > 4f }
 
         val irisPxPerMmOdAudit3250 = irisDiameterOdAudit3250?.div(11.7f)
         val irisPxPerMmOiAudit3250 = irisDiameterOiAudit3250?.div(11.7f)
