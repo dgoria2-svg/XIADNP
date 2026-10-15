@@ -2061,7 +2061,8 @@ object DnpFacePipeline3250 {
                 rgbVectorCorridorOd3250?.h3250 ?: 0,
                 edgeAnatomyMasksOd3250.browV10AuditMaskU83250,
                 manualFit11Od3250.pairedEvidencePtsPx3250,
-                manualFit11Od3250.transformedFilPtsPx3250
+                manualFit11Od3250.transformedFilPtsPx3250,
+                stillBmp, roiOdEdgeGlobal3250
             )
             saveV10BrowReality3250(
                 ctx, "OI", rgbVectorCorridorOi3250?.edgeU83250,
@@ -2069,7 +2070,8 @@ object DnpFacePipeline3250 {
                 rgbVectorCorridorOi3250?.h3250 ?: 0,
                 edgeAnatomyMasksOi3250.browV10AuditMaskU83250,
                 manualFit11Oi3250.pairedEvidencePtsPx3250,
-                manualFit11Oi3250.transformedFilPtsPx3250
+                manualFit11Oi3250.transformedFilPtsPx3250,
+                stillBmp, roiOiEdgeGlobal3250
             )
         }
 
@@ -4321,10 +4323,73 @@ object DnpFacePipeline3250 {
 
     // V11 real: izquierda binario recibido por V10; derecha el mismo binario
     // con referencia anatómica amarilla y evidencias V10 ponderadas.
+    // Fotometría experimental conservadora: la zona anatómica limita dónde
+    // buscamos hebras oscuras. Una banda del FIL V10 se protege como hipótesis,
+    // sin afirmar que clasifique material ni que ese FIL sea correcto.
+    // Sólo sirve para VISUALIZACIÓN; no altera EdgeMap ni el score oficial.
+    private fun buildBrowPhotometricAudit3250(
+        still3250: Bitmap, roi3250: android.graphics.Rect,
+        anatomy3250: ByteArray, fil3250: List<PointF>,
+        w3250: Int, h3250: Int
+    ): ByteArray {
+        val result3250 = ByteArray(w3250 * h3250)
+        if (roi3250.left < 0 || roi3250.top < 0 ||
+            roi3250.right > still3250.width || roi3250.bottom > still3250.height ||
+            roi3250.width() != w3250 || roi3250.height() != h3250) return result3250
+        val pixels3250 = IntArray(w3250 * h3250)
+        still3250.getPixels(pixels3250, 0, w3250, roi3250.left, roi3250.top, w3250, h3250)
+        val luminance3250 = FloatArray(pixels3250.size)
+        val values3250 = ArrayList<Float>()
+        for (i3250 in pixels3250.indices) {
+            val color3250 = pixels3250[i3250]
+            val v3250 = (0.2126f * Color.red(color3250) +
+                0.7152f * Color.green(color3250) +
+                0.0722f * Color.blue(color3250))
+            luminance3250[i3250] = v3250
+            if ((anatomy3250[i3250].toInt() and 255) == 0) values3250.add(v3250)
+        }
+        values3250.sort()
+        val skin3250 = if (values3250.isEmpty()) 180f else values3250[values3250.size / 2]
+        // La referencia de piel es sólo un umbral inicial de contraste.
+        val threshold3250 = skin3250 * 0.62f
+        for (y3250 in 1 until h3250 - 1) {
+            for (x3250 in 1 until w3250 - 1) {
+                val idx3250 = y3250 * w3250 + x3250
+                if ((anatomy3250[idx3250].toInt() and 255) == 0) continue
+                if (luminance3250[idx3250] >= threshold3250) continue
+                // Protegemos una banda de 3 px alrededor de la hipótesis FIL.
+                // No la utilizamos como verdad geométrica.
+                val p3250 = PointF(x3250.toFloat(), y3250.toFloat())
+                var nearFil3250 = false
+                if (fil3250.size > 2) {
+                    for (j3250 in fil3250.indices) {
+                        val a3250 = fil3250[j3250]
+                        val b3250 = fil3250[(j3250 + 1) % fil3250.size]
+                        val dx3250 = b3250.x - a3250.x
+                        val dy3250 = b3250.y - a3250.y
+                        val length23250 = dx3250 * dx3250 + dy3250 * dy3250
+                        val t3250 = if (length23250 < 0.0001f) 0f else
+                            (((p3250.x - a3250.x) * dx3250 +
+                              (p3250.y - a3250.y) * dy3250) / length23250).coerceIn(0f, 1f)
+                        val ex3250 = p3250.x - a3250.x - t3250 * dx3250
+                        val ey3250 = p3250.y - a3250.y - t3250 * dy3250
+                        if (ex3250 * ex3250 + ey3250 * ey3250 <= 9f) {
+                            nearFil3250 = true
+                            break
+                        }
+                    }
+                }
+                if (!nearFil3250) result3250[idx3250] = 255.toByte()
+            }
+        }
+        return result3250
+    }
+
     private fun saveV10BrowReality3250(
         ctx3250: Context, eye3250: String, edge3250: ByteArray?,
         w3250: Int, h3250: Int, brow3250: ByteArray?,
-        points3250: List<PointF>, fil3250: List<PointF>
+        points3250: List<PointF>, fil3250: List<PointF>,
+        still3250: Bitmap, roiGlobal3250: android.graphics.Rect
     ) {
         if (edge3250 == null || w3250 <= 0 || h3250 <= 0 ||
             edge3250.size < w3250 * h3250 || brow3250 == null ||
@@ -4348,18 +4413,36 @@ object DnpFacePipeline3250 {
                 }
                 if (maskOn3250) browNz3250++
             }
-            val bmp3250 = Bitmap.createBitmap(w3250 * 2, h3250 + 38, Bitmap.Config.ARGB_8888)
+            val photoMask3250 = buildBrowPhotometricAudit3250(
+                still3250, roiGlobal3250, brow3250, fil3250, w3250, h3250
+            )
+            val photoOverlay3250 = IntArray(w3250 * h3250)
+            var photoNz3250 = 0
+            for (i3250 in photoOverlay3250.indices) {
+                val on3250 = (photoMask3250[i3250].toInt() and 255) != 0
+                val edgeOn3250 = (edge3250[i3250].toInt() and 255) != 0
+                photoOverlay3250[i3250] = when {
+                    on3250 -> Color.rgb(255, 0, 200)
+                    edgeOn3250 -> Color.WHITE
+                    else -> Color.BLACK
+                }
+                if (on3250) photoNz3250++
+            }
+            val bmp3250 = Bitmap.createBitmap(w3250 * 3, h3250 + 38, Bitmap.Config.ARGB_8888)
             val canvas3250 = Canvas(bmp3250)
             canvas3250.drawColor(Color.BLACK)
             val raw3250 = Bitmap.createBitmap(px3250, w3250, h3250, Bitmap.Config.ARGB_8888)
             val marked3250 = Bitmap.createBitmap(overlay3250, w3250, h3250, Bitmap.Config.ARGB_8888)
             canvas3250.drawBitmap(raw3250, 0f, 38f, null)
             canvas3250.drawBitmap(marked3250, w3250.toFloat(), 38f, null)
+            val photoBmp3250 = Bitmap.createBitmap(photoOverlay3250, w3250, h3250, Bitmap.Config.ARGB_8888)
+            canvas3250.drawBitmap(photoBmp3250, (w3250 * 2).toFloat(), 38f, null)
             val paint3250 = Paint(Paint.ANTI_ALIAS_FLAG).apply {
                 textSize = 19f; color = Color.WHITE; strokeWidth = 2f
             }
             canvas3250.drawText("V11 REAL $eye3250", 7f, 25f, paint3250)
             canvas3250.drawText("CEJA amarillo / puntos naranja=0.2 verde=1.0", w3250.toFloat() + 7f, 25f, paint3250)
+            canvas3250.drawText("CEJA FOTO magenta / puntos naranja=0.2", (w3250 * 2).toFloat() + 7f, 25f, paint3250)
             var inside3250 = 0
             var outside3250 = 0
             points3250.forEach { p3250 ->
@@ -4370,6 +4453,17 @@ object DnpFacePipeline3250 {
                     paint3250.color = if (inBrow3250) Color.rgb(255, 80, 0) else Color.rgb(0, 255, 100)
                     canvas3250.drawCircle(w3250 + p3250.x, p3250.y + 38f, 2.5f, paint3250)
                     if (inBrow3250) inside3250++ else outside3250++
+                }
+            }
+            var photoInside3250 = 0
+            points3250.forEach { p3250 ->
+                val x3250 = p3250.x.roundToInt()
+                val y3250 = p3250.y.roundToInt()
+                if (x3250 in 0 until w3250 && y3250 in 0 until h3250) {
+                    val on3250 = (photoMask3250[y3250 * w3250 + x3250].toInt() and 255) != 0
+                    paint3250.color = if (on3250) Color.rgb(255, 120, 0) else Color.rgb(0, 255, 100)
+                    canvas3250.drawCircle(w3250 * 2f + p3250.x, p3250.y + 38f, 2.5f, paint3250)
+                    if (on3250) photoInside3250++
                 }
             }
             paint3250.color = Color.CYAN
@@ -4383,10 +4477,14 @@ object DnpFacePipeline3250 {
                 }
                 path3250.close()
                 canvas3250.drawPath(path3250, paint3250)
+                canvas3250.save()
+                canvas3250.translate(w3250.toFloat(), 0f)
+                canvas3250.drawPath(path3250, paint3250)
+                canvas3250.restore()
             }
             val values3250 = ContentValues().apply {
                 put(MediaStore.Images.Media.DISPLAY_NAME,
-                    "V10_BROW_REALITY_${eye3250}_${System.currentTimeMillis()}.png")
+                    "V10_BROW_COMPARE_${eye3250}_${System.currentTimeMillis()}.png")
                 put(MediaStore.Images.Media.MIME_TYPE, "image/png")
                 put(MediaStore.Images.Media.RELATIVE_PATH, "Pictures/medirDNP")
                 put(MediaStore.Images.Media.IS_PENDING, 1)
@@ -4401,12 +4499,12 @@ object DnpFacePipeline3250 {
                 values3250.clear()
                 values3250.put(MediaStore.Images.Media.IS_PENDING, 0)
                 resolver3250.update(uri3250, values3250, null, null)
-                Log.d(TAG, "V10_BROW_REALITY3250[$eye3250] saved=$uri3250 maskNZ=$browNz3250 pointsBrow=$inside3250 pointsOther=$outside3250")
+                Log.d(TAG, "V10_BROW_REALITY3250[$eye3250] saved=$uri3250 maskNZ=$browNz3250 pointsBrow=$inside3250 pointsOther=$outside3250 photoNZ=$photoNz3250 photoPoints=$photoInside3250")
             } catch (t3250: Throwable) {
                 resolver3250.delete(uri3250, null, null)
                 throw t3250
             } finally {
-                raw3250.recycle(); marked3250.recycle(); bmp3250.recycle()
+                raw3250.recycle(); marked3250.recycle(); photoBmp3250.recycle(); bmp3250.recycle()
             }
         } catch (t3250: Throwable) {
             Log.e(TAG, "V10_BROW_REALITY3250[$eye3250] save failed", t3250)
