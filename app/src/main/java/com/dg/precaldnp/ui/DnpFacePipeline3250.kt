@@ -277,7 +277,11 @@ object DnpFacePipeline3250 {
         val faceOvalFineGlobal3250: List<PointF> = emptyList(),
         val leftFaceSideFineGlobal3250: List<PointF> = emptyList(),
         val rightFaceSideFineGlobal3250: List<PointF> = emptyList(),
-        val earPolysFineGlobal3250: List<List<PointF>> = emptyList()
+        val earPolysFineGlobal3250: List<List<PointF>> = emptyList(),
+        // Diametros del iris entregados por MediaPipe en pixeles de still.
+        // Nunca se utilizan como medida fisica definitiva sin validacion.
+        val leftIrisDiameterPx3250: Float? = null,
+        val rightIrisDiameterPx3250: Float? = null
     )
     data class GlobalPupilFrame3250(
         val originGlobal3250: PointF,
@@ -604,6 +608,53 @@ object DnpFacePipeline3250 {
                 saveRingRoiDebug = saveRingRoiDebug
             )
         }
+
+        // Auditoria binocular del patron del iris (11.7 mm).
+        // MediaPipe entrega left/right en orden VISUAL: asignar a OD/OI
+        // por proximidad a las pupilas reales, nunca por nombre.
+        val irisLeftIsOdAudit3250: Boolean? =
+            if (iris.pLeft != null && iris.pRight != null &&
+                pm.odOkReal && pm.oiOkReal) {
+                val odToLeft3250 = abs(pm.pupilOdDet.x - iris.pLeft.x)
+                val odToRight3250 = abs(pm.pupilOdDet.x - iris.pRight.x)
+                val oiToLeft3250 = abs(pm.pupilOiDet.x - iris.pLeft.x)
+                val oiToRight3250 = abs(pm.pupilOiDet.x - iris.pRight.x)
+                (odToLeft3250 + oiToRight3250) <=
+                    (odToRight3250 + oiToLeft3250)
+            } else null
+
+        val irisDiameterOdAudit3250 = when (irisLeftIsOdAudit3250) {
+            true -> iris.leftIrisDiameterPx3250
+            false -> iris.rightIrisDiameterPx3250
+            null -> null
+        }?.takeIf { it.isFinite() && it > 4f }
+        val irisDiameterOiAudit3250 = when (irisLeftIsOdAudit3250) {
+            true -> iris.rightIrisDiameterPx3250
+            false -> iris.leftIrisDiameterPx3250
+            null -> null
+        }?.takeIf { it.isFinite() && it > 4f }
+
+        val irisPxPerMmOdAudit3250 = irisDiameterOdAudit3250?.div(11.7f)
+        val irisPxPerMmOiAudit3250 = irisDiameterOiAudit3250?.div(11.7f)
+        val irisPxPerMmMeanAudit3250 =
+            listOfNotNull(irisPxPerMmOdAudit3250, irisPxPerMmOiAudit3250)
+                .takeIf { it.isNotEmpty() }
+                ?.average()?.toFloat()
+        val irisScaleAsymmetryPctAudit3250 =
+            if (irisPxPerMmOdAudit3250 != null &&
+                irisPxPerMmOiAudit3250 != null) {
+                100f * abs(irisPxPerMmOdAudit3250 - irisPxPerMmOiAudit3250) /
+                    ((irisPxPerMmOdAudit3250 + irisPxPerMmOiAudit3250) / 2f)
+            } else Float.NaN
+        Log.d(TAG, "IRIS_SCALE_AUDIT3250 " +
+            "diameterRefMm=11.7 diameterToleranceMm=0.5 " +
+            "leftAssignedToOd=$irisLeftIsOdAudit3250 " +
+            "odDiameterPx=$irisDiameterOdAudit3250 oiDiameterPx=$irisDiameterOiAudit3250 " +
+            "odPxmm=$irisPxPerMmOdAudit3250 oiPxmm=$irisPxPerMmOiAudit3250 " +
+            "meanPxmm=$irisPxPerMmMeanAudit3250 " +
+            "asymPct=$irisScaleAsymmetryPctAudit3250 " +
+            "guess65Pxmm=${roiSrc.pxPerMmGuessFace} " +
+            "authority=AUDIT_ONLY plane=IRIS_NOT_FRAME")
 
         Log.d(
             TAG,
@@ -3657,7 +3708,9 @@ object DnpFacePipeline3250 {
                 faceOvalFineGlobal3250 = irisRaw.faceOvalFineGlobal3250,
                 leftFaceSideFineGlobal3250 = irisRaw.leftFaceSideFineGlobal3250,
                 rightFaceSideFineGlobal3250 = irisRaw.rightFaceSideFineGlobal3250,
-                earPolysFineGlobal3250 = irisRaw.earPolysFineGlobal3250
+                earPolysFineGlobal3250 = irisRaw.earPolysFineGlobal3250,
+                leftIrisDiameterPx3250 = irisRaw.leftIrisDiameterPx3250,
+                rightIrisDiameterPx3250 = irisRaw.rightIrisDiameterPx3250
             )
         } else {
             IrisPack3250(
