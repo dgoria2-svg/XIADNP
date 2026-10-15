@@ -8,6 +8,13 @@ enum class WorkEye3250 {
     LEFT_OI
 }
 
+/** Ojos presentes para MEDICION; independiente del aro/BOX de captura. */
+enum class EyePresence3250 {
+    BOTH,
+    OD_ONLY,
+    OI_ONLY
+}
+
 /**
  * Snapshot al momento del disparo en coordenadas PREVIEWVIEW.
  */
@@ -44,5 +51,8 @@ data class DnpShotHint3250(
     val isMirrored3250: Boolean = false,   // false en back camera
 
     // Ojo de trabajo: por defecto OD
-    val workEye3250: WorkEye3250 = WorkEye3250.RIGHT_OD
+    val workEye3250: WorkEye3250 = WorkEye3250.RIGHT_OD,
+
+    // En ausencia de un ojo, no declarar la pupila estimada como real.
+    val eyePresence3250: EyePresence3250 = EyePresence3250.BOTH
 )
