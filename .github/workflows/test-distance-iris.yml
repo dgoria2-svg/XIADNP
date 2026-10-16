@@ -14,6 +14,7 @@ on:
       - audit/bin11-brow-arctop-20261013
       - experiment/rgb-hv-scores-identification-20261016
       - experiment/v9-proximity-rotation-coverage-20261016
+      - experiment/v10-top02-bottom-alt-pupilx-20261016
 
 jobs:
   assemble-debug:
