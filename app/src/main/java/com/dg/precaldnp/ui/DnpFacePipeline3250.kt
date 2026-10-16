@@ -1679,6 +1679,9 @@ object DnpFacePipeline3250 {
                 }
             }
         }
+        // Auditoria V9 X ONLY: los dibujos con polilineas quedan apagados.
+        // Los calculos de contornos, V7/V8 y radial siguen intactos.
+        if (DEBUG_SAVE_PIPELINE_DRAWINGS_3250) {
         dumpRgb11PolylineStages3250("OD", officialEdgeInputOdU83250,
             edgePackOd3250.w3250, edgePackOd3250.h3250,
             { canvas3250, paint3250, x3250 ->
@@ -1712,6 +1715,7 @@ object DnpFacePipeline3250 {
             roiRectGlobal3250 = edgePackOi3250.roiRectGlobal3250
         )
 
+        }
         // PNG de polilineas POLY_USED omitidos en este experimento.
         // El calculo de polilineas y DNP_RIM_EXPERIMENT_POLYS3250 siguen activos.
 
@@ -2403,6 +2407,40 @@ object DnpFacePipeline3250 {
         }
         dumpIrisSelectorPairs3250("OI", edgePackOi3250.roiRectGlobal3250,
             preSeedPupilOiLocal3250, oiSelectorPairs3250)
+
+        // UNICO DIBUJO DE AUDITORIA V9: foto + 4 verticales X.
+        // V8 es el par autorizado; V9 el ganador real, si existe.
+        // Sin polilineas, FIL, scores, ni candidato espejado posterior.
+        fun dumpV9XOnly3250(
+            side3250: String,
+            roi3250: android.graphics.Rect,
+            v8Pair3250: com.dg.precaldnp.facepipeline.seed.RadialHoleArcV8SelectedPair3250?,
+            v9Left3250: PointF?,
+            v9Right3250: PointF?,
+            v9Reason3250: String
+        ) {
+            DnpV9XWallAudit3250.dump3250(
+                ctx3250 = ctx, photo3250 = stillBmp, roi3250 = roi3250,
+                eye3250 = side3250,
+                v8Left3250 = v8Pair3250?.leftContact3250?.xPx3250,
+                v8Right3250 = v8Pair3250?.rightContact3250?.xPx3250,
+                v9Left3250 = v9Left3250?.x,
+                v9Right3250 = v9Right3250?.x,
+                v9Reason3250 = v9Reason3250
+            )
+        }
+        dumpV9XOnly3250(
+            "OD", edgePackOd3250.roiRectGlobal3250,
+            radialHoleSelectionOd3250.arcLimitsAudit3250?.localV8SelectedPair3250,
+            v9FitOd3250.leftPoint3250, v9FitOd3250.rightPoint3250,
+            v9FitOd3250.reason3250
+        )
+        dumpV9XOnly3250(
+            "OI", edgePackOi3250.roiRectGlobal3250,
+            radialHoleSelectionOi3250.arcLimitsAudit3250?.localV8SelectedPair3250,
+            v9FitOi3250.leftPoint3250, v9FitOi3250.rightPoint3250,
+            v9FitOi3250.reason3250
+        )
 
         // ==============================================================
         // BINARIO #11 para el BOX editable. EdgeMap oficial INTACTO.
