@@ -67,6 +67,7 @@ object DetectorBinaryEdgeAudit3250 {
     private const val RGB_VECTOR_STRONG_3250 = 60
     // La evidencia #11 se conserva en memoria; sin galería de comparativos.
     private const val SAVE_INTERMEDIATE_RGB_PNG_3250 = false
+    private const val SAVE_BROW_SOFT_AUDIT_3250 = false // v9-xwalls: apagar auditoría vieja
 
     // Experimento RGB V10: comprimir altas luces ANTES de Scharr/Di Zenzo.
     // Transformacion tonal monotona, sin inpainting ni borrado de pixeles.
@@ -1182,7 +1183,8 @@ object DetectorBinaryEdgeAudit3250 {
             // Diagnostico separado: misma magnitud RGB NMS, con ceja SOFT
             // que bloquea solo candidatos WEAK [30, 59]. STRONG >=60 sobrevive.
             // No modifica filteredU83250 ni la autoridad de V10.
-            if (browSoftMaskU83250 != null && browSoftMaskU83250.size == w3250 * h3250) {
+            if (SAVE_BROW_SOFT_AUDIT_3250 &&
+                browSoftMaskU83250 != null && browSoftMaskU83250.size == w3250 * h3250) {
                 try {
                     val n3250 = w3250 * h3250
                     val normalizedSoft3250 = ByteArray(n3250)
