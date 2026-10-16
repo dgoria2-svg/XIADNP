@@ -49,6 +49,7 @@ import com.dg.precaldnp.model.EyePresence3250
 import com.dg.precaldnp.model.MeasurementResult
 import com.dg.precaldnp.vision.BurstFusedEvidence3250
 import com.dg.precaldnp.vision.DetectorBinaryEdgeAudit3250
+import com.dg.precaldnp.vision.DnpRgbHvScoreIdentifier3250
 import com.dg.precaldnp.vision.EdgeMapBuilder3250
 import com.dg.precaldnp.vision.EdgeMapPolylineDebug3250
 import com.dg.precaldnp.vision.EdgeMapPolylineDebugRenderer3250
@@ -1274,26 +1275,44 @@ object DnpFacePipeline3250 {
 // Esta autoridad NO cambia por la auditoría dnpapp.
 // -----------------------------------------------------------------
         // La autoridad real sigue siendo el EdgeMap actual.
-        val officialEdgeInputSource3250 = "RGB11_DI_ZENZO_PRE_RADIAL"
+        val officialEdgeInputSource3250 = "RGB_HV_SCORE_IDENTIFIED_PRE_RADIAL"
 
-        // RGB11 DESDE CERO: una sola fuente para polilíneas y radial inicial.
-        // Sin FIL V9, sin corredor y sin eliminar evidencia por máscara.
-        val preRadialRgbOd3250 = traceStage3250("rgb11_pre_radial_od") {
-            DetectorBinaryEdgeAudit3250.buildPreRadialRgb113250(
-                ctx3250 = ctx,
-                stillBmp3250 = stillBmp,
-                roiRectGlobal3250 = edgePackOd3250.roiRectGlobal3250,
-                eyeLabel3250 = "OD"
+        // AUTORIDAD DNP: PRIMERO SCORES RGB H/V/Q; DESPUES IDENTIFICACION.
+        // NO tiene FIL, mascara anatomica, V9, ni px/mm como entrada.
+        val rgbHvOd3250 = traceStage3250("rgb_hv_scores_identification_od") {
+            DnpRgbHvScoreIdentifier3250.build3250(
+                ctx3250 = ctx, stillBmp3250 = stillBmp,
+                roi3250 = edgePackOd3250.roiRectGlobal3250, eye3250 = "OD"
             )
         }
-        val preRadialRgbOi3250 = traceStage3250("rgb11_pre_radial_oi") {
-            DetectorBinaryEdgeAudit3250.buildPreRadialRgb113250(
-                ctx3250 = ctx,
-                stillBmp3250 = stillBmp,
-                roiRectGlobal3250 = edgePackOi3250.roiRectGlobal3250,
-                eyeLabel3250 = "OI"
+        val rgbHvOi3250 = traceStage3250("rgb_hv_scores_identification_oi") {
+            DnpRgbHvScoreIdentifier3250.build3250(
+                ctx3250 = ctx, stillBmp3250 = stillBmp,
+                roi3250 = edgePackOi3250.roiRectGlobal3250, eye3250 = "OI"
             )
         }
+        // Conserva la interfaz del radial y todos los consumidores existentes.
+        val preRadialRgbOd3250 = DetectorBinaryEdgeAudit3250.CorridorResult3250(
+            edgeU83250 = rgbHvOd3250.identifiedEdgeU83250,
+            w3250 = rgbHvOd3250.width3250, h3250 = rgbHvOd3250.height3250,
+            inputNz3250 = rgbHvOd3250.identifiedEdgeU83250.count { it.toInt() != 0 },
+            keptNz3250 = rgbHvOd3250.identifiedEdgeU83250.count { it.toInt() != 0 },
+            halfWidthPx3250 = 0f
+        )
+        val preRadialRgbOi3250 = DetectorBinaryEdgeAudit3250.CorridorResult3250(
+            edgeU83250 = rgbHvOi3250.identifiedEdgeU83250,
+            w3250 = rgbHvOi3250.width3250, h3250 = rgbHvOi3250.height3250,
+            inputNz3250 = rgbHvOi3250.identifiedEdgeU83250.count { it.toInt() != 0 },
+            keptNz3250 = rgbHvOi3250.identifiedEdgeU83250.count { it.toInt() != 0 },
+            halfWidthPx3250 = 0f
+        )
+        Log.d(TAG, "RGB_HV_AUTHORITY3250 source=H_V_Q_RGB_IDENTIFIED " +
+            "diagonalKeep=${DnpRgbHvScoreIdentifier3250.DIAGONAL_KEEP_3250} " +
+            "odScorePx=${rgbHvOd3250.weightedScoreU83250.size} " +
+            "oiScorePx=${rgbHvOi3250.weightedScoreU83250.size} " +
+            "odIdentNZ=${preRadialRgbOd3250.inputNz3250} " +
+            "oiIdentNZ=${preRadialRgbOi3250.inputNz3250} " +
+            "feedsPolysAndRadial=true oldRgb11OnlyAudit=false")
         check(preRadialRgbOd3250.w3250 == edgePackOd3250.w3250 &&
               preRadialRgbOd3250.h3250 == edgePackOd3250.h3250)
         check(preRadialRgbOi3250.w3250 == edgePackOi3250.w3250 &&
@@ -1333,6 +1352,36 @@ object DnpFacePipeline3250 {
                     approxEpsilonPx = 0.0
                 )
 
+                // Los contornos ya provienen de la IDENTIFICACION SOBRE SCORES,
+                // no de un umbral RGB bruto. Se conservan los scores para
+                // comprobar la calidad real de cada poly estructural.
+                val rgbScores3250 =
+                    if (eyeLabel3250 == "OD") rgbHvOd3250 else rgbHvOi3250
+                check(rgbScores3250.width3250 == w3250 && rgbScores3250.height3250 == h3250)
+                var weakShortCount3250 = 0
+                raw3250.polylines.forEachIndexed { index3250, poly3250 ->
+                    val samples3250 = poly3250.pointsLocal
+                    val meanScore3250 = if (samples3250.isEmpty()) 0.0 else
+                        samples3250.sumOf { p3250 ->
+                            rgbScores3250.scoreAt3250(
+                                p3250.x.roundToInt(), p3250.y.roundToInt()
+                            ).toDouble()
+                        } / samples3250.size
+                    if (poly3250.perimeterPx < 100.0 && meanScore3250 < 40.0)
+                        weakShortCount3250++
+                    if (index3250 < 24) {
+                        Log.d(TAG, "RGB_HV_POLY_SCORE3250[$eyeLabel3250] " +
+                            "poly=$index3250 points=${poly3250.pointCount} " +
+                            "perimeter=${fmt13250(poly3250.perimeterPx.toFloat())} " +
+                            "meanScore=${fmt13250(meanScore3250.toFloat())} " +
+                            "identifiedFrom=H_V_Q_RGB")
+                    }
+                }
+                Log.d(TAG, "RGB_HV_POLY_SCORE_SUMMARY3250[$eyeLabel3250] " +
+                    "input=${raw3250.polylines.size} " +
+                    "weakShortAudit=$weakShortCount3250 " +
+                    "stage=SCORE_IDENTIFICATION_BEFORE_STRUCTURAL " +
+                    "weakShortAuditOnly=true")
                 val noiseFiltered3250 = filterExtractedPolylineNoise3250(
                     eyeLabel3250 = eyeLabel3250,
                     input3250 = raw3250.polylines,
