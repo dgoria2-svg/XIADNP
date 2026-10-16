@@ -262,7 +262,8 @@ object ManualBoxSession3250 {
         // Contorno y pupila comparten coordenadas de la FOTO COMPLETA.
         // El eye ROI-Y solo se suma a cada punto local UNA vez, en placed().
         fun auditY3250(e:Eye3250,points:List<PointF>,pxmm:Float):String {
-            val bottomGlobalY3250=points.maxOf{it.y}
+            val bottomGlobalY3250=DnpFilVerticalHeight3250.lowerYAtPupilX3250(points,e.pupil)
+                ?: Float.NaN
             val bottomLocalY3250=bottomGlobalY3250-e.oy
             val pupilLocalY3250=e.pupil.y-e.oy
             val expectedHeight3250=(bottomGlobalY3250-e.pupil.y)/pxmm
@@ -292,7 +293,10 @@ object ManualBoxSession3250 {
             pxPerMmFaceD=initial.pxPerMmFace3250,
             pxPerMmOd3250=psOd,pxPerMmOi3250=psOi,
             placedOdUsed=od,placedOiUsed=oi,
-            finalBottomOdYpx3250=od.maxOf{it.y},finalBottomOiYpx3250=oi.maxOf{it.y},
+            finalBottomOdYpx3250=DnpFilVerticalHeight3250.audit3250(
+                "OD",od,s.od.pupil,psOd,"MANUAL_BOX_GLOBAL"),
+            finalBottomOiYpx3250=DnpFilVerticalHeight3250.audit3250(
+                "OI",oi,s.oi.pupil,psOi,"MANUAL_BOX_GLOBAL"),
             fitSourceOd3250=if(s.od.adjusted)"MANUAL_BOX_V10_FIXED_POSE_XY" else initial.metricSourceOd3250,
             fitSourceOi3250=if(s.oi.adjusted)"MANUAL_BOX_V10_FIXED_POSE_XY" else initial.metricSourceOi3250,
             metricStatusOd3250=if(s.od.adjusted)"MANUAL_CONFIRMED" else initial.metricStatusOd3250,
