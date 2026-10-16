@@ -2151,12 +2151,14 @@ object DnpFacePipeline3250 {
             val width3250 = roi3250.width()
             val height3250 = roi3250.height()
             if (binaryActiveU83250.size != width3250 * height3250) return
+            Log.d(TAG, "V9_XWALL_PHOTO3250[$eye3250] bg=PHOTO_RGB selectorBinary=RGB40_85 " +
+                "v8Blue=true v9Green=true otherDraws=false")
             val header3250 = 55
-            val basePixels3250 = IntArray(binaryActiveU83250.size) {
-                if (binaryActiveU83250[it].toInt() != 0) Color.WHITE else Color.BLACK
-            }
-            val binaryBmp3250 = Bitmap.createBitmap(
-                basePixels3250, width3250, height3250, Bitmap.Config.ARGB_8888
+            // La referencia visual debe ser LA FOTO, no el binario.
+            // V8/V9 siguen eligiendo sobre el mismo binario 40/85; el
+            // fondo no participa de la medicion ni altera los candidatos.
+            val photoRoi3250 = Bitmap.createBitmap(
+                stillBmp, roi3250.left, roi3250.top, width3250, height3250
             )
             val output3250 = Bitmap.createBitmap(
                 width3250, height3250 + header3250, Bitmap.Config.ARGB_8888
@@ -2164,7 +2166,7 @@ object DnpFacePipeline3250 {
             try {
                 val canvas3250 = android.graphics.Canvas(output3250)
                 canvas3250.drawColor(Color.BLACK)
-                canvas3250.drawBitmap(binaryBmp3250, 0f, header3250.toFloat(), null)
+                canvas3250.drawBitmap(photoRoi3250, 0f, header3250.toFloat(), null)
                 val paint3250 = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
                 paint3250.style = android.graphics.Paint.Style.STROKE
                 paint3250.strokeWidth = 2.6f
@@ -2245,7 +2247,7 @@ object DnpFacePipeline3250 {
                     "v9RotDeg=${v9Result3250.rotationDeg3250}")
                 saveDebugBitmap3250(ctx, output3250, "V9_XWALL_ONLY_$eye3250")
             } finally {
-                binaryBmp3250.recycle()
+                photoRoi3250.recycle()
                 output3250.recycle()
             }
         }
