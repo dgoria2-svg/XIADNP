@@ -1317,8 +1317,44 @@ object DnpFacePipeline3250 {
               preRadialRgbOd3250.h3250 == edgePackOd3250.h3250)
         check(preRadialRgbOi3250.w3250 == edgePackOi3250.w3250 &&
               preRadialRgbOi3250.h3250 == edgePackOi3250.h3250)
-        val officialEdgeInputOdU83250 = preRadialRgbOd3250.edgeU83250
-        val officialEdgeInputOiU83250 = preRadialRgbOi3250.edgeU83250
+        // RGB40/85 queda intacto. Para polilineas/radial quitamos SOLO
+        // la evidencia HARD del ojo e iris antes de findContours, no la ceja.
+        // Las demas mascaras conservan el tratamiento posterior existente.
+        fun withoutEyeIrisHard3250(
+            edge3250: ByteArray,
+            eyeMask3250: ByteArray?,
+            eye3250: String
+        ): ByteArray {
+            if (eyeMask3250 == null) {
+                Log.d(TAG, "RGB_EYE_HARD_POLYS3250[$eye3250] no_eye_mask=true")
+                return edge3250
+            }
+            check(eyeMask3250.size == edge3250.size)
+            val filtered3250 = edge3250.copyOf()
+            var removed3250 = 0
+            for (i3250 in filtered3250.indices) {
+                if ((eyeMask3250[i3250].toInt() and 0xff) != 0 &&
+                    (filtered3250[i3250].toInt() and 0xff) != 0) {
+                    filtered3250[i3250] = 0
+                    removed3250++
+                }
+            }
+            Log.d(TAG, "RGB_EYE_HARD_POLYS3250[$eye3250] " +
+                "inputNZ=${countNzU83250(edge3250)} removed=$removed3250 " +
+                "resultNZ=${countNzU83250(filtered3250)} " +
+                "browFiltered=false otherMasksUnchanged=true")
+            return filtered3250
+        }
+        val officialEdgeInputOdU83250 = withoutEyeIrisHard3250(
+            preRadialRgbOd3250.edgeU83250,
+            edgeAnatomyMasksOd3250.eyeIrisHardForPolysU83250,
+            "OD"
+        )
+        val officialEdgeInputOiU83250 = withoutEyeIrisHard3250(
+            preRadialRgbOi3250.edgeU83250,
+            edgeAnatomyMasksOi3250.eyeIrisHardForPolysU83250,
+            "OI"
+        )
 
         Log.d(
             TAG,
@@ -1549,7 +1585,7 @@ object DnpFacePipeline3250 {
             TAG,
             "DNP_RIM_EXPERIMENT_POLYS3250 " +
                     "source=$officialEdgeInputSource3250 " +
-                    "hardAppliedBeforeContours=$USE_DNP_V2_RIM_EXPERIMENT_3250 " +
+                    "eyeIrisHardBeforeContours=true browSoftPolyVeto=false " +
                     "periocularApplied=$USE_DNP_V2_RIM_EXPERIMENT_3250 " +
                     "odBefore=${edgePolysOd3250.polylines.size} odAfter=${officialEdgePolysOd3250.size} " +
                     "oiBefore=${edgePolysOi3250.polylines.size} oiAfter=${officialEdgePolysOi3250.size}"
@@ -5058,7 +5094,10 @@ object DnpFacePipeline3250 {
     private class EdgeAnatomyRoiMasks3250(
         val hardVetoU83250: ByteArray?,
         val softVetoU83250: ByteArray?,
-        val browRawMaskU83250: ByteArray? = null
+        val browRawMaskU83250: ByteArray? = null,
+        // Exclusivamente ojo + iris, para excluir su evidencia antes de findContours.
+        // Nariz y otros vetos mantienen sus etapas existentes.
+        val eyeIrisHardForPolysU83250: ByteArray? = null
     )
 
     private fun buildEdgeAnatomyMasksRoiLocal3250(
@@ -5844,7 +5883,8 @@ object DnpFacePipeline3250 {
 // ---------------------------------------------------------
         val softMaskMerged3250 =
             mergeMasksU83250(
-                browSoftMask3250,
+                // Ceja fuera del SOFT de construccion. Su mascara RAW se
+                // mantiene disponible para la correccion TOP de V10.
                 faceSideExpandedMask3250,
                 mouthExpandedMask3250,
                 outsideFaceSoftMask3250
@@ -5898,7 +5938,12 @@ object DnpFacePipeline3250 {
             softVetoU83250 =
                 softMask3250,
             browRawMaskU83250 =
-                browRawMask3250
+                browRawMask3250,
+            eyeIrisHardForPolysU83250 =
+                mergeMasksU83250(
+                    eyeExpandedMask3250,
+                    irisExpandedMask3250
+                ).takeIf { countNzU83250(it) > 0 }
         )
     }
     private fun nearestPolysForRoiLocalMask3250(
