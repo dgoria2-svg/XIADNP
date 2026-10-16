@@ -12,6 +12,7 @@ on:
       - feat/manual-box-v10-five-day-20261010
       - refactor/manual-box-only-clean-20261013
       - audit/bin11-brow-arctop-20261013
+      - experiment/rgb-hv-scores-identification-20261016
 
 jobs:
   assemble-debug:
