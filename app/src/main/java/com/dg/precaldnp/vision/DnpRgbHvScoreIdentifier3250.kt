@@ -217,10 +217,10 @@ object DnpRgbHvScoreIdentifier3250 {
             val result3250 = Pack3250(w3250,h3250,hs3250,vs3250,qs3250,
                 scores3250,out3250,orientation3250,cap3250)
             Log.d(TAG,"RGB_HV_IDENTIFIER3250[$eye3250] " +
-                "roi=\${w3250}x$h3250 p99=$cap3250 " +
+                "roi=${w3250}x$h3250 p99=$cap3250 " +
                 "diagonalKeep=$DIAGONAL_KEEP_3250 weak=$WEAK_3250 strong=$STRONG_3250 " +
                 "components=$components3250 keptComponents=$keptComponents3250 " +
-                "edgeNZ=\${out3250.count { it.toInt() != 0 }} " +
+                "edgeNZ=${out3250.count { it.toInt() != 0 }} " +
                 "source=RGB_SCHARR_DIZENZO scoresBeforeIdentification=true " +
                 "irisScaleAuthority=false")
             dump3250(ctx3250,eye3250,result3250)
@@ -255,7 +255,7 @@ object DnpRgbHvScoreIdentifier3250 {
             )
             try {
                 val values3250 = ContentValues().apply {
-                    put(MediaStore.Images.Media.DISPLAY_NAME,"\${name3250}_3250_$stamp3250.png")
+                    put(MediaStore.Images.Media.DISPLAY_NAME,"${name3250}_3250_$stamp3250.png")
                     put(MediaStore.Images.Media.MIME_TYPE,"image/png")
                     put(MediaStore.Images.Media.RELATIVE_PATH,"Pictures/medirDNP")
                     put(MediaStore.Images.Media.IS_PENDING,1)
