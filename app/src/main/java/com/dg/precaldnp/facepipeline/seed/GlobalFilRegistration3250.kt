@@ -899,64 +899,152 @@ object GlobalFilRegistration3250 {
         return out3250
     }
 
+    /**
+     * Anclas del arco inferior identificado: se extraen de POLILINEAS,
+     * nunca del binario de +/-5mm que se selecciona alrededor del V9.
+     * El FIL V9 sólo limita la zona de búsqueda (banda de 3mm); no
+     * reemplaza ni crea evidencia de un borde ausente.
+     */
+    private fun lowerFilYAtX3250(fil3250: List<PointF>, x3250: Float,
+                                pupilY3250: Float): Float? {
+        if (!x3250.isFinite()) return null
+        var found3250 = Float.NEGATIVE_INFINITY
+        for (i3250 in fil3250.indices) {
+            val a3250 = fil3250[i3250]
+            val b3250 = fil3250[(i3250+1) % fil3250.size]
+            val dx3250 = b3250.x - a3250.x
+            if (abs(dx3250) < 1e-5f) {
+                if (abs(x3250-a3250.x) < 0.005f)
+                    found3250 = max(found3250, max(a3250.y,b3250.y))
+            } else {
+                val t3250 = (x3250-a3250.x)/dx3250
+                if (t3250 >= 0f && t3250 <= 1f) {
+                    val y3250 = a3250.y + t3250*(b3250.y-a3250.y)
+                    if (y3250 > pupilY3250+1f) found3250 = max(found3250,y3250)
+                }
+            }
+        }
+        return found3250.takeIf{it.isFinite() && it > pupilY3250+1f}
+    }
+
+    private fun buildIdentifiedBottomAnchors3250(
+        polys3250: List<EdgeMapPolylineDebug3250.Polyline3250>,
+        seedFil3250: List<PointF>, pupil3250: PointF, scale3250: Float
+    ): List<BottomAnchor3250> {
+        if (polys3250.isEmpty() || seedFil3250.size < 16) return emptyList()
+        val left3250 = seedFil3250.minOf{it.x}
+        val right3250 = seedFil3250.maxOf{it.x}
+        val width3250 = right3250-left3250
+        if(width3250 < 40f) return emptyList()
+        val xMin3250 = left3250 + width3250*0.16f
+        val xMax3250 = right3250 - width3250*0.16f
+        val bottomBandStart3250 = seedFil3250.maxOf{it.y} - 7f*scale3250
+        val minY3250 = max(pupil3250.y+7f*scale3250,bottomBandStart3250)
+        val buckets3250 = HashMap<Int, Pair<BottomAnchor3250,Float>>()
+        for(poly3250 in polys3250) {
+            if(poly3250.perimeterPx < 22.0) continue
+            // Cada polilínea puede contener arcos mixtos: decidir por punto.
+            for(p3250 in poly3250.pointsLocal) {
+                if(!p3250.x.isFinite() || !p3250.y.isFinite() ||
+                    p3250.x !in xMin3250..xMax3250 || p3250.y < minY3250) continue
+                val predictedY3250 =
+                    lowerFilYAtX3250(seedFil3250,p3250.x,pupil3250.y) ?: continue
+                val distance3250 = abs(p3250.y-predictedY3250)
+                if(distance3250 > V10_BOTTOM_ANCHOR_BAND_MM_3250*scale3250) continue
+                val bucket3250 = (p3250.x/4f).toInt()
+                val current3250 = buckets3250[bucket3250]
+                if(current3250 == null || distance3250 < current3250.second)
+                    buckets3250[bucket3250] =
+                        BottomAnchor3250(p3250.x,p3250.y) to distance3250
+            }
+        }
+        val anchors3250 = buckets3250.values.map{it.first}.sortedBy{it.x3250}
+        if(anchors3250.size < V10_BOTTOM_MIN_ANCHORS_3250 ||
+            anchors3250.last().x3250-anchors3250.first().x3250 < width3250*0.23f)
+            return emptyList()
+        // Máximo 32 anclas distribuidas horizontalmente: ninguna zona gana
+        // por aportar cientos de puntos en un pequeño fragmento.
+        return sampleEvenly3250(anchors3250.map{ PointF(it.x3250,it.y3250) },32)
+            .map{BottomAnchor3250(it.x,it.y)}
+    }
+
     private fun scoreCandidatePupilRadialEvidence3250(
         transformedFil3250: List<PointF>,
         evidencePts3250: List<PointF>,
         pupilLocal3250: PointF,
-        supportTolPx3250: Float
+        supportTolPx3250: Float,
+        bottomAnchors3250: List<BottomAnchor3250>
     ): Score3250 {
         if (transformedFil3250.size < 3 || evidencePts3250.isEmpty()) {
             return Score3250(0f, Float.POSITIVE_INFINITY, Float.POSITIVE_INFINITY, 0)
         }
-
-        val distances3250 = ArrayList<Float>(evidencePts3250.size)
+        val distancesWeighted3250 = ArrayList<Pair<Float,Float>>(evidencePts3250.size)
         val sectorTotal3250 = IntArray(4)
         val sectorSupported3250 = IntArray(4)
-        var supported3250 = 0
+        var totalWeight3250 = 0f
+        var supportedWeight3250 = 0f
 
         evidencePts3250.forEach { p3250 ->
             val d3250 = distancePointToClosedPolyline3250(p3250, transformedFil3250)
-            distances3250 += d3250
-
             val dx3250 = p3250.x - pupilLocal3250.x
             val dy3250 = p3250.y - pupilLocal3250.y
-            val sector3250 =
-                if (abs(dx3250) >= abs(dy3250)) {
-                    if (dx3250 >= 0f) 0 else 2 // right / left
-                } else {
-                    if (dy3250 >= 0f) 1 else 3 // bottom / top
-                }
+            val sector3250 = if (abs(dx3250) >= abs(dy3250)) {
+                if (dx3250 >= 0f) 0 else 2 // right/left
+            } else {
+                if (dy3250 >= 0f) 1 else 3 // bottom/top
+            }
+            val weight3250 = if (sector3250 == 3) V10_TOP_WEIGHT_3250 else 1.0f
+            if(d3250.isFinite()) distancesWeighted3250 += d3250 to weight3250
+            totalWeight3250 += weight3250
             sectorTotal3250[sector3250]++
             if (d3250 <= supportTolPx3250) {
-                supported3250++
+                supportedWeight3250 += weight3250
                 sectorSupported3250[sector3250]++
             }
         }
 
-        val finiteSorted3250 = distances3250.filter { it.isFinite() }.sorted()
-        if (finiteSorted3250.isEmpty()) {
+        if(distancesWeighted3250.isEmpty()) {
             return Score3250(0f, Float.POSITIVE_INFINITY, Float.POSITIVE_INFINITY, 0)
         }
-        val keepCount3250 =
-            max(1, (finiteSorted3250.size * TRIM_KEEP_FRACTION_3250).roundToInt())
-        val trimmed3250 = finiteSorted3250.take(keepCount3250)
-
-        var sectorCount3250 = 0
+        val sorted3250 = distancesWeighted3250.sortedBy{it.first}
+        val totalFiniteWeight3250 = sorted3250.sumOf{it.second.toDouble()}.toFloat()
+        fun weightedPercentile3250(p3250: Float): Float {
+            val target3250 = totalFiniteWeight3250 * p3250
+            var acc3250 = 0f
+            for (item3250 in sorted3250) {
+                acc3250 += item3250.second
+                if(acc3250 >= target3250) return item3250.first
+            }
+            return sorted3250.last().first
+        }
+        var sectors3250 = 0
+        var weightedSectors3250 = 0f
         for (sector3250 in 0..3) {
             val total3250 = sectorTotal3250[sector3250]
-            if (
-                total3250 > 0 &&
-                sectorSupported3250[sector3250].toFloat() / total3250.toFloat() >= 0.15f
-            ) {
-                sectorCount3250++
+            if(total3250 > 0 &&
+                sectorSupported3250[sector3250].toFloat()/total3250.toFloat() >= 0.15f) {
+                sectors3250++
+                weightedSectors3250 += if(sector3250 == 3) V10_TOP_WEIGHT_3250 else 1f
             }
         }
 
+        val bottomErrors3250 = bottomAnchors3250.mapNotNull { p3250 ->
+            val predicted3250 =
+                lowerFilYAtX3250(transformedFil3250,p3250.x3250,pupilLocal3250.y)
+            predicted3250?.let{abs(it-p3250.y3250)}
+        }.sorted()
+        val bottomResidual3250 =
+            if(bottomErrors3250.size >= V10_BOTTOM_MIN_ANCHORS_3250)
+                percentile3250(bottomErrors3250,0.50f)
+            else Float.POSITIVE_INFINITY
         return Score3250(
-            coverage3250 = supported3250.toFloat() / evidencePts3250.size.toFloat(),
-            trimmedMedianPx3250 = percentile3250(trimmed3250, 0.50f),
-            p80Px3250 = percentile3250(finiteSorted3250, 0.80f),
-            supportedSectorCount3250 = sectorCount3250
+            coverage3250 = if(totalWeight3250>0f) supportedWeight3250/totalWeight3250 else 0f,
+            trimmedMedianPx3250 = weightedPercentile3250(TRIM_KEEP_FRACTION_3250*0.5f),
+            p80Px3250 = weightedPercentile3250(0.80f),
+            supportedSectorCount3250 = sectors3250,
+            weightedSectorSupport3250 = weightedSectors3250,
+            bottomResidualPx3250 = bottomResidual3250,
+            bottomAnchorCount3250 = bottomErrors3250.size
         )
     }
 
