@@ -3335,32 +3335,9 @@ object DnpFacePipeline3250 {
                         centralInternalArc3250 &&
                         !protectedRimLike3250Local
 
-            // Regla 100 px: rescatar SOLO frente al veto de ceja SOFT.
-            // HARD de ojo/nariz y los demas vetos siguen teniendo autoridad.
-            val smoothTop3250 =
-                if (browLikePoly3250 && !protectedFromBrowKill3250) {
-                    smoothUpperRun100Px3250(pts3250, pupilLocal3250.y)
-                } else {
-                    Triple(false, 0f, 0f)
-                }
-            val rejectBrow3250 =
-                browLikePoly3250 && !protectedFromBrowKill3250 && !smoothTop3250.first
-
-            if (smoothTop3250.first && !rejectCore3250 &&
-                !rejectNearPupil3250 && !rejectRisk3250) {
-                rescuedBrowSmooth1003250++
-                Log.d(TAG, "PERIOCULAR_TOP_100PX_RESCUE3250[$eyeLabel3250] " +
-                    "polyId=$idx3250 runPx=${fmt13250(smoothTop3250.second)} " +
-                    "spanXPx=${fmt13250(smoothTop3250.third)} " +
-                    "browRatio=${fmt33250(browRatio3250)} " +
-                    "policy=SOFT_ONLY hardUnchanged=true")
-            } else if (browLikePoly3250 && !protectedFromBrowKill3250) {
-                Log.d(TAG, "PERIOCULAR_TOP_100PX_AUDIT3250[$eyeLabel3250] " +
-                    "polyId=$idx3250 qualifies=${smoothTop3250.first} " +
-                    "longestRunPx=${fmt13250(smoothTop3250.second)} " +
-                    "spanXPx=${fmt13250(smoothTop3250.third)} " +
-                    "hardReject=$rejectCore3250 riskReject=$rejectRisk3250")
-            }
+            // Experimento RGB40/85: sin veto SOFT de ceja durante la
+            // construccion de polilineas. Ojo HARD, riesgo y pupila intactos.
+            val rejectBrow3250 = false
 
             val reject3250 =
                 rejectCore3250 ||
