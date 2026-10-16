@@ -270,8 +270,13 @@ object DnpRgbHvScoreIdentifier3250 {
     }
 
     private fun dump3250(ctx3250: Context, eye3250: String, p3250: Pack3250) {
-        // Sólo dos comparadores binarios por ojo; NO score maps ni polis.
+        // Bloque RGB: scores sin descartar y dos binarios comparables.
+        // Ningún dibujo de POLYS o de FIL entra a la galería.
         val images3250 = listOf(
+            "RGB_HSCORE_$eye3250" to p3250.hScoreU83250,
+            "RGB_VSCORE_$eye3250" to p3250.vScoreU83250,
+            "RGB_QSCORE_$eye3250" to p3250.qScoreU83250,
+            "RGB_DIAGONAL_WEIGHTED_$eye3250" to p3250.weightedScoreU83250,
             "RGB_BINARIO_CONTROL_30_60_$eye3250" to p3250.control30_60U83250,
             "RGB_BINARIO_ACTIVO_40_85_$eye3250" to p3250.identifiedEdgeU83250
         )
