@@ -36,8 +36,11 @@ import kotlin.math.sqrt
 object DnpRgbHvScoreIdentifier3250 {
     private const val TAG = "DnpRgbHvScoreIdentifier3250"
     const val DIAGONAL_KEEP_3250 = 0.70f
-    private const val WEAK_3250 = 30
-    private const val STRONG_3250 = 60
+    // Auditar 30/60 como control. Solo 40/85 alimenta las polilineas y V9.
+    private const val REFERENCE_WEAK_3250 = 30
+    private const val REFERENCE_STRONG_3250 = 60
+    private const val WEAK_3250 = 40
+    private const val STRONG_3250 = 85
     private const val MIN_COMPONENT_PIXELS_3250 = 6
     private const val ANGLE_COS_MIN_3250 = 0.5735764f // cos(55 grados)
 
@@ -49,6 +52,7 @@ object DnpRgbHvScoreIdentifier3250 {
         val qScoreU83250: ByteArray,
         val weightedScoreU83250: ByteArray,
         val identifiedEdgeU83250: ByteArray,
+        val control30_60U83250: ByteArray,
         val orientationDeg3250: FloatArray,
         val p99Magnitude3250: Float
     ) {
@@ -173,54 +177,83 @@ object DnpRgbHvScoreIdentifier3250 {
                 if (v3250 > 0f && v3250 >= scoreFloat3250[neighbors3250[0]] &&
                     v3250 >= scoreFloat3250[neighbors3250[1]]) nms3250[i3250] = v3250
             }
-            // Histeresis 30/60 con coherencia de la normal al borde.
-            val out3250 = ByteArray(n3250)
-            val weak3250 = BooleanArray(n3250) { nms3250[it] >= WEAK_3250 }
-            val visited3250 = BooleanArray(n3250)
-            val queue3250 = IntArray(n3250)
-            val component3250 = IntArray(n3250)
-            var components3250 = 0
-            var keptComponents3250 = 0
-            for (start3250 in 0 until n3250) {
-                if (visited3250[start3250] || nms3250[start3250] < STRONG_3250) continue
-                components3250++
-                var head3250 = 0
-                var tail3250 = 1
-                var count3250 = 0
-                queue3250[0] = start3250
-                visited3250[start3250] = true
-                while (head3250 < tail3250) {
-                    val p3250 = queue3250[head3250++]
-                    component3250[count3250++] = p3250
-                    val x3250 = p3250 % w3250
-                    val y3250 = p3250 / w3250
-                    for (oy3250 in -1..1) for (ox3250 in -1..1) {
-                        if (ox3250 == 0 && oy3250 == 0) continue
-                        val xx3250 = x3250+ox3250
-                        val yy3250 = y3250+oy3250
-                        if (xx3250 !in 0 until w3250 || yy3250 !in 0 until h3250) continue
-                        val nb3250 = yy3250*w3250+xx3250
-                        if (visited3250[nb3250] || !weak3250[nb3250]) continue
-                        val delta3250 = Math.toRadians(
-                            (orientation3250[p3250]-orientation3250[nb3250]).toDouble()
-                        )
-                        if (abs(cos(delta3250)) < ANGLE_COS_MIN_3250) continue
-                        visited3250[nb3250] = true
-                        queue3250[tail3250++] = nb3250
+            // Dos binarios IDENTICOS hasta NMS, con la misma Q y
+            // diagonal 0.70. Sólo cambian los umbrales de histeresis.
+            // 30/60 es control visual; 40/85 es fuente ACTIVA para V9.
+            fun identify3250(weakLimit3250: Int, strongLimit3250: Int): ByteArray {
+                val out3250 = ByteArray(n3250)
+                val weak3250 = BooleanArray(n3250) { nms3250[it] >= weakLimit3250 }
+                val visited3250 = BooleanArray(n3250)
+                val queue3250 = IntArray(n3250)
+                val component3250 = IntArray(n3250)
+                var components3250 = 0
+                var keptComponents3250 = 0
+                for (start3250 in 0 until n3250) {
+                    if (visited3250[start3250] || nms3250[start3250] < strongLimit3250) continue
+                    components3250++
+                    var head3250 = 0
+                    var tail3250 = 1
+                    var count3250 = 0
+                    queue3250[0] = start3250
+                    visited3250[start3250] = true
+                    while (head3250 < tail3250) {
+                        val p3250 = queue3250[head3250++]
+                        component3250[count3250++] = p3250
+                        val x3250 = p3250 % w3250
+                        val y3250 = p3250 / w3250
+                        for (oy3250 in -1..1) for (ox3250 in -1..1) {
+                            if (ox3250 == 0 && oy3250 == 0) continue
+                            val xx3250 = x3250 + ox3250
+                            val yy3250 = y3250 + oy3250
+                            if (xx3250 !in 0 until w3250 || yy3250 !in 0 until h3250) continue
+                            val nb3250 = yy3250 * w3250 + xx3250
+                            if (visited3250[nb3250] || !weak3250[nb3250]) continue
+                            val delta3250 = Math.toRadians(
+                                (orientation3250[p3250] - orientation3250[nb3250]).toDouble()
+                            )
+                            if (abs(cos(delta3250)) < ANGLE_COS_MIN_3250) continue
+                            visited3250[nb3250] = true
+                            queue3250[tail3250++] = nb3250
+                        }
+                    }
+                    if (count3250 >= MIN_COMPONENT_PIXELS_3250) {
+                        keptComponents3250++
+                        for (k3250 in 0 until count3250)
+                            out3250[component3250[k3250]] = 255.toByte()
                     }
                 }
-                if (count3250 >= MIN_COMPONENT_PIXELS_3250) {
-                    keptComponents3250++
-                    for (k3250 in 0 until count3250) out3250[component3250[k3250]] = 255.toByte()
-                }
+                Log.d(TAG, "RGB_HV_HYSTERESIS3250[$eye3250] " +
+                    "weak=$weakLimit3250 strong=$strongLimit3250 " +
+                    "components=$components3250 kept=$keptComponents3250 " +
+                    "edgeNZ=${out3250.count { it.toInt() != 0 }} " +
+                    "diagonalKeep=$DIAGONAL_KEEP_3250")
+                return out3250
             }
-            val result3250 = Pack3250(w3250,h3250,hs3250,vs3250,qs3250,
-                scores3250,out3250,orientation3250,cap3250)
+
+            val control30_603250 =
+                identify3250(REFERENCE_WEAK_3250, REFERENCE_STRONG_3250)
+            val active40_853250 = identify3250(WEAK_3250, STRONG_3250)
+            val removedPixels3250 = control30_603250.indices.count {
+                control30_603250[it].toInt() != 0 && active40_853250[it].toInt() == 0
+            }
+            val addedPixels3250 = control30_603250.indices.count {
+                control30_603250[it].toInt() == 0 && active40_853250[it].toInt() != 0
+            }
+            Log.d(TAG, "RGB_HV_BINARY_COMPARISON3250[$eye3250] " +
+                "controlNZ=${control30_603250.count { it.toInt() != 0 }} " +
+                "activeNZ=${active40_853250.count { it.toInt() != 0 }} " +
+                "removed=$removedPixels3250 added=$addedPixels3250 " +
+                "onlyChange=HYSTERESIS_THRESHOLD feedsV9=40_85")
+
+            val result3250 = Pack3250(
+                w3250,h3250,hs3250,vs3250,qs3250,scores3250,
+                active40_853250,control30_603250,orientation3250,cap3250
+            )
             Log.d(TAG,"RGB_HV_IDENTIFIER3250[$eye3250] " +
                 "roi=${w3250}x$h3250 p99=$cap3250 " +
                 "diagonalKeep=$DIAGONAL_KEEP_3250 weak=$WEAK_3250 strong=$STRONG_3250 " +
-                "components=$components3250 keptComponents=$keptComponents3250 " +
-                "edgeNZ=${out3250.count { it.toInt() != 0 }} " +
+                "controlNZ=${control30_603250.count { it.toInt() != 0 }} " +
+                "activeNZ=${active40_853250.count { it.toInt() != 0 }} " +
                 "source=RGB_SCHARR_DIZENZO scoresBeforeIdentification=true " +
                 "irisScaleAuthority=false")
             dump3250(ctx3250,eye3250,result3250)
@@ -237,12 +270,10 @@ object DnpRgbHvScoreIdentifier3250 {
     }
 
     private fun dump3250(ctx3250: Context, eye3250: String, p3250: Pack3250) {
+        // Sólo dos comparadores binarios por ojo; NO score maps ni polis.
         val images3250 = listOf(
-            "RGB_HSCORE_$eye3250" to p3250.hScoreU83250,
-            "RGB_VSCORE_$eye3250" to p3250.vScoreU83250,
-            "RGB_QSCORE_$eye3250" to p3250.qScoreU83250,
-            "RGB_DIAGONAL_WEIGHTED_$eye3250" to p3250.weightedScoreU83250,
-            "RGB_IDENTIFIED_$eye3250" to p3250.identifiedEdgeU83250
+            "RGB_BINARIO_CONTROL_30_60_$eye3250" to p3250.control30_60U83250,
+            "RGB_BINARIO_ACTIVO_40_85_$eye3250" to p3250.identifiedEdgeU83250
         )
         val stamp3250 = SimpleDateFormat("yyyyMMdd_HHmmss_SSS", Locale.US).format(Date())
         for ((name3250, arr3250) in images3250) {
