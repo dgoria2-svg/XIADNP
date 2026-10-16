@@ -2143,7 +2143,7 @@ object DnpFacePipeline3250 {
         fun dumpV9XWallsOnly3250(
             eye3250: String,
             roi3250: android.graphics.Rect,
-            v8Pair3250: com.dg.precaldnp.facepipeline.seed.RadialHoleArcLocalV8Pair3250?,
+            v8Pair3250: com.dg.precaldnp.facepipeline.seed.RadialHoleArcLocalPairAudit3250?,
             v9Result3250: com.dg.precaldnp.facepipeline.seed.RadialHoleV9FilFit3250
         ) {
             if (roi3250.width() < 2 || roi3250.height() < 2) return
