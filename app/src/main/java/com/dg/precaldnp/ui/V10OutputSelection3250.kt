@@ -97,8 +97,12 @@ object V10OutputSelection3250 {
                 pxPerMmFaceD = if (scales3250.isNotEmpty()) scales3250.map { it.toDouble() }.average() else Double.NaN,
                 pxPerMmOd3250 = odScale3250, pxPerMmOi3250 = oiScale3250,
                 placedOdUsed = odPts3250, placedOiUsed = oiPts3250,
-                finalBottomOdYpx3250 = odPts3250?.maxOf { it.y },
-                finalBottomOiYpx3250 = oiPts3250?.maxOf { it.y },
+                finalBottomOdYpx3250 = DnpFilVerticalHeight3250.audit3250(
+                    "OD", odPts3250, od3250.pupilGlobal3250, odScale3250, "V10_GLOBAL"
+                ),
+                finalBottomOiYpx3250 = DnpFilVerticalHeight3250.audit3250(
+                    "OI", oiPts3250, oi3250.pupilGlobal3250, oiScale3250, "V10_GLOBAL"
+                ),
                 fitSourceOd3250 = odEye3250.source3250, fitSourceOi3250 = oiEye3250.source3250,
                 metricStatusOd3250 = odEye3250.status3250, metricStatusOi3250 = oiEye3250.status3250,
                 metricReasonOd3250 = odEye3250.reason3250, metricReasonOi3250 = oiEye3250.reason3250,
