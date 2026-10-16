@@ -653,52 +653,13 @@ object DnpFacePipeline3250 {
             EyePresence3250.BOTH -> null
         }
 
-        val irisAuthorityMode3250 = when (sp.eyePresence3250) {
-            EyePresence3250.OD_ONLY ->
-                if (monoIrisDiameter3250 != null) "MONO_OD" else "INVALID_MONO_OD"
-            EyePresence3250.OI_ONLY ->
-                if (monoIrisDiameter3250 != null) "MONO_OI" else "INVALID_MONO_OI"
-            EyePresence3250.BOTH -> when {
-                irisLeftDiameterForAuthority3250 != null &&
-                    irisRightDiameterForAuthority3250 != null &&
-                    irisAsymmetryForAuthority3250 <= 5f -> "BINOC"
-                irisLeftDiameterForAuthority3250 != null &&
-                    irisRightDiameterForAuthority3250 == null -> "MONO_VISUAL_LEFT"
-                irisRightDiameterForAuthority3250 != null &&
-                    irisLeftDiameterForAuthority3250 == null -> "MONO_VISUAL_RIGHT"
-                else -> "INVALID"
-            }
-        }
-        val irisScaleAuthority3250 = when (irisAuthorityMode3250) {
-            "MONO_OD", "MONO_OI" -> monoIrisDiameter3250!! / 11.7f
-            "BINOC" -> (irisLeftDiameterForAuthority3250!! +
-                irisRightDiameterForAuthority3250!!) / 2f / 11.7f
-            "MONO_VISUAL_LEFT" -> irisLeftDiameterForAuthority3250!! / 11.7f
-            "MONO_VISUAL_RIGHT" -> irisRightDiameterForAuthority3250!! / 11.7f
-            else -> Float.NaN
-        }.takeIf { iris.ok && it.isFinite() && it in 3f..12f }
-
-        if (irisScaleAuthority3250 == null) {
-            Log.w(TAG, "IRIS_SCALE_AUTHORITY3250 valid=false " +
-                "mode=$irisAuthorityMode3250 " +
-                "left=$irisLeftDiameterForAuthority3250 right=$irisRightDiameterForAuthority3250 " +
-                "asymPct=$irisAsymmetryForAuthority3250 fallback=NONE")
-            return recoverableMeasureOut3250(
-                savedUri = savedUri,
-                reason3250 = "Experimento iris: ningun diametro util o referencias contradictorias."
-            )
-        }
-        Log.d(TAG, "IRIS_SCALE_AUTHORITY3250 valid=true " +
-            "mode=$irisAuthorityMode3250 " +
-            "userEyePresence=${sp.eyePresence3250} " +
-            "monoSelectedDiameterPx=$monoIrisDiameter3250 " +
-            "leftPx=$irisLeftDiameterForAuthority3250 " +
+        // IRIS SOLO AUDITORIA: NO obliga ROI, no veta mediciones con ojos cerrados.
+        // Se preserva el calculo opcional monoIrisDiameter3250 para diagnostico.
+        Log.d(TAG, "IRIS_SCALE_AUTHORITY3250 valid=false authority=AUDIT_ONLY " +
+            "mode=${sp.eyePresence3250} leftPx=$irisLeftDiameterForAuthority3250 " +
             "rightPx=$irisRightDiameterForAuthority3250 " +
-            "asymPct=$irisAsymmetryForAuthority3250 " +
-            "pxmm=$irisScaleAuthority3250 " +
-            "guess65=$legacyGuess65Pxmm3250 " +
-            "realOd=${pm.odOkReal} realOi=${pm.oiOkReal} " +
-            "authority=IRIS_11_7_PRE_ROI singleIrisAllowed=true")
+            "monoSelectedPx=$monoIrisDiameter3250 guess65=$legacyGuess65Pxmm3250 " +
+            "scaleGovernsROI=false scaleGovernsV789=false")
 
         // El Global Frame sigue calculándose y se conserva como auditoría de posición.
         // La autoridad de recorte vuelve al ROI per-eye estable: midline + pupila real + FIL esperado.
@@ -711,8 +672,7 @@ object DnpFacePipeline3250 {
                 pm = pm,
                 filHboxMm = filHboxMm,
                 filVboxMm = filVboxMm,
-                saveRingRoiDebug = saveRingRoiDebug,
-                pxPerMmGuessOverride3250 = irisScaleAuthority3250
+                saveRingRoiDebug = saveRingRoiDebug
             )
         }
 
@@ -772,11 +732,11 @@ object DnpFacePipeline3250 {
             "asymPct=$irisScaleAsymmetryPctAudit3250 " +
             "guess65Pxmm=$legacyGuess65Pxmm3250 " +
             "roiActivePxmm=${roiSrc.pxPerMmGuessFace} " +
-            "authority=IRIS_EXPERIMENT plane=IRIS_NOT_FRAME")
+            "authority=AUDIT_ONLY plane=IRIS_NOT_FRAME")
 
         Log.d(
             TAG,
-            "ROI_AUTHORITY3250 source=IRIS11_7_MIDLINE_4060 " +
+            "ROI_AUTHORITY3250 source=LEGACY_MIDLINE_4060 " +
                     "globalFrameAuditOnly=${roiFrame3250 != null} " +
                     "od=${roiSrc.roiOdRectF} oi=${roiSrc.roiOiRectF}"
         )
@@ -2114,17 +2074,12 @@ object DnpFacePipeline3250 {
 
                 // FIL físico exacto de OD, expresado en milímetros.
                 filPtsMm3250 = filPriorOd3250.ptsMm3250,
-                // EXPERIMENTO IRIS: bandas estrechas para pares V7/V8 y RADIAL.
-                widthSearchTolFrac3250 = 0.055f,
-                widthTolFrac3250 = 0.055f
+                // Mantener parametros del selector de la etapa RGB11 previa.
             )
 
-        Log.d(TAG, "IRIS_V789_PAIR_POLICY3250 " +
-            "roiPxmm=${roiSrc.pxPerMmGuessFace} " +
-            "targetHboxPx=${filHboxMm * roiSrc.pxPerMmGuessFace} " +
-            "v7v8WidthSearchTolFrac=0.055 radialWidthTolFrac=0.055 " +
-            "v9ScaleMaxDeviationFrac=0.040 authority=IRIS_11_7 " +
-            "sameScaleForBothEyes=true")
+        Log.d(TAG, "RGB_HV_SCALE_POLICY3250 " +
+            "source=GUESS65_INITIAL_ROI v7v8=INDEPENDENT_SEARCH " +
+            "iris=AUDIT_ONLY lockIrisScale=false")
 
         fun logV9IrisScaleCompare3250(
             side3250: String, irisScalePxmm3250: Float?,
@@ -2243,9 +2198,7 @@ object DnpFacePipeline3250 {
 
                 // FIL físico exacto de OI, expresado en milímetros.
                 filPtsMm3250 = filPriorOi3250.ptsMm3250,
-                // EXPERIMENTO IRIS: bandas estrechas para pares V7/V8 y RADIAL.
-                widthSearchTolFrac3250 = 0.055f,
-                widthTolFrac3250 = 0.055f
+                // Mantener parametros del selector de la etapa RGB11 previa.
             )
 
         val radialHoleSelectionOi3250 =
@@ -2321,7 +2274,7 @@ object DnpFacePipeline3250 {
             canvas3250.drawRect(0f, 0f, roi3250.width().toFloat(), legendH3250.toFloat(), paint3250)
             paint3250.color = Color.WHITE
             canvas3250.drawText(
-                "IRIS PARES $eyeLabel3250  px/mm=${"%.3f".format(Locale.US, irisScaleAuthority3250)}",
+                "RGB H/V PARES $eyeLabel3250  guess65=${"%.3f".format(Locale.US, legacyGuess65Pxmm3250)}",
                 6f, 16f, paint3250
             )
             pairs3250.forEachIndexed { index3250, item3250 ->
