@@ -2525,6 +2525,7 @@ object DnpFacePipeline3250 {
                 filAxisToHboxDyMm3250 = filAxisToHboxDyOdMm3250,
                 v9Fit3250 = v9FitOd3250,
                 pupilLocal3250 = edgePupilOdLocal3250,
+                evidencePolys3250 = officialEdgePolysOd3250,
                 evidenceBinaryU83250 = rgbVectorCorridorOd3250.edgeU83250,
                 evidenceBinaryW3250 = rgbVectorCorridorOd3250.w3250,
                 evidenceBinaryH3250 = rgbVectorCorridorOd3250.h3250
@@ -2543,6 +2544,7 @@ object DnpFacePipeline3250 {
                 filAxisToHboxDyMm3250 = filAxisToHboxDyOiMm3250,
                 v9Fit3250 = v9FitOi3250,
                 pupilLocal3250 = edgePupilOiLocal3250,
+                evidencePolys3250 = officialEdgePolysOi3250,
                 evidenceBinaryU83250 = rgbVectorCorridorOi3250.edgeU83250,
                 evidenceBinaryW3250 = rgbVectorCorridorOi3250.w3250,
                 evidenceBinaryH3250 = rgbVectorCorridorOi3250.h3250
