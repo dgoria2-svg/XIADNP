@@ -52,6 +52,14 @@ object GlobalFilRegistration3250 {
     // mayores a este deadband vencen antes que el score robusto.
     private const val V10_COVERAGE_DEADBAND_3250 = 0.02f
 
+    // Experimento: TOP sólo aporta 20% al soporte y la cobertura.
+    private const val V10_TOP_WEIGHT_3250 = 0.20f
+    // TOP no gobierna Y. Las polilíneas inferiores identificadas aportan
+    // una referencia independiente al binario local alrededor de V9.
+    private const val V10_BOTTOM_ANCHOR_BAND_MM_3250 = 3.0f
+    private const val V10_BOTTOM_RANK_TIE_MM_3250 = 0.15f
+    private const val V10_BOTTOM_MIN_ANCHORS_3250 = 8
+
     // Pupil-centered V10 audit. Keep the same 800-ray sampling used by the
     // radial stage so the global comparison has a stable physical origin.
     private const val V10_RADIAL_RAY_COUNT_3250 = 800
@@ -100,7 +108,14 @@ object GlobalFilRegistration3250 {
         val coverage3250: Float,
         val trimmedMedianPx3250: Float,
         val p80Px3250: Float,
-        val supportedSectorCount3250: Int
+        val supportedSectorCount3250: Int,
+        val weightedSectorSupport3250: Float = 0f,
+        val bottomResidualPx3250: Float = Float.POSITIVE_INFINITY,
+        val bottomAnchorCount3250: Int = 0
+    )
+
+    private data class BottomAnchor3250(
+        val x3250: Float, val y3250: Float
     )
 
     private data class ObservedSegment3250(
@@ -294,6 +309,15 @@ object GlobalFilRegistration3250 {
 
         val filScoreBase3250 = sampleEvenly3250(initialFil3250, MAX_FIL_SCORE_POINTS_3250)
         val supportTolPx3250 = SUPPORT_TOL_MM_3250 * scale3250
+        val bottomAnchors3250 = buildIdentifiedBottomAnchors3250(
+            evidencePolys3250, initialFil3250, pupilLocal3250, scale3250
+        )
+        val bottomYAuthority3250 = bottomAnchors3250.size >= V10_BOTTOM_MIN_ANCHORS_3250
+        Log.d(TAG, "GLOBAL_V10_BOTTOM_IDENTIFIED3250[$eye3250] " +
+            "anchorCount=${bottomAnchors3250.size} active=$bottomYAuthority3250 " +
+            "min=$V10_BOTTOM_MIN_ANCHORS_3250 " +
+            "source=IDENTIFIED_POLYLINES independentFromBinaryCorridor=true " +
+            "topWeight=$V10_TOP_WEIGHT_3250")
 
         var best3250: Candidate3250? = null
         var candidateCount3250 = 0
@@ -303,39 +327,35 @@ object GlobalFilRegistration3250 {
             val a3250 = candidate3250.score3250
             val b3250 = current3250.score3250
 
-            // 1) Conservar cobertura angular global.
-            if (a3250.supportedSectorCount3250 != b3250.supportedSectorCount3250) {
-                return a3250.supportedSectorCount3250 > b3250.supportedSectorCount3250
+            // Y se justifica con el arco inferior de polilíneas identificadas.
+            // Sólo domina cuando hay suficiente evidencia distribuida.
+            if (bottomYAuthority3250 &&
+                a3250.bottomResidualPx3250.isFinite() &&
+                b3250.bottomResidualPx3250.isFinite()) {
+                val difference3250 = a3250.bottomResidualPx3250 - b3250.bottomResidualPx3250
+                if (abs(difference3250) > V10_BOTTOM_RANK_TIE_MM_3250 * scale3250) {
+                    return difference3250 < 0f
+                }
             }
 
-            // 2) La cobertura sólo manda si la mejora es material.
-            // Un pico local corto puede agregar unos pocos soportes y antes
-            // ganaba automáticamente, aunque empeorara el ajuste del resto.
-            val coverageDelta3250 =
-                a3250.coverage3250 - b3250.coverage3250
+            // Sectores con peso separado; TOP 0.2, inferiores/laterales 1.0.
+            val ds3250 = a3250.weightedSectorSupport3250 - b3250.weightedSectorSupport3250
+            if (abs(ds3250) > 0.1f) return ds3250 > 0f
 
+            val coverageDelta3250 = a3250.coverage3250 - b3250.coverage3250
             if (abs(coverageDelta3250) > V10_COVERAGE_DEADBAND_3250) {
                 return coverageDelta3250 > 0f
             }
 
-            // 3) Dentro del deadband manda la geometría robusta del conjunto.
-            if (
-                a3250.trimmedMedianPx3250.isFinite() &&
+            if (a3250.trimmedMedianPx3250.isFinite() &&
                 b3250.trimmedMedianPx3250.isFinite() &&
-                abs(a3250.trimmedMedianPx3250 - b3250.trimmedMedianPx3250) > 1e-5f
-            ) {
+                abs(a3250.trimmedMedianPx3250 - b3250.trimmedMedianPx3250) > 1e-5f) {
                 return a3250.trimmedMedianPx3250 < b3250.trimmedMedianPx3250
             }
-
-            if (
-                a3250.p80Px3250.isFinite() &&
-                b3250.p80Px3250.isFinite() &&
-                abs(a3250.p80Px3250 - b3250.p80Px3250) > 1e-5f
-            ) {
+            if (a3250.p80Px3250.isFinite() && b3250.p80Px3250.isFinite() &&
+                abs(a3250.p80Px3250 - b3250.p80Px3250) > 1e-5f) {
                 return a3250.p80Px3250 < b3250.p80Px3250
             }
-
-            // 4) Desempate final: más cobertura.
             return a3250.coverage3250 > b3250.coverage3250
         }
 
@@ -352,7 +372,8 @@ object GlobalFilRegistration3250 {
                     transformedFil3250 = transformed3250,
                     evidencePts3250 = scoringEvidencePts3250,
                     pupilLocal3250 = pupilLocal3250,
-                    supportTolPx3250 = supportTolPx3250
+                    supportTolPx3250 = supportTolPx3250,
+                    bottomAnchors3250 = if (bottomYAuthority3250) bottomAnchors3250 else emptyList()
                 )
             val candidate3250 = Candidate3250(center3250, rotDeg3250, score3250)
             candidateCount3250++
@@ -485,7 +506,11 @@ object GlobalFilRegistration3250 {
         Log.d(
             TAG,
             "GLOBAL_FIL_V10_SCORE_POLICY3250[$eye3250] " +
-                    "order=SECTORS_THEN_MATERIAL_COVERAGE_THEN_TRIMMED_MEDIAN_THEN_P80 " +
+                    "order=BOTTOM_POLY_RESIDUAL_THEN_WEIGHTED_SECTORS_THEN_COVERAGE " +
+                    "topWeight=$V10_TOP_WEIGHT_3250 bottomAnchors=${bottomAnchors3250.size} " +
+                    "bottomYActive=$bottomYAuthority3250 " +
+                    "bottomMedianPx=${winner3250.score3250.bottomResidualPx3250} " +
+                    "weightedSectorSupport=${winner3250.score3250.weightedSectorSupport3250} " +
                     "coverageDeadband=$V10_COVERAGE_DEADBAND_3250"
         )
 
