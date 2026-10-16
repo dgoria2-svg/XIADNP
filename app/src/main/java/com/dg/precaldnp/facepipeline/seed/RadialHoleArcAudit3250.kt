@@ -922,14 +922,12 @@ fun solveRadialHoleV9FilFit3250(
     // 2) Menor rotación respecto al eje HBOX del FIL original (0 grados).
     // 3) Cobertura entre candidatos geométricamente equivalentes.
     //
-    // Sólo se exige soporte REAL en ambos lados (> 0): no imponer un
-    // porcentaje mínimo de cobertura porque RGB puede tener sectores vacíos.
-    val supportedCandidates3250 = candidates3250.filter {
-        it.stats3250.leftCoverage3250 > 0f && it.stats3250.rightCoverage3250 > 0f
-    }
-    if (supportedCandidates3250.isEmpty()) return fail3250("v9_no_bilateral_fil_support")
-    val bestMedianMm3250 = supportedCandidates3250.minOf { it.stats3250.medianMm3250 }
-    val closeCandidates3250 = supportedCandidates3250.filter {
+    // La autorización de evidencia real por ambos lados ya ocurrió en
+    // leftEvidence3250/rightEvidence3250 y en leftRows3250/rightRows3250.
+    // NO volver a exigir cobertura: un borde ausente no invalida la pose.
+    val bestMedianMm3250 = candidates3250.minOfOrNull { it.stats3250.medianMm3250 }
+        ?: return fail3250("v9_no_geometric_candidate")
+    val closeCandidates3250 = candidates3250.filter {
         it.stats3250.medianMm3250 <= bestMedianMm3250 + ARC_V9_RESIDUAL_TIE_MM_3250
     }
     val minRotationDeg3250 = closeCandidates3250.minOf { abs(it.rotationDeg3250) }
@@ -964,7 +962,7 @@ fun solveRadialHoleV9FilFit3250(
         "medianTieMm=$ARC_V9_RESIDUAL_TIE_MM_3250 " +
         "rotTieDeg=$ARC_V9_ROTATION_TIE_DEG_3250 " +
         "expectedFilAxisDeg=0.0 " +
-        "evaluated=$pairCount3250 bilateralSupported=${supportedCandidates3250.size} " +
+        "evaluated=$pairCount3250 geometricCandidates=${candidates3250.size} " +
         "nearMedian=${closeCandidates3250.size} nearRotation=${rotationCandidates3250.size} " +
         "bestMedianMm=$bestMedianMm3250 minRotDeg=$minRotationDeg3250 " +
         "noIrisLock=true noCoverageFloor=true")
