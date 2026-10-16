@@ -24,7 +24,7 @@ object DnpResultsRoiRenderer3250 {
 
     private const val TAG = "DnpResultsRoiRenderer3250"
     // Solo experimental: el FIL se superpone para comprobar flecha y pose.
-    private const val SHOW_FIL_POSE_AUDIT_3250 = true
+    private const val SHOW_FIL_POSE_AUDIT_3250 = false // auditoría V9 exclusiva
 
     // Colores acordados
     private const val ORANGE = 0xFFFF9800.toInt()   // armazón / métricas de aro
