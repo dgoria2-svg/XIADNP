@@ -1555,167 +1555,9 @@ object DnpFacePipeline3250 {
                     "oiBefore=${edgePolysOi3250.polylines.size} oiAfter=${officialEdgePolysOi3250.size}"
         )
 
-        // Diagnostico visual: FOTO + RGB11 + polilineas antes/despues del filtro.
-        // La foto permite verificar si el circulo MediaPipe realmente coincide con el iris.
-        fun dumpRgb11PolylineStages3250(
-            side3250: String, binary3250: ByteArray, w3250: Int, h3250: Int,
-            rawDraw3250: (android.graphics.Canvas, android.graphics.Paint, Float) -> Unit,
-            keptDraw3250: (android.graphics.Canvas, android.graphics.Paint, Float) -> Unit,
-            pupilLocal3250: PointF,
-            irisDiameterPx3250: Float?,
-            irisPxmm3250: Float?,
-            oldGuessPxmm3250: Float,
-            roiRectGlobal3250: android.graphics.Rect
-        ) {
-            val margin3250 = 52
-            val output3250 = android.graphics.Bitmap.createBitmap(
-                w3250 * 4, h3250 + margin3250,
-                android.graphics.Bitmap.Config.ARGB_8888
-            )
-            val canvas3250 = android.graphics.Canvas(output3250)
-            canvas3250.drawColor(android.graphics.Color.BLACK)
-            val paint3250 = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
-            val pixel3250 = IntArray(w3250 * h3250) { i3250 ->
-                if ((binary3250[i3250].toInt() and 255) != 0)
-                    android.graphics.Color.WHITE else android.graphics.Color.BLACK
-            }
-            val base3250 = android.graphics.Bitmap.createBitmap(
-                pixel3250, w3250, h3250, android.graphics.Bitmap.Config.ARGB_8888
-            )
-            val photoCrop3250 = try {
-                android.graphics.Bitmap.createBitmap(
-                    stillBmp, roiRectGlobal3250.left, roiRectGlobal3250.top, w3250, h3250
-                )
-            } catch (error3250: RuntimeException) {
-                Log.w(TAG, "RGB11_IRIS_PHOTO_CROP3250[$side3250] invalid_roi", error3250)
-                null
-            }
-            photoCrop3250?.let {
-                canvas3250.drawBitmap(it, 0f, margin3250.toFloat(), null)
-            }
-            for (panel3250 in 1..3) {
-                canvas3250.drawBitmap(base3250, panel3250 * w3250.toFloat(), margin3250.toFloat(), null)
-            }
-            paint3250.color = android.graphics.Color.WHITE
-            paint3250.textSize = 15f
-            canvas3250.drawText("FOTO + IRIS", 6f, 19f, paint3250)
-            canvas3250.drawText("RGB11 RAW", w3250 + 6f, 19f, paint3250)
-            canvas3250.drawText("POLYS BEFORE", 2f * w3250 + 6f, 19f, paint3250)
-            canvas3250.drawText("POLYS AFTER", 3f * w3250 + 6f, 19f, paint3250)
-            paint3250.textSize = 13f
-            val irisTxt3250 = if (irisDiameterPx3250 != null && irisPxmm3250 != null)
-                "IRIS ${"%.1f".format(Locale.US, irisDiameterPx3250)}px /11.7 = ${"%.3f".format(Locale.US, irisPxmm3250)}px/mm"
-            else "IRIS NO VALIDO / NO ASIGNADO"
-            canvas3250.drawText(irisTxt3250, 6f, 37f, paint3250)
-            canvas3250.drawText(
-                "GUESS65 ${"%.3f".format(Locale.US, oldGuessPxmm3250)} px/mm",
-                w3250 + 6f, 37f, paint3250)
-            if (irisDiameterPx3250 != null &&
-                pupilLocal3250.x in 0f..w3250.toFloat() &&
-                pupilLocal3250.y in 0f..h3250.toFloat()) {
-                // Círculo estimado, no segmentación del iris.
-                paint3250.color = android.graphics.Color.MAGENTA
-                paint3250.style = android.graphics.Paint.Style.STROKE
-                paint3250.strokeWidth = 2.0f
-                for (panel3250 in 0..1) {
-                    val cx3250 = pupilLocal3250.x + panel3250 * w3250
-                    canvas3250.drawCircle(
-                        cx3250, pupilLocal3250.y + margin3250,
-                        irisDiameterPx3250 / 2f, paint3250
-                    )
-                    paint3250.style = android.graphics.Paint.Style.FILL
-                    canvas3250.drawCircle(
-                        cx3250, pupilLocal3250.y + margin3250, 2f, paint3250
-                    )
-                    paint3250.style = android.graphics.Paint.Style.STROKE
-                }
-                paint3250.style = android.graphics.Paint.Style.FILL
-            }
-            paint3250.color = android.graphics.Color.GREEN
-            paint3250.strokeWidth = 1.5f
-            rawDraw3250(canvas3250, paint3250, 2f * w3250)
-            paint3250.color = android.graphics.Color.CYAN
-            keptDraw3250(canvas3250, paint3250, 3f * w3250)
-            val resolver3250 = ctx.contentResolver
-            val values3250 = android.content.ContentValues().apply {
-                put(android.provider.MediaStore.Images.Media.DISPLAY_NAME,
-                    "RGB11_PHOTO_BINARY_POLYS_IRIS_${side3250}_${System.currentTimeMillis()}.png")
-                put(android.provider.MediaStore.Images.Media.MIME_TYPE, "image/png")
-                put(android.provider.MediaStore.Images.Media.RELATIVE_PATH, "Pictures/medirDNP")
-                put(android.provider.MediaStore.Images.Media.IS_PENDING, 1)
-            }
-            val uri3250 = resolver3250.insert(
-                android.provider.MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values3250
-            )
-            if (uri3250 != null) {
-                try {
-                    resolver3250.openOutputStream(uri3250)?.use {
-                        output3250.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it)
-                    }
-                    val ready3250 = android.content.ContentValues()
-                    ready3250.put(android.provider.MediaStore.Images.Media.IS_PENDING, 0)
-                    resolver3250.update(uri3250, ready3250, null, null)
-                } catch (error3250: Exception) {
-                    Log.w(TAG, "RGB11_POLY_GALLERY3250[$side3250] failed", error3250)
-                }
-            }
-            photoCrop3250?.recycle()
-            base3250.recycle()
-            output3250.recycle()
-        }
-        fun drawRgbPolys3250(
-            canvas3250: android.graphics.Canvas,
-            paint3250: android.graphics.Paint,
-            xOffset3250: Float,
-            yOffset3250: Float,
-            polys3250: List<List<PointF>>
-        ) {
-            for (poly3250 in polys3250) {
-                for (i3250 in 1 until poly3250.size) {
-                    val a3250 = poly3250[i3250 - 1]
-                    val b3250 = poly3250[i3250]
-                    canvas3250.drawLine(xOffset3250 + a3250.x, yOffset3250 + a3250.y,
-                        xOffset3250 + b3250.x, yOffset3250 + b3250.y, paint3250)
-                }
-            }
-        }
-        // Auditoria V9 X ONLY: los dibujos con polilineas quedan apagados.
-        // Los calculos de contornos, V7/V8 y radial siguen intactos.
-        if (DEBUG_SAVE_PIPELINE_DRAWINGS_3250) {
-        dumpRgb11PolylineStages3250("OD", officialEdgeInputOdU83250,
-            edgePackOd3250.w3250, edgePackOd3250.h3250,
-            { canvas3250, paint3250, x3250 ->
-                drawRgbPolys3250(canvas3250, paint3250, x3250, 52f,
-                    edgePolysOd3250.polylines.map { it.pointsLocal })
-            },
-            { canvas3250, paint3250, x3250 ->
-                drawRgbPolys3250(canvas3250, paint3250, x3250, 52f,
-                    officialEdgePolysOd3250.map { it.pointsLocal })
-            },
-            pupilLocal3250 = edgePupilOdLocal3250,
-            irisDiameterPx3250 = irisDiameterOdAudit3250,
-            irisPxmm3250 = irisPxPerMmOdAudit3250,
-            oldGuessPxmm3250 = legacyGuess65Pxmm3250,
-            roiRectGlobal3250 = edgePackOd3250.roiRectGlobal3250
-        )
-        dumpRgb11PolylineStages3250("OI", officialEdgeInputOiU83250,
-            edgePackOi3250.w3250, edgePackOi3250.h3250,
-            { canvas3250, paint3250, x3250 ->
-                drawRgbPolys3250(canvas3250, paint3250, x3250, 52f,
-                    edgePolysOi3250.polylines.map { it.pointsLocal })
-            },
-            { canvas3250, paint3250, x3250 ->
-                drawRgbPolys3250(canvas3250, paint3250, x3250, 52f,
-                    officialEdgePolysOi3250.map { it.pointsLocal })
-            },
-            pupilLocal3250 = edgePupilOiLocal3250,
-            irisDiameterPx3250 = irisDiameterOiAudit3250,
-            irisPxmm3250 = irisPxPerMmOiAudit3250,
-            oldGuessPxmm3250 = legacyGuess65Pxmm3250,
-            roiRectGlobal3250 = edgePackOi3250.roiRectGlobal3250
-        )
-
-        }
+        // Solo V9-X y RGB scores/binarios en esta rama experimental.
+        // Desactivar el mosaico viejo (foto, POLYS BEFORE/AFTER) para que
+        // la auditoria de las paredes no se mezcle con trazos anteriores.
         // PNG de polilineas POLY_USED omitidos en este experimento.
         // El calculo de polilineas y DNP_RIM_EXPERIMENT_POLYS3250 siguen activos.
 
@@ -2294,152 +2136,124 @@ object DnpFacePipeline3250 {
         )
 
 
-        // Comparador visual de los SELECTORES; usa la misma foto y el mismo ROI
-        // de esta corrida. No altera candidatos, metricas ni FIL oficial.
-        fun dumpIrisSelectorPairs3250(
-            eyeLabel3250: String,
+        // AUDITORIA MINIMA V8/V9. SOLO verticales de los dos ganadores
+        // (V8 azul / V9 verde) y sus respectivas lineas X
+        // (V8 celeste / V9 amarillo). Foto original como fondo.
+        // Ni FIL, ni polilineas, ni V7, ni RADIAL, ni iris.
+        fun dumpV9XWallsOnly3250(
+            eye3250: String,
             roi3250: android.graphics.Rect,
-            pupilLocal3250: PointF,
-            pairs3250: List<Triple<String, Pair<PointF, PointF>, Int>>
+            v8Pair3250: com.dg.precaldnp.facepipeline.seed.RadialHoleArcLocalV8Pair3250?,
+            v9Result3250: com.dg.precaldnp.facepipeline.seed.RadialHoleV9FilFit3250
         ) {
-            if (roi3250.width() <= 1 || roi3250.height() <= 1) return
-            val bmp3250 = Bitmap.createBitmap(
-                stillBmp, roi3250.left, roi3250.top, roi3250.width(), roi3250.height()
-            ).copy(Bitmap.Config.ARGB_8888, true)
-            val canvas3250 = android.graphics.Canvas(bmp3250)
-            val paint3250 = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
-            paint3250.strokeWidth = 2.5f
-            paint3250.style = android.graphics.Paint.Style.STROKE
-            for ((name3250, endpoints3250, color3250) in pairs3250) {
-                val a3250 = endpoints3250.first
-                val b3250 = endpoints3250.second
-                paint3250.color = color3250
-                canvas3250.drawLine(a3250.x, a3250.y, b3250.x, b3250.y, paint3250)
-                canvas3250.drawCircle(a3250.x, a3250.y, 5f, paint3250)
-                canvas3250.drawCircle(b3250.x, b3250.y, 5f, paint3250)
-            }
-            paint3250.color = Color.MAGENTA
-            canvas3250.drawCircle(pupilLocal3250.x, pupilLocal3250.y, 5f, paint3250)
-            paint3250.style = android.graphics.Paint.Style.FILL
-            paint3250.textSize = 14f
-            val legendH3250 = pairs3250.size * 19 + 32
-            paint3250.color = 0xCC000000.toInt()
-            canvas3250.drawRect(0f, 0f, roi3250.width().toFloat(), legendH3250.toFloat(), paint3250)
-            paint3250.color = Color.WHITE
-            canvas3250.drawText(
-                "RGB H/V PARES $eyeLabel3250  guess65=${"%.3f".format(Locale.US, legacyGuess65Pxmm3250)}",
-                6f, 16f, paint3250
+            if (roi3250.width() < 2 || roi3250.height() < 2) return
+            val width3250 = roi3250.width()
+            val height3250 = roi3250.height()
+            val header3250 = 55
+            val photo3250 = Bitmap.createBitmap(
+                stillBmp, roi3250.left, roi3250.top, width3250, height3250
             )
-            pairs3250.forEachIndexed { index3250, item3250 ->
-                paint3250.color = item3250.third
-                val dx3250 = item3250.second.second.x - item3250.second.first.x
+            val output3250 = Bitmap.createBitmap(
+                width3250, height3250 + header3250, Bitmap.Config.ARGB_8888
+            )
+            try {
+                val canvas3250 = android.graphics.Canvas(output3250)
+                canvas3250.drawColor(Color.BLACK)
+                canvas3250.drawBitmap(photo3250, 0f, header3250.toFloat(), null)
+                val paint3250 = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
+                paint3250.style = android.graphics.Paint.Style.STROKE
+                paint3250.strokeWidth = 2.6f
+
+                fun vertical3250(x3250: Float, color3250: Int) {
+                    if (!x3250.isFinite()) return
+                    paint3250.color = color3250
+                    canvas3250.drawLine(
+                        x3250, header3250.toFloat(),
+                        x3250, (header3250 + height3250).toFloat(), paint3250
+                    )
+                }
+                fun xLine3250(left3250: PointF, right3250: PointF, color3250: Int) {
+                    val y3250 = (left3250.y + right3250.y) * 0.5f + header3250
+                    if (!y3250.isFinite()) return
+                    paint3250.color = color3250
+                    paint3250.strokeWidth = 2f
+                    canvas3250.drawLine(left3250.x, y3250, right3250.x, y3250, paint3250)
+                    paint3250.strokeWidth = 2.6f
+                }
+                val v8Left3250 = v8Pair3250?.let {
+                    PointF(it.leftContact3250.xPx3250, it.leftContact3250.yPx3250)
+                }
+                val v8Right3250 = v8Pair3250?.let {
+                    PointF(it.rightContact3250.xPx3250, it.rightContact3250.yPx3250)
+                }
+                val v9Left3250 = v9Result3250.leftPoint3250.takeIf {
+                    v9Result3250.available3250 && it != null
+                }
+                val v9Right3250 = v9Result3250.rightPoint3250.takeIf {
+                    v9Result3250.available3250 && it != null
+                }
+                if (v8Left3250 != null && v8Right3250 != null) {
+                    vertical3250(v8Left3250.x, Color.BLUE)
+                    vertical3250(v8Right3250.x, Color.BLUE)
+                    xLine3250(v8Left3250, v8Right3250, Color.CYAN)
+                }
+                if (v9Left3250 != null && v9Right3250 != null) {
+                    vertical3250(v9Left3250.x, Color.GREEN)
+                    vertical3250(v9Right3250.x, Color.GREEN)
+                    xLine3250(v9Left3250, v9Right3250, Color.YELLOW)
+                }
+                paint3250.style = android.graphics.Paint.Style.FILL
+                paint3250.textSize = 13f
+                paint3250.color = Color.WHITE
+                fun f3250(value3250: Float?) =
+                    value3250?.takeIf { it.isFinite() }?.let {
+                        "%.1f".format(Locale.US, it)
+                    } ?: "--"
                 canvas3250.drawText(
-                    "${item3250.first}  Xwidth=${"%.1f".format(Locale.US, dx3250)}px",
-                    6f, 35f + index3250 * 19f, paint3250
+                    "V9 X $eye3250  V8 AZUL / V9 VERDE",
+                    5f, 17f, paint3250
                 )
+                canvas3250.drawText(
+                    "V8 L=${f3250(v8Left3250?.x)} R=${f3250(v8Right3250?.x)} " +
+                        "Y=${f3250(if(v8Left3250 != null && v8Right3250 != null)
+                            (v8Left3250.y + v8Right3250.y) / 2f else null)}",
+                    5f, 33f, paint3250
+                )
+                canvas3250.drawText(
+                    "V9 L=${f3250(v9Left3250?.x)} R=${f3250(v9Right3250?.x)} " +
+                        "dL=${f3250(if(v8Left3250 != null && v9Left3250 != null)
+                            v9Left3250.x - v8Left3250.x else null)} " +
+                        "dR=${f3250(if(v8Right3250 != null && v9Right3250 != null)
+                            v9Right3250.x - v8Right3250.x else null)}",
+                    5f, 49f, paint3250
+                )
+                Log.d(TAG, "V9_XWALL_ONLY3250[$eye3250] " +
+                    "v8LeftX=${v8Left3250?.x} v8RightX=${v8Right3250?.x} " +
+                    "v8AxisY=${if(v8Left3250 != null && v8Right3250 != null)
+                        (v8Left3250.y + v8Right3250.y) / 2f else Float.NaN} " +
+                    "v9LeftX=${v9Left3250?.x} v9RightX=${v9Right3250?.x} " +
+                    "v9AxisY=${if(v9Left3250 != null && v9Right3250 != null)
+                        (v9Left3250.y + v9Right3250.y) / 2f else Float.NaN} " +
+                    "v9Available=${v9Result3250.available3250} " +
+                    "v9Reason=${v9Result3250.reason3250} " +
+                    "v9ScalePxmm=${v9Result3250.pxPerMm3250} " +
+                    "v9RotDeg=${v9Result3250.rotationDeg3250}")
+                saveDebugBitmap3250(ctx, output3250, "V9_XWALL_ONLY_$eye3250")
+            } finally {
+                photo3250.recycle()
+                output3250.recycle()
             }
-            saveDebugBitmap3250(ctx, bmp3250, "IRIS_V789_SELECTOR_$eyeLabel3250")
-            bmp3250.recycle()
         }
 
-        val odSelectorPairs3250 =
-            ArrayList<Triple<String, Pair<PointF, PointF>, Int>>()
-        radialHoleSelectionOd3250.arcLimitsAudit3250?.let { audit3250 ->
-            val left3250 = audit3250.leftLimit3250
-            val right3250 = audit3250.rightLimit3250
-            if (left3250 != null && right3250 != null) {
-                odSelectorPairs3250 += Triple("V7",
-                    PointF(left3250.xPx3250, left3250.yPx3250) to
-                        PointF(right3250.xPx3250, right3250.yPx3250), Color.RED)
-            }
-            audit3250.localV8SelectedPair3250?.let { pair3250 ->
-                odSelectorPairs3250 += Triple("V8",
-                    PointF(pair3250.leftContact3250.xPx3250, pair3250.leftContact3250.yPx3250) to
-                        PointF(pair3250.rightContact3250.xPx3250, pair3250.rightContact3250.yPx3250),
-                    Color.CYAN)
-            }
-        }
-        radialHoleSelectionOd3250.candidate3250?.let { candidate3250 ->
-            odSelectorPairs3250 += Triple("RADIAL",
-                PointF(candidate3250.leftInnerWallX3250, candidate3250.yPx3250) to
-                    PointF(candidate3250.rightInnerWallX3250, candidate3250.yPx3250),
-                Color.YELLOW)
-        }
-        if (v9FitOd3250.available3250) {
-            val left3250 = v9FitOd3250.leftPoint3250
-            val right3250 = v9FitOd3250.rightPoint3250
-            if (left3250 != null && right3250 != null) {
-                odSelectorPairs3250 += Triple("V9", left3250 to right3250, Color.GREEN)
-            }
-        }
-        dumpIrisSelectorPairs3250("OD", edgePackOd3250.roiRectGlobal3250,
-            preSeedPupilOdLocal3250, odSelectorPairs3250)
-
-        val oiSelectorPairs3250 =
-            ArrayList<Triple<String, Pair<PointF, PointF>, Int>>()
-        radialHoleSelectionOi3250.arcLimitsAudit3250?.let { audit3250 ->
-            val left3250 = audit3250.leftLimit3250
-            val right3250 = audit3250.rightLimit3250
-            if (left3250 != null && right3250 != null) {
-                oiSelectorPairs3250 += Triple("V7",
-                    PointF(left3250.xPx3250, left3250.yPx3250) to
-                        PointF(right3250.xPx3250, right3250.yPx3250), Color.RED)
-            }
-            audit3250.localV8SelectedPair3250?.let { pair3250 ->
-                oiSelectorPairs3250 += Triple("V8",
-                    PointF(pair3250.leftContact3250.xPx3250, pair3250.leftContact3250.yPx3250) to
-                        PointF(pair3250.rightContact3250.xPx3250, pair3250.rightContact3250.yPx3250),
-                    Color.CYAN)
-            }
-        }
-        radialHoleSelectionOi3250.candidate3250?.let { candidate3250 ->
-            oiSelectorPairs3250 += Triple("RADIAL",
-                PointF(candidate3250.leftInnerWallX3250, candidate3250.yPx3250) to
-                    PointF(candidate3250.rightInnerWallX3250, candidate3250.yPx3250),
-                Color.YELLOW)
-        }
-        if (v9FitOi3250.available3250) {
-            val left3250 = v9FitOi3250.leftPoint3250
-            val right3250 = v9FitOi3250.rightPoint3250
-            if (left3250 != null && right3250 != null) {
-                oiSelectorPairs3250 += Triple("V9", left3250 to right3250, Color.GREEN)
-            }
-        }
-        dumpIrisSelectorPairs3250("OI", edgePackOi3250.roiRectGlobal3250,
-            preSeedPupilOiLocal3250, oiSelectorPairs3250)
-
-        // UNICO DIBUJO DE AUDITORIA V9: foto + 4 verticales X.
-        // V8 es el par autorizado; V9 el ganador real, si existe.
-        // Sin polilineas, FIL, scores, ni candidato espejado posterior.
-        fun dumpV9XOnly3250(
-            side3250: String,
-            roi3250: android.graphics.Rect,
-            v8Pair3250: com.dg.precaldnp.facepipeline.seed.RadialHoleArcLocalPairAudit3250?,
-            v9Left3250: PointF?,
-            v9Right3250: PointF?,
-            v9Reason3250: String
-        ) {
-            DnpV9XWallAudit3250.dump3250(
-                ctx3250 = ctx, photo3250 = stillBmp, roi3250 = roi3250,
-                eye3250 = side3250,
-                v8Left3250 = v8Pair3250?.leftContact3250?.xPx3250,
-                v8Right3250 = v8Pair3250?.rightContact3250?.xPx3250,
-                v9Left3250 = v9Left3250?.x,
-                v9Right3250 = v9Right3250?.x,
-                v9Reason3250 = v9Reason3250
-            )
-        }
-        dumpV9XOnly3250(
+        dumpV9XWallsOnly3250(
             "OD", edgePackOd3250.roiRectGlobal3250,
             radialHoleSelectionOd3250.arcLimitsAudit3250?.localV8SelectedPair3250,
-            v9FitOd3250.leftPoint3250, v9FitOd3250.rightPoint3250,
-            v9FitOd3250.reason3250
+            v9FitOd3250
         )
-        dumpV9XOnly3250(
+        dumpV9XWallsOnly3250(
             "OI", edgePackOi3250.roiRectGlobal3250,
             radialHoleSelectionOi3250.arcLimitsAudit3250?.localV8SelectedPair3250,
-            v9FitOi3250.leftPoint3250, v9FitOi3250.rightPoint3250,
-            v9FitOi3250.reason3250
+            v9FitOi3250
         )
 
         // ==============================================================
@@ -5039,7 +4853,8 @@ object DnpFacePipeline3250 {
     }
 
     private fun saveDebugBitmap3250(ctx: Context, bmp: Bitmap, namePrefix: String): String? {
-        if (!DEBUG_SAVE_PIPELINE_DRAWINGS_3250) {
+        if (!DEBUG_SAVE_PIPELINE_DRAWINGS_3250 &&
+            !namePrefix.startsWith("V9_XWALL_ONLY_")) {
             return null
         }
 
