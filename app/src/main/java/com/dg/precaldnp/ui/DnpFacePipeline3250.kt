@@ -2144,6 +2144,7 @@ object DnpFacePipeline3250 {
             eye3250: String,
             roi3250: android.graphics.Rect,
             binaryActiveU83250: ByteArray,
+            sourcePolys3250: List<EdgeMapPolylineDebug3250.Polyline3250>,
             v8Pair3250: com.dg.precaldnp.facepipeline.seed.RadialHoleArcLocalPairAudit3250?,
             v9Result3250: com.dg.precaldnp.facepipeline.seed.RadialHoleV9FilFit3250
         ) {
@@ -2171,6 +2172,42 @@ object DnpFacePipeline3250 {
                 paint3250.style = android.graphics.Paint.Style.STROKE
                 paint3250.strokeWidth = 2.6f
 
+                // DIAGNOSTICO NO INVASIVO: las MISMAS polilineas completas entregadas
+                // por IrisRadialHole al selector V9; no se simplifican ni se unen aqui.
+                // Cada traza se dibuja en rojo y se identifica para detectar
+                // recorridos de ida/vuelta por dos bordes paralelos.
+                val polyPaint3250 = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+                    color = Color.RED
+                    style = android.graphics.Paint.Style.STROKE
+                    strokeWidth = 1.15f
+                }
+                val idPaint3250 = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+                    color = Color.RED
+                    style = android.graphics.Paint.Style.FILL
+                    textSize = 10f
+                }
+                sourcePolys3250.forEachIndexed { idx3250, poly3250 ->
+                    val pts3250 = poly3250.pointsLocal
+                    if (pts3250.size < 2) return@forEachIndexed
+                    val path3250 = android.graphics.Path()
+                    val first3250 = pts3250.first()
+                    path3250.moveTo(first3250.x, first3250.y + header3250)
+                    for (i3250 in 1 until pts3250.size) {
+                        val pt3250 = pts3250[i3250]
+                        path3250.lineTo(pt3250.x, pt3250.y + header3250)
+                    }
+                    canvas3250.drawPath(path3250, polyPaint3250)
+                    canvas3250.drawText(
+                        idx3250.toString(), first3250.x, first3250.y + header3250,
+                        idPaint3250
+                    )
+                    Log.d(TAG, "V9_POLY_RED3250[$eye3250] id=$idx3250 " +
+                        "points=${pts3250.size} perimeterPx=${poly3250.perimeterPx} " +
+                        "start=(${first3250.x},${first3250.y}) " +
+                        "end=(${pts3250.last().x},${pts3250.last().y})")
+                }
+                Log.d(TAG, "V9_POLY_RED_SUMMARY3250[$eye3250] count=${sourcePolys3250.size} " +
+                    "source=IRIS_RADIAL_FULL_POLYS diagnosticOnly=true")
                 fun vertical3250(x3250: Float, color3250: Int) {
                     if (!x3250.isFinite()) return
                     paint3250.color = color3250
@@ -2255,12 +2292,14 @@ object DnpFacePipeline3250 {
         dumpV9XWallsOnly3250(
             "OD", edgePackOd3250.roiRectGlobal3250,
             officialEdgeInputOdU83250,
+            irisRadialOd3250.sourcePolysFull3250,
             radialHoleSelectionOd3250.arcLimitsAudit3250?.localV8SelectedPair3250,
             v9FitOd3250
         )
         dumpV9XWallsOnly3250(
             "OI", edgePackOi3250.roiRectGlobal3250,
             officialEdgeInputOiU83250,
+            irisRadialOi3250.sourcePolysFull3250,
             radialHoleSelectionOi3250.arcLimitsAudit3250?.localV8SelectedPair3250,
             v9FitOi3250
         )
