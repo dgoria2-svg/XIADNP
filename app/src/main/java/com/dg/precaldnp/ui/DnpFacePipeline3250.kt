@@ -2414,7 +2414,7 @@ object DnpFacePipeline3250 {
         fun dumpV9XOnly3250(
             side3250: String,
             roi3250: android.graphics.Rect,
-            v8Pair3250: com.dg.precaldnp.facepipeline.seed.RadialHoleArcV8SelectedPair3250?,
+            v8Pair3250: com.dg.precaldnp.facepipeline.seed.RadialHoleArcLocalPairAudit3250?,
             v9Left3250: PointF?,
             v9Right3250: PointF?,
             v9Reason3250: String
