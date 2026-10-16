@@ -760,8 +760,7 @@ fun solveRadialHoleV9FilFit3250(
 
     var best3250: ArcV9Candidate3250? = null
     var pairCount3250 = 0
-    var rejectedScaleGate3250 = 0
-    // Auditoria acotada para no acumular todos los candidatos en memoria.
+     // Auditoria acotada para no acumular todos los candidatos en memoria.
     val topPairs3250 = ArrayList<ArcV9Candidate3250>(8)
     val topOrder3250 =
         compareByDescending<ArcV9Candidate3250> {
@@ -828,18 +827,6 @@ fun solveRadialHoleV9FilFit3250(
             val scale3250 =
                 targetLengthPx3250 / input3250.hboxInnerMm3250
             if (!scale3250.isFinite() || scale3250 <= 0.1f) continue
-            // EXPERIMENTO IRIS: no premiar un gran ajuste que exige una
-            // escala ajena a los dos diametros del iris usados desde el ROI.
-            // El +/-4% es una banda experimental, no una calibracion ocular.
-            val priorScale3250 = input3250.pxPerMmGuess3250
-            if (!priorScale3250.isFinite() || priorScale3250 <= 0f) {
-                return fail3250("v9_invalid_iris_scale_prior")
-            }
-            if (abs(scale3250 / priorScale3250 - 1f) > 0.040f) {
-                rejectedScaleGate3250++
-                continue
-            }
-
             val targetAngleRad3250 =
                 kotlin.math.atan2(dy3250.toDouble(), dx3250.toDouble())
 
@@ -948,13 +935,13 @@ fun solveRadialHoleV9FilFit3250(
     }
 
     Log.d(ARC_V9_TAG_3250,
-        "ARC_V9_IRIS_PAIR_AUDIT3250[${input3250.eye3250}] " +
-        "priorPxmm=${input3250.pxPerMmGuess3250} " +
-        "maxScaleErrorFrac=0.040 rejectedByScale=$rejectedScaleGate3250 " +
+        "ARC_V9_RGB_HV_PAIR_AUDIT3250[${input3250.eye3250}] " +
+        "initialGuessPxmm=${input3250.pxPerMmGuess3250} " +
+        "irisScaleLock=false rejectedByScale=0 " +
         "evaluated=$pairCount3250 topCount=${topPairs3250.size}")
     topPairs3250.forEachIndexed { rank3250, pair3250 ->
         Log.d(ARC_V9_TAG_3250,
-            "ARC_V9_IRIS_PAIR3250[${input3250.eye3250}] " +
+            "ARC_V9_RGB_HV_PAIR3250[${input3250.eye3250}] " +
             "rank=${rank3250 + 1} " +
             "L=(${pair3250.left3250.x},${pair3250.left3250.y}) " +
             "R=(${pair3250.right3250.x},${pair3250.right3250.y}) " +
