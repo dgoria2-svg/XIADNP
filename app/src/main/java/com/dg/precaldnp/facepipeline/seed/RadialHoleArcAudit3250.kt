@@ -284,6 +284,12 @@ private const val ARC_V9_MIN_COLLAPSED_CORRIDOR_MM_3250 = 2.00f
 private const val ARC_V9_MAX_EVIDENCE_PER_SIDE_3250 = 140
 private const val ARC_V9_MAX_FIL_SCORE_POINTS_PER_SIDE_3250 = 120
 
+// Experimental: primero calidad geométrica respecto al FIL observado;
+// dentro de errores indistinguibles, menor rotación HBOX; luego cobertura.
+// Tolerancias de empate para no reordenar por ruido subpíxel.
+private const val ARC_V9_RESIDUAL_TIE_MM_3250 = 0.10f
+private const val ARC_V9_ROTATION_TIE_DEG_3250 = 0.50f
+
 
 data class RadialHoleV9FilFit3250(
     val available3250: Boolean = false,
@@ -758,45 +764,26 @@ fun solveRadialHoleV9FilFit3250(
     val widthMarginPx3250 =
         ARC_V9_OBSERVER_WIDTH_MARGIN_MM_3250 * observerScale3250
 
-    var best3250: ArcV9Candidate3250? = null
+    var oldCoverageWinner3250: ArcV9Candidate3250? = null
     var pairCount3250 = 0
-     // Auditoria acotada para no acumular todos los candidatos en memoria.
-    val topPairs3250 = ArrayList<ArcV9Candidate3250>(8)
-    val topOrder3250 =
-        compareByDescending<ArcV9Candidate3250> {
-            minOf(it.stats3250.leftCoverage3250, it.stats3250.rightCoverage3250)
-        }.thenByDescending { it.stats3250.coverage3250 }
-            .thenBy { it.stats3250.medianMm3250 }
-            .thenBy { it.stats3250.p80Mm3250 }
+    val candidates3250 = ArrayList<ArcV9Candidate3250>()
 
-    fun betterThanBest3250(candidate3250: ArcV9Candidate3250): Boolean {
-        val current3250 = best3250 ?: return true
-
-        val candBilateralCov3250 =
-            minOf(candidate3250.stats3250.leftCoverage3250, candidate3250.stats3250.rightCoverage3250)
-        val curBilateralCov3250 =
-            minOf(current3250.stats3250.leftCoverage3250, current3250.stats3250.rightCoverage3250)
-
-        if (abs(candBilateralCov3250 - curBilateralCov3250) > 1e-5f) {
-            return candBilateralCov3250 > curBilateralCov3250
-        }
-
-        if (abs(candidate3250.stats3250.coverage3250 - current3250.stats3250.coverage3250) > 1e-5f) {
-            return candidate3250.stats3250.coverage3250 > current3250.stats3250.coverage3250
-        }
-
-        if (abs(candidate3250.stats3250.medianMm3250 - current3250.stats3250.medianMm3250) > 1e-5f) {
-            return candidate3250.stats3250.medianMm3250 < current3250.stats3250.medianMm3250
-        }
-
-        if (abs(candidate3250.stats3250.p80Mm3250 - current3250.stats3250.p80Mm3250) > 1e-5f) {
-            return candidate3250.stats3250.p80Mm3250 < current3250.stats3250.p80Mm3250
-        }
-
-        // Sólo desempate final: el centro del ancho observado por V8/RADIAL.
-        val targetWidth3250 = (observerMinWidthPx3250 + observerMaxWidthPx3250) * 0.5f
-        return abs(candidate3250.horizontalWidthPx3250 - targetWidth3250) <
-                abs(current3250.horizontalWidthPx3250 - targetWidth3250)
+    // Auditoría del criterio anterior: NO gobierna la selección.
+    fun betterByOldCoverage3250(
+        candidate3250: ArcV9Candidate3250,
+        current3250: ArcV9Candidate3250?
+    ): Boolean {
+        current3250 ?: return true
+        val a3250 = candidate3250.stats3250
+        val b3250 = current3250.stats3250
+        val ac3250 = minOf(a3250.leftCoverage3250, a3250.rightCoverage3250)
+        val bc3250 = minOf(b3250.leftCoverage3250, b3250.rightCoverage3250)
+        if (abs(ac3250 - bc3250) > 1e-5f) return ac3250 > bc3250
+        if (abs(a3250.coverage3250 - b3250.coverage3250) > 1e-5f)
+            return a3250.coverage3250 > b3250.coverage3250
+        if (abs(a3250.medianMm3250 - b3250.medianMm3250) > 1e-5f)
+            return a3250.medianMm3250 < b3250.medianMm3250
+        return a3250.p80Mm3250 < b3250.p80Mm3250
     }
 
     for (left3250 in leftRows3250) {
@@ -923,23 +910,74 @@ fun solveRadialHoleV9FilFit3250(
                 )
 
             pairCount3250++
-            if (betterThanBest3250(candidate3250)) best3250 = candidate3250
-
-            if (topPairs3250.size < 8 ||
-                topOrder3250.compare(candidate3250, topPairs3250.last()) < 0) {
-                topPairs3250.add(candidate3250)
-                topPairs3250.sortWith(topOrder3250)
-                if (topPairs3250.size > 8) topPairs3250.removeAt(8)
+            candidates3250.add(candidate3250)
+            if (betterByOldCoverage3250(candidate3250, oldCoverageWinner3250)) {
+                oldCoverageWinner3250 = candidate3250
             }
         }
     }
 
+    // VALIDACIÓN/SELECCIÓN EN ORDEN:
+    // 1) Menor residuo físico evidencia-FIL (sin contar huecos ausentes).
+    // 2) Menor rotación respecto al eje HBOX del FIL original (0 grados).
+    // 3) Cobertura entre candidatos geométricamente equivalentes.
+    //
+    // Sólo se exige soporte REAL en ambos lados (> 0): no imponer un
+    // porcentaje mínimo de cobertura porque RGB puede tener sectores vacíos.
+    val supportedCandidates3250 = candidates3250.filter {
+        it.stats3250.leftCoverage3250 > 0f && it.stats3250.rightCoverage3250 > 0f
+    }
+    if (supportedCandidates3250.isEmpty()) return fail3250("v9_no_bilateral_fil_support")
+    val bestMedianMm3250 = supportedCandidates3250.minOf { it.stats3250.medianMm3250 }
+    val closeCandidates3250 = supportedCandidates3250.filter {
+        it.stats3250.medianMm3250 <= bestMedianMm3250 + ARC_V9_RESIDUAL_TIE_MM_3250
+    }
+    val minRotationDeg3250 = closeCandidates3250.minOf { abs(it.rotationDeg3250) }
+    val rotationCandidates3250 = closeCandidates3250.filter {
+        abs(it.rotationDeg3250) <= minRotationDeg3250 + ARC_V9_ROTATION_TIE_DEG_3250
+    }
+    val finalOrder3250 =
+        compareByDescending<ArcV9Candidate3250> { it.stats3250.coverage3250 }
+            .thenByDescending {
+                minOf(it.stats3250.leftCoverage3250, it.stats3250.rightCoverage3250)
+            }
+            .thenBy { it.stats3250.medianMm3250 }
+            .thenBy { it.stats3250.p80Mm3250 }
+            .thenBy { abs(it.rotationDeg3250) }
+    val ranked3250 = rotationCandidates3250.sortedWith(finalOrder3250)
+    val winner3250 = ranked3250.first()
+
+    fun fmtCandidate3250(p3250: ArcV9Candidate3250?): String {
+        if (p3250 == null) return "none"
+        return "L=(${p3250.left3250.x},${p3250.left3250.y}) " +
+            "R=(${p3250.right3250.x},${p3250.right3250.y}) " +
+            "pxmm=${p3250.scalePxPerMm3250} " +
+            "rotDeg=${p3250.rotationDeg3250} " +
+            "medianMm=${p3250.stats3250.medianMm3250} " +
+            "p80Mm=${p3250.stats3250.p80Mm3250} " +
+            "cov=${p3250.stats3250.coverage3250} " +
+            "bilatCov=${minOf(p3250.stats3250.leftCoverage3250, p3250.stats3250.rightCoverage3250)}"
+    }
+    Log.d(ARC_V9_TAG_3250,
+        "ARC_V9_RANK_POLICY3250[${input3250.eye3250}] " +
+        "order=GEOMETRY_MEDIAN_THEN_MIN_ROTATION_THEN_COVERAGE " +
+        "medianTieMm=$ARC_V9_RESIDUAL_TIE_MM_3250 " +
+        "rotTieDeg=$ARC_V9_ROTATION_TIE_DEG_3250 " +
+        "expectedFilAxisDeg=0.0 " +
+        "evaluated=$pairCount3250 bilateralSupported=${supportedCandidates3250.size} " +
+        "nearMedian=${closeCandidates3250.size} nearRotation=${rotationCandidates3250.size} " +
+        "bestMedianMm=$bestMedianMm3250 minRotDeg=$minRotationDeg3250 " +
+        "noIrisLock=true noCoverageFloor=true")
+    Log.d(ARC_V9_TAG_3250,
+        "ARC_V9_OLD_WINNER3250[${input3250.eye3250}] ${fmtCandidate3250(oldCoverageWinner3250)}")
+    Log.d(ARC_V9_TAG_3250,
+        "ARC_V9_NEW_WINNER3250[${input3250.eye3250}] ${fmtCandidate3250(winner3250)}")
     Log.d(ARC_V9_TAG_3250,
         "ARC_V9_RGB_HV_PAIR_AUDIT3250[${input3250.eye3250}] " +
         "initialGuessPxmm=${input3250.pxPerMmGuess3250} " +
         "irisScaleLock=false rejectedByScale=0 " +
-        "evaluated=$pairCount3250 topCount=${topPairs3250.size}")
-    topPairs3250.forEachIndexed { rank3250, pair3250 ->
+        "evaluated=$pairCount3250 topCount=${minOf(8,ranked3250.size)}")
+    ranked3250.take(8).forEachIndexed { rank3250, pair3250 ->
         Log.d(ARC_V9_TAG_3250,
             "ARC_V9_RGB_HV_PAIR3250[${input3250.eye3250}] " +
             "rank=${rank3250 + 1} " +
@@ -952,10 +990,8 @@ fun solveRadialHoleV9FilFit3250(
             "cov=${pair3250.stats3250.coverage3250} " +
             "medianMm=${pair3250.stats3250.medianMm3250} " +
             "p80Mm=${pair3250.stats3250.p80Mm3250} " +
-            "winner=${pair3250 == best3250}")
+            "winner=${pair3250 === winner3250}")
     }
-
-    val winner3250 = best3250 ?: return fail3250("v9_no_fil_fit_candidate")
 
     val winnerRotRad3250 = Math.toRadians(winner3250.rotationDeg3250.toDouble())
     val winnerCos3250 = kotlin.math.cos(winnerRotRad3250).toFloat()
