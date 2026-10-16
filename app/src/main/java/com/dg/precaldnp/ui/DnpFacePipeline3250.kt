@@ -2143,15 +2143,20 @@ object DnpFacePipeline3250 {
         fun dumpV9XWallsOnly3250(
             eye3250: String,
             roi3250: android.graphics.Rect,
+            binaryActiveU83250: ByteArray,
             v8Pair3250: com.dg.precaldnp.facepipeline.seed.RadialHoleArcLocalPairAudit3250?,
             v9Result3250: com.dg.precaldnp.facepipeline.seed.RadialHoleV9FilFit3250
         ) {
             if (roi3250.width() < 2 || roi3250.height() < 2) return
             val width3250 = roi3250.width()
             val height3250 = roi3250.height()
+            if (binaryActiveU83250.size != width3250 * height3250) return
             val header3250 = 55
-            val photo3250 = Bitmap.createBitmap(
-                stillBmp, roi3250.left, roi3250.top, width3250, height3250
+            val basePixels3250 = IntArray(binaryActiveU83250.size) {
+                if (binaryActiveU83250[it].toInt() != 0) Color.WHITE else Color.BLACK
+            }
+            val binaryBmp3250 = Bitmap.createBitmap(
+                basePixels3250, width3250, height3250, Bitmap.Config.ARGB_8888
             )
             val output3250 = Bitmap.createBitmap(
                 width3250, height3250 + header3250, Bitmap.Config.ARGB_8888
@@ -2159,7 +2164,7 @@ object DnpFacePipeline3250 {
             try {
                 val canvas3250 = android.graphics.Canvas(output3250)
                 canvas3250.drawColor(Color.BLACK)
-                canvas3250.drawBitmap(photo3250, 0f, header3250.toFloat(), null)
+                canvas3250.drawBitmap(binaryBmp3250, 0f, header3250.toFloat(), null)
                 val paint3250 = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
                 paint3250.style = android.graphics.Paint.Style.STROKE
                 paint3250.strokeWidth = 2.6f
@@ -2210,7 +2215,7 @@ object DnpFacePipeline3250 {
                         "%.1f".format(Locale.US, it)
                     } ?: "--"
                 canvas3250.drawText(
-                    "V9 X $eye3250  V8 AZUL / V9 VERDE",
+                    "V9 X $eye3250   RGB 40/85   V8 AZUL / V9 VERDE",
                     5f, 17f, paint3250
                 )
                 canvas3250.drawText(
@@ -2240,18 +2245,20 @@ object DnpFacePipeline3250 {
                     "v9RotDeg=${v9Result3250.rotationDeg3250}")
                 saveDebugBitmap3250(ctx, output3250, "V9_XWALL_ONLY_$eye3250")
             } finally {
-                photo3250.recycle()
+                binaryBmp3250.recycle()
                 output3250.recycle()
             }
         }
 
         dumpV9XWallsOnly3250(
             "OD", edgePackOd3250.roiRectGlobal3250,
+            officialEdgeInputOdU83250,
             radialHoleSelectionOd3250.arcLimitsAudit3250?.localV8SelectedPair3250,
             v9FitOd3250
         )
         dumpV9XWallsOnly3250(
             "OI", edgePackOi3250.roiRectGlobal3250,
+            officialEdgeInputOiU83250,
             radialHoleSelectionOi3250.arcLimitsAudit3250?.localV8SelectedPair3250,
             v9FitOi3250
         )
