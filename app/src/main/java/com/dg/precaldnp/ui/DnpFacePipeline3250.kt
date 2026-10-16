@@ -2174,17 +2174,12 @@ object DnpFacePipeline3250 {
 
                 // DIAGNOSTICO NO INVASIVO: las MISMAS polilineas completas entregadas
                 // por IrisRadialHole al selector V9; no se simplifican ni se unen aqui.
-                // Cada traza se dibuja en rojo y se identifica para detectar
+                // Cada traza se dibuja en rojo, sin etiquetas visibles, para detectar
                 // recorridos de ida/vuelta por dos bordes paralelos.
                 val polyPaint3250 = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
                     color = Color.RED
                     style = android.graphics.Paint.Style.STROKE
                     strokeWidth = 1.15f
-                }
-                val idPaint3250 = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
-                    color = Color.RED
-                    style = android.graphics.Paint.Style.FILL
-                    textSize = 10f
                 }
                 sourcePolys3250.forEachIndexed { idx3250, poly3250 ->
                     val pts3250 = poly3250.pointsLocal
@@ -2197,10 +2192,6 @@ object DnpFacePipeline3250 {
                         path3250.lineTo(pt3250.x, pt3250.y + header3250)
                     }
                     canvas3250.drawPath(path3250, polyPaint3250)
-                    canvas3250.drawText(
-                        idx3250.toString(), first3250.x, first3250.y + header3250,
-                        idPaint3250
-                    )
                     Log.d(TAG, "V9_POLY_RED3250[$eye3250] id=$idx3250 " +
                         "points=${pts3250.size} perimeterPx=${poly3250.perimeterPx} " +
                         "start=(${first3250.x},${first3250.y}) " +
