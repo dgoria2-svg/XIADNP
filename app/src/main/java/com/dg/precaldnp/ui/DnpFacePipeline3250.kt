@@ -34,6 +34,7 @@ import com.dg.precaldnp.facepipeline.metrics.DnpMetricsBuilder3250
 import com.dg.precaldnp.facepipeline.seed.GlobalFilRegistration3250
 import com.dg.precaldnp.facepipeline.seed.IrisRadialHole3250
 import com.dg.precaldnp.facepipeline.seed.RadialMultiGeometryAudit3250
+import com.dg.precaldnp.facepipeline.seed.RadialMultiGeometryRenderer3250
 import com.dg.precaldnp.facepipeline.seed.RadialHoleContactProposal3250
 import com.dg.precaldnp.facepipeline.seed.RadialHoleSourcePolyProposal3250
 import com.dg.precaldnp.facepipeline.seed.RadialHoleWidthCandidate3250
@@ -2166,6 +2167,17 @@ object DnpFacePipeline3250 {
                     val result3250 = traceStage3250("multihit_geometry_audit_" + side3250.lowercase()) {
                         RadialMultiGeometryAudit3250.audit3250(input3250)
                     }
+                    RadialMultiGeometryRenderer3250.dump3250(
+                        still3250 = stillBmp,
+                        roi3250 = if (side3250 == "OD") edgePackOd3250.roiRectGlobal3250
+                                  else edgePackOi3250.roiRectGlobal3250,
+                        input3250 = input3250,
+                        result3250 = result3250,
+                        save3250 = { bmp3250, name3250 ->
+                            saveDebugBitmap3250(ctx, bmp3250, name3250)
+                            Unit
+                        }
+                    )
                     Log.d(TAG, "MULTIHIT_GEOM_COMPARE3250[" + side3250 + "] " +
                         "available=" + result3250.available3250 +
                         " reason=" + result3250.reason3250 +
@@ -2256,7 +2268,6 @@ object DnpFacePipeline3250 {
             eye3250: String,
             roi3250: android.graphics.Rect,
             binaryActiveU83250: ByteArray,
-            sourcePolys3250: List<EdgeMapPolylineDebug3250.Polyline3250>,
             v8Pair3250: com.dg.precaldnp.facepipeline.seed.RadialHoleArcLocalPairAudit3250?,
             v9Result3250: com.dg.precaldnp.facepipeline.seed.RadialHoleV9FilFit3250
         ) {
@@ -2284,33 +2295,8 @@ object DnpFacePipeline3250 {
                 paint3250.style = android.graphics.Paint.Style.STROKE
                 paint3250.strokeWidth = 2.6f
 
-                // DIAGNOSTICO NO INVASIVO: las MISMAS polilineas completas entregadas
-                // por IrisRadialHole al selector V9; no se simplifican ni se unen aqui.
-                // Cada traza se dibuja en rojo, sin etiquetas visibles, para detectar
-                // recorridos de ida/vuelta por dos bordes paralelos.
-                val polyPaint3250 = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
-                    color = Color.RED
-                    style = android.graphics.Paint.Style.STROKE
-                    strokeWidth = 1.15f
-                }
-                sourcePolys3250.forEachIndexed { idx3250, poly3250 ->
-                    val pts3250 = poly3250.pointsLocal
-                    if (pts3250.size < 2) return@forEachIndexed
-                    val path3250 = android.graphics.Path()
-                    val first3250 = pts3250.first()
-                    path3250.moveTo(first3250.x, first3250.y + header3250)
-                    for (i3250 in 1 until pts3250.size) {
-                        val pt3250 = pts3250[i3250]
-                        path3250.lineTo(pt3250.x, pt3250.y + header3250)
-                    }
-                    canvas3250.drawPath(path3250, polyPaint3250)
-                    Log.d(TAG, "V9_POLY_RED3250[$eye3250] id=$idx3250 " +
-                        "points=${pts3250.size} perimeterPx=${poly3250.perimeterPx} " +
-                        "start=(${first3250.x},${first3250.y}) " +
-                        "end=(${pts3250.last().x},${pts3250.last().y})")
-                }
-                Log.d(TAG, "V9_POLY_RED_SUMMARY3250[$eye3250] count=${sourcePolys3250.size} " +
-                    "source=IRIS_RADIAL_FULL_POLYS diagnosticOnly=true")
+                // Comparacion limpia: solo V8/V9, barras X y lineas HBOX.
+                // Las polilineas completas no se superponen en este PNG.
                 fun vertical3250(x3250: Float, color3250: Int) {
                     if (!x3250.isFinite()) return
                     paint3250.color = color3250
@@ -2395,14 +2381,12 @@ object DnpFacePipeline3250 {
         dumpV9XWallsOnly3250(
             "OD", edgePackOd3250.roiRectGlobal3250,
             officialEdgeInputOdU83250,
-            irisRadialOd3250.sourcePolysFull3250,
             radialHoleSelectionOd3250.arcLimitsAudit3250?.localV8SelectedPair3250,
             v9FitOd3250
         )
         dumpV9XWallsOnly3250(
             "OI", edgePackOi3250.roiRectGlobal3250,
             officialEdgeInputOiU83250,
-            irisRadialOi3250.sourcePolysFull3250,
             radialHoleSelectionOi3250.arcLimitsAudit3250?.localV8SelectedPair3250,
             v9FitOi3250
         )
@@ -4981,10 +4965,13 @@ object DnpFacePipeline3250 {
     }
 
     private fun saveDebugBitmap3250(ctx: Context, bmp: Bitmap, namePrefix: String): String? {
-        if (!DEBUG_SAVE_PIPELINE_DRAWINGS_3250 &&
-            !namePrefix.startsWith("V9_XWALL_ONLY_")) {
-            return null
-        }
+        // Perfil visual cerrado para este experimento.
+        val allowed3250 =
+            namePrefix.startsWith("V9_XWALL_ONLY_") ||
+            namePrefix.startsWith("MULTIHIT_ALL_") ||
+            namePrefix.startsWith("MULTIHIT_XY_") ||
+            namePrefix.startsWith("MULTIHIT_WINNER_")
+        if (!allowed3250) return null
 
         return try {
             val time = SimpleDateFormat("yyyyMMdd_HHmmss_SSS", Locale.US).format(Date())
