@@ -30,7 +30,7 @@ object RadialMultiGeometryRenderer3250 {
         roi3250: Rect,
         input3250: RadialHoleWidthInputProposal3250,
         result3250: RadialMultiGeometryAudit3250.Result3250,
-        save3250: (Bitmap, String) -> Unit
+        save3250: (Bitmap, String) -> Boolean
     ) {
         if (roi3250.left < 0 || roi3250.top < 0 ||
             roi3250.right > still3250.width || roi3250.bottom > still3250.height ||
@@ -81,8 +81,9 @@ object RadialMultiGeometryRenderer3250 {
                     }
                     canvas3250.drawText(title3250, 5f, 18f, titlePaint3250)
                     draw3250(canvas3250)
-                    save3250(image3250, "MULTIHIT_" + suffix3250 + "_" + eye3250)
+                    val saved3250 = save3250(image3250, "MULTIHIT_" + suffix3250 + "_" + eye3250)
                     Log.d(TAG, "MULTIHIT_DRAW3250[" + eye3250 + "] file=" + suffix3250 +
+                        " saved=" + saved3250 +
                         " available=" + result3250.available3250 + " authority=false")
                 } finally {
                     image3250.recycle()
