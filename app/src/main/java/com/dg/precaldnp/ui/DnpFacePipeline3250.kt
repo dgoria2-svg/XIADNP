@@ -2156,35 +2156,68 @@ object DnpFacePipeline3250 {
             fun auditMultihit3250(
                 side3250: String,
                 input3250: RadialHoleWidthInputProposal3250,
+                official3250: RadialHoleWidthCandidate3250?,
                 baseline3250: com.dg.precaldnp.facepipeline.seed.RadialHoleArcLocalPairAudit3250?,
                 v9Left3250: PointF?,
                 v9Right3250: PointF?
             ) {
-                val result3250 = traceStage3250("multihit_geometry_audit_" + side3250.lowercase()) {
-                    RadialMultiGeometryAudit3250.audit3250(input3250)
+                // Dos pruebas SHADOW: si una falla, no puede afectar la salida.
+                try {
+                    val result3250 = traceStage3250("multihit_geometry_audit_" + side3250.lowercase()) {
+                        RadialMultiGeometryAudit3250.audit3250(input3250)
+                    }
+                    Log.d(TAG, "MULTIHIT_GEOM_COMPARE3250[" + side3250 + "] " +
+                        "available=" + result3250.available3250 +
+                        " reason=" + result3250.reason3250 +
+                        " multiL=" + result3250.leftX3250 +
+                        " multiR=" + result3250.rightX3250 +
+                        " multiPXMM=" + result3250.scalePxPerMm3250 +
+                        " multiColumns=" + result3250.pairedColumns3250 +
+                        " multiRun=" + result3250.longestRun3250 +
+                        " v8L=" + baseline3250?.leftContact3250?.xPx3250 +
+                        " v8R=" + baseline3250?.rightContact3250?.xPx3250 +
+                        " v9L=" + v9Left3250?.x +
+                        " v9R=" + v9Right3250?.x +
+                        " authority=false V8V9V10_unchanged=true")
+                } catch (e3250: Exception) {
+                    Log.e(TAG, "MULTIHIT_GEOM_AUDIT_ERROR3250[" + side3250 + "]", e3250)
                 }
-                Log.d(TAG, "MULTIHIT_GEOM_COMPARE3250[" + side3250 + "] " +
-                    "available=" + result3250.available3250 +
-                    " reason=" + result3250.reason3250 +
-                    " multiL=" + result3250.leftX3250 +
-                    " multiR=" + result3250.rightX3250 +
-                    " multiPXMM=" + result3250.scalePxPerMm3250 +
-                    " multiColumns=" + result3250.pairedColumns3250 +
-                    " multiRun=" + result3250.longestRun3250 +
-                    " v8L=" + baseline3250?.leftContact3250?.xPx3250 +
-                    " v8R=" + baseline3250?.rightContact3250?.xPx3250 +
-                    " v9L=" + v9Left3250?.x +
-                    " v9R=" + v9Right3250?.x +
-                    " authority=false V8V9V10_unchanged=true")
+                try {
+                    // MISMO selector real de runs del radial, pero con todos
+                    // los ranks como hipotesis. Su resultado NO entra a V9.
+                    val shadow3250 = traceStage3250("multihit_dense_run_shadow_" + side3250.lowercase()) {
+                        selectRadialHoleWidthCandidate3250(
+                            input3250.copy(
+                                multihitAuditOnly3250 = true,
+                                arcLimitsAuditEnabled3250 = false
+                            )
+                        )
+                    }
+                    Log.d(TAG, "MULTIHIT_RUN_COMPARE3250[" + side3250 + "] " +
+                        "officialValid=" + (official3250?.valid3250 == true) +
+                        " officialL=" + official3250?.leftInnerWallX3250 +
+                        " officialR=" + official3250?.rightInnerWallX3250 +
+                        " officialPXMM=" + official3250?.pxPerMmFromWidth3250 +
+                        " shadowValid=" + shadow3250.valid3250 +
+                        " shadowL=" + shadow3250.candidate3250?.leftInnerWallX3250 +
+                        " shadowR=" + shadow3250.candidate3250?.rightInnerWallX3250 +
+                        " shadowPXMM=" + shadow3250.pxPerMm3250 +
+                        " shadowLRank=" + shadow3250.candidate3250?.leftHitRank3250 +
+                        " shadowRRank=" + shadow3250.candidate3250?.rightHitRank3250 +
+                        " shadowFilCoverage=" + shadow3250.candidate3250?.filShapeCoverage3250 +
+                        " authority=false V8V9V10_unchanged=true")
+                } catch (e3250: Exception) {
+                    Log.e(TAG, "MULTIHIT_RUN_AUDIT_ERROR3250[" + side3250 + "]", e3250)
+                }
             }
 
             auditMultihit3250(
-                "OD", radialHoleInputOd3250,
+                "OD", radialHoleInputOd3250, radialHoleSelectionOd3250.candidate3250,
                 radialHoleSelectionOd3250.arcLimitsAudit3250?.localV8SelectedPair3250,
                 v9FitOd3250.leftPoint3250, v9FitOd3250.rightPoint3250
             )
             auditMultihit3250(
-                "OI", radialHoleInputOi3250,
+                "OI", radialHoleInputOi3250, radialHoleSelectionOi3250.candidate3250,
                 radialHoleSelectionOi3250.arcLimitsAudit3250?.localV8SelectedPair3250,
                 v9FitOi3250.leftPoint3250, v9FitOi3250.rightPoint3250
             )
