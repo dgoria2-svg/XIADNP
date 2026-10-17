@@ -25,7 +25,7 @@ object EdgeMapBuilder3250 {
 
     private const val TAG = "EdgeMapBuilder3250"
     private const val DEBUG_EDGE_SOURCE_AUDIT_3250 = false
-    private const val DEBUG_SAVE_EDGE_PNG_3250 = true
+    private const val DEBUG_SAVE_EDGE_PNG_3250 = false
 
     // ============================================================
     // EDGEMAP MAGNITUD + RECONSTRUCCIÓN ORIENTADA
