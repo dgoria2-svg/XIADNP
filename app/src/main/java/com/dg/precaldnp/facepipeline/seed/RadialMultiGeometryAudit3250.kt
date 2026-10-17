@@ -48,7 +48,6 @@ object RadialMultiGeometryAudit3250 {
 
     private data class Band3250(
         val x3250: Float,
-        val contacts3250: List<RadialHoleContactProposal3250>,
         val distinctY3250: List<RadialHoleContactProposal3250>
     )
 
@@ -108,14 +107,16 @@ object RadialMultiGeometryAudit3250 {
                     val distinct3250 = distinctYs3250(group3250, Y_DEDUPE_MM_3250 * scale3250)
                     if (distinct3250.size >= 2) {
                         bands3250 += Band3250(
-                            (minX3250 + maxX3250) * 0.5f, group3250, distinct3250
+                            (minX3250 + maxX3250) * 0.5f, distinct3250
                         )
                     }
                 }
         }
-        return bands3250.distinctBy {
-            (it.x3250 / (WALL_BAND_MM_3250 * scale3250 * 0.5f)).roundToInt()
-        }.sortedBy { it.x3250 }
+        return bands3250
+            .groupBy { (it.x3250 / (WALL_BAND_MM_3250 * scale3250 * 0.5f)).roundToInt() }
+            .values.mapNotNull { alternatives3250 ->
+                alternatives3250.maxByOrNull { it.distinctY3250.size }
+            }.sortedBy { it.x3250 }
     }
 
     private fun wallPairsWithScale3250(
@@ -226,8 +227,7 @@ object RadialMultiGeometryAudit3250 {
     private fun scorePair3250(
         pair3250: WallPair3250,
         input3250: RadialHoleWidthInputProposal3250,
-        observed3250: Map<Int, List<Float>>,
-        scaleGuess3250: Float
+        observed3250: Map<Int, List<Float>>
     ): Scored3250? {
         val fil3250 = input3250.filPtsMm3250
         if (fil3250.size < 16) return null
@@ -320,6 +320,16 @@ object RadialMultiGeometryAudit3250 {
             listOf(it.rayIndex3250, it.sourcePolyIndex3250, it.sourceSegIndex3250, it.hitRank3250)
         }
         val laterCount3250 = contacts3250.count { it.hitRank3250 > 1 }
+        // Si muchos rayos llegan al rango 4, las cuatro capas estan saturadas.
+        // Solo registramos el fenomeno; no ampliamos el radial sin evidencia.
+        val raysCount3250 = contacts3250.map { it.rayIndex3250 }.distinct().size
+        val raysAtFourth3250 = contacts3250.count { it.hitRank3250 == 4 }
+        Log.d(TAG, "MULTIHIT_LAYER_CAPACITY3250[" + eye3250 + "] rays=" + raysCount3250 +
+            " rank1=" + contacts3250.count { it.hitRank3250 == 1 } +
+            " rank2=" + contacts3250.count { it.hitRank3250 == 2 } +
+            " rank3=" + contacts3250.count { it.hitRank3250 == 3 } +
+            " rank4=" + raysAtFourth3250 + " pendingLater=" + laterCount3250 +
+            " radialMaxLayers=4")
         fun empty3250(reason3250: String, pairs3250: Int = 0): Result3250 {
             Log.d(TAG, "MULTIHIT_GEOM3250[" + eye3250 + "] " +
                 "available=false reason=" + reason3250 +
@@ -349,7 +359,7 @@ object RadialMultiGeometryAudit3250 {
             input3250, xMin3250, xMax3250, step3250, Y_DEDUPE_MM_3250 * scale3250
         )
 
-        val ranked3250 = pairs3250.mapNotNull { scorePair3250(it, input3250, obs3250, scale3250) }
+        val ranked3250 = pairs3250.mapNotNull { scorePair3250(it, input3250, obs3250) }
             .sortedWith(
                 compareByDescending<Scored3250> { it.columnCount3250 }
                     .thenByDescending { it.run3250 }
