@@ -169,7 +169,11 @@ data class RadialHoleWidthInputProposal3250(
     val arcLimitsAuditMinContractionMm3250: Float = 0.30f,
     val arcLimitsAuditGapResidualMm3250: Float = 0.45f,
     val arcLimitsAuditGapSlopeTolerance3250: Float = 0.65f,
-    val arcLimitsAuditMinColumnsPerGapSide3250: Int = 2
+    val arcLimitsAuditMinColumnsPerGapSide3250: Int = 2,
+
+    // SOLO para ejecutar un segundo selector en modo diagnostico.
+    // No cambia el camino oficial FIRST ni la autoridad de la medicion.
+    val multihitAuditOnly3250: Boolean = false
 )
 
 /**
@@ -768,7 +772,11 @@ private data class IndexedSameYLine3250(
 private fun activeRadialContacts3250(
     input3250: RadialHoleWidthInputProposal3250
 ): List<RadialHoleContactProposal3250> =
-    input3250.firstContacts3250
+    if (input3250.multihitAuditOnly3250 && input3250.radialContacts3250.isNotEmpty()) {
+        input3250.radialContacts3250
+    } else {
+        input3250.firstContacts3250
+    }
 /**
  * FIRST ya llega juzgado por la continuidad radial legacy.
  *
@@ -786,7 +794,13 @@ private fun eligibleRadialContacts3250(
     input3250: RadialHoleWidthInputProposal3250
 ): List<RadialHoleContactProposal3250> =
     activeRadialContacts3250(input3250)
-        .filter(::radialHypothesisEligible3250)
+        .filter {
+            // SECOND/THIRD/FOURTH siguen sin validar: en modo auditoria
+            // se dejan competir, pero deben superar los filtros fisicos
+            // existentes de run, Y, HBOX y FIL para generar un candidato.
+            if (input3250.multihitAuditOnly3250) it.hitRank3250 >= 1
+            else radialHypothesisEligible3250(it)
+        }
 
 private data class FilShapeAudit3250(
     val available3250: Boolean,
