@@ -35,6 +35,7 @@ import kotlin.math.sqrt
  */
 object DnpRgbHvScoreIdentifier3250 {
     private const val TAG = "DnpRgbHvScoreIdentifier3250"
+    private const val DEBUG_SAVE_RGB_FILTER_PNG_3250 = false
     const val DIAGONAL_KEEP_3250 = 0.70f
     // Auditar 30/60 como control. Solo 40/85 alimenta las polilineas y V9.
     private const val REFERENCE_WEAK_3250 = 30
@@ -256,7 +257,9 @@ object DnpRgbHvScoreIdentifier3250 {
                 "activeNZ=${active40_853250.count { it.toInt() != 0 }} " +
                 "source=RGB_SCHARR_DIZENZO scoresBeforeIdentification=true " +
                 "irisScaleAuthority=false")
-            dump3250(ctx3250,eye3250,result3250)
+            // Solo se apaga la exportacion RGB/V11; los scores y binarios
+            // continuan calculandose exactamente igual para la medicion.
+            if (DEBUG_SAVE_RGB_FILTER_PNG_3250) dump3250(ctx3250,eye3250,result3250)
             return result3250
         } finally {
             channels3250.forEach { it.release() }
