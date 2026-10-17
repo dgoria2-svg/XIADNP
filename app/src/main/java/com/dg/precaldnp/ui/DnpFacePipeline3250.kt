@@ -2174,8 +2174,7 @@ object DnpFacePipeline3250 {
                         input3250 = input3250,
                         result3250 = result3250,
                         save3250 = { bmp3250, name3250 ->
-                            saveDebugBitmap3250(ctx, bmp3250, name3250)
-                            Unit
+                            saveDebugBitmap3250(ctx, bmp3250, name3250) != null
                         }
                     )
                     Log.d(TAG, "MULTIHIT_GEOM_COMPARE3250[" + side3250 + "] " +
