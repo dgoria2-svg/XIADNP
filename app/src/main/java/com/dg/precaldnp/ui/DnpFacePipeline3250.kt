@@ -33,6 +33,7 @@ import com.dg.precaldnp.facepipeline.fit.EyeFitResult3250
 import com.dg.precaldnp.facepipeline.metrics.DnpMetricsBuilder3250
 import com.dg.precaldnp.facepipeline.seed.GlobalFilRegistration3250
 import com.dg.precaldnp.facepipeline.seed.IrisRadialHole3250
+import com.dg.precaldnp.facepipeline.seed.RadialMultiGeometryAudit3250
 import com.dg.precaldnp.facepipeline.seed.RadialHoleContactProposal3250
 import com.dg.precaldnp.facepipeline.seed.RadialHoleSourcePolyProposal3250
 import com.dg.precaldnp.facepipeline.seed.RadialHoleWidthCandidate3250
@@ -2146,6 +2147,48 @@ object DnpFacePipeline3250 {
                 radialCandidate3250 =
                     radialHoleSelectionOi3250.candidate3250
             )
+
+
+        // MULTIHIT GEOMETRICO SOLO AUDITORIA.
+        // Conserva todas las capas radiales y prueba paredes HBOX + perfil
+        // TOP/BOTTOM del FIL. V8/V9/V10 mantienen autoridad sin cambios.
+        if (USE_DNP_V2_RIM_EXPERIMENT_3250) {
+            fun auditMultihit3250(
+                side3250: String,
+                input3250: RadialHoleWidthInputProposal3250,
+                baseline3250: com.dg.precaldnp.facepipeline.seed.RadialHoleArcLocalPairAudit3250?,
+                v9Left3250: PointF?,
+                v9Right3250: PointF?
+            ) {
+                val result3250 = traceStage3250("multihit_geometry_audit_" + side3250.lowercase()) {
+                    RadialMultiGeometryAudit3250.audit3250(input3250)
+                }
+                Log.d(TAG, "MULTIHIT_GEOM_COMPARE3250[" + side3250 + "] " +
+                    "available=" + result3250.available3250 +
+                    " reason=" + result3250.reason3250 +
+                    " multiL=" + result3250.leftX3250 +
+                    " multiR=" + result3250.rightX3250 +
+                    " multiPXMM=" + result3250.scalePxPerMm3250 +
+                    " multiColumns=" + result3250.pairedColumns3250 +
+                    " multiRun=" + result3250.longestRun3250 +
+                    " v8L=" + baseline3250?.leftContact3250?.xPx3250 +
+                    " v8R=" + baseline3250?.rightContact3250?.xPx3250 +
+                    " v9L=" + v9Left3250?.x +
+                    " v9R=" + v9Right3250?.x +
+                    " authority=false V8V9V10_unchanged=true")
+            }
+
+            auditMultihit3250(
+                "OD", radialHoleInputOd3250,
+                radialHoleSelectionOd3250.arcLimitsAudit3250?.localV8SelectedPair3250,
+                v9FitOd3250.leftPoint3250, v9FitOd3250.rightPoint3250
+            )
+            auditMultihit3250(
+                "OI", radialHoleInputOi3250,
+                radialHoleSelectionOi3250.arcLimitsAudit3250?.localV8SelectedPair3250,
+                v9FitOi3250.leftPoint3250, v9FitOi3250.rightPoint3250
+            )
+        }
 
         logV9IrisScaleCompare3250(
             "OI", irisPxPerMmOiAudit3250,
