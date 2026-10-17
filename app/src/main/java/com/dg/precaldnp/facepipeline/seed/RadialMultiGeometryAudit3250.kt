@@ -227,7 +227,8 @@ object RadialMultiGeometryAudit3250 {
     private fun scorePair3250(
         pair3250: WallPair3250,
         input3250: RadialHoleWidthInputProposal3250,
-        observed3250: Map<Int, List<Float>>
+        observed3250: Map<Int, List<Float>>,
+        columnStepPx3250: Int
     ): Scored3250? {
         val fil3250 = input3250.filPtsMm3250
         if (fil3250.size < 16) return null
@@ -271,7 +272,7 @@ object RadialMultiGeometryAudit3250 {
                     val offset3250 = ((top3250 - topExpected3250) +
                         (bottom3250 - bottomExpected3250)) * 0.5f
                     val bin3250 = (offset3250 / bucketPx3250).roundToInt()
-                    val evidence3250 = ColumnPair3250(i3250, offset3250, heightError3250)
+                    val evidence3250 = ColumnPair3250(indices3250[i3250], offset3250, heightError3250)
                     val perColumn3250 = bins3250.getOrPut(bin3250) { HashMap() }
                     val previous3250 = perColumn3250[i3250]
                     if (previous3250 == null || previous3250.heightError3250 > heightError3250) {
@@ -286,9 +287,13 @@ object RadialMultiGeometryAudit3250 {
             val ordered3250 = items3250.values.sortedBy { it.index3250 }
             var run3250 = 0
             var longest3250 = 0
-            var last3250 = -2
+            var last3250 = Int.MIN_VALUE
             for (item3250 in ordered3250) {
-                run3250 = if (item3250.index3250 == last3250 + 1) run3250 + 1 else 1
+                // Continuidad fisica: dos muestras separadas por un hueco
+                // grande NO son vecinas porque esten juntas en la lista.
+                run3250 = if (last3250 != Int.MIN_VALUE &&
+                    item3250.index3250 == last3250 + columnStepPx3250
+                ) run3250 + 1 else 1
                 longest3250 = max(longest3250, run3250)
                 last3250 = item3250.index3250
             }
@@ -359,7 +364,7 @@ object RadialMultiGeometryAudit3250 {
             input3250, xMin3250, xMax3250, step3250, Y_DEDUPE_MM_3250 * scale3250
         )
 
-        val ranked3250 = pairs3250.mapNotNull { scorePair3250(it, input3250, obs3250) }
+        val ranked3250 = pairs3250.mapNotNull { scorePair3250(it, input3250, obs3250, step3250) }
             .sortedWith(
                 compareByDescending<Scored3250> { it.columnCount3250 }
                     .thenByDescending { it.run3250 }
