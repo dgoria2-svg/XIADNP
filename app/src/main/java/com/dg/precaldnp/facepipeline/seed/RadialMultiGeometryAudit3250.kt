@@ -358,11 +358,18 @@ object RadialMultiGeometryAudit3250 {
             " rank3=" + contacts3250.count { it.hitRank3250 == 3 } +
             " rank4=" + raysAtFourth3250 + " pendingLater=" + laterCount3250 +
             " radialMaxLayers=4")
-        fun empty3250(reason3250: String, pairs3250: Int = 0): Result3250 {
+        fun empty3250(
+            reason3250: String,
+            pairs3250: Int = 0,
+            hypotheses3250: List<WallHypothesis3250> = emptyList()
+        ): Result3250 {
             Log.d(TAG, "MULTIHIT_GEOM3250[" + eye3250 + "] " +
                 "available=false reason=" + reason3250 +
                 " hits=" + contacts3250.size + " later=" + laterCount3250 + " pairs=" + pairs3250)
-            return Result3250(eye3250, false, reason3250, contacts3250.size, laterCount3250, pairs3250)
+            return Result3250(
+                eye3250, false, reason3250, contacts3250.size,
+                laterCount3250, pairs3250, wallHypotheses3250 = hypotheses3250
+            )
         }
         val scale3250 = input3250.pxPerMmGuess3250
         val hbox3250 = input3250.hboxInnerMm3250
@@ -407,7 +414,15 @@ object RadialMultiGeometryAudit3250 {
                 " hboxErr=" + c3250.pair3250.widthErr3250)
         }
         val win3250 = ranked3250.firstOrNull() ?: return empty3250(
-            "no_fil_height_consensus", pairCount3250
+            "no_fil_height_consensus", pairCount3250,
+            pairs3250.take(12).map {
+                WallHypothesis3250(
+                    leftXPx3250 = it.l3250.x3250,
+                    rightXPx3250 = it.r3250.x3250,
+                    commonYPx3250 = (it.lc3250.y3250 + it.rc3250.y3250) * 0.5f,
+                    widthErrFrac3250 = it.widthErr3250
+                )
+            }
         )
         val p3250 = win3250.pair3250
         val result3250 = Result3250(
