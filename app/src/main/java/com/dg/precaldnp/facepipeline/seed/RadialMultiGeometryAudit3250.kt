@@ -27,6 +27,21 @@ object RadialMultiGeometryAudit3250 {
     private const val MIN_RUN_3250 = 5
     private const val MAX_WALL_HYPOTHESES_3250 = 64
 
+    // Traza exacta de las Y observadas y su comparacion con el FIL (coordenadas ROI).
+    data class MatchedColumn3250(
+        val xPx3250: Float,
+        val topYPx3250: Float,
+        val bottomYPx3250: Float,
+        val heightErrorPx3250: Float
+    )
+
+    data class WallHypothesis3250(
+        val leftXPx3250: Float,
+        val rightXPx3250: Float,
+        val commonYPx3250: Float,
+        val widthErrFrac3250: Float
+    )
+
     data class Result3250(
         val eye3250: String,
         val available3250: Boolean,
@@ -43,7 +58,9 @@ object RadialMultiGeometryAudit3250 {
         val yOffsetPx3250: Float = Float.NaN,
         val meanHeightErrorMm3250: Float = Float.NaN,
         val selectedLeftHitRank3250: Int = -1,
-        val selectedRightHitRank3250: Int = -1
+        val selectedRightHitRank3250: Int = -1,
+        val matchedColumns3250: List<MatchedColumn3250> = emptyList(),
+        val wallHypotheses3250: List<WallHypothesis3250> = emptyList()
     )
 
     private data class Band3250(
@@ -63,7 +80,9 @@ object RadialMultiGeometryAudit3250 {
     private data class ColumnPair3250(
         val index3250: Int,
         val offset3250: Float,
-        val heightError3250: Float
+        val heightError3250: Float,
+        val topYPx3250: Float,
+        val bottomYPx3250: Float
     )
 
     private data class Scored3250(
@@ -72,7 +91,8 @@ object RadialMultiGeometryAudit3250 {
         val run3250: Int,
         val offsetPx3250: Float,
         val errorMm3250: Float,
-        val anchorErrorMm3250: Float
+        val anchorErrorMm3250: Float,
+        val columns3250: List<ColumnPair3250>
     )
 
     private fun distinctYs3250(
@@ -272,7 +292,9 @@ object RadialMultiGeometryAudit3250 {
                     val offset3250 = ((top3250 - topExpected3250) +
                         (bottom3250 - bottomExpected3250)) * 0.5f
                     val bin3250 = (offset3250 / bucketPx3250).roundToInt()
-                    val evidence3250 = ColumnPair3250(indices3250[i3250], offset3250, heightError3250)
+                    val evidence3250 = ColumnPair3250(
+                        indices3250[i3250], offset3250, heightError3250, top3250, bottom3250
+                    )
                     val perColumn3250 = bins3250.getOrPut(bin3250) { HashMap() }
                     val previous3250 = perColumn3250[i3250]
                     if (previous3250 == null || previous3250.heightError3250 > heightError3250) {
@@ -302,7 +324,8 @@ object RadialMultiGeometryAudit3250 {
             val meanOffset3250 = ordered3250.map { it.offset3250 }.average().toFloat()
             val current3250 = Scored3250(
                 pair3250, ordered3250.size, longest3250, meanOffset3250,
-                meanErrMm3250, abs(meanOffset3250 - anchorY3250) / scale3250
+                meanErrMm3250, abs(meanOffset3250 - anchorY3250) / scale3250,
+                ordered3250
             )
             if (best3250 == null ||
                 current3250.columnCount3250 > best3250.columnCount3250 ||
@@ -400,7 +423,23 @@ object RadialMultiGeometryAudit3250 {
             yOffsetPx3250 = win3250.offsetPx3250,
             meanHeightErrorMm3250 = win3250.errorMm3250,
             selectedLeftHitRank3250 = p3250.lc3250.hitRank3250,
-            selectedRightHitRank3250 = p3250.rc3250.hitRank3250
+            selectedRightHitRank3250 = p3250.rc3250.hitRank3250,
+            matchedColumns3250 = win3250.columns3250.map {
+                MatchedColumn3250(
+                    xPx3250 = it.index3250.toFloat(),
+                    topYPx3250 = it.topYPx3250,
+                    bottomYPx3250 = it.bottomYPx3250,
+                    heightErrorPx3250 = it.heightError3250
+                )
+            },
+            wallHypotheses3250 = pairs3250.take(12).map {
+                WallHypothesis3250(
+                    leftXPx3250 = it.l3250.x3250,
+                    rightXPx3250 = it.r3250.x3250,
+                    commonYPx3250 = (it.lc3250.y3250 + it.rc3250.y3250) * 0.5f,
+                    widthErrFrac3250 = it.widthErr3250
+                )
+            }
         )
         Log.d(TAG, "MULTIHIT_GEOM3250[" + eye3250 + "] available=true " +
             "hits=" + result3250.radialHitCount3250 +
