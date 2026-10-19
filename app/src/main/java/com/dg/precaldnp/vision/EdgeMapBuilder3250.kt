@@ -133,8 +133,6 @@ object EdgeMapBuilder3250 {
         // 1) SOBEL 3x3 DIRECTO SOBRE Y/GRAY.
         // ------------------------------------------------------------
 
-        val gxMap3250 = FloatArray(n3250)
-        val gyMap3250 = FloatArray(n3250)
         val magMap3250 = FloatArray(n3250)
 
         val nxMap3250 = FloatArray(n3250)
@@ -178,9 +176,6 @@ object EdgeMapBuilder3250 {
                     (p20 - p00) +
                             2f * (p21 - p01) +
                             (p22 - p02)
-
-                gxMap3250[i3250] = gx3250
-                gyMap3250[i3250] = gy3250
 
                 val mag3250 =
                     sqrt(gx3250 * gx3250 + gy3250 * gy3250)
@@ -635,6 +630,23 @@ object EdgeMapBuilder3250 {
             finalNz3250 = finalNz3250,
             cannyAddedNz3250 = 0
         )
+    }
+
+    /** Same Precal kernel and highlight exclusion, without retaining color Mats/Bitmap.
+     * Used only for the expanded diagnostic; measurement still uses its existing ROI.
+     */
+    fun buildPrecalBinaryFromGray3250(
+        grayU83250: ByteArray, w3250: Int, h3250: Int,
+        invalidSourceMask3250: ByteArray? = null
+    ): ByteArray {
+        require(w3250 > 4 && h3250 > 4)
+        val binary3250 = buildOfficialEdgeMapFromGrayU83250(
+            grayU83250, w3250, h3250, invalidSourceMask3250, null, "PRECAL_WORK"
+        ).edgeFinalU83250
+        for (i3250 in binary3250.indices) {
+            if ((grayU83250[i3250].toInt() and 0xFF) >= 245) binary3250[i3250] = 0
+        }
+        return binary3250
     }
 
     fun buildRoiEdgePackFromBitmap3250(
@@ -1321,3 +1333,4 @@ object EdgeMapBuilder3250 {
         )
     }
 }
+

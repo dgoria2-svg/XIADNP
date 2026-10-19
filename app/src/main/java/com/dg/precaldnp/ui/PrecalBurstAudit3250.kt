@@ -73,7 +73,7 @@ object PrecalBurstAudit3250 {
             val uri3250 = runCatching { publishDownloads3250(context3250, privateZip3250) }
                 .onFailure { Log.w(TAG3250, "downloads_failed privateCopy=${privateZip3250.absolutePath}", it) }
                 .getOrNull()
-            Log.i(TAG3250, "saved=true session=$sessionId3250 originals=${frames3250.size} downloads=$uri3250 privateCopy=${privateZip3250.absolutePath}")
+            Log.i(TAG3250, "saved=true session=$sessionId3250 binaries=${frames3250.size} downloads=$uri3250 privateCopy=${privateZip3250.absolutePath}")
             uri3250?.toString() ?: privateZip3250.absolutePath
         } catch (error3250: Exception) {
             Log.e(TAG3250, "saved=false session=$sessionId3250 reason=${error3250.message}", error3250)
@@ -104,3 +104,4 @@ object PrecalBurstAudit3250 {
         }
     }
 }
+

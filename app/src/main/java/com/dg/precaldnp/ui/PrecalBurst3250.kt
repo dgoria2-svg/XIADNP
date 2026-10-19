@@ -162,6 +162,7 @@ object PrecalBurst3250 {
                 "_" + UUID.randomUUID().toString().take(8)
         private val auditRows3250 = LinkedHashMap<Int, JSONObject>()
         private val captureErrors3250 = JSONArray()
+        private val archivedBinaryIndices3250 = HashSet<Int>()
 
         private var nextIndex3250 = 0
 
@@ -553,9 +554,6 @@ object PrecalBurst3250 {
                             )
                         )
 
-                // Copiar originales y geometría ANTES de liberar Mat/Bitmap o borrar JPG.
-                val archive3250 = saveArchive3250(selected3250)
-
                 /*
                  * Liberamos la geometría de todas
                  * las candidatas no elegidas.
@@ -569,6 +567,10 @@ object PrecalBurst3250 {
                             it.geometry3250
                         )
                     }
+
+                // Geometry snapshots are already in auditRows. Release rejected candidate
+                // bitmaps before generating each expanded binary sequentially.
+                val archive3250 = saveArchive3250(selected3250)
 
                 selected3250
                     ?.let {
@@ -600,7 +602,8 @@ object PrecalBurst3250 {
                     .asSequence()
                     .filter {
                         it.file3250 != selectedFile3250 &&
-                                (!cfg3250.archiveBurst3250 || archive3250 != null)
+                                (!cfg3250.archiveBurst3250 ||
+                                    (archive3250 != null && it.index3250 in archivedBinaryIndices3250))
                     }
                     .forEach { shot3250 ->
                         runCatching {
@@ -642,22 +645,46 @@ object PrecalBurst3250 {
             if (!cfg3250.archiveBurst3250) return null
             return runCatching {
                 val frames3250 = JSONArray()
+                val binaryFrames3250 = ArrayList<PrecalBurstZip3250.Frame3250>()
                 shots3250.forEach { shot3250 ->
                     val bounds3250 = BitmapFactory.Options().apply { inJustDecodeBounds = true }
                     BitmapFactory.decodeFile(shot3250.file3250.absolutePath, bounds3250)
                     val row3250 = auditRows3250[shot3250.index3250] ?: JSONObject().put("status", "not_processed")
                     row3250.put("index", shot3250.index3250)
-                        .put("original", String.format(Locale.US, "originals/shot_%03d.jpg", shot3250.index3250))
-                        .put("original_size_bytes", shot3250.file3250.length())
+                        .put("source_size_bytes", shot3250.file3250.length())
                         .put("encoded_width_px", bounds3250.outWidth)
                         .put("encoded_height_px", bounds3250.outHeight)
                         .put("requested_at_ms", shot3250.requestedAtMs3250)
                         .put("saved_callback_at_ms", shot3250.savedAtMs3250)
                         .put("selected", shot3250.index3250 == selected3250?.shot3250?.index3250)
+                    runCatching {
+                        val geometry3250 = row3250.getJSONObject("geometry")
+                        val decoded3250 = checkNotNull(decodeBitmap3250(shot3250.uri3250, cfg3250.maxDecodeDim3250)) {
+                            "binary_source_decode_failed"
+                        }
+                        val work3250 = try {
+                            PrecalBinaryArchive3250.rectify3250(decoded3250, geometry3250)
+                        } finally { decoded3250.recycle() }
+                        val file3250 = File(shot3250.file3250.parentFile,
+                            String.format(Locale.US, "shot_%03d.png", shot3250.index3250))
+                        PrecalBinaryArchive3250.write3250(work3250, file3250)
+                        binaryFrames3250 += PrecalBurstZip3250.Frame3250(shot3250.index3250, file3250)
+                        row3250.put("binary", String.format(Locale.US, "binaries/shot_%03d.png", shot3250.index3250))
+                            .put("binary_status", "saved")
+                            .put("work_area", work3250.metadata3250)
+                    }.onFailure {
+                        row3250.put("binary_status", "failed")
+                            .put("binary_error", it.message ?: it.javaClass.simpleName)
+                        Log.w(TAG, "PRECAL_WORK_BINARY3250 index=${shot3250.index3250} saved=false", it)
+                    }
                     frames3250.put(row3250)
                 }
                 val manifest3250 = JSONObject()
-                    .put("schema_version", 1)
+                    .put("schema_version", 2)
+                    .put("archive_content", "expanded_rectified_binary_pngs_no_photographs")
+                    .put("binary_count", binaryFrames3250.size)
+                    .put("binaries_complete", binaryFrames3250.size == cfg3250.maxShots3250.coerceIn(3, 5) &&
+                        shots3250.size == cfg3250.maxShots3250.coerceIn(3, 5))
                     .put("authority", false)
                     .put("session_id", sessionId3250)
                     .put("created_at_ms", sessionCreatedAtMs3250)
@@ -677,8 +704,13 @@ object PrecalBurst3250 {
                     .put("camera_at_burst_start", archiveSessionMetadata3250 ?: JSONObject.NULL)
                     .put("capture_errors", captureErrors3250)
                     .put("frames", frames3250)
-                PrecalBurstAudit3250.save3250(ctx3250, sessionId3250,
-                    shots3250.map { PrecalBurstZip3250.Frame3250(it.index3250, it.file3250) }, manifest3250)
+                PrecalBurstAudit3250.save3250(ctx3250, sessionId3250, binaryFrames3250, manifest3250)
+                    .also { archive3250 ->
+                        if (archive3250 != null) binaryFrames3250.forEach {
+                            archivedBinaryIndices3250 += it.index3250
+                            it.binary3250.delete()
+                        }
+                    }
             }.onFailure {
                 Log.e(TAG, "PRECAL_BURST_ARCHIVE3250 saved=false session=$sessionId3250", it)
             }.getOrNull()
@@ -1235,4 +1267,5 @@ object PrecalBurst3250 {
             )
         }
 }
+
 

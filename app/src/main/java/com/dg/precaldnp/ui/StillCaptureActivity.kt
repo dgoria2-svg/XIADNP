@@ -81,7 +81,7 @@ class StillCaptureActivity : ComponentActivity() {
     companion object {
         private const val TAG = "Precal/StillBlend"
         private const val START_ZOOM_RATIO = 1f
-        private const val TARGET_CAPTURE_DISTANCE_MM3250 = 250.0
+        private const val TARGET_CAPTURE_DISTANCE_MM3250 = 300.0
         private const val REF_CIRCLE_RADIUS_MM3250 = 50.0
         private const val USE_PHYSICAL_DERIVED_INTRINSICS_3250 = true
     }
@@ -314,7 +314,7 @@ class StillCaptureActivity : ComponentActivity() {
                                     if (ready3250) {
                                         "Listo para capturar"
                                     } else {
-                                        "Alinear los círculos"
+                                        "Alinear los círculos · 30 cm"
                                     }
                             }
                         )
@@ -480,7 +480,7 @@ class StillCaptureActivity : ComponentActivity() {
                 }
             } else null,
             archiveSessionMetadata3250 = if (archiveBurst3250) {
-                runCatching { cameraAudit3250() }.getOrNull()
+                runCatching { cameraAudit3250().put("target_capture_distance_mm", TARGET_CAPTURE_DISTANCE_MM3250) }.getOrNull()
             } else null
 
         ) { result3250 ->
@@ -2339,5 +2339,6 @@ private fun ImageProxy.toGrayMat(): Mat {
     }
     return mat
 }
+
 
 
