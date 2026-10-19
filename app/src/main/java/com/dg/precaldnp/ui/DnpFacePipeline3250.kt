@@ -390,6 +390,7 @@ object DnpFacePipeline3250 {
         // FIL final de Precal (fotocorregido). Solo prueba V10.
         // El FIL plano permanece como entrada oficial V9/metrics.
         filPhotoCorrectedOdMm3250: FilContourBuilder3250.ContourMm3250? = null,
+        precalFrontalPrior3250: com.dg.precaldnp.model.PrecalFrontalPrior3250? = null,
         orderId3250: String,
         irisEngine: IrisDnpLandmarker3250?,
         pupilEngine: PupilFrameEngine3250,
@@ -1319,6 +1320,23 @@ object DnpFacePipeline3250 {
               preRadialRgbOd3250.h3250 == edgePackOd3250.h3250)
         check(preRadialRgbOi3250.w3250 == edgePackOi3250.w3250 &&
               preRadialRgbOi3250.h3250 == edgePackOi3250.h3250)
+        // PRECAL INTERNAL FRONT + FIL: whole bilateral diagnostic at the existing GUESS scale.
+        // No V9 pose, no corridor and no feedback into score identification or metrics.
+        if (precalFrontalPrior3250 != null) traceStage3250("precal_front_guess_projection") {
+            val bilateral3250 = android.graphics.Rect(edgePackOd3250.roiRectGlobal3250).apply {
+                union(edgePackOi3250.roiRectGlobal3250)
+            }
+            PrecalFrontGuessRenderer3250.save3250(
+                ctx, stillBmp, bilateral3250, precalFrontalPrior3250,
+                com.dg.precaldnp.model.PrecalFrontalPrior3250.Point3250(
+                    filInputOd3250.priorAnchorLocal3250.x + edgePackOd3250.roiRectGlobal3250.left,
+                    filInputOd3250.priorAnchorLocal3250.y + edgePackOd3250.roiRectGlobal3250.top),
+                com.dg.precaldnp.model.PrecalFrontalPrior3250.Point3250(
+                    filInputOi3250.priorAnchorLocal3250.x + edgePackOi3250.roiRectGlobal3250.left,
+                    filInputOi3250.priorAnchorLocal3250.y + edgePackOi3250.roiRectGlobal3250.top),
+                roiSrc.pxPerMmGuessFace
+            )
+        }
         // RGB40/85 queda intacto. Para polilineas/radial quitamos SOLO
         // la evidencia HARD del ojo e iris antes de findContours, no la ceja.
         // Las demas mascaras conservan el tratamiento posterior existente.

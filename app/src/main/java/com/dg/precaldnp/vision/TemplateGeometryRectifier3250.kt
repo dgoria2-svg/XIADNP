@@ -85,7 +85,8 @@ object TemplateGeometryRectifier3250 {
 
     private const val DETECT_MAX_W = 1600
     private const val TOPK_PER_QUAD = 3
-    private const val CORNER_FRAC = 0.42
+    // Full quadrants: framing the complete lower frame must not veto the four marks.
+    private const val CORNER_FRAC = 0.50
 
     private const val MIN_MARKER_QUALITY = 0.45
     private const val MIN_POST_WARP_QUALITY = 0.45
@@ -3771,3 +3772,4 @@ object TemplateGeometryRectifier3250 {
                 )
         }
 }
+

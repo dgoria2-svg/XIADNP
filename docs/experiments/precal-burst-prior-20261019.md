@@ -62,3 +62,49 @@ La existencia de cinco binarios o un error de reproyección bajo no demuestra qu
 - Replay de las cinco fotos originales del burst recibido (captura anterior, aproximadamente 26 cm), usando sus H registradas y el núcleo Kotlin extraído del código real. No representa una nueva toma a 30 cm ni un volcado Android.
 - Comparación byte a byte del núcleo anterior y el nuevo sobre el área ampliada, incluyendo la misma máscara de cobertura.
 - La validación óptica de la captura a 30 cm requiere una nueva toma en el teléfono.
+
+
+## Segundo ensayo: toma libre con flash y frente interno sobre DNP
+
+La guía de círculo a 30 cm queda orientativa. El botón manual sólo se bloquea
+mientras se procesa una captura; no depende de `captureReady3250`. Las cinco
+fotos del burst se solicitan con `ImageCapture.FLASH_MODE_ON` (la linterna de
+preview sigue apagada). La disponibilidad y potencia física dependen de la
+cámara. El manifiesto registra el modo solicitado, no lo confunde con un
+CaptureResult de flash efectivamente disparado.
+
+Los cuatro marcadores se buscan en cuadrantes completos, sin la franja central
+excluida de 42 %. Se conserva el ranking de formas y la validación geométrica
+posterior de la hoja. No se ignoran los rechazos de escala, trazado o iluminación.
+
+Después de medir la demolens, se recupera el binario del frente de la fotografía
+seleccionada sobre el área ampliada. Se recorta dentro del recuadro impreso
+(x=20..190, y=190..263 mm). El contorno medido se coloca en cada abertura por
+chamfer truncado, en ambas orientaciones de espejo y con giros -12..12 grados.
+La búsqueda reducida y su distancia sólo ubican un prior: no certifican el borde
+interior. La imagen binaria guardada permanece intacta, sin relleno ni cierre.
+Si no hay evidencia suficiente para registrar ambas aberturas, no se inventa
+un prior y se registra `PRECAL_FRONT_PRIOR3250 saved=false`.
+
+El PNG queda en caché por captura; sólo su URI y la geometría pequeña viajan por
+Still -> ResultsPrecal -> DnpFaceCapture -> DnpFacePipeline. Se conserva la
+compensación fotográfica Y calculada por Precal para dibujar el FIL. No se
+incorporan constantes pantoscópicas/wrap de 10/6 a este primer transporte:
+se proyecta la evidencia realmente fotografiada, que aún contiene su perspectiva.
+
+DNP genera `PRECAL_FRONT_GUESS_<tiempo>.png` en `Pictures/medirDNP`. Blanco es
+el binario RGB H/V identificado calculado sobre la ROI bilateral completa,
+antes del veto anatómico y sin corredor. Cian es el frente de Precal; magenta
+es la demolens colocada en él. La imagen bilateral tiene su propia normalización
+RGB, por lo que no promete ser la concatenación byte a byte de los dos binarios
+por ojo ya existentes.
+
+Un único espejo horizontal convierte la vista interna en vista facial. La
+escala de transporte es `guessDnp / pxPerMmPrecal`, sin estirar el ancho a las
+pupilas. El centro y el roll iniciales se referencian a los priors ya construidos
+en DNP. El transporte conserva la separación física observada de las aberturas.
+El diagnóstico no alimenta V9/V10, máscaras, métricas ni OMA en este ensayo.
+
+Verificación geométrica JVM: espejo interno/frontal único, conservación de
+separación física a escala guess, roll e inversa, escalas inválidas, localización
+de una forma conocida y rechazo de evidencia ausente.

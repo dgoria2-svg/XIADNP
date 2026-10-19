@@ -89,6 +89,7 @@ class DnpFaceCaptureActivity : ComponentActivity() {
     // --- Extras
     private lateinit var filUri3250: Uri
     private lateinit var finalFilUri3250: Uri
+    private var frontalPrior3250: com.dg.precaldnp.model.PrecalFrontalPrior3250? = null
     private lateinit var orderId3250: String
     private lateinit var shapeTrace3250: ShapeTraceResult
     private var filCurveProfile3250: String = "BASE4_DEFAULT"
@@ -229,6 +230,14 @@ class DnpFaceCaptureActivity : ComponentActivity() {
         measureExecutor = Executors.newSingleThreadExecutor()
 
         // ===== extras
+        frontalPrior3250 = if (Build.VERSION.SDK_INT >= 33) {
+            intent.getSerializableExtra(com.dg.precaldnp.model.PrecalFrontalPrior3250.EXTRA_3250,
+                com.dg.precaldnp.model.PrecalFrontalPrior3250::class.java)
+        } else {
+            @Suppress("DEPRECATION")
+            (intent.getSerializableExtra(com.dg.precaldnp.model.PrecalFrontalPrior3250.EXTRA_3250)
+                as? com.dg.precaldnp.model.PrecalFrontalPrior3250)
+        }
         val filUri = if (Build.VERSION.SDK_INT >= 33) {
             intent.getParcelableExtra(EXTRA_FIL_URI, Uri::class.java)
         } else {
@@ -1182,6 +1191,7 @@ class DnpFaceCaptureActivity : ComponentActivity() {
                         // Geometría ya corregida por Precal: SOLO V10 experimental.
                         // V9 y las métricas oficiales siguen con el FIL plano.
                         filPhotoCorrectedOdMm3250 = finalFilOdMm3250,
+                        precalFrontalPrior3250 = frontalPrior3250,
                         irisEngine = irisEngine3250,
                         pupilEngine = pupilEngine3250,
                         filOverInnerMmPerSide = FIL_OVER_INNER_MM_PER_SIDE_3250,
@@ -1456,3 +1466,4 @@ class DnpFaceCaptureActivity : ComponentActivity() {
         if (show) layoutProcessing.bringToFront()
     }
 }
+

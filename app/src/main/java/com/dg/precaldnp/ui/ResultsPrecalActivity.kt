@@ -81,6 +81,7 @@ class ResultsPrecalActivity : ComponentActivity() {
     private var shapeTrace: ShapeTraceResult? = null
     private var precalMetrics: PrecalMetrics? = null
     private var photoProjectionGeometry3250: PhotoProjectionGeometry3250? = null
+    private var frontalPrior3250: com.dg.precaldnp.model.PrecalFrontalPrior3250? = null
     private var selectedCurveProfile3250: FilCurveProfile3250 = FilCurveProfile3250.BASE4_DEFAULT
     private var curveCorrection3250: CurveCorrection3250? = null
     private var capturedLensSide3250 = CapturedLensSide3250.OD
@@ -101,6 +102,14 @@ class ResultsPrecalActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_results_precal)
+        frontalPrior3250 = if (Build.VERSION.SDK_INT >= 33) {
+            intent.getSerializableExtra(com.dg.precaldnp.model.PrecalFrontalPrior3250.EXTRA_3250,
+                com.dg.precaldnp.model.PrecalFrontalPrior3250::class.java)
+        } else {
+            @Suppress("DEPRECATION")
+            (intent.getSerializableExtra(com.dg.precaldnp.model.PrecalFrontalPrior3250.EXTRA_3250)
+                as? com.dg.precaldnp.model.PrecalFrontalPrior3250)
+        }
         UiInsets3250.applySystemBarsPadding3250(findViewById(R.id.rootResultsPrecal))
 
         ivPhoto      = findViewById(R.id.ivPhoto)
@@ -316,6 +325,14 @@ class ResultsPrecalActivity : ComponentActivity() {
 
             val intent = Intent(this, DnpFaceCaptureActivity::class.java).apply {
                 putExtra(DnpFaceCaptureActivity.EXTRA_SHAPE_TRACE, stLocal)
+                val height3250 = currentVisualFilPtsMm3250()?.let { pts3250 ->
+                    pts3250.maxOf { p3250 -> p3250.y } - pts3250.minOf { p3250 -> p3250.y }
+                }
+                val corrY3250 = curveCorrection3250?.correctionYMm3250?.toFloat() ?: 0f
+                val filScaleY3250 = if (height3250 != null && height3250 > 0f)
+                    (height3250 + corrY3250) / height3250 else 1f
+                putExtra(com.dg.precaldnp.model.PrecalFrontalPrior3250.EXTRA_3250,
+                    frontalPrior3250?.copy(filScaleY3250 = filScaleY3250))
 
                 // Autoridad geométrica para calce DNP: FIL 2D plano.
                 putExtra(
@@ -1655,3 +1672,4 @@ class ResultsPrecalActivity : ComponentActivity() {
         )
     }
 }
+

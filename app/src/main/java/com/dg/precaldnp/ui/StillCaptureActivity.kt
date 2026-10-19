@@ -161,10 +161,10 @@ class StillCaptureActivity : ComponentActivity() {
         tvHint.text = getString(R.string.capture_hint)
 
         captureReady3250 = false
-        btnCapturar.isEnabled = false
+        btnCapturar.isEnabled = true
 
         btnCapturar.setOnClickListener {
-            if (captureReady3250) {
+            if (processingOverlay.visibility != View.VISIBLE && imageCapture != null) {
                 takePhoto()
             }
         }
@@ -235,7 +235,7 @@ class StillCaptureActivity : ComponentActivity() {
             processingText.text = message
             processingOverlay.visibility = if (show) View.VISIBLE else View.GONE
             btnCapturar.isEnabled =
-                !show && captureReady3250
+                !show && imageCapture != null
         }
     }
 
@@ -266,10 +266,13 @@ class StillCaptureActivity : ComponentActivity() {
             // CAPTURA en ALTA calidad (sin fijar resolución para que use la nativa alta)
             imageCapture = ImageCapture.Builder()
                 .setTargetRotation(previewView.display?.rotation ?: Surface.ROTATION_0)
-                .setFlashMode(ImageCapture.FLASH_MODE_OFF)
+                .setFlashMode(ImageCapture.FLASH_MODE_ON)
                 .setCaptureMode(ImageCapture.CAPTURE_MODE_MINIMIZE_LATENCY)
                 .setJpegQuality(100)
                 .build()
+
+            // La guía es orientativa: nunca bloquea la captura manual.
+            btnCapturar.isEnabled = true
 
             // ANALYSIS liviano para overlay del aro 75
             val analysis =
@@ -307,14 +310,13 @@ class StillCaptureActivity : ComponentActivity() {
                                     ready3250
 
                                 btnCapturar.isEnabled =
-                                    ready3250 &&
-                                            processingOverlay.visibility != View.VISIBLE
+                                    processingOverlay.visibility != View.VISIBLE && imageCapture != null
 
                                 tvHint.text =
                                     if (ready3250) {
-                                        "Listo para capturar"
+                                        "Captura libre · flash activado"
                                     } else {
-                                        "Alinear los círculos · 30 cm"
+                                        "Captura libre · incluir hoja y armazón · 30 cm aprox."
                                     }
                             }
                         )
@@ -521,6 +523,9 @@ class StillCaptureActivity : ComponentActivity() {
             .put("sdk", Build.VERSION.SDK_INT)
             .put("camera_id", cameraId)
             .put("zoom_ratio", PrecalBurstAudit3250.number3250(zoomRatio.toDouble()))
+            .put("capture_trigger", "MANUAL_UNGATED_BY_GUIDE")
+            .put("flash_mode_requested", "ON")
+            .put("live_circle_guide_role", "ADVISORY")
             .put("capture_rotation_deg", captureRotationDegrees3250)
             .put("source", "camera_characteristics_snapshot_at_burst_start")
             .put("per_capture_sensor_metadata_available", false)
@@ -767,6 +772,9 @@ class StillCaptureActivity : ComponentActivity() {
             imageUri = rectifiedUri ?: uri
         )
 
+        val frontalPrior3250 = PrecalFrontalPriorCapture3250.create3250(
+            this, uri, templateGeometry, shapeTrace
+        )
         if (rectifiedUri != null) {
             deleteCacheFile3250(uri)
         }
@@ -809,6 +817,7 @@ class StillCaptureActivity : ComponentActivity() {
                         ResultsPrecalActivity.EXTRA_PHOTO_PROJECTION_GEOMETRY_3250,
                         photoProjectionGeometry3250
                     )
+            intent.putExtra(com.dg.precaldnp.model.PrecalFrontalPrior3250.EXTRA_3250, frontalPrior3250)
             startActivity(intent)
             finish()
         }
