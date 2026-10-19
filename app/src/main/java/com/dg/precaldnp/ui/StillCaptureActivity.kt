@@ -4,6 +4,7 @@ package com.dg.precaldnp.ui
 
 import android.Manifest
 import android.content.Intent
+import android.content.pm.ApplicationInfo
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.graphics.ImageFormat
@@ -11,6 +12,7 @@ import android.graphics.Rect
 import android.hardware.camera2.CameraCharacteristics
 import android.net.Uri
 import android.os.Bundle
+import android.os.Build
 import android.util.Log
 import android.util.Size
 import android.view.Gravity
@@ -58,6 +60,8 @@ import org.opencv.core.Point
 import org.opencv.core.Point3
 import org.opencv.core.Scalar
 import org.opencv.imgproc.Imgproc
+import org.json.JSONArray
+import org.json.JSONObject
 import java.io.File
 import java.io.FileOutputStream
 import java.text.SimpleDateFormat
@@ -99,6 +103,7 @@ class StillCaptureActivity : ComponentActivity() {
     private var zoomRatio: Float = 1f
     private class CameraGeometryCapture3250(
         val cameraId3250: String,
+        val intrinsicsSource3250: String,
         val fxPx3250: Double,
         val fyPx3250: Double,
         val cxPx3250: Double,
@@ -423,6 +428,8 @@ class StillCaptureActivity : ComponentActivity() {
     }
     private fun takePhoto() {
         val capture = imageCapture ?: return
+        val archiveBurst3250 =
+            (applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE) != 0
 
         showProcessing(
             true,
@@ -438,7 +445,8 @@ class StillCaptureActivity : ComponentActivity() {
             cfg3250 = PrecalBurst3250.Config3250(
                 maxShots3250 = 5,
                 delayMs3250 = 180L,
-                maxDecodeDim3250 = 4032
+                maxDecodeDim3250 = 4032,
+                archiveBurst3250 = archiveBurst3250
             ),
 
             poseErrorProvider3250 = { geometry3250 ->
@@ -448,7 +456,32 @@ class StillCaptureActivity : ComponentActivity() {
                 )
                     ?.reprojectionErrorPx3250
                     ?.takeIf { it.isFinite() }
-            }
+            },
+
+            poseEvaluationProvider3250 = if (archiveBurst3250) {
+                { geometry3250 ->
+                    val inputs3250 = JSONObject()
+                    val poseResult3250 = runCatching { solvePhotoPose3250(geometry3250, inputs3250) }
+                    val pose3250 = poseResult3250.getOrNull()
+                    poseResult3250.exceptionOrNull()?.let { error3250 ->
+                        inputs3250.put("solver_status", "pose_evaluation_exception")
+                            .put("solver_exception", error3250.message ?: error3250.javaClass.simpleName)
+                    }
+                    val metadata3250 = runCatching {
+                        photoPoseAudit3250(pose3250, inputs3250)
+                    }.getOrElse { error3250 ->
+                        JSONObject().put("valid", pose3250?.valid3250 == true)
+                            .put("snapshot_error", error3250.message ?: error3250.javaClass.simpleName)
+                    }
+                    PrecalBurst3250.PoseEvaluation3250(
+                        pose3250?.reprojectionErrorPx3250?.takeIf { it.isFinite() },
+                        metadata3250
+                    )
+                }
+            } else null,
+            archiveSessionMetadata3250 = if (archiveBurst3250) {
+                runCatching { cameraAudit3250() }.getOrNull()
+            } else null
 
         ) { result3250 ->
 
@@ -475,6 +508,64 @@ class StillCaptureActivity : ComponentActivity() {
                 )
             }
         }
+    }
+
+    private fun cameraAudit3250(): JSONObject {
+        val camera3250 = cameraGeometryCapture3250
+        fun rect3250(value3250: Rect?): Any = value3250?.let {
+            JSONArray().put(it.left).put(it.top).put(it.right).put(it.bottom)
+        } ?: JSONObject.NULL
+        return JSONObject()
+            .put("manufacturer", Build.MANUFACTURER)
+            .put("model", Build.MODEL)
+            .put("sdk", Build.VERSION.SDK_INT)
+            .put("camera_id", cameraId)
+            .put("zoom_ratio", PrecalBurstAudit3250.number3250(zoomRatio.toDouble()))
+            .put("capture_rotation_deg", captureRotationDegrees3250)
+            .put("source", "camera_characteristics_snapshot_at_burst_start")
+            .put("per_capture_sensor_metadata_available", false)
+            .put("valid_intrinsics", camera3250?.validIntrinsics3250 == true)
+            .put("intrinsics_source", camera3250?.intrinsicsSource3250 ?: "UNAVAILABLE")
+            .put("fx_sensor_px", PrecalBurstAudit3250.number3250(camera3250?.fxPx3250))
+            .put("fy_sensor_px", PrecalBurstAudit3250.number3250(camera3250?.fyPx3250))
+            .put("cx_sensor_px", PrecalBurstAudit3250.number3250(camera3250?.cxPx3250))
+            .put("cy_sensor_px", PrecalBurstAudit3250.number3250(camera3250?.cyPx3250))
+            .put("skew_sensor_px", PrecalBurstAudit3250.number3250(camera3250?.skewPx3250))
+            .put("android_lens_distortion_characteristic", camera3250?.let {
+                PrecalBurstAudit3250.array3250(it.distortionAndroid3250)
+            } ?: JSONObject.NULL)
+            .put("active_array_ltrb", rect3250(camera3250?.activeArray3250))
+            .put("pre_correction_active_array_ltrb", rect3250(camera3250?.preCorrectionActiveArray3250))
+            .put("sensor_orientation_deg", camera3250?.sensorOrientationDeg3250 ?: JSONObject.NULL)
+            .put("pixel_array_width_px", camera3250?.pixelArrayWidthPx3250 ?: JSONObject.NULL)
+            .put("pixel_array_height_px", camera3250?.pixelArrayHeightPx3250 ?: JSONObject.NULL)
+            .put("sensor_physical_width_mm", PrecalBurstAudit3250.number3250(camera3250?.sensorPhysicalWidthMm3250))
+            .put("sensor_physical_height_mm", PrecalBurstAudit3250.number3250(camera3250?.sensorPhysicalHeightMm3250))
+            .put("available_focal_lengths_mm", camera3250?.focalLengthsMm3250?.let {
+                PrecalBurstAudit3250.array3250(it.map { value3250 -> value3250.toDouble() }.toDoubleArray())
+            } ?: JSONObject.NULL)
+    }
+
+    private fun photoPoseAudit3250(pose3250: PhotoPose3250?, inputs3250: JSONObject): JSONObject {
+        val result3250 = inputs3250
+            .put("valid", pose3250?.valid3250 == true)
+            .put("reason", inputs3250.optString("solver_status",
+                if (pose3250 == null) "pose_not_resolved_by_current_solver" else "current_solver_result"))
+            .put("coordinate_transform", "paper_center_mm_to_camera_mm")
+            .put("method", "SOLVEPNP_IPPE_SQUARE")
+            .put("distortion_coefficients_used_by_current_solver", JSONArray())
+        if (pose3250 != null) {
+            result3250
+                .put("rvec_rad", PrecalBurstAudit3250.array3250(pose3250.rvec3250))
+                .put("rotation_row_major", PrecalBurstAudit3250.array3250(pose3250.rotationMatrixRowMajor3250))
+                .put("translation_mm", PrecalBurstAudit3250.array3250(pose3250.tvec3250))
+                .put("camera_matrix_decoded_row_major", PrecalBurstAudit3250.array3250(doubleArrayOf(
+                    pose3250.fxDecodedPx3250, 0.0, pose3250.cxDecodedPx3250,
+                    0.0, pose3250.fyDecodedPx3250, pose3250.cyDecodedPx3250,
+                    0.0, 0.0, 1.0)))
+                .put("reprojection_error_px", PrecalBurstAudit3250.number3250(pose3250.reprojectionErrorPx3250))
+        }
+        return result3250
     }
 
     private fun processTemplateGeometry(uri: Uri, templateGeometry: TemplateGeometryResult3250) {
@@ -999,6 +1090,7 @@ class StillCaptureActivity : ComponentActivity() {
         val result3250 =
             CameraGeometryCapture3250(
                 cameraId3250 = id3250,
+                intrinsicsSource3250 = source3250,
 
                 fxPx3250 = fxResolved3250,
                 fyPx3250 = fyResolved3250,
@@ -1314,14 +1406,21 @@ class StillCaptureActivity : ComponentActivity() {
         )
     }
     private fun solvePhotoPose3250(
-        templateGeometry3250: TemplateGeometryResult3250
+        templateGeometry3250: TemplateGeometryResult3250,
+        auditInputs3250: JSONObject? = null
     ): PhotoPose3250? {
+
+        fun recordStatus3250(reason3250: String) {
+            runCatching { auditInputs3250?.put("solver_status", reason3250) }
+        }
+        runCatching { auditInputs3250?.put("solver_invoked", false) }
 
         val cam3250 =
             cameraGeometryCapture3250
-                ?: return null
+                ?: run { recordStatus3250("camera_geometry_unavailable"); return null }
 
         if (!cam3250.validIntrinsics3250) {
+            recordStatus3250("invalid_camera_intrinsics")
             return null
         }
 
@@ -1329,6 +1428,7 @@ class StillCaptureActivity : ComponentActivity() {
             templateGeometry3250.markerCentersOriginal
 
         if (imagePts3250.size != 4) {
+            recordStatus3250("marker_count_${imagePts3250.size}")
             Log.w(
                 TAG,
                 "PHOTO_POSE3250 valid=false reason=marker_count_${imagePts3250.size}"
@@ -1346,18 +1446,19 @@ class StillCaptureActivity : ComponentActivity() {
             decodedW3250 <= 0 ||
             decodedH3250 <= 0
         ) {
+            recordStatus3250("invalid_decoded_dimensions")
             return null
         }
 
         val sensorW3250 =
             cam3250.activeArray3250?.width()
                 ?: cam3250.pixelArrayWidthPx3250
-                ?: return null
+                ?: run { recordStatus3250("sensor_width_unavailable"); return null }
 
         val sensorH3250 =
             cam3250.activeArray3250?.height()
                 ?: cam3250.pixelArrayHeightPx3250
-                ?: return null
+                ?: run { recordStatus3250("sensor_height_unavailable"); return null }
 
         val orientedW3250 =
             sensorH3250.toDouble()
@@ -1423,6 +1524,15 @@ class StillCaptureActivity : ComponentActivity() {
             cyDecoded3250
         )
 
+        // Se registra la K realmente construida, incluso si solvePnP rechaza la toma.
+        runCatching {
+            auditInputs3250?.put("camera_matrix_decoded_row_major",
+                PrecalBurstAudit3250.array3250(doubleArrayOf(
+                    fxDecoded3250, 0.0, cxDecoded3250,
+                    0.0, fyDecoded3250, cyDecoded3250,
+                    0.0, 0.0, 1.0)))
+        }
+
         val half3250 =
             TemplateGeometryRectifier3250.MARKER_SPAN_MM * 0.5
 
@@ -1463,8 +1573,10 @@ class StillCaptureActivity : ComponentActivity() {
         val tvec3250 =
             Mat()
 
+        var poseFailureReason3250 = "solvePnP_returned_false"
         val ok3250 =
             try {
+                runCatching { auditInputs3250?.put("solver_invoked", true) }
                 Calib3d.solvePnP(
                     objectPts3250,
                     imageMat3250,
@@ -1477,6 +1589,9 @@ class StillCaptureActivity : ComponentActivity() {
                 )
             } catch (t3250: Throwable) {
 
+                poseFailureReason3250 = "solvePnP_exception"
+                runCatching { auditInputs3250?.put("solver_exception", t3250.message ?: t3250.javaClass.simpleName) }
+
                 Log.w(
                     TAG,
                     "PHOTO_POSE3250 valid=false " +
@@ -1488,6 +1603,8 @@ class StillCaptureActivity : ComponentActivity() {
 
         if (!ok3250) {
 
+            recordStatus3250(poseFailureReason3250)
+
             objectPts3250.release()
             imageMat3250.release()
             cameraMatrix3250.release()
@@ -1497,6 +1614,8 @@ class StillCaptureActivity : ComponentActivity() {
 
             return null
         }
+
+        recordStatus3250("solvePnP_succeeded")
 
         val r3250 =
             DoubleArray(3)
@@ -2220,4 +2339,5 @@ private fun ImageProxy.toGrayMat(): Mat {
     }
     return mat
 }
+
 

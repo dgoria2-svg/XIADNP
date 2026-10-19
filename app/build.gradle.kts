@@ -63,6 +63,7 @@ tasks.withType<KotlinCompile>().configureEach {
 
 
 dependencies {
+    testImplementation("junit:junit:4.13.2")
     implementation("com.android.billingclient:billing-ktx:9.1.0")
     // ⚠️ Importante: NO mezcles "libs.androidx.camera.*" con strings con versión distinta.
     // Elegí uno solo (catálogo o hardcode) y que TODAS las camera-* tengan la MISMA versión.
@@ -98,3 +99,4 @@ dependencies {
     implementation(libs.androidx.remote.creation.compose)
     implementation(libs.androidx.ui.geometry)
 }
+

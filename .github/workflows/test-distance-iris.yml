@@ -16,6 +16,7 @@ on:
       - experiment/v9-proximity-rotation-coverage-20261016
       - experiment/v10-top02-bottom-alt-pupilx-20261016
       - experiment/v9-xwalls-rgb40-85-20261016
+      - experiment/precal-burst-prior-20261019
 
 jobs:
   assemble-debug:
@@ -39,4 +40,5 @@ jobs:
         run: |
           sed -i '/^org\.gradle\.java\.home=/d' gradle.properties
           chmod +x gradlew
-          ./gradlew :app:assembleDebug --stacktrace
+          ./gradlew :app:testDebugUnitTest :app:assembleDebug --stacktrace
+

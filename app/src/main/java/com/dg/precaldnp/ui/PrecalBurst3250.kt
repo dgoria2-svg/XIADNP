@@ -16,10 +16,13 @@ import androidx.camera.core.ImageCaptureException
 import com.dg.precaldnp.vision.LightingQuality3250
 import com.dg.precaldnp.vision.TemplateGeometryRectifier3250
 import com.dg.precaldnp.vision.TemplateGeometryResult3250
+import org.json.JSONArray
+import org.json.JSONObject
 import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import java.util.UUID
 import java.util.concurrent.Executor
 import java.util.concurrent.ExecutorService
 
@@ -31,7 +34,13 @@ object PrecalBurst3250 {
     data class Config3250(
         val maxShots3250: Int = 3,
         val delayMs3250: Long = 180L,
-        val maxDecodeDim3250: Int = 2000
+        val maxDecodeDim3250: Int = 2000,
+        val archiveBurst3250: Boolean = false
+    )
+
+    data class PoseEvaluation3250(
+        val reprojectionErrorPx3250: Double?,
+        val metadata3250: JSONObject
     )
 
     data class Selected3250(
@@ -42,13 +51,16 @@ object PrecalBurst3250 {
 
     data class Result3250(
         val selected3250: Selected3250?,
-        val capturedCount3250: Int
+        val capturedCount3250: Int,
+        val archive3250: String? = null
     )
 
     private data class Shot3250(
         val index3250: Int,
         val file3250: File,
-        val uri3250: Uri
+        val uri3250: Uri,
+        val requestedAtMs3250: Long,
+        val savedAtMs3250: Long
     )
 
     private data class Candidate3250(
@@ -101,6 +113,10 @@ object PrecalBurst3250 {
         poseErrorProvider3250:
         ((TemplateGeometryResult3250) -> Double?)? = null,
 
+        poseEvaluationProvider3250:
+        ((TemplateGeometryResult3250) -> PoseEvaluation3250)? = null,
+        archiveSessionMetadata3250: JSONObject? = null,
+
         onDone3250: (Result3250) -> Unit
     ) {
 
@@ -111,6 +127,8 @@ object PrecalBurst3250 {
             bgExecutor3250 = bgExecutor3250,
             cfg3250 = cfg3250,
             poseErrorProvider3250 = poseErrorProvider3250,
+            poseEvaluationProvider3250 = poseEvaluationProvider3250,
+            archiveSessionMetadata3250 = archiveSessionMetadata3250,
             onDone3250 = onDone3250
         ).start3250()
     }
@@ -125,6 +143,10 @@ object PrecalBurst3250 {
         private val poseErrorProvider3250:
         ((TemplateGeometryResult3250) -> Double?)?,
 
+        private val poseEvaluationProvider3250:
+        ((TemplateGeometryResult3250) -> PoseEvaluation3250)?,
+        private val archiveSessionMetadata3250: JSONObject?,
+
         private val onDone3250: (Result3250) -> Unit
     ) {
 
@@ -133,6 +155,13 @@ object PrecalBurst3250 {
 
         private val shots3250 =
             ArrayList<Shot3250>()
+
+        private val sessionCreatedAtMs3250 = System.currentTimeMillis()
+        private val sessionId3250 = "PRECAL_BURST_" +
+                SimpleDateFormat("yyyyMMdd_HHmmss_SSS", Locale.US).format(Date(sessionCreatedAtMs3250)) +
+                "_" + UUID.randomUUID().toString().take(8)
+        private val auditRows3250 = LinkedHashMap<Int, JSONObject>()
+        private val captureErrors3250 = JSONArray()
 
         private var nextIndex3250 = 0
 
@@ -179,6 +208,8 @@ object PrecalBurst3250 {
                     .Builder(file3250)
                     .build()
 
+            val requestedAtMs3250 = System.currentTimeMillis()
+
             imageCapture3250.takePicture(
                 output3250,
                 callbackExecutor3250,
@@ -189,6 +220,15 @@ object PrecalBurst3250 {
                     override fun onError(
                         exc: ImageCaptureException
                     ) {
+
+                        if (cfg3250.archiveBurst3250) {
+                            captureErrors3250.put(JSONObject()
+                                .put("index", index3250)
+                                .put("requested_at_ms", requestedAtMs3250)
+                                .put("callback_at_ms", System.currentTimeMillis())
+                                .put("image_capture_error", exc.imageCaptureError)
+                                .put("reason", exc.message ?: "capture_failed"))
+                        }
 
                         runCatching {
                             file3250.delete()
@@ -220,7 +260,9 @@ object PrecalBurst3250 {
                                 index3250 = index3250,
                                 file3250 = file3250,
                                 uri3250 =
-                                    Uri.fromFile(file3250)
+                                    Uri.fromFile(file3250),
+                                requestedAtMs3250 = requestedAtMs3250,
+                                savedAtMs3250 = System.currentTimeMillis()
                             )
 
                         main3250.postDelayed(
@@ -247,6 +289,10 @@ object PrecalBurst3250 {
                 val candidates3250 =
                     shots3250.mapNotNull { shot3250 ->
 
+                        val auditRow3250 = if (cfg3250.archiveBurst3250) JSONObject().also {
+                            auditRows3250[shot3250.index3250] = it
+                        } else null
+
                         val bmp3250 =
                             decodeBitmap3250(
                                 uri3250 =
@@ -256,6 +302,8 @@ object PrecalBurst3250 {
                             )
 
                         if (bmp3250 == null) {
+
+                            auditRow3250?.put("status", "decode_failed")
 
                             Log.w(
                                 TAG,
@@ -288,6 +336,12 @@ object PrecalBurst3250 {
                                 TemplateGeometryRectifier3250
                                     .rectify(bmp3250)
 
+                            } catch (error3250: Exception) {
+                                auditRow3250?.put("status", "rectification_exception")
+                                    ?.put("reason", error3250.message ?: error3250.javaClass.simpleName)
+                                saveArchive3250(null, "rectification_exception")
+                                throw error3250
+
                             } finally {
 
                                 runCatching {
@@ -309,16 +363,25 @@ object PrecalBurst3250 {
                          * si la geometría 2D del papel ya fue
                          * aceptada.
                          */
+                        var poseEvaluation3250: PoseEvaluation3250? = null
                         val poseErrorPx3250 =
                             if (geometry3250.ok) {
 
                                 runCatching {
 
-                                    poseErrorProvider3250
-                                        ?.invoke(geometry3250)
+                                    val evaluator3250 = poseEvaluationProvider3250
+                                    if (evaluator3250 != null) {
+                                        evaluator3250(geometry3250).also {
+                                            poseEvaluation3250 = it
+                                        }.reprojectionErrorPx3250
+                                    } else {
+                                        poseErrorProvider3250?.invoke(geometry3250)
+                                    }
 
                                 }
-                                    .getOrNull()
+                                    .onFailure { error3250 ->
+                                        auditRow3250?.put("pose_evaluation_error", error3250.message ?: error3250.javaClass.simpleName)
+                                    }.getOrNull()
                                     ?.takeIf {
                                         it.isFinite()
                                     }
@@ -328,6 +391,19 @@ object PrecalBurst3250 {
 
                                 Double.NaN
                             }
+
+                        if (auditRow3250 != null) {
+                            runCatching {
+                                auditRow3250
+                                    .put("status", if (geometry3250.ok) "geometry_accepted" else "geometry_rejected")
+                                    .put("geometry", PrecalBurstAudit3250.geometry3250(geometry3250))
+                                    .put("pose", poseEvaluation3250?.metadata3250 ?: JSONObject()
+                                        .put("valid", false)
+                                        .put("reason", if (geometry3250.ok) "pose_not_resolved" else "geometry_rejected"))
+                            }.onFailure {
+                                auditRow3250.put("snapshot_error", it.message ?: it.javaClass.simpleName)
+                            }
+                        }
 
                         val lighting3250 =
                             if (geometry3250.ok) {
@@ -440,6 +516,12 @@ object PrecalBurst3250 {
                             candidate3250
                         )
 
+                        auditRow3250?.put("eligible_for_selection", geometry3250.ok && poseErrorPx3250.isFinite())
+                            ?.put("lighting_score", PrecalBurstAudit3250.number3250(candidate3250.lightingScore3250))
+                            ?.put("glare_fraction", PrecalBurstAudit3250.number3250(candidate3250.glareFraction3250))
+                            ?.put("glare_span_mm", PrecalBurstAudit3250.number3250(candidate3250.glareSpanMm3250))
+                            ?.put("dark_clip_fraction", PrecalBurstAudit3250.number3250(candidate3250.darkClipFraction3250))
+
                         candidate3250
                     }
 
@@ -470,6 +552,9 @@ object PrecalBurst3250 {
                                 ::compareCandidates3250
                             )
                         )
+
+                // Copiar originales y geometría ANTES de liberar Mat/Bitmap o borrar JPG.
+                val archive3250 = saveArchive3250(selected3250)
 
                 /*
                  * Liberamos la geometría de todas
@@ -514,7 +599,8 @@ object PrecalBurst3250 {
                 shots3250
                     .asSequence()
                     .filter {
-                        it.file3250 != selectedFile3250
+                        it.file3250 != selectedFile3250 &&
+                                (!cfg3250.archiveBurst3250 || archive3250 != null)
                     }
                     .forEach { shot3250 ->
                         runCatching {
@@ -544,11 +630,58 @@ object PrecalBurst3250 {
                                 },
 
                             capturedCount3250 =
-                                shots3250.size
+                                shots3250.size,
+                            archive3250 = archive3250
                         )
                     )
                 }
             }
+        }
+
+        private fun saveArchive3250(selected3250: Candidate3250?, processingError3250: String? = null): String? {
+            if (!cfg3250.archiveBurst3250) return null
+            return runCatching {
+                val frames3250 = JSONArray()
+                shots3250.forEach { shot3250 ->
+                    val bounds3250 = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                    BitmapFactory.decodeFile(shot3250.file3250.absolutePath, bounds3250)
+                    val row3250 = auditRows3250[shot3250.index3250] ?: JSONObject().put("status", "not_processed")
+                    row3250.put("index", shot3250.index3250)
+                        .put("original", String.format(Locale.US, "originals/shot_%03d.jpg", shot3250.index3250))
+                        .put("original_size_bytes", shot3250.file3250.length())
+                        .put("encoded_width_px", bounds3250.outWidth)
+                        .put("encoded_height_px", bounds3250.outHeight)
+                        .put("requested_at_ms", shot3250.requestedAtMs3250)
+                        .put("saved_callback_at_ms", shot3250.savedAtMs3250)
+                        .put("selected", shot3250.index3250 == selected3250?.shot3250?.index3250)
+                    frames3250.put(row3250)
+                }
+                val manifest3250 = JSONObject()
+                    .put("schema_version", 1)
+                    .put("authority", false)
+                    .put("session_id", sessionId3250)
+                    .put("created_at_ms", sessionCreatedAtMs3250)
+                    .put("timing_source", "wall_clock_request_and_save_callback_not_sensor_timestamp")
+                    .put("requested_count", cfg3250.maxShots3250.coerceIn(3, 5))
+                    .put("attempted_count", nextIndex3250)
+                    .put("captured_count", shots3250.size)
+                    .put("selection_completed", processingError3250 == null)
+                    .put("selected_index", selected3250?.shot3250?.index3250 ?: JSONObject.NULL)
+                    .put("processing_error", processingError3250 ?: JSONObject.NULL)
+                    .put("max_decode_dimension", cfg3250.maxDecodeDim3250)
+                    .put("delay_between_capture_requests_ms", cfg3250.delayMs3250)
+                    .put("template", JSONObject()
+                        .put("version", TemplateGeometryRectifier3250.TEMPLATE_VERSION)
+                        .put("marker_span_mm", TemplateGeometryRectifier3250.MARKER_SPAN_MM)
+                        .put("circle_diameter_mm", TemplateGeometryRectifier3250.CIRCLE_DIAMETER_MM))
+                    .put("camera_at_burst_start", archiveSessionMetadata3250 ?: JSONObject.NULL)
+                    .put("capture_errors", captureErrors3250)
+                    .put("frames", frames3250)
+                PrecalBurstAudit3250.save3250(ctx3250, sessionId3250,
+                    shots3250.map { PrecalBurstZip3250.Frame3250(it.index3250, it.file3250) }, manifest3250)
+            }.onFailure {
+                Log.e(TAG, "PRECAL_BURST_ARCHIVE3250 saved=false session=$sessionId3250", it)
+            }.getOrNull()
         }
 
         private fun buildCaptureFile3250(
@@ -558,7 +691,7 @@ object PrecalBurst3250 {
             val dir3250 =
                 File(
                     ctx3250.cacheDir,
-                    "precal_burst_3250"
+                    if (cfg3250.archiveBurst3250) "precal_burst_3250/$sessionId3250" else "precal_burst_3250"
                 ).apply {
                     mkdirs()
                 }
@@ -1102,3 +1235,4 @@ object PrecalBurst3250 {
             )
         }
 }
+
