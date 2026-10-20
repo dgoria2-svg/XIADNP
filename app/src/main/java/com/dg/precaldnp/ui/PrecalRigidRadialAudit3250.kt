@@ -62,8 +62,30 @@ object PrecalRigidRadialAudit3250 {
         }
         val fit=PrecalBilateralRigidFit3250.fit3250(samples,center,binary,w,h,scale)
         val stamp=System.currentTimeMillis()
-        val background=Bitmap.createBitmap(IntArray(w*h){if(binary[it].toInt()!=0)Color.WHITE else Color.BLACK},w,h,Bitmap.Config.ARGB_8888)
         fun point(p:Point3250?)=p?.let{JSONArray().put(it.x3250.toDouble()).put(it.y3250.toDouble())}?:JSONObject.NULL
+        fun probeJson(probe:PrecalBilateralRigidFit3250.Probe3250)=JSONObject().put("costPx",probe.costPx3250.toDouble())
+            .put("supportOD_OI_bridge",JSONArray(probe.support3250)).put("contacts",JSONArray().also{rows->
+                probe.contacts3250.forEach { contact ->rows.put(JSONObject().put("expected",point(contact.expected3250))
+                    .put("observed",point(contact.observed3250)).put("region",contact.region3250)
+                    .put("distancePx",if(contact.distancePx3250.isFinite())contact.distancePx3250.toDouble()else JSONObject.NULL)) }
+            })
+        val pose=fit.pose3250
+        val audit=JSONObject().put("fitSourceSelection","observed source pixels within radial +/-4mm and frontal bounds; full clean source retained for rendering").put("diagnosticOnly",true).put("transformCount",1).put("referenceVersion",prior.referenceVersion3250)
+            .put("scaleGuess",guess.toDouble()).put("scaleDivisor",1.025).put("lockedPxPerMm",scale.toDouble())
+            .put("sourcePxPerMm",prior.pxPerMm3250.toDouble()).put("sourceCrosses",JSONArray().put(point(left)).put(point(right)))
+            .put("nominalCrossMm",65).put("pupils",JSONArray().put(point(pupils[0])).put(point(pupils[1])))
+            .put("roiGlobal",JSONArray(listOf(roi.left,roi.top,roi.right,roi.bottom)))
+            .put("txPx",pose.txPx3250.toDouble()).put("tyPx",pose.tyPx3250.toDouble()).put("rotationDeg",pose.rotationDeg3250.toDouble())
+            .put("available",fit.available3250).put("reason",fit.reason3250).put("atSearchBoundary",fit.boundary3250)
+            .put("sourceSamples",samples.size).put("before",probeJson(fit.before3250)).put("after",probeJson(fit.after3250))
+            .put("objective","balanced whole-front source binary to target EDT; top source weight 0.2; bridge weight 0.1")
+            .put("filScaleYAppliedToObservedBinary",false)
+        Log.d(TAG,"transformCount=1 crossVeto=true guess=${f(guess)} lockedPxmm=${f(scale)} "+
+            "tx=${f(pose.txPx3250)} ty=${f(pose.tyPx3250)} rot=${f(pose.rotationDeg3250)} "+
+            "before=${fit.before3250.support3250} after=${fit.after3250.support3250} boundary=${fit.boundary3250} "+
+            "available=${fit.available3250} reason=${fit.reason3250} sourceSamples=${samples.size} authority=false")
+        saveJson(ctx,"PRECAL_BILATERAL_AUDIT_$stamp.json",audit.toString())
+        val background=Bitmap.createBitmap(IntArray(w*h){if(binary[it].toInt()!=0)Color.WHITE else Color.BLACK},w,h,Bitmap.Config.ARGB_8888)
         try {
             savePng(ctx,background,"PRECAL_DNP_BINARY_$stamp.png")
             savePng(ctx,source,"PRECAL_SOURCE_CROSS_VETO_BINARY_$stamp.png")
@@ -110,8 +132,9 @@ object PrecalRigidRadialAudit3250 {
                         val a=binary[k].toInt()!=0;val b=(pixels[k] and 255)>127
                         pixels[k]=when{a&&b->Color.YELLOW;b->Color.CYAN;a->Color.WHITE;else->Color.BLACK}
                     }
-                    val panel=Bitmap.createBitmap(pixels,w,h,Bitmap.Config.ARGB_8888)
+                    val panel=Bitmap.createBitmap(w,h,Bitmap.Config.ARGB_8888)
                     try {
+                        panel.setPixels(pixels,0,w,0,0,w,h)
                         val c=Canvas(panel);val p=Paint().apply{isAntiAlias=false}
                         for(contact in probes[i].contacts3250)contact.observed3250?.let {q->
                             p.color=if(contact.distancePx3250<=2f)Color.rgb(30,255,110)else Color.rgb(255,155,40)
@@ -129,28 +152,6 @@ object PrecalRigidRadialAudit3250 {
                     }finally{panel.recycle()}
                 }finally{proj.recycle()}
             }
-            fun probeJson(probe:PrecalBilateralRigidFit3250.Probe3250)=JSONObject().put("costPx",probe.costPx3250.toDouble())
-                .put("supportOD_OI_bridge",JSONArray(probe.support3250)).put("contacts",JSONArray().also{rows->
-                    probe.contacts3250.forEach { contact ->rows.put(JSONObject().put("expected",point(contact.expected3250))
-                        .put("observed",point(contact.observed3250)).put("region",contact.region3250)
-                        .put("distancePx",if(contact.distancePx3250.isFinite())contact.distancePx3250.toDouble()else JSONObject.NULL)) }
-                })
-            val pose=fit.pose3250
-            val audit=JSONObject().put("fitSourceSelection","observed source pixels within radial +/-4mm and frontal bounds; full clean source retained for rendering").put("diagnosticOnly",true).put("transformCount",1).put("referenceVersion",prior.referenceVersion3250)
-                .put("scaleGuess",guess.toDouble()).put("scaleDivisor",1.025).put("lockedPxPerMm",scale.toDouble())
-                .put("sourcePxPerMm",prior.pxPerMm3250.toDouble()).put("sourceCrosses",JSONArray().put(point(left)).put(point(right)))
-                .put("nominalCrossMm",65).put("pupils",JSONArray().put(point(pupils[0])).put(point(pupils[1])))
-                .put("roiGlobal",JSONArray(listOf(roi.left,roi.top,roi.right,roi.bottom)))
-                .put("txPx",pose.txPx3250.toDouble()).put("tyPx",pose.tyPx3250.toDouble()).put("rotationDeg",pose.rotationDeg3250.toDouble())
-                .put("available",fit.available3250).put("reason",fit.reason3250).put("atSearchBoundary",fit.boundary3250)
-                .put("sourceSamples",samples.size).put("before",probeJson(fit.before3250)).put("after",probeJson(fit.after3250))
-                .put("objective","balanced whole-front source binary to target EDT; top source weight 0.2; bridge weight 0.1")
-                .put("filScaleYAppliedToObservedBinary",false)
-            saveJson(ctx,"PRECAL_BILATERAL_AUDIT_$stamp.json",audit.toString())
-            Log.d(TAG,"transformCount=1 crossVeto=true guess=${f(guess)} lockedPxmm=${f(scale)} "+
-                "tx=${f(pose.txPx3250)} ty=${f(pose.tyPx3250)} rot=${f(pose.rotationDeg3250)} "+
-                "before=${fit.before3250.support3250} after=${fit.after3250.support3250} boundary=${fit.boundary3250} "+
-                "available=${fit.available3250} reason=${fit.reason3250} sourceSamples=${samples.size} authority=false")
         }finally{background.recycle()}
     }
     private fun savePanel(ctx:Context,body:Bitmap,name:String,lines:List<String>) {
