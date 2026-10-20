@@ -33,8 +33,9 @@ object PrecalPupilRigidFit3250 {
     private data class Pose(val tx:Float,val ty:Float,val angle:Float)
     private data class Score(val cost:Float,val support:Float)
 
-    fun correctedGuess3250(guess3250:Float):Float =
-        if(guess3250.isFinite() && guess3250>0f) guess3250/1.025f else Float.NaN
+    fun correctedGuess3250(guess3250:Float, divisor3250:Float = 1.025f):Float =
+        if(guess3250.isFinite() && guess3250>0f && divisor3250.isFinite() && divisor3250>0f)
+            guess3250/divisor3250 else Float.NaN
 
     private fun valid(points:List<Point3250>,pupil:Point3250,binary:ByteArray,w:Int,h:Int):Boolean =
         w>1 && h>1 && w.toLong()*h==binary.size.toLong() && points.size>=3 &&
