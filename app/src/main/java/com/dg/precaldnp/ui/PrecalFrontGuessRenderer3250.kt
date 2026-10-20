@@ -23,6 +23,7 @@ import kotlin.math.sin
 object PrecalFrontGuessRenderer3250 {
     fun save3250(ctx3250: Context,still3250: Bitmap,roi3250: Rect,prior3250: PrecalFrontalPrior3250,
         od3250: Point3250,oi3250: Point3250,guess3250: Float,
+        faceDepth3250: com.dg.precaldnp.vision.FaceDepthAudit3250? = null,
         onRegistered3250:(com.dg.precaldnp.vision.PrecalGuidedEvidence3250.Frame3250)->Unit = {}): String? = runCatching {
         require(prior3250.width3250>0 && prior3250.height3250>0 &&
             prior3250.filScaleY3250.isFinite() && prior3250.filScaleY3250>0)
@@ -36,7 +37,7 @@ object PrecalFrontGuessRenderer3250 {
             val w3250=raw3250.width3250;val h3250=raw3250.height3250
             runCatching {
                 PrecalRigidRadialAudit3250.save3250(ctx3250,raw3250.identifiedEdgeU83250,
-                    w3250,h3250,source3250,prior3250,od3250,oi3250,guess3250,roi3250,onRegistered3250)
+                    w3250,h3250,source3250,prior3250,od3250,oi3250,guess3250,roi3250,faceDepth3250,onRegistered3250)
             }.onFailure { Log.w("PRECAL_BILATERAL3250","saved=false reason=${it.message}",it) }
 
             val pixels3250=IntArray(w3250*h3250) { if(raw3250.identifiedEdgeU83250[it].toInt()!=0) Color.WHITE else Color.BLACK }
