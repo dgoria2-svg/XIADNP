@@ -49,7 +49,8 @@ data class DnpMeasurementResult3250(
     val rightFaceSideFineGlobal3250: List<PointF> = emptyList(),
     val earPolysFineGlobal3250: List<List<PointF>> = emptyList(),
     val leftIrisDiameterPx3250: Float? = null,
-    val rightIrisDiameterPx3250: Float? = null
+    val rightIrisDiameterPx3250: Float? = null,
+    val faceDepthAudit3250: FaceDepthAudit3250? = null
 )
 
 class IrisDnpLandmarker3250(
@@ -293,6 +294,23 @@ class IrisDnpLandmarker3250(
 
             rightIrisDiameterPx3250 =
                 td3250
+        }
+
+        // Auditoria Z pasiva. La orientacion de los indices se valida por X,
+        // igual que el resultado 2D; nunca alimenta una metrica oficial.
+        val firstIrisZ3250 = LEFT_IRIS.map { landmarks[it].z() }.average().toFloat()
+        val secondIrisZ3250 = RIGHT_IRIS.map { landmarks[it].z() }.average().toFloat()
+        val firstIsVisualLeft3250 =
+            landmarks[468].x() <= landmarks[473].x()
+        val faceDepthAudit3250 = FaceDepthAudit3250.fromRaw3250(
+            noseZ3250 = landmarks[IDX_NOSE_TIP].z(),
+            bridgeZ3250 = landmarks[IDX_NOSE_BRIDGE].z(),
+            visualLeftIrisZ3250 = if (firstIsVisualLeft3250) firstIrisZ3250 else secondIrisZ3250,
+            visualRightIrisZ3250 = if (firstIsVisualLeft3250) secondIrisZ3250 else firstIrisZ3250,
+            timestampMs3250 = timestampMs
+        )
+        if (com.dg.precaldnp.BuildConfig.DEBUG) {
+            Log.d(TAG, faceDepthAudit3250.logLine3250())
         }
 
         val distPxH = abs(rightIrisPx.x - leftIrisPx.x)
@@ -661,7 +679,8 @@ class IrisDnpLandmarker3250(
             rightFaceSideFineGlobal3250 = rightFaceSideFineGlobal3250,
             earPolysFineGlobal3250 = earPolysFineGlobal3250,
             leftIrisDiameterPx3250 = leftIrisDiameterPx3250,
-            rightIrisDiameterPx3250 = rightIrisDiameterPx3250
+            rightIrisDiameterPx3250 = rightIrisDiameterPx3250,
+            faceDepthAudit3250 = faceDepthAudit3250
         )
     }
 
