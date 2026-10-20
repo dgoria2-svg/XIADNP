@@ -287,7 +287,8 @@ object DnpFacePipeline3250 {
         // Diametros del iris entregados por MediaPipe en pixeles de still.
         // Nunca se utilizan como medida fisica definitiva sin validacion.
         val leftIrisDiameterPx3250: Float? = null,
-        val rightIrisDiameterPx3250: Float? = null
+        val rightIrisDiameterPx3250: Float? = null,
+        val faceDepthAudit3250: com.dg.precaldnp.vision.FaceDepthAudit3250? = null
     )
     data class GlobalPupilFrame3250(
         val originGlobal3250: PointF,
@@ -1338,7 +1339,8 @@ object DnpFacePipeline3250 {
                 com.dg.precaldnp.model.PrecalFrontalPrior3250.Point3250(
                     pm.pupilOiDet.x,
                     pm.pupilOiDet.y),
-                roiSrc.pxPerMmGuessFace
+                roiSrc.pxPerMmGuessFace,
+                iris.faceDepthAudit3250
             ) { frame3250 -> registeredPrecalFrame3250 = frame3250 }
         } else if (precalFrontalPrior3250 != null) {
             Log.d("PRECAL_RIGID_RADIAL3250", "skipped=requires_two_measured_pupils " +
@@ -4133,7 +4135,8 @@ object DnpFacePipeline3250 {
                 rightFaceSideFineGlobal3250 = irisRaw.rightFaceSideFineGlobal3250,
                 earPolysFineGlobal3250 = irisRaw.earPolysFineGlobal3250,
                 leftIrisDiameterPx3250 = irisRaw.leftIrisDiameterPx3250,
-                rightIrisDiameterPx3250 = irisRaw.rightIrisDiameterPx3250
+                rightIrisDiameterPx3250 = irisRaw.rightIrisDiameterPx3250,
+                faceDepthAudit3250 = irisRaw.faceDepthAudit3250
             )
         } else {
             IrisPack3250(
