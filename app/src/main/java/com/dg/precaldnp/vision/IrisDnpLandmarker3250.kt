@@ -309,7 +309,7 @@ class IrisDnpLandmarker3250(
             visualRightIrisZ3250 = if (firstIsVisualLeft3250) secondIrisZ3250 else firstIrisZ3250,
             timestampMs3250 = timestampMs
         )
-        if (com.dg.precaldnp.BuildConfig.DEBUG) {
+        if (android.util.Log.isLoggable(TAG, android.util.Log.DEBUG)) {
             Log.d(TAG, faceDepthAudit3250.logLine3250())
         }
 
