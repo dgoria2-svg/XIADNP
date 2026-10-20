@@ -3,6 +3,8 @@ package com.dg.precaldnp.ui
 import android.graphics.Bitmap
 import com.dg.precaldnp.vision.EdgeMapBuilder3250
 import com.dg.precaldnp.vision.PrecalWorkArea3250
+import com.dg.precaldnp.vision.PrecalBilateralReference3250
+import com.dg.precaldnp.model.PrecalFrontalPrior3250.Point3250
 import org.json.JSONArray
 import org.json.JSONObject
 import org.opencv.android.Utils
@@ -70,20 +72,27 @@ object PrecalBinaryArchive3250 {
             val ppmX3250 = (tr3250.getDouble(0) - tl3250.getDouble(0)) / 150.0
             val ppmY3250 = (bl3250.getDouble(1) - tl3250.getDouble(1)) / 150.0
             var frameObserved3250 = true
-            for (paperX3250 in listOf(14.5, 195.5)) for (paperY3250 in listOf(186.5, 267.5)) {
+            for (paperX3250 in listOf(14.5, 195.5)) for (paperY3250 in listOf(189.5, 270.5)) {
                 val x3250 = kotlin.math.round(tl3250.getDouble(0) + (paperX3250 - 30.0) * ppmX3250 - bounds3250.left3250).toInt()
                 val y3250 = kotlin.math.round(tl3250.getDouble(1) + (paperY3250 - 16.805) * ppmY3250 - bounds3250.top3250).toInt()
                 if (x3250 !in 0 until bounds3250.width3250 || y3250 !in 0 until bounds3250.height3250 ||
                     invalid3250[y3250 * bounds3250.width3250 + x3250].toInt() != 0) frameObserved3250 = false
             }
             val metadata3250 = JSONObject()
+                .put("reference_px_per_mm",ppmX3250)
                 .put("width_px", bounds3250.width3250).put("height_px", bounds3250.height3250)
                 .put("origin_in_measurement_rectified_px", JSONArray().put(bounds3250.left3250).put(bounds3250.top3250))
                 .put("homography_decoded_to_work_row_major", PrecalBurstAudit3250.array3250(h3250))
                 .put("source_footprint_work_px", footprint3250)
                 .put("observed_fraction", observed3250.toDouble() / count3250)
                 .put("frame_box_fully_observed", frameObserved3250)
-                .put("paper_frame_box_mm", JSONArray().put(15).put(187).put(195).put(267))
+                .put("paper_frame_box_mm", JSONArray().put(15).put(190).put(195).put(270))
+                .put("cross_centers_work_px", JSONArray().also { rows ->
+                    PrecalBilateralReference3250.CROSS_X_MM3250.forEach { x -> rows.put(JSONArray()
+                        .put(tl3250.getDouble(0)+(x-30)*ppmX3250-bounds3250.left3250)
+                        .put(tl3250.getDouble(1)+(230-16.805)*ppmY3250-bounds3250.top3250)) }
+                })
+                .put("cross_veto", "known printed strokes; 14mm arms; 0.6mm + 3px halo; no inpainting")
                 .put("frame_stroke_mm", 1.0)
                 .put("sobel_halo_px", 3)
                 .put("measurement_roi_unchanged", true)
@@ -97,8 +106,13 @@ object PrecalBinaryArchive3250 {
 
     /** Caller releases the source bitmap before this allocation-heavy Sobel stage. */
     fun write3250(work3250: GrayWork3250, output3250: File) {
-        val binary3250 = EdgeMapBuilder3250.buildPrecalBinaryFromGray3250(
+        val raw3250 = EdgeMapBuilder3250.buildPrecalBinaryFromGray3250(
             work3250.gray3250, work3250.width3250, work3250.height3250, work3250.invalid3250)
+        val crosses=work3250.metadata3250.getJSONArray("cross_centers_work_px")
+        val centers=List(crosses.length()){val p=crosses.getJSONArray(it);Point3250(p.getDouble(0).toFloat(),p.getDouble(1).toFloat())}
+        val ppm=work3250.metadata3250.getDouble("reference_px_per_mm").toFloat()
+        val binary3250=PrecalBilateralReference3250.veto3250(raw3250,work3250.invalid3250,
+            work3250.width3250,work3250.height3250,centers,ppm).binary3250
         val mat3250 = Mat(work3250.height3250, work3250.width3250, CvType.CV_8UC1)
         try {
             mat3250.put(0, 0, binary3250)

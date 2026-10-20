@@ -11,121 +11,147 @@ import com.dg.precaldnp.model.PrecalFrontalPrior3250
 import com.dg.precaldnp.model.PrecalFrontalPrior3250.Point3250
 import com.dg.precaldnp.vision.PrecalFrontProjection3250
 import com.dg.precaldnp.vision.PrecalPupilRigidFit3250
+import com.dg.precaldnp.vision.PrecalBilateralRigidFit3250
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
 import java.util.Locale
-import kotlin.math.cos
-import kotlin.math.sin
+import kotlin.math.*
 
-/** Original binary + measured Precal prior. Diagnostics never feed official V9/V10 metrics. */
+/** One whole-front pose. Source/DNP evidence stays at its actual pixel coordinates. */
 object PrecalRigidRadialAudit3250 {
-    private const val TAG="PRECAL_RIGID_RADIAL3250"
+    private const val TAG="PRECAL_BILATERAL3250"
     private const val HEADER=150
     private fun f(x:Float)=String.format(Locale.US,"%.3f",x)
 
     fun save3250(ctx:Context,binary:ByteArray,w:Int,h:Int,source:Bitmap,prior:PrecalFrontalPrior3250,
                  od:Point3250,oi:Point3250,guess:Float,roi:Rect) {
-        require(w>0 && h>0 && w.toLong()*h==binary.size.toLong())
+        require(w>0&&h>0&&w.toLong()*h==binary.size.toLong())
+        val left=checkNotNull(prior.crossLeft3250){"new_precal_capture_requires_cross_reference"}
+        val right=checkNotNull(prior.crossRight3250){"new_precal_capture_requires_cross_reference"}
+        require(prior.referenceVersion3250=="CROSS65_BILATERAL_V1"&&prior.radialLeft3250.size==800&&prior.radialRight3250.size==800)
         val scale=PrecalPupilRigidFit3250.correctedGuess3250(guess)
-        val tr=checkNotNull(PrecalFrontProjection3250.build3250(prior.left3250.center3250,
-            prior.right3250.center3250,prior.pxPerMm3250,od,oi,scale))
-        val pupils=listOf(Point3250(od.x3250-roi.left,od.y3250-roi.top),
-            Point3250(oi.x3250-roi.left,oi.y3250-roi.top))
-        // Source right is OD from the internal view; build3250 reflects exactly once.
-        val seeds=listOf(prior.right3250,prior.left3250).map { fit ->
-            val co=cos(fit.angleRad3250);val si=sin(fit.angleRad3250)
-            prior.template3250.map { p ->
-                val x=p.x3250*(if(fit.mirrored3250)-1f else 1f)
-                val y=p.y3250*prior.filScaleY3250
-                val q=tr.map3250(Point3250(fit.center3250.x3250+x*co-y*si,fit.center3250.y3250+x*si+y*co))
-                Point3250(q.x3250-roi.left,q.y3250-roi.top)
-            }
+        val tr=checkNotNull(PrecalFrontProjection3250.build3250(left,right,prior.pxPerMm3250,od,oi,scale))
+        val center=Point3250((od.x3250+oi.x3250)/2-roi.left,(od.y3250+oi.y3250)/2-roi.top)
+        val pupils=listOf(Point3250(od.x3250-roi.left,od.y3250-roi.top),Point3250(oi.x3250-roi.left,oi.y3250-roi.top))
+        val sourcePixels=IntArray(source.width*source.height)
+        val fitSource=prior.fitBinaryUri3250?.let { uri ->
+            ctx.contentResolver.openInputStream(android.net.Uri.parse(uri))?.use {BitmapFactory.decodeStream(it)}
+        }?:error("source_front_fit_mask_missing")
+        try {
+            require(fitSource.width==source.width&&fitSource.height==source.height)
+            fitSource.getPixels(sourcePixels,0,source.width,0,0,source.width,source.height)
+        }finally{fitSource.recycle()}
+        val lPoints=prior.radialLeft3250.filterNotNull();val rPoints=prior.radialRight3250.filterNotNull()
+        require(lPoints.size>=280&&rPoints.size>=280)
+        val bridgeL=lPoints.maxOf{it.x3250};val bridgeR=rPoints.minOf{it.x3250}
+        val mid=(left.x3250+right.x3250)/2
+        val minY=(lPoints+rPoints).minOf{it.y3250};val maxY=(lPoints+rPoints).maxOf{it.y3250}
+        val buckets=List(3){LinkedHashMap<Long,PrecalBilateralRigidFit3250.Sample3250>()}
+        for(i in sourcePixels.indices)if((sourcePixels[i] and 255)>127) {
+            val x=(i%source.width).toFloat();val y=(i/source.width).toFloat()
+            val region=if(x in bridgeL..bridgeR)2 else if(x<mid)1 else 0 // INTERNAL -> FRONTAL once
+            val q=tr.map3250(Point3250(x,y));val p=Point3250(q.x3250-roi.left,q.y3250-roi.top)
+            val key=(floor(p.x3250/1.5f).toInt().toLong() shl 32) xor (floor(p.y3250/1.5f).toInt().toLong() and 0xffffffffL)
+            val weight=if(region!=2&&y<minY+.25f*(maxY-minY)).2f else 1f
+            buckets[region].putIfAbsent(key,PrecalBilateralRigidFit3250.Sample3250(p,region,weight))
         }
+        val samples=buckets.flatMapIndexed { region,bucket ->
+            val points=bucket.values.toList();val n=min(points.size,if(region==2)200 else 500)
+            if(n==0)emptyList()else List(n){points[it*points.size/n]}
+        }
+        val fit=PrecalBilateralRigidFit3250.fit3250(samples,center,binary,w,h,scale)
         val stamp=System.currentTimeMillis()
         val background=Bitmap.createBitmap(IntArray(w*h){if(binary[it].toInt()!=0)Color.WHITE else Color.BLACK},w,h,Bitmap.Config.ARGB_8888)
+        fun point(p:Point3250?)=p?.let{JSONArray().put(it.x3250.toDouble()).put(it.y3250.toDouble())}?:JSONObject.NULL
         try {
             savePng(ctx,background,"PRECAL_DNP_BINARY_$stamp.png")
-            savePng(ctx,source,"PRECAL_SOURCE_BINARY_$stamp.png")
-            val projected=Bitmap.createBitmap(w,h,Bitmap.Config.ARGB_8888)
+            savePng(ctx,source,"PRECAL_SOURCE_CROSS_VETO_BINARY_$stamp.png")
+            fun copyBitmap(uri:String?,name:String) {
+                if(uri==null)return
+                val bitmap=ctx.contentResolver.openInputStream(android.net.Uri.parse(uri))?.use{BitmapFactory.decodeStream(it)}?:return
+                try {savePng(ctx,bitmap,name)}finally{bitmap.recycle()}
+            }
+            copyBitmap(prior.fitBinaryUri3250,"PRECAL_SOURCE_FIT_MASK_$stamp.png")
+            copyBitmap(prior.rawBinaryUri3250,"PRECAL_SOURCE_RAW_BINARY_$stamp.png")
+            copyBitmap(prior.excludedUri3250,"PRECAL_SOURCE_EXCLUDED_$stamp.png")
+            prior.sourceAuditUri3250?.let { uri ->ctx.contentResolver.openInputStream(android.net.Uri.parse(uri))?.use {
+                saveJson(ctx,"PRECAL_SOURCE_RADIAL_$stamp.json",it.bufferedReader().readText())
+            } }
+            val radial=source.copy(Bitmap.Config.ARGB_8888,true)
             try {
-                val canvas=Canvas(projected);canvas.drawColor(Color.BLACK)
-                val matrix=Matrix().apply {setValues(floatArrayOf(tr.a3250,tr.b3250,tr.tx3250-roi.left,
-                    tr.c3250,tr.d3250,tr.ty3250-roi.top,0f,0f,1f))}
-                canvas.drawBitmap(source,matrix,Paint().apply {isFilterBitmap=false;isAntiAlias=false})
-                savePng(ctx,projected,"PRECAL_PROJECTED_BINARY_GUESS254_$stamp.png")
-                val pp=IntArray(w*h);projected.getPixels(pp,0,w,0,0,w,h)
-                for(i in pp.indices) {
-                    val a=binary[i].toInt()!=0;val b=(pp[i] and 255)>127
-                    pp[i]=when {a&&b->Color.YELLOW;b->Color.CYAN;a->Color.WHITE;else->Color.BLACK}
+                val c=Canvas(radial);val p=Paint().apply{isAntiAlias=false;color=Color.GREEN}
+                for(q in lPoints+rPoints)c.drawRect(q.x3250,q.y3250,q.x3250+1,q.y3250+1,p)
+                p.color=Color.MAGENTA
+                for(q in listOf(left,right)){c.drawLine(q.x3250-8,q.y3250,q.x3250+8,q.y3250,p);c.drawLine(q.x3250,q.y3250-8,q.x3250,q.y3250+8,p)}
+                savePanel(ctx,radial,"PRECAL_SOURCE_RADIAL_$stamp.png",listOf("FUENTE | cruces nominales 65mm | referencia por homografia",
+                    "Blanco: binario observado tras veto | Verde: seleccion radial en pixel fuente | Magenta: origen conocido",
+                    "Radial izq=${lPoints.size}/800 der=${rPoints.size}/800 | huecos conservados | FIL solo guia de seleccion"))
+            }finally{radial.recycle()}
+            fun projected(pose:PrecalBilateralRigidFit3250.Pose3250):Bitmap {
+                val a=pose.rotationDeg3250*PI/180;val co=cos(a).toFloat();val si=sin(a).toFloat()
+                val x=tr.tx3250-roi.left;val y=tr.ty3250-roi.top
+                val tx=center.x3250-co*center.x3250+si*center.y3250+co*x-si*y+pose.txPx3250
+                val ty=center.y3250-si*center.x3250-co*center.y3250+si*x+co*y+pose.tyPx3250
+                val matrix=Matrix().apply{setValues(floatArrayOf(co*tr.a3250-si*tr.c3250,co*tr.b3250-si*tr.d3250,tx,
+                    si*tr.a3250+co*tr.c3250,si*tr.b3250+co*tr.d3250,ty,0f,0f,1f))}
+                return Bitmap.createBitmap(w,h,Bitmap.Config.ARGB_8888).also { bitmap ->
+                    val c=Canvas(bitmap);c.drawColor(Color.BLACK);c.drawBitmap(source,matrix,Paint().apply{isFilterBitmap=false;isAntiAlias=false})
                 }
-                val overlay=Bitmap.createBitmap(pp,w,h,Bitmap.Config.ARGB_8888)
-                try {savePanel(ctx,overlay,"PRECAL_BINARIES_GUESS254_$stamp.png",listOf(
-                    "BINARIOS | guess/1.025=${f(scale)} px/mm | referencia: pupilas",
-                    "Blanco DNP real | Cian Precal proyectado | Amarillo: mismo pixel",
-                    "Antes del ajuste rigido. Superposicion nominal; no es validacion fisica."))} finally {overlay.recycle()}
-            } finally {projected.recycle()}
-            val results=seeds.mapIndexed { i,seed -> PrecalPupilRigidFit3250.fit3250(seed,pupils[i],binary,w,h,scale) }
-            for(after in listOf(false,true)) {
-                val layer=background.copy(Bitmap.Config.ARGB_8888,true)
+            }
+            val probes=listOf(fit.before3250,fit.after3250)
+            val poses=listOf(PrecalBilateralRigidFit3250.Pose3250(center),fit.pose3250)
+            for(i in 0..1) {
+                val label=if(i==0)"BEFORE"else "AFTER";val proj=projected(poses[i])
                 try {
-                    val canvas=Canvas(layer)
-                    val contour=Paint(Paint.ANTI_ALIAS_FLAG).apply {color=Color.MAGENTA;style=Paint.Style.STROKE;strokeWidth=1.2f}
-                    val hit=Paint().apply {isAntiAlias=false;strokeWidth=1f;style=Paint.Style.FILL}
-                    for(i in seeds.indices) {
-                        val result=results[i];val points=if(after)result.points3250.ifEmpty{seeds[i]} else seeds[i]
-                        val probe=if(after)result.probe3250 else result.initialProbe3250
-                        val path=Path();points.forEachIndexed { j,p ->if(j==0)path.moveTo(p.x3250,p.y3250)else path.lineTo(p.x3250,p.y3250)};path.close();canvas.drawPath(path,contour)
-                        // Actual integer pixels ONLY. Never color expected contour points as evidence.
-                        val observed=probe.contacts3250.filter{it.observed3250!=null}.groupBy { c ->
-                            val p=c.observed3250!!;p.y3250.toInt()*w+p.x3250.toInt()
-                        }
-                        for((_,votes) in observed) {
-                            val p=votes.first().observed3250!!
-                            hit.color=if(votes.any{it.coincident3250})Color.rgb(30,255,110)else Color.rgb(255,155,40)
-                            canvas.drawRect(p.x3250,p.y3250,p.x3250+1,p.y3250+1,hit)
-                        }
-                        hit.color=Color.WHITE;val p=pupils[i]
-                        canvas.drawLine(p.x3250-6,p.y3250,p.x3250+6,p.y3250,hit);canvas.drawLine(p.x3250,p.y3250-6,p.x3250,p.y3250+6,hit)
+                    savePng(ctx,proj,"PRECAL_BILATERAL_PROJECTED_${label}_$stamp.png")
+                    val pixels=IntArray(w*h);proj.getPixels(pixels,0,w,0,0,w,h)
+                    for(k in pixels.indices) {
+                        val a=binary[k].toInt()!=0;val b=(pixels[k] and 255)>127
+                        pixels[k]=when{a&&b->Color.YELLOW;b->Color.CYAN;a->Color.WHITE;else->Color.BLACK}
                     }
-                    val label=if(after)"AFTER" else "BEFORE"
-                    val lines=mutableListOf("RADIAL $label | escala fija ${f(scale)} px/mm | pupilas medidas",
-                        "Blanco binario | Violeta FIL | Residuo radial: verde <=2px, naranja 2..6px",
-                        "Contactos en PIXELES OBSERVADOS. Ausencia de contacto no se rellena.")
-                    lines+=results.mapIndexed{i,r -> val p=if(after)r.probe3250 else r.initialProbe3250
-                        "${if(i==0)"OD" else "OI"}: soporte ${f(100*p.support3250)}%"+
-                            (if(after)" Tx=${f(r.txPx3250)} Ty=${f(r.tyPx3250)} giro=${f(r.rotationDeg3250)}" else " pose inicial")+
-                            " disponible=${r.available3250}"+(if(after&&r.atSearchBoundary3250)" LIMITE" else "")}
-                    savePanel(ctx,layer,"PRECAL_RADIAL_${label}_$stamp.png",lines)
-                } finally {layer.recycle()}
+                    val panel=Bitmap.createBitmap(pixels,w,h,Bitmap.Config.ARGB_8888)
+                    try {
+                        val c=Canvas(panel);val p=Paint().apply{isAntiAlias=false}
+                        for(contact in probes[i].contacts3250)contact.observed3250?.let {q->
+                            p.color=if(contact.distancePx3250<=2f)Color.rgb(30,255,110)else Color.rgb(255,155,40)
+                            c.drawRect(q.x3250,q.y3250,q.x3250+1,q.y3250+1,p)
+                        }
+                        p.color=Color.WHITE
+                        for(q in pupils){c.drawLine(q.x3250-6,q.y3250,q.x3250+6,q.y3250,p);c.drawLine(q.x3250,q.y3250-6,q.x3250,q.y3250+6,p)}
+                        val support=probes[i].support3250;val pose=poses[i]
+                        savePanel(ctx,panel,"PRECAL_BILATERAL_${label}_$stamp.png",listOf(
+                            "BILATERAL $label | escala fija guess/1.025=${f(scale)} px/mm | UNA pose para frente y puente",
+                            "Blanco DNP | Cian fuente proyectada | Amarillo mismo pixel | Verde DNP <=2px, naranja 2..6px",
+                            "Tx=${f(pose.txPx3250)} Ty=${f(pose.tyPx3250)} giro=${f(pose.rotationDeg3250)} | sin ajustes por ojo",
+                            "Soporte OD=${f(support[0]*100)}% OI=${f(support[1]*100)}% puente=${f(support[2]*100)}% | costo=${f(probes[i].costPx3250)}px",
+                            "Diagnostico disponible=${fit.available3250} limite=${fit.boundary3250} | sin autoridad V9/V10"))
+                    }finally{panel.recycle()}
+                }finally{proj.recycle()}
             }
-            fun point(p:Point3250?)=p?.let{JSONArray().put(it.x3250.toDouble()).put(it.y3250.toDouble())} ?: JSONObject.NULL
-            val audit=JSONObject().put("diagnosticOnly",true).put("scaleGuess",guess.toDouble())
-                .put("scaleDivisor",1.025).put("lockedPxPerMm",scale.toDouble()).put("filScaleY",prior.filScaleY3250.toDouble())
-                .put("sourcePxPerMm",prior.pxPerMm3250.toDouble()).put("roiGlobal",JSONArray(listOf(roi.left,roi.top,roi.right,roi.bottom)))
-                .put("width",w).put("height",h).put("dnpBinary", "PRECAL_DNP_BINARY_$stamp.png")
-                .put("sourceBinary","PRECAL_SOURCE_BINARY_$stamp.png").put("projectedBinary","PRECAL_PROJECTED_BINARY_GUESS254_$stamp.png")
-                .put("windowPx",6).put("coincidencePx",2).put("lateralTolerancePx",1.25)
-            val eyes=JSONArray()
-            results.forEachIndexed { i,r ->
-                fun probeJson(p:PrecalPupilRigidFit3250.Probe3250):JSONObject {
-                    val contacts=JSONArray()
-                    p.contacts3250.forEach { c -> contacts.put(JSONObject().put("ray",c.ray3250)
-                        .put("expected",point(c.expected3250)).put("observed",point(c.observed3250))
-                        .put("deltaPx",if(c.radialDeltaPx3250.isFinite())c.radialDeltaPx3250.toDouble()else JSONObject.NULL)
-                        .put("coincident",c.coincident3250)) }
-                    return JSONObject().put("support",p.support3250.toDouble()).put("costPx",p.cost3250.toDouble()).put("contacts",contacts)
-                }
-                eyes.put(JSONObject().put("eye",if(i==0)"OD"else "OI").put("pupilRoi",point(pupils[i]))
-                    .put("available",r.available3250).put("reason",r.reason3250).put("txPx",r.txPx3250.toDouble())
-                    .put("tyPx",r.tyPx3250.toDouble()).put("rotationDeg",r.rotationDeg3250.toDouble())
-                    .put("atSearchBoundary",r.atSearchBoundary3250).put("before",probeJson(r.initialProbe3250)).put("after",probeJson(r.probe3250)))
-                Log.d(TAG,"eye=${if(i==0)"OD"else "OI"} pupilSource=MEASURED_PUPIL guess=${f(guess)} lockedPxmm=${f(scale)} "+
-                    "available=${r.available3250} reason=${r.reason3250} tx=${f(r.txPx3250)} ty=${f(r.tyPx3250)} rot=${f(r.rotationDeg3250)} "+
-                    "beforeSupport=${f(r.initialProbe3250.support3250)} afterSupport=${f(r.probe3250.support3250)} boundary=${r.atSearchBoundary3250} authority=false")
-            }
-            audit.put("eyes",eyes);saveJson(ctx,"PRECAL_RADIAL_AUDIT_$stamp.json",audit.toString())
-        } finally {background.recycle()}
+            fun probeJson(probe:PrecalBilateralRigidFit3250.Probe3250)=JSONObject().put("costPx",probe.costPx3250.toDouble())
+                .put("supportOD_OI_bridge",JSONArray(probe.support3250)).put("contacts",JSONArray().also{rows->
+                    probe.contacts3250.forEach { contact ->rows.put(JSONObject().put("expected",point(contact.expected3250))
+                        .put("observed",point(contact.observed3250)).put("region",contact.region3250)
+                        .put("distancePx",if(contact.distancePx3250.isFinite())contact.distancePx3250.toDouble()else JSONObject.NULL)) }
+                })
+            val pose=fit.pose3250
+            val audit=JSONObject().put("fitSourceSelection","observed source pixels within radial +/-4mm and frontal bounds; full clean source retained for rendering").put("diagnosticOnly",true).put("transformCount",1).put("referenceVersion",prior.referenceVersion3250)
+                .put("scaleGuess",guess.toDouble()).put("scaleDivisor",1.025).put("lockedPxPerMm",scale.toDouble())
+                .put("sourcePxPerMm",prior.pxPerMm3250.toDouble()).put("sourceCrosses",JSONArray().put(point(left)).put(point(right)))
+                .put("nominalCrossMm",65).put("pupils",JSONArray().put(point(pupils[0])).put(point(pupils[1])))
+                .put("roiGlobal",JSONArray(listOf(roi.left,roi.top,roi.right,roi.bottom)))
+                .put("txPx",pose.txPx3250.toDouble()).put("tyPx",pose.tyPx3250.toDouble()).put("rotationDeg",pose.rotationDeg3250.toDouble())
+                .put("available",fit.available3250).put("reason",fit.reason3250).put("atSearchBoundary",fit.boundary3250)
+                .put("sourceSamples",samples.size).put("before",probeJson(fit.before3250)).put("after",probeJson(fit.after3250))
+                .put("objective","balanced whole-front source binary to target EDT; top source weight 0.2; bridge weight 0.1")
+                .put("filScaleYAppliedToObservedBinary",false)
+            saveJson(ctx,"PRECAL_BILATERAL_AUDIT_$stamp.json",audit.toString())
+            Log.d(TAG,"transformCount=1 crossVeto=true guess=${f(guess)} lockedPxmm=${f(scale)} "+
+                "tx=${f(pose.txPx3250)} ty=${f(pose.tyPx3250)} rot=${f(pose.rotationDeg3250)} "+
+                "before=${fit.before3250.support3250} after=${fit.after3250.support3250} boundary=${fit.boundary3250} "+
+                "available=${fit.available3250} reason=${fit.reason3250} sourceSamples=${samples.size} authority=false")
+        }finally{background.recycle()}
     }
     private fun savePanel(ctx:Context,body:Bitmap,name:String,lines:List<String>) {
         val output=Bitmap.createBitmap(body.width,body.height+HEADER,Bitmap.Config.ARGB_8888)

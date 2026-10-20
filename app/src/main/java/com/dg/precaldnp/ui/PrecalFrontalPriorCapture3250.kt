@@ -11,11 +11,16 @@ import com.dg.precaldnp.model.PrecalFrontalPrior3250.Point3250
 import com.dg.precaldnp.model.ShapeTraceResult
 import com.dg.precaldnp.vision.EdgeMapBuilder3250
 import com.dg.precaldnp.vision.PrecalFrontMatch3250
+import com.dg.precaldnp.vision.PrecalBilateralReference3250
 import com.dg.precaldnp.vision.TemplateGeometryResult3250
 import org.opencv.core.CvType
 import org.opencv.core.Mat
 import org.opencv.imgproc.Imgproc
 import java.io.File
+import org.json.JSONArray
+import org.json.JSONObject
+import kotlin.math.cos
+import kotlin.math.sin
 import kotlin.math.roundToInt
 
 /** Observed front, in the sheet's metric coordinates. No panto/wrap angles are invented here. */
@@ -43,12 +48,27 @@ object PrecalFrontalPriorCapture3250 {
         fun y3250(mm3250: Double)=(tl3250.y+(mm3250-16.805)*ppmY3250-origin3250.getDouble(1)).roundToInt()
             .coerceIn(0,work3250.height3250)
         // Inside the printed rectangle: remove its ink, retain the photographed front and bridge.
-        val l3250=x3250(20.0);val r3250=x3250(190.0);val t3250=y3250(190.0);val b3250=y3250(263.0)
+        val l3250=x3250(20.0);val r3250=x3250(190.0);val t3250=y3250(191.5);val b3250=y3250(268.5)
         val w3250=r3250-l3250;val h3250=b3250-t3250
         require(w3250>100 && h3250>100)
-        val crop3250=ByteArray(w3250*h3250)
-        for(y3250 in 0 until h3250) binary3250.copyInto(crop3250,y3250*w3250,
+        val rawCrop3250=ByteArray(w3250*h3250)
+        val invalidCrop3250=ByteArray(w3250*h3250)
+        for(y3250 in 0 until h3250) {
+            binary3250.copyInto(rawCrop3250,y3250*w3250,
             (t3250+y3250)*work3250.width3250+l3250,(t3250+y3250)*work3250.width3250+r3250)
+            work3250.invalid3250.copyInto(invalidCrop3250,y3250*w3250,
+                (t3250+y3250)*work3250.width3250+l3250,(t3250+y3250)*work3250.width3250+r3250)
+        }
+        // Coordinates follow the four paper markers, not the apparent cross through a lens.
+        fun cross3250(xMm3250:Float)=Point3250(
+            (tl3250.x+(xMm3250-30)*ppmX3250-origin3250.getDouble(0)-l3250).toFloat(),
+            (tl3250.y+(230-16.805)*ppmY3250-origin3250.getDouble(1)-t3250).toFloat())
+        val crosses3250=PrecalBilateralReference3250.CROSS_X_MM3250.map { cross3250(it) }
+        require(crosses3250.all { it.x3250 in 0f..(w3250-1f)&&it.y3250 in 0f..(h3250-1f) })
+        val referencePpm3250=PrecalBilateralReference3250.referenceScale3250(crosses3250[0],crosses3250[1])
+        val veto3250=PrecalBilateralReference3250.veto3250(rawCrop3250,invalidCrop3250,
+            w3250,h3250,crosses3250,referencePpm3250)
+        val crop3250=veto3250.binary3250
         val minX3250=trace3250.outlinePx.minOf { it.x };val maxX3250=trace3250.outlinePx.maxOf { it.x }
         val minY3250=trace3250.outlinePx.minOf { it.y };val maxY3250=trace3250.outlinePx.maxOf { it.y }
         val cx3250=(minX3250+maxX3250)*0.5f;val cy3250=(minY3250+maxY3250)*0.5f
@@ -83,17 +103,58 @@ object PrecalFrontalPriorCapture3250 {
             left3250=fit3250(halfW3250..(sw3250/2-10))
             right3250=fit3250((sw3250/2+10)..(sw3250-halfW3250))
         } finally { listOf(mat3250,small3250,inverse3250,dt3250).forEach { it.release() } }
-        val file3250=File(File(ctx3250.cacheDir,"precal_front_prior_3250").apply { mkdirs() },
-            "front_${System.currentTimeMillis()}.png")
-        val pixels3250=IntArray(crop3250.size) { i3250 -> if(crop3250[i3250].toInt()!=0) -1 else 0xff000000.toInt() }
-        val bitmap3250=Bitmap.createBitmap(pixels3250,w3250,h3250,Bitmap.Config.ARGB_8888)
-        try { file3250.outputStream().use { check(bitmap3250.compress(Bitmap.CompressFormat.PNG,100,it)) } }
-        finally { bitmap3250.recycle() }
-        val prior3250=PrecalFrontalPrior3250(FileProvider.getUriForFile(ctx3250,
-            "${ctx3250.packageName}.fileprovider",file3250).toString(),w3250,h3250,trace3250.pxPerMm,
-            template3250,left3250,right3250)
-        Log.d("PRECAL_FRONT_PRIOR3250","saved=true view=INTERNAL size=${w3250}x$h3250 pxmm=${trace3250.pxPerMm} "+
-            "leftSupport=${left3250.support3250} rightSupport=${right3250.support3250} file=${file3250.name}")
+        fun guide3250(fit3250:PrecalFrontalPrior3250.Fit3250)=template3250.map { p3250 ->
+            val x=p3250.x3250*(if(fit3250.mirrored3250)-1f else 1f);val y=p3250.y3250
+            val co=cos(fit3250.angleRad3250);val si=sin(fit3250.angleRad3250)
+            Point3250(fit3250.center3250.x3250+x*co-y*si,fit3250.center3250.y3250+x*si+y*co)
+        }
+        val radial3250=listOf(left3250,right3250).mapIndexed { i,fit ->
+            PrecalBilateralReference3250.radial3250(crop3250,veto3250.excluded3250,w3250,h3250,
+                crosses3250[i],guide3250(fit),referencePpm3250)
+        }
+        val front3250=PrecalBilateralReference3250.front3250(crop3250,w3250,h3250,
+            crosses3250[0],crosses3250[1],radial3250[0],radial3250[1],referencePpm3250)
+        val folder3250=File(ctx3250.cacheDir,"precal_front_prior_3250").apply { mkdirs() }
+        val stamp3250=System.currentTimeMillis()
+        fun uri3250(file:File)=FileProvider.getUriForFile(ctx3250,"${ctx3250.packageName}.fileprovider",file).toString()
+        fun saveBinary3250(bytes:ByteArray,prefix:String):String {
+            val file=File(folder3250,"${prefix}_$stamp3250.png")
+            val pixels=IntArray(bytes.size){if(bytes[it].toInt()!=0)-1 else 0xff000000.toInt()}
+            val bitmap=Bitmap.createBitmap(pixels,w3250,h3250,Bitmap.Config.ARGB_8888)
+            try {file.outputStream().use{check(bitmap.compress(Bitmap.CompressFormat.PNG,100,it))}}
+            finally {bitmap.recycle()}
+            return uri3250(file)
+        }
+        val sourceUri3250=saveBinary3250(front3250,"front")
+        val rawUri3250=saveBinary3250(rawCrop3250,"front_raw")
+        val excludedUri3250=saveBinary3250(veto3250.excluded3250,"front_excluded")
+        val cleanedUri3250=saveBinary3250(crop3250,"front_cross_veto")
+        fun point3250(p:Point3250?)=p?.let{JSONArray().put(it.x3250.toDouble()).put(it.y3250.toDouble())}?:JSONObject.NULL
+        val middle3250=Point3250((crosses3250[0].x3250+crosses3250[1].x3250)/2,
+            (crosses3250[0].y3250+crosses3250[1].y3250)/2)
+        val sourceAudit3250=JSONObject().put("version","CROSS65_BILATERAL_V1").put("diagnosticOnly",true)
+            .put("referencePxPerMm",referencePpm3250.toDouble()).put("officialTracePxPerMm",trace3250.pxPerMm.toDouble()).put("nominalCrossDistanceMm",65)
+            .put("crosses",JSONArray().put(point3250(crosses3250[0])).put(point3250(crosses3250[1])))
+            .put("rawUri",rawUri3250).put("excludedUri",excludedUri3250).put("crossVetoUri",cleanedUri3250)
+            .put("frontUri",sourceUri3250).put("normalizationOrigin",point3250(middle3250))
+            .put("selection","FIL-guided closed-chain radial candidates; 1.2mm selection window; missing rays remain null")
+        sourceAudit3250.put("radial",JSONArray().also { eyes -> radial3250.forEach { rays ->
+            eyes.put(JSONArray().also { rows ->rays.forEach { ray ->rows.put(JSONObject().put("ray",ray.ray3250)
+                .put("candidates",JSONArray().also{candidates->ray.candidates3250.forEach{candidates.put(point3250(it))}})
+                .put("selected",point3250(ray.selected3250)).put("normalizedMm",ray.selected3250?.let {
+                    point3250(Point3250((it.x3250-middle3250.x3250)/referencePpm3250,
+                        (it.y3250-middle3250.y3250)/referencePpm3250))}?:JSONObject.NULL)) } })
+        } })
+        val auditFile3250=File(folder3250,"front_radial_$stamp3250.json").apply{writeText(sourceAudit3250.toString())}
+        val prior3250=PrecalFrontalPrior3250(cleanedUri3250,w3250,h3250,referencePpm3250,
+            template3250,left3250,right3250,crossLeft3250=crosses3250[0],crossRight3250=crosses3250[1],
+            radialLeft3250=radial3250[0].map{it.selected3250},radialRight3250=radial3250[1].map{it.selected3250},
+            rawBinaryUri3250=rawUri3250,excludedUri3250=excludedUri3250,sourceAuditUri3250=uri3250(auditFile3250),
+            fitBinaryUri3250=sourceUri3250,referenceVersion3250="CROSS65_BILATERAL_V1")
+        Log.d("PRECAL_FRONT_PRIOR3250","saved=true view=INTERNAL size=${w3250}x$h3250 referencePxmm=$referencePpm3250 tracePxmm=${trace3250.pxPerMm} "+
+            "leftSupport=${left3250.support3250} rightSupport=${right3250.support3250} "+
+            "leftRadial=${prior3250.radialLeft3250.count{it!=null}} rightRadial=${prior3250.radialRight3250.count{it!=null}} "+
+            "crossVeto=true reference=CROSS65_BILATERAL_V1 source=$sourceUri3250")
         prior3250
     }.getOrElse {
         Log.w("PRECAL_FRONT_PRIOR3250","saved=false reason=${it.message}",it)

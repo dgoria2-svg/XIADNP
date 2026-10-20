@@ -25,8 +25,8 @@ object PrecalFrontGuessRenderer3250 {
         od3250: Point3250,oi3250: Point3250,guess3250: Float): String? = runCatching {
         require(prior3250.width3250>0 && prior3250.height3250>0 &&
             prior3250.filScaleY3250.isFinite() && prior3250.filScaleY3250>0)
-        val transform3250=checkNotNull(PrecalFrontProjection3250.build3250(prior3250.left3250.center3250,
-            prior3250.right3250.center3250,prior3250.pxPerMm3250,od3250,oi3250,guess3250))
+        val transform3250=checkNotNull(PrecalFrontProjection3250.build3250(prior3250.crossLeft3250 ?: prior3250.left3250.center3250,
+            prior3250.crossRight3250 ?: prior3250.right3250.center3250,prior3250.pxPerMm3250,od3250,oi3250,guess3250))
         val source3250=ctx3250.contentResolver.openInputStream(android.net.Uri.parse(prior3250.binaryUri3250))
             ?.use { checkNotNull(BitmapFactory.decodeStream(it)) } ?: error("precal_front_file_missing")
         try {
@@ -41,9 +41,9 @@ object PrecalFrontGuessRenderer3250 {
                 val canvas3250=Canvas(output3250);canvas3250.drawColor(Color.BLACK)
                 canvas3250.drawBitmap(background3250,0f,header3250.toFloat(),null)
                 val paint3250=Paint(Paint.ANTI_ALIAS_FLAG).apply { color=Color.WHITE;textSize=19f }
-                canvas3250.drawText("PRECAL INTERNO -> DNP FRONTAL | GUESS ${"%.3f".format(java.util.Locale.US,guess3250)} px/mm",8f,24f,paint3250)
+                canvas3250.drawText("CONTROL NOMINAL SIN 2.5% | GUESS ${"%.3f".format(java.util.Locale.US,guess3250)} px/mm",8f,24f,paint3250)
                 canvas3250.drawText("Blanco DNP | Cian aro observado | Magenta FIL | Y=${"%.5f".format(java.util.Locale.US,prior3250.filScaleY3250)}",8f,49f,paint3250)
-                canvas3250.drawText("Prior de escala/posicion. Sin corredor ni ajuste a ceja. No es resultado metrico.",8f,74f,paint3250)
+                canvas3250.drawText("Control inicial. Para ajuste unico completo: PRECAL_BILATERAL_BEFORE / AFTER.",8f,74f,paint3250)
                 canvas3250.save();canvas3250.translate(0f,header3250.toFloat())
                 val colors3250=IntArray(source3250.width*source3250.height)
                 source3250.getPixels(colors3250,0,source3250.width,0,0,source3250.width,source3250.height)
@@ -89,7 +89,7 @@ object PrecalFrontGuessRenderer3250 {
                 runCatching {
                     PrecalRigidRadialAudit3250.save3250(ctx3250,raw3250.identifiedEdgeU83250,
                         w3250,h3250,source3250,prior3250,od3250,oi3250,guess3250,roi3250)
-                }.onFailure { Log.w("PRECAL_RIGID_RADIAL3250","saved=false reason=${it.message}",it) }
+                }.onFailure { Log.w("PRECAL_BILATERAL3250","saved=false reason=${it.message}",it) }
                 uri3250.toString()
             } finally { output3250.recycle();background3250.recycle() }
         } finally { source3250.recycle() }

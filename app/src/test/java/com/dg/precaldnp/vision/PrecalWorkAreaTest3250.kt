@@ -12,7 +12,7 @@ class PrecalWorkAreaTest3250 {
         assertEquals(-47, area.left3250)
         assertEquals(0, area.top3250)
         assertEquals(2254, area.width3250)
-        assertEquals(3265, area.height3250)
+        assertEquals(3302, area.height3250)
         val h = area.shiftHomography3250(doubleArrayOf(2.0, 0.1, -500.0,
             0.2, 3.0, -1200.0, 0.0001, 0.0002, 1.0))
         // Translation in projective coordinates must affect the whole first row.

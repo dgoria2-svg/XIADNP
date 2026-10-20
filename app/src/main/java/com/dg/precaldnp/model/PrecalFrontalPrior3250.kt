@@ -11,7 +11,16 @@ data class PrecalFrontalPrior3250(
     val template3250: List<Point3250>,
     val left3250: Fit3250,
     val right3250: Fit3250,
-    val filScaleY3250: Float = 1f
+    val filScaleY3250: Float = 1f,
+    val crossLeft3250: Point3250? = null,
+    val crossRight3250: Point3250? = null,
+    val radialLeft3250: List<Point3250?> = emptyList(),
+    val radialRight3250: List<Point3250?> = emptyList(),
+    val rawBinaryUri3250: String? = null,
+    val excludedUri3250: String? = null,
+    val sourceAuditUri3250: String? = null,
+    val fitBinaryUri3250: String? = null,
+    val referenceVersion3250: String = "legacy_no_cross_reference"
 ) : Serializable {
     data class Point3250(val x3250: Float, val y3250: Float) : Serializable
     data class Fit3250(val center3250: Point3250, val angleRad3250: Float,

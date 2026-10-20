@@ -5,7 +5,7 @@ import kotlin.math.floor
 import kotlin.math.min
 import kotlin.math.max
 
-/** PDF A4: frame box x=15..195, y=187..267 mm; its stroke is 1 mm wide. */
+/** PDF A4: frame box x=15..195, y=190..270 mm; its stroke is 1 mm wide. */
 object PrecalWorkArea3250 {
     data class Bounds3250(val left3250: Int, val top3250: Int,
         val width3250: Int, val height3250: Int) {
@@ -32,7 +32,7 @@ object PrecalWorkArea3250 {
         // Marker TL is at paper (30,16.805) mm. Include the printed half-stroke.
         val left3250 = min(0, floor(tlX3250 + (14.5 - 30.0) * ppmX3250).toInt() - halo3250)
         val right3250 = max(baseWidth3250, ceil(tlX3250 + (195.5 - 30.0) * ppmX3250).toInt() + halo3250)
-        val bottom3250 = max(baseHeight3250, ceil(tlY3250 + (267.5 - 16.805) * ppmY3250).toInt() + halo3250)
+        val bottom3250 = max(baseHeight3250, ceil(tlY3250 + (270.5 - 16.805) * ppmY3250).toInt() + halo3250)
         val width3250 = right3250 - left3250
         require(width3250.toLong() * bottom3250 in 1..12_000_000L)
         return Bounds3250(left3250, 0, width3250, bottom3250)
