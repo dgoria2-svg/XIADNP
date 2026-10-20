@@ -1278,7 +1278,7 @@ object DnpFacePipeline3250 {
 // Esta autoridad NO cambia por la auditoría dnpapp.
 // -----------------------------------------------------------------
         // La autoridad real sigue siendo el EdgeMap actual.
-        val officialEdgeInputSource3250 = "RGB_HV_SCORE_IDENTIFIED_PRE_RADIAL"
+        var officialEdgeInputSource3250 = "RGB_HV_SCORE_IDENTIFIED_PRE_RADIAL"
 
         // AUTORIDAD DNP: PRIMERO SCORES RGB H/V/Q; DESPUES IDENTIFICACION.
         // NO tiene FIL, mascara anatomica, V9, ni px/mm como entrada.
@@ -1320,9 +1320,10 @@ object DnpFacePipeline3250 {
               preRadialRgbOd3250.h3250 == edgePackOd3250.h3250)
         check(preRadialRgbOi3250.w3250 == edgePackOi3250.w3250 &&
               preRadialRgbOi3250.h3250 == edgePackOi3250.h3250)
-        // PRECAL INTERNAL FRONT + FIL: nominal overlay plus guess/1.025 rigid radial audit.
-        // Use measured pupils, not the parser's inferred FIL anchor, as the reference.
-        // No V9 pose, no corridor and no feedback into score identification or metrics.
+        // ONE measured-pupil-referenced pose for both rims and bridge.
+        // Share the registered fit mask before drawing/export so the active path uses the same pose.
+        // RGB score construction stays unchanged; consultation occurs downstream of identification.
+        var registeredPrecalFrame3250: com.dg.precaldnp.vision.PrecalGuidedEvidence3250.Frame3250? = null
         if (precalFrontalPrior3250 != null && pm.odOkReal && pm.oiOkReal) traceStage3250("precal_front_guess_projection") {
             val bilateral3250 = android.graphics.Rect(edgePackOd3250.roiRectGlobal3250).apply {
                 union(edgePackOi3250.roiRectGlobal3250)
@@ -1336,7 +1337,7 @@ object DnpFacePipeline3250 {
                     pm.pupilOiDet.x,
                     pm.pupilOiDet.y),
                 roiSrc.pxPerMmGuessFace
-            )
+            ) { frame3250 -> registeredPrecalFrame3250 = frame3250 }
         } else if (precalFrontalPrior3250 != null) {
             Log.d("PRECAL_RIGID_RADIAL3250", "skipped=requires_two_measured_pupils " +
                 "odReal=${pm.odOkReal} oiReal=${pm.oiOkReal} authority=false")
@@ -1369,16 +1370,48 @@ object DnpFacePipeline3250 {
                 "browFiltered=false otherMasksUnchanged=true")
             return filtered3250
         }
-        val officialEdgeInputOdU83250 = withoutEyeIrisHard3250(
+        val eyeMaskedRgbOd3250 = withoutEyeIrisHard3250(
             preRadialRgbOd3250.edgeU83250,
             edgeAnatomyMasksOd3250.eyeIrisHardForPolysU83250,
             "OD"
         )
-        val officialEdgeInputOiU83250 = withoutEyeIrisHard3250(
+        val eyeMaskedRgbOi3250 = withoutEyeIrisHard3250(
             preRadialRgbOi3250.edgeU83250,
             edgeAnatomyMasksOi3250.eyeIrisHardForPolysU83250,
             "OI"
         )
+
+        fun guidedEyeEvidence3250(
+            side3250: String, roi3250: android.graphics.Rect,
+            pack3250: DnpRgbHvScoreIdentifier3250.Pack3250, direct3250: ByteArray, hard3250: ByteArray?
+        ): com.dg.precaldnp.vision.PrecalGuidedEvidence3250.Result3250? {
+            val result3250 = runCatching {
+                com.dg.precaldnp.vision.PrecalGuidedEvidence3250.prepareRegistered3250(
+                    registeredPrecalFrame3250, roi3250.left, roi3250.top,
+                    pack3250.width3250, pack3250.height3250, direct3250,
+                    pack3250.nmsScoreU83250, pack3250.orientationDeg3250, hard3250)
+            }.onFailure { error3250 ->
+                Log.w("PRECAL_GUIDED_EVIDENCE3250", "side=$side3250 active=false reason=${error3250.message}", error3250)
+            }.getOrNull()
+            Log.d("PRECAL_GUIDED_EVIDENCE3250", "side=$side3250 active=${result3250 != null} " +
+                "framePresent=${registeredPrecalFrame3250 != null} fitAvailable=${registeredPrecalFrame3250?.available3250} " +
+                "fitBoundary=${registeredPrecalFrame3250?.boundary3250} nmsPresent=${pack3250.nmsScoreU83250.size==direct3250.size} " +
+                "direct=${result3250?.origins3250?.count { it.toInt() == 1 } ?: 0} " +
+                "recovered=${result3250?.origins3250?.count { it.toInt() == 2 } ?: 0} " +
+                "rejected=${result3250?.rejectedU83250?.count { it.toInt() != 0 } ?: 0} " +
+                "priorOnly=${result3250?.priorOnlyU83250?.count { it.toInt() != 0 } ?: 0} " +
+                "haloPx=${com.dg.precaldnp.vision.PrecalGuidedEvidence3250.HALO_PX3250} " +
+                "feedsPolysAndRadial=${result3250 != null} estimatedPixelsToRadial=0")
+            return result3250
+        }
+        val guidedEvidenceOd3250 = guidedEyeEvidence3250("OD", edgePackOd3250.roiRectGlobal3250,
+            rgbHvOd3250, eyeMaskedRgbOd3250, edgeAnatomyMasksOd3250.eyeIrisHardForPolysU83250)
+        val guidedEvidenceOi3250 = guidedEyeEvidence3250("OI", edgePackOi3250.roiRectGlobal3250,
+            rgbHvOi3250, eyeMaskedRgbOi3250, edgeAnatomyMasksOi3250.eyeIrisHardForPolysU83250)
+        val officialEdgeInputOdU83250 = guidedEvidenceOd3250?.edgeU83250 ?: eyeMaskedRgbOd3250
+        val officialEdgeInputOiU83250 = guidedEvidenceOi3250?.edgeU83250 ?: eyeMaskedRgbOi3250
+        if (guidedEvidenceOd3250 != null || guidedEvidenceOi3250 != null)
+            officialEdgeInputSource3250 = "RGB_HV_REGISTERED_PRECAL_GUIDED_REAL_EVIDENCE"
 
         Log.d(
             TAG,
@@ -1571,7 +1604,7 @@ object DnpFacePipeline3250 {
             pxPerMmGuess3250 = filInputOi3250.pxPerMmGuess3250,
             pupilGlobal3250 = pm.pupilOiForRoi
         )
-        val officialEdgePolysOd3250 =
+        val cleanedEdgePolysOd3250 =
             if (USE_DNP_V2_RIM_EXPERIMENT_3250) {
                 filterPeriocularInternalPolys3250(
                     eyeLabel3250 = "OD",
@@ -1588,7 +1621,7 @@ object DnpFacePipeline3250 {
                 edgePolysOd3250.polylines
             }
 
-        val officialEdgePolysOi3250 =
+        val cleanedEdgePolysOi3250 =
             if (USE_DNP_V2_RIM_EXPERIMENT_3250) {
                 filterPeriocularInternalPolys3250(
                     eyeLabel3250 = "OI",
@@ -1604,6 +1637,27 @@ object DnpFacePipeline3250 {
             } else {
                 edgePolysOi3250.polylines
             }
+
+        val activePrecalFrame3250 = registeredPrecalFrame3250
+        val officialEdgePolysOd3250 = if (guidedEvidenceOd3250 != null && activePrecalFrame3250 != null)
+            com.dg.precaldnp.vision.PrecalGuidedPolyline3250.annotate3250(
+                cleanedEdgePolysOd3250, guidedEvidenceOd3250, activePrecalFrame3250.pose3250)
+            else cleanedEdgePolysOd3250
+        val officialEdgePolysOi3250 = if (guidedEvidenceOi3250 != null && activePrecalFrame3250 != null)
+            com.dg.precaldnp.vision.PrecalGuidedPolyline3250.annotate3250(
+                cleanedEdgePolysOi3250, guidedEvidenceOi3250, activePrecalFrame3250.pose3250)
+            else cleanedEdgePolysOi3250
+        if (activePrecalFrame3250 != null && (guidedEvidenceOd3250 != null || guidedEvidenceOi3250 != null)) {
+            runCatching {
+                val eyes3250 = buildList {
+                    guidedEvidenceOd3250?.let { add(PrecalGuidedEvidenceRenderer3250.Eye3250("OD",
+                        edgePackOd3250.roiRectGlobal3250.left, edgePackOd3250.roiRectGlobal3250.top, it, officialEdgePolysOd3250)) }
+                    guidedEvidenceOi3250?.let { add(PrecalGuidedEvidenceRenderer3250.Eye3250("OI",
+                        edgePackOi3250.roiRectGlobal3250.left, edgePackOi3250.roiRectGlobal3250.top, it, officialEdgePolysOi3250)) }
+                }
+                PrecalGuidedEvidenceRenderer3250.save3250(ctx, activePrecalFrame3250, eyes3250)
+            }.onFailure { Log.w("PRECAL_GUIDED_EVIDENCE3250", "drawingSaved=false reason=${it.message}", it) }
+        }
 
         Log.d(
             TAG,
@@ -1981,20 +2035,7 @@ object DnpFacePipeline3250 {
                 // Camino FIRST original: se conserva intacto.
                 firstContacts3250 =
                     irisRadialOd3250.firstContacts3250.map { c3250 ->
-                        RadialHoleContactProposal3250(
-                            x3250 = c3250.contactLocal3250.x,
-                            y3250 = c3250.contactLocal3250.y,
-                            thetaDeg3250 = c3250.thetaDeg3250,
-                            rPx3250 = c3250.distPx3250,
-                            sourcePolyIndex3250 = c3250.sourcePolyIndex3250,
-                            sourceSegIndex3250 = c3250.sourceSegIndex3250,
-                            orientation3250 = c3250.orientation3250,
-                            accepted3250 = c3250.accepted3250,
-                            reason3250 = c3250.reason3250,
-                            rayZone3250 = c3250.rayZone3250,
-                            hitRank3250 = c3250.hitRank3250,
-                            rayIndex3250 = c3250.rayIndex3250
-                        )
+                        com.dg.precaldnp.facepipeline.seed.RadialHoleEvidenceAdapter3250.contact3250(c3250)
                     },
 
                 // Polilíneas completas que sustentan los contactos.
@@ -2002,29 +2043,13 @@ object DnpFacePipeline3250 {
                     irisRadialOd3250.sourcePolysFull3250.mapIndexed { i3250,
                                                                       poly3250
                         ->
-                        RadialHoleSourcePolyProposal3250(
-                            sourcePolyIndex3250 = i3250,
-                            pointsLocal3250 = poly3250.pointsLocal
-                        )
+                        com.dg.precaldnp.facepipeline.seed.RadialHoleEvidenceAdapter3250.source3250(i3250,poly3250)
                     },
 
                 // FIRST, SECOND, THIRD y FOURTH.
                 radialContacts3250 =
                     irisRadialOd3250.multiHitContacts3250.map { c3250 ->
-                        RadialHoleContactProposal3250(
-                            x3250 = c3250.contactLocal3250.x,
-                            y3250 = c3250.contactLocal3250.y,
-                            thetaDeg3250 = c3250.thetaDeg3250,
-                            rPx3250 = c3250.distPx3250,
-                            sourcePolyIndex3250 = c3250.sourcePolyIndex3250,
-                            sourceSegIndex3250 = c3250.sourceSegIndex3250,
-                            orientation3250 = c3250.orientation3250,
-                            accepted3250 = c3250.accepted3250,
-                            reason3250 = c3250.reason3250,
-                            rayZone3250 = c3250.rayZone3250,
-                            hitRank3250 = c3250.hitRank3250,
-                            rayIndex3250 = c3250.rayIndex3250
-                        )
+                        com.dg.precaldnp.facepipeline.seed.RadialHoleEvidenceAdapter3250.contact3250(c3250)
                     },
 
                 // FIL físico exacto de OD, expresado en milímetros.
@@ -2105,20 +2130,7 @@ object DnpFacePipeline3250 {
                 // Camino FIRST original: se conserva intacto.
                 firstContacts3250 =
                     irisRadialOi3250.firstContacts3250.map { c3250 ->
-                        RadialHoleContactProposal3250(
-                            x3250 = c3250.contactLocal3250.x,
-                            y3250 = c3250.contactLocal3250.y,
-                            thetaDeg3250 = c3250.thetaDeg3250,
-                            rPx3250 = c3250.distPx3250,
-                            sourcePolyIndex3250 = c3250.sourcePolyIndex3250,
-                            sourceSegIndex3250 = c3250.sourceSegIndex3250,
-                            orientation3250 = c3250.orientation3250,
-                            accepted3250 = c3250.accepted3250,
-                            reason3250 = c3250.reason3250,
-                            rayZone3250 = c3250.rayZone3250,
-                            hitRank3250 = c3250.hitRank3250,
-                            rayIndex3250 = c3250.rayIndex3250
-                        )
+                        com.dg.precaldnp.facepipeline.seed.RadialHoleEvidenceAdapter3250.contact3250(c3250)
                     },
 
                 // Polilíneas completas que sustentan los contactos.
@@ -2126,29 +2138,13 @@ object DnpFacePipeline3250 {
                     irisRadialOi3250.sourcePolysFull3250.mapIndexed { i3250,
                                                                       poly3250
                         ->
-                        RadialHoleSourcePolyProposal3250(
-                            sourcePolyIndex3250 = i3250,
-                            pointsLocal3250 = poly3250.pointsLocal
-                        )
+                        com.dg.precaldnp.facepipeline.seed.RadialHoleEvidenceAdapter3250.source3250(i3250,poly3250)
                     },
 
                 // FIRST, SECOND, THIRD y FOURTH.
                 radialContacts3250 =
                     irisRadialOi3250.multiHitContacts3250.map { c3250 ->
-                        RadialHoleContactProposal3250(
-                            x3250 = c3250.contactLocal3250.x,
-                            y3250 = c3250.contactLocal3250.y,
-                            thetaDeg3250 = c3250.thetaDeg3250,
-                            rPx3250 = c3250.distPx3250,
-                            sourcePolyIndex3250 = c3250.sourcePolyIndex3250,
-                            sourceSegIndex3250 = c3250.sourceSegIndex3250,
-                            orientation3250 = c3250.orientation3250,
-                            accepted3250 = c3250.accepted3250,
-                            reason3250 = c3250.reason3250,
-                            rayZone3250 = c3250.rayZone3250,
-                            hitRank3250 = c3250.hitRank3250,
-                            rayIndex3250 = c3250.rayIndex3250
-                        )
+                        com.dg.precaldnp.facepipeline.seed.RadialHoleEvidenceAdapter3250.contact3250(c3250)
                     },
 
                 // FIL físico exacto de OI, expresado en milímetros.

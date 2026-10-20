@@ -56,7 +56,8 @@ object IrisRadialHole3250 {
         val a3250: PointF,
         val b3250: PointF,
         val polyIndex3250: Int,
-        val segIndex3250: Int
+        val segIndex3250: Int,
+        val precalEvidence3250: com.dg.precaldnp.vision.PrecalGuidedEvidence3250.SegmentEvidence3250? = null
     )
 
     private data class RayPolyHit3250(
@@ -81,7 +82,8 @@ object IrisRadialHole3250 {
         val tangentDeg3250: Float,
         val orientation3250: String,
         val hScore3250: Float,
-        val vScore3250: Float
+        val vScore3250: Float,
+        val precalEvidence3250: com.dg.precaldnp.vision.PrecalGuidedEvidence3250.SegmentEvidence3250? = null
     )
 
     data class RadialRay3250(
@@ -279,7 +281,8 @@ object IrisRadialHole3250 {
         val hScore3250: Float,
         val vScore3250: Float,
         val accepted3250: Boolean,
-        val reason3250: String
+        val reason3250: String,
+        val precalEvidence3250: com.dg.precaldnp.vision.PrecalGuidedEvidence3250.SegmentEvidence3250? = null
     )
 
     data class RadialIndexedFragment3250(
@@ -473,7 +476,8 @@ object IrisRadialHole3250 {
                             tangentDeg3250 = hit3250.tangentDeg3250,
                             orientation3250 = hit3250.orientation3250.label3250,
                             hScore3250 = hit3250.orientation3250.hScore3250,
-                            vScore3250 = hit3250.orientation3250.vScore3250
+                            vScore3250 = hit3250.orientation3250.vScore3250,
+                            precalEvidence3250 = hit3250.seg3250.precalEvidence3250
                         )
                     }
             )
@@ -822,7 +826,8 @@ object IrisRadialHole3250 {
                     hScore3250 = ray3250.firstHScore3250,
                     vScore3250 = ray3250.firstVScore3250,
                     accepted3250 = ray3250.firstUsed3250,
-                    reason3250 = ray3250.firstUseReason3250
+                    reason3250 = ray3250.firstUseReason3250,
+                    precalEvidence3250 = ray3250.rankedHits3250.firstOrNull { it.hitRank3250==1 }?.precalEvidence3250
                 )
             }
 
@@ -842,7 +847,8 @@ object IrisRadialHole3250 {
                     hScore3250 = ray3250.secondHScore3250,
                     vScore3250 = ray3250.secondVScore3250,
                     accepted3250 = true,
-                    reason3250 = ray3250.reason3250
+                    reason3250 = ray3250.reason3250,
+                    precalEvidence3250 = ray3250.rankedHits3250.firstOrNull { it.hitRank3250==2 }?.precalEvidence3250
                 )
             }
         }
@@ -900,7 +906,8 @@ object IrisRadialHole3250 {
                     hScore3250 = hit3250.hScore3250,
                     vScore3250 = hit3250.vScore3250,
                     accepted3250 = accepted3250,
-                    reason3250 = reason3250
+                    reason3250 = reason3250,
+                    precalEvidence3250 = hit3250.precalEvidence3250
                 )
             }
         }
@@ -985,7 +992,8 @@ object IrisRadialHole3250 {
                         a3250 = a3250,
                         b3250 = b3250,
                         polyIndex3250 = polyIndex3250,
-                        segIndex3250 = i3250 - 1
+                        segIndex3250 = i3250 - 1,
+                        precalEvidence3250 = poly3250.precalEvidence3250?.segment3250(i3250-1)
                     )
                 }
             }

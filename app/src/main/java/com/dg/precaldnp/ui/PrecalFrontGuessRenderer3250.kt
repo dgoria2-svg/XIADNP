@@ -19,10 +19,11 @@ import com.dg.precaldnp.vision.PrecalFrontProjection3250
 import kotlin.math.cos
 import kotlin.math.sin
 
-/** Bilateral diagnostic BEFORE anatomical veto/corridor. Never feeds the detector or metrics. */
+/** Nominal control and ONE bilateral fit; its registered fit mask guides subsequent real-image evidence. */
 object PrecalFrontGuessRenderer3250 {
     fun save3250(ctx3250: Context,still3250: Bitmap,roi3250: Rect,prior3250: PrecalFrontalPrior3250,
-        od3250: Point3250,oi3250: Point3250,guess3250: Float): String? = runCatching {
+        od3250: Point3250,oi3250: Point3250,guess3250: Float,
+        onRegistered3250:(com.dg.precaldnp.vision.PrecalGuidedEvidence3250.Frame3250)->Unit = {}): String? = runCatching {
         require(prior3250.width3250>0 && prior3250.height3250>0 &&
             prior3250.filScaleY3250.isFinite() && prior3250.filScaleY3250>0)
         val transform3250=checkNotNull(PrecalFrontProjection3250.build3250(prior3250.crossLeft3250 ?: prior3250.left3250.center3250,
@@ -33,6 +34,11 @@ object PrecalFrontGuessRenderer3250 {
             require(source3250.width==prior3250.width3250 && source3250.height==prior3250.height3250)
             val raw3250=DnpRgbHvScoreIdentifier3250.build3250(ctx3250,still3250,roi3250,"PRECAL_FRONT_GUESS")
             val w3250=raw3250.width3250;val h3250=raw3250.height3250
+            runCatching {
+                PrecalRigidRadialAudit3250.save3250(ctx3250,raw3250.identifiedEdgeU83250,
+                    w3250,h3250,source3250,prior3250,od3250,oi3250,guess3250,roi3250,onRegistered3250)
+            }.onFailure { Log.w("PRECAL_BILATERAL3250","saved=false reason=${it.message}",it) }
+
             val pixels3250=IntArray(w3250*h3250) { if(raw3250.identifiedEdgeU83250[it].toInt()!=0) Color.WHITE else Color.BLACK }
             val background3250=Bitmap.createBitmap(pixels3250,w3250,h3250,Bitmap.Config.ARGB_8888)
             val header3250=100
@@ -86,10 +92,6 @@ object PrecalFrontGuessRenderer3250 {
                 Log.d("PRECAL_FRONT_GUESS3250","saved=true uri=$uri3250 guess=$guess3250 sourcePxmm=${prior3250.pxPerMm3250} "+
                     "mirrorX=once view=INTERNAL_TO_FRONTAL roi=$roi3250 frame=${prior3250.width3250}x${prior3250.height3250} "+
                     "leftSupport=${prior3250.left3250.support3250} rightSupport=${prior3250.right3250.support3250} authority=false")
-                runCatching {
-                    PrecalRigidRadialAudit3250.save3250(ctx3250,raw3250.identifiedEdgeU83250,
-                        w3250,h3250,source3250,prior3250,od3250,oi3250,guess3250,roi3250)
-                }.onFailure { Log.w("PRECAL_BILATERAL3250","saved=false reason=${it.message}",it) }
                 uri3250.toString()
             } finally { output3250.recycle();background3250.recycle() }
         } finally { source3250.recycle() }

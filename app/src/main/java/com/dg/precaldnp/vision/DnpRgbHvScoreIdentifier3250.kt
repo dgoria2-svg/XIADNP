@@ -55,7 +55,9 @@ object DnpRgbHvScoreIdentifier3250 {
         val identifiedEdgeU83250: ByteArray,
         val control30_60U83250: ByteArray,
         val orientationDeg3250: FloatArray,
-        val p99Magnitude3250: Float
+        val p99Magnitude3250: Float,
+        /** NMS before 40/85 hysteresis, retained for registered-prior gap consultation only. */
+        val nmsScoreU83250: ByteArray = byteArrayOf()
     ) {
         fun scoreAt3250(x3250: Int, y3250: Int): Int =
             if (x3250 in 0 until width3250 && y3250 in 0 until height3250)
@@ -248,7 +250,8 @@ object DnpRgbHvScoreIdentifier3250 {
 
             val result3250 = Pack3250(
                 w3250,h3250,hs3250,vs3250,qs3250,scores3250,
-                active40_853250,control30_603250,orientation3250,cap3250
+                active40_853250,control30_603250,orientation3250,cap3250,
+                ByteArray(n3250){nms3250[it].roundToInt().coerceIn(0,255).toByte()}
             )
             Log.d(TAG,"RGB_HV_IDENTIFIER3250[$eye3250] " +
                 "roi=${w3250}x$h3250 p99=$cap3250 " +

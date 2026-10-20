@@ -15,7 +15,8 @@ object EdgeMapPolylineDebug3250 {
         val areaPx: Double,
         val perimeterPx: Double,
         val bboxLocal: Rect,
-        val pointCount: Int
+        val pointCount: Int,
+        val precalEvidence3250: PrecalGuidedEvidence3250.PolylineEvidence3250? = null
     )
 
     data class Result3250(

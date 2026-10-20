@@ -58,7 +58,8 @@ data class RadialHoleContactProposal3250(
     val hitRank3250: Int = 1,
 
     /** Identidad exacta del rayo radial; -1 conserva compatibilidad legacy. */
-    val rayIndex3250: Int = -1
+    val rayIndex3250: Int = -1,
+    val precalEvidence3250: com.dg.precaldnp.vision.PrecalGuidedEvidence3250.SegmentEvidence3250? = null
 )
 
 /**
@@ -67,7 +68,8 @@ data class RadialHoleContactProposal3250(
  */
 data class RadialHoleSourcePolyProposal3250(
     val sourcePolyIndex3250: Int,
-    val pointsLocal3250: List<PointF>
+    val pointsLocal3250: List<PointF>,
+    val precalEvidence3250: com.dg.precaldnp.vision.PrecalGuidedEvidence3250.PolylineEvidence3250? = null
 )
 
 /** Input operativo. No depende del scanner. */

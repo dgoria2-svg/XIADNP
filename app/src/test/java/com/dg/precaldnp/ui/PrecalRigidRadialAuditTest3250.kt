@@ -15,6 +15,10 @@ import android.os.ParcelFileDescriptor
 import android.provider.MediaStore
 import com.dg.precaldnp.model.PrecalFrontalPrior3250
 import com.dg.precaldnp.model.PrecalFrontalPrior3250.Point3250
+import com.dg.precaldnp.vision.PrecalGuidedEvidence3250
+import com.dg.precaldnp.vision.PrecalGuidedPolyline3250
+import com.dg.precaldnp.vision.EdgeMapPolylineDebug3250
+import android.graphics.PointF
 import org.json.JSONObject
 import org.junit.Assert.*
 import org.junit.Before
@@ -61,8 +65,9 @@ class PrecalRigidRadialAuditTest3250 {
 
     @Test fun retainsNumericAuditWhenPngExportFails() {
         provider.rejectPng = true
+        var frame:PrecalGuidedEvidence3250.Frame3250?=null
         try {
-            runAudit()
+            runAudit { frame=it }
             fail("PNG export should fail in this fixture")
         } catch (expected: IllegalStateException) {
             assertEquals("fixture_png_export_failure", expected.message)
@@ -70,9 +75,60 @@ class PrecalRigidRadialAuditTest3250 {
         assertTrue("The calculation must survive a drawing/export failure",
             provider.files.keys.any { it.startsWith("PRECAL_BILATERAL_AUDIT_") })
         assertTrue(ShadowLog.getLogsForTag("PRECAL_BILATERAL3250").any { it.msg.contains("transformCount=1") })
+        assertNotNull("The active path must receive its fit even if PNG export fails",frame)
     }
 
-    private fun runAudit() {
+    @Test fun projectsOnlyTheFitMaskAndPublishesTheSameRegisteredMaskToTheActivePath() {
+        var frame:PrecalGuidedEvidence3250.Frame3250?=null
+        runAudit { frame=it }
+        assertNotNull(frame)
+        val file=provider.files.entries.single { it.key.startsWith("PRECAL_BILATERAL_PROJECTED_AFTER_") }.value
+        val bitmap=BitmapFactory.decodeFile(file.absolutePath)
+        try {
+            assertEquals("Temples outside the fit mask must not appear in the projection",Color.BLACK,bitmap.getPixel(570,15))
+            val data=checkNotNull(frame)
+            assertEquals(600,data.width3250);assertEquals(300,data.height3250)
+            for(y in 0 until 300)for(x in 0 until 600)
+                assertEquals((bitmap.getPixel(x,y) and 255)>127,data.fitMaskU83250[y*600+x].toInt()!=0)
+        }finally{bitmap.recycle()}
+    }
+
+    @Test fun exportsTheGuidedBinaryFinalPolylinePointsAndTheirProvenance() {
+        val w=41;val h=31;val direct=ByteArray(w*h);val nms=ByteArray(w*h);val mask=ByteArray(w*h)
+        for(x in 4..36){val i=10*w+x;mask[i]=1;nms[i]=45;if(x<=10||x>=30){direct[i]=1;nms[i]=100}}
+        val result=PrecalGuidedEvidence3250.prepare3250(w,h,direct,nms,FloatArray(w*h){90f},mask)
+        val pose=PrecalGuidedEvidence3250.Pose3250(0f,0f,0f,4.5f)
+        val points=(4..36).map{PointF(it.toFloat(),10f)}
+        val poly=EdgeMapPolylineDebug3250.Polyline3250(points,points.map{PointF(it.x+100,it.y+200)},0.0,32.0,
+            org.opencv.core.Rect(4,10,33,1),33)
+        val polys=PrecalGuidedPolyline3250.annotate3250(listOf(poly),result,pose)
+        PrecalGuidedEvidenceRenderer3250.save3250(RuntimeEnvironment.getApplication(),
+            PrecalGuidedEvidence3250.Frame3250(w,h,100,200,mask,pose,true,false),
+            listOf(PrecalGuidedEvidenceRenderer3250.Eye3250("OD",100,200,result,polys)))
+        for(prefix in listOf("PRECAL_GUIDED_BINARY_","PRECAL_GUIDED_EVIDENCE_","PRECAL_GUIDED_POLYS_"))
+            assertTrue(provider.files.keys.any{it.startsWith(prefix)})
+        val binary=BitmapFactory.decodeFile(provider.files.entries.single{it.key.startsWith("PRECAL_GUIDED_BINARY_")}.value.absolutePath)
+        try {assertEquals(41,binary.width);assertEquals("Raw evidence PNG must not include a text header",31,binary.height)}
+        finally{binary.recycle()}
+        val json=JSONObject(provider.files.entries.single{it.key.startsWith("PRECAL_GUIDED_AUDIT_")}.value.readText())
+        val eye=json.getJSONArray("eyes").getJSONObject(0)
+        val row=eye.getJSONArray("polylines").getJSONObject(0).getJSONArray("points").getJSONObject(16)
+        assertEquals("RECOVERED",row.getString("origin"))
+        assertEquals(45,row.getInt("imageScore"))
+        assertEquals(120.0,row.getDouble("xGlobal"),0.0)
+        assertEquals(210.0,row.getDouble("yGlobal"),0.0)
+    }
+
+    @Test fun diagnosticJsonFailureDoesNotBlockRegistrationOrImages() {
+        provider.rejectAuditJson=true
+        var frame:PrecalGuidedEvidence3250.Frame3250?=null
+        val failure=runCatching{runAudit{frame=it}}.exceptionOrNull()
+        assertNull("Diagnostic storage failure must not block the active registration",failure)
+        assertNotNull(frame)
+        assertTrue(provider.files.keys.any{it.startsWith("PRECAL_BILATERAL_AFTER_")})
+    }
+
+    private fun runAudit(onRegistered:(PrecalGuidedEvidence3250.Frame3250)->Unit = {}) {
         val context = RuntimeEnvironment.getApplication()
         val source = Bitmap.createBitmap(600, 300, Bitmap.Config.ARGB_8888)
         try {
@@ -81,6 +137,9 @@ class PrecalRigidRadialAuditTest3250 {
             val paint = Paint().apply { color = Color.WHITE; style = Paint.Style.STROKE; strokeWidth = 2f }
             canvas.drawRect(40f, 50f, 240f, 250f, paint)
             canvas.drawRect(340f, 50f, 540f, 250f, paint)
+            val fitPath=File(context.cacheDir,"audit-fit.png")
+            fitPath.outputStream().use { source.compress(Bitmap.CompressFormat.PNG,100,it) }
+            canvas.drawLine(0f,0f,20f,30f,paint)
             val path = File(context.cacheDir, "audit-source.png")
             path.outputStream().use { source.compress(Bitmap.CompressFormat.PNG, 100, it) }
             fun contour(cx: Float): List<Point3250?> = List(800) { index ->
@@ -101,13 +160,13 @@ class PrecalRigidRadialAuditTest3250 {
                 PrecalFrontalPrior3250.Fit3250(right, 0f, false, 1f),
                 crossLeft3250 = left, crossRight3250 = right,
                 radialLeft3250 = contour(140f), radialRight3250 = contour(440f),
-                fitBinaryUri3250 = uri, referenceVersion3250 = "CROSS65_BILATERAL_V1")
+                fitBinaryUri3250 = Uri.fromFile(fitPath).toString(), referenceVersion3250 = "CROSS65_BILATERAL_V1")
             val pixels = IntArray(600 * 300)
             source.getPixels(pixels, 0, 600, 0, 0, 600, 300)
             // Whole-front reflection about x=290 maps the two rectangles onto themselves.
             val binary = ByteArray(pixels.size) { if ((pixels[it] and 255) > 127) 1 else 0 }
             PrecalRigidRadialAudit3250.save3250(context, binary, 600, 300, source, prior,
-                left, right, (300f / 65) * 1.025f, Rect(0, 0, 600, 300))
+                left, right, (300f / 65) * 1.025f, Rect(0, 0, 600, 300),onRegistered)
         } finally { source.recycle() }
     }
 
@@ -115,10 +174,12 @@ class PrecalRigidRadialAuditTest3250 {
         val files = linkedMapOf<String, File>()
         private val byUri = linkedMapOf<Uri, File>()
         var rejectPng = false
+        var rejectAuditJson = false
         override fun onCreate() = true
         override fun insert(uri: Uri, values: ContentValues?): Uri {
             val name = requireNotNull(values?.getAsString(MediaStore.MediaColumns.DISPLAY_NAME))
             if (rejectPng && name.endsWith(".png")) error("fixture_png_export_failure")
+            if (rejectAuditJson && name.startsWith("PRECAL_BILATERAL_AUDIT_")) error("fixture_json_export_failure")
             val target = Uri.parse("content://media/audit/${byUri.size}")
             val file = File(directory, name)
             files[name] = file
