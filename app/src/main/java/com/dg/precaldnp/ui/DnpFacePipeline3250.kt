@@ -94,6 +94,8 @@ object DnpFacePipeline3250 {
     private const val DEBUG_DNP_V2_RIM_EXPERIMENT_3250 = false
     // Camino oficial sin comparaciones de auditoria AUTH11/AUTH13/MIX.
     private const val DEBUG_DNP_V2_SIX_IMAGES_3250 = false
+    // Costly, diagnostic-only multi-rank radial shadow selector: OFF by default.
+    private const val DEBUG_MULTIHIT_DENSE_RUN_SHADOW_3250 = false
 
     // Geometría temporal de referencia: conserva el ancho por ojo de la lógica
     // legacy, pero acerca la altura del ROI al gray de referencia (~306 px
@@ -2197,6 +2199,7 @@ object DnpFacePipeline3250 {
                 } catch (e3250: Exception) {
                     Log.e(TAG, "MULTIHIT_GEOM_AUDIT_ERROR3250[" + side3250 + "]", e3250)
                 }
+                if (DEBUG_MULTIHIT_DENSE_RUN_SHADOW_3250) {
                 try {
                     // MISMO selector real de runs del radial, pero con todos
                     // los ranks como hipotesis. Su resultado NO entra a V9.
@@ -2223,6 +2226,9 @@ object DnpFacePipeline3250 {
                         " authority=false V8V9V10_unchanged=true")
                 } catch (e3250: Exception) {
                     Log.e(TAG, "MULTIHIT_RUN_AUDIT_ERROR3250[" + side3250 + "]", e3250)
+                }
+                } else {
+                    Log.d(TAG, "MULTIHIT_DENSE_SHADOW3250[$side3250] skipped=true auditOnly=true authority=false")
                 }
             }
 
