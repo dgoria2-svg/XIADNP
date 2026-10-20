@@ -3,6 +3,15 @@ package com.dg.precaldnp.vision
 import kotlin.math.roundToInt
 
 object PrecalGuidedPolyline3250 {
+    fun forRadial3250(selection:PrecalGuidedEvidence3250.Result3250?,pose:PrecalGuidedEvidence3250.Pose3250?,
+        extractSelection:()->EdgeMapPolylineDebug3250.Result3250,
+        legacy:()->EdgeMapPolylineDebug3250.Result3250):EdgeMapPolylineDebug3250.Result3250 {
+        if(selection==null||pose==null)return legacy()
+        val raw=extractSelection()
+        require(raw.width==selection.width3250&&raw.height==selection.height3250)
+        return raw.copy(polylines=annotate3250(raw.polylines,selection,pose))
+    }
+
     fun annotate3250(polys:List<EdgeMapPolylineDebug3250.Polyline3250>, result:PrecalGuidedEvidence3250.Result3250,
         pose:PrecalGuidedEvidence3250.Pose3250):List<EdgeMapPolylineDebug3250.Polyline3250> = polys.map { poly ->
         val points=poly.pointsLocal.map { point ->

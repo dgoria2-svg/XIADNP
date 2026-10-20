@@ -24,6 +24,36 @@ class PrecalGuidedEvidenceTest3250 {
         }
     }
 
+    @Test fun selectionBandIncludesVisibleCyanWithoutRelabelingItAsImageEvidence() {
+        val mask=ByteArray(21); for(i in listOf(8,9,10,11))mask[i]=1
+        val image=PrecalGuidedEvidence3250.Result3250(7,3,ByteArray(21),ByteArray(21),FloatArray(21),
+            ByteArray(21),IntArray(21){-1},ByteArray(21),ByteArray(21))
+        image.edgeU83250[8]=1; image.origins3250[8]=1; image.imageScores3250[8]=100
+        image.edgeU83250[9]=1; image.origins3250[9]=2; image.imageScores3250[9]=45
+        image.priorOnlyU83250[10]=1
+        val frame=PrecalGuidedEvidence3250.Frame3250(7,3,100,200,mask,
+            PrecalGuidedEvidence3250.Pose3250(3f,30f,0f,4.2f),true,false)
+        val selected=PrecalGuidedEvidence3250.selectionBand3250(frame,
+            listOf(PrecalGuidedEvidence3250.PlacedResult3250(100,200,image)))
+        assertEquals(3,selected.edgeU83250.count{it.toInt()!=0})
+        assertEquals(1,selected.origins3250[8].toInt());assertEquals(2,selected.origins3250[9].toInt())
+        assertEquals("PROJECTED_PRECAL",selected.point3250(3,1).origin3250.name)
+        assertEquals(0,selected.edgeU83250[11].toInt()) // not cyan in the displayed union
+        assertEquals(0,image.edgeU83250[10].toInt()) // immutable measured input
+        assertEquals(0,selected.edgeU83250[0].toInt())
+    }
+
+    @Test fun sharedSelectionCropsCarryBothRoiOffsetsAndProvenance() {
+        val image=PrecalGuidedEvidence3250.Result3250(7,3,ByteArray(21),ByteArray(21),FloatArray(21),
+            ByteArray(21),IntArray(21){-1},ByteArray(21),ByteArray(21))
+        image.edgeU83250[10]=1;image.origins3250[10]=2;image.imageScores3250[10]=45;image.gapIds3250[10]=7
+        val cropped=PrecalGuidedEvidence3250.cropResult3250(image,100,200,102,201,4,2)
+        assertEquals(4,cropped.width3250);assertEquals(2,cropped.height3250)
+        assertEquals(2,cropped.point3250(1,0).origin3250.ordinal)
+        assertEquals(45,cropped.point3250(1,0).imageScore3250);assertEquals(7,cropped.point3250(1,0).gapId3250)
+        assertEquals(1,cropped.edgeU83250.count{it.toInt()!=0})
+    }
+
     @Test fun consultsWeakImagePixelsBetweenTwoObservedEnds() {
         val f = line()
         val result = f.run()

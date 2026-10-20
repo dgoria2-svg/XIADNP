@@ -1401,17 +1401,37 @@ object DnpFacePipeline3250 {
                 "rejected=${result3250?.rejectedU83250?.count { it.toInt() != 0 } ?: 0} " +
                 "priorOnly=${result3250?.priorOnlyU83250?.count { it.toInt() != 0 } ?: 0} " +
                 "haloPx=${com.dg.precaldnp.vision.PrecalGuidedEvidence3250.HALO_PX3250} " +
-                "feedsPolysAndRadial=${result3250 != null} estimatedPixelsToRadial=0")
+                "stage=IMAGE_CONSULTATION_BEFORE_SELECTION_BAND estimatedPixels=0")
             return result3250
         }
-        val guidedEvidenceOd3250 = guidedEyeEvidence3250("OD", edgePackOd3250.roiRectGlobal3250,
+        val imageGuidedOd3250 = guidedEyeEvidence3250("OD", edgePackOd3250.roiRectGlobal3250,
             rgbHvOd3250, eyeMaskedRgbOd3250, edgeAnatomyMasksOd3250.eyeIrisHardForPolysU83250)
-        val guidedEvidenceOi3250 = guidedEyeEvidence3250("OI", edgePackOi3250.roiRectGlobal3250,
+        val imageGuidedOi3250 = guidedEyeEvidence3250("OI", edgePackOi3250.roiRectGlobal3250,
             rgbHvOi3250, eyeMaskedRgbOi3250, edgeAnatomyMasksOi3250.eyeIrisHardForPolysU83250)
+        val activePrecalFrame3250 = registeredPrecalFrame3250
+        val selectedBand3250 = if(activePrecalFrame3250 != null && imageGuidedOd3250 != null && imageGuidedOi3250 != null)
+            com.dg.precaldnp.vision.PrecalGuidedEvidence3250.selectionBand3250(activePrecalFrame3250, listOf(
+                com.dg.precaldnp.vision.PrecalGuidedEvidence3250.PlacedResult3250(
+                    edgePackOd3250.roiRectGlobal3250.left,edgePackOd3250.roiRectGlobal3250.top,imageGuidedOd3250),
+                com.dg.precaldnp.vision.PrecalGuidedEvidence3250.PlacedResult3250(
+                    edgePackOi3250.roiRectGlobal3250.left,edgePackOi3250.roiRectGlobal3250.top,imageGuidedOi3250)))
+            else null
+        fun cropSelectedBand3250(roi:android.graphics.Rect):com.dg.precaldnp.vision.PrecalGuidedEvidence3250.Result3250? =
+            if(selectedBand3250 != null && activePrecalFrame3250 != null)
+                com.dg.precaldnp.vision.PrecalGuidedEvidence3250.cropResult3250(selectedBand3250,
+                    activePrecalFrame3250.roiLeft3250,activePrecalFrame3250.roiTop3250,
+                    roi.left,roi.top,roi.width(),roi.height()) else null
+        val guidedEvidenceOd3250 = cropSelectedBand3250(edgePackOd3250.roiRectGlobal3250)
+        val guidedEvidenceOi3250 = cropSelectedBand3250(edgePackOi3250.roiRectGlobal3250)
         val officialEdgeInputOdU83250 = guidedEvidenceOd3250?.edgeU83250 ?: eyeMaskedRgbOd3250
         val officialEdgeInputOiU83250 = guidedEvidenceOi3250?.edgeU83250 ?: eyeMaskedRgbOi3250
-        if (guidedEvidenceOd3250 != null || guidedEvidenceOi3250 != null)
-            officialEdgeInputSource3250 = "RGB_HV_REGISTERED_PRECAL_GUIDED_REAL_EVIDENCE"
+        if (selectedBand3250 != null)
+            officialEdgeInputSource3250 = "PRECAL_WHITE_CYAN_SELECTION_BAND"
+        Log.d("PRECAL_SELECTION_BAND3250", "active=${selectedBand3250 != null} " +
+            "pixels=${selectedBand3250?.edgeU83250?.count{it.toInt()!=0} ?: 0} " +
+            "projected=${selectedBand3250?.origins3250?.count{it.toInt()==3} ?: 0} " +
+            "structuralFilter=${selectedBand3250 == null} " +
+            "periocularFilter=${USE_DNP_V2_RIM_EXPERIMENT_3250 && selectedBand3250 == null} source=$officialEdgeInputSource3250")
 
         Log.d(
             TAG,
@@ -1583,70 +1603,36 @@ object DnpFacePipeline3250 {
             pm.pupilOiForRoi.y - edgePackOi3250.roiRectGlobal3250.top.toFloat()
         )
 
-        val edgePolysOd3250 = buildEdgePolys3250(
-            eyeLabel3250 = "OD",
-            edgeU83250 = officialEdgeInputOdU83250,
-            w3250 = edgePackOd3250.w3250,
-            h3250 = edgePackOd3250.h3250,
-            roiLeft3250 = edgePackOd3250.roiRectGlobal3250.left,
-            roiTop3250 = edgePackOd3250.roiRectGlobal3250.top,
-            pxPerMmGuess3250 = filInputOd3250.pxPerMmGuess3250,
-            pupilGlobal3250 = pm.pupilOdForRoi
-        )
-
-        val edgePolysOi3250 = buildEdgePolys3250(
-            eyeLabel3250 = "OI",
-            edgeU83250 = officialEdgeInputOiU83250,
-            w3250 = edgePackOi3250.w3250,
-            h3250 = edgePackOi3250.h3250,
-            roiLeft3250 = edgePackOi3250.roiRectGlobal3250.left,
-            roiTop3250 = edgePackOi3250.roiRectGlobal3250.top,
-            pxPerMmGuess3250 = filInputOi3250.pxPerMmGuess3250,
-            pupilGlobal3250 = pm.pupilOiForRoi
-        )
-        val cleanedEdgePolysOd3250 =
-            if (USE_DNP_V2_RIM_EXPERIMENT_3250) {
-                filterPeriocularInternalPolys3250(
-                    eyeLabel3250 = "OD",
-                    input3250 = edgePolysOd3250.polylines,
-                    protectedNasalFromAgws3250 = emptyList(),
-                    roiW3250 = edgePackOd3250.w3250,
-                    roiH3250 = edgePackOd3250.h3250,
-                    pupilLocal3250 = edgePupilOdLocal3250,
-                    eyeHardMaskU83250 = edgeAnatomyMasksOd3250.hardVetoU83250,
-                    eyeSoftMaskU83250 = edgeAnatomyMasksOd3250.softVetoU83250,
-                    pxPerMmGuess3250 = roiSrc.pxPerMmGuessFace
-                )
-            } else {
-                edgePolysOd3250.polylines
-            }
-
-        val cleanedEdgePolysOi3250 =
-            if (USE_DNP_V2_RIM_EXPERIMENT_3250) {
-                filterPeriocularInternalPolys3250(
-                    eyeLabel3250 = "OI",
-                    input3250 = edgePolysOi3250.polylines,
-                    protectedNasalFromAgws3250 = emptyList(),
-                    roiW3250 = edgePackOi3250.w3250,
-                    roiH3250 = edgePackOi3250.h3250,
-                    pupilLocal3250 = edgePupilOiLocal3250,
-                    eyeHardMaskU83250 = edgeAnatomyMasksOi3250.hardVetoU83250,
-                    eyeSoftMaskU83250 = edgeAnatomyMasksOi3250.softVetoU83250,
-                    pxPerMmGuess3250 = roiSrc.pxPerMmGuessFace
-                )
-            } else {
-                edgePolysOi3250.polylines
-            }
-
-        val activePrecalFrame3250 = registeredPrecalFrame3250
-        val officialEdgePolysOd3250 = if (guidedEvidenceOd3250 != null && activePrecalFrame3250 != null)
-            com.dg.precaldnp.vision.PrecalGuidedPolyline3250.annotate3250(
-                cleanedEdgePolysOd3250, guidedEvidenceOd3250, activePrecalFrame3250.pose3250)
-            else cleanedEdgePolysOd3250
-        val officialEdgePolysOi3250 = if (guidedEvidenceOi3250 != null && activePrecalFrame3250 != null)
-            com.dg.precaldnp.vision.PrecalGuidedPolyline3250.annotate3250(
-                cleanedEdgePolysOi3250, guidedEvidenceOi3250, activePrecalFrame3250.pose3250)
-            else cleanedEdgePolysOi3250
+        fun selectPolysForRadial3250(side:String,roi:android.graphics.Rect,w:Int,h:Int,
+            edge:ByteArray,selection:com.dg.precaldnp.vision.PrecalGuidedEvidence3250.Result3250?,
+            pupilGlobal:PointF,pupilLocal:PointF,legacyPxmm:Float,hard:ByteArray?,soft:ByteArray?
+        ):EdgeMapPolylineDebug3250.Result3250 = com.dg.precaldnp.vision.PrecalGuidedPolyline3250.forRadial3250(
+            selection,activePrecalFrame3250?.pose3250,
+            extractSelection = {
+                val raw=EdgeMapPolylineDebug3250.extractAll3250(edge,w,h,roi.left,roi.top,
+                    minAreaPx=0.0,minPerimeterPx=0.0,minPoints=1,approxEpsilonPx=0.0)
+                Log.d("PRECAL_SELECTION_POLYS3250", "side=$side pixels=${countNzU83250(edge)} " +
+                    "contours=${raw.polylines.size} points=${raw.polylines.sumOf{it.pointCount}} " +
+                    "isolatedContours=${raw.polylines.count{it.pointCount==1}} " +
+                    "structuralFilter=false periocularFilter=false")
+                raw
+            },
+            legacy = {
+                val old=buildEdgePolys3250(side,edge,w,h,roi.left,roi.top,legacyPxmm,pupilGlobal)
+                if(USE_DNP_V2_RIM_EXPERIMENT_3250)old.copy(polylines=filterPeriocularInternalPolys3250(
+                    eyeLabel3250=side,input3250=old.polylines,protectedNasalFromAgws3250=emptyList(),
+                    roiW3250=w,roiH3250=h,pupilLocal3250=pupilLocal,
+                    eyeHardMaskU83250=hard,eyeSoftMaskU83250=soft,pxPerMmGuess3250=roiSrc.pxPerMmGuessFace))
+                else old
+            })
+        val edgePolysOd3250=selectPolysForRadial3250("OD",edgePackOd3250.roiRectGlobal3250,
+            edgePackOd3250.w3250,edgePackOd3250.h3250,officialEdgeInputOdU83250,guidedEvidenceOd3250,
+            pm.pupilOdForRoi,edgePupilOdLocal3250,filInputOd3250.pxPerMmGuess3250,edgeAnatomyMasksOd3250.hardVetoU83250,edgeAnatomyMasksOd3250.softVetoU83250)
+        val edgePolysOi3250=selectPolysForRadial3250("OI",edgePackOi3250.roiRectGlobal3250,
+            edgePackOi3250.w3250,edgePackOi3250.h3250,officialEdgeInputOiU83250,guidedEvidenceOi3250,
+            pm.pupilOiForRoi,edgePupilOiLocal3250,filInputOi3250.pxPerMmGuess3250,edgeAnatomyMasksOi3250.hardVetoU83250,edgeAnatomyMasksOi3250.softVetoU83250)
+        val officialEdgePolysOd3250=edgePolysOd3250.polylines
+        val officialEdgePolysOi3250=edgePolysOi3250.polylines
         if (activePrecalFrame3250 != null && (guidedEvidenceOd3250 != null || guidedEvidenceOi3250 != null)) {
             runCatching {
                 val eyes3250 = buildList {
@@ -1663,8 +1649,8 @@ object DnpFacePipeline3250 {
             TAG,
             "DNP_RIM_EXPERIMENT_POLYS3250 " +
                     "source=$officialEdgeInputSource3250 " +
-                    "eyeIrisHardBeforeContours=true browSoftPolyVeto=false " +
-                    "periocularApplied=$USE_DNP_V2_RIM_EXPERIMENT_3250 " +
+                    "imageEyeIrisHardBeforeSelection=true projectedBandVeto=false browSoftPolyVeto=false " +
+                    "periocularApplied=${USE_DNP_V2_RIM_EXPERIMENT_3250 && selectedBand3250 == null} " +
                     "odBefore=${edgePolysOd3250.polylines.size} odAfter=${officialEdgePolysOd3250.size} " +
                     "oiBefore=${edgePolysOi3250.polylines.size} oiAfter=${officialEdgePolysOi3250.size}"
         )

@@ -13,6 +13,26 @@ import org.opencv.core.Rect
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [29], manifest = Config.NONE)
 class PrecalGuidedPolylineTest3250 {
+    @Test fun selectedWhiteCyanBandReachesRadialWithoutLegacyShapeOrPeriocularRejection() {
+        val image=PrecalGuidedEvidence3250.Result3250(7,3,ByteArray(21),ByteArray(21),FloatArray(21),
+            ByteArray(21),IntArray(21){-1},ByteArray(21),ByteArray(21))
+        image.edgeU83250[8]=1;image.origins3250[8]=1;image.priorOnlyU83250[9]=1;image.priorOnlyU83250[10]=1
+        val mask=ByteArray(21);for(i in 8..10)mask[i]=1
+        val pose=PrecalGuidedEvidence3250.Pose3250(3f,30f,0f,4.2f)
+        val frame=PrecalGuidedEvidence3250.Frame3250(7,3,100,200,mask,pose,true,false)
+        val band=PrecalGuidedEvidence3250.selectionBand3250(frame,
+            listOf(PrecalGuidedEvidence3250.PlacedResult3250(100,200,image)))
+        val points=(1..3).map{PointF(it.toFloat(),1f)}
+        val poly=EdgeMapPolylineDebug3250.Polyline3250(points,points.map{PointF(it.x+100,it.y+200)},0.0,4.0,Rect(1,1,3,1),3)
+        val raw=EdgeMapPolylineDebug3250.Result3250(listOf(poly),7,3)
+        val output=PrecalGuidedPolyline3250.forRadial3250(band,pose,{raw},{raw.copy(polylines=emptyList())})
+        assertEquals(1,output.polylines.size)
+        assertEquals(points,output.polylines.single().pointsLocal)
+        assertEquals("PROJECTED_PRECAL",output.polylines.single().precalEvidence3250!!.points3250[1].origin3250.name)
+        val fallback=PrecalGuidedPolyline3250.forRadial3250(null,null,{error("no active band")},{raw.copy(polylines=emptyList())})
+        assertTrue(fallback.polylines.isEmpty())
+    }
+
     @Test fun polylinesCarryRealPointProvenanceAndRegistration() {
         val w=41; val h=31; val direct=ByteArray(w*h); val nms=ByteArray(w*h); val mask=ByteArray(w*h)
         for(x in 4..36) { val i=10*w+x; mask[i]=1; nms[i]=45; if(x<=10||x>=30){direct[i]=1;nms[i]=100} }

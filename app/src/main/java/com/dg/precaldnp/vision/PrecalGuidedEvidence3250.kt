@@ -3,11 +3,11 @@ package com.dg.precaldnp.vision
 import java.util.PriorityQueue
 import kotlin.math.*
 
-/** Consults real NMS pixels near registered source material; never rasterizes prior as evidence. */
+/** Consults image NMS; the explicit white/cyan selection keeps projected Precal provenance separate. */
 object PrecalGuidedEvidence3250 {
     const val HALO_PX3250 = 4f
     const val RECOVERY_MIN_SCORE3250 = 30
-    enum class Origin3250 { NONE, DNP, RECOVERED }
+    enum class Origin3250 { NONE, DNP, RECOVERED, PROJECTED_PRECAL }
     data class PointEvidence3250(val origin3250: Origin3250, val priorDistancePx3250: Float,
         val imageScore3250: Int, val gapId3250: Int)
     data class Pose3250(val txPx3250:Float,val tyPx3250:Float,val rotationDeg3250:Float,val lockedPxmm3250:Float)
@@ -28,6 +28,53 @@ object PrecalGuidedEvidence3250 {
             frame.roiLeft3250,frame.roiTop3250,left,top,w,h)
         if(mask.count{it.toInt()!=0}<8)return null
         return prepare3250(w,h,direct,nms,angles,mask,hard)
+    }
+    data class PlacedResult3250(val left3250:Int,val top3250:Int,val result3250:Result3250)
+    /** The exact white/green + cyan selection shown by the bilateral evidence panel. */
+    fun selectionBand3250(frame:Frame3250,images:List<PlacedResult3250>):Result3250 {
+        require(images.isNotEmpty())
+        val w=frame.width3250;val h=frame.height3250;val n=w*h
+        require(w>0&&h>0&&frame.fitMaskU83250.size==n)
+        val edge=ByteArray(n);val origins=ByteArray(n);val distances=FloatArray(n){Float.POSITIVE_INFINITY}
+        val scores=ByteArray(n);val gaps=IntArray(n){-1};val rejected=ByteArray(n)
+        val cyan=frame.fitMaskU83250.copyOf()
+        for(placed in images) {
+            val image=placed.result3250
+            for(i in image.edgeU83250.indices) {
+                val x=placed.left3250+i%image.width3250-frame.roiLeft3250
+                val y=placed.top3250+i/image.width3250-frame.roiTop3250
+                if(x !in 0 until w||y !in 0 until h)continue
+                val k=y*w+x;val origin=image.origins3250[i].toInt()
+                if(origin==1||(origin==2&&origins[k].toInt()==0)) {
+                    origins[k]=origin.toByte();distances[k]=image.priorDistancePx3250[i]
+                    scores[k]=image.imageScores3250[i];gaps[k]=image.gapIds3250[i]
+                }
+                if(image.priorOnlyU83250[i].toInt()==0)cyan[k]=0
+                if(image.rejectedU83250[i].toInt()!=0)rejected[k]=255.toByte()
+            }
+        }
+        for(i in 0 until n) {
+            if(origins[i].toInt()==0&&cyan[i].toInt()!=0) {
+                origins[i]=3;distances[i]=0f
+            }
+            if(origins[i].toInt()!=0)edge[i]=255.toByte()
+        }
+        return Result3250(w,h,edge,origins,distances,scores,gaps,rejected,cyan)
+    }
+    fun cropResult3250(source:Result3250,sourceLeft:Int,sourceTop:Int,left:Int,top:Int,w:Int,h:Int):Result3250 {
+        require(w>0&&h>0)
+        val n=w*h;val edge=ByteArray(n);val origins=ByteArray(n);val scores=ByteArray(n)
+        val distances=FloatArray(n){Float.POSITIVE_INFINITY};val gaps=IntArray(n){-1}
+        val rejected=ByteArray(n);val cyan=ByteArray(n)
+        for(i in 0 until n) {
+            val x=left+i%w-sourceLeft;val y=top+i/w-sourceTop
+            if(x !in 0 until source.width3250||y !in 0 until source.height3250)continue
+            val j=y*source.width3250+x
+            edge[i]=source.edgeU83250[j];origins[i]=source.origins3250[j];scores[i]=source.imageScores3250[j]
+            distances[i]=source.priorDistancePx3250[j];gaps[i]=source.gapIds3250[j]
+            rejected[i]=source.rejectedU83250[j];cyan[i]=source.priorOnlyU83250[j]
+        }
+        return Result3250(w,h,edge,origins,distances,scores,gaps,rejected,cyan)
     }
     data class Result3250(val width3250: Int, val height3250: Int, val edgeU83250: ByteArray,
         val origins3250: ByteArray, val priorDistancePx3250: FloatArray, val imageScores3250: ByteArray,

@@ -119,6 +119,34 @@ class PrecalRigidRadialAuditTest3250 {
         assertEquals(210.0,row.getDouble("yGlobal"),0.0)
     }
 
+    @Test fun exportsProjectedBandPixelsAsCyanWithExplicitRadialProvenance() {
+        val w=41;val h=31;val direct=ByteArray(w*h);val mask=ByteArray(w*h)
+        for(x in 4..36)mask[10*w+x]=1
+        for(x in 4..10)direct[10*w+x]=1
+        val image=PrecalGuidedEvidence3250.prepare3250(w,h,direct,ByteArray(w*h),FloatArray(w*h){90f},mask)
+        val pose=PrecalGuidedEvidence3250.Pose3250(0f,0f,0f,4.5f)
+        val frame=PrecalGuidedEvidence3250.Frame3250(w,h,100,200,mask,pose,true,false)
+        val result=PrecalGuidedEvidence3250.selectionBand3250(frame,
+            listOf(PrecalGuidedEvidence3250.PlacedResult3250(100,200,image)))
+        val points=(13..36).map{PointF(it.toFloat(),10f)}
+        val poly=EdgeMapPolylineDebug3250.Polyline3250(points,points.map{PointF(it.x+100,it.y+200)},0.0,46.0,
+            org.opencv.core.Rect(13,10,24,1),24)
+        val polys=PrecalGuidedPolyline3250.annotate3250(listOf(poly),result,pose)
+        PrecalGuidedEvidenceRenderer3250.save3250(RuntimeEnvironment.getApplication(),frame,
+            listOf(PrecalGuidedEvidenceRenderer3250.Eye3250("OD",100,200,result,polys)))
+        for(prefix in listOf("PRECAL_GUIDED_EVIDENCE_","PRECAL_GUIDED_POLYS_")) {
+            val bitmap=BitmapFactory.decodeFile(provider.files.entries.single{it.key.startsWith(prefix)}.value.absolutePath)
+            try{assertEquals("Projected candidates retain their provenance color",Color.CYAN,bitmap.getPixel(20,160))}
+            finally{bitmap.recycle()}
+        }
+        val binary=BitmapFactory.decodeFile(provider.files.entries.single{it.key.startsWith("PRECAL_GUIDED_BINARY_")}.value.absolutePath)
+        try{assertEquals(Color.WHITE,binary.getPixel(20,10))}finally{binary.recycle()}
+        val json=JSONObject(provider.files.entries.single{it.key.startsWith("PRECAL_GUIDED_AUDIT_")}.value.readText())
+        assertTrue(json.getBoolean("estimatedPriorPixelsFeedRadial"))
+        val row=json.getJSONArray("eyes").getJSONObject(0).getJSONArray("polylines").getJSONObject(0).getJSONArray("points").getJSONObject(0)
+        assertEquals("PROJECTED_PRECAL",row.getString("origin"))
+    }
+
     @Test fun diagnosticJsonFailureDoesNotBlockRegistrationOrImages() {
         provider.rejectAuditJson=true
         var frame:PrecalGuidedEvidence3250.Frame3250?=null
