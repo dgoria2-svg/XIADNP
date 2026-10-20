@@ -86,6 +86,10 @@ object PrecalFrontGuessRenderer3250 {
                 Log.d("PRECAL_FRONT_GUESS3250","saved=true uri=$uri3250 guess=$guess3250 sourcePxmm=${prior3250.pxPerMm3250} "+
                     "mirrorX=once view=INTERNAL_TO_FRONTAL roi=$roi3250 frame=${prior3250.width3250}x${prior3250.height3250} "+
                     "leftSupport=${prior3250.left3250.support3250} rightSupport=${prior3250.right3250.support3250} authority=false")
+                runCatching {
+                    PrecalRigidRadialAudit3250.save3250(ctx3250,raw3250.identifiedEdgeU83250,
+                        w3250,h3250,source3250,prior3250,od3250,oi3250,guess3250,roi3250)
+                }.onFailure { Log.w("PRECAL_RIGID_RADIAL3250","saved=false reason=${it.message}",it) }
                 uri3250.toString()
             } finally { output3250.recycle();background3250.recycle() }
         } finally { source3250.recycle() }
