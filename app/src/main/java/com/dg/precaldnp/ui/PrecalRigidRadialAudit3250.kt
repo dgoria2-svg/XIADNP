@@ -26,12 +26,26 @@ object PrecalRigidRadialAudit3250 {
 
     fun save3250(ctx:Context,binary:ByteArray,w:Int,h:Int,source:Bitmap,prior:PrecalFrontalPrior3250,
                  od:Point3250,oi:Point3250,guess:Float,roi:Rect,
+                 faceDepth3250: com.dg.precaldnp.vision.FaceDepthAudit3250? = null,
                  onRegistered3250:(com.dg.precaldnp.vision.PrecalGuidedEvidence3250.Frame3250)->Unit = {}) {
         require(w>0&&h>0&&w.toLong()*h==binary.size.toLong())
         val left=checkNotNull(prior.crossLeft3250){"new_precal_capture_requires_cross_reference"}
         val right=checkNotNull(prior.crossRight3250){"new_precal_capture_requires_cross_reference"}
         require(prior.referenceVersion3250=="CROSS65_BILATERAL_V1"&&prior.radialLeft3250.size==800&&prior.radialRight3250.size==800)
-        val scale=PrecalPupilRigidFit3250.correctedGuess3250(guess)
+        // Esta correccion ocurre SOLO tras FaceLandmarker del still facial.
+        // No participa en la calibracion/captura Precal sobre la hoja A4.
+        val meanIrisZ3250 = faceDepth3250?.let {
+            (it.visualLeftIrisZ3250 + it.visualRightIrisZ3250) / 2f
+        }
+        val depthDelta3250 = if (faceDepth3250?.valid3250 == true && meanIrisZ3250 != null)
+            kotlin.math.abs(faceDepth3250.bridgeZ3250 - meanIrisZ3250)
+        else Float.NaN
+        val depthValid3250 = depthDelta3250.isFinite() && depthDelta3250 > 0f && depthDelta3250 < .20f
+        val divisor3250 = if (depthValid3250) 1f + depthDelta3250 else 1.025f
+        val scale=PrecalPupilRigidFit3250.correctedGuess3250(guess,divisor3250)
+        Log.d(TAG,"PRECAL_Z_SCALE3250 source=${if(depthValid3250) "FACE_STILL_Z_EXPERIMENTAL" else "FIXED_FALLBACK"} " +
+            "deltaZ=$depthDelta3250 divisor=$divisor3250 guess=$guess correctedPxmm=$scale " +
+            "metricDepthMm=false templateCalibrationUntouched=true")
         val tr=checkNotNull(PrecalFrontProjection3250.build3250(left,right,prior.pxPerMm3250,od,oi,scale))
         val center=Point3250((od.x3250+oi.x3250)/2-roi.left,(od.y3250+oi.y3250)/2-roi.top)
         val pupils=listOf(Point3250(od.x3250-roi.left,od.y3250-roi.top),Point3250(oi.x3250-roi.left,oi.y3250-roi.top))
@@ -72,7 +86,10 @@ object PrecalRigidRadialAudit3250 {
             })
         val pose=fit.pose3250
         val audit=JSONObject().put("fitSourceSelection","observed source pixels within radial +/-4mm and frontal bounds; full clean source preserved separately; projection uses fit mask").put("diagnosticOnly",!fit.available3250||fit.boundary3250).put("feedsPreRadialEvidence",fit.available3250&&!fit.boundary3250).put("metricScaleAuthority",false).put("transformCount",1).put("referenceVersion",prior.referenceVersion3250)
-            .put("scaleGuess",guess.toDouble()).put("scaleDivisor",1.025).put("lockedPxPerMm",scale.toDouble())
+            .put("scaleGuess",guess.toDouble()).put("scaleDivisor",divisor3250.toDouble())
+            .put("depthCorrectionSource",if(depthValid3250)"FACE_STILL_Z_EXPERIMENTAL" else "FIXED_FALLBACK")
+            .put("bridgeIrisDeltaZ",if(depthValid3250)depthDelta3250.toDouble()else JSONObject.NULL)
+            .put("lockedPxPerMm",scale.toDouble())
             .put("sourcePxPerMm",prior.pxPerMm3250.toDouble()).put("sourceCrosses",JSONArray().put(point(left)).put(point(right)))
             .put("nominalCrossMm",65).put("pupils",JSONArray().put(point(pupils[0])).put(point(pupils[1])))
             .put("roiGlobal",JSONArray(listOf(roi.left,roi.top,roi.right,roi.bottom)))
@@ -157,7 +174,7 @@ object PrecalRigidRadialAudit3250 {
                         for(q in pupils){c.drawLine(q.x3250-6,q.y3250,q.x3250+6,q.y3250,p);c.drawLine(q.x3250,q.y3250-6,q.x3250,q.y3250+6,p)}
                         val support=probes[i].support3250;val pose=poses[i]
                         savePanel(ctx,panel,"PRECAL_BILATERAL_${label}_$stamp.png",listOf(
-                            "BILATERAL $label | escala fija guess/1.025=${f(scale)} px/mm | UNA pose para frente y puente",
+                            "BILATERAL $label | escala GUESS/${f(divisor3250)}=${f(scale)} px/mm | UNA pose para frente y puente",
                             "Blanco DNP | Cian fit mask proyectada | Amarillo mismo pixel | Verde DNP <=2px, naranja 2..6px",
                             "Tx=${f(pose.txPx3250)} Ty=${f(pose.tyPx3250)} giro=${f(pose.rotationDeg3250)} | sin ajustes por ojo",
                             "Soporte OD=${f(support[0]*100)}% OI=${f(support[1]*100)}% puente=${f(support[2]*100)}% | costo=${f(probes[i].costPx3250)}px",
