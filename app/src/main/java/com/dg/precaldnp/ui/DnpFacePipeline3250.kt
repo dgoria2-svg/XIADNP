@@ -2674,6 +2674,18 @@ object DnpFacePipeline3250 {
             filOverInnerMmPerSide3250 = filOverInnerMmPerSide
         )
 
+        // SOLO AUDITORIA: mismas paredes y px/mm V10 por ojo, con tres
+        // hipotesis de profundidad independientes del resultado oficial.
+        // DNP: plano pupilar posterior (px/mm V10 / Z).
+        // PUENTE: pared anterior (px/mm V10 * Z).
+        // PUENTE 2Z: duplicar solo deltaZ (1 + 2 * deltaZ).
+        // NO modifica metricsForUi3250, FIL, OMA, polilineas ni dibujo.
+        val v10ZAudit3250 = V10DepthPlaneZAudit3250.evaluate3250(
+            metrics3250 = metricsForUi3250,
+            depth3250 = iris.faceDepthAudit3250
+        )
+        Log.d(TAG, v10ZAudit3250.logLine3250())
+
         // =============================================================
         // MANUAL BOX - SESION EDITABLE SOLO CON EVIDENCIA RGB #11.
         // No usa #13 ni MIX, ni modifica el cálculo automático.
