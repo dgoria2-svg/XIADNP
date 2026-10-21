@@ -27,6 +27,7 @@ object PrecalRigidRadialAudit3250 {
     fun save3250(ctx:Context,binary:ByteArray,w:Int,h:Int,source:Bitmap,prior:PrecalFrontalPrior3250,
                  od:Point3250,oi:Point3250,guess:Float,roi:Rect,
                  faceDepth3250: com.dg.precaldnp.vision.FaceDepthAudit3250? = null,
+                 poseRadialVeto3250: ByteArray? = null,
                  onRegistered3250:(com.dg.precaldnp.vision.PrecalGuidedEvidence3250.Frame3250)->Unit = {}) {
         require(w>0&&h>0&&w.toLong()*h==binary.size.toLong())
         val left=checkNotNull(prior.crossLeft3250){"new_precal_capture_requires_cross_reference"}
@@ -78,6 +79,166 @@ object PrecalRigidRadialAudit3250 {
         }finally{fitSource.recycle()}
         val lPoints=prior.radialLeft3250.filterNotNull();val rPoints=prior.radialRight3250.filterNotNull()
         require(lPoints.size>=280&&rPoints.size>=280)
+
+        // MATCH RADIAL BINARIO PRE-POLILINEA (sin IrisRadialHole / findContours).
+        // Las cruces estan a 65mm deliberadamente: GUESS = distancia pupilas/65
+        // permite alinear ambas cruces con AMBAS pupilas simultaneamente.
+        // GUESS/Z no lo permite: ese factor se evalua aparte, sin mover origen.
+        val normalizedBinaryRadial3250 = runCatching {
+            val neutralTransform3250 = checkNotNull(
+                PrecalFrontProjection3250.build3250(
+                    left, right, prior.pxPerMm3250, od, oi, guess
+                )
+            )
+            fun localProjected3250(p3250: Point3250?): Point3250? =
+                p3250?.let { q3250 ->
+                    neutralTransform3250.map3250(q3250).let { mapped3250 ->
+                        Point3250(mapped3250.x3250-roi.left,
+                            mapped3250.y3250-roi.top)
+                    }
+                }
+            // La fuente es el contorno radial SELECCIONADO del binario Precal,
+            // 800 direcciones indexadas desde sus cruces, NULL = hueco real.
+            val projectedSourceOd3250 = prior.radialRight3250.map(::localProjected3250)
+            val projectedSourceOi3250 = prior.radialLeft3250.map(::localProjected3250)
+            val mmBetweenCrosses3250 = hypot(
+                right.x3250-left.x3250, right.y3250-left.y3250
+            ) / prior.pxPerMm3250
+            val measuredPupilDistance3250 = hypot(
+                od.x3250-oi.x3250, od.y3250-oi.y3250
+            )
+            val nominalOd3250 = localProjected3250(right)!!
+            val nominalOi3250 = localProjected3250(left)!!
+            val crossOdError3250 = hypot(
+                nominalOd3250.x3250-pupils[0].x3250,
+                nominalOd3250.y3250-pupils[0].y3250
+            )
+            val crossOiError3250 = hypot(
+                nominalOi3250.x3250-pupils[1].x3250,
+                nominalOi3250.y3250-pupils[1].y3250
+            )
+            val crossSepGuessPx3250 = mmBetweenCrosses3250*guess
+            val crossSepDivideZPx3250 = mmBetweenCrosses3250*scale
+            Log.d(TAG,"PRECAL_CROSS65_PUPIL_ALIGNMENT3250 " +
+                "sourceCrossMm=$mmBetweenCrosses3250 reference=65 " +
+                "pupilSepPx=$measuredPupilDistance3250 " +
+                "crossSepGuessPx=$crossSepGuessPx3250 " +
+                "crossSepDivideZPx=$crossSepDivideZPx3250 " +
+                "odErrorGuessPx=$crossOdError3250 " +
+                "oiErrorGuessPx=$crossOiError3250 " +
+                "normalization=PROJECT_SOURCE_800_FROM_CROSSES_THEN_RECAST_FROM_PUPILS " +
+                "scaleAuthority=false")
+
+            val matched3250 =
+                com.dg.precaldnp.vision.PrecalBinaryRadialPose3250.audit3250(
+                    observedBinary3250=binary,
+                    veto3250=poseRadialVeto3250,
+                    w3250=w,h3250=h,
+                    pupilOd3250=pupils[0],
+                    pupilOi3250=pupils[1],
+                    sourceOdProjected3250=projectedSourceOd3250,
+                    sourceOiProjected3250=projectedSourceOi3250,
+                    ppm3250=guess
+                )
+            val baseline3250=matched3250.initial3250
+            val proposal3250=matched3250.best3250
+            Log.d(TAG,"PRECAL_BINARY_RADIAL_MATCH3250 " +
+                "stage=BEFORE_POLYLINES originFace=PUPILS originSource=CROSSES_65MM " +
+                "normalizedAt=GUESS noFindContours=true noMultihit=true " +
+                "poseX=${matched3250.pose3250.tx3250} " +
+                "poseY=${matched3250.pose3250.ty3250} " +
+                "poseRoll=${matched3250.pose3250.rotation3250} " +
+                "baselineOD=${baseline3250.od3250.coverage3250} " +
+                "baselineOI=${baseline3250.oi3250.coverage3250} " +
+                "candidateOD=${proposal3250.od3250.coverage3250} " +
+                "candidateOI=${proposal3250.oi3250.coverage3250} " +
+                "bottomOD=${proposal3250.od3250.bottomCoverage3250} " +
+                "bottomOI=${proposal3250.oi3250.bottomCoverage3250} " +
+                "topOD=${proposal3250.od3250.topCoverage3250} " +
+                "topOI=${proposal3250.oi3250.topCoverage3250} " +
+                "runsOD=${proposal3250.od3250.acceptedRuns3250} " +
+                "runsOI=${proposal3250.oi3250.acceptedRuns3250} " +
+                "scoreBefore=${baseline3250.balancedScore3250} " +
+                "scoreAfter=${proposal3250.balancedScore3250} " +
+                "rawNZ=${matched3250.rawPixels3250} " +
+                "anatomyExcluded=${matched3250.excludedPixels3250} " +
+                "accepted=${matched3250.accepted3250} " +
+                "boundary=${matched3250.boundary3250} " +
+                "evaluated=${matched3250.considered3250} " +
+                "feedsOfficialPose=false affectsV9V10=false")
+
+            val stamp3250=System.currentTimeMillis()
+            for(label3250 in listOf("BEFORE","AFTER")) {
+                val pose3250 = if(label3250=="BEFORE")
+                    com.dg.precaldnp.vision.PrecalBinaryRadialPose3250.Pose3250()
+                    else matched3250.pose3250
+                val probe3250=if(label3250=="BEFORE")
+                    baseline3250 else proposal3250
+                val body3250=Bitmap.createBitmap(w,h,Bitmap.Config.ARGB_8888)
+                try {
+                    val colors3250=IntArray(w*h) { k3250 ->
+                        when {
+                            poseRadialVeto3250?.getOrNull(k3250)?.toInt() != 0 &&
+                                poseRadialVeto3250 != null -> Color.rgb(55,20,28)
+                            binary[k3250].toInt()!=0 -> Color.WHITE
+                            else -> Color.BLACK
+                        }
+                    }
+                    body3250.setPixels(colors3250,0,w,0,0,w,h)
+                    val c3250=Canvas(body3250)
+                    val p3250=Paint().apply {
+                        isAntiAlias=false
+                        style=Paint.Style.FILL
+                        strokeWidth=1f
+                    }
+                    fun drawEye3250(
+                        source3250:List<Point3250?>,
+                        pupil3250:Point3250,
+                        matches3250:com.dg.precaldnp.vision.PrecalBinaryRadialPose3250.EyeProfile3250
+                    ) {
+                        p3250.color=Color.CYAN
+                        val projected3250 =
+                            com.dg.precaldnp.vision.PrecalBinaryRadialPose3250.projected3250(
+                                source3250,pose3250,center
+                            )
+                        for(q3250 in projected3250) if(q3250!=null)
+                            c3250.drawPoint(q3250.x3250,q3250.y3250,p3250)
+                        for(ray3250 in 0 until com.dg.precaldnp.vision.PrecalBinaryRadialPose3250.RAYS3250) {
+                            if(!matches3250.continuous3250[ray3250])continue
+                            val radius3250=matches3250.matchedRadii3250[ray3250]
+                            if(!radius3250.isFinite())continue
+                            val angle3250=2.0*PI*ray3250/
+                                com.dg.precaldnp.vision.PrecalBinaryRadialPose3250.RAYS3250
+                            p3250.color=Color.rgb(80,255,120)
+                            c3250.drawCircle(
+                                pupil3250.x3250+radius3250*cos(angle3250).toFloat(),
+                                pupil3250.y3250+radius3250*sin(angle3250).toFloat(),
+                                1.2f,p3250)
+                        }
+                        p3250.color=Color.MAGENTA
+                        c3250.drawCircle(pupil3250.x3250,pupil3250.y3250,5f,p3250)
+                    }
+                    drawEye3250(projectedSourceOd3250,pupils[0],probe3250.od3250)
+                    drawEye3250(projectedSourceOi3250,pupils[1],probe3250.oi3250)
+                    savePanel(ctx,body3250,
+                        "PRECAL_BINARY_RADIAL_${label3250}_$stamp3250.png",listOf(
+                        "CRUCES 65mm -> PUPILAS | PRE POLILINEAS | GUESS ${f(guess)} | $label3250",
+                        "Blanco FaceCapture | Celeste Precal | Verde radios en serie | Magenta pupilas",
+                        "Rojo oscuro veto ojo/ceja SOLO auditoria | Z no aplica a origen",
+                        "OD=${f(probe3250.od3250.coverage3250)} OI=${f(probe3250.oi3250.coverage3250)} " +
+                            "BOT OD=${f(probe3250.od3250.bottomCoverage3250)} OI=${f(probe3250.oi3250.bottomCoverage3250)}",
+                        "Tx=${f(pose3250.tx3250)} Ty=${f(pose3250.ty3250)} " +
+                            "roll=${f(pose3250.rotation3250)} accepted=${matched3250.accepted3250} " +
+                            "boundary=${matched3250.boundary3250}"
+                    ))
+                } finally {body3250.recycle()}
+            }
+            matched3250
+        }.onFailure { error3250 ->
+            Log.w(TAG,"PRECAL_BINARY_RADIAL_MATCH3250 failed=${error3250.message} " +
+                "auditOnly=true officialUnchanged=true",error3250)
+        }.getOrNull()
+
         val bridgeL=lPoints.maxOf{it.x3250};val bridgeR=rPoints.minOf{it.x3250}
         // Referencia geométrica Precal: hueco entre extremos nasales de sus radios.
         // No confundir con distancia detectada de paredes en la fotografía facial.
@@ -197,6 +358,20 @@ object PrecalRigidRadialAudit3250 {
                 .put("faceBridgeExpectedPxNeutral",(sourceBridgeGapMm3250*guess).toDouble())
                 .put("faceBridgeExpectedPxMultiply",(sourceBridgeGapMm3250*scaleMultiplyZ3250).toDouble())
                 .put("observedBridgeWallsAvailable",false).put("changesMeasurement",false))
+            .put("binaryRadialPrePolyline",normalizedBinaryRadial3250?.let{radial3250 ->
+                    JSONObject().put("auditOnly",true)
+                        .put("reference","CROSSES_65MM_TO_PUPILS")
+                        .put("scaleMode","GUESS_NEUTRAL_ANCHOR")
+                        .put("x",radial3250.pose3250.tx3250.toDouble())
+                        .put("y",radial3250.pose3250.ty3250.toDouble())
+                        .put("roll",radial3250.pose3250.rotation3250.toDouble())
+                        .put("odSupport",radial3250.best3250.od3250.coverage3250.toDouble())
+                        .put("oiSupport",radial3250.best3250.oi3250.coverage3250.toDouble())
+                        .put("odBottom",radial3250.best3250.od3250.bottomCoverage3250.toDouble())
+                        .put("oiBottom",radial3250.best3250.oi3250.bottomCoverage3250.toDouble())
+                        .put("boundary",radial3250.boundary3250)
+                        .put("accepted",radial3250.accepted3250)
+                }?:JSONObject.NULL)
             .put("depthCorrectionSource",if(depthValid3250)"FACE_STILL_Z_EXPERIMENTAL" else "FIXED_FALLBACK")
             .put("bridgeIrisDeltaZ",if(depthValid3250)depthDelta3250.toDouble()else JSONObject.NULL)
             .put("lockedPxPerMm",scale.toDouble())
