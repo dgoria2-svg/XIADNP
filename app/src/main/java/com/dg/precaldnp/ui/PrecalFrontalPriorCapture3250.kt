@@ -37,6 +37,19 @@ object PrecalFrontalPriorCapture3250 {
             require(source3250.width==geometry3250.sourceWidthPx3250 && source3250.height==geometry3250.sourceHeightPx3250)
             PrecalBinaryArchive3250.rectify3250(source3250,PrecalBurstAudit3250.geometry3250(geometry3250))
         } finally { source3250.recycle() }
+        val fullFrame3250 = work3250.metadata3250.optBoolean("frame_box_fully_observed",false)
+        val fraction3250 = work3250.metadata3250.optDouble("observed_fraction",Double.NaN)
+        Log.i("PRECAL_FRAME_COVERAGE3250",
+            "frameBoxFullyObserved=$fullFrame3250 " +
+            "observedFraction=$fraction3250 " +
+            "work=${work3250.width3250}x${work3250.height3250} " +
+            "paperFrameMm=15,190,195,270 " +
+            "auditOnly=true noExtraCaptureGate=true")
+        if (!fullFrame3250) {
+            Log.w("PRECAL_FRAME_COVERAGE3250",
+                "frame_incomplete=true reason=at_least_one_lower_frame_corner_outside_original_photo " +
+                "guidance=reframe_entire_A4_inside_preview")
+        }
         val binary3250=EdgeMapBuilder3250.buildPrecalBinaryFromGray3250(work3250.gray3250,
             work3250.width3250,work3250.height3250,work3250.invalid3250)
         val origin3250=work3250.metadata3250.getJSONArray("origin_in_measurement_rectified_px")
