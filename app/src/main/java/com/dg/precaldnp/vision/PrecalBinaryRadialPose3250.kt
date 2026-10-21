@@ -59,28 +59,25 @@ object PrecalBinaryRadialPose3250 {
         val note3250: String = "audit_only_pre_polyline_no_projected_pixels"
     )
 
-    private fun mapPoint3250(
-        p3250: Point3250,
-        pose3250: Pose3250,
-        center3250: Point3250
-    ): Point3250 {
-        val a3250 = pose3250.rotation3250 * PI / 180.0
-        val co3250 = cos(a3250).toFloat()
-        val si3250 = sin(a3250).toFloat()
-        val dx3250 = p3250.x3250 - center3250.x3250
-        val dy3250 = p3250.y3250 - center3250.y3250
-        return Point3250(
-            center3250.x3250 + co3250 * dx3250 - si3250 * dy3250 + pose3250.tx3250,
-            center3250.y3250 + si3250 * dx3250 + co3250 * dy3250 + pose3250.ty3250
-        )
-    }
-
+    /** Rotacion computada UNA sola vez por pose, no 1600 veces. */
     fun projected3250(
         points3250: List<Point3250?>,
         pose3250: Pose3250,
         center3250: Point3250
-    ): List<Point3250?> = points3250.map { p3250 ->
-        p3250?.let { mapPoint3250(it, pose3250, center3250) }
+    ): List<Point3250?> {
+        val a3250 = pose3250.rotation3250 * PI / 180.0
+        val co3250 = cos(a3250).toFloat()
+        val si3250 = sin(a3250).toFloat()
+        return points3250.map { p3250 ->
+            if (p3250 == null) null else {
+                val dx3250 = p3250.x3250 - center3250.x3250
+                val dy3250 = p3250.y3250 - center3250.y3250
+                Point3250(
+                    center3250.x3250 + co3250 * dx3250 - si3250 * dy3250 + pose3250.tx3250,
+                    center3250.y3250 + si3250 * dx3250 + co3250 * dy3250 + pose3250.ty3250
+                )
+            }
+        }
     }
 
     /**
