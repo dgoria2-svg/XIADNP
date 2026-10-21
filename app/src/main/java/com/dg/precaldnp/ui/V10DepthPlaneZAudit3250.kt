@@ -65,6 +65,48 @@ internal object V10DepthPlaneZAudit3250 {
                 "officialUnchanged=true authority=false"
     }
 
+
+    /**
+     * Autoridad EXPERIMENTAL de métricas (no modifica la pose V10).
+     * DNP usa escala pupilar V10/Z por ojo y conserva su asimetria.
+     * El puente usa las paredes FOTO V10, no la separación heredada OMA,
+     * y escala V10*Z. 2Z sigue siendo contrafactual de log hasta
+     * comprobar estabilidad de varias capturas.
+     *
+     * Si el Z de FaceLandmarker no es utilizable, no modificamos
+     * absolutamente ninguna metrica; devolvemos V10 original.
+     */
+    fun applyPrimaryZ3250(
+        baseline3250: DnpMetrics3250,
+        audit3250: Result3250
+    ): DnpMetrics3250 {
+        if (!audit3250.available3250) return baseline3250
+        val factor3250 = audit3250.factorZ3250
+        if (!factor3250.isFinite() || factor3250 <= 1.0 || factor3250 > 1.20) {
+            return baseline3250
+        }
+        fun scaled3250(mm3250: Double): Double =
+            if (mm3250.isFinite()) mm3250 * factor3250 else mm3250
+        val od3250 = scaled3250(baseline3250.dnpOdMm)
+        val oi3250 = scaled3250(baseline3250.dnpOiMm)
+        val total3250 = if (od3250.isFinite() && oi3250.isFinite()) {
+            od3250 + oi3250
+        } else baseline3250.dnpTotalMm
+        val photoBridge3250 = audit3250.bridgePhotoZ3250
+        val acceptedBridge3250 = photoBridge3250.isFinite() && photoBridge3250 > 0.0
+        return baseline3250.copy(
+            dnpOdMm = od3250,
+            dnpOiMm = oi3250,
+            dnpTotalMm = total3250,
+            npdMm = scaled3250(baseline3250.npdMm),
+            bridgeMm = if (acceptedBridge3250) photoBridge3250 else baseline3250.bridgeMm,
+            bridgePupilLineMm = if (acceptedBridge3250) photoBridge3250
+                else baseline3250.bridgePupilLineMm
+            // bridgeOmaMm, bridgeDnpMm, PN, alturas y escala V10
+            // se dejan INTACTOS por ser mediciones con otra semantica.
+        )
+    }
+
     fun evaluate3250(
         metrics3250: DnpMetrics3250,
         depth3250: FaceDepthAudit3250?
@@ -116,7 +158,7 @@ internal object V10DepthPlaneZAudit3250 {
             dnpOiZ3250 = dnpOi3250 * factorZ3250,
             dnpTotalZ3250 = (dnpOd3250 + dnpOi3250) * factorZ3250,
             // bridgePupilLine = gapOdPx/pxmmV10OD + gapOiPx/pxmmV10OI.
-            // Al dividir ambas escalas de puente por el mismo factor,
+            // Al MULTIPLICAR ambas escalas de puente por el mismo factor,
             // equivale a bridgePupilLine/factor (manteniendo asimetria).
             bridgePhotoV103250 = bridgePhoto3250,
             bridgePhotoZ3250 = bridgePhoto3250 / factorZ3250,
