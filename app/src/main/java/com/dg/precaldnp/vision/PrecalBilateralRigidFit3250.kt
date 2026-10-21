@@ -5,6 +5,10 @@ import kotlin.math.*
 
 /** One SE(2) transform for the entire observed front. Scale is fixed by the caller. */
 object PrecalBilateralRigidFit3250 {
+    // Giro residual respecto de la proyeccion nominal del FIL frontal.
+    // R0 nasal pertenece al FIL, NO es una marca detectable en la foto facial.
+    private const val MAX_GLOBAL_ROLL_DEG_3250 = 5f
+    private const val ROLL_BOUNDARY_MARGIN_DEG_3250 = 0.25f
     data class Sample3250(val point3250:Point3250,val region3250:Int,val weight3250:Float=1f)
     data class Pose3250(val center3250:Point3250,val txPx3250:Float=0f,val tyPx3250:Float=0f,val rotationDeg3250:Float=0f) {
         fun map3250(p:Point3250):Point3250 {
@@ -82,14 +86,21 @@ object PrecalBilateralRigidFit3250 {
             val oldMovement=abs(best.txPx3250)+abs(best.tyPx3250)+abs(best.rotationDeg3250)
             if(cost<score-1e-5f||(abs(cost-score)<=1e-5f&&movement<oldMovement)){best=p;score=cost}
         }
-        for(a in -20..20 step 2)for(y in -8..8)for(x in -4..4)tryPose(Pose3250(center,x*ppm,y*ppm,a.toFloat()))
+        // El frontal se orienta una sola vez mediante la proyeccion nominal:
+        // reflejo OD/OI + linea pupilar. Solo se permite el giro residual de calce.
+        for(a in -5..5)for(y in -8..8)for(x in -4..4)
+            tryPose(Pose3250(center,x*ppm,y*ppm,a.toFloat()))
         val coarse=best
-        for(a in -8..8)for(y in -3..3)for(x in -3..3)
-            tryPose(Pose3250(center,coarse.txPx3250+x*.25f*ppm,coarse.tyPx3250+y*.25f*ppm,coarse.rotationDeg3250+a*.25f))
+        for(a in -4..4)for(y in -3..3)for(x in -3..3) {
+            val angle3250=coarse.rotationDeg3250+a*.25f
+            if(abs(angle3250)<=MAX_GLOBAL_ROLL_DEG_3250)
+                tryPose(Pose3250(center,coarse.txPx3250+x*.25f*ppm,
+                    coarse.tyPx3250+y*.25f*ppm,angle3250))
+        }
         val after=evaluate(best,true)
         val available=after.contacts3250.count{it.region3250==0&&it.observed3250!=null}>=8&&
             after.contacts3250.count{it.region3250==1&&it.observed3250!=null}>=8
-        val boundary=abs(best.txPx3250)>=4.74f*ppm||abs(best.tyPx3250)>=8.74f*ppm||abs(best.rotationDeg3250)>=21.99f
+        val boundary=abs(best.txPx3250)>=4.74f*ppm||abs(best.tyPx3250)>=8.74f*ppm||abs(best.rotationDeg3250)>=MAX_GLOBAL_ROLL_DEG_3250-ROLL_BOUNDARY_MARGIN_DEG_3250
         return Result3250(available,if(available)"bilateral_rigid_diagnostic_only"else "insufficient_bilateral_target",best,before,after,boundary)
     }
 }
