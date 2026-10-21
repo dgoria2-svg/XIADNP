@@ -96,6 +96,8 @@ object DnpFacePipeline3250 {
     private const val DEBUG_DNP_V2_SIX_IMAGES_3250 = false
     // Costly, diagnostic-only multi-rank radial shadow selector: OFF by default.
     private const val DEBUG_MULTIHIT_DENSE_RUN_SHADOW_3250 = false
+    // Auditoria de ramales: NO afecta el radial, la pose activa ni las polis oficiales.
+    private const val DEBUG_SHAVER_AUDIT_3250 = true
 
     // Geometría temporal de referencia: conserva el ancho por ojo de la lógica
     // legacy, pero acerca la altura del ROI al gray de referencia (~306 px
@@ -1637,6 +1639,62 @@ object DnpFacePipeline3250 {
             pm.pupilOiForRoi,edgePupilOiLocal3250,filInputOi3250.pxPerMmGuess3250,edgeAnatomyMasksOi3250.hardVetoU83250,edgeAnatomyMasksOi3250.softVetoU83250)
         val officialEdgePolysOd3250=edgePolysOd3250.polylines
         val officialEdgePolysOi3250=edgePolysOi3250.polylines
+
+        if (DEBUG_SHAVER_AUDIT_3250) {
+            fun dumpShaver3250(
+                side3250:String,
+                polys3250:List<EdgeMapPolylineDebug3250.Polyline3250>,
+                pupil3250:PointF,
+                evidence3250:com.dg.precaldnp.vision.PrecalGuidedEvidence3250.Result3250?
+            ) {
+                if (evidence3250==null) {
+                    Log.d("SHAVER_AUDIT3250","side=$side3250 active=false reason=no_guided_provenance")
+                    return
+                }
+                val result3250=com.dg.precaldnp.vision.PrecalPolylineShaverAudit3250.audit3250(
+                    polys3250,pupil3250,evidence3250.origins3250,evidence3250.width3250,evidence3250.height3250)
+                Log.d("SHAVER_AUDIT3250","side=$side3250 active=true officialUnchanged=true " +
+                    "polyCount=${polys3250.size} trunks=${result3250.trunkIds3250.size} " +
+                    "candidates=${result3250.candidates3250.size} suggested=${result3250.suggestedIds3250.size} " +
+                    "internalBranchesNotSplit=true")
+                result3250.candidates3250.filter{it.suggestShave3250}.take(80).forEach{c3250->
+                    Log.d("SHAVER_BRANCH3250","side=$side3250 poly=${c3250.polyId3250} " +
+                        "trunk=${c3250.trunkId3250} len=${c3250.lengthPx3250} " +
+                        "join=${c3250.joinPx3250} exitDeg=${c3250.exitAngleDeg3250} " +
+                        "inwardPx=${c3250.inwardPx3250} observed=${c3250.observedFraction3250} " +
+                        "proposed=SHAVE auditOnly=true")
+                }
+                val bmp3250=Bitmap.createBitmap(evidence3250.width3250,evidence3250.height3250,Bitmap.Config.ARGB_8888)
+                try{
+                    val canvas3250=android.graphics.Canvas(bmp3250)
+                    canvas3250.drawColor(Color.BLACK)
+                    val paint3250=android.graphics.Paint().apply{
+                        isAntiAlias=false
+                        style=android.graphics.Paint.Style.STROKE
+                        strokeWidth=1f
+                    }
+                    polys3250.forEachIndexed{idx3250,poly3250->
+                        paint3250.color=when(idx3250){
+                            in result3250.suggestedIds3250->Color.RED
+                            in result3250.trunkIds3250->Color.CYAN
+                            else->Color.WHITE
+                        }
+                        val pts3250=poly3250.pointsLocal
+                        for(k3250 in 1 until pts3250.size)canvas3250.drawLine(
+                            pts3250[k3250-1].x,pts3250[k3250-1].y,
+                            pts3250[k3250].x,pts3250[k3250].y,paint3250)
+                    }
+                    paint3250.color=Color.YELLOW
+                    canvas3250.drawCircle(pupil3250.x,pupil3250.y,4f,paint3250)
+                    PrecalRigidRadialAudit3250.savePng(ctx,bmp3250,"SHAVER_AUDIT_${side3250}_3250.png")
+                }finally{bmp3250.recycle()}
+            }
+            runCatching {
+                dumpShaver3250("OD",officialEdgePolysOd3250,edgePupilOdLocal3250,guidedEvidenceOd3250)
+                dumpShaver3250("OI",officialEdgePolysOi3250,edgePupilOiLocal3250,guidedEvidenceOi3250)
+            }.onFailure{Log.w("SHAVER_AUDIT3250","renderFailed reason=${it.message}",it)}
+        }
+
         if (activePrecalFrame3250 != null && (guidedEvidenceOd3250 != null || guidedEvidenceOi3250 != null)) {
             runCatching {
                 val eyes3250 = buildList {
