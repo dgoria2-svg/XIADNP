@@ -105,6 +105,80 @@ object PrecalRigidRadialAudit3250 {
             if(n==0)emptyList()else List(n){points[it*points.size/n]}
         }
         val fit=PrecalBilateralRigidFit3250.fit3250(samples,center,binary,w,h,scale)
+
+        // Segunda pose experimental: continuidad de la pared observada, sin Precal guiado.
+        // Conserva el anclaje nominal en pupilas, el mismo frontal rigido y el giro +/-5.
+        // NO reemplaza fit.pose ni alimenta el radial hasta validacion visual.
+        val continuityAudit3250=runCatching {
+            val odCurve3250=rPoints.map { q3250->
+                val p3250=tr.map3250(q3250)
+                Point3250(p3250.x3250-roi.left,p3250.y3250-roi.top)
+            }
+            val oiCurve3250=lPoints.map { q3250->
+                val p3250=tr.map3250(q3250)
+                Point3250(p3250.x3250-roi.left,p3250.y3250-roi.top)
+            }
+            val continuous3250=com.dg.precaldnp.vision.PrecalContinuousPoseAudit3250.audit3250(
+                binary,w,h,pupils[0],pupils[1],odCurve3250,oiCurve3250,
+                center,fit.pose3250,scale)
+            Log.d(TAG,"PRECAL_CONTINUITY_POSE3250 " +
+                "anchor=PUPILS source=DNP_OBSERVED_ONLY noProjectedPixels=true " +
+                "officialUnchanged=true zMode=DIVIDE_Z scalePxmm=$scale " +
+                "baselineRot=${fit.pose3250.rotationDeg3250} " +
+                "candidateRot=${continuous3250.pose3250.rotationDeg3250} " +
+                "deltaX=${continuous3250.pose3250.txPx3250-fit.pose3250.txPx3250} " +
+                "deltaY=${continuous3250.pose3250.tyPx3250-fit.pose3250.tyPx3250} " +
+                "beforeScore=${continuous3250.before3250.score3250} " +
+                "afterScore=${continuous3250.after3250.score3250} " +
+                "beforeOD=${continuous3250.before3250.od3250} " +
+                "beforeOI=${continuous3250.before3250.oi3250} " +
+                "afterOD=${continuous3250.after3250.od3250} " +
+                "afterOI=${continuous3250.after3250.oi3250} " +
+                "runsOD=${continuous3250.after3250.odRuns3250} " +
+                "runsOI=${continuous3250.after3250.oiRuns3250} " +
+                "rawPixels=${continuous3250.evidence3250.originalPixels3250} " +
+                "keptPixels=${continuous3250.evidence3250.keptPixels3250} " +
+                "excludedEyePixels=${continuous3250.evidence3250.excludedEyePixels3250} " +
+                "candidateAccepted=${continuous3250.accepted3250} " +
+                "evaluated=${continuous3250.evaluated3250}")
+            // Dibujo reproducible: blanco = DNP observado CONTINUO fuera de ojos,
+            // naranja = frontal activo, celeste = pose candidata; misma escala.
+            val bmp3250=Bitmap.createBitmap(w,h,Bitmap.Config.ARGB_8888)
+            try {
+                val px3250=IntArray(w*h){idx3250->
+                    if(continuous3250.evidence3250.binary3250[idx3250].toInt()!=0)
+                        Color.WHITE else Color.BLACK
+                }
+                bmp3250.setPixels(px3250,0,w,0,0,w,h)
+                val c3250=Canvas(bmp3250)
+                val paint3250=Paint().apply{isAntiAlias=false;strokeWidth=1f}
+                fun drawPose3250(pose3250:PrecalBilateralRigidFit3250.Pose3250,color3250:Int) {
+                    paint3250.color=color3250
+                    for(poly3250 in listOf(odCurve3250,oiCurve3250)) {
+                        for(index3250 in poly3250.indices step 2){
+                            val q3250=pose3250.map3250(poly3250[index3250])
+                            if(q3250.x3250>=0f&&q3250.y3250>=0f&&q3250.x3250<w&&q3250.y3250<h)
+                                c3250.drawPoint(q3250.x3250,q3250.y3250,paint3250)
+                        }
+                    }
+                }
+                drawPose3250(fit.pose3250,Color.rgb(255,135,25))
+                drawPose3250(continuous3250.pose3250,Color.CYAN)
+                paint3250.color=Color.MAGENTA
+                for(p3250 in pupils){
+                    c3250.drawCircle(p3250.x3250,p3250.y3250,4f,paint3250)
+                }
+                savePanel(ctx,bmp3250,"PRECAL_CONTINUITY_POSE_${System.currentTimeMillis()}.png",listOf(
+                    "PUPIL-ANCHORED CONTINUITY | solo auditoria | Z GUESS/divisor",
+                    "Blanco DNP continuo | Naranja pose actual | Celeste candidata | Magenta pupilas",
+                    "Score antes=${f(continuous3250.before3250.score3250)} despues=${f(continuous3250.after3250.score3250)}",
+                    "OD=${f(continuous3250.after3250.od3250)} OI=${f(continuous3250.after3250.oi3250)} giro=${f(continuous3250.pose3250.rotationDeg3250)}",
+                    "Propuesta aceptable=${continuous3250.accepted3250} | NO ALIMENTA RADIAL"
+                ))
+            } finally {bmp3250.recycle()}
+            continuous3250
+        }.onFailure{Log.w(TAG,"PRECAL_CONTINUITY_POSE3250 failed=${it.message}",it)}.getOrNull()
+
         val stamp=System.currentTimeMillis()
         fun point(p:Point3250?)=p?.let{JSONArray().put(it.x3250.toDouble()).put(it.y3250.toDouble())}?:JSONObject.NULL
         fun probeJson(probe:PrecalBilateralRigidFit3250.Probe3250)=JSONObject().put("costPx",probe.costPx3250.toDouble())
@@ -133,6 +207,19 @@ object PrecalRigidRadialAudit3250 {
             .put("available",fit.available3250).put("reason",fit.reason3250).put("atSearchBoundary",fit.boundary3250)
             .put("sourceSamples",samples.size).put("before",probeJson(fit.before3250)).put("after",probeJson(fit.after3250))
             .put("objective","balanced whole-front source binary to target EDT; top source weight 0.2; bridge weight 0.1")
+            .put("continuityPoseAudit",continuityAudit3250?.let{c3250->
+                JSONObject().put("auditOnly",true).put("anchor","PUPILS")
+                    .put("observedSourceOnly",true)
+                    .put("zActive","DIVIDE_Z")
+                    .put("rot",c3250.pose3250.rotationDeg3250.toDouble())
+                    .put("tx",c3250.pose3250.txPx3250.toDouble())
+                    .put("ty",c3250.pose3250.tyPx3250.toDouble())
+                    .put("beforeScore",c3250.before3250.score3250.toDouble())
+                    .put("afterScore",c3250.after3250.score3250.toDouble())
+                    .put("odContinuous",c3250.after3250.od3250.toDouble())
+                    .put("oiContinuous",c3250.after3250.oi3250.toDouble())
+                    .put("candidateAccepted",c3250.accepted3250)
+            }?:JSONObject.NULL)
             .put("filScaleYAppliedToObservedBinary",false)
         Log.d(TAG,"transformCount=1 crossVeto=true guess=${f(guess)} lockedPxmm=${f(scale)} "+
             "tx=${f(pose.txPx3250)} ty=${f(pose.tyPx3250)} rot=${f(pose.rotationDeg3250)} "+
