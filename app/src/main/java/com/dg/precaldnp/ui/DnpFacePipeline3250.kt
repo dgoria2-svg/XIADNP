@@ -2812,7 +2812,8 @@ object DnpFacePipeline3250 {
             String.format(
                 Locale.US,
                 "DNP_FINAL_AUTHORITY3250 source=%s pxmmOd=%.3f pxmmOi=%.3f pupilDistPx=%.1f dnpTotalMm=%.2f",
-                "v10_rgb11",
+                if (v10ZAudit3250.available3250) "v10_rgb11_pupil_z"
+                    else "v10_rgb11",
                 metricsForUi3250.pxPerMmOd3250,
                 metricsForUi3250.pxPerMmOi3250,
                 dnpPupilDistPx3250,
@@ -2849,7 +2850,11 @@ object DnpFacePipeline3250 {
 
         Log.d(
             TAG,
-            "RENDER_SINGLE3250 shown=$finalUriStr3250 authority=V10_RGB11"
+            "RENDER_SINGLE3250 shown=$finalUriStr3250 " +
+                "poseAuthority=V10_RGB11 metricAuthority=" +
+                (if (v10ZAudit3250.available3250) "V10_PUPIL_Z_BRIDGE_PHOTO_Z"
+                    else "V10_RAW_FALLBACK") +
+                " bridge2Z=EXPERIMENT_ONLY"
         )
 
         val finalAnnotated3250 =
