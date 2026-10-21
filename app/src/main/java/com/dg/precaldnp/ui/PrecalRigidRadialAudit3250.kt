@@ -84,6 +84,7 @@ object PrecalRigidRadialAudit3250 {
         // Las cruces estan a 65mm deliberadamente: GUESS = distancia pupilas/65
         // permite alinear ambas cruces con AMBAS pupilas simultaneamente.
         // GUESS/Z no lo permite: ese factor se evalua aparte, sin mover origen.
+        var crossAnchoredForPose3250 = false
         val normalizedBinaryRadial3250 = runCatching {
             val neutralTransform3250 = checkNotNull(
                 PrecalFrontProjection3250.build3250(
@@ -119,6 +120,9 @@ object PrecalRigidRadialAudit3250 {
             )
             val crossSepGuessPx3250 = mmBetweenCrosses3250*guess
             val crossSepDivideZPx3250 = mmBetweenCrosses3250*scale
+            crossAnchoredForPose3250 =
+                abs(mmBetweenCrosses3250-65f)<.05f &&
+                crossOdError3250<.5f && crossOiError3250<.5f
             Log.d(TAG,"PRECAL_CROSS65_PUPIL_ALIGNMENT3250 " +
                 "sourceCrossMm=$mmBetweenCrosses3250 reference=65 " +
                 "pupilSepPx=$measuredPupilDistance3250 " +
@@ -126,7 +130,7 @@ object PrecalRigidRadialAudit3250 {
                 "crossSepDivideZPx=$crossSepDivideZPx3250 " +
                 "odErrorGuessPx=$crossOdError3250 " +
                 "oiErrorGuessPx=$crossOiError3250 " +
-                "crossAnchored=${abs(mmBetweenCrosses3250-65f)<.05f && crossOdError3250<.5f && crossOiError3250<.5f} " +
+                "crossAnchored=$crossAnchoredForPose3250 " +
                 "normalization=PROJECT_SOURCE_800_FROM_CROSSES_THEN_RECAST_FROM_PUPILS " +
                 "scaleAuthority=false")
 
@@ -170,7 +174,7 @@ object PrecalRigidRadialAudit3250 {
                 "accepted=${matched3250.accepted3250} " +
                 "boundary=${matched3250.boundary3250} " +
                 "evaluated=${matched3250.considered3250} " +
-                "feedsOfficialPose=false affectsV9V10=false")
+                "feedsOfficialPose=pending_gate affectsV9V10=via_selection_band_only")
 
             val stamp3250=System.currentTimeMillis()
             for(label3250 in listOf("BEFORE","AFTER")) {
@@ -243,6 +247,35 @@ object PrecalRigidRadialAudit3250 {
             Log.w(TAG,"PRECAL_BINARY_RADIAL_MATCH3250 failed=${error3250.message} " +
                 "auditOnly=true officialUnchanged=true",error3250)
         }.getOrNull()
+
+        // La prueba binaria radial esta terminada ANTES de findContours.
+        // Comprobaciones bilaterales estrictas: ambas paredes inferiores,
+        // continuidad real y error radial bajo. Si falla, volvemos EXACTAMENTE
+        // a la pose bilateral previa sin alterar su proyeccion ni su escala.
+        val radialPoseAcceptedForBand3250 = normalizedBinaryRadial3250?.takeIf { candidate3250 ->
+            val proposal3250 = candidate3250.best3250
+            val origin3250 = candidate3250.initial3250
+            val od3250 = proposal3250.od3250
+            val oi3250 = proposal3250.oi3250
+            crossAnchoredForPose3250 &&
+                candidate3250.accepted3250 && !candidate3250.boundary3250 &&
+                proposal3250.balancedScore3250 >= origin3250.balancedScore3250 + .07f &&
+                od3250.coverage3250 >= .30f && oi3250.coverage3250 >= .30f &&
+                od3250.bottomCoverage3250 >= .30f && oi3250.bottomCoverage3250 >= .30f &&
+                od3250.matchedRays3250 >= 180 && oi3250.matchedRays3250 >= 180 &&
+                od3250.meanErrorPx3250.isFinite() && od3250.meanErrorPx3250 <= 2.5f &&
+                oi3250.meanErrorPx3250.isFinite() && oi3250.meanErrorPx3250 <= 2.5f
+        }
+        Log.d(TAG, "PRECAL_BINARY_RADIAL_GATE3250 " +
+            "selected=${radialPoseAcceptedForBand3250 != null} " +
+            "crossAnchored=$crossAnchoredForPose3250 " +
+            "accepted=${normalizedBinaryRadial3250?.accepted3250} " +
+            "odCoverage=${normalizedBinaryRadial3250?.best3250?.od3250?.coverage3250} " +
+            "oiCoverage=${normalizedBinaryRadial3250?.best3250?.oi3250?.coverage3250} " +
+            "bottomOD=${normalizedBinaryRadial3250?.best3250?.od3250?.bottomCoverage3250} " +
+            "bottomOI=${normalizedBinaryRadial3250?.best3250?.oi3250?.bottomCoverage3250} " +
+            "fallback=EXISTING_BILATERAL_GUESS_DIVIDE_Z " +
+            "stage=BEFORE_POLYLINES")
 
         val bridgeL=lPoints.maxOf{it.x3250};val bridgeR=rPoints.minOf{it.x3250}
         // Referencia geométrica Precal: hueco entre extremos nasales de sus radios.
@@ -353,8 +386,45 @@ object PrecalRigidRadialAudit3250 {
                     .put("observed",point(contact.observed3250)).put("region",contact.region3250)
                     .put("distancePx",if(contact.distancePx3250.isFinite())contact.distancePx3250.toDouble()else JSONObject.NULL)) }
             })
+        // Una sola pose de todo el frente. Seleccion radial si esta certificada;
+        // la bilateral de siempre queda como fallback sin cambios.
+        val activeRadialPose3250 = radialPoseAcceptedForBand3250?.let {
+            PrecalBilateralRigidFit3250.Pose3250(
+                center,
+                it.pose3250.tx3250,
+                it.pose3250.ty3250,
+                it.pose3250.rotation3250
+            )
+        }
+        val activePose3250 = activeRadialPose3250 ?: fit.pose3250
+        val activeScale3250 = if (activeRadialPose3250 != null) guess else scale
+        val activeTransform3250 = if (activeRadialPose3250 != null)
+            checkNotNull(PrecalFrontProjection3250.build3250(
+                left,right,prior.pxPerMm3250,od,oi,guess
+            )) else tr
+        val activePoseSource3250 = if (activeRadialPose3250 != null)
+            "BINARY_RADIAL_PRE_POLYLINE_GUESS_CROSS65" else "BILATERAL_LEGACY_GUESS_DIVIDE_Z"
+        val activeAvailable3250 = activeRadialPose3250 != null ||
+            (fit.available3250 && !fit.boundary3250)
+        Log.d(TAG, "PRECAL_POSE_AUTHORITY3250 " +
+            "source=$activePoseSource3250 " +
+            "tx=${activePose3250.txPx3250} ty=${activePose3250.tyPx3250} " +
+            "rotation=${activePose3250.rotationDeg3250} " +
+            "pxmmProjection=$activeScale3250 " +
+            "available=$activeAvailable3250 " +
+            "fallbackOriginalPose=${activeRadialPose3250 == null} " +
+            "cross65Aligned=$crossAnchoredForPose3250 " +
+            "feedsPreRadialSelectionBand=$activeAvailable3250 " +
+            "oneBilateralTransform=true modifiesV10Directly=false")
         val pose=fit.pose3250
-        val audit=JSONObject().put("fitSourceSelection","observed source pixels within radial +/-4mm and frontal bounds; full clean source preserved separately; projection uses fit mask").put("diagnosticOnly",!fit.available3250||fit.boundary3250).put("feedsPreRadialEvidence",fit.available3250&&!fit.boundary3250).put("metricScaleAuthority",false).put("transformCount",1).put("referenceVersion",prior.referenceVersion3250)
+        val audit=JSONObject().put("fitSourceSelection","observed source pixels within radial +/-4mm and frontal bounds; full clean source preserved separately; projection uses fit mask").put("diagnosticOnly",!fit.available3250||fit.boundary3250).put("feedsPreRadialEvidence",fit.available3250&&!fit.boundary3250).put("metricScaleAuthority",false) .put("transformCount",1).put("referenceVersion",prior.referenceVersion3250)
+            .put("activePoseSource",activePoseSource3250)
+            .put("activePoseForSelectionBand",JSONObject()
+                .put("txPx",activePose3250.txPx3250.toDouble())
+                .put("tyPx",activePose3250.tyPx3250.toDouble())
+                .put("rotationDeg",activePose3250.rotationDeg3250.toDouble())
+                .put("pxPerMm",activeScale3250.toDouble())
+                .put("available",activeAvailable3250))
             .put("scaleGuess",guess.toDouble()).put("scaleDivisor",divisor3250.toDouble())
             .put("zDirectionAudit",JSONObject().put("active","DIVIDE_Z").put("neutralPxPerMm",guess.toDouble())
                 .put("dividePxPerMm",scale.toDouble()).put("multiplyPxPerMm",scaleMultiplyZ3250.toDouble())
@@ -410,26 +480,33 @@ object PrecalRigidRadialAudit3250 {
         val fitRender=Bitmap.createBitmap(sourcePixels,source.width,source.height,Bitmap.Config.ARGB_8888)
         val background=Bitmap.createBitmap(IntArray(w*h){if(binary[it].toInt()!=0)Color.WHITE else Color.BLACK},w,h,Bitmap.Config.ARGB_8888)
         try {
-            fun projected(pose:PrecalBilateralRigidFit3250.Pose3250):Bitmap {
+            fun projected(
+                pose:PrecalBilateralRigidFit3250.Pose3250,
+                projection:PrecalFrontProjection3250.Transform3250 = tr
+            ):Bitmap {
                 val a=pose.rotationDeg3250*PI/180;val co=cos(a).toFloat();val si=sin(a).toFloat()
-                val x=tr.tx3250-roi.left;val y=tr.ty3250-roi.top
+                val x=projection.tx3250-roi.left;val y=projection.ty3250-roi.top
                 val tx=center.x3250-co*center.x3250+si*center.y3250+co*x-si*y+pose.txPx3250
                 val ty=center.y3250-si*center.x3250-co*center.y3250+si*x+co*y+pose.tyPx3250
-                val matrix=Matrix().apply{setValues(floatArrayOf(co*tr.a3250-si*tr.c3250,co*tr.b3250-si*tr.d3250,tx,
-                    si*tr.a3250+co*tr.c3250,si*tr.b3250+co*tr.d3250,ty,0f,0f,1f))}
+                val matrix=Matrix().apply{setValues(floatArrayOf(co*projection.a3250-si*projection.c3250,co*projection.b3250-si*projection.d3250,tx,
+                    si*projection.a3250+co*projection.c3250,si*projection.b3250+co*projection.d3250,ty,0f,0f,1f))}
                 return Bitmap.createBitmap(w,h,Bitmap.Config.ARGB_8888).also { bitmap ->
                     val c=Canvas(bitmap);c.drawColor(Color.BLACK);c.drawBitmap(fitRender,matrix,Paint().apply{isFilterBitmap=false;isAntiAlias=false})
                 }
             }
-            val registeredBitmap=projected(fit.pose3250)
+            val registeredBitmap=projected(activePose3250, activeTransform3250)
             try {
                 val registeredPixels=IntArray(w*h)
                 registeredBitmap.getPixels(registeredPixels,0,w,0,0,w,h)
                 onRegistered3250(com.dg.precaldnp.vision.PrecalGuidedEvidence3250.Frame3250(
                     w,h,roi.left,roi.top,ByteArray(w*h){if((registeredPixels[it] and 255)>127)255.toByte()else 0},
                     com.dg.precaldnp.vision.PrecalGuidedEvidence3250.Pose3250(
-                        pose.txPx3250,pose.tyPx3250,pose.rotationDeg3250,scale),
-                    fit.available3250,fit.boundary3250,prior.referenceVersion3250))
+                        activePose3250.txPx3250,activePose3250.tyPx3250,
+                        activePose3250.rotationDeg3250,activeScale3250),
+                    activeAvailable3250,!activeAvailable3250,prior.referenceVersion3250))
+                if (activeRadialPose3250 != null) {
+                    savePng(ctx,registeredBitmap,"PRECAL_RADIAL_ACTIVE_PROJECTED_$stamp.png")
+                }
             }finally{registeredBitmap.recycle()}
             savePng(ctx,background,"PRECAL_DNP_BINARY_$stamp.png")
             savePng(ctx,source,"PRECAL_SOURCE_CROSS_VETO_BINARY_$stamp.png")
