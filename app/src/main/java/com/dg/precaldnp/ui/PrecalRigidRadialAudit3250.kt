@@ -126,6 +126,7 @@ object PrecalRigidRadialAudit3250 {
                 "crossSepDivideZPx=$crossSepDivideZPx3250 " +
                 "odErrorGuessPx=$crossOdError3250 " +
                 "oiErrorGuessPx=$crossOiError3250 " +
+                "crossAnchored=${abs(mmBetweenCrosses3250-65f)<.05f && crossOdError3250<.5f && crossOiError3250<.5f} " +
                 "normalization=PROJECT_SOURCE_800_FROM_CROSSES_THEN_RECAST_FROM_PUPILS " +
                 "scaleAuthority=false")
 
@@ -158,6 +159,10 @@ object PrecalRigidRadialAudit3250 {
                 "topOI=${proposal3250.oi3250.topCoverage3250} " +
                 "runsOD=${proposal3250.od3250.acceptedRuns3250} " +
                 "runsOI=${proposal3250.oi3250.acceptedRuns3250} " +
+                "matchedOD=${proposal3250.od3250.matchedRays3250} " +
+                "matchedOI=${proposal3250.oi3250.matchedRays3250} " +
+                "radialErrorODPx=${proposal3250.od3250.meanErrorPx3250} " +
+                "radialErrorOIPx=${proposal3250.oi3250.meanErrorPx3250} " +
                 "scoreBefore=${baseline3250.balancedScore3250} " +
                 "scoreAfter=${proposal3250.balancedScore3250} " +
                 "rawNZ=${matched3250.rawPixels3250} " +
