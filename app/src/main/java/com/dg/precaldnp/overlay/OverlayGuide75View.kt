@@ -49,6 +49,25 @@ class OverlayGuide75View @JvmOverloads constructor(
             color = 0x88000000.toInt()
         }
 
+    // Guia A4 real: el circulo esta en (105,91.805) mm; el frontal,
+    // en x=15..195, y=190..270 mm. Geometria de PANTALLA, nunca del FIL.
+    private val paperGuidePaint3250 = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeWidth = 1.5f
+        color = 0xAAFFFFFF.toInt()
+    }
+    private val frameGuidePaint3250 = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeWidth = 3f
+        color = 0xFF00BFA5.toInt()
+    }
+    private val captionGuidePaint3250 = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.FILL
+        textSize = 15f
+        isFakeBoldText = true
+        color = 0xFF00BFA5.toInt()
+    }
+
     init {
         setWillNotDraw(false)
     }
@@ -57,6 +76,33 @@ class OverlayGuide75View @JvmOverloads constructor(
         super.onDraw(canvas)
 
         if (hasTarget3250) {
+            // Encadre completo de la hoja A4, mas zona inferior del armazon.
+            // El centro del circulo NO debe estar en el centro de pantalla.
+            // Estas lineas NO son mascaras ni ROI de recorte.
+            val pxPerMmGuide3250 = targetRPx3250 / 50f
+            val cx3250 = targetCxPx3250
+            val cy3250 = targetCyPx3250
+            val paperTop3250 = cy3250 - 91.805f * pxPerMmGuide3250
+            val paperBottom3250 = cy3250 + (297f - 91.805f) * pxPerMmGuide3250
+            val paperHalfWidth3250 = 105f * pxPerMmGuide3250
+            canvas.drawRect(
+                cx3250 - paperHalfWidth3250, paperTop3250,
+                cx3250 + paperHalfWidth3250, paperBottom3250,
+                paperGuidePaint3250
+            )
+            val frameTop3250 = cy3250 + (190f - 91.805f) * pxPerMmGuide3250
+            val frameBottom3250 = cy3250 + (270f - 91.805f) * pxPerMmGuide3250
+            canvas.drawRect(
+                cx3250 - 90f * pxPerMmGuide3250, frameTop3250,
+                cx3250 + 90f * pxPerMmGuide3250, frameBottom3250,
+                frameGuidePaint3250
+            )
+            canvas.drawText(
+                "ARO + PUENTE COMPLETOS",
+                cx3250 - 88f * pxPerMmGuide3250,
+                (frameBottom3250 + 18f).coerceAtMost(height - 8f),
+                captionGuidePaint3250
+            )
             canvas.drawCircle(
                 targetCxPx3250,
                 targetCyPx3250,
