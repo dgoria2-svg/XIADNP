@@ -314,7 +314,7 @@ class StillCaptureActivity : ComponentActivity() {
 
                                 tvHint.text =
                                     if (ready3250) {
-                                        "Hoja y armazón completos · disparo libre"
+                                        "Círculo alineado · verificá el aro completo · disparo libre"
                                     } else {
                                         "Encuadrá la hoja y el aro en la caja verde · disparo libre"
                                     }
