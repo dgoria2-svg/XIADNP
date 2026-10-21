@@ -245,7 +245,7 @@ object PrecalRigidRadialAudit3250 {
             matched3250
         }.onFailure { error3250 ->
             Log.w(TAG,"PRECAL_BINARY_RADIAL_MATCH3250 failed=${error3250.message} " +
-                "auditOnly=true officialUnchanged=true",error3250)
+                "fallbackToLegacy=true officialUnchanged=true",error3250)
         }.getOrNull()
 
         // La prueba binaria radial esta terminada ANTES de findContours.
@@ -426,7 +426,8 @@ object PrecalRigidRadialAudit3250 {
                 .put("pxPerMm",activeScale3250.toDouble())
                 .put("available",activeAvailable3250))
             .put("scaleGuess",guess.toDouble()).put("scaleDivisor",divisor3250.toDouble())
-            .put("zDirectionAudit",JSONObject().put("active","DIVIDE_Z").put("neutralPxPerMm",guess.toDouble())
+            .put("selectedBandUsesBinaryRadial",activeRadialPose3250 != null)
+            .put("zDirectionAudit",JSONObject().put("active",if(activeRadialPose3250 != null)"GUESS_NEUTRAL_ANCHOR" else "DIVIDE_Z_LEGACY").put("neutralPxPerMm",guess.toDouble())
                 .put("dividePxPerMm",scale.toDouble()).put("multiplyPxPerMm",scaleMultiplyZ3250.toDouble())
                 .put("sourceBridgeGapMm",sourceBridgeGapMm3250.toDouble())
                 .put("faceBridgeExpectedPxDivide",(sourceBridgeGapMm3250*scale).toDouble())
@@ -434,7 +435,8 @@ object PrecalRigidRadialAudit3250 {
                 .put("faceBridgeExpectedPxMultiply",(sourceBridgeGapMm3250*scaleMultiplyZ3250).toDouble())
                 .put("observedBridgeWallsAvailable",false).put("changesMeasurement",false))
             .put("binaryRadialPrePolyline",normalizedBinaryRadial3250?.let{radial3250 ->
-                    JSONObject().put("auditOnly",true)
+                    JSONObject().put("auditOnly",activeRadialPose3250 == null)
+                        .put("feedsSelectionBand",activeRadialPose3250 != null)
                         .put("reference","CROSSES_65MM_TO_PUPILS")
                         .put("scaleMode","GUESS_NEUTRAL_ANCHOR")
                         .put("x",radial3250.pose3250.tx3250.toDouble())
@@ -449,7 +451,7 @@ object PrecalRigidRadialAudit3250 {
                 }?:JSONObject.NULL)
             .put("depthCorrectionSource",if(depthValid3250)"FACE_STILL_Z_EXPERIMENTAL" else "FIXED_FALLBACK")
             .put("bridgeIrisDeltaZ",if(depthValid3250)depthDelta3250.toDouble()else JSONObject.NULL)
-            .put("lockedPxPerMm",scale.toDouble())
+            .put("lockedPxPerMm",activeScale3250.toDouble())
             .put("sourcePxPerMm",prior.pxPerMm3250.toDouble()).put("sourceCrosses",JSONArray().put(point(left)).put(point(right)))
             .put("nominalCrossMm",65).put("pupils",JSONArray().put(point(pupils[0])).put(point(pupils[1])))
             .put("roiGlobal",JSONArray(listOf(roi.left,roi.top,roi.right,roi.bottom)))
