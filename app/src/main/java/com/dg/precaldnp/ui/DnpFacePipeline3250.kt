@@ -2668,23 +2668,41 @@ object DnpFacePipeline3250 {
             )
         )
         val fitForUi3250 = v10Output3250.drawableFit3250
-        val metricsForUi3250 = DnpFaceMetrics3250.computeMetrics3250(
+        // V10 continua siendo la UNICA autoridad de escala y pose del aro.
+        // No alteramos su resultado crudo; Z solo modifica unidades para
+        // DNP (plano pupilar) y puente fotografico (pared nasal anterior).
+        val metricsRawV103250 = DnpFaceMetrics3250.computeMetrics3250(
             stillBmp = stillBmp, pm = pm, fit = v10Output3250.metricFit3250,
             pupilSrc = pm.pupilPick.src, hboxFilMm3250 = filHboxMm,
             filOverInnerMmPerSide3250 = filOverInnerMmPerSide
         )
-
-        // SOLO AUDITORIA: mismas paredes y px/mm V10 por ojo, con tres
-        // hipotesis de profundidad independientes del resultado oficial.
-        // DNP: plano pupilar posterior (px/mm V10 / Z).
-        // PUENTE: pared anterior (px/mm V10 * Z).
-        // PUENTE 2Z: duplicar solo deltaZ (1 + 2 * deltaZ).
-        // NO modifica metricsForUi3250, FIL, OMA, polilineas ni dibujo.
         val v10ZAudit3250 = V10DepthPlaneZAudit3250.evaluate3250(
-            metrics3250 = metricsForUi3250,
+            metrics3250 = metricsRawV103250,
             depth3250 = iris.faceDepthAudit3250
         )
         Log.d(TAG, v10ZAudit3250.logLine3250())
+        // Con Z valido: DNP V10/Z por ojo y puente FOTO V10*Z.
+        // Puente FOTO 2Z es SOLO experimento: queda en el log, no en UI.
+        // Con Z invalido: V10 conserva sus metricas sin cambios.
+        val metricsForUi3250 = V10DepthPlaneZAudit3250.applyPrimaryZ3250(
+            baseline3250 = metricsRawV103250,
+            audit3250 = v10ZAudit3250
+        )
+        Log.d(TAG, "V10_Z_METRIC_AUTHORITY3250 " +
+            "zAvailable=${v10ZAudit3250.available3250} " +
+            "zFactor=${v10ZAudit3250.factorZ3250} " +
+            "v10DnpOd=${metricsRawV103250.dnpOdMm} " +
+            "v10DnpOi=${metricsRawV103250.dnpOiMm} " +
+            "v10DnpTotal=${metricsRawV103250.dnpTotalMm} " +
+            "effectiveDnpOd=${metricsForUi3250.dnpOdMm} " +
+            "effectiveDnpOi=${metricsForUi3250.dnpOiMm} " +
+            "effectiveDnpTotal=${metricsForUi3250.dnpTotalMm} " +
+            "v10BridgeOma=${metricsRawV103250.bridgeOmaMm} " +
+            "v10BridgePhoto=${metricsRawV103250.bridgePupilLineMm} " +
+            "effectiveBridge=${metricsForUi3250.bridgeMm} " +
+            "experimentalBridge2Z=${v10ZAudit3250.bridgePhoto2Z3250} " +
+            "bridgeSource=${if (v10ZAudit3250.available3250 && v10ZAudit3250.bridgePhotoZ3250.isFinite()) "PHOTO_V10_Z" else "V10_FALLBACK"} " +
+            "v10ScaleUnchanged=true filOmaUnchanged=true")
 
         // =============================================================
         // MANUAL BOX - SESION EDITABLE SOLO CON EVIDENCIA RGB #11.
