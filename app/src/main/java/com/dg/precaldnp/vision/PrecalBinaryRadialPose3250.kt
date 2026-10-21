@@ -19,11 +19,11 @@ import kotlin.math.*
  * La clase no modifica binarios ni devuelve geometria con autoridad.
  */
 object PrecalBinaryRadialPose3250 {
-    const val RAYS3250 = 400
+    const val RAYS3250 = 800
     private val STEP3250 = 2.0 * PI / RAYS3250
     private val COS3250 = FloatArray(RAYS3250) { cos(it * STEP3250).toFloat() }
     private val SIN3250 = FloatArray(RAYS3250) { sin(it * STEP3250).toFloat() }
-    private const val MIN_RUN3250 = 6
+    private const val MIN_RUN3250 = 12
 
     data class Pose3250(
         val tx3250: Float = 0f,
