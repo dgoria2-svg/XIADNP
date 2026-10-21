@@ -1,0 +1,397 @@
+package com.dg.precaldnp.vision
+
+import com.dg.precaldnp.model.PrecalFrontalPrior3250.Point3250
+import kotlin.math.*
+
+/**
+ * Auditoria PRE-POLILINEA: binario Precal vs binario RGB FaceCapture.
+ *
+ * FUENTE: los radios Precal nacieron de las dos cruces impresas. Sus puntos
+ * seleccionados se conservan en el orden radial original (null = hueco).
+ * CARA: se barre el binario RGB genuino desde las pupilas REALES, sin utilizar
+ * IrisRadialHole, MULTIHIT, findContours ni pixeles sintetizados por Precal.
+ *
+ * La NORMALIZACION no hace coincidir los indices angulares de las cruces:
+ * para cada pose proyecta cada punto Precal al rostro y vuelve a interceptar
+ * el contorno desde la pupila. Solo entonces compara los dos perfiles r(theta).
+ * Una UNICA traslacion/giro gobierna OD y OI. La escala es fija (GUESS/Z).
+ *
+ * La clase no modifica binarios ni devuelve geometria con autoridad.
+ */
+object PrecalBinaryRadialPose3250 {
+    const val RAYS3250 = 400
+    private val STEP3250 = 2.0 * PI / RAYS3250
+    private val COS3250 = FloatArray(RAYS3250) { cos(it * STEP3250).toFloat() }
+    private val SIN3250 = FloatArray(RAYS3250) { sin(it * STEP3250).toFloat() }
+    private const val MIN_RUN3250 = 6
+
+    data class Pose3250(
+        val tx3250: Float = 0f,
+        val ty3250: Float = 0f,
+        val rotation3250: Float = 0f
+    )
+    data class EyeProfile3250(
+        val coverage3250: Float,
+        val bottomCoverage3250: Float,
+        val topCoverage3250: Float,
+        val matchedRays3250: Int,
+        val acceptedRuns3250: Int,
+        val bottomRuns3250: Int,
+        val meanErrorPx3250: Float,
+        val expectedRadii3250: FloatArray,
+        val matchedRadii3250: FloatArray,
+        val continuous3250: BooleanArray
+    )
+    data class Probe3250(
+        val od3250: EyeProfile3250,
+        val oi3250: EyeProfile3250,
+        val balancedScore3250: Float
+    )
+    data class Result3250(
+        val initial3250: Probe3250,
+        val best3250: Probe3250,
+        val pose3250: Pose3250,
+        val considered3250: Int,
+        val accepted3250: Boolean,
+        val boundary3250: Boolean,
+        val excludedPixels3250: Int,
+        val rawPixels3250: Int,
+        val note3250: String = "audit_only_pre_polyline_no_projected_pixels"
+    )
+
+    private fun mapPoint3250(
+        p3250: Point3250,
+        pose3250: Pose3250,
+        center3250: Point3250
+    ): Point3250 {
+        val a3250 = pose3250.rotation3250 * PI / 180.0
+        val co3250 = cos(a3250).toFloat()
+        val si3250 = sin(a3250).toFloat()
+        val dx3250 = p3250.x3250 - center3250.x3250
+        val dy3250 = p3250.y3250 - center3250.y3250
+        return Point3250(
+            center3250.x3250 + co3250 * dx3250 - si3250 * dy3250 + pose3250.tx3250,
+            center3250.y3250 + si3250 * dx3250 + co3250 * dy3250 + pose3250.ty3250
+        )
+    }
+
+    fun projected3250(
+        points3250: List<Point3250?>,
+        pose3250: Pose3250,
+        center3250: Point3250
+    ): List<Point3250?> = points3250.map { p3250 ->
+        p3250?.let { mapPoint3250(it, pose3250, center3250) }
+    }
+
+    /**
+     * Reproyeccion exacta por INTERSECCION de segmentos del contorno fuente.
+     * Un null rompe la continuidad; nunca se unen puntos a traves de un hueco.
+     */
+    private fun projectedRadii3250(
+        projected3250: List<Point3250?>,
+        pupil3250: Point3250
+    ): FloatArray {
+        val radii3250 = FloatArray(RAYS3250) { Float.NaN }
+        if (projected3250.size < 8) return radii3250
+        for (i3250 in projected3250.indices) {
+            val a3250 = projected3250[i3250] ?: continue
+            val b3250 = projected3250[(i3250 + 1) % projected3250.size] ?: continue
+            val ax3250 = a3250.x3250 - pupil3250.x3250
+            val ay3250 = a3250.y3250 - pupil3250.y3250
+            val sx3250 = b3250.x3250 - a3250.x3250
+            val sy3250 = b3250.y3250 - a3250.y3250
+            val a0 = atan2(ay3250.toDouble(), ax3250.toDouble())
+            var da = atan2(
+                b3250.y3250 - pupil3250.y3250,
+                b3250.x3250 - pupil3250.x3250
+            ) - a0
+            while (da > PI) da -= 2 * PI
+            while (da < -PI) da += 2 * PI
+            // Una discontinuidad grande no es un segmento local confiable.
+            if (abs(da) > 0.22) continue
+            val lo = ceil(min(a0, a0 + da) / STEP3250 - 1e-6).toInt()
+            val hi = floor(max(a0, a0 + da) / STEP3250 + 1e-6).toInt()
+            if (hi - lo > 10) continue
+            for (k3250 in lo..hi) {
+                val j3250 = (k3250 % RAYS3250 + RAYS3250) % RAYS3250
+                val co3250 = COS3250[j3250]
+                val si3250 = SIN3250[j3250]
+                val den3250 = co3250 * sy3250 - si3250 * sx3250
+                if (abs(den3250) < 1e-5f) continue
+                val radius3250 = (ax3250 * sy3250 - ay3250 * sx3250) / den3250
+                val u3250 = (ax3250 * si3250 - ay3250 * co3250) / den3250
+                if (radius3250 <= 0f || u3250 < -0.002f || u3250 > 1.002f) continue
+                val previous3250 = radii3250[j3250]
+                if (!previous3250.isFinite() || radius3250 < previous3250) {
+                    radii3250[j3250] = radius3250
+                }
+            }
+        }
+        return radii3250
+    }
+
+    /** Hits del BINARIO ORIGINAL por cada rayo pupilar; ninguna poli ni Precal agregado. */
+    private fun faceRadii3250(
+        binary3250: ByteArray,
+        veto3250: ByteArray?,
+        w3250: Int,
+        h3250: Int,
+        pupil3250: Point3250,
+        ppm3250: Float
+    ): Array<FloatArray> {
+        val maxR3250 = min(hypot(w3250.toFloat(), h3250.toFloat()), 45f * ppm3250)
+        val minR3250 = max(5f, 5.5f * ppm3250)
+        fun occupied3250(x3250: Int, y3250: Int): Boolean {
+            // +/-1 px de tolerancia de muestreo, conservando la proveniencia RGB.
+            for (dy3250 in -1..1) for (dx3250 in -1..1) {
+                val xx3250 = x3250 + dx3250
+                val yy3250 = y3250 + dy3250
+                if (xx3250 !in 0 until w3250 || yy3250 !in 0 until h3250) continue
+                val idx3250 = yy3250 * w3250 + xx3250
+                if (binary3250[idx3250].toInt() != 0 &&
+                    (veto3250 == null || veto3250[idx3250].toInt() == 0)) return true
+            }
+            return false
+        }
+        return Array(RAYS3250) { ray3250 ->
+            val result3250 = ArrayList<Float>(16)
+            val co3250 = COS3250[ray3250]
+            val si3250 = SIN3250[ray3250]
+            var on3250 = false
+            var sum3250 = 0f
+            var count3250 = 0
+            var lastOn3250 = Float.NaN
+            fun commit3250() {
+                if (count3250 > 0) result3250 += sum3250 / count3250
+                on3250 = false
+                sum3250 = 0f
+                count3250 = 0
+            }
+            var r3250 = minR3250
+            while (r3250 <= maxR3250 && result3250.size < 16) {
+                val x3250 = (pupil3250.x3250 + r3250 * co3250).roundToInt()
+                val y3250 = (pupil3250.y3250 + r3250 * si3250).roundToInt()
+                if (x3250 !in 0 until w3250 || y3250 !in 0 until h3250) break
+                val present3250 = occupied3250(x3250, y3250)
+                if (present3250) {
+                    if (on3250 && r3250 - lastOn3250 > 2.1f) commit3250()
+                    on3250 = true
+                    sum3250 += r3250
+                    count3250++
+                    lastOn3250 = r3250
+                } else if (on3250 && r3250 - lastOn3250 > 2.1f) {
+                    commit3250()
+                }
+                r3250 += 0.85f
+            }
+            if (on3250) commit3250()
+            result3250.toFloatArray()
+        }
+    }
+
+    private fun emptyEye3250(): EyeProfile3250 = EyeProfile3250(
+        0f, 0f, 0f, 0, 0, 0, Float.NaN,
+        FloatArray(RAYS3250) { Float.NaN },
+        FloatArray(RAYS3250) { Float.NaN },
+        BooleanArray(RAYS3250)
+    )
+
+    private fun evalEye3250(
+        source3250: List<Point3250?>,
+        pose3250: Pose3250,
+        center3250: Point3250,
+        pupil3250: Point3250,
+        observed3250: Array<FloatArray>,
+        ppm3250: Float
+    ): EyeProfile3250 {
+        val expected3250 = projectedRadii3250(
+            projected3250(source3250, pose3250, center3250), pupil3250
+        )
+        val found3250 = FloatArray(RAYS3250) { Float.NaN }
+        val hits3250 = BooleanArray(RAYS3250)
+        val tol3250 = max(2f, .74f * ppm3250)
+        var validWeight3250 = 0f
+        var validBottom3250 = 0f
+        var validTop3250 = 0f
+        var sumError3250 = 0f
+        var nErr3250 = 0
+        fun weight3250(j3250: Int): Float = when {
+            SIN3250[j3250] > .20f -> 1.6f   // BOTTOM: apoyarse en pared inferior
+            SIN3250[j3250] < -.25f -> .20f  // TOP: la ceja no puede dominar
+            else -> 1f                     // nasal y temporal
+        }
+        for (j3250 in 0 until RAYS3250) {
+            val r3250 = expected3250[j3250]
+            if (!r3250.isFinite()) continue
+            val w3250 = weight3250(j3250)
+            validWeight3250 += w3250
+            if (SIN3250[j3250] > .20f) validBottom3250 += w3250
+            if (SIN3250[j3250] < -.25f) validTop3250 += w3250
+            var nearest3250 = Float.NaN
+            var bestDelta3250 = Float.POSITIVE_INFINITY
+            for (hit3250 in observed3250[j3250]) {
+                val delta3250 = abs(hit3250 - r3250)
+                if (delta3250 < bestDelta3250) {
+                    nearest3250 = hit3250
+                    bestDelta3250 = delta3250
+                }
+            }
+            if (bestDelta3250 <= tol3250) {
+                found3250[j3250] = nearest3250
+                hits3250[j3250] = true
+                sumError3250 += bestDelta3250
+                nErr3250++
+            }
+        }
+        // Evidencia util = series radiales consecutivas, no coincidencias aisladas.
+        val good3250 = BooleanArray(RAYS3250)
+        var runs3250 = 0
+        var bottomRuns3250 = 0
+        // La duplicacion de la vuelta maneja correctamente tramos cruzando el indice 0.
+        val firstGap3250 = (0 until RAYS3250).firstOrNull { !hits3250[it] }
+        val begin3250 = if (firstGap3250 == null) 0 else (firstGap3250 + 1) % RAYS3250
+        var run3250 = ArrayList<Int>()
+        fun flush3250() {
+            if (run3250.size >= MIN_RUN3250) {
+                runs3250++
+                if (run3250.any { SIN3250[it] > .20f }) bottomRuns3250++
+                for (j3250 in run3250) good3250[j3250] = true
+            }
+            run3250 = ArrayList()
+        }
+        for (step3250 in 0 until RAYS3250) {
+            val j3250 = (begin3250 + step3250) % RAYS3250
+            if (!hits3250[j3250]) {
+                flush3250()
+                continue
+            }
+            val last3250 = run3250.lastOrNull()
+            if (last3250 != null) {
+                val jump3250 = abs(found3250[j3250] - found3250[last3250])
+                val expectedJump3250 = abs(expected3250[j3250] - expected3250[last3250])
+                if (jump3250 > expectedJump3250 + max(2.7f, .7f * ppm3250)) flush3250()
+            }
+            run3250 += j3250
+        }
+        flush3250()
+        var support3250 = 0f
+        var supportBottom3250 = 0f
+        var supportTop3250 = 0f
+        var matched3250 = 0
+        for (j3250 in 0 until RAYS3250) {
+            if (!good3250[j3250]) continue
+            matched3250++
+            val w3250 = weight3250(j3250)
+            support3250 += w3250
+            if (SIN3250[j3250] > .20f) supportBottom3250 += w3250
+            if (SIN3250[j3250] < -.25f) supportTop3250 += w3250
+        }
+        return EyeProfile3250(
+            if (validWeight3250 > 0f) support3250 / validWeight3250 else 0f,
+            if (validBottom3250 > 0f) supportBottom3250 / validBottom3250 else 0f,
+            if (validTop3250 > 0f) supportTop3250 / validTop3250 else 0f,
+            matched3250, runs3250, bottomRuns3250,
+            if (nErr3250 > 0) sumError3250 / nErr3250 else Float.NaN,
+            expected3250, found3250, good3250
+        )
+    }
+
+    fun audit3250(
+        observedBinary3250: ByteArray,
+        veto3250: ByteArray?,
+        w3250: Int,
+        h3250: Int,
+        pupilOd3250: Point3250,
+        pupilOi3250: Point3250,
+        sourceOdProjected3250: List<Point3250?>,
+        sourceOiProjected3250: List<Point3250?>,
+        ppm3250: Float
+    ): Result3250 {
+        require(w3250 > 1 && h3250 > 1 && observedBinary3250.size == w3250 * h3250)
+        require(veto3250 == null || veto3250.size == observedBinary3250.size)
+        require(ppm3250.isFinite() && ppm3250 > 0f)
+        require(sourceOdProjected3250.size == 800 && sourceOiProjected3250.size == 800)
+        val center3250 = Point3250(
+            (pupilOd3250.x3250 + pupilOi3250.x3250) * .5f,
+            (pupilOd3250.y3250 + pupilOi3250.y3250) * .5f
+        )
+        val odObserved3250 = faceRadii3250(observedBinary3250, veto3250,
+            w3250, h3250, pupilOd3250, ppm3250)
+        val oiObserved3250 = faceRadii3250(observedBinary3250, veto3250,
+            w3250, h3250, pupilOi3250, ppm3250)
+
+        fun eval3250(p3250: Pose3250): Probe3250 {
+            val od3250 = evalEye3250(sourceOdProjected3250, p3250,
+                center3250, pupilOd3250, odObserved3250, ppm3250)
+            val oi3250 = evalEye3250(sourceOiProjected3250, p3250,
+                center3250, pupilOi3250, oiObserved3250, ppm3250)
+            // La peor cobertura de los dos ojos manda; no se compensa OD con OI.
+            val balanced3250 = min(od3250.coverage3250, oi3250.coverage3250)
+            val average3250 = (od3250.coverage3250 + oi3250.coverage3250) * .5f
+            val bottom3250 = min(od3250.bottomCoverage3250, oi3250.bottomCoverage3250)
+            val score3250 = .55f * balanced3250 + .20f * average3250 +
+                .25f * bottom3250
+            return Probe3250(od3250, oi3250, score3250)
+        }
+
+        val initial3250 = eval3250(Pose3250())
+        var bestPose3250 = Pose3250()
+        var best3250 = initial3250
+        var considered3250 = 1
+        fun consider3250(p3250: Pose3250) {
+            if (abs(p3250.rotation3250) > 5f ||
+                abs(p3250.tx3250) > 5f * ppm3250 ||
+                abs(p3250.ty3250) > 10f * ppm3250) return
+            val score3250 = eval3250(p3250)
+            considered3250++
+            val movement3250 = abs(p3250.tx3250) + abs(p3250.ty3250) +
+                abs(p3250.rotation3250) * ppm3250
+            val bestMovement3250 = abs(bestPose3250.tx3250) + abs(bestPose3250.ty3250) +
+                abs(bestPose3250.rotation3250) * ppm3250
+            if (score3250.balancedScore3250 > best3250.balancedScore3250 + 1e-5f ||
+                (abs(score3250.balancedScore3250 - best3250.balancedScore3250) <= 1e-5f &&
+                    movement3250 < bestMovement3250)) {
+                bestPose3250 = p3250
+                best3250 = score3250
+            }
+        }
+
+        // Barrido grueso en mm de imagen, no en radio de la cruz.
+        for (roll3250 in -5..5 step 2)
+            for (dyMm3250 in -10..10 step 2)
+                for (dxMm3250 in -4..4 step 2)
+                    consider3250(Pose3250(dxMm3250 * ppm3250,
+                        dyMm3250 * ppm3250, roll3250.toFloat()))
+
+        val coarse3250 = bestPose3250
+        // Refinamiento local: sigue siendo una sola pose rigida OD+OI.
+        for (a3250 in -3..3)
+            for (y3250 in -4..4)
+                for (x3250 in -3..3)
+                    consider3250(Pose3250(
+                        coarse3250.tx3250 + .5f * x3250 * ppm3250,
+                        coarse3250.ty3250 + .5f * y3250 * ppm3250,
+                        coarse3250.rotation3250 + .5f * a3250
+                    ))
+
+        val boundary3250 = abs(bestPose3250.rotation3250) >= 4.75f ||
+            abs(bestPose3250.tx3250) >= 4.75f * ppm3250 ||
+            abs(bestPose3250.ty3250) >= 9.5f * ppm3250
+        val accepted3250 = !boundary3250 &&
+            best3250.od3250.coverage3250 >= .15f &&
+            best3250.oi3250.coverage3250 >= .15f &&
+            best3250.od3250.bottomCoverage3250 >= .10f &&
+            best3250.oi3250.bottomCoverage3250 >= .10f &&
+            best3250.od3250.bottomRuns3250 >= 1 &&
+            best3250.oi3250.bottomRuns3250 >= 1 &&
+            best3250.balancedScore3250 >= initial3250.balancedScore3250 + .04f
+        val rawPixels3250 = observedBinary3250.count { it.toInt() != 0 }
+        val excludedPixels3250 = if (veto3250 == null) 0 else
+            observedBinary3250.indices.count { j3250 ->
+                observedBinary3250[j3250].toInt() != 0 && veto3250[j3250].toInt() != 0
+            }
+        return Result3250(initial3250, best3250, bestPose3250,
+            considered3250, accepted3250, boundary3250, excludedPixels3250,
+            rawPixels3250)
+    }
+}
