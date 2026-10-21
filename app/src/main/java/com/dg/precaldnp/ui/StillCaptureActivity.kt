@@ -329,6 +329,17 @@ class StillCaptureActivity : ComponentActivity() {
                 imageCapture,
                 analysis
             )
+            val previewInfo3250 = preview.resolutionInfo
+            val analysisInfo3250 = analysis.resolutionInfo
+            Log.d(TAG,
+                "PRECAL_CAMERA_FIELD3250 " +
+                "previewSize=${previewInfo3250?.resolution} " +
+                "previewCrop=${previewInfo3250?.cropRect} " +
+                "analysisSize=${analysisInfo3250?.resolution} " +
+                "analysisCrop=${analysisInfo3250?.cropRect} " +
+                "viewSize=${previewView.width}x${previewView.height} " +
+                "capturePreviewSharedViewPort=false " +
+                "cannotAssumeInvisibleAreaCaptured=true")
             val captureResolutionInfo3250 =
                 imageCapture?.resolutionInfo
             captureRotationDegrees3250 =
