@@ -46,6 +46,25 @@ object PrecalRigidRadialAudit3250 {
         Log.d(TAG,"PRECAL_Z_SCALE3250 source=${if(depthValid3250) "FACE_STILL_Z_EXPERIMENTAL" else "FIXED_FALLBACK"} " +
             "deltaZ=$depthDelta3250 divisor=$divisor3250 guess=$guess correctedPxmm=$scale " +
             "metricDepthMm=false templateCalibrationUntouched=true")
+        // Auditoría contrafactual: no cambia la escala ni la pose activas.
+        val scaleMultiplyZ3250 = guess * divisor3250
+        val pupilDistancePx3250 = hypot(od.x3250 - oi.x3250, od.y3250 - oi.y3250)
+        val fixedBridgePxExample3250 = 18f * guess // escenario de referencia, NO pared observada
+        fun mmAt3250(px3250: Float, ppm3250: Float): Float =
+            if (ppm3250.isFinite() && ppm3250 > 0f) px3250 / ppm3250 else Float.NaN
+        Log.d(TAG, "PRECAL_Z_DIRECTION_AUDIT3250 " +
+            "activeMode=DIVIDE_Z noBehaviorChange=true " +
+            "pupilDistancePx=$pupilDistancePx3250 guessPxmm=$guess " +
+            "zFactor=$divisor3250 deltaZ=$depthDelta3250 " +
+            "dividePxmm=$scale neutralPxmm=$guess multiplyPxmm=$scaleMultiplyZ3250 " +
+            "source=FACE_STILL hypothesesOnly=true")
+        Log.d(TAG, "PRECAL_Z_FIXED_PIXELS_AUDIT3250 " +
+            "exampleOnly=true observedBridgePx=false " +
+            "exampleBridgePx=$fixedBridgePxExample3250 " +
+            "bridgeMmDivide=${mmAt3250(fixedBridgePxExample3250,scale)} " +
+            "bridgeMmNeutral=${mmAt3250(fixedBridgePxExample3250,guess)} " +
+            "bridgeMmMultiply=${mmAt3250(fixedBridgePxExample3250,scaleMultiplyZ3250)} " +
+            "note=same_pixel_walls_only")
         val tr=checkNotNull(PrecalFrontProjection3250.build3250(left,right,prior.pxPerMm3250,od,oi,scale))
         val center=Point3250((od.x3250+oi.x3250)/2-roi.left,(od.y3250+oi.y3250)/2-roi.top)
         val pupils=listOf(Point3250(od.x3250-roi.left,od.y3250-roi.top),Point3250(oi.x3250-roi.left,oi.y3250-roi.top))
@@ -60,6 +79,16 @@ object PrecalRigidRadialAudit3250 {
         val lPoints=prior.radialLeft3250.filterNotNull();val rPoints=prior.radialRight3250.filterNotNull()
         require(lPoints.size>=280&&rPoints.size>=280)
         val bridgeL=lPoints.maxOf{it.x3250};val bridgeR=rPoints.minOf{it.x3250}
+        // Referencia geométrica Precal: hueco entre extremos nasales de sus radios.
+        // No confundir con distancia detectada de paredes en la fotografía facial.
+        val sourceBridgeGapPx3250 = bridgeR - bridgeL
+        val sourceBridgeGapMm3250 = sourceBridgeGapPx3250 / prior.pxPerMm3250
+        Log.d(TAG, "PRECAL_Z_BRIDGE_PROJECTION_AUDIT3250 " +
+            "sourceBridgeGapPx=$sourceBridgeGapPx3250 sourceBridgeGapMm=$sourceBridgeGapMm3250 " +
+            "expectedFacePxDivide=${sourceBridgeGapMm3250 * scale} " +
+            "expectedFacePxNeutral=${sourceBridgeGapMm3250 * guess} " +
+            "expectedFacePxMultiply=${sourceBridgeGapMm3250 * scaleMultiplyZ3250} " +
+            "observedFaceBridgePx=NOT_AVAILABLE here; independent_walls_required=true")
         val mid=(left.x3250+right.x3250)/2
         val minY=(lPoints+rPoints).minOf{it.y3250};val maxY=(lPoints+rPoints).maxOf{it.y3250}
         val buckets=List(3){LinkedHashMap<Long,PrecalBilateralRigidFit3250.Sample3250>()}
@@ -87,6 +116,13 @@ object PrecalRigidRadialAudit3250 {
         val pose=fit.pose3250
         val audit=JSONObject().put("fitSourceSelection","observed source pixels within radial +/-4mm and frontal bounds; full clean source preserved separately; projection uses fit mask").put("diagnosticOnly",!fit.available3250||fit.boundary3250).put("feedsPreRadialEvidence",fit.available3250&&!fit.boundary3250).put("metricScaleAuthority",false).put("transformCount",1).put("referenceVersion",prior.referenceVersion3250)
             .put("scaleGuess",guess.toDouble()).put("scaleDivisor",divisor3250.toDouble())
+            .put("zDirectionAudit",JSONObject().put("active","DIVIDE_Z").put("neutralPxPerMm",guess.toDouble())
+                .put("dividePxPerMm",scale.toDouble()).put("multiplyPxPerMm",scaleMultiplyZ3250.toDouble())
+                .put("sourceBridgeGapMm",sourceBridgeGapMm3250.toDouble())
+                .put("faceBridgeExpectedPxDivide",(sourceBridgeGapMm3250*scale).toDouble())
+                .put("faceBridgeExpectedPxNeutral",(sourceBridgeGapMm3250*guess).toDouble())
+                .put("faceBridgeExpectedPxMultiply",(sourceBridgeGapMm3250*scaleMultiplyZ3250).toDouble())
+                .put("observedBridgeWallsAvailable",false).put("changesMeasurement",false))
             .put("depthCorrectionSource",if(depthValid3250)"FACE_STILL_Z_EXPERIMENTAL" else "FIXED_FALLBACK")
             .put("bridgeIrisDeltaZ",if(depthValid3250)depthDelta3250.toDouble()else JSONObject.NULL)
             .put("lockedPxPerMm",scale.toDouble())
