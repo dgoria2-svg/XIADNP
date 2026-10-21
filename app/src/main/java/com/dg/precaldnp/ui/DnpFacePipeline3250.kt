@@ -1333,6 +1333,45 @@ object DnpFacePipeline3250 {
             val bilateral3250 = android.graphics.Rect(edgePackOd3250.roiRectGlobal3250).apply {
                 union(edgePackOi3250.roiRectGlobal3250)
             }
+            // Veto de consulta para POSE BINARIA PRE-POLILINEA.
+            // Solo evidencia RGB del still: quitamos ojos y cejas como
+            // distractores del match, SIN borrar pixeles del EdgeMap oficial.
+            val binaryPoseVeto3250 =
+                ByteArray(bilateral3250.width() * bilateral3250.height())
+            var poseEyeVetoNz3250 = 0
+            var poseBrowVetoNz3250 = 0
+            fun placePoseVeto3250(
+                mask3250: ByteArray?,
+                maskRoi3250: android.graphics.Rect,
+                brow3250: Boolean
+            ) {
+                if (mask3250 == null ||
+                    mask3250.size != maskRoi3250.width() * maskRoi3250.height()) return
+                for (y3250 in 0 until maskRoi3250.height()) {
+                    val yy3250 = y3250 + maskRoi3250.top - bilateral3250.top
+                    if (yy3250 !in 0 until bilateral3250.height()) continue
+                    for (x3250 in 0 until maskRoi3250.width()) {
+                        val idx3250 = y3250 * maskRoi3250.width() + x3250
+                        if (mask3250[idx3250].toInt() == 0) continue
+                        val xx3250 = x3250 + maskRoi3250.left - bilateral3250.left
+                        if (xx3250 !in 0 until bilateral3250.width()) continue
+                        binaryPoseVeto3250[yy3250 * bilateral3250.width() + xx3250] = 1
+                        if (brow3250) poseBrowVetoNz3250++ else poseEyeVetoNz3250++
+                    }
+                }
+            }
+            placePoseVeto3250(edgeAnatomyMasksOd3250.eyeIrisHardForPolysU83250,
+                edgePackOd3250.roiRectGlobal3250, false)
+            placePoseVeto3250(edgeAnatomyMasksOi3250.eyeIrisHardForPolysU83250,
+                edgePackOi3250.roiRectGlobal3250, false)
+            placePoseVeto3250(edgeAnatomyMasksOd3250.browRawMaskU83250,
+                edgePackOd3250.roiRectGlobal3250, true)
+            placePoseVeto3250(edgeAnatomyMasksOi3250.browRawMaskU83250,
+                edgePackOi3250.roiRectGlobal3250, true)
+            Log.d("PRECAL_BINARY_RADIAL3250",
+                "stage=PRE_POLYLINES source=FACE_RGB_IDENTIFIED crossBaseMm=65 " +
+                "eyeVetoPx=$poseEyeVetoNz3250 browVetoPx=$poseBrowVetoNz3250 " +
+                "vetoOnlyForPoseAudit=true officialEdgeUnchanged=true")
             PrecalFrontGuessRenderer3250.save3250(
                 ctx, stillBmp, bilateral3250, precalFrontalPrior3250,
                 com.dg.precaldnp.model.PrecalFrontalPrior3250.Point3250(
@@ -1342,7 +1381,8 @@ object DnpFacePipeline3250 {
                     pm.pupilOiDet.x,
                     pm.pupilOiDet.y),
                 roiSrc.pxPerMmGuessFace,
-                iris.faceDepthAudit3250
+                iris.faceDepthAudit3250,
+                binaryPoseVeto3250
             ) { frame3250 -> registeredPrecalFrame3250 = frame3250 }
         } else if (precalFrontalPrior3250 != null) {
             Log.d("PRECAL_RIGID_RADIAL3250", "skipped=requires_two_measured_pupils " +
