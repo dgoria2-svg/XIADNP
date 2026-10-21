@@ -314,9 +314,9 @@ class StillCaptureActivity : ComponentActivity() {
 
                                 tvHint.text =
                                     if (ready3250) {
-                                        "Captura libre · flash activado"
+                                        "Hoja y armazón completos · disparo libre"
                                     } else {
-                                        "Captura libre · incluir hoja y armazón · 30 cm aprox."
+                                        "Encuadrá la hoja y el aro en la caja verde · disparo libre"
                                     }
                             }
                         )
@@ -339,7 +339,9 @@ class StillCaptureActivity : ComponentActivity() {
                 "IMAGE_CAPTURE_GEOMETRY3250 " +
                         "resolution=${captureResolutionInfo3250?.resolution} " +
                         "cropRect=${captureResolutionInfo3250?.cropRect} " +
-                        "rotationDegrees=${captureResolutionInfo3250?.rotationDegrees}"
+                        "rotationDegrees=${captureResolutionInfo3250?.rotationDegrees} " +
+                        "previewFit=FIT_CENTER guideMode=FULL_A4_NO_DISTANCE_GATE " +
+                        "captureCropNotGuaranteedToMatchPreview=true"
             )
 
             camera?.let { cam ->
@@ -370,64 +372,32 @@ class StillCaptureActivity : ComponentActivity() {
             }
         }, exec)
     }
+    /**
+     * GUIA VISUAL DE ENCUADRE, no distancia fisica ni gate de captura.
+     *
+     * Un radio R representa 50 mm de la plantilla. Para que se vea
+     * la hoja A4 completa (210x297 mm), debe entrar 4.2R x 5.94R
+     * en el buffer ORIENTADO hacia la pantalla.
+     * El circulo esta en (105,91.805) mm, NO en el centro del papel.
+     *
+     * Esto evita pedir una distancia/circulo incompatibles con el
+     * rectangulo inferior del armazon (y=190..270 mm).
+     */
     private fun targetGuideRadiusPx3250(
         bufferW3250: Int,
         bufferH3250: Int
     ): Float? {
-
-        val cam3250 =
-            cameraGeometryCapture3250
-                ?: return null
-
-        if (!cam3250.validIntrinsics3250) {
-            return null
-        }
-
-        val sensorW3250 =
-            cam3250.activeArray3250?.width()
-                ?: cam3250.pixelArrayWidthPx3250
-                ?: return null
-
-        val sensorH3250 =
-            cam3250.activeArray3250?.height()
-                ?: cam3250.pixelArrayHeightPx3250
-                ?: return null
-
-        if (
-            sensorW3250 <= 0 ||
-            sensorH3250 <= 0 ||
-            bufferW3250 <= 0 ||
-            bufferH3250 <= 0
-        ) {
-            return null
-        }
-
-        val streamScale3250 =
-            max(
-                bufferW3250.toDouble() / sensorW3250.toDouble(),
-                bufferH3250.toDouble() / sensorH3250.toDouble()
-            )
-
-        val focalBufPx3250 =
-            (
-                    cam3250.fxPx3250 +
-                            cam3250.fyPx3250
-                    ) * 0.5 * streamScale3250
-
-        val targetRadiusPx3250 =
-            focalBufPx3250 *
-                    REF_CIRCLE_RADIUS_MM3250 /
-                    TARGET_CAPTURE_DISTANCE_MM3250
-
-        if (
-            !targetRadiusPx3250.isFinite() ||
-            targetRadiusPx3250 <= 0.0
-        ) {
-            return null
-        }
-
-        return targetRadiusPx3250.toFloat()
+        if (bufferW3250 <= 0 || bufferH3250 <= 0) return null
+        val margin3250 = min(bufferW3250, bufferH3250) * 0.05f
+        val usableW3250 = bufferW3250 - 2f * margin3250
+        val usableH3250 = bufferH3250 - 2f * margin3250
+        val radius3250 = min(
+            usableW3250 * 50f / 210f,
+            usableH3250 * 50f / 297f
+        )
+        return radius3250.takeIf { it.isFinite() && it > 1f }
     }
+
     private fun takePhoto() {
         val capture = imageCapture ?: return
         val archiveBurst3250 =
@@ -2080,18 +2050,32 @@ private class Guide75Analyzer(
 
             val w3250 = image.width
             val h3250 = image.height
+            // CameraX entrega frecuentemente YUV en coordenadas del SENSOR.
+            // PreviewView rota la imagen; el overlay debe usar la misma orientacion.
+            val rotation3250 = ((image.imageInfo.rotationDegrees % 360) + 360) % 360
+            val orientedW3250 = if (rotation3250 == 90 || rotation3250 == 270) h3250 else w3250
+            val orientedH3250 = if (rotation3250 == 90 || rotation3250 == 270) w3250 else h3250
 
-            if (
-                bufW3250 != w3250 ||
-                bufH3250 != h3250
-            ) {
-                bufW3250 = w3250
-                bufH3250 = h3250
+            if (bufW3250 != orientedW3250 || bufH3250 != orientedH3250) {
+                bufW3250 = orientedW3250
+                bufH3250 = orientedH3250
+                Log.d("Precal/StillBlend", "PRECAL_GUIDE_ORIENTATION3250 " +
+                    "raw=${w3250}x${h3250} rotation=$rotation3250 " +
+                    "oriented=${orientedW3250}x${orientedH3250}")
+            }
 
-                overlay.post {
-                    overlay.setBufferSize(
-                        w3250,
-                        h3250
+            // Mostrar SIEMPRE la hoja y el rectangulo inferior, incluso cuando
+            // Hough no encuentra el circulo. Nunca interviene en el disparo.
+            overlay.post {
+                overlay.setBufferSize(orientedW3250, orientedH3250)
+                val radius3250 = targetRadiusProvider3250(orientedW3250, orientedH3250)
+                if (radius3250 != null) {
+                    val margin3250 = min(orientedW3250, orientedH3250) * 0.05f
+                    val targetCy3250 = margin3250 + 91.805f * radius3250 / 50f
+                    overlay.setTargetCircleFromBuffer3250(
+                        orientedW3250 * 0.5f,
+                        targetCy3250,
+                        radius3250
                     )
                 }
             }
@@ -2188,8 +2172,10 @@ private class Guide75Analyzer(
                     work3250.cols()
                 )
 
+            // El radio reducido permite ENCUADRAR la hoja A4 completa.
+            // El limite anterior de 18% impedia alejar la camara lo necesario.
             val minR3250 =
-                (0.18 * minDim3250).toInt()
+                (0.11 * minDim3250).toInt()
 
             val maxR3250 =
                 (0.48 * minDim3250).toInt()
@@ -2269,36 +2255,28 @@ private class Guide75Analyzer(
                         )
             )
 
+            // Rotacion de SENSOR -> buffer visible de PreviewView.
+            // El Hough sigue trabajando sobre YUV original, sin rotar sus pixeles.
+            val mappedCx3250 = when (rotation3250) {
+                90 -> h3250.toFloat() - cyBuf3250
+                180 -> w3250.toFloat() - cxBuf3250
+                270 -> cyBuf3250
+                else -> cxBuf3250
+            }
+            val mappedCy3250 = when (rotation3250) {
+                90 -> cxBuf3250
+                180 -> h3250.toFloat() - cyBuf3250
+                270 -> w3250.toFloat() - cxBuf3250
+                else -> cyBuf3250
+            }
+
             overlay.post {
-
-                val targetRBuf3250 =
-                    targetRadiusProvider3250(
-                        w3250,
-                        h3250
-                    )
-
-                if (targetRBuf3250 == null) {
-                    overlay.clearDetectedCircle3250()
-                    onReady3250(false)
-                    return@post
-                }
-
-                overlay.setTargetCircleFromBuffer3250(
-                    cxBuf3250 = w3250 * 0.5f,
-                    cyBuf3250 = h3250 * 0.5f,
-                    rBuf3250 = targetRBuf3250
+                val ready3250 = overlay.setDetectedCircleFromBuffer3250(
+                    mappedCx3250,
+                    mappedCy3250,
+                    rBuf3250
                 )
-
-                val ready3250 =
-                    overlay.setDetectedCircleFromBuffer3250(
-                        cxBuf3250,
-                        cyBuf3250,
-                        rBuf3250
-                    )
-
-                onReady3250(
-                    ready3250
-                )
+                onReady3250(ready3250)
             }
 
         } catch (t3250: Throwable) {
