@@ -31,6 +31,10 @@ import androidx.annotation.OptIn
 import androidx.camera.camera2.interop.Camera2CameraInfo
 import androidx.camera.camera2.interop.ExperimentalCamera2Interop
 import androidx.camera.core.Camera
+import androidx.camera.core.AspectRatio
+import androidx.camera.core.resolutionselector.AspectRatioStrategy
+import androidx.camera.core.resolutionselector.ResolutionSelector
+import androidx.camera.core.resolutionselector.ResolutionStrategy
 import androidx.camera.core.CameraSelector
 import androidx.camera.core.ImageAnalysis
 import androidx.camera.core.ImageCapture
@@ -256,90 +260,167 @@ class StillCaptureActivity : ComponentActivity() {
             val cameraProvider = providerFuture.get()
             cameraProvider.unbindAll()
 
-            // PREVIEW liviana 4:3 para rendimiento (NO afecta captura final)
-            val preview = Preview.Builder()
-                .setTargetRotation(previewView.display?.rotation ?: Surface.ROTATION_0)
-                .setTargetResolution(Size(1280, 960))
-                .build()
-                .also { it.surfaceProvider = previewView.surfaceProvider }
+            // El Samsung eligio Preview/Analysis 1088x1088 pese a solicitar
+            // Size(1280,960) y Size(640,480), mientras la foto es 4032x3024.
+            // Por eso en pantalla solo se veia el circulo DemoLens aunque la
+            // fotografia incluia el frontal completo (coverage=1.0).
+            //
+            // Pedimos 4:3 estrictamente para PREVIEW y ANALYSIS.
+            // No cambiamos la configuracion de ImageCapture ni su JPEG original.
+            // Si un dispositivo no soporta el conjunto, volvemos al camino viejo.
+            val rotation3250 =
+                previewView.display?.rotation ?: Surface.ROTATION_0
+            val aspect43Strict3250 =
+                AspectRatioStrategy(
+                    AspectRatio.RATIO_4_3,
+                    AspectRatioStrategy.FALLBACK_RULE_NONE
+                )
+            val previewSelector3250 =
+                ResolutionSelector.Builder()
+                    .setAspectRatioStrategy(aspect43Strict3250)
+                    .setResolutionStrategy(
+                        ResolutionStrategy(
+                            Size(1280, 960),
+                            ResolutionStrategy.FALLBACK_RULE_CLOSEST_LOWER_THEN_HIGHER
+                        )
+                    )
+                    .build()
+            val analysisSelector3250 =
+                ResolutionSelector.Builder()
+                    .setAspectRatioStrategy(aspect43Strict3250)
+                    .setResolutionStrategy(
+                        ResolutionStrategy(
+                            Size(640, 480),
+                            ResolutionStrategy.FALLBACK_RULE_CLOSEST_LOWER_THEN_HIGHER
+                        )
+                    )
+                    .build()
 
-            // CAPTURA en ALTA calidad (sin fijar resolución para que use la nativa alta)
+            // CAPTURA en ALTA calidad: no alteramos resolución, flash ni modo.
             imageCapture = ImageCapture.Builder()
-                .setTargetRotation(previewView.display?.rotation ?: Surface.ROTATION_0)
+                .setTargetRotation(rotation3250)
                 .setFlashMode(ImageCapture.FLASH_MODE_ON)
                 .setCaptureMode(ImageCapture.CAPTURE_MODE_MINIMIZE_LATENCY)
                 .setJpegQuality(100)
                 .build()
 
-            // La guía es orientativa: nunca bloquea la captura manual.
+            // La guia solo informa: el disparo manual sigue siempre liberado.
             btnCapturar.isEnabled = true
 
-            // ANALYSIS liviano para overlay del aro 75
-            val analysis =
-                ImageAnalysis.Builder()
-                    .setTargetRotation(
-                        previewView.display?.rotation
-                            ?: Surface.ROTATION_0
-                    )
-                    .setTargetResolution(
-                        Size(
-                            640,
-                            480
-                        )
-                    )
+            val guideAnalyzer3250 =
+                Guide75Analyzer(
+                    overlay = overlay,
+                    targetRadiusProvider3250 = { width3250, height3250 ->
+                        targetGuideRadiusPx3250(width3250, height3250)
+                    }
+                ) { ready3250 ->
+                    captureReady3250 = ready3250
+                    btnCapturar.isEnabled =
+                        processingOverlay.visibility != View.VISIBLE &&
+                        imageCapture != null
+                    tvHint.text =
+                        if (ready3250) {
+                            "Círculo alineado · verificá el aro completo · disparo libre"
+                        } else {
+                            "Encuadrá la hoja y el aro en la caja verde · disparo libre"
+                        }
+                }
+
+            fun buildPreview3250(strict433250: Boolean): Preview {
+                val builder3250 = Preview.Builder()
+                    .setTargetRotation(rotation3250)
+                if (strict433250) {
+                    builder3250.setResolutionSelector(previewSelector3250)
+                } else {
+                    builder3250.setTargetResolution(Size(1280, 960))
+                }
+                return builder3250.build().also {
+                    it.surfaceProvider = previewView.surfaceProvider
+                }
+            }
+
+            fun buildAnalysis3250(strict433250: Boolean): ImageAnalysis {
+                val builder3250 = ImageAnalysis.Builder()
+                    .setTargetRotation(rotation3250)
                     .setBackpressureStrategy(
                         ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST
                     )
-                    .build()
-                    .apply {
+                if (strict433250) {
+                    builder3250.setResolutionSelector(analysisSelector3250)
+                } else {
+                    builder3250.setTargetResolution(Size(640, 480))
+                }
+                return builder3250.build().apply {
+                    setAnalyzer(bgExec, guideAnalyzer3250)
+                }
+            }
 
-                        setAnalyzer(
-                            bgExec,
+            var preview = buildPreview3250(true)
+            var analysis = buildAnalysis3250(true)
+            val previewMode3250 =
+                try {
+                    camera = cameraProvider.bindToLifecycle(
+                        this,
+                        CameraSelector.DEFAULT_BACK_CAMERA,
+                        preview,
+                        imageCapture,
+                        analysis
+                    )
+                    "STRICT_4_3"
+                } catch (strictFailure3250: IllegalArgumentException) {
+                    Log.w(
+                        TAG,
+                        "PRECAL_PREVIEW_FALLBACK3250 strict43=false " +
+                            "reason=${strictFailure3250.message} " +
+                            "policy=RESTORE_PRIOR_STREAM_SELECTION"
+                    )
+                    cameraProvider.unbindAll()
+                    preview = buildPreview3250(false)
+                    analysis = buildAnalysis3250(false)
+                    camera = cameraProvider.bindToLifecycle(
+                        this,
+                        CameraSelector.DEFAULT_BACK_CAMERA,
+                        preview,
+                        imageCapture,
+                        analysis
+                    )
+                    "LEGACY_AUTO_FALLBACK"
+                }
 
-                            Guide75Analyzer(
-                                overlay = overlay,
-                                targetRadiusProvider3250 = { bufferW3250, bufferH3250 ->
-                                    targetGuideRadiusPx3250(
-                                        bufferW3250,
-                                        bufferH3250
-                                    )
-                                }
-                            ) { ready3250 ->
-
-                                captureReady3250 =
-                                    ready3250
-
-                                btnCapturar.isEnabled =
-                                    processingOverlay.visibility != View.VISIBLE && imageCapture != null
-
-                                tvHint.text =
-                                    if (ready3250) {
-                                        "Círculo alineado · verificá el aro completo · disparo libre"
-                                    } else {
-                                        "Encuadrá la hoja y el aro en la caja verde · disparo libre"
-                                    }
-                            }
-                        )
-                    }
-
-            camera = cameraProvider.bindToLifecycle(
-                this,
-                CameraSelector.DEFAULT_BACK_CAMERA,
-                preview,
-                imageCapture,
-                analysis
-            )
             val previewInfo3250 = preview.resolutionInfo
             val analysisInfo3250 = analysis.resolutionInfo
-            Log.d(TAG,
+            val previewSize3250 = previewInfo3250?.resolution
+            val analysisSize3250 = analysisInfo3250?.resolution
+            val captureSize3250 = imageCapture?.resolutionInfo?.resolution
+            fun isFourThree3250(size3250: Size?): Boolean {
+                if (size3250 == null) return false
+                val longer3250 = max(size3250.width, size3250.height)
+                val shorter3250 = min(size3250.width, size3250.height)
+                if (shorter3250 <= 0) return false
+                return kotlin.math.abs(
+                    longer3250.toFloat() / shorter3250.toFloat() - 4f / 3f
+                ) < 0.025f
+            }
+            Log.d(
+                TAG,
+                "PRECAL_PREVIEW_STREAM_MATCH3250 mode=$previewMode3250 " +
+                    "preview=$previewSize3250 preview43=${isFourThree3250(previewSize3250)} " +
+                    "analysis=$analysisSize3250 analysis43=${isFourThree3250(analysisSize3250)} " +
+                    "capture=$captureSize3250 capture43=${isFourThree3250(captureSize3250)} " +
+                    "view=${previewView.width}x${previewView.height} " +
+                    "imageCaptureBuilderUnchanged=true"
+            )
+            Log.d(
+                TAG,
                 "PRECAL_CAMERA_FIELD3250 " +
-                "previewSize=${previewInfo3250?.resolution} " +
-                "previewCrop=${previewInfo3250?.cropRect} " +
-                "analysisSize=${analysisInfo3250?.resolution} " +
-                "analysisCrop=${analysisInfo3250?.cropRect} " +
-                "viewSize=${previewView.width}x${previewView.height} " +
-                "capturePreviewSharedViewPort=false " +
-                "cannotAssumeInvisibleAreaCaptured=true")
+                    "previewSize=${previewInfo3250?.resolution} " +
+                    "previewCrop=${previewInfo3250?.cropRect} " +
+                    "analysisSize=${analysisInfo3250?.resolution} " +
+                    "analysisCrop=${analysisInfo3250?.cropRect} " +
+                    "viewSize=${previewView.width}x${previewView.height} " +
+                    "capturePreviewSharedViewPort=false " +
+                    "cannotAssumeInvisibleAreaCaptured=true"
+            )
             val captureResolutionInfo3250 =
                 imageCapture?.resolutionInfo
             captureRotationDegrees3250 =
