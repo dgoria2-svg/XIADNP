@@ -59,7 +59,12 @@ data class MeasurementResult(
     val metricSourceOd3250: String = "",
     val metricSourceOi3250: String = "",
     val metricReasonOd3250: String = "",
-    val metricReasonOi3250: String = ""
+    val metricReasonOi3250: String = "",
+
+    // Z aprobado de esta captura. Transportado por Parcelable para que
+    // el BOX manual pueda recalcular V10 bruto y aplicar la MISMA conversion
+    // una sola vez (1.0 = sin profundidad utilizable).
+    val metricZFactor3250: Double = 1.0
 ) : Parcelable {
 
     // Alias semántico correcto
