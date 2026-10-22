@@ -46,6 +46,24 @@ class PrecalRigidRadialAuditTest3250 {
         ShadowLog.clear()
     }
 
+    @Test fun testMediaStoreProviderReadsFixtureAndWritesGeneratedFile() {
+        val context=RuntimeEnvironment.getApplication<android.content.Context>()
+        val fixture=File(context.cacheDir,"audit-provider-roundtrip.png")
+        fixture.writeBytes(byteArrayOf(1,2,3,4))
+        val readUri=provider.exposeFixture(fixture)
+        val readBytes=context.contentResolver.openInputStream(readUri)!!.use { it.readBytes() }
+        assertArrayEquals(byteArrayOf(1,2,3,4),readBytes)
+        val values=ContentValues().apply {
+            put(MediaStore.MediaColumns.DISPLAY_NAME,"audit-output-test.png")
+            put(MediaStore.MediaColumns.MIME_TYPE,"image/png")
+        }
+        val writeUri=checkNotNull(context.contentResolver.insert(
+            MediaStore.Images.Media.EXTERNAL_CONTENT_URI,values))
+        context.contentResolver.openOutputStream(writeUri)!!.use { it.write(byteArrayOf(9,8,7)) }
+        assertArrayEquals(byteArrayOf(9,8,7),
+            provider.files.getValue("audit-output-test.png").readBytes())
+    }
+
     @Test fun savesBothComparisonPanelsAndNumericAudit() {
         runAudit()
         for (label in listOf("BEFORE", "AFTER")) {
@@ -207,14 +225,17 @@ class PrecalRigidRadialAuditTest3250 {
             }
             val left = Point3250(140f, 150f)
             val right = Point3250(440f, 150f)
-            val uri = Uri.fromFile(path).toString()
+            // Precal references real content:// FileProvider URIs in production.
+            // Use our registered content:// test provider, not Windows file://.
+            val uri = provider.exposeFixture(path).toString()
             val prior = PrecalFrontalPrior3250(uri, 600, 300, 300f / 65,
                 emptyList(), PrecalFrontalPrior3250.Fit3250(left, 0f, false, 1f),
                 PrecalFrontalPrior3250.Fit3250(right, 0f, false, 1f),
                 crossLeft3250 = left, crossRight3250 = right,
                 radialLeft3250 = contour(140f), radialRight3250 = contour(440f),
-                fitBinaryUri3250 = Uri.fromFile(fitPath).toString(), referenceVersion3250 = "CROSS65_BILATERAL_V1",
-                poseFitBinaryUri3250 = posePath?.let { Uri.fromFile(it).toString() })
+                fitBinaryUri3250 = provider.exposeFixture(fitPath).toString(),
+                referenceVersion3250 = "CROSS65_BILATERAL_V1",
+                poseFitBinaryUri3250 = posePath?.let { provider.exposeFixture(it).toString() })
             val pixels = IntArray(600 * 300)
             source.getPixels(pixels, 0, 600, 0, 0, 600, 300)
             // Whole-front reflection about x=290 maps the two rectangles onto themselves.
@@ -230,6 +251,12 @@ class PrecalRigidRadialAuditTest3250 {
         private val byUri = linkedMapOf<Uri, File>()
         var rejectPng = false
         var rejectAuditJson = false
+        fun exposeFixture(file: File): Uri {
+            require(file.isFile) { "audit_fixture_not_created: $file" }
+            val uri = Uri.parse("content://media/audit/fixture_${byUri.size}")
+            byUri[uri] = file
+            return uri
+        }
         override fun onCreate() = true
         override fun insert(uri: Uri, values: ContentValues?): Uri {
             val name = requireNotNull(values?.getAsString(MediaStore.MediaColumns.DISPLAY_NAME))
