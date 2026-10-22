@@ -47,7 +47,7 @@ object PrecalFrontGuessRenderer3250 {
                 roi3250, faceDepth3250, poseRadialVeto3250,
                 onRegistered3250 = onRegistered3250,
                 saveDiagnosticImages3250 = true,
-                saveRadialDiagnostics3250 = com.dg.precaldnp.BuildConfig.DEBUG
+                saveRadialDiagnostics3250 = (ctx3250.applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0
             )
         } finally {
             source3250.recycle()
