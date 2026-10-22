@@ -14,7 +14,9 @@ import com.dg.precaldnp.vision.FaceDepthAudit3250
 
 /**
  * Active PRECAL front registration -> registered Frame for white/cyan evidence.
- * The old nominal GUESS comparison image is retired; no saved PNG here.
+ * This entrypoint does not draw images itself. The downstream pose matcher
+ * exports exactly 3 optional scale comparisons while retaining the Z-only
+ * registered mask as the official white/cyan source.
  * The method signature is kept for existing pipeline callers.
  */
 object PrecalFrontGuessRenderer3250 {
