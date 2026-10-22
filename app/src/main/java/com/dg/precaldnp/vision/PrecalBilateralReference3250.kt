@@ -10,6 +10,12 @@ object PrecalBilateralReference3250 {
         return (hypot(right.x3250-left.x3250,right.y3250-left.y3250)/65f).also{require(it>0f)}
     }
     const val RAYS3250=800
+    /**
+     * Half-width of the POSE FIT MASK around selected observed Precal radial hits.
+     * This is a metric tolerance in the RECTIFIED PRECAL plane, not FaceCapture.
+     * 0.3 mm each side = 0.6 mm total band. Raw and cross-veto binaries stay raw.
+     */
+    const val POSE_FIT_RADIAL_HALF_WIDTH_MM3250=0.3f
     const val CROSS_Y_MM3250=230f
     val CROSS_X_MM3250=listOf(72.5f,137.5f)
     data class Veto3250(val binary3250:ByteArray,val excluded3250:ByteArray)
@@ -23,19 +29,20 @@ object PrecalBilateralReference3250 {
         val points=l+r;val mid=(left.x3250+right.x3250)/2
         val x0=points.minOf{it.x3250}-2*ppm;val x1=points.maxOf{it.x3250}+2*ppm
         val y0=points.minOf{it.y3250}-4*ppm;val y1=points.maxOf{it.y3250}+1.5f*ppm
-        val bridgeL=l.maxOf{it.x3250}-.5f*ppm;val bridgeR=r.minOf{it.x3250}+.5f*ppm
+        val radialHalfWidthPx3250=POSE_FIT_RADIAL_HALF_WIDTH_MM3250*ppm
         val out=ByteArray(binary.size)
         for(i in binary.indices) {
             if(binary[i].toInt()==0)continue
             val x=(i%w).toFloat();val y=(i/w).toFloat()
             if(x<x0||x>x1||y<y0||y>y1)continue
-            if(x in bridgeL..bridgeR&&y<=max(left.y3250,right.y3250)){out[i]=binary[i];continue}
+            // Bridge used to be a blanket pass-through, admitting every speckle.
+            // No pixel, bridge included, votes for pose without a measured radial hit.
             val c=if(x<mid)left else right;val rays=if(x<mid)leftRays else rightRays
             val a=atan2((y-c.y3250).toDouble(),(x-c.x3250).toDouble())
             val j=((a*800/(2*PI)).roundToInt()%800+800)%800
             val p=rays[j].selected3250?:continue
             val delta=hypot(x-c.x3250,y-c.y3250)-hypot(p.x3250-c.x3250,p.y3250-c.y3250)
-            if(abs(delta)<=4f*ppm)out[i]=binary[i]
+            if(abs(delta)<=radialHalfWidthPx3250)out[i]=binary[i]
         }
         return out
     }
