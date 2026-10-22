@@ -28,7 +28,8 @@ object PrecalRigidRadialAudit3250 {
                  od:Point3250,oi:Point3250,guess:Float,roi:Rect,
                  faceDepth3250: com.dg.precaldnp.vision.FaceDepthAudit3250? = null,
                  poseRadialVeto3250: ByteArray? = null,
-                 onRegistered3250:(com.dg.precaldnp.vision.PrecalGuidedEvidence3250.Frame3250)->Unit = {}) {
+                 onRegistered3250:(com.dg.precaldnp.vision.PrecalGuidedEvidence3250.Frame3250)->Unit = {},
+                 saveDiagnosticImages3250:Boolean = true) {
         require(w>0&&h>0&&w.toLong()*h==binary.size.toLong())
         val left=checkNotNull(prior.crossLeft3250){"new_precal_capture_requires_cross_reference"}
         val right=checkNotNull(prior.crossRight3250){"new_precal_capture_requires_cross_reference"}
@@ -529,8 +530,10 @@ object PrecalRigidRadialAudit3250 {
             "tx=${f(pose.txPx3250)} ty=${f(pose.tyPx3250)} rot=${f(pose.rotationDeg3250)} "+
             "before=${fit.before3250.support3250} after=${fit.after3250.support3250} boundary=${fit.boundary3250} "+
             "available=${fit.available3250} reason=${fit.reason3250} sourceSamples=${samples.size} metricAuthority=false feedsPreRadialEvidence=${fit.available3250&&!fit.boundary3250}")
-        runCatching { saveJson(ctx,"PRECAL_BILATERAL_AUDIT_$stamp.json",audit.toString()) }
-            .onFailure { Log.w(TAG,"numericAuditSaved=false reason=${it.message}",it) }
+        if (saveDiagnosticImages3250) {
+            runCatching { saveJson(ctx,"PRECAL_BILATERAL_AUDIT_$stamp.json",audit.toString()) }
+                .onFailure { Log.w(TAG,"numericAuditSaved=false reason=${it.message}",it) }
+        }
         // Intentionally use LEGACY tracing pixels here, never poseSourcePixels.
         val fitRender=Bitmap.createBitmap(sourcePixels,source.width,source.height,Bitmap.Config.ARGB_8888)
         val background=Bitmap.createBitmap(IntArray(w*h){if(binary[it].toInt()!=0)Color.WHITE else Color.BLACK},w,h,Bitmap.Config.ARGB_8888)
@@ -559,10 +562,14 @@ object PrecalRigidRadialAudit3250 {
                         activePose3250.txPx3250,activePose3250.tyPx3250,
                         activePose3250.rotationDeg3250,activeScale3250),
                     activeAvailable3250,!activeAvailable3250,prior.referenceVersion3250))
-                if (activeRadialPose3250 != null) {
+                if (saveDiagnosticImages3250 && activeRadialPose3250 != null) {
                     savePng(ctx,registeredBitmap,"PRECAL_RADIAL_ACTIVE_PROJECTED_$stamp.png")
                 }
             }finally{registeredBitmap.recycle()}
+            // Important: 'registeredBitmap' already fed the active white/cyan
+            // pipeline. Production does not need the many experimental PNGs.
+            // Exiting here releases background/fitRender through finally.
+            if (!saveDiagnosticImages3250) return
             savePng(ctx,background,"PRECAL_DNP_BINARY_$stamp.png")
             savePng(ctx,source,"PRECAL_SOURCE_CROSS_VETO_BINARY_$stamp.png")
             fun copyBitmap(uri:String?,name:String) {
