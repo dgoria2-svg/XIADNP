@@ -55,7 +55,8 @@ object PrecalRigidRadialAudit3250 {
         faceDepth3250: com.dg.precaldnp.vision.FaceDepthAudit3250? = null,
         poseRadialVeto3250: ByteArray? = null,
         onRegistered3250: (PrecalGuidedEvidence3250.Frame3250) -> Unit = {},
-        saveDiagnosticImages3250: Boolean = true
+        saveDiagnosticImages3250: Boolean = true,
+        saveRadialDiagnostics3250: Boolean = false
     ) {
         require(w > 0 && h > 0 && binary.size == w * h)
         require(prior.referenceVersion3250 == "CROSS65_BILATERAL_V1" &&
@@ -169,7 +170,7 @@ object PrecalRigidRadialAudit3250 {
 
 
         // Passive replay; never changes matched, accepted, tracingAfter or registered frame.
-        if (saveDiagnosticImages3250 && com.dg.precaldnp.BuildConfig.DEBUG) {
+        if (saveRadialDiagnostics3250 && com.dg.precaldnp.BuildConfig.DEBUG) {
             runCatching {
                 val pupilOdLocal3250=Point3250(od.x3250-roi.left,od.y3250-roi.top)
                 val pupilOiLocal3250=Point3250(oi.x3250-roi.left,oi.y3250-roi.top)
@@ -180,7 +181,6 @@ object PrecalRigidRadialAudit3250 {
                 saveJson(ctx,"PRECAL_RADIAL_RAYS_${stampAudit3250}.csv",
                     diagnostic3250.csv3250,"text/csv")
                 Log.i("PRECAL_RADIAL_DIAG3250",diagnostic3250.summary3250)
-                val anchorCenter3250=projection3250.center3250
                 for (eye3250 in listOf("OD","OI")) {
                     val sourceRight3250=eye3250=="OD"
                     val cross3250=if(sourceRight3250)right3250 else left3250
