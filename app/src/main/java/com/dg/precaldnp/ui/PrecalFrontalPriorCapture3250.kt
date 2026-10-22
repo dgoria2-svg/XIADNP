@@ -125,16 +125,26 @@ object PrecalFrontalPriorCapture3250 {
             PrecalBilateralReference3250.radial3250(crop3250,veto3250.excluded3250,w3250,h3250,
                 crosses3250[i],guide3250(fit),referencePpm3250)
         }
+        // SOURCE_EVIDENCE: restore the original +/-4mm radial band AND bridge.
+        // This remains the ONLY source projected into cyan and the V10 polylines.
         val front3250=PrecalBilateralReference3250.front3250(crop3250,w3250,h3250,
             crosses3250[0],crosses3250[1],radial3250[0],radial3250[1],referencePpm3250)
+        // POSE_ONLY: narrow +/-0.3mm gate for samples that vote in the
+        // bilateral pose fit. Its pixels must NEVER feed projected evidence.
+        val poseFit3250=PrecalBilateralReference3250.front3250(crop3250,w3250,h3250,
+            crosses3250[0],crosses3250[1],radial3250[0],radial3250[1],referencePpm3250,
+            halfWidthMm3250=PrecalBilateralReference3250.POSE_FIT_RADIAL_HALF_WIDTH_MM3250,
+            unrestrictedBridge3250=false)
         val poseBandMm3250=PrecalBilateralReference3250.POSE_FIT_RADIAL_HALF_WIDTH_MM3250
         val sourceNz3250=crop3250.count { it.toInt()!=0 }
-        val fitNz3250=front3250.count { it.toInt()!=0 }
-        Log.d("PRECAL_FRONT_FIT_BAND3250","halfWidthMm=$poseBandMm3250 " +
-            "halfWidthPx=${poseBandMm3250*referencePpm3250} " +
-            "sourceNZ=$sourceNz3250 fitNZ=$fitNz3250 " +
-            "rejectedNZ=${sourceNz3250-fitNz3250} " +
-            "unrestrictedBridge=false rawUnchanged=true")
+        val tracingNz3250=front3250.count { it.toInt()!=0 }
+        val poseNz3250=poseFit3250.count { it.toInt()!=0 }
+        Log.d("PRECAL_FRONT_FIT_BAND3250","poseHalfWidthMm=$poseBandMm3250 " +
+            "poseHalfWidthPx=${poseBandMm3250*referencePpm3250} " +
+            "sourceNZ=$sourceNz3250 tracingNZ=$tracingNz3250 poseNZ=$poseNz3250 " +
+            "rejectedFromPoseNZ=${sourceNz3250-poseNz3250} " +
+            "tracingBandHalfWidthMm=4.0 bridgeTracingUnchanged=true " +
+            "poseOnlyNoBridgeBypass=true rawUnchanged=true")
         val folder3250=File(ctx3250.cacheDir,"precal_front_prior_3250").apply { mkdirs() }
         val stamp3250=System.currentTimeMillis()
         fun uri3250(file:File)=FileProvider.getUriForFile(ctx3250,"${ctx3250.packageName}.fileprovider",file).toString()
@@ -147,6 +157,7 @@ object PrecalFrontalPriorCapture3250 {
             return uri3250(file)
         }
         val sourceUri3250=saveBinary3250(front3250,"front")
+        val poseFitUri3250=saveBinary3250(poseFit3250,"front_pose_fit_03mm")
         val rawUri3250=saveBinary3250(rawCrop3250,"front_raw")
         val excludedUri3250=saveBinary3250(veto3250.excluded3250,"front_excluded")
         val cleanedUri3250=saveBinary3250(crop3250,"front_cross_veto")
@@ -157,7 +168,13 @@ object PrecalFrontalPriorCapture3250 {
             .put("referencePxPerMm",referencePpm3250.toDouble()).put("officialTracePxPerMm",trace3250.pxPerMm.toDouble()).put("nominalCrossDistanceMm",65)
             .put("crosses",JSONArray().put(point3250(crosses3250[0])).put(point3250(crosses3250[1])))
             .put("rawUri",rawUri3250).put("excludedUri",excludedUri3250).put("crossVetoUri",cleanedUri3250)
-            .put("frontUri",sourceUri3250).put("normalizationOrigin",point3250(middle3250))
+            .put("frontUri",sourceUri3250)
+            .put("poseFitUri",poseFitUri3250)
+            .put("poseFitHalfWidthMm",poseBandMm3250.toDouble())
+            .put("poseFitPixels",poseNz3250)
+            .put("tracingPixels",tracingNz3250)
+            .put("poseFitProjectedToFace",false)
+            .put("normalizationOrigin",point3250(middle3250))
             .put("selection","FIL-guided closed-chain radial candidates; 1.2mm selection window; missing rays remain null")
         sourceAudit3250.put("radial",JSONArray().also { eyes -> radial3250.forEach { rays ->
             eyes.put(JSONArray().also { rows ->rays.forEach { ray ->rows.put(JSONObject().put("ray",ray.ray3250)
@@ -171,7 +188,8 @@ object PrecalFrontalPriorCapture3250 {
             template3250,left3250,right3250,crossLeft3250=crosses3250[0],crossRight3250=crosses3250[1],
             radialLeft3250=radial3250[0].map{it.selected3250},radialRight3250=radial3250[1].map{it.selected3250},
             rawBinaryUri3250=rawUri3250,excludedUri3250=excludedUri3250,sourceAuditUri3250=uri3250(auditFile3250),
-            fitBinaryUri3250=sourceUri3250,referenceVersion3250="CROSS65_BILATERAL_V1")
+            fitBinaryUri3250=sourceUri3250,referenceVersion3250="CROSS65_BILATERAL_V1",
+            poseFitBinaryUri3250=poseFitUri3250)
         Log.d("PRECAL_FRONT_PRIOR3250","saved=true view=INTERNAL size=${w3250}x$h3250 referencePxmm=$referencePpm3250 tracePxmm=${trace3250.pxPerMm} "+
             "leftSupport=${left3250.support3250} rightSupport=${right3250.support3250} "+
             "leftRadial=${prior3250.radialLeft3250.count{it!=null}} rightRadial=${prior3250.radialRight3250.count{it!=null}} "+
