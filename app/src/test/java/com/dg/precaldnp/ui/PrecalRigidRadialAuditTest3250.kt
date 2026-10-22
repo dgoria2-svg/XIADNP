@@ -237,12 +237,24 @@ class PrecalRigidRadialAuditTest3250 {
             if (rejectAuditJson && name.startsWith("PRECAL_BILATERAL_AUDIT_")) error("fixture_json_export_failure")
             val target = Uri.parse("content://media/audit/${byUri.size}")
             val file = File(directory, name)
+            // Robolectric's file-backed MediaStore double must create its
+            // backing file before ContentResolver.openOutputStream() opens it.
+            // The real Android MediaStore provider creates this internally.
+            check(file.parentFile?.mkdirs() == true || file.parentFile?.isDirectory == true)
+            if (!file.exists()) check(file.createNewFile()) {
+                "audit_media_backing_file_not_created: $file"
+            }
             files[name] = file
             byUri[target] = file
             return target
         }
-        override fun openFile(uri: Uri, mode: String): ParcelFileDescriptor =
-            ParcelFileDescriptor.open(requireNotNull(byUri[uri]), ParcelFileDescriptor.parseMode(mode))
+        override fun openFile(uri: Uri, mode: String): ParcelFileDescriptor {
+            val path = requireNotNull(byUri[uri]) {
+                "audit_media_unknown_uri: $uri mode=$mode known=${byUri.keys}"
+            }
+            check(path.exists()) { "audit_media_missing_backing_file: $path" }
+            return ParcelFileDescriptor.open(path, ParcelFileDescriptor.parseMode(mode))
+        }
         override fun update(uri: Uri, values: ContentValues?, selection: String?, args: Array<out String>?) = 1
         override fun delete(uri: Uri, selection: String?, args: Array<out String>?) = 1
         override fun getType(uri: Uri): String? = null
