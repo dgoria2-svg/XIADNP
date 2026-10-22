@@ -244,7 +244,8 @@ object DnpFacePipeline3250 {
         val metrics: DnpMetrics3250,
         val finalAnnotatedUriStr3250: String? = null,
         // Sesión local editable con límites y binario validado #11.
-        val manualBoxSnapshotPath3250: String? = null
+        val manualBoxSnapshotPath3250: String? = null,
+        val metricZFactor3250: Double = 1.0
     )
 
     data class CaptureQuality3250(
@@ -2680,29 +2681,28 @@ object DnpFacePipeline3250 {
             metrics3250 = metricsRawV103250,
             depth3250 = iris.faceDepthAudit3250
         )
-        Log.d(TAG, v10ZAudit3250.logLine3250())
-        // Con Z valido: DNP V10/Z por ojo y puente FOTO V10*Z.
-        // Puente FOTO 2Z es SOLO experimento: queda en el log, no en UI.
-        // Con Z invalido: V10 conserva sus metricas sin cambios.
-        val metricsForUi3250 = V10DepthPlaneZAudit3250.applyPrimaryZ3250(
+        // Autoridad definitiva: DNP desde V10 + Z; puente desde
+        // limites nasales OMA colocados por V10 / (1 + 2*deltaZ).
+        // Ambos se recalculan con el MISMO factor si el usuario ajusta BOX.
+        val metricZFactor3250 = if (
+            v10ZAudit3250.available3250 &&
+            v10ZAudit3250.factorZ3250.isFinite() &&
+            v10ZAudit3250.factorZ3250 > 1.0 &&
+            v10ZAudit3250.factorZ3250 <= 1.20
+        ) v10ZAudit3250.factorZ3250 else 1.0
+        val metricsForUi3250 = V10DepthPlaneZAudit3250.applyAuthorizedFactors3250(
             baseline3250 = metricsRawV103250,
-            audit3250 = v10ZAudit3250
+            factorZ3250 = metricZFactor3250
         )
-        Log.d(TAG, "V10_Z_METRIC_AUTHORITY3250 " +
-            "zAvailable=${v10ZAudit3250.available3250} " +
-            "zFactor=${v10ZAudit3250.factorZ3250} " +
-            "v10DnpOd=${metricsRawV103250.dnpOdMm} " +
-            "v10DnpOi=${metricsRawV103250.dnpOiMm} " +
-            "v10DnpTotal=${metricsRawV103250.dnpTotalMm} " +
-            "effectiveDnpOd=${metricsForUi3250.dnpOdMm} " +
-            "effectiveDnpOi=${metricsForUi3250.dnpOiMm} " +
-            "effectiveDnpTotal=${metricsForUi3250.dnpTotalMm} " +
-            "v10BridgeOma=${metricsRawV103250.bridgeOmaMm} " +
-            "v10BridgePhoto=${metricsRawV103250.bridgePupilLineMm} " +
-            "effectiveBridge=${metricsForUi3250.bridgeMm} " +
-            "experimentalBridge2Z=${v10ZAudit3250.bridgePhoto2Z3250} " +
-            "bridgeSource=${if (v10ZAudit3250.available3250 && v10ZAudit3250.bridgePhotoZ3250.isFinite()) "PHOTO_V10_Z" else "V10_FALLBACK"} " +
-            "v10ScaleUnchanged=true filOmaUnchanged=true")
+        Log.i(TAG, "V10_METRICS_FINAL3250 " +
+            "z=$metricZFactor3250 bridge2Z=${2.0 * metricZFactor3250 - 1.0} " +
+            "dnpOd=${metricsForUi3250.dnpOdMm} " +
+            "dnpOi=${metricsForUi3250.dnpOiMm} " +
+            "dnpTotal=${metricsForUi3250.dnpTotalMm} " +
+            "omaV10=${metricsRawV103250.bridgeOmaMm} " +
+            "bridgeOma2Z=${metricsForUi3250.bridgeOmaMm} " +
+            "authority=DNP_V10_Z_BRIDGE_OMA_V10_2Z " +
+            "filAndGeometryUnchanged=true")
 
         // =============================================================
         // MANUAL BOX - SESION EDITABLE SOLO CON EVIDENCIA RGB #11.
@@ -2812,8 +2812,8 @@ object DnpFacePipeline3250 {
             String.format(
                 Locale.US,
                 "DNP_FINAL_AUTHORITY3250 source=%s pxmmOd=%.3f pxmmOi=%.3f pupilDistPx=%.1f dnpTotalMm=%.2f",
-                if (v10ZAudit3250.available3250) "v10_rgb11_pupil_z"
-                    else "v10_rgb11",
+                if (metricZFactor3250 > 1.0) "v10_rgb11_dnp_z_oma_2z"
+                    else "v10_rgb11_no_z",
                 metricsForUi3250.pxPerMmOd3250,
                 metricsForUi3250.pxPerMmOi3250,
                 dnpPupilDistPx3250,
@@ -2852,9 +2852,8 @@ object DnpFacePipeline3250 {
             TAG,
             "RENDER_SINGLE3250 shown=$finalUriStr3250 " +
                 "poseAuthority=V10_RGB11 metricAuthority=" +
-                (if (v10ZAudit3250.available3250) "V10_PUPIL_Z_BRIDGE_PHOTO_Z"
-                    else "V10_RAW_FALLBACK") +
-                " bridge2Z=EXPERIMENT_ONLY"
+                (if (metricZFactor3250 > 1.0) "V10_DNP_Z_BRIDGE_OMA_2Z"
+                    else "V10_RAW_FALLBACK")
         )
 
         val finalAnnotated3250 =
@@ -2888,7 +2887,8 @@ object DnpFacePipeline3250 {
                 finalAnnotated3250,
 
             manualBoxSnapshotPath3250 =
-                manualBoxSnapshotPath3250
+                manualBoxSnapshotPath3250,
+            metricZFactor3250 = metricZFactor3250
         )
 
     }
@@ -5169,7 +5169,8 @@ object DnpFacePipeline3250 {
         // stats arcfit (opcional)
         arcFitRotDeg: Double = Double.NaN,
         arcFitRmsPx: Double = Double.NaN,
-        arcFitUsedSamples: Int = 0
+        arcFitUsedSamples: Int = 0,
+        metricZFactor3250: Double = 1.0
     ): MeasurementResult {
 
         fun dd(x: Double): Double = if (x.isFinite()) x else Double.NaN
@@ -5238,7 +5239,8 @@ object DnpFacePipeline3250 {
             metricSourceOd3250 = m.metricSourceOd3250,
             metricSourceOi3250 = m.metricSourceOi3250,
             metricReasonOd3250 = m.metricReasonOd3250,
-            metricReasonOi3250 = m.metricReasonOi3250
+            metricReasonOi3250 = m.metricReasonOi3250,
+            metricZFactor3250 = metricZFactor3250
         )
     }
 
