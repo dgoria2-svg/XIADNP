@@ -337,11 +337,15 @@ object PrecalBinaryRadialPose3250 {
         val oiObserved3250 = faceRadii3250(observedBinary3250, veto3250,
             w3250, h3250, pupilOi3250, ppm3250)
 
+        // Tight metric guide needs a coarse basin search first; otherwise
+        // 2mm coarse steps can skip a 0.3mm band entirely. The FINAL score,
+        // acceptance and reported pose always use the exact 0.3mm guide.
+        var activeHalfMm3250=max(matchHalfWidthMm3250,.74f)
         fun eval3250(p3250: Pose3250): Probe3250 {
             val od3250 = evalEye3250(sourceOdProjected3250, p3250,
-                center3250, pupilOd3250, odObserved3250, ppm3250, matchHalfWidthMm3250)
+                center3250, pupilOd3250, odObserved3250, ppm3250, activeHalfMm3250)
             val oi3250 = evalEye3250(sourceOiProjected3250, p3250,
-                center3250, pupilOi3250, oiObserved3250, ppm3250, matchHalfWidthMm3250)
+                center3250, pupilOi3250, oiObserved3250, ppm3250, activeHalfMm3250)
             // La peor cobertura de los dos ojos manda; no se compensa OD con OI.
             val balanced3250 = min(od3250.coverage3250, oi3250.coverage3250)
             val average3250 = (od3250.coverage3250 + oi3250.coverage3250) * .5f
@@ -391,6 +395,25 @@ object PrecalBinaryRadialPose3250 {
                         coarse3250.rotation3250 + .5f * a3250
                     ))
 
+        // Freeze the broad solution as a starting pose, then fit ONLY
+        // against the 0.3mm guide with 0.25mm/0.25deg steps.
+        val finalInitial3250: Probe3250
+        if (matchHalfWidthMm3250 < .74f) {
+            activeHalfMm3250=matchHalfWidthMm3250
+            finalInitial3250=eval3250(Pose3250())
+            best3250=eval3250(bestPose3250)
+            val broadPose3250=bestPose3250
+            for (a3250 in -5..5) for (y3250 in -5..5) for (x3250 in -5..5) {
+                consider3250(Pose3250(
+                    broadPose3250.tx3250 + .25f*x3250*ppm3250,
+                    broadPose3250.ty3250 + .25f*y3250*ppm3250,
+                    broadPose3250.rotation3250 + .25f*a3250
+                ))
+            }
+        } else {
+            finalInitial3250=initial3250
+        }
+
         val boundary3250 = abs(bestPose3250.rotation3250) >= 4.75f ||
             abs(bestPose3250.tx3250) >= 4.75f * ppm3250 ||
             abs(bestPose3250.ty3250) >= 9.5f * ppm3250
@@ -401,13 +424,15 @@ object PrecalBinaryRadialPose3250 {
             best3250.oi3250.bottomCoverage3250 >= .10f &&
             best3250.od3250.bottomRuns3250 >= 1 &&
             best3250.oi3250.bottomRuns3250 >= 1 &&
-            best3250.balancedScore3250 >= initial3250.balancedScore3250 + .04f
+            (best3250.balancedScore3250 >= finalInitial3250.balancedScore3250 + .04f ||
+                (finalInitial3250.balancedScore3250 >= .40f &&
+                    best3250.balancedScore3250 >= finalInitial3250.balancedScore3250 - .01f))
         val rawPixels3250 = observedBinary3250.count { it.toInt() != 0 }
         val excludedPixels3250 = if (veto3250 == null) 0 else
             observedBinary3250.indices.count { j3250 ->
                 observedBinary3250[j3250].toInt() != 0 && veto3250[j3250].toInt() != 0
             }
-        return Result3250(initial3250, best3250, bestPose3250,
+        return Result3250(finalInitial3250, best3250, bestPose3250,
             considered3250, accepted3250, boundary3250, excludedPixels3250,
             rawPixels3250)
     }
