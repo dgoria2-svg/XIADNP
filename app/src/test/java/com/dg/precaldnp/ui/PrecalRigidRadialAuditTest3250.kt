@@ -70,10 +70,10 @@ class PrecalRigidRadialAuditTest3250 {
         return "files=${provider.files.keys}; z03Log=$logs3250"
     }
 
-    @Test fun savesExactlyFourZ03PosePanels() {
-        runAudit()
-        val names=listOf("PRECAL_Z03_POSE_BEFORE_","PRECAL_Z03_POSE_AFTER_",
-            "PRECAL_Z03_POSE_ZOOM_OD_","PRECAL_Z03_POSE_ZOOM_OI_")
+    @Test fun savesExactlyThreeIndependentlyFittedPrecalPoseComparisons() {
+        runAudit(exportComparison3250=true)
+        val names=listOf("PRECAL_COMPARE_GUESS_","PRECAL_COMPARE_GUESS_Z_",
+            "PRECAL_COMPARE_GUESS_Z_FIL_")
         for(prefix in names) {
             val matches=provider.files.entries.filter{it.key.startsWith(prefix)}
             assertEquals("Exactly one picture for $prefix; ${z03TestContext3250()}",
@@ -84,8 +84,18 @@ class PrecalRigidRadialAuditTest3250 {
             assertTrue(bitmap.height>142)
             bitmap.recycle()
         }
-        assertEquals("No old PRECAL_BINARY/BILATERAL dumps",4,
+        assertEquals("Only three candidate PNGs; no previous bulky diagnostics",3,
             provider.files.keys.count{it.endsWith(".png")})
+        val compareLogs3250=ShadowLog.getLogsForTag("PRECAL_Z03_POSE3250")
+            .map{it.msg}.filter{it.startsWith("PRECAL_POSE_COMPARE3250")}
+        assertEquals("Each hypothesis must run its own bilateral fit",3,compareLogs3250.size)
+        assertTrue(compareLogs3250.any{
+            it.contains("variant=GUESS_Z_FIL") &&
+            it.contains("filY=0.989") && it.contains("activeForPolylines=false")
+        })
+        assertTrue(compareLogs3250.any{
+            it.contains("variant=GUESS_Z ") && it.contains("activeForPolylines=true")
+        })
     }
 
     @Test fun rejectsEmpty03GuideButKeepsFullProjectedTracingMask() {
@@ -100,7 +110,7 @@ class PrecalRigidRadialAuditTest3250 {
     @Test fun pngExportFailureDoesNotBlockActiveFrame() {
         provider.rejectPng=true
         var frame:PrecalGuidedEvidence3250.Frame3250?=null
-        runAudit { frame=it }
+        runAudit(exportComparison3250=true) { frame=it }
         assertNotNull("Drawing/export must not be a geometry prerequisite",frame)
     }
 
@@ -179,14 +189,15 @@ class PrecalRigidRadialAuditTest3250 {
     @Test fun noJsonAuditsAreExportedOrRequired() {
         provider.rejectAuditJson=true
         var frame:PrecalGuidedEvidence3250.Frame3250?=null
-        runAudit { frame=it }
+        runAudit(exportComparison3250=true) { frame=it }
         assertNotNull(frame)
-        assertEquals("Exactly four pose images; ${z03TestContext3250()}",
-            4,provider.files.keys.count{it.startsWith("PRECAL_Z03_POSE_")})
+        assertEquals("Exactly three comparison images; ${z03TestContext3250()}",
+            3,provider.files.keys.count{it.startsWith("PRECAL_COMPARE_")})
         assertFalse(provider.files.keys.any{it.endsWith(".json")})
     }
 
     private fun runAudit(emptyPoseMask:Boolean=false,
+                         exportComparison3250:Boolean=false,
                          onRegistered:(PrecalGuidedEvidence3250.Frame3250)->Unit = {}) {
         val context = RuntimeEnvironment.getApplication()
         val source = Bitmap.createBitmap(600, 300, Bitmap.Config.ARGB_8888)
@@ -231,6 +242,7 @@ class PrecalRigidRadialAuditTest3250 {
                 emptyList(), PrecalFrontalPrior3250.Fit3250(left, 0f, false, 1f),
                 PrecalFrontalPrior3250.Fit3250(right, 0f, false, 1f),
                 crossLeft3250 = left, crossRight3250 = right,
+                filScaleY3250 = .989023f,
                 radialLeft3250 = contour(140f), radialRight3250 = contour(440f),
                 fitBinaryUri3250 = provider.exposeFixture(fitPath).toString(),
                 referenceVersion3250 = "CROSS65_BILATERAL_V1",
@@ -244,7 +256,8 @@ class PrecalRigidRadialAuditTest3250 {
                 visualRightIrisZ3250=0f,timestampMs3250=0L)
             PrecalRigidRadialAudit3250.save3250(context, binary, 600, 300, source, prior,
                 right, left, 300f / 65f, Rect(0, 0, 600, 300),
-                faceDepth3250=depth,onRegistered3250=onRegistered)
+                faceDepth3250=depth,onRegistered3250=onRegistered,
+                saveDiagnosticImages3250=exportComparison3250)
         } finally { source.recycle() }
     }
 
