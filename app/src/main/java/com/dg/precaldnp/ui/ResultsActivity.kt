@@ -511,7 +511,7 @@ class ResultsActivity : ComponentActivity() {
             // compensado con 2Z en el calculo automatico o manual.
             // Un puente alternativo no debe aparecer como segunda verdad.
             appendLine(getString(R.string.results_line_bridge_fmt,
-                f(prefer(r.puenteOmaMm3250, r.puenteMm))))
+                f(r.puenteOmaMm3250)))
 
             // 3) DNP total desde foto
             appendLine(getString(R.string.results_line_dnp_total_fmt, f(dnpTotalMm)))
