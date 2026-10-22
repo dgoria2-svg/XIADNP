@@ -98,7 +98,7 @@ object PrecalRigidRadialAudit3250 {
             matchHalfWidthMm3250 = HALF_BAND_MM3250
         )
         val pose3250 = matched3250.pose3250
-        val accepted3250 = validZ3250 && matched3250.accepted3250 &&
+        var accepted3250 = validZ3250 && matched3250.accepted3250 &&
             !matched3250.boundary3250
 
         fun readSourceMask3250(uri3250: String?): IntArray {
@@ -122,6 +122,11 @@ object PrecalRigidRadialAudit3250 {
         // The tracing mask is the COMPLETE original source band/bridge.
         val poseSource3250 = readSourceMask3250(prior.poseFitBinaryUri3250)
         val tracingSource3250 = readSourceMask3250(prior.fitBinaryUri3250)
+        val guidedPixels3250 = poseSource3250.count { (it and 255)>127 }
+        if (guidedPixels3250 < 8) {
+            Log.w(TAG,"poseRejected=true reason=NO_0_3MM_PRECAL_GUIDE")
+            accepted3250 = false
+        }
         val narrowBefore3250 = projection3250.projectSourceMask3250(
             poseSource3250, source.width, source.height, w, h,
             PrecalBinaryRadialPose3250.Pose3250()
