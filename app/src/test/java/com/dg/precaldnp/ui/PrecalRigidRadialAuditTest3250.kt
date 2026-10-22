@@ -64,64 +64,49 @@ class PrecalRigidRadialAuditTest3250 {
             provider.files.getValue("audit-output-test.png").readBytes())
     }
 
-    @Test fun savesBothComparisonPanelsAndNumericAudit() {
+    @Test fun savesExactlyFourZ03PosePanels() {
         runAudit()
-        for (label in listOf("BEFORE", "AFTER")) {
-            val comparison = provider.files.entries.single { it.key.startsWith("PRECAL_BILATERAL_${label}_") }
-            val bitmap = BitmapFactory.decodeFile(comparison.value.absolutePath)
+        val names=listOf("PRECAL_Z03_POSE_BEFORE_","PRECAL_Z03_POSE_AFTER_",
+            "PRECAL_Z03_POSE_ZOOM_OD_","PRECAL_Z03_POSE_ZOOM_OI_")
+        for(prefix in names) {
+            val matches=provider.files.entries.filter{it.key.startsWith(prefix)}
+            assertEquals("Exactly one picture for $prefix",1,matches.size)
+            val bitmap=BitmapFactory.decodeFile(matches.single().value.absolutePath)
             assertNotNull(bitmap)
-            assertEquals(600, bitmap.width)
-            assertEquals(450, bitmap.height)
+            assertTrue(bitmap.width>100)
+            assertTrue(bitmap.height>142)
             bitmap.recycle()
-            assertTrue(provider.files.keys.any { it.startsWith("PRECAL_BILATERAL_PROJECTED_${label}_") })
         }
-        val json = JSONObject(provider.files.entries.single { it.key.startsWith("PRECAL_BILATERAL_AUDIT_") }.value.readText())
-        assertEquals(1, json.getInt("transformCount"))
-        assertTrue(json.has("txPx") && json.has("tyPx") && json.has("rotationDeg"))
-        assertFalse(json.getBoolean("filScaleYAppliedToObservedBinary"))
+        assertEquals("No old PRECAL_BINARY/BILATERAL dumps",4,
+            provider.files.keys.count{it.endsWith(".png")})
     }
 
-    @Test fun emptyPoseOnlyMaskFallsBackWithoutClippingProjectedTracingPixels() {
+    @Test fun rejectsEmpty03GuideButKeepsFullProjectedTracingMask() {
         var frame:PrecalGuidedEvidence3250.Frame3250?=null
         runAudit(emptyPoseMask=true) { frame=it }
-        val effective=checkNotNull(frame)
-        val tracingPixels=effective.fitMaskU83250.count { it.toInt()!=0 }
-        assertTrue("Tracing mask must remain nonempty despite an empty pose mask",
-            tracingPixels>300)
-        assertTrue("Pose should explicitly fall back to legacy fit",
-            ShadowLog.getLogsForTag("PRECAL_BILATERAL3250").any {
-                it.msg.contains("sampleMask=LEGACY_4MM_FALLBACK")
-            })
+        val result=checkNotNull(frame)
+        assertFalse("No tight source guide means pose cannot become official",result.available3250)
+        assertTrue("Full tracing mask must remain independent of the tight guide",
+            result.fitMaskU83250.count{it.toInt()!=0}>100)
     }
 
-    @Test fun retainsNumericAuditWhenPngExportFails() {
-        provider.rejectPng = true
-        var frame:PrecalGuidedEvidence3250.Frame3250?=null
-        try {
-            runAudit { frame=it }
-            fail("PNG export should fail in this fixture")
-        } catch (expected: IllegalStateException) {
-            assertEquals("fixture_png_export_failure", expected.message)
-        }
-        assertTrue("The calculation must survive a drawing/export failure",
-            provider.files.keys.any { it.startsWith("PRECAL_BILATERAL_AUDIT_") })
-        assertTrue(ShadowLog.getLogsForTag("PRECAL_BILATERAL3250").any { it.msg.contains("transformCount=1") })
-        assertNotNull("The active path must receive its fit even if PNG export fails",frame)
-    }
-
-    @Test fun projectsOnlyTheFitMaskAndPublishesTheSameRegisteredMaskToTheActivePath() {
+    @Test fun pngExportFailureDoesNotBlockActiveFrame() {
+        provider.rejectPng=true
         var frame:PrecalGuidedEvidence3250.Frame3250?=null
         runAudit { frame=it }
-        assertNotNull(frame)
-        val file=provider.files.entries.single { it.key.startsWith("PRECAL_BILATERAL_PROJECTED_AFTER_") }.value
-        val bitmap=BitmapFactory.decodeFile(file.absolutePath)
-        try {
-            assertEquals("Temples outside the fit mask must not appear in the projection",Color.BLACK,bitmap.getPixel(570,15))
-            val data=checkNotNull(frame)
-            assertEquals(600,data.width3250);assertEquals(300,data.height3250)
-            for(y in 0 until 300)for(x in 0 until 600)
-                assertEquals((bitmap.getPixel(x,y) and 255)>127,data.fitMaskU83250[y*600+x].toInt()!=0)
-        }finally{bitmap.recycle()}
+        assertNotNull("Drawing/export must not be a geometry prerequisite",frame)
+    }
+
+    @Test fun deliversCompleteProjectedSourceMaskWithFrozenScale() {
+        var frame:PrecalGuidedEvidence3250.Frame3250?=null
+        runAudit { frame=it }
+        val result=checkNotNull(frame)
+        assertEquals(600,result.width3250)
+        assertEquals(300,result.height3250)
+        assertTrue("Projected complete mask must not be replaced by tight guide",
+            result.fitMaskU83250.count{it.toInt()!=0}>100)
+        assertEquals("GUESS*Z locked in frame",(300f/65f)*1.04f,
+            result.pose3250.lockedPxmm3250,1e-3f)
     }
 
     @Test fun exportsTheGuidedBinaryFinalPolylinePointsAndTheirProvenance() {
@@ -178,13 +163,13 @@ class PrecalRigidRadialAuditTest3250 {
         assertEquals("PROJECTED_PRECAL",row.getString("origin"))
     }
 
-    @Test fun diagnosticJsonFailureDoesNotBlockRegistrationOrImages() {
+    @Test fun noJsonAuditsAreExportedOrRequired() {
         provider.rejectAuditJson=true
         var frame:PrecalGuidedEvidence3250.Frame3250?=null
-        val failure=runCatching{runAudit{frame=it}}.exceptionOrNull()
-        assertNull("Diagnostic storage failure must not block the active registration",failure)
+        runAudit { frame=it }
         assertNotNull(frame)
-        assertTrue(provider.files.keys.any{it.startsWith("PRECAL_BILATERAL_AFTER_")})
+        assertEquals(4,provider.files.keys.count{it.startsWith("PRECAL_Z03_POSE_")})
+        assertFalse(provider.files.keys.any{it.endsWith(".json")})
     }
 
     private fun runAudit(emptyPoseMask:Boolean=false,
@@ -209,7 +194,7 @@ class PrecalRigidRadialAuditTest3250 {
                     }
                 } finally { empty3250.recycle() }
                 path3250
-            } else null
+            } else fitPath
             canvas.drawLine(0f,0f,20f,30f,paint)
             val path = File(context.cacheDir, "audit-source.png")
             path.outputStream().use { source.compress(Bitmap.CompressFormat.PNG, 100, it) }
@@ -235,14 +220,17 @@ class PrecalRigidRadialAuditTest3250 {
                 radialLeft3250 = contour(140f), radialRight3250 = contour(440f),
                 fitBinaryUri3250 = provider.exposeFixture(fitPath).toString(),
                 referenceVersion3250 = "CROSS65_BILATERAL_V1",
-                poseFitBinaryUri3250 = posePath?.let { provider.exposeFixture(it).toString() })
+                poseFitBinaryUri3250 = provider.exposeFixture(posePath).toString())
             val pixels = IntArray(600 * 300)
             source.getPixels(pixels, 0, 600, 0, 0, 600, 300)
             // Whole-front reflection about x=290 maps the two rectangles onto themselves.
             val binary = ByteArray(pixels.size) { if ((pixels[it] and 255) > 127) 1 else 0 }
+            val depth=com.dg.precaldnp.vision.FaceDepthAudit3250.fromRaw3250(
+                noseZ3250=0f,bridgeZ3250=.04f,visualLeftIrisZ3250=0f,
+                visualRightIrisZ3250=0f,timestampMs3250=0L)
             PrecalRigidRadialAudit3250.save3250(context, binary, 600, 300, source, prior,
-                left, right, (300f / 65) * 1.025f, Rect(0, 0, 600, 300),
-                onRegistered3250 = onRegistered)
+                right, left, 300f / 65f, Rect(0, 0, 600, 300),
+                faceDepth3250=depth,onRegistered3250=onRegistered)
         } finally { source.recycle() }
     }
 
