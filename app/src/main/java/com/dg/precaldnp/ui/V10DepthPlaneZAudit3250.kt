@@ -12,11 +12,11 @@ import kotlin.math.abs
  * El puente visible puede estar por delante del plano V10, por lo tanto
  * necesita MAS px/mm (V10 * Z) y arroja MENOS milimetros.
  *
- * Experimento independiente: PUENTE 2Z significa duplicar solamente el
+ * Regla autorizada para puente OMA: 2Z significa duplicar solamente el
  * exceso de perspectiva: Z2 = 1 + 2*(Z-1), NO multiplicar Z por dos.
  *
  * Z de FaceLandmarker es RELATIVO, NO milimetros ni distancia fisica
- * medida aro-pupila. No modificar mediciones oficiales / FIL / OMA / BOX.
+ * medida aro-pupila. Se usa la misma conversion en automatico y BOX manual.
  */
 internal object V10DepthPlaneZAudit3250 {
     private fun fmt3250(value3250: Double): String =
@@ -67,43 +67,55 @@ internal object V10DepthPlaneZAudit3250 {
 
 
     /**
-     * Autoridad EXPERIMENTAL de métricas (no modifica la pose V10).
-     * DNP usa escala pupilar V10/Z por ojo y conserva su asimetria.
-     * El puente usa las paredes FOTO V10, no la separación heredada OMA,
-     * y escala V10*Z. 2Z sigue siendo contrafactual de log hasta
-     * comprobar estabilidad de varias capturas.
+     * Regla APROBADA de salida, aplicada UNA sola vez sobre V10 bruto:
      *
-     * Si el Z de FaceLandmarker no es utilizable, no modificamos
-     * absolutamente ninguna metrica; devolvemos V10 original.
+     * DNP OD/OI (plano pupilar) = DNP_V10 * Z.
+     * Puente OMA V10 (paredes nasales del FIL colocado) = OMA_V10 / (2*Z-1).
+     *
+     * La escala, pose, contorno, HBOX, FIL, altura y mediciones diagnosticas
+     * permanecen en el plano original. Si no hay Z valido se usa V10 bruto.
+     * El mismo metodo se usa en resultados automaticos y BOX manual.
      */
     fun applyPrimaryZ3250(
         baseline3250: DnpMetrics3250,
         audit3250: Result3250
+    ): DnpMetrics3250 =
+        applyAuthorizedFactors3250(
+            baseline3250,
+            if (audit3250.available3250) audit3250.factorZ3250 else 1.0
+        )
+
+    fun applyAuthorizedFactors3250(
+        baseline3250: DnpMetrics3250,
+        factorZ3250: Double
     ): DnpMetrics3250 {
-        if (!audit3250.available3250) return baseline3250
-        val factor3250 = audit3250.factorZ3250
-        if (!factor3250.isFinite() || factor3250 <= 1.0 || factor3250 > 1.20) {
-            return baseline3250
-        }
-        fun scaled3250(mm3250: Double): Double =
-            if (mm3250.isFinite()) mm3250 * factor3250 else mm3250
-        val od3250 = scaled3250(baseline3250.dnpOdMm)
-        val oi3250 = scaled3250(baseline3250.dnpOiMm)
-        val total3250 = if (od3250.isFinite() && oi3250.isFinite()) {
-            od3250 + oi3250
-        } else baseline3250.dnpTotalMm
-        val photoBridge3250 = audit3250.bridgePhotoZ3250
-        val acceptedBridge3250 = photoBridge3250.isFinite() && photoBridge3250 > 0.0
+        if (!factorZ3250.isFinite() || factorZ3250 <= 1.0 ||
+            factorZ3250 > 1.20) return baseline3250
+        val bridgeFactor2Z3250 = 1.0 + 2.0 * (factorZ3250 - 1.0)
+        fun correctedDnp3250(v3250: Double) =
+            if (v3250.isFinite()) v3250 * factorZ3250 else v3250
+
+        val dnpOd3250 = correctedDnp3250(baseline3250.dnpOdMm)
+        val dnpOi3250 = correctedDnp3250(baseline3250.dnpOiMm)
+        val dnpTotal3250 = if (dnpOd3250.isFinite() && dnpOi3250.isFinite())
+            dnpOd3250 + dnpOi3250
+        else correctedDnp3250(baseline3250.dnpTotalMm)
+
+        // El puente OMA ya incorpora la escala particular del puente OD/OI,
+        // la penetracion FIL y la separacion nasal MINIMA de V10.
+        // No corregir el puente pupilar ni el DBL escrito en el FIL.
+        val rawOma3250 = baseline3250.bridgeOmaMm
+        val correctedOma3250 = if (rawOma3250.isFinite() && rawOma3250 > 0.0)
+            rawOma3250 / bridgeFactor2Z3250 else rawOma3250
+
         return baseline3250.copy(
-            dnpOdMm = od3250,
-            dnpOiMm = oi3250,
-            dnpTotalMm = total3250,
-            npdMm = scaled3250(baseline3250.npdMm),
-            bridgeMm = if (acceptedBridge3250) photoBridge3250 else baseline3250.bridgeMm,
-            bridgePupilLineMm = if (acceptedBridge3250) photoBridge3250
-                else baseline3250.bridgePupilLineMm
-            // bridgeOmaMm, bridgeDnpMm, PN, alturas y escala V10
-            // se dejan INTACTOS por ser mediciones con otra semantica.
+            dnpOdMm = dnpOd3250,
+            dnpOiMm = dnpOi3250,
+            dnpTotalMm = dnpTotal3250,
+            npdMm = correctedDnp3250(baseline3250.npdMm),
+            bridgeOmaMm = correctedOma3250,
+            bridgeMm = if (correctedOma3250.isFinite() && correctedOma3250 > 0.0)
+                correctedOma3250 else baseline3250.bridgeMm
         )
     }
 
@@ -141,7 +153,7 @@ internal object V10DepthPlaneZAudit3250 {
         val dnpOi3250 = metrics3250.dnpOiMm
         return Result3250(
             available3250 = true,
-            reason3250 = "ok_audit_only",
+            reason3250 = "ok_metrics_authorized",
             factorZ3250 = factorZ3250,
             factorBridge2Z3250 = factor2Z3250,
             pxmmV10Od3250 = odPxmm3250,
