@@ -507,9 +507,11 @@ class ResultsActivity : ComponentActivity() {
                 )
             )
 
-            // 2) Puentes desde foto
-            appendLine(getString(R.string.results_line_bridge_fmt, f(prefer(r.puenteOmaMm3250, r.puenteMm))))
-            appendLine(getString(R.string.results_line_bridge_dnp_fmt, f(r.puenteDnpMm3250)))
+            // 2) UNICO puente oficial: minimo nasal OMA desde V10,
+            // compensado con 2Z en el calculo automatico o manual.
+            // Un puente alternativo no debe aparecer como segunda verdad.
+            appendLine(getString(R.string.results_line_bridge_fmt,
+                f(prefer(r.puenteOmaMm3250, r.puenteMm))))
 
             // 3) DNP total desde foto
             appendLine(getString(R.string.results_line_dnp_total_fmt, f(dnpTotalMm)))
