@@ -80,6 +80,31 @@ object PrecalRigidRadialAudit3250 {
             left3250, right3250, prior.pxPerMm3250,
             od, oi, roi.left, roi.top, guess, z3250
         ))
+        // Experimental source metric contract only: never alters official pose/mask.
+        if ((ctx.applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0) {
+            val bridge3250 = com.dg.precaldnp.vision.PrecalWholeFrameSimilarity3250
+                .measureBridge3250(prior.radialLeft3250,prior.radialRight3250,
+                    prior.pxPerMm3250)
+            val global3250 = com.dg.precaldnp.vision.PrecalWholeFrameSimilarity3250
+                .build3250(left3250,right3250,prior.pxPerMm3250,
+                    od,oi,roi.left,roi.top,guess,z3250)
+            if (bridge3250 != null && global3250 != null) {
+                val neutral3250=global3250.projectedBridgeGapPx3250(bridge3250,
+                    com.dg.precaldnp.vision.PrecalWholeFrameSimilarity3250.Pose3250())
+                Log.i("PRECAL_FRAME_CONTRACT3250",
+                    "sourceBoxingGapMm=${fmt3250(bridge3250.boxingGapMm3250)} " +
+                    "sourcePxmm=${fmt3250(prior.pxPerMm3250)} " +
+                    "faceScalePxmm=${fmt3250(guess*z3250)} " +
+                    "neutralGapPx=${fmt3250(neutral3250)} " +
+                    "correctionRange=0.98..1.02 " +
+                    "crossesAreNotBridge=true " +
+                    "FIL_OMA_CORRESPONDENCE=UNVERIFIED " +
+                    "officialPoseUnchanged=true")
+            } else {
+                Log.w("PRECAL_FRAME_CONTRACT3250",
+                    "sourceBridgeOrFrameUnavailable=true FIL_OMA_CORRESPONDENCE=UNVERIFIED")
+            }
+        }
         val rawOd3250 = projection3250.projectRays3250(
             prior.radialRight3250, sourceRight3250 = true
         )
