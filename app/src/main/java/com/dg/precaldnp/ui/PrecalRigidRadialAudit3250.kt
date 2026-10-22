@@ -168,40 +168,90 @@ object PrecalRigidRadialAudit3250 {
 
         if (!saveDiagnosticImages3250) return
 
-        // 4 useful frames ONLY. Drawing failure must never invalidate the
-        // already delivered registered mask used by V9/V10.
-        runCatching {
-            val before3250 = renderPose3250(binary, w, h, projection3250,
-                rawOd3250, rawOi3250,
-                narrowBefore3250, PrecalBinaryRadialPose3250.Pose3250(), od, oi, roi)
-            val after3250 = renderPose3250(binary, w, h, projection3250,
-                rawOd3250, rawOi3250,
-                narrowAfter3250, pose3250, od, oi, roi)
-            try {
-                val stamp3250 = System.currentTimeMillis()
-                val head3250 = listOf(
-                    "PRECAL INNER | GUESS=${fmt3250(guess)} Z=${fmt3250(z3250)} " +
-                        "RIM=${fmt3250(projection3250.rimPxPerMm3250)} px/mm",
-                    "FACE blanco | PRECAL interno celeste | BANDA +/-0.3mm amarillo | PUPILAS magenta",
-                    "SE2 Tx=${fmt3250(pose3250.tx3250)} " +
-                        "Ty=${fmt3250(pose3250.ty3250)} roll=${fmt3250(pose3250.rotation3250)}",
-                    "score=${fmt3250(matched3250.best3250.balancedScore3250)} " +
-                        "accepted=$accepted3250 | misma escala para polis"
+        // Three INDEPENDENT metric hypotheses, each with its own bilateral
+        // Tx/Ty/roll search over the SAME 800 source rays and face white pixels.
+        // This comparison never changes the registered Z-only frame already
+        // delivered above. No automatic winner, no second tracing pose.
+        val stamp3250 = System.currentTimeMillis()
+        val filY3250 = prior.filScaleY3250.takeIf {
+            it.isFinite() && it in .90f..1.10f
+        } ?: 1f
+        val hypotheses3250 = listOf(
+            Triple("GUESS",1f,1f),
+            Triple("GUESS_Z",z3250,1f),
+            Triple("GUESS_Z_FIL",z3250,filY3250)
+        )
+        for ((variant3250, zCandidate3250, filYCandidate3250) in hypotheses3250) {
+            runCatching {
+                val projected3250 = if (variant3250 == "GUESS_Z")
+                    projection3250 else checkNotNull(PrecalZ03Projection3250.build3250(
+                        left3250,right3250,prior.pxPerMm3250,
+                        od,oi,roi.left,roi.top,guess,zCandidate3250,
+                        verticalScale3250=filYCandidate3250
+                    ))
+                val odRays3250 = if (variant3250 == "GUESS_Z")
+                    rawOd3250 else projected3250.projectRays3250(
+                        prior.radialRight3250,sourceRight3250=true)
+                val oiRays3250 = if (variant3250 == "GUESS_Z")
+                    rawOi3250 else projected3250.projectRays3250(
+                        prior.radialLeft3250,sourceRight3250=false)
+                val fit3250 = if (variant3250 == "GUESS_Z") matched3250
+                else PrecalBinaryRadialPose3250.audit3250(
+                    observedBinary3250=binary,
+                    veto3250=poseRadialVeto3250,
+                    w3250=w,h3250=h,
+                    pupilOd3250=Point3250(od.x3250-roi.left,od.y3250-roi.top),
+                    pupilOi3250=Point3250(oi.x3250-roi.left,oi.y3250-roi.top),
+                    sourceOdProjected3250=odRays3250,
+                    sourceOiProjected3250=oiRays3250,
+                    ppm3250=projected3250.rimPxPerMm3250,
+                    matchHalfWidthMm3250=HALF_BAND_MM3250,
+                    // Identical real Face radial sampling on every variant.
+                    observedScanPpm3250=projection3250.rimPxPerMm3250
                 )
-                savePanel(ctx, before3250, "PRECAL_Z03_POSE_BEFORE_$stamp3250.png",
-                    head3250.take(2) + listOf("Tx=0 Ty=0 roll=0",
-                        "score=${fmt3250(matched3250.initial3250.balancedScore3250)}"))
-                savePanel(ctx, after3250, "PRECAL_Z03_POSE_AFTER_$stamp3250.png", head3250)
-                saveZoom3250(ctx, after3250, w, h,
-                    Point3250(od.x3250 - roi.left, od.y3250 - roi.top),
-                    projection3250.rimPxPerMm3250,
-                    "OD", stamp3250, head3250)
-                saveZoom3250(ctx, after3250, w, h,
-                    Point3250(oi.x3250 - roi.left, oi.y3250 - roi.top),
-                    projection3250.rimPxPerMm3250,
-                    "OI", stamp3250, head3250)
-            } finally { before3250.recycle(); after3250.recycle() }
-        }.onFailure { Log.w(TAG, "poseImagesFailed=${it.message} activeFrameUnchanged=true", it) }
+                val guide3250 = if (variant3250 == "GUESS_Z")
+                    narrowAfter3250 else projected3250.projectSourceMask3250(
+                        poseSource3250,source.width,source.height,w,h,fit3250.pose3250)
+                val bitmap3250 = renderPose3250(
+                    binary,w,h,projected3250,odRays3250,oiRays3250,
+                    guide3250,fit3250.pose3250,od,oi,roi
+                )
+                try {
+                    val p3250 = fit3250.pose3250
+                    val fitScore3250 = fit3250.best3250
+                    val acceptedCandidate3250 = fit3250.accepted3250 &&
+                        !fit3250.boundary3250 && guidedPixels3250 >= 8
+                    val detail3250 = listOf(
+                        "$variant3250 | GUESS=${fmt3250(guess)} Z=${fmt3250(zCandidate3250)} FIL_Y=${fmt3250(filYCandidate3250)}",
+                        "X=${fmt3250(projected3250.rimPxPerMm3250)} Y=${fmt3250(projected3250.rimPxPerMmY3250)} px/mm | +/-0.3mm",
+                        "BLANCO Face | CELESTE Precal interno 800 | AMARILLO guia | MAGENTA pupilas",
+                        "Tx=${fmt3250(p3250.tx3250)} Ty=${fmt3250(p3250.ty3250)} roll=${fmt3250(p3250.rotation3250)} score=${fmt3250(fitScore3250.balancedScore3250)} OD=${fmt3250(fitScore3250.od3250.coverage3250)} OI=${fmt3250(fitScore3250.oi3250.coverage3250)}"
+                    )
+                    savePanel(ctx,bitmap3250,
+                        "PRECAL_COMPARE_${variant3250}_${stamp3250}.png",detail3250)
+                    Log.i(TAG, "PRECAL_POSE_COMPARE3250 " +
+                        "variant=$variant3250 " +
+                        "guess=${fmt3250(guess)} z=${fmt3250(zCandidate3250)} " +
+                        "filY=${fmt3250(filYCandidate3250)} " +
+                        "ppmX=${fmt3250(projected3250.rimPxPerMm3250)} " +
+                        "ppmY=${fmt3250(projected3250.rimPxPerMmY3250)} " +
+                        "tx=${fmt3250(p3250.tx3250)} " +
+                        "ty=${fmt3250(p3250.ty3250)} " +
+                        "roll=${fmt3250(p3250.rotation3250)} " +
+                        "score=${fmt3250(fitScore3250.balancedScore3250)} " +
+                        "od=${fmt3250(fitScore3250.od3250.coverage3250)} " +
+                        "oi=${fmt3250(fitScore3250.oi3250.coverage3250)} " +
+                        "odBottom=${fmt3250(fitScore3250.od3250.bottomCoverage3250)} " +
+                        "oiBottom=${fmt3250(fitScore3250.oi3250.bottomCoverage3250)} " +
+                        "accepted=$acceptedCandidate3250 " +
+                        "activeForPolylines=${variant3250 == "GUESS_Z"} " +
+                        "filDoubleApplied=false")
+                } finally {bitmap3250.recycle()}
+            }.onFailure {
+                Log.w(TAG,"variantFailed=$variant3250 reason=${it.message} " +
+                    "activeFrameUnchanged=true",it)
+            }
+        }
     }
 
     private fun renderPose3250(
