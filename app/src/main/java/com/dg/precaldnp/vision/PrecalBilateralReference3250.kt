@@ -11,9 +11,8 @@ object PrecalBilateralReference3250 {
     }
     const val RAYS3250=800
     /**
-     * Half-width of the POSE FIT MASK around selected observed Precal radial hits.
-     * This is a metric tolerance in the RECTIFIED PRECAL plane, not FaceCapture.
-     * 0.3 mm each side = 0.6 mm total band. Raw and cross-veto binaries stay raw.
+     * Independent POSE-ONLY sampling gate. NOT the projected white/cyan
+     * tracing mask, which keeps its established +/-4mm allowance and bridge.
      */
     const val POSE_FIT_RADIAL_HALF_WIDTH_MM3250=0.3f
     const val CROSS_Y_MM3250=230f
@@ -21,22 +20,30 @@ object PrecalBilateralReference3250 {
     data class Veto3250(val binary3250:ByteArray,val excluded3250:ByteArray)
     data class Ray3250(val ray3250:Int,val candidates3250:List<Point3250>,val selected3250:Point3250?)
     fun front3250(binary:ByteArray,w:Int,h:Int,left:Point3250,right:Point3250,
-                  leftRays:List<Ray3250>,rightRays:List<Ray3250>,ppm:Float):ByteArray {
+                  leftRays:List<Ray3250>,rightRays:List<Ray3250>,ppm:Float,
+                  halfWidthMm3250:Float=4f,
+                  unrestrictedBridge3250:Boolean=true):ByteArray {
         require(w>0&&h>0&&w.toLong()*h==binary.size.toLong()&&ppm.isFinite()&&ppm>0)
+        require(halfWidthMm3250.isFinite()&&halfWidthMm3250>0f)
         require(leftRays.size==800&&rightRays.size==800)
         val l=leftRays.mapNotNull{it.selected3250};val r=rightRays.mapNotNull{it.selected3250}
         require(l.size>=280&&r.size>=280){"insufficient_source_radial_support"}
         val points=l+r;val mid=(left.x3250+right.x3250)/2
         val x0=points.minOf{it.x3250}-2*ppm;val x1=points.maxOf{it.x3250}+2*ppm
         val y0=points.minOf{it.y3250}-4*ppm;val y1=points.maxOf{it.y3250}+1.5f*ppm
-        val radialHalfWidthPx3250=POSE_FIT_RADIAL_HALF_WIDTH_MM3250*ppm
+        val radialHalfWidthPx3250=halfWidthMm3250*ppm
+        val bridgeL=l.maxOf{it.x3250}-.5f*ppm;val bridgeR=r.minOf{it.x3250}+.5f*ppm
         val out=ByteArray(binary.size)
         for(i in binary.indices) {
             if(binary[i].toInt()==0)continue
             val x=(i%w).toFloat();val y=(i/w).toFloat()
             if(x<x0||x>x1||y<y0||y>y1)continue
-            // Bridge used to be a blanket pass-through, admitting every speckle.
-            // No pixel, bridge included, votes for pose without a measured radial hit.
+            // Restore EXACTLY the established white/cyan tracing mask when
+            // unrestrictedBridge=true (original +/-4mm path).
+            // Only pose sampling disables the bridge bypass and uses +/-0.3mm.
+            if(unrestrictedBridge3250&&x in bridgeL..bridgeR&&y<=max(left.y3250,right.y3250)) {
+                out[i]=binary[i];continue
+            }
             val c=if(x<mid)left else right;val rays=if(x<mid)leftRays else rightRays
             val a=atan2((y-c.y3250).toDouble(),(x-c.x3250).toDouble())
             val j=((a*800/(2*PI)).roundToInt()%800+800)%800
