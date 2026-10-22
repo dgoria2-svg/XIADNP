@@ -20,7 +20,10 @@ data class PrecalFrontalPrior3250(
     val excludedUri3250: String? = null,
     val sourceAuditUri3250: String? = null,
     val fitBinaryUri3250: String? = null,
-    val referenceVersion3250: String = "legacy_no_cross_reference"
+    val referenceVersion3250: String = "legacy_no_cross_reference",
+    // EXTRA independent pose sampling mask: never projected into white/cyan
+    // evidence or used for FIL/OMA/shape. Optional for old captures/tests.
+    val poseFitBinaryUri3250: String? = null
 ) : Serializable {
     data class Point3250(val x3250: Float, val y3250: Float) : Serializable
     data class Fit3250(val center3250: Point3250, val angleRad3250: Float,
