@@ -77,6 +77,33 @@ object PrecalRigidRadialAudit3250 {
             require(fitSource.width==source.width&&fitSource.height==source.height)
             fitSource.getPixels(sourcePixels,0,source.width,0,0,source.width,source.height)
         }finally{fitSource.recycle()}
+        // Two distinct sources. The old full projected mask is authoritative
+        // for cyan pixels/polylines. The narrow +/-0.3mm radial mask ONLY
+        // supplies pose-fit samples and MUST NOT be used by fitRender.
+        val poseSourcePixels3250=prior.poseFitBinaryUri3250?.let { uri3250 ->
+            ctx.contentResolver.openInputStream(android.net.Uri.parse(uri3250))?.use {
+                BitmapFactory.decodeStream(it)
+            }?.let { poseBitmap3250 ->
+                try {
+                    require(poseBitmap3250.width==source.width &&
+                            poseBitmap3250.height==source.height) {
+                        "precal_pose_mask_shape_mismatch"
+                    }
+                    IntArray(sourcePixels.size).also { destination3250 ->
+                        poseBitmap3250.getPixels(destination3250,0,source.width,
+                            0,0,source.width,source.height)
+                    }
+                } finally { poseBitmap3250.recycle() }
+            }
+        } ?: sourcePixels
+        val tracingSourceNz3250=sourcePixels.count { (it and 255)>127 }
+        val poseSourceNz3250=poseSourcePixels3250.count { (it and 255)>127 }
+        Log.d(TAG, "PRECAL_POSE_SOURCE_SPLIT3250 " +
+            "tracingNZ=$tracingSourceNz3250 poseNZ=$poseSourceNz3250 " +
+            "poseOnlyMask=${poseSourcePixels3250 !== sourcePixels} " +
+            "tracingSource=LEGACY_RADIAL_4MM_AND_BRIDGE " +
+            "poseSource=OBSERVED_RADIAL_0_3MM " +
+            "projectedFromTracing=true projectedFromPose=false")
         val lPoints=prior.radialLeft3250.filterNotNull();val rPoints=prior.radialRight3250.filterNotNull()
         require(lPoints.size>=280&&rPoints.size>=280)
 
@@ -291,7 +318,7 @@ object PrecalRigidRadialAudit3250 {
         val mid=(left.x3250+right.x3250)/2
         val minY=(lPoints+rPoints).minOf{it.y3250};val maxY=(lPoints+rPoints).maxOf{it.y3250}
         val buckets=List(3){LinkedHashMap<Long,PrecalBilateralRigidFit3250.Sample3250>()}
-        for(i in sourcePixels.indices)if((sourcePixels[i] and 255)>127) {
+        for(i in poseSourcePixels3250.indices)if((poseSourcePixels3250[i] and 255)>127) {
             val x=(i%source.width).toFloat();val y=(i/source.width).toFloat()
             val region=if(x in bridgeL..bridgeR)2 else if(x<mid)1 else 0 // INTERNAL -> FRONTAL once
             val q=tr.map3250(Point3250(x,y));val p=Point3250(q.x3250-roi.left,q.y3250-roi.top)
@@ -479,6 +506,7 @@ object PrecalRigidRadialAudit3250 {
             "available=${fit.available3250} reason=${fit.reason3250} sourceSamples=${samples.size} metricAuthority=false feedsPreRadialEvidence=${fit.available3250&&!fit.boundary3250}")
         runCatching { saveJson(ctx,"PRECAL_BILATERAL_AUDIT_$stamp.json",audit.toString()) }
             .onFailure { Log.w(TAG,"numericAuditSaved=false reason=${it.message}",it) }
+        // Intentionally use LEGACY tracing pixels here, never poseSourcePixels.
         val fitRender=Bitmap.createBitmap(sourcePixels,source.width,source.height,Bitmap.Config.ARGB_8888)
         val background=Bitmap.createBitmap(IntArray(w*h){if(binary[it].toInt()!=0)Color.WHITE else Color.BLACK},w,h,Bitmap.Config.ARGB_8888)
         try {
@@ -518,6 +546,7 @@ object PrecalRigidRadialAudit3250 {
                 try {savePng(ctx,bitmap,name)}finally{bitmap.recycle()}
             }
             copyBitmap(prior.fitBinaryUri3250,"PRECAL_SOURCE_FIT_MASK_$stamp.png")
+            copyBitmap(prior.poseFitBinaryUri3250,"PRECAL_SOURCE_POSE_ONLY_03MM_$stamp.png")
             copyBitmap(prior.rawBinaryUri3250,"PRECAL_SOURCE_RAW_BINARY_$stamp.png")
             copyBitmap(prior.excludedUri3250,"PRECAL_SOURCE_EXCLUDED_$stamp.png")
             prior.sourceAuditUri3250?.let { uri ->ctx.contentResolver.openInputStream(android.net.Uri.parse(uri))?.use {
