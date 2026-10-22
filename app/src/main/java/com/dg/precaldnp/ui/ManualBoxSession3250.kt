@@ -305,11 +305,23 @@ object ManualBoxSession3250 {
             metricReasonOi3250=if(s.oi.adjusted)"BOX_MANUAL_GEOMETRY_ONLY" else initial.metricReasonOi3250,
             dbgPath3250=null
         )
-        val m=DnpFaceMetrics3250.computeMetricsFromDimensions3250(
+        val rawMetrics3250=DnpFaceMetrics3250.computeMetricsFromDimensions3250(
             imageW=s.imageW,imageH=s.imageH,pm=pm,fit=f,pupilSrc=s.pupilSource,
             hboxFilMm3250=s.hboxMm.toDouble(),
             filOverInnerMmPerSide3250=s.overInnerMm
         )
+        // El BOX corrige geometria V10 bruta: aplicar Z / 2Z exactamente
+        // una vez con el factor del MISMO still, no sobre el resultado previo.
+        val m=V10DepthPlaneZAudit3250.applyAuthorizedFactors3250(
+            baseline3250=rawMetrics3250,
+            factorZ3250=initial.metricZFactor3250
+        )
+        Log.i(TAG,"MANUAL_METRICS_FINAL3250 " +
+            "z=${initial.metricZFactor3250} " +
+            "dnpOd=${m.dnpOdMm} dnpOi=${m.dnpOiMm} " +
+            "bridgeOma2Z=${m.bridgeOmaMm} " +
+            "rawBridgeOma=${rawMetrics3250.bridgeOmaMm} " +
+            "authority=DNP_V10_Z_BRIDGE_OMA_V10_2Z")
         return initial.copy(
             pxPerMmOd3250=m.pxPerMmOd3250,pxPerMmOi3250=m.pxPerMmOi3250,
             dnpOdMm=m.dnpOdMm,dnpOiMm=m.dnpOiMm,
