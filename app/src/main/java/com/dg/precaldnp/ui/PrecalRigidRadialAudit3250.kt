@@ -36,8 +36,9 @@ import kotlin.math.roundToInt
  *    with those exact same transforms into the white/cyan evidence;
  * 5) leave V9/V10, FIL/OMA and measurement Z/2Z entirely untouched.
  *
- * Exactly 4 operator images: BEFORE, AFTER, ZOOM_OD, ZOOM_OI.
- * No competing GUESS/Z pose, no separate scale for polyline input.
+ * Comparison mode exports just three independently fitted pictures:
+ * GUESS, GUESS*Z, GUESS*Z+FIL_Y. Only GUESS*Z is fed to polylines.
+ * No separate scale or independent-eye pose for the official tracing path.
  */
 object PrecalRigidRadialAudit3250 {
     private const val TAG = "PRECAL_Z03_POSE3250"
