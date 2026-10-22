@@ -59,6 +59,21 @@ object PrecalBinaryRadialPose3250 {
         val note3250: String = "audit_only_pre_polyline_no_projected_pixels"
     )
 
+    /** One SE(2) pose for both eyes; also used by the Z-anchored full mask. */
+    fun projectPoint3250(
+        p3250: Point3250, pose3250: Pose3250, center3250: Point3250
+    ): Point3250 {
+        val a3250 = pose3250.rotation3250 * PI / 180.0
+        val co3250 = cos(a3250).toFloat()
+        val si3250 = sin(a3250).toFloat()
+        val dx3250 = p3250.x3250 - center3250.x3250
+        val dy3250 = p3250.y3250 - center3250.y3250
+        return Point3250(
+            center3250.x3250 + co3250 * dx3250 - si3250 * dy3250 + pose3250.tx3250,
+            center3250.y3250 + si3250 * dx3250 + co3250 * dy3250 + pose3250.ty3250
+        )
+    }
+
     /** Rotacion computada UNA sola vez por pose, no 1600 veces. */
     fun projected3250(
         points3250: List<Point3250?>,
@@ -199,14 +214,17 @@ object PrecalBinaryRadialPose3250 {
         center3250: Point3250,
         pupil3250: Point3250,
         observed3250: Array<FloatArray>,
-        ppm3250: Float
+        ppm3250: Float,
+        matchHalfWidthMm3250: Float
     ): EyeProfile3250 {
         val expected3250 = projectedRadii3250(
             projected3250(source3250, pose3250, center3250), pupil3250
         )
         val found3250 = FloatArray(RAYS3250) { Float.NaN }
         val hits3250 = BooleanArray(RAYS3250)
-        val tol3250 = max(2f, .74f * ppm3250)
+        // 0.3mm half-width is the POSE GUIDE, not the full tracing mask.
+        // Keep a 1px floor for sampling quantization, not another rim scale.
+        val tol3250 = max(1f, matchHalfWidthMm3250 * ppm3250)
         var validWeight3250 = 0f
         var validBottom3250 = 0f
         var validTop3250 = 0f
@@ -302,11 +320,13 @@ object PrecalBinaryRadialPose3250 {
         pupilOi3250: Point3250,
         sourceOdProjected3250: List<Point3250?>,
         sourceOiProjected3250: List<Point3250?>,
-        ppm3250: Float
+        ppm3250: Float,
+        matchHalfWidthMm3250: Float = .74f
     ): Result3250 {
         require(w3250 > 1 && h3250 > 1 && observedBinary3250.size == w3250 * h3250)
         require(veto3250 == null || veto3250.size == observedBinary3250.size)
         require(ppm3250.isFinite() && ppm3250 > 0f)
+        require(matchHalfWidthMm3250.isFinite() && matchHalfWidthMm3250 > 0f)
         require(sourceOdProjected3250.size == 800 && sourceOiProjected3250.size == 800)
         val center3250 = Point3250(
             (pupilOd3250.x3250 + pupilOi3250.x3250) * .5f,
@@ -319,9 +339,9 @@ object PrecalBinaryRadialPose3250 {
 
         fun eval3250(p3250: Pose3250): Probe3250 {
             val od3250 = evalEye3250(sourceOdProjected3250, p3250,
-                center3250, pupilOd3250, odObserved3250, ppm3250)
+                center3250, pupilOd3250, odObserved3250, ppm3250, matchHalfWidthMm3250)
             val oi3250 = evalEye3250(sourceOiProjected3250, p3250,
-                center3250, pupilOi3250, oiObserved3250, ppm3250)
+                center3250, pupilOi3250, oiObserved3250, ppm3250, matchHalfWidthMm3250)
             // La peor cobertura de los dos ojos manda; no se compensa OD con OI.
             val balanced3250 = min(od3250.coverage3250, oi3250.coverage3250)
             val average3250 = (od3250.coverage3250 + oi3250.coverage3250) * .5f
