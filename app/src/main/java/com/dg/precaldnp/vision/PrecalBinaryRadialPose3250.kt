@@ -14,7 +14,8 @@ import kotlin.math.*
  * La NORMALIZACION no hace coincidir los indices angulares de las cruces:
  * para cada pose proyecta cada punto Precal al rostro y vuelve a interceptar
  * el contorno desde la pupila. Solo entonces compara los dos perfiles r(theta).
- * Una UNICA traslacion/giro gobierna OD y OI. La escala es fija (GUESS/Z).
+ * Una UNICA traslacion/giro gobierna OD y OI. La escala viene del
+ * proyector fijo elegido; el matcher NUNCA la optimiza.
  *
  * La clase no modifica binarios ni devuelve geometria con autoridad.
  */
@@ -321,11 +322,14 @@ object PrecalBinaryRadialPose3250 {
         sourceOdProjected3250: List<Point3250?>,
         sourceOiProjected3250: List<Point3250?>,
         ppm3250: Float,
-        matchHalfWidthMm3250: Float = .74f
+        matchHalfWidthMm3250: Float = .74f,
+        // Keep facial radial sampling identical across scale hypotheses.
+        observedScanPpm3250: Float = ppm3250
     ): Result3250 {
         require(w3250 > 1 && h3250 > 1 && observedBinary3250.size == w3250 * h3250)
         require(veto3250 == null || veto3250.size == observedBinary3250.size)
         require(ppm3250.isFinite() && ppm3250 > 0f)
+        require(observedScanPpm3250.isFinite() && observedScanPpm3250 > 0f)
         require(matchHalfWidthMm3250.isFinite() && matchHalfWidthMm3250 > 0f)
         require(sourceOdProjected3250.size == 800 && sourceOiProjected3250.size == 800)
         val center3250 = Point3250(
@@ -333,9 +337,9 @@ object PrecalBinaryRadialPose3250 {
             (pupilOd3250.y3250 + pupilOi3250.y3250) * .5f
         )
         val odObserved3250 = faceRadii3250(observedBinary3250, veto3250,
-            w3250, h3250, pupilOd3250, ppm3250)
+            w3250, h3250, pupilOd3250, observedScanPpm3250)
         val oiObserved3250 = faceRadii3250(observedBinary3250, veto3250,
-            w3250, h3250, pupilOi3250, ppm3250)
+            w3250, h3250, pupilOi3250, observedScanPpm3250)
 
         // Tight metric guide needs a coarse basin search first; otherwise
         // 2mm coarse steps can skip a 0.3mm band entirely. The FINAL score,
