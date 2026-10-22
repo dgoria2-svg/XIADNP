@@ -71,7 +71,8 @@ class PrecalRigidRadialAuditTest3250 {
     }
 
     @Test fun savesExactlyThreeIndependentlyFittedPrecalPoseComparisons() {
-        runAudit(exportComparison3250=true)
+        var authoritative3250:PrecalGuidedEvidence3250.Frame3250?=null
+        runAudit(exportComparison3250=true) { authoritative3250=it }
         val names=listOf("PRECAL_COMPARE_GUESS_","PRECAL_COMPARE_GUESS_Z_",
             "PRECAL_COMPARE_GUESS_Z_FIL_")
         for(prefix in names) {
@@ -99,6 +100,19 @@ class PrecalRigidRadialAuditTest3250 {
         assertTrue(compareLogs3250.any{
             it.contains("variant=GUESS_Z ") && it.contains("activeForPolylines=true")
         })
+        // Running the two extra comparisons must have ZERO influence over
+        // the official Z-only mask that feeds white/cyan polylines.
+        var withoutComparison3250:PrecalGuidedEvidence3250.Frame3250?=null
+        runAudit { withoutComparison3250=it }
+        val a3250=checkNotNull(authoritative3250)
+        val b3250=checkNotNull(withoutComparison3250)
+        assertArrayEquals("Same full tracing mask whether comparisons run or not",
+            b3250.fitMaskU83250,a3250.fitMaskU83250)
+        assertEquals(b3250.pose3250.lockedPxmm3250,
+            a3250.pose3250.lockedPxmm3250,1e-5f)
+        assertEquals(b3250.pose3250.tx3250,a3250.pose3250.tx3250,1e-5f)
+        assertEquals(b3250.pose3250.ty3250,a3250.pose3250.ty3250,1e-5f)
+        assertEquals(b3250.pose3250.rotation3250,a3250.pose3250.rotation3250,1e-5f)
     }
 
     @Test fun rejectsEmpty03GuideButKeepsFullProjectedTracingMask() {
