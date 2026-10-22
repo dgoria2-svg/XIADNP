@@ -75,7 +75,10 @@ class PrecalRigidRadialAuditTest3250 {
         val names=listOf("PRECAL_COMPARE_GUESS_","PRECAL_COMPARE_GUESS_Z_",
             "PRECAL_COMPARE_GUESS_Z_FIL_")
         for(prefix in names) {
-            val matches=provider.files.entries.filter{it.key.startsWith(prefix)}
+            // Prefixes are nested: GUESS_ also prefixes GUESS_Z_.
+            // Match a numeric capture timestamp immediately after each name.
+            val filePattern3250=Regex("^" + Regex.escape(prefix) + "[0-9]+\\.png$")
+            val matches=provider.files.entries.filter{filePattern3250.matches(it.key)}
             assertEquals("Exactly one picture for $prefix; ${z03TestContext3250()}",
                 1,matches.size)
             val bitmap=BitmapFactory.decodeFile(matches.single().value.absolutePath)
