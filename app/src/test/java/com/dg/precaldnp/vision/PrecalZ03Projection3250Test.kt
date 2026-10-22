@@ -57,6 +57,41 @@ class PrecalZ03Projection3250Test {
         assertEquals(2,raster.count{it.toInt()!=0})
     }
 
+    @Test fun filAnisotropyChangesOnlySourceLocalYBeforeSharedRoll() {
+        val isotropic=projection(1.024f)
+        val fil=checkNotNull(PrecalZ03Projection3250.build3250(
+            sourceLeft,sourceRight,10f,pupilOd,pupilOi,0,0,5f,1.024f,.989023f))
+        assertEquals(5f*1.024f,fil.rimPxPerMm3250,1e-5f)
+        assertEquals(5f*1.024f*.989023f,fil.rimPxPerMmY3250,1e-5f)
+        for ((cross,right) in listOf(sourceLeft to false,sourceRight to true)) {
+            val anchor=fil.map3250(cross,right)
+            val oldAnchor=isotropic.map3250(cross,right)
+            assertEquals(oldAnchor.x3250,anchor.x3250,1e-4f)
+            assertEquals(oldAnchor.y3250,anchor.y3250,1e-4f)
+            // X extent stays the same: FIL compensation is NOT another Z.
+            val xPoint=Point3250(cross.x3250+90f,cross.y3250)
+            assertEquals(isotropic.map3250(xPoint,right).x3250,
+                fil.map3250(xPoint,right).x3250,1e-4f)
+            assertEquals(isotropic.map3250(xPoint,right).y3250,
+                fil.map3250(xPoint,right).y3250,1e-4f)
+            // Source-local vertical vector shrinks by FIL factor.
+            val yPoint=Point3250(cross.x3250,cross.y3250+100f)
+            val a=isotropic.map3250(yPoint,right)
+            val b=fil.map3250(yPoint,right)
+            assertEquals((a.x3250-oldAnchor.x3250)*.989023f,
+                b.x3250-anchor.x3250,1e-3f)
+            assertEquals((a.y3250-oldAnchor.y3250)*.989023f,
+                b.y3250-anchor.y3250,1e-3f)
+        }
+    }
+
+    @Test fun filAnisotropyCannotApplyInvalidScale() {
+        assertTrue(PrecalZ03Projection3250.build3250(sourceLeft,sourceRight,
+            10f,pupilOd,pupilOi,0,0,5f,1.024f,.2f)==null)
+        assertTrue(PrecalZ03Projection3250.build3250(sourceLeft,sourceRight,
+            10f,pupilOd,pupilOi,0,0,5f,1.024f,Float.NaN)==null)
+    }
+
     @Test fun invalidZIsNotSilentlyUsedForProjection() {
         assertTrue(PrecalZ03Projection3250.build3250(sourceLeft,sourceRight,
             10f,pupilOd,pupilOi,0,0,5f,1.21f)==null)
