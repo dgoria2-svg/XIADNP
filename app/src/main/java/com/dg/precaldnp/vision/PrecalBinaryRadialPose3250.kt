@@ -60,6 +60,106 @@ object PrecalBinaryRadialPose3250 {
         val note3250: String = "audit_only_pre_polyline_no_projected_pixels"
     )
 
+
+    /** Read-only replay of the already chosen pose. This does not alter audit3250. */
+    data class DiagnosticRay3250(
+        val eye3250: String, val stage3250: String, val index3250: Int,
+        val sector3250: String, val expected3250: Float,
+        val candidates3250: FloatArray, val nearest3250: Float,
+        val first3250: Float, val residual3250: Float, val weight3250: Float,
+        val within3250: Boolean, val continuous3250: Boolean
+    )
+    data class Diagnostic3250(
+        val rows3250: List<DiagnosticRay3250>,
+        val summary3250: String,
+        val csv3250: String
+    )
+
+    fun diagnoseFrozen3250(
+        observedBinary3250: ByteArray, veto3250: ByteArray?,
+        w3250: Int, h3250: Int, pupilOd3250: Point3250, pupilOi3250: Point3250,
+        sourceOdProjected3250: List<Point3250?>,
+        sourceOiProjected3250: List<Point3250?>,
+        ppm3250: Float, winner3250: Result3250,
+        toleranceMm3250: Float = .3f
+    ): Diagnostic3250 {
+        require(w3250 > 1 && h3250 > 1 && observedBinary3250.size == w3250 * h3250)
+        require(veto3250 == null || veto3250.size == observedBinary3250.size)
+        val center3250 = Point3250(
+            (pupilOd3250.x3250 + pupilOi3250.x3250) * .5f,
+            (pupilOd3250.y3250 + pupilOi3250.y3250) * .5f
+        )
+        val tol3250 = max(1f, toleranceMm3250 * ppm3250)
+        val rows3250 = ArrayList<DiagnosticRay3250>(RAYS3250 * 4)
+        val csv3250 = StringBuilder("eye,stage,ray,angleDeg,sector,expectedPx,firstPx,nearestPx,residualSignedPx,weight,withinTolerance,continuous,candidatesPx\n")
+        fun record3250(
+            eye3250: String, stage3250: String, pupil3250: Point3250,
+            source3250: List<Point3250?>, pose3250: Pose3250,
+            continuous3250: BooleanArray, observed3250: Array<FloatArray>
+        ) {
+            val expected3250 = projectedRadii3250(
+                projected3250(source3250, pose3250, center3250), pupil3250
+            )
+            for (i3250 in 0 until RAYS3250) {
+                val co3250 = COS3250[i3250]
+                val si3250 = SIN3250[i3250]
+                val sector3250 = if (si3250 > .20f) "BOTTOM" else if (si3250 < -.25f) "TOP"
+                    else if ((eye3250 == "OD" && co3250 > 0f) ||
+                        (eye3250 == "OI" && co3250 < 0f)) "NASAL" else "TEMPORAL"
+                val weight3250 = if (si3250 > .20f) 1.6f else if (si3250 < -.25f) .20f else 1f
+                val expected=expected3250[i3250]
+                val hits=observed3250[i3250]
+                val nearest=if (expected.isFinite() && hits.isNotEmpty())
+                    hits.minByOrNull { abs(it-expected) } ?: Float.NaN else Float.NaN
+                val first=hits.firstOrNull() ?: Float.NaN
+                val residual=if (nearest.isFinite() && expected.isFinite()) nearest-expected else Float.NaN
+                val within=residual.isFinite() && abs(residual)<=tol3250
+                val continuous=continuous3250.getOrElse(i3250){false}
+                rows3250.add(DiagnosticRay3250(eye3250,stage3250,i3250,sector3250,
+                    expected,hits.copyOf(),nearest,first,residual,weight3250,within,continuous))
+                fun fmt(v:Float)=if(v.isFinite()) v.toString() else ""
+                csv3250.append(listOf(eye3250,stage3250,i3250.toString(),
+                    (i3250 * 360.0/RAYS3250).toString(),sector3250,fmt(expected),
+                    fmt(first),fmt(nearest),fmt(residual),weight3250.toString(),
+                    within.toString(),continuous.toString(),
+                    hits.joinToString("|")).joinToString(",")).append('\n')
+            }
+        }
+        for ((eye,pupil,source,oldProfile,newProfile) in listOf(
+            EyeTuple3250("OD",pupilOd3250,sourceOdProjected3250,
+                winner3250.initial3250.od3250,winner3250.best3250.od3250),
+            EyeTuple3250("OI",pupilOi3250,sourceOiProjected3250,
+                winner3250.initial3250.oi3250,winner3250.best3250.oi3250)
+        )) {
+            val observations=faceRadii3250(observedBinary3250,veto3250,w3250,h3250,pupil,ppm3250)
+            record3250(eye,"ZERO",pupil,source,Pose3250(),oldProfile.continuous3250,observations)
+            record3250(eye,"BEST",pupil,source,winner3250.pose3250,newProfile.continuous3250,observations)
+        }
+        val summary=buildString {
+            appendLine("PRECAL_FROZEN_DIAGNOSTIC3250 tolerancePx=$tol3250")
+            for(group in rows3250.groupBy { Triple(it.eye3250,it.stage3250,it.sector3250) }) {
+                val items=group.value
+                val valid=items.mapNotNull { it.residual3250.takeIf(Float::isFinite) }
+                val sorted=valid.sorted()
+                val median=if(sorted.isNotEmpty()) sorted[sorted.size/2] else Float.NaN
+                val mae=if(valid.isNotEmpty()) valid.map{abs(it)}.average() else Double.NaN
+                appendLine("${group.key} rays=${items.size} within=${items.count{it.within3250}} continuous=${items.count{it.continuous3250}} signedMedian=$median mae=$mae")
+            }
+            fun terms(p:Probe3250):String {
+                val od=p.od3250;val oi=p.oi3250
+                return "worst=${.55f*min(od.coverage3250,oi.coverage3250)} avg=${.20f*(od.coverage3250+oi.coverage3250)/2f} bottom=${.25f*min(od.bottomCoverage3250,oi.bottomCoverage3250)} total=${p.balancedScore3250}"
+            }
+            appendLine("ZERO_SCORE ${terms(winner3250.initial3250)}")
+            appendLine("BEST_SCORE ${terms(winner3250.best3250)}")
+        }
+        return Diagnostic3250(rows3250,summary,csv3250.toString())
+    }
+
+    private data class EyeTuple3250(
+        val eye:String,val pupil:Point3250,val source:List<Point3250?>,
+        val before:EyeProfile3250,val after:EyeProfile3250
+    )
+
     /** One SE(2) pose for both eyes; also used by the Z-anchored full mask. */
     fun projectPoint3250(
         p3250: Point3250, pose3250: Pose3250, center3250: Point3250
