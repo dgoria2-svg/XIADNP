@@ -194,7 +194,8 @@ class PrecalRigidRadialAuditTest3250 {
             // Whole-front reflection about x=290 maps the two rectangles onto themselves.
             val binary = ByteArray(pixels.size) { if ((pixels[it] and 255) > 127) 1 else 0 }
             PrecalRigidRadialAudit3250.save3250(context, binary, 600, 300, source, prior,
-                left, right, (300f / 65) * 1.025f, Rect(0, 0, 600, 300),onRegistered)
+                left, right, (300f / 65) * 1.025f, Rect(0, 0, 600, 300),
+                onRegistered3250 = onRegistered)
         } finally { source.recycle() }
     }
 
