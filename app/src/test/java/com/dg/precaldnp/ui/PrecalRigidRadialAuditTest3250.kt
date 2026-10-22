@@ -63,6 +63,19 @@ class PrecalRigidRadialAuditTest3250 {
         assertFalse(json.getBoolean("filScaleYAppliedToObservedBinary"))
     }
 
+    @Test fun emptyPoseOnlyMaskFallsBackWithoutClippingProjectedTracingPixels() {
+        var frame:PrecalGuidedEvidence3250.Frame3250?=null
+        runAudit(emptyPoseMask=true) { frame=it }
+        val effective=checkNotNull(frame)
+        val tracingPixels=effective.fitMaskU83250.count { it.toInt()!=0 }
+        assertTrue("Tracing mask must remain nonempty despite an empty pose mask",
+            tracingPixels>300)
+        assertTrue("Pose should explicitly fall back to legacy fit",
+            ShadowLog.getLogsForTag("PRECAL_BILATERAL3250").any {
+                it.msg.contains("sampleMask=LEGACY_4MM_FALLBACK")
+            })
+    }
+
     @Test fun retainsNumericAuditWhenPngExportFails() {
         provider.rejectPng = true
         var frame:PrecalGuidedEvidence3250.Frame3250?=null
@@ -156,7 +169,8 @@ class PrecalRigidRadialAuditTest3250 {
         assertTrue(provider.files.keys.any{it.startsWith("PRECAL_BILATERAL_AFTER_")})
     }
 
-    private fun runAudit(onRegistered:(PrecalGuidedEvidence3250.Frame3250)->Unit = {}) {
+    private fun runAudit(emptyPoseMask:Boolean=false,
+                         onRegistered:(PrecalGuidedEvidence3250.Frame3250)->Unit = {}) {
         val context = RuntimeEnvironment.getApplication()
         val source = Bitmap.createBitmap(600, 300, Bitmap.Config.ARGB_8888)
         try {
@@ -167,6 +181,17 @@ class PrecalRigidRadialAuditTest3250 {
             canvas.drawRect(340f, 50f, 540f, 250f, paint)
             val fitPath=File(context.cacheDir,"audit-fit.png")
             fitPath.outputStream().use { source.compress(Bitmap.CompressFormat.PNG,100,it) }
+            val posePath=if(emptyPoseMask) {
+                val path3250=File(context.cacheDir,"audit-pose-empty.png")
+                val empty3250=Bitmap.createBitmap(600,300,Bitmap.Config.ARGB_8888)
+                try {
+                    Canvas(empty3250).drawColor(Color.BLACK)
+                    path3250.outputStream().use {
+                        check(empty3250.compress(Bitmap.CompressFormat.PNG,100,it))
+                    }
+                } finally { empty3250.recycle() }
+                path3250
+            } else null
             canvas.drawLine(0f,0f,20f,30f,paint)
             val path = File(context.cacheDir, "audit-source.png")
             path.outputStream().use { source.compress(Bitmap.CompressFormat.PNG, 100, it) }
@@ -188,7 +213,8 @@ class PrecalRigidRadialAuditTest3250 {
                 PrecalFrontalPrior3250.Fit3250(right, 0f, false, 1f),
                 crossLeft3250 = left, crossRight3250 = right,
                 radialLeft3250 = contour(140f), radialRight3250 = contour(440f),
-                fitBinaryUri3250 = Uri.fromFile(fitPath).toString(), referenceVersion3250 = "CROSS65_BILATERAL_V1")
+                fitBinaryUri3250 = Uri.fromFile(fitPath).toString(), referenceVersion3250 = "CROSS65_BILATERAL_V1",
+                poseFitBinaryUri3250 = posePath?.let { Uri.fromFile(it).toString() })
             val pixels = IntArray(600 * 300)
             source.getPixels(pixels, 0, 600, 0, 0, 600, 300)
             // Whole-front reflection about x=290 maps the two rectangles onto themselves.
