@@ -170,7 +170,7 @@ object PrecalRigidRadialAudit3250 {
 
 
         // Passive replay; never changes matched, accepted, tracingAfter or registered frame.
-        if (saveRadialDiagnostics3250 && com.dg.precaldnp.BuildConfig.DEBUG) {
+        if (saveRadialDiagnostics3250 && (ctx.applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0) {
             runCatching {
                 val pupilOdLocal3250=Point3250(od.x3250-roi.left,od.y3250-roi.top)
                 val pupilOiLocal3250=Point3250(oi.x3250-roi.left,oi.y3250-roi.top)
