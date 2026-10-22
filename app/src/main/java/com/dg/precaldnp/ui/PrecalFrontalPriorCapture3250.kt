@@ -127,6 +127,14 @@ object PrecalFrontalPriorCapture3250 {
         }
         val front3250=PrecalBilateralReference3250.front3250(crop3250,w3250,h3250,
             crosses3250[0],crosses3250[1],radial3250[0],radial3250[1],referencePpm3250)
+        val poseBandMm3250=PrecalBilateralReference3250.POSE_FIT_RADIAL_HALF_WIDTH_MM3250
+        val sourceNz3250=crop3250.count { it.toInt()!=0 }
+        val fitNz3250=front3250.count { it.toInt()!=0 }
+        Log.d("PRECAL_FRONT_FIT_BAND3250","halfWidthMm=$poseBandMm3250 " +
+            "halfWidthPx=${poseBandMm3250*referencePpm3250} " +
+            "sourceNZ=$sourceNz3250 fitNZ=$fitNz3250 " +
+            "rejectedNZ=${sourceNz3250-fitNz3250} " +
+            "unrestrictedBridge=false rawUnchanged=true")
         val folder3250=File(ctx3250.cacheDir,"precal_front_prior_3250").apply { mkdirs() }
         val stamp3250=System.currentTimeMillis()
         fun uri3250(file:File)=FileProvider.getUriForFile(ctx3250,"${ctx3250.packageName}.fileprovider",file).toString()
