@@ -220,8 +220,12 @@ object PrecalRigidRadialAudit3250 {
                 else -> Color.BLACK
             }
         }
-        return Bitmap.createBitmap(pixels3250,w3250,h3250,
+        // Bitmap.createBitmap(colors, w, h, config) returns an IMMUTABLE
+        // bitmap. Canvas(bitmap) would fail before any Z03 panel is exported.
+        // Allocate a mutable bitmap, then copy the observed pixels into it.
+        return Bitmap.createBitmap(w3250,h3250,
             Bitmap.Config.ARGB_8888).also { bitmap3250 ->
+            bitmap3250.setPixels(pixels3250,0,w3250,0,0,w3250,h3250)
             val canvas3250 = Canvas(bitmap3250)
             val paint3250 = Paint().apply {
                 isAntiAlias = false; color = Color.CYAN; strokeWidth = 1.0f
