@@ -64,13 +64,20 @@ class PrecalRigidRadialAuditTest3250 {
             provider.files.getValue("audit-output-test.png").readBytes())
     }
 
+    private fun z03TestContext3250(): String {
+        val logs3250=ShadowLog.getLogsForTag("PRECAL_Z03_POSE3250")
+            .joinToString(" || ") { it.msg }
+        return "files=${provider.files.keys}; z03Log=$logs3250"
+    }
+
     @Test fun savesExactlyFourZ03PosePanels() {
         runAudit()
         val names=listOf("PRECAL_Z03_POSE_BEFORE_","PRECAL_Z03_POSE_AFTER_",
             "PRECAL_Z03_POSE_ZOOM_OD_","PRECAL_Z03_POSE_ZOOM_OI_")
         for(prefix in names) {
             val matches=provider.files.entries.filter{it.key.startsWith(prefix)}
-            assertEquals("Exactly one picture for $prefix",1,matches.size)
+            assertEquals("Exactly one picture for $prefix; ${z03TestContext3250()}",
+                1,matches.size)
             val bitmap=BitmapFactory.decodeFile(matches.single().value.absolutePath)
             assertNotNull(bitmap)
             assertTrue(bitmap.width>100)
@@ -151,9 +158,15 @@ class PrecalRigidRadialAuditTest3250 {
         PrecalGuidedEvidenceRenderer3250.save3250(RuntimeEnvironment.getApplication(),frame,
             listOf(PrecalGuidedEvidenceRenderer3250.Eye3250("OD",100,200,result,polys)))
         for(prefix in listOf("PRECAL_GUIDED_EVIDENCE_","PRECAL_GUIDED_POLYS_")) {
-            val bitmap=BitmapFactory.decodeFile(provider.files.entries.single{it.key.startsWith(prefix)}.value.absolutePath)
-            try{assertEquals("Projected candidates retain their provenance color",Color.CYAN,bitmap.getPixel(20,160))}
-            finally{bitmap.recycle()}
+            val bitmap=BitmapFactory.decodeFile(
+                provider.files.entries.single{it.key.startsWith(prefix)}.value.absolutePath)
+            try {
+                // savePanel now uses a 142px header, not the old 150px.
+                // Derive the offset from the actual image: original image is 31px tall.
+                val yOnPanel3250=bitmap.height-h+10
+                assertEquals("Projected candidates retain their provenance color",
+                    Color.CYAN,bitmap.getPixel(20,yOnPanel3250))
+            } finally{bitmap.recycle()}
         }
         val binary=BitmapFactory.decodeFile(provider.files.entries.single{it.key.startsWith("PRECAL_GUIDED_BINARY_")}.value.absolutePath)
         try{assertEquals(Color.WHITE,binary.getPixel(20,10))}finally{binary.recycle()}
@@ -168,7 +181,8 @@ class PrecalRigidRadialAuditTest3250 {
         var frame:PrecalGuidedEvidence3250.Frame3250?=null
         runAudit { frame=it }
         assertNotNull(frame)
-        assertEquals(4,provider.files.keys.count{it.startsWith("PRECAL_Z03_POSE_")})
+        assertEquals("Exactly four pose images; ${z03TestContext3250()}",
+            4,provider.files.keys.count{it.startsWith("PRECAL_Z03_POSE_")})
         assertFalse(provider.files.keys.any{it.endsWith(".json")})
     }
 
