@@ -39,9 +39,16 @@ object PrecalFrontGuessRenderer3250 {
             runCatching {
                 PrecalRigidRadialAudit3250.save3250(ctx3250,raw3250.identifiedEdgeU83250,
                     w3250,h3250,source3250,prior3250,od3250,oi3250,guess3250,roi3250,faceDepth3250,
-                    poseRadialVeto3250,onRegistered3250)
-            }.onFailure { Log.w("PRECAL_BILATERAL3250","saved=false reason=${it.message}",it) }
+                    poseRadialVeto3250,onRegistered3250,
+                    saveDiagnosticImages3250=false)
+            }.onFailure { Log.w("PRECAL_BILATERAL3250","registered=false reason=${it.message}",it) }
 
+            // The nominal GUESS PNG is a retired comparison aid. V10 still
+            // receives the registered Frame through onRegistered3250 above.
+            // Do not allocate or save another oversized image every capture.
+            return@runCatching null
+
+            @Suppress("UNREACHABLE_CODE")
             val pixels3250=IntArray(w3250*h3250) { if(raw3250.identifiedEdgeU83250[it].toInt()!=0) Color.WHITE else Color.BLACK }
             val background3250=Bitmap.createBitmap(pixels3250,w3250,h3250,Bitmap.Config.ARGB_8888)
             val header3250=100
