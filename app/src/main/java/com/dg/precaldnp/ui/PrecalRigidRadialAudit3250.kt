@@ -167,6 +167,66 @@ object PrecalRigidRadialAudit3250 {
             ), accepted3250, !accepted3250, prior.referenceVersion3250
         ))
 
+
+        // Passive replay; never changes matched, accepted, tracingAfter or registered frame.
+        if (saveDiagnosticImages3250 && com.dg.precaldnp.BuildConfig.DEBUG) {
+            runCatching {
+                val pupilOdLocal3250=Point3250(od.x3250-roi.left,od.y3250-roi.top)
+                val pupilOiLocal3250=Point3250(oi.x3250-roi.left,oi.y3250-roi.top)
+                val diagnostic3250=PrecalBinaryRadialPose3250.diagnoseFrozen3250(
+                    binary,poseRadialVeto3250,w,h,pupilOdLocal3250,pupilOiLocal3250,
+                    rawOd3250,rawOi3250,projection3250.rimPxPerMm3250,matched3250)
+                val stampAudit3250=System.currentTimeMillis()
+                saveJson(ctx,"PRECAL_RADIAL_RAYS_${stampAudit3250}.csv",
+                    diagnostic3250.csv3250,"text/csv")
+                Log.i("PRECAL_RADIAL_DIAG3250",diagnostic3250.summary3250)
+                val anchorCenter3250=projection3250.center3250
+                for (eye3250 in listOf("OD","OI")) {
+                    val sourceRight3250=eye3250=="OD"
+                    val cross3250=if(sourceRight3250)right3250 else left3250
+                    val pupil3250=if(sourceRight3250)pupilOdLocal3250 else pupilOiLocal3250
+                    val anchor3250=projection3250.map3250(cross3250,sourceRight3250,pose3250)
+                    Log.i("PRECAL_RADIAL_DIAG3250",
+                        "ANCHOR eye=$eye3250 dx=${anchor3250.x3250-pupil3250.x3250} dy=${anchor3250.y3250-pupil3250.y3250}")
+                }
+                for (eye3250 in listOf("OD","OI")) {
+                    for (stage3250 in listOf("ZERO","BEST")) {
+                        val pupil3250=if(eye3250=="OD")pupilOdLocal3250 else pupilOiLocal3250
+                        val pixels3250=IntArray(w*h){ if(binary[it].toInt()!=0) Color.WHITE else Color.BLACK }
+                        val bmp3250=Bitmap.createBitmap(pixels3250,w,h,Bitmap.Config.ARGB_8888)
+                        try {
+                            val canvas3250=Canvas(bmp3250)
+                            val pen3250=Paint(Paint.ANTI_ALIAS_FLAG).apply{strokeWidth=1f}
+                            for (r3250 in diagnostic3250.rows3250) {
+                                if(r3250.eye3250!=eye3250 || r3250.stage3250!=stage3250 ||
+                                    !r3250.expected3250.isFinite()) continue
+                                val a3250=(r3250.index3250*2.0*Math.PI/800.0)
+                                val co3250=kotlin.math.cos(a3250).toFloat()
+                                val si3250=kotlin.math.sin(a3250).toFloat()
+                                val ex3250=pupil3250.x3250+r3250.expected3250*co3250
+                                val ey3250=pupil3250.y3250+r3250.expected3250*si3250
+                                pen3250.color=Color.CYAN
+                                canvas3250.drawPoint(ex3250,ey3250,pen3250)
+                                if(r3250.nearest3250.isFinite()){
+                                    val ox3250=pupil3250.x3250+r3250.nearest3250*co3250
+                                    val oy3250=pupil3250.y3250+r3250.nearest3250*si3250
+                                    pen3250.color=when {
+                                        !r3250.within3250 -> Color.RED
+                                        !r3250.continuous3250 -> Color.YELLOW
+                                        else -> Color.GREEN
+                                    }
+                                    canvas3250.drawLine(ex3250,ey3250,ox3250,oy3250,pen3250)
+                                }
+                            }
+                            pen3250.color=Color.MAGENTA;pen3250.strokeWidth=3f
+                            canvas3250.drawCircle(pupil3250.x3250,pupil3250.y3250,5f,pen3250)
+                            savePng(ctx,bmp3250,"PRECAL_RADIAL_${eye3250}_${stage3250}_${stampAudit3250}.png")
+                        } finally {bmp3250.recycle()}
+                    }
+                }
+            }.onFailure { Log.w("PRECAL_RADIAL_DIAG3250","passive_export_failure",it) }
+        }
+
         if (!saveDiagnosticImages3250) return
 
         // Three INDEPENDENT metric hypotheses, each with its own bilateral
@@ -359,7 +419,7 @@ object PrecalRigidRadialAudit3250 {
         } catch (t:Throwable) {resolver.delete(uri,null,null);throw t}
     }
 
-    internal fun saveJson(ctx: Context, name: String, text: String) {
+    internal fun saveJson(ctx: Context, name: String, text: String, mime: String = "application/json") {
         if (Build.VERSION.SDK_INT<29) {
             val dir=File(ctx.getExternalFilesDir(Environment.DIRECTORY_DOCUMENTS),"medirDNP")
             dir.mkdirs()
@@ -368,7 +428,7 @@ object PrecalRigidRadialAudit3250 {
         }
         val values=ContentValues().apply {
             put(MediaStore.MediaColumns.DISPLAY_NAME,name)
-            put(MediaStore.MediaColumns.MIME_TYPE,"application/json")
+            put(MediaStore.MediaColumns.MIME_TYPE,mime)
             put(MediaStore.MediaColumns.RELATIVE_PATH,"Download/medirDNP")
             put(MediaStore.MediaColumns.IS_PENDING,1)
         }
