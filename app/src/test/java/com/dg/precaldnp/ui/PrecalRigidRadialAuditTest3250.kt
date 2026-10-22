@@ -110,9 +110,9 @@ class PrecalRigidRadialAuditTest3250 {
             b3250.fitMaskU83250,a3250.fitMaskU83250)
         assertEquals(b3250.pose3250.lockedPxmm3250,
             a3250.pose3250.lockedPxmm3250,1e-5f)
-        assertEquals(b3250.pose3250.tx3250,a3250.pose3250.tx3250,1e-5f)
-        assertEquals(b3250.pose3250.ty3250,a3250.pose3250.ty3250,1e-5f)
-        assertEquals(b3250.pose3250.rotation3250,a3250.pose3250.rotation3250,1e-5f)
+        assertEquals(b3250.pose3250.txPx3250,a3250.pose3250.txPx3250,1e-5f)
+        assertEquals(b3250.pose3250.tyPx3250,a3250.pose3250.tyPx3250,1e-5f)
+        assertEquals(b3250.pose3250.rotationDeg3250,a3250.pose3250.rotationDeg3250,1e-5f)
     }
 
     @Test fun rejectsEmpty03GuideButKeepsFullProjectedTracingMask() {
