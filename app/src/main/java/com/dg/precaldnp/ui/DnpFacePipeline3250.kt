@@ -97,7 +97,11 @@ object DnpFacePipeline3250 {
     // Costly, diagnostic-only multi-rank radial shadow selector: OFF by default.
     private const val DEBUG_MULTIHIT_DENSE_RUN_SHADOW_3250 = false
     // Auditoria de ramales: NO afecta el radial, la pose activa ni las polis oficiales.
-    private const val DEBUG_SHAVER_AUDIT_3250 = true
+    private const val DEBUG_SHAVER_AUDIT_3250 = false
+    // Pose Z03: no exportar mosaicos anteriores. Sus algoritmos siguen
+    // disponibles pero no se ejecutan ni guardan como auditoria.
+    private const val DEBUG_PRECAL_GUIDED_IMAGE_3250 = false
+    private const val DEBUG_MULTIHIT_GEOMETRY_3250 = false
 
     // Geometría temporal de referencia: conserva el ancho por ojo de la lógica
     // legacy, pero acerca la altura del ROI al gray de referencia (~306 px
@@ -1736,7 +1740,9 @@ object DnpFacePipeline3250 {
             }.onFailure{Log.w("SHAVER_AUDIT3250","renderFailed reason=${it.message}",it)}
         }
 
-        if (activePrecalFrame3250 != null && (guidedEvidenceOd3250 != null || guidedEvidenceOi3250 != null)) {
+        if (DEBUG_PRECAL_GUIDED_IMAGE_3250 &&
+            activePrecalFrame3250 != null &&
+            (guidedEvidenceOd3250 != null || guidedEvidenceOi3250 != null)) {
             runCatching {
                 val eyes3250 = buildList {
                     guidedEvidenceOd3250?.let { add(PrecalGuidedEvidenceRenderer3250.Eye3250("OD",
@@ -2260,7 +2266,7 @@ object DnpFacePipeline3250 {
         // MULTIHIT GEOMETRICO SOLO AUDITORIA.
         // Conserva todas las capas radiales y prueba paredes HBOX + perfil
         // TOP/BOTTOM del FIL. V8/V9/V10 mantienen autoridad sin cambios.
-        if (USE_DNP_V2_RIM_EXPERIMENT_3250) {
+        if (DEBUG_MULTIHIT_GEOMETRY_3250) {
             fun auditMultihit3250(
                 side3250: String,
                 input3250: RadialHoleWidthInputProposal3250,
@@ -5111,11 +5117,7 @@ object DnpFacePipeline3250 {
 
     private fun saveDebugBitmap3250(ctx: Context, bmp: Bitmap, namePrefix: String): String? {
         // Perfil visual cerrado para este experimento.
-        val allowed3250 =
-            namePrefix.startsWith("V9_XWALL_ONLY_") ||
-            namePrefix.startsWith("MULTIHIT_ALL_") ||
-            namePrefix.startsWith("MULTIHIT_XY_") ||
-            namePrefix.startsWith("MULTIHIT_WINNER_")
+        val allowed3250 = false // Solo cuatro PRECAL_Z03_POSE_* de la etapa activa
         if (!allowed3250) return null
 
         return try {
