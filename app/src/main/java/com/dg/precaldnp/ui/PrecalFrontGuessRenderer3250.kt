@@ -46,7 +46,8 @@ object PrecalFrontGuessRenderer3250 {
                 source3250, prior3250, od3250, oi3250, guess3250,
                 roi3250, faceDepth3250, poseRadialVeto3250,
                 onRegistered3250 = onRegistered3250,
-                saveDiagnosticImages3250 = true
+                saveDiagnosticImages3250 = true,
+                saveRadialDiagnostics3250 = com.dg.precaldnp.BuildConfig.DEBUG
             )
         } finally {
             source3250.recycle()
