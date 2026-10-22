@@ -317,20 +317,45 @@ object PrecalRigidRadialAudit3250 {
             "observedFaceBridgePx=NOT_AVAILABLE here; independent_walls_required=true")
         val mid=(left.x3250+right.x3250)/2
         val minY=(lPoints+rPoints).minOf{it.y3250};val maxY=(lPoints+rPoints).maxOf{it.y3250}
-        val buckets=List(3){LinkedHashMap<Long,PrecalBilateralRigidFit3250.Sample3250>()}
-        for(i in poseSourcePixels3250.indices)if((poseSourcePixels3250[i] and 255)>127) {
-            val x=(i%source.width).toFloat();val y=(i/source.width).toFloat()
-            val region=if(x in bridgeL..bridgeR)2 else if(x<mid)1 else 0 // INTERNAL -> FRONTAL once
-            val q=tr.map3250(Point3250(x,y));val p=Point3250(q.x3250-roi.left,q.y3250-roi.top)
-            val key=(floor(p.x3250/1.5f).toInt().toLong() shl 32) xor (floor(p.y3250/1.5f).toInt().toLong() and 0xffffffffL)
-            val weight=if(region!=2&&y<minY+.25f*(maxY-minY)).2f else 1f
-            buckets[region].putIfAbsent(key,PrecalBilateralRigidFit3250.Sample3250(p,region,weight))
+        fun buildPoseSamples3250(maskPixels3250:IntArray):List<PrecalBilateralRigidFit3250.Sample3250> {
+            val buckets3250=List(3){LinkedHashMap<Long,PrecalBilateralRigidFit3250.Sample3250>()}
+            for(i in maskPixels3250.indices)if((maskPixels3250[i] and 255)>127) {
+                val x=(i%source.width).toFloat();val y=(i/source.width).toFloat()
+                val region=if(x in bridgeL..bridgeR)2 else if(x<mid)1 else 0 // INTERNAL -> FRONTAL once
+                val q=tr.map3250(Point3250(x,y));val p=Point3250(q.x3250-roi.left,q.y3250-roi.top)
+                val key=(floor(p.x3250/1.5f).toInt().toLong() shl 32) xor
+                    (floor(p.y3250/1.5f).toInt().toLong() and 0xffffffffL)
+                val weight=if(region!=2&&y<minY+.25f*(maxY-minY)).2f else 1f
+                buckets3250[region].putIfAbsent(key,
+                    PrecalBilateralRigidFit3250.Sample3250(p,region,weight))
+            }
+            return buckets3250.flatMapIndexed { region,bucket ->
+                val points=bucket.values.toList()
+                val n=min(points.size,if(region==2)200 else 500)
+                if(n==0)emptyList()else List(n){points[it*points.size/n]}
+            }
         }
-        val samples=buckets.flatMapIndexed { region,bucket ->
-            val points=bucket.values.toList();val n=min(points.size,if(region==2)200 else 500)
-            if(n==0)emptyList()else List(n){points[it*points.size/n]}
-        }
-        val fit=PrecalBilateralRigidFit3250.fit3250(samples,center,binary,w,h,scale)
+        val samplesTight3250=buildPoseSamples3250(poseSourcePixels3250)
+        val fitTight3250=PrecalBilateralRigidFit3250.fit3250(
+            samplesTight3250,center,binary,w,h,scale)
+        // A tight pose with insufficient bilateral support must NOT disable
+        // the historical projected tracing path. Restore the old fit only
+        // when necessary; NEVER use tight pixels for tracing.
+        val fallbackPose3250=(poseSourcePixels3250 !== sourcePixels) &&
+            (!fitTight3250.available3250 || fitTight3250.boundary3250)
+        val samples=if(fallbackPose3250)buildPoseSamples3250(sourcePixels)
+            else samplesTight3250
+        val fit=if(fallbackPose3250)
+            PrecalBilateralRigidFit3250.fit3250(samples,center,binary,w,h,scale)
+            else fitTight3250
+        Log.d(TAG,"PRECAL_POSE_SAMPLE_AUTHORITY3250 " +
+            "sampleMask=${if(fallbackPose3250) "LEGACY_4MM_FALLBACK" else "RADIAL_03MM"} " +
+            "tightSamples=${samplesTight3250.size} usedSamples=${samples.size} " +
+            "tightAvailable=${fitTight3250.available3250} " +
+            "tightBoundary=${fitTight3250.boundary3250} " +
+            "effectiveAvailable=${fit.available3250} " +
+            "effectiveBoundary=${fit.boundary3250} " +
+            "tracingMaskUnchanged=true")
 
         // Segunda pose experimental: continuidad de la pared observada, sin Precal guiado.
         // Conserva el anclaje nominal en pupilas, el mismo frontal rigido y el giro +/-5.
