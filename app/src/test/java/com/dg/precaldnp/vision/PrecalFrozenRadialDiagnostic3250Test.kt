@@ -27,7 +27,7 @@ class PrecalFrozenRadialDiagnostic3250Test {
             face,null,w,h,Point3250(50f,50f),Point3250(70f,50f),
             source,source,4f,frozen)
         assertEquals(3200,diagnosis.rows3250.size)
-        assertEquals(3201,diagnosis.csv3250.lineSequence().count())
+        assertEquals(3201,diagnosis.csv3250.lineSequence().count { it.isNotEmpty() })
         assertArrayEquals(before,face)
         assertEquals(poseBefore,frozen.pose3250)
         assertSame(probe,frozen.best3250)
