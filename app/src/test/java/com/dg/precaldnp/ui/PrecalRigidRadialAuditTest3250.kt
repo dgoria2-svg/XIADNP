@@ -47,7 +47,7 @@ class PrecalRigidRadialAuditTest3250 {
     }
 
     @Test fun testMediaStoreProviderReadsFixtureAndWritesGeneratedFile() {
-        val context=RuntimeEnvironment.getApplication<android.content.Context>()
+        val context=RuntimeEnvironment.getApplication()
         val fixture=File(context.cacheDir,"audit-provider-roundtrip.png")
         fixture.writeBytes(byteArrayOf(1,2,3,4))
         val readUri=provider.exposeFixture(fixture)
