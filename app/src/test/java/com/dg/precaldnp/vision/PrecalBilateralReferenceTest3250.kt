@@ -15,16 +15,17 @@ class PrecalBilateralReferenceTest3250 {
         assertEquals(262.5f,(a.x3250+b.x3250)/2,.001f)
         assertEquals(70f,(a.y3250+b.y3250)/2,.001f)
     }
-    @Test fun frontSelectionRetainsInnerAndOuterEdgesWhenGuideLandsOnOuterEdge() {
+    @Test fun frontSelectionRetainsMeasuredEdgeButRejectsOtherWallBeyond03mm() {
         val w=180;val h=100;val raw=ByteArray(w*h)
         val a=Point3250(50f,50f);val b=Point3250(120f,50f)
         fun rays(c:Point3250)=List(800){j->val t=j*2*PI/800
             PrecalBilateralReference3250.Ray3250(j,emptyList(),Point3250((c.x3250+25*cos(t)).toFloat(),(c.y3250+20*sin(t)).toFloat()))}
         raw[50*w+25]=(-1).toByte();raw[50*w+28]=(-1).toByte()
         val front=PrecalBilateralReference3250.front3250(raw,w,h,a,b,rays(a),rays(b),2f)
-        assertTrue(front[50*w+25].toInt()!=0);assertTrue(front[50*w+28].toInt()!=0)
+        assertTrue(front[50*w+25].toInt()!=0)
+        assertEquals("3px is outside +/-0.3mm at 2px/mm",0,front[50*w+28].toInt())
     }
-    @Test fun frontSelectionRetainsBridgeAndBothRimsWhileRejectingInteriorDirt() {
+    @Test fun frontSelectionDoesNotGrantBridgeNoiseAnUnrestrictedException() {
         val w=160;val h=100;val raw=ByteArray(w*h)
         val a=Point3250(45f,50f);val b=Point3250(110f,50f)
         fun rays(c:Point3250)=List(800) { j -> val t=j*2*PI/800
@@ -33,10 +34,44 @@ class PrecalBilateralReferenceTest3250 {
         raw[50*w+45]=(-1).toByte();raw[95*w+5]=(-1).toByte()
         val front=PrecalBilateralReference3250.front3250(raw,w,h,a,b,rays(a),rays(b),2f)
         assertTrue(front[50*w+20].toInt()!=0);assertTrue(front[50*w+135].toInt()!=0)
-        assertTrue(front[32*w+78].toInt()!=0)
+        assertEquals("Unsupported bridge speckle must not pass",0,front[32*w+78].toInt())
         assertEquals(0,front[50*w+45].toInt());assertEquals(0,front[95*w+5].toInt())
         assertTrue(front.indices.all{front[it].toInt()==0||raw[it].toInt()!=0})
     }
+    @Test fun fitBandIsPointThreeMmPerSideInPrecalPixelCoordinates() {
+        val w=650;val h=350;val raw=ByteArray(w*h)
+        val left=Point3250(210f,175f);val right=Point3250(430f,175f)
+        val ppm=10f // 0.3mm = 3px at this source scale
+        fun rays(c:Point3250)=List(800) { j ->
+            val angle=j*2*PI/800
+            PrecalBilateralReference3250.Ray3250(
+                j, emptyList(),
+                Point3250((c.x3250+70*cos(angle)).toFloat(),
+                    (c.y3250+50*sin(angle)).toFloat())
+            )
+        }
+        // Leftmost observed ring edge: x=140; +/-3px must pass, +/-4px must not.
+        raw[175*w+140]=(-1).toByte()
+        raw[175*w+143]=(-1).toByte()
+        raw[175*w+144]=(-1).toByte()
+        // Top of both rings retained, even though a single rim is relatively thin.
+        raw[125*w+210]=(-1).toByte()
+        raw[125*w+430]=(-1).toByte()
+        // The old unconditional central bridge zone would admit this unrelated speckle.
+        raw[100*w+320]=(-1).toByte()
+        val saved=raw.copyOf()
+        val front=PrecalBilateralReference3250.front3250(
+            raw,w,h,left,right,rays(left),rays(right),ppm)
+        assertEquals(0.3f,PrecalBilateralReference3250.POSE_FIT_RADIAL_HALF_WIDTH_MM3250,0f)
+        assertEquals(255,front[175*w+140].toInt() and 255)
+        assertEquals(255,front[175*w+143].toInt() and 255)
+        assertEquals(0,front[175*w+144].toInt() and 255)
+        assertEquals(255,front[125*w+210].toInt() and 255)
+        assertEquals(255,front[125*w+430].toInt() and 255)
+        assertEquals(0,front[100*w+320].toInt() and 255)
+        assertArrayEquals("Source binary must stay untouched",saved,raw)
+    }
+
     @Test fun knownCrossVetoDoesNotEraseUnrelatedRimOrMutateRawBinary() {
         val w=160;val h=100;val raw=ByteArray(w*h)
         for(x in 13..27)raw[50*w+x]=(-1).toByte()
