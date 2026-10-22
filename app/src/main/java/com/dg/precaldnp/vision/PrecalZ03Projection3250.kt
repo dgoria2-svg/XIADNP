@@ -1,7 +1,6 @@
 package com.dg.precaldnp.vision
 
 import com.dg.precaldnp.model.PrecalFrontalPrior3250.Point3250
-import kotlin.math.abs
 import kotlin.math.roundToInt
 
 /**
@@ -12,8 +11,10 @@ import kotlin.math.roundToInt
  * Z expands ONLY the vectors from each cross to its own inner rim:
  *   pupilEye + Z * (GUESS_projection(sourcePoint) - GUESS_projection(crossEye)).
  *
- * No scaling of the 65 mm pupil separation, no FIL theoretical shape,
- * no individual-eye pose or second scale when rasterizing the final mask.
+ * For a controlled comparison, an OPTIONAL FIL photo compensation may
+ * deform the source-relative Y before the same reflection/rotation.
+ * Default 1.0 preserves the current official GUESS*Z path unchanged.
+ * No scaling of the 65mm pupil separation or individual-eye pose.
  */
 object PrecalZ03Projection3250 {
     data class Frame3250(
@@ -26,9 +27,11 @@ object PrecalZ03Projection3250 {
         val roiTop3250: Int,
         val z3250: Float,
         val guess3250: Float,
+        val verticalScale3250: Float,
         val center3250: Point3250
     ) {
         val rimPxPerMm3250: Float get() = guess3250 * z3250
+        val rimPxPerMmY3250: Float get() = rimPxPerMm3250 * verticalScale3250
 
         fun map3250(point3250: Point3250, sourceRight3250: Boolean,
                     pose3250: PrecalBinaryRadialPose3250.Pose3250 =
@@ -37,11 +40,16 @@ object PrecalZ03Projection3250 {
             val pupil3250 = if (sourceRight3250) pupilOd3250 else pupilOi3250
             // The nominal transform includes the only required reflection
             // INTERNAL -> FRONTAL and orientation from the pupil line.
-            val q3250 = nominal3250.map3250(point3250)
-            val origin3250 = nominal3250.map3250(cross3250)
+            // FIL's photo compensation is a LOCAL Y deformation of the
+            // observed source shape BEFORE its frontal reflection/roll.
+            // It does not move or rescale the two source-cross anchors.
+            val dx3250 = point3250.x3250 - cross3250.x3250
+            val dy3250 = (point3250.y3250 - cross3250.y3250) * verticalScale3250
             val p3250 = Point3250(
-                pupil3250.x3250 - roiLeft3250 + z3250 * (q3250.x3250 - origin3250.x3250),
-                pupil3250.y3250 - roiTop3250 + z3250 * (q3250.y3250 - origin3250.y3250)
+                pupil3250.x3250 - roiLeft3250 + z3250 *
+                    (nominal3250.a3250 * dx3250 + nominal3250.b3250 * dy3250),
+                pupil3250.y3250 - roiTop3250 + z3250 *
+                    (nominal3250.c3250 * dx3250 + nominal3250.d3250 * dy3250)
             )
             return PrecalBinaryRadialPose3250.projectPoint3250(
                 p3250, pose3250, center3250
@@ -85,8 +93,11 @@ object PrecalZ03Projection3250 {
     fun build3250(sourceLeft3250: Point3250, sourceRight3250: Point3250,
                   sourcePxmm3250: Float, pupilOd3250: Point3250,
                   pupilOi3250: Point3250, roiLeft3250: Int, roiTop3250: Int,
-                  guess3250: Float, z3250: Float): Frame3250? {
-        if (!z3250.isFinite() || z3250 < 1f || z3250 > 1.20f) return null
+                  guess3250: Float, z3250: Float,
+                  verticalScale3250: Float = 1f): Frame3250? {
+        if (!z3250.isFinite() || z3250 < 1f || z3250 > 1.20f ||
+            !verticalScale3250.isFinite() ||
+            verticalScale3250 !in .90f..1.10f) return null
         val tr3250 = PrecalFrontProjection3250.build3250(
             sourceLeft3250, sourceRight3250, sourcePxmm3250,
             pupilOd3250, pupilOi3250, guess3250
@@ -97,6 +108,6 @@ object PrecalZ03Projection3250 {
         )
         return Frame3250(tr3250, sourceLeft3250, sourceRight3250,
             pupilOd3250, pupilOi3250, roiLeft3250, roiTop3250,
-            z3250, guess3250, center3250)
+            z3250, guess3250, verticalScale3250, center3250)
     }
 }
