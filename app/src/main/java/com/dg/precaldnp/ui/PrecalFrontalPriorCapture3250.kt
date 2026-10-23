@@ -152,8 +152,19 @@ object PrecalFrontalPriorCapture3250 {
             val file=File(folder3250,"${prefix}_$stamp3250.png")
             val pixels=IntArray(bytes.size){if(bytes[it].toInt()!=0)-1 else 0xff000000.toInt()}
             val bitmap=Bitmap.createBitmap(pixels,w3250,h3250,Bitmap.Config.ARGB_8888)
-            try {file.outputStream().use{check(bitmap.compress(Bitmap.CompressFormat.PNG,100,it))}}
-            finally {bitmap.recycle()}
+            try {
+                file.outputStream().use { check(bitmap.compress(Bitmap.CompressFormat.PNG,100,it)) }
+                // Solo la evidencia frontal util se publica en Galeria para
+                // verificar Precal. Las otras cuatro mascaras siguen en cache.
+                if (prefix == "front" &&
+                    (ctx3250.applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0) {
+                    runCatching {
+                        PrecalRigidRadialAudit3250.savePng(ctx3250, bitmap,
+                            "PRECAL_FRONT_SOURCE_$stamp3250.png")
+                    }.onFailure { Log.w("PRECAL_FRONT_PRIOR3250",
+                        "galleryExportFailed=${it.message}", it) }
+                }
+            } finally { bitmap.recycle() }
             return uri3250(file)
         }
         val sourceUri3250=saveBinary3250(front3250,"front")
