@@ -85,9 +85,18 @@ object PrecalFrontalPriorCapture3250 {
         val minX3250=trace3250.outlinePx.minOf { it.x };val maxX3250=trace3250.outlinePx.maxOf { it.x }
         val minY3250=trace3250.outlinePx.minOf { it.y };val maxY3250=trace3250.outlinePx.maxOf { it.y }
         val cx3250=(minX3250+maxX3250)*0.5f;val cy3250=(minY3250+maxY3250)*0.5f
+        // FIL is traced on flash-OFF rectification; frame is rectified
+        // independently on flash-ON capture. Convert shape pixel offsets to
+        // millimeters and then to the frame reference px/mm. Never resize FIL mm.
+        val filToFrontScale3250 = referencePpm3250 / trace3250.pxPerMm
+        require(filToFrontScale3250.isFinite() && filToFrontScale3250 > 0f)
+        Log.i("PRECAL_FIL_FRAME_SCALE3250",
+            "filPpm=${trace3250.pxPerMm} frontPpm=$referencePpm3250 " +
+            "ratio=$filToFrontScale3250")
         val template3250=(0 until minOf(800,trace3250.outlinePx.size)).map { k3250 ->
             val p3250=trace3250.outlinePx[k3250*trace3250.outlinePx.size/minOf(800,trace3250.outlinePx.size)]
-            Point3250(p3250.x-cx3250,p3250.y-cy3250)
+            Point3250((p3250.x-cx3250)*filToFrontScale3250,
+                (p3250.y-cy3250)*filToFrontScale3250)
         }
         val mat3250=Mat(h3250,w3250,CvType.CV_8UC1);val small3250=Mat();val inverse3250=Mat();val dt3250=Mat()
         val left3250: PrecalFrontalPrior3250.Fit3250
