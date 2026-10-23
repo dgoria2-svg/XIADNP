@@ -49,6 +49,7 @@ import com.dg.precaldnp.model.PhotoProjectionGeometry3250
 import com.dg.precaldnp.model.ShapeTraceResult
 import com.dg.precaldnp.overlay.OverlayGuide75View
 import com.dg.precaldnp.vision.LensTracer
+import com.dg.precaldnp.vision.PrecalDemolensTracer3250
 import com.dg.precaldnp.vision.PrecalEdgeMapTest3250
 import com.dg.precaldnp.vision.RefCalibrator75
 import com.dg.precaldnp.vision.TemplateGeometryRectifier3250
@@ -768,14 +769,18 @@ class StillCaptureActivity : ComponentActivity() {
         Log.i(TAG, "PRECAL_CAPTURE_BASELINE3250 flash=OFF decodeMax=2800 " +
             "congruentPrior=false extraFullEdgeMap=false burstArchive=false")
 
-        val metrics = LensTracer.trace(
+        val traceStart3250 = android.os.SystemClock.elapsedRealtime()
+        val metrics = PrecalDemolensTracer3250.trace(
             bitmap = rectifiedBmp,
             pxPerMm = pxPerMm,
             cameraId = cameraId,
             zoom = zoomRatio,
-            refCircle = ref,
-            congruentFirstRadiiPx3250 = null
+            refCircle = ref
         )
+        Log.i(TAG, "PRECAL_DEMOLENS_BASELINE3250 method=test-jugoprex " +
+            "elapsedMs=${android.os.SystemClock.elapsedRealtime() - traceStart3250} " +
+            "valid=${metrics?.valid} " +
+            "hbox=${metrics?.outlineBuf?.size}points")
 
             ?: return runOnUi {
                 deleteCacheFile3250(uri)
