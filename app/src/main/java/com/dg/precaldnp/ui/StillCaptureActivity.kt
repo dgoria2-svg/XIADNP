@@ -788,7 +788,7 @@ class StillCaptureActivity : ComponentActivity() {
         Log.i(TAG, "PRECAL_DEMOLENS_BASELINE3250 method=test-jugoprex " +
             "elapsedMs=${android.os.SystemClock.elapsedRealtime() - traceStart3250} " +
             "valid=${metrics?.valid} " +
-            "hbox=${metrics?.outlineBuf?.size}points")
+            "points=${metrics?.outlineBuf?.size ?: 0}")
 
             ?: return runOnUi {
                 exportFailedRectified3250("trace_null")
