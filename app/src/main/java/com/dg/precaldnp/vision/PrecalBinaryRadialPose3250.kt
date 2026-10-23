@@ -332,6 +332,18 @@ object PrecalBinaryRadialPose3250 {
         val expected3250 = projectedRadii3250(
             projected3250(source3250, pose3250, center3250), pupil3250
         )
+        // El FACE aporta evidencia, no el FIL. Primero se valida la
+        // continuidad del primer impacto REAL, sin usar la pose candidata.
+        // Los rayos que saltan a otra estructura no pueden otorgar score,
+        // aunque algun hit posterior coincida por casualidad con el FIL.
+        val firstObserved3250 = FloatArray(RAYS3250) { j3250 ->
+            observed3250[j3250].firstOrNull() ?: Float.NaN
+        }
+        val faceContinuity3250 = PrecalRadialCongruence3250.classify3250(
+            firstObserved3250,
+            jumpTolerancePx3250 = max(2.7f, ppm3250),
+            minRun3250 = MIN_RUN3250
+        )
         val found3250 = FloatArray(RAYS3250) { Float.NaN }
         val hits3250 = BooleanArray(RAYS3250)
         // 0.3mm half-width is the POSE GUIDE, not the full tracing mask.
@@ -354,6 +366,9 @@ object PrecalBinaryRadialPose3250 {
             validWeight3250 += w3250
             if (SIN3250[j3250] > .20f) validBottom3250 += w3250
             if (SIN3250[j3250] < -.25f) validTop3250 += w3250
+            // SIN_EVIDENCIA en el barrido FACE: no buscar otro impacto lejano.
+            if (faceContinuity3250.states3250[j3250] !=
+                PrecalRadialCongruence3250.State3250.CONGRUENT) continue
             var nearest3250 = Float.NaN
             var bestDelta3250 = Float.POSITIVE_INFINITY
             for (hit3250 in observed3250[j3250]) {
