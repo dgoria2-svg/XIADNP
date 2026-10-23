@@ -552,18 +552,38 @@ class StillCaptureActivity : ComponentActivity() {
     private fun takePhoto3250(trigger3250: String) {
         if (captureBusy3250 || isFinishing || isDestroyed) return
         val capture = imageCapture ?: return
-        // El bloqueo se aplica antes de iniciar la ráfaga: evita doble pulsación/disparo.
         captureBusy3250 = true
         captureTrigger3250 = trigger3250
         autoArmed3250 = false
         cancelAutoShot3250()
-        val archiveBurst3250 = false // ZIP de auditoria fuera del camino critico
+        showProcessing(true, getString(R.string.capture_processing))
 
-        showProcessing(
-            true,
-            getString(R.string.capture_processing)
-        )
+        // One user trigger, two independent 3-shot bursts. No fixed gap.
+        // FIL selection cannot receive frames from the flash-on burst.
+        capture.flashMode = ImageCapture.FLASH_MODE_OFF
+        runCaptureGroup3250(capture, "fil_off") { filSelected3250 ->
+            if (isDestroyed || isFinishing) return@runCaptureGroup3250
+            Log.i(TAG, "PRECAL_DUAL_BURST3250 transition=FIL_OFF_TO_FRONT_ON")
+            capture.flashMode = ImageCapture.FLASH_MODE_ON
+            runCaptureGroup3250(capture, "front_on") { frontSelected3250 ->
+                capture.flashMode = ImageCapture.FLASH_MODE_OFF
+                bgExec.execute {
+                    processTemplateGeometry(
+                        uri = filSelected3250.uri3250,
+                        templateGeometry = filSelected3250.geometry3250,
+                        frontSelected3250 = frontSelected3250
+                    )
+                }
+            }
+        }
+    }
 
+    private fun runCaptureGroup3250(
+        capture: ImageCapture,
+        group3250: String,
+        onSelected3250: (PrecalBurst3250.Selected3250) -> Unit
+    ) {
+        val archiveBurst3250 = false
         PrecalBurst3250.run3250(
             ctx3250 = this,
             imageCapture3250 = capture,
@@ -571,10 +591,11 @@ class StillCaptureActivity : ComponentActivity() {
             bgExecutor3250 = bgExec,
 
             cfg3250 = PrecalBurst3250.Config3250(
-                maxShots3250 = 5,
+                maxShots3250 = 3,
                 delayMs3250 = 180L,
                 maxDecodeDim3250 = 2800,
-                archiveBurst3250 = archiveBurst3250
+                archiveBurst3250 = archiveBurst3250,
+                captureGroup3250 = group3250
             ),
 
             // Cuando finaliza la rafaga, sustituir la vista activa
@@ -623,29 +644,17 @@ class StillCaptureActivity : ComponentActivity() {
             } else null
 
         ) { result3250 ->
-
-            val selected3250 =
-                result3250.selected3250
-
+            val selected3250 = result3250.selected3250
+            Log.i(TAG, "PRECAL_DUAL_BURST3250 group=$group3250 " +
+                "captured=${result3250.capturedCount3250} selected=${selected3250?.index3250 ?: -1} " +
+                "flashMode=${capture.flashMode}")
             if (selected3250 == null) {
                 showProcessing(false)
-
-                Toast.makeText(
-                    this,
-                    getString(R.string.errors_capture),
-                    Toast.LENGTH_LONG
-                ).show()
-
+                capture.flashMode = ImageCapture.FLASH_MODE_OFF
+                Toast.makeText(this, getString(R.string.errors_capture), Toast.LENGTH_LONG).show()
                 return@run3250
             }
-
-            bgExec.execute {
-                processTemplateGeometry(
-                    uri = selected3250.uri3250,
-                    templateGeometry =
-                        selected3250.geometry3250
-                )
-            }
+            onSelected3250(selected3250)
         }
     }
 
@@ -710,7 +719,11 @@ class StillCaptureActivity : ComponentActivity() {
         return result3250
     }
 
-    private fun processTemplateGeometry(uri: Uri, templateGeometry: TemplateGeometryResult3250) {
+    private fun processTemplateGeometry(
+        uri: Uri,
+        templateGeometry: TemplateGeometryResult3250,
+        frontSelected3250: PrecalBurst3250.Selected3250
+    ) {
         val rectifiedBmp = templateGeometry.rectifiedBitmap
 
         if (!templateGeometry.ok || rectifiedBmp == null) {
@@ -862,9 +875,13 @@ class StillCaptureActivity : ComponentActivity() {
             imageUri = rectifiedUri ?: uri
         )
 
+        // Frame evidence comes ONLY from flash-on group, never FIL capture.
         val frontalPrior3250 = PrecalFrontalPriorCapture3250.create3250(
-            this, uri, templateGeometry, shapeTrace
+            this, frontSelected3250.uri3250, frontSelected3250.geometry3250, shapeTrace
         )
+        Log.i(TAG, "PRECAL_DUAL_BURST3250 frontPriorValid=${frontalPrior3250 != null} " +
+            "filFlash=OFF frontFlash=ON")
+        deleteCacheFile3250(frontSelected3250.uri3250)
         if (rectifiedUri != null) {
             deleteCacheFile3250(uri)
         }
