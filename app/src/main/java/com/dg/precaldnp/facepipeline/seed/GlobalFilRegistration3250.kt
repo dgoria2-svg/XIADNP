@@ -220,10 +220,10 @@ object GlobalFilRegistration3250 {
             val vl3250 = checkNotNull(v93250.leftPoint3250)
             val vr3250 = checkNotNull(v93250.rightPoint3250)
             val oldScale3250 = v93250.pxPerMm3250
-            val oldCenter3250 = PointF((vl.x+vr.x)*.5f,(vl.y+vr.y)*.5f)
+            val oldCenter3250 = PointF((vl3250.x+vr3250.x)*.5f,(vl3250.y+vr3250.y)*.5f)
             val rad3250 = Math.toRadians((-v93250.rotationDeg3250).toDouble())
-            val c3250 = cos(rad).toFloat()
-            val sn3250 = sin(rad).toFloat()
+            val c3250 = cos(rad3250).toFloat()
+            val sn3250 = sin(rad3250).toFloat()
             val k3250 = scale3250 / oldScale3250
             originalFil3250.map { q3250 ->
                 val dx3250 = q3250.x-oldCenter3250.x
