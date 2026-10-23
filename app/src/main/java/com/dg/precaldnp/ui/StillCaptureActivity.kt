@@ -367,7 +367,7 @@ class StillCaptureActivity : ComponentActivity() {
             // CAPTURA en ALTA calidad: no alteramos resolución, flash ni modo.
             imageCapture = ImageCapture.Builder()
                 .setTargetRotation(rotation3250)
-                .setFlashMode(ImageCapture.FLASH_MODE_ON)
+                .setFlashMode(ImageCapture.FLASH_MODE_OFF)
                 .setCaptureMode(ImageCapture.CAPTURE_MODE_MINIMIZE_LATENCY)
                 .setJpegQuality(100)
                 .build()
@@ -661,7 +661,7 @@ class StillCaptureActivity : ComponentActivity() {
             .put("camera_id", cameraId)
             .put("zoom_ratio", PrecalBurstAudit3250.number3250(zoomRatio.toDouble()))
             .put("capture_trigger", captureTrigger3250)
-            .put("flash_mode_requested", "ON")
+            .put("flash_mode_requested", "OFF")
             .put("live_circle_guide_role", "ADVISORY")
             .put("capture_rotation_deg", captureRotationDegrees3250)
             .put("source", "camera_characteristics_snapshot_at_burst_start")
@@ -777,7 +777,7 @@ class StillCaptureActivity : ComponentActivity() {
         // Captura Precal: eliminar la etapa full EdgeMap de auditoria y sus
         // radios congruentes como autoridad de entrada al FIL.
         // El trazador usa sus primeros impactos propios sobre la imagen rectificada.
-        Log.i(TAG, "PRECAL_CAPTURE_BASELINE3250 flash=ON decodeMax=2800 " +
+        Log.i(TAG, "PRECAL_CAPTURE_BASELINE3250 flash=OFF decodeMax=2800 " +
             "congruentPrior=false extraFullEdgeMap=false burstArchive=false")
 
         fun exportFailedRectified3250(reason3250: String) {
