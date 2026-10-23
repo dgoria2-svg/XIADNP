@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Solo versión de prueba (debug): no entra en el build de release -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <application>
+        <!-- Segundo ícono: abre la captura de cara con un FIL de muestra, sin hoja ni lente -->
+        <activity
+            android:name="com.dg.precaldnp.dev.DevDnpShortcut3250"
+            android:exported="true"
+            android:label="@string/dev_dnp_shortcut_label"
+            android:icon="@mipmap/ic_launcher"
+            android:roundIcon="@mipmap/ic_launcher_round"
+            android:taskAffinity="com.dg.precaldnp.dev"
+            android:theme="@android:style/Theme.NoDisplay">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+    </application>
+</manifest>

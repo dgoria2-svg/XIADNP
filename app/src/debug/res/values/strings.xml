@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Solo versión de prueba (debug) -->
+<resources>
+    <string name="dev_dnp_shortcut_label">DNP prueba</string>
+</resources>
