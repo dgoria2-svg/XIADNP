@@ -769,6 +769,14 @@ class StillCaptureActivity : ComponentActivity() {
         Log.i(TAG, "PRECAL_CAPTURE_BASELINE3250 flash=OFF decodeMax=2800 " +
             "congruentPrior=false extraFullEdgeMap=false burstArchive=false")
 
+        fun exportFailedRectified3250(reason3250: String) {
+            if ((applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE) == 0) return
+            runCatching {
+                PrecalRigidRadialAudit3250.savePng(this, rectifiedBmp,
+                    "PRECAL_REJECTED_RECTIFIED_${System.currentTimeMillis()}.png")
+            }.onFailure { Log.w(TAG, "PRECAL_FAILED_PHOTO_EXPORT3250 reason=$reason3250",it) }
+        }
+
         val traceStart3250 = android.os.SystemClock.elapsedRealtime()
         val metrics = PrecalDemolensTracer3250.trace(
             bitmap = rectifiedBmp,
@@ -783,6 +791,7 @@ class StillCaptureActivity : ComponentActivity() {
             "hbox=${metrics?.outlineBuf?.size}points")
 
             ?: return runOnUi {
+                exportFailedRectified3250("trace_null")
                 deleteCacheFile3250(uri)
                 deleteCacheFile3250(rectifiedUri)
                 showProcessing(false)
@@ -810,6 +819,7 @@ class StillCaptureActivity : ComponentActivity() {
                 TAG,
                 "SED_TRACE_REJECT reason=${metrics.reasonIfInvalid ?: "unknown"}"
             )
+            exportFailedRectified3250(metrics.reasonIfInvalid ?: "invalid_shape")
 
             deleteCacheFile3250(uri)
             deleteCacheFile3250(rectifiedUri)
