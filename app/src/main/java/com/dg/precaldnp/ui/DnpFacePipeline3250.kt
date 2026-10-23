@@ -2509,6 +2509,20 @@ object DnpFacePipeline3250 {
             v9FitOi3250
         )
 
+
+        // DIBUJOS V8->V10 SHADOW: misma foto, mismos limites y polilineas.
+        v10FromV8Output3250?.drawableFit3250?.let { shadowFit3250 ->
+            dumpV8PolysV10Audit3250(
+                "OD_FROM_V8",edgePackOd3250.roiRectGlobal3250,officialEdgePolysOd3250,
+                radialHoleSelectionOd3250.arcLimitsAudit3250?.localV8SelectedPair3250,
+                shadowFit3250.placedOdUsed,shadowFit3250.pxPerMmOd3250
+            )
+            dumpV8PolysV10Audit3250(
+                "OI_FROM_V8",edgePackOi3250.roiRectGlobal3250,officialEdgePolysOi3250,
+                radialHoleSelectionOi3250.arcLimitsAudit3250?.localV8SelectedPair3250,
+                shadowFit3250.placedOiUsed,shadowFit3250.pxPerMmOi3250
+            )
+        }
         // ==============================================================
         // BINARIO #11 para el BOX editable. EdgeMap oficial INTACTO.
         // Sin experimentos #13/MIX, comparadores ni renders de auditoria.
@@ -2655,6 +2669,70 @@ object DnpFacePipeline3250 {
                 evidenceBinaryH3250 = rgbVectorCorridorOi3250.h3250
             )
         }
+
+
+        // V10_FROM_V8: prueba SHADOW con la misma evidencia #11 y mismas
+        // polilineas. Semilla V8 incluye dos paredes, su escala y roll neutro.
+        // La salida oficial V9->V10 permanece sin cambios.
+        val v10FromV8Od3250 = runCatching {
+            val pair3250 = radialHoleSelectionOd3250.arcLimitsAudit3250
+                ?.localV8SelectedPair3250 ?: return@runCatching null
+            val scale3250 = kotlin.math.abs(
+                pair3250.rightContact3250.xPx3250 - pair3250.leftContact3250.xPx3250
+            ) / filHboxMm.toFloat()
+            if (!scale3250.isFinite() || scale3250 <= .1f ||
+                rgbVectorCorridorOd3250 == null) return@runCatching null
+            GlobalFilRegistration3250.solveFromV93250(
+                eye3250 = "OD",filPtsMm3250 = filPtsV10OdMm3250,
+                hboxMm3250 = filHboxMm.toFloat(),
+                filAxisToHboxDyMm3250 = filAxisToHboxDyOdMm3250,
+                v9Fit3250 = v9FitOd3250,pupilLocal3250 = edgePupilOdLocal3250,
+                evidencePolys3250 = officialEdgePolysOd3250,
+                evidenceBinaryU83250 = rgbVectorCorridorOd3250.edgeU83250,
+                evidenceBinaryW3250 = rgbVectorCorridorOd3250.w3250,
+                evidenceBinaryH3250 = rgbVectorCorridorOd3250.h3250,
+                v8SeedLeft3250 = PointF(pair3250.leftContact3250.xPx3250,pair3250.leftContact3250.yPx3250),
+                v8SeedRight3250 = PointF(pair3250.rightContact3250.xPx3250,pair3250.rightContact3250.yPx3250),
+                v8SeedScale3250 = scale3250
+            )
+        }.onFailure {Log.w(TAG,"V10_FROM_V8_OD_FAILED3250",it)}.getOrNull()
+        val v10FromV8Oi3250 = runCatching {
+            val pair3250 = radialHoleSelectionOi3250.arcLimitsAudit3250
+                ?.localV8SelectedPair3250 ?: return@runCatching null
+            val scale3250 = kotlin.math.abs(
+                pair3250.rightContact3250.xPx3250 - pair3250.leftContact3250.xPx3250
+            ) / filHboxMm.toFloat()
+            if (!scale3250.isFinite() || scale3250 <= .1f ||
+                rgbVectorCorridorOi3250 == null) return@runCatching null
+            GlobalFilRegistration3250.solveFromV93250(
+                eye3250 = "OI",filPtsMm3250 = filPtsV10OiMm3250,
+                hboxMm3250 = filHboxMm.toFloat(),
+                filAxisToHboxDyMm3250 = filAxisToHboxDyOiMm3250,
+                v9Fit3250 = v9FitOi3250,pupilLocal3250 = edgePupilOiLocal3250,
+                evidencePolys3250 = officialEdgePolysOi3250,
+                evidenceBinaryU83250 = rgbVectorCorridorOi3250.edgeU83250,
+                evidenceBinaryW3250 = rgbVectorCorridorOi3250.w3250,
+                evidenceBinaryH3250 = rgbVectorCorridorOi3250.h3250,
+                v8SeedLeft3250 = PointF(pair3250.leftContact3250.xPx3250,pair3250.leftContact3250.yPx3250),
+                v8SeedRight3250 = PointF(pair3250.rightContact3250.xPx3250,pair3250.rightContact3250.yPx3250),
+                v8SeedScale3250 = scale3250
+            )
+        }.onFailure {Log.w(TAG,"V10_FROM_V8_OI_FAILED3250",it)}.getOrNull()
+        val v10FromV8Output3250 = if(v10FromV8Od3250 != null &&
+            v10FromV8Oi3250 != null)
+            V10OutputSelection3250.select3250(
+                V10OutputSelection3250.EyeInput3250(v10FromV8Od3250,
+                    edgePackOd3250.roiRectGlobal3250.left,edgePackOd3250.roiRectGlobal3250.top,
+                    pm.pupilOdDet,emptyList(),Float.NaN),
+                V10OutputSelection3250.EyeInput3250(v10FromV8Oi3250,
+                    edgePackOi3250.roiRectGlobal3250.left,edgePackOi3250.roiRectGlobal3250.top,
+                    pm.pupilOiDet,emptyList(),Float.NaN)
+            ) else null
+        Log.i(TAG,"V10_FROM_V8_COMPARE3250 shadow=true " +
+            "odAvailable=${v10FromV8Od3250?.available3250} oiAvailable=${v10FromV8Oi3250?.available3250} " +
+            "odScale=${v10FromV8Od3250?.scalePxPerMm3250} oiScale=${v10FromV8Oi3250?.scalePxPerMm3250} " +
+            "odRot=${v10FromV8Od3250?.rotationDeg3250} oiRot=${v10FromV8Oi3250?.rotationDeg3250} " +
+            "odCoverage=${v10FromV8Od3250?.coverage3250} oiCoverage=${v10FromV8Oi3250?.coverage3250}")
 
         // V10 es la autoridad de pose y escala para esta prueba contra #11.
         // Su contorno ya está transformado: no aplicar DebugPiece/Piece después.
