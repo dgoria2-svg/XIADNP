@@ -366,7 +366,7 @@ class StillCaptureActivity : ComponentActivity() {
             // CAPTURA en ALTA calidad: no alteramos resolución, flash ni modo.
             imageCapture = ImageCapture.Builder()
                 .setTargetRotation(rotation3250)
-                .setFlashMode(ImageCapture.FLASH_MODE_ON)
+                .setFlashMode(ImageCapture.FLASH_MODE_OFF)
                 .setCaptureMode(ImageCapture.CAPTURE_MODE_MINIMIZE_LATENCY)
                 .setJpegQuality(100)
                 .build()
@@ -556,8 +556,7 @@ class StillCaptureActivity : ComponentActivity() {
         captureTrigger3250 = trigger3250
         autoArmed3250 = false
         cancelAutoShot3250()
-        val archiveBurst3250 =
-            (applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE) != 0
+        val archiveBurst3250 = false // ZIP de auditoria fuera del camino critico
 
         showProcessing(
             true,
@@ -573,7 +572,7 @@ class StillCaptureActivity : ComponentActivity() {
             cfg3250 = PrecalBurst3250.Config3250(
                 maxShots3250 = 5,
                 delayMs3250 = 180L,
-                maxDecodeDim3250 = 4032,
+                maxDecodeDim3250 = 2800,
                 archiveBurst3250 = archiveBurst3250
             ),
 
@@ -650,7 +649,7 @@ class StillCaptureActivity : ComponentActivity() {
             .put("camera_id", cameraId)
             .put("zoom_ratio", PrecalBurstAudit3250.number3250(zoomRatio.toDouble()))
             .put("capture_trigger", captureTrigger3250)
-            .put("flash_mode_requested", "ON")
+            .put("flash_mode_requested", "OFF")
             .put("live_circle_guide_role", "ADVISORY")
             .put("capture_rotation_deg", captureRotationDegrees3250)
             .put("source", "camera_characteristics_snapshot_at_burst_start")
@@ -763,70 +762,11 @@ class StillCaptureActivity : ComponentActivity() {
             }
         }
 
-        // ---------------------------------------------------------
-        // EXPERIMENTO PRECAL -> EDGEMAP DNP -> MULTIHIT
-        //
-        // Usa exactamente el mismo rectifiedBmp y la misma escala
-        // px/mm que entran inmediatamente después a LensTracer.
-        //
-        // Construye evidencia solamente:
-        //
-        // 800 rayos
-        // OUT -> IN  : todos los runs EdgeMap
-        // IN  -> OUT : todos los runs EdgeMap
-        // matching 1:1 por radio
-        //
-        // NO selecciona aro.
-        // NO usa FIRST / SECOND / THIRD.
-        // NO hace continuidad angular.
-        // NO hace Sobel.
-        // NO genera OMA.
-        // NO participa de ninguna decisión de LensTracer.
-        //
-        // Genera dumps de auditoría en Galería.
-        // ---------------------------------------------------------
-        val precalEdgeResult3250 =
-            PrecalEdgeMapTest3250.runFromBitmap3250(
-                context3250 = this,
-                precalBitmap3250 = rectifiedBmp,
-
-                radialParams3250 =
-                    PrecalEdgeMapTest3250.RadialParams3250(
-                        // Mismo centro geométrico que usa LensTracer.
-                        centerX3250 =
-                            ref.cx.toDouble(),
-
-                        centerY3250 =
-                            ref.cy.toDouble(),
-
-                        searchRadiusPx3250 =
-                            45.0 * pxPerMm.toDouble(),
-
-                        matchTolerancePx3250 =
-                            1.0,
-
-                        rayCount3250 =
-                            800
-                    )
-            )
-
-        val congruentFirstRadiiPx3250 =
-            precalEdgeResult3250
-                .congruentFirstRadiiPx3250
-                .takeIf { radii3250 ->
-                    precalEdgeResult3250.ok3250 &&
-                            radii3250.size == 800
-                }
-
-        Log.d(
-            TAG,
-            "PRECAL_TO_TRACER3250 " +
-                    "ok=${precalEdgeResult3250.ok3250} " +
-                    "rays=${congruentFirstRadiiPx3250?.size ?: 0} " +
-                    "direct=${congruentFirstRadiiPx3250?.count { radius3250 ->
-                        radius3250.isFinite() && radius3250 > 0.0
-                    } ?: 0}"
-        )
+        // Captura Precal: eliminar la etapa full EdgeMap de auditoria y sus
+        // radios congruentes como autoridad de entrada al FIL.
+        // El trazador usa sus primeros impactos propios sobre la imagen rectificada.
+        Log.i(TAG, "PRECAL_CAPTURE_BASELINE3250 flash=OFF decodeMax=2800 " +
+            "congruentPrior=false extraFullEdgeMap=false burstArchive=false")
 
         val metrics = LensTracer.trace(
             bitmap = rectifiedBmp,
@@ -834,7 +774,7 @@ class StillCaptureActivity : ComponentActivity() {
             cameraId = cameraId,
             zoom = zoomRatio,
             refCircle = ref,
-            congruentFirstRadiiPx3250 = congruentFirstRadiiPx3250
+            congruentFirstRadiiPx3250 = null
         )
 
             ?: return runOnUi {
