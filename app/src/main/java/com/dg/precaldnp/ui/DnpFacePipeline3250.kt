@@ -1387,7 +1387,9 @@ object DnpFacePipeline3250 {
                     pm.pupilOiDet.y),
                 roiSrc.pxPerMmGuessFace,
                 iris.faceDepthAudit3250,
-                binaryPoseVeto3250
+                binaryPoseVeto3250,
+                irisOdDiameterPx3250 = irisDiameterOdAudit3250,
+                irisOiDiameterPx3250 = irisDiameterOiAudit3250
             ) { frame3250 -> registeredPrecalFrame3250 = frame3250 }
         } else if (precalFrontalPrior3250 != null) {
             Log.d("PRECAL_RIGID_RADIAL3250", "skipped=requires_two_measured_pupils " +
