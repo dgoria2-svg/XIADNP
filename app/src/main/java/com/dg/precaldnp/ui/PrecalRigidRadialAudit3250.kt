@@ -54,6 +54,8 @@ object PrecalRigidRadialAudit3250 {
         guess: Float, roi: Rect,
         faceDepth3250: com.dg.precaldnp.vision.FaceDepthAudit3250? = null,
         poseRadialVeto3250: ByteArray? = null,
+        irisOdDiameterPx3250: Float? = null,
+        irisOiDiameterPx3250: Float? = null,
         onRegistered3250: (PrecalGuidedEvidence3250.Frame3250) -> Unit = {},
         saveDiagnosticImages3250: Boolean = true,
         saveRadialDiagnostics3250: Boolean = false
@@ -253,6 +255,116 @@ object PrecalRigidRadialAudit3250 {
                 }
             }.onFailure { Log.w("PRECAL_RADIAL_DIAG3250","passive_export_failure",it) }
         }
+
+
+        // SHADOW PRECAL PER-EYE: mantiene el FIL fisico, el RGB y la salida oficial intactos.
+        // GUESS*Z*irisRatio escala los radios desde cada cruz, NO la separacion pupilar.
+        // Cada ojo busca Tx/Ty/roll por separado contra su propia evidencia Face.
+        if (saveDiagnosticImages3250) runCatching {
+            val dOd3250 = irisOdDiameterPx3250
+            val dOi3250 = irisOiDiameterPx3250
+            if (dOd3250 == null || dOi3250 == null ||
+                !dOd3250.isFinite() || !dOi3250.isFinite() ||
+                dOd3250 <= 4f || dOi3250 <= 4f) {
+                Log.i(TAG, "PRECAL_DUAL_IRIS3250 skipped=invalid_iris")
+            } else {
+                val average3250 = (dOd3250 + dOi3250) * .5f
+                val ratioOd3250 = (dOd3250 / average3250).coerceIn(.98f, 1.02f)
+                val ratioOi3250 = (dOi3250 / average3250).coerceIn(.98f, 1.02f)
+                val filYDual3250 = prior.filScaleY3250.takeIf {
+                    it.isFinite() && it in .90f..1.10f
+                } ?: 1f
+                val projOd3250 = checkNotNull(PrecalZ03Projection3250.build3250(
+                    left3250,right3250,prior.pxPerMm3250,od,oi,roi.left,roi.top,
+                    guess * ratioOd3250,z3250,verticalScale3250=filYDual3250))
+                val projOi3250 = checkNotNull(PrecalZ03Projection3250.build3250(
+                    left3250,right3250,prior.pxPerMm3250,od,oi,roi.left,roi.top,
+                    guess * ratioOi3250,z3250,verticalScale3250=filYDual3250))
+                val raysOd3250 = projOd3250.projectRays3250(prior.radialRight3250,true)
+                val raysOi3250 = projOi3250.projectRays3250(prior.radialLeft3250,false)
+                val pupilOd3250 = Point3250(od.x3250-roi.left,od.y3250-roi.top)
+                val pupilOi3250 = Point3250(oi.x3250-roi.left,oi.y3250-roi.top)
+                // Duplicar cada ojo para reutilizar el mismo algoritmo de ajuste y
+                // sus criterios radiales, sin imponer una pose binocular unica.
+                val fitOd3250 = PrecalBinaryRadialPose3250.audit3250(
+                    observedBinary3250=binary,veto3250=poseRadialVeto3250,
+                    w3250=w,h3250=h,pupilOd3250=pupilOd3250,pupilOi3250=pupilOd3250,
+                    sourceOdProjected3250=raysOd3250,sourceOiProjected3250=raysOd3250,
+                    ppm3250=projOd3250.rimPxPerMm3250,
+                    matchHalfWidthMm3250=HALF_BAND_MM3250,
+                    observedScanPpm3250=projection3250.rimPxPerMm3250
+                )
+                val fitOi3250 = PrecalBinaryRadialPose3250.audit3250(
+                    observedBinary3250=binary,veto3250=poseRadialVeto3250,
+                    w3250=w,h3250=h,pupilOd3250=pupilOi3250,pupilOi3250=pupilOi3250,
+                    sourceOdProjected3250=raysOi3250,sourceOiProjected3250=raysOi3250,
+                    ppm3250=projOi3250.rimPxPerMm3250,
+                    matchHalfWidthMm3250=HALF_BAND_MM3250,
+                    observedScanPpm3250=projection3250.rimPxPerMm3250
+                )
+                // Visualizar la banda 0.3mm por ojo; nunca inyectarla en EdgeMap.
+                fun maskEye3250(proj3250: PrecalZ03Projection3250.Frame3250,
+                    eyeRight3250:Boolean,
+                    poseEye3250:PrecalBinaryRadialPose3250.Pose3250):ByteArray {
+                    val mask3250=ByteArray(w*h)
+                    val split3250=(left3250.x3250+right3250.x3250)*.5f
+                    for (j3250 in poseSource3250.indices) {
+                        if ((poseSource3250[j3250] and 255)<=127)continue
+                        val sx3250=(j3250%source.width).toFloat()
+                        if ((sx3250>=split3250)!=eyeRight3250)continue
+                        val sy3250=(j3250/source.width).toFloat()
+                        val q3250=proj3250.map3250(
+                            Point3250(sx3250,sy3250),eyeRight3250,poseEye3250)
+                        val xx3250=q3250.x3250.roundToInt()
+                        val yy3250=q3250.y3250.roundToInt()
+                        if(xx3250 in 0 until w && yy3250 in 0 until h)
+                            mask3250[yy3250*w+xx3250]=255.toByte()
+                    }
+                    return mask3250
+                }
+                val odMask3250=maskEye3250(projOd3250,true,fitOd3250.pose3250)
+                val oiMask3250=maskEye3250(projOi3250,false,fitOi3250.pose3250)
+                val image3250=Bitmap.createBitmap(w,h,Bitmap.Config.ARGB_8888)
+                try {
+                    val pixels3250=IntArray(w*h){j3250 ->
+                        when {
+                            odMask3250[j3250].toInt()!=0 || oiMask3250[j3250].toInt()!=0 ->
+                                if(binary[j3250].toInt()!=0) Color.YELLOW else Color.rgb(180,130,20)
+                            binary[j3250].toInt()!=0 -> Color.WHITE
+                            else -> Color.BLACK
+                        }
+                    }
+                    image3250.setPixels(pixels3250,0,w,0,0,w,h)
+                    val canvas3250=Canvas(image3250)
+                    val pen3250=Paint(Paint.ANTI_ALIAS_FLAG).apply{strokeWidth=1.3f}
+                    for((rays3250,eyePose3250,frame3250) in listOf(
+                        Triple(raysOd3250,fitOd3250.pose3250,projOd3250),
+                        Triple(raysOi3250,fitOi3250.pose3250,projOi3250)
+                    )) {
+                        pen3250.color=Color.CYAN
+                        for(q3250 in rays3250) if(q3250!=null){
+                            val z3250=PrecalBinaryRadialPose3250.projectPoint3250(
+                                q3250,eyePose3250,frame3250.center3250)
+                            canvas3250.drawPoint(z3250.x3250,z3250.y3250,pen3250)
+                        }
+                    }
+                    pen3250.color=Color.MAGENTA
+                    for(q3250 in listOf(pupilOd3250,pupilOi3250))
+                        canvas3250.drawCircle(q3250.x3250,q3250.y3250,5f,pen3250)
+                    val stampDual3250=System.currentTimeMillis()
+                    savePanel(ctx,image3250,"PRECAL_DUAL_IRIS_FIL_Y_${stampDual3250}.png",listOf(
+                        "PRECAL DUAL OD/OI | GUESS=${fmt3250(guess)} Z=${fmt3250(z3250)} FIL_Y=${fmt3250(filYDual3250)}",
+                        "IRIS OD=${fmt3250(dOd3250)} OI=${fmt3250(dOi3250)} ratio OD=${fmt3250(ratioOd3250)} OI=${fmt3250(ratioOi3250)}",
+                        "X OD=${fmt3250(projOd3250.rimPxPerMm3250)} OI=${fmt3250(projOi3250.rimPxPerMm3250)} | Y OD=${fmt3250(projOd3250.rimPxPerMmY3250)} OI=${fmt3250(projOi3250.rimPxPerMmY3250)}",
+                        "OD tx=${fmt3250(fitOd3250.pose3250.tx3250)} ty=${fmt3250(fitOd3250.pose3250.ty3250)} rot=${fmt3250(fitOd3250.pose3250.rotation3250)} score=${fmt3250(fitOd3250.best3250.od3250.coverage3250)}",
+                        "OI tx=${fmt3250(fitOi3250.pose3250.tx3250)} ty=${fmt3250(fitOi3250.pose3250.ty3250)} rot=${fmt3250(fitOi3250.pose3250.rotation3250)} score=${fmt3250(fitOi3250.best3250.od3250.coverage3250)}"
+                    ))
+                    Log.i(TAG,"PRECAL_DUAL_IRIS3250 scaleOd=${projOd3250.rimPxPerMm3250} scaleOi=${projOi3250.rimPxPerMm3250} " +
+                        "odCoverage=${fitOd3250.best3250.od3250.coverage3250} oiCoverage=${fitOi3250.best3250.od3250.coverage3250} " +
+                        "odAccepted=${fitOd3250.accepted3250} oiAccepted=${fitOi3250.accepted3250} active=false")
+                } finally { image3250.recycle() }
+            }
+        }.onFailure { Log.w(TAG,"PRECAL_DUAL_IRIS3250 failed=${it.message} activeUnchanged=true",it) }
 
         if (!saveDiagnosticImages3250) return
 
