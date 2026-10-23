@@ -268,16 +268,21 @@ object PrecalBinaryRadialPose3250 {
         // El aro proyectado sigue siendo la referencia para la coincidencia radial.
         val minR3250 = max(5f, 10f * ppm3250)
         fun occupied3250(x3250: Int, y3250: Int): Boolean {
-            // +/-1 px de tolerancia de muestreo, conservando la proveniencia RGB.
+            // HARD primero sobre la vecindad completa, sin depender
+            // del orden de exploracion de los nueve pixeles.
+            if (veto3250 != null) {
+                for (dy3250 in -1..1) for (dx3250 in -1..1) {
+                    val xx3250 = x3250 + dx3250
+                    val yy3250 = y3250 + dy3250
+                    if (xx3250 in 0 until w3250 && yy3250 in 0 until h3250 &&
+                        veto3250[yy3250 * w3250 + xx3250].toInt() != 0) return false
+                }
+            }
             for (dy3250 in -1..1) for (dx3250 in -1..1) {
                 val xx3250 = x3250 + dx3250
                 val yy3250 = y3250 + dy3250
-                if (xx3250 !in 0 until w3250 || yy3250 !in 0 until h3250) continue
-                val idx3250 = yy3250 * w3250 + xx3250
-                // El veto HARD tiene prioridad sobre la tolerancia +/-1px:
-                // un pixel vecino fuera de la mascara no habilita borde ocular.
-                if (veto3250 != null && veto3250[idx3250].toInt() != 0) return false
-                if (binary3250[idx3250].toInt() != 0) return true
+                if (xx3250 in 0 until w3250 && yy3250 in 0 until h3250 &&
+                    binary3250[yy3250 * w3250 + xx3250].toInt() != 0) return true
             }
             return false
         }
