@@ -149,7 +149,12 @@ object GlobalFilRegistration3250 {
         evidencePolys3250: List<EdgeMapPolylineDebug3250.Polyline3250> = emptyList(),
         evidenceBinaryU83250: ByteArray? = null,
         evidenceBinaryW3250: Int = 0,
-        evidenceBinaryH3250: Int = 0
+        evidenceBinaryH3250: Int = 0,
+        // SHADOW: reutiliza el MISMO solver pero recupera la semilla X/Y de V8.
+        // No modifica la ruta oficial cuando estos campos son nulos.
+        v8SeedLeft3250: PointF? = null,
+        v8SeedRight3250: PointF? = null,
+        v8SeedScale3250: Float? = null
     ): Result3250 {
         val v93250 =
             v9Fit3250
@@ -173,21 +178,23 @@ object GlobalFilRegistration3250 {
             return Result3250(false, eye3250, "global_invalid_hbox_axis_y")
         }
 
-        val scale3250 = v93250.pxPerMm3250
+        val useV8Seed3250 = v8SeedLeft3250 != null && v8SeedRight3250 != null &&
+            v8SeedScale3250 != null && v8SeedScale3250.isFinite() && v8SeedScale3250 > .1f
+        val scale3250 = if (useV8Seed3250) v8SeedScale3250!! else v93250.pxPerMm3250
         if (!scale3250.isFinite() || scale3250 <= 0.1f) {
             return Result3250(false, eye3250, "global_invalid_v9_scale")
         }
 
         val leftV93250 =
-            v93250.leftPoint3250
+            (if (useV8Seed3250) v8SeedLeft3250 else v93250.leftPoint3250)
                 ?.takeIf { it.x.isFinite() && it.y.isFinite() }
                 ?: return Result3250(false, eye3250, "global_invalid_v9_left")
         val rightV93250 =
-            v93250.rightPoint3250
+            (if (useV8Seed3250) v8SeedRight3250 else v93250.rightPoint3250)
                 ?.takeIf { it.x.isFinite() && it.y.isFinite() }
                 ?: return Result3250(false, eye3250, "global_invalid_v9_right")
 
-        val initialRotationDeg3250 = v93250.rotationDeg3250
+        val initialRotationDeg3250 = if (useV8Seed3250) 0f else v93250.rotationDeg3250
         if (!initialRotationDeg3250.isFinite()) {
             return Result3250(false, eye3250, "global_invalid_v9_rotation")
         }
@@ -203,18 +210,33 @@ object GlobalFilRegistration3250 {
         // CONTRATO V10: el contorno es exactamente el FIL de V9.
         // Se prohíbe reconstruirlo desde FIL corregido en mm porque puede
         // introducir un cambio de tamaño/forma incluso con px/mm fijo.
-        val initialFil3250 =
-            v93250.transformedFilPtsPx3250
-                .takeIf { pts3250 ->
-                    pts3250.size >= 16 &&
-                        pts3250.all { it.x.isFinite() && it.y.isFinite() }
-                }
-                ?.map { PointF(it.x, it.y) }
-                ?: return Result3250(
-                    available3250 = false,
-                    eye3250 = eye3250,
-                    reason3250 = "global_v9_contour_required_no_rescale"
-                )
+        val originalFil3250 = v93250.transformedFilPtsPx3250
+            .takeIf { pts3250 -> pts3250.size >= 16 &&
+                pts3250.all { it.x.isFinite() && it.y.isFinite() } }
+            ?: return Result3250(false, eye3250, "global_v9_contour_required_no_rescale")
+        // La geometria del FIL se mantiene: se deshace la ROTACION y escala V9
+        // y se recoloca desde el par V8. De otro modo heredariamos +7.61deg.
+        val initialFil3250 = if (useV8Seed3250) {
+            val vl3250 = checkNotNull(v93250.leftPoint3250)
+            val vr3250 = checkNotNull(v93250.rightPoint3250)
+            val oldScale3250 = v93250.pxPerMm3250
+            val oldCenter3250 = PointF((vl.x+vr.x)*.5f,(vl.y+vr.y)*.5f)
+            val rad3250 = Math.toRadians((-v93250.rotationDeg3250).toDouble())
+            val c3250 = cos(rad).toFloat()
+            val sn3250 = sin(rad).toFloat()
+            val k3250 = scale3250 / oldScale3250
+            originalFil3250.map { q3250 ->
+                val dx3250 = q3250.x-oldCenter3250.x
+                val dy3250 = q3250.y-oldCenter3250.y
+                PointF(initialCenter3250.x + k3250*(c3250*dx3250-sn3250*dy3250),
+                    initialCenter3250.y + k3250*(sn3250*dx3250+c3250*dy3250))
+            }
+        } else originalFil3250.map { PointF(it.x,it.y) }
+        if (useV8Seed3250) Log.i(TAG,
+            "V10_FROM_V8_SEED3250[$eye3250] v8Scale=$scale3250 " +
+            "v9Scale=${v93250.pxPerMm3250} originalV9Rot=${v93250.rotationDeg3250} " +
+            "seedRot=0 anchorL=${leftV93250.x} anchorR=${rightV93250.x} " +
+            "authority=SHADOW_ONLY")
 
         // -------------------------------------------------------------
         // V10 EVIDENCE AUTHORITY - PUPIL CENTERED
