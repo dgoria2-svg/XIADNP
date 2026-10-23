@@ -116,6 +116,7 @@ object PrecalBurst3250 {
         poseEvaluationProvider3250:
         ((TemplateGeometryResult3250) -> PoseEvaluation3250)? = null,
         archiveSessionMetadata3250: JSONObject? = null,
+        onShotsTaken3250: (() -> Unit)? = null,
 
         onDone3250: (Result3250) -> Unit
     ) {
@@ -129,6 +130,7 @@ object PrecalBurst3250 {
             poseErrorProvider3250 = poseErrorProvider3250,
             poseEvaluationProvider3250 = poseEvaluationProvider3250,
             archiveSessionMetadata3250 = archiveSessionMetadata3250,
+            onShotsTaken3250 = onShotsTaken3250,
             onDone3250 = onDone3250
         ).start3250()
     }
@@ -146,6 +148,7 @@ object PrecalBurst3250 {
         private val poseEvaluationProvider3250:
         ((TemplateGeometryResult3250) -> PoseEvaluation3250)?,
         private val archiveSessionMetadata3250: JSONObject?,
+        private val onShotsTaken3250: (() -> Unit)?,
 
         private val onDone3250: (Result3250) -> Unit
     ) {
@@ -284,6 +287,13 @@ object PrecalBurst3250 {
             }
 
             finalized3250 = true
+            // Avisar una sola vez: se terminaron de adquirir las fotos y
+            // comienza el proceso de seleccion, rectificacion y trazado.
+            // UI en el hilo principal; no altera candidatos ni puntuaciones.
+            onShotsTaken3250?.let { notify3250 ->
+                main3250.post { runCatching { notify3250() }
+                    .onFailure { Log.w(TAG, "PRECAL_BURST_WAIT_UI3250", it) } }
+            }
 
             bgExecutor3250.execute {
 
