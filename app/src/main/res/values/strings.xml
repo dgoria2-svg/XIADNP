@@ -17,10 +17,16 @@
     <string name="welcome_view_instructions">Ver instrucciones</string>
 
     <!-- Instructions -->
-    <string name="instructions_title">Instrucciones (resumen)</string>
+    <string name="instructions_title">Cómo tomar la foto</string>
+    <string name="instructions_subtitle">5 pasos antes de capturar</string>
+    <string name="instructions_step1">Imprimí la guía A4 al 100&#160;% (sin ajustar a la página) y verificá que el círculo mida 100&#160;mm.</string>
+    <string name="instructions_step2">Colocá la Demolens dentro del círculo y fotografiala desde arriba.</string>
+    <string name="instructions_step3">Usá luz indirecta y evitá reflejos: las sombras o brillos sobre la Demolens impiden el trazado.</string>
+    <string name="instructions_step4">Si la forma queda mal orientada, corregila con el control de rotación en la pantalla de resultados.</string>
+    <string name="instructions_step5">Después podés medir en la cara la DNP, la altura de centrado, el puente y el diámetro útil.</string>
     <string name="instructions_body" formatted="false">Imprima la guía A4 al 100% (círculo 100 mm). Verifique que la medida guía (100 mm) esté en escala. Coloque la Demolens dentro del círculo y tome la foto. La app usará esa referencia para trazar la forma. Es muy importante utilizar iluminación indirecta y evitar reflejos. Luces o sombras sobre la Demolens no permiten su trazado. Verifique la información visible de la Demolens para chequear sus medidas y, si es necesario, corrija la orientación horizontal con el ajuste del eje en la barra deslizable. Luego podrá medir distancia nasopupilar (DNP), altura de montaje, puente y diámetro útil necesarios para procesar la lente.</string>
-    <string name="instructions_download_pdf">Ver / imprimir PDF</string>
-    <string name="instructions_share_pdf">Compartir PDF</string>
+    <string name="instructions_download_pdf">Ver / imprimir guía</string>
+    <string name="instructions_share_pdf">Compartir guía</string>
     <string name="instructions_accept">Aceptar</string>
     <string name="instructions_download_failed">No se pudo abrir el PDF</string>
 
@@ -29,12 +35,12 @@
     <string name="permissions_dnp_camera_required">Se necesita la cámara para capturar la cara del paciente.</string>
 
     <!-- Capture -->
-    <string name="capture_hint">Alineá el aro con el círculo de 100 mm y la barra de 100 mm debajo. Cuando esté centrado, tocá el botón para capturar.</string>
+    <string name="capture_hint">Centrá la lente dentro del círculo de la guía y tocá para capturar.</string>
     <string name="capture_cd_capture_photo">Capturar foto para trazar la lente</string>
     <string name="capture_processing">Procesando trazado…</string>
     <string name="capture_no_ref_guide">No se detectó la guía de 100 mm.</string>
     <string name="capture_trace_failed">No se pudo trazar la lente.</string>
-    <string name="capture_face_hint">Alineá al paciente mirando al frente. En verde, la foto se toma automáticamente.</string>
+    <string name="capture_face_hint">Ubicá el teléfono a unos 60 cm de la cara del paciente, que mire al frente. Cuando el contorno se pone turquesa, la foto se toma sola.</string>
     <string name="capture_face_cd_capture">Capturar foto de cara</string>
     <string name="capture_face_order_label">Orden: %1$s</string>
     <string name="capture_face_debug_placeholder">Acá se va a mostrar la información de la lente y la escala (modo debug).</string>
@@ -56,6 +62,7 @@
     <string name="fil_profile_normal_cd">Armazón normal base 4</string>
     <string name="fil_profile_wrap_cd">Armazón envolvente base 8</string>
     <string name="results_precal_order_label">Número de orden (sólo números)</string>
+    <string name="results_precal_order_hint">Ej: 123456</string>
     <string name="results_precal_save">Guardar</string>
     <string name="results_precal_share">Compartir</string>
     <string name="results_precal_measure_dnp">Medir DNP</string>
@@ -76,7 +83,7 @@
     <string name="results_line_dnp_od_fmt">DNP OD: %1$s mm</string>
     <string name="results_line_dnp_oi_fmt">DNP OI: %1$s mm</string>
     <string name="results_line_alt_fmt">ALT OD: %1$s mm   ALT OI: %2$s mm</string>
-    <string name="results_line_diam_fmt">Diam. útil OD: %1$s mm   OI: %2$s mm</string>
+    <string name="results_line_diam_fmt">Diám. útil OD: %1$s mm   OI: %2$s mm</string>
     <string name="results_line_saved_number_fmt">Núm. guardado: %1$s</string>
     <string name="results_metric_od_fmt">Métrica OD (ojo derecho): %1$s | %2$s</string>
     <string name="results_metric_oi_fmt">Métrica OI (ojo izquierdo): %1$s | %2$s</string>
@@ -151,6 +158,94 @@
     <string name="results_precal_estimated_curve_unavailable">Curva estimada: --</string>
 
 
-    <string name="capture_auto_position_3250">AJUSTAR DISTANCIA</string>
-    <string name="capture_auto_ready_3250">LISTO · AUTO</string>
+    <string name="capture_auto_position_3250">Ajustá la distancia</string>
+    <string name="capture_auto_ready_3250">Listo · captura automática</string>
+
+    <!-- DNP: captura, resultado y Ajustar BOX (restyle Demolens) -->
+    <string name="results_ai_processing_wait">Esto tarda unos segundos</string>
+    <string name="results_section_measures">Medidas</string>
+    <string name="results_order_fmt">Orden %1$s</string>
+    <string name="results_dnp_total">DNP total</string>
+    <string name="results_mm_fmt">%1$s mm</string>
+    <string name="results_eye_od">OD</string>
+    <string name="results_eye_oi">OI</string>
+    <string name="results_row_dnp">DNP</string>
+    <string name="results_row_height">Altura</string>
+    <string name="results_row_diam">Diám. útil</string>
+    <string name="results_section_frame">Armazón</string>
+    <string name="results_frame_a">A</string>
+    <string name="results_frame_b">B</string>
+    <string name="results_frame_diag">Diag</string>
+    <string name="results_frame_bridge">Puente</string>
+    <string name="results_frame_bridge_dnp">Puente en DNP</string>
+    <string name="results_adjust_box">Ajustar límites del BOX</string>
+    <string name="results_adjust_unavailable">Captura editable no disponible</string>
+    <string name="results_adjust_not_applied">No se aplicó el ajuste</string>
+    <string name="manual_box_title">Ajustar BOX</string>
+    <string name="manual_box_eye_label">Ojo</string>
+    <string name="manual_box_eye_od">OD · derecho</string>
+    <string name="manual_box_eye_oi">OI · izquierdo</string>
+    <string name="manual_box_limit_label">Límite</string>
+    <string name="manual_box_limit_top">Superior</string>
+    <string name="manual_box_limit_bottom">Inferior</string>
+    <string name="manual_box_limit_nasal">Nasal</string>
+    <string name="manual_box_limit_temporal">Temporal</string>
+    <string name="manual_box_step_horizontal">Mover horizontal · 0,2 mm</string>
+    <string name="manual_box_step_vertical">Mover vertical · 0,2 mm</string>
+    <string name="manual_box_restore">Restaurar ojo</string>
+    <string name="manual_box_validate">Validar ojo</string>
+    <string name="manual_box_cancel">Cancelar</string>
+    <string name="manual_box_apply">Aplicar y recalcular</string>
+    <string name="manual_box_state_auto">BOX automático</string>
+    <string name="manual_box_state_validated">Ajuste validado</string>
+    <string name="manual_box_state_not_validated">Ajuste no validado</string>
+    <string name="manual_box_state_pending">Pendiente de validar</string>
+    <string name="manual_box_state_fmt">%1$s · %2$s</string>
+    <string name="manual_box_cd_move_left">Mover límite a la izquierda</string>
+    <string name="manual_box_cd_move_right">Mover límite a la derecha</string>
+    <string name="manual_box_cd_move_up">Mover límite hacia arriba</string>
+    <string name="manual_box_cd_move_down">Mover límite hacia abajo</string>
+    <string name="manual_box_msg_bad_scale">No se puede mover: escala fotográfica inválida</string>
+    <string name="manual_box_msg_restored">BOX automático restaurado</string>
+    <string name="manual_box_msg_keeps_auto">Este ojo conserva el cálculo automático</string>
+    <string name="manual_box_msg_validating">Calculando cobertura…</string>
+    <string name="manual_box_msg_pose_ok">Pose compatible. Podés aplicar.</string>
+    <string name="manual_box_msg_rejected_fmt">Ajuste rechazado: %1$s</string>
+    <string name="manual_box_msg_validate_first">Validá cada ojo corregido antes de aplicar</string>
+    <string name="manual_box_msg_recomputing">Recalculando medidas…</string>
+    <string name="manual_box_msg_not_applied_fmt">Sin aplicar: %1$s</string>
+    <string name="manual_box_err_recompute">No se pudo recalcular la geometría</string>
+    <string name="manual_box_err_render">No se pudo generar el resultado corregido</string>
+    <string name="manual_box_drag_fmt">Arrastrar: %1$s · %2$s</string>
+
+    <!-- Captura: autodisparo, espera y errores (igual que Demolens) -->
+    <string name="capture_align_hint">Alineá los círculos</string>
+    <string name="capture_ready_hint">Listo para capturar</string>
+    <string name="capture_auto_hint">Quedate quieto: capturando…</string>
+    <string name="capture_shooting_hint">Capturando… no muevas el teléfono</string>
+    <string name="capture_processing_title">Procesando la captura</string>
+    <string name="capture_processing_body">Ya podés apartar el teléfono. Estamos detectando la hoja y trazando el lente; tarda unos segundos.</string>
+    <string name="capture_fail_markers_title">No se ven las 4 marcas de la hoja</string>
+    <string name="capture_fail_markers_body">Las 4 marcas de las esquinas de la plantilla tienen que entrar en la foto. Alejá un poco el teléfono para que la hoja entre completa y fijate que nada las tape: dedos, sombras o reflejos.</string>
+    <string name="capture_fail_scale_title">La hoja no tiene el tamaño esperado</string>
+    <string name="capture_fail_scale_body">Las marcas no están a la distancia correcta. Imprimí la plantilla a tamaño real (sin \"Ajustar a la página\") y verificá con una regla que el círculo mida 100 mm.</string>
+    <string name="capture_fail_tilt_title">La foto salió inclinada o movida</string>
+    <string name="capture_fail_tilt_body">Sostené el teléfono paralelo a la hoja, justo encima del círculo, y no lo muevas hasta que termine la captura. La hoja tiene que estar plana sobre la mesa.</string>
+    <string name="capture_fail_glare_title">Hay un reflejo sobre el lente</string>
+    <string name="capture_fail_glare_body">Un brillo fuerte tapa parte del borde del lente. Evitá la luz directa desde arriba: usá luz indirecta o mové la lámpara hacia un costado.</string>
+    <string name="capture_fail_lens_title">No se encontró el borde del lente</string>
+    <string name="capture_fail_lens_body">La hoja se detectó bien, pero no el contorno del lente. Centrá el lente dentro del círculo sin que toque la línea y usá una luz pareja: con poca luz o sombras fuertes el borde no se distingue.</string>
+    <string name="capture_fail_unknown_title">No se pudo procesar la captura</string>
+    <string name="capture_fail_unknown_body">Ocurrió un error inesperado. Probá capturar de nuevo; si se repite, cerrá y volvé a abrir la app.</string>
+    <string name="capture_fail_retry">Reintentar</string>
+    <string name="capture_fail_ok">Entendido</string>
+    <string name="results_discard_title">¿Descartar este trazado?</string>
+    <string name="results_discard_message">Si no lo guardaste o compartiste, se pierde y hay que volver a capturar.</string>
+    <string name="results_discard_confirm">Descartar</string>
+    <string name="results_discard_keep">Seguir editando</string>
+    <string name="common_cancel">Cancelar</string>
+    <string name="capture_auto_farther_3250">Alejá un poco el teléfono</string>
+    <string name="capture_auto_closer_3250">Acercá un poco el teléfono</string>
+    <string name="capture_auto_hold_3250">Quedate quieto</string>
+    <string name="results_adjust_unavailable_hint">No disponible en esta captura: no se pudo ubicar el armazón en los dos ojos.</string>
 </resources>

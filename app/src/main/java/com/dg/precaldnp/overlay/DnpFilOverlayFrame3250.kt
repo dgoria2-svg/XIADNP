@@ -3,6 +3,7 @@ package com.dg.precaldnp.overlay
 import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.DashPathEffect
 import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.PointF
@@ -68,7 +69,7 @@ class DnpFilOverlayFrame3250 @JvmOverloads constructor(
     private val contourPaint3250 = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
         strokeWidth = dp(3f)
-        color = Color.rgb(0, 255, 0) // verde
+        color = Color.WHITE
         strokeJoin = Paint.Join.ROUND
         strokeCap = Paint.Cap.ROUND
     }
@@ -82,11 +83,21 @@ class DnpFilOverlayFrame3250 @JvmOverloads constructor(
     private val bridgePaint3250 = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
         strokeWidth = dp(2f)
-        color = Color.RED
+        color = Color.argb(200, 255, 255, 255)
         strokeCap = Paint.Cap.ROUND
     }
 
     private val distanceBadgePaint3250 =
+        Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.FILL
+        }
+
+    // Guía Demolens sobre cámara: solo blanco, scrims y md_secondary (sin semáforo)
+    private val readyColor3250 =
+        androidx.core.content.ContextCompat.getColor(context, com.dg.precaldnp.R.color.md_secondary)
+    private val waitingDash3250 = DashPathEffect(floatArrayOf(dp(8f), dp(6f)), 0f)
+
+    private val distanceDotPaint3250 =
         Paint(Paint.ANTI_ALIAS_FLAG).apply {
             style = Paint.Style.FILL
         }
@@ -96,7 +107,8 @@ class DnpFilOverlayFrame3250 @JvmOverloads constructor(
             style = Paint.Style.FILL
             color = Color.WHITE
             textAlign = Paint.Align.CENTER
-            textSize = dp(16f)
+            textSize = dp(14f)
+            typeface = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL)
         }
 
     // ====== API pública ======
@@ -265,14 +277,11 @@ class DnpFilOverlayFrame3250 @JvmOverloads constructor(
             distanceMm3250 != null &&
                     distanceSampleCount3250 >= 5
 
-        // Naranja desde el inicio: VERDE solo cuando el mismo estado
-        // que habilita el autodisparo esta listo.
-        contourPaint3250.color =
-            if (distanceReady3250 && distanceInTargetBand3250) {
-                Color.rgb(0, 200, 83)
-            } else {
-                Color.rgb(255, 152, 0)
-            }
+        // Blanco punteado mientras ajusta; turquesa sólido solo cuando el mismo
+        // estado que habilita el autodisparo está listo.
+        val ready3250 = distanceReady3250 && distanceInTargetBand3250
+        contourPaint3250.color = if (ready3250) readyColor3250 else Color.WHITE
+        contourPaint3250.pathEffect = if (ready3250) null else waitingDash3250
 
         // Contornos
         canvas.drawPath(buildPathFromContour3250(od.ptsMm, odCenterPx3250), contourPaint3250)
@@ -290,23 +299,40 @@ class DnpFilOverlayFrame3250 @JvmOverloads constructor(
 
     private fun drawDistanceBadge3250(canvas3250: Canvas) {
         // No publicar metros ni milimetros: el indicador es solo una
-        // autorizacion visual (naranja=esperar, verde=autodisparo).
+        // autorizacion visual. Píldora con scrim y texto blanco; el estado
+        // va en el texto y en el punto (blanco = esperar, turquesa = autodisparo).
         val ready3250 =
             distanceMm3250 != null &&
                     distanceSampleCount3250 >= 5 &&
                     distanceInTargetBand3250
 
-        distanceBadgePaint3250.color =
-            if (ready3250) {
-                Color.argb(225, 0, 160, 70)
-            } else {
-                Color.argb(225, 230, 120, 0)
-            }
+        distanceBadgePaint3250.color = Color.argb(0x66, 0, 0, 0)
+        distanceDotPaint3250.color = if (ready3250) readyColor3250 else Color.WHITE
 
-        val badgeWidth3250 = dp(178f)
-        val badgeHeight3250 = dp(42f)
+        // Sin números en pantalla, pero sí hacia dónde moverse: la banda es angosta
+        // (TARGET_MIN..MAX) y "ajustá la distancia" solo no dice si acercar o alejar.
+        val median3250 = distanceMm3250
+        val text3250 = context.getString(
+            when {
+                ready3250 -> com.dg.precaldnp.R.string.capture_auto_ready_3250
+                median3250 == null || distanceSampleCount3250 < 5 ->
+                    com.dg.precaldnp.R.string.capture_auto_position_3250
+                median3250 < com.dg.precaldnp.vision.DnpDistanceProbeMath3250.TARGET_MIN_MM_3250 ->
+                    com.dg.precaldnp.R.string.capture_auto_farther_3250
+                median3250 > com.dg.precaldnp.vision.DnpDistanceProbeMath3250.TARGET_MAX_MM_3250 ->
+                    com.dg.precaldnp.R.string.capture_auto_closer_3250
+                else -> com.dg.precaldnp.R.string.capture_auto_hold_3250
+            }
+        )
+
+        val dotR3250 = dp(4f)
+        val gap3250 = dp(8f)
+        val padH3250 = dp(14f)
+        val textW3250 = distanceTextPaint3250.measureText(text3250)
+        val badgeWidth3250 = padH3250 * 2f + dotR3250 * 2f + gap3250 + textW3250
+        val badgeHeight3250 = dp(32f)
         val left3250 = (width - badgeWidth3250) * 0.5f
-        val top3250 = dp(14f)
+        val top3250 = dp(16f)
         val rect3250 = RectF(
             left3250,
             top3250,
@@ -316,17 +342,17 @@ class DnpFilOverlayFrame3250 @JvmOverloads constructor(
 
         canvas3250.drawRoundRect(
             rect3250,
-            dp(12f),
-            dp(12f),
+            badgeHeight3250 * 0.5f,
+            badgeHeight3250 * 0.5f,
             distanceBadgePaint3250
         )
 
-        val text3250 =
-            if (ready3250) {
-                context.getString(com.dg.precaldnp.R.string.capture_auto_ready_3250)
-            } else {
-                context.getString(com.dg.precaldnp.R.string.capture_auto_position_3250)
-            }
+        canvas3250.drawCircle(
+            left3250 + padH3250 + dotR3250,
+            rect3250.centerY(),
+            dotR3250,
+            distanceDotPaint3250
+        )
 
         val baseline3250 =
             rect3250.centerY() -
@@ -335,7 +361,7 @@ class DnpFilOverlayFrame3250 @JvmOverloads constructor(
 
         canvas3250.drawText(
             text3250,
-            rect3250.centerX(),
+            left3250 + padH3250 + dotR3250 * 2f + gap3250 + textW3250 * 0.5f,
             baseline3250,
             distanceTextPaint3250
         )

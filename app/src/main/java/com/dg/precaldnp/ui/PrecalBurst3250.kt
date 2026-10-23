@@ -42,7 +42,9 @@ object PrecalBurst3250 {
 
     data class Result3250(
         val selected3250: Selected3250?,
-        val capturedCount3250: Int
+        val capturedCount3250: Int,
+        /** Si no hubo seleccionada: el motivo de la toma que llegó más lejos. */
+        val failureReason3250: String? = null
     )
 
     private data class Shot3250(
@@ -101,6 +103,12 @@ object PrecalBurst3250 {
         poseErrorProvider3250:
         ((TemplateGeometryResult3250) -> Double?)? = null,
 
+        /*
+         * Se llama en el hilo principal apenas se guardó la última toma, antes de evaluar.
+         * Desde acá la cámara ya no hace falta.
+         */
+        onShotsTaken3250: (() -> Unit)? = null,
+
         onDone3250: (Result3250) -> Unit
     ) {
 
@@ -111,6 +119,7 @@ object PrecalBurst3250 {
             bgExecutor3250 = bgExecutor3250,
             cfg3250 = cfg3250,
             poseErrorProvider3250 = poseErrorProvider3250,
+            onShotsTaken3250 = onShotsTaken3250,
             onDone3250 = onDone3250
         ).start3250()
     }
@@ -124,6 +133,8 @@ object PrecalBurst3250 {
 
         private val poseErrorProvider3250:
         ((TemplateGeometryResult3250) -> Double?)?,
+
+        private val onShotsTaken3250: (() -> Unit)?,
 
         private val onDone3250: (Result3250) -> Unit
     ) {
@@ -241,6 +252,16 @@ object PrecalBurst3250 {
             }
 
             finalized3250 = true
+
+            // Si la Activity se destruyó durante la ráfaga, su executor ya está apagado y
+            // execute() tira RejectedExecutionException en el hilo principal: crash. No queda
+            // nadie esperando el resultado, así que se limpian las tomas y se termina acá.
+            if (bgExecutor3250.isShutdown) {
+                shots3250.forEach { runCatching { it.file3250.delete() } }
+                return
+            }
+
+            onShotsTaken3250?.let { main3250.post(it) }
 
             bgExecutor3250.execute {
 
@@ -506,6 +527,13 @@ object PrecalBurst3250 {
                  * Si no hubo seleccionada,
                  * eliminamos todas.
                  */
+                val failureReason3250 =
+                    if (selected3250 == null) {
+                        bestFailureReason3250(candidates3250)
+                    } else {
+                        null
+                    }
+
                 val selectedFile3250 =
                     selected3250
                         ?.shot3250
@@ -544,11 +572,34 @@ object PrecalBurst3250 {
                                 },
 
                             capturedCount3250 =
-                                shots3250.size
+                                shots3250.size,
+
+                            failureReason3250 =
+                                failureReason3250
                         )
                     )
                 }
             }
+        }
+
+        /** Entre las tomas rechazadas, el motivo de la que llegó más lejos en el análisis. */
+        private fun bestFailureReason3250(
+            candidates3250: List<Candidate3250>
+        ): String? {
+            fun reasonOf3250(c3250: Candidate3250): String =
+                if (c3250.geometry3250.ok) CaptureFailure3250.POSE_UNSOLVED3250
+                else c3250.geometry3250.reason
+
+            fun rank3250(reason3250: String): Int = when {
+                reason3250 == CaptureFailure3250.POSE_UNSOLVED3250 -> 3
+                "reject=" in reason3250 -> 2
+                reason3250.startsWith("bad_target_span") -> 1
+                else -> 0
+            }
+
+            return candidates3250
+                .map(::reasonOf3250)
+                .maxByOrNull(::rank3250)
         }
 
         private fun buildCaptureFile3250(

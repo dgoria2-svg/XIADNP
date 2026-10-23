@@ -15,9 +15,13 @@ import android.os.Bundle
 import android.view.MotionEvent
 import android.view.View
 import android.widget.Button
-import android.widget.LinearLayout
+import android.widget.FrameLayout
+import android.widget.ImageButton
+import android.widget.RadioButton
 import android.widget.TextView
 import androidx.activity.ComponentActivity
+import androidx.core.content.ContextCompat
+import com.dg.precaldnp.R
 import com.dg.precaldnp.model.MeasurementResult
 import java.io.File
 import kotlin.math.*
@@ -39,12 +43,14 @@ class ManualBoxActivity3250 : ComponentActivity() {
     private lateinit var initial3250: MeasurementResult
     private lateinit var screen3250: ManualBoxView3250
     private lateinit var status3250: TextView
+    private lateinit var detail3250: TextView
     private lateinit var btnApply3250: Button
-    private lateinit var btnOd3250: Button
-    private lateinit var btnOi3250: Button
-    private lateinit var btnPrevious3250: Button
-    private lateinit var btnNext3250: Button
+    private lateinit var btnOd3250: RadioButton
+    private lateinit var btnOi3250: RadioButton
+    private lateinit var btnPrevious3250: ImageButton
+    private lateinit var btnNext3250: ImageButton
     private lateinit var arrowHint3250: TextView
+    private val actionButtons3250 = mutableListOf<View>()
     private val barButtons3250 = linkedMapOf<String,Button>()
     private val colorPhotoLazy3250 = lazy {
         val bytes3250=s3250.photoJpeg
@@ -57,13 +63,12 @@ class ManualBoxActivity3250 : ComponentActivity() {
     private var running3250 = false
 
     private fun eye3250() = if(selected3250 == "OD") s3250.od else s3250.oi
-    private fun makeButton3250(text:String, click:()->Unit):Button =
-        Button(this).apply {
-            this.text=text
-            textSize=11f
-            setPadding(2,0,2,0)
-            setOnClickListener { click() }
-        }
+    private fun barLabel3250(name:String):String = getString(when(name){
+        "SUPERIOR"->R.string.manual_box_limit_top
+        "INFERIOR"->R.string.manual_box_limit_bottom
+        "NASAL"->R.string.manual_box_limit_nasal
+        else->R.string.manual_box_limit_temporal
+    })
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -76,76 +81,50 @@ class ManualBoxActivity3250 : ComponentActivity() {
         s3250=session
         initial3250=original
 
-        val root=LinearLayout(this).apply {
-            orientation=LinearLayout.VERTICAL
-            setPadding(8,8,8,8)
-        }
-        val title=TextView(this).apply {
-            text="AJUSTAR BOX · OD / OI"
-            textSize=17f
-            setPadding(6,7,6,7)
-        }
-        root.addView(title)
-        val eyesRow=LinearLayout(this)
-        btnOd3250=makeButton3250("OD · derecho"){chooseEye3250("OD")}
-        btnOi3250=makeButton3250("OI · izquierdo"){chooseEye3250("OI")}
-        eyesRow.addView(btnOd3250,LinearLayout.LayoutParams(0,-2,1f))
-        eyesRow.addView(btnOi3250,LinearLayout.LayoutParams(0,-2,1f))
-        root.addView(eyesRow)
-        status3250=TextView(this).apply{
-            textSize=15f
-            setPadding(5,6,5,6)
-        }
-        root.addView(status3250)
+        setContentView(R.layout.activity_manual_box)
+        UiInsets3250.applySystemBarsPadding3250(findViewById(R.id.rootManualBox))
+
+        status3250=findViewById(R.id.tvManualBoxState)
+        detail3250=findViewById(R.id.tvManualBoxDetail)
+        btnOd3250=findViewById(R.id.rbManualBoxOd)
+        btnOi3250=findViewById(R.id.rbManualBoxOi)
+        btnOd3250.setOnClickListener{chooseEye3250("OD")}
+        btnOi3250.setOnClickListener{chooseEye3250("OI")}
+
         screen3250=ManualBoxView3250()
-        root.addView(screen3250,LinearLayout.LayoutParams(-1,0,1f))
-        val rowBars=LinearLayout(this)
-        listOf("SUPERIOR","INFERIOR","NASAL","TEMPORAL").forEach { name ->
-            val button3250=makeButton3250(name.take(3)) {
+        findViewById<FrameLayout>(R.id.frameManualBoxCanvas).addView(
+            screen3250,FrameLayout.LayoutParams(-1,-1)
+        )
+
+        mapOf(
+            "SUPERIOR" to R.id.btnLimitTop,
+            "INFERIOR" to R.id.btnLimitBottom,
+            "NASAL" to R.id.btnLimitNasal,
+            "TEMPORAL" to R.id.btnLimitTemporal
+        ).forEach { (name,id) ->
+            val button3250=findViewById<Button>(id)
+            button3250.setOnClickListener {
                 if(!running3250){bar3250=name;screen3250.invalidate();updateStatus3250()}
             }
             barButtons3250[name]=button3250
-            rowBars.addView(button3250,LinearLayout.LayoutParams(0,-2,1f))
         }
-        root.addView(rowBars)
 
-        // Flechas grandes: las barras verticales se mueven en X,
+        // Flechas: las barras verticales se mueven en X,
         // y las barras horizontales solamente en Y. Paso fino = 0,2 mm.
-        val arrows3250=LinearLayout(this).apply{
-            orientation=LinearLayout.HORIZONTAL
-            gravity=android.view.Gravity.CENTER_VERTICAL
-        }
-        btnPrevious3250=makeButton3250("◀"){moveSelectedBar3250(-1f)}.apply{
-            textSize=24f
-            minHeight=(52f*resources.displayMetrics.density).roundToInt()
-        }
-        btnNext3250=makeButton3250("▶"){moveSelectedBar3250(1f)}.apply{
-            textSize=24f
-            minHeight=(52f*resources.displayMetrics.density).roundToInt()
-        }
-        arrowHint3250=TextView(this).apply{
-            text="0,2 mm por toque"
-            textSize=14f
-            gravity=android.view.Gravity.CENTER
-        }
-        arrows3250.addView(btnPrevious3250,LinearLayout.LayoutParams(0,-2,1f))
-        arrows3250.addView(arrowHint3250,LinearLayout.LayoutParams(0,-2,1.35f))
-        arrows3250.addView(btnNext3250,LinearLayout.LayoutParams(0,-2,1f))
-        root.addView(arrows3250)
+        btnPrevious3250=findViewById(R.id.btnManualBoxPrev)
+        btnNext3250=findViewById(R.id.btnManualBoxNext)
+        btnPrevious3250.setOnClickListener{moveSelectedBar3250(-1f)}
+        btnNext3250.setOnClickListener{moveSelectedBar3250(1f)}
+        arrowHint3250=findViewById(R.id.tvManualBoxStep)
 
-        val rowActions=LinearLayout(this)
-        rowActions.addView(makeButton3250("Restaurar ojo"){resetEye3250()},
-            LinearLayout.LayoutParams(0,-2,1f))
-        rowActions.addView(makeButton3250("Validar ojo"){validateEye3250()},
-            LinearLayout.LayoutParams(0,-2,1f))
-        root.addView(rowActions)
-        val rowEnd=LinearLayout(this)
-        rowEnd.addView(makeButton3250("Cancelar"){setResult(RESULT_CANCELED);finish()},
-            LinearLayout.LayoutParams(0,-2,1f))
-        btnApply3250=makeButton3250("Aplicar y recalcular"){apply3250()}
-        rowEnd.addView(btnApply3250,LinearLayout.LayoutParams(0,-2,1f))
-        root.addView(rowEnd)
-        setContentView(root)
+        findViewById<Button>(R.id.btnManualBoxReset).also{actionButtons3250.add(it)}
+            .setOnClickListener{resetEye3250()}
+        findViewById<Button>(R.id.btnManualBoxValidate).also{actionButtons3250.add(it)}
+            .setOnClickListener{validateEye3250()}
+        findViewById<Button>(R.id.btnManualBoxCancel)
+            .setOnClickListener{setResult(RESULT_CANCELED);finish()}
+        btnApply3250=findViewById(R.id.btnManualBoxApply)
+        btnApply3250.setOnClickListener{apply3250()}
         updateStatus3250()
     }
 
@@ -175,35 +154,41 @@ class ManualBoxActivity3250 : ComponentActivity() {
 
     private fun updateStatus3250(detail:String?=null) {
         val e3250=eye3250()
-        val confirmation3250=when {
-            !e3250.adjusted->"BOX automático"
-            e3250.confirmed?.ok==true->"Ajuste validado"
-            e3250.confirmed!=null->"Ajuste no validado"
-            else->"Pendiente de validar"
-        }
-        status3250.text=buildString {
-            append(e3250.side+" · "+bar3250+" · "+confirmation3250)
-            if(detail!=null)append("\n"+detail)
-        }
+        val confirmation3250=getString(when {
+            !e3250.adjusted->R.string.manual_box_state_auto
+            e3250.confirmed?.ok==true->R.string.manual_box_state_validated
+            e3250.confirmed!=null->R.string.manual_box_state_not_validated
+            else->R.string.manual_box_state_pending
+        })
+        status3250.text=getString(R.string.manual_box_state_fmt,e3250.side,confirmation3250)
+        detail3250.text=detail.orEmpty()
 
         val horizontalMovement3250=
             bar3250=="NASAL" || bar3250=="TEMPORAL"
-        btnPrevious3250.text=if(horizontalMovement3250)"◀" else "▲"
-        btnNext3250.text=if(horizontalMovement3250)"▶" else "▼"
-        btnPrevious3250.contentDescription=
-            if(horizontalMovement3250)"Mover límite a la izquierda"
-            else "Mover límite hacia arriba"
-        btnNext3250.contentDescription=
-            if(horizontalMovement3250)"Mover límite a la derecha"
-            else "Mover límite hacia abajo"
-        arrowHint3250.text=if(horizontalMovement3250)
-            "Mover horizontal · 0,2 mm"
-        else "Mover vertical · 0,2 mm"
+        // Movimiento en coordenadas de la foto: no se espeja en RTL
+        btnPrevious3250.setImageResource(
+            if(horizontalMovement3250)R.drawable.ic_chevron_left_24 else R.drawable.ic_chevron_up_24
+        )
+        btnNext3250.setImageResource(
+            if(horizontalMovement3250)R.drawable.ic_chevron_right_24 else R.drawable.ic_chevron_down_24
+        )
+        btnPrevious3250.contentDescription=getString(
+            if(horizontalMovement3250)R.string.manual_box_cd_move_left
+            else R.string.manual_box_cd_move_up
+        )
+        btnNext3250.contentDescription=getString(
+            if(horizontalMovement3250)R.string.manual_box_cd_move_right
+            else R.string.manual_box_cd_move_down
+        )
+        arrowHint3250.setText(if(horizontalMovement3250)
+            R.string.manual_box_step_horizontal
+        else R.string.manual_box_step_vertical)
 
         barButtons3250.forEach { (name3250,button3250) ->
-            button3250.alpha=if(name3250==bar3250)1f else 0.55f
+            button3250.isSelected=name3250==bar3250
             button3250.isEnabled=!running3250
         }
+        actionButtons3250.forEach { it.isEnabled=!running3250 }
         btnPrevious3250.isEnabled=!running3250
         btnNext3250.isEnabled=!running3250
         btnApply3250.isEnabled=!running3250 &&
@@ -233,7 +218,7 @@ class ManualBoxActivity3250 : ComponentActivity() {
         // sourceScale es px/mm de la IMAGEN (V9), no px/dp de Android.
         val pxPerMm3250=e3250.sourceScale
         if(!pxPerMm3250.isFinite() || pxPerMm3250<=0f) {
-            updateStatus3250("No se puede mover: escala fotográfica inválida")
+            updateStatus3250(getString(R.string.manual_box_msg_bad_scale))
             return
         }
         val deltaPx3250=direction3250*0.2f*pxPerMm3250
@@ -254,17 +239,17 @@ class ManualBoxActivity3250 : ComponentActivity() {
         e.adjusted=false
         e.confirmed=null
         screen3250.invalidate()
-        updateStatus3250("BOX automático restaurado")
+        updateStatus3250(getString(R.string.manual_box_msg_restored))
     }
     private fun validateEye3250() {
         if(running3250)return
         val e=eye3250()
         if(!e.adjusted){
-            updateStatus3250("Este ojo conserva el cálculo automático")
+            updateStatus3250(getString(R.string.manual_box_msg_keeps_auto))
             return
         }
         running3250=true
-        updateStatus3250("Calculando cobertura con binario #11…")
+        updateStatus3250(getString(R.string.manual_box_msg_validating))
         val checked=e.box
         val frozen=e.copy(box=checked)
         Thread {
@@ -274,8 +259,8 @@ class ManualBoxActivity3250 : ComponentActivity() {
                 running3250=false
                 if(e.box==checked) e.confirmed=fit
                 screen3250.invalidate()
-                updateStatus3250(if(fit.ok) "Pose compatible. Podés aplicar."
-                    else "Ajuste rechazado: "+fit.reason)
+                updateStatus3250(if(fit.ok) getString(R.string.manual_box_msg_pose_ok)
+                    else getString(R.string.manual_box_msg_rejected_fmt,fit.reason))
             }
         }.start()
     }
@@ -284,17 +269,17 @@ class ManualBoxActivity3250 : ComponentActivity() {
         if(running3250)return
         if((s3250.od.adjusted&&s3250.od.confirmed?.ok!=true) ||
             (s3250.oi.adjusted&&s3250.oi.confirmed?.ok!=true)) {
-            updateStatus3250("Validar cada ojo corregido antes de aplicar")
+            updateStatus3250(getString(R.string.manual_box_msg_validate_first))
             return
         }
         running3250=true
-        updateStatus3250("Recalculando medidas oficiales…")
+        updateStatus3250(getString(R.string.manual_box_msg_recomputing))
         Thread {
             val result=runCatching {
                 val corrected=ManualBoxSession3250.recompute(s3250,initial3250)
-                    ?: error("No se pudo recalcular la geometría")
+                    ?: error(getString(R.string.manual_box_err_recompute))
                 val picture=exportComposite3250()
-                    ?: error("No se pudo generar el resultado corregido")
+                    ?: error(getString(R.string.manual_box_err_render))
                 Pair(corrected.copy(annotatedPath=picture),picture)
             }
             runOnUiThread {
@@ -306,7 +291,7 @@ class ManualBoxActivity3250 : ComponentActivity() {
                     })
                     finish()
                 }.onFailure {
-                    updateStatus3250("Sin aplicar: "+(it.message?:"error desconocido"))
+                    updateStatus3250(getString(R.string.manual_box_msg_not_applied_fmt,it.message?:getString(R.string.common_unknown)))
                 }
             }
         }.start()
@@ -455,16 +440,19 @@ class ManualBoxActivity3250 : ComponentActivity() {
     private inner class ManualBoxView3250:View(this@ManualBoxActivity3250) {
         private var bmpEye:String?=null
         private var bmp:Bitmap?=null
-        private val text=Paint(3).apply{color=Color.WHITE;textSize=14f}
+        private val text=Paint(3).apply{
+            color=Color.WHITE;textSize=13f*resources.displayMetrics.scaledDensity
+        }
         private val lineAuto=Paint(3).apply{
-            color=Color.YELLOW;strokeWidth=1.4f;style=Paint.Style.STROKE
+            color=Color.argb(170,255,255,255);strokeWidth=1.4f;style=Paint.Style.STROKE
             pathEffect=android.graphics.DashPathEffect(floatArrayOf(6f,4f),0f)
         }
         private val lineEdited=Paint(3).apply{
-            color=Color.GREEN;strokeWidth=2.5f;style=Paint.Style.STROKE
+            color=Color.WHITE;strokeWidth=2.5f;style=Paint.Style.STROKE
         }
         private val lineActive=Paint(3).apply{
-            color=Color.CYAN;strokeWidth=3.2f;style=Paint.Style.STROKE
+            color=ContextCompat.getColor(context,R.color.md_secondary)
+            strokeWidth=3.2f;style=Paint.Style.STROKE
         }
         private var sx=1f
         private var tx=0f
@@ -510,7 +498,8 @@ class ManualBoxActivity3250 : ComponentActivity() {
             e.confirmed?.takeIf{it.ok}?.let{drawPath3250(c,it.contour,lineEdited)}
             c.drawCircle(e.pupil.x-e.ox,e.pupil.y-e.oy,4f,lineActive)
             c.restore()
-            c.drawText("Arrastrar: "+bar3250+"  ·  "+e.side,10f,23f,text)
+            c.drawText(getString(R.string.manual_box_drag_fmt,barLabel3250(bar3250),e.side),
+                12f*resources.displayMetrics.density,22f*resources.displayMetrics.density,text)
         }
 
         override fun onTouchEvent(event:MotionEvent):Boolean {

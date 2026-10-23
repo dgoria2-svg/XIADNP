@@ -6,6 +6,7 @@ import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.util.Log
+import android.view.View
 import android.widget.Button
 import android.widget.ImageView
 import android.widget.TextView
@@ -74,7 +75,7 @@ class ResultsActivity : ComponentActivity() {
                 ManualBoxActivity3250.EXTRA_FINAL_URI_3250
             )
             if (corrected3250 == null || uriText3250.isNullOrBlank()) {
-                Toast.makeText(this, "No se aplicó el ajuste", Toast.LENGTH_LONG).show()
+                Toast.makeText(this, getString(R.string.results_adjust_not_applied), Toast.LENGTH_LONG).show()
                 return@registerForActivityResult
             }
             val updatedUri3250 = parseUriForView(uriText3250)
@@ -85,6 +86,7 @@ class ResultsActivity : ComponentActivity() {
             iv.setImageDrawable(null)
             iv.setImageURI(updatedUri3250)
             tvMetrics.text = buildMetricsText(corrected3250, orderId3250)
+            bindMetricViews3250(corrected3250, orderId3250)
             btnShare.isEnabled = !sourceFilUri3250.isNullOrBlank()
         }
 
@@ -168,13 +170,16 @@ class ResultsActivity : ComponentActivity() {
 
         btnAdjust3250.isEnabled =
             manualSessionPath3250?.let { File(it).isFile } == true
+        // Deshabilitado sin explicación parecía un botón roto
+        findViewById<View>(R.id.tvAdjustBoxUnavailable).visibility =
+            if (btnAdjust3250.isEnabled || result == null) View.GONE else View.VISIBLE
         btnAdjust3250.setOnClickListener {
             val base3250 = automaticBaseResult3250
             val snapshot3250 = manualSessionPath3250
             if (base3250 == null || snapshot3250.isNullOrBlank() ||
                 !File(snapshot3250).isFile
             ) {
-                Toast.makeText(this, "Captura editable no disponible", Toast.LENGTH_LONG).show()
+                Toast.makeText(this, getString(R.string.results_adjust_unavailable), Toast.LENGTH_LONG).show()
                 return@setOnClickListener
             }
             manualEditLauncher3250.launch(
@@ -376,8 +381,51 @@ class ResultsActivity : ComponentActivity() {
             orderId = orderId3250
         )
 
+        // Con resultado: tarjetas y tabla; sin resultado: texto de debug
+        val r3250 = result
+        findViewById<View>(R.id.layoutMetricsDnp).visibility = if (r3250 != null) View.VISIBLE else View.GONE
+        tvMetrics.visibility = if (r3250 != null) View.GONE else View.VISIBLE
+        if (r3250 != null) bindMetricViews3250(r3250, orderId3250)
+
         btnShare.isEnabled = (shareUri != null && result != null && !sourceFilUri3250.isNullOrBlank())
         btnNext.isEnabled = true
+    }
+
+    /** Llena la tabla OD/OI y la tarjeta Armazón con los mismos valores que buildMetricsText. */
+    private fun bindMetricViews3250(r: MeasurementResult, orderId: String?) {
+        fun f(x: Double) = if (x.isFinite()) String.format(Locale.US, "%.2f", x) else "-"
+        fun prefer(primary: Double, fallback: Double): Double =
+            if (primary.isFinite()) primary else fallback
+
+        val dnpTotalMm =
+            if (r.dnpOdMm.isFinite() && r.dnpOiMm.isFinite()) (r.dnpOdMm + r.dnpOiMm) else Double.NaN
+
+        findViewById<TextView>(R.id.tvOrderDnp).apply {
+            visibility = if (orderId.isNullOrBlank()) View.GONE else View.VISIBLE
+            text = if (orderId.isNullOrBlank()) "" else getString(R.string.results_order_fmt, orderId)
+        }
+        findViewById<TextView>(R.id.tvDnpTotal).text = getString(R.string.results_mm_fmt, f(dnpTotalMm))
+
+        fun row(id: Int, label: Int, od: Double, oi: Double) {
+            val row3250 = findViewById<View>(id)
+            row3250.findViewById<TextView>(R.id.tvRowLabel).setText(label)
+            row3250.findViewById<TextView>(R.id.tvRowOd).text = f(od)
+            row3250.findViewById<TextView>(R.id.tvRowOi).text = f(oi)
+        }
+        row(R.id.rowDnp, R.string.results_row_dnp, r.dnpOdMm, r.dnpOiMm)
+        row(R.id.rowHeight, R.string.results_row_height, r.altOdMm, r.altOiMm)
+        row(R.id.rowDiam, R.string.results_row_diam, r.diamUtilOdMm, r.diamUtilOiMm)
+
+        fun cell(id: Int, label: Int, value: Double) {
+            val cell3250 = findViewById<View>(id)
+            cell3250.findViewById<TextView>(R.id.tvCellLabel).setText(label)
+            cell3250.findViewById<TextView>(R.id.tvCellValue).text = f(value)
+        }
+        cell(R.id.cellA, R.string.results_frame_a, prefer(r.filHboxMm3250, r.anchoMm))
+        cell(R.id.cellB, R.string.results_frame_b, prefer(r.filVboxMm3250, r.altoMm))
+        cell(R.id.cellDiag, R.string.results_frame_diag, prefer(r.filEyeSizeMm3250, r.diagMayorMm))
+        cell(R.id.cellBridge, R.string.results_frame_bridge, prefer(r.puenteOmaMm3250, r.puenteMm))
+        cell(R.id.cellBridgeDnp, R.string.results_frame_bridge_dnp, r.puenteDnpMm3250)
     }
 
     /**

@@ -108,6 +108,7 @@ class DnpFaceCaptureActivity : ComponentActivity() {
     private lateinit var overlay: DnpFilOverlayFrame3250
     private lateinit var tvInfo: TextView
     private lateinit var layoutProcessing: View
+    private lateinit var tvProcessingStage3250: TextView
 
     // --- Exec (separados)
     private lateinit var analysisExecutor: ExecutorService
@@ -171,6 +172,11 @@ class DnpFaceCaptureActivity : ComponentActivity() {
         overlay = findViewById(R.id.overlayFrame)
         tvInfo = findViewById(R.id.tvInfoDnp)
         layoutProcessing = findViewById(R.id.layoutProcessing)
+        tvProcessingStage3250 = findViewById(R.id.tvProcessingStage)
+        // Vuelve a Resultados del trazado, que queda debajo en la pila
+        findViewById<View>(R.id.btnBackDnp).setOnClickListener {
+            onBackPressedDispatcher.onBackPressed()
+        }
 
         previewView.implementationMode = PreviewView.ImplementationMode.COMPATIBLE
 
@@ -1123,6 +1129,7 @@ class DnpFaceCaptureActivity : ComponentActivity() {
                         stage = DnpFacePipeline3250.StageCb3250 { resId ->
                             runOnUiThread {
                                 tvInfo.text = getString(resId)
+                                tvProcessingStage3250.text = getString(resId)
                             }
                         }
                     )
@@ -1387,6 +1394,9 @@ class DnpFaceCaptureActivity : ComponentActivity() {
 
     private fun showProcessing(show: Boolean) {
         layoutProcessing.visibility = if (show) View.VISIBLE else View.GONE
-        if (show) layoutProcessing.bringToFront()
+        if (show) {
+            tvProcessingStage3250.text = getString(R.string.results_ai_processing_wait)
+            layoutProcessing.bringToFront()
+        }
     }
 }

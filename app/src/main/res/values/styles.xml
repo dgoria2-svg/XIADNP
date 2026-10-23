@@ -1,9 +1,30 @@
 <resources>
 
-    <!-- Overlay de formas para 16dp -->
+    <!-- Botón base: sin mayúsculas forzadas, semibold -->
+    <style name="Widget.MedirDNP.Button" parent="android:Widget.Material.Button">
+        <item name="android:textAllCaps">false</item>
+        <item name="android:textSize">15sp</item>
+    </style>
 
-    <!-- Botón lleno (Material3) -->
+    <!-- Texto -->
+    <style name="TextAppearance.MedirDNP.Title" parent="@android:style/TextAppearance">
+        <item name="android:textColor">?attr/colorOnSurface</item>
+    </style>
 
-    <!-- Botón outlined -->
+    <style name="TextAppearance.MedirDNP.Body" parent="@android:style/TextAppearance">
+        <item name="android:textColor">?attr/colorOnSurface</item>
+    </style>
+
+    <style name="TextAppearance.MedirDNP.Label" parent="@android:style/TextAppearance">
+        <item name="android:textColor">@color/md_on_surface_muted</item>
+        <item name="android:textSize">12.5sp</item>
+        <item name="android:letterSpacing">0.03</item>
+        <item name="android:textAllCaps">true</item>
+    </style>
+
+    <style name="TextAppearance.MedirDNP.Mono" parent="@android:style/TextAppearance">
+        <item name="android:fontFamily">monospace</item>
+        <item name="android:textColor">?attr/colorOnSurface</item>
+    </style>
 
 </resources>

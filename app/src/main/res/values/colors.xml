@@ -1,23 +1,37 @@
 <resources>
     <!-- Paleta clara -->
-    <color name="md_primary">#006CFF</color>
+    <color name="md_primary">#1A6FE1</color>
+    <color name="md_primary_press">#0056C5</color>
+    <color name="md_primary_soft">#DFECFF</color>
     <color name="md_on_primary">#FFFFFF</color>
 
-    <color name="md_secondary">#00BCD4</color>
+    <color name="md_secondary">#00A7A8</color>
+    <color name="md_secondary_soft">#CFF4F3</color>
     <color name="md_on_secondary">#00363D</color>
+    <!-- Turquesa oscurecido: #00A7A8 sobre md_secondary_soft da 2.5:1, no alcanza para texto -->
+    <color name="md_secondary_dark">#00777D</color>
 
     <color name="md_surface">#FFFFFF</color>
-    <color name="md_on_surface">#1A1C1E</color>
+    <color name="md_on_surface">#111B28</color>
+    <color name="md_on_surface_muted">#515963</color>
+    <color name="md_border">#D5DBE3</color>
 
-    <color name="md_background">#FFFFFF</color>
+    <color name="md_background">#F4F7FB</color>
 
-    <!-- 🔹 faltantes usados en layouts -->
-    <color name="dnp_green">#4CAF50</color>
+    <color name="md_success">#3AA460</color>
+    <color name="md_success_soft">#D6F4DD</color>
+
+    <!-- Alias heredado de XIADNP -->
+    <color name="dnp_green">@color/md_success</color>
+
     <color name="md_error">#B00020</color>
     <color name="md_on_error">#FFFFFF</color>
 
     <!-- Utilitarios -->
     <color name="black">#000000</color>
-    <!-- Overlays app -->
 
+    <!-- Overlays app -->
+    <color name="trace_detected">#DB2B33</color>
+    <color name="trace_reference">#00A7A8</color>
+    <color name="trace_axis">#8A93A0</color>
 </resources>

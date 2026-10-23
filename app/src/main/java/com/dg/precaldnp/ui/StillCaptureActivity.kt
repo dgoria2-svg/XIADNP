@@ -24,6 +24,7 @@ import android.widget.ProgressBar
 import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.ComponentActivity
+import androidx.activity.OnBackPressedCallback
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.OptIn
 import androidx.camera.camera2.interop.Camera2CameraInfo
@@ -80,6 +81,13 @@ class StillCaptureActivity : ComponentActivity() {
         private const val TARGET_CAPTURE_DISTANCE_MM3250 = 250.0
         private const val REF_CIRCLE_RADIUS_MM3250 = 50.0
         private const val USE_PHYSICAL_DERIVED_INTRINSICS_3250 = true
+
+        // Frames consecutivos para armar / desarmar el obturador (ver applyGuideReady3250)
+        private const val FRAMES_TO_ARM3250 = 2
+        private const val FRAMES_TO_DISARM3250 = 2
+
+        /** Tiempo que la guía tiene que seguir alineada antes del autodisparo. */
+        private const val AUTO_SHOT_DELAY_MS3250 = 1000L
     }
 
     private lateinit var previewView: PreviewView
@@ -90,11 +98,33 @@ class StillCaptureActivity : ComponentActivity() {
     // ====== Overlay de espera (solo “cartelito” mientras procesa) ======
     private lateinit var processingOverlay: FrameLayout
     private lateinit var processingText: TextView
+    private lateinit var processingSub3250: TextView
+    private var cameraProvider3250: ProcessCameraProvider? = null
+
+    /** Hay una captura en curso (tomando fotos o procesando): no se dispara otra. */
+    private var busy3250 = false
 
     private var imageCapture: ImageCapture? = null
     private var camera: Camera? = null
     private var captureRotationDegrees3250: Int = 0
     private var captureReady3250 = false
+
+    /**
+     * Autodisparo: se arma al desalinear y se consume al disparar. Después de una captura
+     * (buena o fallida) no vuelve a disparar solo hasta que la guía se desalinee y realinee,
+     * para no entrar en un bucle de fotos iguales.
+     */
+    private var autoArmed3250 = true
+    private val autoShot3250 = Runnable {
+        if (captureReady3250 && autoArmed3250 && !isFinishing && !isDestroyed &&
+            !busy3250
+        ) {
+            autoArmed3250 = false
+            takePhoto()
+        }
+    }
+    private var readyStreak3250 = 0
+    private var notReadyStreak3250 = 0
     private var cameraId: String = "back"
     private var zoomRatio: Float = 1f
     private class CameraGeometryCapture3250(
@@ -160,9 +190,17 @@ class StillCaptureActivity : ComponentActivity() {
 
         btnCapturar.setOnClickListener {
             if (captureReady3250) {
+                cancelAutoShot3250()
+                autoArmed3250 = false
                 takePhoto()
             }
         }
+
+        // Welcome se cierra al abrir la cámara: un finish() a secas cerraría la app
+        findViewById<ImageButton>(R.id.btnBack).setOnClickListener { goToWelcome() }
+        onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
+            override fun handleOnBackPressed() = goToWelcome()
+        })
 
         overlay.bringToFront()
 
@@ -170,11 +208,58 @@ class StillCaptureActivity : ComponentActivity() {
 
         checkPermissionAndStart()
     }
+
+    private fun goToWelcome() {
+        startActivity(
+            Intent(this, WelcomeActivity::class.java)
+                .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+                .putExtra(WelcomeActivity.EXTRA_SKIP_SPLASH, true)
+        )
+        finish()
+        overridePendingTransition(R.anim.slide_in_left, R.anim.slide_out_right)
+    }
+
+    override fun onPause() {
+        super.onPause()
+        cancelAutoShot3250()
+    }
+
+    /** Apaga la cámara (preview, análisis y captura) mientras se procesan las tomas. */
+    private fun stopCamera3250() {
+        cancelAutoShot3250()
+        camera?.cameraInfo?.zoomState?.removeObservers(this)
+        cameraProvider3250?.unbindAll()
+        camera = null
+    }
+
+    /** Vuelve a la cámara después de una captura fallida que se reintenta. */
+    private fun restartCamera3250() {
+        if (isFinishing || isDestroyed) return
+        captureReady3250 = false
+        readyStreak3250 = 0
+        notReadyStreak3250 = 0
+        btnCapturar.isEnabled = false
+        busy3250 = false
+        overlay.setShooting3250(false)
+        overlay.clearDetectedCircle3250()
+        tvHint.setText(R.string.capture_align_hint)
+        startCamera()
+    }
+
+    private fun cancelAutoShot3250() {
+        tvHint.removeCallbacks(autoShot3250)
+        overlay.cancelCountdown3250()
+    }
+
     override fun onDestroy() {
         super.onDestroy()
         bgExec.shutdownNow()
     }
 
+    /**
+     * Pantalla de espera propia (opaca), no un cartel sobre la vista de la cámara: la cámara se
+     * apaga apenas se guardan las tomas y el procesamiento sigue acá.
+     */
     private fun setupProcessingOverlay() {
         val root = findViewById<ViewGroup>(android.R.id.content)
 
@@ -183,55 +268,108 @@ class StillCaptureActivity : ComponentActivity() {
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.MATCH_PARENT
             )
-            setBackgroundColor(0xAA000000.toInt()) // negro semi-transparente
+            setBackgroundColor(ContextCompat.getColor(context, R.color.md_background))
             visibility = View.GONE
             isClickable = true // bloquea taps mientras procesa
             isFocusable = true
         }
 
-        val density = resources.displayMetrics.density
-        val pad = (20f * density).toInt()
-
-        val card = LinearLayout(this).apply {
+        val pad = V6Style3250.dp3250(this, 32f)
+        val content = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER
+            gravity = Gravity.CENTER_HORIZONTAL
             setPadding(pad, pad, pad, pad)
-            // gris muy oscuro semi opaco
-            setBackgroundColor(0xCC111111.toInt())
         }
 
-        val pb = ProgressBar(this).apply {
+        content.addView(ProgressBar(this).apply {
             isIndeterminate = true
-        }
+            indeterminateTintList = android.content.res.ColorStateList.valueOf(
+                ContextCompat.getColor(context, R.color.md_primary)
+            )
+        }, LinearLayout.LayoutParams(V6Style3250.dp3250(this, 48f), V6Style3250.dp3250(this, 48f)))
 
-        processingText = TextView(this).apply {
-            text = getString(R.string.capture_processing)
-            setTextColor(0xFFFFFFFF.toInt())
-            textSize = 16f
+        processingText = V6Style3250.title3250(this, getString(R.string.capture_processing)).apply {
             gravity = Gravity.CENTER
-            setPadding(0, (10f * density).toInt(), 0, 0)
         }
+        content.addView(processingText, LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.WRAP_CONTENT,
+            LinearLayout.LayoutParams.WRAP_CONTENT
+        ).apply { topMargin = V6Style3250.dp3250(this@StillCaptureActivity, 24f) })
 
-        card.addView(pb)
-        card.addView(processingText)
+        processingSub3250 = V6Style3250.body3250(this, "").apply { gravity = Gravity.CENTER }
+        content.addView(processingSub3250, LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.WRAP_CONTENT,
+            LinearLayout.LayoutParams.WRAP_CONTENT
+        ).apply { topMargin = V6Style3250.dp3250(this@StillCaptureActivity, 8f) })
 
-        val lp = FrameLayout.LayoutParams(
-            FrameLayout.LayoutParams.WRAP_CONTENT,
+        processingOverlay.addView(content, FrameLayout.LayoutParams(
+            FrameLayout.LayoutParams.MATCH_PARENT,
             FrameLayout.LayoutParams.WRAP_CONTENT
-        ).apply { gravity = Gravity.CENTER }
-
-        processingOverlay.addView(card, lp)
+        ).apply { gravity = Gravity.CENTER })
         root.addView(processingOverlay)
         processingOverlay.bringToFront()
+        UiInsets3250.applySystemBarsPadding3250(processingOverlay)
     }
 
-    private fun showProcessing(show: Boolean, message: String = getString(R.string.capture_processing)) {
+    private fun showProcessing(
+        show: Boolean,
+        message: String = getString(R.string.capture_processing),
+        detail3250: String = ""
+    ) {
         runOnUiThread {
+            busy3250 = show
+            if (!show) overlay.setShooting3250(false)
             processingText.text = message
+            processingSub3250.text = detail3250
+            processingSub3250.visibility = if (detail3250.isEmpty()) View.GONE else View.VISIBLE
             processingOverlay.visibility = if (show) View.VISIBLE else View.GONE
             btnCapturar.isEnabled =
                 !show && captureReady3250
         }
+    }
+
+    /**
+     * El analizador entrega un booleano por frame y cerca del umbral alterna. Sin histéresis
+     * el obturador titila, que se siente peor que un umbral estricto: hacen falta dos frames
+     * seguidos para habilitarlo y dos para volver a deshabilitarlo.
+     */
+    private fun applyGuideReady3250(rawReady3250: Boolean) {
+        if (rawReady3250) {
+            readyStreak3250++
+            notReadyStreak3250 = 0
+        } else {
+            notReadyStreak3250++
+            readyStreak3250 = 0
+        }
+
+        val stable3250 = when {
+            !captureReady3250 && readyStreak3250 >= FRAMES_TO_ARM3250 -> true
+            captureReady3250 && notReadyStreak3250 >= FRAMES_TO_DISARM3250 -> false
+            else -> captureReady3250
+        }
+
+        if (stable3250 != captureReady3250) {
+            captureReady3250 = stable3250
+            val autoShoot3250 = stable3250 && autoArmed3250 &&
+                !busy3250
+            tvHint.setText(
+                when {
+                    autoShoot3250 -> R.string.capture_auto_hint
+                    stable3250 -> R.string.capture_ready_hint
+                    else -> R.string.capture_align_hint
+                }
+            )
+            cancelAutoShot3250()
+            if (autoShoot3250) {
+                tvHint.postDelayed(autoShot3250, AUTO_SHOT_DELAY_MS3250)
+                overlay.startCountdown3250(AUTO_SHOT_DELAY_MS3250)
+            } else if (!stable3250) {
+                autoArmed3250 = true
+            }
+        }
+
+        btnCapturar.isEnabled =
+            captureReady3250 && !busy3250
     }
 
     private fun checkPermissionAndStart() {
@@ -248,7 +386,9 @@ class StillCaptureActivity : ComponentActivity() {
     private fun startCamera() {
         val providerFuture = ProcessCameraProvider.getInstance(this)
         providerFuture.addListener({
+            if (isFinishing || isDestroyed) return@addListener
             val cameraProvider = providerFuture.get()
+            cameraProvider3250 = cameraProvider
             cameraProvider.unbindAll()
 
             // PREVIEW liviana 4:3 para rendimiento (NO afecta captura final)
@@ -297,20 +437,7 @@ class StillCaptureActivity : ComponentActivity() {
                                     )
                                 }
                             ) { ready3250 ->
-
-                                captureReady3250 =
-                                    ready3250
-
-                                btnCapturar.isEnabled =
-                                    ready3250 &&
-                                            processingOverlay.visibility != View.VISIBLE
-
-                                tvHint.text =
-                                    if (ready3250) {
-                                        "Listo para capturar"
-                                    } else {
-                                        "Alinear los círculos"
-                                    }
+                                applyGuideReady3250(ready3250)
                             }
                         )
                     }
@@ -424,10 +551,12 @@ class StillCaptureActivity : ComponentActivity() {
     private fun takePhoto() {
         val capture = imageCapture ?: return
 
-        showProcessing(
-            true,
-            getString(R.string.capture_processing)
-        )
+        // Mientras saca las tomas la cámara sigue a la vista: así se nota que no hay que moverla.
+        busy3250 = true
+        btnCapturar.isEnabled = false
+        cancelAutoShot3250()
+        overlay.setShooting3250(true)
+        tvHint.setText(R.string.capture_shooting_hint)
 
         PrecalBurst3250.run3250(
             ctx3250 = this,
@@ -441,6 +570,17 @@ class StillCaptureActivity : ComponentActivity() {
                 maxDecodeDim3250 = 4032
             ),
 
+            onShotsTaken3250 = {
+                if (!isDestroyed) {
+                    stopCamera3250()
+                    showProcessing(
+                        true,
+                        getString(R.string.capture_processing_title),
+                        getString(R.string.capture_processing_body)
+                    )
+                }
+            },
+
             poseErrorProvider3250 = { geometry3250 ->
 
                 solvePhotoPose3250(
@@ -452,27 +592,44 @@ class StillCaptureActivity : ComponentActivity() {
 
         ) { result3250 ->
 
+            // Llega por main3250.post: puede ejecutarse después de onDestroy. En ese caso
+            // bgExec ya está apagado (execute() crashearía) y no hay pantalla que actualizar.
+            if (isDestroyed || bgExec.isShutdown) {
+                result3250.selected3250?.let { deleteCacheFile3250(it.uri3250) }
+                return@run3250
+            }
+
             val selected3250 =
                 result3250.selected3250
 
             if (selected3250 == null) {
                 showProcessing(false)
 
-                Toast.makeText(
-                    this,
-                    getString(R.string.errors_capture),
-                    Toast.LENGTH_LONG
-                ).show()
+                showCaptureFailure3250(
+                    CaptureFailure3250.fromGeometry3250(result3250.failureReason3250),
+                    thenGoToWelcome3250 = false
+                )
 
                 return@run3250
             }
 
             bgExec.execute {
-                processTemplateGeometry(
-                    uri = selected3250.uri3250,
-                    templateGeometry =
-                        selected3250.geometry3250
-                )
+                // Sin este catch, una excepción de OpenCV o falta de memoria en el hilo de
+                // fondo mata el proceso: la app se cierra sin mensaje.
+                try {
+                    processTemplateGeometry(
+                        uri = selected3250.uri3250,
+                        templateGeometry =
+                            selected3250.geometry3250
+                    )
+                } catch (t: Throwable) {
+                    Log.e(TAG, "PROCESS_TEMPLATE_GEOMETRY3250 exception", t)
+                    deleteCacheFile3250(selected3250.uri3250)
+                    runOnUi {
+                        showProcessing(false)
+                        showCaptureFailure3250(CaptureFailure3250.UNKNOWN)
+                    }
+                }
             }
         }
     }
@@ -486,9 +643,7 @@ class StillCaptureActivity : ComponentActivity() {
 
             return runOnUi {
                 showProcessing(false)
-                Toast.makeText(this, getString(R.string.capture_no_ref_guide), Toast.LENGTH_LONG)
-                    .show()
-                finish()
+                showCaptureFailure3250(CaptureFailure3250.fromGeometry3250(templateGeometry.reason))
             }
         }
 
@@ -530,14 +685,7 @@ class StillCaptureActivity : ComponentActivity() {
 
             return runOnUi {
                 showProcessing(false)
-
-                Toast.makeText(
-                    this,
-                    getString(R.string.capture_no_ref_guide),
-                    Toast.LENGTH_LONG
-                ).show()
-
-                finish()
+                showCaptureFailure3250(CaptureFailure3250.UNKNOWN)
             }
         }
 
@@ -619,25 +767,11 @@ class StillCaptureActivity : ComponentActivity() {
             deleteCacheFile3250(uri)
             deleteCacheFile3250(rectifiedUri)
             showProcessing(false)
-
-            Toast.makeText(
-                this,
-                getString(R.string.capture_trace_failed),
-                Toast.LENGTH_LONG
-            ).show()
-
-            finish()
+            showCaptureFailure3250(CaptureFailure3250.LENS_NOT_FOUND)
         }
 
 // ===== V6: rechazar resultado inválido =====
         if (!metrics.valid) {
-
-            val messageRes3250 =
-                if (metrics.reasonIfInvalid == "lighting_error") {
-                    R.string.capture_lighting_error_3250
-                } else {
-                    R.string.capture_trace_failed
-                }
 
             Log.w(
                 TAG,
@@ -649,14 +783,7 @@ class StillCaptureActivity : ComponentActivity() {
 
             return runOnUi {
                 showProcessing(false)
-
-                Toast.makeText(
-                    this,
-                    getString(messageRes3250),
-                    Toast.LENGTH_LONG
-                ).show()
-
-                finish()
+                showCaptureFailure3250(CaptureFailure3250.fromTracer3250(metrics.reasonIfInvalid))
             }
         }
 
@@ -720,7 +847,30 @@ class StillCaptureActivity : ComponentActivity() {
                     )
             startActivity(intent)
             finish()
+            overridePendingTransition(R.anim.slide_in_right, R.anim.slide_out_left)
         }
+    }
+
+    /**
+     * Explica por qué falló la captura y qué cambiar. Si la falla fue antes de procesar
+     * (burst sin tomas útiles) se queda en la cámara para reintentar; si no, vuelve al inicio
+     * al cerrar el diálogo.
+     */
+    private fun showCaptureFailure3250(
+        failure3250: CaptureFailure3250,
+        thenGoToWelcome3250: Boolean = true
+    ) {
+        if (isFinishing || isDestroyed) return
+        AppDialog3250.show3250(
+            this,
+            title3250 = getString(failure3250.title3250),
+            message3250 = getString(failure3250.body3250),
+            positiveText3250 = getString(
+                if (thenGoToWelcome3250) R.string.capture_fail_ok else R.string.capture_fail_retry
+            ),
+            negativeText3250 = null,
+            onDismiss3250 = { if (thenGoToWelcome3250) goToWelcome() else restartCamera3250() }
+        ) { true }
     }
 
     private fun TemplateGeometryResult3250.toRef75(): RefCalibrator75.Ref75 {

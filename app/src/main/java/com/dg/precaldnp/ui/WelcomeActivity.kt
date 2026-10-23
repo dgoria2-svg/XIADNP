@@ -13,17 +13,27 @@ import com.dg.precaldnp.util.PrefsTerms
 
 class WelcomeActivity : ComponentActivity() {
 
-    private companion object {
+    companion object {
         private const val SPLASH_MIN_DURATION_MS_3250 = 1400L
+
+        // Presente cuando se vuelve a Welcome desde otra pantalla de la app: evita que se
+        // dispare de nuevo el splash del sistema (con su propia animación de salida), que
+        // compite con la transición de "volver" y tapa el slide con un flash del fondo del splash.
+        const val EXTRA_SKIP_SPLASH = "skip_splash"
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
-        val splashStartMs3250 = SystemClock.elapsedRealtime()
-        installSplashScreen().setKeepOnScreenCondition {
-            SystemClock.elapsedRealtime() - splashStartMs3250 < SPLASH_MIN_DURATION_MS_3250
+        if (intent.getBooleanExtra(EXTRA_SKIP_SPLASH, false)) {
+            setTheme(R.style.Theme_MedirDNP)
+        } else {
+            val splashStartMs3250 = SystemClock.elapsedRealtime()
+            installSplashScreen().setKeepOnScreenCondition {
+                SystemClock.elapsedRealtime() - splashStartMs3250 < SPLASH_MIN_DURATION_MS_3250
+            }
         }
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_welcome)
+        UiInsets3250.applySystemBarsPadding3250(findViewById(R.id.rootWelcome))
 
         val tvTitle = findViewById<TextView>(R.id.tvTitle)
         val tvSub   = findViewById<TextView>(R.id.tvSub)
@@ -40,6 +50,7 @@ class WelcomeActivity : ComponentActivity() {
         // Ver instrucciones (el usuario acepta ahí)
         btnLeft.setOnClickListener {
             startActivity(Intent(this, InstructionsActivity::class.java))
+            overridePendingTransition(R.anim.slide_in_right, R.anim.slide_out_left)
         }
 
         // Continuar: sólo avanza si ya aceptó; si no, lo lleva a Instrucciones
@@ -47,9 +58,11 @@ class WelcomeActivity : ComponentActivity() {
             if (PrefsTerms.isAccepted(this)) {
                 startActivity(Intent(this, StillCaptureActivity::class.java))
                 finish()
+                overridePendingTransition(R.anim.slide_in_right, R.anim.slide_out_left)
             } else {
                 // Sin cerrar Welcome, abrimos Instrucciones para que acepte
                 startActivity(Intent(this, InstructionsActivity::class.java))
+                overridePendingTransition(R.anim.slide_in_right, R.anim.slide_out_left)
             }
         }
     }

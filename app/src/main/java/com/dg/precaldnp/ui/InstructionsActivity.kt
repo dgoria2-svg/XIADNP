@@ -1,5 +1,3 @@
-@file:Suppress("OVERRIDE_DEPRECATION")
-
 package com.dg.precaldnp.ui
 
 import android.content.ActivityNotFoundException
@@ -9,6 +7,7 @@ import android.os.Bundle
 import android.widget.Button
 import android.widget.Toast
 import androidx.activity.ComponentActivity
+import androidx.activity.addCallback
 import androidx.core.content.FileProvider
 import com.dg.precaldnp.R
 import com.dg.precaldnp.util.PrefsTerms
@@ -26,6 +25,13 @@ class InstructionsActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_instructions)
+        UiInsets3250.applySystemBarsPadding3250(findViewById(R.id.rootInstructions))
+
+        // Atrás físico: mismo comportamiento que "Volver"
+        onBackPressedDispatcher.addCallback(this) {
+            PrefsTerms.setAccepted(this@InstructionsActivity, false)
+            goToWelcome(forward = false)
+        }
 
         // IDs tal cual tu XML
         val btnDownloadPdf: Button = findViewById(R.id.btnDownloadPdf)
@@ -46,30 +52,30 @@ class InstructionsActivity : ComponentActivity() {
         // Volver → NO acepta términos, vuelve a Welcome
         btnBack.setOnClickListener {
             PrefsTerms.setAccepted(this, false)
-            goToWelcome()
+            goToWelcome(forward = false)
         }
 
-        // Aceptar → marca aceptado y vuelve a Welcome
+        // Aceptar → marca aceptado y vuelve a Welcome (es progreso, no retroceso)
         btnAccept.setOnClickListener {
             PrefsTerms.setAccepted(this, true)
-            goToWelcome()
+            goToWelcome(forward = true)
         }
     }
 
-    // Si tocan back físico, mismo comportamiento que "Volver"
-    @Suppress("DEPRECATION")
-    override fun onBackPressed() {
-        super.onBackPressed()
-        PrefsTerms.setAccepted(this, false)
-        goToWelcome()
-    }
-
-    private fun goToWelcome() {
+    private fun goToWelcome(forward: Boolean) {
         val intent = Intent(this, WelcomeActivity::class.java).apply {
-            addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP)
+            // SINGLE_TOP: reutiliza la instancia de Welcome que sigue viva más abajo en el
+            // stack en vez de recrearla, así no vuelve a pasar por el splash.
+            addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+            putExtra(WelcomeActivity.EXTRA_SKIP_SPLASH, true)
         }
         startActivity(intent)
         finish()
+        if (forward) {
+            overridePendingTransition(R.anim.slide_in_right, R.anim.slide_out_left)
+        } else {
+            overridePendingTransition(R.anim.slide_in_left, R.anim.slide_out_right)
+        }
     }
 
     /**

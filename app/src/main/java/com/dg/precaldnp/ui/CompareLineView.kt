@@ -3,12 +3,13 @@ package com.dg.precaldnp.ui
 import android.annotation.SuppressLint
 import android.content.Context
 import android.graphics.Canvas
-import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.PointF
 import android.util.AttributeSet
 import android.view.View
+import androidx.core.content.ContextCompat
+import com.dg.precaldnp.R
 import kotlin.math.cos
 import kotlin.math.min
 import kotlin.math.sin
@@ -39,14 +40,14 @@ class CompareLineView @JvmOverloads constructor(
 
     private val paintLens3250 =
         Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = Color.rgb(0, 180, 0)
+            color = ContextCompat.getColor(context, R.color.trace_detected)
             style = Paint.Style.STROKE
             strokeWidth = 2.4f * resources.displayMetrics.density
         }
 
     private val paintCapturedAxis3250 =
         Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = Color.rgb(0, 220, 0)
+            color = ContextCompat.getColor(context, R.color.trace_axis)
             style = Paint.Style.STROKE
             strokeWidth = 2.0f * resources.displayMetrics.density
         }

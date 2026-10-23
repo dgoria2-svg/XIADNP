@@ -1,10 +1,17 @@
 package com.dg.precaldnp.overlay
 
+import android.animation.ValueAnimator
 import android.content.Context
 import android.graphics.Canvas
+import android.graphics.DashPathEffect
 import android.graphics.Paint
+import android.graphics.RectF
+import android.os.SystemClock
 import android.util.AttributeSet
 import android.view.View
+import androidx.core.content.ContextCompat
+import androidx.core.graphics.ColorUtils
+import com.dg.precaldnp.R
 import kotlin.math.abs
 import kotlin.math.hypot
 import kotlin.math.min
@@ -13,6 +20,14 @@ class OverlayGuide75View @JvmOverloads constructor(
     ctx: Context,
     attrs: AttributeSet? = null
 ) : View(ctx, attrs) {
+
+    companion object {
+        /** Cuánto puede alejarse el centro detectado del objetivo, sobre el lado menor de la vista. */
+        private const val CENTER_TOLERANCE3250 = 0.06
+
+        /** Cuánto puede diferir el radio detectado del objetivo, en proporción. Es la distancia a la hoja. */
+        private const val RADIUS_TOLERANCE3250 = 0.12
+    }
 
     private var targetCxPx3250 = 0f
     private var targetCyPx3250 = 0f
@@ -29,25 +44,59 @@ class OverlayGuide75View @JvmOverloads constructor(
     private var bufW3250 = 0
     private var bufH3250 = 0
 
+    private val density3250 = resources.displayMetrics.density
+    private fun dp3250(v3250: Float) = v3250 * density3250
+
+    private val brand3250 = ContextCompat.getColor(context, R.color.md_secondary)
+    private val white3250 = 0xFFFFFFFF.toInt()
+
+    /** Borde oscuro debajo de cada trazo: la guía tiene que verse sobre la hoja blanca y sobre cualquier fondo. */
+    private val haloPaint3250 =
+        Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
+            color = 0x59000000
+        }
+
     private val targetPaint3250 =
         Paint(Paint.ANTI_ALIAS_FLAG).apply {
             style = Paint.Style.STROKE
-            strokeWidth = 4f
-            color = 0xFFFFFFFF.toInt()
+            strokeWidth = dp3250(2.5f)
         }
+
+    private val targetDash3250 = DashPathEffect(floatArrayOf(dp3250(9f), dp3250(7f)), 0f)
 
     private val detectedPaint3250 =
         Paint(Paint.ANTI_ALIAS_FLAG).apply {
             style = Paint.Style.STROKE
-            strokeWidth = 7f
         }
 
-    private val shadowPaint3250 =
+    private val trackPaint3250 =
         Paint(Paint.ANTI_ALIAS_FLAG).apply {
             style = Paint.Style.STROKE
-            strokeWidth = 2f
-            color = 0x88000000.toInt()
+            strokeWidth = dp3250(5f)
+            color = 0x66FFFFFF
         }
+
+    private val arcPaint3250 =
+        Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
+            strokeWidth = dp3250(5f)
+            strokeCap = Paint.Cap.ROUND
+            color = brand3250
+        }
+
+    private val arcRect3250 = RectF()
+
+    /** 0 = buscando, 1 = alineado. Se anima para que el cambio no sea un salto de color. */
+    private var alignProgress3250 = 0f
+    private var alignAnimator3250: ValueAnimator? = null
+
+    /** Cuenta del autodisparo: se dibuja como un arco que se llena alrededor del objetivo. */
+    private var countdownStartMs3250 = 0L
+    private var countdownDurationMs3250 = 0L
+
+    /** Mientras saca las tomas: anillo completo y quieto. */
+    private var shooting3250 = false
 
     init {
         setWillNotDraw(false)
@@ -55,44 +104,79 @@ class OverlayGuide75View @JvmOverloads constructor(
 
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
+        val t3250 = if (shooting3250) 1f else alignProgress3250
 
         if (hasTarget3250) {
-            canvas.drawCircle(
-                targetCxPx3250,
-                targetCyPx3250,
-                targetRPx3250 + 2f,
-                shadowPaint3250
-            )
-
-            canvas.drawCircle(
-                targetCxPx3250,
-                targetCyPx3250,
-                targetRPx3250,
-                targetPaint3250
-            )
+            // Buscando: anillo blanco punteado ("andá acá"). Alineado: se vuelve sólido y del color de la marca.
+            targetPaint3250.color = ColorUtils.blendARGB(white3250, brand3250, t3250)
+            targetPaint3250.pathEffect = if (t3250 < 0.5f) targetDash3250 else null
+            haloPaint3250.strokeWidth = targetPaint3250.strokeWidth + dp3250(2f)
+            haloPaint3250.pathEffect = targetPaint3250.pathEffect
+            canvas.drawCircle(targetCxPx3250, targetCyPx3250, targetRPx3250, haloPaint3250)
+            canvas.drawCircle(targetCxPx3250, targetCyPx3250, targetRPx3250, targetPaint3250)
         }
 
-        if (hasDetected3250) {
-            detectedPaint3250.color =
-                if (ready3250) {
-                    0xFF00C853.toInt()
-                } else {
-                    0xFFFF1744.toInt()
+        if (hasDetected3250 && !shooting3250) {
+            detectedPaint3250.color = ColorUtils.blendARGB(white3250, brand3250, t3250)
+            detectedPaint3250.strokeWidth = dp3250(3f + t3250)
+            haloPaint3250.strokeWidth = detectedPaint3250.strokeWidth + dp3250(2f)
+            haloPaint3250.pathEffect = null
+            canvas.drawCircle(detectedCxPx3250, detectedCyPx3250, detectedRPx3250, haloPaint3250)
+            canvas.drawCircle(detectedCxPx3250, detectedCyPx3250, detectedRPx3250, detectedPaint3250)
+        }
+
+        if (hasTarget3250 && (shooting3250 || countdownDurationMs3250 > 0L)) {
+            val sweep3250 = if (shooting3250) {
+                1f
+            } else {
+                ((SystemClock.uptimeMillis() - countdownStartMs3250).toFloat() /
+                    countdownDurationMs3250).coerceIn(0f, 1f)
+            }
+            val r3250 = targetRPx3250 + dp3250(12f)
+            arcRect3250.set(
+                targetCxPx3250 - r3250, targetCyPx3250 - r3250,
+                targetCxPx3250 + r3250, targetCyPx3250 + r3250
+            )
+            canvas.drawOval(arcRect3250, trackPaint3250)
+            canvas.drawArc(arcRect3250, -90f, 360f * sweep3250, false, arcPaint3250)
+            if (!shooting3250 && sweep3250 < 1f) postInvalidateOnAnimation()
+        }
+    }
+
+    /** Arranca el arco del autodisparo; se cancela con [cancelCountdown3250]. */
+    fun startCountdown3250(durationMs3250: Long) {
+        countdownStartMs3250 = SystemClock.uptimeMillis()
+        countdownDurationMs3250 = durationMs3250
+        postInvalidateOnAnimation()
+    }
+
+    fun cancelCountdown3250() {
+        countdownDurationMs3250 = 0L
+        postInvalidateOnAnimation()
+    }
+
+    fun setShooting3250(shooting3250: Boolean) {
+        this.shooting3250 = shooting3250
+        if (!shooting3250) countdownDurationMs3250 = 0L
+        postInvalidateOnAnimation()
+    }
+
+    private var alignTarget3250 = 0f
+
+    /** Se llama en cada frame del análisis: sólo arranca una animación cuando cambia el destino. */
+    private fun animateAlign3250(ready3250: Boolean) {
+        val target3250 = if (ready3250) 1f else 0f
+        if (target3250 != alignTarget3250) {
+            alignTarget3250 = target3250
+            alignAnimator3250?.cancel()
+            alignAnimator3250 = ValueAnimator.ofFloat(alignProgress3250, target3250).apply {
+                duration = 220L
+                addUpdateListener {
+                    alignProgress3250 = it.animatedValue as Float
+                    invalidate()
                 }
-
-            canvas.drawCircle(
-                detectedCxPx3250,
-                detectedCyPx3250,
-                detectedRPx3250 + 3f,
-                shadowPaint3250
-            )
-
-            canvas.drawCircle(
-                detectedCxPx3250,
-                detectedCyPx3250,
-                detectedRPx3250,
-                detectedPaint3250
-            )
+                start()
+            }
         }
     }
 
@@ -145,6 +229,7 @@ class OverlayGuide75View @JvmOverloads constructor(
         ) {
             hasDetected3250 = false
             ready3250 = false
+            animateAlign3250(false)
             postInvalidateOnAnimation()
             return false
         }
@@ -183,10 +268,19 @@ class OverlayGuide75View @JvmOverloads constructor(
                         targetRPx3250
             ) / targetRPx3250
 
+        // Tolerancias de encuadre, no de medición: esto sólo habilita el obturador. La
+        // calibración real se calcula después sobre la foto en alta resolución
+        // (RefCalibrator75 + TemplateGeometryRectifier3250), que además rectifica la
+        // perspectiva, así que un encuadre aproximado no degrada el trazado.
+        //
+        // Los valores originales (2 % y 3 %) exigían pulso de trípode: el término del radio
+        // obliga a acertar la distancia a la hoja con un ±3 %, que a mano es lo más difícil.
+        // Por eso el radio se afloja bastante más que el centrado.
         ready3250 =
-            relativePosition3250 < 0.02 &&
-                    relativeRadius3250 < 0.03
+            relativePosition3250 < CENTER_TOLERANCE3250 &&
+                    relativeRadius3250 < RADIUS_TOLERANCE3250
 
+        animateAlign3250(ready3250)
         postInvalidateOnAnimation()
 
         return ready3250
@@ -195,6 +289,7 @@ class OverlayGuide75View @JvmOverloads constructor(
     fun clearDetectedCircle3250() {
         hasDetected3250 = false
         ready3250 = false
+        animateAlign3250(false)
         postInvalidateOnAnimation()
     }
 
