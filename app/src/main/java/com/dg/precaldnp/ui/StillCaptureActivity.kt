@@ -11,8 +11,8 @@ import android.graphics.ImageFormat
 import android.graphics.Rect
 import android.hardware.camera2.CameraCharacteristics
 import android.net.Uri
-import android.os.Bundle
 import android.os.Build
+import android.os.Bundle
 import android.util.Log
 import android.util.Size
 import android.view.Gravity
@@ -30,16 +30,16 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.OptIn
 import androidx.camera.camera2.interop.Camera2CameraInfo
 import androidx.camera.camera2.interop.ExperimentalCamera2Interop
-import androidx.camera.core.Camera
 import androidx.camera.core.AspectRatio
-import androidx.camera.core.resolutionselector.AspectRatioStrategy
-import androidx.camera.core.resolutionselector.ResolutionSelector
-import androidx.camera.core.resolutionselector.ResolutionStrategy
+import androidx.camera.core.Camera
 import androidx.camera.core.CameraSelector
 import androidx.camera.core.ImageAnalysis
 import androidx.camera.core.ImageCapture
 import androidx.camera.core.ImageProxy
 import androidx.camera.core.Preview
+import androidx.camera.core.resolutionselector.AspectRatioStrategy
+import androidx.camera.core.resolutionselector.ResolutionSelector
+import androidx.camera.core.resolutionselector.ResolutionStrategy
 import androidx.camera.lifecycle.ProcessCameraProvider
 import androidx.camera.view.PreviewView
 import androidx.core.content.ContextCompat
@@ -53,6 +53,8 @@ import com.dg.precaldnp.vision.PrecalEdgeMapTest3250
 import com.dg.precaldnp.vision.RefCalibrator75
 import com.dg.precaldnp.vision.TemplateGeometryRectifier3250
 import com.dg.precaldnp.vision.TemplateGeometryResult3250
+import org.json.JSONArray
+import org.json.JSONObject
 import org.opencv.calib3d.Calib3d
 import org.opencv.core.Core
 import org.opencv.core.CvType
@@ -64,8 +66,6 @@ import org.opencv.core.Point
 import org.opencv.core.Point3
 import org.opencv.core.Scalar
 import org.opencv.imgproc.Imgproc
-import org.json.JSONArray
-import org.json.JSONObject
 import java.io.File
 import java.io.FileOutputStream
 import java.text.SimpleDateFormat
@@ -88,6 +88,10 @@ class StillCaptureActivity : ComponentActivity() {
         private const val TARGET_CAPTURE_DISTANCE_MM3250 = 300.0
         private const val REF_CIRCLE_RADIUS_MM3250 = 50.0
         private const val USE_PHYSICAL_DERIVED_INTRINSICS_3250 = true
+        // Solo gobierna el disparo automático; la guía y su geometría son las existentes.
+        private const val AUTO_SHOT_DELAY_MS3250 = 1000L
+        private const val AUTO_READY_FRAMES3250 = 2
+        private const val AUTO_LOST_FRAMES3250 = 2
     }
 
     private lateinit var previewView: PreviewView
@@ -103,6 +107,19 @@ class StillCaptureActivity : ComponentActivity() {
     private var camera: Camera? = null
     private var captureRotationDegrees3250: Int = 0
     private var captureReady3250 = false
+    private var captureBusy3250 = false
+    private var autoArmed3250 = true
+    private var readyFrames3250 = 0
+    private var lostFrames3250 = 0
+    private var captureTrigger3250 = "MANUAL_UNGATED_BY_GUIDE"
+    private val autoShotRunnable3250 = Runnable {
+        // Toda esta lógica se ejecuta en el hilo principal (callbacks del overlay).
+        if (captureReady3250 && autoArmed3250 && !captureBusy3250 &&
+            imageCapture != null && !isFinishing && !isDestroyed
+        ) {
+            takePhoto3250("AUTO_ALIGNED_A4")
+        }
+    }
     private var cameraId: String = "back"
     private var zoomRatio: Float = 1f
     private class CameraGeometryCapture3250(
@@ -168,9 +185,8 @@ class StillCaptureActivity : ComponentActivity() {
         btnCapturar.isEnabled = true
 
         btnCapturar.setOnClickListener {
-            if (processingOverlay.visibility != View.VISIBLE && imageCapture != null) {
-                takePhoto()
-            }
+            // La captura manual sigue siendo libre, aun cuando la guía no esté alineada.
+            takePhoto3250("MANUAL_UNGATED_BY_GUIDE")
         }
 
         overlay.bringToFront()
@@ -179,9 +195,59 @@ class StillCaptureActivity : ComponentActivity() {
 
         checkPermissionAndStart()
     }
+    override fun onPause() {
+        cancelAutoShot3250()
+        super.onPause()
+    }
+
     override fun onDestroy() {
+        cancelAutoShot3250()
         super.onDestroy()
         bgExec.shutdownNow()
+    }
+
+    private fun cancelAutoShot3250() {
+        tvHint.removeCallbacks(autoShotRunnable3250)
+    }
+
+    private fun handleGuideReady3250(rawReady3250: Boolean) {
+        if (isFinishing || isDestroyed) return
+
+        // La medición de alineación es exactamente la que ya entrega nuestro overlay A4.
+        if (rawReady3250) {
+            readyFrames3250++
+            lostFrames3250 = 0
+        } else {
+            lostFrames3250++
+            readyFrames3250 = 0
+        }
+
+        val stable3250 = when {
+            !captureReady3250 && readyFrames3250 >= AUTO_READY_FRAMES3250 -> true
+            captureReady3250 && lostFrames3250 >= AUTO_LOST_FRAMES3250 -> false
+            else -> captureReady3250
+        }
+
+        if (stable3250 != captureReady3250) {
+            captureReady3250 = stable3250
+            cancelAutoShot3250()
+            if (stable3250 && autoArmed3250 && !captureBusy3250) {
+                tvHint.text = "Alineación estable · disparo automático en 1 segundo"
+                tvHint.postDelayed(autoShotRunnable3250, AUTO_SHOT_DELAY_MS3250)
+            } else if (!stable3250) {
+                // Un nuevo autodisparo exige perder y recuperar la alineación.
+                autoArmed3250 = true
+            }
+        }
+
+        if (!captureBusy3250 && !(captureReady3250 && autoArmed3250)) {
+            tvHint.text = if (captureReady3250) {
+                "Círculo alineado · verificá el aro completo · disparo libre"
+            } else {
+                "Encuadrá la hoja y el aro en la caja verde · disparo libre"
+            }
+        }
+        btnCapturar.isEnabled = !captureBusy3250 && imageCapture != null
     }
 
     private fun setupProcessingOverlay() {
@@ -236,6 +302,7 @@ class StillCaptureActivity : ComponentActivity() {
 
     private fun showProcessing(show: Boolean, message: String = getString(R.string.capture_processing)) {
         runOnUiThread {
+            captureBusy3250 = show
             processingText.text = message
             processingOverlay.visibility = if (show) View.VISIBLE else View.GONE
             btnCapturar.isEnabled =
@@ -314,16 +381,7 @@ class StillCaptureActivity : ComponentActivity() {
                         targetGuideRadiusPx3250(width3250, height3250)
                     }
                 ) { ready3250 ->
-                    captureReady3250 = ready3250
-                    btnCapturar.isEnabled =
-                        processingOverlay.visibility != View.VISIBLE &&
-                        imageCapture != null
-                    tvHint.text =
-                        if (ready3250) {
-                            "Círculo alineado · verificá el aro completo · disparo libre"
-                        } else {
-                            "Encuadrá la hoja y el aro en la caja verde · disparo libre"
-                        }
+                    handleGuideReady3250(ready3250)
                 }
 
             fun buildPreview3250(strict433250: Boolean): Preview {
@@ -371,8 +429,8 @@ class StillCaptureActivity : ComponentActivity() {
                     Log.w(
                         TAG,
                         "PRECAL_PREVIEW_FALLBACK3250 strict43=false " +
-                            "reason=${strictFailure3250.message} " +
-                            "policy=RESTORE_PRIOR_STREAM_SELECTION"
+                                "reason=${strictFailure3250.message} " +
+                                "policy=RESTORE_PRIOR_STREAM_SELECTION"
                     )
                     cameraProvider.unbindAll()
                     preview = buildPreview3250(false)
@@ -404,22 +462,22 @@ class StillCaptureActivity : ComponentActivity() {
             Log.d(
                 TAG,
                 "PRECAL_PREVIEW_STREAM_MATCH3250 mode=$previewMode3250 " +
-                    "preview=$previewSize3250 preview43=${isFourThree3250(previewSize3250)} " +
-                    "analysis=$analysisSize3250 analysis43=${isFourThree3250(analysisSize3250)} " +
-                    "capture=$captureSize3250 capture43=${isFourThree3250(captureSize3250)} " +
-                    "view=${previewView.width}x${previewView.height} " +
-                    "imageCaptureBuilderUnchanged=true"
+                        "preview=$previewSize3250 preview43=${isFourThree3250(previewSize3250)} " +
+                        "analysis=$analysisSize3250 analysis43=${isFourThree3250(analysisSize3250)} " +
+                        "capture=$captureSize3250 capture43=${isFourThree3250(captureSize3250)} " +
+                        "view=${previewView.width}x${previewView.height} " +
+                        "imageCaptureBuilderUnchanged=true"
             )
             Log.d(
                 TAG,
                 "PRECAL_CAMERA_FIELD3250 " +
-                    "previewSize=${previewInfo3250?.resolution} " +
-                    "previewCrop=${previewInfo3250?.cropRect} " +
-                    "analysisSize=${analysisInfo3250?.resolution} " +
-                    "analysisCrop=${analysisInfo3250?.cropRect} " +
-                    "viewSize=${previewView.width}x${previewView.height} " +
-                    "capturePreviewSharedViewPort=false " +
-                    "cannotAssumeInvisibleAreaCaptured=true"
+                        "previewSize=${previewInfo3250?.resolution} " +
+                        "previewCrop=${previewInfo3250?.cropRect} " +
+                        "analysisSize=${analysisInfo3250?.resolution} " +
+                        "analysisCrop=${analysisInfo3250?.cropRect} " +
+                        "viewSize=${previewView.width}x${previewView.height} " +
+                        "capturePreviewSharedViewPort=false " +
+                        "cannotAssumeInvisibleAreaCaptured=true"
             )
             val captureResolutionInfo3250 =
                 imageCapture?.resolutionInfo
@@ -490,8 +548,14 @@ class StillCaptureActivity : ComponentActivity() {
         return radius3250.takeIf { it.isFinite() && it > 1f }
     }
 
-    private fun takePhoto() {
+    private fun takePhoto3250(trigger3250: String) {
+        if (captureBusy3250 || isFinishing || isDestroyed) return
         val capture = imageCapture ?: return
+        // El bloqueo se aplica antes de iniciar la ráfaga: evita doble pulsación/disparo.
+        captureBusy3250 = true
+        captureTrigger3250 = trigger3250
+        autoArmed3250 = false
+        cancelAutoShot3250()
         val archiveBurst3250 =
             (applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE) != 0
 
@@ -585,7 +649,7 @@ class StillCaptureActivity : ComponentActivity() {
             .put("sdk", Build.VERSION.SDK_INT)
             .put("camera_id", cameraId)
             .put("zoom_ratio", PrecalBurstAudit3250.number3250(zoomRatio.toDouble()))
-            .put("capture_trigger", "MANUAL_UNGATED_BY_GUIDE")
+            .put("capture_trigger", captureTrigger3250)
             .put("flash_mode_requested", "ON")
             .put("live_circle_guide_role", "ADVISORY")
             .put("capture_rotation_deg", captureRotationDegrees3250)
@@ -773,19 +837,19 @@ class StillCaptureActivity : ComponentActivity() {
             congruentFirstRadiiPx3250 = congruentFirstRadiiPx3250
         )
 
-         ?: return runOnUi {
-            deleteCacheFile3250(uri)
-            deleteCacheFile3250(rectifiedUri)
-            showProcessing(false)
+            ?: return runOnUi {
+                deleteCacheFile3250(uri)
+                deleteCacheFile3250(rectifiedUri)
+                showProcessing(false)
 
-            Toast.makeText(
-                this,
-                getString(R.string.capture_trace_failed),
-                Toast.LENGTH_LONG
-            ).show()
+                Toast.makeText(
+                    this,
+                    getString(R.string.capture_trace_failed),
+                    Toast.LENGTH_LONG
+                ).show()
 
-            finish()
-        }
+                finish()
+            }
 
 // ===== V6: rechazar resultado inválido =====
         if (!metrics.valid) {
@@ -2152,8 +2216,8 @@ private class Guide75Analyzer(
                 bufW3250 = orientedW3250
                 bufH3250 = orientedH3250
                 Log.d("Precal/StillBlend", "PRECAL_GUIDE_ORIENTATION3250 " +
-                    "raw=${w3250}x${h3250} rotation=$rotation3250 " +
-                    "oriented=${orientedW3250}x${orientedH3250}")
+                        "raw=${w3250}x${h3250} rotation=$rotation3250 " +
+                        "oriented=${orientedW3250}x${orientedH3250}")
             }
 
             // Mostrar SIEMPRE la hoja y el rectangulo inferior, incluso cuando
@@ -2418,6 +2482,3 @@ private fun ImageProxy.toGrayMat(): Mat {
     }
     return mat
 }
-
-
-

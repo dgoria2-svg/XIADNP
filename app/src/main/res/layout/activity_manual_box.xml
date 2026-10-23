@@ -1,0 +1,292 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools"
+    android:id="@+id/rootManualBox"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="?android:attr/colorBackground"
+    android:orientation="vertical"
+    tools:context="com.dg.precaldnp.ui.ManualBoxActivity3250">
+
+    <!-- Encabezado: título + estado -->
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        android:paddingHorizontal="20dp"
+        android:paddingTop="16dp"
+        android:paddingBottom="12dp">
+
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="@string/manual_box_title"
+            android:textAppearance="@style/TextAppearance.MedirDNP.Title"
+            android:textSize="21sp" />
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:orientation="horizontal"
+            android:gravity="center_vertical">
+
+            <TextView
+                android:id="@+id/tvManualBoxState"
+                android:layout_width="wrap_content"
+                android:layout_height="26dp"
+                android:background="@drawable/bg_pill_od"
+                android:fontFamily="sans-serif-medium"
+                android:gravity="center"
+                android:paddingHorizontal="12dp"
+                android:textColor="@color/md_primary_press"
+                android:textSize="12.5sp"
+                tools:text="OD · Pendiente de validar" />
+
+            <TextView
+                android:id="@+id/tvManualBoxDetail"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:layout_marginStart="10dp"
+                android:ellipsize="end"
+                android:maxLines="2"
+                android:textColor="@color/md_on_surface_muted"
+                android:textSize="13sp"
+                tools:text="Pose compatible. Podés aplicar." />
+        </LinearLayout>
+    </LinearLayout>
+
+    <!-- Foto del ojo con el BOX (vista dibujada en Kotlin) -->
+    <FrameLayout
+        android:id="@+id/frameManualBoxCanvas"
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1"
+        android:background="@android:color/black" />
+
+    <!-- Controles -->
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        android:paddingHorizontal="20dp"
+        android:paddingTop="14dp">
+
+        <!-- Ojo -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:background="@drawable/bg_card"
+            android:orientation="horizontal"
+            android:gravity="center_vertical"
+            android:paddingHorizontal="14dp"
+            android:paddingVertical="4dp">
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginEnd="12dp"
+                android:text="@string/manual_box_eye_label"
+                android:textAppearance="@style/TextAppearance.MedirDNP.Label" />
+
+            <RadioGroup
+                android:id="@+id/rgManualBoxEye"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:orientation="horizontal">
+
+                <RadioButton
+                    android:id="@+id/rbManualBoxOd"
+                    android:layout_width="0dp"
+                    android:layout_height="44dp"
+                    android:layout_weight="1"
+                    android:checked="true"
+                    android:buttonTint="?attr/colorPrimary"
+                    android:text="@string/manual_box_eye_od"
+                    android:textColor="?attr/colorOnSurface"
+                    android:textSize="14sp" />
+
+                <RadioButton
+                    android:id="@+id/rbManualBoxOi"
+                    android:layout_width="0dp"
+                    android:layout_height="44dp"
+                    android:layout_weight="1"
+                    android:buttonTint="?attr/colorPrimary"
+                    android:text="@string/manual_box_eye_oi"
+                    android:textColor="?attr/colorOnSurface"
+                    android:textSize="14sp" />
+            </RadioGroup>
+        </LinearLayout>
+
+        <!-- Límite -->
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="14dp"
+            android:layout_marginBottom="6dp"
+            android:text="@string/manual_box_limit_label"
+            android:textAppearance="@style/TextAppearance.MedirDNP.Label" />
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="horizontal">
+
+            <Button
+                android:id="@+id/btnLimitTop"
+                style="@style/Widget.MedirDNP.Button"
+                android:layout_width="0dp"
+                android:layout_height="44dp"
+                android:layout_weight="1"
+                android:background="@drawable/bg_pill_select"
+                android:minWidth="0dp"
+                android:paddingHorizontal="4dp"
+                android:text="@string/manual_box_limit_top"
+                android:textColor="@color/pill_select_text"
+                android:textSize="13.5sp" />
+
+            <Button
+                android:id="@+id/btnLimitBottom"
+                style="@style/Widget.MedirDNP.Button"
+                android:layout_width="0dp"
+                android:layout_height="44dp"
+                android:layout_weight="1"
+                android:layout_marginStart="6dp"
+                android:background="@drawable/bg_pill_select"
+                android:minWidth="0dp"
+                android:paddingHorizontal="4dp"
+                android:text="@string/manual_box_limit_bottom"
+                android:textColor="@color/pill_select_text"
+                android:textSize="13.5sp" />
+
+            <Button
+                android:id="@+id/btnLimitNasal"
+                style="@style/Widget.MedirDNP.Button"
+                android:layout_width="0dp"
+                android:layout_height="44dp"
+                android:layout_weight="1"
+                android:layout_marginStart="6dp"
+                android:background="@drawable/bg_pill_select"
+                android:minWidth="0dp"
+                android:paddingHorizontal="4dp"
+                android:text="@string/manual_box_limit_nasal"
+                android:textColor="@color/pill_select_text"
+                android:textSize="13.5sp" />
+
+            <Button
+                android:id="@+id/btnLimitTemporal"
+                style="@style/Widget.MedirDNP.Button"
+                android:layout_width="0dp"
+                android:layout_height="44dp"
+                android:layout_weight="1"
+                android:layout_marginStart="6dp"
+                android:background="@drawable/bg_pill_select"
+                android:minWidth="0dp"
+                android:paddingHorizontal="4dp"
+                android:text="@string/manual_box_limit_temporal"
+                android:textColor="@color/pill_select_text"
+                android:textSize="13.5sp" />
+        </LinearLayout>
+
+        <!-- Paso fino: 0,2 mm por toque -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="12dp"
+            android:orientation="horizontal"
+            android:gravity="center_vertical">
+
+            <ImageButton
+                android:id="@+id/btnManualBoxPrev"
+                android:layout_width="72dp"
+                android:layout_height="48dp"
+                android:background="@drawable/btn_outline"
+                android:src="@drawable/ic_chevron_left_24"
+                tools:ignore="ContentDescription" />
+
+            <TextView
+                android:id="@+id/tvManualBoxStep"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:fontFamily="monospace"
+                android:gravity="center"
+                android:textColor="@color/md_on_surface_muted"
+                android:textSize="13sp"
+                tools:text="Mover horizontal · 0,2 mm" />
+
+            <ImageButton
+                android:id="@+id/btnManualBoxNext"
+                android:layout_width="72dp"
+                android:layout_height="48dp"
+                android:background="@drawable/btn_outline"
+                android:src="@drawable/ic_chevron_right_24"
+                tools:ignore="ContentDescription" />
+        </LinearLayout>
+
+        <!-- Restaurar / validar el ojo -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="10dp"
+            android:orientation="horizontal">
+
+            <Button
+                android:id="@+id/btnManualBoxReset"
+                style="@style/Widget.MedirDNP.Button"
+                android:layout_width="0dp"
+                android:layout_height="48dp"
+                android:layout_weight="1"
+                android:background="@drawable/btn_outline"
+                android:text="@string/manual_box_restore"
+                android:textColor="@color/btn_outline_text"
+                android:textSize="13.5sp" />
+
+            <Button
+                android:id="@+id/btnManualBoxValidate"
+                style="@style/Widget.MedirDNP.Button"
+                android:layout_width="0dp"
+                android:layout_height="48dp"
+                android:layout_weight="1"
+                android:layout_marginStart="8dp"
+                android:background="@drawable/btn_outline"
+                android:text="@string/manual_box_validate"
+                android:textColor="@color/btn_outline_text"
+                android:textSize="13.5sp" />
+        </LinearLayout>
+    </LinearLayout>
+
+    <!-- Botonera fija -->
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="horizontal"
+        android:paddingHorizontal="20dp"
+        android:paddingTop="12dp"
+        android:paddingBottom="20dp">
+
+        <Button
+            android:id="@+id/btnManualBoxCancel"
+            style="@style/Widget.MedirDNP.Button"
+            android:layout_width="0dp"
+            android:layout_height="52dp"
+            android:layout_weight="1"
+            android:background="@drawable/btn_outline"
+            android:text="@string/manual_box_cancel"
+            android:textColor="?attr/colorPrimary" />
+
+        <Button
+            android:id="@+id/btnManualBoxApply"
+            style="@style/Widget.MedirDNP.Button"
+            android:layout_width="0dp"
+            android:layout_height="52dp"
+            android:layout_weight="1"
+            android:layout_marginStart="8dp"
+            android:background="@drawable/btn_primary"
+            android:text="@string/manual_box_apply"
+            android:textColor="@android:color/white" />
+    </LinearLayout>
+
+</LinearLayout>

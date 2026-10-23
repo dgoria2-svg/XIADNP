@@ -1,7 +1,6 @@
 package com.dg.precaldnp.ui
 
 import android.content.Intent
-import android.graphics.Color
 import android.graphics.PointF
 import android.net.Uri
 import android.os.Build
@@ -20,6 +19,8 @@ import android.widget.SeekBar
 import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.ComponentActivity
+import androidx.activity.addCallback
+import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
 import androidx.core.net.toUri
 import com.dg.precaldnp.R
@@ -74,6 +75,7 @@ class ResultsPrecalActivity : ComponentActivity() {
     private lateinit var rbCapturedLensOd3250: RadioButton
     private lateinit var rbCapturedLensOi3250: RadioButton
     private lateinit var tvEstimatedCurve3250: TextView
+    private lateinit var tvRotateValue: TextView
 
     // Estado
     private var lastPngUri: Uri? = null
@@ -108,7 +110,7 @@ class ResultsPrecalActivity : ComponentActivity() {
         } else {
             @Suppress("DEPRECATION")
             (intent.getSerializableExtra(com.dg.precaldnp.model.PrecalFrontalPrior3250.EXTRA_3250)
-                as? com.dg.precaldnp.model.PrecalFrontalPrior3250)
+                    as? com.dg.precaldnp.model.PrecalFrontalPrior3250)
         }
         UiInsets3250.applySystemBarsPadding3250(findViewById(R.id.rootResultsPrecal))
 
@@ -121,6 +123,7 @@ class ResultsPrecalActivity : ComponentActivity() {
         btnBack      = findViewById(R.id.btnMenu)
         compareView  = findViewById(R.id.compareView)
         seekRotate   = findViewById(R.id.seekRotate)
+        tvRotateValue = findViewById(R.id.tvRotateValue)
         btnDnp = findViewById(R.id.btnDnp)
         cardCurveNormal3250 = findViewById(R.id.cardCurveNormal3250)
         cardCurveWrap3250 = findViewById(R.id.cardCurveWrap3250)
@@ -139,11 +142,11 @@ class ResultsPrecalActivity : ComponentActivity() {
                 ?.let { runCatching { FilCurveProfile3250.valueOf(it) }.getOrNull() }
                 ?: FilCurveProfile3250.BASE4_DEFAULT
             capturedLensSide3250 = savedInstanceState
-                    .getString(STATE_CAPTURED_LENS_SIDE_3250)
-                    ?.let { raw3250 -> runCatching { CapturedLensSide3250.valueOf(raw3250)
-                        }.getOrNull()
-                    }
-                    ?: CapturedLensSide3250.OD
+                .getString(STATE_CAPTURED_LENS_SIDE_3250)
+                ?.let { raw3250 -> runCatching { CapturedLensSide3250.valueOf(raw3250)
+                }.getOrNull()
+                }
+                ?: CapturedLensSide3250.OD
         }
 
         updateCurveProfileCards3250()
@@ -228,9 +231,12 @@ class ResultsPrecalActivity : ComponentActivity() {
         // Rotación del FIL en el preview; HBOX/VBOX cambian con el eje; FED/calibre no.
         seekRotate.max = ROTATION_SLIDER_HALF_RANGE_DEG * 2
         seekRotate.progress = ROTATION_SLIDER_HALF_RANGE_DEG
+        tvRotateValue.text = String.format(Locale.US, "%+d°", 0)
         seekRotate.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
             override fun onProgressChanged(sb: SeekBar?, progress: Int, fromUser: Boolean) {
                 currentRotationDeg = (progress - ROTATION_SLIDER_HALF_RANGE_DEG).toFloat()
+                tvRotateValue.text =
+                    String.format(Locale.US, "%+d°", currentRotationDeg.toInt())
                 if (fromUser) lastFilUri = null
                 compareView.setRotationDegrees(currentRotationDeg)
                 updateMetricsUI()
@@ -272,12 +278,8 @@ class ResultsPrecalActivity : ComponentActivity() {
             shareFil(orderNum, stLocal)
         }
 
-        btnBack.setOnClickListener {
-            val intent = Intent(this, WelcomeActivity::class.java)
-            intent.addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP)
-            startActivity(intent)
-            finish()
-        }
+        btnBack.setOnClickListener { confirmDiscardAndGoToWelcome3250() }
+        onBackPressedDispatcher.addCallback(this) { confirmDiscardAndGoToWelcome3250() }
         btnDnp.setOnClickListener {
             val stLocal = shapeTrace
             if (stLocal == null) {
@@ -357,7 +359,31 @@ class ResultsPrecalActivity : ComponentActivity() {
             )
 
             startActivity(intent)
+            overridePendingTransition(R.anim.slide_in_right, R.anim.slide_out_left)
         }
+    }
+
+    private fun confirmDiscardAndGoToWelcome3250() {
+        AppDialog3250.show3250(
+            this,
+            title3250 = getString(R.string.results_discard_title),
+            message3250 = getString(R.string.results_discard_message),
+            positiveText3250 = getString(R.string.results_discard_confirm),
+            negativeText3250 = getString(R.string.results_discard_keep),
+            destructive3250 = true
+        ) {
+            goToWelcome3250()
+            true
+        }
+    }
+
+    private fun goToWelcome3250() {
+        val intent = Intent(this, WelcomeActivity::class.java)
+        intent.addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+
+        startActivity(intent)
+        finish()
+        overridePendingTransition(R.anim.slide_in_left, R.anim.slide_out_right)
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
@@ -460,9 +486,9 @@ class ResultsPrecalActivity : ComponentActivity() {
         cardCurveNormal3250.isSelected = normalSelected3250
         cardCurveWrap3250.isSelected = wrapSelected3250
 
-        val active3250 = Color.rgb(25, 118, 210)
-        val title3250 = Color.rgb(32, 36, 40)
-        val subtitle3250 = Color.rgb(96, 104, 112)
+        val active3250 = ContextCompat.getColor(this, R.color.md_primary)
+        val title3250 = ContextCompat.getColor(this, R.color.md_on_surface)
+        val subtitle3250 = ContextCompat.getColor(this, R.color.md_on_surface_muted)
         tvCurveNormalTitle3250.setTextColor(if (normalSelected3250) active3250 else title3250)
         tvCurveNormalSubtitle3250.setTextColor(if (normalSelected3250) active3250 else subtitle3250)
         tvCurveWrapTitle3250.setTextColor(if (wrapSelected3250) active3250 else title3250)
@@ -627,7 +653,7 @@ class ResultsPrecalActivity : ComponentActivity() {
         val finalTrace3250 =
             currentFinalFilTrace3250(
                 rotationDeg3250 = 0f
-                        ) ?: return
+            ) ?: return
 
         val capturedPtsMm3250 =
             FilReconstruction3250
@@ -1672,4 +1698,3 @@ class ResultsPrecalActivity : ComponentActivity() {
         )
     }
 }
-

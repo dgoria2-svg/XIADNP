@@ -32,14 +32,13 @@ class PrecalLineView @JvmOverloads constructor(
     private val paintLine = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
         strokeWidth = dp(2f)
-        // Colores del framework (android.R) para no depender de recursos propios.
-        color = ContextCompat.getColor(ctx, android.R.color.holo_red_light)
+        color = ContextCompat.getColor(ctx, com.dg.precaldnp.R.color.trace_detected)
         strokeJoin = Paint.Join.ROUND
         strokeCap  = Paint.Cap.ROUND
     }
     private val paintCenter = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.FILL
-        color = ContextCompat.getColor(ctx, android.R.color.holo_green_dark)
+        color = ContextCompat.getColor(ctx, com.dg.precaldnp.R.color.md_primary)
     }
 
     // === Datos del buffer

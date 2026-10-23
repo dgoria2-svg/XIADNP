@@ -6,6 +6,7 @@ import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.util.Log
+import android.view.View
 import android.widget.Button
 import android.widget.ImageView
 import android.widget.TextView
@@ -30,16 +31,16 @@ class ResultsActivity : ComponentActivity() {
         const val KEY_RESULT = "key_measurement_result"
         private const val STATE_RESULT = "state_result"
 
-        // RAW (still original que querés conservar)
+        // RAW (still original que querÃ©s conservar)
         const val KEY_IMAGE_URI = "KEY_IMAGE_URI"
 
-        // DEBUG (por si querés ver dumps)
+        // DEBUG (por si querÃ©s ver dumps)
         const val EXTRA_DEBUG_URI_3250 = "EXTRA_DEBUG_URI_3250"
 
         const val EXTRA_MANUAL_BOX_SESSION_3250 = "EXTRA_MANUAL_BOX_SESSION_3250"
         private const val STATE_AUTO_BASE_3250 = "STATE_AUTO_BASE_3250"
 
-        // ✅ order id (solo para mostrar en texto)
+        // âœ… order id (solo para mostrar en texto)
         const val EXTRA_ORDER_ID_3250 = "extra_order_id_3250"
         const val EXTRA_FIL_URI_3250 = "extra_fil_uri_3250"
         const val EXTRA_FLAT_FIL_URI_3250 = "extra_flat_fil_uri_3250"
@@ -74,7 +75,7 @@ class ResultsActivity : ComponentActivity() {
                 ManualBoxActivity3250.EXTRA_FINAL_URI_3250
             )
             if (corrected3250 == null || uriText3250.isNullOrBlank()) {
-                Toast.makeText(this, "No se aplicó el ajuste", Toast.LENGTH_LONG).show()
+                Toast.makeText(this, "No se aplicÃ³ el ajuste", Toast.LENGTH_LONG).show()
                 return@registerForActivityResult
             }
             val updatedUri3250 = parseUriForView(uriText3250)
@@ -85,6 +86,7 @@ class ResultsActivity : ComponentActivity() {
             iv.setImageDrawable(null)
             iv.setImageURI(updatedUri3250)
             tvMetrics.text = buildMetricsText(corrected3250, orderId3250)
+            bindMetricViews3250(corrected3250, orderId3250)
             btnShare.isEnabled = !sourceFilUri3250.isNullOrBlank()
         }
 
@@ -105,7 +107,7 @@ class ResultsActivity : ComponentActivity() {
         btnAdjust3250 = findViewById(R.id.btnAdjustBox3250)
         manualSessionPath3250 = intent.getStringExtra(EXTRA_MANUAL_BOX_SESSION_3250)
 
-        // ✅ order id (viene del launcher, NO del pipeline)
+        // âœ… order id (viene del launcher, NO del pipeline)
         orderId3250 = intent.getStringExtra(EXTRA_ORDER_ID_3250)
         sourceFilUri3250 = intent.getStringExtra(EXTRA_FIL_URI_3250)
         flatFilUri3250 = intent.getStringExtra(EXTRA_FLAT_FIL_URI_3250)
@@ -363,7 +365,7 @@ class ResultsActivity : ComponentActivity() {
     private fun bindUi(imgUri: Uri?, rawExtra: String?, dbgExtra: String?) {
         iv.contentDescription = getString(R.string.results_image_cd)
 
-        // reset para evitar “cache visual” raro en algunos devices
+        // reset para evitar â€œcache visualâ€ raro en algunos devices
         iv.setImageDrawable(null)
         if (imgUri != null) iv.setImageURI(imgUri)
 
@@ -376,7 +378,21 @@ class ResultsActivity : ComponentActivity() {
             orderId = orderId3250
         )
 
-        btnShare.isEnabled = (shareUri != null && result != null && !sourceFilUri3250.isNullOrBlank())
+        val currentResult3250 = result
+
+        findViewById<View>(R.id.layoutMetricsDnp).visibility =
+            if (currentResult3250 != null) View.VISIBLE else View.GONE
+
+        tvMetrics.visibility =
+            if (currentResult3250 != null) View.GONE else View.VISIBLE
+
+        currentResult3250?.let { validResult3250 ->
+            bindMetricViews3250(validResult3250, orderId3250)
+        }
+
+        btnShare.isEnabled =
+            (shareUri != null && currentResult3250 != null && !sourceFilUri3250.isNullOrBlank())
+
         btnNext.isEnabled = true
     }
 
@@ -482,6 +498,59 @@ class ResultsActivity : ComponentActivity() {
         }
     }
 
+    private fun bindMetricViews3250(r: MeasurementResult, orderId: String?) {
+        fun f(x: Double): String =
+            if (x.isFinite()) String.format(Locale.US, "%.2f", x) else "-"
+
+        fun prefer(primary: Double, fallback: Double): Double =
+            if (primary.isFinite()) primary else fallback
+
+        val total3250 =
+            if (r.dnpOdMm.isFinite() && r.dnpOiMm.isFinite())
+                r.dnpOdMm + r.dnpOiMm
+            else Double.NaN
+
+        findViewById<TextView>(R.id.tvOrderDnp).apply {
+            visibility = if (orderId.isNullOrBlank()) View.GONE else View.VISIBLE
+            text = if (orderId.isNullOrBlank()) ""
+                   else getString(R.string.results_order_fmt, orderId)
+        }
+
+        findViewById<TextView>(R.id.tvDnpTotal).text =
+            getString(R.string.results_mm_fmt, f(total3250))
+
+        fun row(id: Int, label: Int, od: Double, oi: Double) {
+            val view = findViewById<View>(id)
+            view.findViewById<TextView>(R.id.tvRowLabel).setText(label)
+            view.findViewById<TextView>(R.id.tvRowOd).text = f(od)
+            view.findViewById<TextView>(R.id.tvRowOi).text = f(oi)
+        }
+
+        row(R.id.rowDnp, R.string.results_row_dnp, r.dnpOdMm, r.dnpOiMm)
+        row(R.id.rowHeight, R.string.results_row_height, r.altOdMm, r.altOiMm)
+        row(R.id.rowDiam, R.string.results_row_diam, r.diamUtilOdMm, r.diamUtilOiMm)
+
+        fun cell(id: Int, label: Int, value: Double) {
+            val view = findViewById<View>(id)
+            view.findViewById<TextView>(R.id.tvCellLabel).setText(label)
+            view.findViewById<TextView>(R.id.tvCellValue).text = f(value)
+        }
+
+        cell(R.id.cellA, R.string.results_frame_a,
+            prefer(r.filHboxMm3250, r.anchoMm))
+        cell(R.id.cellB, R.string.results_frame_b,
+            prefer(r.filVboxMm3250, r.altoMm))
+        cell(R.id.cellDiag, R.string.results_frame_diag,
+            prefer(r.filEyeSizeMm3250, r.diagMayorMm))
+
+        // Único puente oficial del resultado.
+        cell(R.id.cellBridge, R.string.results_frame_bridge,
+            r.puenteOmaMm3250)
+
+        // Puente DNP: diagnóstico diferenciado, no sustituye al OMA.
+        cell(R.id.cellBridgeDnp, R.string.results_frame_bridge_dnp,
+            r.puenteDnpMm3250)
+    }
     private fun buildMetricsText(r: MeasurementResult, orderId: String?): String {
         fun f(x: Double) = if (x.isFinite()) String.format(Locale.US, "%.2f", x) else "-"
 

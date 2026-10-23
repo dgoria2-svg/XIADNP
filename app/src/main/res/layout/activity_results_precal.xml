@@ -6,16 +6,16 @@
     android:id="@+id/rootResultsPrecal"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
+    android:background="?android:attr/colorBackground"
     tools:context="com.dg.precaldnp.ui.ResultsPrecalActivity">
 
     <!-- Zona de preview: foto + trazos -->
     <FrameLayout
         android:id="@+id/framePreview"
         android:layout_width="0dp"
-        android:layout_height="0dp"
+        android:layout_height="300dp"
         android:background="@android:color/black"
         app:layout_constraintTop_toTopOf="parent"
-        app:layout_constraintBottom_toTopOf="@id/tvMetrics"
         app:layout_constraintStart_toStartOf="parent"
         app:layout_constraintEnd_toEndOf="parent">
 
@@ -28,7 +28,7 @@
             android:adjustViewBounds="true"
             tools:src="@drawable/ic_launcher_background" />
 
-        <!-- Trazo rojo del contorno detectado -->
+        <!-- Trazo del contorno detectado -->
         <com.dg.precaldnp.ui.PrecalLineView
             android:id="@+id/traceView"
             android:layout_width="match_parent"
@@ -45,6 +45,57 @@
             android:focusable="false"
             android:visibility="visible" />
 
+        <!-- Lente escaneada: OD / OI -->
+        <LinearLayout
+            android:id="@+id/layoutCapturedLensSelector3250"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_gravity="top|center_horizontal"
+            android:layout_marginTop="12dp"
+            android:background="@drawable/bg_card"
+            android:elevation="4dp"
+            android:gravity="center"
+            android:orientation="vertical"
+            android:paddingHorizontal="16dp"
+            android:paddingTop="8dp"
+            android:paddingBottom="4dp">
+
+            <TextView
+                android:id="@+id/tvCapturedLensSideTitle3250"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:gravity="center"
+                android:text="@string/results_precal_captured_lens_title"
+                android:textAppearance="@style/TextAppearance.MedirDNP.Label" />
+
+            <RadioGroup
+                android:id="@+id/rgCapturedLensSide3250"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:gravity="center"
+                android:orientation="horizontal">
+
+                <RadioButton
+                    android:id="@+id/rbCapturedLensOd3250"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginEnd="20dp"
+                    android:buttonTint="?attr/colorPrimary"
+                    android:checked="true"
+                    android:text="@string/results_precal_lens_od"
+                    android:textColor="?attr/colorOnSurface" />
+
+                <RadioButton
+                    android:id="@+id/rbCapturedLensOi3250"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:buttonTint="?attr/colorPrimary"
+                    android:text="@string/results_precal_lens_oi"
+                    android:textColor="?attr/colorOnSurface" />
+
+            </RadioGroup>
+        </LinearLayout>
+
         <!-- Pensador: overlay semitransparente con spinner y texto -->
         <LinearLayout
             android:id="@+id/panelThinking"
@@ -52,7 +103,8 @@
             android:layout_height="match_parent"
             android:gravity="center"
             android:orientation="vertical"
-            android:background="#80000000"
+            android:background="#B30B0D10"
+            android:elevation="8dp"
             android:visibility="gone">
 
             <ProgressBar
@@ -68,298 +120,287 @@
                 android:textColor="@android:color/white" />
         </LinearLayout>
 
-        <!-- Botón DNP sobre la imagen (abajo a la derecha) -->
-        <Button
-            android:id="@+id/btnDnp"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_margin="16dp"
-            android:background="@drawable/btn_dnp_primary"
-            android:text="@string/results_precal_measure_dnp"
-            android:textColor="@android:color/white"
-            android:textAllCaps="false"
-            android:enabled="true"
-            android:paddingHorizontal="16dp"
-            android:paddingVertical="8dp"
-            android:layout_gravity="bottom|end" />
     </FrameLayout>
 
-
-    <!-- Estado / métricas -->
-    <TextView
-        android:id="@+id/tvMetrics"
+    <ScrollView
+        android:id="@+id/scrollResults"
         android:layout_width="0dp"
-        android:layout_height="wrap_content"
-        android:layout_marginHorizontal="16dp"
-        android:layout_marginTop="8dp"
-        android:text="@string/results_precal_status_ok"
-        android:textAppearance="?attr/textAppearanceBodyMedium"
+        android:layout_height="0dp"
+        android:clipToPadding="false"
         app:layout_constraintTop_toBottomOf="@id/framePreview"
-        app:layout_constraintStart_toStartOf="parent"
-        app:layout_constraintEnd_toEndOf="parent"
-        tools:text="HBOX 52.3 · VBOX 40.1 · CIRC 55.0 · eje 0°" />
-
-    <LinearLayout
-        android:id="@+id/layoutCapturedLensSelector3250"
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:layout_marginTop="8dp"
-        android:background="#E6FFFFFF"
-        android:elevation="4dp"
-        android:gravity="center"
-        android:orientation="vertical"
-        android:paddingStart="16dp"
-        android:paddingTop="6dp"
-        android:paddingEnd="16dp"
-        android:paddingBottom="6dp"
-        app:layout_constraintTop_toTopOf="parent"
+        app:layout_constraintBottom_toTopOf="@id/layoutButtons"
         app:layout_constraintStart_toStartOf="parent"
         app:layout_constraintEnd_toEndOf="parent">
-
-        <TextView
-            android:id="@+id/tvCapturedLensSideTitle3250"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:gravity="center"
-            android:text="@string/results_precal_captured_lens_title"
-            android:textColor="#202124"
-            android:textSize="16sp"
-            android:textStyle="bold" />
-
-        <RadioGroup
-            android:id="@+id/rgCapturedLensSide3250"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="2dp"
-            android:gravity="center"
-            android:orientation="horizontal">
-
-            <RadioButton
-                android:id="@+id/rbCapturedLensOd3250"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginEnd="20dp"
-                android:checked="true"
-                android:text="@string/results_precal_lens_od"
-                android:textColor="#202124" />
-
-            <RadioButton
-                android:id="@+id/rbCapturedLensOi3250"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:text="@string/results_precal_lens_oi"
-                android:textColor="#202124" />
-
-        </RadioGroup>
-
-    </LinearLayout>
-    <!-- Rotador del FIL -->
-    <LinearLayout
-        android:id="@+id/layoutRotate"
-        android:layout_width="0dp"
-        android:layout_height="wrap_content"
-        android:layout_marginHorizontal="16dp"
-        android:layout_marginTop="8dp"
-        android:orientation="vertical"
-        app:layout_constraintTop_toBottomOf="@id/tvMetrics"
-        app:layout_constraintStart_toStartOf="parent"
-        app:layout_constraintEnd_toEndOf="parent">
-
-        <TextView
-            android:id="@+id/tvRotateLabel"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:text="@string/results_precal_rotate_label"
-            android:textAppearance="?attr/textAppearanceBodySmall" />
-
-        <SeekBar
-            android:id="@+id/seekRotate"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content" />
-
-        <TextView
-            android:id="@+id/tvEstimatedCurve3250"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:text="@string/results_precal_estimated_curve_unavailable"
-            android:textAppearance="?attr/textAppearanceBodyMedium" />
-    </LinearLayout>
-
-    <!-- Número de orden -->
-    <EditText
-        android:id="@+id/etOrderNumber"
-        android:layout_width="0dp"
-        android:layout_height="wrap_content"
-        android:layout_marginHorizontal="16dp"
-        android:layout_marginTop="8dp"
-        android:autofillHints="1234"
-        android:hint="@string/results_precal_order_label"
-        android:inputType="number"
-        android:minHeight="48dp"
-        app:layout_constraintEnd_toEndOf="parent"
-        app:layout_constraintStart_toStartOf="parent"
-        app:layout_constraintTop_toBottomOf="@id/layoutCurveProfile" />
-
-    <LinearLayout
-        android:id="@+id/layoutCurveProfile"
-        android:layout_width="0dp"
-        android:layout_height="wrap_content"
-        android:layout_marginHorizontal="16dp"
-        android:layout_marginTop="8dp"
-        android:orientation="vertical"
-        app:layout_constraintTop_toBottomOf="@id/layoutRotate"
-        app:layout_constraintStart_toStartOf="parent"
-        app:layout_constraintEnd_toEndOf="parent">
-
-        <TextView
-            android:id="@+id/tvCurveProfileLabel"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:text="@string/results_precal_curve_profile_label"
-            android:textAppearance="?attr/textAppearanceBodySmall" />
 
         <LinearLayout
-            android:id="@+id/layoutCurveProfileCards3250"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="4dp"
-            android:orientation="horizontal">
+            android:orientation="vertical"
+            android:paddingHorizontal="20dp"
+            android:paddingTop="14dp"
+            android:paddingBottom="12dp">
 
-            <LinearLayout
-                android:id="@+id/cardCurveNormal3250"
-                android:layout_width="0dp"
+            <!-- Estado / métricas -->
+            <TextView
+                android:id="@+id/tvMetrics"
+                android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:minHeight="116dp"
-                android:layout_marginEnd="6dp"
-                android:layout_weight="1"
-                android:background="@drawable/bg_fil_profile_card_3250"
-                android:clickable="true"
-                android:contentDescription="@string/fil_profile_normal_cd"
-                android:focusable="true"
-                android:foreground="?attr/selectableItemBackground"
-                android:gravity="center"
-                android:orientation="vertical"
-                android:padding="8dp">
+                android:fontFamily="monospace"
+                android:text="@string/results_precal_status_ok"
+                android:textColor="?attr/colorOnSurface"
+                android:textSize="13sp"
+                android:lineSpacingMultiplier="1.3"
+                tools:text="HBOX 52.3 · VBOX 40.1 · CIRC 55.0 · eje 0°" />
 
-                <ImageView
-                    android:id="@+id/imgCurveNormal3250"
+            <!-- Rotador del FIL -->
+            <LinearLayout
+                android:id="@+id/layoutRotate"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="18dp"
+                android:orientation="vertical">
+
+                <LinearLayout
                     android:layout_width="match_parent"
-                    android:layout_height="58dp"
-                    android:adjustViewBounds="true"
-                    android:importantForAccessibility="no"
-                    android:scaleType="fitCenter"
-                    android:src="@drawable/ic_frame_normal_base4_3250" />
+                    android:layout_height="wrap_content"
+                    android:orientation="horizontal">
+
+                    <TextView
+                        android:id="@+id/tvRotateLabel"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:text="@string/results_precal_rotate_label"
+                        android:textAppearance="@style/TextAppearance.MedirDNP.Label" />
+
+                    <TextView
+                        android:id="@+id/tvRotateValue"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:fontFamily="monospace"
+                        android:textColor="?attr/colorPrimary"
+                        android:textSize="13sp"
+                        tools:text="+0°" />
+                </LinearLayout>
+
+                <SeekBar
+                    android:id="@+id/seekRotate"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="2dp"
+                    android:progressTint="?attr/colorPrimary"
+                    android:progressBackgroundTint="@color/md_border"
+                    android:thumbTint="?attr/colorPrimary" />
 
                 <TextView
-                    android:id="@+id/tvCurveNormalTitle3250"
+                    android:id="@+id/tvEstimatedCurve3250"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="4dp"
-                    android:text="@string/fil_profile_normal"
-                    android:textAppearance="?attr/textAppearanceBodyMedium" />
-
-                <TextView
-                    android:id="@+id/tvCurveNormalSubtitle3250"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:text="@string/fil_profile_normal_subtitle"
-                    android:textAppearance="?attr/textAppearanceBodySmall" />
+                    android:fontFamily="monospace"
+                    android:text="@string/results_precal_estimated_curve_unavailable"
+                    android:textColor="?attr/colorOnSurface"
+                    android:textSize="13sp" />
             </LinearLayout>
 
+            <!-- Tipo de armazón (curva base) -->
             <LinearLayout
-                android:id="@+id/cardCurveWrap3250"
-                android:layout_width="0dp"
+                android:id="@+id/layoutCurveProfile"
+                android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:minHeight="116dp"
-                android:layout_marginStart="6dp"
-                android:layout_weight="1"
-                android:background="@drawable/bg_fil_profile_card_3250"
-                android:clickable="true"
-                android:contentDescription="@string/fil_profile_wrap_cd"
-                android:focusable="true"
-                android:foreground="?attr/selectableItemBackground"
-                android:gravity="center"
-                android:orientation="vertical"
-                android:padding="8dp">
+                android:layout_marginTop="16dp"
+                android:orientation="vertical">
 
-                <ImageView
-                    android:id="@+id/imgCurveWrap3250"
+                <TextView
+                    android:id="@+id/tvCurveProfileLabel"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="@string/results_precal_curve_profile_label"
+                    android:textAppearance="@style/TextAppearance.MedirDNP.Label" />
+
+                <LinearLayout
+                    android:id="@+id/layoutCurveProfileCards3250"
                     android:layout_width="match_parent"
-                    android:layout_height="58dp"
-                    android:adjustViewBounds="true"
-                    android:importantForAccessibility="no"
-                    android:scaleType="fitCenter"
-                    android:src="@drawable/ic_frame_wrap_base8_3250" />
-
-                <TextView
-                    android:id="@+id/tvCurveWrapTitle3250"
-                    android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="4dp"
-                    android:text="@string/fil_profile_wrap"
-                    android:textAppearance="?attr/textAppearanceBodyMedium" />
+                    android:layout_marginTop="6dp"
+                    android:orientation="horizontal">
 
-                <TextView
-                    android:id="@+id/tvCurveWrapSubtitle3250"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:text="@string/fil_profile_wrap_subtitle"
-                    android:textAppearance="?attr/textAppearanceBodySmall" />
+                    <LinearLayout
+                        android:id="@+id/cardCurveNormal3250"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:minHeight="112dp"
+                        android:layout_marginEnd="6dp"
+                        android:layout_weight="1"
+                        android:background="@drawable/bg_fil_profile_card_3250"
+                        android:clickable="true"
+                        android:contentDescription="@string/fil_profile_normal_cd"
+                        android:focusable="true"
+                        android:foreground="?attr/selectableItemBackground"
+                        android:gravity="center"
+                        android:orientation="vertical"
+                        android:padding="12dp">
+
+                        <ImageView
+                            android:id="@+id/imgCurveNormal3250"
+                            android:layout_width="match_parent"
+                            android:layout_height="34dp"
+                            android:adjustViewBounds="true"
+                            android:importantForAccessibility="no"
+                            android:scaleType="fitCenter"
+                            android:src="@drawable/ic_frame_normal_base4_3250" />
+
+                        <TextView
+                            android:id="@+id/tvCurveNormalTitle3250"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="8dp"
+                            android:fontFamily="sans-serif-medium"
+                            android:text="@string/fil_profile_normal"
+                            android:textSize="13.5sp" />
+
+                        <TextView
+                            android:id="@+id/tvCurveNormalSubtitle3250"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:fontFamily="monospace"
+                            android:text="@string/fil_profile_normal_subtitle"
+                            android:textSize="11sp" />
+                    </LinearLayout>
+
+                    <LinearLayout
+                        android:id="@+id/cardCurveWrap3250"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:minHeight="112dp"
+                        android:layout_marginStart="6dp"
+                        android:layout_weight="1"
+                        android:background="@drawable/bg_fil_profile_card_3250"
+                        android:clickable="true"
+                        android:contentDescription="@string/fil_profile_wrap_cd"
+                        android:focusable="true"
+                        android:foreground="?attr/selectableItemBackground"
+                        android:gravity="center"
+                        android:orientation="vertical"
+                        android:padding="12dp">
+
+                        <ImageView
+                            android:id="@+id/imgCurveWrap3250"
+                            android:layout_width="match_parent"
+                            android:layout_height="34dp"
+                            android:adjustViewBounds="true"
+                            android:importantForAccessibility="no"
+                            android:scaleType="fitCenter"
+                            android:src="@drawable/ic_frame_wrap_base8_3250" />
+
+                        <TextView
+                            android:id="@+id/tvCurveWrapTitle3250"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="8dp"
+                            android:fontFamily="sans-serif-medium"
+                            android:text="@string/fil_profile_wrap"
+                            android:textSize="13.5sp" />
+
+                        <TextView
+                            android:id="@+id/tvCurveWrapSubtitle3250"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:fontFamily="monospace"
+                            android:text="@string/fil_profile_wrap_subtitle"
+                            android:textSize="11sp" />
+                    </LinearLayout>
+                </LinearLayout>
             </LinearLayout>
+
+            <!-- Número de orden -->
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="16dp"
+                android:layout_marginBottom="6dp"
+                android:labelFor="@id/etOrderNumber"
+                android:text="@string/results_precal_order_label"
+                android:textAppearance="@style/TextAppearance.MedirDNP.Label" />
+
+            <EditText
+                android:id="@+id/etOrderNumber"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:autofillHints="1234"
+                android:background="@drawable/bg_input"
+                android:fontFamily="monospace"
+                android:hint="@string/results_precal_order_hint"
+                android:inputType="number"
+                android:minHeight="48dp"
+                android:paddingHorizontal="14dp"
+                android:textColor="?attr/colorOnSurface"
+                android:textSize="15sp" />
+
+            <!-- Siguiente paso: medir DNP en la cara -->
+            <Button
+                android:id="@+id/btnDnp"
+                style="@style/Widget.MedirDNP.Button"
+                android:layout_width="match_parent"
+                android:layout_height="52dp"
+                android:layout_marginTop="16dp"
+                android:background="@drawable/btn_outline"
+                android:text="@string/results_precal_measure_dnp"
+                android:textColor="?attr/colorPrimary" />
+
         </LinearLayout>
-    </LinearLayout>
+    </ScrollView>
 
     <!-- Botonera inferior -->
     <LinearLayout
         android:id="@+id/layoutButtons"
         android:layout_width="0dp"
         android:layout_height="wrap_content"
-        android:layout_marginHorizontal="16dp"
-        android:layout_marginTop="12dp"
-        android:layout_marginBottom="16dp"
+        android:layout_marginHorizontal="20dp"
+        android:layout_marginTop="10dp"
+        android:layout_marginBottom="20dp"
         android:orientation="horizontal"
         android:gravity="center"
-        app:layout_constraintTop_toBottomOf="@id/etOrderNumber"
+        app:layout_constraintBottom_toBottomOf="parent"
         app:layout_constraintStart_toStartOf="parent"
-        app:layout_constraintEnd_toEndOf="parent"
-        app:layout_constraintBottom_toBottomOf="parent">
+        app:layout_constraintEnd_toEndOf="parent">
 
         <Button
             android:id="@+id/btnSaveFil"
+            style="@style/Widget.MedirDNP.Button"
             android:layout_width="0dp"
-            android:layout_height="wrap_content"
+            android:layout_height="50dp"
             android:layout_weight="1"
             android:background="@drawable/btn_primary"
             android:textColor="@android:color/white"
-            android:paddingVertical="10dp"
+            android:textSize="13.5sp"
             android:text="@string/results_precal_save"
             android:enabled="false" />
 
         <Button
             android:id="@+id/btnShareFil"
+            style="@style/Widget.MedirDNP.Button"
             android:layout_width="0dp"
-            android:layout_height="wrap_content"
+            android:layout_height="50dp"
             android:layout_marginStart="8dp"
             android:layout_weight="1"
-            android:background="@drawable/btn_primary"
+            android:background="@drawable/btn_secondary"
             android:textColor="@android:color/white"
-            android:paddingVertical="10dp"
+            android:textSize="13.5sp"
             android:text="@string/results_precal_share"
             android:enabled="false" />
 
         <Button
             android:id="@+id/btnMenu"
+            style="@style/Widget.MedirDNP.Button"
             android:layout_width="0dp"
-            android:layout_height="wrap_content"
+            android:layout_height="50dp"
             android:layout_marginStart="8dp"
             android:layout_weight="1"
             android:background="@drawable/btn_outline"
             android:textColor="?attr/colorPrimary"
-            android:paddingVertical="10dp"
+            android:textSize="13.5sp"
             android:text="@string/common_back" />
     </LinearLayout>
-
-    <androidx.constraintlayout.widget.Guideline android:layout_width="wrap_content"
-        android:layout_height="wrap_content" />
 
 </androidx.constraintlayout.widget.ConstraintLayout>

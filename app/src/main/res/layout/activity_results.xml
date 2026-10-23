@@ -2,69 +2,312 @@
 <androidx.constraintlayout.widget.ConstraintLayout
     xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
+    xmlns:tools="http://schemas.android.com/tools"
     android:id="@+id/rootResults"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:padding="12dp">
+    android:background="?android:attr/colorBackground"
+    tools:context="com.dg.precaldnp.ui.ResultsActivity">
 
-    <ImageView
-        android:id="@+id/ivResult"
+    <!-- Foto anotada -->
+    <FrameLayout
+        android:id="@+id/framePreviewDnp"
+        android:layout_width="0dp"
+        android:layout_height="300dp"
+        android:background="@android:color/black"
+        app:layout_constraintTop_toTopOf="parent"
+        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintEnd_toEndOf="parent">
+
+        <ImageView
+            android:id="@+id/ivResult"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:adjustViewBounds="true"
+            android:scaleType="fitCenter"
+            android:contentDescription="@string/results_image_cd" />
+    </FrameLayout>
+
+    <ScrollView
+        android:id="@+id/scrollResultsDnp"
         android:layout_width="0dp"
         android:layout_height="0dp"
-        android:adjustViewBounds="true"
-        android:scaleType="fitCenter"
-        android:contentDescription="@string/results_image_cd"
-        app:layout_constraintTop_toTopOf="parent"
-        app:layout_constraintBottom_toTopOf="@id/tvMetrics"
-        app:layout_constraintStart_toStartOf="parent"
-        app:layout_constraintEnd_toEndOf="parent" />
-
-    <TextView
-        android:id="@+id/tvMetrics"
-        android:layout_width="0dp"
-        android:layout_height="wrap_content"
-        android:text="@string/results_metrics_title"
-        android:textSize="16sp"
-        android:padding="8dp"
-        app:layout_constraintTop_toBottomOf="@id/ivResult"
-        app:layout_constraintBottom_toTopOf="@id/btnAdjustBox3250"
-        app:layout_constraintStart_toStartOf="parent"
-        app:layout_constraintEnd_toEndOf="parent"/>
-
-    <Button
-        android:id="@+id/btnAdjustBox3250"
-        android:layout_width="0dp"
-        android:layout_height="wrap_content"
-        android:text="Ajustar límites del BOX (OD / OI)"
-        app:layout_constraintTop_toBottomOf="@id/tvMetrics"
+        android:clipToPadding="false"
+        app:layout_constraintTop_toBottomOf="@id/framePreviewDnp"
         app:layout_constraintBottom_toTopOf="@id/gButtons"
         app:layout_constraintStart_toStartOf="parent"
-        app:layout_constraintEnd_toEndOf="parent" />
+        app:layout_constraintEnd_toEndOf="parent">
 
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical"
+            android:paddingHorizontal="20dp"
+            android:paddingTop="16dp"
+            android:paddingBottom="12dp">
+
+            <!-- Medidas estructuradas (se ocultan en modo debug) -->
+            <LinearLayout
+                android:id="@+id/layoutMetricsDnp"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical">
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="horizontal"
+                    android:gravity="center_vertical">
+
+                    <TextView
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:text="@string/results_section_measures"
+                        android:textAppearance="@style/TextAppearance.MedirDNP.Label" />
+
+                    <TextView
+                        android:id="@+id/tvOrderDnp"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:fontFamily="monospace"
+                        android:textColor="@color/md_on_surface_muted"
+                        android:textSize="12.5sp"
+                        tools:text="Orden 1234" />
+                </LinearLayout>
+
+                <!-- DNP total -->
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="10dp"
+                    android:background="@drawable/bg_card_highlight"
+                    android:orientation="horizontal"
+                    android:gravity="center_vertical"
+                    android:padding="14dp">
+
+                    <TextView
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:fontFamily="sans-serif-medium"
+                        android:text="@string/results_dnp_total"
+                        android:textColor="@color/md_primary_press"
+                        android:textSize="14.5sp" />
+
+                    <TextView
+                        android:id="@+id/tvDnpTotal"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:fontFamily="monospace"
+                        android:textColor="@color/md_primary_press"
+                        android:textSize="24sp"
+                        tools:text="63.00 mm" />
+                </LinearLayout>
+
+                <!-- Por ojo: OD / OI -->
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="10dp"
+                    android:background="@drawable/bg_card"
+                    android:orientation="vertical"
+                    android:paddingHorizontal="14dp"
+                    android:paddingVertical="12dp">
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:orientation="horizontal"
+                        android:gravity="center_vertical">
+
+                        <Space
+                            android:layout_width="0dp"
+                            android:layout_height="0dp"
+                            android:layout_weight="1" />
+
+                        <FrameLayout
+                            android:layout_width="84dp"
+                            android:layout_height="wrap_content">
+
+                            <TextView
+                                android:layout_width="wrap_content"
+                                android:layout_height="22dp"
+                                android:layout_gravity="end"
+                                android:background="@drawable/bg_pill_od"
+                                android:fontFamily="sans-serif-medium"
+                                android:gravity="center"
+                                android:paddingHorizontal="10dp"
+                                android:text="@string/results_eye_od"
+                                android:textColor="@color/md_primary_press"
+                                android:textSize="12sp" />
+                        </FrameLayout>
+
+                        <FrameLayout
+                            android:layout_width="84dp"
+                            android:layout_height="wrap_content">
+
+                            <TextView
+                                android:layout_width="wrap_content"
+                                android:layout_height="22dp"
+                                android:layout_gravity="end"
+                                android:background="@drawable/bg_pill_oi"
+                                android:fontFamily="sans-serif-medium"
+                                android:gravity="center"
+                                android:paddingHorizontal="10dp"
+                                android:text="@string/results_eye_oi"
+                                android:textColor="@color/md_secondary_dark"
+                                android:textSize="12sp" />
+                        </FrameLayout>
+                    </LinearLayout>
+
+                    <include
+                        android:id="@+id/rowDnp"
+                        layout="@layout/item_results_eye_row" />
+
+                    <include
+                        android:id="@+id/rowHeight"
+                        layout="@layout/item_results_eye_row" />
+
+                    <include
+                        android:id="@+id/rowDiam"
+                        layout="@layout/item_results_eye_row" />
+                </LinearLayout>
+
+                <!-- Armazón -->
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="10dp"
+                    android:background="@drawable/bg_card"
+                    android:orientation="vertical"
+                    android:paddingHorizontal="14dp"
+                    android:paddingVertical="12dp">
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginBottom="8dp"
+                        android:text="@string/results_section_frame"
+                        android:textAppearance="@style/TextAppearance.MedirDNP.Label" />
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:orientation="horizontal">
+
+                        <include
+                            android:id="@+id/cellA"
+                            layout="@layout/item_results_frame_cell" />
+
+                        <include
+                            android:id="@+id/cellB"
+                            layout="@layout/item_results_frame_cell" />
+
+                        <include
+                            android:id="@+id/cellDiag"
+                            layout="@layout/item_results_frame_cell" />
+                    </LinearLayout>
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="10dp"
+                        android:orientation="horizontal">
+
+                        <include
+                            android:id="@+id/cellBridge"
+                            layout="@layout/item_results_frame_cell" />
+
+                        <include
+                            android:id="@+id/cellBridgeDnp"
+                            layout="@layout/item_results_frame_cell" />
+
+                        <Space
+                            android:layout_width="0dp"
+                            android:layout_height="0dp"
+                            android:layout_weight="1" />
+                    </LinearLayout>
+                </LinearLayout>
+            </LinearLayout>
+
+            <!-- Texto plano: solo modo debug (sin resultado) -->
+            <TextView
+                android:id="@+id/tvMetrics"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:fontFamily="monospace"
+                android:lineSpacingMultiplier="1.3"
+                android:text="@string/results_metrics_title"
+                android:textColor="?attr/colorOnSurface"
+                android:textSize="13sp"
+                android:visibility="gone" />
+
+
+        </LinearLayout>
+    </ScrollView>
+
+    <!-- Botonera inferior fija: ajuste manual + compartir / volver -->
     <LinearLayout
         android:id="@+id/gButtons"
         android:layout_width="0dp"
         android:layout_height="wrap_content"
-        android:orientation="horizontal"
-        android:gravity="center"
-        app:layout_constraintTop_toBottomOf="@id/btnAdjustBox3250"
+        android:layout_marginHorizontal="20dp"
+        android:layout_marginTop="10dp"
+        android:layout_marginBottom="20dp"
+        android:orientation="vertical"
         app:layout_constraintBottom_toBottomOf="parent"
         app:layout_constraintStart_toStartOf="parent"
         app:layout_constraintEnd_toEndOf="parent">
 
         <Button
-            android:id="@+id/btnShare"
-            android:layout_width="0dp"
-            android:layout_height="wrap_content"
-            android:layout_weight="1"
-            android:text="@string/common_share" />
+            android:id="@+id/btnAdjustBox3250"
+            style="@style/Widget.MedirDNP.Button"
+            android:layout_width="match_parent"
+            android:layout_height="48dp"
+            android:background="@drawable/btn_outline"
+            android:text="@string/results_adjust_box"
+            android:textColor="@color/btn_outline_text" />
 
-        <Button
-            android:id="@+id/btnNext"
-            android:layout_width="0dp"
+        <!-- Visible solo si no hay captura editable (falló un ojo) -->
+        <TextView
+            android:id="@+id/tvAdjustBoxUnavailable"
+            android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_weight="1"
-            android:text="@string/common_back" />
+            android:layout_marginTop="6dp"
+            android:gravity="center"
+            android:text="@string/results_adjust_unavailable_hint"
+            android:textColor="@color/md_on_surface_muted"
+            android:textSize="13sp"
+            android:visibility="gone" />
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:orientation="horizontal">
+
+            <Button
+                android:id="@+id/btnShare"
+                style="@style/Widget.MedirDNP.Button"
+                android:layout_width="0dp"
+                android:layout_height="50dp"
+                android:layout_weight="1"
+                android:background="@drawable/btn_secondary"
+                android:text="@string/common_share"
+                android:textColor="@android:color/white" />
+
+            <Button
+                android:id="@+id/btnNext"
+                style="@style/Widget.MedirDNP.Button"
+                android:layout_width="0dp"
+                android:layout_height="50dp"
+                android:layout_marginStart="8dp"
+                android:layout_weight="1"
+                android:background="@drawable/btn_outline"
+                android:text="@string/common_back"
+                android:textColor="?attr/colorPrimary" />
+        </LinearLayout>
     </LinearLayout>
 
 </androidx.constraintlayout.widget.ConstraintLayout>
