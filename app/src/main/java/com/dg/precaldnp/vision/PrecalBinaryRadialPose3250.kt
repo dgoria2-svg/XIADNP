@@ -67,7 +67,8 @@ object PrecalBinaryRadialPose3250 {
         val sector3250: String, val expected3250: Float,
         val candidates3250: FloatArray, val nearest3250: Float,
         val first3250: Float, val residual3250: Float, val weight3250: Float,
-        val within3250: Boolean, val continuous3250: Boolean
+        val within3250: Boolean, val continuous3250: Boolean,
+        val firstCongruent3250: Boolean, val firstState3250: String
     )
     data class Diagnostic3250(
         val rows3250: List<DiagnosticRay3250>,
@@ -91,7 +92,7 @@ object PrecalBinaryRadialPose3250 {
         )
         val tol3250 = max(1f, toleranceMm3250 * ppm3250)
         val rows3250 = ArrayList<DiagnosticRay3250>(RAYS3250 * 4)
-        val csv3250 = StringBuilder("eye,stage,ray,angleDeg,sector,expectedPx,firstPx,nearestPx,residualSignedPx,weight,withinTolerance,continuous,candidatesPx\n")
+        val csv3250 = StringBuilder("eye,stage,ray,angleDeg,sector,expectedPx,firstPx,nearestPx,residualSignedPx,weight,withinTolerance,continuous,firstCongruent,firstState,candidatesPx\n")
         fun record3250(
             eye3250: String, stage3250: String, pupil3250: Point3250,
             source3250: List<Point3250?>, pose3250: Pose3250,
@@ -99,6 +100,12 @@ object PrecalBinaryRadialPose3250 {
         ) {
             val expected3250 = projectedRadii3250(
                 projected3250(source3250, pose3250, center3250), pupil3250
+            )
+            val firstRadii3250 = FloatArray(RAYS3250) { j3250 ->
+                observed3250[j3250].firstOrNull() ?: Float.NaN
+            }
+            val congruence3250 = PrecalRadialCongruence3250.classify3250(
+                firstRadii3250, max(2.7f, ppm3250), minRun3250 = 3
             )
             for (i3250 in 0 until RAYS3250) {
                 val co3250 = COS3250[i3250]
@@ -116,12 +123,16 @@ object PrecalBinaryRadialPose3250 {
                 val within=residual.isFinite() && abs(residual)<=tol3250
                 val continuous=continuous3250.getOrElse(i3250){false}
                 rows3250.add(DiagnosticRay3250(eye3250,stage3250,i3250,sector3250,
-                    expected,hits.copyOf(),nearest,first,residual,weight3250,within,continuous))
+                    expected,hits.copyOf(),nearest,first,residual,weight3250,within,continuous,
+                    congruence3250.states3250[i3250] == PrecalRadialCongruence3250.State3250.CONGRUENT,
+                    congruence3250.states3250[i3250].name))
                 fun fmt(v:Float)=if(v.isFinite()) v.toString() else ""
                 csv3250.append(listOf(eye3250,stage3250,i3250.toString(),
                     (i3250 * 360.0/RAYS3250).toString(),sector3250,fmt(expected),
                     fmt(first),fmt(nearest),fmt(residual),weight3250.toString(),
                     within.toString(),continuous.toString(),
+                    (congruence3250.states3250[i3250] == PrecalRadialCongruence3250.State3250.CONGRUENT).toString(),
+                    congruence3250.states3250[i3250].name,
                     hits.joinToString("|")).joinToString(",")).append('\n')
             }
         }
@@ -143,7 +154,7 @@ object PrecalBinaryRadialPose3250 {
                 val sorted=valid.sorted()
                 val median=if(sorted.isNotEmpty()) sorted[sorted.size/2] else Float.NaN
                 val mae=if(valid.isNotEmpty()) valid.map{abs(it)}.average() else Double.NaN
-                appendLine("${group.key} rays=${items.size} within=${items.count{it.within3250}} continuous=${items.count{it.continuous3250}} signedMedian=$median mae=$mae")
+                appendLine("${group.key} rays=${items.size} within=${items.count{it.within3250}} continuous=${items.count{it.continuous3250}} firstCongruent=${items.count{it.firstCongruent3250}} firstJump=${items.count{it.firstState3250 == \"RADIAL_JUMP\"}} signedMedian=$median mae=$mae")
             }
             fun terms(p:Probe3250):String {
                 val od=p.od3250;val oi=p.oi3250
