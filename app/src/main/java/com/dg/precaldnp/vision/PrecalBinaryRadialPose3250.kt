@@ -154,7 +154,7 @@ object PrecalBinaryRadialPose3250 {
                 val sorted=valid.sorted()
                 val median=if(sorted.isNotEmpty()) sorted[sorted.size/2] else Float.NaN
                 val mae=if(valid.isNotEmpty()) valid.map{abs(it)}.average() else Double.NaN
-                appendLine("${group.key} rays=${items.size} within=${items.count{it.within3250}} continuous=${items.count{it.continuous3250}} firstCongruent=${items.count{it.firstCongruent3250}} firstJump=${items.count{it.firstState3250 == \"RADIAL_JUMP\"}} signedMedian=$median mae=$mae")
+                appendLine("${group.key} rays=${items.size} within=${items.count{it.within3250}} continuous=${items.count{it.continuous3250}} firstCongruent=${items.count{it.firstCongruent3250}} firstJump=${items.count{it.firstState3250 == "RADIAL_JUMP"}} signedMedian=$median mae=$mae")
             }
             fun terms(p:Probe3250):String {
                 val od=p.od3250;val oi=p.oi3250
