@@ -364,7 +364,7 @@ class StillCaptureActivity : ComponentActivity() {
                     )
                     .build()
 
-            // CAPTURA en ALTA calidad: no alteramos resolución, flash ni modo.
+            // Capture settings unchanged except flash switching between the two groups.
             imageCapture = ImageCapture.Builder()
                 .setTargetRotation(rotation3250)
                 .setFlashMode(ImageCapture.FLASH_MODE_OFF)
@@ -592,7 +592,7 @@ class StillCaptureActivity : ComponentActivity() {
 
             cfg3250 = PrecalBurst3250.Config3250(
                 maxShots3250 = 3,
-                delayMs3250 = 180L,
+                delayMs3250 = 0L, // no programmed wait
                 maxDecodeDim3250 = 2800,
                 archiveBurst3250 = archiveBurst3250,
                 captureGroup3250 = group3250
