@@ -5300,7 +5300,9 @@ object DnpFacePipeline3250 {
 
     private fun saveDebugBitmap3250(ctx: Context, bmp: Bitmap, namePrefix: String): String? {
         // Perfil visual cerrado para este experimento.
-        val allowed3250 = false // Solo cuatro PRECAL_Z03_POSE_* de la etapa activa
+        // Exportar exclusivamente la comparación V8/V10; mantener apagados
+        // todos los dumps antiguos para no penalizar CPU, disco ni memoria.
+        val allowed3250 = namePrefix.startsWith("V8_POLYS_V10_AUDIT_")
         if (!allowed3250) return null
 
         return try {
