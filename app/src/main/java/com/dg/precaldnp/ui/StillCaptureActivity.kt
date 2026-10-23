@@ -784,26 +784,24 @@ class StillCaptureActivity : ComponentActivity() {
             cameraId = cameraId,
             zoom = zoomRatio,
             refCircle = ref
-        )
-        Log.i(TAG, "PRECAL_DEMOLENS_BASELINE3250 method=test-jugoprex " +
-            "elapsedMs=${android.os.SystemClock.elapsedRealtime() - traceStart3250} " +
-            "valid=${metrics?.valid} " +
-            "points=${metrics?.outlineBuf?.size ?: 0}")
-
-            ?: return runOnUi {
-                exportFailedRectified3250("trace_null")
+        ) ?: run {
+            exportFailedRectified3250("trace_null")
+            return runOnUi {
                 deleteCacheFile3250(uri)
                 deleteCacheFile3250(rectifiedUri)
                 showProcessing(false)
-
                 Toast.makeText(
                     this,
                     getString(R.string.capture_trace_failed),
                     Toast.LENGTH_LONG
                 ).show()
-
                 finish()
             }
+        }
+        Log.i(TAG, "PRECAL_DEMOLENS_BASELINE3250 method=test-jugoprex " +
+            "elapsedMs=${android.os.SystemClock.elapsedRealtime() - traceStart3250} " +
+            "valid=${metrics.valid} " +
+            "points=${metrics.outlineBuf.size}")
 
 // ===== V6: rechazar resultado inválido =====
         if (!metrics.valid) {
