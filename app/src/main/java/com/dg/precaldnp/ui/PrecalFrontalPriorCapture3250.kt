@@ -154,13 +154,16 @@ object PrecalFrontalPriorCapture3250 {
             val bitmap=Bitmap.createBitmap(pixels,w3250,h3250,Bitmap.Config.ARGB_8888)
             try {
                 file.outputStream().use { check(bitmap.compress(Bitmap.CompressFormat.PNG,100,it)) }
-                // Solo la evidencia frontal util se publica en Galeria para
-                // verificar Precal. Las otras cuatro mascaras siguen en cache.
-                if (prefix == "front" &&
+                // Dos vistas comparables: RAW = toda la evidencia frontal;
+                // SOURCE = la evidencia seleccionada con la guia FIL.
+                // Solo DEBUG, sin recomputar ningun EdgeMap ni FIL.
+                if ((prefix == "front" || prefix == "front_raw") &&
                     (ctx3250.applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0) {
+                    val galleryName3250 = if (prefix == "front_raw")
+                        "PRECAL_FRONT_RAW_$stamp3250.png"
+                    else "PRECAL_FRONT_SOURCE_$stamp3250.png"
                     runCatching {
-                        PrecalRigidRadialAudit3250.savePng(ctx3250, bitmap,
-                            "PRECAL_FRONT_SOURCE_$stamp3250.png")
+                        PrecalRigidRadialAudit3250.savePng(ctx3250, bitmap, galleryName3250)
                     }.onFailure { Log.w("PRECAL_FRONT_PRIOR3250",
                         "galleryExportFailed=${it.message}", it) }
                 }
