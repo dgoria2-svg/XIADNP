@@ -218,8 +218,9 @@ object PrecalRigidRadialAudit3250 {
                     for (stage3250 in listOf("ZERO","BEST")) {
                         val pupil3250=if(eye3250=="OD")pupilOdLocal3250 else pupilOiLocal3250
                         val pixels3250=IntArray(w*h){ if(binary[it].toInt()!=0) Color.WHITE else Color.BLACK }
-                        val bmp3250=Bitmap.createBitmap(w,h,Bitmap.Config.ARGB_8888).apply {
-                            setPixels(pixels3250,0,w,0,0,w,h)\n                        }
+                        val bmp3250 = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888).apply {
+                            setPixels(pixels3250, 0, w, 0, 0, w, h)
+                                               }
                         try {
                             val canvas3250=Canvas(bmp3250)
                             val pen3250=Paint(Paint.ANTI_ALIAS_FLAG).apply{strokeWidth=1f}
