@@ -35,7 +35,8 @@ object PrecalBurst3250 {
         val maxShots3250: Int = 3,
         val delayMs3250: Long = 180L,
         val maxDecodeDim3250: Int = 2000,
-        val archiveBurst3250: Boolean = false
+        val archiveBurst3250: Boolean = false,
+        val captureGroup3250: String = "" // separate FIL and FRAME JPEG lifetimes
     )
 
     data class PoseEvaluation3250(
@@ -175,7 +176,8 @@ object PrecalBurst3250 {
 
             File(
                 ctx3250.cacheDir,
-                "precal_burst_3250"
+                if (cfg3250.captureGroup3250.isBlank()) "precal_burst_3250"
+                else "precal_burst_3250/${cfg3250.captureGroup3250}"
             )
                 .listFiles()
                 ?.forEach { staleFile3250 ->
@@ -733,7 +735,9 @@ object PrecalBurst3250 {
             val dir3250 =
                 File(
                     ctx3250.cacheDir,
-                    if (cfg3250.archiveBurst3250) "precal_burst_3250/$sessionId3250" else "precal_burst_3250"
+                    if (cfg3250.archiveBurst3250) "precal_burst_3250/$sessionId3250"
+                    else if (cfg3250.captureGroup3250.isBlank()) "precal_burst_3250"
+                    else "precal_burst_3250/${cfg3250.captureGroup3250}"
                 ).apply {
                     mkdirs()
                 }
