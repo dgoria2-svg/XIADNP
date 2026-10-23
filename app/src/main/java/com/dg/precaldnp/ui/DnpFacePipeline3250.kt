@@ -2510,19 +2510,6 @@ object DnpFacePipeline3250 {
         )
 
 
-        // DIBUJOS V8->V10 SHADOW: misma foto, mismos limites y polilineas.
-        v10FromV8Output3250?.drawableFit3250?.let { shadowFit3250 ->
-            dumpV8PolysV10Audit3250(
-                "OD_FROM_V8",edgePackOd3250.roiRectGlobal3250,officialEdgePolysOd3250,
-                radialHoleSelectionOd3250.arcLimitsAudit3250?.localV8SelectedPair3250,
-                shadowFit3250.placedOdUsed,shadowFit3250.pxPerMmOd3250
-            )
-            dumpV8PolysV10Audit3250(
-                "OI_FROM_V8",edgePackOi3250.roiRectGlobal3250,officialEdgePolysOi3250,
-                radialHoleSelectionOi3250.arcLimitsAudit3250?.localV8SelectedPair3250,
-                shadowFit3250.placedOiUsed,shadowFit3250.pxPerMmOi3250
-            )
-        }
         // ==============================================================
         // BINARIO #11 para el BOX editable. EdgeMap oficial INTACTO.
         // Sin experimentos #13/MIX, comparadores ni renders de auditoria.
@@ -2847,6 +2834,19 @@ object DnpFacePipeline3250 {
             }
         }
 
+        // DIBUJOS V8->V10 SHADOW: misma foto, mismos limites y polilineas.
+        v10FromV8Output3250?.drawableFit3250?.let { shadowFit3250 ->
+            dumpV8PolysV10Audit3250(
+                "OD_FROM_V8",edgePackOd3250.roiRectGlobal3250,officialEdgePolysOd3250,
+                radialHoleSelectionOd3250.arcLimitsAudit3250?.localV8SelectedPair3250,
+                shadowFit3250.placedOdUsed,shadowFit3250.pxPerMmOd3250
+            )
+            dumpV8PolysV10Audit3250(
+                "OI_FROM_V8",edgePackOi3250.roiRectGlobal3250,officialEdgePolysOi3250,
+                radialHoleSelectionOi3250.arcLimitsAudit3250?.localV8SelectedPair3250,
+                shadowFit3250.placedOiUsed,shadowFit3250.pxPerMmOi3250
+            )
+        }
         dumpV8PolysV10Audit3250(
             "OD", edgePackOd3250.roiRectGlobal3250, officialEdgePolysOd3250,
             radialHoleSelectionOd3250.arcLimitsAudit3250?.localV8SelectedPair3250,
