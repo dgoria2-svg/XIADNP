@@ -313,8 +313,11 @@ object PrecalRigidRadialAudit3250 {
                         val sx3250=(j3250%source.width).toFloat()
                         if ((sx3250>=split3250)!=eyeRight3250)continue
                         val sy3250=(j3250/source.width).toFloat()
-                        val q3250=proj3250.map3250(
-                            Point3250(sx3250,sy3250),eyeRight3250,poseEye3250)
+                        val neutral3250=proj3250.map3250(
+                            Point3250(sx3250,sy3250),eyeRight3250)
+                        val pivot3250=if (eyeRight3250) pupilOd3250 else pupilOi3250
+                        val q3250=PrecalBinaryRadialPose3250.projectPoint3250(
+                            neutral3250,poseEye3250,pivot3250)
                         val xx3250=q3250.x3250.roundToInt()
                         val yy3250=q3250.y3250.roundToInt()
                         if(xx3250 in 0 until w && yy3250 in 0 until h)
@@ -337,14 +340,14 @@ object PrecalRigidRadialAudit3250 {
                     image3250.setPixels(pixels3250,0,w,0,0,w,h)
                     val canvas3250=Canvas(image3250)
                     val pen3250=Paint(Paint.ANTI_ALIAS_FLAG).apply{strokeWidth=1.3f}
-                    for((rays3250,eyePose3250,frame3250) in listOf(
-                        Triple(raysOd3250,fitOd3250.pose3250,projOd3250),
-                        Triple(raysOi3250,fitOi3250.pose3250,projOi3250)
+                    for((rays3250,eyePose3250,pivot3250) in listOf(
+                        Triple(raysOd3250,fitOd3250.pose3250,pupilOd3250),
+                        Triple(raysOi3250,fitOi3250.pose3250,pupilOi3250)
                     )) {
                         pen3250.color=Color.CYAN
                         for(q3250 in rays3250) if(q3250!=null){
                             val z3250=PrecalBinaryRadialPose3250.projectPoint3250(
-                                q3250,eyePose3250,frame3250.center3250)
+                                q3250,eyePose3250,pivot3250)
                             canvas3250.drawPoint(z3250.x3250,z3250.y3250,pen3250)
                         }
                     }
