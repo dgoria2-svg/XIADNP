@@ -28,6 +28,7 @@ object PrecalFrontGuessRenderer3250 {
         poseRadialVeto3250: ByteArray? = null,
         irisOdDiameterPx3250: Float? = null,
         irisOiDiameterPx3250: Float? = null,
+        midlineXAt3250: ((Float) -> Float)? = null,
         onRegistered3250: (PrecalGuidedEvidence3250.Frame3250) -> Unit = {}
     ): String? = runCatching {
         require(prior3250.width3250 > 0 && prior3250.height3250 > 0 &&
@@ -42,17 +43,10 @@ object PrecalFrontGuessRenderer3250 {
             val raw3250 = DnpRgbHvScoreIdentifier3250.build3250(
                 ctx3250, still3250, roi3250, "PRECAL_FRONT_GUESS"
             )
-            PrecalRigidRadialAudit3250.save3250(
-                ctx3250, raw3250.identifiedEdgeU83250,
-                raw3250.width3250, raw3250.height3250,
-                source3250, prior3250, od3250, oi3250, guess3250,
-                roi3250, faceDepth3250, poseRadialVeto3250,
-                irisOdDiameterPx3250 = irisOdDiameterPx3250,
-                irisOiDiameterPx3250 = irisOiDiameterPx3250,
-                onRegistered3250 = onRegistered3250,
-                saveDiagnosticImages3250 = true,
-                saveRadialDiagnostics3250 = (ctx3250.applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0
-            )
+            onRegistered3250(PrecalNormalizedRegistration3250.register3250(
+                ctx3250,raw3250.identifiedEdgeU83250,raw3250.width3250,raw3250.height3250,
+                source3250,prior3250,od3250,oi3250,guess3250,roi3250,faceDepth3250,
+                poseRadialVeto3250,checkNotNull(midlineXAt3250){"Face sin midline"}))
         } finally {
             source3250.recycle()
         }
@@ -64,3 +58,4 @@ object PrecalFrontGuessRenderer3250 {
         null
     }
 }
+

@@ -23,10 +23,16 @@ data class PrecalFrontalPrior3250(
     val referenceVersion3250: String = "legacy_no_cross_reference",
     // EXTRA independent pose sampling mask: never projected into white/cyan
     // evidence or used for FIL/OMA/shape. Optional for old captures/tests.
-    val poseFitBinaryUri3250: String? = null
+    val poseFitBinaryUri3250: String? = null,
+    // Whole-crop normalization: pixels, FIL fits, crosses and radials share this frame.
+    val normalizedFilAxes3250: Boolean = false,
+    val normalizationRollRad3250: Float = 0f,
+    val bridgeCenter3250: Point3250? = null,
+    val bridgeGapMm3250: Float = Float.NaN
 ) : Serializable {
     data class Point3250(val x3250: Float, val y3250: Float) : Serializable
     data class Fit3250(val center3250: Point3250, val angleRad3250: Float,
         val mirrored3250: Boolean, val support3250: Float) : Serializable
     companion object { const val EXTRA_3250 = "precal_frontal_prior_3250" }
 }
+

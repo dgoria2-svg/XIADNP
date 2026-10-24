@@ -248,4 +248,7 @@
     <string name="capture_auto_closer_3250">Acercá un poco el teléfono</string>
     <string name="capture_auto_hold_3250">Quedate quieto</string>
     <string name="results_adjust_unavailable_hint">No disponible en esta captura: no se pudo ubicar el armazón en los dos ojos.</string>
+    <string name="results_vertex_unmeasured">no medida (mm)</string>
+    <string name="results_depth_readout_fmt">Distancia al vértice: %1$s\nZ iris–puente: %2$s (estimación; iris nominal 11,7 mm)\nFactor Z: %3$s (sin unidad)</string>
 </resources>
+

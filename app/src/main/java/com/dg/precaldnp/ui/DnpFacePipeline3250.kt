@@ -100,7 +100,7 @@ object DnpFacePipeline3250 {
     private const val DEBUG_SHAVER_AUDIT_3250 = false
     // Pose Z03: no exportar mosaicos anteriores. Sus algoritmos siguen
     // disponibles pero no se ejecutan ni guardan como auditoria.
-    private const val DEBUG_PRECAL_GUIDED_IMAGE_3250 = false
+    private const val DEBUG_PRECAL_GUIDED_IMAGE_3250 = true
     private const val DEBUG_MULTIHIT_GEOMETRY_3250 = false
 
     // Geometría temporal de referencia: conserva el ancho por ojo de la lógica
@@ -249,7 +249,9 @@ object DnpFacePipeline3250 {
         val finalAnnotatedUriStr3250: String? = null,
         // Sesión local editable con límites y binario validado #11.
         val manualBoxSnapshotPath3250: String? = null,
-        val metricZFactor3250: Double = 1.0
+        val metricZFactor3250: Double = 1.0,
+        val depthReadout3250: com.dg.precaldnp.vision.PrecalDepthReadout3250.Result3250 =
+            com.dg.precaldnp.vision.PrecalDepthReadout3250.Result3250()
     )
 
     data class CaptureQuality3250(
@@ -1389,7 +1391,8 @@ object DnpFacePipeline3250 {
                 iris.faceDepthAudit3250,
                 binaryPoseVeto3250,
                 irisOdDiameterPx3250 = irisDiameterOdAudit3250,
-                irisOiDiameterPx3250 = irisDiameterOiAudit3250
+                irisOiDiameterPx3250 = irisDiameterOiAudit3250,
+                midlineXAt3250 = { y3250 -> pm.midline3250.xAt(y3250,stillBmp.width) }
             ) { frame3250 -> registeredPrecalFrame3250 = frame3250 }
         } else if (precalFrontalPrior3250 != null) {
             Log.d("PRECAL_RIGID_RADIAL3250", "skipped=requires_two_measured_pupils " +
@@ -1476,15 +1479,16 @@ object DnpFacePipeline3250 {
                     roi.left,roi.top,roi.width(),roi.height()) else null
         val guidedEvidenceOd3250 = cropSelectedBand3250(edgePackOd3250.roiRectGlobal3250)
         val guidedEvidenceOi3250 = cropSelectedBand3250(edgePackOi3250.roiRectGlobal3250)
-        val officialEdgeInputOdU83250 = guidedEvidenceOd3250?.edgeU83250 ?: eyeMaskedRgbOd3250
-        val officialEdgeInputOiU83250 = guidedEvidenceOi3250?.edgeU83250 ?: eyeMaskedRgbOi3250
-        if (selectedBand3250 != null)
-            officialEdgeInputSource3250 = "PRECAL_WHITE_CYAN_SELECTION_BAND"
-        Log.d("PRECAL_SELECTION_BAND3250", "active=${selectedBand3250 != null} " +
-            "pixels=${selectedBand3250?.edgeU83250?.count{it.toInt()!=0} ?: 0} " +
-            "projected=${selectedBand3250?.origins3250?.count{it.toInt()==3} ?: 0} " +
-            "structuralFilter=${selectedBand3250 == null} " +
-            "periocularFilter=${USE_DNP_V2_RIM_EXPERIMENT_3250 && selectedBand3250 == null} source=$officialEdgeInputSource3250")
+        check(selectedBand3250!=null&&guidedEvidenceOd3250!=null&&guidedEvidenceOi3250!=null) {
+            "Precal–RGB sin registro consistente. Repetir Precal y captura facial."
+        }
+        val officialEdgeInputOdU83250 = guidedEvidenceOd3250.edgeU83250
+        val officialEdgeInputOiU83250 = guidedEvidenceOi3250.edgeU83250
+        officialEdgeInputSource3250 = "PRECAL_WHITE_CYAN_SELECTION_BAND"
+        Log.d("PRECAL_SELECTION_BAND3250", "active=true " +
+            "pixels=${selectedBand3250.edgeU83250.count{it.toInt()!=0}} " +
+            "projected=${selectedBand3250.origins3250.count{it.toInt()==3}} " +
+            "structuralFilter=false periocularFilter=false source=$officialEdgeInputSource3250")
 
         Log.d(
             TAG,
@@ -1742,15 +1746,13 @@ object DnpFacePipeline3250 {
             }.onFailure{Log.w("SHAVER_AUDIT3250","renderFailed reason=${it.message}",it)}
         }
 
-        if (DEBUG_PRECAL_GUIDED_IMAGE_3250 &&
-            activePrecalFrame3250 != null &&
-            (guidedEvidenceOd3250 != null || guidedEvidenceOi3250 != null)) {
+        if (DEBUG_PRECAL_GUIDED_IMAGE_3250 && activePrecalFrame3250 != null) {
             runCatching {
                 val eyes3250 = buildList {
-                    guidedEvidenceOd3250?.let { add(PrecalGuidedEvidenceRenderer3250.Eye3250("OD",
-                        edgePackOd3250.roiRectGlobal3250.left, edgePackOd3250.roiRectGlobal3250.top, it, officialEdgePolysOd3250)) }
-                    guidedEvidenceOi3250?.let { add(PrecalGuidedEvidenceRenderer3250.Eye3250("OI",
-                        edgePackOi3250.roiRectGlobal3250.left, edgePackOi3250.roiRectGlobal3250.top, it, officialEdgePolysOi3250)) }
+                    add(PrecalGuidedEvidenceRenderer3250.Eye3250("OD",
+                        edgePackOd3250.roiRectGlobal3250.left, edgePackOd3250.roiRectGlobal3250.top, guidedEvidenceOd3250, officialEdgePolysOd3250))
+                    add(PrecalGuidedEvidenceRenderer3250.Eye3250("OI",
+                        edgePackOi3250.roiRectGlobal3250.left, edgePackOi3250.roiRectGlobal3250.top, guidedEvidenceOi3250, officialEdgePolysOi3250))
                 }
                 PrecalGuidedEvidenceRenderer3250.save3250(ctx, activePrecalFrame3250, eyes3250)
             }.onFailure { Log.w("PRECAL_GUIDED_EVIDENCE3250", "drawingSaved=false reason=${it.message}", it) }
@@ -1761,7 +1763,7 @@ object DnpFacePipeline3250 {
             "DNP_RIM_EXPERIMENT_POLYS3250 " +
                     "source=$officialEdgeInputSource3250 " +
                     "imageEyeIrisHardBeforeSelection=true projectedBandVeto=false browSoftPolyVeto=false " +
-                    "periocularApplied=${USE_DNP_V2_RIM_EXPERIMENT_3250 && selectedBand3250 == null} " +
+                    "periocularApplied=false " +
                     "odBefore=${edgePolysOd3250.polylines.size} odAfter=${officialEdgePolysOd3250.size} " +
                     "oiBefore=${edgePolysOi3250.polylines.size} oiAfter=${officialEdgePolysOi3250.size}"
         )
@@ -2870,6 +2872,12 @@ object DnpFacePipeline3250 {
             metrics3250 = metricsRawV103250,
             depth3250 = iris.faceDepthAudit3250
         )
+        val depthReadout3250=com.dg.precaldnp.vision.PrecalDepthReadout3250.estimate3250(
+            iris.faceDepthAudit3250,stillBmp.width,iris.leftIrisDiameterPx3250,iris.rightIrisDiameterPx3250)
+        Log.i(TAG,"Z_APPLICATIONS3250 relativeDelta=${depthReadout3250.relativeDelta3250} "+
+            "irisBridgeEstimatedMm=${depthReadout3250.irisBridgeEstimatedMm3250} "+
+            "vertexDistanceMm=UNMEASURED projection=ONE_GLOBAL_GUESS_Z "+
+            "metrics=DNP_V10_TIMES_Z_BRIDGE_OMA_DIV_2Z_MINUS_1 normalizedZIsMetric=false")
         // Autoridad definitiva: DNP desde V10 + Z; puente desde
         // limites nasales OMA colocados por V10 / (1 + 2*deltaZ).
         // Ambos se recalculan con el MISMO factor si el usuario ajusta BOX.
@@ -3077,7 +3085,8 @@ object DnpFacePipeline3250 {
 
             manualBoxSnapshotPath3250 =
                 manualBoxSnapshotPath3250,
-            metricZFactor3250 = metricZFactor3250
+            metricZFactor3250 = metricZFactor3250,
+            depthReadout3250 = depthReadout3250
         )
 
     }
@@ -5357,7 +5366,9 @@ object DnpFacePipeline3250 {
         arcFitRotDeg: Double = Double.NaN,
         arcFitRmsPx: Double = Double.NaN,
         arcFitUsedSamples: Int = 0,
-        metricZFactor3250: Double = 1.0
+        metricZFactor3250: Double = 1.0,
+        depthReadout3250: com.dg.precaldnp.vision.PrecalDepthReadout3250.Result3250 =
+            com.dg.precaldnp.vision.PrecalDepthReadout3250.Result3250()
     ): MeasurementResult {
 
         fun dd(x: Double): Double = if (x.isFinite()) x else Double.NaN
@@ -5427,7 +5438,10 @@ object DnpFacePipeline3250 {
             metricSourceOi3250 = m.metricSourceOi3250,
             metricReasonOd3250 = m.metricReasonOd3250,
             metricReasonOi3250 = m.metricReasonOi3250,
-            metricZFactor3250 = metricZFactor3250
+            metricZFactor3250 = metricZFactor3250,
+            relativeDepthZ3250 = depthReadout3250.relativeDelta3250,
+            irisBridgeEstimatedMm3250 = depthReadout3250.irisBridgeEstimatedMm3250,
+            vertexDistanceMm3250 = depthReadout3250.vertexDistanceMm3250
         )
     }
 
@@ -7230,3 +7244,4 @@ object DnpFacePipeline3250 {
         )
     }
 }
+

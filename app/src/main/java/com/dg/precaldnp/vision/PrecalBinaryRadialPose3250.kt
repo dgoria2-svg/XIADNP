@@ -459,7 +459,9 @@ object PrecalBinaryRadialPose3250 {
         ppm3250: Float,
         matchHalfWidthMm3250: Float = .74f,
         // Keep facial radial sampling identical across scale hypotheses.
-        observedScanPpm3250: Float = ppm3250
+        observedScanPpm3250: Float = ppm3250,
+        // Optional bridge/midline constraint: X is derived from candidate Y and roll, never optimized freely.
+        txForPose3250: ((Float, Float) -> Float)? = null
     ): Result3250 {
         require(w3250 > 1 && h3250 > 1 && observedBinary3250.size == w3250 * h3250)
         require(veto3250 == null || veto3250.size == observedBinary3250.size)
@@ -498,7 +500,10 @@ object PrecalBinaryRadialPose3250 {
         var bestPose3250 = Pose3250()
         var best3250 = initial3250
         var considered3250 = 1
-        fun consider3250(p3250: Pose3250) {
+        fun consider3250(candidate3250: Pose3250) {
+            val p3250=if(txForPose3250==null) candidate3250 else candidate3250.copy(
+                tx3250=txForPose3250(candidate3250.ty3250,candidate3250.rotation3250))
+            if(!p3250.tx3250.isFinite())return
             if (abs(p3250.rotation3250) > 5f ||
                 abs(p3250.tx3250) > 5f * ppm3250 ||
                 abs(p3250.ty3250) > 10f * ppm3250) return
@@ -519,7 +524,7 @@ object PrecalBinaryRadialPose3250 {
         // Barrido grueso en mm de imagen, no en radio de la cruz.
         for (roll3250 in -5..5 step 2)
             for (dyMm3250 in -10..10 step 2)
-                for (dxMm3250 in -4..4 step 2)
+                for (dxMm3250 in (if(txForPose3250==null) -4..4 step 2 else 0..0))
                     consider3250(Pose3250(dxMm3250 * ppm3250,
                         dyMm3250 * ppm3250, roll3250.toFloat()))
 
@@ -527,7 +532,7 @@ object PrecalBinaryRadialPose3250 {
         // Refinamiento local: sigue siendo una sola pose rigida OD+OI.
         for (a3250 in -3..3)
             for (y3250 in -4..4)
-                for (x3250 in -3..3)
+                for (x3250 in (if(txForPose3250==null) -3..3 else 0..0))
                     consider3250(Pose3250(
                         coarse3250.tx3250 + .5f * x3250 * ppm3250,
                         coarse3250.ty3250 + .5f * y3250 * ppm3250,
@@ -542,7 +547,7 @@ object PrecalBinaryRadialPose3250 {
             finalInitial3250=eval3250(Pose3250())
             best3250=eval3250(bestPose3250)
             val broadPose3250=bestPose3250
-            for (a3250 in -5..5) for (y3250 in -5..5) for (x3250 in -5..5) {
+            for (a3250 in -5..5) for (y3250 in -5..5) for (x3250 in (if(txForPose3250==null) -5..5 else 0..0)) {
                 consider3250(Pose3250(
                     broadPose3250.tx3250 + .25f*x3250*ppm3250,
                     broadPose3250.ty3250 + .25f*y3250*ppm3250,
@@ -576,3 +581,4 @@ object PrecalBinaryRadialPose3250 {
             rawPixels3250)
     }
 }
+

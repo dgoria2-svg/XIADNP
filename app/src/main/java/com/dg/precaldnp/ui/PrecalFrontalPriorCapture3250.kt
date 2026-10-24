@@ -114,13 +114,17 @@ object PrecalFrontalPriorCapture3250 {
                 val p3250=template3250[k3250*template3250.size/96]
                 Point3250(p3250.x3250*sx3250,p3250.y3250*sy3250)
             }
-            val halfW3250=((maxX3250-minX3250)*sx3250*0.5f).roundToInt()
-            val halfH3250=((maxY3250-minY3250)*sy3250*0.5f).roundToInt()
+            val halfW3250=((template3250.maxOf{it.x3250}-template3250.minOf{it.x3250})*sx3250*.5f).roundToInt()
+            val halfH3250=((template3250.maxOf{it.y3250}-template3250.minOf{it.y3250})*sy3250*.5f).roundToInt()
+            Imgproc.threshold(mat3250,inverse3250,0.0,255.0,Imgproc.THRESH_BINARY_INV)
+            Imgproc.distanceTransform(inverse3250,dt3250,Imgproc.DIST_L2,3)
+            val fullDistances3250=FloatArray(w3250*h3250).also{dt3250.get(0,0,it)}
             fun fit3250(xs3250: IntRange): PrecalFrontalPrior3250.Fit3250 {
                 val coarse3250=checkNotNull(PrecalFrontMatch3250.match3250(distances3250,sw3250,sh3250,
                     sample3250,xs3250,halfH3250..(sh3250-halfH3250),2)) { "front_has_insufficient_outline_evidence" }
-                return coarse3250.copy(center3250=Point3250(coarse3250.center3250.x3250/sx3250,
+                val seed3250=coarse3250.copy(center3250=Point3250(coarse3250.center3250.x3250/sx3250,
                     coarse3250.center3250.y3250/sy3250))
+                return PrecalFrontMatch3250.refine3250(fullDistances3250,w3250,h3250,template3250,seed3250,referencePpm3250)
             }
             left3250=fit3250(halfW3250..(sw3250/2-10))
             right3250=fit3250((sw3250/2+10)..(sw3250-halfW3250))
@@ -154,13 +158,24 @@ object PrecalFrontalPriorCapture3250 {
             "rejectedFromPoseNZ=${sourceNz3250-poseNz3250} " +
             "tracingBandHalfWidthMm=4.0 bridgeTracingUnchanged=true " +
             "poseOnlyNoBridgeBypass=true rawUnchanged=true")
+        val normalization3250=com.dg.precaldnp.vision.PrecalNormalizedFrame3250.build3250(w3250,h3250,left3250,right3250)
+        val normalizedRadials3250=radial3250.map{rays->rays.map{it.selected3250?.let(normalization3250::map3250)}}
+        val bridge3250=checkNotNull(com.dg.precaldnp.vision.PrecalWholeFrameSimilarity3250.measureBridge3250(
+            normalizedRadials3250[0],normalizedRadials3250[1],referencePpm3250)){"normalized_bridge_not_observed"}
+        val bridgeCenter3250=Point3250((bridge3250.leftNasal3250.x3250+bridge3250.rightNasal3250.x3250)/2,
+            (bridge3250.leftNasal3250.y3250+bridge3250.rightNasal3250.y3250)/2)
+        Log.i("PRECAL_FIL_AXES3250","normalized=true commonRollRad=${normalization3250.rollRad3250} "+
+            "leftAxisRad=${left3250.angleRad3250-normalization3250.rollRad3250} "+
+            "rightAxisRad=${right3250.angleRad3250-normalization3250.rollRad3250} "+
+            "bridgeGapMm=${bridge3250.boxingGapMm3250} transform=RIGID_COMMON scaleUnchanged=true")
         val folder3250=File(ctx3250.cacheDir,"precal_front_prior_3250").apply { mkdirs() }
         val stamp3250=System.currentTimeMillis()
         fun uri3250(file:File)=FileProvider.getUriForFile(ctx3250,"${ctx3250.packageName}.fileprovider",file).toString()
         fun saveBinary3250(bytes:ByteArray,prefix:String):String {
             val file=File(folder3250,"${prefix}_$stamp3250.png")
-            val pixels=IntArray(bytes.size){if(bytes[it].toInt()!=0)-1 else 0xff000000.toInt()}
-            val bitmap=Bitmap.createBitmap(pixels,w3250,h3250,Bitmap.Config.ARGB_8888)
+            val normalized3250=normalization3250.binary3250(bytes)
+            val pixels=IntArray(normalized3250.size){if(normalized3250[it].toInt()!=0)-1 else 0xff000000.toInt()}
+            val bitmap=Bitmap.createBitmap(pixels,normalization3250.width3250,normalization3250.height3250,Bitmap.Config.ARGB_8888)
             try {
                 file.outputStream().use { check(bitmap.compress(Bitmap.CompressFormat.PNG,100,it)) }
                 // Dos vistas comparables: RAW = toda la evidencia frontal;
@@ -188,8 +203,16 @@ object PrecalFrontalPriorCapture3250 {
         val middle3250=Point3250((crosses3250[0].x3250+crosses3250[1].x3250)/2,
             (crosses3250[0].y3250+crosses3250[1].y3250)/2)
         val sourceAudit3250=JSONObject().put("version","CROSS65_BILATERAL_V1").put("diagnosticOnly",true)
+            .put("coordinateSpace","NORMALIZED_FIL_FRAME_PX")
+            .put("normalizationRollRad",normalization3250.rollRad3250.toDouble())
+            .put("normalizedWidth",normalization3250.width3250).put("normalizedHeight",normalization3250.height3250)
+            .put("bridgeCenter",point3250(bridgeCenter3250)).put("bridgeGapMm",bridge3250.boxingGapMm3250.toDouble())
+            .put("normalizedToSourceBasis",JSONArray().also { basis ->
+                listOf(Point3250(0f,0f),Point3250(1f,0f),Point3250(0f,1f)).forEach{
+                    basis.put(point3250(normalization3250.inverse3250(it)))} })
             .put("referencePxPerMm",referencePpm3250.toDouble()).put("officialTracePxPerMm",trace3250.pxPerMm.toDouble()).put("nominalCrossDistanceMm",65)
-            .put("crosses",JSONArray().put(point3250(crosses3250[0])).put(point3250(crosses3250[1])))
+            .put("crosses",JSONArray().put(point3250(normalization3250.map3250(crosses3250[0])))
+                .put(point3250(normalization3250.map3250(crosses3250[1]))))
             .put("rawUri",rawUri3250).put("excludedUri",excludedUri3250).put("crossVetoUri",cleanedUri3250)
             .put("frontUri",sourceUri3250)
             .put("poseFitUri",poseFitUri3250)
@@ -197,29 +220,39 @@ object PrecalFrontalPriorCapture3250 {
             .put("poseFitPixels",poseNz3250)
             .put("tracingPixels",tracingNz3250)
             .put("poseFitProjectedToFace",false)
-            .put("normalizationOrigin",point3250(middle3250))
+            .put("normalizationOrigin",point3250(bridgeCenter3250))
             .put("selection","FIL-guided closed-chain radial candidates; 1.2mm selection window; missing rays remain null")
         sourceAudit3250.put("radial",JSONArray().also { eyes -> radial3250.forEach { rays ->
             eyes.put(JSONArray().also { rows ->rays.forEach { ray ->rows.put(JSONObject().put("ray",ray.ray3250)
-                .put("candidates",JSONArray().also{candidates->ray.candidates3250.forEach{candidates.put(point3250(it))}})
-                .put("selected",point3250(ray.selected3250)).put("normalizedMm",ray.selected3250?.let {
-                    point3250(Point3250((it.x3250-middle3250.x3250)/referencePpm3250,
-                        (it.y3250-middle3250.y3250)/referencePpm3250))}?:JSONObject.NULL)) } })
+                .put("candidates",JSONArray().also{candidates->ray.candidates3250.forEach{
+                    candidates.put(point3250(normalization3250.map3250(it)))}})
+                .put("selected",point3250(ray.selected3250?.let(normalization3250::map3250)))
+                .put("normalizedMm",ray.selected3250?.let {
+                    val p3250=normalization3250.map3250(it)
+                    point3250(Point3250((p3250.x3250-bridgeCenter3250.x3250)/referencePpm3250,
+                        (p3250.y3250-bridgeCenter3250.y3250)/referencePpm3250))}?:JSONObject.NULL)) } })
         } })
         val auditFile3250=File(folder3250,"front_radial_$stamp3250.json").apply{writeText(sourceAudit3250.toString())}
-        val prior3250=PrecalFrontalPrior3250(cleanedUri3250,w3250,h3250,referencePpm3250,
-            template3250,left3250,right3250,crossLeft3250=crosses3250[0],crossRight3250=crosses3250[1],
-            radialLeft3250=radial3250[0].map{it.selected3250},radialRight3250=radial3250[1].map{it.selected3250},
+        val prior3250=PrecalFrontalPrior3250(cleanedUri3250,normalization3250.width3250,normalization3250.height3250,referencePpm3250,
+            template3250,normalization3250.fit3250(left3250),normalization3250.fit3250(right3250),
+            crossLeft3250=normalization3250.map3250(crosses3250[0]),crossRight3250=normalization3250.map3250(crosses3250[1]),
+            radialLeft3250=normalizedRadials3250[0],radialRight3250=normalizedRadials3250[1],
             rawBinaryUri3250=rawUri3250,excludedUri3250=excludedUri3250,sourceAuditUri3250=uri3250(auditFile3250),
             fitBinaryUri3250=sourceUri3250,referenceVersion3250="CROSS65_BILATERAL_V1",
-            poseFitBinaryUri3250=poseFitUri3250)
+            poseFitBinaryUri3250=poseFitUri3250,normalizedFilAxes3250=true,
+            normalizationRollRad3250=normalization3250.rollRad3250,bridgeCenter3250=bridgeCenter3250,
+            bridgeGapMm3250=bridge3250.boxingGapMm3250)
         Log.d("PRECAL_FRONT_PRIOR3250","saved=true view=INTERNAL size=${w3250}x$h3250 referencePxmm=$referencePpm3250 tracePxmm=${trace3250.pxPerMm} "+
             "leftSupport=${left3250.support3250} rightSupport=${right3250.support3250} "+
             "leftRadial=${prior3250.radialLeft3250.count{it!=null}} rightRadial=${prior3250.radialRight3250.count{it!=null}} "+
             "crossVeto=true reference=CROSS65_BILATERAL_V1 source=$sourceUri3250")
+        if((ctx3250.applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE)!=0)
+            runCatching{PrecalNormalizedAxesRenderer3250.save3250(ctx3250,prior3250)}
+                .onFailure{Log.w("PRECAL_FIL_AXES3250","dumpFailed=${it.message}")}
         prior3250
     }.getOrElse {
         Log.w("PRECAL_FRONT_PRIOR3250","saved=false reason=${it.message}",it)
         null
     }
 }
+

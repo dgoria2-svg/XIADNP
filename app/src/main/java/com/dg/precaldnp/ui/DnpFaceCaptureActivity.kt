@@ -1288,7 +1288,8 @@ class DnpFaceCaptureActivity : ComponentActivity() {
                         filVboxMm = finalFilOdMm3250.vboxFromPts,
                         filEyeSizeMm = filEyeSizeMm,
                         filCircMm = finalFilOdMm3250.circFromPts,
-                        metricZFactor3250 = out.metricZFactor3250
+                        metricZFactor3250 = out.metricZFactor3250,
+                        depthReadout3250 = out.depthReadout3250
                     )
                     val intent = Intent(this, ResultsActivity::class.java).apply {
                         addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
@@ -1467,4 +1468,5 @@ class DnpFaceCaptureActivity : ComponentActivity() {
         if (show) layoutProcessing.bringToFront()
     }
 }
+
 

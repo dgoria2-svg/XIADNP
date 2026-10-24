@@ -64,7 +64,11 @@ data class MeasurementResult(
     // Z aprobado de esta captura. Transportado por Parcelable para que
     // el BOX manual pueda recalcular V10 bruto y aplicar la MISMA conversion
     // una sola vez (1.0 = sin profundidad utilizable).
-    val metricZFactor3250: Double = 1.0
+    val metricZFactor3250: Double = 1.0,
+    val relativeDepthZ3250: Double = Double.NaN,
+    val irisBridgeEstimatedMm3250: Double = Double.NaN,
+    // True posterior lens–corneal vertex distance. Never populate from relative MediaPipe Z.
+    val vertexDistanceMm3250: Double = Double.NaN
 ) : Parcelable {
 
     // Alias semántico correcto
@@ -72,3 +76,4 @@ data class MeasurementResult(
     val filFedMm3250: Double
         get() = filEyeSizeMm3250
 }
+

@@ -3,6 +3,44 @@ import com.dg.precaldnp.model.PrecalFrontalPrior3250
 import com.dg.precaldnp.model.PrecalFrontalPrior3250.Point3250
 import kotlin.math.*
 object PrecalFrontMatch3250 {
+    /** Fixed physical scale; refine only the photographed placement, preserving the chosen mirror. */
+    fun refine3250(distance:FloatArray,w:Int,h:Int,template:List<Point3250>,seed:PrecalFrontalPrior3250.Fit3250,
+        ppm:Float):PrecalFrontalPrior3250.Fit3250 {
+        require(distance.size==w*h&&ppm.isFinite()&&ppm>0)
+        val samples=(0 until minOf(192,template.size)).map{template[it*template.size/minOf(192,template.size)]}
+        fun cost(f:PrecalFrontalPrior3250.Fit3250):Double {
+            val co=cos(f.angleRad3250);val si=sin(f.angleRad3250)
+            return samples.sumOf { p ->
+                val x=p.x3250*(if(f.mirrored3250)-1 else 1)
+                val xx=f.center3250.x3250+co*x-si*p.y3250;val yy=f.center3250.y3250+si*x+co*p.y3250
+                val ix=floor(xx).toInt();val iy=floor(yy).toInt()
+                if(ix !in 0 until w-1||iy !in 0 until h-1) (4*ppm).toDouble() else {
+                    val fx=xx-ix;val fy=yy-iy
+                    ((1-fy)*((1-fx)*distance[iy*w+ix]+fx*distance[iy*w+ix+1])+
+                        fy*((1-fx)*distance[(iy+1)*w+ix]+fx*distance[(iy+1)*w+ix+1])).coerceAtMost(4*ppm).toDouble()
+                }
+            }
+        }
+        var best=seed;var score=cost(seed)
+        for(stage in 0..1) {
+            val base=best;val step=if(stage==0).5f*ppm else .125f*ppm
+            val angleStep=if(stage==0)1f else .25f
+            val angleRange=if(stage==0)-6..6 else -4..4
+            for(a in angleRange)for(y in -3..3)for(x in -3..3) {
+                val f=base.copy(center3250=Point3250(base.center3250.x3250+x*step,base.center3250.y3250+y*step),
+                    angleRad3250=base.angleRad3250+(a*angleStep*PI/180).toFloat())
+                val c=cost(f);if(c<score){best=f;score=c}
+            }
+        }
+        val co=cos(best.angleRad3250);val si=sin(best.angleRad3250)
+        val support=samples.count { p ->
+            val x=p.x3250*(if(best.mirrored3250)-1 else 1)
+            val xx=(best.center3250.x3250+co*x-si*p.y3250).roundToInt()
+            val yy=(best.center3250.y3250+si*x+co*p.y3250).roundToInt()
+            xx in 0 until w&&yy in 0 until h&&distance[yy*w+xx]<=max(1.5f,.3f*ppm)
+        }.toFloat()/samples.size
+        return best.copy(support3250=support)
+    }
     fun match3250(distance3250: FloatArray,w3250: Int,h3250: Int,template3250: List<Point3250>,
         xs3250: IntRange,ys3250: IntRange,step3250: Int=2,
         angles3250: List<Float> = listOf(-12f,-6f,0f,6f,12f)): PrecalFrontalPrior3250.Fit3250? {
@@ -37,3 +75,4 @@ object PrecalFrontMatch3250 {
         return best3250
     }
 }
+

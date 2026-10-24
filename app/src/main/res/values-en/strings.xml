@@ -229,4 +229,7 @@
     <string name="capture_auto_closer_3250">Move the phone a little closer</string>
     <string name="capture_auto_hold_3250">Hold still</string>
     <string name="results_adjust_unavailable_hint">Not available for this capture: the frame could not be located on both eyes.</string>
+    <string name="results_vertex_unmeasured">not measured (mm)</string>
+    <string name="results_depth_readout_fmt">Vertex distance: %1$s\nIris–bridge Z: %2$s (estimate; nominal iris 11.7 mm)\nZ factor: %3$s (dimensionless)</string>
 </resources>
+

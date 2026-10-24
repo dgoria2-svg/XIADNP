@@ -499,6 +499,12 @@ class ResultsActivity : ComponentActivity() {
     }
 
     private fun bindMetricViews3250(r: MeasurementResult, orderId: String?) {
+        findViewById<TextView>(R.id.tvDepth3250).text=getString(R.string.results_depth_readout_fmt,
+            if(r.vertexDistanceMm3250.isFinite())String.format(Locale.US,"%.2f mm",r.vertexDistanceMm3250)
+                else getString(R.string.results_vertex_unmeasured),
+            if(r.irisBridgeEstimatedMm3250.isFinite())String.format(Locale.US,"≈ %.2f mm",r.irisBridgeEstimatedMm3250)
+                else "—",
+            String.format(Locale.US,"%.5f",r.metricZFactor3250))
         fun f(x: Double): String =
             if (x.isFinite()) String.format(Locale.US, "%.2f", x) else "-"
 
@@ -602,3 +608,4 @@ class ResultsActivity : ComponentActivity() {
         }
     }
 }
+
