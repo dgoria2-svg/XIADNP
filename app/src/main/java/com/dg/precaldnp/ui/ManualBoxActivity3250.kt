@@ -414,8 +414,8 @@ class ManualBoxActivity3250 : ComponentActivity() {
             )
             val rawMetrics3250=DnpFaceMetrics3250.computeMetricsFromDimensions3250(
                 imageW=s3250.imageW,imageH=s3250.imageH,pm=pm3250,fit=fit3250,
-                pupilSrc=s3250.pupilSource,hboxFilMm3250=s3250.hboxMm.toDouble(),
-                filOverInnerMmPerSide3250=s3250.overInnerMm
+                pupilSrc=s3250.pupilSource,
+                bridgeFit3250=fit3250.copy(pxPerMmOd3250=s3250.od.sourceScale,pxPerMmOi3250=s3250.oi.sourceScale)
             )
             val metrics3250=V10DepthPlaneZAudit3250.applyAuthorizedFactors3250(
                 baseline3250=rawMetrics3250,
@@ -547,3 +547,4 @@ class ManualBoxActivity3250 : ComponentActivity() {
         }
     }
 }
+

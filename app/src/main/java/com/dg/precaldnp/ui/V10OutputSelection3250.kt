@@ -17,6 +17,7 @@ object V10OutputSelection3250 {
 
     data class Output3250(
         val metricFit3250: DnpFacePipeline3250.FitPack3250,
+        val bridgeFit3250: DnpFacePipeline3250.FitPack3250,
         val drawableFit3250: DnpFacePipeline3250.FitPack3250
     )
 
@@ -65,9 +66,9 @@ object V10OutputSelection3250 {
                 targetPupil3250.y - along3250 * uy3250 + height3250 * vy3250)
         }
         if (!usable3250(points3250, source3250.scale3250)) return null
-        return Eye3250(points3250, source3250.scale3250, true,
-            "V10_RGB11_MIRROR_FROM_$sourceSide3250", "MIRRORED_RESCUE",
-            "v10_missing_eye_mirrored_relative_to_pupil_line")
+        return Eye3250(points3250, source3250.scale3250, false,
+            "V10_RGB11_MIRROR_FROM_$sourceSide3250", "MIRRORED_BRIDGE_ONLY",
+            "xy_reflection_for_bridge_only_no_ocular_metric_authority")
     }
 
     fun select3250(od3250: EyeInput3250, oi3250: EyeInput3250): Output3250 {
@@ -80,15 +81,20 @@ object V10OutputSelection3250 {
             mirror3250(oiEye3250, oi3250.pupilGlobal3250, od3250.pupilGlobal3250, "OI")
                 ?.let { odEye3250 = it }
         }
-        fun fit3250(metrics3250: Boolean): DnpFacePipeline3250.FitPack3250 {
+        fun fit3250(metrics3250: Boolean, bridge3250: Boolean = false): DnpFacePipeline3250.FitPack3250 {
+            fun eligible3250(eye3250: Eye3250) = when {
+                metrics3250 -> eye3250.metricReady3250
+                bridge3250 -> DnpMetricAuthority3250.bridge3250(eye3250.status3250, eye3250.source3250)
+                else -> true
+            }
             val odPts3250 = odEye3250.points3250.takeIf {
-                it.size >= 16 && (!metrics3250 || odEye3250.metricReady3250)
+                it.size >= 16 && eligible3250(odEye3250)
             }
             val oiPts3250 = oiEye3250.points3250.takeIf {
-                it.size >= 16 && (!metrics3250 || oiEye3250.metricReady3250)
+                it.size >= 16 && eligible3250(oiEye3250)
             }
             fun scale3250(eye3250: Eye3250) = eye3250.scale3250.takeIf {
-                it.isFinite() && it > 1e-6f && (!metrics3250 || eye3250.metricReady3250)
+                it.isFinite() && it > 1e-6f && eligible3250(eye3250)
             } ?: Float.NaN
             val odScale3250 = scale3250(odEye3250)
             val oiScale3250 = scale3250(oiEye3250)
@@ -109,12 +115,13 @@ object V10OutputSelection3250 {
                 allowMirrorFallback3250 = false, dbgPath3250 = null
             )
         }
-        return Output3250(fit3250(true), fit3250(false))
+        return Output3250(fit3250(true), fit3250(false, bridge3250 = true), fit3250(false))
     }
 
     fun automaticLabel3250(status3250: String): String = when (status3250) {
         "OFFICIAL_VALID" -> "BOX automático"
-        "MIRRORED_RESCUE" -> "BOX rescatado por espejo"
+        "MIRRORED_RESCUE", "MIRRORED_BRIDGE_ONLY" -> "Espejo XY: solo puente"
         else -> "Ajuste manual requerido"
     }
 }
+

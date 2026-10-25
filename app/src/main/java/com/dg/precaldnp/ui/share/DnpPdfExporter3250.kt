@@ -467,13 +467,10 @@ object DnpPdfExporter3250 {
                             ),
 
                     ctx3250.getString(
-                        R.string.pdf_bridge
+                        R.string.pdf_bridge_raw
                     ) to
                             mm3250(
-                                prefer3250(
-                                    result3250.puenteOmaMm3250,
-                                    result3250.puenteMm
-                                )
+                                result3250.puenteRawMm3250
                             )
                 ),
             sectionPaint3250 =
@@ -628,6 +625,16 @@ object DnpPdfExporter3250 {
                 paintCard3250
         )
 
+        val bridgeNotePaint3250 = Paint(paintLabel3250).apply { textSize = 9f }
+        canvas3250.drawText(ctx3250.getString(R.string.pdf_bridge_evaluation_fmt,
+            mm3250(result3250.puenteRawMm3250), mm3250(result3250.puenteOmaMm3250)),
+            34f, 762f, bridgeNotePaint3250)
+        canvas3250.drawText(ctx3250.getString(when(result3250.bridgeSource3250) {
+            "XY_MIRROR_ESTIMATE" -> R.string.results_bridge_mirrored
+            "V10_RAW_NASAL_GAP" -> R.string.results_bridge_observed
+            else -> R.string.results_bridge_unavailable
+        }), 34f, 775f, bridgeNotePaint3250)
+
         paintSubtitle3250.textAlign =
             Paint.Align.CENTER
 
@@ -713,16 +720,8 @@ object DnpPdfExporter3250 {
         val oi3250 =
             contours3250.oi
 
-        val bridgeMm3250 =
-            prefer3250(
-                result3250.puenteOmaMm3250,
-                result3250.puenteMm
-            )
-                .takeIf {
-                    it.isFinite() &&
-                            it >= 0.0
-                }
-                ?: 0.0
+        val bridgeMm3250 = result3250.puenteRawMm3250
+            .takeIf { it.isFinite() && it >= 0.0 } ?: return
 
         /*
          * ---------------------------------------------------------
@@ -1612,3 +1611,4 @@ object DnpPdfExporter3250 {
         }
     }
 }
+

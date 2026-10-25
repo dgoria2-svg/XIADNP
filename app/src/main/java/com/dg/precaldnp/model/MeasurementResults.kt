@@ -31,6 +31,8 @@ data class MeasurementResult(
     val puenteOmaMm3250: Double = Double.NaN,
     val puentePupilLineMm3250: Double = Double.NaN,
     val puenteDnpMm3250: Double = Double.NaN,
+    val puenteRawMm3250: Double = Double.NaN,
+    val bridgeSource3250: String = "UNAVAILABLE",
 
     // ---------------- 3250 extras ----------------
     // Escala FINAL usada para el render (mm -> px)
@@ -76,4 +78,5 @@ data class MeasurementResult(
     val filFedMm3250: Double
         get() = filEyeSizeMm3250
 }
+
 

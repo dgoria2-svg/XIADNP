@@ -20,7 +20,7 @@ data class DnpMetrics3250(
     val dnpTotalMm: Double,
     val npdMm: Double,              // si monocular
 
-    val bridgeMm: Double,           // LEGACY/UI: prefer OMA, then pupil line, then DNP diagnostic
+    val bridgeMm: Double,           // Raw nasal gap; Z variants preserve bridgeRawMm3250 separately
     val bridgeOmaMm: Double,
     val bridgePupilLineMm: Double,
     val bridgeDnpMm: Double,
@@ -32,6 +32,9 @@ data class DnpMetrics3250(
 
     val diamUtilOdMm: Double,       // Ø útil desde pupila->FIL (+2mm)
     val diamUtilOiMm: Double,
+
+    val bridgeRawMm3250: Double = Double.NaN,
+    val bridgeSource3250: String = "UNAVAILABLE",
 
     val metricStatusOd3250: String = "",
     val metricStatusOi3250: String = "",
@@ -50,11 +53,10 @@ object DnpFaceMetrics3250 {
         pm: DnpFacePipeline3250.PupilsMidPack3250,
         fit: DnpFacePipeline3250.FitPack3250,
         pupilSrc: String,
-        hboxFilMm3250: Double,
-        filOverInnerMmPerSide3250: Double = 0.50
+        bridgeFit3250: DnpFacePipeline3250.FitPack3250 = fit
     ): DnpMetrics3250 = computeMetricsFromDimensions3250(
         stillBmp.width, stillBmp.height, pm, fit, pupilSrc,
-        hboxFilMm3250, filOverInnerMmPerSide3250
+        bridgeFit3250
     )
 
     /** Misma autoridad matemática; permite recalcular sin reabrir la captura. */
@@ -64,8 +66,7 @@ object DnpFaceMetrics3250 {
         pm: DnpFacePipeline3250.PupilsMidPack3250,
         fit: DnpFacePipeline3250.FitPack3250,
         pupilSrc: String,
-        hboxFilMm3250: Double,
-        filOverInnerMmPerSide3250: Double = 0.50
+        bridgeFit3250: DnpFacePipeline3250.FitPack3250 = fit
     ): DnpMetrics3250 {
 
         val w = imageW
@@ -75,8 +76,14 @@ object DnpFaceMetrics3250 {
             .takeIf { it.isFinite() && it > 1e-6 }
             ?.coerceIn(1.5, 20.0)
             ?: Double.NaN
-        val pxPerMmOd3250 = metricScale3250(fit.pxPerMmOd3250)
-        val pxPerMmOi3250 = metricScale3250(fit.pxPerMmOi3250)
+        val odMetricReady3250 = DnpMetricAuthority3250.ocular3250(fit.metricStatusOd3250, fit.fitSourceOd3250)
+        val oiMetricReady3250 = DnpMetricAuthority3250.ocular3250(fit.metricStatusOi3250, fit.fitSourceOi3250)
+        val pxPerMmOd3250 = if (odMetricReady3250) metricScale3250(fit.pxPerMmOd3250) else Double.NaN
+        val pxPerMmOi3250 = if (oiMetricReady3250) metricScale3250(fit.pxPerMmOi3250) else Double.NaN
+        val odBridgeReady3250 = DnpMetricAuthority3250.bridge3250(bridgeFit3250.metricStatusOd3250, bridgeFit3250.fitSourceOd3250)
+        val oiBridgeReady3250 = DnpMetricAuthority3250.bridge3250(bridgeFit3250.metricStatusOi3250, bridgeFit3250.fitSourceOi3250)
+        val bridgeScaleOd3250 = if (odBridgeReady3250) rawBridgeScale3250(bridgeFit3250.pxPerMmOd3250) else Double.NaN
+        val bridgeScaleOi3250 = if (oiBridgeReady3250) rawBridgeScale3250(bridgeFit3250.pxPerMmOi3250) else Double.NaN
 
         Log.d(TAG, "METRIC_SCALE_SOURCE3250[OD] pxmm=${fmt43250(pxPerMmOd3250)} src=${fit.fitSourceOd3250}")
         Log.d(TAG, "METRIC_SCALE_SOURCE3250[OI] pxmm=${fmt43250(pxPerMmOi3250)} src=${fit.fitSourceOi3250}")
@@ -218,13 +225,11 @@ object DnpFaceMetrics3250 {
             oiPupil != null && oiPupil.x >= midRef -> +1f
             else -> +1f
         }
-        // ✅ IMPORTANTÍSIMO:
-        // - Si te falta el placed de un ojo, lo espejamos sobre la midline para poder sacar nasal-nasal
-        // - Esto te evita "Puente: -" cuando ArcFit te dio sólo 1 ojo en ese frame
-        val placedOdEff: List<PointF>? =
-            fit.placedOdUsed ?: fit.placedOiUsed?.takeIf { fit.allowMirrorFallback3250 }?.let { mirrorPlacedAroundX3250(it, midRef) }
-        val placedOiEff: List<PointF>? =
-            fit.placedOiUsed ?: fit.placedOdUsed?.takeIf { fit.allowMirrorFallback3250 }?.let { mirrorPlacedAroundX3250(it, midRef) }
+        // Ocular geometry and bridge-only reflection have independent authority.
+        val placedOdEff = fit.placedOdUsed.takeIf { odMetricReady3250 }
+        val placedOiEff = fit.placedOiUsed.takeIf { oiMetricReady3250 }
+        val bridgePlacedOd3250 = bridgeFit3250.placedOdUsed.takeIf { odBridgeReady3250 }
+        val bridgePlacedOi3250 = bridgeFit3250.placedOiUsed.takeIf { oiBridgeReady3250 }
 
         val nasalOdX = nasalFromPlacedTowardMidline3250(
             placedPtsGlobal = placedOdEff,
@@ -253,100 +258,31 @@ object DnpFaceMetrics3250 {
             if (pnOiPx != null) pnOiMm = pxToMm3250(pnOiPx.toDouble(), pxPerMmOi3250)
         }
 
+        val bridgeNasalOd3250 = nasalFromPlacedTowardMidline3250(
+            bridgePlacedOd3250, odSideSign, midRef, yRef,
+            bandHalfPx3250(bandHalfMm, bridgeScaleOd3250), odPupil?.x)
+        val bridgeNasalOi3250 = nasalFromPlacedTowardMidline3250(
+            bridgePlacedOi3250, oiSideSign, midRef, yRef,
+            bandHalfPx3250(bandHalfMm, bridgeScaleOi3250), oiPupil?.x)
         val bridgePupilLineMm = bridgeAcrossMidlineMm3250(
-            nasalOdX = nasalOdX,
-            nasalOiX = nasalOiX,
-            midX = midRef,
-            pxPerMmOd3250 = pxPerMmOd3250,
-            pxPerMmOi3250 = pxPerMmOi3250
-        )
+            bridgeNasalOd3250, bridgeNasalOi3250, midRef, bridgeScaleOd3250, bridgeScaleOi3250)
 
-
-// ------------------------------------------------------------
-// PUENTE OMA
-//
-// Autoridad geométrica:
-// límite nasal FIL OD -> línea media
-// +
-// línea media -> límite nasal FIL OI
-//
-// El FIL entra dentro del aro:
-// 0.30 mm por lado.
-// Por eso al gap entre FIL se le RESTAN 0.60 mm.
-// ------------------------------------------------------------
-// ------------------------------------------------------------
-// ESCALA ESPECÍFICA DEL PUENTE
-//
-// Piece mide el límite físico visible del aro.
-// El FIL penetra aproximadamente 0.50 mm por cada lado.
-//
-// Por lo tanto:
-// ancho físico representado por el límite detectado =
-// HBOX_FIL - 1.00 mm
-//
-// NO modifica la escala oficial Piece del resto de métricas.
-// ------------------------------------------------------------
-
-        val bridgeInsetPerSideMm3250 =
-            filOverInnerMmPerSide3250
-                .takeIf { it.isFinite() && it >= 0.0 }
-                ?: 0.0
-
-        val bridgeInsetTotalMm3250 =
-            2.0 * bridgeInsetPerSideMm3250
-
-        val hboxEffectiveBridgeMm3250 =
-            (hboxFilMm3250 - bridgeInsetTotalMm3250)
-                .takeIf { it.isFinite() && it > 1.0 }
-
-        val bridgeScaleFactor3250 =
-            if (
-                hboxFilMm3250.isFinite() &&
-                hboxFilMm3250 > 1.0 &&
-                hboxEffectiveBridgeMm3250 != null
-            ) {
-                hboxFilMm3250 / hboxEffectiveBridgeMm3250
-            } else {
-                1.0
-            }
-
-        val pxPerMmBridgeOd3250 =
-            pxPerMmOd3250 * bridgeScaleFactor3250
-
-        val pxPerMmBridgeOi3250 =
-            pxPerMmOi3250 * bridgeScaleFactor3250
-
-        Log.d(
-            TAG,
-            "BRIDGE_SCALE3250 " +
-                    "hboxFil=${fmt43250(hboxFilMm3250)} " +
-                    "effectiveHbox=${hboxEffectiveBridgeMm3250?.let { fmt43250(it) } ?: "NaN"} " +
-                    "insetPerSide=${fmt43250(bridgeInsetPerSideMm3250)} " +
-                    "factor=${fmt43250(bridgeScaleFactor3250)} " +
-                    "pieceOd=${fmt43250(pxPerMmOd3250)} " +
-                    "pieceOi=${fmt43250(pxPerMmOi3250)} " +
-                    "bridgeOd=${fmt43250(pxPerMmBridgeOd3250)} " +
-                    "bridgeOi=${fmt43250(pxPerMmBridgeOi3250)}"
-        )
-        val bridgeOmaMm =
-            bridgeOmaMmFromPlacedFil3250(
-                placedOd = placedOdEff,
-                placedOi = placedOiEff,
-                sideSignOd = odSideSign,
-                sideSignOi = oiSideSign,
-
-                // OJO:
-                // escala corregida SOLO para puente
-                pxPerMmOd3250 = pxPerMmBridgeOd3250,
-                pxPerMmOi3250 = pxPerMmBridgeOi3250,
-
-                h = h,
-                midXAt = { y3250 -> midXAt(y3250) },
-
-                // misma penetración física:
-                // 0.50 mm por lado
-                filOverInnerMmPerSide3250 = bridgeInsetPerSideMm3250
-            )
+        // Raw nasal gap: exactly the incoming V8/V9 scales; no FIL inset or HBOX correction.
+        val bridgeOmaMm = bridgeOmaMmFromPlacedFil3250(
+            placedOd = bridgePlacedOd3250, placedOi = bridgePlacedOi3250,
+            sideSignOd = odSideSign, sideSignOi = oiSideSign,
+            pxPerMmOd3250 = bridgeScaleOd3250, pxPerMmOi3250 = bridgeScaleOi3250,
+            h = h, midXAt = { y3250 -> midXAt(y3250) })
+        val reflectedBridge3250 = DnpMetricAuthority3250.mirrored3250(
+            bridgeFit3250.metricStatusOd3250, bridgeFit3250.fitSourceOd3250) ||
+            DnpMetricAuthority3250.mirrored3250(bridgeFit3250.metricStatusOi3250, bridgeFit3250.fitSourceOi3250)
+        val bridgeSource3250 = when {
+            !bridgeOmaMm.isFinite() -> "UNAVAILABLE"
+            reflectedBridge3250 -> "XY_MIRROR_ESTIMATE"
+            else -> "V10_RAW_NASAL_GAP"
+        }
+        Log.i(TAG, "BRIDGE_RAW_AUTHORITY3250 source=$bridgeSource3250 insetMm=0 scaleCorrection=NONE " +
+            "odPxmm=$bridgeScaleOd3250 oiPxmm=$bridgeScaleOi3250 rawMm=$bridgeOmaMm")
         // Puente preferido (solo si BINOC y tenemos todo)
         val bridgeDnpMm =
             if (mode == "BINOC" && dnpTotalMm.isFinite() && pnOdMm.isFinite() && pnOiMm.isFinite()) {
@@ -354,17 +290,8 @@ object DnpFaceMetrics3250 {
                     ?: Double.NaN
             } else Double.NaN
 
-        val bridgeMm = when {
-            bridgeOmaMm.isFinite() -> bridgeOmaMm
-            bridgePupilLineMm.isFinite() -> bridgePupilLineMm
-            else -> bridgeDnpMm
-        }
-        val bridgeSrc3250 = when {
-            bridgeOmaMm.isFinite() -> "OMA"
-            bridgePupilLineMm.isFinite() -> "PUPIL_LINE"
-            bridgeDnpMm.isFinite() -> "DNP_DIAGNOSTIC"
-            else -> "NO_BRIDGE"
-        }
+        val bridgeMm = bridgeOmaMm
+        val bridgeSrc3250 = bridgeSource3250
 
         Log.d(
             TAG,
@@ -439,6 +366,7 @@ object DnpFaceMetrics3250 {
 
             diamUtilOdMm = diamUtilOdMm,
             diamUtilOiMm = diamUtilOiMm,
+            bridgeRawMm3250 = bridgeOmaMm, bridgeSource3250 = bridgeSource3250,
             metricStatusOd3250 = fit.metricStatusOd3250,
             metricStatusOi3250 = fit.metricStatusOi3250,
             metricSourceOd3250 = fit.fitSourceOd3250,
@@ -448,11 +376,8 @@ object DnpFaceMetrics3250 {
         )
     }
 
-    private fun mirrorPlacedAroundX3250(pts: List<PointF>, xMid: Float): List<PointF> {
-        val out = ArrayList<PointF>(pts.size)
-        for (p in pts) out.add(PointF(2f * xMid - p.x, p.y))
-        return out
-    }
+    private fun rawBridgeScale3250(pxPerMm3250: Float): Double =
+        pxPerMm3250.toDouble().takeIf { it.isFinite() && it > 1e-6 } ?: Double.NaN
 
     private fun metricScale3250(pxPerMm3250: Float): Double =
         pxPerMm3250.toDouble()
@@ -548,8 +473,7 @@ object DnpFaceMetrics3250 {
         pxPerMmOd3250: Double,
         pxPerMmOi3250: Double,
         h: Int,
-        midXAt: (Float) -> Float,
-        filOverInnerMmPerSide3250: Double
+        midXAt: (Float) -> Float
     ): Double {
 
         if (placedOd.isNullOrEmpty() || placedOi.isNullOrEmpty()) {
@@ -901,28 +825,7 @@ object DnpFaceMetrics3250 {
         }
 
 
-        // ------------------------------------------------------------
-        // El FIL está dentro del aro.
-        //
-        // 0.30 mm por lado:
-        //
-        // gap FIL = puente aro + 0.30 + 0.30
-        //
-        // por lo tanto:
-        //
-        // puente aro = gap FIL - 0.60
-        // ------------------------------------------------------------
-        val insetPerSideMm3250 =
-            filOverInnerMmPerSide3250
-                .takeIf { it.isFinite() && it >= 0.0 }
-                ?: 0.0
-
-// El inset ya fue aplicado antes al recalcular la escala
-// mediante el HBOX efectivo.
-// No volver a restarlo al puente.
-        val bridgeRealMm3250 =
-            bestBridgeFilMm3250
-
+        val bridgeRealMm3250 = bestBridgeFilMm3250
 
         val bestMidX3250 =
             midXAt(bestY3250)
@@ -1040,3 +943,4 @@ object DnpFaceMetrics3250 {
     private fun fmt43250(v: Double): String =
         if (!v.isFinite()) "NaN" else "%.4f".format(v)
 }
+

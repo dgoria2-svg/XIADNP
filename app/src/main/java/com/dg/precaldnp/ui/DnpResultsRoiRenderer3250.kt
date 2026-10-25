@@ -334,8 +334,8 @@ object DnpResultsRoiRenderer3250 {
             c.drawLine(x, y0, x, y1, paintOrange)
             c.drawLine(x - 16f, y1, x + 16f, y1, paintOrange)
         }
-        drawHeight(tileOd.pupil, tileOd.rimBottomY, tileOd)
-        drawHeight(tileOi.pupil, tileOi.rimBottomY, tileOi)
+        if(metrics.heightOdMm.isFinite()) drawHeight(tileOd.pupil, tileOd.rimBottomY, tileOd)
+        if(metrics.heightOiMm.isFinite()) drawHeight(tileOi.pupil, tileOi.rimBottomY, tileOi)
 
         // Ø útil + radio usado
         fun drawDiamUtil(
@@ -449,7 +449,7 @@ object DnpResultsRoiRenderer3250 {
             pupilX = oiPupil?.x
         )
 
-        if (nasalOdX != null && nasalOiX != null) {
+        if (metrics.bridgeRawMm3250.isFinite() && nasalOdX != null && nasalOiX != null) {
             val xOd = mapX(nasalOdX, tileOd)
             val xOi = mapX(nasalOiX, tileOi)
 
@@ -554,3 +554,4 @@ object DnpResultsRoiRenderer3250 {
     }
 
 }
+

@@ -239,6 +239,14 @@
                 android:textColor="?attr/colorOnSurface"
                 android:textSize="14sp" />
 
+            <TextView
+                android:id="@+id/tvBridgeEvaluation3250"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="8dp"
+                android:textColor="?attr/colorOnSurface"
+                android:textSize="14sp" />
+
             <!-- Texto plano: solo modo debug (sin resultado) -->
             <TextView
                 android:id="@+id/tvMetrics"
@@ -319,4 +327,5 @@
     </LinearLayout>
 
 </androidx.constraintlayout.widget.ConstraintLayout>
+
 

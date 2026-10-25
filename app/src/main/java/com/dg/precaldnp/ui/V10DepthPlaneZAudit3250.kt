@@ -101,8 +101,8 @@ internal object V10DepthPlaneZAudit3250 {
             dnpOd3250 + dnpOi3250
         else correctedDnp3250(baseline3250.dnpTotalMm)
 
-        // El puente OMA ya incorpora la escala particular del puente OD/OI,
-        // la penetracion FIL y la separacion nasal MINIMA de V10.
+        // El puente crudo usa las escalas V8/V9 y la separacion nasal MINIMA de V10.
+        // Sin compensacion de penetracion FIL; la hipotesis 2Z se conserva aparte.
         // No corregir el puente pupilar ni el DBL escrito en el FIL.
         val rawOma3250 = baseline3250.bridgeOmaMm
         val correctedOma3250 = if (rawOma3250.isFinite() && rawOma3250 > 0.0)
@@ -179,3 +179,4 @@ internal object V10DepthPlaneZAudit3250 {
         )
     }
 }
+

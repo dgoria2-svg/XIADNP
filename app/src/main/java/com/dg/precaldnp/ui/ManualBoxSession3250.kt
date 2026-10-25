@@ -84,7 +84,7 @@ object ManualBoxSession3250 {
     }
 
     data class Session3250(
-        val imageW: Int, val imageH: Int, val hboxMm: Float, val overInnerMm: Double,
+        val imageW: Int, val imageH: Int, val hboxMm: Float,
         val midA: PointF, val midB: PointF,
         val odReal: Boolean, val oiReal: Boolean, val pupilSource: String,
         val od: Eye3250, val oi: Eye3250,
@@ -128,7 +128,7 @@ object ManualBoxSession3250 {
             .put("pupil",point(e.pupil)).put("scale",e.sourceScale.toDouble())
             .put("box",e.autoBox.json())
         val j=JSONObject().put("schema",1).put("w",s.imageW).put("h",s.imageH)
-            .put("hbox",s.hboxMm.toDouble()).put("over",s.overInnerMm)
+            .put("hbox",s.hboxMm.toDouble())
             .put("midA",point(s.midA)).put("midB",point(s.midB))
             .put("odReal",s.odReal).put("oiReal",s.oiReal)
             .put("src",s.pupilSource).put("od",eye(s.od)).put("oi",eye(s.oi))
@@ -156,8 +156,9 @@ object ManualBoxSession3250 {
                 points(o.getJSONArray("official")),readPoint(o.getJSONArray("pupil")),
                 o.getDouble("scale").toFloat(),box)
         }
+        if (j.has("over")) Log.i(TAG,"LEGACY_BRIDGE_INSET_IGNORED3250 value=${j.getDouble("over")} rawBridge=true")
         Session3250(j.getInt("w"),j.getInt("h"),j.getDouble("hbox").toFloat(),
-            j.getDouble("over"),readPoint(j.getJSONArray("midA")),
+            readPoint(j.getJSONArray("midA")),
             readPoint(j.getJSONArray("midB")),j.getBoolean("odReal"),
             j.getBoolean("oiReal"),j.getString("src"),
             eye(j.getJSONObject("od")),eye(j.getJSONObject("oi")),
@@ -247,16 +248,18 @@ object ManualBoxSession3250 {
         if(od.size<16||oi.size<16)return null
         // El px/mm HORIZONTAL ya fue calibrado: corregir el BOX cambia la
         // proyección en píxeles, NO la escala de la cámara ni la pose.
-        // Un ojo rescatado puede llegar sin escala MÉTRICA automática.
-        // Sólo su corrección confirmada habilita la escala de colocación
-        // congelada en la sesión. El otro ojo mantiene su gate original.
-        fun metricScale(e:Eye3250,automatic:Double):Float {
+        // Confirmar una caja no convierte un espejo en evidencia ocular.
+        val odMirrored3250=DnpMetricAuthority3250.mirrored3250(initial.metricStatusOd3250,initial.metricSourceOd3250)
+        val oiMirrored3250=DnpMetricAuthority3250.mirrored3250(initial.metricStatusOi3250,initial.metricSourceOi3250)
+        fun metricScale(e:Eye3250,automatic:Double,mirrored:Boolean):Float {
+            if(mirrored)return Float.NaN
             val scale=if(e.adjusted)e.sourceScale else automatic.toFloat()
             return scale.takeIf { it.isFinite() && it>0f } ?: Float.NaN
         }
-        val psOd=metricScale(s.od,initial.pxPerMmOd3250)
-        val psOi=metricScale(s.oi,initial.pxPerMmOi3250)
-        if((s.od.adjusted&&!psOd.isFinite())||(s.oi.adjusted&&!psOi.isFinite()))return null
+        val psOd=metricScale(s.od,initial.pxPerMmOd3250,odMirrored3250)
+        val psOi=metricScale(s.oi,initial.pxPerMmOi3250,oiMirrored3250)
+        if((s.od.adjusted&&!odMirrored3250&&!psOd.isFinite())||
+            (s.oi.adjusted&&!oiMirrored3250&&!psOi.isFinite()))return null
 
         // Auditoria: Y del render no participa de estas magnitudes.
         // Contorno y pupila comparten coordenadas de la FOTO COMPLETA.
@@ -297,18 +300,18 @@ object ManualBoxSession3250 {
                 "OD",od,s.od.pupil,psOd,"MANUAL_BOX_GLOBAL"),
             finalBottomOiYpx3250=DnpFilVerticalHeight3250.audit3250(
                 "OI",oi,s.oi.pupil,psOi,"MANUAL_BOX_GLOBAL"),
-            fitSourceOd3250=if(s.od.adjusted)"MANUAL_BOX_V10_FIXED_POSE_XY" else initial.metricSourceOd3250,
-            fitSourceOi3250=if(s.oi.adjusted)"MANUAL_BOX_V10_FIXED_POSE_XY" else initial.metricSourceOi3250,
-            metricStatusOd3250=if(s.od.adjusted)"MANUAL_CONFIRMED" else initial.metricStatusOd3250,
-            metricStatusOi3250=if(s.oi.adjusted)"MANUAL_CONFIRMED" else initial.metricStatusOi3250,
+            fitSourceOd3250=if(s.od.adjusted&&!odMirrored3250)"MANUAL_BOX_V10_FIXED_POSE_XY" else initial.metricSourceOd3250,
+            fitSourceOi3250=if(s.oi.adjusted&&!oiMirrored3250)"MANUAL_BOX_V10_FIXED_POSE_XY" else initial.metricSourceOi3250,
+            metricStatusOd3250=if(odMirrored3250)"MIRRORED_BRIDGE_ONLY" else if(s.od.adjusted)"MANUAL_CONFIRMED" else initial.metricStatusOd3250,
+            metricStatusOi3250=if(oiMirrored3250)"MIRRORED_BRIDGE_ONLY" else if(s.oi.adjusted)"MANUAL_CONFIRMED" else initial.metricStatusOi3250,
             metricReasonOd3250=if(s.od.adjusted)"BOX_MANUAL_GEOMETRY_ONLY" else initial.metricReasonOd3250,
             metricReasonOi3250=if(s.oi.adjusted)"BOX_MANUAL_GEOMETRY_ONLY" else initial.metricReasonOi3250,
             dbgPath3250=null
         )
+        val bridgeFit3250=f.copy(pxPerMmOd3250=s.od.sourceScale,pxPerMmOi3250=s.oi.sourceScale)
         val rawMetrics3250=DnpFaceMetrics3250.computeMetricsFromDimensions3250(
             imageW=s.imageW,imageH=s.imageH,pm=pm,fit=f,pupilSrc=s.pupilSource,
-            hboxFilMm3250=s.hboxMm.toDouble(),
-            filOverInnerMmPerSide3250=s.overInnerMm
+            bridgeFit3250=bridgeFit3250
         )
         // El BOX corrige geometria V10 bruta: aplicar Z / 2Z exactamente
         // una vez con el factor del MISMO still, no sobre el resultado previo.
@@ -330,9 +333,11 @@ object ManualBoxSession3250 {
             puenteMm=m.bridgeMm,puenteOmaMm3250=m.bridgeOmaMm,
             puentePupilLineMm3250=m.bridgePupilLineMm,
             puenteDnpMm3250=m.bridgeDnpMm,
+            puenteRawMm3250=m.bridgeRawMm3250,bridgeSource3250=m.bridgeSource3250,
             metricStatusOd3250=m.metricStatusOd3250,metricStatusOi3250=m.metricStatusOi3250,
             metricSourceOd3250=m.metricSourceOd3250,metricSourceOi3250=m.metricSourceOi3250,
             metricReasonOd3250=m.metricReasonOd3250,metricReasonOi3250=m.metricReasonOi3250
         )
     }
 }
+

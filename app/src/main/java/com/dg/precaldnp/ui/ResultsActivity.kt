@@ -498,6 +498,17 @@ class ResultsActivity : ComponentActivity() {
         }
     }
 
+    private fun bridgeEvaluationText3250(r: MeasurementResult): String {
+        fun f(x: Double) = if(x.isFinite()) String.format(Locale.US,"%.2f",x) else "-"
+        val origin3250=getString(when(r.bridgeSource3250) {
+            "XY_MIRROR_ESTIMATE" -> R.string.results_bridge_mirrored
+            "V10_RAW_NASAL_GAP" -> R.string.results_bridge_observed
+            else -> R.string.results_bridge_unavailable
+        })
+        return getString(R.string.results_bridge_evaluation_fmt,
+            f(r.puenteRawMm3250),f(r.puenteOmaMm3250),origin3250)
+    }
+
     private fun bindMetricViews3250(r: MeasurementResult, orderId: String?) {
         findViewById<TextView>(R.id.tvDepth3250).text=getString(R.string.results_depth_readout_fmt,
             if(r.vertexDistanceMm3250.isFinite())String.format(Locale.US,"%.2f mm",r.vertexDistanceMm3250)
@@ -507,6 +518,8 @@ class ResultsActivity : ComponentActivity() {
             String.format(Locale.US,"%.5f",r.metricZFactor3250))
         fun f(x: Double): String =
             if (x.isFinite()) String.format(Locale.US, "%.2f", x) else "-"
+
+        findViewById<TextView>(R.id.tvBridgeEvaluation3250).text=bridgeEvaluationText3250(r)
 
         fun prefer(primary: Double, fallback: Double): Double =
             if (primary.isFinite()) primary else fallback
@@ -551,7 +564,7 @@ class ResultsActivity : ComponentActivity() {
 
         // Único puente oficial del resultado.
         cell(R.id.cellBridge, R.string.results_frame_bridge,
-            r.puenteOmaMm3250)
+            r.puenteRawMm3250)
 
         // Puente DNP: diagnóstico diferenciado, no sustituye al OMA.
         cell(R.id.cellBridgeDnp, R.string.results_frame_bridge_dnp,
@@ -582,11 +595,7 @@ class ResultsActivity : ComponentActivity() {
                 )
             )
 
-            // 2) UNICO puente oficial: minimo nasal OMA desde V10,
-            // compensado con 2Z en el calculo automatico o manual.
-            // Un puente alternativo no debe aparecer como segunda verdad.
-            appendLine(getString(R.string.results_line_bridge_fmt,
-                f(r.puenteOmaMm3250)))
+            appendLine(bridgeEvaluationText3250(r))
 
             // 3) DNP total desde foto
             appendLine(getString(R.string.results_line_dnp_total_fmt, f(dnpTotalMm)))
@@ -608,4 +617,5 @@ class ResultsActivity : ComponentActivity() {
         }
     }
 }
+
 

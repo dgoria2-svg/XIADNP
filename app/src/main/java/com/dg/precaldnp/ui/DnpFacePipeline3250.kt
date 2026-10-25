@@ -406,7 +406,6 @@ object DnpFacePipeline3250 {
         orderId3250: String,
         irisEngine: IrisDnpLandmarker3250?,
         pupilEngine: PupilFrameEngine3250,
-        filOverInnerMmPerSide: Double,
         saveRingRoiDebug: Boolean = false,
         stage: StageCb3250? = null
     ): MeasureOut3250 {
@@ -2865,8 +2864,7 @@ object DnpFacePipeline3250 {
         // DNP (plano pupilar) y puente fotografico (pared nasal anterior).
         val metricsRawV103250 = DnpFaceMetrics3250.computeMetrics3250(
             stillBmp = stillBmp, pm = pm, fit = v10Output3250.metricFit3250,
-            pupilSrc = pm.pupilPick.src, hboxFilMm3250 = filHboxMm,
-            filOverInnerMmPerSide3250 = filOverInnerMmPerSide
+            pupilSrc = pm.pupilPick.src, bridgeFit3250 = v10Output3250.bridgeFit3250
         )
         val v10ZAudit3250 = V10DepthPlaneZAudit3250.evaluate3250(
             metrics3250 = metricsRawV103250,
@@ -2968,7 +2966,6 @@ object DnpFacePipeline3250 {
                                     imageW = stillBmp.width,
                                     imageH = stillBmp.height,
                                     hboxMm = filHboxMm.toFloat(),
-                                    overInnerMm = filOverInnerMmPerSide,
                                     midA = PointF(pm.midline3250.a.x, pm.midline3250.a.y),
                                     midB = PointF(pm.midline3250.b.x, pm.midline3250.b.y),
                                     odReal = pm.odOkReal, oiReal = pm.oiOkReal,
@@ -5414,6 +5411,8 @@ object DnpFacePipeline3250 {
             puenteOmaMm3250 = dd(m.bridgeOmaMm),
             puentePupilLineMm3250 = dd(m.bridgePupilLineMm),
             puenteDnpMm3250 = dd(m.bridgeDnpMm),
+            puenteRawMm3250 = dd(m.bridgeRawMm3250),
+            bridgeSource3250 = m.bridgeSource3250,
 
             // 3250 extras
             pxPerMmFace3250 = dd(m.pxPerMmFaceD),
@@ -7244,4 +7243,5 @@ object DnpFacePipeline3250 {
         )
     }
 }
+
 

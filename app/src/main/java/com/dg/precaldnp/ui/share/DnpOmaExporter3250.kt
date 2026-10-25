@@ -25,10 +25,12 @@ object DnpOmaExporter3250 {
                 mkdirs()
             }
 
+        val bridgeQualifier3250 = if (result3250.bridgeSource3250 == "XY_MIRROR_ESTIMATE")
+            "RAW_XY_ESTIMATE" else "RAW"
         val file3250 =
             File(
                 dir3250,
-                "${safeOrder3250}_DNP.oma"
+                "${safeOrder3250}_${bridgeQualifier3250}_DNP.oma"
             )
 
         return try {
@@ -118,11 +120,7 @@ object DnpOmaExporter3250 {
         val circ3250 =
             result3250.filCircMm3250
 
-        val dbl3250 =
-            prefer3250(
-                result3250.puenteOmaMm3250,
-                result3250.puenteMm
-            )
+        val dbl3250 = result3250.puenteRawMm3250
 
         val mpd3250 =
             if (
@@ -259,3 +257,4 @@ object DnpOmaExporter3250 {
             fallback3250
         }
 }
+
