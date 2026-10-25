@@ -43,7 +43,7 @@ object V10OutputSelection3250 {
             PointF(it.x + input3250.roiLeft3250, it.y + input3250.roiTop3250)
         } else emptyList()
         return Eye3250(global3250, scale3250, valid3250,
-            if (valid3250) "V10_RGB11" else "V9_SEED_FOR_MANUAL",
+            if (valid3250) "V10_COMPOSED_POLYLINES" else "V9_SEED_FOR_MANUAL",
             if (valid3250) "OFFICIAL_VALID" else "MANUAL_REQUIRED", result3250.reason3250)
     }
 
@@ -67,7 +67,7 @@ object V10OutputSelection3250 {
         }
         if (!usable3250(points3250, source3250.scale3250)) return null
         return Eye3250(points3250, source3250.scale3250, false,
-            "V10_RGB11_MIRROR_FROM_$sourceSide3250", "MIRRORED_BRIDGE_ONLY",
+            "V10_COMPOSED_POLYLINES_MIRROR_FROM_$sourceSide3250", "MIRRORED_BRIDGE_ONLY",
             "xy_reflection_for_bridge_only_no_ocular_metric_authority")
     }
 

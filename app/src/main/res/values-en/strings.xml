@@ -237,6 +237,7 @@
     <string name="results_bridge_unavailable">Unavailable</string>
     <string name="pdf_bridge_raw">Raw bridge</string>
     <string name="pdf_bridge_evaluation_fmt">Raw bridge: %1$s · 2Z hypothesis: %2$s</string>
+    <string name="manual_composition_session_required">This session does not preserve a verifiable Precal–RGB composition. Repeat the capture.</string>
 </resources>
 
 

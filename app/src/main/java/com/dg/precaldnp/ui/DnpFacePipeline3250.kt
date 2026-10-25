@@ -50,7 +50,6 @@ import com.dg.precaldnp.model.DnpShotHint3250
 import com.dg.precaldnp.model.EyePresence3250
 import com.dg.precaldnp.model.MeasurementResult
 import com.dg.precaldnp.vision.BurstFusedEvidence3250
-import com.dg.precaldnp.vision.DetectorBinaryEdgeAudit3250
 import com.dg.precaldnp.vision.DnpRgbHvScoreIdentifier3250
 import com.dg.precaldnp.vision.EdgeMapBuilder3250
 import com.dg.precaldnp.vision.EdgeMapPolylineDebug3250
@@ -83,10 +82,6 @@ object DnpFacePipeline3250 {
 
     private const val DEBUG_SAVE_PIPELINE_DRAWINGS_3250 = false
     private const val DEBUG_COLLECT_BURST_FUSED_EVIDENCE_3250 = false
-
-    // Activar evidencia #11 únicamente para el BOX manual.
-    // No dispara los antiguos dumps del detector histórico.
-    private const val ENABLE_MANUAL_BOX_11_3250 = true
 
     // Experimento DNP aislado: el EdgeMap oficial permanece intacto para Precal.
     // Sólo cambia la fuente de polilíneas dentro de DnpFacePipeline3250.
@@ -247,7 +242,7 @@ object DnpFacePipeline3250 {
         val dbgPath3250: String?,
         val metrics: DnpMetrics3250,
         val finalAnnotatedUriStr3250: String? = null,
-        // Sesión local editable con límites y binario validado #11.
+        // Sesión local editable con límites y el recorte de la composición oficial.
         val manualBoxSnapshotPath3250: String? = null,
         val metricZFactor3250: Double = 1.0,
         val depthReadout3250: com.dg.precaldnp.vision.PrecalDepthReadout3250.Result3250 =
@@ -1278,21 +1273,8 @@ object DnpFacePipeline3250 {
             pupilGlobal3250 = pm.pupilOiForRoi,
             pxPerMmGuess3250 = roiSrc.pxPerMmGuessFace
         )
-// -----------------------------------------------------------------
-// FUENTE OFICIAL PARA CONSTRUIR POLILÍNEAS
-//
-// gray crudo
-// → EdgeMap actual
-// → hard/soft anatómico
-// → polilíneas
-//
-// Esta autoridad NO cambia por la auditoría dnpapp.
-// -----------------------------------------------------------------
-        // La autoridad real sigue siendo el EdgeMap actual.
-        var officialEdgeInputSource3250 = "RGB_HV_SCORE_IDENTIFIED_PRE_RADIAL"
-
-        // AUTORIDAD DNP: PRIMERO SCORES RGB H/V/Q; DESPUES IDENTIFICACION.
-        // NO tiene FIL, mascara anatomica, V9, ni px/mm como entrada.
+        // RGB observado para formar la única composición Precal–RGB.
+        // Todavía no es una autoridad alternativa para polilíneas ni para V10.
         val rgbHvOd3250 = traceStage3250("rgb_hv_scores_identification_od") {
             DnpRgbHvScoreIdentifier3250.build3250(
                 ctx3250 = ctx, stillBmp3250 = stillBmp,
@@ -1305,32 +1287,17 @@ object DnpFacePipeline3250 {
                 roi3250 = edgePackOi3250.roiRectGlobal3250, eye3250 = "OI"
             )
         }
-        // Conserva la interfaz del radial y todos los consumidores existentes.
-        val preRadialRgbOd3250 = DetectorBinaryEdgeAudit3250.CorridorResult3250(
-            edgeU83250 = rgbHvOd3250.identifiedEdgeU83250,
-            w3250 = rgbHvOd3250.width3250, h3250 = rgbHvOd3250.height3250,
-            inputNz3250 = rgbHvOd3250.identifiedEdgeU83250.count { it.toInt() != 0 },
-            keptNz3250 = rgbHvOd3250.identifiedEdgeU83250.count { it.toInt() != 0 },
-            halfWidthPx3250 = 0f
-        )
-        val preRadialRgbOi3250 = DetectorBinaryEdgeAudit3250.CorridorResult3250(
-            edgeU83250 = rgbHvOi3250.identifiedEdgeU83250,
-            w3250 = rgbHvOi3250.width3250, h3250 = rgbHvOi3250.height3250,
-            inputNz3250 = rgbHvOi3250.identifiedEdgeU83250.count { it.toInt() != 0 },
-            keptNz3250 = rgbHvOi3250.identifiedEdgeU83250.count { it.toInt() != 0 },
-            halfWidthPx3250 = 0f
-        )
-        Log.d(TAG, "RGB_HV_AUTHORITY3250 source=H_V_Q_RGB_IDENTIFIED " +
+        Log.d(TAG, "RGB_HV_COMPOSITION_INPUT3250 source=H_V_Q_RGB_IDENTIFIED " +
             "diagonalKeep=${DnpRgbHvScoreIdentifier3250.DIAGONAL_KEEP_3250} " +
             "odScorePx=${rgbHvOd3250.weightedScoreU83250.size} " +
             "oiScorePx=${rgbHvOi3250.weightedScoreU83250.size} " +
-            "odIdentNZ=${preRadialRgbOd3250.inputNz3250} " +
-            "oiIdentNZ=${preRadialRgbOi3250.inputNz3250} " +
-            "feedsPolysAndRadial=true oldRgb11OnlyAudit=false")
-        check(preRadialRgbOd3250.w3250 == edgePackOd3250.w3250 &&
-              preRadialRgbOd3250.h3250 == edgePackOd3250.h3250)
-        check(preRadialRgbOi3250.w3250 == edgePackOi3250.w3250 &&
-              preRadialRgbOi3250.h3250 == edgePackOi3250.h3250)
+            "odIdentNZ=${rgbHvOd3250.identifiedEdgeU83250.count { it.toInt() != 0 }} " +
+            "oiIdentNZ=${rgbHvOi3250.identifiedEdgeU83250.count { it.toInt() != 0 }} " +
+            "feedsPrecalRgbComposition=true")
+        check(rgbHvOd3250.width3250 == edgePackOd3250.w3250 &&
+              rgbHvOd3250.height3250 == edgePackOd3250.h3250)
+        check(rgbHvOi3250.width3250 == edgePackOi3250.w3250 &&
+              rgbHvOi3250.height3250 == edgePackOi3250.h3250)
         // ONE measured-pupil-referenced pose for both rims and bridge.
         // Share the registered fit mask before drawing/export so the active path uses the same pose.
         // RGB score construction stays unchanged; consultation occurs downstream of identification.
@@ -1426,12 +1393,12 @@ object DnpFacePipeline3250 {
             return filtered3250
         }
         val eyeMaskedRgbOd3250 = withoutEyeIrisHard3250(
-            preRadialRgbOd3250.edgeU83250,
+            rgbHvOd3250.identifiedEdgeU83250,
             edgeAnatomyMasksOd3250.eyeIrisHardForPolysU83250,
             "OD"
         )
         val eyeMaskedRgbOi3250 = withoutEyeIrisHard3250(
-            preRadialRgbOi3250.edgeU83250,
+            rgbHvOi3250.identifiedEdgeU83250,
             edgeAnatomyMasksOi3250.eyeIrisHardForPolysU83250,
             "OI"
         )
@@ -1483,7 +1450,7 @@ object DnpFacePipeline3250 {
         }
         val officialEdgeInputOdU83250 = guidedEvidenceOd3250.edgeU83250
         val officialEdgeInputOiU83250 = guidedEvidenceOi3250.edgeU83250
-        officialEdgeInputSource3250 = "PRECAL_WHITE_CYAN_SELECTION_BAND"
+        val officialEdgeInputSource3250 = "PRECAL_WHITE_CYAN_SELECTION_BAND"
         Log.d("PRECAL_SELECTION_BAND3250", "active=true " +
             "pixels=${selectedBand3250.edgeU83250.count{it.toInt()!=0}} " +
             "projected=${selectedBand3250.origins3250.count{it.toInt()==3}} " +
@@ -1498,157 +1465,6 @@ object DnpFacePipeline3250 {
                     "precalEdgeMapSharedButAlgorithmUntouched=true"
         )
 
-        fun buildEdgePolys3250(
-            eyeLabel3250: String,
-            edgeU83250: ByteArray,
-            w3250: Int,
-            h3250: Int,
-            roiLeft3250: Int,
-            roiTop3250: Int,
-            pxPerMmGuess3250: Float,
-            pupilGlobal3250: PointF
-        ): EdgeMapPolylineDebug3250.Result3250 {
-            traceStage3250("build_edge_polys") {
-                val raw3250 = EdgeMapPolylineDebug3250.extractAll3250(
-                    edgeU8 = edgeU83250,
-                    w = w3250,
-                    h = h3250,
-                    roiLeft = roiLeft3250,
-                    roiTop = roiTop3250,
-                    minAreaPx = 0.0,
-                    minPerimeterPx = 6.0,
-                    minPoints = 4,
-                    approxEpsilonPx = 0.0
-                )
-
-                // Los contornos ya provienen de la IDENTIFICACION SOBRE SCORES,
-                // no de un umbral RGB bruto. Se conservan los scores para
-                // comprobar la calidad real de cada poly estructural.
-                val rgbScores3250 =
-                    if (eyeLabel3250 == "OD") rgbHvOd3250 else rgbHvOi3250
-                check(rgbScores3250.width3250 == w3250 && rgbScores3250.height3250 == h3250)
-                var weakShortCount3250 = 0
-                raw3250.polylines.forEachIndexed { index3250, poly3250 ->
-                    val samples3250 = poly3250.pointsLocal
-                    val meanScore3250 = if (samples3250.isEmpty()) 0.0 else
-                        samples3250.sumOf { p3250 ->
-                            rgbScores3250.scoreAt3250(
-                                p3250.x.roundToInt(), p3250.y.roundToInt()
-                            ).toDouble()
-                        } / samples3250.size
-                    if (poly3250.perimeterPx < 100.0 && meanScore3250 < 40.0)
-                        weakShortCount3250++
-                    if (index3250 < 24) {
-                        Log.d(TAG, "RGB_HV_POLY_SCORE3250[$eyeLabel3250] " +
-                            "poly=$index3250 points=${poly3250.pointCount} " +
-                            "perimeter=${fmt13250(poly3250.perimeterPx.toFloat())} " +
-                            "meanScore=${fmt13250(meanScore3250.toFloat())} " +
-                            "identifiedFrom=H_V_Q_RGB")
-                    }
-                }
-                Log.d(TAG, "RGB_HV_POLY_SCORE_SUMMARY3250[$eyeLabel3250] " +
-                    "input=${raw3250.polylines.size} " +
-                    "weakShortAudit=$weakShortCount3250 " +
-                    "stage=SCORE_IDENTIFICATION_BEFORE_STRUCTURAL " +
-                    "weakShortAuditOnly=true")
-                val noiseFiltered3250 = filterExtractedPolylineNoise3250(
-                    eyeLabel3250 = eyeLabel3250,
-                    input3250 = raw3250.polylines,
-                    roiW3250 = w3250,
-                    roiH3250 = h3250
-                )
-
-                val polyAnchorHints3250 =
-                    noiseFiltered3250.mapIndexedNotNull { polyIndex3250, poly3250 ->
-
-                        val role3250 =
-                            classifyPrePolylineRole3250(
-                                eyeLabel3250 = eyeLabel3250,
-                                poly3250 = poly3250,
-                                roiW3250 = w3250,
-                                roiH3250 = h3250
-                            )
-
-                        val usableAnchor3250 =
-                            role3250.structural3250 &&
-                                    (
-                                            role3250.sector3250 == "BOTTOM" ||
-                                                    role3250.sector3250 == "NASAL" ||
-                                                    role3250.sector3250 == "TEMPORAL" ||
-                                                    role3250.sector3250 == "TOP"
-                                            )
-
-                        if (usableAnchor3250) {
-                            RimPolylineEvidence3250.AnchorHint3250(
-                                sourcePolyIndex3250 = polyIndex3250,
-                                sector3250 = role3250.sector3250,
-                                score3250 = role3250.score3250
-                            )
-                        } else {
-                            null
-                        }
-                    }
-
-                val polyEvidenceAudit3250 =
-                    RimPolylineEvidence3250.auditObservedFragments3250(
-                        eyeLabel3250 = eyeLabel3250,
-                        polys3250 = noiseFiltered3250,
-                        anchorHints3250 = polyAnchorHints3250,
-                        pxPerMmGuess3250 = pxPerMmGuess3250
-                    )
-
-                val pupilLocalDebug3250 =
-                    PointF(
-                        pupilGlobal3250.x - roiLeft3250.toFloat(),
-                        pupilGlobal3250.y - roiTop3250.toFloat()
-                    )
-
-                if (DEBUG_SAVE_PIPELINE_DRAWINGS_3250) {
-                    RimPolylineEvidence3250.dumpAudit3250(
-                        context3250 = ctx,
-                        edgeU83250 = edgeU83250,
-                        w3250 = w3250,
-                        h3250 = h3250,
-                        result3250 = polyEvidenceAudit3250,
-                        name3250 = "RIM_CLASSIFICATION_${eyeLabel3250}_3250.png",
-                        pupilLocal3250 = pupilLocalDebug3250
-                    )
-                }
-
-                return EdgeMapPolylineDebug3250.Result3250(
-                    polylines = polyEvidenceAudit3250.participatingPolys3250,
-                    width = raw3250.width,
-                    height = raw3250.height
-                )
-            }
-        }
-        fun polysGlobalToLocal3250(
-            polys3250: List<List<PointF>>,
-            roi3250: android.graphics.Rect
-        ): List<List<PointF>> {
-            return polys3250
-                .filter { it.size >= 3 }
-                .map { poly3250 ->
-                    poly3250.map { p3250 ->
-                        PointF(p3250.x - roi3250.left.toFloat(), p3250.y - roi3250.top.toFloat())
-                    }
-                }
-        }
-
-        val eyePolysOdForRim3250 = eyePolysForRoi3250(iris, roiOdEdgeGlobal3250, pm.pupilOdForRoi)
-        val eyePolysOiForRim3250 = eyePolysForRoi3250(iris, roiOiEdgeGlobal3250, pm.pupilOiForRoi)
-        val anatomyPolysOdLocal3250 = polysGlobalToLocal3250(
-            eyePolysOdForRim3250 +
-                    iris.browPolysFineGlobal3250 +
-                    listOf(iris.nosePolyFineGlobal3250).filter { it.size >= 3 },
-            roiOdEdgeGlobal3250
-        )
-        val anatomyPolysOiLocal3250 = polysGlobalToLocal3250(
-            eyePolysOiForRim3250 +
-                    iris.browPolysFineGlobal3250 +
-                    listOf(iris.nosePolyFineGlobal3250).filter { it.size >= 3 },
-            roiOiEdgeGlobal3250
-        )
         val edgePupilOdLocal3250 = PointF(
             pm.pupilOdForRoi.x - edgePackOd3250.roiRectGlobal3250.left.toFloat(),
             pm.pupilOdForRoi.y - edgePackOd3250.roiRectGlobal3250.top.toFloat()
@@ -1659,34 +1475,22 @@ object DnpFacePipeline3250 {
             pm.pupilOiForRoi.y - edgePackOi3250.roiRectGlobal3250.top.toFloat()
         )
 
-        fun selectPolysForRadial3250(side:String,roi:android.graphics.Rect,w:Int,h:Int,
-            edge:ByteArray,selection:com.dg.precaldnp.vision.PrecalGuidedEvidence3250.Result3250?,
-            pupilGlobal:PointF,pupilLocal:PointF,legacyPxmm:Float,hard:ByteArray?,soft:ByteArray?
-        ):EdgeMapPolylineDebug3250.Result3250 = com.dg.precaldnp.vision.PrecalGuidedPolyline3250.forRadial3250(
-            selection,activePrecalFrame3250?.pose3250,
-            extractSelection = {
+        fun extractComposedPolys3250(side:String,roi:android.graphics.Rect,w:Int,h:Int,
+            edge:ByteArray,selection:com.dg.precaldnp.vision.PrecalGuidedEvidence3250.Result3250?
+        ):EdgeMapPolylineDebug3250.Result3250 = com.dg.precaldnp.vision.PrecalGuidedPolyline3250.extract3250(
+            selection,activePrecalFrame3250?.pose3250) {
                 val raw=EdgeMapPolylineDebug3250.extractAll3250(edge,w,h,roi.left,roi.top,
                     minAreaPx=0.0,minPerimeterPx=0.0,minPoints=1,approxEpsilonPx=0.0)
                 Log.d("PRECAL_SELECTION_POLYS3250", "side=$side pixels=${countNzU83250(edge)} " +
                     "contours=${raw.polylines.size} points=${raw.polylines.sumOf{it.pointCount}} " +
                     "isolatedContours=${raw.polylines.count{it.pointCount==1}} " +
-                    "structuralFilter=false periocularFilter=false")
+                    "structuralFilter=false periocularFilter=false consumers=V8_V9_V10_MANUAL")
                 raw
-            },
-            legacy = {
-                val old=buildEdgePolys3250(side,edge,w,h,roi.left,roi.top,legacyPxmm,pupilGlobal)
-                if(USE_DNP_V2_RIM_EXPERIMENT_3250)old.copy(polylines=filterPeriocularInternalPolys3250(
-                    eyeLabel3250=side,input3250=old.polylines,protectedNasalFromAgws3250=emptyList(),
-                    roiW3250=w,roiH3250=h,pupilLocal3250=pupilLocal,
-                    eyeHardMaskU83250=hard,eyeSoftMaskU83250=soft,pxPerMmGuess3250=roiSrc.pxPerMmGuessFace))
-                else old
-            })
-        val edgePolysOd3250=selectPolysForRadial3250("OD",edgePackOd3250.roiRectGlobal3250,
-            edgePackOd3250.w3250,edgePackOd3250.h3250,officialEdgeInputOdU83250,guidedEvidenceOd3250,
-            pm.pupilOdForRoi,edgePupilOdLocal3250,filInputOd3250.pxPerMmGuess3250,edgeAnatomyMasksOd3250.hardVetoU83250,edgeAnatomyMasksOd3250.softVetoU83250)
-        val edgePolysOi3250=selectPolysForRadial3250("OI",edgePackOi3250.roiRectGlobal3250,
-            edgePackOi3250.w3250,edgePackOi3250.h3250,officialEdgeInputOiU83250,guidedEvidenceOi3250,
-            pm.pupilOiForRoi,edgePupilOiLocal3250,filInputOi3250.pxPerMmGuess3250,edgeAnatomyMasksOi3250.hardVetoU83250,edgeAnatomyMasksOi3250.softVetoU83250)
+            }
+        val edgePolysOd3250=extractComposedPolys3250("OD",edgePackOd3250.roiRectGlobal3250,
+            edgePackOd3250.w3250,edgePackOd3250.h3250,officialEdgeInputOdU83250,guidedEvidenceOd3250)
+        val edgePolysOi3250=extractComposedPolys3250("OI",edgePackOi3250.roiRectGlobal3250,
+            edgePackOi3250.w3250,edgePackOi3250.h3250,officialEdgeInputOiU83250,guidedEvidenceOi3250)
         val officialEdgePolysOd3250=edgePolysOd3250.polylines
         val officialEdgePolysOi3250=edgePolysOi3250.polylines
 
@@ -2152,7 +1956,7 @@ object DnpFacePipeline3250 {
 
                 // FIL físico exacto de OD, expresado en milímetros.
                 filPtsMm3250 = filPriorOd3250.ptsMm3250,
-                // Mantener parametros del selector de la etapa RGB11 previa.
+                // Mantener los parámetros existentes del selector.
             )
 
         Log.d(TAG, "RGB_HV_SCALE_POLICY3250 " +
@@ -2247,7 +2051,7 @@ object DnpFacePipeline3250 {
 
                 // FIL físico exacto de OI, expresado en milímetros.
                 filPtsMm3250 = filPriorOi3250.ptsMm3250,
-                // Mantener parametros del selector de la etapa RGB11 previa.
+                // Mantener los parámetros existentes del selector.
             )
 
         val radialHoleSelectionOi3250 =
@@ -2462,7 +2266,7 @@ object DnpFacePipeline3250 {
                         "%.1f".format(Locale.US, it)
                     } ?: "--"
                 canvas3250.drawText(
-                    "V9 X $eye3250   RGB 40/85   V8 AZUL / V9 VERDE",
+                    "V9 X $eye3250   PRECAL RGB   V8 AZUL / V9 VERDE",
                     5f, 17f, paint3250
                 )
                 canvas3250.drawText(
@@ -2512,59 +2316,6 @@ object DnpFacePipeline3250 {
 
 
         // ==============================================================
-        // BINARIO #11 para el BOX editable. EdgeMap oficial INTACTO.
-        // Sin experimentos #13/MIX, comparadores ni renders de auditoria.
-        // ==============================================================
-        val rgbVectorCorridorOd3250 =
-            if (ENABLE_MANUAL_BOX_11_3250) {
-                traceStage3250("dnpapp_rgb_vector_v9_corridor_od") {
-                    DetectorBinaryEdgeAudit3250
-                        .buildAndDumpV9Corridor3250(
-                            ctx3250 = ctx,
-                            stillBmp3250 = stillBmp,
-                            roiRectGlobal3250 = roiOdEdgeGlobal3250,
-                            eyeLabel3250 = "OD",
-                            v9FilPtsLocal3250 =
-                                v9FitOd3250
-                                    ?.transformedFilPtsPx3250
-                                    ?: emptyList(),
-                            v9PxPerMm3250 =
-                                v9FitOd3250
-                                    ?.pxPerMm3250
-                                    ?: Float.NaN,
-                            browSoftMaskU83250 = edgeAnatomyMasksOd3250.browRawMaskU83250,
-                            corridorHalfWidthMm3250 = 5.0f
-                        )
-                }
-            } else {
-                null
-            }
-
-        val rgbVectorCorridorOi3250 =
-            if (ENABLE_MANUAL_BOX_11_3250) {
-                traceStage3250("dnpapp_rgb_vector_v9_corridor_oi") {
-                    DetectorBinaryEdgeAudit3250
-                        .buildAndDumpV9Corridor3250(
-                            ctx3250 = ctx,
-                            stillBmp3250 = stillBmp,
-                            roiRectGlobal3250 = roiOiEdgeGlobal3250,
-                            eyeLabel3250 = "OI",
-                            v9FilPtsLocal3250 =
-                                v9FitOi3250
-                                    ?.transformedFilPtsPx3250
-                                    ?: emptyList(),
-                            v9PxPerMm3250 =
-                                v9FitOi3250
-                                    ?.pxPerMm3250
-                                    ?: Float.NaN,
-                            browSoftMaskU83250 = edgeAnatomyMasksOi3250.browRawMaskU83250,
-                            corridorHalfWidthMm3250 = 5.0f
-                        )
-                }
-            } else {
-                null
-            }
-        // ==============================================================
         // CORRECCION FOTO FIL PRECAL - SOLO GEOMETRIA V10
         //
         // Los puntos originales planos siguen siendo V9 y fijan HBOX,
@@ -2611,55 +2362,38 @@ object DnpFacePipeline3250 {
                     " deltaV=" + precalCorrectedOdV10Mm3250?.let { it.vboxFromPts - filOdMm.vboxFromPts } +
                     " flatPoints=" + filPriorOd3250.ptsMm3250.size +
                     " v10Points=" + filPtsV10OdMm3250.size +
-                    " v9ScaleLocked=true outputAuthority=V10_RGB11 omaChanged=false"
+                    " v9ScaleLocked=true outputAuthority=V10_COMPOSED_POLYLINES omaChanged=false"
         )
 
         // ==============================================================
-        // POSE V10 CONTRA EL BINARIO #11.
-        // Es el insumo validado para la caja y su posterior ajuste.
-        // El resultado V10 contra #11 gobierna salida, métricas y BOX manual.
+        // POSE V10 SOBRE LAS MISMAS POLILÍNEAS OFICIALES DE V8/V9.
+        // No se reconstruye ni se admite otro binario como autoridad.
         // ==============================================================
-        val manualFit11Od3250 = traceStage3250("v10_pose_rgb11_od") {
-            if (rgbVectorCorridorOd3250 == null) {
-                GlobalFilRegistration3250.Result3250(
-                    available3250 = false, eye3250 = "OD",
-                    reason3250 = "manual_box_no_evidence11"
-                )
-            } else GlobalFilRegistration3250.solveFromV93250(
+        val v10FitOd3250 = traceStage3250("v10_pose_composed_polylines_od") {
+            GlobalFilRegistration3250.solveFromV93250(
                 eye3250 = "OD",
                 filPtsMm3250 = filPtsV10OdMm3250,
                 hboxMm3250 = filHboxMm.toFloat(),
                 filAxisToHboxDyMm3250 = filAxisToHboxDyOdMm3250,
                 v9Fit3250 = v9FitOd3250,
                 pupilLocal3250 = edgePupilOdLocal3250,
-                evidencePolys3250 = officialEdgePolysOd3250,
-                evidenceBinaryU83250 = rgbVectorCorridorOd3250.edgeU83250,
-                evidenceBinaryW3250 = rgbVectorCorridorOd3250.w3250,
-                evidenceBinaryH3250 = rgbVectorCorridorOd3250.h3250
+                evidencePolys3250 = officialEdgePolysOd3250
             )
         }
-        val manualFit11Oi3250 = traceStage3250("v10_pose_rgb11_oi") {
-            if (rgbVectorCorridorOi3250 == null) {
-                GlobalFilRegistration3250.Result3250(
-                    available3250 = false, eye3250 = "OI",
-                    reason3250 = "manual_box_no_evidence11"
-                )
-            } else GlobalFilRegistration3250.solveFromV93250(
+        val v10FitOi3250 = traceStage3250("v10_pose_composed_polylines_oi") {
+            GlobalFilRegistration3250.solveFromV93250(
                 eye3250 = "OI",
                 filPtsMm3250 = filPtsV10OiMm3250,
                 hboxMm3250 = filHboxMm.toFloat(),
                 filAxisToHboxDyMm3250 = filAxisToHboxDyOiMm3250,
                 v9Fit3250 = v9FitOi3250,
                 pupilLocal3250 = edgePupilOiLocal3250,
-                evidencePolys3250 = officialEdgePolysOi3250,
-                evidenceBinaryU83250 = rgbVectorCorridorOi3250.edgeU83250,
-                evidenceBinaryW3250 = rgbVectorCorridorOi3250.w3250,
-                evidenceBinaryH3250 = rgbVectorCorridorOi3250.h3250
+                evidencePolys3250 = officialEdgePolysOi3250
             )
         }
 
 
-        // V10_FROM_V8: prueba SHADOW con la misma evidencia #11 y mismas
+        // V10_FROM_V8: prueba SHADOW con las mismas
         // polilineas. Semilla V8 incluye dos paredes, su escala y roll neutro.
         // La salida oficial V9->V10 permanece sin cambios.
         val v10FromV8Od3250 = runCatching {
@@ -2668,17 +2402,13 @@ object DnpFacePipeline3250 {
             val scale3250 = kotlin.math.abs(
                 pair3250.rightContact3250.xPx3250 - pair3250.leftContact3250.xPx3250
             ) / filHboxMm.toFloat()
-            if (!scale3250.isFinite() || scale3250 <= .1f ||
-                rgbVectorCorridorOd3250 == null) return@runCatching null
+            if (!scale3250.isFinite() || scale3250 <= .1f) return@runCatching null
             GlobalFilRegistration3250.solveFromV93250(
                 eye3250 = "OD",filPtsMm3250 = filPtsV10OdMm3250,
                 hboxMm3250 = filHboxMm.toFloat(),
                 filAxisToHboxDyMm3250 = filAxisToHboxDyOdMm3250,
                 v9Fit3250 = v9FitOd3250,pupilLocal3250 = edgePupilOdLocal3250,
                 evidencePolys3250 = officialEdgePolysOd3250,
-                evidenceBinaryU83250 = rgbVectorCorridorOd3250.edgeU83250,
-                evidenceBinaryW3250 = rgbVectorCorridorOd3250.w3250,
-                evidenceBinaryH3250 = rgbVectorCorridorOd3250.h3250,
                 v8SeedLeft3250 = PointF(pair3250.leftContact3250.xPx3250,pair3250.leftContact3250.yPx3250),
                 v8SeedRight3250 = PointF(pair3250.rightContact3250.xPx3250,pair3250.rightContact3250.yPx3250),
                 v8SeedScale3250 = scale3250
@@ -2690,17 +2420,13 @@ object DnpFacePipeline3250 {
             val scale3250 = kotlin.math.abs(
                 pair3250.rightContact3250.xPx3250 - pair3250.leftContact3250.xPx3250
             ) / filHboxMm.toFloat()
-            if (!scale3250.isFinite() || scale3250 <= .1f ||
-                rgbVectorCorridorOi3250 == null) return@runCatching null
+            if (!scale3250.isFinite() || scale3250 <= .1f) return@runCatching null
             GlobalFilRegistration3250.solveFromV93250(
                 eye3250 = "OI",filPtsMm3250 = filPtsV10OiMm3250,
                 hboxMm3250 = filHboxMm.toFloat(),
                 filAxisToHboxDyMm3250 = filAxisToHboxDyOiMm3250,
                 v9Fit3250 = v9FitOi3250,pupilLocal3250 = edgePupilOiLocal3250,
                 evidencePolys3250 = officialEdgePolysOi3250,
-                evidenceBinaryU83250 = rgbVectorCorridorOi3250.edgeU83250,
-                evidenceBinaryW3250 = rgbVectorCorridorOi3250.w3250,
-                evidenceBinaryH3250 = rgbVectorCorridorOi3250.h3250,
                 v8SeedLeft3250 = PointF(pair3250.leftContact3250.xPx3250,pair3250.leftContact3250.yPx3250),
                 v8SeedRight3250 = PointF(pair3250.rightContact3250.xPx3250,pair3250.rightContact3250.yPx3250),
                 v8SeedScale3250 = scale3250
@@ -2722,11 +2448,11 @@ object DnpFacePipeline3250 {
             "odRot=${v10FromV8Od3250?.rotationDeg3250} oiRot=${v10FromV8Oi3250?.rotationDeg3250} " +
             "odCoverage=${v10FromV8Od3250?.coverage3250} oiCoverage=${v10FromV8Oi3250?.coverage3250}")
 
-        // V10 es la autoridad de pose y escala para esta prueba contra #11.
+        // V10 corrige la pose usando las polilíneas oficiales y la escala de V9.
         // Su contorno ya está transformado: no aplicar DebugPiece/Piece después.
         val v10Output3250 = V10OutputSelection3250.select3250(
             od3250 = V10OutputSelection3250.EyeInput3250(
-                result3250 = manualFit11Od3250,
+                result3250 = v10FitOd3250,
                 roiLeft3250 = edgePackOd3250.roiRectGlobal3250.left,
                 roiTop3250 = edgePackOd3250.roiRectGlobal3250.top,
                 pupilGlobal3250 = pm.pupilOdDet,
@@ -2734,7 +2460,7 @@ object DnpFacePipeline3250 {
                 fallbackScale3250 = v9FitOd3250.pxPerMm3250
             ),
             oi3250 = V10OutputSelection3250.EyeInput3250(
-                result3250 = manualFit11Oi3250,
+                result3250 = v10FitOi3250,
                 roiLeft3250 = edgePackOi3250.roiRectGlobal3250.left,
                 roiTop3250 = edgePackOi3250.roiRectGlobal3250.top,
                 pupilGlobal3250 = pm.pupilOiDet,
@@ -2900,8 +2626,8 @@ object DnpFacePipeline3250 {
             "filAndGeometryUnchanged=true")
 
         // =============================================================
-        // MANUAL BOX - SESION EDITABLE SOLO CON EVIDENCIA RGB #11.
-        // No usa #13 ni MIX, ni modifica el cálculo automático.
+        // MANUAL BOX - SESION EDITABLE CON EL RECORTE DE LA COMPOSICIÓN OFICIAL.
+        // No reconstruye evidencia ni modifica el cálculo automático.
         // Cada ROI incluye base FIL, geometría oficial y pupil REAL.
         // =============================================================
         val manualBoxSnapshotPath3250 =
@@ -2916,15 +2642,13 @@ object DnpFacePipeline3250 {
                         val originalOi3250 = fitForUi3250.placedOiUsed!!
                         val odEye3250 = ManualBoxSession3250.prepareEye3250(
                             "OD", edgePackOd3250.roiRectGlobal3250, edgePackOd3250.grayU83250,
-                            rgbVectorCorridorOd3250?.edgeU83250
-                                ?: ByteArray(edgePackOd3250.w3250 * edgePackOd3250.h3250),
+                            officialEdgeInputOdU83250,
                             originalOd3250, pm.pupilOdDet, fitForUi3250.pxPerMmOd3250,
                             stillBmp.width, stillBmp.height
                         )
                         val oiEye3250 = ManualBoxSession3250.prepareEye3250(
                             "OI", edgePackOi3250.roiRectGlobal3250, edgePackOi3250.grayU83250,
-                            rgbVectorCorridorOi3250?.edgeU83250
-                                ?: ByteArray(edgePackOi3250.w3250 * edgePackOi3250.h3250),
+                            officialEdgeInputOiU83250,
                             originalOi3250, pm.pupilOiDet, fitForUi3250.pxPerMmOi3250,
                             stillBmp.width, stillBmp.height
                         )
@@ -2933,7 +2657,7 @@ object DnpFacePipeline3250 {
                             null
                         } else {
                             // El recorte de edición contiene el FIL completo. La evidencia
-                            // #11 conserva su posición; fuera de su ROI original no hay evidencia.
+                            // La composición conserva su posición; fuera del ROI original no hay evidencia.
                             val photoRect3250 = android.graphics.Rect(
                                 minOf(odEye3250.ox, oiEye3250.ox),
                                 minOf(odEye3250.oy, oiEye3250.oy),
@@ -2985,7 +2709,7 @@ object DnpFacePipeline3250 {
                 }
             } else null
 
-        Log.d(TAG, "FINAL_UI_SELECTION3250 selected=V10_RGB11 " +
+        Log.d(TAG, "FINAL_UI_SELECTION3250 selected=V10_COMPOSED_POLYLINES " +
             "odSource=${fitForUi3250.fitSourceOd3250} oiSource=${fitForUi3250.fitSourceOi3250} " +
             "odStatus=${metricsForUi3250.metricStatusOd3250} oiStatus=${metricsForUi3250.metricStatusOi3250} " +
             "odPxmm=${metricsForUi3250.pxPerMmOd3250} oiPxmm=${metricsForUi3250.pxPerMmOi3250} " +
@@ -3045,7 +2769,7 @@ object DnpFacePipeline3250 {
         Log.d(
             TAG,
             "RENDER_SINGLE3250 shown=$finalUriStr3250 " +
-                "poseAuthority=V10_RGB11 metricAuthority=" +
+                "poseAuthority=V10_COMPOSED_POLYLINES metricAuthority=" +
                 (if (metricZFactor3250 > 1.0) "V10_DNP_Z_BRIDGE_OMA_2Z"
                     else "V10_RAW_FALLBACK")
         )
@@ -3072,7 +2796,7 @@ object DnpFacePipeline3250 {
             dbgPath3250 =
                 fitForUi3250.dbgPath3250,
 
-            // Resultado de la prueba: V10 contra #11 con su escala congelada.
+            // Resultado: V10 sobre las polilíneas oficiales con la escala congelada.
             metrics =
                 metricsForUi3250,
 

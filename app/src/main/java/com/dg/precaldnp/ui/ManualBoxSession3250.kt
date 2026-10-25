@@ -21,6 +21,7 @@ import kotlin.math.*
  */
 object ManualBoxSession3250 {
     private const val TAG = "MANUAL_BOX3250"
+    private const val COMPOSED_SOURCE_3250 = "PRECAL_WHITE_CYAN_SELECTION_BAND"
 
     data class Box3250(val l: Float, val t: Float, val r: Float, val b: Float) {
         val width get() = r-l
@@ -42,7 +43,7 @@ object ManualBoxSession3250 {
     }
     data class Eye3250(
         val side: String, val ox: Int, val oy: Int, val w: Int, val h: Int,
-        val gray: ByteArray, val edge11: ByteArray,
+        val gray: ByteArray, val composedEdge3250: ByteArray,
         val baseFil: List<PointF>, val officialFilGlobal: List<PointF>,
         val pupil: PointF, val sourceScale: Float,
         val autoBox: Box3250, var box: Box3250 = autoBox,
@@ -52,14 +53,14 @@ object ManualBoxSession3250 {
     }
 
     /** Amplía sólo la vista editable; los puntos y la escala siguen globales. */
-    fun prepareEye3250(side3250:String,roi3250:Rect,gray3250:ByteArray,edge113250:ByteArray,
+    fun prepareEye3250(side3250:String,roi3250:Rect,gray3250:ByteArray,composedEdge3250:ByteArray,
                        global3250:List<PointF>,pupil3250:PointF,scale3250:Float,
                        imageW3250:Int,imageH3250:Int):Eye3250? {
         if(global3250.size<16 || !scale3250.isFinite() || scale3250<=0f ||
             global3250.any{!it.x.isFinite() || !it.y.isFinite() ||
                 it.x<0f || it.y<0f || it.x>imageW3250 || it.y>imageH3250} ||
             gray3250.size!=roi3250.width()*roi3250.height() ||
-            edge113250.size!=gray3250.size)return null
+            composedEdge3250.size!=gray3250.size)return null
         val left3250=min(roi3250.left,floor(global3250.minOf{it.x}).toInt()-2).coerceAtLeast(0)
         val top3250=min(roi3250.top,floor(global3250.minOf{it.y}).toInt()-2).coerceAtLeast(0)
         val right3250=max(roi3250.right,ceil(global3250.maxOf{it.x}).toInt()+2).coerceAtMost(imageW3250)
@@ -79,7 +80,7 @@ object ManualBoxSession3250 {
         val box3250=Box3250.fromPoints(local3250)
         if(!box3250.valid(w3250,h3250))return null
         return Eye3250(side3250,left3250,top3250,w3250,h3250,
-            rebase3250(gray3250),rebase3250(edge113250),local3250,
+            rebase3250(gray3250),rebase3250(composedEdge3250),local3250,
             global3250.map{PointF(it.x,it.y)},PointF(pupil3250.x,pupil3250.y),scale3250,box3250)
     }
 
@@ -123,11 +124,12 @@ object ManualBoxSession3250 {
         fun eye(e:Eye3250)=JSONObject()
             .put("side",e.side).put("ox",e.ox).put("oy",e.oy)
             .put("w",e.w).put("h",e.h)
-            .put("gray",zip(e.gray)).put("edge",zip(e.edge11))
+            .put("gray",zip(e.gray)).put("edge",zip(e.composedEdge3250))
             .put("fil",pts(e.baseFil)).put("official",pts(e.officialFilGlobal))
             .put("pupil",point(e.pupil)).put("scale",e.sourceScale.toDouble())
             .put("box",e.autoBox.json())
-        val j=JSONObject().put("schema",1).put("w",s.imageW).put("h",s.imageH)
+        val j=JSONObject().put("schema",2).put("evidenceSource3250",COMPOSED_SOURCE_3250)
+            .put("w",s.imageW).put("h",s.imageH)
             .put("hbox",s.hboxMm.toDouble())
             .put("midA",point(s.midA)).put("midB",point(s.midB))
             .put("odReal",s.odReal).put("oiReal",s.oiReal)
@@ -144,7 +146,9 @@ object ManualBoxSession3250 {
         return try {
         val j=JSONObject(GZIPInputStream(File(path).inputStream()).bufferedReader()
             .use{it.readText()})
-        require(j.getInt("schema")==1)
+        require(j.getInt("schema")==2 && j.optString("evidenceSource3250")==COMPOSED_SOURCE_3250) {
+            "manual_session_requires_registered_precal_rgb_composition_repeat_capture"
+        }
         fun eye(o:JSONObject):Eye3250 {
             val w=o.getInt("w");val h=o.getInt("h")
             val gray=unzip(o.getString("gray"));val edge=unzip(o.getString("edge"))
@@ -175,7 +179,7 @@ object ManualBoxSession3250 {
      * El FIL oficial está colocado en la foto; su pose no se busca de nuevo.
      * Los cuatro límites del BOX son la autoridad de posición y tamaño.
      * Escalamos X e Y por separado en ejes de IMAGEN (sin rotación nueva).
-     * El EdgeMap #11 no participa de la decisión ni de la geometría.
+     * El recorte de la composición no participa de la decisión ni de la geometría del BOX manual.
      */
     fun projectCurrentBox3250(e:Eye3250):List<PointF>? {
         val target3250=e.box
@@ -224,7 +228,7 @@ object ManualBoxSession3250 {
             "originalBoxPx=${e.autoBox.width}x${e.autoBox.height} "+
             "correctedBoxPx=${target3250.width}x${target3250.height} "+
             "horizontalPxMm=${e.sourceScale} maxSideGapPx=$maxGapPx3250 "+
-            "evidence11Gate=false approved=$geometryOk3250")
+            "evidenceGate=false approved=$geometryOk3250")
         return Fit3250(
             ok=geometryOk3250,
             reason=if(geometryOk3250)"BOX_MANUAL_PROYECTADO"
@@ -271,7 +275,7 @@ object ManualBoxSession3250 {
             val pupilLocalY3250=e.pupil.y-e.oy
             val expectedHeight3250=(bottomGlobalY3250-e.pupil.y)/pxmm
             return "eye="+e.side+
-                " source="+(if(e.adjusted)"MANUAL_V10_11" else "AUTOMATIC_PIECE")+
+                " source="+(if(e.adjusted)"MANUAL_V10_COMPOSED" else "AUTOMATIC_V10_COMPOSED")+
                 " roiTopGlobal="+e.oy+
                 " pupilGlobalY="+e.pupil.y+" pupilLocalY="+pupilLocalY3250+
                 " bottomGlobalY="+bottomGlobalY3250+

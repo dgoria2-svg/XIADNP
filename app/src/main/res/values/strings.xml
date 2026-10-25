@@ -256,6 +256,7 @@
     <string name="results_bridge_unavailable">No disponible</string>
     <string name="pdf_bridge_raw">Puente crudo</string>
     <string name="pdf_bridge_evaluation_fmt">Puente crudo: %1$s · Hipótesis 2Z: %2$s</string>
+    <string name="manual_composition_session_required">La sesión no conserva una composición Precal–RGB verificable. Repetí la captura.</string>
 </resources>
 
 

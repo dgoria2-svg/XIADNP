@@ -71,7 +71,12 @@ class ManualBoxActivity3250 : ComponentActivity() {
         val original=if(Build.VERSION.SDK_INT>=33)
             intent.getParcelableExtra(EXTRA_ORIGINAL_RESULT_3250,MeasurementResult::class.java)
         else intent.getParcelableExtra(EXTRA_ORIGINAL_RESULT_3250)
-        if(session==null || original==null) { finish(); return }
+        if(session==null || original==null) {
+            android.widget.Toast.makeText(this,getString(com.dg.precaldnp.R.string.manual_composition_session_required),
+                android.widget.Toast.LENGTH_LONG).show()
+            finish()
+            return
+        }
         s3250=session
         initial3250=original
         // MONO: la pantalla empieza directamente en el unico ojo REAL.

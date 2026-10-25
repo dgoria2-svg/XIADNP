@@ -25,12 +25,21 @@ class PrecalGuidedPolylineTest3250 {
         val points=(1..3).map{PointF(it.toFloat(),1f)}
         val poly=EdgeMapPolylineDebug3250.Polyline3250(points,points.map{PointF(it.x+100,it.y+200)},0.0,4.0,Rect(1,1,3,1),3)
         val raw=EdgeMapPolylineDebug3250.Result3250(listOf(poly),7,3)
-        val output=PrecalGuidedPolyline3250.forRadial3250(band,pose,{raw},{raw.copy(polylines=emptyList())})
+        var extractions=0
+        val output=PrecalGuidedPolyline3250.extract3250(band,pose){extractions++;raw}
+        assertEquals(1,extractions)
         assertEquals(1,output.polylines.size)
         assertEquals(points,output.polylines.single().pointsLocal)
         assertEquals("PROJECTED_PRECAL",output.polylines.single().precalEvidence3250!!.points3250[1].origin3250.name)
-        val fallback=PrecalGuidedPolyline3250.forRadial3250(null,null,{error("no active band")},{raw.copy(polylines=emptyList())})
-        assertTrue(fallback.polylines.isEmpty())
+    }
+
+    @Test fun missingCompositionMustRejectBeforeAnyExtraction() {
+        var extractions=0
+        assertThrows(IllegalArgumentException::class.java) {
+            PrecalGuidedPolyline3250.extract3250(null,null)
+                {extractions++;EdgeMapPolylineDebug3250.Result3250(emptyList(),1,1)}
+        }
+        assertEquals(0,extractions)
     }
 
     @Test fun polylinesCarryRealPointProvenanceAndRegistration() {
@@ -90,3 +99,4 @@ class PrecalGuidedPolylineTest3250 {
         assertEquals(guided.sourcePolysFull3250.single().pointsLocal,source.pointsLocal3250)
     }
 }
+
