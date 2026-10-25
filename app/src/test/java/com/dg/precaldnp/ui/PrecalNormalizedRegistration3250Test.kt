@@ -51,12 +51,22 @@ class PrecalNormalizedRegistration3250Test {
             referenceVersion3250="CROSS65_BILATERAL_V1",normalizedFilAxes3250=true,
             bridgeCenter3250=Point3250(290f,130f),bridgeGapMm3250=16f)
         try {
+            for((odReal,oiReal) in listOf(true to true,true to false,false to true,false to false)) {
+            val (seedOd,seedOi)=com.dg.precaldnp.vision.PrecalSearchReferences3250.roiSeeds3250(
+                odReal,oiReal,android.graphics.PointF(190f,150f),android.graphics.PointF(515f,150f),
+                352.5f,150f,android.graphics.PointF(190f,150f),android.graphics.PointF(515f,150f))
             val result=PrecalNormalizedRegistration3250.register3250(ctx,face,w,h,bmp,prior,
-                Point3250(190f,150f),Point3250(515f,150f),5f,Rect(0,0,w,h),null,null){345f}
+                Point3250(seedOd.x,seedOd.y),Point3250(seedOi.x,seedOi.y),5f,Rect(0,0,w,h),null,null,
+                referenceSource=if(odReal && oiReal)"MEASURED_PUPIL_LINE" else "ROI_SEARCH_PRIOR",
+                odPupilReal=odReal,oiPupilReal=oiReal,captureId="fixture"){345f}
             assertTrue("Perfect observed match must register without relative Z",result.available3250)
             assertEquals(5f,result.pose3250.lockedPxmm3250,.001f)
             assertEquals(0f,result.pose3250.rotationDeg3250,.001f)
             assertArrayEquals(face,result.fitMaskU83250)
+            assertTrue(org.robolectric.shadows.ShadowLog.getLogsForTag("Z_RESEARCH3250").any {
+                it.msg.contains("odReal=$odReal oiReal=$oiReal") && it.msg.contains("UNEXPECTED_DEPTH_MISSING")
+            })
+            }
         }finally{bmp.recycle()}
     }
 }

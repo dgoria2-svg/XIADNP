@@ -16,7 +16,9 @@ import kotlin.math.roundToInt
 object PrecalNormalizedRegistration3250 {
     fun register3250(ctx:Context,binary:ByteArray,w:Int,h:Int,source:Bitmap,
         prior:PrecalFrontalPrior3250,od:Point3250,oi:Point3250,guess:Float,roi:Rect,
-        depth:FaceDepthAudit3250?,veto:ByteArray?,midlineXAt:(Float)->Float):PrecalGuidedEvidence3250.Frame3250 {
+        depth:FaceDepthAudit3250?,veto:ByteArray?,referenceSource:String="MEASURED_PUPIL_LINE",
+        odPupilReal:Boolean=true,oiPupilReal:Boolean=true,captureId:String="UNAVAILABLE",
+        midlineXAt:(Float)->Float):PrecalGuidedEvidence3250.Frame3250 {
         require(prior.normalizedFilAxes3250){"Repetir Precal: falta normalización FIL/armazón"}
         val bridge=checkNotNull(prior.bridgeCenter3250){"Precal sin puente observado"}
         require(prior.bridgeGapMm3250.isFinite()&&prior.bridgeGapMm3250>0)
@@ -32,6 +34,18 @@ object PrecalNormalizedRegistration3250 {
         val z=if(delta.isFinite()&&delta>0f&&delta<.20f)1f+delta else 1f
         val projection=checkNotNull(PrecalBridgeProjection3250.build3250(bridge,prior.pxPerMm3250,
             odLocal,oiLocal,target,guess,z))
+        val zReason=when {
+            depth==null -> "UNEXPECTED_DEPTH_MISSING_LEGACY_UNCHANGED"
+            !depth.valid3250 -> "INVALID_DEPTH_LEGACY_UNCHANGED"
+            delta==0f -> "OBSERVED_ZERO_DELTA_NEUTRAL"
+            !delta.isFinite() || delta>=.20f -> "OUTSIDE_LEGACY_RANGE_UNCHANGED"
+            else -> "CURRENT_COMMON_Z_HYPOTHESIS"
+        }
+        Log.i(ZResearchLogger3250.TAG3250,"phase=PRECAL_PROJECTION capture=$captureId " +
+            "delta=$delta candidate=${1f+delta} applied=$z reason=$zReason " +
+            "sourcePxmm=${prior.pxPerMm3250} faceGuessPxmm=$guess projectedPxmm=${projection.rimPxmm3250} " +
+            "referenceSource=$referenceSource odReal=$odPupilReal oiReal=$oiPupilReal " +
+            "od=$odLocal oi=$oiLocal target=$target scaleReestimatedByV10=false")
         val sourceOd=prior.radialRight3250.map{it?.let(projection::map3250)}
         val sourceOi=prior.radialLeft3250.map{it?.let(projection::map3250)}
         val match=PrecalBinaryRadialPose3250.audit3250(binary,veto,w,h,odLocal,oiLocal,
@@ -65,7 +79,8 @@ object PrecalNormalizedRegistration3250 {
             PrecalNormalizedAxesRenderer3250.saveFace3250(ctx,binary,mask,w,h,odLocal,oiLocal,bridgeFinal,
                 {y->midlineXAt(y+roi.top)-roi.left},listOf(
                     "PRECAL NORMALIZADO vs RGB | aceptado=$accepted",
-                    "Blanco RGB | Celeste Precal observado | Verde coincidencia | Amarillo pupil line",
+                    "Blanco RGB | Celeste Precal observado | Verde coincidencia | Amarillo " +
+                        if(odPupilReal && oiPupilReal) "pupil line" else "referencias ROI, no pupilas",
                     "Azul midline | Magenta centro del puente | puente=${prior.bridgeGapMm3250} mm",
                     "Y=${match.pose3250.ty3250} px giro=${match.pose3250.rotation3250} deg Z=$z pxmm=${projection.rimPxmm3250}"))
         }.onFailure{Log.w("PRECAL_NORMALIZED_RGB3250","dumpFailed=${it.message}")}

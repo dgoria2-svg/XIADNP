@@ -510,6 +510,7 @@ class ResultsActivity : ComponentActivity() {
     }
 
     private fun bindMetricViews3250(r: MeasurementResult, orderId: String?) {
+        ZResearchLogger3250.logResults3250(r)
         findViewById<TextView>(R.id.tvDepth3250).text=getString(R.string.results_depth_readout_fmt,
             if(r.vertexDistanceMm3250.isFinite())String.format(Locale.US,"%.2f mm",r.vertexDistanceMm3250)
                 else getString(R.string.results_vertex_unmeasured),

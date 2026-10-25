@@ -329,7 +329,12 @@ object ManualBoxSession3250 {
             "bridgeOma2Z=${m.bridgeOmaMm} " +
             "rawBridgeOma=${rawMetrics3250.bridgeOmaMm} " +
             "authority=DNP_V10_Z_BRIDGE_OMA_V10_2Z")
+        val research3250=ZResearchLogger3250.decode3250(initial.zResearchCapture3250)
+        research3250?.let { ZResearchLogger3250.logCapture3250(it,"MANUAL") }
+        val researchMetrics3250=ZResearchLogger3250.logMetrics3250("MANUAL",research3250,
+            rawMetrics3250,m,initial.metricZFactor3250,"SAME_CAPTURE_FACTOR_REAPPLIED_ON_RAW")
         return initial.copy(
+            zResearchMetrics3250=researchMetrics3250,
             pxPerMmOd3250=m.pxPerMmOd3250,pxPerMmOi3250=m.pxPerMmOi3250,
             dnpOdMm=m.dnpOdMm,dnpOiMm=m.dnpOiMm,
             altOdMm=m.heightOdMm,altOiMm=m.heightOiMm,

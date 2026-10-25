@@ -1285,7 +1285,9 @@ class DnpFaceCaptureActivity : ComponentActivity() {
                         filEyeSizeMm = filEyeSizeMm,
                         filCircMm = finalFilOdMm3250.circFromPts,
                         metricZFactor3250 = out.metricZFactor3250,
-                        depthReadout3250 = out.depthReadout3250
+                        depthReadout3250 = out.depthReadout3250,
+                        zResearchCapture3250 = out.zResearchCapture3250,
+                        zResearchMetrics3250 = out.zResearchMetrics3250
                     )
                     val intent = Intent(this, ResultsActivity::class.java).apply {
                         addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)

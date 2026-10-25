@@ -246,7 +246,9 @@ object DnpFacePipeline3250 {
         val manualBoxSnapshotPath3250: String? = null,
         val metricZFactor3250: Double = 1.0,
         val depthReadout3250: com.dg.precaldnp.vision.PrecalDepthReadout3250.Result3250 =
-            com.dg.precaldnp.vision.PrecalDepthReadout3250.Result3250()
+            com.dg.precaldnp.vision.PrecalDepthReadout3250.Result3250(),
+        val zResearchCapture3250: String = "",
+        val zResearchMetrics3250: String = ""
     )
 
     data class CaptureQuality3250(
@@ -424,7 +426,7 @@ object DnpFacePipeline3250 {
         val pipelineTiming3250 = linkedMapOf<String, Long>()
         val pipelineStartMs3250 = android.os.SystemClock.elapsedRealtime()
         stageTimingsLocal3250.set(pipelineTiming3250)
-        auditCaptureQuality3250(ctx, savedUri, stillBmp, null, "FULL")
+        val captureQualityForZ3250 = auditCaptureQuality3250(ctx, savedUri, stillBmp, null, "FULL")
 
         Log.d(
             "SHOT_HINT_3250",
@@ -442,6 +444,14 @@ object DnpFacePipeline3250 {
         val iris = traceStage3250("estimate_iris_landmarks") {
             estimateIrisPack3250(stillBmp, irisEngine)
         }
+
+        val zCaptureId3250 = burstAuditTag3250 ?: "still_${System.currentTimeMillis()}_${savedUri.lastPathSegment}"
+        Log.i(ZResearchLogger3250.TAG3250,"phase=CAMERA_CONTEXT capture=$zCaptureId3250 " +
+            "still=${stillBmp.width}x${stillBmp.height} focalLengthMm=${captureQualityForZ3250.focalLength} " +
+            "stillIntrinsics=NOT_CAPTURED frame3dReference=MISSING")
+        Log.i(ZResearchLogger3250.TAG3250,"phase=LANDMARK_RAW capture=$zCaptureId3250 " +
+            "${iris.faceDepthAudit3250?.logLine3250() ?: "UNEXPECTED_DEPTH_MISSING"} " +
+            "leftDiameter=${iris.leftIrisDiameterPx3250} rightDiameter=${iris.rightIrisDiameterPx3250}")
 
         val globalPupilFrame3250 =
             if (
@@ -605,6 +615,22 @@ object DnpFacePipeline3250 {
             )
         }
 
+        val visualLeftIsOdForZ3250: Boolean? = if(iris.pLeft != null && iris.pRight != null) {
+            val assigned3250=assignIrisToBoxes(iris.pLeft,iris.pRight,boxes.boxOdF,boxes.boxOiF)
+            assigned3250.first == iris.pLeft
+        } else null
+        val zResearch3250=com.dg.precaldnp.vision.PrecalZResearch3250.capture3250(
+            com.dg.precaldnp.vision.PrecalZResearch3250.Input3250(zCaptureId3250,iris.faceDepthAudit3250,
+                stillBmp.width,stillBmp.height,visualLeftIsOdForZ3250,
+                iris.leftIrisDiameterPx3250?.toDouble(),iris.rightIrisDiameterPx3250?.toDouble(),pm.odOkReal,pm.oiOkReal))
+        ZResearchLogger3250.logCapture3250(zResearch3250)
+        val zResearchCapture3250=ZResearchLogger3250.encode3250(zResearch3250)
+        Log.i(ZResearchLogger3250.TAG3250,"phase=REFERENCES capture=$zCaptureId3250 " +
+            "visualLeft=${iris.pLeft} visualRight=${iris.pRight} boxOd=${boxes.boxOdF} boxOi=${boxes.boxOiF} " +
+            "pupilOd=${pm.pupilOdDet} pupilOi=${pm.pupilOiDet} odReal=${pm.odOkReal} oiReal=${pm.oiOkReal} " +
+            "roiSeedOd=${pm.pupilOdForRoi} roiSeedOi=${pm.pupilOiForRoi} " +
+            "midlineSource=${pm.midline3250.src} midlineEstimated=${pm.midline3250.estimated} eyeMode=${sp.eyePresence3250}")
+
 // 5) ROI packs ANTES del edge map
         // Iris binocular: autoridad desde el ROI, no solamente en metricas.
         // 11.7mm es una referencia anatomica, pendiente de validar vs plano FIL.
@@ -758,7 +784,9 @@ object DnpFacePipeline3250 {
         if (nFullL <= 0L || nFullL > Int.MAX_VALUE.toLong()) {
             return recoverableMeasureOut3250(
                 savedUri = savedUri,
-                reason3250 = "EDGE3250: still demasiado grande w=$w h=$h (n=$nFullL)"
+                reason3250 = "EDGE3250: still demasiado grande w=$w h=$h (n=$nFullL)",
+                    zResearchCapture3250 = zResearchCapture3250,
+                    zCaptureId3250 = zCaptureId3250
             )
         }
 
@@ -875,7 +903,9 @@ object DnpFacePipeline3250 {
                 Log.e(TAG, "CHK3250 FAIL ROI EDGE OD", t)
                 return recoverableMeasureOut3250(
                     savedUri = savedUri,
-                    reason3250 = "ROI edge OD failed: ${t.javaClass.simpleName}"
+                    reason3250 = "ROI edge OD failed: ${t.javaClass.simpleName}",
+                    zResearchCapture3250 = zResearchCapture3250,
+                    zCaptureId3250 = zCaptureId3250
                 )
             }
         }
@@ -895,7 +925,9 @@ object DnpFacePipeline3250 {
                 Log.e(TAG, "CHK3250 FAIL ROI EDGE OI", t)
                 return recoverableMeasureOut3250(
                     savedUri = savedUri,
-                    reason3250 = "ROI edge OI failed: ${t.javaClass.simpleName}"
+                    reason3250 = "ROI edge OI failed: ${t.javaClass.simpleName}",
+                    zResearchCapture3250 = zResearchCapture3250,
+                    zCaptureId3250 = zCaptureId3250
                 )
             }
         }
@@ -1302,7 +1334,11 @@ object DnpFacePipeline3250 {
         // Share the registered fit mask before drawing/export so the active path uses the same pose.
         // RGB score construction stays unchanged; consultation occurs downstream of identification.
         var registeredPrecalFrame3250: com.dg.precaldnp.vision.PrecalGuidedEvidence3250.Frame3250? = null
-        if (precalFrontalPrior3250 != null && pm.odOkReal && pm.oiOkReal) traceStage3250("precal_front_guess_projection") {
+        val searchReferences3250=com.dg.precaldnp.vision.PrecalSearchReferences3250.build3250(
+            precalFrontalPrior3250 != null,pm.odOkReal,pm.oiOkReal,pm.pupilOdDet,pm.pupilOiDet,
+            pm.pupilOdForRoi,pm.pupilOiForRoi,
+            PointF(boxes.boxOdF.centerX(),boxes.boxOdF.centerY()),PointF(boxes.boxOiF.centerX(),boxes.boxOiF.centerY()))
+        if (precalFrontalPrior3250 != null && searchReferences3250 != null) traceStage3250("precal_front_guess_projection") {
             val bilateral3250 = android.graphics.Rect(edgePackOd3250.roiRectGlobal3250).apply {
                 union(edgePackOi3250.roiRectGlobal3250)
             }
@@ -1348,21 +1384,21 @@ object DnpFacePipeline3250 {
             PrecalFrontGuessRenderer3250.save3250(
                 ctx, stillBmp, bilateral3250, precalFrontalPrior3250,
                 com.dg.precaldnp.model.PrecalFrontalPrior3250.Point3250(
-                    pm.pupilOdDet.x,
-                    pm.pupilOdDet.y),
+                    searchReferences3250.od3250.x,
+                    searchReferences3250.od3250.y),
                 com.dg.precaldnp.model.PrecalFrontalPrior3250.Point3250(
-                    pm.pupilOiDet.x,
-                    pm.pupilOiDet.y),
+                    searchReferences3250.oi3250.x,
+                    searchReferences3250.oi3250.y),
                 roiSrc.pxPerMmGuessFace,
                 iris.faceDepthAudit3250,
                 binaryPoseVeto3250,
                 irisOdDiameterPx3250 = irisDiameterOdAudit3250,
                 irisOiDiameterPx3250 = irisDiameterOiAudit3250,
+                captureId3250 = zCaptureId3250,
+                referenceSource3250 = searchReferences3250.source3250,
+                odPupilReal3250 = pm.odOkReal, oiPupilReal3250 = pm.oiOkReal,
                 midlineXAt3250 = { y3250 -> pm.midline3250.xAt(y3250,stillBmp.width) }
             ) { frame3250 -> registeredPrecalFrame3250 = frame3250 }
-        } else if (precalFrontalPrior3250 != null) {
-            Log.d("PRECAL_RIGID_RADIAL3250", "skipped=requires_two_measured_pupils " +
-                "odReal=${pm.odOkReal} oiReal=${pm.oiOkReal} authority=false")
         }
         // RGB40/85 queda intacto. Para polilineas/radial quitamos SOLO
         // la evidencia HARD del ojo e iris antes de findContours, no la ceja.
@@ -2585,7 +2621,7 @@ object DnpFacePipeline3250 {
             fitForUi3250.placedOiUsed, fitForUi3250.pxPerMmOi3250
         )
 
-        // V10 continua siendo la UNICA autoridad de escala y pose del aro.
+        // V8/V9 fijan la escala; V10 corrige solamente la pose del aro.
         // No alteramos su resultado crudo; Z solo modifica unidades para
         // DNP (plano pupilar) y puente fotografico (pared nasal anterior).
         val metricsRawV103250 = DnpFaceMetrics3250.computeMetrics3250(
@@ -2598,7 +2634,7 @@ object DnpFacePipeline3250 {
         )
         val depthReadout3250=com.dg.precaldnp.vision.PrecalDepthReadout3250.estimate3250(
             iris.faceDepthAudit3250,stillBmp.width,iris.leftIrisDiameterPx3250,iris.rightIrisDiameterPx3250)
-        Log.i(TAG,"Z_APPLICATIONS3250 relativeDelta=${depthReadout3250.relativeDelta3250} "+
+        Log.i(ZResearchLogger3250.TAG3250,"phase=APPLICATION_MAP capture=$zCaptureId3250 relativeDelta=${depthReadout3250.relativeDelta3250} "+
             "irisBridgeEstimatedMm=${depthReadout3250.irisBridgeEstimatedMm3250} "+
             "vertexDistanceMm=UNMEASURED projection=ONE_GLOBAL_GUESS_Z "+
             "metrics=DNP_V10_TIMES_Z_BRIDGE_OMA_DIV_2Z_MINUS_1 normalizedZIsMetric=false")
@@ -2615,6 +2651,17 @@ object DnpFacePipeline3250 {
             baseline3250 = metricsRawV103250,
             factorZ3250 = metricZFactor3250
         )
+        Log.i(ZResearchLogger3250.TAG3250,"phase=PRIMARY_AUDIT capture=$zCaptureId3250 ${v10ZAudit3250.logLine3250()}")
+        val metricZReason3250=when {
+            iris.faceDepthAudit3250 == null -> "UNEXPECTED_DEPTH_MISSING_LEGACY_UNCHANGED"
+            !iris.faceDepthAudit3250.valid3250 -> "INVALID_DEPTH_LEGACY_UNCHANGED"
+            zResearch3250.commonDelta3250 == 0.0 -> "OBSERVED_ZERO_DELTA_NEUTRAL"
+            !v10ZAudit3250.available3250 -> "LEGACY_NOT_APPLIED_${v10ZAudit3250.reason3250}"
+            metricZFactor3250 == 1.0 -> "LEGACY_FACTOR_OUTSIDE_RANGE"
+            else -> "CURRENT_COMMON_Z_HYPOTHESIS"
+        }
+        val zResearchMetrics3250=ZResearchLogger3250.logMetrics3250("AUTO",zResearch3250,
+            metricsRawV103250,metricsForUi3250,metricZFactor3250,metricZReason3250)
         Log.i(TAG, "V10_METRICS_FINAL3250 " +
             "z=$metricZFactor3250 bridge2Z=${2.0 * metricZFactor3250 - 1.0} " +
             "dnpOd=${metricsForUi3250.dnpOdMm} " +
@@ -2807,7 +2854,9 @@ object DnpFacePipeline3250 {
             manualBoxSnapshotPath3250 =
                 manualBoxSnapshotPath3250,
             metricZFactor3250 = metricZFactor3250,
-            depthReadout3250 = depthReadout3250
+            depthReadout3250 = depthReadout3250,
+            zResearchCapture3250 = zResearchCapture3250,
+            zResearchMetrics3250 = zResearchMetrics3250
         )
 
     }
@@ -4672,15 +4721,10 @@ object DnpFacePipeline3250 {
         )
 
         // 6) Para ROI: si falta un ojo, espejar respecto a midXOfficial en la MISMA fila
-        val pupilRealAny = when {
-            odOkReal -> pupilOdDet
-            else -> pupilOiDet
-        }
-
-        val pupilOdForRoi =
-            if (odOkReal) pupilOdDet else PointF(2f * midXOfficial - pupilRealAny.x, bridgeRowY)
-        val pupilOiForRoi =
-            if (oiOkReal) pupilOiDet else PointF(2f * midXOfficial - pupilRealAny.x, bridgeRowY)
+        val (pupilOdForRoi,pupilOiForRoi)=com.dg.precaldnp.vision.PrecalSearchReferences3250.roiSeeds3250(
+            odOkReal,oiOkReal,pupilOdDet,pupilOiDet,midXOfficial,bridgeRowY,
+            PointF(boxes.boxOdF.centerX(),boxes.boxOdF.centerY()),
+            PointF(boxes.boxOiF.centerX(),boxes.boxOiF.centerY()))
 
         Log.d(
             TAG,
@@ -5089,7 +5133,9 @@ object DnpFacePipeline3250 {
         arcFitUsedSamples: Int = 0,
         metricZFactor3250: Double = 1.0,
         depthReadout3250: com.dg.precaldnp.vision.PrecalDepthReadout3250.Result3250 =
-            com.dg.precaldnp.vision.PrecalDepthReadout3250.Result3250()
+            com.dg.precaldnp.vision.PrecalDepthReadout3250.Result3250(),
+        zResearchCapture3250: String = "",
+        zResearchMetrics3250: String = ""
     ): MeasurementResult {
 
         fun dd(x: Double): Double = if (x.isFinite()) x else Double.NaN
@@ -5164,7 +5210,9 @@ object DnpFacePipeline3250 {
             metricZFactor3250 = metricZFactor3250,
             relativeDepthZ3250 = depthReadout3250.relativeDelta3250,
             irisBridgeEstimatedMm3250 = depthReadout3250.irisBridgeEstimatedMm3250,
-            vertexDistanceMm3250 = depthReadout3250.vertexDistanceMm3250
+            vertexDistanceMm3250 = depthReadout3250.vertexDistanceMm3250,
+            zResearchCapture3250 = zResearchCapture3250,
+            zResearchMetrics3250 = zResearchMetrics3250
         )
     }
 
@@ -5172,8 +5220,12 @@ object DnpFacePipeline3250 {
         savedUri: Uri,
         dbgPath3250: String? = null,
         finalAnnotatedUriStr3250: String? = savedUri.toString(),
-        reason3250: String
+        reason3250: String,
+        zResearchCapture3250: String = "",
+        zCaptureId3250: String = "UNAVAILABLE_BEFORE_LANDMARKS"
     ): MeasureOut3250 {
+        val abort3250="phase=CAPTURE_ABORTED capture=$zCaptureId3250 uri=$savedUri reason=$reason3250 metricsAvailable=false"
+        Log.w(ZResearchLogger3250.TAG3250,abort3250)
         Log.w(TAG, "MEASURE3250 recoverable fallback: $reason3250")
         return MeasureOut3250(
             originalUriStr = savedUri.toString(),
@@ -5199,7 +5251,9 @@ object DnpFacePipeline3250 {
                 diamUtilOdMm = Double.NaN,
                 diamUtilOiMm = Double.NaN
             ),
-            finalAnnotatedUriStr3250 = finalAnnotatedUriStr3250
+            finalAnnotatedUriStr3250 = finalAnnotatedUriStr3250,
+            zResearchCapture3250 = zResearchCapture3250,
+            zResearchMetrics3250 = abort3250
         )
     }
 

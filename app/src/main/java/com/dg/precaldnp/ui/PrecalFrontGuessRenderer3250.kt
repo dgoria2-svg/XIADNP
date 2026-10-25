@@ -28,6 +28,9 @@ object PrecalFrontGuessRenderer3250 {
         poseRadialVeto3250: ByteArray? = null,
         irisOdDiameterPx3250: Float? = null,
         irisOiDiameterPx3250: Float? = null,
+        captureId3250: String = "UNAVAILABLE",
+        referenceSource3250: String = "MEASURED_PUPIL_LINE",
+        odPupilReal3250: Boolean = true, oiPupilReal3250: Boolean = true,
         midlineXAt3250: ((Float) -> Float)? = null,
         onRegistered3250: (PrecalGuidedEvidence3250.Frame3250) -> Unit = {}
     ): String? = runCatching {
@@ -46,7 +49,8 @@ object PrecalFrontGuessRenderer3250 {
             onRegistered3250(PrecalNormalizedRegistration3250.register3250(
                 ctx3250,raw3250.identifiedEdgeU83250,raw3250.width3250,raw3250.height3250,
                 source3250,prior3250,od3250,oi3250,guess3250,roi3250,faceDepth3250,
-                poseRadialVeto3250,checkNotNull(midlineXAt3250){"Face sin midline"}))
+                poseRadialVeto3250,referenceSource3250,odPupilReal3250,oiPupilReal3250,captureId3250,
+                checkNotNull(midlineXAt3250){"Face sin midline"}))
         } finally {
             source3250.recycle()
         }

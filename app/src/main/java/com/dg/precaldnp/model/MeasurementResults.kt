@@ -70,7 +70,9 @@ data class MeasurementResult(
     val relativeDepthZ3250: Double = Double.NaN,
     val irisBridgeEstimatedMm3250: Double = Double.NaN,
     // True posterior lens–corneal vertex distance. Never populate from relative MediaPipe Z.
-    val vertexDistanceMm3250: Double = Double.NaN
+    val vertexDistanceMm3250: Double = Double.NaN,
+    val zResearchCapture3250: String = "",
+    val zResearchMetrics3250: String = ""
 ) : Parcelable {
 
     // Alias semántico correcto
