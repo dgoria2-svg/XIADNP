@@ -2452,10 +2452,10 @@ object DnpFacePipeline3250 {
             V10OutputSelection3250.select3250(
                 V10OutputSelection3250.EyeInput3250(v10FromV8Od3250,
                     edgePackOd3250.roiRectGlobal3250.left,edgePackOd3250.roiRectGlobal3250.top,
-                    pm.pupilOdDet,emptyList(),Float.NaN),
+                    pm.pupilOdDet),
                 V10OutputSelection3250.EyeInput3250(v10FromV8Oi3250,
                     edgePackOi3250.roiRectGlobal3250.left,edgePackOi3250.roiRectGlobal3250.top,
-                    pm.pupilOiDet,emptyList(),Float.NaN)
+                    pm.pupilOiDet)
             ) else null
         Log.i(TAG,"V10_FROM_V8_COMPARE3250 shadow=true " +
             "odAvailable=${v10FromV8Od3250?.available3250} oiAvailable=${v10FromV8Oi3250?.available3250} " +
