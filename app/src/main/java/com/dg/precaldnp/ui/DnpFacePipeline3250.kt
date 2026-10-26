@@ -2470,17 +2470,13 @@ object DnpFacePipeline3250 {
                 result3250 = v10FitOd3250,
                 roiLeft3250 = edgePackOd3250.roiRectGlobal3250.left,
                 roiTop3250 = edgePackOd3250.roiRectGlobal3250.top,
-                pupilGlobal3250 = pm.pupilOdDet,
-                fallbackLocal3250 = v9FitOd3250.transformedFilPtsPx3250,
-                fallbackScale3250 = v9FitOd3250.pxPerMm3250
+                pupilGlobal3250 = pm.pupilOdDet
             ),
             oi3250 = V10OutputSelection3250.EyeInput3250(
                 result3250 = v10FitOi3250,
                 roiLeft3250 = edgePackOi3250.roiRectGlobal3250.left,
                 roiTop3250 = edgePackOi3250.roiRectGlobal3250.top,
-                pupilGlobal3250 = pm.pupilOiDet,
-                fallbackLocal3250 = v9FitOi3250.transformedFilPtsPx3250,
-                fallbackScale3250 = v9FitOi3250.pxPerMm3250
+                pupilGlobal3250 = pm.pupilOiDet
             )
         )
         val fitForUi3250 = v10Output3250.drawableFit3250
