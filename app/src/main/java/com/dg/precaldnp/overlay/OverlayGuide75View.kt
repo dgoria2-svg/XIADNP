@@ -232,6 +232,50 @@ class OverlayGuide75View @JvmOverloads constructor(
         bufH3250 = bufferH
     }
 
+    /**
+     * Coordenadas reales de PreviewView: no aplicar una segunda regla FIT_CENTER.
+     * Las transforma CameraX desde el sensor antes de invocar esta funcion.
+     */
+    fun clearTargetCircle3250() {
+        hasTarget3250 = false
+        hasDetected3250 = false
+        ready3250 = false
+        animateAlign3250(false)
+        postInvalidateOnAnimation()
+    }
+
+    fun setTargetCircleInView3250(cx3250: Float, cy3250: Float, radius3250: Float) {
+        if (!cx3250.isFinite() || !cy3250.isFinite() ||
+            !radius3250.isFinite() || radius3250 <= 0f) return
+        targetCxPx3250 = cx3250
+        targetCyPx3250 = cy3250
+        targetRPx3250 = radius3250
+        hasTarget3250 = true
+        postInvalidateOnAnimation()
+    }
+
+    fun setDetectedCircleInView3250(cx3250: Float, cy3250: Float, radius3250: Float): Boolean {
+        if (!cx3250.isFinite() || !cy3250.isFinite() ||
+            !radius3250.isFinite() || radius3250 <= 0f || !hasTarget3250) {
+            clearDetectedCircle3250()
+            return false
+        }
+        detectedCxPx3250 = cx3250
+        detectedCyPx3250 = cy3250
+        detectedRPx3250 = radius3250
+        hasDetected3250 = true
+        val positionError3250 = hypot(
+            (detectedCxPx3250 - targetCxPx3250).toDouble(),
+            (detectedCyPx3250 - targetCyPx3250).toDouble()
+        ) / min(width, height).coerceAtLeast(1).toDouble()
+        val radiusError3250 = abs(detectedRPx3250 - targetRPx3250) / targetRPx3250
+        ready3250 = positionError3250 < CENTER_TOLERANCE3250 &&
+            radiusError3250 < RADIUS_TOLERANCE3250
+        animateAlign3250(ready3250)
+        postInvalidateOnAnimation()
+        return ready3250
+    }
+
     fun setTargetCircleFromBuffer3250(
         cxBuf3250: Float,
         cyBuf3250: Float,

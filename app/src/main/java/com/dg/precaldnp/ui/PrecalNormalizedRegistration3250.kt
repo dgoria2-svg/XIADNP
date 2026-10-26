@@ -65,25 +65,45 @@ object PrecalNormalizedRegistration3250 {
             }finally{bmp.recycle()}
         }
         val pixels=readMask(prior.fitBinaryUri3250)
-        val mask=ByteArray(w*h)
-        for(i in pixels.indices) {
-            if((pixels[i] and 255)<=127)continue
-            val p=projection.map3250(Point3250((i%source.width).toFloat(),(i/source.width).toFloat()))
-            val q=PrecalBinaryRadialPose3250.projectPoint3250(p,match.pose3250,pivot)
-            val x=q.x3250.roundToInt();val y=q.y3250.roundToInt()
-            if(x in 0 until w&&y in 0 until h)mask[y*w+x]=(-1).toByte()
+        // Dibujos ANTES y DESPUES de la misma proyeccion/pose.
+        // No modifica la pose que se acepta, la mascara oficial ni la salida Face.
+        fun projectSourceMask3250(pose3250:PrecalBinaryRadialPose3250.Pose3250):ByteArray {
+            val out3250=ByteArray(w*h)
+            for(i in pixels.indices) {
+                if((pixels[i] and 255)<=127)continue
+                val p=projection.map3250(Point3250((i%source.width).toFloat(),(i/source.width).toFloat()))
+                val q=PrecalBinaryRadialPose3250.projectPoint3250(p,pose3250,pivot)
+                val x=q.x3250.roundToInt();val y=q.y3250.roundToInt()
+                if(x in 0 until w&&y in 0 until h)out3250[y*w+x]=(-1).toByte()
+            }
+            return out3250
         }
+        val mask=projectSourceMask3250(match.pose3250)
         val accepted=match.accepted3250&&!match.boundary3250&&mask.any{it.toInt()!=0}
         if((ctx.applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE)!=0)runCatching {
             val bridgeFinal=PrecalBinaryRadialPose3250.projectPoint3250(target,match.pose3250,pivot)
-            PrecalNormalizedAxesRenderer3250.saveFace3250(ctx,binary,mask,w,h,odLocal,oiLocal,bridgeFinal,
-                {y->midlineXAt(y+roi.top)-roi.left},listOf(
-                    "PRECAL NORMALIZADO vs RGB | aceptado=$accepted",
-                    "Blanco RGB | Celeste Precal observado | Verde coincidencia | Amarillo " +
-                        if(odPupilReal && oiPupilReal) "pupil line" else "referencias ROI, no pupilas",
-                    "Azul midline | Magenta centro del puente | puente=${prior.bridgeGapMm3250} mm",
-                    "Y=${match.pose3250.ty3250} px giro=${match.pose3250.rotation3250} deg Z=$z pxmm=${projection.rimPxmm3250}"))
-        }.onFailure{Log.w("PRECAL_NORMALIZED_RGB3250","dumpFailed=${it.message}")}
+            val midline3250:(Float)->Float = {y->midlineXAt(y+roi.top)-roi.left}
+            val legend3250 = "Blanco=RGB Celeste=Precal Verde=coincidencia Amarillo=pupilas Azul=midline"
+            val reference3250 = "Rojo=pivote Naranja=puente objetivo Magenta=puente proyectado"
+            val initialMask3250=projectSourceMask3250(PrecalBinaryRadialPose3250.Pose3250())
+            PrecalNormalizedAxesRenderer3250.saveFace3250(
+                ctx,binary,initialMask3250,w,h,odLocal,oiLocal,target,midline3250,
+                listOf("INICIAL antes de buscar pose | accepted=$accepted",legend3250,reference3250,
+                    "X/Y=0 roll=0 Z=$z pxmm=${projection.rimPxmm3250}"),
+                stage3250="BEFORE",pivot3250=pivot,target3250=target
+            )
+            PrecalNormalizedAxesRenderer3250.saveFace3250(
+                ctx,binary,mask,w,h,odLocal,oiLocal,bridgeFinal,midline3250,
+                listOf("FINAL despues de buscar pose | accepted=$accepted",legend3250,reference3250,
+                    "X=${match.pose3250.tx3250} Y=${match.pose3250.ty3250} " +
+                        "roll=${match.pose3250.rotation3250} Z=$z pxmm=${projection.rimPxmm3250}"),
+                stage3250="AFTER",pivot3250=pivot,target3250=target
+            )
+            Log.i("PRECAL_NORMALIZED_RGB3250",
+                "dumpSaved=true stages=BEFORE,AFTER pivot=$pivot targetBridge=$target " +
+                    "finalBridge=$bridgeFinal deltaBridgePx=(" +
+                    "${bridgeFinal.x3250-target.x3250},${bridgeFinal.y3250-target.y3250})")
+        }.onFailure{Log.w("PRECAL_NORMALIZED_RGB3250","dumpFailed=${it.message}",it)}
         Log.i("PRECAL_NORMALIZED_RGB3250","accepted=$accepted "+
             "sourceAxes=FIL_NORMALIZED x=BRIDGE_HALF_MIDLINE "+
             "bridgeMm=${prior.bridgeGapMm3250} sourcePxmm=${prior.pxPerMm3250} "+
