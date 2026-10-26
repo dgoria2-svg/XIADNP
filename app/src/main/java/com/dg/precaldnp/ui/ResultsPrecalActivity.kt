@@ -301,27 +301,14 @@ class ResultsPrecalActivity : ComponentActivity() {
                 return@setOnClickListener
             }
 
-            val filUriLocal = lastFilUri
-            if (filUriLocal == null) {
-                Toast.makeText(
-                    this,
-                    getString(R.string.results_toast_save_fil_before_dnp),
-                    Toast.LENGTH_LONG
-                ).show()
-                return@setOnClickListener
-            }
-
-            val flatDnpFilUri3250 =
-                saveFlatDnpFilToCache3250(
-                    orderNum3250 = orderNum
-                )
-
-            if (flatDnpFilUri3250 == null) {
-                Toast.makeText(
-                    this,
-                    getString(R.string.errors_dnp_cannot_read_fil),
-                    Toast.LENGTH_LONG
-                ).show()
+            val flatDnpFilUri3250 = saveFlatDnpFilToCache3250(orderNum3250 = orderNum)
+            val compensatedFaceUri3250 = saveCompensatedFaceFilToCache3250(
+                orderNum3250 = orderNum,
+                st3250 = stLocal
+            )
+            if (flatDnpFilUri3250 == null || compensatedFaceUri3250 == null) {
+                Log.e(TAG, "PRECAL_FACE_FIL3250 valid=false no_compensated_fil fallback=false")
+                Toast.makeText(this, "No se puede iniciar Face: falta compensacion Z del demolens.", Toast.LENGTH_LONG).show()
                 return@setOnClickListener
             }
 
@@ -336,16 +323,16 @@ class ResultsPrecalActivity : ComponentActivity() {
                 putExtra(com.dg.precaldnp.model.PrecalFrontalPrior3250.EXTRA_3250,
                     frontalPrior3250?.copy(filScaleY3250 = filScaleY3250))
 
-                // Autoridad geométrica para calce DNP: FIL 2D plano.
+                // FIL plano conservado exclusivamente para auditoria y radiales OMA.
                 putExtra(
                     DnpFaceCaptureActivity.EXTRA_FIL_URI,
                     flatDnpFilUri3250
                 )
 
-                // Autoridad de exportación: FIL final con compensación fotográfica.
+                // FIL Z-compensado obligatorio para calce y metricas Face.
                 putExtra(
                     DnpFaceCaptureActivity.EXTRA_FINAL_FIL_URI_3250,
-                    filUriLocal
+                    compensatedFaceUri3250
                 )
 
                 putExtra(DnpFaceCaptureActivity.EXTRA_ORDER_ID, orderNum)
@@ -355,7 +342,7 @@ class ResultsPrecalActivity : ComponentActivity() {
 
             Log.d(
                 "ResultsPrecal",
-                "Lanzando DnpFaceCapture: filUri=$filUriLocal orderId=$orderNum st.src=${stLocal.srcWidth}x${stLocal.srcHeight}"
+                "Lanzando DnpFaceCapture: source=Z_COMPENSATED_FIL orderId=$orderNum st.src=${stLocal.srcWidth}x${stLocal.srcHeight}"
             )
 
             startActivity(intent)
@@ -770,21 +757,36 @@ class ResultsPrecalActivity : ComponentActivity() {
 
     private fun buildFilContent(
         orderNum: String,
-        st: ShapeTraceResult
-    ): String {
+        st: ShapeTraceResult,
+        compensatedForFace3250: Boolean = false
+    ): String? {
 
         val base3250 =
             buildBaseFilContent3250(orderNum)
 
-        val final3250 =
+        // R original para OMA; geometria compensada una sola vez para Face.
+        val radii3250 = parseRFromFilText3250(base3250)
+        if (radii3250.isEmpty()) return null
+        val trace3250 = if (compensatedForFace3250) {
+            if (curveCorrection3250 == null) {
+                Log.e(TAG, "PRECAL_FACE_FIL3250 valid=false reason=no_z_compensation fallback=false")
+                return null
+            }
             buildFinalFilTraceFromText3250(
                 base3250 = base3250,
                 rotationDeg3250 = effectiveCapturedRotationDeg3250(),
                 profile3250 = selectedCurveProfile3250,
                 logEnabled3250 = true
-            ) ?: return base3250
-        val trace3250 =
-            final3250.trace3250
+            )?.trace3250 ?: return null
+        } else {
+            FilReconstruction3250.omaTraceFromPts3250(
+                ptsMm = FilReconstruction3250.reconstructHundredths3250(radii3250).ptsMm,
+                rotationDeg = effectiveCapturedRotationDeg3250().toDouble()
+            )
+        }
+        Log.i(TAG, "FIL_PATH_AUTHORITY3250 source=" +
+            (if (compensatedForFace3250) "Z_COMPENSATED_FACE" else "RAW_RADIAL_OMA") +
+            " fallback=false")
 
         /*
          * Contrato de exportación:
@@ -1568,6 +1570,27 @@ class ResultsPrecalActivity : ComponentActivity() {
         }
     }
 
+    private fun saveCompensatedFaceFilToCache3250(
+        orderNum3250: String,
+        st3250: ShapeTraceResult
+    ): Uri? {
+        val text3250 = buildFilContent(
+            orderNum = orderNum3250,
+            st = st3250,
+            compensatedForFace3250 = true
+        ) ?: return null
+        val dir3250 = File(cacheDir, "dnp_compensated_fil_3250").apply { mkdirs() }
+        val file3250 = File(dir3250, "${orderNum3250}_DNP_Z_COMPENSATED.FIL")
+        return try {
+            FileOutputStream(file3250).use { it.write(text3250.toByteArray(Charsets.UTF_8)) }
+            FileProvider.getUriForFile(this, "${packageName}.fileprovider", file3250)
+        } catch (error3250: Exception) {
+            Log.e(TAG, "PRECAL_FACE_FIL3250 reason=write_failed fallback=false", error3250)
+            runCatching { file3250.delete() }
+            null
+        }
+    }
+
     private fun saveFlatDnpFilToCache3250(
         orderNum3250: String
     ): Uri? {
@@ -1616,7 +1639,7 @@ class ResultsPrecalActivity : ComponentActivity() {
     }
 
     private fun saveFilToDocuments(orderNum: String, st: ShapeTraceResult): Uri? {
-        val text = buildFilContent(orderNum, st)
+        val text = buildFilContent(orderNum, st) ?: return null
         // Carpeta app-specific (no requiere permisos ni API 29)
         val dir = getExternalFilesDir(Environment.DIRECTORY_DOCUMENTS)?.let { File(it, "Precal") }
             ?: File(filesDir, "PrecalDocs")
@@ -1629,7 +1652,10 @@ class ResultsPrecalActivity : ComponentActivity() {
     }
 
     private fun shareFil(orderNum: String, st: ShapeTraceResult) {
-        val text = buildFilContent(orderNum, st)
+        val text = buildFilContent(orderNum, st) ?: run {
+            Toast.makeText(this, getString(R.string.results_toast_saved_error), Toast.LENGTH_LONG).show()
+            return
+        }
         // Archivo temporal en cache para compartir
         val cacheDir = File(cacheDir, "share"); if (!cacheDir.exists()) cacheDir.mkdirs()
         val file = File(cacheDir, "$orderNum.FIL")
