@@ -2,7 +2,6 @@ package com.dg.precaldnp.ui
 
 import android.graphics.PointF
 import com.dg.precaldnp.facepipeline.seed.GlobalFilRegistration3250
-import kotlin.math.hypot
 
 /** V10 conserva juntos el contorno colocado, su escala y su origen por ojo. */
 object V10OutputSelection3250 {
@@ -10,9 +9,7 @@ object V10OutputSelection3250 {
         val result3250: GlobalFilRegistration3250.Result3250,
         val roiLeft3250: Int,
         val roiTop3250: Int,
-        val pupilGlobal3250: PointF,
-        val fallbackLocal3250: List<PointF>,
-        val fallbackScale3250: Float
+        val pupilGlobal3250: PointF
     )
 
     data class Output3250(
@@ -46,30 +43,6 @@ object V10OutputSelection3250 {
         return Eye3250(global3250, scale3250, valid3250,
             if (valid3250) "V10_COMPOSED_POLYLINES" else "V10_INVALID_NO_FALLBACK",
             if (valid3250) "OFFICIAL_VALID" else "MANUAL_REQUIRED", result3250.reason3250)
-    }
-
-    private fun mirror3250(source3250: Eye3250, sourcePupil3250: PointF,
-                           targetPupil3250: PointF, sourceSide3250: String): Eye3250? {
-        val dx3250 = targetPupil3250.x - sourcePupil3250.x
-        val dy3250 = targetPupil3250.y - sourcePupil3250.y
-        val length3250 = hypot(dx3250, dy3250)
-        if (!length3250.isFinite() || length3250 <= 1f) return null
-        val ux3250 = dx3250 / length3250
-        val uy3250 = dy3250 / length3250
-        val vx3250 = -uy3250
-        val vy3250 = ux3250
-        val points3250 = source3250.points3250.map {
-            val x3250 = it.x - sourcePupil3250.x
-            val y3250 = it.y - sourcePupil3250.y
-            val along3250 = x3250 * ux3250 + y3250 * uy3250
-            val height3250 = x3250 * vx3250 + y3250 * vy3250
-            PointF(targetPupil3250.x - along3250 * ux3250 + height3250 * vx3250,
-                targetPupil3250.y - along3250 * uy3250 + height3250 * vy3250)
-        }
-        if (!usable3250(points3250, source3250.scale3250)) return null
-        return Eye3250(points3250, source3250.scale3250, false,
-            "V10_COMPOSED_POLYLINES_MIRROR_FROM_$sourceSide3250", "MIRRORED_BRIDGE_ONLY",
-            "xy_reflection_for_bridge_only_no_ocular_metric_authority")
     }
 
     fun select3250(od3250: EyeInput3250, oi3250: EyeInput3250): Output3250 {
