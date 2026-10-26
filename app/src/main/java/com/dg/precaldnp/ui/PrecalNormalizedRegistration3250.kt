@@ -31,8 +31,64 @@ object PrecalNormalizedRegistration3250 {
         val delta=if(depth?.valid3250==true) abs(depth.bridgeZ3250-
             (depth.visualLeftIrisZ3250+depth.visualRightIrisZ3250)*.5f) else Float.NaN
         val z=if(delta.isFinite()&&delta>0f&&delta<.20f)1f+delta else 1f
-        val projection=checkNotNull(PrecalBridgeProjection3250.build3250(bridge,prior.pxPerMm3250,
-            odLocal,oiLocal,target,guess,z))
+        // Comparamos dos escalas de proyeccion facial sin modificar geometria FIL.
+        data class ScaleCandidate3250(
+            val name3250:String,
+            val projection3250:PrecalBridgeProjection3250,
+            val od3250:PrecalBinaryRadialPose3250.Result3250,
+            val oi3250:PrecalBinaryRadialPose3250.Result3250
+        ) {
+            val accepted3250:Boolean get() =
+                od3250.accepted3250 && !od3250.boundary3250 &&
+                oi3250.accepted3250 && !oi3250.boundary3250
+            val minCoverage3250:Float get() = kotlin.math.min(
+                od3250.best3250.od3250.coverage3250,
+                oi3250.best3250.oi3250.coverage3250)
+            val minBottom3250:Float get() = kotlin.math.min(
+                od3250.best3250.od3250.bottomCoverage3250,
+                oi3250.best3250.oi3250.bottomCoverage3250)
+        }
+        fun evaluateScale3250(name3250:String, facePpm3250:Float):ScaleCandidate3250 {
+            // build3250() multiplies guess*z. Aqui z=1 intencionalmente:
+            // facePpm ya contiene la hipotesis completa de escala.
+            val projected3250=checkNotNull(PrecalBridgeProjection3250.build3250(
+                bridge,prior.pxPerMm3250,odLocal,oiLocal,target,facePpm3250,1f))
+            val odShape3250=prior.radialRight3250.map{it?.let(projected3250::map3250)}
+            val oiShape3250=prior.radialLeft3250.map{it?.let(projected3250::map3250)}
+            val odResult3250=PrecalBinaryRadialPose3250.audit3250(
+                binary,veto,w,h,odLocal,odLocal,odShape3250,odShape3250,
+                projected3250.rimPxmm3250,matchHalfWidthMm3250=.3f,
+                observedScanPpm3250=guess)
+            val oiResult3250=PrecalBinaryRadialPose3250.audit3250(
+                binary,veto,w,h,oiLocal,oiLocal,oiShape3250,oiShape3250,
+                projected3250.rimPxmm3250,matchHalfWidthMm3250=.3f,
+                observedScanPpm3250=guess)
+            return ScaleCandidate3250(name3250,projected3250,odResult3250,oiResult3250)
+        }
+        val scales3250=listOf(
+            evaluateScale3250("GUESS",guess),
+            evaluateScale3250("GUESS_DIV_Z",guess/z))
+        // Un candidato SOLO puede avanzar a medicion si ambos ojos validan.
+        // La peor cobertura gana y luego la evidencia inferior mas debil.
+        val winner3250=scales3250.maxWithOrNull(compareBy<ScaleCandidate3250>(
+            {if(it.accepted3250)1 else 0},
+            {it.minCoverage3250},
+            {it.minBottom3250}
+        ))!!
+        val projection=winner3250.projection3250
+        val matchOd3250=winner3250.od3250
+        val matchOi3250=winner3250.oi3250
+        scales3250.forEach { candidate3250 ->
+            Log.i("PRECAL_SCALE_COMPARE3250",
+                "capture=$captureId mode=${candidate3250.name3250} " +
+                "pxmm=${candidate3250.projection3250.rimPxmm3250} " +
+                "odCoverage=${candidate3250.od3250.best3250.od3250.coverage3250} " +
+                "oiCoverage=${candidate3250.oi3250.best3250.oi3250.coverage3250} " +
+                "odBottom=${candidate3250.od3250.best3250.od3250.bottomCoverage3250} " +
+                "oiBottom=${candidate3250.oi3250.best3250.oi3250.bottomCoverage3250} " +
+                "accepted=${candidate3250.accepted3250} " +
+                "winner=${candidate3250===winner3250} filChanged=false")
+        }
         val zReason=when {
             depth==null -> "UNEXPECTED_DEPTH_MISSING_LEGACY_UNCHANGED"
             !depth.valid3250 -> "INVALID_DEPTH_LEGACY_UNCHANGED"
@@ -45,19 +101,6 @@ object PrecalNormalizedRegistration3250 {
             "sourcePxmm=${prior.pxPerMm3250} faceGuessPxmm=$guess projectedPxmm=${projection.rimPxmm3250} " +
             "referenceSource=$referenceSource odReal=$odPupilReal oiReal=$oiPupilReal " +
             "od=$odLocal oi=$oiLocal target=$target scaleReestimatedByV10=false")
-        val sourceOd=prior.radialRight3250.map{it?.let(projection::map3250)}
-        val sourceOi=prior.radialLeft3250.map{it?.let(projection::map3250)}
-        // POSE POR OJO: cada radial Precal es evaluado contra evidencia RGB
-        // observada desde SU pupila. El matcher conserva la escala fija y
-        // la continuidad de primer impacto; no hay espejo ni rescate bilateral.
-        val matchOd3250=PrecalBinaryRadialPose3250.audit3250(
-            binary,veto,w,h,odLocal,odLocal,sourceOd,sourceOd,
-            projection.rimPxmm3250,matchHalfWidthMm3250=.3f,
-            observedScanPpm3250=guess)
-        val matchOi3250=PrecalBinaryRadialPose3250.audit3250(
-            binary,veto,w,h,oiLocal,oiLocal,sourceOi,sourceOi,
-            projection.rimPxmm3250,matchHalfWidthMm3250=.3f,
-            observedScanPpm3250=guess)
         // X e Y por ojo, no por la midline. El puente se comprueba despues
         // de buscar, no puede introducir un giro compartido en la busqueda.
         Log.i("PRECAL_PER_EYE_POSE3250",
@@ -88,7 +131,8 @@ object PrecalNormalizedRegistration3250 {
         val splitSourceX3250=(crossLeft3250.x3250+crossRight3250.x3250)*.5f
         fun projectEyeMask3250(
             sourceRight3250:Boolean,
-            pose3250:PrecalBinaryRadialPose3250.Pose3250
+            pose3250:PrecalBinaryRadialPose3250.Pose3250,
+            projector3250:PrecalBridgeProjection3250=projection
         ):ByteArray {
             val out3250=ByteArray(w*h)
             val anchor3250=if(sourceRight3250) odLocal else oiLocal
@@ -97,7 +141,7 @@ object PrecalNormalizedRegistration3250 {
                 val sx3250=(i%source.width).toFloat()
                 if((sx3250>=splitSourceX3250)!=sourceRight3250)continue
                 val sy3250=(i/source.width).toFloat()
-                val neutral3250=projection.map3250(Point3250(sx3250,sy3250))
+                val neutral3250=projector3250.map3250(Point3250(sx3250,sy3250))
                 val q3250=PrecalBinaryRadialPose3250.projectPoint3250(
                     neutral3250,pose3250,anchor3250)
                 val x3250=q3250.x3250.roundToInt()
@@ -109,10 +153,11 @@ object PrecalNormalizedRegistration3250 {
         }
         fun combinedMask3250(
             odPose3250:PrecalBinaryRadialPose3250.Pose3250,
-            oiPose3250:PrecalBinaryRadialPose3250.Pose3250
+            oiPose3250:PrecalBinaryRadialPose3250.Pose3250,
+            projector3250:PrecalBridgeProjection3250=projection
         ):ByteArray {
-            val odMask3250=projectEyeMask3250(true,odPose3250)
-            val oiMask3250=projectEyeMask3250(false,oiPose3250)
+            val odMask3250=projectEyeMask3250(true,odPose3250,projector3250)
+            val oiMask3250=projectEyeMask3250(false,oiPose3250,projector3250)
             return ByteArray(w*h){i3250 ->
                 if(odMask3250[i3250].toInt()!=0 ||
                     oiMask3250[i3250].toInt()!=0) (-1).toByte() else 0
@@ -128,6 +173,22 @@ object PrecalNormalizedRegistration3250 {
         if((ctx.applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE)!=0)runCatching {
             val midline3250:(Float)->Float={y->midlineXAt(y+roi.top)-roi.left}
             val legend3250="Blanco RGB | Celeste Precal | Verde RGB explica Precal"
+            // Dibujos comparables, RGB original fijo, SOLO cambia escala.
+            // Estos dos paneles BEFORE no usan pose optimizada.
+            scales3250.forEach { candidate3250 ->
+                val preview3250=combinedMask3250(
+                    initialPose3250,initialPose3250,candidate3250.projection3250)
+                PrecalNormalizedAxesRenderer3250.saveFace3250(
+                    ctx,binary,preview3250,w,h,odLocal,oiLocal,target,midline3250,
+                    listOf("PRECAL ${candidate3250.name3250} | accepted=${candidate3250.accepted3250}",
+                        legend3250,
+                        "guess=$guess faceZ=$z pxmm=${candidate3250.projection3250.rimPxmm3250}",
+                        "OD=${candidate3250.od3250.best3250.od3250.coverage3250} " +
+                            "OI=${candidate3250.oi3250.best3250.oi3250.coverage3250} " +
+                            "winner=${candidate3250===winner3250}"),
+                    stage3250="SCALE_${candidate3250.name3250}",
+                    pivot3250=odLocal,target3250=oiLocal)
+            }
             val before3250=combinedMask3250(initialPose3250,initialPose3250)
             val bridgeOd3250=PrecalBinaryRadialPose3250.projectPoint3250(
                 target,poseOd3250,odLocal)
@@ -176,7 +237,7 @@ object PrecalNormalizedRegistration3250 {
         }.onFailure{Log.w("PRECAL_PER_EYE_POSE3250","dumpFailed=${it.message}",it)}
         Log.i("PRECAL_NORMALIZED_RGB3250","accepted=$accepted " +
             "mode=RADIAL_PER_EYE sourceAxes=FIL_NORMALIZED " +
-            "bridgeMm=${prior.bridgeGapMm3250} sourcePxmm=${prior.pxPerMm3250} " +
+            "scaleWinner=${winner3250.name3250} bridgeMm=${prior.bridgeGapMm3250} sourcePxmm=${prior.pxPerMm3250} " +
             "guess=$guess zFactor=$z projectionPxmm=${projection.rimPxmm3250} " +
             "odTx=${poseOd3250.tx3250} odTy=${poseOd3250.ty3250} " +
             "odRoll=${poseOd3250.rotation3250} " +
