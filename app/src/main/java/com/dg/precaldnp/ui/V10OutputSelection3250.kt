@@ -75,13 +75,8 @@ object V10OutputSelection3250 {
     fun select3250(od3250: EyeInput3250, oi3250: EyeInput3250): Output3250 {
         var odEye3250 = eye3250("OD", od3250)
         var oiEye3250 = eye3250("OI", oi3250)
-        if (odEye3250.metricReady3250 && !oiEye3250.metricReady3250) {
-            mirror3250(odEye3250, od3250.pupilGlobal3250, oi3250.pupilGlobal3250, "OD")
-                ?.let { oiEye3250 = it }
-        } else if (oiEye3250.metricReady3250 && !odEye3250.metricReady3250) {
-            mirror3250(oiEye3250, oi3250.pupilGlobal3250, od3250.pupilGlobal3250, "OI")
-                ?.let { odEye3250 = it }
-        }
+        // Sin espejo sintetico ni rescate entre ojos: cada ojo conserva
+        // exclusivamente la geometria compensada observada y validada.
         fun fit3250(metrics3250: Boolean, bridge3250: Boolean = false): DnpFacePipeline3250.FitPack3250 {
             fun eligible3250(eye3250: Eye3250) = when {
                 metrics3250 -> eye3250.metricReady3250
