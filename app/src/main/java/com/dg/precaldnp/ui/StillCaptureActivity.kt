@@ -522,17 +522,6 @@ class StillCaptureActivity : ComponentActivity() {
             }
         }, exec)
     }
-    /**
-     * GUIA VISUAL DE ENCUADRE, no distancia fisica ni gate de captura.
-     *
-     * Un radio R representa 50 mm de la plantilla. Para que se vea
-     * la hoja A4 completa (210x297 mm), debe entrar 4.2R x 5.94R
-     * en el buffer ORIENTADO hacia la pantalla.
-     * El circulo esta en (105,91.805) mm, NO en el centro del papel.
-     *
-     * Esto evita pedir una distancia/circulo incompatibles con el
-     * rectangulo inferior del armazon (y=190..270 mm).
-     */
     private fun takePhoto3250(trigger3250: String) {
         if (captureBusy3250 || isFinishing || isDestroyed) return
         val capture = imageCapture ?: return
