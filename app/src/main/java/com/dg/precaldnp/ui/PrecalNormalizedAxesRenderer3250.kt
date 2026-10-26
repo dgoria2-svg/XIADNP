@@ -12,22 +12,37 @@ object PrecalNormalizedAxesRenderer3250 {
         od:com.dg.precaldnp.model.PrecalFrontalPrior3250.Point3250,
         oi:com.dg.precaldnp.model.PrecalFrontalPrior3250.Point3250,
         bridge:com.dg.precaldnp.model.PrecalFrontalPrior3250.Point3250,
-        midlineXAt:(Float)->Float,lines:List<String>) {
+        midlineXAt:(Float)->Float,lines:List<String>,
+        stage3250:String = "FINAL", pivot3250:com.dg.precaldnp.model.PrecalFrontalPrior3250.Point3250? = null,
+        target3250:com.dg.precaldnp.model.PrecalFrontalPrior3250.Point3250? = null) {
         val pixels=IntArray(w*h) { i -> when {
             binary[i].toInt()!=0&&mask[i].toInt()!=0->Color.GREEN
             mask[i].toInt()!=0->Color.CYAN
             binary[i].toInt()!=0->Color.WHITE
             else->Color.BLACK
         } }
-        val out=Bitmap.createBitmap(pixels,w,h,Bitmap.Config.ARGB_8888)
+        // createBitmap(IntArray, ...) puede devolver Bitmap immutable; Canvas exige mutable.
+        val out=Bitmap.createBitmap(w,h,Bitmap.Config.ARGB_8888)
+        out.setPixels(pixels,0,w,0,0,w,h)
         try {
             val canvas=Canvas(out);val paint=Paint(Paint.ANTI_ALIAS_FLAG).apply{color=Color.YELLOW;strokeWidth=1.5f}
             canvas.drawLine(od.x3250,od.y3250,oi.x3250,oi.y3250,paint)
             paint.color=Color.BLUE
             for(y in 0 until h-1)canvas.drawLine(midlineXAt(y.toFloat()),y.toFloat(),midlineXAt(y+1f),y+1f,paint)
-            paint.color=Color.MAGENTA;paint.style=Paint.Style.STROKE
+            // Referencias geometricas de posicion: pivote pupilar, target y puente estimado.
+            paint.style=Paint.Style.STROKE
+            pivot3250?.let {
+                paint.color=Color.RED
+                canvas.drawCircle(it.x3250,it.y3250,7f,paint)
+            }
+            target3250?.let {
+                paint.color=Color.rgb(255,165,0)
+                canvas.drawCircle(it.x3250,it.y3250,8f,paint)
+            }
+            paint.color=Color.MAGENTA
             canvas.drawCircle(bridge.x3250,bridge.y3250,7f,paint)
-            PrecalRigidRadialAudit3250.savePanel(ctx,out,"PRECAL_NORMALIZED_FACE_${System.currentTimeMillis()}.png",lines)
+            PrecalRigidRadialAudit3250.savePanel(ctx,out,
+                "PRECAL_NORMALIZED_FACE_${stage3250}_${System.currentTimeMillis()}.png",lines)
         }finally{out.recycle()}
     }
     fun save3250(ctx:Context,prior:PrecalFrontalPrior3250) {
