@@ -26,7 +26,6 @@ object PrecalNormalizedRegistration3250 {
         val target=Point3250(midlineXAt(pupilY)-roi.left,pupilY-roi.top)
         val odLocal=Point3250(od.x3250-roi.left,od.y3250-roi.top)
         val oiLocal=Point3250(oi.x3250-roi.left,oi.y3250-roi.top)
-        val pivot=Point3250((odLocal.x3250+oiLocal.x3250)*.5f,(odLocal.y3250+oiLocal.y3250)*.5f)
         // Retain the existing experimental Z hypothesis, once and uniformly for the full front.
         // It is adimensional; it is NOT a vertex distance in mm.
         val delta=if(depth?.valid3250==true) abs(depth.bridgeZ3250-
@@ -48,14 +47,30 @@ object PrecalNormalizedRegistration3250 {
             "od=$odLocal oi=$oiLocal target=$target scaleReestimatedByV10=false")
         val sourceOd=prior.radialRight3250.map{it?.let(projection::map3250)}
         val sourceOi=prior.radialLeft3250.map{it?.let(projection::map3250)}
-        val match=PrecalBinaryRadialPose3250.audit3250(binary,veto,w,h,odLocal,oiLocal,
-            sourceOd,sourceOi,projection.rimPxmm3250,matchHalfWidthMm3250=.3f,
-            observedScanPpm3250=guess,
-            txForPose3250={ty,roll ->
-                val b=PrecalBinaryRadialPose3250.projectPoint3250(target,
-                    PrecalBinaryRadialPose3250.Pose3250(0f,ty,roll),pivot)
-                midlineXAt(b.y3250+roi.top)-roi.left-b.x3250
-            })
+        // POSE POR OJO: cada radial Precal es evaluado contra evidencia RGB
+        // observada desde SU pupila. El matcher conserva la escala fija y
+        // la continuidad de primer impacto; no hay espejo ni rescate bilateral.
+        val matchOd3250=PrecalBinaryRadialPose3250.audit3250(
+            binary,veto,w,h,odLocal,odLocal,sourceOd,sourceOd,
+            projection.rimPxmm3250,matchHalfWidthMm3250=.3f,
+            observedScanPpm3250=guess)
+        val matchOi3250=PrecalBinaryRadialPose3250.audit3250(
+            binary,veto,w,h,oiLocal,oiLocal,sourceOi,sourceOi,
+            projection.rimPxmm3250,matchHalfWidthMm3250=.3f,
+            observedScanPpm3250=guess)
+        // X e Y por ojo, no por la midline. El puente se comprueba despues
+        // de buscar, no puede introducir un giro compartido en la busqueda.
+        Log.i("PRECAL_PER_EYE_POSE3250",
+            "capture=$captureId OD=(${matchOd3250.pose3250.tx3250}," +
+            "${matchOd3250.pose3250.ty3250},${matchOd3250.pose3250.rotation3250}) " +
+            "OI=(${matchOi3250.pose3250.tx3250}," +
+            "${matchOi3250.pose3250.ty3250},${matchOi3250.pose3250.rotation3250}) " +
+            "odCoverage=${matchOd3250.best3250.od3250.coverage3250} " +
+            "oiCoverage=${matchOi3250.best3250.oi3250.coverage3250} " +
+            "odBottom=${matchOd3250.best3250.od3250.bottomCoverage3250} " +
+            "oiBottom=${matchOi3250.best3250.oi3250.bottomCoverage3250} " +
+            "odAccepted=${matchOd3250.accepted3250} " +
+            "oiAccepted=${matchOi3250.accepted3250} fallback=false")
         fun readMask(uri:String?):IntArray {
             val bmp=ctx.contentResolver.openInputStream(Uri.parse(checkNotNull(uri)))?.use{
                 checkNotNull(BitmapFactory.decodeStream(it))}?:error("Precal sin binario observado")
@@ -65,54 +80,116 @@ object PrecalNormalizedRegistration3250 {
             }finally{bmp.recycle()}
         }
         val pixels=readMask(prior.fitBinaryUri3250)
-        // Dibujos ANTES y DESPUES de la misma proyeccion/pose.
-        // No modifica la pose que se acepta, la mascara oficial ni la salida Face.
-        fun projectSourceMask3250(pose3250:PrecalBinaryRadialPose3250.Pose3250):ByteArray {
+        // Una mitad fisica por ojo, separada por las cruces Precal.
+        // Se transforma todo desde la fuente real observada; no se usa FIL
+        // sintetico, no hay espejo de ojo ni nueva correccion de escala/Z.
+        val crossLeft3250=checkNotNull(prior.crossLeft3250){"Precal sin cruz izquierda observada"}
+        val crossRight3250=checkNotNull(prior.crossRight3250){"Precal sin cruz derecha observada"}
+        val splitSourceX3250=(crossLeft3250.x3250+crossRight3250.x3250)*.5f
+        fun projectEyeMask3250(
+            sourceRight3250:Boolean,
+            pose3250:PrecalBinaryRadialPose3250.Pose3250
+        ):ByteArray {
             val out3250=ByteArray(w*h)
+            val anchor3250=if(sourceRight3250) odLocal else oiLocal
             for(i in pixels.indices) {
-                if((pixels[i] and 255)<=127)continue
-                val p=projection.map3250(Point3250((i%source.width).toFloat(),(i/source.width).toFloat()))
-                val q=PrecalBinaryRadialPose3250.projectPoint3250(p,pose3250,pivot)
-                val x=q.x3250.roundToInt();val y=q.y3250.roundToInt()
-                if(x in 0 until w&&y in 0 until h)out3250[y*w+x]=(-1).toByte()
+                if((pixels[i] and 255)<=127) continue
+                val sx3250=(i%source.width).toFloat()
+                if((sx3250>=splitSourceX3250)!=sourceRight3250)continue
+                val sy3250=(i/source.width).toFloat()
+                val neutral3250=projection.map3250(Point3250(sx3250,sy3250))
+                val q3250=PrecalBinaryRadialPose3250.projectPoint3250(
+                    neutral3250,pose3250,anchor3250)
+                val x3250=q3250.x3250.roundToInt()
+                val y3250=q3250.y3250.roundToInt()
+                if(x3250 in 0 until w && y3250 in 0 until h)
+                    out3250[y3250*w+x3250]=(-1).toByte()
             }
             return out3250
         }
-        val mask=projectSourceMask3250(match.pose3250)
-        val accepted=match.accepted3250&&!match.boundary3250&&mask.any{it.toInt()!=0}
+        fun combinedMask3250(
+            odPose3250:PrecalBinaryRadialPose3250.Pose3250,
+            oiPose3250:PrecalBinaryRadialPose3250.Pose3250
+        ):ByteArray {
+            val odMask3250=projectEyeMask3250(true,odPose3250)
+            val oiMask3250=projectEyeMask3250(false,oiPose3250)
+            return ByteArray(w*h){i3250 ->
+                if(odMask3250[i3250].toInt()!=0 ||
+                    oiMask3250[i3250].toInt()!=0) (-1).toByte() else 0
+            }
+        }
+        val poseOd3250=matchOd3250.pose3250
+        val poseOi3250=matchOi3250.pose3250
+        val mask=combinedMask3250(poseOd3250,poseOi3250)
+        val accepted=matchOd3250.accepted3250 && !matchOd3250.boundary3250 &&
+            matchOi3250.accepted3250 && !matchOi3250.boundary3250 &&
+            mask.any{it.toInt()!=0}
+        val initialPose3250=PrecalBinaryRadialPose3250.Pose3250()
         if((ctx.applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE)!=0)runCatching {
-            val bridgeFinal=PrecalBinaryRadialPose3250.projectPoint3250(target,match.pose3250,pivot)
-            val midline3250:(Float)->Float = {y->midlineXAt(y+roi.top)-roi.left}
-            val legend3250 = "Blanco=RGB Celeste=Precal Verde=coincidencia Amarillo=pupilas Azul=midline"
-            val reference3250 = "Rojo=pivote Naranja=puente objetivo Magenta=puente proyectado"
-            val initialMask3250=projectSourceMask3250(PrecalBinaryRadialPose3250.Pose3250())
+            val midline3250:(Float)->Float={y->midlineXAt(y+roi.top)-roi.left}
+            val legend3250="Blanco RGB | Celeste Precal | Verde RGB explica Precal"
+            val before3250=combinedMask3250(initialPose3250,initialPose3250)
+            val bridgeOd3250=PrecalBinaryRadialPose3250.projectPoint3250(
+                target,poseOd3250,odLocal)
+            val bridgeOi3250=PrecalBinaryRadialPose3250.projectPoint3250(
+                target,poseOi3250,oiLocal)
+            val bridgeSeparation3250=kotlin.math.hypot(
+                bridgeOd3250.x3250-bridgeOi3250.x3250,
+                bridgeOd3250.y3250-bridgeOi3250.y3250)
+            Log.i("PRECAL_PER_EYE_POSE3250",
+                "bridgeOd=$bridgeOd3250 bridgeOi=$bridgeOi3250 " +
+                "bridgeDisagreementPx=$bridgeSeparation3250 " +
+                "bridgeDisagreementMm=${bridgeSeparation3250/projection.rimPxmm3250}")
             PrecalNormalizedAxesRenderer3250.saveFace3250(
-                ctx,binary,initialMask3250,w,h,odLocal,oiLocal,target,midline3250,
-                listOf("INICIAL antes de buscar pose | accepted=$accepted",legend3250,reference3250,
-                    "X/Y=0 roll=0 Z=$z pxmm=${projection.rimPxmm3250}"),
-                stage3250="BEFORE",pivot3250=pivot,target3250=target
-            )
+                ctx,binary,before3250,w,h,odLocal,oiLocal,target,midline3250,
+                listOf("BEFORE OD+OI independientes | accepted=$accepted",legend3250,
+                    "OD 0/0/0 | OI 0/0/0","Z=$z pxmm=${projection.rimPxmm3250}"),
+                stage3250="BEFORE_PER_EYE",pivot3250=odLocal,target3250=oiLocal)
             PrecalNormalizedAxesRenderer3250.saveFace3250(
-                ctx,binary,mask,w,h,odLocal,oiLocal,bridgeFinal,midline3250,
-                listOf("FINAL despues de buscar pose | accepted=$accepted",legend3250,reference3250,
-                    "X=${match.pose3250.tx3250} Y=${match.pose3250.ty3250} " +
-                        "roll=${match.pose3250.rotation3250} Z=$z pxmm=${projection.rimPxmm3250}"),
-                stage3250="AFTER",pivot3250=pivot,target3250=target
-            )
-            Log.i("PRECAL_NORMALIZED_RGB3250",
-                "dumpSaved=true stages=BEFORE,AFTER pivot=$pivot targetBridge=$target " +
-                    "finalBridge=$bridgeFinal deltaBridgePx=(" +
-                    "${bridgeFinal.x3250-target.x3250},${bridgeFinal.y3250-target.y3250})")
-        }.onFailure{Log.w("PRECAL_NORMALIZED_RGB3250","dumpFailed=${it.message}",it)}
-        Log.i("PRECAL_NORMALIZED_RGB3250","accepted=$accepted "+
-            "sourceAxes=FIL_NORMALIZED x=BRIDGE_HALF_MIDLINE "+
-            "bridgeMm=${prior.bridgeGapMm3250} sourcePxmm=${prior.pxPerMm3250} "+
-            "guess=$guess zFactor=$z projectionPxmm=${projection.rimPxmm3250} "+
-            "tx=${match.pose3250.tx3250} ty=${match.pose3250.ty3250} roll=${match.pose3250.rotation3250} "+
-            "odCoverage=${match.best3250.od3250.coverage3250} oiCoverage=${match.best3250.oi3250.coverage3250} "+
-            "geometry=ONE_FRONT_RIGID source=OBSERVED_PRECAL_RGB filRasterized=false")
+                ctx,binary,projectEyeMask3250(true,poseOd3250),w,h,
+                odLocal,oiLocal,bridgeOd3250,midline3250,
+                listOf("AFTER OD | accepted=${matchOd3250.accepted3250}",legend3250,
+                    "OD tx=${poseOd3250.tx3250} ty=${poseOd3250.ty3250} " +
+                        "roll=${poseOd3250.rotation3250}",
+                    "coverage=${matchOd3250.best3250.od3250.coverage3250} " +
+                        "bottom=${matchOd3250.best3250.od3250.bottomCoverage3250}"),
+                stage3250="AFTER_OD",pivot3250=odLocal,target3250=target)
+            PrecalNormalizedAxesRenderer3250.saveFace3250(
+                ctx,binary,projectEyeMask3250(false,poseOi3250),w,h,
+                odLocal,oiLocal,bridgeOi3250,midline3250,
+                listOf("AFTER OI | accepted=${matchOi3250.accepted3250}",legend3250,
+                    "OI tx=${poseOi3250.tx3250} ty=${poseOi3250.ty3250} " +
+                        "roll=${poseOi3250.rotation3250}",
+                    "coverage=${matchOi3250.best3250.oi3250.coverage3250} " +
+                        "bottom=${matchOi3250.best3250.oi3250.bottomCoverage3250}"),
+                stage3250="AFTER_OI",pivot3250=oiLocal,target3250=target)
+            PrecalNormalizedAxesRenderer3250.saveFace3250(
+                ctx,binary,mask,w,h,odLocal,oiLocal,
+                Point3250((bridgeOd3250.x3250+bridgeOi3250.x3250)*.5f,
+                    (bridgeOd3250.y3250+bridgeOi3250.y3250)*.5f),midline3250,
+                listOf("AFTER OD+OI independientes | accepted=$accepted",legend3250,
+                    "OD=(${poseOd3250.tx3250},${poseOd3250.ty3250}," +
+                        "${poseOd3250.rotation3250}deg)",
+                    "OI=(${poseOi3250.tx3250},${poseOi3250.ty3250}," +
+                        "${poseOi3250.rotation3250}deg)"),
+                stage3250="AFTER_PER_EYE",pivot3250=odLocal,target3250=oiLocal)
+        }.onFailure{Log.w("PRECAL_PER_EYE_POSE3250","dumpFailed=${it.message}",it)}
+        Log.i("PRECAL_NORMALIZED_RGB3250","accepted=$accepted " +
+            "mode=RADIAL_PER_EYE sourceAxes=FIL_NORMALIZED " +
+            "bridgeMm=${prior.bridgeGapMm3250} sourcePxmm=${prior.pxPerMm3250} " +
+            "guess=$guess zFactor=$z projectionPxmm=${projection.rimPxmm3250} " +
+            "odTx=${poseOd3250.tx3250} odTy=${poseOd3250.ty3250} " +
+            "odRoll=${poseOd3250.rotation3250} " +
+            "oiTx=${poseOi3250.tx3250} oiTy=${poseOi3250.ty3250} " +
+            "oiRoll=${poseOi3250.rotation3250} " +
+            "odCoverage=${matchOd3250.best3250.od3250.coverage3250} " +
+            "oiCoverage=${matchOi3250.best3250.oi3250.coverage3250} " +
+            "geometry=PER_EYE_RADIAL source=OBSERVED_PRECAL_RGB fallback=false")
+        // La mascara final YA tiene las dos poses aplicadas. No aplicar una
+        // transformacion comun adicional al salir de este registro.
         return PrecalGuidedEvidence3250.Frame3250(w,h,roi.left,roi.top,mask,
-            PrecalGuidedEvidence3250.Pose3250(match.pose3250.tx3250,match.pose3250.ty3250,
-                match.pose3250.rotation3250,projection.rimPxmm3250),accepted,!accepted,prior.referenceVersion3250)
+            PrecalGuidedEvidence3250.Pose3250(0f,0f,0f,
+                projection.rimPxmm3250),
+            accepted,!accepted,prior.referenceVersion3250)
     }
 }
