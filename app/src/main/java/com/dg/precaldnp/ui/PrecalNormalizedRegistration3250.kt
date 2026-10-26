@@ -68,12 +68,16 @@ object PrecalNormalizedRegistration3250 {
         val scales3250=listOf(
             evaluateScale3250("GUESS",guess),
             evaluateScale3250("GUESS_DIV_Z",guess/z))
-        // Un candidato SOLO puede avanzar a medicion si ambos ojos validan.
-        // La peor cobertura gana y luego la evidencia inferior mas debil.
+        // Seleccion de la hipotesis: solo compara LAS DOS escalas de la misma
+        // captura. El puntaje suma cobertura de ambos ojos y evidencia
+        // inferior. La aceptacion independiente OD/OI permanece intacta.
+        // Cuando ninguno acepta, esto sigue siendo un ganador DIAGNOSTICO.
         val winner3250=scales3250.maxWithOrNull(compareBy<ScaleCandidate3250>(
             {if(it.accepted3250)1 else 0},
-            {it.minCoverage3250},
-            {it.minBottom3250}
+            {it.od3250.best3250.od3250.coverage3250+
+                it.oi3250.best3250.oi3250.coverage3250},
+            {it.od3250.best3250.od3250.bottomCoverage3250+
+                it.oi3250.best3250.oi3250.bottomCoverage3250}
         ))!!
         val projection=winner3250.projection3250
         val matchOd3250=winner3250.od3250
@@ -246,11 +250,22 @@ object PrecalNormalizedRegistration3250 {
             "odCoverage=${matchOd3250.best3250.od3250.coverage3250} " +
             "oiCoverage=${matchOi3250.best3250.oi3250.coverage3250} " +
             "geometry=PER_EYE_RADIAL source=OBSERVED_PRECAL_RGB fallback=false")
-        // La mascara final YA tiene las dos poses aplicadas. No aplicar una
-        // transformacion comun adicional al salir de este registro.
+        // Diagnostico controlado: continuar con V9/V10 en builds DEBUG
+        // incluso si el registro no valida. NO habilitar en release.
+        // No significa que la pose sea correcta: es solo una prueba de flujo.
+        val debugProbe3250=!accepted &&
+            (ctx.applicationInfo.flags and
+                android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE)!=0
+        Log.w("PRECAL_SCALE_COMPARE3250",
+            "capture=$captureId selected=${winner3250.name3250} " +
+            "accepted=$accepted debugProbe=$debugProbe3250 " +
+            "measurementUnvalidated=$debugProbe3250 " +
+            "neverOfficialWhenRejected=true")
+        // La mascara final YA tiene las dos poses aplicadas.
         return PrecalGuidedEvidence3250.Frame3250(w,h,roi.left,roi.top,mask,
             PrecalGuidedEvidence3250.Pose3250(0f,0f,0f,
                 projection.rimPxmm3250),
-            accepted,!accepted,prior.referenceVersion3250)
+            accepted||debugProbe3250,!accepted&&!debugProbe3250,
+            prior.referenceVersion3250)
     }
 }
