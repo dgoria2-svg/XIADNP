@@ -273,8 +273,8 @@ class DnpFaceCaptureActivity : ComponentActivity() {
         }
 
         val parsed = FilParser3250.parseFromText(filText)
-        overlay.setFilParsed3250(parsed)
-
+        // El FIL plano se conserva solo para exportacion radial OMA/auditoria.
+        // El overlay usa exclusivamente el FIL final compensado.
         val od = FilContourBuilder3250.buildOdFromParsed3250(parsed)
         val oi = FilContourBuilder3250.flipOdToOi3250(od)
         filOdMm3250 = od
@@ -294,12 +294,10 @@ class DnpFaceCaptureActivity : ComponentActivity() {
                 return
             }
 
-        finalFilOdMm3250 =
-            FilContourBuilder3250.buildOdFromParsed3250(
-                FilParser3250.parseFromText(
-                    finalFilText3250
-                )
-            )
+        val finalParsed3250 = FilParser3250.parseFromText(finalFilText3250)
+        finalFilOdMm3250 = FilContourBuilder3250.buildOdFromParsed3250(finalParsed3250)
+        overlay.setFilParsed3250(finalParsed3250)
+        Log.i(TAG, "FACE_PREVIEW_FIL_AUTHORITY3250 source=PRECAL_FINAL_FIL fallback=false")
 
         Log.d(
             TAG,
@@ -1185,8 +1183,7 @@ class DnpFaceCaptureActivity : ComponentActivity() {
                         orderId3250 = orderId3250,
                         filOdMm = filOdMm3250,
                         filOiMm = filOiMm3250,
-                        // Geometría ya corregida por Precal: SOLO V10 experimental.
-                        // V9 y las métricas oficiales siguen con el FIL plano.
+                        // FIL Z-compensado obligatorio desde primer calce hasta resultados.
                         filPhotoCorrectedOdMm3250 = finalFilOdMm3250,
                         precalFrontalPrior3250 = frontalPrior3250,
                         irisEngine = irisEngine3250,
