@@ -37,13 +37,14 @@ object V10OutputSelection3250 {
         val result3250 = input3250.result3250
         val valid3250 = result3250.available3250 && result3250.eye3250 == side3250 &&
                 usable3250(result3250.transformedFilPtsPx3250, result3250.scalePxPerMm3250)
-        val local3250 = if (valid3250) result3250.transformedFilPtsPx3250 else input3250.fallbackLocal3250
-        val scale3250 = if (valid3250) result3250.scalePxPerMm3250 else input3250.fallbackScale3250
+        // Sin rescate de V9: una pose V10 invalida no debe dibujar un FIL alternativo.
+        val local3250 = if (valid3250) result3250.transformedFilPtsPx3250 else emptyList()
+        val scale3250 = if (valid3250) result3250.scalePxPerMm3250 else Float.NaN
         val global3250 = if (usable3250(local3250, scale3250)) local3250.map {
             PointF(it.x + input3250.roiLeft3250, it.y + input3250.roiTop3250)
         } else emptyList()
         return Eye3250(global3250, scale3250, valid3250,
-            if (valid3250) "V10_COMPOSED_POLYLINES" else "V9_SEED_FOR_MANUAL",
+            if (valid3250) "V10_COMPOSED_POLYLINES" else "V10_INVALID_NO_FALLBACK",
             if (valid3250) "OFFICIAL_VALID" else "MANUAL_REQUIRED", result3250.reason3250)
     }
 
