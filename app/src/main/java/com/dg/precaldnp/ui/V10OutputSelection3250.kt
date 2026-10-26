@@ -2,7 +2,6 @@ package com.dg.precaldnp.ui
 
 import android.graphics.PointF
 import com.dg.precaldnp.facepipeline.seed.GlobalFilRegistration3250
-import kotlin.math.hypot
 
 /** V10 conserva juntos el contorno colocado, su escala y su origen por ojo. */
 object V10OutputSelection3250 {
@@ -10,9 +9,7 @@ object V10OutputSelection3250 {
         val result3250: GlobalFilRegistration3250.Result3250,
         val roiLeft3250: Int,
         val roiTop3250: Int,
-        val pupilGlobal3250: PointF,
-        val fallbackLocal3250: List<PointF>,
-        val fallbackScale3250: Float
+        val pupilGlobal3250: PointF
     )
 
     data class Output3250(
@@ -37,50 +34,22 @@ object V10OutputSelection3250 {
         val result3250 = input3250.result3250
         val valid3250 = result3250.available3250 && result3250.eye3250 == side3250 &&
                 usable3250(result3250.transformedFilPtsPx3250, result3250.scalePxPerMm3250)
-        val local3250 = if (valid3250) result3250.transformedFilPtsPx3250 else input3250.fallbackLocal3250
-        val scale3250 = if (valid3250) result3250.scalePxPerMm3250 else input3250.fallbackScale3250
+        // Sin rescate de V9: una pose V10 invalida no debe dibujar un FIL alternativo.
+        val local3250 = if (valid3250) result3250.transformedFilPtsPx3250 else emptyList()
+        val scale3250 = if (valid3250) result3250.scalePxPerMm3250 else Float.NaN
         val global3250 = if (usable3250(local3250, scale3250)) local3250.map {
             PointF(it.x + input3250.roiLeft3250, it.y + input3250.roiTop3250)
         } else emptyList()
         return Eye3250(global3250, scale3250, valid3250,
-            if (valid3250) "V10_COMPOSED_POLYLINES" else "V9_SEED_FOR_MANUAL",
+            if (valid3250) "V10_COMPOSED_POLYLINES" else "V10_INVALID_NO_FALLBACK",
             if (valid3250) "OFFICIAL_VALID" else "MANUAL_REQUIRED", result3250.reason3250)
-    }
-
-    private fun mirror3250(source3250: Eye3250, sourcePupil3250: PointF,
-                           targetPupil3250: PointF, sourceSide3250: String): Eye3250? {
-        val dx3250 = targetPupil3250.x - sourcePupil3250.x
-        val dy3250 = targetPupil3250.y - sourcePupil3250.y
-        val length3250 = hypot(dx3250, dy3250)
-        if (!length3250.isFinite() || length3250 <= 1f) return null
-        val ux3250 = dx3250 / length3250
-        val uy3250 = dy3250 / length3250
-        val vx3250 = -uy3250
-        val vy3250 = ux3250
-        val points3250 = source3250.points3250.map {
-            val x3250 = it.x - sourcePupil3250.x
-            val y3250 = it.y - sourcePupil3250.y
-            val along3250 = x3250 * ux3250 + y3250 * uy3250
-            val height3250 = x3250 * vx3250 + y3250 * vy3250
-            PointF(targetPupil3250.x - along3250 * ux3250 + height3250 * vx3250,
-                targetPupil3250.y - along3250 * uy3250 + height3250 * vy3250)
-        }
-        if (!usable3250(points3250, source3250.scale3250)) return null
-        return Eye3250(points3250, source3250.scale3250, false,
-            "V10_COMPOSED_POLYLINES_MIRROR_FROM_$sourceSide3250", "MIRRORED_BRIDGE_ONLY",
-            "xy_reflection_for_bridge_only_no_ocular_metric_authority")
     }
 
     fun select3250(od3250: EyeInput3250, oi3250: EyeInput3250): Output3250 {
         var odEye3250 = eye3250("OD", od3250)
         var oiEye3250 = eye3250("OI", oi3250)
-        if (odEye3250.metricReady3250 && !oiEye3250.metricReady3250) {
-            mirror3250(odEye3250, od3250.pupilGlobal3250, oi3250.pupilGlobal3250, "OD")
-                ?.let { oiEye3250 = it }
-        } else if (oiEye3250.metricReady3250 && !odEye3250.metricReady3250) {
-            mirror3250(oiEye3250, oi3250.pupilGlobal3250, od3250.pupilGlobal3250, "OI")
-                ?.let { odEye3250 = it }
-        }
+        // Sin espejo sintetico ni rescate entre ojos: cada ojo conserva
+        // exclusivamente la geometria compensada observada y validada.
         fun fit3250(metrics3250: Boolean, bridge3250: Boolean = false): DnpFacePipeline3250.FitPack3250 {
             fun eligible3250(eye3250: Eye3250) = when {
                 metrics3250 -> eye3250.metricReady3250
