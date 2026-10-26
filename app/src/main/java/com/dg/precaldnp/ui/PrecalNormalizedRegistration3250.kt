@@ -63,6 +63,29 @@ object PrecalNormalizedRegistration3250 {
                 binary,veto,w,h,oiLocal,oiLocal,oiShape3250,oiShape3250,
                 projected3250.rimPxmm3250,matchHalfWidthMm3250=.3f,
                 observedScanPpm3250=guess)
+            val odBand3250=PrecalLocalBand3250.measure3250(
+                binary,veto,w,h,odShape3250,odResult3250.pose3250,
+                odLocal,projected3250.rimPxmm3250)
+            val oiBand3250=PrecalLocalBand3250.measure3250(
+                binary,veto,w,h,oiShape3250,oiResult3250.pose3250,
+                oiLocal,projected3250.rimPxmm3250)
+            Log.i("PRECAL_LOCAL_BAND3250",
+                "capture=$captureId mode=$name3250 " +
+                "OD_proximity=${odBand3250.proximity3250} " +
+                "OD_coverage=${odBand3250.coverage3250} " +
+                "OD_rays=${odBand3250.continuous3250}/800 " +
+                "OD_runs=${odBand3250.runs3250} " +
+                "OD_bottom=${odBand3250.bottomCoverage3250} " +
+                "OD_P80errorPx=${odBand3250.p80ErrorPx3250} " +
+                "OI_proximity=${oiBand3250.proximity3250} " +
+                "OI_coverage=${oiBand3250.coverage3250} " +
+                "OI_rays=${oiBand3250.continuous3250}/800 " +
+                "OI_runs=${oiBand3250.runs3250} " +
+                "OI_bottom=${oiBand3250.bottomCoverage3250} " +
+                "OI_P80errorPx=${oiBand3250.p80ErrorPx3250} " +
+                "both60=${odBand3250.passed3250&&oiBand3250.passed3250} " +
+                "radiusPx=${odBand3250.halfBandPx3250} " +
+                "activeGate=UNCHANGED diagnosticOnly=true")
             return ScaleCandidate3250(name3250,projected3250,odResult3250,oiResult3250)
         }
         val scales3250=listOf(
