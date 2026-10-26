@@ -2203,7 +2203,7 @@ private class Guide75Analyzer(
             val bufferToSensor3250 = Matrix()
             if (!image.imageInfo.sensorToBufferTransformMatrix.invert(bufferToSensor3250)) {
                 overlay.post {
-                    overlay.clearDetectedCircle3250()
+                    overlay.clearTargetCircle3250()
                     onReady3250(false)
                 }
                 return
@@ -2217,7 +2217,7 @@ private class Guide75Analyzer(
                     )
                 )
                 if (mappedCorners3250 == null) {
-                    overlay.clearDetectedCircle3250()
+                    overlay.clearTargetCircle3250()
                     onReady3250(false)
                 } else {
                     val left3250 = mappedCorners3250.filterIndexed { i, _ -> i % 2 == 0 }.minOrNull()
@@ -2240,7 +2240,7 @@ private class Guide75Analyzer(
                         overlay.setTargetCircleInView3250(
                             guideX3250, guideY3250, 50f * mmToView3250)
                     } else {
-                        overlay.clearDetectedCircle3250()
+                        overlay.clearTargetCircle3250()
                         onReady3250(false)
                     }
                 }
