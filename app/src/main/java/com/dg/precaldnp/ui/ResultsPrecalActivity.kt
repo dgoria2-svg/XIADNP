@@ -761,8 +761,16 @@ class ResultsPrecalActivity : ComponentActivity() {
         compensatedForFace3250: Boolean = false
     ): String? {
 
-        val base3250 =
-            buildBaseFilContent3250(orderNum)
+        val metrics3250 = precalMetrics ?: run {
+            Log.e(TAG, "FIL_PATH_AUTHORITY3250 valid=false reason=missing_precal_metrics fallback=false")
+            return null
+        }
+        val base3250 = runCatching {
+            OutlineToFil.buildFilFromPrecal(orderNum, metrics3250)
+        }.getOrElse { error3250 ->
+            Log.e(TAG, "FIL_PATH_AUTHORITY3250 valid=false reason=base_oma_build_failed fallback=false", error3250)
+            return null
+        }
 
         // R original para OMA; geometria compensada una sola vez para Face.
         val radii3250 = parseRFromFilText3250(base3250)
@@ -1502,10 +1510,16 @@ class ResultsPrecalActivity : ComponentActivity() {
         orderNum3250: String,
         rotationDeg3250: Float
     ): String? {
-        val base3250 =
-            buildBaseFilContent3250(
-                orderNum = orderNum3250
-            )
+        val metrics3250 = precalMetrics ?: run {
+            Log.e(TAG, "FIL_RAW_OMA3250 valid=false reason=missing_precal_metrics fallback=false")
+            return null
+        }
+        val base3250 = runCatching {
+            OutlineToFil.buildFilFromPrecal(orderNum3250, metrics3250)
+        }.getOrElse { error3250 ->
+            Log.e(TAG, "FIL_RAW_OMA3250 valid=false reason=base_build_failed fallback=false", error3250)
+            return null
+        }
 
         val r3250 =
             parseRFromFilText3250(
