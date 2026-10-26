@@ -396,8 +396,8 @@ object DnpFacePipeline3250 {
         sp: DnpShotHint3250,
         filOdMm: FilContourBuilder3250.ContourMm3250,
         filOiMm: FilContourBuilder3250.ContourMm3250,
-        // FIL final de Precal (fotocorregido). Solo prueba V10.
-        // El FIL plano permanece como entrada oficial V9/metrics.
+        // FIL del demolens compensado por Z: autoridad unica para TODO Face.
+        // El FIL original es exclusivo de exportacion radial OMA y auditoria.
         filPhotoCorrectedOdMm3250: FilContourBuilder3250.ContourMm3250? = null,
         precalFrontalPrior3250: com.dg.precaldnp.model.PrecalFrontalPrior3250? = null,
         orderId3250: String,
@@ -421,8 +421,26 @@ object DnpFacePipeline3250 {
         val burstAuditTag3250 =
             burstAuditMeta3250
                 ?.runTag3250
-        val filHboxMm = filOdMm.hboxFromPts
-        val filVboxMm = filOdMm.vboxFromPts
+        // Contrato fail-closed: una captura Face nunca debe recurrir al FIL plano.
+        val faceFilOdMm3250 = filPhotoCorrectedOdMm3250?.takeIf { contour3250 ->
+            contour3250.ptsMm.size >= 16 &&
+                contour3250.ptsMm.size == filOdMm.ptsMm.size &&
+                contour3250.hboxFromPts.isFinite() && contour3250.hboxFromPts > 0.0 &&
+                contour3250.vboxFromPts.isFinite() && contour3250.vboxFromPts > 0.0 &&
+                contour3250.ptsMm.all { it.x.isFinite() && it.y.isFinite() }
+        } ?: run {
+            Log.e(TAG, "FACE_FIL_Z_AUTHORITY3250 valid=false reason=missing_or_invalid_z_compensated_fil fallback=false")
+            return recoverableMeasureOut3250(
+                savedUri = savedUri,
+                reason3250 = "FIL del demolens sin compensacion Z valida. Repetir Precal."
+            )
+        }
+        val faceFilOiMm3250 = FilContourBuilder3250.flipOdToOi3250(faceFilOdMm3250)
+        val filHboxMm = faceFilOdMm3250.hboxFromPts
+        val filVboxMm = faceFilOdMm3250.vboxFromPts
+        Log.i(TAG, "FACE_FIL_Z_AUTHORITY3250 valid=true source=PRECAL_FINAL_FIL " +
+            "flatH=${filOdMm.hboxFromPts} flatV=${filOdMm.vboxFromPts} " +
+            "correctedH=$filHboxMm correctedV=$filVboxMm fallback=false")
         val pipelineTiming3250 = linkedMapOf<String, Long>()
         val pipelineStartMs3250 = android.os.SystemClock.elapsedRealtime()
         stageTimingsLocal3250.set(pipelineTiming3250)
@@ -1292,7 +1310,7 @@ object DnpFacePipeline3250 {
 
         val filInputOd3250 = placeFilParserPriorInRoi3250(
             eyeLabel3250 = "OD",
-            contour3250 = filOdMm,
+            contour3250 = faceFilOdMm3250,
             roi3250 = edgePackOd3250.roiRectGlobal3250,
             pupilGlobal3250 = pm.pupilOdForRoi,
             pxPerMmGuess3250 = roiSrc.pxPerMmGuessFace
@@ -1300,7 +1318,7 @@ object DnpFacePipeline3250 {
 
         val filInputOi3250 = placeFilParserPriorInRoi3250(
             eyeLabel3250 = "OI",
-            contour3250 = filOiMm,
+            contour3250 = faceFilOiMm3250,
             roi3250 = edgePackOi3250.roiRectGlobal3250,
             pupilGlobal3250 = pm.pupilOiForRoi,
             pxPerMmGuess3250 = roiSrc.pxPerMmGuessFace
@@ -2351,55 +2369,16 @@ object DnpFacePipeline3250 {
         )
 
 
-        // ==============================================================
-        // CORRECCION FOTO FIL PRECAL - SOLO GEOMETRIA V10
-        //
-        // Los puntos originales planos siguen siendo V9 y fijan HBOX,
-        // px/mm, pivot y pose inicial. Precal calculo la correccion
-        // fotografica Base4/Base8 para el FIL final: usar esos puntos
-        // en V10 sin multiplicar ni inventar un factor.
-        // El amarillo (V9) y la autoridad oficial NO cambian.
-        // ==============================================================
-        val precalCorrectedOdV10Mm3250 =
-            filPhotoCorrectedOdMm3250
-                ?.takeIf { contour3250 ->
-                    contour3250.ptsMm.size == filPriorOd3250.ptsMm3250.size &&
-                            contour3250.ptsMm.size >= 16 &&
-                            contour3250.hboxFromPts.isFinite() &&
-                            contour3250.hboxFromPts > 0.0 &&
-                            contour3250.vboxFromPts.isFinite() &&
-                            contour3250.vboxFromPts > 0.0 &&
-                            contour3250.ptsMm.all { it.x.isFinite() && it.y.isFinite() }
-                }
-
-        val precalCorrectedOiV10Mm3250 =
-            precalCorrectedOdV10Mm3250?.let {
-                FilContourBuilder3250.flipOdToOi3250(it)
-            }
-
-        val filPtsV10OdMm3250 =
-            precalCorrectedOdV10Mm3250?.ptsMm
-                ?: filPriorOd3250.ptsMm3250
-
-        val filPtsV10OiMm3250 =
-            precalCorrectedOiV10Mm3250?.ptsMm
-                ?: filPriorOi3250.ptsMm3250
-
-        Log.d(
-            TAG,
-            "V10_FIL_PHOTO_CORRECTION3250 " +
-                    "source=" +
-                    (if (precalCorrectedOdV10Mm3250 != null) "PRECAL_FINAL_FIL" else "FLAT_FALLBACK") +
-                    " flatH=" + filOdMm.hboxFromPts +
-                    " flatV=" + filOdMm.vboxFromPts +
-                    " photoH=" + precalCorrectedOdV10Mm3250?.hboxFromPts +
-                    " photoV=" + precalCorrectedOdV10Mm3250?.vboxFromPts +
-                    " deltaH=" + precalCorrectedOdV10Mm3250?.let { it.hboxFromPts - filOdMm.hboxFromPts } +
-                    " deltaV=" + precalCorrectedOdV10Mm3250?.let { it.vboxFromPts - filOdMm.vboxFromPts } +
-                    " flatPoints=" + filPriorOd3250.ptsMm3250.size +
-                    " v10Points=" + filPtsV10OdMm3250.size +
-                    " v9ScaleLocked=true outputAuthority=V10_COMPOSED_POLYLINES omaChanged=false"
-        )
+        // V10 consume los MISMOS puntos Z-compensados que el primer prior/V9.
+        // Nunca re-compensar ni recuperar puntos planos.
+        val filPtsV10OdMm3250 = faceFilOdMm3250.ptsMm
+        val filPtsV10OiMm3250 = faceFilOiMm3250.ptsMm
+        Log.i(TAG, "V10_FIL_PHOTO_CORRECTION3250 source=PRECAL_FINAL_FIL " +
+            "flatH=${filOdMm.hboxFromPts} flatV=${filOdMm.vboxFromPts} " +
+            "photoH=${faceFilOdMm3250.hboxFromPts} photoV=${faceFilOdMm3250.vboxFromPts} " +
+            "deltaH=${faceFilOdMm3250.hboxFromPts-filOdMm.hboxFromPts} " +
+            "deltaV=${faceFilOdMm3250.vboxFromPts-filOdMm.vboxFromPts} " +
+            "zAppliedOnce=true fallback=false")
 
         // ==============================================================
         // POSE V10 SOBRE LAS MISMAS POLILÍNEAS OFICIALES DE V8/V9.
