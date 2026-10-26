@@ -1281,6 +1281,9 @@ class ResultsPrecalActivity : ComponentActivity() {
                     )
         )
 
+        // La compensacion se calcula despues del primer preview:
+        // rehacer el calce visual con el FIL ya corregido por Z.
+        buildPreviewCompare()
         updateMetricsUI()
     }
     private fun buildFinalFilTraceFromText3250(
