@@ -777,17 +777,21 @@ class ResultsPrecalActivity : ComponentActivity() {
         // R original para OMA; geometria compensada una sola vez para Face.
         val radii3250 = parseRFromFilText3250(base3250)
         if (radii3250.isEmpty()) return null
+        // SOLO los radiales R del archivo OMA permanecen sin Z.
+        // Todas las dimensiones, aun las etiquetas del archivo exportado,
+        // deben nacer del FIL fisico compensado.
+        if (curveCorrection3250 == null) {
+            Log.e(TAG, "FIL_PATH_AUTHORITY3250 valid=false reason=no_z_compensation fallback=false")
+            return null
+        }
+        val compensatedTrace3250 = buildFinalFilTraceFromText3250(
+            base3250 = base3250,
+            rotationDeg3250 = effectiveCapturedRotationDeg3250(),
+            profile3250 = selectedCurveProfile3250,
+            logEnabled3250 = true
+        )?.trace3250 ?: return null
         val trace3250 = if (compensatedForFace3250) {
-            if (curveCorrection3250 == null) {
-                Log.e(TAG, "PRECAL_FACE_FIL3250 valid=false reason=no_z_compensation fallback=false")
-                return null
-            }
-            buildFinalFilTraceFromText3250(
-                base3250 = base3250,
-                rotationDeg3250 = effectiveCapturedRotationDeg3250(),
-                profile3250 = selectedCurveProfile3250,
-                logEnabled3250 = true
-            )?.trace3250 ?: return null
+            compensatedTrace3250
         } else {
             FilReconstruction3250.omaTraceFromPts3250(
                 ptsMm = FilReconstruction3250.reconstructHundredths3250(radii3250).ptsMm,
@@ -845,6 +849,16 @@ class ResultsPrecalActivity : ComponentActivity() {
                     ptsMm = ptsExport3250
                 )
 
+        val metricTrace3250 = if (compensatedForFace3250) {
+            exportTrace3250
+        } else {
+            compensatedTrace3250
+        }
+        Log.i(TAG, "FIL_EXPORT_METRICS3250 radialSource=" +
+            (if (compensatedForFace3250) "COMPENSATED_FACE" else "RAW_OMA") +
+            " dimensionSource=Z_COMPENSATED hbox=${metricTrace3250.hboxMm} " +
+            "vbox=${metricTrace3250.vboxMm} fallback=false")
+
         val out3250 =
             StringBuilder()
 
@@ -862,28 +876,28 @@ class ResultsPrecalActivity : ComponentActivity() {
         out3250.appendLine(
             "CIRC=%.2f;?".format(
                 Locale.US,
-                exportTrace3250.circMm
+                metricTrace3250.circMm
             )
         )
 
         out3250.appendLine(
             "FED=%.2f;?".format(
                 Locale.US,
-                exportTrace3250.fedMm
+                metricTrace3250.fedMm
             )
         )
 
         out3250.appendLine(
             "HBOX=%.2f;?".format(
                 Locale.US,
-                exportTrace3250.hboxMm
+                metricTrace3250.hboxMm
             )
         )
 
         out3250.appendLine(
             "VBOX=%.2f;?".format(
                 Locale.US,
-                exportTrace3250.vboxMm
+                metricTrace3250.vboxMm
             )
         )
 
@@ -895,7 +909,7 @@ class ResultsPrecalActivity : ComponentActivity() {
         out3250.appendLine(
             "EYESIZ=%.2f".format(
                 Locale.US,
-                exportTrace3250.fedMm
+                metricTrace3250.fedMm
             )
         )
 
