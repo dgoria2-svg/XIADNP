@@ -2052,15 +2052,15 @@ object DnpFacePipeline3250 {
                     v8Pair3250 = candidateSelection3250.arcLimitsAudit3250?.localV8SelectedPair3250,
                     radialCandidate3250 = candidateSelection3250.candidate3250
                 )
-                Log.i(TAG, "V8V9_SCALE_SWEEP3250[\u0024{seed3250.eye3250}] " +
-                    "factor=\u0024factor3250 expW=\u0024{candidateInput3250.hboxInnerMm3250 * candidateInput3250.pxPerMmGuess3250} " +
-                    "v8W=\u0024{candidateSelection3250.candidate3250?.widthPx3250} " +
-                    "v9W=\u0024{candidateFit3250.horizontalWidthPx3250} " +
-                    "available=\u0024{candidateFit3250.available3250} " +
-                    "medianMm=\u0024{candidateFit3250.medianResidualMm3250} " +
-                    "p80Mm=\u0024{candidateFit3250.p80ResidualMm3250} " +
-                    "coverage=\u0024{candidateFit3250.coverage3250} " +
-                    "reason=\u0024{candidateFit3250.reason3250}")
+                Log.i(TAG, "V8V9_SCALE_SWEEP3250[${seed3250.eye3250}] " +
+                    "factor=$factor3250 expW=${candidateInput3250.hboxInnerMm3250 * candidateInput3250.pxPerMmGuess3250} " +
+                    "v8W=${candidateSelection3250.candidate3250?.widthPx3250} " +
+                    "v9W=${candidateFit3250.horizontalWidthPx3250} " +
+                    "available=${candidateFit3250.available3250} " +
+                    "medianMm=${candidateFit3250.medianResidualMm3250} " +
+                    "p80Mm=${candidateFit3250.p80ResidualMm3250} " +
+                    "coverage=${candidateFit3250.coverage3250} " +
+                    "reason=${candidateFit3250.reason3250}")
                 Triple(candidateInput3250, candidateSelection3250, candidateFit3250)
             }
             // Seleccion por error fisico + cobertura, NO por ancho maximo.
@@ -2072,10 +2072,10 @@ object DnpFacePipeline3250 {
                         0.15f * (1f - trial3250.third.coverage3250.coerceIn(0f, 1f)) +
                         0.01f * kotlin.math.abs(trial3250.third.rotationDeg3250)
                 } ?: trials3250.first()
-            Log.i(TAG, "V8V9_SCALE_WINNER3250[\u0024{seed3250.eye3250}] " +
-                "factor=\u0024{winner3250.first.pxPerMmGuess3250 / seed3250.pxPerMmGuess3250} " +
-                "v9Width=\u0024{winner3250.third.horizontalWidthPx3250} " +
-                "v9Pxmm=\u0024{winner3250.third.pxPerMm3250}")
+            Log.i(TAG, "V8V9_SCALE_WINNER3250[${seed3250.eye3250}] " +
+                "factor=${winner3250.first.pxPerMmGuess3250 / seed3250.pxPerMmGuess3250} " +
+                "v9Width=${winner3250.third.horizontalWidthPx3250} " +
+                "v9Pxmm=${winner3250.third.pxPerMm3250}")
             return winner3250
         }
         val odV8V9Sweep3250 = runV8V9Sweep3250(radialHoleSeedInputOd3250)
