@@ -1014,10 +1014,24 @@ class ResultsPrecalActivity : ComponentActivity() {
 
         if (!geometry3250.valid3250) return
 
-        val filPtsMm3250 =
-            currentVisualFilPtsMm3250()
-                ?: return
-
+        // Sin fallback a simpleGeo en la autoridad de compensacion Z.
+        val metricsForZ3250 = precalMetrics ?: run {
+            Log.e(TAG, "PRECAL_FIL_Z_AUTHORITY3250 valid=false reason=missing_precal_metrics fallback=false")
+            return
+        }
+        val baseTextForZ3250 = runCatching {
+            OutlineToFil.buildFilFromPrecal("PREVIEW", metricsForZ3250)
+        }.getOrElse { error3250 ->
+            Log.e(TAG, "PRECAL_FIL_Z_AUTHORITY3250 valid=false reason=oma_source_failed fallback=false", error3250)
+            return
+        }
+        val radiiForZ3250 = parseRFromFilText3250(baseTextForZ3250)
+        if (radiiForZ3250.size < 16) {
+            Log.e(TAG, "PRECAL_FIL_Z_AUTHORITY3250 valid=false reason=insufficient_radials fallback=false")
+            return
+        }
+        val filPtsMm3250 = FilReconstruction3250
+            .reconstructHundredths3250(radiiForZ3250).ptsMm
         if (filPtsMm3250.size < 16) return
 
         val r3250 =
@@ -1238,8 +1252,14 @@ class ResultsPrecalActivity : ComponentActivity() {
                 deltaY3250 = deltaY3250
             )
 
-        curveCorrection3250 =
-            correction3250
+        if (!correction3250.correctionXMm3250.isFinite() ||
+            !correction3250.correctionYMm3250.isFinite() ||
+            flatWidthMm3250 + correction3250.correctionXMm3250 <= 0.0 ||
+            flatHeightMm3250 + correction3250.correctionYMm3250 <= 0.0) {
+            Log.e(TAG, "PRECAL_FIL_Z_AUTHORITY3250 valid=false reason=invalid_compensated_geometry fallback=false")
+            return
+        }
+        curveCorrection3250 = correction3250
 
         applyEstimatedCurveUi3250(
             estimatedBase3250 =
