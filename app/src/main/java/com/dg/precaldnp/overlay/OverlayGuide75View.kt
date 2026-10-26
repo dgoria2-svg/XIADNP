@@ -236,6 +236,14 @@ class OverlayGuide75View @JvmOverloads constructor(
      * Coordenadas reales de PreviewView: no aplicar una segunda regla FIT_CENTER.
      * Las transforma CameraX desde el sensor antes de invocar esta funcion.
      */
+    fun clearTargetCircle3250() {
+        hasTarget3250 = false
+        hasDetected3250 = false
+        ready3250 = false
+        animateAlign3250(false)
+        postInvalidateOnAnimation()
+    }
+
     fun setTargetCircleInView3250(cx3250: Float, cy3250: Float, radius3250: Float) {
         if (!cx3250.isFinite() || !cy3250.isFinite() ||
             !radius3250.isFinite() || radius3250 <= 0f) return
