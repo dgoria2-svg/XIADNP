@@ -198,7 +198,7 @@ class ResultsPrecalActivity : ComponentActivity() {
             bindPreview(st)
             tvStatus.setText(R.string.results_precal_status_ok)
             disableActions()
-            btnDnp.isEnabled = true
+            btnDnp.isEnabled = false // Requiere compensacion Z valida.
 
 
             // 1) Geometría base (si hay métricas, desde R; si no, fallback desde contorno)
@@ -636,6 +636,8 @@ class ResultsPrecalActivity : ComponentActivity() {
     // ============================ Preview rojo vs azul ============================
 
     private fun buildPreviewCompare() {
+        // La vista de calce Precal solo representa el FIL compensado.
+        if (curveCorrection3250 == null) return
 
         val finalTrace3250 =
             currentFinalFilTrace3250(
@@ -1002,6 +1004,8 @@ class ResultsPrecalActivity : ComponentActivity() {
     private fun runPhysicalPhotoProjectionAudit3250() {
 
         curveCorrection3250 = null
+        btnDnp.isEnabled = false
+        Log.i(TAG, "PRECAL_FIL_Z_AUTHORITY3250 pending=true fallback=false")
 
 
         val geometry3250 =
@@ -1289,6 +1293,9 @@ class ResultsPrecalActivity : ComponentActivity() {
                     )
         )
 
+        // Solo permitir Face luego de obtener la correccion fisica Z.
+        btnDnp.isEnabled = curveCorrection3250 != null
+        Log.i(TAG, "PRECAL_FIL_Z_AUTHORITY3250 valid=${curveCorrection3250 != null} fallback=false")
         // La compensacion se calcula despues del primer preview:
         // rehacer el calce visual con el FIL ya corregido por Z.
         buildPreviewCompare()
