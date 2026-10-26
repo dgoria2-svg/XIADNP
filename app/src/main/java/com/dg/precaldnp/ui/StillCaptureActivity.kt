@@ -7,6 +7,7 @@ import android.content.Intent
 import android.content.pm.ApplicationInfo
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
+import android.graphics.Matrix
 import android.graphics.ImageFormat
 import android.graphics.Rect
 import android.hardware.camera2.CameraCharacteristics
@@ -378,9 +379,7 @@ class StillCaptureActivity : ComponentActivity() {
             val guideAnalyzer3250 =
                 Guide75Analyzer(
                     overlay = overlay,
-                    targetRadiusProvider3250 = { width3250, height3250 ->
-                        targetGuideRadiusPx3250(width3250, height3250)
-                    }
+                    previewView = previewView
                 ) { ready3250 ->
                     handleGuideReady3250(ready3250)
                 }
@@ -534,21 +533,6 @@ class StillCaptureActivity : ComponentActivity() {
      * Esto evita pedir una distancia/circulo incompatibles con el
      * rectangulo inferior del armazon (y=190..270 mm).
      */
-    private fun targetGuideRadiusPx3250(
-        bufferW3250: Int,
-        bufferH3250: Int
-    ): Float? {
-        if (bufferW3250 <= 0 || bufferH3250 <= 0) return null
-        val margin3250 = min(bufferW3250, bufferH3250) * 0.05f
-        val usableW3250 = bufferW3250 - 2f * margin3250
-        val usableH3250 = bufferH3250 - 2f * margin3250
-        val radius3250 = min(
-            usableW3250 * 50f / 210f,
-            usableH3250 * 50f / 297f
-        )
-        return radius3250.takeIf { it.isFinite() && it > 1f }
-    }
-
     private fun takePhoto3250(trigger3250: String) {
         if (captureBusy3250 || isFinishing || isDestroyed) return
         val capture = imageCapture ?: return
@@ -2159,12 +2143,25 @@ class StillCaptureActivity : ComponentActivity() {
  */
 private class Guide75Analyzer(
     private val overlay: OverlayGuide75View,
-    private val targetRadiusProvider3250: (Int, Int) -> Float?,
+    private val previewView: PreviewView,
     private val onReady3250: (Boolean) -> Unit
 ) : ImageAnalysis.Analyzer {
 
     private var bufW3250 = 0
     private var bufH3250 = 0
+
+    private fun mapBufferPointsToPreview3250(
+        bufferToSensor3250: Matrix,
+        points3250: FloatArray
+    ): FloatArray? {
+        // Llamar SOLO desde overlay.post (hilo UI).
+        val sensorToView3250 = previewView.sensorToViewTransform ?: return null
+        val bufferToView3250 = Matrix(bufferToSensor3250)
+        bufferToView3250.postConcat(sensorToView3250)
+        val out3250 = points3250.copyOf()
+        bufferToView3250.mapPoints(out3250)
+        return out3250.takeIf { array3250 -> array3250.all { it.isFinite() } }
+    }
 
     override fun analyze(
         image: ImageProxy
@@ -2201,19 +2198,51 @@ private class Guide75Analyzer(
                         "oriented=${orientedW3250}x${orientedH3250}")
             }
 
-            // Mostrar SIEMPRE la hoja y el rectangulo inferior, incluso cuando
-            // Hough no encuentra el circulo. Nunca interviene en el disparo.
+            // Transformacion exacta ImageAnalysis(buffer) -> sensor -> PreviewView.
+            // No confundir orientacion, recorte ni FIT_CENTER de Preview/Analysis.
+            val bufferToSensor3250 = Matrix()
+            if (!image.imageInfo.sensorToBufferTransformMatrix.invert(bufferToSensor3250)) {
+                overlay.post {
+                    overlay.clearDetectedCircle3250()
+                    onReady3250(false)
+                }
+                return
+            }
             overlay.post {
-                overlay.setBufferSize(orientedW3250, orientedH3250)
-                val radius3250 = targetRadiusProvider3250(orientedW3250, orientedH3250)
-                if (radius3250 != null) {
-                    val margin3250 = min(orientedW3250, orientedH3250) * 0.05f
-                    val targetCy3250 = margin3250 + 91.805f * radius3250 / 50f
-                    overlay.setTargetCircleFromBuffer3250(
-                        orientedW3250 * 0.5f,
-                        targetCy3250,
-                        radius3250
+                val mappedCorners3250 = mapBufferPointsToPreview3250(
+                    bufferToSensor3250,
+                    floatArrayOf(
+                        0f, 0f, w3250.toFloat(), 0f,
+                        w3250.toFloat(), h3250.toFloat(), 0f, h3250.toFloat()
                     )
+                )
+                if (mappedCorners3250 == null) {
+                    overlay.clearDetectedCircle3250()
+                    onReady3250(false)
+                } else {
+                    val left3250 = mappedCorners3250.filterIndexed { i, _ -> i % 2 == 0 }.minOrNull()
+                        ?.coerceAtLeast(0f) ?: 0f
+                    val right3250 = mappedCorners3250.filterIndexed { i, _ -> i % 2 == 0 }.maxOrNull()
+                        ?.coerceAtMost(previewView.width.toFloat()) ?: 0f
+                    val top3250 = mappedCorners3250.filterIndexed { i, _ -> i % 2 == 1 }.minOrNull()
+                        ?.coerceAtLeast(0f) ?: 0f
+                    val bottom3250 = mappedCorners3250.filterIndexed { i, _ -> i % 2 == 1 }.maxOrNull()
+                        ?.coerceAtMost(previewView.height.toFloat()) ?: 0f
+                    val areaW3250 = right3250 - left3250
+                    val areaH3250 = bottom3250 - top3250
+                    if (areaW3250 > 10f && areaH3250 > 10f) {
+                        // A4 centrado en el area REALMENTE visible del preview.
+                        val mmToView3250 = min(0.90f * areaW3250 / 210f,
+                            0.90f * areaH3250 / 297f)
+                        val guideX3250 = (left3250 + right3250) * .5f
+                        val guideY3250 = (top3250 + bottom3250) * .5f +
+                            (91.805f - 148.5f) * mmToView3250
+                        overlay.setTargetCircleInView3250(
+                            guideX3250, guideY3250, 50f * mmToView3250)
+                    } else {
+                        overlay.clearDetectedCircle3250()
+                        onReady3250(false)
+                    }
                 }
             }
 
@@ -2392,28 +2421,40 @@ private class Guide75Analyzer(
                         )
             )
 
-            // Rotacion de SENSOR -> buffer visible de PreviewView.
-            // El Hough sigue trabajando sobre YUV original, sin rotar sus pixeles.
-            val mappedCx3250 = when (rotation3250) {
-                90 -> h3250.toFloat() - cyBuf3250
-                180 -> w3250.toFloat() - cxBuf3250
-                270 -> cyBuf3250
-                else -> cxBuf3250
-            }
-            val mappedCy3250 = when (rotation3250) {
-                90 -> cxBuf3250
-                180 -> h3250.toFloat() - cyBuf3250
-                270 -> w3250.toFloat() - cxBuf3250
-                else -> cyBuf3250
-            }
-
             overlay.post {
-                val ready3250 = overlay.setDetectedCircleFromBuffer3250(
-                    mappedCx3250,
-                    mappedCy3250,
-                    rBuf3250
+                val pts3250 = mapBufferPointsToPreview3250(
+                    bufferToSensor3250,
+                    floatArrayOf(
+                        cxBuf3250, cyBuf3250,
+                        cxBuf3250 + rBuf3250, cyBuf3250,
+                        cxBuf3250, cyBuf3250 + rBuf3250
+                    )
                 )
-                onReady3250(ready3250)
+                if (pts3250 == null) {
+                    overlay.clearDetectedCircle3250()
+                    onReady3250(false)
+                } else {
+                    val mappedCx3250 = pts3250[0]
+                    val mappedCy3250 = pts3250[1]
+                    val rx3250 = hypot(
+                        (pts3250[2] - mappedCx3250).toDouble(),
+                        (pts3250[3] - mappedCy3250).toDouble()
+                    ).toFloat()
+                    val ry3250 = hypot(
+                        (pts3250[4] - mappedCx3250).toDouble(),
+                        (pts3250[5] - mappedCy3250).toDouble()
+                    ).toFloat()
+                    val radiusView3250 = (rx3250 + ry3250) * .5f
+                    val ready3250 = overlay.setDetectedCircleInView3250(
+                        mappedCx3250, mappedCy3250, radiusView3250
+                    )
+                    Log.d("Precal/StillBlend", "PRECAL_GUIDE_SENSOR_TO_VIEW3250 " +
+                        "analysis=${w3250}x${h3250} rotation=$rotation3250 " +
+                        "buffer=(${cxBuf3250},${cyBuf3250}) " +
+                        "view=(${mappedCx3250},${mappedCy3250}) " +
+                        "radiusView=$radiusView3250 transform=CAMERAX_SENSOR authority=ADVISORY")
+                    onReady3250(ready3250)
+                }
             }
 
         } catch (t3250: Throwable) {
