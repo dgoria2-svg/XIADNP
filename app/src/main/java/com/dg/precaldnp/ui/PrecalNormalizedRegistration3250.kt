@@ -260,7 +260,7 @@ object PrecalNormalizedRegistration3250 {
             "capture=$captureId selected=${winner3250.name3250} " +
             "accepted=$accepted debugProbe=$debugProbe3250 " +
             "measurementUnvalidated=$debugProbe3250 " +
-            "neverOfficialWhenRejected=true")
+            "NOT_VALIDATED_FOR_OPTICAL_USE=true")
         // La mascara final YA tiene las dos poses aplicadas.
         return PrecalGuidedEvidence3250.Frame3250(w,h,roi.left,roi.top,mask,
             PrecalGuidedEvidence3250.Pose3250(0f,0f,0f,
