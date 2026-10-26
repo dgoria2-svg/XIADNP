@@ -1978,7 +1978,7 @@ object DnpFacePipeline3250 {
 // RADIAL HOLE WIDTH 3250 determina px/mm
 // ==========================================================
 
-        val radialHoleInputOd3250 =
+        val radialHoleSeedInputOd3250 =
             RadialHoleWidthInputProposal3250(
                 eye3250 = "OD",
                 pupilX3250 = preSeedPupilOdLocal3250.x,
@@ -2033,20 +2033,55 @@ object DnpFacePipeline3250 {
                 "irisDepthNotFrameDepth=true auditOnly=true")
         }
 
-        val radialHoleSelectionOd3250 =
-            selectRadialHoleWidthCandidate3250(
-                radialHoleInputOd3250
-            )
-        val v9FitOd3250 =
-            solveRadialHoleV9FilFit3250(
-                input3250 = radialHoleInputOd3250,
-                v8Pair3250 =
-                    radialHoleSelectionOd3250
-                        .arcLimitsAudit3250
-                        ?.localV8SelectedPair3250,
-                radialCandidate3250 =
-                    radialHoleSelectionOd3250.candidate3250
-            )
+        // Barrido experimental recuperado de RimDetectorBlock3250: GUESS orienta,
+        // pero no bloquea el primer par en 240px. El FIL fisico nunca se deforma.
+        // Las hipotesis conservan las mismas polilineas y contactos RGB.
+        val v8v9ScaleFactors3250 = listOf(1.00f, 1.02f, 1.04f)
+        fun runV8V9Sweep3250(
+            seed3250: RadialHoleWidthInputProposal3250
+        ): Triple<RadialHoleWidthInputProposal3250,
+                com.dg.precaldnp.facepipeline.seed.RadialHoleWidthSelection3250,
+                com.dg.precaldnp.facepipeline.seed.RadialHoleV9FilFit3250> {
+            val trials3250 = v8v9ScaleFactors3250.map { factor3250 ->
+                val candidateInput3250 = seed3250.copy(
+                    pxPerMmGuess3250 = seed3250.pxPerMmGuess3250 * factor3250
+                )
+                val candidateSelection3250 = selectRadialHoleWidthCandidate3250(candidateInput3250)
+                val candidateFit3250 = solveRadialHoleV9FilFit3250(
+                    input3250 = candidateInput3250,
+                    v8Pair3250 = candidateSelection3250.arcLimitsAudit3250?.localV8SelectedPair3250,
+                    radialCandidate3250 = candidateSelection3250.candidate3250
+                )
+                Log.i(TAG, "V8V9_SCALE_SWEEP3250[\u0024{seed3250.eye3250}] " +
+                    "factor=\u0024factor3250 expW=\u0024{candidateInput3250.hboxInnerMm3250 * candidateInput3250.pxPerMmGuess3250} " +
+                    "v8W=\u0024{candidateSelection3250.candidate3250?.widthPx3250} " +
+                    "v9W=\u0024{candidateFit3250.horizontalWidthPx3250} " +
+                    "available=\u0024{candidateFit3250.available3250} " +
+                    "medianMm=\u0024{candidateFit3250.medianResidualMm3250} " +
+                    "p80Mm=\u0024{candidateFit3250.p80ResidualMm3250} " +
+                    "coverage=\u0024{candidateFit3250.coverage3250} " +
+                    "reason=\u0024{candidateFit3250.reason3250}")
+                Triple(candidateInput3250, candidateSelection3250, candidateFit3250)
+            }
+            // Seleccion por error fisico + cobertura, NO por ancho maximo.
+            // Si no hay fit valido, la salida anterior (factor 1.00) permanece.
+            val winner3250 = trials3250
+                .filter { it.third.available3250 && it.third.medianResidualMm3250.isFinite() }
+                .minByOrNull { trial3250 ->
+                    trial3250.third.medianResidualMm3250 +
+                        0.15f * (1f - trial3250.third.coverage3250.coerceIn(0f, 1f)) +
+                        0.01f * kotlin.math.abs(trial3250.third.rotationDeg3250)
+                } ?: trials3250.first()
+            Log.i(TAG, "V8V9_SCALE_WINNER3250[\u0024{seed3250.eye3250}] " +
+                "factor=\u0024{winner3250.first.pxPerMmGuess3250 / seed3250.pxPerMmGuess3250} " +
+                "v9Width=\u0024{winner3250.third.horizontalWidthPx3250} " +
+                "v9Pxmm=\u0024{winner3250.third.pxPerMm3250}")
+            return winner3250
+        }
+        val odV8V9Sweep3250 = runV8V9Sweep3250(radialHoleSeedInputOd3250)
+        val radialHoleInputOd3250 = odV8V9Sweep3250.first
+        val radialHoleSelectionOd3250 = odV8V9Sweep3250.second
+        val v9FitOd3250 = odV8V9Sweep3250.third
 
         logV9IrisScaleCompare3250(
             "OD", irisPxPerMmOdAudit3250,
@@ -2073,7 +2108,7 @@ object DnpFacePipeline3250 {
             )
         )
 
-        val radialHoleInputOi3250 =
+        val radialHoleSeedInputOi3250 =
             RadialHoleWidthInputProposal3250(
                 eye3250 = "OI",
                 pupilX3250 = preSeedPupilOiLocal3250.x,
@@ -2108,21 +2143,10 @@ object DnpFacePipeline3250 {
                 // Mantener los parámetros existentes del selector.
             )
 
-        val radialHoleSelectionOi3250 =
-            selectRadialHoleWidthCandidate3250(
-                radialHoleInputOi3250
-            )
-        val v9FitOi3250 =
-            solveRadialHoleV9FilFit3250(
-                input3250 = radialHoleInputOi3250,
-                v8Pair3250 =
-                    radialHoleSelectionOi3250
-                        .arcLimitsAudit3250
-                        ?.localV8SelectedPair3250,
-                radialCandidate3250 =
-                    radialHoleSelectionOi3250.candidate3250
-            )
-
+        val oiV8V9Sweep3250 = runV8V9Sweep3250(radialHoleSeedInputOi3250)
+        val radialHoleInputOi3250 = oiV8V9Sweep3250.first
+        val radialHoleSelectionOi3250 = oiV8V9Sweep3250.second
+        val v9FitOi3250 = oiV8V9Sweep3250.third
 
         // MULTIHIT GEOMETRICO SOLO AUDITORIA.
         // Conserva todas las capas radiales y prueba paredes HBOX + perfil
