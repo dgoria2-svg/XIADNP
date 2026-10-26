@@ -49,9 +49,7 @@ import com.dg.precaldnp.R
 import com.dg.precaldnp.model.PhotoProjectionGeometry3250
 import com.dg.precaldnp.model.ShapeTraceResult
 import com.dg.precaldnp.overlay.OverlayGuide75View
-import com.dg.precaldnp.vision.LensTracer
 import com.dg.precaldnp.vision.PrecalDemolensTracer3250
-import com.dg.precaldnp.vision.PrecalEdgeMapTest3250
 import com.dg.precaldnp.vision.RefCalibrator75
 import com.dg.precaldnp.vision.TemplateGeometryRectifier3250
 import com.dg.precaldnp.vision.TemplateGeometryResult3250
@@ -88,10 +86,9 @@ class StillCaptureActivity : ComponentActivity() {
         private const val TAG = "Precal/StillBlend"
         private const val START_ZOOM_RATIO = 1f
         private const val TARGET_CAPTURE_DISTANCE_MM3250 = 300.0
-        private const val REF_CIRCLE_RADIUS_MM3250 = 50.0
         private const val USE_PHYSICAL_DERIVED_INTRINSICS_3250 = true
         // Solo gobierna el disparo automático; la guía y su geometría son las existentes.
-        private const val AUTO_SHOT_DELAY_MS3250 = 1000L
+        private const val AUTO_SHOT_DELAY_MS3250 = 500L
         private const val AUTO_READY_FRAMES3250 = 2
         private const val AUTO_LOST_FRAMES3250 = 2
     }
