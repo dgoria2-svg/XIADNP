@@ -331,15 +331,22 @@ object TemplateGeometryRectifier3250 {
          * CÍRCULO CENTRAL Ø100:
          * única referencia métrica oficial.
          *
-         * Otsu localiza el cuerpo del trazo.
-         * Sobel firmado + subpixel localiza ambos flancos.
-         * El radio corresponde al centro físico del trazo.
+         * Detector importado sin cambios de precaldemolens/test-jugoprex:
+         * Hough + Canny + barrido radial y mediana del borde cercano a Hough.
+         * No se promedian los flancos ni se usa un detector alternativo.
          */
         val circle =
-            detectCircleRectifiedOtsuSobel3250(
+            detectCircleRectified3250(
                 rectified,
                 pxPerMmMarkers
             )
+
+        Log.i(TAG, "CIRCLE_JUGOPREX3250 method=HOUGH_CANNY_RADIAL_MEDIAN " +
+            "sourceCommit=b6fd50bc08e3db21deecd138fb1bf3b56f9fd3d9 " +
+            "found=${circle != null} radiusPx=${circle?.radiusPx} " +
+            "diameterPx=${circle?.diameterPx} coverage=${circle?.coverage} madRel=${circle?.madRel} " +
+            "reason=${if(circle == null) "NO_CIRCLE_DETECTED" else "HOUGH_CANNY_RADIAL_CANDIDATE"} " +
+            "fallback=false acceptance=EXISTING_CIRCLE_SCALE_GATES")
 
         val pxPerMmCircle =
             if (circle != null) {
@@ -927,9 +934,8 @@ object TemplateGeometryRectifier3250 {
         // ---------------------------------------------------------
         // MARKERS DESDE EDGEMAP
         //
-        // Otsu queda completamente fuera del camino de detección
-        // de los cuatro markers. La fuente binaria es exactamente
-        // el EdgeMap oficial, sin veto anatómico y sin CLAHE.
+        // Los cuatro markers usan el EdgeMap oficial como fuente
+        // binaria, sin veto anatómico y sin CLAHE.
         //
         // El gris se conserva solamente para darkFillScore3250().
         // ---------------------------------------------------------
@@ -1566,1565 +1572,453 @@ object TemplateGeometryRectifier3250 {
         return best
     }
 
-    private fun detectCircleRectifiedOtsuSobel3250(
-        rgbaRect3250: Mat,
-        pxPerMmMarkers3250: Double
+    private fun detectCircleRectified3250(
+        rgbaRect: Mat,
+        pxPerMmMarkers: Double
     ): CircleRect3250? {
 
-        if (
-            rgbaRect3250.empty() ||
-            !pxPerMmMarkers3250.isFinite() ||
-            pxPerMmMarkers3250 <= 0.0
-        ) {
-            return null
-        }
-
-        // ---------------------------------------------------------
-        // GEOMETRÍA CONOCIDA
-        //
-        // Después de rectificar:
-        // - el círculo Ø100 está en el centro del canvas
-        // - el radio esperado es aproximadamente 50 mm
-        //
-        // NO necesitamos Hough para buscar el círculo.
-        // ---------------------------------------------------------
-
-        val cx3250 =
-            rgbaRect3250.cols() * 0.5
-
-        val cy3250 =
-            rgbaRect3250.rows() * 0.5
-
-        val expectedRadiusPx3250 =
-            50.0 * pxPerMmMarkers3250
-
-        /*
-         * Ventana suficientemente amplia para encontrar el trazo,
-         * pero pequeña para no meter otros objetos de la plantilla.
-         */
-        val searchHalfWidthPx3250 =
-            3.0 * pxPerMmMarkers3250
-
-        val minRadiusPx3250 =
-            expectedRadiusPx3250 -
-                    searchHalfWidthPx3250
-
-        val maxRadiusPx3250 =
-            expectedRadiusPx3250 +
-                    searchHalfWidthPx3250
-
-        // ---------------------------------------------------------
-        // GRAY FULL RESOLUTION
-        // ---------------------------------------------------------
-
-        val gray3250 =
+        val gray =
             Mat()
 
-        val normalized3250 =
-            Mat()
-
-        val smooth3250 =
-            Mat()
-
-        val gx3250 =
-            Mat()
-
-        val gy3250 =
-            Mat()
-
-        try {
-
-            Imgproc.cvtColor(
-                rgbaRect3250,
-                gray3250,
-                Imgproc.COLOR_RGBA2GRAY
-            )
-
-            /*
-             * NORMALIZACIÓN ROBUSTA P2-P99.
-             *
-             * Los percentiles se calculan SÓLO con los píxeles de la
-             * corona donde esperamos el trazo Ø100.
-             *
-             * La transformación lineal se aplica al gray completo para
-             * no crear bordes artificiales en minRadius/maxRadius.
-             */
-            val percentiles3250 =
-                circleAnnulusPercentiles3250(
-                    gray3250 = gray3250,
-                    centerX3250 = cx3250,
-                    centerY3250 = cy3250,
-                    innerRadiusPx3250 = minRadiusPx3250,
-                    outerRadiusPx3250 = maxRadiusPx3250,
-                    lowPercentile3250 = 0.02,
-                    highPercentile3250 = 0.99
-                )
-
-            if (percentiles3250 != null) {
-
-                val p23250 =
-                    percentiles3250.first
-
-                val p993250 =
-                    percentiles3250.second
-
-                val span3250 =
-                    p993250 -
-                            p23250
-
-                if (span3250 >= 16) {
-
-                    val alpha3250 =
-                        255.0 /
-                                span3250.toDouble()
-
-                    val beta3250 =
-                        -p23250.toDouble() *
-                                alpha3250
-
-                    gray3250.convertTo(
-                        normalized3250,
-                        CvType.CV_8U,
-                        alpha3250,
-                        beta3250
-                    )
-
-                    Log.d(
-                        TAG,
-                        "CIRCLE_P2P99_3250 " +
-                                "p2=$p23250 " +
-                                "p99=$p993250 " +
-                                "span=$span3250 " +
-                                "gain=${alpha3250.fmt3250()}"
-                    )
-
-                } else {
-
-                    gray3250.copyTo(
-                        normalized3250
-                    )
-
-                    Log.w(
-                        TAG,
-                        "CIRCLE_P2P99_3250 " +
-                                "fallback=true " +
-                                "reason=low_span " +
-                                "p2=$p23250 " +
-                                "p99=$p993250"
-                    )
-                }
-
-            } else {
-
-                gray3250.copyTo(
-                    normalized3250
-                )
-
-                Log.w(
-                    TAG,
-                    "CIRCLE_P2P99_3250 " +
-                            "fallback=true " +
-                            "reason=no_percentiles"
-                )
-            }
-
-            /*
-             * Blur mínimo DESPUÉS de normalizar.
-             * Acá NO hacemos low-definition.
-             */
-            Imgproc.GaussianBlur(
-                normalized3250,
-                smooth3250,
-                Size(
-                    3.0,
-                    3.0
-                ),
-                0.0
-            )
-
-            // -----------------------------------------------------
-            // OTSU SÓLO EN LA CORONA DONDE DEBE ESTAR Ø100
-            // -----------------------------------------------------
-
-            val otsuThreshold3250 =
-                otsuThresholdAnnulus3250(
-                    gray3250 =
-                        smooth3250,
-
-                    centerX3250 =
-                        cx3250,
-
-                    centerY3250 =
-                        cy3250,
-
-                    innerRadiusPx3250 =
-                        minRadiusPx3250,
-
-                    outerRadiusPx3250 =
-                        maxRadiusPx3250
-                )
-                    ?: return null
-
-            // -----------------------------------------------------
-            // SOBEL FULL RESOLUTION
-            // -----------------------------------------------------
-
-            Imgproc.Sobel(
-                smooth3250,
-                gx3250,
-                CvType.CV_32F,
-                1,
-                0,
-                3
-            )
-
-            Imgproc.Sobel(
-                smooth3250,
-                gy3250,
-                CvType.CV_32F,
-                0,
-                1,
-                3
-            )
-
-            // -----------------------------------------------------
-            // 720 RAYOS = 0.5°
-            // -----------------------------------------------------
-
-            val rayCount3250 =
-                720
-
-            val centerRadii3250 =
-                ArrayList<Double>(
-                    rayCount3250
-                )
-
-            val strokeWidthsMm3250 =
-                ArrayList<Double>(
-                    rayCount3250
-                )
-
-            for (
-            ray3250 in
-            0 until rayCount3250
-            ) {
-
-                val angle3250 =
-                    2.0 *
-                            Math.PI *
-                            ray3250.toDouble() /
-                            rayCount3250.toDouble()
-
-                val ux3250 =
-                    cos(
-                        angle3250
-                    )
-
-                val uy3250 =
-                    sin(
-                        angle3250
-                    )
-
-                // ---------------------------------------------
-                // OTSU:
-                // encontrar el cuerpo oscuro del trazo.
-                // ---------------------------------------------
-
-                val binaryPair3250 =
-                    findCircleDarkStrokeOnRay3250(
-                        gray3250 =
-                            smooth3250,
-
-                        centerX3250 =
-                            cx3250,
-
-                        centerY3250 =
-                            cy3250,
-
-                        ux3250 =
-                            ux3250,
-
-                        uy3250 =
-                            uy3250,
-
-                        expectedRadiusPx3250 =
-                            expectedRadiusPx3250,
-
-                        searchHalfWidthPx3250 =
-                            searchHalfWidthPx3250,
-
-                        otsuThreshold3250 =
-                            otsuThreshold3250,
-
-                        pxPerMm3250 =
-                            pxPerMmMarkers3250
-                    )
-                        ?: continue
-
-                val outerSeedRadius3250 =
-                    binaryPair3250.first
-
-                val innerSeedRadius3250 =
-                    binaryPair3250.second
-
-                // ---------------------------------------------
-                // SOBEL EXTERIOR
-                //
-                // radialmente:
-                //
-                // interior -> exterior
-                //
-                // tinta oscura -> papel claro
-                //
-                // gradiente positivo.
-                // ---------------------------------------------
-
-                val outerRadius3250 =
-                    refineCircleEdgeSobel3250(
-                        gx3250 =
-                            gx3250,
-
-                        gy3250 =
-                            gy3250,
-
-                        centerX3250 =
-                            cx3250,
-
-                        centerY3250 =
-                            cy3250,
-
-                        ux3250 =
-                            ux3250,
-
-                        uy3250 =
-                            uy3250,
-
-                        seedRadius3250 =
-                            outerSeedRadius3250,
-
-                        requiredSign3250 =
-                            +1,
-
-                        pxPerMm3250 =
-                            pxPerMmMarkers3250
-                    )
-                        ?: continue
-
-                // ---------------------------------------------
-                // SOBEL INTERIOR
-                //
-                // radialmente:
-                //
-                // papel claro -> tinta oscura
-                //
-                // gradiente negativo.
-                // ---------------------------------------------
-
-                val innerRadius3250 =
-                    refineCircleEdgeSobel3250(
-                        gx3250 =
-                            gx3250,
-
-                        gy3250 =
-                            gy3250,
-
-                        centerX3250 =
-                            cx3250,
-
-                        centerY3250 =
-                            cy3250,
-
-                        ux3250 =
-                            ux3250,
-
-                        uy3250 =
-                            uy3250,
-
-                        seedRadius3250 =
-                            innerSeedRadius3250,
-
-                        requiredSign3250 =
-                            -1,
-
-                        pxPerMm3250 =
-                            pxPerMmMarkers3250
-                    )
-                        ?: continue
-
-                if (
-                    !outerRadius3250.isFinite() ||
-                    !innerRadius3250.isFinite() ||
-                    outerRadius3250 <=
-                    innerRadius3250
-                ) {
-                    continue
-                }
-
-                val strokeWidthMm3250 =
-                    (
-                            outerRadius3250 -
-                                    innerRadius3250
-                            ) /
-                            pxPerMmMarkers3250
-
-                /*
-                 * Gate deliberadamente amplio.
-                 *
-                 * Todavía estamos auditando.
-                 * No queremos excluir el trazo real por una suposición
-                 * demasiado estricta sobre el grosor de impresión.
-                 */
-                if (
-                    strokeWidthMm3250 !in
-                    0.10..2.00
-                ) {
-                    continue
-                }
-
-                // =============================================
-                // ESTA ES LA MEDIDA QUE NOS INTERESA.
-                //
-                // NO borde interno.
-                // NO borde externo.
-                //
-                // CENTRO DEL TRAZO.
-                // =============================================
-
-                val centerRadius3250 =
-                    (
-                            outerRadius3250 +
-                                    innerRadius3250
-                            ) *
-                            0.5
-
-                centerRadii3250 +=
-                    centerRadius3250
-
-                strokeWidthsMm3250 +=
-                    strokeWidthMm3250
-            }
-
-            // -----------------------------------------------------
-            // COBERTURA
-            // -----------------------------------------------------
-
-            val coverage3250 =
-                centerRadii3250.size
-                    .toDouble() /
-                        rayCount3250
-                            .toDouble()
-
-            if (
-                centerRadii3250.size <
-                rayCount3250 *
-                0.60
-            ) {
-
-                Log.w(
-                    TAG,
-                    "CIRCLE_OTSU_SOBEL3250 " +
-                            "ok=false " +
-                            "reason=low_coverage " +
-                            "coverage=$coverage3250 " +
-                            "otsu=$otsuThreshold3250"
-                )
-
-                return null
-            }
-
-            // -----------------------------------------------------
-            // RADIO ROBUSTO = MEDIANA
-            // -----------------------------------------------------
-
-            centerRadii3250.sort()
-
-            val radiusMedian3250 =
-                medianSortedDouble3250(
-                    centerRadii3250
-                )
-
-            if (
-                !radiusMedian3250.isFinite() ||
-                radiusMedian3250 <= 0.0
-            ) {
-                return null
-            }
-
-            // -----------------------------------------------------
-            // MAD RADIAL
-            // -----------------------------------------------------
-
-            val radialDeviation3250 =
-                centerRadii3250
-                    .map {
-                        abs(
-                            it -
-                                    radiusMedian3250
-                        )
-                    }
-                    .sorted()
-
-            val madPx3250 =
-                medianSortedDouble3250(
-                    radialDeviation3250
-                )
-
-            val madRel3250 =
-                madPx3250 /
-                        radiusMedian3250
-
-            val strokeMedianMm3250 =
-                if (
-                    strokeWidthsMm3250.isNotEmpty()
-                ) {
-                    strokeWidthsMm3250.sort()
-
-                    medianSortedDouble3250(
-                        strokeWidthsMm3250
-                    )
-                } else {
-                    Double.NaN
-                }
-
-            Log.d(
-                TAG,
-                "CIRCLE_OTSU_SOBEL3250 " +
-                        "ok=true " +
-                        "otsu=$otsuThreshold3250 " +
-                        "rays=${centerRadii3250.size}/$rayCount3250 " +
-                        "coverage=$coverage3250 " +
-                        "radiusPx=$radiusMedian3250 " +
-                        "diameterPx=${2.0 * radiusMedian3250} " +
-                        "strokeMm=$strokeMedianMm3250 " +
-                        "madPx=$madPx3250 " +
-                        "madRel=$madRel3250"
-            )
-
-            return CircleRect3250(
-                center =
-                    PointF(
-                        cx3250.toFloat(),
-                        cy3250.toFloat()
-                    ),
-
-                radiusPx =
-                    radiusMedian3250,
-
-                diameterPx =
-                    2.0 *
-                            radiusMedian3250,
-
-                coverage =
-                    coverage3250,
-
-                madRel =
-                    madRel3250
-            )
-
-        } finally {
-
-            gray3250.release()
-            normalized3250.release()
-            smooth3250.release()
-            gx3250.release()
-            gy3250.release()
-        }
-    }
-    private fun circleAnnulusPercentiles3250(
-        gray3250: Mat,
-        centerX3250: Double,
-        centerY3250: Double,
-        innerRadiusPx3250: Double,
-        outerRadiusPx3250: Double,
-        lowPercentile3250: Double,
-        highPercentile3250: Double
-    ): Pair<Int, Int>? {
-
-        if (
-            gray3250.empty() ||
-            gray3250.type() != CvType.CV_8UC1 ||
-            innerRadiusPx3250 <= 0.0 ||
-            outerRadiusPx3250 <=
-            innerRadiusPx3250
-        ) {
-            return null
-        }
-
-        val histogram3250 =
-            LongArray(
-                256
-            )
-
-        val x03250 =
-            (
-                    centerX3250 -
-                            outerRadiusPx3250 -
-                            1.0
-                    )
-                .roundToInt()
-                .coerceAtLeast(
-                    0
-                )
-
-        val x13250 =
-            (
-                    centerX3250 +
-                            outerRadiusPx3250 +
-                            1.0
-                    )
-                .roundToInt()
-                .coerceAtMost(
-                    gray3250.cols() -
-                            1
-                )
-
-        val y03250 =
-            (
-                    centerY3250 -
-                            outerRadiusPx3250 -
-                            1.0
-                    )
-                .roundToInt()
-                .coerceAtLeast(
-                    0
-                )
-
-        val y13250 =
-            (
-                    centerY3250 +
-                            outerRadiusPx3250 +
-                            1.0
-                    )
-                .roundToInt()
-                .coerceAtMost(
-                    gray3250.rows() -
-                            1
-                )
-
-        val inner23250 =
-            innerRadiusPx3250 *
-                    innerRadiusPx3250
-
-        val outer23250 =
-            outerRadiusPx3250 *
-                    outerRadiusPx3250
-
-        var total3250 =
-            0L
-
-        val row3250 =
-            ByteArray(
-                gray3250.cols()
-            )
-
-        for (
-        y3250 in
-        y03250..y13250
-        ) {
-
-            gray3250.get(
-                y3250,
-                0,
-                row3250
-            )
-
-            val dy3250 =
-                y3250.toDouble() -
-                        centerY3250
-
-            for (
-            x3250 in
-            x03250..x13250
-            ) {
-
-                val dx3250 =
-                    x3250.toDouble() -
-                            centerX3250
-
-                val r23250 =
-                    dx3250 *
-                            dx3250 +
-                            dy3250 *
-                            dy3250
-
-                if (
-                    r23250 <
-                    inner23250 ||
-                    r23250 >
-                    outer23250
-                ) {
-                    continue
-                }
-
-                val value3250 =
-                    row3250[
-                        x3250
-                    ]
-                        .toInt() and
-                            0xFF
-
-                histogram3250[
-                    value3250
-                ]++
-
-                total3250++
-            }
-        }
-
-        if (
-            total3250 <=
-            0L
-        ) {
-            return null
-        }
-
-        fun percentile3250(
-            q3250: Double
-        ): Int {
-
-            val target3250 =
-                (
-                        q3250
-                            .coerceIn(
-                                0.0,
-                                1.0
-                            ) *
-                                (
-                                        total3250 -
-                                                1L
-                                        ).toDouble()
-                        )
-                    .roundToInt()
-                    .toLong()
-
-            var accumulated3250 =
-                0L
-
-            for (
-            value3250 in
-            0..255
-            ) {
-
-                accumulated3250 +=
-                    histogram3250[
-                        value3250
-                    ]
-
-                if (
-                    accumulated3250 >
-                    target3250
-                ) {
-                    return value3250
-                }
-            }
-
-            return 255
-        }
-
-        val pLow3250 =
-            percentile3250(
-                lowPercentile3250
-            )
-
-        val pHigh3250 =
-            percentile3250(
-                highPercentile3250
-            )
-
-        if (
-            pHigh3250 <=
-            pLow3250
-        ) {
-            return null
-        }
-
-        return pLow3250 to
-                pHigh3250
-    }
-
-    private fun otsuThresholdAnnulus3250(
-        gray3250: Mat,
-        centerX3250: Double,
-        centerY3250: Double,
-        innerRadiusPx3250: Double,
-        outerRadiusPx3250: Double
-    ): Int? {
-
-        if (
-            gray3250.empty() ||
-            innerRadiusPx3250 <= 0.0 ||
-            outerRadiusPx3250 <=
-            innerRadiusPx3250
-        ) {
-            return null
-        }
-
-        val histogram3250 =
-            LongArray(
-                256
-            )
-
-        val x03250 =
-            (
-                    centerX3250 -
-                            outerRadiusPx3250 -
-                            1.0
-                    )
-                .roundToInt()
-                .coerceAtLeast(
-                    0
-                )
-
-        val x13250 =
-            (
-                    centerX3250 +
-                            outerRadiusPx3250 +
-                            1.0
-                    )
-                .roundToInt()
-                .coerceAtMost(
-                    gray3250.cols() -
-                            1
-                )
-
-        val y03250 =
-            (
-                    centerY3250 -
-                            outerRadiusPx3250 -
-                            1.0
-                    )
-                .roundToInt()
-                .coerceAtLeast(
-                    0
-                )
-
-        val y13250 =
-            (
-                    centerY3250 +
-                            outerRadiusPx3250 +
-                            1.0
-                    )
-                .roundToInt()
-                .coerceAtMost(
-                    gray3250.rows() -
-                            1
-                )
-
-        val inner2_3250 =
-            innerRadiusPx3250 *
-                    innerRadiusPx3250
-
-        val outer2_3250 =
-            outerRadiusPx3250 *
-                    outerRadiusPx3250
-
-        var total3250 =
-            0L
-
-        for (
-        y3250 in
-        y03250..y13250
-        ) {
-
-            val dy3250 =
-                y3250 -
-                        centerY3250
-
-            for (
-            x3250 in
-            x03250..x13250
-            ) {
-
-                val dx3250 =
-                    x3250 -
-                            centerX3250
-
-                val r23250 =
-                    dx3250 *
-                            dx3250 +
-                            dy3250 *
-                            dy3250
-
-                if (
-                    r23250 <
-                    inner2_3250 ||
-                    r23250 >
-                    outer2_3250
-                ) {
-                    continue
-                }
-
-                val value3250 =
-                    gray3250
-                        .get(
-                            y3250,
-                            x3250
-                        )[0]
-                        .roundToInt()
-                        .coerceIn(
-                            0,
-                            255
-                        )
-
-                histogram3250[
-                    value3250
-                ]++
-
-                total3250++
-            }
-        }
-
-        if (
-            total3250 <= 0L
-        ) {
-            return null
-        }
-
-        var sumAll3250 =
+        Imgproc.cvtColor(
+            rgbaRect,
+            gray,
+            Imgproc.COLOR_RGBA2GRAY
+        )
+
+        Imgproc.GaussianBlur(
+            gray,
+            gray,
+            Size(
+                5.0,
+                5.0
+            ),
             0.0
+        )
 
-        for (
-        i3250 in
-        0..255
+        val circles =
+            Mat()
+
+        val minDim =
+            min(
+                gray.cols(),
+                gray.rows()
+            )
+
+        Imgproc.HoughCircles(
+            gray,
+            circles,
+            Imgproc.HOUGH_GRADIENT,
+            1.4,
+            minDim *
+                    0.35,
+            120.0,
+            28.0,
+            (
+                    minDim *
+                            0.25
+                    ).roundToInt(),
+            (
+                    minDim *
+                            0.45
+                    ).roundToInt()
+        )
+
+        if (
+            circles.empty()
         ) {
-
-            sumAll3250 +=
-                i3250.toDouble() *
-                        histogram3250[i3250]
-                            .toDouble()
+            gray.release()
+            circles.release()
+            return null
         }
 
-        var weightBackground3250 =
-            0L
+        val edges =
+            Mat()
 
-        var sumBackground3250 =
-            0.0
+        Imgproc.Canny(
+            gray,
+            edges,
+            50.0,
+            150.0
+        )
 
-        var bestVariance3250 =
+        val edgeU8 =
+            matToU83250(
+                edges
+            )
+
+        val expectedCx =
+            rgbaRect.cols() *
+                    0.5
+
+        val expectedCy =
+            rgbaRect.rows() *
+                    0.5
+
+        val expectedR =
+            0.5 *
+                    CIRCLE_DIAMETER_MM *
+                    pxPerMmMarkers
+
+        var best: CircleRect3250? =
+            null
+
+        var bestScore =
             Double.NEGATIVE_INFINITY
 
-        var bestThreshold3250 =
-            -1
-
         for (
-        threshold3250 in
-        0..255
+        i in
+        0 until
+                circles.cols()
         ) {
 
-            val count3250 =
-                histogram3250[
-                    threshold3250
-                ]
-
-            weightBackground3250 +=
-                count3250
+            val c =
+                circles.get(
+                    0,
+                    i
+                )
+                    ?: continue
 
             if (
-                weightBackground3250 ==
-                0L
+                c.size <
+                3
             ) {
                 continue
             }
 
-            val weightForeground3250 =
-                total3250 -
-                        weightBackground3250
+            val cx =
+                c[0]
+
+            val cy =
+                c[1]
+
+            val r0 =
+                c[2]
+
+            val sweep =
+                radialSweep3250(
+                    edgeU8,
+                    edges.cols(),
+                    edges.rows(),
+                    cx,
+                    cy,
+                    r0
+                )
 
             if (
-                weightForeground3250 ==
-                0L
+                !sweep.radius.isFinite() ||
+                sweep.coverage <
+                0.65
             ) {
-                break
+                continue
             }
 
-            sumBackground3250 +=
-                threshold3250.toDouble() *
-                        count3250.toDouble()
-
-            val meanBackground3250 =
-                sumBackground3250 /
-                        weightBackground3250
+            val centerErr =
+                hypot(
+                    cx -
+                            expectedCx,
+                    cy -
+                            expectedCy
+                ) /
+                        minDim
+                            .coerceAtLeast(
+                                1
+                            )
                             .toDouble()
 
-            val meanForeground3250 =
-                (
-                        sumAll3250 -
-                                sumBackground3250
-                        ) /
-                        weightForeground3250
-                            .toDouble()
+            val radiusErr =
+                relErr3250(
+                    sweep.radius,
+                    expectedR
+                )
 
-            val delta3250 =
-                meanBackground3250 -
-                        meanForeground3250
-
-            val varianceBetween3250 =
-                weightBackground3250
-                    .toDouble() *
-                        weightForeground3250
-                            .toDouble() *
-                        delta3250 *
-                        delta3250
+            val score =
+                3.0 *
+                        sweep.coverage -
+                        2.0 *
+                        sweep.madRel -
+                        1.2 *
+                        centerErr -
+                        radiusErr
 
             if (
-                varianceBetween3250 >
-                bestVariance3250
+                score >
+                bestScore
             ) {
+                bestScore =
+                    score
 
-                bestVariance3250 =
-                    varianceBetween3250
-
-                bestThreshold3250 =
-                    threshold3250
+                best =
+                    CircleRect3250(
+                        center =
+                            PointF(
+                                cx.toFloat(),
+                                cy.toFloat()
+                            ),
+                        radiusPx =
+                            sweep.radius,
+                        diameterPx =
+                            2.0 *
+                                    sweep.radius,
+                        coverage =
+                            sweep.coverage,
+                        madRel =
+                            sweep.madRel
+                    )
             }
         }
 
-        return bestThreshold3250
-            .takeIf {
-                it in
-                        1..254
-            }
+        edges.release()
+        gray.release()
+        circles.release()
+
+        return best
     }
-    private fun findCircleDarkStrokeOnRay3250(
-        gray3250: Mat,
-        centerX3250: Double,
-        centerY3250: Double,
-        ux3250: Double,
-        uy3250: Double,
-        expectedRadiusPx3250: Double,
-        searchHalfWidthPx3250: Double,
-        otsuThreshold3250: Int,
-        pxPerMm3250: Double
-    ): Pair<Double, Double>? {
 
-        val maxRadius3250 =
-            expectedRadiusPx3250 +
-                    searchHalfWidthPx3250
+    private data class Sweep3250(
+        val radius: Double,
+        val coverage: Double,
+        val madRel: Double
+    )
 
-        val minRadius3250 =
-            expectedRadiusPx3250 -
-                    searchHalfWidthPx3250
+    private fun radialSweep3250(
+        edges: ByteArray,
+        w: Int,
+        h: Int,
+        cx: Double,
+        cy: Double,
+        r0: Double
+    ): Sweep3250 {
 
-        /*
-         * Otsu sólo da la banda gruesa.
-         * Sobel después dará la posición fina.
-         */
-        val stepPx3250 =
-            0.50
+        val radii =
+            ArrayList<Double>(
+                180
+            )
 
-        val minStrokePx3250 =
-            0.10 *
-                    pxPerMm3250
+        val band =
+            (
+                    r0 *
+                            0.12
+                    )
+                .coerceIn(
+                    20.0,
+                    160.0
+                )
+                .roundToInt()
 
-        val maxStrokePx3250 =
-            2.00 *
-                    pxPerMm3250
+        fun at(
+            x: Int,
+            y: Int
+        ): Boolean =
+            x in
+                    0 until
+                    w &&
+                    y in
+                    0 until
+                    h &&
+                    (
+                            (
+                                    edges[
+                                        y *
+                                                w +
+                                                x
+                                    ].toInt() and
+                                            0xFF
+                                    ) !=
+                                    0
+                            )
 
-        var inDarkRun3250 =
-            false
+        var total =
+            0
 
-        var currentOuter3250 =
-            Double.NaN
+        var hits =
+            0
 
-        var previousDarkRadius3250 =
-            Double.NaN
-
-        var bestOuter3250 =
-            Double.NaN
-
-        var bestInner3250 =
-            Double.NaN
-
-        var bestDistance3250 =
-            Double.POSITIVE_INFINITY
-
-        var radius3250 =
-            maxRadius3250
-
-        while (
-            radius3250 >=
-            minRadius3250
+        for (
+        a in
+        0 until
+                360 step
+                2
         ) {
 
-            val x3250 =
-                (
-                        centerX3250 +
-                                ux3250 *
-                                radius3250
-                        )
-                    .roundToInt()
+            total++
 
-            val y3250 =
-                (
-                        centerY3250 +
-                                uy3250 *
-                                radius3250
-                        )
-                    .roundToInt()
+            val th =
+                Math.toRadians(
+                    a.toDouble()
+                )
 
-            val inside3250 =
-                x3250 in
-                        0 until gray3250.cols() &&
-                        y3250 in
-                        0 until gray3250.rows()
+            val dx =
+                cos(
+                    th
+                )
 
-            val dark3250 =
-                if (
-                    inside3250
-                ) {
+            val dy =
+                sin(
+                    th
+                )
 
-                    gray3250
-                        .get(
-                            y3250,
-                            x3250
-                        )[0] <=
-                            otsuThreshold3250
+            var bestR =
+                Double.NaN
 
-                } else {
-                    false
-                }
+            var bestD =
+                Int.MAX_VALUE
 
-            if (
-                dark3250
+            for (
+            d in
+            -band..
+                    band
             ) {
 
+                val rr =
+                    r0 +
+                            d
+
                 if (
-                    !inDarkRun3250
+                    rr <=
+                    1.0
                 ) {
-
-                    inDarkRun3250 =
-                        true
-
-                    currentOuter3250 =
-                        radius3250
+                    continue
                 }
 
-                previousDarkRadius3250 =
-                    radius3250
+                val x =
+                    (
+                            cx +
+                                    rr *
+                                    dx
+                            )
+                        .roundToInt()
 
-            } else if (
-                inDarkRun3250
-            ) {
-
-                val inner3250 =
-                    previousDarkRadius3250
-
-                val outer3250 =
-                    currentOuter3250
-
-                val width3250 =
-                    outer3250 -
-                            inner3250
+                val y =
+                    (
+                            cy +
+                                    rr *
+                                    dy
+                            )
+                        .roundToInt()
 
                 if (
-                    width3250 in
-                    minStrokePx3250..maxStrokePx3250
+                    at(
+                        x,
+                        y
+                    ) &&
+                    abs(d) <
+                    bestD
                 ) {
-
-                    val centerRadius3250 =
-                        (
-                                outer3250 +
-                                        inner3250
-                                ) *
-                                0.5
-
-                    val distance3250 =
+                    bestD =
                         abs(
-                            centerRadius3250 -
-                                    expectedRadiusPx3250
+                            d
                         )
 
-                    if (
-                        distance3250 <
-                        bestDistance3250
-                    ) {
-
-                        bestDistance3250 =
-                            distance3250
-
-                        bestOuter3250 =
-                            outer3250
-
-                        bestInner3250 =
-                            inner3250
-                    }
+                    bestR =
+                        rr
                 }
-
-                inDarkRun3250 =
-                    false
-
-                currentOuter3250 =
-                    Double.NaN
-
-                previousDarkRadius3250 =
-                    Double.NaN
             }
-
-            radius3250 -=
-                stepPx3250
-        }
-
-        return if (
-            bestOuter3250.isFinite() &&
-            bestInner3250.isFinite() &&
-            bestOuter3250 >
-            bestInner3250
-        ) {
-
-            bestOuter3250 to
-                    bestInner3250
-
-        } else {
-            null
-        }
-    }
-    private fun refineCircleEdgeSobel3250(
-        gx3250: Mat,
-        gy3250: Mat,
-        centerX3250: Double,
-        centerY3250: Double,
-        ux3250: Double,
-        uy3250: Double,
-        seedRadius3250: Double,
-        requiredSign3250: Int,
-        pxPerMm3250: Double
-    ): Double? {
-
-        val halfWidthPx3250 =
-            0.75 *
-                    pxPerMm3250
-
-        val searchMin3250 =
-            seedRadius3250 -
-                    halfWidthPx3250
-
-        val searchMax3250 =
-            seedRadius3250 +
-                    halfWidthPx3250
-
-        val step3250 =
-            0.10
-
-        fun response3250(
-            radius3250: Double
-        ): Double? {
-
-            val x3250 =
-                centerX3250 +
-                        ux3250 *
-                        radius3250
-
-            val y3250 =
-                centerY3250 +
-                        uy3250 *
-                        radius3250
-
-            val gradient3250 =
-                sampleGradientBilinear3250(
-                    gx3250 =
-                        gx3250,
-
-                    gy3250 =
-                        gy3250,
-
-                    x3250 =
-                        x3250,
-
-                    y3250 =
-                        y3250
-                )
-                    ?: return null
-
-            val signedRadial3250 =
-                gradient3250.first *
-                        ux3250 +
-                        gradient3250.second *
-                        uy3250
-
-            return signedRadial3250 *
-                    requiredSign3250
-                        .toDouble()
-        }
-
-        var bestRadius3250 =
-            Double.NaN
-
-        var bestResponse3250 =
-            Double.NEGATIVE_INFINITY
-
-        var radius3250 =
-            searchMin3250
-
-        while (
-            radius3250 <=
-            searchMax3250 +
-            1e-9
-        ) {
-
-            val response3250 =
-                response3250(
-                    radius3250
-                )
 
             if (
-                response3250 != null &&
-                response3250.isFinite() &&
-                response3250 >
-                bestResponse3250
+                bestR.isFinite()
             ) {
+                hits++
 
-                bestResponse3250 =
-                    response3250
-
-                bestRadius3250 =
-                    radius3250
+                radii.add(
+                    bestR
+                )
             }
-
-            radius3250 +=
-                step3250
         }
 
         if (
-            !bestRadius3250.isFinite() ||
-            !bestResponse3250.isFinite() ||
-            bestResponse3250 <= 0.0
+            radii.isEmpty()
         ) {
-            return null
-        }
-
-        // ---------------------------------------------------------
-        // SUBPIXEL PARABÓLICO
-        // ---------------------------------------------------------
-
-        val subStep3250 =
-            0.35
-
-        val leftRadius3250 =
-            bestRadius3250 -
-                    subStep3250
-
-        val rightRadius3250 =
-            bestRadius3250 +
-                    subStep3250
-
-        if (
-            leftRadius3250 <
-            searchMin3250 ||
-            rightRadius3250 >
-            searchMax3250
-        ) {
-            return bestRadius3250
-        }
-
-        val left3250 =
-            response3250(
-                leftRadius3250
+            return Sweep3250(
+                Double.NaN,
+                0.0,
+                Double.POSITIVE_INFINITY
             )
-                ?: return bestRadius3250
-
-        val center3250 =
-            response3250(
-                bestRadius3250
-            )
-                ?: return bestRadius3250
-
-        val right3250 =
-            response3250(
-                rightRadius3250
-            )
-                ?: return bestRadius3250
-
-        /*
-         * El centro tiene que ser realmente máximo local.
-         */
-        if (
-            center3250 <
-            left3250 ||
-            center3250 <
-            right3250
-        ) {
-            return bestRadius3250
         }
 
-        val denominator3250 =
-            left3250 -
-                    2.0 *
-                    center3250 +
-                    right3250
+        radii.sort()
 
-        if (
-            !denominator3250.isFinite() ||
-            denominator3250 >=
-            -1e-9
-        ) {
-            return bestRadius3250
-        }
-
-        val offsetSamples3250 =
-            0.5 *
-                    (
-                            left3250 -
-                                    right3250
-                            ) /
-                    denominator3250
-
-        if (
-            !offsetSamples3250.isFinite() ||
-            abs(
-                offsetSamples3250
-            ) >
-            1.0
-        ) {
-            return bestRadius3250
-        }
-
-        return (
-                bestRadius3250 +
-                        offsetSamples3250 *
-                        subStep3250
-                )
-            .coerceIn(
-                searchMin3250,
-                searchMax3250
-            )
-    }
-    private fun sampleGradientBilinear3250(
-        gx3250: Mat,
-        gy3250: Mat,
-        x3250: Double,
-        y3250: Double
-    ): Pair<Double, Double>? {
-
-        val x03250 =
-            x3250
-                .toInt()
-
-        val y03250 =
-            y3250
-                .toInt()
-
-        if (
-            x03250 < 0 ||
-            y03250 < 0 ||
-            x03250 + 1 >=
-            gx3250.cols() ||
-            y03250 + 1 >=
-            gx3250.rows()
-        ) {
-            return null
-        }
-
-        val fx3250 =
-            x3250 -
-                    x03250
-
-        val fy3250 =
-            y3250 -
-                    y03250
-
-        fun bilinear3250(
-            mat3250: Mat
-        ): Double {
-
-            val v003250 =
-                mat3250.get(
-                    y03250,
-                    x03250
-                )[0]
-
-            val v103250 =
-                mat3250.get(
-                    y03250,
-                    x03250 +
-                            1
-                )[0]
-
-            val v013250 =
-                mat3250.get(
-                    y03250 +
-                            1,
-                    x03250
-                )[0]
-
-            val v113250 =
-                mat3250.get(
-                    y03250 +
-                            1,
-                    x03250 +
-                            1
-                )[0]
-
-            val top3250 =
-                v003250 +
-                        (
-                                v103250 -
-                                        v003250
-                                ) *
-                        fx3250
-
-            val bottom3250 =
-                v013250 +
-                        (
-                                v113250 -
-                                        v013250
-                                ) *
-                        fx3250
-
-            return top3250 +
-                    (
-                            bottom3250 -
-                                    top3250
-                            ) *
-                    fy3250
-        }
-
-        return bilinear3250(
-            gx3250
-        ) to
-                bilinear3250(
-                    gy3250
-                )
-    }
-    private fun medianSortedDouble3250(
-        sorted3250: List<Double>
-    ): Double {
-
-        if (
-            sorted3250.isEmpty()
-        ) {
-            return Double.NaN
-        }
-
-        val n3250 =
-            sorted3250.size
-
-        return if (
-            n3250 %
-            2 ==
-            1
-        ) {
-
-            sorted3250[
-                n3250 /
+        val med =
+            radii[
+                radii.size /
                         2
             ]
 
+        val dev =
+            radii
+                .map {
+                    abs(
+                        it -
+                                med
+                    )
+                }
+                .sorted()
+
+        val mad =
+            dev[
+                dev.size /
+                        2
+            ]
+
+        return Sweep3250(
+            radius =
+                med,
+            coverage =
+                hits
+                    .toDouble() /
+                        total
+                            .toDouble()
+                            .coerceAtLeast(
+                                1.0
+                            ),
+            madRel =
+                mad /
+                        med.coerceAtLeast(
+                            1e-6
+                        )
+        )
+    }
+
+    private fun matToU83250(
+        m: Mat
+    ): ByteArray {
+
+        val n =
+            (
+                    m.total() *
+                            m.channels()
+                    ).toInt()
+
+        val out =
+            ByteArray(
+                n
+            )
+
+        if (
+            m.isContinuous
+        ) {
+            m.get(
+                0,
+                0,
+                out
+            )
         } else {
 
-            0.5 *
-                    (
-                            sorted3250[
-                                n3250 /
-                                        2 -
-                                        1
-                            ] +
-                                    sorted3250[
-                                        n3250 /
-                                                2
-                                    ]
-                            )
+            val tmp =
+                m.clone()
+
+            tmp.get(
+                0,
+                0,
+                out
+            )
+
+            tmp.release()
         }
+
+        return out
     }
+
     private data class CircleRect3250(
         val center: PointF,
         val radiusPx: Double,
