@@ -57,26 +57,95 @@ object PrecalRgbRadialFusionDebug3250 {
                     veto3250[target3250] = 1
             }
         }
-        // Los dos inputs se consultan por separado, no desde la banda fusionada.
-        fun hit3250(mask3250: ByteArray, x3250: Float, y3250: Float,
-            dx3250: Float, dy3250: Float, isRgb3250: Boolean, roi3250: Rect): Impact3250? {
-            val max3250 = hypot(w3250.toDouble(), h3250.toDouble()).roundToInt()
-            var lastX3250 = Int.MIN_VALUE
-            var lastY3250 = Int.MIN_VALUE
-            for (r3250 in 4..max3250) {
-                val xx3250 = (x3250 + dx3250 * r3250).roundToInt()
-                val yy3250 = (y3250 + dy3250 * r3250).roundToInt()
-                if (xx3250 !in 0 until w3250 || yy3250 !in 0 until h3250 ||
-                    xx3250 + frame3250.roiLeft3250 !in roi3250.left until roi3250.right ||
-                    yy3250 + frame3250.roiTop3250 !in roi3250.top until roi3250.bottom) break
-                if (xx3250 == lastX3250 && yy3250 == lastY3250) continue
-                lastX3250 = xx3250; lastY3250 = yy3250
-                val idx3250 = yy3250 * w3250 + xx3250
-                if (mask3250[idx3250].toInt() == 0) continue
-                if (isRgb3250 && veto3250[idx3250].toInt() != 0) continue
-                return Impact3250(xx3250.toFloat(), yy3250.toFloat())
+        // Multihit diagnostico: recolectar capas separadas, sin declarar FIRST autoridad.
+        // La congruencia se resuelve a traves de rayos vecinos y forma Precal.
+        fun hits3250(mask3250:ByteArray, px3250:Float, py3250:Float,
+            dx3250:Float,dy3250:Float,isRgb3250:Boolean,roi3250:Rect):List<Impact3250> {
+            val found3250=ArrayList<Impact3250>(4)
+            val max3250=hypot(w3250.toDouble(),h3250.toDouble()).roundToInt()
+            var inEdge3250=false
+            var lastX3250=Int.MIN_VALUE
+            var lastY3250=Int.MIN_VALUE
+            for(r3250 in 4..max3250) {
+                val xx3250=(px3250+dx3250*r3250).roundToInt()
+                val yy3250=(py3250+dy3250*r3250).roundToInt()
+                if(xx3250 !in 0 until w3250 || yy3250 !in 0 until h3250 ||
+                   xx3250+frame3250.roiLeft3250 !in roi3250.left until roi3250.right ||
+                   yy3250+frame3250.roiTop3250 !in roi3250.top until roi3250.bottom)break
+                if(xx3250==lastX3250 && yy3250==lastY3250)continue
+                lastX3250=xx3250;lastY3250=yy3250
+                val idx3250=yy3250*w3250+xx3250
+                val present3250=mask3250[idx3250].toInt()!=0 &&
+                    (!isRgb3250 || veto3250[idx3250].toInt()==0)
+                if(present3250 && !inEdge3250) {
+                    val candidate3250=Impact3250(xx3250.toFloat(),yy3250.toFloat())
+                    if(found3250.isEmpty() ||
+                        hypot((candidate3250.x-found3250.last().x).toDouble(),
+                              (candidate3250.y-found3250.last().y).toDouble())>=3.0)
+                        found3250.add(candidate3250)
+                    if(found3250.size>=4)break
+                }
+                inEdge3250=present3250
             }
-            return null
+            return found3250
+        }
+        fun radius3250(p3250:Impact3250,x3250:Float,y3250:Float):Float=
+            hypot((p3250.x-x3250).toDouble(),(p3250.y-y3250).toDouble()).toFloat()
+        // Escoger una pista coherente circular, no el impacto mas proximo.
+        // El FIL neutral sirve como prior blando, NO impone un unico candidato.
+        fun chooseTrack3250(
+            candidates3250:List<List<Impact3250>>,
+            neutral3250:List<Impact3250?>,
+            px3250:Float,py3250:Float
+        ):List<Impact3250?> {
+            val n3250=candidates3250.size
+            if(n3250==0)return emptyList()
+            val dp3250=Array(n3250){DoubleArray(candidates3250[it].size+1){Double.POSITIVE_INFINITY}}
+            val back3250=Array(n3250){IntArray(candidates3250[it].size+1){-1}}
+            fun unary3250(i3250:Int,j3250:Int):Double {
+                if(j3250==candidates3250[i3250].size)return 13.0
+                val ref3250=neutral3250[i3250]?:return 1.5
+                val delta3250=kotlin.math.abs(radius3250(candidates3250[i3250][j3250],px3250,py3250)-
+                    radius3250(ref3250,px3250,py3250))
+                return kotlin.math.min(delta3250.toDouble()*.17,14.0)
+            }
+            for(j3250 in dp3250[0].indices)dp3250[0][j3250]=unary3250(0,j3250)
+            for(i3250 in 1 until n3250)for(j3250 in dp3250[i3250].indices) {
+                val current3250=candidates3250[i3250].getOrNull(j3250)
+                for(k3250 in dp3250[i3250-1].indices) {
+                    val previous3250=candidates3250[i3250-1].getOrNull(k3250)
+                    val smooth3250=when {
+                        current3250==null && previous3250==null -> 2.0
+                        current3250==null || previous3250==null -> 7.0
+                        else -> {
+                            val jump3250=kotlin.math.abs(radius3250(current3250,px3250,py3250)-
+                                radius3250(previous3250,px3250,py3250))
+                            kotlin.math.min(jump3250.toDouble()*.75,35.0)
+                        }
+                    }
+                    val cost3250=dp3250[i3250-1][k3250]+smooth3250+unary3250(i3250,j3250)
+                    if(cost3250<dp3250[i3250][j3250]) {
+                        dp3250[i3250][j3250]=cost3250
+                        back3250[i3250][j3250]=k3250
+                    }
+                }
+            }
+            var j3250=dp3250.last().indices.minByOrNull{dp3250.last()[it]}?:return List(n3250){null}
+            val chosen3250=MutableList<Impact3250?>(n3250){null}
+            for(i3250 in n3250-1 downTo 0) {
+                chosen3250[i3250]=candidates3250[i3250].getOrNull(j3250)
+                if(i3250>0)j3250=back3250[i3250][j3250].coerceAtLeast(0)
+            }
+            // Un solo hit aislado no es evidencia de contorno.
+            return chosen3250.mapIndexed{i3250,hit3250 ->
+                if(hit3250==null)null else {
+                    val near3250=listOf((i3250-1+n3250)%n3250,(i3250+1)%n3250)
+                        .any{other3250->chosen3250[other3250]?.let{
+                            kotlin.math.abs(radius3250(hit3250,px3250,py3250)-
+                                radius3250(it,px3250,py3250))<10f}?:false}
+                    if(near3250)hit3250 else null
+                }
+            }
         }
         val stamp3250 = System.currentTimeMillis()
         val colorRgb3250 = Color.rgb(50, 170, 255)
@@ -92,7 +161,7 @@ object PrecalRgbRadialFusionDebug3250 {
                 for (i3250 in rgb3250.indices) {
                     val showRgb3250 = panel3250 != 1 && rgb3250[i3250].toInt() != 0 &&
                         veto3250[i3250].toInt() == 0
-                    val showFil3250 = panel3250 != 0 && frame3250.fitMaskU83250[i3250].toInt() != 0
+                    val showFil3250 = panel3250 != 0 && (frame3250.neutralPrecalMaskU83250 ?: frame3250.fitMaskU83250)[i3250].toInt() != 0
                     if (!showRgb3250 && !showFil3250) continue
                     pixel3250.color = when {
                         showRgb3250 && showFil3250 -> Color.WHITE
@@ -116,26 +185,34 @@ object PrecalRgbRadialFusionDebug3250 {
                     val py3250 = eye3250.pupilGlobal3250.y - frame3250.roiTop3250
                     if (!px3250.isFinite() || !py3250.isFinite() ||
                         px3250 < 0f || px3250 >= w3250.toFloat() || py3250 < 0f || py3250 >= h3250.toFloat()) continue
-                    // Rayos idénticos para ambos inputs: pares por ángulo.
-                    for (degree3250 in 0 until 360 step 3) {
-                        val a3250 = degree3250 * PI / 180.0
-                        val dx3250 = cos(a3250).toFloat()
-                        val dy3250 = sin(a3250).toFloat()
-                        val rgbHit3250 = hit3250(rgb3250, px3250, py3250, dx3250, dy3250, true, eye3250.roiGlobal3250)
-                        val filHit3250 = hit3250(frame3250.fitMaskU83250, px3250, py3250,
-                            dx3250, dy3250, false, eye3250.roiGlobal3250)
-                        if (panel3250 != 1 && rgbHit3250 != null) {
+                    val filMask3250=checkNotNull(frame3250.neutralPrecalMaskU83250) {
+                        "No se admite FIL ya girado como input radial"
+                    }
+                    val candidateRows3250=ArrayList<List<Impact3250>>()
+                    val filRows3250=ArrayList<Impact3250?>()
+                    for(degree3250 in 0 until 360 step 3) {
+                        val a3250=degree3250*PI/180.0
+                        val dx3250=cos(a3250).toFloat()
+                        val dy3250=sin(a3250).toFloat()
+                        candidateRows3250.add(hits3250(rgb3250,px3250,py3250,dx3250,dy3250,true,
+                            eye3250.roiGlobal3250))
+                        filRows3250.add(hits3250(filMask3250,px3250,py3250,dx3250,dy3250,false,
+                            eye3250.roiGlobal3250).firstOrNull())
+                    }
+                    val selectedRgb3250=chooseTrack3250(candidateRows3250,filRows3250,px3250,py3250)
+                    for(i3250 in selectedRgb3250.indices) {
+                        val rgbHit3250=selectedRgb3250[i3250]
+                        val filHit3250=filRows3250[i3250]
+                        if(panel3250!=1 && rgbHit3250!=null) {
                             canvas3250.drawLine(px3250,py3250,rgbHit3250.x,rgbHit3250.y,ray3250)
                             canvas3250.drawCircle(rgbHit3250.x,rgbHit3250.y,2.2f,dotRgb3250)
                         }
-                        if (panel3250 != 0 && filHit3250 != null) {
-                            if (panel3250 == 1)
-                                canvas3250.drawLine(px3250,py3250,filHit3250.x,filHit3250.y,ray3250)
+                        if(panel3250!=0 && filHit3250!=null) {
+                            if(panel3250==1)canvas3250.drawLine(px3250,py3250,filHit3250.x,filHit3250.y,ray3250)
                             canvas3250.drawCircle(filHit3250.x,filHit3250.y,2.2f,dotFil3250)
                         }
-                        if (panel3250 == 2 && rgbHit3250 != null && filHit3250 != null)
-                            canvas3250.drawLine(rgbHit3250.x,rgbHit3250.y,
-                                filHit3250.x,filHit3250.y,pair3250)
+                        if(panel3250==2 && rgbHit3250!=null && filHit3250!=null)
+                            canvas3250.drawLine(rgbHit3250.x,rgbHit3250.y,filHit3250.x,filHit3250.y,pair3250)
                     }
                     canvas3250.drawCircle(px3250,py3250,4.5f,pupil3250)
                 }
