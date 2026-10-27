@@ -4,6 +4,14 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Rect
+import android.graphics.PointF
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.Paint
+import android.graphics.Path
+import com.dg.precaldnp.vision.FilContourBuilder3250
+import kotlin.math.cos
+import kotlin.math.sin
 import android.net.Uri
 import android.util.Log
 import com.dg.precaldnp.model.PrecalFrontalPrior3250
@@ -18,7 +26,10 @@ object PrecalNormalizedRegistration3250 {
         prior:PrecalFrontalPrior3250,od:Point3250,oi:Point3250,guess:Float,roi:Rect,
         depth:FaceDepthAudit3250?,veto:ByteArray?,referenceSource:String="MEASURED_PUPIL_LINE",
         odPupilReal:Boolean=true,oiPupilReal:Boolean=true,captureId:String="UNAVAILABLE",
-        midlineXAt:(Float)->Float):PrecalGuidedEvidence3250.Frame3250 {
+        midlineXAt:(Float)->Float,
+        photoFilOdMm3250:FilContourBuilder3250.ContourMm3250?=null,
+        photoFilOiMm3250:FilContourBuilder3250.ContourMm3250?=null,
+        colorPhoto3250:Bitmap?=null):PrecalGuidedEvidence3250.Frame3250 {
         require(prior.normalizedFilAxes3250){"Repetir Precal: falta normalización FIL/armazón"}
         val bridge=checkNotNull(prior.bridgeCenter3250){"Precal sin puente observado"}
         require(prior.bridgeGapMm3250.isFinite()&&prior.bridgeGapMm3250>0)
@@ -237,6 +248,68 @@ object PrecalNormalizedRegistration3250 {
             "odCoverage=${matchOd3250.best3250.od3250.coverage3250} " +
             "oiCoverage=${matchOi3250.best3250.oi3250.coverage3250} " +
             "geometry=PER_EYE_RADIAL source=OBSERVED_PRECAL_RGB fallback=false")
+        // AUDITORIA FINAL: contorno FIL real en la FOTO RGB en color.
+        // Se aplica la transformacion de pose efectiva al FIL ya Z-compensado.
+        // No se modifica escala, pose, evidencia, autorizacion ni salida.
+        if (photoFilOdMm3250!=null && photoFilOiMm3250!=null && colorPhoto3250!=null &&
+            (ctx.applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE)!=0) {
+            runCatching {
+                val result3250=colorPhoto3250.copy(Bitmap.Config.ARGB_8888,true)
+                try {
+                    val canvas3250=Canvas(result3250)
+                    val paint3250=Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                        color=Color.rgb(20,245,55)
+                        style=Paint.Style.STROKE
+                        strokeWidth=3f
+                    }
+                    fun plot3250(contour3250:FilContourBuilder3250.ContourMm3250,
+                        fit3250:PrecalFrontalPrior3250.Fit3250,
+                        pose3250:PrecalBinaryRadialPose3250.Pose3250,
+                        anchor3250:Point3250):Int {
+                        val pp3250=contour3250.ptsMm
+                        if(pp3250.size<16)return 0
+                        // FIT de Precal es la referencia FIL en el espacio fuente
+                        // normalizado. El FIL se mantiene independiente del binario.
+                        val a3250=fit3250.angleRad3250
+                        val c3250=cos(a3250)
+                        val si3250=sin(a3250)
+                        val mm3250=prior.pxPerMm3250
+                        val path3250=Path()
+                        pp3250.forEachIndexed{idx3250,p3250->
+                            val xMm3250=if(fit3250.mirrored3250)-p3250.x else p3250.x
+                            val yMm3250=p3250.y*prior.filScaleY3250
+                            val sx3250=fit3250.center3250.x3250+
+                                (xMm3250*c3250-yMm3250*si3250)*mm3250
+                            val sy3250=fit3250.center3250.y3250+
+                                (xMm3250*si3250+yMm3250*c3250)*mm3250
+                            val neutral3250=projection.map3250(Point3250(sx3250,sy3250))
+                            val q3250=PrecalBinaryRadialPose3250.projectPoint3250(
+                                neutral3250,pose3250,anchor3250)
+                            val x3250=q3250.x3250+roi.left
+                            val y3250=q3250.y3250+roi.top
+                            if(idx3250==0)path3250.moveTo(x3250,y3250)
+                            else path3250.lineTo(x3250,y3250)
+                        }
+                        path3250.close()
+                        canvas3250.drawPath(path3250,paint3250)
+                        return pp3250.size
+                    }
+                    val odCount3250=plot3250(photoFilOdMm3250,prior.right3250,poseOd3250,odLocal)
+                    val oiCount3250=plot3250(photoFilOiMm3250,prior.left3250,poseOi3250,oiLocal)
+                    check(odCount3250>0&&oiCount3250>0)
+                    PrecalRigidRadialAudit3250.savePng(ctx,result3250,
+                        "FACE_RGB_COLOR_FIL_LAST_POSE_${System.currentTimeMillis()}.png")
+                    Log.i("FACE_RGB_COLOR_FIL_LAST_POSE3250",
+                        "saved=true odPoints=$odCount3250 oiPoints=$oiCount3250 " +
+                        "fil=Z_COMPENSATED_REAL_FIL reference=PRECAL_NORMALIZED_FIT " +
+                        "transform=PRECAL_PROJECT_PLUS_PER_EYE_POSE " +
+                        "radialFinalCorrectionApplied=false metricsAuthorized=false")
+                }finally{result3250.recycle()}
+            }.onFailure {
+                Log.e("FACE_RGB_COLOR_FIL_LAST_POSE3250",
+                    "saved=false reason=${it.message}",it)
+            }
+        }
         // Diagnostico controlado: continuar con V9/V10 en builds DEBUG
         // incluso si el registro no valida. NO habilitar en release.
         // No significa que la pose sea correcta: es solo una prueba de flujo.
