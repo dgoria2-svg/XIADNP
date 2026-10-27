@@ -277,7 +277,7 @@ object PrecalNormalizedRegistration3250 {
                         val path3250=Path()
                         pp3250.forEachIndexed{idx3250,p3250->
                             val xMm3250=if(fit3250.mirrored3250)-p3250.x else p3250.x
-                            val yMm3250=p3250.y*prior.filScaleY3250
+                            val yMm3250=-p3250.y*prior.filScaleY3250 // FIL (Y geometrico) -> Bitmap (Y hacia abajo)
                             val sx3250=fit3250.center3250.x3250+
                                 (xMm3250*c3250-yMm3250*si3250)*mm3250
                             val sy3250=fit3250.center3250.y3250+
