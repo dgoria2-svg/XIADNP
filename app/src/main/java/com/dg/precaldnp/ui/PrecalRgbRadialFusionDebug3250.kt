@@ -161,7 +161,7 @@ object PrecalRgbRadialFusionDebug3250 {
                 for (i3250 in rgb3250.indices) {
                     val showRgb3250 = panel3250 != 1 && rgb3250[i3250].toInt() != 0 &&
                         veto3250[i3250].toInt() == 0
-                    val showFil3250 = panel3250 != 0 && (frame3250.neutralPrecalMaskU83250 ?: frame3250.fitMaskU83250)[i3250].toInt() != 0
+                    val showFil3250 = panel3250 != 0 && checkNotNull(frame3250.neutralPrecalMaskU83250)[i3250].toInt() != 0
                     if (!showRgb3250 && !showFil3250) continue
                     pixel3250.color = when {
                         showRgb3250 && showFil3250 -> Color.WHITE
