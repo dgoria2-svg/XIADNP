@@ -409,6 +409,29 @@ object PrecalNormalizedRegistration3250 {
                     "saved=false reason=${it.message}",it)
             }
         }
+        // Mismo FIL real en coordenadas ROI, transportado con el frente definitivo.
+        // La polilinea es solo diagnostica, no alimenta ninguna medicion.
+        fun filRoi3250(contour3250:FilContourBuilder3250.ContourMm3250?,
+            fit3250:PrecalFrontalPrior3250.Fit3250,eye3250:String):List<PointF>? {
+            if(contour3250==null || contour3250.ptsMm.size<16)return null
+            val angle3250=fit3250.angleRad3250
+            val ca3250=cos(angle3250);val sa3250=sin(angle3250)
+            return contour3250.ptsMm.map { p3250 ->
+                val x3250=if(eye3250=="OI") {
+                    if(fit3250.mirrored3250)p3250.x else -p3250.x
+                }else if(fit3250.mirrored3250)-p3250.x else p3250.x
+                val y3250=-p3250.y*prior.filScaleY3250
+                val src3250=Point3250(
+                    fit3250.center3250.x3250+
+                        (x3250*ca3250-y3250*sa3250)*prior.pxPerMm3250,
+                    fit3250.center3250.y3250+
+                        (x3250*sa3250+y3250*ca3250)*prior.pxPerMm3250)
+                val rgb3250=reconstruction3250.map3250(projection.map3250(src3250),target)
+                PointF(rgb3250.x3250,rgb3250.y3250)
+            }
+        }
+        val realFilOdRoi3250=filRoi3250(photoFilOdMm3250,prior.right3250,"OD")
+        val realFilOiRoi3250=filRoi3250(photoFilOiMm3250,prior.left3250,"OI")
         // Diagnostico controlado: continuar con V9/V10 en builds DEBUG
         // incluso si el registro no valida. NO habilitar en release.
         // No significa que la pose sea correcta: es solo una prueba de flujo.
@@ -425,6 +448,7 @@ object PrecalNormalizedRegistration3250 {
             PrecalGuidedEvidence3250.Pose3250(0f,0f,0f,
                 projection.rimPxmm3250),
             accepted||debugProbe3250,!accepted&&!debugProbe3250,
-            prior.referenceVersion3250,neutralInputMask3250)
+            prior.referenceVersion3250,neutralInputMask3250,
+            realFilOdRoi3250,realFilOiRoi3250)
     }
 }
