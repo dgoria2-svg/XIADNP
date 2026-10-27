@@ -1656,6 +1656,43 @@ object DnpFacePipeline3250 {
             }.onFailure { Log.w("PRECAL_GUIDED_EVIDENCE3250", "drawingSaved=false reason=${it.message}", it) }
         }
 
+        // NUEVO CIRCUITO FACE DIRECTO: cortar ANTES del radial V7/8/9/10.
+        // La geometria metricamente conocida de Precal se proyecta en ESTA toma,
+        // donde viven ambas pupilas. Medimos en pixeles el propio FIT magenta.
+        // No se acepta como escala independiente si el calce RGB no fue validado.
+        val directPose3250 = FaceProjectedFilMetrics3250.measure3250(
+            frame3250 = checkNotNull(activePrecalFrame3250),
+            pupils3250 = pm,
+            odRoi3250 = edgePackOd3250.roiRectGlobal3250,
+            oiRoi3250 = edgePackOi3250.roiRectGlobal3250,
+            filHboxMm3250 = filHboxMm.toFloat(),
+            filBridgeMm3250 = precalFrontalPrior3250?.bridgeGapMm3250 ?: Float.NaN,
+            source3250 = officialEdgeInputSource3250
+        )
+        Log.i(TAG, "FACE_DIRECT_CUT3250 radialV7=false radialV8=false " +
+            "radialV9=false radialV10=false source=PRECAL_FIL_PROJECTED_IN_PUPIL_STILL " +
+            "projectedScaleOd=${directPose3250.od3250.pxmmPose3250} " +
+            "projectedScaleOi=${directPose3250.oi3250.pxmmPose3250} " +
+            "bridgePx=${directPose3250.bridgeGapAtPupilPx3250} " +
+            "bridgeMmUnvalidated=${directPose3250.bridgeGapAtPupilMm3250} " +
+            "rgbIndependentValidation=${directPose3250.validatedAgainstRgb3250} " +
+            "metricsAuthorized=false")
+        logPipelineTimingSummary3250(
+            totalMs3250 = android.os.SystemClock.elapsedRealtime() - pipelineStartMs3250,
+            timings3250 = pipelineTiming3250
+        )
+        stageTimingsLocal3250.set(null)
+        try { roiSrc.rimSrcBmpToRecycle?.recycle() } catch (_: Throwable) {}
+        return MeasureOut3250(
+            originalUriStr = savedUri.toString(),
+            dbgPath3250 = null,
+            metrics = directPose3250.metrics3250,
+            finalAnnotatedUriStr3250 = savedUri.toString(),
+            metricZFactor3250 = 1.0,
+            zResearchCapture3250 = "FACE_DIRECT_POSE_ONLY",
+            zResearchMetrics3250 = "DIRECT_FIL_PROJECTED_METRICS_NOT_RGB_AUTHORIZED"
+        )
+
         Log.d(
             TAG,
             "DNP_RIM_EXPERIMENT_POLYS3250 " +
