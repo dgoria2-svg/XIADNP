@@ -90,7 +90,7 @@ object PrecalGuidedEvidenceRenderer3250 {
                 "DNP=$direct NMS=$recovered Precal=$projected"))
 
         // Output 2/2: EXACTA selección de polilíneas oficiales, el FIL registrado
-        // representado por el limite de fitMask en VERDE, pupilas medidas (no inventadas).
+        // representado por el limite de fitMask en MAGENTA, pupilas medidas (no inventadas).
         // Ninguna coordenada nace del render: todas usan el mismo ROI global/frame.
         // Conservar tambien descarte rojo en la visualizacion de polilineas.
         // El rojo es solamente diagnostico: no alimenta el radial.
@@ -104,7 +104,7 @@ object PrecalGuidedEvidenceRenderer3250 {
         try {
             val canvas3250=Canvas(overlay3250)
             val line3250=Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                color=Color.GREEN;style=Paint.Style.FILL
+                color=Color.MAGENTA;style=Paint.Style.FILL
             }
             val fit3250=frame.fitMaskU83250
             // Borde interior del FIL proyectado: nunca se usa el color del dibujo
@@ -199,7 +199,7 @@ object PrecalGuidedEvidenceRenderer3250 {
                     .put("pupils",auditEyes3250).toString())
             PrecalRigidRadialAudit3250.savePanel(ctx,overlay3250,
                 "PRECAL_GUIDED_POLYS_FIL_PUPILS_$stamp.png",listOf(
-                    "POLILINEAS RADIAL | VERDE=FIL PROYECTADO | AMARILLO=PUPILAS REALES",
+                    "POLILINEAS RADIAL | MAGENTA=FIL PROYECTADO | AMARILLO=PUPILAS REALES",
                     "BLANCO=RGB | CELESTE=PRECAL | MEDIDA SOBRE FIT EN FILA PUPILAR",
                     "FIL boundary px=$boundaryCount3250 | authority=DIAGNOSTIC_ONLY"))
         }finally{overlay3250.recycle()}
