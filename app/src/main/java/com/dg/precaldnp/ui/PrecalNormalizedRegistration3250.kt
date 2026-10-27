@@ -306,7 +306,8 @@ object PrecalNormalizedRegistration3250 {
                     fun plot3250(contour3250:FilContourBuilder3250.ContourMm3250,
                         fit3250:PrecalFrontalPrior3250.Fit3250,
                         pose3250:PrecalBinaryRadialPose3250.Pose3250,
-                        anchor3250:Point3250, drawCanvas3250:Canvas=canvas3250, stage3250:Int=2):Int {
+                        anchor3250:Point3250, drawCanvas3250:Canvas=canvas3250, stage3250:Int=2,
+                        eyeLabel3250:String):Int {
                         val pp3250=contour3250.ptsMm
                         if(pp3250.size<16)return 0
                         // FIT de Precal es la referencia FIL en el espacio fuente
@@ -316,6 +317,10 @@ object PrecalNormalizedRegistration3250 {
                         val si3250=sin(a3250)
                         val mm3250=prior.pxPerMm3250
                         val path3250=Path()
+                        var r03250:PointF?=null
+                        var r1803250:PointF?=null
+                        val iR03250=pp3250.indices.maxByOrNull { pp3250[it].x } ?: 0
+                        val iR1803250=pp3250.indices.minByOrNull { pp3250[it].x } ?: 0
                         pp3250.forEachIndexed{idx3250,p3250->
                             val xMm3250=if(fit3250.mirrored3250)-p3250.x else p3250.x
                             val yMm3250=-p3250.y*prior.filScaleY3250 // FIL (Y geometrico) -> Bitmap (Y hacia abajo)
@@ -331,11 +336,31 @@ object PrecalNormalizedRegistration3250 {
                             }
                             val x3250=q3250.x3250+(if(stage3250==0)0 else roi.left)
                             val y3250=q3250.y3250+(if(stage3250==0)0 else roi.top)
+                            if(idx3250==iR03250)r03250=PointF(x3250,y3250)
+                            if(idx3250==iR1803250)r1803250=PointF(x3250,y3250)
                             if(idx3250==0)path3250.moveTo(x3250,y3250)
                             else path3250.lineTo(x3250,y3250)
                         }
                         path3250.close()
                         drawCanvas3250.drawPath(path3250,paint3250)
+                        val mark3250=Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                            style=Paint.Style.FILL
+                            textSize=if(stage3250==0)20f else 29f
+                            color=Color.YELLOW
+                        }
+                        fun marker3250(p3250:PointF?,name3250:String,color3250:Int) {
+                            if(p3250==null)return
+                            mark3250.color=color3250
+                            drawCanvas3250.drawCircle(p3250.x,p3250.y,if(stage3250==0)5f else 8f,mark3250)
+                            drawCanvas3250.drawText("$eyeLabel3250 $name3250",
+                                p3250.x+12f,p3250.y-10f,mark3250)
+                        }
+                        marker3250(r03250,"R0",Color.YELLOW)
+                        marker3250(r1803250,"R180",Color.CYAN)
+                        Log.i("FACE_FIL_CARDINAL_TRACE3250",
+                            "stage=$stage3250 eye=$eyeLabel3250 mirrored=${fit3250.mirrored3250} " +
+                            "sourceFit=${fit3250.center3250} R0=$r03250 R180=$r1803250 " +
+                            "faceProjectionMirrorX=true geometryPoints=${pp3250.size}")
                         return pp3250.size
                     }
                     // Mostrar el FIL REAL en las dos etapas previas, sin mezclarlo con mascara.
@@ -346,21 +371,21 @@ object PrecalNormalizedRegistration3250 {
                         }
                         sourceOverlay3250.setPixels(masked3250,0,source.width,0,0,source.width,source.height)
                         val c3250=Canvas(sourceOverlay3250)
-                        plot3250(photoFilOdMm3250,prior.right3250,poseOd3250,odLocal,c3250,0)
-                        plot3250(photoFilOiMm3250,prior.left3250,poseOi3250,oiLocal,c3250,0)
+                        plot3250(photoFilOdMm3250,prior.right3250,poseOd3250,odLocal,c3250,0,"OD")
+                        plot3250(photoFilOiMm3250,prior.left3250,poseOi3250,oiLocal,c3250,0,"OI")
                         PrecalRigidRadialAudit3250.savePng(ctx,sourceOverlay3250,
                             "PRECAL_TRUE_FIL_SOURCE_${System.currentTimeMillis()}.png")
                     }finally { sourceOverlay3250.recycle() }
                     val neutralOverlay3250=colorPhoto3250.copy(Bitmap.Config.ARGB_8888,true)
                     try {
                         val c3250=Canvas(neutralOverlay3250)
-                        plot3250(photoFilOdMm3250,prior.right3250,poseOd3250,odLocal,c3250,1)
-                        plot3250(photoFilOiMm3250,prior.left3250,poseOi3250,oiLocal,c3250,1)
+                        plot3250(photoFilOdMm3250,prior.right3250,poseOd3250,odLocal,c3250,1,"OD")
+                        plot3250(photoFilOiMm3250,prior.left3250,poseOi3250,oiLocal,c3250,1,"OI")
                         PrecalRigidRadialAudit3250.savePng(ctx,neutralOverlay3250,
                             "FACE_RGB_COLOR_FIL_BEFORE_POSE_${System.currentTimeMillis()}.png")
                     }finally { neutralOverlay3250.recycle() }
-                    val odCount3250=plot3250(photoFilOdMm3250,prior.right3250,poseOd3250,odLocal)
-                    val oiCount3250=plot3250(photoFilOiMm3250,prior.left3250,poseOi3250,oiLocal)
+                    val odCount3250=plot3250(photoFilOdMm3250,prior.right3250,poseOd3250,odLocal,eyeLabel3250="OD")
+                    val oiCount3250=plot3250(photoFilOiMm3250,prior.left3250,poseOi3250,oiLocal,eyeLabel3250="OI")
                     check(odCount3250>0&&oiCount3250>0)
                     PrecalRigidRadialAudit3250.savePng(ctx,result3250,
                         "FACE_RGB_COLOR_FIL_LAST_POSE_${System.currentTimeMillis()}.png")
