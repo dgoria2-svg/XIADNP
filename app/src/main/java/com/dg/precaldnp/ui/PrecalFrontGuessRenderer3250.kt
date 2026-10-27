@@ -4,6 +4,7 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Rect
+import com.dg.precaldnp.vision.FilContourBuilder3250
 import android.net.Uri
 import android.util.Log
 import com.dg.precaldnp.model.PrecalFrontalPrior3250
@@ -32,6 +33,8 @@ object PrecalFrontGuessRenderer3250 {
         referenceSource3250: String = "MEASURED_PUPIL_LINE",
         odPupilReal3250: Boolean = true, oiPupilReal3250: Boolean = true,
         midlineXAt3250: ((Float) -> Float)? = null,
+        photoFilOdMm3250:FilContourBuilder3250.ContourMm3250?=null,
+        photoFilOiMm3250:FilContourBuilder3250.ContourMm3250?=null,
         onRegistered3250: (PrecalGuidedEvidence3250.Frame3250) -> Unit = {}
     ): String? = runCatching {
         require(prior3250.width3250 > 0 && prior3250.height3250 > 0 &&
@@ -50,7 +53,8 @@ object PrecalFrontGuessRenderer3250 {
                 ctx3250,raw3250.identifiedEdgeU83250,raw3250.width3250,raw3250.height3250,
                 source3250,prior3250,od3250,oi3250,guess3250,roi3250,faceDepth3250,
                 poseRadialVeto3250,referenceSource3250,odPupilReal3250,oiPupilReal3250,captureId3250,
-                checkNotNull(midlineXAt3250){"Face sin midline"}))
+                checkNotNull(midlineXAt3250){"Face sin midline"},
+                photoFilOdMm3250,photoFilOiMm3250,still3250))
         } finally {
             source3250.recycle()
         }
