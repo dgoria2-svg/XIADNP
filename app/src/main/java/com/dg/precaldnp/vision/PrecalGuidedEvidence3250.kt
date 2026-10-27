@@ -1,5 +1,6 @@
 package com.dg.precaldnp.vision
 
+import android.graphics.PointF
 import java.util.PriorityQueue
 import kotlin.math.*
 
@@ -14,7 +15,9 @@ object PrecalGuidedEvidence3250 {
     data class Frame3250(val width3250:Int,val height3250:Int,val roiLeft3250:Int,val roiTop3250:Int,
         val fitMaskU83250:ByteArray,val pose3250:Pose3250,val available3250:Boolean,val boundary3250:Boolean,
         val referenceVersion3250:String="CROSS65_BILATERAL_V1",
-        val neutralPrecalMaskU83250:ByteArray?=null)
+        val neutralPrecalMaskU83250:ByteArray?=null,
+        val realFilOdRoi3250:List<PointF>?=null,
+        val realFilOiRoi3250:List<PointF>?=null)
     data class PolylineEvidence3250(val points3250:List<PointEvidence3250>,val pose3250:Pose3250,
         val referenceVersion3250:String="CROSS65_BILATERAL_V1") {
         fun segment3250(index:Int):SegmentEvidence3250? =
