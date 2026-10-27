@@ -1656,6 +1656,35 @@ object DnpFacePipeline3250 {
             }.onFailure { Log.w("PRECAL_GUIDED_EVIDENCE3250", "drawingSaved=false reason=${it.message}", it) }
         }
 
+        // Tres evidencias visuales con los mismos rayos por pupila y ojo:
+        // RGB crudo identificado (con veto ojo/ceja), FIT Precal y fusion.
+        // No alimentan posicionador, escala ni resultados.
+        if (DEBUG_PRECAL_GUIDED_IMAGE_3250 && activePrecalFrame3250 != null) {
+            runCatching {
+                PrecalRgbRadialFusionDebug3250.save3250(
+                    ctx3250 = ctx,
+                    frame3250 = activePrecalFrame3250,
+                    eyes3250 = listOf(
+                        PrecalRgbRadialFusionDebug3250.Eye3250(
+                            "OD", pm.pupilOdForRoi, pm.odOkReal,
+                            edgePackOd3250.roiRectGlobal3250,
+                            rgbHvOd3250.identifiedEdgeU83250,
+                            edgeAnatomyMasksOd3250.eyeIrisHardForPolysU83250,
+                            edgeAnatomyMasksOd3250.browRawMaskU83250
+                        ),
+                        PrecalRgbRadialFusionDebug3250.Eye3250(
+                            "OI", pm.pupilOiForRoi, pm.oiOkReal,
+                            edgePackOi3250.roiRectGlobal3250,
+                            rgbHvOi3250.identifiedEdgeU83250,
+                            edgeAnatomyMasksOi3250.eyeIrisHardForPolysU83250,
+                            edgeAnatomyMasksOi3250.browRawMaskU83250
+                        )
+                    )
+                )
+            }.onFailure { Log.w("RADIAL_RGB_PRECAL_FUSION3250",
+                "saved=false reason=${it.message}", it) }
+        }
+
         // NUEVO CIRCUITO FACE DIRECTO: cortar ANTES del radial V7/8/9/10.
         // La geometria metricamente conocida de Precal se proyecta en ESTA toma,
         // donde viven ambas pupilas. Medimos en pixeles el propio FIT magenta.
