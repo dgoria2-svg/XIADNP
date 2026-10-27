@@ -78,14 +78,6 @@ object PrecalGuidedEvidenceRenderer3250 {
             .put("eyes",rows)
         PrecalRigidRadialAudit3250.saveJson(ctx,"PRECAL_GUIDED_AUDIT_$stamp.json",audit.toString())
         val direct=origins.count{it.toInt()==1};val recovered=origins.count{it.toInt()==2}
-        fun save(pixels:IntArray,name:String,lines:List<String>) {
-            val bitmap=Bitmap.createBitmap(pixels,w,h,Bitmap.Config.ARGB_8888)
-            try {
-                drawTrueFil3250(Canvas(bitmap))
-                PrecalRigidRadialAudit3250.savePanel(ctx,bitmap,"${name}_$stamp.png",
-                    lines+listOf("VERDE VIVO=FIL OMA REAL 800 PUNTOS | MAGENTA=BOUNDARY FIT PRECAL"))
-            }finally{bitmap.recycle()}
-        }
         fun drawTrueFil3250(canvas3250:Canvas) {
             val paint3250=Paint(Paint.ANTI_ALIAS_FLAG).apply {
                 color=Color.rgb(30,255,65);style=Paint.Style.STROKE;strokeWidth=2.0f
@@ -100,6 +92,14 @@ object PrecalGuidedEvidenceRenderer3250 {
                 path3250.close()
                 canvas3250.drawPath(path3250,paint3250)
             }
+        }
+        fun save(pixels:IntArray,name:String,lines:List<String>) {
+            val bitmap=Bitmap.createBitmap(pixels,w,h,Bitmap.Config.ARGB_8888)
+            try {
+                drawTrueFil3250(Canvas(bitmap))
+                PrecalRigidRadialAudit3250.savePanel(ctx,bitmap,"${name}_$stamp.png",
+                    lines+listOf("VERDE VIVO=FIL OMA REAL 800 PUNTOS | MAGENTA=BOUNDARY FIT PRECAL"))
+            }finally{bitmap.recycle()}
         }
         // Output 1/2: fusión real RGB/NMS/Precal + evidencia roja descartada.
         save(IntArray(n){when{origins[it].toInt()==1->Color.WHITE;origins[it].toInt()==2->Color.GREEN;
