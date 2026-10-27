@@ -59,14 +59,16 @@ object PrecalRgbRadialFusionDebug3250 {
         }
         // Los dos inputs se consultan por separado, no desde la banda fusionada.
         fun hit3250(mask3250: ByteArray, x3250: Float, y3250: Float,
-            dx3250: Float, dy3250: Float, isRgb3250: Boolean): Impact3250? {
+            dx3250: Float, dy3250: Float, isRgb3250: Boolean, roi3250: Rect): Impact3250? {
             val max3250 = hypot(w3250.toDouble(), h3250.toDouble()).roundToInt()
             var lastX3250 = Int.MIN_VALUE
             var lastY3250 = Int.MIN_VALUE
             for (r3250 in 4..max3250) {
                 val xx3250 = (x3250 + dx3250 * r3250).roundToInt()
                 val yy3250 = (y3250 + dy3250 * r3250).roundToInt()
-                if (xx3250 !in 0 until w3250 || yy3250 !in 0 until h3250) break
+                if (xx3250 !in 0 until w3250 || yy3250 !in 0 until h3250 ||
+                    xx3250 + frame3250.roiLeft3250 !in roi3250.left until roi3250.right ||
+                    yy3250 + frame3250.roiTop3250 !in roi3250.top until roi3250.bottom) break
                 if (xx3250 == lastX3250 && yy3250 == lastY3250) continue
                 lastX3250 = xx3250; lastY3250 = yy3250
                 val idx3250 = yy3250 * w3250 + xx3250
@@ -119,9 +121,9 @@ object PrecalRgbRadialFusionDebug3250 {
                         val a3250 = degree3250 * PI / 180.0
                         val dx3250 = cos(a3250).toFloat()
                         val dy3250 = sin(a3250).toFloat()
-                        val rgbHit3250 = hit3250(rgb3250, px3250, py3250, dx3250, dy3250, true)
+                        val rgbHit3250 = hit3250(rgb3250, px3250, py3250, dx3250, dy3250, true, eye3250.roiGlobal3250)
                         val filHit3250 = hit3250(frame3250.fitMaskU83250, px3250, py3250,
-                            dx3250, dy3250, false)
+                            dx3250, dy3250, false, eye3250.roiGlobal3250)
                         if (panel3250 != 1 && rgbHit3250 != null) {
                             canvas3250.drawLine(px3250,py3250,rgbHit3250.x,rgbHit3250.y,ray3250)
                             canvas3250.drawCircle(rgbHit3250.x,rgbHit3250.y,2.2f,dotRgb3250)
