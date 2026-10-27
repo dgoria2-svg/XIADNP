@@ -190,6 +190,23 @@ object PrecalNormalizedRegistration3250 {
                     oiMask3250[i3250].toInt()!=0) (-1).toByte() else 0
             }
         }
+        // Referencia de entrada: mascara Precal sin patillas, normalizada una sola vez
+        // contra las cruces/ejes FIL y proyectada al sistema RGB SIN pose por ojo.
+        // Esta es la autoridad de R0/R180 para la auditoria; no un resultado del matcher.
+        val neutralInputMask3250=ByteArray(w*h)
+        for (i3250 in pixels.indices) {
+            if ((pixels[i3250] and 255)<=127) continue
+            val p3250=projection.map3250(Point3250(
+                (i3250%source.width).toFloat(),(i3250/source.width).toFloat()))
+            val x3250=p3250.x3250.roundToInt()
+            val y3250=p3250.y3250.roundToInt()
+            if(x3250 in 0 until w && y3250 in 0 until h)
+                neutralInputMask3250[y3250*w+x3250]=(-1).toByte()
+        }
+        Log.i("PRECAL_R0_INPUT3250","capture=$captureId source=FIT_BINARY_PRECAL_NORMALIZED " +
+            "posePerEyeApplied=false maskPixels=${neutralInputMask3250.count{it.toInt()!=0}} " +
+            "axis=SOURCE_NORMALIZED_FIL_R0_R180")
+
         val poseOd3250=matchOd3250.pose3250
         val poseOi3250=matchOi3250.pose3250
         val mask=combinedMask3250(poseOd3250,poseOi3250)
@@ -236,6 +253,6 @@ object PrecalNormalizedRegistration3250 {
             PrecalGuidedEvidence3250.Pose3250(0f,0f,0f,
                 projection.rimPxmm3250),
             accepted||debugProbe3250,!accepted&&!debugProbe3250,
-            prior.referenceVersion3250)
+            prior.referenceVersion3250,neutralInputMask3250)
     }
 }
