@@ -265,7 +265,7 @@ object PrecalNormalizedRegistration3250 {
                     fun plot3250(contour3250:FilContourBuilder3250.ContourMm3250,
                         fit3250:PrecalFrontalPrior3250.Fit3250,
                         pose3250:PrecalBinaryRadialPose3250.Pose3250,
-                        anchor3250:Point3250):Int {
+                        anchor3250:Point3250, drawCanvas3250:Canvas=canvas3250, stage3250:Int=2):Int {
                         val pp3250=contour3250.ptsMm
                         if(pp3250.size<16)return 0
                         // FIT de Precal es la referencia FIL en el espacio fuente
@@ -282,18 +282,43 @@ object PrecalNormalizedRegistration3250 {
                                 (xMm3250*c3250-yMm3250*si3250)*mm3250
                             val sy3250=fit3250.center3250.y3250+
                                 (xMm3250*si3250+yMm3250*c3250)*mm3250
-                            val neutral3250=projection.map3250(Point3250(sx3250,sy3250))
-                            val q3250=PrecalBinaryRadialPose3250.projectPoint3250(
-                                neutral3250,pose3250,anchor3250)
-                            val x3250=q3250.x3250+roi.left
-                            val y3250=q3250.y3250+roi.top
+                            val q3250=when(stage3250) {
+                                0 -> Point3250(sx3250,sy3250)
+                                1 -> projection.map3250(Point3250(sx3250,sy3250))
+                                else -> PrecalBinaryRadialPose3250.projectPoint3250(
+                                    projection.map3250(Point3250(sx3250,sy3250)),
+                                    pose3250,anchor3250)
+                            }
+                            val x3250=q3250.x3250+(if(stage3250==0)0 else roi.left)
+                            val y3250=q3250.y3250+(if(stage3250==0)0 else roi.top)
                             if(idx3250==0)path3250.moveTo(x3250,y3250)
                             else path3250.lineTo(x3250,y3250)
                         }
                         path3250.close()
-                        canvas3250.drawPath(path3250,paint3250)
+                        drawCanvas3250.drawPath(path3250,paint3250)
                         return pp3250.size
                     }
+                    // Mostrar el FIL REAL en las dos etapas previas, sin mezclarlo con mascara.
+                    val sourceOverlay3250=Bitmap.createBitmap(source.width,source.height,Bitmap.Config.ARGB_8888)
+                    try {
+                        val masked3250=IntArray(pixels.size){ index3250 ->
+                            if((pixels[index3250] and 255)>127) Color.rgb(182,39,140) else Color.BLACK
+                        }
+                        sourceOverlay3250.setPixels(masked3250,0,source.width,0,0,source.width,source.height)
+                        val c3250=Canvas(sourceOverlay3250)
+                        plot3250(photoFilOdMm3250,prior.right3250,poseOd3250,odLocal,c3250,0)
+                        plot3250(photoFilOiMm3250,prior.left3250,poseOi3250,oiLocal,c3250,0)
+                        PrecalRigidRadialAudit3250.savePng(ctx,sourceOverlay3250,
+                            "PRECAL_TRUE_FIL_SOURCE_${System.currentTimeMillis()}.png")
+                    }finally { sourceOverlay3250.recycle() }
+                    val neutralOverlay3250=colorPhoto3250.copy(Bitmap.Config.ARGB_8888,true)
+                    try {
+                        val c3250=Canvas(neutralOverlay3250)
+                        plot3250(photoFilOdMm3250,prior.right3250,poseOd3250,odLocal,c3250,1)
+                        plot3250(photoFilOiMm3250,prior.left3250,poseOi3250,oiLocal,c3250,1)
+                        PrecalRigidRadialAudit3250.savePng(ctx,neutralOverlay3250,
+                            "FACE_RGB_COLOR_FIL_BEFORE_POSE_${System.currentTimeMillis()}.png")
+                    }finally { neutralOverlay3250.recycle() }
                     val odCount3250=plot3250(photoFilOdMm3250,prior.right3250,poseOd3250,odLocal)
                     val oiCount3250=plot3250(photoFilOiMm3250,prior.left3250,poseOi3250,oiLocal)
                     check(odCount3250>0&&oiCount3250>0)
