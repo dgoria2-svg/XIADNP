@@ -196,72 +196,19 @@ object PrecalNormalizedRegistration3250 {
         val accepted=matchOd3250.accepted3250 && !matchOd3250.boundary3250 &&
             matchOi3250.accepted3250 && !matchOi3250.boundary3250 &&
             mask.any{it.toInt()!=0}
-        val initialPose3250=PrecalBinaryRadialPose3250.Pose3250()
-        if((ctx.applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE)!=0)runCatching {
-            val midline3250:(Float)->Float={y->midlineXAt(y+roi.top)-roi.left}
-            val legend3250="Blanco RGB | Celeste Precal | Verde RGB explica Precal"
-            // Dibujos comparables, RGB original fijo, SOLO cambia escala.
-            // Estos dos paneles BEFORE no usan pose optimizada.
-            scales3250.forEach { candidate3250 ->
-                val preview3250=combinedMask3250(
-                    initialPose3250,initialPose3250,candidate3250.projection3250)
-                PrecalNormalizedAxesRenderer3250.saveFace3250(
-                    ctx,binary,preview3250,w,h,odLocal,oiLocal,target,midline3250,
-                    listOf("PRECAL ${candidate3250.name3250} | accepted=${candidate3250.accepted3250}",
-                        legend3250,
-                        "guess=$guess faceZ=$z pxmm=${candidate3250.projection3250.rimPxmm3250}",
-                        "OD=${candidate3250.od3250.best3250.od3250.coverage3250} " +
-                            "OI=${candidate3250.oi3250.best3250.oi3250.coverage3250} " +
-                            "winner=${candidate3250===winner3250}"),
-                    stage3250="SCALE_${candidate3250.name3250}",
-                    pivot3250=odLocal,target3250=oiLocal)
-            }
-            val before3250=combinedMask3250(initialPose3250,initialPose3250)
-            val bridgeOd3250=PrecalBinaryRadialPose3250.projectPoint3250(
-                target,poseOd3250,odLocal)
-            val bridgeOi3250=PrecalBinaryRadialPose3250.projectPoint3250(
-                target,poseOi3250,oiLocal)
-            val bridgeSeparation3250=kotlin.math.hypot(
-                bridgeOd3250.x3250-bridgeOi3250.x3250,
-                bridgeOd3250.y3250-bridgeOi3250.y3250)
-            Log.i("PRECAL_PER_EYE_POSE3250",
-                "bridgeOd=$bridgeOd3250 bridgeOi=$bridgeOi3250 " +
-                "bridgeDisagreementPx=$bridgeSeparation3250 " +
-                "bridgeDisagreementMm=${bridgeSeparation3250/projection.rimPxmm3250}")
-            PrecalNormalizedAxesRenderer3250.saveFace3250(
-                ctx,binary,before3250,w,h,odLocal,oiLocal,target,midline3250,
-                listOf("BEFORE OD+OI independientes | accepted=$accepted",legend3250,
-                    "OD 0/0/0 | OI 0/0/0","Z=$z pxmm=${projection.rimPxmm3250}"),
-                stage3250="BEFORE_PER_EYE",pivot3250=odLocal,target3250=oiLocal)
-            PrecalNormalizedAxesRenderer3250.saveFace3250(
-                ctx,binary,projectEyeMask3250(true,poseOd3250),w,h,
-                odLocal,oiLocal,bridgeOd3250,midline3250,
-                listOf("AFTER OD | accepted=${matchOd3250.accepted3250}",legend3250,
-                    "OD tx=${poseOd3250.tx3250} ty=${poseOd3250.ty3250} " +
-                        "roll=${poseOd3250.rotation3250}",
-                    "coverage=${matchOd3250.best3250.od3250.coverage3250} " +
-                        "bottom=${matchOd3250.best3250.od3250.bottomCoverage3250}"),
-                stage3250="AFTER_OD",pivot3250=odLocal,target3250=target)
-            PrecalNormalizedAxesRenderer3250.saveFace3250(
-                ctx,binary,projectEyeMask3250(false,poseOi3250),w,h,
-                odLocal,oiLocal,bridgeOi3250,midline3250,
-                listOf("AFTER OI | accepted=${matchOi3250.accepted3250}",legend3250,
-                    "OI tx=${poseOi3250.tx3250} ty=${poseOi3250.ty3250} " +
-                        "roll=${poseOi3250.rotation3250}",
-                    "coverage=${matchOi3250.best3250.oi3250.coverage3250} " +
-                        "bottom=${matchOi3250.best3250.oi3250.bottomCoverage3250}"),
-                stage3250="AFTER_OI",pivot3250=oiLocal,target3250=target)
-            PrecalNormalizedAxesRenderer3250.saveFace3250(
-                ctx,binary,mask,w,h,odLocal,oiLocal,
-                Point3250((bridgeOd3250.x3250+bridgeOi3250.x3250)*.5f,
-                    (bridgeOd3250.y3250+bridgeOi3250.y3250)*.5f),midline3250,
-                listOf("AFTER OD+OI independientes | accepted=$accepted",legend3250,
-                    "OD=(${poseOd3250.tx3250},${poseOd3250.ty3250}," +
-                        "${poseOd3250.rotation3250}deg)",
-                    "OI=(${poseOi3250.tx3250},${poseOi3250.ty3250}," +
-                        "${poseOi3250.rotation3250}deg)"),
-                stage3250="AFTER_PER_EYE",pivot3250=odLocal,target3250=oiLocal)
-        }.onFailure{Log.w("PRECAL_PER_EYE_POSE3250","dumpFailed=${it.message}",it)}
+        // Mantener auditoria numerica de pose/puente, sin 5+ PNG auxiliares.
+        // Los unicos paneles FACE se exportan en PrecalGuidedEvidenceRenderer3250.
+        val bridgeOd3250=PrecalBinaryRadialPose3250.projectPoint3250(
+            target,poseOd3250,odLocal)
+        val bridgeOi3250=PrecalBinaryRadialPose3250.projectPoint3250(
+            target,poseOi3250,oiLocal)
+        val bridgeSeparation3250=kotlin.math.hypot(
+            bridgeOd3250.x3250-bridgeOi3250.x3250,
+            bridgeOd3250.y3250-bridgeOi3250.y3250)
+        Log.i("PRECAL_PER_EYE_POSE3250",
+            "bridgeOd=$bridgeOd3250 bridgeOi=$bridgeOi3250 " +
+            "bridgeDisagreementPx=$bridgeSeparation3250 " +
+            "bridgeDisagreementMm=${bridgeSeparation3250/projection.rimPxmm3250}")
         Log.i("PRECAL_NORMALIZED_RGB3250","accepted=$accepted " +
             "mode=RADIAL_PER_EYE sourceAxes=FIL_NORMALIZED " +
             "scaleWinner=${winner3250.name3250} bridgeMm=${prior.bridgeGapMm3250} sourcePxmm=${prior.pxPerMm3250} " +

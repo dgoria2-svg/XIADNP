@@ -3,6 +3,9 @@ package com.dg.precaldnp.ui
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Color
+import android.graphics.Canvas
+import android.graphics.Paint
+import android.graphics.PointF
 import android.util.Log
 import com.dg.precaldnp.vision.PrecalGuidedEvidence3250
 import com.dg.precaldnp.vision.EdgeMapPolylineDebug3250
@@ -13,7 +16,10 @@ import kotlin.math.roundToInt
 object PrecalGuidedEvidenceRenderer3250 {
     data class Eye3250(val side3250:String,val left3250:Int,val top3250:Int,
         val evidence3250:PrecalGuidedEvidence3250.Result3250,val polys3250:List<EdgeMapPolylineDebug3250.Polyline3250>)
-    fun save3250(ctx:Context,frame:PrecalGuidedEvidence3250.Frame3250,eyes:List<Eye3250>) {
+    fun save3250(ctx:Context,frame:PrecalGuidedEvidence3250.Frame3250,eyes:List<Eye3250>,
+        odPupilGlobal3250:PointF,oiPupilGlobal3250:PointF,
+        odPupilReal3250:Boolean,oiPupilReal3250:Boolean,
+        hboxMm3250:Float,faceScaleOd3250:Float,faceScaleOi3250:Float) {
         if(eyes.isEmpty())return
         val w=frame.width3250;val h=frame.height3250;val n=w*h
         val origins=ByteArray(n);val rejected=ByteArray(n);val priorOnly=frame.fitMaskU83250.copyOf()
@@ -76,17 +82,127 @@ object PrecalGuidedEvidenceRenderer3250 {
             val bitmap=Bitmap.createBitmap(pixels,w,h,Bitmap.Config.ARGB_8888)
             try {PrecalRigidRadialAudit3250.savePanel(ctx,bitmap,"${name}_$stamp.png",lines)}finally{bitmap.recycle()}
         }
-        val binaryBitmap=Bitmap.createBitmap(IntArray(n){if(origins[it].toInt()!=0)Color.WHITE else Color.BLACK},w,h,Bitmap.Config.ARGB_8888)
-        try {PrecalRigidRadialAudit3250.savePng(ctx,binaryBitmap,"PRECAL_GUIDED_BINARY_$stamp.png")}finally{binaryBitmap.recycle()}
+        // Output 1/2: fusión real RGB/NMS/Precal + evidencia roja descartada.
         save(IntArray(n){when{origins[it].toInt()==1->Color.WHITE;origins[it].toInt()==2->Color.GREEN;
-            origins[it].toInt()==3->Color.CYAN;rejected[it].toInt()!=0->Color.rgb(150,55,55);else->Color.BLACK}},
+            origins[it].toInt()==3->Color.CYAN;rejected[it].toInt()!=0->Color.RED;else->Color.BLACK}},
             "PRECAL_GUIDED_EVIDENCE",listOf("BANDA BLANCO + CELESTE -> POLILINEAS | una pose bilateral",
                 "Blanco: DNP | Verde: NMS recuperado | Celeste: Precal proyectado | Rojo: fuera de seleccion",
-                "Union directa de imagen y Precal | sin filtro estructural ni periocular posterior",
-                "DNP=$direct NMS=$recovered Precal=$projected | Tx=${pose.txPx3250} Ty=${pose.tyPx3250} giro=${pose.rotationDeg3250}"))
-        save(polysPixels,"PRECAL_GUIDED_POLYS",listOf("POLILINEAS ENTREGADAS AL RADIAL",
-            "Blanco: DNP | Verde: NMS | Celeste: Precal | contornos completos de la banda",
-            "Polys=${eyes.sumOf{it.polys3250.size}} | sigue el recorrido actual V9/V10"))
+                "DNP=$direct NMS=$recovered Precal=$projected"))
+
+        // Output 2/2: EXACTA selección de polilíneas oficiales, el FIL registrado
+        // representado por el limite de fitMask en MAGENTA, pupilas medidas (no inventadas).
+        // Ninguna coordenada nace del render: todas usan el mismo ROI global/frame.
+        // Conservar tambien descarte rojo en la visualizacion de polilineas.
+        // El rojo es solamente diagnostico: no alimenta el radial.
+        for(i3250 in 0 until n) {
+            if(polysPixels[i3250]==Color.BLACK && rejected[i3250].toInt()!=0)
+                polysPixels[i3250]=Color.RED
+        }
+        val overlay3250=Bitmap.createBitmap(w,h,Bitmap.Config.ARGB_8888).apply {
+            setPixels(polysPixels,0,w,0,0,w,h)
+        }
+        try {
+            val canvas3250=Canvas(overlay3250)
+            val line3250=Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color=Color.MAGENTA;style=Paint.Style.FILL
+            }
+            val fit3250=frame.fitMaskU83250
+            // Borde interior del FIL proyectado: nunca se usa el color del dibujo
+            // para calcular geometría. Es una visualización del FIT Precal en FACE.
+            var boundaryCount3250=0
+            for(y3250 in 1 until h-1)for(x3250 in 1 until w-1) {
+                val k3250=y3250*w+x3250
+                if(fit3250[k3250].toInt()==0)continue
+                if(fit3250[k3250-1].toInt()==0 ||
+                    fit3250[k3250+1].toInt()==0 ||
+                    fit3250[k3250-w].toInt()==0 ||
+                    fit3250[k3250+w].toInt()==0) {
+                    canvas3250.drawPoint(x3250.toFloat(),y3250.toFloat(),line3250)
+                    boundaryCount3250++
+                }
+            }
+            val pupilPaint3250=Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color=Color.YELLOW;strokeWidth=2.5f;style=Paint.Style.STROKE
+            }
+            val pupilFill3250=Paint(Paint.ANTI_ALIAS_FLAG).apply{
+                color=Color.YELLOW;style=Paint.Style.FILL
+            }
+            val pupils3250=listOf(
+                Triple("OD",odPupilGlobal3250,odPupilReal3250),
+                Triple("OI",oiPupilGlobal3250,oiPupilReal3250))
+            if(odPupilReal3250 && oiPupilReal3250) {
+                val odx3250=odPupilGlobal3250.x-frame.roiLeft3250
+                val ody3250=odPupilGlobal3250.y-frame.roiTop3250
+                val oix3250=oiPupilGlobal3250.x-frame.roiLeft3250
+                val oiy3250=oiPupilGlobal3250.y-frame.roiTop3250
+                if(listOf(odx3250,ody3250,oix3250,oiy3250).all{it.isFinite()}) {
+                    val axis3250=Paint(Paint.ANTI_ALIAS_FLAG).apply{
+                        color=Color.YELLOW;strokeWidth=1.25f
+                    }
+                    canvas3250.drawLine(odx3250,ody3250,oix3250,oiy3250,axis3250)
+                }
+            }
+            val auditEyes3250=JSONArray()
+            for((side3250,p3250,real3250) in pupils3250) {
+                val px3250=p3250.x-frame.roiLeft3250
+                val py3250=p3250.y-frame.roiTop3250
+                val validCoord3250=real3250 && px3250.isFinite() && py3250.isFinite() &&
+                    px3250>=0f && py3250>=0f && px3250<w && py3250<h
+                val item3250=JSONObject().put("eye",side3250)
+                    .put("pupilReal",real3250).put("pupilGlobalX",p3250.x.toDouble())
+                    .put("pupilGlobalY",p3250.y.toDouble())
+                    .put("pupilInsideFrame",validCoord3250)
+                if(validCoord3250) {
+                    canvas3250.drawCircle(px3250,py3250,6f,pupilPaint3250)
+                    canvas3250.drawCircle(px3250,py3250,2f,pupilFill3250)
+                    canvas3250.drawLine(px3250-11f,py3250,px3250+11f,py3250,pupilPaint3250)
+                    canvas3250.drawLine(px3250,py3250-11f,px3250,py3250+11f,pupilPaint3250)
+                    // Dos cruces y FIL ya proyectado: medimos el ancho a nivel
+                    // pupilar sin crear otro detector ni desplazar el contorno.
+                    // Los extremos se toman sobre el FIT del ojo correspondiente.
+                    val eye3250=eyes.firstOrNull { it.side3250==side3250 }
+                    val yy3250=py3250.roundToInt().coerceIn(0,h-1)
+                    val leftBound3250=if(eye3250!=null)
+                        (eye3250.left3250-frame.roiLeft3250).coerceIn(0,w-1) else 0
+                    val rightBound3250=if(eye3250!=null)
+                        (eye3250.left3250+eye3250.evidence3250.width3250-1-frame.roiLeft3250)
+                            .coerceIn(leftBound3250,w-1) else w-1
+                    val xs3250=(leftBound3250..rightBound3250).filter { x3250 ->
+                        fit3250[yy3250*w+x3250].toInt()!=0
+                    }
+                    val scale3250=if(side3250=="OD")faceScaleOd3250 else faceScaleOi3250
+                    if(xs3250.size>=2 && scale3250.isFinite() && scale3250>0f &&
+                        hboxMm3250.isFinite() && hboxMm3250>0f) {
+                        val left3250=xs3250.first().toFloat()
+                        val right3250=xs3250.last().toFloat()
+                        val width3250=right3250-left3250
+                        item3250.put("filLeftGlobalX",left3250+frame.roiLeft3250)
+                            .put("filRightGlobalX",right3250+frame.roiLeft3250)
+                            .put("filRowWidthPx",width3250.toDouble())
+                            .put("facePxMm",scale3250.toDouble())
+                            .put("pupilToLeftMm",((px3250-left3250)/scale3250).toDouble())
+                            .put("pupilToRightMm",((right3250-px3250)/scale3250).toDouble())
+                        Log.i("FACE_FIL_PUPIL_MEASURE3250",
+                            "eye=$side3250 rowPx=$yy3250 pupilX=$px3250 " +
+                            "filLeft=$left3250 filRight=$right3250 " +
+                            "facePxmm=$scale3250 leftMm=${(px3250-left3250)/scale3250} " +
+                            "rightMm=${(right3250-px3250)/scale3250} " +
+                            "status=DIAGNOSTIC_ONLY")
+                    }else item3250.put("measurementStatus","NO_VALID_ROW_OR_FACE_SCALE")
+                }else item3250.put("measurementStatus","NO_REAL_PUPIL")
+                auditEyes3250.put(item3250)
+            }
+            PrecalRigidRadialAudit3250.saveJson(ctx,"FACE_FIL_PUPILS_$stamp.json",
+                JSONObject().put("source","FUSED_POLYLINES_PLUS_REGISTERED_PRECAL_FIT")
+                    .put("authority","DIAGNOSTIC_ONLY")
+                    .put("filProjectionPxmm",frame.pose3250.lockedPxmm3250.toDouble())
+                    .put("pupils",auditEyes3250).toString())
+            PrecalRigidRadialAudit3250.savePanel(ctx,overlay3250,
+                "PRECAL_GUIDED_POLYS_FIL_PUPILS_$stamp.png",listOf(
+                    "POLILINEAS RADIAL | MAGENTA=FIL PROYECTADO | AMARILLO=PUPILAS REALES",
+                    "BLANCO=RGB | CELESTE=PRECAL | MEDIDA SOBRE FIT EN FILA PUPILAR",
+                    "FIL boundary px=$boundaryCount3250 | authority=DIAGNOSTIC_ONLY"))
+        }finally{overlay3250.recycle()}
         Log.d("PRECAL_GUIDED_EVIDENCE3250","saved=true direct=$direct recovered=$recovered "+
             "polys=${eyes.sumOf{it.polys3250.size}} estimatedPixelsToRadial=$projected transformCount=1 structuralFilter=false periocularFilter=false")
     }

@@ -1548,6 +1548,43 @@ object DnpFacePipeline3250 {
         val officialEdgePolysOd3250=edgePolysOd3250.polylines
         val officialEdgePolysOi3250=edgePolysOi3250.polylines
 
+        // FACE: medir HBOX desde la fusion YA construida. El celeste ubica el
+        // corredor pero no vota: solamente blanco DNP + verde NMS recuperado.
+        // La escala fisica Precal no se toca ni se adopta como escala FACE.
+        val fusedFaceOd3250 = com.dg.precaldnp.vision.FaceFusedGeometry3250.measure3250(
+            "OD", checkNotNull(activePrecalFrame3250), checkNotNull(selectedBand3250),
+            edgePackOd3250.roiRectGlobal3250, filHboxMm.toFloat()
+        )
+        val fusedFaceOi3250 = com.dg.precaldnp.vision.FaceFusedGeometry3250.measure3250(
+            "OI", checkNotNull(activePrecalFrame3250), checkNotNull(selectedBand3250),
+            edgePackOi3250.roiRectGlobal3250, filHboxMm.toFloat()
+        )
+        val fusedScaleAgreement3250 =
+            fusedFaceOd3250.valid3250 && fusedFaceOi3250.valid3250 &&
+            kotlin.math.abs(fusedFaceOd3250.facePxmm3250 - fusedFaceOi3250.facePxmm3250) /
+                ((fusedFaceOd3250.facePxmm3250 + fusedFaceOi3250.facePxmm3250) * 0.5f) <= 0.08f
+        val facePxmmOd3250 = if (fusedScaleAgreement3250) fusedFaceOd3250.facePxmm3250
+                            else roiSrc.pxPerMmGuessFace
+        val facePxmmOi3250 = if (fusedScaleAgreement3250) fusedFaceOi3250.facePxmm3250
+                            else roiSrc.pxPerMmGuessFace
+        for (measured3250 in listOf(fusedFaceOd3250, fusedFaceOi3250)) {
+            Log.i(TAG, "FACE_FUSED_HBOX3250[${measured3250.eye3250}] " +
+                "valid=${measured3250.valid3250} reason=${measured3250.reason3250} " +
+                "projectedW=${measured3250.projectedWidthPx3250} " +
+                "observedW=${measured3250.measuredWidthPx3250} " +
+                "observedPxmm=${measured3250.facePxmm3250} " +
+                "leftX=${measured3250.leftXGlobal3250} " +
+                "rightX=${measured3250.rightXGlobal3250} " +
+                "rows=${measured3250.leftRows3250}/${measured3250.rightRows3250} " +
+                "spans=${measured3250.leftSpanPx3250}/${measured3250.rightSpanPx3250}")
+        }
+        Log.i(TAG, "FACE_FUSED_SCALE_AUTHORITY3250 enabled=$fusedScaleAgreement3250 " +
+            "precalProjectedPxmm=${activePrecalFrame3250.pose3250.lockedPxmm3250} " +
+            "guessPxmm=${roiSrc.pxPerMmGuessFace} " +
+            "odFacePxmm=$facePxmmOd3250 oiFacePxmm=$facePxmmOi3250 " +
+            "source=WHITE_GREEN_OBSERVED_ONLY fallback=LEGACY_GUESS " +
+            "filGeometryUnchanged=true cyanVotes=0")
+
         if (DEBUG_SHAVER_AUDIT_3250) {
             fun dumpShaver3250(
                 side3250:String,
@@ -1611,7 +1648,11 @@ object DnpFacePipeline3250 {
                     add(PrecalGuidedEvidenceRenderer3250.Eye3250("OI",
                         edgePackOi3250.roiRectGlobal3250.left, edgePackOi3250.roiRectGlobal3250.top, guidedEvidenceOi3250, officialEdgePolysOi3250))
                 }
-                PrecalGuidedEvidenceRenderer3250.save3250(ctx, activePrecalFrame3250, eyes3250)
+                PrecalGuidedEvidenceRenderer3250.save3250(
+                    ctx,activePrecalFrame3250,eyes3250,
+                    pm.pupilOdForRoi,pm.pupilOiForRoi,pm.odOkReal,pm.oiOkReal,
+                    filHboxMm.toFloat(),facePxmmOd3250,facePxmmOi3250
+                )
             }.onFailure { Log.w("PRECAL_GUIDED_EVIDENCE3250", "drawingSaved=false reason=${it.message}", it) }
         }
 
@@ -1738,7 +1779,7 @@ object DnpFacePipeline3250 {
 
                     pupilLocal3250 = preSeedPupilOdLocal3250,
                     filSeedPtsLocal3250 = filPriorOd3250.ptsLocal3250,
-                    pxPerMmSeed3250 = roiSrc.pxPerMmGuessFace,
+                    pxPerMmSeed3250 = facePxmmOd3250,
                     hboxMm3250 = filHboxMm.toFloat(),
                     vboxMm3250 = filVboxMm.toFloat(),
                     debugDump3250 = DEBUG_DNP_V2_SIX_IMAGES_3250,
@@ -1766,7 +1807,7 @@ object DnpFacePipeline3250 {
 
                     pupilLocal3250 = preSeedPupilOiLocal3250,
                     filSeedPtsLocal3250 = filPriorOi3250.ptsLocal3250,
-                    pxPerMmSeed3250 = roiSrc.pxPerMmGuessFace,
+                    pxPerMmSeed3250 = facePxmmOi3250,
                     hboxMm3250 = filHboxMm.toFloat(),
                     vboxMm3250 = filVboxMm.toFloat(),
                     debugDump3250 = DEBUG_DNP_V2_SIX_IMAGES_3250,
@@ -1985,7 +2026,7 @@ object DnpFacePipeline3250 {
                 pupilY3250 = preSeedPupilOdLocal3250.y,
                 midlineX3250 = midlineOdXLocal3250,
                 hboxInnerMm3250 = filHboxMm.toFloat(),
-                pxPerMmGuess3250 = roiSrc.pxPerMmGuessFace,
+                pxPerMmGuess3250 = facePxmmOd3250,
                 filAxisToHboxDyMm3250 = filAxisToHboxDyOdMm3250,
 
                 // Camino FIRST original: se conserva intacto.
@@ -2080,7 +2121,7 @@ object DnpFacePipeline3250 {
                 pupilY3250 = preSeedPupilOiLocal3250.y,
                 midlineX3250 = midlineOiXLocal3250,
                 hboxInnerMm3250 = filHboxMm.toFloat(),
-                pxPerMmGuess3250 = roiSrc.pxPerMmGuessFace,
+                pxPerMmGuess3250 = facePxmmOi3250,
                 filAxisToHboxDyMm3250 = filAxisToHboxDyOiMm3250,
 
                 // Camino FIRST original: se conserva intacto.
@@ -2572,30 +2613,9 @@ object DnpFacePipeline3250 {
             }
         }
 
-        // DIBUJOS V8->V10 SHADOW: misma foto, mismos limites y polilineas.
-        v10FromV8Output3250?.drawableFit3250?.let { shadowFit3250 ->
-            dumpV8PolysV10Audit3250(
-                "OD_FROM_V8",edgePackOd3250.roiRectGlobal3250,officialEdgePolysOd3250,
-                radialHoleSelectionOd3250.arcLimitsAudit3250?.localV8SelectedPair3250,
-                shadowFit3250.placedOdUsed,shadowFit3250.pxPerMmOd3250
-            )
-            dumpV8PolysV10Audit3250(
-                "OI_FROM_V8",edgePackOi3250.roiRectGlobal3250,officialEdgePolysOi3250,
-                radialHoleSelectionOi3250.arcLimitsAudit3250?.localV8SelectedPair3250,
-                shadowFit3250.placedOiUsed,shadowFit3250.pxPerMmOi3250
-            )
-        }
-        dumpV8PolysV10Audit3250(
-            "OD", edgePackOd3250.roiRectGlobal3250, officialEdgePolysOd3250,
-            radialHoleSelectionOd3250.arcLimitsAudit3250?.localV8SelectedPair3250,
-            fitForUi3250.placedOdUsed, fitForUi3250.pxPerMmOd3250
-        )
-        dumpV8PolysV10Audit3250(
-            "OI", edgePackOi3250.roiRectGlobal3250, officialEdgePolysOi3250,
-            radialHoleSelectionOi3250.arcLimitsAudit3250?.localV8SelectedPair3250,
-            fitForUi3250.placedOiUsed, fitForUi3250.pxPerMmOi3250
-        )
-
+        // Auditorias V8/V10 PNG retiradas: la unica inspeccion grafica de
+        // FACE conserva PRECAL_GUIDED_EVIDENCE + PRECAL_GUIDED_POLYS_FIL_PUPILS.
+        // El calculo V8/V9/V10 y sus logs se mantienen sin modificar.
         // V8/V9 fijan la escala; V10 corrige solamente la pose del aro.
         // No alteramos su resultado crudo; Z solo modifica unidades para
         // DNP (plano pupilar) y puente fotografico (pared nasal anterior).

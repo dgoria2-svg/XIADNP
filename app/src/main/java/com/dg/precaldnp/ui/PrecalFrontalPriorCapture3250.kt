@@ -178,19 +178,9 @@ object PrecalFrontalPriorCapture3250 {
             val bitmap=Bitmap.createBitmap(pixels,normalization3250.width3250,normalization3250.height3250,Bitmap.Config.ARGB_8888)
             try {
                 file.outputStream().use { check(bitmap.compress(Bitmap.CompressFormat.PNG,100,it)) }
-                // Dos vistas comparables: RAW = toda la evidencia frontal;
-                // SOURCE = la evidencia seleccionada con la guia FIL.
-                // Solo DEBUG, sin recomputar ningun EdgeMap ni FIL.
-                if ((prefix == "front" || prefix == "front_raw") &&
-                    (ctx3250.applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0) {
-                    val galleryName3250 = if (prefix == "front_raw")
-                        "PRECAL_FRONT_RAW_$stamp3250.png"
-                    else "PRECAL_FRONT_SOURCE_$stamp3250.png"
-                    runCatching {
-                        PrecalRigidRadialAudit3250.savePng(ctx3250, bitmap, galleryName3250)
-                    }.onFailure { Log.w("PRECAL_FRONT_PRIOR3250",
-                        "galleryExportFailed=${it.message}", it) }
-                }
+                // Conservar el PNG en cache privada para el pipeline.
+                // No exportar RAW/SOURCE a galeria: solo se muestran los dos
+                // paneles posteriores a la fusion en FACE.
             } finally { bitmap.recycle() }
             return uri3250(file)
         }
@@ -246,9 +236,7 @@ object PrecalFrontalPriorCapture3250 {
             "leftSupport=${left3250.support3250} rightSupport=${right3250.support3250} "+
             "leftRadial=${prior3250.radialLeft3250.count{it!=null}} rightRadial=${prior3250.radialRight3250.count{it!=null}} "+
             "crossVeto=true reference=CROSS65_BILATERAL_V1 source=$sourceUri3250")
-        if((ctx3250.applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE)!=0)
-            runCatching{PrecalNormalizedAxesRenderer3250.save3250(ctx3250,prior3250)}
-                .onFailure{Log.w("PRECAL_FIL_AXES3250","dumpFailed=${it.message}")}
+        // PRECAL_FIL_AXES sigue calculado en prior; se omite solo el PNG de galeria.
         prior3250
     }.getOrElse {
         Log.w("PRECAL_FRONT_PRIOR3250","saved=false reason=${it.message}",it)
