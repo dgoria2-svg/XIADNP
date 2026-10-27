@@ -98,7 +98,9 @@ object PrecalGuidedEvidenceRenderer3250 {
             if(polysPixels[i3250]==Color.BLACK && rejected[i3250].toInt()!=0)
                 polysPixels[i3250]=Color.RED
         }
-        val overlay3250=Bitmap.createBitmap(polysPixels,w,h,Bitmap.Config.ARGB_8888)
+        val overlay3250=Bitmap.createBitmap(w,h,Bitmap.Config.ARGB_8888).apply {
+            setPixels(polysPixels,0,w,0,0,w,h)
+        }
         try {
             val canvas3250=Canvas(overlay3250)
             val line3250=Paint(Paint.ANTI_ALIAS_FLAG).apply {
