@@ -220,10 +220,51 @@ object PrecalNormalizedRegistration3250 {
 
         val poseOd3250=matchOd3250.pose3250
         val poseOi3250=matchOi3250.pose3250
-        val mask=combinedMask3250(poseOd3250,poseOi3250)
+        // OD y OI proponen poses independientes. El puente, en cambio,
+        // pertenece a UNA UNICA geometria original: no se divide al publicar.
+        val neutralOdCenter3250=projection.map3250(prior.right3250.center3250)
+        val neutralOiCenter3250=projection.map3250(prior.left3250.center3250)
+        val reconstruction3250=PrecalBilateralReconstruction3250.solve3250(
+            neutralBridge3250=target,
+            neutralOd3250=neutralOdCenter3250,
+            neutralOi3250=neutralOiCenter3250,
+            pupilOd3250=odLocal,
+            pupilOi3250=oiLocal,
+            odPose3250=poseOd3250,
+            oiPose3250=poseOi3250,
+            odWeight3250=matchOd3250.best3250.od3250.coverage3250,
+            oiWeight3250=matchOi3250.best3250.oi3250.coverage3250,
+            maxResidualPx3250=projection.rimPxmm3250*0.30f)
+        // Sin recorte por ojo. Cada pixel observado del frente se transforma
+        // una sola vez. La continuidad del puente queda preservada por construccion.
+        val mask=ByteArray(w*h)
+        for(i3250 in pixels.indices) {
+            if((pixels[i3250] and 255)<=127)continue
+            val src3250=Point3250((i3250%source.width).toFloat(),
+                (i3250/source.width).toFloat())
+            val p3250=projection.map3250(src3250)
+            val q3250=reconstruction3250.map3250(p3250,target)
+            val xx3250=q3250.x3250.roundToInt()
+            val yy3250=q3250.y3250.roundToInt()
+            if(xx3250 in 0 until w && yy3250 in 0 until h)
+                mask[yy3250*w+xx3250]=(-1).toByte()
+        }
         val accepted=matchOd3250.accepted3250 && !matchOd3250.boundary3250 &&
             matchOi3250.accepted3250 && !matchOi3250.boundary3250 &&
+            reconstruction3250.compatible3250 &&
             mask.any{it.toInt()!=0}
+        Log.i("PRECAL_BILATERAL_REBUILD3250",
+            "capture=$captureId rigid=true source=UNCUT_PRECAL_FIT " +
+            "odCandidate=(${poseOd3250.tx3250},${poseOd3250.ty3250},${poseOd3250.rotation3250}) " +
+            "oiCandidate=(${poseOi3250.tx3250},${poseOi3250.ty3250},${poseOi3250.rotation3250}) " +
+            "finalRotDeg=${reconstruction3250.rotationDeg3250} " +
+            "bridgeFinal=${reconstruction3250.bridgePosition3250} " +
+            "residualOdPx=${reconstruction3250.residualOdPx3250} " +
+            "residualOiPx=${reconstruction3250.residualOiPx3250} " +
+            "bridgeDisagreementPx=${reconstruction3250.bridgeDisagreementPx3250} " +
+            "residualLimitPx=${projection.rimPxmm3250*0.30f} " +
+            "compatible=${reconstruction3250.compatible3250} accepted=$accepted " +
+            "metricsAuthorized=false")
         // Mantener auditoria numerica de pose/puente, sin 5+ PNG auxiliares.
         // Los unicos paneles FACE se exportan en PrecalGuidedEvidenceRenderer3250.
         val bridgeOd3250=PrecalBinaryRadialPose3250.projectPoint3250(
@@ -285,9 +326,8 @@ object PrecalNormalizedRegistration3250 {
                             val q3250=when(stage3250) {
                                 0 -> Point3250(sx3250,sy3250)
                                 1 -> projection.map3250(Point3250(sx3250,sy3250))
-                                else -> PrecalBinaryRadialPose3250.projectPoint3250(
-                                    projection.map3250(Point3250(sx3250,sy3250)),
-                                    pose3250,anchor3250)
+                                else -> reconstruction3250.map3250(
+                                    projection.map3250(Point3250(sx3250,sy3250)),target)
                             }
                             val x3250=q3250.x3250+(if(stage3250==0)0 else roi.left)
                             val y3250=q3250.y3250+(if(stage3250==0)0 else roi.top)
@@ -327,7 +367,7 @@ object PrecalNormalizedRegistration3250 {
                     Log.i("FACE_RGB_COLOR_FIL_LAST_POSE3250",
                         "saved=true odPoints=$odCount3250 oiPoints=$oiCount3250 " +
                         "fil=Z_COMPENSATED_REAL_FIL reference=PRECAL_NORMALIZED_FIT " +
-                        "transform=PRECAL_PROJECT_PLUS_PER_EYE_POSE " +
+                        "transform=PRECAL_PROJECT_PLUS_RIGID_BILATERAL_REBUILD " +
                         "radialFinalCorrectionApplied=false metricsAuthorized=false")
                 }finally{result3250.recycle()}
             }.onFailure {
