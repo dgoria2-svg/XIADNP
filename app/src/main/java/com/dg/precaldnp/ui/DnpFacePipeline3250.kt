@@ -1648,7 +1648,11 @@ object DnpFacePipeline3250 {
                     add(PrecalGuidedEvidenceRenderer3250.Eye3250("OI",
                         edgePackOi3250.roiRectGlobal3250.left, edgePackOi3250.roiRectGlobal3250.top, guidedEvidenceOi3250, officialEdgePolysOi3250))
                 }
-                PrecalGuidedEvidenceRenderer3250.save3250(ctx, activePrecalFrame3250, eyes3250)
+                PrecalGuidedEvidenceRenderer3250.save3250(
+                    ctx,activePrecalFrame3250,eyes3250,
+                    pm.pupilOdForRoi,pm.pupilOiForRoi,pm.odOkReal,pm.oiOkReal,
+                    filHboxMm.toFloat(),facePxmmOd3250,facePxmmOi3250
+                )
             }.onFailure { Log.w("PRECAL_GUIDED_EVIDENCE3250", "drawingSaved=false reason=${it.message}", it) }
         }
 
@@ -2609,30 +2613,9 @@ object DnpFacePipeline3250 {
             }
         }
 
-        // DIBUJOS V8->V10 SHADOW: misma foto, mismos limites y polilineas.
-        v10FromV8Output3250?.drawableFit3250?.let { shadowFit3250 ->
-            dumpV8PolysV10Audit3250(
-                "OD_FROM_V8",edgePackOd3250.roiRectGlobal3250,officialEdgePolysOd3250,
-                radialHoleSelectionOd3250.arcLimitsAudit3250?.localV8SelectedPair3250,
-                shadowFit3250.placedOdUsed,shadowFit3250.pxPerMmOd3250
-            )
-            dumpV8PolysV10Audit3250(
-                "OI_FROM_V8",edgePackOi3250.roiRectGlobal3250,officialEdgePolysOi3250,
-                radialHoleSelectionOi3250.arcLimitsAudit3250?.localV8SelectedPair3250,
-                shadowFit3250.placedOiUsed,shadowFit3250.pxPerMmOi3250
-            )
-        }
-        dumpV8PolysV10Audit3250(
-            "OD", edgePackOd3250.roiRectGlobal3250, officialEdgePolysOd3250,
-            radialHoleSelectionOd3250.arcLimitsAudit3250?.localV8SelectedPair3250,
-            fitForUi3250.placedOdUsed, fitForUi3250.pxPerMmOd3250
-        )
-        dumpV8PolysV10Audit3250(
-            "OI", edgePackOi3250.roiRectGlobal3250, officialEdgePolysOi3250,
-            radialHoleSelectionOi3250.arcLimitsAudit3250?.localV8SelectedPair3250,
-            fitForUi3250.placedOiUsed, fitForUi3250.pxPerMmOi3250
-        )
-
+        // Auditorias V8/V10 PNG retiradas: la unica inspeccion grafica de
+        // FACE conserva PRECAL_GUIDED_EVIDENCE + PRECAL_GUIDED_POLYS_FIL_PUPILS.
+        // El calculo V8/V9/V10 y sus logs se mantienen sin modificar.
         // V8/V9 fijan la escala; V10 corrige solamente la pose del aro.
         // No alteramos su resultado crudo; Z solo modifica unidades para
         // DNP (plano pupilar) y puente fotografico (pared nasal anterior).
