@@ -113,7 +113,7 @@ object PrecalRgbRadialFusionDebug3250 {
                     val px3250 = eye3250.pupilGlobal3250.x - frame3250.roiLeft3250
                     val py3250 = eye3250.pupilGlobal3250.y - frame3250.roiTop3250
                     if (!px3250.isFinite() || !py3250.isFinite() ||
-                        px3250 !in 0f until w3250.toFloat() || py3250 !in 0f until h3250.toFloat()) continue
+                        px3250 < 0f || px3250 >= w3250.toFloat() || py3250 < 0f || py3250 >= h3250.toFloat()) continue
                     // Rayos idénticos para ambos inputs: pares por ángulo.
                     for (degree3250 in 0 until 360 step 3) {
                         val a3250 = degree3250 * PI / 180.0
