@@ -92,6 +92,12 @@ object PrecalGuidedEvidenceRenderer3250 {
         // Output 2/2: EXACTA selección de polilíneas oficiales, el FIL registrado
         // representado por el limite de fitMask en VERDE, pupilas medidas (no inventadas).
         // Ninguna coordenada nace del render: todas usan el mismo ROI global/frame.
+        // Conservar tambien descarte rojo en la visualizacion de polilineas.
+        // El rojo es solamente diagnostico: no alimenta el radial.
+        for(i3250 in 0 until n) {
+            if(polysPixels[i3250]==Color.BLACK && rejected[i3250].toInt()!=0)
+                polysPixels[i3250]=Color.RED
+        }
         val overlay3250=Bitmap.createBitmap(polysPixels,w,h,Bitmap.Config.ARGB_8888)
         try {
             val canvas3250=Canvas(overlay3250)
@@ -122,6 +128,18 @@ object PrecalGuidedEvidenceRenderer3250 {
             val pupils3250=listOf(
                 Triple("OD",odPupilGlobal3250,odPupilReal3250),
                 Triple("OI",oiPupilGlobal3250,oiPupilReal3250))
+            if(odPupilReal3250 && oiPupilReal3250) {
+                val odx3250=odPupilGlobal3250.x-frame.roiLeft3250
+                val ody3250=odPupilGlobal3250.y-frame.roiTop3250
+                val oix3250=oiPupilGlobal3250.x-frame.roiLeft3250
+                val oiy3250=oiPupilGlobal3250.y-frame.roiTop3250
+                if(listOf(odx3250,ody3250,oix3250,oiy3250).all{it.isFinite()}) {
+                    val axis3250=Paint(Paint.ANTI_ALIAS_FLAG).apply{
+                        color=Color.YELLOW;strokeWidth=1.25f
+                    }
+                    canvas3250.drawLine(odx3250,ody3250,oix3250,oiy3250,axis3250)
+                }
+            }
             val auditEyes3250=JSONArray()
             for((side3250,p3250,real3250) in pupils3250) {
                 val px3250=p3250.x-frame.roiLeft3250
