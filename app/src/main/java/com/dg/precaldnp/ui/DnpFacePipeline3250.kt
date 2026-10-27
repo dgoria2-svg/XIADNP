@@ -1415,7 +1415,9 @@ object DnpFacePipeline3250 {
                 captureId3250 = zCaptureId3250,
                 referenceSource3250 = searchReferences3250.source3250,
                 odPupilReal3250 = pm.odOkReal, oiPupilReal3250 = pm.oiOkReal,
-                midlineXAt3250 = { y3250 -> pm.midline3250.xAt(y3250,stillBmp.width) }
+                midlineXAt3250 = { y3250 -> pm.midline3250.xAt(y3250,stillBmp.width) },
+                photoFilOdMm3250 = faceFilOdMm3250,
+                photoFilOiMm3250 = faceFilOiMm3250
             ) { frame3250 -> registeredPrecalFrame3250 = frame3250 }
         }
         // RGB40/85 queda intacto. Para polilineas/radial quitamos SOLO
