@@ -322,7 +322,15 @@ object PrecalNormalizedRegistration3250 {
                         val iR03250=pp3250.indices.maxByOrNull { pp3250[it].x } ?: 0
                         val iR1803250=pp3250.indices.minByOrNull { pp3250[it].x } ?: 0
                         pp3250.forEachIndexed{idx3250,p3250->
-                            val xMm3250=if(fit3250.mirrored3250)-p3250.x else p3250.x
+                            // OI de pantalla izquierda ya procede de flipOdToOi3250.
+                            // En esta auditoria se corrige la segunda inversion local
+                            // para conservar su asimetria fisica frente a Precal.
+                            // No altera la mascara ni la reconstruccion geometrica.
+                            val xMm3250=if(eyeLabel3250=="OI") {
+                                if(fit3250.mirrored3250) p3250.x else -p3250.x
+                            } else {
+                                if(fit3250.mirrored3250) -p3250.x else p3250.x
+                            }
                             val yMm3250=-p3250.y*prior.filScaleY3250 // FIL (Y geometrico) -> Bitmap (Y hacia abajo)
                             val sx3250=fit3250.center3250.x3250+
                                 (xMm3250*c3250-yMm3250*si3250)*mm3250
@@ -359,7 +367,8 @@ object PrecalNormalizedRegistration3250 {
                         marker3250(r1803250,"R180",Color.CYAN)
                         Log.i("FACE_FIL_CARDINAL_TRACE3250",
                             "stage=$stage3250 eye=$eyeLabel3250 mirrored=${fit3250.mirrored3250} " +
-                            "sourceFit=${fit3250.center3250} R0=$r03250 R180=$r1803250 " +
+                            "sourceFit=${fit3250.center3250} oiExtraXMirror=${eyeLabel3250=="OI"} " +
+                            "R0=$r03250 R180=$r1803250 " +
                             "faceProjectionMirrorX=true geometryPoints=${pp3250.size}")
                         return pp3250.size
                     }
