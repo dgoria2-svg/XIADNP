@@ -38,6 +38,7 @@ import androidx.camera.core.ImageAnalysis
 import androidx.camera.core.ImageCapture
 import androidx.camera.core.ImageProxy
 import androidx.camera.core.Preview
+import androidx.camera.core.UseCaseGroup
 import androidx.camera.core.resolutionselector.AspectRatioStrategy
 import androidx.camera.core.resolutionselector.ResolutionSelector
 import androidx.camera.core.resolutionselector.ResolutionStrategy
@@ -410,17 +411,37 @@ class StillCaptureActivity : ComponentActivity() {
                 }
             }
 
+            // PRECAL: el A4 guiado en PreviewView debe coincidir con el campo
+            // real de ImageCapture. CameraX aplica el MISMO recorte a los 3 use cases.
+            // No seguir con recortes implícitos diferentes para Preview/Still.
+            if (previewView.width <= 0 || previewView.height <= 0) {
+                Log.w(TAG, "PRECAL_SHARED_VIEWPORT3250 waitingForPreviewLayout=true")
+                previewView.post { startCamera() }
+                return@addListener
+            }
+            val sharedViewPort3250 = checkNotNull(previewView.viewPort) {
+                "PRECAL_SHARED_VIEWPORT3250 missing PreviewView viewport - no capture without shared field"
+            }
+            fun bindSharedCamera3250(preview3250: Preview, analysis3250: ImageAnalysis): Camera {
+                val group3250 = UseCaseGroup.Builder()
+                    .setViewPort(sharedViewPort3250)
+                    .addUseCase(preview3250)
+                    .addUseCase(checkNotNull(imageCapture))
+                    .addUseCase(analysis3250)
+                    .build()
+                return cameraProvider.bindToLifecycle(
+                    this, CameraSelector.DEFAULT_BACK_CAMERA, group3250
+                )
+            }
+            Log.i(TAG, "PRECAL_SHARED_VIEWPORT3250 active=true " +
+                "view=${previewView.width}x${previewView.height} " +
+                "source=PreviewView.viewPort shared=PREVIEW_ANALYSIS_IMAGE_CAPTURE")
+
             var preview = buildPreview3250(true)
             var analysis = buildAnalysis3250(true)
             val previewMode3250 =
                 try {
-                    camera = cameraProvider.bindToLifecycle(
-                        this,
-                        CameraSelector.DEFAULT_BACK_CAMERA,
-                        preview,
-                        imageCapture,
-                        analysis
-                    )
+                    camera = bindSharedCamera3250(preview, analysis)
                     "STRICT_4_3"
                 } catch (strictFailure3250: IllegalArgumentException) {
                     Log.w(
@@ -432,13 +453,7 @@ class StillCaptureActivity : ComponentActivity() {
                     cameraProvider.unbindAll()
                     preview = buildPreview3250(false)
                     analysis = buildAnalysis3250(false)
-                    camera = cameraProvider.bindToLifecycle(
-                        this,
-                        CameraSelector.DEFAULT_BACK_CAMERA,
-                        preview,
-                        imageCapture,
-                        analysis
-                    )
+                    camera = bindSharedCamera3250(preview, analysis)
                     "LEGACY_AUTO_FALLBACK"
                 }
 
@@ -473,8 +488,8 @@ class StillCaptureActivity : ComponentActivity() {
                         "analysisSize=${analysisInfo3250?.resolution} " +
                         "analysisCrop=${analysisInfo3250?.cropRect} " +
                         "viewSize=${previewView.width}x${previewView.height} " +
-                        "capturePreviewSharedViewPort=false " +
-                        "cannotAssumeInvisibleAreaCaptured=true"
+                        "capturePreviewSharedViewPort=true " +
+                        "fieldIsSharedAcrossUseCases=true"
             )
             val captureResolutionInfo3250 =
                 imageCapture?.resolutionInfo
