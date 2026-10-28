@@ -38,6 +38,7 @@ object PrecalFrontHoleMaskAudit3250 {
         observedRgb:ByteArray,veto:ByteArray?,w:Int,h:Int,
         pivot:PointF,project:(Float,Float)->PointF,
         referencePxmm:Float,
+        photoRgb:Bitmap?=null,
         depth:com.dg.precaldnp.vision.FaceDepthAudit3250?=null
     ) {
         if(w<12||h<12||observedRgb.size!=w*h||
@@ -282,6 +283,65 @@ object PrecalFrontHoleMaskAudit3250 {
             PrecalRigidRadialAudit3250.savePng(ctx,output,
                 "FACE_PRECAL_ALL_MODELS_${System.currentTimeMillis()}.png")
         }finally{output.recycle()}
+        // Visual check on the actual RGB crop. No new image registration.
+        if(photoRgb!=null && photoRgb.width>=w && photoRgb.height>=h) {
+            val compare=Bitmap.createBitmap(w*2,h,Bitmap.Config.ARGB_8888)
+            try {
+                val canvas=Canvas(compare)
+                val paint=Paint(Paint.ANTI_ALIAS_FLAG).apply{
+                    style=Paint.Style.STROKE;strokeWidth=2f
+                }
+                val label=Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    color=Color.YELLOW;textSize=22f
+                }
+                for((column,sc) in listOf(joint,perspective).withIndex()){
+                    canvas.save()
+                    canvas.translate(column*w.toFloat(),0f)
+                    canvas.drawBitmap(photoRgb,0f,0f,null)
+                    paint.color=if(column==0)Color.GREEN else Color.MAGENTA
+                    val c=sc.c
+                    val a=Math.toRadians(c.deg.toDouble())
+                    val ca=kotlin.math.cos(a).toFloat()
+                    val sa=kotlin.math.sin(a).toFloat()
+                    for(eye in 0..1){
+                        val path=Path()
+                        for((index,p) in samples[eye].withIndex()){
+                            val dx=p.x-pivot.x;val dy=p.y-pivot.y
+                            val divisor=1f+c.perspective*dy+c.yawPerspective*dx
+                            if(divisor<=0.5f)continue
+                            val x=pivot.x+c.tx+c.scale*(dx*ca-dy*sa)/divisor
+                            val y=pivot.y+c.ty+c.scale*(dx*sa+dy*ca)/divisor
+                            if(index==0)path.moveTo(x,y) else path.lineTo(x,y)
+                        }
+                        path.close()
+                        canvas.drawPath(path,paint)
+                    }
+                    canvas.drawText(if(column==0)"SCALE_RIGID" else "PERSPECTIVE_Y",
+                        12f,30f,label)
+                    canvas.restore()
+                }
+                PrecalRigidRadialAudit3250.savePng(ctx,compare,
+                    "FACE_PRECAL_TOP2_RGB_${System.currentTimeMillis()}.png")
+            }finally{compare.recycle()}
+        }else{
+            Log.w("PRECAL_FACE_TOP2_3250",
+                "capture=$captureId rgbUnavailable=true diagnosticImageSkipped=true")
+        }
+        for((name,sc) in listOf("SCALE_RIGID" to joint,
+            "PERSPECTIVE_Y" to perspective)){
+            val values=(0..3).joinToString(" ") { i ->
+                val n=sc.count[i]
+                val avg=if(n>0)sc.sum[i]/n else Float.NaN
+                val coverage=if(n>0)sc.hits[i].toFloat()/n else Float.NaN
+                "${listOf("OD_TOP","OD_BOTTOM","OI_TOP","OI_BOTTOM")[i]}=" +
+                    "${"%.2f".format(java.util.Locale.US,avg)}px/" +
+                    "${"%.3f".format(java.util.Locale.US,coverage)}"
+            }
+            Log.i("PRECAL_FACE_TOP2_3250",
+                "capture=$captureId model=$name $values " +
+                "bridgeEvidence=NOT_SCORED tangents=NOT_SCORED " +
+                "rgbEdgeProximityOnly=true authorized=false")
+        }
         Log.i("PRECAL_FACE_SCALE_RESULT3250",
             "capture=$captureId bestScale=${bestScale.c.scale} "+
             "jointScale=${joint.c.scale} jointError=${joint.error} "+
