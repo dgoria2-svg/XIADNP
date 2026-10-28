@@ -224,15 +224,16 @@ object PrecalNormalizedRegistration3250 {
                 android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE)!=0 &&
             photoFilOdMm3250!=null && photoFilOiMm3250!=null) {
             val odHole3250=photoFilOdMm3250.ptsMm.map {
-                sourceFilPixel3250(it,prior.right3250,"OD",filSharedAxisDeg3250)
+                sourceFilPixel3250(it,prior.right3250,"OD",0.0)
             }
             val oiHole3250=photoFilOiMm3250.ptsMm.map {
-                sourceFilPixel3250(it,prior.left3250,"OI",filSharedAxisDeg3250)
+                sourceFilPixel3250(it,prior.left3250,"OI",0.0)
             }
             PrecalFrontHoleMaskAudit3250.run(ctx,captureId,source,pixels,
                 odHole3250,oiHole3250,w,h) { x3250,y3250 ->
                 val right3250=x3250>=
-                    (prior.crossLeft3250!!.x3250+prior.crossRight3250!!.x3250)*.5f
+                    (checkNotNull(prior.crossLeft3250).x3250+
+                        checkNotNull(prior.crossRight3250).x3250)*.5f
                 val q3250=projection.map3250(alignedSourcePoint3250(
                     Point3250(x3250,y3250),right3250))
                 PointF(q3250.x3250,q3250.y3250)
