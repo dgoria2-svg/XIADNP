@@ -333,7 +333,7 @@ class IrisDnpLandmarker3250(
             poseMatrix3250.size==16 && poseMatrix3250.all{it.isFinite()}
         val matrixYaw3250=if(matrixValid3250)
             Math.toDegrees(kotlin.math.atan2(
-                poseMatrix3250!![8].toDouble(),poseMatrix3250[10].toDouble())).toFloat()
+                poseMatrix3250!![8].toDouble(),poseMatrix3250!![10].toDouble())).toFloat()
             else Float.NaN
         val matrixPitch3250=if(matrixValid3250)
             Math.toDegrees(kotlin.math.asin(
@@ -341,7 +341,7 @@ class IrisDnpLandmarker3250(
             else Float.NaN
         val matrixRoll3250=if(matrixValid3250)
             Math.toDegrees(kotlin.math.atan2(
-                poseMatrix3250!![1].toDouble(),poseMatrix3250[5].toDouble())).toFloat()
+                poseMatrix3250!![1].toDouble(),poseMatrix3250!![5].toDouble())).toFloat()
             else Float.NaN
         val faceDepthAudit3250 = FaceDepthAudit3250.fromRaw3250(
             noseZ3250 = landmarks[IDX_NOSE_TIP].z(),
