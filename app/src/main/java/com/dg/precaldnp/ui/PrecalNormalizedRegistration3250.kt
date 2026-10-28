@@ -412,7 +412,8 @@ object PrecalNormalizedRegistration3250 {
         // Mismo FIL real en coordenadas ROI, transportado con el frente definitivo.
         // La polilinea es solo diagnostica, no alimenta ninguna medicion.
         fun filRoi3250(contour3250:FilContourBuilder3250.ContourMm3250?,
-            fit3250:PrecalFrontalPrior3250.Fit3250,eye3250:String):List<PointF>? {
+            fit3250:PrecalFrontalPrior3250.Fit3250,eye3250:String,
+            finalPose3250:Boolean):List<PointF>? {
             if(contour3250==null || contour3250.ptsMm.size<16)return null
             val angle3250=fit3250.angleRad3250
             val ca3250=cos(angle3250);val sa3250=sin(angle3250)
@@ -426,12 +427,21 @@ object PrecalNormalizedRegistration3250 {
                         (x3250*ca3250-y3250*sa3250)*prior.pxPerMm3250,
                     fit3250.center3250.y3250+
                         (x3250*sa3250+y3250*ca3250)*prior.pxPerMm3250)
-                val rgb3250=reconstruction3250.map3250(projection.map3250(src3250),target)
+                val projected3250=projection.map3250(src3250)
+                val rgb3250=if(finalPose3250)reconstruction3250.map3250(projected3250,target)
+                    else projected3250
                 PointF(rgb3250.x3250,rgb3250.y3250)
             }
         }
-        val realFilOdRoi3250=filRoi3250(photoFilOdMm3250,prior.right3250,"OD")
-        val realFilOiRoi3250=filRoi3250(photoFilOiMm3250,prior.left3250,"OI")
+        val realFilOdRoi3250=filRoi3250(photoFilOdMm3250,prior.right3250,"OD",true)
+        val realFilOiRoi3250=filRoi3250(photoFilOiMm3250,prior.left3250,"OI",true)
+        val neutralFilOdRoi3250=filRoi3250(photoFilOdMm3250,prior.right3250,"OD",false)
+        val neutralFilOiRoi3250=filRoi3250(photoFilOiMm3250,prior.left3250,"OI",false)
+        val scaleAuditStartNs3250=System.nanoTime()
+        Log.i("PRECAL_FIL_STAGE_PAIR3250",
+            "capture=$captureId neutral=PRECAL_PROJECTION_AND_NEUTRAL_FIL " +
+            "final=RIGID_FRONT_AND_RIGID_FIL odPts=${realFilOdRoi3250?.size} " +
+            "oiPts=${realFilOiRoi3250?.size} scalePxmm=${projection.rimPxmm3250}")
         // Diagnostico controlado: continuar con V9/V10 en builds DEBUG
         // incluso si el registro no valida. NO habilitar en release.
         // No significa que la pose sea correcta: es solo una prueba de flujo.
@@ -449,6 +459,7 @@ object PrecalNormalizedRegistration3250 {
                 projection.rimPxmm3250),
             accepted||debugProbe3250,!accepted&&!debugProbe3250,
             prior.referenceVersion3250,neutralInputMask3250,
-            realFilOdRoi3250,realFilOiRoi3250)
+            realFilOdRoi3250,realFilOiRoi3250,
+            neutralFilOdRoi3250,neutralFilOiRoi3250)
     }
 }
