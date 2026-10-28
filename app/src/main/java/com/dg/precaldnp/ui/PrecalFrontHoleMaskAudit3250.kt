@@ -95,7 +95,7 @@ object PrecalFrontHoleMaskAudit3250 {
                 val x=pivot.x+c.tx+c.scale*(dx*ca-dy*sa)/denom
                 val y=pivot.y+c.ty+c.scale*(dx*sa+dy*ca)/denom
                 val idx=eye*2+if(p.y<centersY[eye])0 else 1
-                val d=if(x>=0f&&x<w&&y>=0f&&y<h)
+                val d=if(x>=0f&&x<w.toFloat()&&y>=0f&&y<h.toFloat())
                     field[y.toInt()*w+x.toInt()] else radius.toFloat()
                 counts[idx]++;sums[idx]+=d
                 if(d<=2f)hits[idx]++
