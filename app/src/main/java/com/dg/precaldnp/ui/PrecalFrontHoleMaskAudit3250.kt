@@ -173,6 +173,22 @@ object PrecalFrontHoleMaskAudit3250 {
                 if(better(candidate,faceGuided))faceGuided=candidate
             }
         }
+        // Matrix-constrained global two-axis perspective: one homography
+        // denominator for the complete physical front, including the bridge.
+        var faceMatrixPose=joint
+        val matrixReady3250=depth?.matrixPoseValid3250==true &&
+            depth.matrixYawDeg3250.isFinite() &&
+            depth.matrixPitchDeg3250.isFinite()
+        if(matrixReady3250) {
+            val sx=kotlin.math.sign(depth!!.matrixYawDeg3250)
+            val sy=kotlin.math.sign(depth.matrixPitchDeg3250)
+            for(kx in 0..8)for(ky in 0..4) {
+                val r=evaluate(joint.c.copy(mode="FACE_MATRIX_PERSPECTIVE_XY",
+                    yawPerspective=sx*kx*.0001f,
+                    perspective=sy*ky*.0001f))
+                if(better(r,faceMatrixPose))faceMatrixPose=r
+            }
+        }
         val zDifference=if(depth?.valid3250==true)
             depth.visualRightIrisZ3250-depth.visualLeftIrisZ3250
             else Float.NaN
@@ -207,6 +223,7 @@ object PrecalFrontHoleMaskAudit3250 {
             "PERSPECTIVE_Y" to perspective,
             "PERSPECTIVE_X" to bestYaw)
         if(faceYawAvailable)variants.add("FACE_MATRIX_YAW" to faceGuided)
+        if(matrixReady3250)variants.add("FACE_MATRIX_XY" to faceMatrixPose)
         val panelW=420
         val panelH=(h.toFloat()/w*panelW).toInt().coerceIn(230,480)
         val margin=24
