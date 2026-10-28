@@ -17,7 +17,9 @@ object PrecalGuidedEvidence3250 {
         val referenceVersion3250:String="CROSS65_BILATERAL_V1",
         val neutralPrecalMaskU83250:ByteArray?=null,
         val realFilOdRoi3250:List<PointF>?=null,
-        val realFilOiRoi3250:List<PointF>?=null)
+        val realFilOiRoi3250:List<PointF>?=null,
+        val neutralFilOdRoi3250:List<PointF>?=null,
+        val neutralFilOiRoi3250:List<PointF>?=null)
     data class PolylineEvidence3250(val points3250:List<PointEvidence3250>,val pose3250:Pose3250,
         val referenceVersion3250:String="CROSS65_BILATERAL_V1") {
         fun segment3250(index:Int):SegmentEvidence3250? =
