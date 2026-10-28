@@ -378,19 +378,15 @@ object PrecalBinaryRadialPose3250 {
             // SIN_EVIDENCIA en el barrido FACE: no buscar otro impacto lejano.
             if (faceContinuity3250.states3250[j3250] !=
                 PrecalRadialCongruence3250.State3250.CONGRUENT) continue
-            var nearest3250 = Float.NaN
-            var bestDelta3250 = Float.POSITIVE_INFINITY
-            for (hit3250 in observed3250[j3250]) {
-                val delta3250 = abs(hit3250 - r3250)
-                if (delta3250 < bestDelta3250) {
-                    nearest3250 = hit3250
-                    bestDelta3250 = delta3250
-                }
-            }
-            if (bestDelta3250 <= tol3250) {
-                found3250[j3250] = nearest3250
+            // FIRST must be congruent with adjacent FIRST rays. A later wall
+            // cannot rescue the candidate merely by lying closer to the FIL.
+            val first3250 = firstObserved3250[j3250]
+            if (!first3250.isFinite()) continue
+            val delta3250 = abs(first3250 - r3250)
+            if (delta3250 <= tol3250) {
+                found3250[j3250] = first3250
                 hits3250[j3250] = true
-                sumError3250 += bestDelta3250
+                sumError3250 += delta3250
                 nErr3250++
             }
         }
