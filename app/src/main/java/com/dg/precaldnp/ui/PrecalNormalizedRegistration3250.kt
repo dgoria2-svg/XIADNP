@@ -229,6 +229,18 @@ object PrecalNormalizedRegistration3250 {
             val oiHole3250=photoFilOiMm3250.ptsMm.map {
                 sourceFilPixel3250(it,prior.left3250,"OI",0.0)
             }
+            val sourceToFace3250:(Float,Float)->PointF={ x3250,y3250 ->
+                val right3250=x3250>=
+                    (checkNotNull(prior.crossLeft3250).x3250+
+                        checkNotNull(prior.crossRight3250).x3250)*.5f
+                val q3250=projection.map3250(alignedSourcePoint3250(
+                    Point3250(x3250,y3250),right3250))
+                PointF(q3250.x3250,q3250.y3250)
+            }
+            PrecalFrontHoleMaskAudit3250.auditFaceScale3250(
+                captureId,odHole3250,oiHole3250,binary,veto,w,h,
+                PointF(target.x3250,target.y3250),
+                sourceToFace3250,projection.rimPxmm3250)
             PrecalFrontHoleMaskAudit3250.run(ctx,captureId,source,pixels,
                 odHole3250,oiHole3250,w,h) { x3250,y3250 ->
                 val right3250=x3250>=
