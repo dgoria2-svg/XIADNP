@@ -181,7 +181,7 @@ object PrecalFrontHoleMaskAudit3250 {
             depth.matrixPitchDeg3250.isFinite()
         if(matrixReady3250) {
             val sx=kotlin.math.sign(depth!!.matrixYawDeg3250)
-            val sy=kotlin.math.sign(depth.matrixPitchDeg3250)
+            val sy=kotlin.math.sign(depth!!.matrixPitchDeg3250)
             for(kx in 0..8)for(ky in 0..4) {
                 val r=evaluate(joint.c.copy(mode="FACE_MATRIX_PERSPECTIVE_XY",
                     yawPerspective=sx*kx*.0001f,
@@ -214,7 +214,8 @@ object PrecalFrontHoleMaskAudit3250 {
         report("RIGID",rigid);report("SCALE_RIGID",joint)
         report("PERSPECTIVE_DIAGNOSTIC",perspective)
         report("YAW_GLOBAL_PROJECTIVE",bestYaw)
-        if(faceYawAvailable)report("FACE_YAW_GUIDED_PROXY",faceGuided)
+        if(faceYawAvailable)report("FACE_YAW_MATRIX_GUIDED",faceGuided)
+        if(matrixReady3250)report("FACE_MATRIX_PERSPECTIVE_XY",faceMatrixPose)
         // All models in a SINGLE contact sheet over the SAME RGB binary evidence.
         // The outline is the Z-compensated FIL projected from the same source.
         val variants=mutableListOf(
