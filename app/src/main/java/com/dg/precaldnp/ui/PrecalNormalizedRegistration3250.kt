@@ -453,7 +453,7 @@ object PrecalNormalizedRegistration3250 {
         if ((ctx.applicationInfo.flags and
                 android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE)!=0 &&
             colorPhoto3250!=null) {
-            PrecalCurveFaceVisualTest3250.run(
+            PrecalCurvePistoletVisualAudit3250.run(
                 ctx=ctx,photo=colorPhoto3250,roi=roi,binary=binary,w=w,h=h,
                 od=realFilOdRoi3250,oi=realFilOiRoi3250,
                 pupilOd=PointF(odLocal.x3250,odLocal.y3250),
