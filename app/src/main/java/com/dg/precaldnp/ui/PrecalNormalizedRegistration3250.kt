@@ -448,6 +448,18 @@ object PrecalNormalizedRegistration3250 {
             "capture=$captureId neutral=PRECAL_PROJECTION_AND_NEUTRAL_FIL " +
             "final=RIGID_FRONT_AND_RIGID_FIL odPts=${realFilOdRoi3250?.size} " +
             "oiPts=${realFilOiRoi3250?.size} scalePxmm=${projection.rimPxmm3250}")
+        // Prueba visual aislada: curva FIL real proyectada vs Face binario/LAB.
+        // El barrido de escala solo informa coincidencia; no selecciona escala oficial.
+        if ((ctx.applicationInfo.flags and
+                android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE)!=0 &&
+            colorPhoto3250!=null) {
+            PrecalCurveFaceVisualTest3250.run(
+                ctx=ctx,photo=colorPhoto3250,roi=roi,binary=binary,w=w,h=h,
+                od=realFilOdRoi3250,oi=realFilOiRoi3250,
+                pupilOd=PointF(odLocal.x3250,odLocal.y3250),
+                pupilOi=PointF(oiLocal.x3250,oiLocal.y3250),
+                captureId=captureId)
+        }
         // Diagnostico controlado: continuar con V9/V10 en builds DEBUG
         // incluso si el registro no valida. NO habilitar en release.
         // No significa que la pose sea correcta: es solo una prueba de flujo.
