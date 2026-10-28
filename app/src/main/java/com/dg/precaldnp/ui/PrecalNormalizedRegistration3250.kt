@@ -247,8 +247,7 @@ object PrecalNormalizedRegistration3250 {
                     PointF(target.x3250,target.y3250),
                     sourceToFace3250,projection.rimPxmm3250,rgbCrop3250,depth)
             }finally{rgbCrop3250?.recycle()}
-            PrecalFrontHoleMaskAudit3250.run(ctx,captureId,source,pixels,
-                odHole3250,oiHole3250,w,h,sourceToFace3250)
+            // Source/neutral Precal mask drawings disabled; Face comparisons and logs stay active.
         }
         val matchOd3250=winner3250.od3250
         val matchOi3250=winner3250.oi3250
@@ -506,6 +505,8 @@ object PrecalNormalizedRegistration3250 {
                         return pp3250.size
                     }
                     // Mostrar el FIL REAL en las dos etapas previas, sin mezclarlo con mascara.
+                    // Precal source already validated: stop exporting this debug-only image.
+                    if (false) {
                     val sourceOverlay3250=Bitmap.createBitmap(source.width,source.height,Bitmap.Config.ARGB_8888)
                     try {
                         val masked3250=IntArray(pixels.size){ index3250 ->
@@ -518,6 +519,7 @@ object PrecalNormalizedRegistration3250 {
                         PrecalRigidRadialAudit3250.savePng(ctx,sourceOverlay3250,
                             "PRECAL_TRUE_FIL_SOURCE_${System.currentTimeMillis()}.png")
                     }finally { sourceOverlay3250.recycle() }
+                    }
                     val neutralOverlay3250=colorPhoto3250.copy(Bitmap.Config.ARGB_8888,true)
                     try {
                         val c3250=Canvas(neutralOverlay3250)
