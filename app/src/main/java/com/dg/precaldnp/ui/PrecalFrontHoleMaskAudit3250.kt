@@ -38,7 +38,8 @@ object PrecalFrontHoleMaskAudit3250 {
         captureId:String,od:List<PointF>,oi:List<PointF>,
         observedRgb:ByteArray,veto:ByteArray?,w:Int,h:Int,
         pivot:PointF,project:(Float,Float)->PointF,
-        referencePxmm:Float
+        referencePxmm:Float,
+        depth:com.dg.precaldnp.vision.FaceDepthAudit3250?=null
     ) {
         if(w<12||h<12||observedRgb.size!=w*h||
             (veto!=null&&veto.size!=w*h)||od.size<16||oi.size<16)return
@@ -76,7 +77,8 @@ object PrecalFrontHoleMaskAudit3250 {
         }
         val centersY=samples.map { it.map { p->p.y }.average().toFloat() }
         data class Candidate(val mode:String,val scale:Float,val deg:Float,
-            val tx:Float,val ty:Float,val perspective:Float=0f)
+            val tx:Float,val ty:Float,val perspective:Float=0f,
+            val yawPerspective:Float=0f)
         data class Score(val c:Candidate,val error:Float,val worst:Float,
             val count:IntArray,val sum:FloatArray,val hits:IntArray) {
             val minimumCoverage:Float get()=(0..3).minOf {
@@ -90,7 +92,7 @@ object PrecalFrontHoleMaskAudit3250 {
             val ca=kotlin.math.cos(a).toFloat();val sa=kotlin.math.sin(a).toFloat()
             for(eye in 0..1)for(p in samples[eye]){
                 val dx=p.x-pivot.x;val dy=p.y-pivot.y
-                val denom=1f+c.perspective*dy
+                val denom=1f+c.perspective*dy+c.yawPerspective*dx
                 if(denom<=0.5f)continue
                 val x=pivot.x+c.tx+c.scale*(dx*ca-dy*sa)/denom
                 val y=pivot.y+c.ty+c.scale*(dx*sa+dy*ca)/denom
@@ -149,11 +151,27 @@ object PrecalFrontHoleMaskAudit3250 {
         val rigid=search("RIGID",baseline,false,false)
         val joint=search("SCALE_RIGID",bestScale,true,false)
         val perspective=search("PERSPECTIVE_DIAGNOSTIC",joint,true,true)
+        // One projective plane, not two independent eye sizes.
+        var bestYaw=joint
+        for(k in -8..8){
+            val candidate=evaluate(joint.c.copy(
+                mode="YAW_GLOBAL_PROJECTIVE",yawPerspective=k*.0001f))
+            if(better(candidate,bestYaw))bestYaw=candidate
+        }
+        val zDifference=if(depth?.valid3250==true)
+            depth.visualRightIrisZ3250-depth.visualLeftIrisZ3250
+            else Float.NaN
+        Log.i("PRECAL_FACE_3D_EVIDENCE3250",
+            "capture=$captureId relativeIrisZVisualRightMinusLeft=$zDifference " +
+            "rawZMetric=false yawFromFaceLandmarksAvailable=false " +
+            "cameraIntrinsicsVerified=false estimatedYawDeg=NaN " +
+            "yawGlobalProjectiveK=${bestYaw.c.yawPerspective} " +
+            "noIndependentEyeScaling=true noVertexMmInference=true")
         fun report(name:String,r:Score){
             Log.i("PRECAL_FACE_MODEL_COMPARE3250",
                 "capture=$captureId mode=$name scale=${r.c.scale} "+
                 "facePxmm=${referencePxmm*r.c.scale} rotDeg=${r.c.deg} "+
-                "tx=${r.c.tx} ty=${r.c.ty} projectiveK=${r.c.perspective} "+
+                "tx=${r.c.tx} ty=${r.c.ty} projectiveK=${r.c.perspective} yawProjectiveK=${r.c.yawPerspective} "+
                 "meanErrorPx=${r.error} worstSectorErrorPx=${r.worst} "+
                 "coverage4=${(0..3).joinToString(","){i->
                     if(r.count[i]==0)"0" else
@@ -163,6 +181,7 @@ object PrecalFrontHoleMaskAudit3250 {
         report("BASE",baseline);report("SCALE",bestScale)
         report("RIGID",rigid);report("SCALE_RIGID",joint)
         report("PERSPECTIVE_DIAGNOSTIC",perspective)
+        report("YAW_GLOBAL_PROJECTIVE",bestYaw)
         Log.i("PRECAL_FACE_SCALE_RESULT3250",
             "capture=$captureId bestScale=${bestScale.c.scale} "+
             "jointScale=${joint.c.scale} jointError=${joint.error} "+
