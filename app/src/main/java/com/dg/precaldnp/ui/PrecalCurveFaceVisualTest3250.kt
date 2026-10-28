@@ -21,7 +21,7 @@ import kotlin.math.*
  */
 object PrecalCurveFaceVisualTest3250 {
     private const val TAG = "PRECAL_CURVE_FACE_TEST3250"
-    private val scaleCandidates = floatArrayOf(.96f,.98f,.99f,1f,1.01f,1.02f,1.04f)
+    private val scaleCandidates = (90..110).map { it / 100f }.toFloatArray()
     private const val binaryRadius = 2
     private const val labMinDelta = 14f
 
@@ -108,7 +108,7 @@ object PrecalCurveFaceVisualTest3250 {
                 name to scaleCandidates.map { evaluate(name,points,pupil,it) }
             }
             for ((name,all) in reports) {
-                val best=all.maxWithOrNull(compareBy<Report>({it.hits},{it.chroma}))!!
+                val best=all.maxWithOrNull(compareBy<Report>({it.combinedPct},{it.binaryPct}))!!
                 val base=all.first { it.scale==1f }
                 for (r in all) Log.i(TAG,
                     "capture=$captureId eye=$name scale=${r.scale} " +
@@ -139,7 +139,7 @@ object PrecalCurveFaceVisualTest3250 {
                     curves.forEach { (name,points,pupil) ->
                         val scores=reports[name]!!
                         val selected=if(useBest)
-                            scores.maxWithOrNull(compareBy<Report>({it.hits},{it.chroma}))!!
+                            scores.maxWithOrNull(compareBy<Report>({it.combinedPct},{it.binaryPct}))!!
                             else scores.first{it.scale==1f}
                         val s=selected.scale
                         for(i in points.indices) {
