@@ -307,7 +307,7 @@ object PrecalNormalizedRegistration3250 {
                 val sx3250=(i%source.width).toFloat()
                 if((sx3250>=splitSourceX3250)!=sourceRight3250)continue
                 val sy3250=(i/source.width).toFloat()
-                val neutral3250=projector3250.map3250(alignedSourcePoint3250(Point3250(sx3250,sy3250),sourceRight3250))
+                val neutral3250=projector3250.map3250(Point3250(sx3250,sy3250))
                 val q3250=PrecalBinaryRadialPose3250.projectPoint3250(
                     neutral3250,pose3250,anchor3250)
                 val x3250=q3250.x3250.roundToInt()
@@ -335,9 +335,8 @@ object PrecalNormalizedRegistration3250 {
         val neutralInputMask3250=ByteArray(w*h)
         for (i3250 in pixels.indices) {
             if ((pixels[i3250] and 255)<=127) continue
-            val p3250=projection.map3250(alignedSourcePoint3250(Point3250(
-                (i3250%source.width).toFloat(),(i3250/source.width).toFloat()),
-                (i3250%source.width)>=splitSourceX3250))
+            val p3250=projection.map3250(Point3250(
+                (i3250%source.width).toFloat(),(i3250/source.width).toFloat()))
             val x3250=p3250.x3250.roundToInt()
             val y3250=p3250.y3250.roundToInt()
             if(x3250 in 0 until w && y3250 in 0 until h)
@@ -371,8 +370,7 @@ object PrecalNormalizedRegistration3250 {
             if((pixels[i3250] and 255)<=127)continue
             val src3250=Point3250((i3250%source.width).toFloat(),
                 (i3250/source.width).toFloat())
-            val p3250=projection.map3250(alignedSourcePoint3250(src3250,
-                (i3250%source.width)>=splitSourceX3250))
+            val p3250=projection.map3250(src3250)
             val q3250=reconstruction3250.map3250(p3250,target)
             val xx3250=q3250.x3250.roundToInt()
             val yy3250=q3250.y3250.roundToInt()
