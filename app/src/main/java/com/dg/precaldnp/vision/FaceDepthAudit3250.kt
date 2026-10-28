@@ -20,7 +20,11 @@ data class FaceDepthAudit3250(
     val rollDeg3250: Float = Float.NaN,
     val faceWidthNorm3250: Float = Float.NaN,
     val zNearFarProxy3250: Float = Float.NaN,
-    val poseReferencesValid3250: Boolean = false
+    val poseReferencesValid3250: Boolean = false,
+    val matrixYawDeg3250: Float = Float.NaN,
+    val matrixPitchDeg3250: Float = Float.NaN,
+    val matrixRollDeg3250: Float = Float.NaN,
+    val matrixPoseValid3250: Boolean = false
 ) {
     fun logLine3250(): String =
         "FACE_Z_AUDIT3250 time=$timestampMs3250 " +
@@ -31,7 +35,9 @@ data class FaceDepthAudit3250(
         "yawProxyDeg=$yawProxyDeg3250 pitchProxyDeg=$pitchProxyDeg3250 " +
         "rollDeg=$rollDeg3250 faceWidthNorm=$faceWidthNorm3250 " +
         "zNearFarProxy=$zNearFarProxy3250 poseRefsValid=$poseReferencesValid3250 " +
-        "proxyOnly=true intrinsicsCalibrated=false"
+        "matrixYawDeg=$matrixYawDeg3250 matrixPitchDeg=$matrixPitchDeg3250 " +
+        "matrixRollDeg=$matrixRollDeg3250 matrixValid=$matrixPoseValid3250 " +
+        "intrinsicsCalibrated=false"
 
     companion object {
         fun fromRaw3250(
