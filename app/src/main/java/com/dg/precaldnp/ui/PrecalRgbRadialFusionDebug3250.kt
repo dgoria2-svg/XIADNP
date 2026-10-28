@@ -147,6 +147,149 @@ object PrecalRgbRadialFusionDebug3250 {
                 }
             }
         }
+
+        // Diagnostic solver uses exactly the RGB/FIL radial pairs drawn above.
+        // Fitted shapes are never connected to the measurement path.
+        data class PairFit3250(val fil3250:Impact3250,val rgb3250:Impact3250)
+        data class SimFit3250(val scale3250:Double,val angle3250:Double,
+            val tx3250:Double,val ty3250:Double,val inliers3250:Int,
+            val rms3250:Double,val pairs3250:Int) {
+            fun map3250(p3250:PointF):PointF {
+                val ca3250=cos(angle3250);val sa3250=sin(angle3250)
+                return PointF((scale3250*(ca3250*p3250.x-sa3250*p3250.y)+tx3250).toFloat(),
+                    (scale3250*(sa3250*p3250.x+ca3250*p3250.y)+ty3250).toFloat())
+            }
+        }
+        fun fit3250(input3250:List<PairFit3250>):SimFit3250? {
+            if(input3250.size<12)return null
+            var ids3250=input3250.indices.toList()
+            var last3250:SimFit3250?=null
+            for(pass3250 in 0 until 6) {
+                if(ids3250.size<12)break
+                val mx3250=ids3250.map{input3250[it].fil3250.x.toDouble()}.average()
+                val my3250=ids3250.map{input3250[it].fil3250.y.toDouble()}.average()
+                val nx3250=ids3250.map{input3250[it].rgb3250.x.toDouble()}.average()
+                val ny3250=ids3250.map{input3250[it].rgb3250.y.toDouble()}.average()
+                var dot3250=0.0;var cross3250=0.0;var den3250=0.0
+                for(i3250 in ids3250) {
+                    val a3250=input3250[i3250].fil3250
+                    val b3250=input3250[i3250].rgb3250
+                    val x3250=a3250.x-mx3250;val y3250=a3250.y-my3250
+                    val u3250=b3250.x-nx3250;val v3250=b3250.y-ny3250
+                    dot3250+=x3250*u3250+y3250*v3250
+                    cross3250+=x3250*v3250-y3250*u3250
+                    den3250+=x3250*x3250+y3250*y3250
+                }
+                if(den3250<1e-6)break
+                val angle3250=kotlin.math.atan2(cross3250,dot3250)
+                val sc3250=(hypot(dot3250,cross3250)/den3250).coerceIn(.90,1.10)
+                val ca3250=cos(angle3250);val sa3250=sin(angle3250)
+                val tx3250=nx3250-sc3250*(ca3250*mx3250-sa3250*my3250)
+                val ty3250=ny3250-sc3250*(sa3250*mx3250+ca3250*my3250)
+                fun residual3250(pair3250:PairFit3250):Double {
+                    val a3250=pair3250.fil3250
+                    val px3250=sc3250*(ca3250*a3250.x-sa3250*a3250.y)+tx3250
+                    val py3250=sc3250*(sa3250*a3250.x+ca3250*a3250.y)+ty3250
+                    return hypot(px3250-pair3250.rgb3250.x,py3250-pair3250.rgb3250.y)
+                }
+                val errors3250=ids3250.map{residual3250(input3250[it])}.sorted()
+                val med3250=errors3250[errors3250.size/2]
+                val limit3250=kotlin.math.max(3.0,med3250*2.0)
+                val next3250=input3250.indices.filter{residual3250(input3250[it])<=limit3250}
+                val rms3250=kotlin.math.sqrt(ids3250.map{
+                    val e3250=residual3250(input3250[it]);e3250*e3250
+                }.average())
+                last3250=SimFit3250(sc3250,angle3250,tx3250,ty3250,ids3250.size,rms3250,input3250.size)
+                if(next3250.size<12||next3250==ids3250)break
+                ids3250=next3250
+            }
+            return last3250
+        }
+        data class DebugEye3250(val eye3250:Eye3250,val rgb3250:List<Impact3250?>,
+            val fil3250:List<Impact3250?>,val fit3250:SimFit3250?)
+        val debugEyes3250=ArrayList<DebugEye3250>()
+        val neutralMask3250=checkNotNull(frame3250.neutralPrecalMaskU83250)
+        for(eye3250 in eyes3250) {
+            if(!eye3250.pupilReal3250)continue
+            val px3250=eye3250.pupilGlobal3250.x-frame3250.roiLeft3250
+            val py3250=eye3250.pupilGlobal3250.y-frame3250.roiTop3250
+            val cand3250=ArrayList<List<Impact3250>>()
+            val neutral3250=ArrayList<Impact3250?>()
+            for(deg3250 in 0 until 360 step 3) {
+                val rad3250=deg3250*PI/180.0
+                val dx3250=cos(rad3250).toFloat()
+                val dy3250=sin(rad3250).toFloat()
+                cand3250.add(hits3250(rgb3250,px3250,py3250,dx3250,dy3250,true,eye3250.roiGlobal3250))
+                neutral3250.add(hits3250(neutralMask3250,px3250,py3250,dx3250,dy3250,false,
+                    eye3250.roiGlobal3250).firstOrNull())
+            }
+            val chosen3250=chooseTrack3250(cand3250,neutral3250,px3250,py3250)
+            val pairs3250=chosen3250.indices.mapNotNull { i3250 ->
+                val observed3250=chosen3250[i3250]
+                val source3250=neutral3250[i3250]
+                if(observed3250!=null&&source3250!=null)PairFit3250(source3250,observed3250)
+                else null
+            }
+            val fitted3250=fit3250(pairs3250)
+            debugEyes3250.add(DebugEye3250(eye3250,chosen3250,neutral3250,fitted3250))
+            android.util.Log.i("RADIAL_RGB_PRECAL_FIT3250",
+                "eye=${eye3250.name3250} pairCount=${pairs3250.size} " +
+                "scale=${fitted3250?.scale3250} angleDeg=${fitted3250?.angle3250?.times(180/PI)} " +
+                "tx=${fitted3250?.tx3250} ty=${fitted3250?.ty3250} " +
+                "inliers=${fitted3250?.inliers3250} rmsPx=${fitted3250?.rms3250} " +
+                "source=NEUTRAL_PRECAL_RGB_RADIAL measured=false applied=false")
+        }
+        // Separate, non-authoritative visual outputs: observed RGB track and
+        // rigidly fitted original FIL. Never connect missing evidence.
+        val outputStamp3250=System.currentTimeMillis()
+        for(mode3250 in 0..1) {
+            val image3250=Bitmap.createBitmap(w3250,h3250,Bitmap.Config.ARGB_8888)
+            try {
+                val c3250=Canvas(image3250)
+                c3250.drawColor(Color.BLACK)
+                val observedPaint3250=Paint(Paint.ANTI_ALIAS_FLAG).apply{
+                    color=Color.CYAN;style=Paint.Style.FILL
+                }
+                val filPaint3250=Paint(Paint.ANTI_ALIAS_FLAG).apply{
+                    color=Color.GREEN;style=Paint.Style.STROKE;strokeWidth=2.5f
+                }
+                val textPaint3250=Paint(Paint.ANTI_ALIAS_FLAG).apply{
+                    color=Color.WHITE;textSize=16f
+                }
+                for(i3250 in rgb3250.indices) {
+                    if(rgb3250[i3250].toInt()!=0&&veto3250[i3250].toInt()==0)
+                        c3250.drawPoint((i3250%w3250).toFloat(),(i3250/w3250).toFloat(),observedPaint3250)
+                }
+                for(data3250 in debugEyes3250) {
+                    for(p3250 in data3250.rgb3250) {
+                        if(p3250!=null)c3250.drawCircle(p3250.x,p3250.y,2.4f,observedPaint3250)
+                    }
+                    if(mode3250==1) {
+                        val fitted3250=data3250.fit3250
+                        val contour3250=if(data3250.eye3250.name3250=="OD")
+                            frame3250.neutralFilOdRoi3250 else frame3250.neutralFilOiRoi3250
+                        if(fitted3250!=null && contour3250!=null && contour3250.size>=16) {
+                            val path3250=android.graphics.Path()
+                            contour3250.forEachIndexed { i3250,p3250 ->
+                                val q3250=fitted3250.map3250(p3250)
+                                if(i3250==0)path3250.moveTo(q3250.x,q3250.y)
+                                else path3250.lineTo(q3250.x,q3250.y)
+                            }
+                            path3250.close()
+                            c3250.drawPath(path3250,filPaint3250)
+                        }
+                    }
+                    val px3250=data3250.eye3250.pupilGlobal3250.x-frame3250.roiLeft3250
+                    val py3250=data3250.eye3250.pupilGlobal3250.y-frame3250.roiTop3250
+                    c3250.drawText("${data3250.eye3250.name3250} FIT=${data3250.fit3250!=null} " +
+                        "inliers=${data3250.fit3250?.inliers3250 ?: 0}",
+                        px3250-75f,py3250-20f,textPaint3250)
+                }
+                PrecalRigidRadialAudit3250.savePng(ctx3250,image3250,
+                    "${if(mode3250==0)"RADIAL_RGB_OBSERVED_TRACK" else "RADIAL_RGB_PRECAL_FITTED_RESULT"}_${outputStamp3250}.png")
+            }finally{image3250.recycle()}
+        }
+
         val stamp3250 = System.currentTimeMillis()
         val colorRgb3250 = Color.rgb(50, 170, 255)
         val colorFil3250 = Color.rgb(255, 60, 200)
