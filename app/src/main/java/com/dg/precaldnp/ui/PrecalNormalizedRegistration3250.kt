@@ -448,6 +448,45 @@ object PrecalNormalizedRegistration3250 {
         val realFilOiRoi3250=filRoi3250(photoFilOiMm3250,prior.left3250,"OI",true)
         val neutralFilOdRoi3250=filRoi3250(photoFilOdMm3250,prior.right3250,"OD",false)
         val neutralFilOiRoi3250=filRoi3250(photoFilOiMm3250,prior.left3250,"OI",false)
+        // Axis invariant: R0/R180 are the X axis of the Z-compensated FIL.
+        // The full-front rigid reconstruction may rotate BOTH axes together,
+        // but cannot introduce independent roll between OD and OI.
+        fun axisAngle3250(points3250:List<PointF>?):Double? {
+            if(points3250==null || points3250.size<16)return null
+            val p03250=points3250[0]
+            val p1803250=points3250[points3250.size/2]
+            return Math.toDegrees(kotlin.math.atan2(
+                (p1803250.y-p03250.y).toDouble(),
+                (p1803250.x-p03250.x).toDouble()))
+        }
+        fun axisDelta3250(a3250:Double,b3250:Double):Double {
+            var d3250=a3250-b3250
+            while(d3250>180.0)d3250-=360.0
+            while(d3250< -180.0)d3250+=360.0
+            return d3250
+        }
+        val nOdAxis3250=axisAngle3250(neutralFilOdRoi3250)
+        val nOiAxis3250=axisAngle3250(neutralFilOiRoi3250)
+        val fOdAxis3250=axisAngle3250(realFilOdRoi3250)
+        val fOiAxis3250=axisAngle3250(realFilOiRoi3250)
+        if(nOdAxis3250!=null && nOiAxis3250!=null &&
+            fOdAxis3250!=null && fOiAxis3250!=null) {
+            val odRoll3250=axisDelta3250(fOdAxis3250,nOdAxis3250)
+            val oiRoll3250=axisDelta3250(fOiAxis3250,nOiAxis3250)
+            val drift3250=axisDelta3250(odRoll3250,oiRoll3250)
+            val consistent3250=kotlin.math.abs(drift3250)<=0.05
+            Log.i("PRECAL_FIL_R0_R180_AXIS3250",
+                "capture=$captureId neutralOD=$nOdAxis3250 neutralOI=$nOiAxis3250 " +
+                "finalOD=$fOdAxis3250 finalOI=$fOiAxis3250 " +
+                "sharedRollOD=$odRoll3250 sharedRollOI=$oiRoll3250 " +
+                "relativeAxisDriftDeg=$drift3250 consistent=$consistent3250 " +
+                "source=Z_COMPENSATED_FIL noPerEyeRotationApplied=true diagnosticOnly=true")
+            if(!consistent3250) Log.e("PRECAL_FIL_R0_R180_AXIS3250",
+                "capture=$captureId INVALID_RELATIVE_AXIS_ROTATION; do_not_authorize_geometry")
+        } else {
+            Log.e("PRECAL_FIL_R0_R180_AXIS3250",
+                "capture=$captureId MISSING_CARDINAL_AXIS; cannot_verify_rotation")
+        }
         Log.i("PRECAL_FIL_STAGE_PAIR3250",
             "capture=$captureId neutral=PRECAL_PROJECTION_AND_NEUTRAL_FIL " +
             "final=RIGID_FRONT_AND_RIGID_FIL odPts=${realFilOdRoi3250?.size} " +
