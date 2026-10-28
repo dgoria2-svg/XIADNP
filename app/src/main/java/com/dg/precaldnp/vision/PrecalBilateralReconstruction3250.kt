@@ -21,6 +21,7 @@ object PrecalBilateralReconstruction3250 {
         val residualOiPx3250: Float,
         val bridgeDisagreementPx3250: Float,
         val compatible3250: Boolean,
+        val relativeRotationErrorDeg3250: Float = Float.NaN,
         val source3250: String = "RIGID_FULL_FRONT_FROM_TWO_EYE_CANDIDATES"
     ) {
         fun map3250(p3250: Point3250, neutralBridge3250: Point3250): Point3250 {
@@ -53,6 +54,8 @@ object PrecalBilateralReconstruction3250 {
         val total3250=wOd3250+wOi3250
         val aOd3250=Math.toRadians(odPose3250.rotation3250.toDouble())
         val aOi3250=Math.toRadians(oiPose3250.rotation3250.toDouble())
+        val rawDiff3250=odPose3250.rotation3250-oiPose3250.rotation3250
+        val deltaAngle3250=kotlin.math.abs(((rawDiff3250+180f)%360f+360f)%360f-180f)
         val meanAngle3250=atan2(
             wOd3250*sin(aOd3250)+wOi3250*sin(aOi3250),
             wOd3250*cos(aOd3250)+wOi3250*cos(aOi3250))
@@ -90,8 +93,8 @@ object PrecalBilateralReconstruction3250 {
         val disagreement3250=distance3250(bridgeOd3250,bridgeOi3250)
         return Result3250(tmp3250.rotationDeg3250,bridge3250,
             residualOd3250,residualOi3250,disagreement3250,
-            listOf(residualOd3250,residualOi3250,disagreement3250).all {
+            deltaAngle3250<=1f && listOf(residualOd3250,residualOi3250,disagreement3250).all {
                 it.isFinite() && it<=maxResidualPx3250
-            })
+            }, deltaAngle3250)
     }
 }
