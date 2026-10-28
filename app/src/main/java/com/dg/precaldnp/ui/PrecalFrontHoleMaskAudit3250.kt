@@ -198,6 +198,10 @@ object PrecalFrontHoleMaskAudit3250 {
             "cameraIntrinsicsVerified=false yawProxyDeg=${depth?.yawProxyDeg3250} " +
             "pitchProxyDeg=${depth?.pitchProxyDeg3250} rollDeg=${depth?.rollDeg3250} " +
             "yawGlobalProjectiveK=${bestYaw.c.yawPerspective} " +
+            "faceMatrixYawDeg=${depth?.matrixYawDeg3250} " +
+            "faceMatrixPitchDeg=${depth?.matrixPitchDeg3250} " +
+            "faceMatrixRollDeg=${depth?.matrixRollDeg3250} " +
+            "faceMatrixValid=${depth?.matrixPoseValid3250} " +
             "noIndependentEyeScaling=true noVertexMmInference=true")
         fun report(name:String,r:Score){
             Log.i("PRECAL_FACE_MODEL_COMPARE3250",
