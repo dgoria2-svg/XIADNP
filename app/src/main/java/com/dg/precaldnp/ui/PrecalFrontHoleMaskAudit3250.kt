@@ -199,6 +199,68 @@ object PrecalFrontHoleMaskAudit3250 {
         report("PERSPECTIVE_DIAGNOSTIC",perspective)
         report("YAW_GLOBAL_PROJECTIVE",bestYaw)
         if(faceYawAvailable)report("FACE_YAW_GUIDED_PROXY",faceGuided)
+        // All models in a SINGLE contact sheet over the SAME RGB binary evidence.
+        // The outline is the Z-compensated FIL projected from the same source.
+        val variants=mutableListOf(
+            "INITIAL" to baseline,"SCALE" to bestScale,
+            "RIGID" to rigid,"SCALE_RIGID" to joint,
+            "PERSPECTIVE_Y" to perspective,
+            "PERSPECTIVE_X" to bestYaw)
+        if(faceYawAvailable)variants.add("FACE_MATRIX_YAW" to faceGuided)
+        val panelW=420
+        val panelH=(h.toFloat()/w*panelW).toInt().coerceIn(230,480)
+        val margin=24
+        val rows=(variants.size+1)/2
+        val output=Bitmap.createBitmap(panelW*2,(panelH+margin)*rows,
+            Bitmap.Config.ARGB_8888)
+        try {
+            val canvas=Canvas(output)
+            canvas.drawColor(Color.BLACK)
+            val edgePaint=Paint().apply{color=Color.rgb(50,169,191);strokeWidth=1f}
+            val rimPaint=Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                style=Paint.Style.STROKE;strokeWidth=1.5f;color=Color.rgb(123,247,112)
+            }
+            val labelPaint=Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color=Color.WHITE;textSize=15f
+            }
+            variants.forEachIndexed { vi,item ->
+                val c=item.second.c
+                val ox=(vi%2)*panelW.toFloat()
+                val oy=(vi/2)*(panelH+margin).toFloat()+margin
+                canvas.save()
+                canvas.translate(ox,oy)
+                canvas.scale(panelW.toFloat()/w,panelH.toFloat()/h)
+                // Sample the fixed evidence once per panel. Not a separate edge detector.
+                for(y in 0 until h step 2)for(x in 0 until w step 2){
+                    val i=y*w+x
+                    if(observedRgb[i].toInt()!=0 &&
+                        (veto==null||veto[i].toInt()==0))
+                        canvas.drawPoint(x.toFloat(),y.toFloat(),edgePaint)
+                }
+                val angle=Math.toRadians(c.deg.toDouble())
+                val ca=kotlin.math.cos(angle).toFloat()
+                val sa=kotlin.math.sin(angle).toFloat()
+                for(poly in samples) {
+                    val path=Path()
+                    poly.forEachIndexed { i,p->
+                        val dx=p.x-pivot.x;val dy=p.y-pivot.y
+                        val denom=1f+c.perspective*dy+c.yawPerspective*dx
+                        if(denom<=.5f)return@forEachIndexed
+                        val x=pivot.x+c.tx+c.scale*(dx*ca-dy*sa)/denom
+                        val y=pivot.y+c.ty+c.scale*(dx*sa+dy*ca)/denom
+                        if(i==0)path.moveTo(x,y) else path.lineTo(x,y)
+                    }
+                    path.close()
+                    canvas.drawPath(path,rimPaint)
+                }
+                canvas.restore()
+                canvas.drawText(item.first+"  E="+
+                    "%.2f".format(java.util.Locale.US,item.second.error),
+                    ox+8f,oy-6f,labelPaint)
+            }
+            PrecalRigidRadialAudit3250.savePng(ctx,output,
+                "FACE_PRECAL_ALL_MODELS_${System.currentTimeMillis()}.png")
+        }finally{output.recycle()}
         Log.i("PRECAL_FACE_SCALE_RESULT3250",
             "capture=$captureId bestScale=${bestScale.c.scale} "+
             "jointScale=${joint.c.scale} jointError=${joint.error} "+
