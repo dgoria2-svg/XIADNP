@@ -287,6 +287,72 @@ object PrecalFrontHoleMaskAudit3250 {
                 "FACE_PRECAL_ALL_MODELS_${System.currentTimeMillis()}.png")
         }finally{output.recycle()}
         }
+        // Experimental winner is a model-search result, never the applied pose.
+        val eligible3250=mutableListOf(
+            "INITIAL" to baseline,"SCALE" to bestScale,
+            "RIGID" to rigid,"SCALE_RIGID" to joint,
+            "PERSPECTIVE_Y" to perspective,
+            "PERSPECTIVE_X" to bestYaw)
+        if(faceYawAvailable) eligible3250.add("FACE_MATRIX_YAW" to faceGuided)
+        if(matrixReady3250) eligible3250.add("FACE_MATRIX_XY" to faceMatrixPose)
+        var winning3250=eligible3250.first()
+        for(candidate3250 in eligible3250.drop(1)){
+            if(better(candidate3250.second,winning3250.second))
+                winning3250=candidate3250
+        }
+        val winnerScore3250=winning3250.second
+        val winnerPose3250=winnerScore3250.c
+        Log.i("PRECAL_FACE_WINNER3250",
+            "capture=$captureId winner=${winning3250.first} " +
+            "errorPx=${winnerScore3250.error} worstSectorPx=${winnerScore3250.worst} " +
+            "scale=${winnerPose3250.scale} rotDeg=${winnerPose3250.deg} " +
+            "tx=${winnerPose3250.tx} ty=${winnerPose3250.ty} " +
+            "perspectiveY=${winnerPose3250.perspective} " +
+            "perspectiveX=${winnerPose3250.yawPerspective} " +
+            "selection=EXPERIMENTAL_EDGE_PROXIMITY onlyDiagnostic=true " +
+            "appliedToPipeline=false bridgeEvidenceNotValidated=true")
+        if(photoRgb!=null && photoRgb.width>=w && photoRgb.height>=h){
+            val winnerImage3250=Bitmap.createBitmap(w,h,Bitmap.Config.ARGB_8888)
+            try {
+                val canvas=Canvas(winnerImage3250)
+                canvas.drawBitmap(photoRgb,0f,0f,null)
+                val line=Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    color=Color.GREEN;strokeWidth=2.5f;style=Paint.Style.STROKE
+                }
+                val a=Math.toRadians(winnerPose3250.deg.toDouble())
+                val ca=kotlin.math.cos(a).toFloat()
+                val sa=kotlin.math.sin(a).toFloat()
+                for(poly in samples){
+                    val path=Path()
+                    var started=false
+                    for(p in poly){
+                        val dx=p.x-pivot.x
+                        val dy=p.y-pivot.y
+                        val denom=1f+winnerPose3250.perspective*dy+
+                            winnerPose3250.yawPerspective*dx
+                        if(denom<=0.5f)continue
+                        val x=pivot.x+winnerPose3250.tx+
+                            winnerPose3250.scale*(dx*ca-dy*sa)/denom
+                        val y=pivot.y+winnerPose3250.ty+
+                            winnerPose3250.scale*(dx*sa+dy*ca)/denom
+                        if(!started){path.moveTo(x,y);started=true}
+                        else path.lineTo(x,y)
+                    }
+                    if(started){path.close();canvas.drawPath(path,line)}
+                }
+                val title=Paint(Paint.ANTI_ALIAS_FLAG).apply{
+                    color=Color.YELLOW;textSize=22f
+                }
+                canvas.drawText("EXPERIMENTAL WINNER: ${winning3250.first}",
+                    12f,28f,title)
+                canvas.drawText("E=${"%.2f".format(java.util.Locale.US,winnerScore3250.error)}px " +
+                    "S=${"%.3f".format(java.util.Locale.US,winnerPose3250.scale)} " +
+                    "NOT APPLIED",12f,54f,title)
+                PrecalRigidRadialAudit3250.savePng(ctx,winnerImage3250,
+                    "FACE_PRECAL_WINNER_${System.currentTimeMillis()}.png")
+            }finally{winnerImage3250.recycle()}
+        }else Log.w("PRECAL_FACE_WINNER3250",
+            "capture=$captureId imageSkipped=RGB_UNAVAILABLE")
         // Visual check on the actual RGB crop. No new image registration.
         if(photoRgb!=null && photoRgb.width>=w && photoRgb.height>=h) {
             val compare=Bitmap.createBitmap(w*2,h,Bitmap.Config.ARGB_8888)
