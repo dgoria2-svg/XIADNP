@@ -78,7 +78,8 @@ object PrecalFrontHoleMaskAudit3250 {
         val centersY=samples.map { it.map { p->p.y }.average().toFloat() }
         data class Candidate(val mode:String,val scale:Float,val deg:Float,
             val tx:Float,val ty:Float,val perspective:Float=0f,
-            val yawPerspective:Float=0f)
+            val yawPerspective:Float=0f,
+            val rampX:Float=0f)
         data class Score(val c:Candidate,val error:Float,val worst:Float,
             val count:IntArray,val sum:FloatArray,val hits:IntArray) {
             val minimumCoverage:Float get()=(0..3).minOf {
@@ -86,6 +87,7 @@ object PrecalFrontHoleMaskAudit3250 {
             }
         }
         val allPoints=samples.sumOf{it.size}
+        val halfHeight3250=(samples.flatten().maxOf{it.y}-samples.flatten().minOf{it.y}).coerceAtLeast(1f)*.5f
         fun evaluate(c:Candidate):Score{
             val sums=FloatArray(4);val hits=IntArray(4);val counts=IntArray(4)
             val a=Math.toRadians(c.deg.toDouble())
@@ -94,7 +96,8 @@ object PrecalFrontHoleMaskAudit3250 {
                 val dx=p.x-pivot.x;val dy=p.y-pivot.y
                 val denom=1f+c.perspective*dy+c.yawPerspective*dx
                 if(denom<=0.5f)continue
-                val x=pivot.x+c.tx+c.scale*(dx*ca-dy*sa)/denom
+                val x=pivot.x+c.tx+c.scale*(dx*ca-dy*sa)/denom*
+                    (1f+c.rampX*(dy/halfHeight3250).coerceIn(-1f,1f))
                 val y=pivot.y+c.ty+c.scale*(dx*sa+dy*ca)/denom
                 val idx=eye*2+if(p.y<centersY[eye])0 else 1
                 val d=if(x>=0f&&x<w.toFloat()&&y>=0f&&y<h.toFloat())
@@ -189,6 +192,22 @@ object PrecalFrontHoleMaskAudit3250 {
                 if(better(r,faceMatrixPose))faceMatrixPose=r
             }
         }
+        // Experimental single-front ramp in projected X only, common to OD/OI.
+        // 5 fixed vertical RGB bands per eye, no individual point corrections.
+        // Original FIL remains unchanged; X is modified only in projection.
+        val rampCandidates3250=(-12..12).map { k3250 ->
+            evaluate(joint.c.copy(mode="BAND_RAMP_X",rampX=k3250*.01f))
+        }
+        val ramp3250=rampCandidates3250.minWithOrNull(
+            compareBy<Score>({it.worst},{it.error})) ?: joint
+        val rampImproves3250=better(ramp3250,joint) &&
+            ramp3250.error+0.15f<joint.error &&
+            (0..3).all { ramp3250.count[it]>=8 && ramp3250.hits[it]>=3 }
+        Log.i("PRECAL_FACE_BAND_RAMP3250",
+            "capture=$captureId slopeX=${ramp3250.c.rampX} " +
+            "rampErrorPx=${ramp3250.error} rigidErrorPx=${joint.error} " +
+            "worstSectorPx=${ramp3250.worst} acceptedDiagnostic=$rampImproves3250 " +
+            "sameRampBothEyes=true immutableFIL=true applied=false")
         val zDifference=if(depth?.valid3250==true)
             depth.visualRightIrisZ3250-depth.visualLeftIrisZ3250
             else Float.NaN
@@ -220,6 +239,7 @@ object PrecalFrontHoleMaskAudit3250 {
         report("YAW_GLOBAL_PROJECTIVE",bestYaw)
         if(faceYawAvailable)report("FACE_YAW_MATRIX_GUIDED",faceGuided)
         if(matrixReady3250)report("FACE_MATRIX_PERSPECTIVE_XY",faceMatrixPose)
+        report("BAND_RAMP_X",ramp3250)
         // All models in a SINGLE contact sheet over the SAME RGB binary evidence.
         // The outline is the Z-compensated FIL projected from the same source.
         // The multi-panel contact sheet is too small to assess contact on RGB.
@@ -295,6 +315,7 @@ object PrecalFrontHoleMaskAudit3250 {
             "PERSPECTIVE_X" to bestYaw)
         if(faceYawAvailable) eligible3250.add("FACE_MATRIX_YAW" to faceGuided)
         if(matrixReady3250) eligible3250.add("FACE_MATRIX_XY" to faceMatrixPose)
+        if(rampImproves3250) eligible3250.add("BAND_RAMP_X" to ramp3250)
         var winning3250=eligible3250.first()
         for(candidate3250 in eligible3250.drop(1)){
             if(better(candidate3250.second,winning3250.second))
@@ -308,7 +329,7 @@ object PrecalFrontHoleMaskAudit3250 {
             "scale=${winnerPose3250.scale} rotDeg=${winnerPose3250.deg} " +
             "tx=${winnerPose3250.tx} ty=${winnerPose3250.ty} " +
             "perspectiveY=${winnerPose3250.perspective} " +
-            "perspectiveX=${winnerPose3250.yawPerspective} " +
+            "perspectiveX=${winnerPose3250.yawPerspective} rampX=${winnerPose3250.rampX} " +
             "selection=EXPERIMENTAL_EDGE_PROXIMITY onlyDiagnostic=true " +
             "appliedToPipeline=false bridgeEvidenceNotValidated=true")
         if(photoRgb!=null && photoRgb.width>=w && photoRgb.height>=h){
@@ -332,7 +353,8 @@ object PrecalFrontHoleMaskAudit3250 {
                             winnerPose3250.yawPerspective*dx
                         if(denom<=0.5f)continue
                         val x=pivot.x+winnerPose3250.tx+
-                            winnerPose3250.scale*(dx*ca-dy*sa)/denom
+                            winnerPose3250.scale*(dx*ca-dy*sa)/denom*
+                            (1f+winnerPose3250.rampX*(dy/halfHeight3250).coerceIn(-1f,1f))
                         val y=pivot.y+winnerPose3250.ty+
                             winnerPose3250.scale*(dx*sa+dy*ca)/denom
                         if(!started){path.moveTo(x,y);started=true}
@@ -364,7 +386,7 @@ object PrecalFrontHoleMaskAudit3250 {
                 val label=Paint(Paint.ANTI_ALIAS_FLAG).apply {
                     color=Color.YELLOW;textSize=22f
                 }
-                for((column,sc) in listOf(joint,perspective).withIndex()){
+                for((column,sc) in listOf(joint,if(rampImproves3250)ramp3250 else perspective).withIndex()){
                     canvas.save()
                     canvas.translate(column*w.toFloat(),0f)
                     canvas.drawBitmap(photoRgb,0f,0f,null)
@@ -379,14 +401,15 @@ object PrecalFrontHoleMaskAudit3250 {
                             val dx=p.x-pivot.x;val dy=p.y-pivot.y
                             val divisor=1f+c.perspective*dy+c.yawPerspective*dx
                             if(divisor<=0.5f)continue
-                            val x=pivot.x+c.tx+c.scale*(dx*ca-dy*sa)/divisor
+                            val x=pivot.x+c.tx+c.scale*(dx*ca-dy*sa)/divisor*
+                                (1f+c.rampX*(dy/halfHeight3250).coerceIn(-1f,1f))
                             val y=pivot.y+c.ty+c.scale*(dx*sa+dy*ca)/divisor
                             if(index==0)path.moveTo(x,y) else path.lineTo(x,y)
                         }
                         path.close()
                         canvas.drawPath(path,paint)
                     }
-                    canvas.drawText(if(column==0)"SCALE_RIGID" else "PERSPECTIVE_Y",
+                    canvas.drawText(if(column==0)"SCALE_RIGID" else if(rampImproves3250)"BAND_RAMP_X" else "PERSPECTIVE_Y",
                         12f,30f,label)
                     canvas.restore()
                 }
@@ -398,7 +421,7 @@ object PrecalFrontHoleMaskAudit3250 {
                 "capture=$captureId rgbUnavailable=true diagnosticImageSkipped=true")
         }
         for((name,sc) in listOf("SCALE_RIGID" to joint,
-            "PERSPECTIVE_Y" to perspective)){
+            "PERSPECTIVE_Y" to perspective,"BAND_RAMP_X" to ramp3250)){
             val values=(0..3).joinToString(" ") { i ->
                 val n=sc.count[i]
                 val avg=if(n>0)sc.sum[i]/n else Float.NaN
