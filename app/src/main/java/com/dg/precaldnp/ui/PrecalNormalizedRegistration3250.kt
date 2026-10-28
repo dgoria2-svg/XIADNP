@@ -358,6 +358,8 @@ object PrecalNormalizedRegistration3250 {
             "odCandidate=(${poseOd3250.tx3250},${poseOd3250.ty3250},${poseOd3250.rotation3250}) " +
             "oiCandidate=(${poseOi3250.tx3250},${poseOi3250.ty3250},${poseOi3250.rotation3250}) " +
             "finalRotDeg=${reconstruction3250.rotationDeg3250} " +
+            "relativeRotationErrorDeg=${reconstruction3250.relativeRotationErrorDeg3250} " +
+            "sameRotationRequired=true fullBridgeRigid=true " +
             "bridgeFinal=${reconstruction3250.bridgePosition3250} " +
             "residualOdPx=${reconstruction3250.residualOdPx3250} " +
             "residualOiPx=${reconstruction3250.residualOiPx3250} " +
