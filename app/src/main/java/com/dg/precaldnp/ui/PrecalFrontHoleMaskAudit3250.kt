@@ -158,13 +158,29 @@ object PrecalFrontHoleMaskAudit3250 {
                 mode="YAW_GLOBAL_PROJECTIVE",yawPerspective=k*.0001f))
             if(better(candidate,bestYaw))bestYaw=candidate
         }
+        // A facial-reference-guided search is a hypothesis, not a calibration.
+        // Compare it with the unconstrained global horizontal perspective.
+        val faceYawAvailable=depth?.poseReferencesValid3250==true &&
+            depth.yawProxyDeg3250.isFinite()
+        val faceYawSign=if(faceYawAvailable)
+            kotlin.math.sign(depth!!.yawProxyDeg3250) else 0f
+        var faceGuided=joint
+        if(faceYawAvailable) {
+            for(k in 0..8) {
+                val candidate=evaluate(joint.c.copy(
+                    mode="FACE_YAW_GUIDED_PROXY",
+                    yawPerspective=faceYawSign*k*.0001f))
+                if(better(candidate,faceGuided))faceGuided=candidate
+            }
+        }
         val zDifference=if(depth?.valid3250==true)
             depth.visualRightIrisZ3250-depth.visualLeftIrisZ3250
             else Float.NaN
         Log.i("PRECAL_FACE_3D_EVIDENCE3250",
             "capture=$captureId relativeIrisZVisualRightMinusLeft=$zDifference " +
-            "rawZMetric=false yawFromFaceLandmarksAvailable=false " +
-            "cameraIntrinsicsVerified=false estimatedYawDeg=NaN " +
+            "rawZMetric=false yawFromFaceLandmarksAvailable=$faceYawAvailable " +
+            "cameraIntrinsicsVerified=false yawProxyDeg=${depth?.yawProxyDeg3250} " +
+            "pitchProxyDeg=${depth?.pitchProxyDeg3250} rollDeg=${depth?.rollDeg3250} " +
             "yawGlobalProjectiveK=${bestYaw.c.yawPerspective} " +
             "noIndependentEyeScaling=true noVertexMmInference=true")
         fun report(name:String,r:Score){
@@ -182,6 +198,7 @@ object PrecalFrontHoleMaskAudit3250 {
         report("RIGID",rigid);report("SCALE_RIGID",joint)
         report("PERSPECTIVE_DIAGNOSTIC",perspective)
         report("YAW_GLOBAL_PROJECTIVE",bestYaw)
+        if(faceYawAvailable)report("FACE_YAW_GUIDED_PROXY",faceGuided)
         Log.i("PRECAL_FACE_SCALE_RESULT3250",
             "capture=$captureId bestScale=${bestScale.c.scale} "+
             "jointScale=${joint.c.scale} jointError=${joint.error} "+
