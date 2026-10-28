@@ -107,7 +107,7 @@ object PrecalRgbRadialFusionDebug3250 {
                 val ref3250=neutral3250[i3250]?:return 1.5
                 val delta3250=kotlin.math.abs(radius3250(candidates3250[i3250][j3250],px3250,py3250)-
                     radius3250(ref3250,px3250,py3250))
-                return kotlin.math.min(delta3250.toDouble()*.17,14.0)
+                return kotlin.math.min(delta3250.toDouble()*.17,14.0) + j3250*2.5
             }
             for(j3250 in dp3250[0].indices)dp3250[0][j3250]=unary3250(0,j3250)
             for(i3250 in 1 until n3250)for(j3250 in dp3250[i3250].indices) {
@@ -120,7 +120,7 @@ object PrecalRgbRadialFusionDebug3250 {
                         else -> {
                             val jump3250=kotlin.math.abs(radius3250(current3250,px3250,py3250)-
                                 radius3250(previous3250,px3250,py3250))
-                            kotlin.math.min(jump3250.toDouble()*.75,35.0)
+                            if(jump3250>7f) Double.POSITIVE_INFINITY else jump3250.toDouble()*1.5
                         }
                     }
                     val cost3250=dp3250[i3250-1][k3250]+smooth3250+unary3250(i3250,j3250)
@@ -136,15 +136,42 @@ object PrecalRgbRadialFusionDebug3250 {
                 chosen3250[i3250]=candidates3250[i3250].getOrNull(j3250)
                 if(i3250>0)j3250=back3250[i3250][j3250].coerceAtLeast(0)
             }
-            // Un solo hit aislado no es evidencia de contorno.
-            return chosen3250.mapIndexed{i3250,hit3250 ->
-                if(hit3250==null)null else {
-                    val near3250=listOf((i3250-1+n3250)%n3250,(i3250+1)%n3250)
-                        .any{other3250->chosen3250[other3250]?.let{
-                            kotlin.math.abs(radius3250(hit3250,px3250,py3250)-
-                                radius3250(it,px3250,py3250))<10f}?:false}
-                    if(near3250)hit3250 else null
+            // Hard contiguous-track gate. A single plausible neighbour is not proof:
+            // require both neighbours AND a run of at least six consecutive rays.
+            // Missing arcs remain missing; never bridge gaps or switch walls.
+            val gate3250=6f
+            val both3250=BooleanArray(n3250){ i3250->
+                val hit3250=chosen3250[i3250] ?: return@BooleanArray false
+                val left3250=chosen3250[(i3250-1+n3250)%n3250]
+                val right3250=chosen3250[(i3250+1)%n3250]
+                left3250!=null && right3250!=null &&
+                    kotlin.math.abs(radius3250(hit3250,px3250,py3250)-
+                        radius3250(left3250,px3250,py3250))<=gate3250 &&
+                    kotlin.math.abs(radius3250(hit3250,px3250,py3250)-
+                        radius3250(right3250,px3250,py3250))<=gate3250
+            }
+            val valid3250=BooleanArray(n3250)
+            var rejectedShort3250=0
+            val visited3250=BooleanArray(n3250)
+            for(start3250 in 0 until n3250){
+                if(visited3250[start3250]||!both3250[start3250])continue
+                val group3250=ArrayList<Int>()
+                var idx3250=start3250
+                while(both3250[idx3250]&&!visited3250[idx3250]){
+                    visited3250[idx3250]=true
+                    group3250.add(idx3250)
+                    idx3250=(idx3250+1)%n3250
                 }
+                if(group3250.size>=6)group3250.forEach{valid3250[it]=true}
+                else rejectedShort3250+=group3250.size
+            }
+            val kept3250=valid3250.count{it}
+            android.util.Log.i("RADIAL_RGB_TRACK_GATE3250",
+                "rays=$n3250 kept=$kept3250 shortRejected=$rejectedShort3250 " +
+                "maxNeighborJumpPx=$gate3250 minConsecutiveRays=6 " +
+                "cyclic=true trackNoFallback=true applied=false")
+            return chosen3250.mapIndexed{i3250,hit3250 ->
+                if(valid3250[i3250])hit3250 else null
             }
         }
 
