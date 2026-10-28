@@ -27,9 +27,12 @@ object PrecalFrontHoleMaskAudit3250 {
     private const val HOLE=2
 
     /**
-     * Read-only scale identification. Compare the SAME FIL hole perimeter samples
-     * against the SAME observed RGB edge map for every scale hypothesis.
-     * Scores are proximity measurements, not valid registrations.
+     * Controlled read-only comparison on one RGB evidence field.
+     * Model A: scale sweep with fixed pose.
+     * Model B: rigid rotation/translation with physical scale fixed.
+     * Model C: one shared scale + rigid pose.
+     * Model D: diagnostic global perspective (vertical projective term).
+     * No per-eye transforms, no change to FIL/OMA/Z or official measurements.
      */
     fun auditFaceScale3250(
         captureId:String,od:List<PointF>,oi:List<PointF>,
@@ -37,63 +40,135 @@ object PrecalFrontHoleMaskAudit3250 {
         pivot:PointF,project:(Float,Float)->PointF,
         referencePxmm:Float
     ) {
-        if(w<8||h<8||observedRgb.size!=w*h||
+        if(w<12||h<12||observedRgb.size!=w*h||
             (veto!=null&&veto.size!=w*h)||od.size<16||oi.size<16)return
-        val polygons=listOf(od,oi)
-        // Project once: no per-candidate correspondence selection and no FIL edits.
-        val samples=polygons.map { poly ->
-            poly.indices.step(4).map { idx ->
-                val p=poly[idx];project(p.x,p.y)
+        val samples=listOf(od,oi).map { poly ->
+            poly.indices.step(8).map { i->project(poly[i].x,poly[i].y) }
+        }
+        // Fixed evidence and fixed sample set for ALL hypotheses.
+        // Compute a truncated chamfer distance field once, not for each candidate.
+        val radius=7
+        val field=FloatArray(w*h){radius.toFloat()}
+        for(y in 0 until h)for(x in 0 until w){
+            val i=y*w+x
+            if(observedRgb[i].toInt()!=0&&(veto==null||veto[i].toInt()==0))
+                field[i]=0f
+        }
+        for(y in 0 until h)for(x in 0 until w){
+            val i=y*w+x;var d=field[i]
+            if(x>0)d=kotlin.math.min(d,field[i-1]+1f)
+            if(y>0){
+                d=kotlin.math.min(d,field[i-w]+1f)
+                if(x>0)d=kotlin.math.min(d,field[i-w-1]+1.4142135f)
+                if(x<w-1)d=kotlin.math.min(d,field[i-w+1]+1.4142135f)
+            }
+            field[i]=d
+        }
+        for(y in h-1 downTo 0)for(x in w-1 downTo 0){
+            val i=y*w+x;var d=field[i]
+            if(x<w-1)d=kotlin.math.min(d,field[i+1]+1f)
+            if(y<h-1){
+                d=kotlin.math.min(d,field[i+w]+1f)
+                if(x>0)d=kotlin.math.min(d,field[i+w-1]+1.4142135f)
+                if(x<w-1)d=kotlin.math.min(d,field[i+w+1]+1.4142135f)
+            }
+            field[i]=d
+        }
+        val centersY=samples.map { it.map { p->p.y }.average().toFloat() }
+        data class Candidate(val mode:String,val scale:Float,val deg:Float,
+            val tx:Float,val ty:Float,val perspective:Float=0f)
+        data class Score(val c:Candidate,val error:Float,val worst:Float,
+            val count:IntArray,val sum:FloatArray,val hits:IntArray) {
+            val minimumCoverage:Float get()=(0..3).minOf {
+                if(count[it]==0)0f else hits[it].toFloat()/count[it]
             }
         }
-        val regions=listOf("OD","OI")
-        val eyeCenterY=samples.map { pts->pts.map { it.y }.average().toFloat() }
-        data class Result(val s:Float,val hits:IntArray,val used:IntArray,
-            val errors:FloatArray)
-        val results=ArrayList<Result>()
-        for(step in 0..20) {
-            val scale=0.90f+step*0.01f
-            val hits=IntArray(4);val used=IntArray(4)
-            val errors=FloatArray(4)
-            for(eye in 0..1)for(base in samples[eye]){
-                val x=(pivot.x+(base.x-pivot.x)*scale).toInt()
-                val y=(pivot.y+(base.y-pivot.y)*scale).toInt()
-                if(x<6||y<6||x>=w-6||y>=h-6)continue
-                val sector=eye*2+(if(base.y<eyeCenterY[eye])0 else 1)
-                used[sector]++
-                var nearest=7f
-                for(dy in -5..5)for(dx in -5..5){
-                    val xx=x+dx;val yy=y+dy;val k=yy*w+xx
-                    if(observedRgb[k].toInt()==0 ||
-                        (veto!=null&&veto[k].toInt()!=0))continue
-                    val d=kotlin.math.sqrt((dx*dx+dy*dy).toFloat())
-                    if(d<nearest)nearest=d
+        val allPoints=samples.sumOf{it.size}
+        fun evaluate(c:Candidate):Score{
+            val sums=FloatArray(4);val hits=IntArray(4);val counts=IntArray(4)
+            val a=Math.toRadians(c.deg.toDouble())
+            val ca=kotlin.math.cos(a).toFloat();val sa=kotlin.math.sin(a).toFloat()
+            for(eye in 0..1)for(p in samples[eye]){
+                val dx=p.x-pivot.x;val dy=p.y-pivot.y
+                val denom=1f+c.perspective*dy
+                if(denom<=0.5f)continue
+                val x=pivot.x+c.tx+c.scale*(dx*ca-dy*sa)/denom
+                val y=pivot.y+c.ty+c.scale*(dx*sa+dy*ca)/denom
+                val idx=eye*2+if(p.y<centersY[eye])0 else 1
+                val d=if(x>=0f&&x<w&&y>=0f&&y<h)
+                    field[y.toInt()*w+x.toInt()] else radius.toFloat()
+                counts[idx]++;sums[idx]+=d
+                if(d<=2f)hits[idx]++
+            }
+            val avg=sums.sum()/allPoints.coerceAtLeast(1)
+            val worst=(0..3).maxOf { if(count[it]==0)radius.toFloat() else sums[it]/count[it] }
+            return Score(c,avg,worst,counts,sums,hits)
+        }
+        fun better(a:Score,b:Score):Boolean{
+            if(a.worst+0.03f<b.worst)return true
+            if(b.worst+0.03f<a.worst)return false
+            return a.error<b.error
+        }
+        val baseline=evaluate(Candidate("BASE",1f,0f,0f,0f))
+        var bestScale=baseline
+        for(step in 0..20){
+            val c=Candidate("SCALE",0.90f+step*.01f,0f,0f,0f)
+            val r=evaluate(c)
+            if(better(r,bestScale))bestScale=r
+            Log.i("PRECAL_FACE_SCALE_SWEEP3250",
+                "capture=$captureId scale=${c.scale} error=${r.error} worst=${r.worst} "+
+                "minCoverage=${r.minimumCoverage} applied=false")
+        }
+        // Coarse-to-fine rigid search: shared transform, no independent eye pose.
+        fun search(mode:String,base:Score,allowScale:Boolean,allowPerspective:Boolean):Score{
+            var best=base
+            val scales=if(allowScale)listOf(.94f,.97f,1f,1.03f,1.06f) else listOf(1f)
+            for(scale in scales)for(deg in -6..6 step 2)
+                for(tx in -12..12 step 4)for(ty in -12..12 step 4){
+                    val r=evaluate(Candidate(mode,scale,deg.toFloat(),tx.toFloat(),ty.toFloat()))
+                    if(better(r,best))best=r
                 }
-                if(nearest<=2f)hits[sector]++
-                errors[sector]+=nearest
+            val coarse=best.c
+            for(si in -2..2)for(ri in -2..2)for(tx in -2..2)for(ty in -2..2){
+                val sc=if(allowScale)(coarse.scale+si*.005f).coerceIn(.9f,1.1f) else 1f
+                val r=evaluate(Candidate(mode,sc,coarse.deg+ri*.5f,
+                    coarse.tx+tx,coarse.ty+ty))
+                if(better(r,best))best=r
             }
-            results+=Result(scale,hits,used,errors)
+            if(allowPerspective){
+                val seed=best.c
+                // Global perspective, not an independent per-eye shear.
+                // k is inverse pixels; only a bounded diagnostic comparison.
+                for(k in -4..4) {
+                    val r=evaluate(seed.copy(mode=mode,perspective=k*.0001f))
+                    if(better(r,best))best=r
+                }
+            }
+            return best
         }
-        val best=results.maxWithOrNull(compareBy<Result>(
-            { r->(0..3).minOf { i->if(r.used[i]>0)r.hits[i].toFloat()/r.used[i] else 0f }},
-            { r->(0..3).sumOf { i->if(r.used[i]>0)r.hits[i].toDouble()/r.used[i] else 0.0 }},
-            { r->-kotlin.math.abs(r.s-1f).toDouble() }
-        ))?:return
-        fun summary(r:Result):String=(0..3).joinToString(" ") { i->
-            val name=regions[i/2]+if(i%2==0)"_TOP" else "_BOTTOM"
-            val cov=if(r.used[i]>0)r.hits[i].toFloat()/r.used[i] else 0f
-            val err=if(r.used[i]>0)r.errors[i]/r.used[i] else Float.NaN
-            "$name=${"%.3f".format(java.util.Locale.US,cov)}/${"%.2f".format(java.util.Locale.US,err)}px"
+        val rigid=search("RIGID",baseline,false,false)
+        val joint=search("SCALE_RIGID",bestScale,true,false)
+        val perspective=search("PERSPECTIVE_DIAGNOSTIC",joint,true,true)
+        fun report(name:String,r:Score){
+            Log.i("PRECAL_FACE_MODEL_COMPARE3250",
+                "capture=$captureId mode=$name scale=${r.c.scale} "+
+                "facePxmm=${referencePxmm*r.c.scale} rotDeg=${r.c.deg} "+
+                "tx=${r.c.tx} ty=${r.c.ty} projectiveK=${r.c.perspective} "+
+                "meanErrorPx=${r.error} worstSectorErrorPx=${r.worst} "+
+                "coverage4=${(0..3).joinToString(","){i->
+                    if(r.count[i]==0)"0" else
+                        "%.3f".format(java.util.Locale.US,r.hits[i].toFloat()/r.count[i])
+                }} bridgeRigid=true applied=false authorized=false")
         }
-        for(r in results)Log.i("PRECAL_FACE_SCALE_SWEEP3250",
-            "capture=$captureId factor=${r.s} facePxmm=${referencePxmm*r.s} "+
-            "scoreCoverageError=${summary(r)} fixedPose=true matchedOnSameRgb=true "+
-            "notApplied=true")
-        val base=results.first{ kotlin.math.abs(it.s-1f)<0.0001f }
+        report("BASE",baseline);report("SCALE",bestScale)
+        report("RIGID",rigid);report("SCALE_RIGID",joint)
+        report("PERSPECTIVE_DIAGNOSTIC",perspective)
         Log.i("PRECAL_FACE_SCALE_RESULT3250",
-            "capture=$captureId baseline=${summary(base)} "+
-            "bestFactor=${best.s} best=${summary(best)} "+
-            "validPose=false diagnosticOnly=true zUnchanged=true omaUnchanged=true")
+            "capture=$captureId bestScale=${bestScale.c.scale} "+
+            "jointScale=${joint.c.scale} jointError=${joint.error} "+
+            "perspectiveError=${perspective.error} "+
+            "source=ONE_Z_COMPENSATED_FIL_TWO_MIRRORED_HOLES "+
+            "sameEvidence=true sameSamples=true officialPoseUnchanged=true")
     }
 
     fun run(ctx:Context,captureId:String,source:Bitmap,observed:IntArray,
