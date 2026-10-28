@@ -222,6 +222,9 @@ object PrecalFrontHoleMaskAudit3250 {
         if(matrixReady3250)report("FACE_MATRIX_PERSPECTIVE_XY",faceMatrixPose)
         // All models in a SINGLE contact sheet over the SAME RGB binary evidence.
         // The outline is the Z-compensated FIL projected from the same source.
+        // The multi-panel contact sheet is too small to assess contact on RGB.
+        // Keep model scores; retain only the focused two-panel RGB audit.
+        if (false) {
         val variants=mutableListOf(
             "INITIAL" to baseline,"SCALE" to bestScale,
             "RIGID" to rigid,"SCALE_RIGID" to joint,
@@ -283,6 +286,7 @@ object PrecalFrontHoleMaskAudit3250 {
             PrecalRigidRadialAudit3250.savePng(ctx,output,
                 "FACE_PRECAL_ALL_MODELS_${System.currentTimeMillis()}.png")
         }finally{output.recycle()}
+        }
         // Visual check on the actual RGB crop. No new image registration.
         if(photoRgb!=null && photoRgb.width>=w && photoRgb.height>=h) {
             val compare=Bitmap.createBitmap(w*2,h,Bitmap.Config.ARGB_8888)
