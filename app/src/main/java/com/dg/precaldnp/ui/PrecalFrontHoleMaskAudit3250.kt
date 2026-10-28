@@ -160,15 +160,15 @@ object PrecalFrontHoleMaskAudit3250 {
         }
         // A facial-reference-guided search is a hypothesis, not a calibration.
         // Compare it with the unconstrained global horizontal perspective.
-        val faceYawAvailable=depth?.poseReferencesValid3250==true &&
-            depth.yawProxyDeg3250.isFinite()
+        val faceYawAvailable=depth?.matrixPoseValid3250==true &&
+            depth.matrixYawDeg3250.isFinite()
         val faceYawSign=if(faceYawAvailable)
-            kotlin.math.sign(depth!!.yawProxyDeg3250) else 0f
+            kotlin.math.sign(depth!!.matrixYawDeg3250) else 0f
         var faceGuided=joint
         if(faceYawAvailable) {
             for(k in 0..8) {
                 val candidate=evaluate(joint.c.copy(
-                    mode="FACE_YAW_GUIDED_PROXY",
+                    mode="FACE_YAW_MATRIX_GUIDED",
                     yawPerspective=faceYawSign*k*.0001f))
                 if(better(candidate,faceGuided))faceGuided=candidate
             }
