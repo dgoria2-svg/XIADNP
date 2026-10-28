@@ -338,7 +338,7 @@ object PrecalNormalizedRegistration3250 {
                             } else {
                                 if(fit3250.mirrored3250) -p3250.x else p3250.x
                             }
-                            val yMm3250=-p3250.y*prior.filScaleY3250 // FIL (Y geometrico) -> Bitmap (Y hacia abajo)
+                            val yMm3250=-p3250.y // El FIL Face ya incluye Z; solo invertir eje Y para Bitmap.
                             val sx3250=fit3250.center3250.x3250+
                                 (xMm3250*c3250-yMm3250*si3250)*mm3250
                             val sy3250=fit3250.center3250.y3250+
@@ -428,7 +428,7 @@ object PrecalNormalizedRegistration3250 {
                 val x3250=if(eye3250=="OI") {
                     if(fit3250.mirrored3250)p3250.x else -p3250.x
                 }else if(fit3250.mirrored3250)-p3250.x else p3250.x
-                val y3250=-p3250.y*prior.filScaleY3250
+                val y3250=-p3250.y // Contorno FIL Face Z-compensado; no reaplicar filScaleY.
                 val src3250=Point3250(
                     fit3250.center3250.x3250+
                         (x3250*ca3250-y3250*sa3250)*prior.pxPerMm3250,
@@ -440,6 +440,10 @@ object PrecalNormalizedRegistration3250 {
                 PointF(rgb3250.x3250,rgb3250.y3250)
             }
         }
+        Log.i("PRECAL_FIL_Z_ONCE3250",
+            "capture=$captureId source=Z_COMPENSATED_FACE_FIL " +
+            "priorFilScaleY=${prior.filScaleY3250} " +
+            "additionalYScaleApplied=false rawOmaUnchanged=true")
         val realFilOdRoi3250=filRoi3250(photoFilOdMm3250,prior.right3250,"OD",true)
         val realFilOiRoi3250=filRoi3250(photoFilOiMm3250,prior.left3250,"OI",true)
         val neutralFilOdRoi3250=filRoi3250(photoFilOdMm3250,prior.right3250,"OD",false)
