@@ -188,6 +188,7 @@ class IrisDnpLandmarker3250(
         val options = FaceLandmarkerOptions.builder()
             .setBaseOptions(baseOptions)
             .setNumFaces(1)
+            .setOutputFacialTransformationMatrixes(true)
             .setMinFaceDetectionConfidence(0.6f)
             .setMinFacePresenceConfidence(0.6f)
             .setMinTrackingConfidence(0.6f)
@@ -324,6 +325,24 @@ class IrisDnpLandmarker3250(
         val widePoseValid3250=listOf(yawProxy3250,pitchProxy3250,
             rollProxy3250,faceWidth3250).all{it.isFinite()} &&
             faceWidth3250>0.1f && height3250>0.1f
+        // MediaPipe returns the canonical-face pose matrix in COLUMN-MAJOR
+        // order. Decompose its 3x3 rotation, independently of normalized Z.
+        val poseMatrix3250=result.facialTransformationMatrixes()
+            .orElse(emptyList()).firstOrNull()
+        val matrixValid3250=poseMatrix3250!=null &&
+            poseMatrix3250.size==16 && poseMatrix3250.all{it.isFinite()}
+        val matrixYaw3250=if(matrixValid3250)
+            Math.toDegrees(kotlin.math.atan2(
+                poseMatrix3250!![8].toDouble(),poseMatrix3250[10].toDouble())).toFloat()
+            else Float.NaN
+        val matrixPitch3250=if(matrixValid3250)
+            Math.toDegrees(kotlin.math.asin(
+                (-poseMatrix3250!![9]).coerceIn(-1f,1f).toDouble())).toFloat()
+            else Float.NaN
+        val matrixRoll3250=if(matrixValid3250)
+            Math.toDegrees(kotlin.math.atan2(
+                poseMatrix3250!![1].toDouble(),poseMatrix3250[5].toDouble())).toFloat()
+            else Float.NaN
         val faceDepthAudit3250 = FaceDepthAudit3250.fromRaw3250(
             noseZ3250 = landmarks[IDX_NOSE_TIP].z(),
             bridgeZ3250 = landmarks[IDX_NOSE_BRIDGE].z(),
@@ -334,7 +353,11 @@ class IrisDnpLandmarker3250(
             pitchProxyDeg3250=pitchProxy3250,rollDeg3250=rollProxy3250,
             faceWidthNorm3250=faceWidth3250,
             zNearFarProxy3250=zSpread3250,
-            poseReferencesValid3250=widePoseValid3250)
+            poseReferencesValid3250=widePoseValid3250,
+            matrixYawDeg3250=matrixYaw3250,
+            matrixPitchDeg3250=matrixPitch3250,
+            matrixRollDeg3250=matrixRoll3250,
+            matrixPoseValid3250=matrixValid3250)
         if (true) {
             Log.d(TAG, faceDepthAudit3250.logLine3250())
         }
