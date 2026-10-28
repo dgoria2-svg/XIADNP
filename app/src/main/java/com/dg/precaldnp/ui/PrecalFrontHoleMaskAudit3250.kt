@@ -47,6 +47,7 @@ object PrecalFrontHoleMaskAudit3250 {
             }
         }
         val regions=listOf("OD","OI")
+        val eyeCenterY=samples.map { pts->pts.map { it.y }.average().toFloat() }
         data class Result(val s:Float,val hits:IntArray,val used:IntArray,
             val errors:FloatArray)
         val results=ArrayList<Result>()
@@ -58,7 +59,7 @@ object PrecalFrontHoleMaskAudit3250 {
                 val x=(pivot.x+(base.x-pivot.x)*scale).toInt()
                 val y=(pivot.y+(base.y-pivot.y)*scale).toInt()
                 if(x<6||y<6||x>=w-6||y>=h-6)continue
-                val sector=eye*2+(if(base.y<pivot.y)0 else 1)
+                val sector=eye*2+(if(base.y<eyeCenterY[eye])0 else 1)
                 used[sector]++
                 var nearest=7f
                 for(dy in -5..5)for(dx in -5..5){
