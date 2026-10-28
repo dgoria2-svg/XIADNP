@@ -38,6 +38,106 @@ object PrecalNormalizedRegistration3250 {
         val target=Point3250(midlineXAt(pupilY)-roi.left,pupilY-roi.top)
         val odLocal=Point3250(od.x3250-roi.left,od.y3250-roi.top)
         val oiLocal=Point3250(oi.x3250-roi.left,oi.y3250-roi.top)
+        fun readMask(uri:String?):IntArray {
+            val bmp=ctx.contentResolver.openInputStream(Uri.parse(checkNotNull(uri)))?.use{
+                checkNotNull(BitmapFactory.decodeStream(it))}?:error("Precal sin binario observado")
+            try {
+                require(bmp.width==source.width&&bmp.height==source.height)
+                return IntArray(bmp.width*bmp.height).also{bmp.getPixels(it,0,bmp.width,0,0,bmp.width,bmp.height)}
+            }finally{bmp.recycle()}
+        }
+        val pixels=readMask(prior.fitBinaryUri3250)
+        // Shared FIL-origin correction in ORIGINAL Precal pixels.
+        // OD and its OI mirror are one object: opposite signed angular changes.
+        // This is not a radial RGB pose, scale correction, Z correction, or FIL rewrite.
+        fun sourceFilPixel3250(p3250:PointF,fit3250:PrecalFrontalPrior3250.Fit3250,
+            eye3250:String,thetaDeg3250:Double):PointF {
+            val x3250=if(eye3250=="OI") {
+                if(fit3250.mirrored3250)p3250.x else -p3250.x
+            }else {
+                if(fit3250.mirrored3250)-p3250.x else p3250.x
+            }
+            val y3250=-p3250.y // Z is already included in Face FIL
+            val signed3250=if(eye3250=="OD")thetaDeg3250 else -thetaDeg3250
+            val a3250=fit3250.angleRad3250+Math.toRadians(signed3250).toFloat()
+            val ca3250=cos(a3250);val sa3250=sin(a3250)
+            return PointF(fit3250.center3250.x3250+
+                (x3250*ca3250-y3250*sa3250)*prior.pxPerMm3250,
+                fit3250.center3250.y3250+
+                (x3250*sa3250+y3250*ca3250)*prior.pxPerMm3250)
+        }
+        fun sourceCoverage3250(contour3250:FilContourBuilder3250.ContourMm3250?,
+            fit3250:PrecalFrontalPrior3250.Fit3250,eye3250:String,
+            thetaDeg3250:Double):Float {
+            val pts3250=contour3250?.ptsMm ?: return 0f
+            if(pts3250.size<16)return 0f
+            var hits3250=0;var valid3250=0
+            for(i3250 in pts3250.indices step 2) {
+                val p3250=sourceFilPixel3250(pts3250[i3250],fit3250,eye3250,thetaDeg3250)
+                val x3250=p3250.x.roundToInt();val y3250=p3250.y.roundToInt()
+                if(x3250 !in 3 until source.width-3||
+                    y3250 !in 3 until source.height-3)continue
+                valid3250++
+                var found3250=false
+                for(dy3250 in -3..3) {
+                    if(found3250)break
+                    for(dx3250 in -3..3) {
+                        if(dx3250*dx3250+dy3250*dy3250>9)continue
+                        if((pixels[(y3250+dy3250)*source.width+x3250+dx3250] and 255)>127){
+                            found3250=true;break
+                        }
+                    }
+                }
+                if(found3250)hits3250++
+            }
+            return if(valid3250>0) hits3250.toFloat()/valid3250 else 0f
+        }
+        data class SharedAxisCandidate3250(val angleDeg3250:Double,
+            val odCoverage3250:Float,val oiCoverage3250:Float) {
+            val score3250:Float get()=kotlin.math.min(odCoverage3250,oiCoverage3250)*.65f+
+                (odCoverage3250+oiCoverage3250)*.175f
+        }
+        // A bounded diagnostic search; never silently turn weak evidence into authority.
+        val axisCandidates3250=(-16..16).map{step3250->
+            val a3250=step3250*.5
+            SharedAxisCandidate3250(a3250,
+                sourceCoverage3250(photoFilOdMm3250,prior.right3250,"OD",a3250),
+                sourceCoverage3250(photoFilOiMm3250,prior.left3250,"OI",a3250))
+        }
+        val zeroAxis3250=axisCandidates3250.first{it.angleDeg3250==0.0}
+        val bestAxis3250=axisCandidates3250.maxWithOrNull(
+            compareBy<SharedAxisCandidate3250>({it.score3250},{-kotlin.math.abs(it.angleDeg3250)})
+        ) ?: zeroAxis3250
+        // Require evidence in BOTH eyes and a material gain before re-basing the
+        // diagnostic FIL. If unsupported, theta=0 and make the failure visible.
+        val axisAuthorized3250=bestAxis3250.odCoverage3250>=.25f &&
+            bestAxis3250.oiCoverage3250>=.25f &&
+            bestAxis3250.score3250>=zeroAxis3250.score3250+.03f
+        val filSharedAxisDeg3250=if(axisAuthorized3250)bestAxis3250.angleDeg3250 else 0.0
+        Log.i("PRECAL_FIL_SHARED_AXIS3250",
+            "capture=$captureId odTheta=$filSharedAxisDeg3250 " +
+            "oiTheta=${-filSharedAxisDeg3250} baselineOD=${zeroAxis3250.odCoverage3250} " +
+            "baselineOI=${zeroAxis3250.oiCoverage3250} bestTheta=${bestAxis3250.angleDeg3250} " +
+            "bestOD=${bestAxis3250.odCoverage3250} bestOI=${bestAxis3250.oiCoverage3250} " +
+            "rebased=$axisAuthorized3250 source=PRECAL_FIT_BINARY " +
+            "zCompensationReapplied=false opticalMetricsChanged=false")
+        // Apply the same chosen Precal R0/R180 zero to ALL subsequent source-space
+        // geometry. OI receives the opposite angular correction to OD.
+        fun alignedSourcePoint3250(point3250:Point3250,right3250:Boolean):Point3250 {
+            if(filSharedAxisDeg3250==0.0)return point3250
+            val center3250=if(right3250)prior.right3250.center3250 else prior.left3250.center3250
+            val a3250=Math.toRadians(if(right3250)filSharedAxisDeg3250 else -filSharedAxisDeg3250)
+            val ca3250=kotlin.math.cos(a3250).toFloat()
+            val sa3250=kotlin.math.sin(a3250).toFloat()
+            val dx3250=point3250.x3250-center3250.x3250
+            val dy3250=point3250.y3250-center3250.y3250
+            return Point3250(center3250.x3250+dx3250*ca3250-dy3250*sa3250,
+                center3250.y3250+dx3250*sa3250+dy3250*ca3250)
+        }
+        Log.i("PRECAL_AXIS_PATH3250",
+            "capture=$captureId stage=SOURCE_REBASED odDeg=$filSharedAxisDeg3250 " +
+            "oiDeg=${-filSharedAxisDeg3250} flowsTo=RADIAL_SEARCH,NEUTRAL_MASK,FINAL_MASK,FIL_OVERLAY " +
+            "zUnchanged=true omaUnchanged=true")
         // Retain the existing experimental Z hypothesis, once and uniformly for the full front.
         // It is adimensional; it is NOT a vertex distance in mm.
         val delta=if(depth?.valid3250==true) abs(depth.bridgeZ3250-
@@ -65,8 +165,8 @@ object PrecalNormalizedRegistration3250 {
             // facePpm ya contiene la hipotesis completa de escala.
             val projected3250=checkNotNull(PrecalBridgeProjection3250.build3250(
                 bridge,prior.pxPerMm3250,odLocal,oiLocal,target,facePpm3250,1f))
-            val odShape3250=prior.radialRight3250.map{it?.let(projected3250::map3250)}
-            val oiShape3250=prior.radialLeft3250.map{it?.let(projected3250::map3250)}
+            val odShape3250=prior.radialRight3250.map{it?.let { p3250 -> projected3250.map3250(alignedSourcePoint3250(p3250,true)) }}
+            val oiShape3250=prior.radialLeft3250.map{it?.let { p3250 -> projected3250.map3250(alignedSourcePoint3250(p3250,false)) }}
             val odResult3250=PrecalBinaryRadialPose3250.audit3250(
                 binary,veto,w,h,odLocal,odLocal,odShape3250,odShape3250,
                 projected3250.rimPxmm3250,matchHalfWidthMm3250=.3f,
@@ -156,15 +256,6 @@ object PrecalNormalizedRegistration3250 {
             "oiBottom=${matchOi3250.best3250.oi3250.bottomCoverage3250} " +
             "odAccepted=${matchOd3250.accepted3250} " +
             "oiAccepted=${matchOi3250.accepted3250} fallback=false")
-        fun readMask(uri:String?):IntArray {
-            val bmp=ctx.contentResolver.openInputStream(Uri.parse(checkNotNull(uri)))?.use{
-                checkNotNull(BitmapFactory.decodeStream(it))}?:error("Precal sin binario observado")
-            try {
-                require(bmp.width==source.width&&bmp.height==source.height)
-                return IntArray(bmp.width*bmp.height).also{bmp.getPixels(it,0,bmp.width,0,0,bmp.width,bmp.height)}
-            }finally{bmp.recycle()}
-        }
-        val pixels=readMask(prior.fitBinaryUri3250)
         // Una mitad fisica por ojo, separada por las cruces Precal.
         // Se transforma todo desde la fuente real observada; no se usa FIL
         // sintetico, no hay espejo de ojo ni nueva correccion de escala/Z.
@@ -183,7 +274,7 @@ object PrecalNormalizedRegistration3250 {
                 val sx3250=(i%source.width).toFloat()
                 if((sx3250>=splitSourceX3250)!=sourceRight3250)continue
                 val sy3250=(i/source.width).toFloat()
-                val neutral3250=projector3250.map3250(Point3250(sx3250,sy3250))
+                val neutral3250=projector3250.map3250(alignedSourcePoint3250(Point3250(sx3250,sy3250),sourceRight3250))
                 val q3250=PrecalBinaryRadialPose3250.projectPoint3250(
                     neutral3250,pose3250,anchor3250)
                 val x3250=q3250.x3250.roundToInt()
@@ -211,8 +302,9 @@ object PrecalNormalizedRegistration3250 {
         val neutralInputMask3250=ByteArray(w*h)
         for (i3250 in pixels.indices) {
             if ((pixels[i3250] and 255)<=127) continue
-            val p3250=projection.map3250(Point3250(
-                (i3250%source.width).toFloat(),(i3250/source.width).toFloat()))
+            val p3250=projection.map3250(alignedSourcePoint3250(Point3250(
+                (i3250%source.width).toFloat(),(i3250/source.width).toFloat()),
+                (i3250%source.width)>=splitSourceX3250))
             val x3250=p3250.x3250.roundToInt()
             val y3250=p3250.y3250.roundToInt()
             if(x3250 in 0 until w && y3250 in 0 until h)
@@ -222,80 +314,6 @@ object PrecalNormalizedRegistration3250 {
             "posePerEyeApplied=false maskPixels=${neutralInputMask3250.count{it.toInt()!=0}} " +
             "axis=SOURCE_NORMALIZED_FIL_R0_R180")
 
-        // Shared FIL-origin correction in ORIGINAL Precal pixels.
-        // OD and its OI mirror are one object: opposite signed angular changes.
-        // This is not a radial RGB pose, scale correction, Z correction, or FIL rewrite.
-        fun sourceFilPixel3250(p3250:PointF,fit3250:PrecalFrontalPrior3250.Fit3250,
-            eye3250:String,thetaDeg3250:Double):PointF {
-            val x3250=if(eye3250=="OI") {
-                if(fit3250.mirrored3250)p3250.x else -p3250.x
-            }else {
-                if(fit3250.mirrored3250)-p3250.x else p3250.x
-            }
-            val y3250=-p3250.y // Z is already included in Face FIL
-            val signed3250=if(eye3250=="OD")thetaDeg3250 else -thetaDeg3250
-            val a3250=fit3250.angleRad3250+Math.toRadians(signed3250).toFloat()
-            val ca3250=cos(a3250);val sa3250=sin(a3250)
-            return PointF(fit3250.center3250.x3250+
-                (x3250*ca3250-y3250*sa3250)*prior.pxPerMm3250,
-                fit3250.center3250.y3250+
-                (x3250*sa3250+y3250*ca3250)*prior.pxPerMm3250)
-        }
-        fun sourceCoverage3250(contour3250:FilContourBuilder3250.ContourMm3250?,
-            fit3250:PrecalFrontalPrior3250.Fit3250,eye3250:String,
-            thetaDeg3250:Double):Float {
-            val pts3250=contour3250?.ptsMm ?: return 0f
-            if(pts3250.size<16)return 0f
-            var hits3250=0;var valid3250=0
-            for(i3250 in pts3250.indices step 2) {
-                val p3250=sourceFilPixel3250(pts3250[i3250],fit3250,eye3250,thetaDeg3250)
-                val x3250=p3250.x.roundToInt();val y3250=p3250.y.roundToInt()
-                if(x3250 !in 3 until source.width-3||
-                    y3250 !in 3 until source.height-3)continue
-                valid3250++
-                var found3250=false
-                for(dy3250 in -3..3) {
-                    if(found3250)break
-                    for(dx3250 in -3..3) {
-                        if(dx3250*dx3250+dy3250*dy3250>9)continue
-                        if((pixels[(y3250+dy3250)*source.width+x3250+dx3250] and 255)>127){
-                            found3250=true;break
-                        }
-                    }
-                }
-                if(found3250)hits3250++
-            }
-            return if(valid3250>0) hits3250.toFloat()/valid3250 else 0f
-        }
-        data class SharedAxisCandidate3250(val angleDeg3250:Double,
-            val odCoverage3250:Float,val oiCoverage3250:Float) {
-            val score3250:Float get()=kotlin.math.min(odCoverage3250,oiCoverage3250)*.65f+
-                (odCoverage3250+oiCoverage3250)*.175f
-        }
-        // A bounded diagnostic search; never silently turn weak evidence into authority.
-        val axisCandidates3250=(-16..16).map{step3250->
-            val a3250=step3250*.5
-            SharedAxisCandidate3250(a3250,
-                sourceCoverage3250(photoFilOdMm3250,prior.right3250,"OD",a3250),
-                sourceCoverage3250(photoFilOiMm3250,prior.left3250,"OI",a3250))
-        }
-        val zeroAxis3250=axisCandidates3250.first{it.angleDeg3250==0.0}
-        val bestAxis3250=axisCandidates3250.maxWithOrNull(
-            compareBy<SharedAxisCandidate3250>({it.score3250},{-kotlin.math.abs(it.angleDeg3250)})
-        ) ?: zeroAxis3250
-        // Require evidence in BOTH eyes and a material gain before re-basing the
-        // diagnostic FIL. If unsupported, theta=0 and make the failure visible.
-        val axisAuthorized3250=bestAxis3250.odCoverage3250>=.25f &&
-            bestAxis3250.oiCoverage3250>=.25f &&
-            bestAxis3250.score3250>=zeroAxis3250.score3250+.03f
-        val filSharedAxisDeg3250=if(axisAuthorized3250)bestAxis3250.angleDeg3250 else 0.0
-        Log.i("PRECAL_FIL_SHARED_AXIS3250",
-            "capture=$captureId odTheta=$filSharedAxisDeg3250 " +
-            "oiTheta=${-filSharedAxisDeg3250} baselineOD=${zeroAxis3250.odCoverage3250} " +
-            "baselineOI=${zeroAxis3250.oiCoverage3250} bestTheta=${bestAxis3250.angleDeg3250} " +
-            "bestOD=${bestAxis3250.odCoverage3250} bestOI=${bestAxis3250.oiCoverage3250} " +
-            "rebased=$axisAuthorized3250 source=PRECAL_FIT_BINARY " +
-            "zCompensationReapplied=false opticalMetricsChanged=false")
         val poseOd3250=matchOd3250.pose3250
         val poseOi3250=matchOi3250.pose3250
         // OD y OI proponen poses independientes. El puente, en cambio,
@@ -320,7 +338,8 @@ object PrecalNormalizedRegistration3250 {
             if((pixels[i3250] and 255)<=127)continue
             val src3250=Point3250((i3250%source.width).toFloat(),
                 (i3250/source.width).toFloat())
-            val p3250=projection.map3250(src3250)
+            val p3250=projection.map3250(alignedSourcePoint3250(src3250,
+                (i3250%source.width)>=splitSourceX3250))
             val q3250=reconstruction3250.map3250(p3250,target)
             val xx3250=q3250.x3250.roundToInt()
             val yy3250=q3250.y3250.roundToInt()
