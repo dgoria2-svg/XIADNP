@@ -14,14 +14,24 @@ data class FaceDepthAudit3250(
     val deltaNoseVsIrisMeanZ3250: Float,
     val deltaIrisZ3250: Float,
     val valid3250: Boolean,
-    val metricAuthority3250: Boolean = false
+    val metricAuthority3250: Boolean = false,
+    val yawProxyDeg3250: Float = Float.NaN,
+    val pitchProxyDeg3250: Float = Float.NaN,
+    val rollDeg3250: Float = Float.NaN,
+    val faceWidthNorm3250: Float = Float.NaN,
+    val zNearFarProxy3250: Float = Float.NaN,
+    val poseReferencesValid3250: Boolean = false
 ) {
     fun logLine3250(): String =
         "FACE_Z_AUDIT3250 time=$timestampMs3250 " +
         "nose=$noseZ3250 bridge=$bridgeZ3250 " +
         "visualLeft=$visualLeftIrisZ3250 visualRight=$visualRightIrisZ3250 " +
         "deltaNoseEyes=$deltaNoseVsIrisMeanZ3250 " +
-        "deltaEyes=$deltaIrisZ3250 valid=$valid3250 metricAuthority=false"
+        "deltaEyes=$deltaIrisZ3250 valid=$valid3250 metricAuthority=false " +
+        "yawProxyDeg=$yawProxyDeg3250 pitchProxyDeg=$pitchProxyDeg3250 " +
+        "rollDeg=$rollDeg3250 faceWidthNorm=$faceWidthNorm3250 " +
+        "zNearFarProxy=$zNearFarProxy3250 poseRefsValid=$poseReferencesValid3250 " +
+        "proxyOnly=true intrinsicsCalibrated=false"
 
     companion object {
         fun fromRaw3250(
