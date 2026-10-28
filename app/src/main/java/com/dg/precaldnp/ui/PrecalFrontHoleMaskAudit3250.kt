@@ -35,7 +35,7 @@ object PrecalFrontHoleMaskAudit3250 {
      * No per-eye transforms, no change to FIL/OMA/Z or official measurements.
      */
     fun auditFaceScale3250(
-        captureId:String,od:List<PointF>,oi:List<PointF>,
+        ctx:Context,captureId:String,od:List<PointF>,oi:List<PointF>,
         observedRgb:ByteArray,veto:ByteArray?,w:Int,h:Int,
         pivot:PointF,project:(Float,Float)->PointF,
         referencePxmm:Float,
