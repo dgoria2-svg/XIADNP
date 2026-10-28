@@ -30,6 +30,7 @@ object PrecalNormalizedRegistration3250 {
         photoFilOdMm3250:FilContourBuilder3250.ContourMm3250?=null,
         photoFilOiMm3250:FilContourBuilder3250.ContourMm3250?=null,
         colorPhoto3250:Bitmap?=null):PrecalGuidedEvidence3250.Frame3250 {
+        val timingStart3250=System.nanoTime()
         require(prior.normalizedFilAxes3250){"Repetir Precal: falta normalización FIL/armazón"}
         val bridge=checkNotNull(prior.bridgeCenter3250){"Precal sin puente observado"}
         require(prior.bridgeGapMm3250.isFinite()&&prior.bridgeGapMm3250>0)
@@ -113,6 +114,9 @@ object PrecalNormalizedRegistration3250 {
             {it.od3250.best3250.od3250.bottomCoverage3250+
                 it.oi3250.best3250.oi3250.bottomCoverage3250}
         ))!!
+        val timingAfterScaleSearch3250=System.nanoTime()
+        Log.i("PRECAL_REG_TIMING3250",
+            "capture=$captureId phase=SCALE_POSE_SEARCH ms=${(timingAfterScaleSearch3250-timingStart3250)/1_000_000}")
         val projection=winner3250.projection3250
         val matchOd3250=winner3250.od3250
         val matchOi3250=winner3250.oi3250
@@ -249,6 +253,9 @@ object PrecalNormalizedRegistration3250 {
             if(xx3250 in 0 until w && yy3250 in 0 until h)
                 mask[yy3250*w+xx3250]=(-1).toByte()
         }
+        val timingAfterRaster3250=System.nanoTime()
+        Log.i("PRECAL_REG_TIMING3250",
+            "capture=$captureId phase=PROJECT_BILATERAL_MASK ms=${(timingAfterRaster3250-timingAfterScaleSearch3250)/1_000_000}")
         val accepted=matchOd3250.accepted3250 && !matchOd3250.boundary3250 &&
             matchOi3250.accepted3250 && !matchOi3250.boundary3250 &&
             reconstruction3250.compatible3250 &&
@@ -437,7 +444,6 @@ object PrecalNormalizedRegistration3250 {
         val realFilOiRoi3250=filRoi3250(photoFilOiMm3250,prior.left3250,"OI",true)
         val neutralFilOdRoi3250=filRoi3250(photoFilOdMm3250,prior.right3250,"OD",false)
         val neutralFilOiRoi3250=filRoi3250(photoFilOiMm3250,prior.left3250,"OI",false)
-        val scaleAuditStartNs3250=System.nanoTime()
         Log.i("PRECAL_FIL_STAGE_PAIR3250",
             "capture=$captureId neutral=PRECAL_PROJECTION_AND_NEUTRAL_FIL " +
             "final=RIGID_FRONT_AND_RIGID_FIL odPts=${realFilOdRoi3250?.size} " +
@@ -454,6 +460,9 @@ object PrecalNormalizedRegistration3250 {
             "measurementUnvalidated=$debugProbe3250 " +
             "NOT_VALIDATED_FOR_OPTICAL_USE=true")
         // La mascara final YA tiene las dos poses aplicadas.
+        Log.i("PRECAL_REG_TIMING3250",
+            "capture=$captureId phase=DEBUG_FIL_RENDER_AND_FRAME ms=${(System.nanoTime()-timingAfterRaster3250)/1_000_000} " +
+            "totalMs=${(System.nanoTime()-timingStart3250)/1_000_000}")
         return PrecalGuidedEvidence3250.Frame3250(w,h,roi.left,roi.top,mask,
             PrecalGuidedEvidence3250.Pose3250(0f,0f,0f,
                 projection.rimPxmm3250),
