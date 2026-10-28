@@ -4,6 +4,14 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Rect
+import android.graphics.PointF
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.Paint
+import android.graphics.Path
+import com.dg.precaldnp.vision.FilContourBuilder3250
+import kotlin.math.cos
+import kotlin.math.sin
 import android.net.Uri
 import android.util.Log
 import com.dg.precaldnp.model.PrecalFrontalPrior3250
@@ -18,7 +26,11 @@ object PrecalNormalizedRegistration3250 {
         prior:PrecalFrontalPrior3250,od:Point3250,oi:Point3250,guess:Float,roi:Rect,
         depth:FaceDepthAudit3250?,veto:ByteArray?,referenceSource:String="MEASURED_PUPIL_LINE",
         odPupilReal:Boolean=true,oiPupilReal:Boolean=true,captureId:String="UNAVAILABLE",
-        midlineXAt:(Float)->Float):PrecalGuidedEvidence3250.Frame3250 {
+        midlineXAt:(Float)->Float,
+        photoFilOdMm3250:FilContourBuilder3250.ContourMm3250?=null,
+        photoFilOiMm3250:FilContourBuilder3250.ContourMm3250?=null,
+        colorPhoto3250:Bitmap?=null):PrecalGuidedEvidence3250.Frame3250 {
+        val timingStart3250=System.nanoTime()
         require(prior.normalizedFilAxes3250){"Repetir Precal: falta normalización FIL/armazón"}
         val bridge=checkNotNull(prior.bridgeCenter3250){"Precal sin puente observado"}
         require(prior.bridgeGapMm3250.isFinite()&&prior.bridgeGapMm3250>0)
@@ -102,6 +114,9 @@ object PrecalNormalizedRegistration3250 {
             {it.od3250.best3250.od3250.bottomCoverage3250+
                 it.oi3250.best3250.oi3250.bottomCoverage3250}
         ))!!
+        val timingAfterScaleSearch3250=System.nanoTime()
+        Log.i("PRECAL_REG_TIMING3250",
+            "capture=$captureId phase=SCALE_POSE_SEARCH ms=${(timingAfterScaleSearch3250-timingStart3250)/1_000_000}")
         val projection=winner3250.projection3250
         val matchOd3250=winner3250.od3250
         val matchOi3250=winner3250.oi3250
@@ -190,12 +205,73 @@ object PrecalNormalizedRegistration3250 {
                     oiMask3250[i3250].toInt()!=0) (-1).toByte() else 0
             }
         }
+        // Referencia de entrada: mascara Precal sin patillas, normalizada una sola vez
+        // contra las cruces/ejes FIL y proyectada al sistema RGB SIN pose por ojo.
+        // Esta es la autoridad de R0/R180 para la auditoria; no un resultado del matcher.
+        val neutralInputMask3250=ByteArray(w*h)
+        for (i3250 in pixels.indices) {
+            if ((pixels[i3250] and 255)<=127) continue
+            val p3250=projection.map3250(Point3250(
+                (i3250%source.width).toFloat(),(i3250/source.width).toFloat()))
+            val x3250=p3250.x3250.roundToInt()
+            val y3250=p3250.y3250.roundToInt()
+            if(x3250 in 0 until w && y3250 in 0 until h)
+                neutralInputMask3250[y3250*w+x3250]=(-1).toByte()
+        }
+        Log.i("PRECAL_R0_INPUT3250","capture=$captureId source=FIT_BINARY_PRECAL_NORMALIZED " +
+            "posePerEyeApplied=false maskPixels=${neutralInputMask3250.count{it.toInt()!=0}} " +
+            "axis=SOURCE_NORMALIZED_FIL_R0_R180")
+
         val poseOd3250=matchOd3250.pose3250
         val poseOi3250=matchOi3250.pose3250
-        val mask=combinedMask3250(poseOd3250,poseOi3250)
+        // OD y OI proponen poses independientes. El puente, en cambio,
+        // pertenece a UNA UNICA geometria original: no se divide al publicar.
+        val neutralOdCenter3250=projection.map3250(prior.right3250.center3250)
+        val neutralOiCenter3250=projection.map3250(prior.left3250.center3250)
+        val reconstruction3250=PrecalBilateralReconstruction3250.solve3250(
+            neutralBridge3250=target,
+            neutralOd3250=neutralOdCenter3250,
+            neutralOi3250=neutralOiCenter3250,
+            pupilOd3250=odLocal,
+            pupilOi3250=oiLocal,
+            odPose3250=poseOd3250,
+            oiPose3250=poseOi3250,
+            odWeight3250=matchOd3250.best3250.od3250.coverage3250,
+            oiWeight3250=matchOi3250.best3250.oi3250.coverage3250,
+            maxResidualPx3250=projection.rimPxmm3250*0.30f)
+        // Sin recorte por ojo. Cada pixel observado del frente se transforma
+        // una sola vez. La continuidad del puente queda preservada por construccion.
+        val mask=ByteArray(w*h)
+        for(i3250 in pixels.indices) {
+            if((pixels[i3250] and 255)<=127)continue
+            val src3250=Point3250((i3250%source.width).toFloat(),
+                (i3250/source.width).toFloat())
+            val p3250=projection.map3250(src3250)
+            val q3250=reconstruction3250.map3250(p3250,target)
+            val xx3250=q3250.x3250.roundToInt()
+            val yy3250=q3250.y3250.roundToInt()
+            if(xx3250 in 0 until w && yy3250 in 0 until h)
+                mask[yy3250*w+xx3250]=(-1).toByte()
+        }
+        val timingAfterRaster3250=System.nanoTime()
+        Log.i("PRECAL_REG_TIMING3250",
+            "capture=$captureId phase=PROJECT_BILATERAL_MASK ms=${(timingAfterRaster3250-timingAfterScaleSearch3250)/1_000_000}")
         val accepted=matchOd3250.accepted3250 && !matchOd3250.boundary3250 &&
             matchOi3250.accepted3250 && !matchOi3250.boundary3250 &&
+            reconstruction3250.compatible3250 &&
             mask.any{it.toInt()!=0}
+        Log.i("PRECAL_BILATERAL_REBUILD3250",
+            "capture=$captureId rigid=true source=UNCUT_PRECAL_FIT " +
+            "odCandidate=(${poseOd3250.tx3250},${poseOd3250.ty3250},${poseOd3250.rotation3250}) " +
+            "oiCandidate=(${poseOi3250.tx3250},${poseOi3250.ty3250},${poseOi3250.rotation3250}) " +
+            "finalRotDeg=${reconstruction3250.rotationDeg3250} " +
+            "bridgeFinal=${reconstruction3250.bridgePosition3250} " +
+            "residualOdPx=${reconstruction3250.residualOdPx3250} " +
+            "residualOiPx=${reconstruction3250.residualOiPx3250} " +
+            "bridgeDisagreementPx=${reconstruction3250.bridgeDisagreementPx3250} " +
+            "residualLimitPx=${projection.rimPxmm3250*0.30f} " +
+            "compatible=${reconstruction3250.compatible3250} accepted=$accepted " +
+            "metricsAuthorized=false")
         // Mantener auditoria numerica de pose/puente, sin 5+ PNG auxiliares.
         // Los unicos paneles FACE se exportan en PrecalGuidedEvidenceRenderer3250.
         val bridgeOd3250=PrecalBinaryRadialPose3250.projectPoint3250(
@@ -220,6 +296,158 @@ object PrecalNormalizedRegistration3250 {
             "odCoverage=${matchOd3250.best3250.od3250.coverage3250} " +
             "oiCoverage=${matchOi3250.best3250.oi3250.coverage3250} " +
             "geometry=PER_EYE_RADIAL source=OBSERVED_PRECAL_RGB fallback=false")
+        // AUDITORIA FINAL: contorno FIL real en la FOTO RGB en color.
+        // Se aplica la transformacion de pose efectiva al FIL ya Z-compensado.
+        // No se modifica escala, pose, evidencia, autorizacion ni salida.
+        if (photoFilOdMm3250!=null && photoFilOiMm3250!=null && colorPhoto3250!=null &&
+            (ctx.applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE)!=0) {
+            runCatching {
+                val result3250=colorPhoto3250.copy(Bitmap.Config.ARGB_8888,true)
+                try {
+                    val canvas3250=Canvas(result3250)
+                    val paint3250=Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                        color=Color.rgb(20,245,55)
+                        style=Paint.Style.STROKE
+                        strokeWidth=3f
+                    }
+                    fun plot3250(contour3250:FilContourBuilder3250.ContourMm3250,
+                        fit3250:PrecalFrontalPrior3250.Fit3250,
+                        pose3250:PrecalBinaryRadialPose3250.Pose3250,
+                        anchor3250:Point3250, drawCanvas3250:Canvas=canvas3250, stage3250:Int=2,
+                        eyeLabel3250:String):Int {
+                        val pp3250=contour3250.ptsMm
+                        if(pp3250.size<16)return 0
+                        // FIT de Precal es la referencia FIL en el espacio fuente
+                        // normalizado. El FIL se mantiene independiente del binario.
+                        val a3250=fit3250.angleRad3250
+                        val c3250=cos(a3250)
+                        val si3250=sin(a3250)
+                        val mm3250=prior.pxPerMm3250
+                        val path3250=Path()
+                        var r03250:PointF?=null
+                        var r1803250:PointF?=null
+                        val iR03250=pp3250.indices.maxByOrNull { pp3250[it].x } ?: 0
+                        val iR1803250=pp3250.indices.minByOrNull { pp3250[it].x } ?: 0
+                        pp3250.forEachIndexed{idx3250,p3250->
+                            // OI de pantalla izquierda ya procede de flipOdToOi3250.
+                            // En esta auditoria se corrige la segunda inversion local
+                            // para conservar su asimetria fisica frente a Precal.
+                            // No altera la mascara ni la reconstruccion geometrica.
+                            val xMm3250=if(eyeLabel3250=="OI") {
+                                if(fit3250.mirrored3250) p3250.x else -p3250.x
+                            } else {
+                                if(fit3250.mirrored3250) -p3250.x else p3250.x
+                            }
+                            val yMm3250=-p3250.y*prior.filScaleY3250 // FIL (Y geometrico) -> Bitmap (Y hacia abajo)
+                            val sx3250=fit3250.center3250.x3250+
+                                (xMm3250*c3250-yMm3250*si3250)*mm3250
+                            val sy3250=fit3250.center3250.y3250+
+                                (xMm3250*si3250+yMm3250*c3250)*mm3250
+                            val q3250=when(stage3250) {
+                                0 -> Point3250(sx3250,sy3250)
+                                1 -> projection.map3250(Point3250(sx3250,sy3250))
+                                else -> reconstruction3250.map3250(
+                                    projection.map3250(Point3250(sx3250,sy3250)),target)
+                            }
+                            val x3250=q3250.x3250+(if(stage3250==0)0 else roi.left)
+                            val y3250=q3250.y3250+(if(stage3250==0)0 else roi.top)
+                            if(idx3250==iR03250)r03250=PointF(x3250,y3250)
+                            if(idx3250==iR1803250)r1803250=PointF(x3250,y3250)
+                            if(idx3250==0)path3250.moveTo(x3250,y3250)
+                            else path3250.lineTo(x3250,y3250)
+                        }
+                        path3250.close()
+                        drawCanvas3250.drawPath(path3250,paint3250)
+                        val mark3250=Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                            style=Paint.Style.FILL
+                            textSize=if(stage3250==0)20f else 29f
+                            color=Color.YELLOW
+                        }
+                        fun marker3250(p3250:PointF?,name3250:String,color3250:Int) {
+                            if(p3250==null)return
+                            mark3250.color=color3250
+                            drawCanvas3250.drawCircle(p3250.x,p3250.y,if(stage3250==0)5f else 8f,mark3250)
+                            drawCanvas3250.drawText("$eyeLabel3250 $name3250",
+                                p3250.x+12f,p3250.y-10f,mark3250)
+                        }
+                        marker3250(r03250,"R0",Color.YELLOW)
+                        marker3250(r1803250,"R180",Color.CYAN)
+                        Log.i("FACE_FIL_CARDINAL_TRACE3250",
+                            "stage=$stage3250 eye=$eyeLabel3250 mirrored=${fit3250.mirrored3250} " +
+                            "sourceFit=${fit3250.center3250} oiExtraXMirror=${eyeLabel3250=="OI"} " +
+                            "R0=$r03250 R180=$r1803250 " +
+                            "faceProjectionMirrorX=true geometryPoints=${pp3250.size}")
+                        return pp3250.size
+                    }
+                    // Mostrar el FIL REAL en las dos etapas previas, sin mezclarlo con mascara.
+                    val sourceOverlay3250=Bitmap.createBitmap(source.width,source.height,Bitmap.Config.ARGB_8888)
+                    try {
+                        val masked3250=IntArray(pixels.size){ index3250 ->
+                            if((pixels[index3250] and 255)>127) Color.rgb(182,39,140) else Color.BLACK
+                        }
+                        sourceOverlay3250.setPixels(masked3250,0,source.width,0,0,source.width,source.height)
+                        val c3250=Canvas(sourceOverlay3250)
+                        plot3250(photoFilOdMm3250,prior.right3250,poseOd3250,odLocal,c3250,0,"OD")
+                        plot3250(photoFilOiMm3250,prior.left3250,poseOi3250,oiLocal,c3250,0,"OI")
+                        PrecalRigidRadialAudit3250.savePng(ctx,sourceOverlay3250,
+                            "PRECAL_TRUE_FIL_SOURCE_${System.currentTimeMillis()}.png")
+                    }finally { sourceOverlay3250.recycle() }
+                    val neutralOverlay3250=colorPhoto3250.copy(Bitmap.Config.ARGB_8888,true)
+                    try {
+                        val c3250=Canvas(neutralOverlay3250)
+                        plot3250(photoFilOdMm3250,prior.right3250,poseOd3250,odLocal,c3250,1,"OD")
+                        plot3250(photoFilOiMm3250,prior.left3250,poseOi3250,oiLocal,c3250,1,"OI")
+                        PrecalRigidRadialAudit3250.savePng(ctx,neutralOverlay3250,
+                            "FACE_RGB_COLOR_FIL_BEFORE_POSE_${System.currentTimeMillis()}.png")
+                    }finally { neutralOverlay3250.recycle() }
+                    val odCount3250=plot3250(photoFilOdMm3250,prior.right3250,poseOd3250,odLocal,eyeLabel3250="OD")
+                    val oiCount3250=plot3250(photoFilOiMm3250,prior.left3250,poseOi3250,oiLocal,eyeLabel3250="OI")
+                    check(odCount3250>0&&oiCount3250>0)
+                    PrecalRigidRadialAudit3250.savePng(ctx,result3250,
+                        "FACE_RGB_COLOR_FIL_LAST_POSE_${System.currentTimeMillis()}.png")
+                    Log.i("FACE_RGB_COLOR_FIL_LAST_POSE3250",
+                        "saved=true odPoints=$odCount3250 oiPoints=$oiCount3250 " +
+                        "fil=Z_COMPENSATED_REAL_FIL reference=PRECAL_NORMALIZED_FIT " +
+                        "transform=PRECAL_PROJECT_PLUS_RIGID_BILATERAL_REBUILD " +
+                        "radialFinalCorrectionApplied=false metricsAuthorized=false")
+                }finally{result3250.recycle()}
+            }.onFailure {
+                Log.e("FACE_RGB_COLOR_FIL_LAST_POSE3250",
+                    "saved=false reason=${it.message}",it)
+            }
+        }
+        // Mismo FIL real en coordenadas ROI, transportado con el frente definitivo.
+        // La polilinea es solo diagnostica, no alimenta ninguna medicion.
+        fun filRoi3250(contour3250:FilContourBuilder3250.ContourMm3250?,
+            fit3250:PrecalFrontalPrior3250.Fit3250,eye3250:String,
+            finalPose3250:Boolean):List<PointF>? {
+            if(contour3250==null || contour3250.ptsMm.size<16)return null
+            val angle3250=fit3250.angleRad3250
+            val ca3250=cos(angle3250);val sa3250=sin(angle3250)
+            return contour3250.ptsMm.map { p3250 ->
+                val x3250=if(eye3250=="OI") {
+                    if(fit3250.mirrored3250)p3250.x else -p3250.x
+                }else if(fit3250.mirrored3250)-p3250.x else p3250.x
+                val y3250=-p3250.y*prior.filScaleY3250
+                val src3250=Point3250(
+                    fit3250.center3250.x3250+
+                        (x3250*ca3250-y3250*sa3250)*prior.pxPerMm3250,
+                    fit3250.center3250.y3250+
+                        (x3250*sa3250+y3250*ca3250)*prior.pxPerMm3250)
+                val projected3250=projection.map3250(src3250)
+                val rgb3250=if(finalPose3250)reconstruction3250.map3250(projected3250,target)
+                    else projected3250
+                PointF(rgb3250.x3250,rgb3250.y3250)
+            }
+        }
+        val realFilOdRoi3250=filRoi3250(photoFilOdMm3250,prior.right3250,"OD",true)
+        val realFilOiRoi3250=filRoi3250(photoFilOiMm3250,prior.left3250,"OI",true)
+        val neutralFilOdRoi3250=filRoi3250(photoFilOdMm3250,prior.right3250,"OD",false)
+        val neutralFilOiRoi3250=filRoi3250(photoFilOiMm3250,prior.left3250,"OI",false)
+        Log.i("PRECAL_FIL_STAGE_PAIR3250",
+            "capture=$captureId neutral=PRECAL_PROJECTION_AND_NEUTRAL_FIL " +
+            "final=RIGID_FRONT_AND_RIGID_FIL odPts=${realFilOdRoi3250?.size} " +
+            "oiPts=${realFilOiRoi3250?.size} scalePxmm=${projection.rimPxmm3250}")
         // Diagnostico controlado: continuar con V9/V10 en builds DEBUG
         // incluso si el registro no valida. NO habilitar en release.
         // No significa que la pose sea correcta: es solo una prueba de flujo.
@@ -232,10 +460,15 @@ object PrecalNormalizedRegistration3250 {
             "measurementUnvalidated=$debugProbe3250 " +
             "NOT_VALIDATED_FOR_OPTICAL_USE=true")
         // La mascara final YA tiene las dos poses aplicadas.
+        Log.i("PRECAL_REG_TIMING3250",
+            "capture=$captureId phase=DEBUG_FIL_RENDER_AND_FRAME ms=${(System.nanoTime()-timingAfterRaster3250)/1_000_000} " +
+            "totalMs=${(System.nanoTime()-timingStart3250)/1_000_000}")
         return PrecalGuidedEvidence3250.Frame3250(w,h,roi.left,roi.top,mask,
             PrecalGuidedEvidence3250.Pose3250(0f,0f,0f,
                 projection.rimPxmm3250),
             accepted||debugProbe3250,!accepted&&!debugProbe3250,
-            prior.referenceVersion3250)
+            prior.referenceVersion3250,neutralInputMask3250,
+            realFilOdRoi3250,realFilOiRoi3250,
+            neutralFilOdRoi3250,neutralFilOiRoi3250)
     }
 }

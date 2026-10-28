@@ -78,9 +78,28 @@ object PrecalGuidedEvidenceRenderer3250 {
             .put("eyes",rows)
         PrecalRigidRadialAudit3250.saveJson(ctx,"PRECAL_GUIDED_AUDIT_$stamp.json",audit.toString())
         val direct=origins.count{it.toInt()==1};val recovered=origins.count{it.toInt()==2}
+        fun drawTrueFil3250(canvas3250:Canvas) {
+            val paint3250=Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color=Color.rgb(30,255,65);style=Paint.Style.STROKE;strokeWidth=2.0f
+            }
+            for(points3250 in listOf(frame.realFilOdRoi3250,frame.realFilOiRoi3250)) {
+                if(points3250==null || points3250.size<16)continue
+                val path3250=android.graphics.Path()
+                points3250.forEachIndexed {i3250,p3250 ->
+                    if(i3250==0)path3250.moveTo(p3250.x,p3250.y)
+                    else path3250.lineTo(p3250.x,p3250.y)
+                }
+                path3250.close()
+                canvas3250.drawPath(path3250,paint3250)
+            }
+        }
         fun save(pixels:IntArray,name:String,lines:List<String>) {
             val bitmap=Bitmap.createBitmap(pixels,w,h,Bitmap.Config.ARGB_8888)
-            try {PrecalRigidRadialAudit3250.savePanel(ctx,bitmap,"${name}_$stamp.png",lines)}finally{bitmap.recycle()}
+            try {
+                drawTrueFil3250(Canvas(bitmap))
+                PrecalRigidRadialAudit3250.savePanel(ctx,bitmap,"${name}_$stamp.png",
+                    lines+listOf("VERDE VIVO=FIL OMA REAL 800 PUNTOS | MAGENTA=BOUNDARY FIT PRECAL"))
+            }finally{bitmap.recycle()}
         }
         // Output 1/2: fusión real RGB/NMS/Precal + evidencia roja descartada.
         save(IntArray(n){when{origins[it].toInt()==1->Color.WHITE;origins[it].toInt()==2->Color.GREEN;
@@ -197,9 +216,10 @@ object PrecalGuidedEvidenceRenderer3250 {
                     .put("authority","DIAGNOSTIC_ONLY")
                     .put("filProjectionPxmm",frame.pose3250.lockedPxmm3250.toDouble())
                     .put("pupils",auditEyes3250).toString())
+            drawTrueFil3250(canvas3250)
             PrecalRigidRadialAudit3250.savePanel(ctx,overlay3250,
                 "PRECAL_GUIDED_POLYS_FIL_PUPILS_$stamp.png",listOf(
-                    "POLILINEAS RADIAL | MAGENTA=FIL PROYECTADO | AMARILLO=PUPILAS REALES",
+                    "POLILINEAS RADIAL | VERDE VIVO=FIL OMA REAL | MAGENTA=FIT PRECAL",
                     "BLANCO=RGB | CELESTE=PRECAL | MEDIDA SOBRE FIT EN FILA PUPILAR",
                     "FIL boundary px=$boundaryCount3250 | authority=DIAGNOSTIC_ONLY"))
         }finally{overlay3250.recycle()}
