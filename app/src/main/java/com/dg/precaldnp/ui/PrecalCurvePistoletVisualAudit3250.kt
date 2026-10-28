@@ -68,7 +68,7 @@ object PrecalCurvePistoletVisualAudit3250 {
         od:List<PointF>?, oi:List<PointF>?, pupilOd:PointF,
         pupilOi:PointF, captureId:String
     ) {
-        if(ctx.applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE==0)return
+        if((ctx.applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE)==0)return
         if(od.isNullOrEmpty()||oi.isNullOrEmpty()||w<=0||h<=0||
             binary.size!=w*h||roi.left<0||roi.top<0||
             roi.right>photo.width||roi.bottom>photo.height) {
