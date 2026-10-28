@@ -105,8 +105,13 @@ object PrecalRgbRadialFusionDebug3250 {
             fun unary3250(i3250:Int,j3250:Int):Double {
                 if(j3250==candidates3250[i3250].size)return 13.0
                 val ref3250=neutral3250[i3250]?:return 1.5
+                val refRadius3250=radius3250(ref3250,px3250,py3250)
                 val delta3250=kotlin.math.abs(radius3250(candidates3250[i3250][j3250],px3250,py3250)-
-                    radius3250(ref3250,px3250,py3250))
+                    refRadius3250)
+                // Reject internal facial edges far away from the predicted FIL wall.
+                // This is a correspondence gate, never a change to FIL geometry.
+                val admissible3250=kotlin.math.max(12f,refRadius3250*.18f)
+                if(delta3250>admissible3250)return Double.POSITIVE_INFINITY
                 return kotlin.math.min(delta3250.toDouble()*.17,14.0) + j3250*2.5
             }
             for(j3250 in dp3250[0].indices)dp3250[0][j3250]=unary3250(0,j3250)
