@@ -302,13 +302,39 @@ class IrisDnpLandmarker3250(
         val secondIrisZ3250 = RIGHT_IRIS.map { landmarks[it].z() }.average().toFloat()
         val firstIsVisualLeft3250 =
             landmarks[468].x() <= landmarks[473].x()
+        // Wide face references: temples, bridge, chin, nose and irises.
+        // These are normalized-image proxies, NOT calibrated camera pose.
+        val faceLeft3250=landmarks[234]
+        val faceRight3250=landmarks[454]
+        val faceWidth3250=kotlin.math.abs(faceRight3250.x()-faceLeft3250.x())
+        val zSpread3250=faceRight3250.z()-faceLeft3250.z()
+        val forehead3250=landmarks[10]
+        val chin3250=landmarks[IDX_CHIN]
+        val height3250=kotlin.math.abs(chin3250.y()-forehead3250.y())
+        val pitchProxy3250=if(height3250>0.01f)
+            Math.toDegrees(kotlin.math.atan2(
+                (chin3250.z()-forehead3250.z()).toDouble(),height3250.toDouble())).toFloat()
+            else Float.NaN
+        val yawProxy3250=if(faceWidth3250>0.01f)
+            Math.toDegrees(kotlin.math.atan2(zSpread3250.toDouble(),
+                faceWidth3250.toDouble())).toFloat() else Float.NaN
+        val rollProxy3250=Math.toDegrees(kotlin.math.atan2(
+            (rightIrisPx.y-leftIrisPx.y).toDouble(),
+            (rightIrisPx.x-leftIrisPx.x).toDouble())).toFloat()
+        val widePoseValid3250=listOf(yawProxy3250,pitchProxy3250,
+            rollProxy3250,faceWidth3250).all{it.isFinite()} &&
+            faceWidth3250>0.1f && height3250>0.1f
         val faceDepthAudit3250 = FaceDepthAudit3250.fromRaw3250(
             noseZ3250 = landmarks[IDX_NOSE_TIP].z(),
             bridgeZ3250 = landmarks[IDX_NOSE_BRIDGE].z(),
             visualLeftIrisZ3250 = if (firstIsVisualLeft3250) firstIrisZ3250 else secondIrisZ3250,
             visualRightIrisZ3250 = if (firstIsVisualLeft3250) secondIrisZ3250 else firstIrisZ3250,
             timestampMs3250 = timestampMs
-        )
+        ).copy(yawProxyDeg3250=yawProxy3250,
+            pitchProxyDeg3250=pitchProxy3250,rollDeg3250=rollProxy3250,
+            faceWidthNorm3250=faceWidth3250,
+            zNearFarProxy3250=zSpread3250,
+            poseReferencesValid3250=widePoseValid3250)
         if (true) {
             Log.d(TAG, faceDepthAudit3250.logLine3250())
         }
