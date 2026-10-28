@@ -235,10 +235,18 @@ object PrecalNormalizedRegistration3250 {
                 val q3250=projection.map3250(Point3250(x3250,y3250))
                 PointF(q3250.x3250,q3250.y3250)
             }
-            PrecalFrontHoleMaskAudit3250.auditFaceScale3250(
-                ctx,captureId,odHole3250,oiHole3250,binary,veto,w,h,
-                PointF(target.x3250,target.y3250),
-                sourceToFace3250,projection.rimPxmm3250,depth)
+            val rgbCrop3250=if(colorPhoto3250!=null &&
+                roi.left>=0 && roi.top>=0 &&
+                roi.left+w<=colorPhoto3250.width &&
+                roi.top+h<=colorPhoto3250.height)
+                Bitmap.createBitmap(colorPhoto3250,roi.left,roi.top,w,h)
+                else null
+            try {
+                PrecalFrontHoleMaskAudit3250.auditFaceScale3250(
+                    ctx,captureId,odHole3250,oiHole3250,binary,veto,w,h,
+                    PointF(target.x3250,target.y3250),
+                    sourceToFace3250,projection.rimPxmm3250,rgbCrop3250,depth)
+            }finally{rgbCrop3250?.recycle()}
             PrecalFrontHoleMaskAudit3250.run(ctx,captureId,source,pixels,
                 odHole3250,oiHole3250,w,h,sourceToFace3250)
         }
