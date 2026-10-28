@@ -26,6 +26,75 @@ object PrecalFrontHoleMaskAudit3250 {
     private const val OBSERVED=1
     private const val HOLE=2
 
+    /**
+     * Read-only scale identification. Compare the SAME FIL hole perimeter samples
+     * against the SAME observed RGB edge map for every scale hypothesis.
+     * Scores are proximity measurements, not valid registrations.
+     */
+    fun auditFaceScale3250(
+        captureId:String,od:List<PointF>,oi:List<PointF>,
+        observedRgb:ByteArray,veto:ByteArray?,w:Int,h:Int,
+        pivot:PointF,project:(Float,Float)->PointF,
+        referencePxmm:Float
+    ) {
+        if(w<8||h<8||observedRgb.size!=w*h||
+            (veto!=null&&veto.size!=w*h)||od.size<16||oi.size<16)return
+        val polygons=listOf(od,oi)
+        // Project once: no per-candidate correspondence selection and no FIL edits.
+        val samples=polygons.map { poly ->
+            poly.indices.step(4).map { idx ->
+                val p=poly[idx];project(p.x,p.y)
+            }
+        }
+        val regions=listOf("OD","OI")
+        data class Result(val s:Float,val hits:IntArray,val used:IntArray,
+            val errors:FloatArray)
+        val results=ArrayList<Result>()
+        for(step in 0..20) {
+            val scale=0.90f+step*0.01f
+            val hits=IntArray(4);val used=IntArray(4)
+            val errors=FloatArray(4)
+            for(eye in 0..1)for(base in samples[eye]){
+                val x=(pivot.x+(base.x-pivot.x)*scale).toInt()
+                val y=(pivot.y+(base.y-pivot.y)*scale).toInt()
+                if(x<6||y<6||x>=w-6||y>=h-6)continue
+                val sector=eye*2+(if(base.y<pivot.y)0 else 1)
+                used[sector]++
+                var nearest=7f
+                for(dy in -5..5)for(dx in -5..5){
+                    val xx=x+dx;val yy=y+dy;val k=yy*w+xx
+                    if(observedRgb[k].toInt()==0 ||
+                        (veto!=null&&veto[k].toInt()!=0))continue
+                    val d=kotlin.math.sqrt((dx*dx+dy*dy).toFloat())
+                    if(d<nearest)nearest=d
+                }
+                if(nearest<=2f)hits[sector]++
+                errors[sector]+=nearest
+            }
+            results+=Result(scale,hits,used,errors)
+        }
+        val best=results.maxWithOrNull(compareBy<Result>(
+            { r->(0..3).minOf { i->if(r.used[i]>0)r.hits[i].toFloat()/r.used[i] else 0f }},
+            { r->(0..3).sumOf { i->if(r.used[i]>0)r.hits[i].toDouble()/r.used[i] else 0.0 }},
+            { r->-kotlin.math.abs(r.s-1f).toDouble() }
+        ))?:return
+        fun summary(r:Result):String=(0..3).joinToString(" ") { i->
+            val name=regions[i/2]+if(i%2==0)"_TOP" else "_BOTTOM"
+            val cov=if(r.used[i]>0)r.hits[i].toFloat()/r.used[i] else 0f
+            val err=if(r.used[i]>0)r.errors[i]/r.used[i] else Float.NaN
+            "$name=${"%.3f".format(java.util.Locale.US,cov)}/${"%.2f".format(java.util.Locale.US,err)}px"
+        }
+        for(r in results)Log.i("PRECAL_FACE_SCALE_SWEEP3250",
+            "capture=$captureId factor=${r.s} facePxmm=${referencePxmm*r.s} "+
+            "scoreCoverageError=${summary(r)} fixedPose=true matchedOnSameRgb=true "+
+            "notApplied=true")
+        val base=results.first{ kotlin.math.abs(it.s-1f)<0.0001f }
+        Log.i("PRECAL_FACE_SCALE_RESULT3250",
+            "capture=$captureId baseline=${summary(base)} "+
+            "bestFactor=${best.s} best=${summary(best)} "+
+            "validPose=false diagnosticOnly=true zUnchanged=true omaUnchanged=true")
+    }
+
     fun run(ctx:Context,captureId:String,source:Bitmap,observed:IntArray,
         od:List<PointF>,oi:List<PointF>,targetWidth:Int,targetHeight:Int,
         project:(Float,Float)->PointF) {
