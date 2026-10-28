@@ -9,7 +9,6 @@ import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.PointF
 import android.util.Log
-import com.dg.precaldnp.vision.PrecalRigidRadialAudit3250
 
 /**
  * Three distinct states for the Precal front: observed material, known FIL
@@ -103,7 +102,7 @@ object PrecalFrontHoleMaskAudit3250 {
                 if(d<=2f)hits[idx]++
             }
             val avg=sums.sum()/allPoints.coerceAtLeast(1)
-            val worst=(0..3).maxOf { if(count[it]==0)radius.toFloat() else sums[it]/count[it] }
+            val worst=(0..3).maxOf { if(counts[it]==0)radius.toFloat() else sums[it]/counts[it] }
             return Score(c,avg,worst,counts,sums,hits)
         }
         fun better(a:Score,b:Score):Boolean{
