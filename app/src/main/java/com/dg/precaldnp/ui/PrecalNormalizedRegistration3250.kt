@@ -238,7 +238,7 @@ object PrecalNormalizedRegistration3250 {
                 PointF(q3250.x3250,q3250.y3250)
             }
             PrecalFrontHoleMaskAudit3250.auditFaceScale3250(
-                captureId,odHole3250,oiHole3250,binary,veto,w,h,
+                ctx,captureId,odHole3250,oiHole3250,binary,veto,w,h,
                 PointF(target.x3250,target.y3250),
                 sourceToFace3250,projection.rimPxmm3250,depth)
             PrecalFrontHoleMaskAudit3250.run(ctx,captureId,source,pixels,
