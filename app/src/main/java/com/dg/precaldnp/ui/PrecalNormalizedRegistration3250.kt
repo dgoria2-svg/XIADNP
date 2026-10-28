@@ -223,18 +223,16 @@ object PrecalNormalizedRegistration3250 {
         if((ctx.applicationInfo.flags and
                 android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE)!=0 &&
             photoFilOdMm3250!=null && photoFilOiMm3250!=null) {
+            // Correct ONLY the mirrored virtual FIL holes around each fit center.
+            // The observed full-front pixel mask always stays a single rigid object.
             val odHole3250=photoFilOdMm3250.ptsMm.map {
-                sourceFilPixel3250(it,prior.right3250,"OD",0.0)
+                sourceFilPixel3250(it,prior.right3250,"OD",filSharedAxisDeg3250)
             }
             val oiHole3250=photoFilOiMm3250.ptsMm.map {
-                sourceFilPixel3250(it,prior.left3250,"OI",0.0)
+                sourceFilPixel3250(it,prior.left3250,"OI",filSharedAxisDeg3250)
             }
             val sourceToFace3250:(Float,Float)->PointF={ x3250,y3250 ->
-                val right3250=x3250>=
-                    (checkNotNull(prior.crossLeft3250).x3250+
-                        checkNotNull(prior.crossRight3250).x3250)*.5f
-                val q3250=projection.map3250(alignedSourcePoint3250(
-                    Point3250(x3250,y3250),right3250))
+                val q3250=projection.map3250(Point3250(x3250,y3250))
                 PointF(q3250.x3250,q3250.y3250)
             }
             PrecalFrontHoleMaskAudit3250.auditFaceScale3250(
@@ -242,14 +240,7 @@ object PrecalNormalizedRegistration3250 {
                 PointF(target.x3250,target.y3250),
                 sourceToFace3250,projection.rimPxmm3250,depth)
             PrecalFrontHoleMaskAudit3250.run(ctx,captureId,source,pixels,
-                odHole3250,oiHole3250,w,h) { x3250,y3250 ->
-                val right3250=x3250>=
-                    (checkNotNull(prior.crossLeft3250).x3250+
-                        checkNotNull(prior.crossRight3250).x3250)*.5f
-                val q3250=projection.map3250(alignedSourcePoint3250(
-                    Point3250(x3250,y3250),right3250))
-                PointF(q3250.x3250,q3250.y3250)
-            }
+                odHole3250,oiHole3250,w,h,sourceToFace3250)
         }
         val matchOd3250=winner3250.od3250
         val matchOi3250=winner3250.oi3250
