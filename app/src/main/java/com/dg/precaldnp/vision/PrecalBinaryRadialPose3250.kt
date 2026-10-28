@@ -341,55 +341,91 @@ object PrecalBinaryRadialPose3250 {
         val expected3250 = projectedRadii3250(
             projected3250(source3250, pose3250, center3250), pupil3250
         )
-        // El FACE aporta evidencia, no el FIL. Primero se valida la
-        // continuidad del primer impacto REAL, sin usar la pose candidata.
-        // Los rayos que saltan a otra estructura no pueden otorgar score,
-        // aunque algun hit posterior coincida por casualidad con el FIL.
-        val firstObserved3250 = FloatArray(RAYS3250) { j3250 ->
-            observed3250[j3250].firstOrNull() ?: Float.NaN
-        }
-        val faceContinuity3250 = PrecalRadialCongruence3250.classify3250(
-            firstObserved3250,
-            jumpTolerancePx3250 = max(2.7f, ppm3250),
-            minRun3250 = MIN_RUN3250
-        )
+        // Preserve both first and second observed edges. Select a continuous
+        // wall in FIL-relative radius, never a nearest-hit rescue per ray.
+        // A gap is legal; false evidence is not. Post-gate runs are mandatory.
         val found3250 = FloatArray(RAYS3250) { Float.NaN }
         val hits3250 = BooleanArray(RAYS3250)
-        // 0.3mm half-width is the POSE GUIDE, not the full tracing mask.
-        // Keep a 1px floor for sampling quantization, not another rim scale.
         val tol3250 = max(1f, matchHalfWidthMm3250 * ppm3250)
+        val continuityTol3250 = max(2.7f, .7f * ppm3250)
         var validWeight3250 = 0f
         var validBottom3250 = 0f
         var validTop3250 = 0f
         var sumError3250 = 0f
         var nErr3250 = 0
         fun weight3250(j3250: Int): Float = when {
-            SIN3250[j3250] > .20f -> 1.6f   // BOTTOM: apoyarse en pared inferior
-            SIN3250[j3250] < -.25f -> .20f  // TOP: la ceja no puede dominar
-            else -> 1f                     // nasal y temporal
+            SIN3250[j3250] > .20f -> 1.6f
+            SIN3250[j3250] < -.25f -> .20f
+            else -> 1f
         }
-        for (j3250 in 0 until RAYS3250) {
+        val candidates3250 = Array(RAYS3250) { j3250 ->
             val r3250 = expected3250[j3250]
-            if (!r3250.isFinite()) continue
-            val w3250 = weight3250(j3250)
-            validWeight3250 += w3250
-            if (SIN3250[j3250] > .20f) validBottom3250 += w3250
-            if (SIN3250[j3250] < -.25f) validTop3250 += w3250
-            // SIN_EVIDENCIA en el barrido FACE: no buscar otro impacto lejano.
-            if (faceContinuity3250.states3250[j3250] !=
-                PrecalRadialCongruence3250.State3250.CONGRUENT) continue
-            // FIRST must be congruent with adjacent FIRST rays. A later wall
-            // cannot rescue the candidate merely by lying closer to the FIL.
-            val first3250 = firstObserved3250[j3250]
-            if (!first3250.isFinite()) continue
-            val delta3250 = abs(first3250 - r3250)
-            if (delta3250 <= tol3250) {
-                found3250[j3250] = first3250
-                hits3250[j3250] = true
-                sumError3250 += delta3250
-                nErr3250++
+            if (!r3250.isFinite()) floatArrayOf()
+            else observed3250[j3250].take(2).filter { it.isFinite() &&
+                abs(it-r3250)<=tol3250 }.toFloatArray()
+        }
+        // DP chooses an entire sequence (with an explicit missing state).
+        // Transition costs are on residuals, not raw radius, so FIL curvature
+        // is preserved. A large jump can only be resolved as missing evidence.
+        val costs3250 = Array(RAYS3250) { j3250 ->
+            FloatArray(candidates3250[j3250].size+1) { Float.POSITIVE_INFINITY }
+        }
+        val parents3250 = Array(RAYS3250) { j3250 ->
+            IntArray(candidates3250[j3250].size+1) { -1 }
+        }
+        fun local3250(j3250:Int,k3250:Int):Float =
+            if (k3250==candidates3250[j3250].size) 2.5f
+            else abs(candidates3250[j3250][k3250]-expected3250[j3250])+
+                k3250*.15f
+        for(k3250 in costs3250[0].indices)
+            costs3250[0][k3250]=local3250(0,k3250)
+        for(j3250 in 1 until RAYS3250) {
+            for(k3250 in costs3250[j3250].indices) {
+                val current3250=candidates3250[j3250].getOrNull(k3250)
+                for(prev3250 in costs3250[j3250-1].indices) {
+                    val prior3250=candidates3250[j3250-1].getOrNull(prev3250)
+                    val transition3250=when {
+                        current3250==null && prior3250==null -> 0f
+                        current3250==null || prior3250==null -> 1.5f
+                        else -> {
+                            val residualJump3250=abs(
+                                (current3250-expected3250[j3250])-
+                                (prior3250-expected3250[j3250-1]))
+                            if(residualJump3250>continuityTol3250)
+                                Float.POSITIVE_INFINITY
+                            else residualJump3250*.5f
+                        }
+                    }
+                    val total3250=costs3250[j3250-1][prev3250]+
+                        transition3250+local3250(j3250,k3250)
+                    if(total3250<costs3250[j3250][k3250]) {
+                        costs3250[j3250][k3250]=total3250
+                        parents3250[j3250][k3250]=prev3250
+                    }
+                }
             }
         }
+        var state3250=costs3250.last().indices.minByOrNull {
+            costs3250.last()[it]
+        } ?: costs3250.last().lastIndex
+        for(j3250 in RAYS3250-1 downTo 0) {
+            val selected3250=candidates3250[j3250].getOrNull(state3250)
+            if(selected3250!=null) {
+                found3250[j3250]=selected3250
+                hits3250[j3250]=true
+            }
+            if(j3250>0)state3250=parents3250[j3250][state3250]
+                .coerceAtLeast(0)
+        }
+        for (j3250 in 0 until RAYS3250) {
+            val r3250=expected3250[j3250]
+            if (!r3250.isFinite()) continue
+            val w3250=weight3250(j3250)
+            validWeight3250+=w3250
+            if (SIN3250[j3250] > .20f) validBottom3250+=w3250
+            if (SIN3250[j3250] < -.25f) validTop3250+=w3250
+        }
+        // Count errors only after validating the contiguous runs below.
         // Evidencia util = series radiales consecutivas, no coincidencias aisladas.
         val good3250 = BooleanArray(RAYS3250)
         var runs3250 = 0
@@ -428,6 +464,8 @@ object PrecalBinaryRadialPose3250 {
         for (j3250 in 0 until RAYS3250) {
             if (!good3250[j3250]) continue
             matched3250++
+            sumError3250 += abs(found3250[j3250]-expected3250[j3250])
+            nErr3250++
             val w3250 = weight3250(j3250)
             support3250 += w3250
             if (SIN3250[j3250] > .20f) supportBottom3250 += w3250
