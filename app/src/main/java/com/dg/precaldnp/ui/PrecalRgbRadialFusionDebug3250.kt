@@ -216,12 +216,13 @@ object PrecalRgbRadialFusionDebug3250 {
                     }
                     canvas3250.drawCircle(px3250,py3250,4.5f,pupil3250)
                 }
-                // FIL OMA real: overlay exclusivo de auditoria; el radial
-                // sigue usando su entrada NEUTRA sin cambiar los impactos.
+                // FIL OMA NEUTRO: misma pose que neutralPrecalMaskU83250.
+                // El FIL FINAL se muestra en los paneles de evidencia registrada.
+                // No afecta al radial ni a la medicion.
                 val realFilPaint3250=Paint(Paint.ANTI_ALIAS_FLAG).apply {
                     color=Color.rgb(35,255,70);style=Paint.Style.STROKE;strokeWidth=2.0f
                 }
-                for(contour3250 in listOf(frame3250.realFilOdRoi3250,frame3250.realFilOiRoi3250)) {
+                for(contour3250 in listOf(frame3250.neutralFilOdRoi3250,frame3250.neutralFilOiRoi3250)) {
                     if(contour3250==null || contour3250.size<16)continue
                     val path3250=android.graphics.Path()
                     contour3250.forEachIndexed { idx3250,point3250 ->
