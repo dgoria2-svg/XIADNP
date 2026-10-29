@@ -426,6 +426,26 @@ object PrecalBinaryRadialPose3250 {
             if (SIN3250[j3250] < -.25f) validTop3250+=w3250
         }
         // Count errors only after validating the contiguous runs below.
+        // FIL defines the expected tangent and curvature in radial coordinates.
+        // RGB only verifies that the selected hits reproduce that progression.
+        // Evaluate triplets, including a switch from first to second hit.
+        // Never interpolate a missing hit or change FIL geometry.
+        val shapeRejected3250=BooleanArray(RAYS3250)
+        val curvatureTolerance3250=max(2.7f,.7f*ppm3250)
+        for(j3250 in 1 until RAYS3250-1) {
+            if(!hits3250[j3250-1]||!hits3250[j3250]||!hits3250[j3250+1])continue
+            val left3250=found3250[j3250-1]-expected3250[j3250-1]
+            val middle3250=found3250[j3250]-expected3250[j3250]
+            val right3250=found3250[j3250+1]-expected3250[j3250+1]
+            val tangentMismatch3250=max(abs(middle3250-left3250),
+                abs(right3250-middle3250))
+            val curvatureMismatch3250=abs(left3250-2f*middle3250+right3250)
+            if(tangentMismatch3250>curvatureTolerance3250 ||
+                curvatureMismatch3250>2f*curvatureTolerance3250)
+                shapeRejected3250[j3250]=true
+        }
+        for(j3250 in shapeRejected3250.indices)if(shapeRejected3250[j3250])
+            hits3250[j3250]=false
         // Evidencia util = series radiales consecutivas, no coincidencias aisladas.
         val good3250 = BooleanArray(RAYS3250)
         var runs3250 = 0
