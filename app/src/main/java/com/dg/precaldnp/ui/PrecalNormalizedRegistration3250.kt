@@ -423,7 +423,9 @@ object PrecalNormalizedRegistration3250 {
         // AUDITORIA FINAL: contorno FIL real en la FOTO RGB en color.
         // Se aplica la transformacion de pose efectiva al FIL ya Z-compensado.
         // No se modifica escala, pose, evidencia, autorizacion ni salida.
-        if (photoFilOdMm3250!=null && photoFilOiMm3250!=null && colorPhoto3250!=null &&
+        // Legacy four FACE overlays disabled: no bitmap allocation, plot or PNG.
+        // Keep measurement/pose calculations unchanged.
+        if (false && photoFilOdMm3250!=null && photoFilOiMm3250!=null && colorPhoto3250!=null &&
             (ctx.applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE)!=0) {
             runCatching {
                 val result3250=colorPhoto3250.copy(Bitmap.Config.ARGB_8888,true)
@@ -622,7 +624,8 @@ object PrecalNormalizedRegistration3250 {
             "oiPts=${realFilOiRoi3250?.size} scalePxmm=${projection.rimPxmm3250}")
         // Prueba visual aislada: curva FIL real proyectada vs Face binario/LAB.
         // El barrido de escala solo informa coincidencia; no selecciona escala oficial.
-        if ((ctx.applicationInfo.flags and
+        // Legacy Pistolet scale sweep disabled, including both PNGs.
+        if (false && (ctx.applicationInfo.flags and
                 android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE)!=0 &&
             colorPhoto3250!=null) {
             PrecalCurvePistoletVisualAudit3250.run(
