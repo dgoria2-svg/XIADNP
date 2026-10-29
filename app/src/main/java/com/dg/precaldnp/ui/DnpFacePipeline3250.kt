@@ -102,6 +102,8 @@ object DnpFacePipeline3250 {
     // legacy, pero acerca la altura del ROI al gray de referencia (~306 px
     // para expH~191 px). No reescala imagen: sólo define el recorte.
     private const val ROI_REFERENCE_HEIGHT_SCALE_3250 = 1.13f
+    // Shared FACE crop, applied once before producing any ROI-local evidence.
+    private const val ROI_GENERAL_WIDTH_SCALE_3250 = 0.90f
 
     private const val MAX_FINAL_FIT_CANDIDATES_3250 = 80
     private const val MAX_FINAL_FIT_POINTS_3250 = 700
@@ -294,7 +296,8 @@ object DnpFacePipeline3250 {
         // Nunca se utilizan como medida fisica definitiva sin validacion.
         val leftIrisDiameterPx3250: Float? = null,
         val rightIrisDiameterPx3250: Float? = null,
-        val faceDepthAudit3250: com.dg.precaldnp.vision.FaceDepthAudit3250? = null
+        val faceDepthAudit3250: com.dg.precaldnp.vision.FaceDepthAudit3250? = null,
+        val cheekPromptPointsGlobal3250: List<PointF> = emptyList()
     )
     data class GlobalPupilFrame3250(
         val originGlobal3250: PointF,
@@ -790,7 +793,7 @@ object DnpFacePipeline3250 {
 
         Log.d(
             TAG,
-            "ROI_AUTHORITY3250 source=LEGACY_MIDLINE_4060 " +
+            "ROI_AUTHORITY3250 source=LEGACY_MIDLINE_4060_GENERAL_WIDTH90 " +
                     "globalFrameAuditOnly=${roiFrame3250 != null} " +
                     "od=${roiSrc.roiOdRectF} oi=${roiSrc.roiOiRectF}"
         )
@@ -1717,6 +1720,34 @@ object DnpFacePipeline3250 {
                 )
             }.onFailure { Log.w("RGB_MATERIAL_MASK3250",
                 "saved=false reason=${it.message}", it) }
+        }
+
+        // SAM2 is an independent evidence producer. All alternatives are saved;
+        // it does not replace RGB evidence or authorize a FIL pose/scale/metric.
+        val samBrowPolys3250 = listOfNotNull(iris.browLeftPts3250, iris.browRightPts3250)
+        val sam2Evidence3250 = Sam2Evidence3250.capture3250(
+            ctx = ctx,
+            photo = stillBmp,
+            eyes = listOf(
+                Sam2Evidence3250.Eye3250("OD", pm.pupilOdForRoi, pm.odOkReal,
+                    edgePackOd3250.roiRectGlobal3250,
+                    Sam2Evidence3250.negativeAnchors3250(pm.pupilOdForRoi,
+                        samBrowPolys3250, iris.cheekPromptPointsGlobal3250)),
+                Sam2Evidence3250.Eye3250("OI", pm.pupilOiForRoi, pm.oiOkReal,
+                    edgePackOi3250.roiRectGlobal3250,
+                    Sam2Evidence3250.negativeAnchors3250(pm.pupilOiForRoi,
+                        samBrowPolys3250, iris.cheekPromptPointsGlobal3250))
+            )
+        )
+        Log.i(TAG, "SAM2_CAPTURE_RESULT3250 status=${sam2Evidence3250.status} " +
+            "masks=${sam2Evidence3250.masks} elapsedMs=${sam2Evidence3250.elapsedMs} " +
+            "reason=${sam2Evidence3250.reason} rgbEvidenceReplaced=false metricsAuthorized=false")
+        if (sam2Evidence3250.status == "ERROR") {
+            android.os.Handler(android.os.Looper.getMainLooper()).post {
+                android.widget.Toast.makeText(ctx,
+                    "Error en comparación SAM2: ${sam2Evidence3250.reason}",
+                    android.widget.Toast.LENGTH_LONG).show()
+            }
         }
 
         // NUEVO CIRCUITO FACE DIRECTO: cortar ANTES del radial V7/8/9/10.
@@ -4332,7 +4363,8 @@ object DnpFacePipeline3250 {
                 earPolysFineGlobal3250 = irisRaw.earPolysFineGlobal3250,
                 leftIrisDiameterPx3250 = irisRaw.leftIrisDiameterPx3250,
                 rightIrisDiameterPx3250 = irisRaw.rightIrisDiameterPx3250,
-                faceDepthAudit3250 = irisRaw.faceDepthAudit3250
+                faceDepthAudit3250 = irisRaw.faceDepthAudit3250,
+                cheekPromptPointsGlobal3250 = irisRaw.cheekPromptPointsGlobal3250
             )
         } else {
             IrisPack3250(
@@ -5061,8 +5093,8 @@ object DnpFacePipeline3250 {
 
         val rimSrcBmpToRecycle: Bitmap? = null
 
-        // Geometría por ojo, sin resize. Conserva pupil.y real y el ancho legacy;
-        // sólo se reduce la altura para aproximar el gray de referencia.
+        // Base per-eye geometry, without resizing. The shared horizontal crop is
+        // applied below, before exporting these ROIs to all FACE consumers.
         val roiOD0 = roiFromMidline40603250(
             mid = pm.midline3250,
             yRefGlobal = bridgeY,
@@ -5105,6 +5137,39 @@ object DnpFacePipeline3250 {
                 stillBmp.width,
                 stillBmp.height
             )
+
+        // Crop the common outer edges only: preserve each eye's midline seam
+        // and top/bottom. Align to source pixels so SAM inherits the same input
+        // that its former local 90% crop produced, without cropping twice.
+        val roiOdBeforeWidth3250 = RectF(roiOdRectF)
+        val roiOiBeforeWidth3250 = RectF(roiOiRectF)
+        val sharedBeforeWidth3250 = rectFToRectCoverPx3250(
+            roiOdRectF, stillBmp.width, stillBmp.height
+        ).apply {
+            union(rectFToRectCoverPx3250(roiOiRectF, stillBmp.width, stillBmp.height))
+        }
+        val targetWidth3250 = (sharedBeforeWidth3250.width() * ROI_GENERAL_WIDTH_SCALE_3250).roundToInt()
+        require(targetWidth3250 > 16) { "ROI_GENERAL_WIDTH90_TOO_NARROW" }
+        val cropLeft3250 = sharedBeforeWidth3250.left + (sharedBeforeWidth3250.width() - targetWidth3250) / 2
+        val cropRight3250 = cropLeft3250 + targetWidth3250
+        for (eyeRoi3250 in listOf(roiOdRectF, roiOiRectF)) {
+            eyeRoi3250.left = max(eyeRoi3250.left, cropLeft3250.toFloat())
+            eyeRoi3250.right = min(eyeRoi3250.right, cropRight3250.toFloat())
+            require(eyeRoi3250.width() > 16f) { "ROI_GENERAL_WIDTH90_EMPTY_EYE" }
+        }
+        require(!pm.odOkReal || roiOdRectF.contains(pm.pupilOdForRoi.x, pm.pupilOdForRoi.y)) {
+            "ROI_GENERAL_WIDTH90_PUPIL_OUTSIDE_OD"
+        }
+        require(!pm.oiOkReal || roiOiRectF.contains(pm.pupilOiForRoi.x, pm.pupilOiForRoi.y)) {
+            "ROI_GENERAL_WIDTH90_PUPIL_OUTSIDE_OI"
+        }
+        Log.i(TAG, "ROI_GENERAL_WIDTH3250 source=LEGACY_MIDLINE_4060 " +
+            "widthScale=$ROI_GENERAL_WIDTH_SCALE_3250 sourceBounds=$sharedBeforeWidth3250 " +
+            "sourceWidthPx=${sharedBeforeWidth3250.width()} inputWidthPx=$targetWidth3250 " +
+            "cropLeft=$cropLeft3250 cropRight=$cropRight3250 " +
+            "odBefore=$roiOdBeforeWidth3250 odAfter=$roiOdRectF " +
+            "oiBefore=$roiOiBeforeWidth3250 oiAfter=$roiOiRectF " +
+            "heightChanged=false imageResized=false samAdditionalCrop=false")
 
         Log.d(
             TAG,
@@ -7116,5 +7181,4 @@ object DnpFacePipeline3250 {
         )
     }
 }
-
 

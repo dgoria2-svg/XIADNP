@@ -50,7 +50,9 @@ data class DnpMeasurementResult3250(
     val earPolysFineGlobal3250: List<List<PointF>> = emptyList(),
     val leftIrisDiameterPx3250: Float? = null,
     val rightIrisDiameterPx3250: Float? = null,
-    val faceDepthAudit3250: FaceDepthAudit3250? = null
+    val faceDepthAudit3250: FaceDepthAudit3250? = null,
+    // Paired anatomical cheek candidates, landmark order [50, 280]. Not a skin/material classifier.
+    val cheekPromptPointsGlobal3250: List<PointF> = emptyList()
 )
 
 class IrisDnpLandmarker3250(
@@ -729,7 +731,11 @@ class IrisDnpLandmarker3250(
             earPolysFineGlobal3250 = earPolysFineGlobal3250,
             leftIrisDiameterPx3250 = leftIrisDiameterPx3250,
             rightIrisDiameterPx3250 = rightIrisDiameterPx3250,
-            faceDepthAudit3250 = faceDepthAudit3250
+            faceDepthAudit3250 = faceDepthAudit3250,
+            cheekPromptPointsGlobal3250 = listOf(
+                lmPx(landmarks[50], w, h),
+                lmPx(landmarks[280], w, h)
+            )
         )
     }
 
@@ -1244,3 +1250,4 @@ class IrisDnpLandmarker3250(
             )
         }
 }
+
