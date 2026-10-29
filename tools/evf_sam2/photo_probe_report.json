@@ -1,0 +1,36 @@
+{
+  "model": "YxZhang/evf-sam2-multitask",
+  "prompt": "eyeglass",
+  "reference": "official inference FP32 CPU",
+  "portable": "image encoder FP32; BEIT-3 FP16; decoder FP32",
+  "shape": [
+    4032,
+    3024
+  ],
+  "selected_alternative": 3,
+  "scores": [
+    [
+      0.9548008441925049,
+      0.9755755066871643,
+      0.9755995273590088
+    ]
+  ],
+  "pixel_agreement": 0.9999995079050139,
+  "mask_iou": 0.9999798819742489,
+  "onnx_times_host_cpu": {
+    "encoder.onnx": {
+      "load_s": 3.1217559180004173,
+      "run_s": 13.525932034999641
+    },
+    "image_text_prompt.onnx": {
+      "load_s": 9.214579151999715,
+      "run_s": 3.068306314000438
+    },
+    "decoder.onnx": {
+      "load_s": 0.11402893400008907,
+      "run_s": 0.07701535900014278
+    }
+  },
+  "android_validated": false,
+  "optical_validated": false
+}

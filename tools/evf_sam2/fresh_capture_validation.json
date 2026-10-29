@@ -1,0 +1,73 @@
+{
+  "input": "fresh RGB pixels, not reference tensor files",
+  "shape": [
+    4032,
+    3024,
+    3
+  ],
+  "rgb_sha256": "7fcdd0692f4762687a79ef587c2b2eba051d0f6750264dbf52e77fbb7fe845c4",
+  "selected_alternative": 3,
+  "scores": [
+    [
+      0.9548050165176392,
+      0.9755851030349731,
+      0.9755952954292297
+    ]
+  ],
+  "lowres_iou_vs_previous_cpu": 1.0,
+  "lowres_agreement": 1.0,
+  "preprocessing_tensor_errors": {
+    "sam_max_abs": 0.017507076263427734,
+    "sam_mean_abs": 3.955837746616453e-05,
+    "beit_max_abs": 0.00048828125,
+    "beit_mean_abs": 8.797553618933307e-08
+  },
+  "dynamic_sizes_tested": [
+    [
+      1,
+      1
+    ],
+    [
+      3,
+      7
+    ],
+    [
+      64,
+      31
+    ]
+  ],
+  "android_validated": false,
+  "optical_validated": false,
+  "samples": [
+    {
+      "x": 0,
+      "y": 0,
+      "value": -18.242538452148438
+    },
+    {
+      "x": 3023,
+      "y": 4031,
+      "value": -13.947656631469727
+    },
+    {
+      "x": 1512,
+      "y": 2016,
+      "value": -8.039582252502441
+    },
+    {
+      "x": 1125,
+      "y": 1689,
+      "value": 12.513092994689941
+    },
+    {
+      "x": 1907,
+      "y": 1990,
+      "value": -12.450471878051758
+    },
+    {
+      "x": 1300,
+      "y": 1900,
+      "value": -6.6750593185424805
+    }
+  ]
+}

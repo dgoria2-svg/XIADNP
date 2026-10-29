@@ -28,6 +28,23 @@
             android:name="android.window.PROPERTY_COMPAT_ALLOW_RESTRICTED_RESIZABILITY"
             android:value="true" />
 
+        <service
+            android:name="com.dg.precaldnp.ui.EvfSam2WorkerService3250"
+            android:exported="false"
+            android:process=":evf" />
+
+        <!-- Isolated offline probe: separate launcher entry, supplied reference photo. -->
+        <activity
+            android:name="com.dg.precaldnp.ui.EvfSam2ProbeActivity3250"
+            android:exported="true"
+            android:label="EVF-SAM2 prueba"
+            android:screenOrientation="portrait">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+
         <!-- Welcome = actividad lanzadora; usa SplashScreen del sistema vía theme -->
         <activity
             android:name="com.dg.precaldnp.ui.WelcomeActivity"
@@ -89,3 +106,4 @@
 
     </application>
 </manifest>
+

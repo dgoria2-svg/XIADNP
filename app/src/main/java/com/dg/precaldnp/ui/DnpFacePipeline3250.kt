@@ -1722,34 +1722,14 @@ object DnpFacePipeline3250 {
                 "saved=false reason=${it.message}", it) }
         }
 
-        // SAM2 is an independent evidence producer. All alternatives are saved;
-        // it does not replace RGB evidence or authorize a FIL pose/scale/metric.
-        val samBrowPolys3250 = listOfNotNull(iris.browLeftPts3250, iris.browRightPts3250)
-        val sam2Evidence3250 = Sam2Evidence3250.capture3250(
-            ctx = ctx,
-            photo = stillBmp,
-            eyes = listOf(
-                Sam2Evidence3250.Eye3250("OD", pm.pupilOdForRoi, pm.odOkReal,
-                    edgePackOd3250.roiRectGlobal3250,
-                    Sam2Evidence3250.negativeAnchors3250(pm.pupilOdForRoi,
-                        samBrowPolys3250, iris.cheekPromptPointsGlobal3250)),
-                Sam2Evidence3250.Eye3250("OI", pm.pupilOiForRoi, pm.oiOkReal,
-                    edgePackOi3250.roiRectGlobal3250,
-                    Sam2Evidence3250.negativeAnchors3250(pm.pupilOiForRoi,
-                        samBrowPolys3250, iris.cheekPromptPointsGlobal3250))
-            )
-        )
-        Log.i(TAG, "SAM2_CAPTURE_RESULT3250 status=${sam2Evidence3250.status} " +
-            "masks=${sam2Evidence3250.masks} elapsedMs=${sam2Evidence3250.elapsedMs} " +
-            "reason=${sam2Evidence3250.reason} rgbEvidenceReplaced=false metricsAuthorized=false")
-        if (sam2Evidence3250.status == "ERROR") {
-            android.os.Handler(android.os.Looper.getMainLooper()).post {
-                android.widget.Toast.makeText(ctx,
-                    "Error en comparación SAM2: ${sam2Evidence3250.reason}",
-                    android.widget.Toast.LENGTH_LONG).show()
-            }
-        }
-
+        // Active experiment: full EVF-SAM2 on THIS still, then crops in the existing eye ROIs.
+        // RGB/Precal stay independent; the eyeglasses region is not an authorized INNER.
+        val evfRois3250 = listOfNotNull(
+            if (pm.odOkReal) "OD" to edgePackOd3250.roiRectGlobal3250 else null,
+            if (pm.oiOkReal) "OI" to edgePackOi3250.roiRectGlobal3250 else null
+        ).toMap()
+        // EVF executes independently after the current FACE result has been returned.
+        // Do not run the large ONNX models while the main FACE pipeline is alive.
         // NUEVO CIRCUITO FACE DIRECTO: cortar ANTES del radial V7/8/9/10.
         // La geometria metricamente conocida de Precal se proyecta en ESTA toma,
         // donde viven ambas pupilas. Medimos en pixeles el propio FIT magenta.
@@ -1777,6 +1757,29 @@ object DnpFacePipeline3250 {
         )
         stageTimingsLocal3250.set(null)
         try { roiSrc.rimSrcBmpToRecycle?.recycle() } catch (_: Throwable) {}
+        // Commit current RGB still and ROIs before handing off to the isolated :evf process.
+        // This is intentionally evidence-only; optical metrics remain unchanged.
+        runCatching {
+            val jobs=java.io.File(ctx.filesDir,"evf_jobs").apply { check(mkdirs() || isDirectory) }
+            val job=java.io.File(jobs,"capture_"+System.currentTimeMillis()).apply { check(mkdirs()) }
+            val temp=java.io.File(job,"source.png.part")
+            temp.outputStream().use { out ->
+                check(stillBmp.compress(Bitmap.CompressFormat.PNG,100,out)) { "EVF_SNAPSHOT_WRITE" }
+            }
+            check(temp.renameTo(java.io.File(job,"source.png"))) { "EVF_SNAPSHOT_COMMIT" }
+            val roisJson=org.json.JSONObject()
+            evfRois3250.forEach { (eye,r) ->
+                roisJson.put(eye,org.json.JSONArray(listOf(r.left,r.top,r.right,r.bottom)))
+            }
+            java.io.File(job,"job.json").writeText(org.json.JSONObject()
+                .put("status","PENDING").put("source","CURRENT_FACE_STILL")
+                .put("rois",roisJson).toString())
+            val intent=android.content.Intent(ctx,EvfSam2WorkerService3250::class.java)
+                .putExtra("jobPath",job.absolutePath)
+            ctx.startService(intent)
+            Log.i("EVF_CAPTURE_RESULT3250","status=QUEUED_ISOLATED job="+job.absolutePath+
+                " process=:evf metricsAuthorized=false")
+        }.onFailure { Log.e("EVF_CAPTURE_RESULT3250","status=QUEUE_ERROR noFallback=true",it) }
         return MeasureOut3250(
             originalUriStr = savedUri.toString(),
             dbgPath3250 = null,
@@ -7181,4 +7184,5 @@ object DnpFacePipeline3250 {
         )
     }
 }
+
 
