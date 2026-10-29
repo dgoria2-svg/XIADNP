@@ -200,12 +200,18 @@ object PrecalFrontHoleMaskAudit3250 {
         }
         val ramp3250=rampCandidates3250.minWithOrNull(
             compareBy<Score>({it.worst},{it.error})) ?: joint
+        // Always draw a NONZERO ramp experiment even if the optimizer prefers zero.
+        // This is a projection-only visualization, never a selected measurement pose.
+        val rampPreview3250=rampCandidates3250
+            .filter { kotlin.math.abs(it.c.rampX)>=0.01f }
+            .minWithOrNull(compareBy<Score>({it.worst},{it.error})) ?: ramp3250
         val rampImproves3250=better(ramp3250,joint) &&
             ramp3250.error+0.15f<joint.error &&
             (0..3).all { ramp3250.count[it]>=8 && ramp3250.hits[it]>=3 }
         Log.i("PRECAL_FACE_BAND_RAMP3250",
             "capture=$captureId slopeX=${ramp3250.c.rampX} " +
             "rampErrorPx=${ramp3250.error} rigidErrorPx=${joint.error} " +
+            "previewSlopeX=${rampPreview3250.c.rampX} previewErrorPx=${rampPreview3250.error} " +
             "worstSectorPx=${ramp3250.worst} acceptedDiagnostic=$rampImproves3250 " +
             "sameRampBothEyes=true immutableFIL=true applied=false")
         val zDifference=if(depth?.valid3250==true)
@@ -386,7 +392,7 @@ object PrecalFrontHoleMaskAudit3250 {
                 val label=Paint(Paint.ANTI_ALIAS_FLAG).apply {
                     color=Color.YELLOW;textSize=22f
                 }
-                for((column,sc) in listOf(joint,if(rampImproves3250)ramp3250 else perspective).withIndex()){
+                for((column,sc) in listOf(joint,rampPreview3250).withIndex()){
                     canvas.save()
                     canvas.translate(column*w.toFloat(),0f)
                     canvas.drawBitmap(photoRgb,0f,0f,null)
@@ -409,8 +415,12 @@ object PrecalFrontHoleMaskAudit3250 {
                         path.close()
                         canvas.drawPath(path,paint)
                     }
-                    canvas.drawText(if(column==0)"SCALE_RIGID" else if(rampImproves3250)"BAND_RAMP_X" else "PERSPECTIVE_Y",
+                    canvas.drawText(if(column==0)"SCALE_RIGID" else "RAMP_X PREVIEW (NOT APPLIED)",
                         12f,30f,label)
+                    canvas.drawText("rampX="+
+                        "%.3f".format(java.util.Locale.US,c.rampX)+
+                        " E="+ "%.2f".format(java.util.Locale.US,sc.error)+"px",
+                        12f,56f,label)
                     canvas.restore()
                 }
                 PrecalRigidRadialAudit3250.savePng(ctx,compare,
