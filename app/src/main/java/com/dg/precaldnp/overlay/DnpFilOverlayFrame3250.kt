@@ -63,6 +63,9 @@ class DnpFilOverlayFrame3250 @JvmOverloads constructor(
     private var distanceInTargetBand3250 = false
     private var distanceSampleCount3250 = 0
     private var distanceSource3250: String? = null
+    private var autoMinDistanceMm3250 = 580.0
+    private var autoMaxDistanceMm3250 = 620.0
+    private var autoMinSamples3250 = 3
 
     // ====== Paints ======
     private val contourPaint3250 = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -119,7 +122,10 @@ class DnpFilOverlayFrame3250 @JvmOverloads constructor(
         distanceMm3250: Double?,
         inTargetBand3250: Boolean,
         sampleCount3250: Int,
-        source3250: String?
+        source3250: String?,
+        minDistanceMm3250: Double = 580.0,
+        maxDistanceMm3250: Double = 620.0,
+        minSamples3250: Int = 3
     ) {
         this.distanceMm3250 =
             distanceMm3250
@@ -135,8 +141,10 @@ class DnpFilOverlayFrame3250 @JvmOverloads constructor(
             sampleCount3250
                 .coerceAtLeast(0)
 
-        this.distanceSource3250 =
-            source3250
+        this.distanceSource3250 = source3250
+        this.autoMinDistanceMm3250 = minDistanceMm3250
+        this.autoMaxDistanceMm3250 = maxDistanceMm3250
+        this.autoMinSamples3250 = minSamples3250
 
         postInvalidateOnAnimation()
     }
@@ -263,7 +271,7 @@ class DnpFilOverlayFrame3250 @JvmOverloads constructor(
 
         val distanceReady3250 =
             distanceMm3250 != null &&
-                    distanceSampleCount3250 >= 5
+                    distanceSampleCount3250 >= autoMinSamples3250
 
         // Naranja desde el inicio: VERDE solo cuando el mismo estado
         // que habilita el autodisparo esta listo.
@@ -293,7 +301,7 @@ class DnpFilOverlayFrame3250 @JvmOverloads constructor(
         // autorizacion visual (naranja=esperar, verde=autodisparo).
         val ready3250 =
             distanceMm3250 != null &&
-                    distanceSampleCount3250 >= 5 &&
+                    distanceSampleCount3250 >= autoMinSamples3250 &&
                     distanceInTargetBand3250
 
         distanceBadgePaint3250.color =
@@ -303,7 +311,7 @@ class DnpFilOverlayFrame3250 @JvmOverloads constructor(
                 Color.argb(225, 230, 120, 0)
             }
 
-        val badgeWidth3250 = dp(178f)
+        val badgeWidth3250 = dp(210f)
         val badgeHeight3250 = dp(42f)
         val left3250 = (width - badgeWidth3250) * 0.5f
         val top3250 = dp(14f)
@@ -321,12 +329,15 @@ class DnpFilOverlayFrame3250 @JvmOverloads constructor(
             distanceBadgePaint3250
         )
 
-        val text3250 =
-            if (ready3250) {
+        val text3250 = when {
+            ready3250 ->
                 context.getString(com.dg.precaldnp.R.string.capture_auto_ready_3250)
-            } else {
-                context.getString(com.dg.precaldnp.R.string.capture_auto_position_3250)
-            }
+            distanceMm3250 == null -> "BUSCANDO ROSTRO"
+            distanceMm3250!! < autoMinDistanceMm3250 -> "ALEJATE"
+            distanceMm3250!! > autoMaxDistanceMm3250 -> "ACERCATE"
+            distanceSampleCount3250 < autoMinSamples3250 -> "MANTENE LA POSICION"
+            else -> "ALINEANDO... "
+        }
 
         val baseline3250 =
             rect3250.centerY() -
