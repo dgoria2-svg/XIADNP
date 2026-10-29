@@ -5,19 +5,14 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
-import android.graphics.Rect
 import android.util.Log
 import com.dg.precaldnp.vision.PrecalGuidedEvidence3250
 import org.opencv.android.Utils
-import org.opencv.core.Core
-import org.opencv.core.CvType
 import org.opencv.core.Mat
-import org.opencv.core.Size
 import org.opencv.imgproc.Imgproc
 import kotlin.math.abs
 import kotlin.math.hypot
 import kotlin.math.max
-import kotlin.math.min
 import kotlin.math.roundToInt
 
 /**
@@ -33,10 +28,11 @@ object PrecalRgbMaterialMaskAudit3250 {
         val left=frame.roiLeft3250;val top=frame.roiTop3250
         if(w<32||h<32||left<0||top<0||left+w>photo.width||top+h>photo.height)return
         val roi=Bitmap.createBitmap(photo,left,top,w,h)
-        val input=Mat();val lab=Mat();val background=Mat()
+        val input=Mat();val rgbMat=Mat();val lab=Mat();val background=Mat()
         try {
             Utils.bitmapToMat(roi,input)
-            Imgproc.cvtColor(input,lab,Imgproc.COLOR_RGBA2Lab)
+            Imgproc.cvtColor(input,rgbMat,Imgproc.COLOR_RGBA2RGB)
+            Imgproc.cvtColor(rgbMat,lab,Imgproc.COLOR_RGB2Lab)
             val irisSpan=eyes.filter{it.pupilReal3250}.let{
                 if(it.size>=2)abs(it[0].pupilGlobal3250.x-it[1].pupilGlobal3250.x)else w*.35f
             }
@@ -127,7 +123,7 @@ object PrecalRgbMaterialMaskAudit3250 {
                             else->when {
                                 coherent[i].toInt()==1->Color.CYAN
                                 coherent[i].toInt()==2->Color.rgb(255,140,0)
-                                pre?.getOrNull(i)?.toInt()!=0 ->Color.MAGENTA
+                                (pre?.getOrNull(i)?.toInt() ?: 0)!=0 ->Color.MAGENTA
                                 else->sourcePixels[i]
                             }
                         }
@@ -150,7 +146,7 @@ object PrecalRgbMaterialMaskAudit3250 {
                 "eyeHard=${eyeHard.count{it.toInt()!=0}} browSoft=${brow.count{it.toInt()!=0}} " +
                 "pose=false scale=false filModified=false metricsAuthorized=false")
         }finally{
-            background.release();lab.release();input.release();roi.recycle()
+            background.release();lab.release();rgbMat.release();input.release();roi.recycle()
         }
     }
 }
