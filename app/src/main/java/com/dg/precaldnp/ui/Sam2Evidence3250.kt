@@ -1,0 +1,338 @@
+package com.dg.precaldnp.ui
+
+import ai.onnxruntime.OnnxTensor
+import ai.onnxruntime.OrtEnvironment
+import ai.onnxruntime.OrtSession
+import android.content.ContentValues
+import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.Paint
+import android.graphics.PointF
+import android.graphics.Rect
+import android.os.Looper
+import android.os.SystemClock
+import android.provider.MediaStore
+import android.util.Log
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.Closeable
+import java.io.File
+import java.nio.FloatBuffer
+import java.nio.LongBuffer
+import java.security.MessageDigest
+import kotlin.math.abs
+import kotlin.math.ceil
+import kotlin.math.floor
+import kotlin.math.max
+import kotlin.math.min
+
+/** SAM2 evidence experiment: all alternatives survive; no scale/FIL/metric authority. */
+object Sam2Evidence3250 {
+    private const val TAG = "SAM2_EVIDENCE3250"
+    private const val MODEL_SIZE = 1024
+    private const val MASK_SIZE = 256
+    private const val REL_PATH = "Pictures/PrecalDNP/DEBUG"
+
+    data class Eye3250(val name: String, val pupil: PointF, val real: Boolean, val roi: Rect)
+    data class Summary3250(val status: String, val masks: Int, val elapsedMs: Long, val reason: String?)
+
+    /** Already called on the capture worker. Errors are explicit in log, JSON and caller. */
+    @Synchronized
+    fun capture3250(ctx: Context, photo: Bitmap, eyes: List<Eye3250>): Summary3250 {
+        val started = SystemClock.elapsedRealtime()
+        val stamp = System.currentTimeMillis().toString()
+        val report = JSONObject().put("capture", stamp).put("model", "sam2.1_hiera_tiny")
+            .put("modelScoreIsOpticalConfidence", false).put("filModified", false)
+            .put("scaleChanged", false).put("metricsAuthorized", false)
+            .put("rgbEvidenceReplaced", false).put("automaticWinner", JSONObject.NULL)
+            .put("postprocessing", "none").put("logitThreshold", 0.0)
+        var emitted = 0
+        return try {
+            check(Looper.myLooper() != Looper.getMainLooper()) { "SAM2 requires capture worker" }
+            val realEyes = eyes.filter { it.real }
+            report.put("eyes", JSONArray().also { arr -> eyes.forEach { eye ->
+                arr.put(JSONObject().put("eye", eye.name).put("realPupil", eye.real)
+                    .put("status", if (eye.real) "REQUESTED" else "NOT_RUN_NO_REAL_PUPIL"))
+            } })
+            check(realEyes.isNotEmpty()) { "NO_REAL_PUPILS" }
+            val bounds = Rect(realEyes.first().roi)
+            realEyes.drop(1).forEach { bounds.union(it.roi) }
+            check(bounds.intersect(0, 0, photo.width, photo.height) && bounds.width() > 16 && bounds.height() > 16) {
+                "INVALID_SHARED_ROI"
+            }
+            realEyes.forEach { require(bounds.contains(it.pupil.x.toInt(), it.pupil.y.toInt())) { "PUPIL_OUTSIDE_ROI_${it.name}" } }
+            report.put("roi", JSONArray(listOf(bounds.left, bounds.top, bounds.right, bounds.bottom)))
+            val crop = Bitmap.createBitmap(photo, bounds.left, bounds.top, bounds.width(), bounds.height())
+            try {
+                val pixels = IntArray(crop.width * crop.height)
+                crop.getPixels(pixels, 0, crop.width, 0, 0, crop.width, crop.height)
+                val input = Sam2Input3250.toChw(pixels, crop.width, crop.height)
+                val models = modelFiles3250(ctx)
+                report.put("encoderSha256", models.third.getJSONObject("files").getJSONObject("encoder.onnx").getString("sha256"))
+                report.put("decoderSha256", models.third.getJSONObject("files").getJSONObject("decoder.onnx").getString("sha256"))
+                val modelStarted = SystemClock.elapsedRealtime()
+                Engine3250(models.first, models.second).use { engine ->
+                    report.put("sessionLoadMs", SystemClock.elapsedRealtime() - modelStarted)
+                    val alternatives = JSONArray()
+                    val encoderStarted = SystemClock.elapsedRealtime()
+                    engine.withImage3250(input) { features ->
+                        report.put("encoderMs", SystemClock.elapsedRealtime() - encoderStarted)
+                        for (eye in realEyes) {
+                            val px = eye.pupil.x - bounds.left
+                            val py = eye.pupil.y - bounds.top
+                            val er = Rect(eye.roi)
+                            check(er.intersect(bounds)) { "EYE_ROI_EMPTY_${eye.name}" }
+                            for (boxed in listOf(false, true)) {
+                                val promptName = "${eye.name}_${if (boxed) "PUPIL_BOX" else "PUPIL"}"
+                                val coords = ArrayList<Float>()
+                                val labels = ArrayList<Long>()
+                                if (boxed) {
+                                    coords.add((er.left - bounds.left).toFloat() / crop.width * MODEL_SIZE)
+                                    coords.add((er.top - bounds.top).toFloat() / crop.height * MODEL_SIZE)
+                                    coords.add((er.right - bounds.left).toFloat() / crop.width * MODEL_SIZE)
+                                    coords.add((er.bottom - bounds.top).toFloat() / crop.height * MODEL_SIZE)
+                                    labels.add(2L); labels.add(3L)
+                                }
+                                coords.add(px / crop.width * MODEL_SIZE)
+                                coords.add(py / crop.height * MODEL_SIZE)
+                                labels.add(1L)
+                                val decoded = engine.decode3250(features, coords.toFloatArray(), labels.toLongArray())
+                                val item = JSONObject().put("prompt", promptName)
+                                    .put("pupilFullImage", JSONArray(listOf(eye.pupil.x, eye.pupil.y)))
+                                    .put("pointCoordsModel", JSONArray(coords)).put("pointLabels", JSONArray(labels))
+                                    .put("decodeMs", decoded.elapsedMs).put("target", "UNKNOWN_REGION_NOT_VALIDATED_INNER")
+                                val candidates = JSONArray()
+                                for (index in 0 until 3) {
+                                    val low = decoded.logits.copyOfRange(index * MASK_SIZE * MASK_SIZE, (index + 1) * MASK_SIZE * MASK_SIZE)
+                                    val mask = resizeMask3250(low, crop.width, crop.height)
+                                    val base = "SAM2_${stamp}_${promptName}_A${index + 1}"
+                                    val rawBmp = Bitmap.createBitmap(crop.width, crop.height, Bitmap.Config.ARGB_8888)
+                                    val binary = IntArray(mask.size) { if (mask[it]) Color.WHITE else Color.BLACK }
+                                    rawBmp.setPixels(binary, 0, crop.width, 0, 0, crop.width, crop.height)
+                                    val maskUri = try { saveBitmap3250(ctx, rawBmp, "${base}_MASK.png") } finally { rawBmp.recycle() }
+                                    val overlay = overlay3250(crop, pixels, mask, px, py, promptName, index, decoded.quality[index])
+                                    val overlayUri = try { saveBitmap3250(ctx, overlay, "${base}_RGB.png") } finally { overlay.recycle() }
+                                    candidates.put(JSONObject().put("alternative", index + 1)
+                                        .put("predictedQuality", decoded.quality[index].toDouble())
+                                        .put("pixels", mask.count { it }).put("validatedInner", false)
+                                        .put("maskUri", maskUri).put("overlayUri", overlayUri))
+                                    emitted++
+                                }
+                                item.put("alternatives", candidates)
+                                alternatives.put(item)
+                                Log.i(TAG, "prompt=$promptName alternatives=3 quality=${decoded.quality.joinToString()} opticalConfidence=false")
+                            }
+                        }
+                    }
+                    report.put("prompts", alternatives)
+                }
+            } finally {
+                if (crop !== photo) crop.recycle()
+            }
+            report.put("status", "OK_EVIDENCE_ONLY").put("emittedMasks", emitted)
+            val elapsed = SystemClock.elapsedRealtime() - started
+            report.put("elapsedMs", elapsed)
+            saveText3250(ctx, "SAM2_${stamp}_AUDIT.json", report.toString(2))
+            Log.i(TAG, "status=OK_EVIDENCE_ONLY masks=$emitted elapsedMs=$elapsed automaticWinner=NONE metricsAuthorized=false")
+            Summary3250("OK_EVIDENCE_ONLY", emitted, elapsed, null)
+        } catch (e: Exception) {
+            val elapsed = SystemClock.elapsedRealtime() - started
+            report.put("status", "ERROR").put("error", "${e.javaClass.simpleName}: ${e.message}")
+                .put("emittedMasks", emitted).put("elapsedMs", elapsed)
+            runCatching { saveText3250(ctx, "SAM2_${stamp}_ERROR.json", report.toString(2)) }
+                .onFailure { Log.e(TAG, "auditSaveFailed=true", it) }
+            Log.e(TAG, "status=ERROR reason=${e.message} masks=$emitted fallbackMask=false", e)
+            Summary3250("ERROR", emitted, elapsed, e.message)
+        }
+    }
+
+    private fun modelFiles3250(ctx: Context): Triple<File, File, JSONObject> {
+        val manifest = try {
+            ctx.assets.open("sam2/manifest.json").bufferedReader().use { JSONObject(it.readText()) }
+        } catch (e: Exception) {
+            throw IllegalStateException("SAM2: faltan modelos en app/src/main/assets/sam2 (manifest.json)", e)
+        }
+        require(manifest.getString("format") == "dnpxia-sam2-image-v1") { "SAM2_MANIFEST_FORMAT" }
+        require(manifest.getString("dtype") == "float32") { "SAM2_MODEL_DTYPE" }
+        val version = listOf("encoder.onnx", "decoder.onnx").joinToString("_") {
+            val hash = manifest.getJSONObject("files").getJSONObject(it).getString("sha256")
+            require(hash.matches(Regex("[0-9a-f]{64}"))) { "SAM2_MANIFEST_HASH" }
+            hash.take(12)
+        }
+        val root = File(ctx.filesDir, "models/sam2/$version").apply { mkdirs() }
+        for (name in listOf("encoder.onnx", "decoder.onnx")) {
+            val dest = File(root, name)
+            if (!dest.exists()) {
+                val temp = File(root, "$name.partial")
+                try {
+                    ctx.assets.open("sam2/$name").use { source -> temp.outputStream().use { source.copyTo(it) } }
+                    check(temp.renameTo(dest)) { "SAM2_MODEL_INSTALL_FAILED_$name" }
+                } catch (e: Exception) {
+                    temp.delete()
+                    throw IllegalStateException("SAM2: faltan modelos en app/src/main/assets/sam2 ($name)", e)
+                }
+            }
+        }
+        for (name in listOf("encoder.onnx", "decoder.onnx")) {
+            val file = File(root, name)
+            val spec = manifest.getJSONObject("files").getJSONObject(name)
+            require(file.length() == spec.getLong("bytes")) { "SAM2_MODEL_SIZE_$name" }
+            val md = MessageDigest.getInstance("SHA-256")
+            file.inputStream().buffered().use { stream ->
+                val block = ByteArray(1024 * 1024)
+                while (true) { val n = stream.read(block); if (n < 0) break; md.update(block, 0, n) }
+            }
+            val hash = md.digest().joinToString("") { "%02x".format(it.toInt() and 255) }
+            require(hash == spec.getString("sha256")) { "SAM2_MODEL_HASH_$name" }
+        }
+        return Triple(File(root, "encoder.onnx"), File(root, "decoder.onnx"), manifest)
+    }
+
+    private data class Decoded3250(val logits: FloatArray, val quality: FloatArray, val elapsedMs: Long)
+
+    private class Engine3250(encoderFile: File, decoderFile: File) : Closeable {
+        private val env = OrtEnvironment.getEnvironment()
+        private val encoder: OrtSession
+        private val decoder: OrtSession
+        init {
+            val options = OrtSession.SessionOptions()
+            try {
+                options.setIntraOpNumThreads(2)
+                options.setInterOpNumThreads(1)
+                options.setOptimizationLevel(OrtSession.SessionOptions.OptLevel.ALL_OPT)
+                encoder = env.createSession(encoderFile.absolutePath, options)
+                decoder = try { env.createSession(decoderFile.absolutePath, options) }
+                    catch (e: Exception) { encoder.close(); throw e }
+            } finally { options.close() }
+        }
+        fun withImage3250(input: FloatArray, body: (OrtSession.Result) -> Unit) {
+            OnnxTensor.createTensor(env, FloatBuffer.wrap(input), longArrayOf(1, 3, 1024, 1024)).use { tensor ->
+                encoder.run(mapOf("image" to tensor)).use { features -> body(features) }
+            }
+        }
+        fun decode3250(features: OrtSession.Result, coords: FloatArray, labels: LongArray): Decoded3250 {
+            val started = SystemClock.elapsedRealtime()
+            OnnxTensor.createTensor(env, FloatBuffer.wrap(coords), longArrayOf(1, labels.size.toLong(), 2)).use { xy ->
+                OnnxTensor.createTensor(env, LongBuffer.wrap(labels), longArrayOf(1, labels.size.toLong())).use { ll ->
+                    val inputs = linkedMapOf("point_coords" to xy, "point_labels" to ll)
+                    for (name in listOf("image_embed", "high_res_0", "high_res_1")) {
+                        inputs[name] = features.get(name).orElseThrow { IllegalStateException("SAM2_MISSING_$name") } as OnnxTensor
+                    }
+                    decoder.run(inputs).use { result ->
+                        fun floats(name: String, count: Int): FloatArray {
+                            val tensor = result.get(name).orElseThrow { IllegalStateException("SAM2_MISSING_$name") } as OnnxTensor
+                            val buffer = tensor.floatBuffer ?: error("SAM2_OUTPUT_TYPE_$name")
+                            require(buffer.remaining() == count) { "SAM2_OUTPUT_SHAPE_$name" }
+                            return FloatArray(count).also { buffer.get(it) }
+                        }
+                        return Decoded3250(floats("low_res_masks", 3*256*256), floats("quality", 3), SystemClock.elapsedRealtime()-started)
+                    }
+                }
+            }
+        }
+        override fun close() { try { decoder.close() } finally { encoder.close() } }
+    }
+
+    private fun resizeMask3250(low: FloatArray, w: Int, h: Int): BooleanArray {
+        val out = BooleanArray(w*h)
+        for (y in 0 until h) {
+            val fy = ((y+.5f)*256/h-.5f).coerceIn(0f,255f)
+            val y0 = floor(fy).toInt(); val y1 = min(y0+1,255); val wy = fy-y0
+            for (x in 0 until w) {
+                val fx = ((x+.5f)*256/w-.5f).coerceIn(0f,255f)
+                val x0 = floor(fx).toInt(); val x1 = min(x0+1,255); val wx = fx-x0
+                val a = low[y0*256+x0]*(1-wx)+low[y0*256+x1]*wx
+                val b = low[y1*256+x0]*(1-wx)+low[y1*256+x1]*wx
+                out[y*w+x] = a*(1-wy)+b*wy > 0f
+            }
+        }
+        return out
+    }
+
+    private fun overlay3250(crop: Bitmap, pixels: IntArray, mask: BooleanArray, px: Float, py: Float,
+                            prompt: String, index: Int, score: Float): Bitmap {
+        val w = crop.width; val h = crop.height
+        val colored = pixels.copyOf()
+        for (i in colored.indices) if (mask[i]) {
+            val x = i%w; val y = i/w
+            val boundary = x==0 || y==0 || x==w-1 || y==h-1 ||
+                !mask[i-1] || !mask[i+1] || !mask[i-w] || !mask[i+w]
+            val c = pixels[i]
+            colored[i] = if (boundary) Color.rgb(255,100,20) else
+                Color.rgb((Color.red(c)*.65f).toInt(),(Color.green(c)*.65f+220*.35f).toInt(),(Color.blue(c)*.65f+255*.35f).toInt())
+        }
+        val out = Bitmap.createBitmap(w, h+58, Bitmap.Config.ARGB_8888)
+        out.setPixels(colored,0,w,0,58,w,h)
+        val canvas = Canvas(out)
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color=Color.WHITE; textSize=15f }
+        canvas.drawText("SAM2 $prompt A${index+1} score=$score",8f,20f,paint)
+        canvas.drawText("EVIDENCIA: INNER sin validar / sin escala ni metricas",8f,43f,paint)
+        paint.color=Color.GREEN
+        canvas.drawCircle(px,py+58,3f,paint)
+        return out
+    }
+
+    private fun saveBitmap3250(ctx: Context, bmp: Bitmap, name: String): String {
+        return save3250(ctx,name,"image/png") { stream -> check(bmp.compress(Bitmap.CompressFormat.PNG,100,stream)) { "SAM2_PNG_COMPRESS" } }
+    }
+    private fun saveText3250(ctx: Context, name: String, text: String): String =
+        save3250(ctx,name,"application/json") { it.write(text.toByteArray(Charsets.UTF_8)) }
+
+    private fun save3250(ctx: Context, name: String, mime: String, write: (java.io.OutputStream)->Unit): String {
+        val resolver=ctx.contentResolver
+        val collection=if (mime=="image/png") MediaStore.Images.Media.EXTERNAL_CONTENT_URI else MediaStore.Files.getContentUri("external")
+        val values=ContentValues().apply {
+            put(MediaStore.MediaColumns.DISPLAY_NAME,name); put(MediaStore.MediaColumns.MIME_TYPE,mime)
+            put(MediaStore.MediaColumns.RELATIVE_PATH,if (mime=="image/png") REL_PATH else "Documents/PrecalDNP/DEBUG")
+            put(MediaStore.MediaColumns.IS_PENDING,1)
+        }
+        val uri=resolver.insert(collection,values) ?: error("SAM2_MEDIASTORE_INSERT_$name")
+        try {
+            (resolver.openOutputStream(uri) ?: error("SAM2_MEDIASTORE_STREAM_$name")).use(write)
+            resolver.update(uri,ContentValues().apply { put(MediaStore.MediaColumns.IS_PENDING,0) },null,null)
+            return uri.toString()
+        } catch (e: Exception) { resolver.delete(uri,null,null); throw e }
+    }
+}
+
+/** Separable antialiased bilinear resize matching torchvision's image preprocessing. */
+internal object Sam2Input3250 {
+    private data class Tap(val first: Int, val weights: FloatArray)
+    private fun taps(source: Int): List<Tap> {
+        val scale=source/1024.0
+        val support=max(1.0,scale)
+        return (0 until 1024).map { dest ->
+            val center=(dest+.5)*scale-.5
+            val first=max(0,ceil(center-support).toInt())
+            val last=min(source-1,floor(center+support).toInt())
+            val weights=FloatArray(last-first+1) { j -> max(0.0,1-abs(first+j-center)/support).toFloat() }
+            val total=weights.sum()
+            for (i in weights.indices) weights[i]/=total
+            Tap(first,weights)
+        }
+    }
+    fun toChw(pixels: IntArray, width: Int, height: Int): FloatArray {
+        require(width>0 && height>0 && pixels.size==width*height)
+        val xs=taps(width); val ys=taps(height)
+        val horizontal=FloatArray(height*1024*3)
+        for (y in 0 until height) for (x in 0 until 1024) {
+            val tap=xs[x]; val offset=(y*1024+x)*3
+            for (j in tap.weights.indices) {
+                val p=pixels[y*width+tap.first+j]; val weight=tap.weights[j]/255f
+                horizontal[offset]+=((p ushr 16) and 255)*weight
+                horizontal[offset+1]+=((p ushr 8) and 255)*weight
+                horizontal[offset+2]+=(p and 255)*weight
+            }
+        }
+        val mean=floatArrayOf(.485f,.456f,.406f); val std=floatArrayOf(.229f,.224f,.225f)
+        val out=FloatArray(3*1024*1024)
+        for (y in 0 until 1024) for (x in 0 until 1024) for (c in 0..2) {
+            val tap=ys[y]; var value=0f
+            for (j in tap.weights.indices) value+=horizontal[((tap.first+j)*1024+x)*3+c]*tap.weights[j]
+            out[c*1024*1024+y*1024+x]=(value-mean[c])/std[c]
+        }
+        return out
+    }
+}

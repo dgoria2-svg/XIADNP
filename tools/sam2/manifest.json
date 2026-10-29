@@ -1,0 +1,64 @@
+{
+  "format": "dnpxia-sam2-image-v1",
+  "model": "sam2.1_hiera_tiny",
+  "source_repository": "https://github.com/facebookresearch/sam2",
+  "source_commit": "2b90b9f5ceec907a1c18123530e92e794ad901a4",
+  "checkpoint_sha256": "7402e0d864fa82708a20fbd15bc84245c2f26dff0eb43a4b5b93452deb34be69",
+  "opset": 17,
+  "image_input": [
+    1,
+    3,
+    1024,
+    1024
+  ],
+  "mean": [
+    0.485,
+    0.456,
+    0.406
+  ],
+  "std": [
+    0.229,
+    0.224,
+    0.225
+  ],
+  "point_coords": "ROI coordinates scaled independently to 1024 in X/Y",
+  "point_labels": {
+    "negative": 0,
+    "positive": 1,
+    "box_top_left": 2,
+    "box_bottom_right": 3
+  },
+  "mask_threshold": 0.0,
+  "multimask": 3,
+  "postprocessing": false,
+  "dtype": "float32",
+  "onnxruntime_validation_version": "1.24.2",
+  "encoder_max_abs_errors": [
+    1.5519559383392334e-05,
+    5.885958671569824e-07,
+    1.8775463104248047e-06
+  ],
+  "decoder_checks": [
+    {
+      "num_points": 1,
+      "mask_sign_agreement": 1.0,
+      "max_quality_abs_error": 2.682209014892578e-07
+    },
+    {
+      "num_points": 3,
+      "mask_sign_agreement": 1.0,
+      "max_quality_abs_error": 1.4901161193847656e-06
+    }
+  ],
+  "files": {
+    "encoder.onnx": {
+      "sha256": "0b81f9f18a226c416b9cea67a8af850b2b922441c2988d090070f2254b363296",
+      "bytes": 109384565
+    },
+    "decoder.onnx": {
+      "sha256": "1c1dbff11b88d6f32a6bd799709ab845b8810f3bdabbe72516922d6899f7ef2a",
+      "bytes": 16541564
+    }
+  },
+  "optical_validation": false
+}

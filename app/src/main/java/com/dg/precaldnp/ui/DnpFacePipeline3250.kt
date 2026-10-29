@@ -1719,6 +1719,29 @@ object DnpFacePipeline3250 {
                 "saved=false reason=${it.message}", it) }
         }
 
+        // SAM2 is an independent evidence producer. All alternatives are saved;
+        // it does not replace RGB evidence or authorize a FIL pose/scale/metric.
+        val sam2Evidence3250 = Sam2Evidence3250.capture3250(
+            ctx = ctx,
+            photo = stillBmp,
+            eyes = listOf(
+                Sam2Evidence3250.Eye3250("OD", pm.pupilOdForRoi, pm.odOkReal,
+                    edgePackOd3250.roiRectGlobal3250),
+                Sam2Evidence3250.Eye3250("OI", pm.pupilOiForRoi, pm.oiOkReal,
+                    edgePackOi3250.roiRectGlobal3250)
+            )
+        )
+        Log.i(TAG, "SAM2_CAPTURE_RESULT3250 status=${sam2Evidence3250.status} " +
+            "masks=${sam2Evidence3250.masks} elapsedMs=${sam2Evidence3250.elapsedMs} " +
+            "reason=${sam2Evidence3250.reason} rgbEvidenceReplaced=false metricsAuthorized=false")
+        if (sam2Evidence3250.status == "ERROR") {
+            android.os.Handler(android.os.Looper.getMainLooper()).post {
+                android.widget.Toast.makeText(ctx,
+                    "SAM2 no produjo evidencia: ${sam2Evidence3250.reason}",
+                    android.widget.Toast.LENGTH_LONG).show()
+            }
+        }
+
         // NUEVO CIRCUITO FACE DIRECTO: cortar ANTES del radial V7/8/9/10.
         // La geometria metricamente conocida de Precal se proyecta en ESTA toma,
         // donde viven ambas pupilas. Medimos en pixeles el propio FIT magenta.
@@ -7116,5 +7139,3 @@ object DnpFacePipeline3250 {
         )
     }
 }
-
-
