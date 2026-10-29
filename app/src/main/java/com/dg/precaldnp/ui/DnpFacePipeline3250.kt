@@ -1687,6 +1687,33 @@ object DnpFacePipeline3250 {
                 "saved=false reason=${it.message}", it) }
         }
 
+        // Mascara RGB de MATERIAL independiente. Reutiliza ojos/cejas existentes,
+        // no toca el FIL ni los resultados; se ejecuta una vez por captura debug.
+        if (DEBUG_PRECAL_GUIDED_IMAGE_3250 && activePrecalFrame3250 != null) {
+            runCatching {
+                PrecalRgbMaterialMaskAudit3250.save3250(
+                    ctx, stillBmp, activePrecalFrame3250,
+                    listOf(
+                        PrecalRgbRadialFusionDebug3250.Eye3250(
+                            "OD", pm.pupilOdForRoi, pm.odOkReal,
+                            edgePackOd3250.roiRectGlobal3250,
+                            rgbHvOd3250.identifiedEdgeU83250,
+                            edgeAnatomyMasksOd3250.eyeIrisHardForPolysU83250,
+                            edgeAnatomyMasksOd3250.browRawMaskU83250
+                        ),
+                        PrecalRgbRadialFusionDebug3250.Eye3250(
+                            "OI", pm.pupilOiForRoi, pm.oiOkReal,
+                            edgePackOi3250.roiRectGlobal3250,
+                            rgbHvOi3250.identifiedEdgeU83250,
+                            edgeAnatomyMasksOi3250.eyeIrisHardForPolysU83250,
+                            edgeAnatomyMasksOi3250.browRawMaskU83250
+                        )
+                    )
+                )
+            }.onFailure { Log.w("RGB_MATERIAL_MASK3250",
+                "saved=false reason=${it.message}", it) }
+        }
+
         // NUEVO CIRCUITO FACE DIRECTO: cortar ANTES del radial V7/8/9/10.
         // La geometria metricamente conocida de Precal se proyecta en ESTA toma,
         // donde viven ambas pupilas. Medimos en pixeles el propio FIT magenta.
