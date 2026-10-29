@@ -10,6 +10,25 @@ ocular existente. Se guardan las tres alternativas de cada prompt, sin elegir
 ganadora ni modificar FIL, pose, escala o mediciones. En bilateral son 12 máscaras
 y 12 superposiciones. Una caja de búsqueda no garantiza delimitar el lente.
 
+## Ancho de entrada de SAM
+
+Se recorta el ancho de la unión de ROI oculares al 90%, centrado y con la altura
+original. El ancho sigue la escala de búsqueda existente: no se fija en 850 px.
+Una unión de 946 px queda en 851 px (47 px menos por la izquierda y 48 por la
+derecha). Los prompts de caja se intersectan con el recorte efectivo y todas las
+coordenadas se transforman usando su nuevo origen y ancho.
+
+La unión procede de `roiFromMidline40603250`: línea media, pupilas y HBOX/VBOX del
+FIL con el px/mm de búsqueda. En la captura auditada el px/mm viene de la hipótesis
+legacy de 65 mm entre pupilas; no es una escala métrica validada. Face Oval no
+construye este recorte. Las ROI de RGB y FIL conservan su geometría original.
+
+Log `SAM2_INPUT_ROI3250` y JSON registran ROI previa, efectiva y factor de ancho.
+Si una pupila real queda fuera del nuevo recorte, se informa error explícito.
+Este cambio no aplica fondo blanco, cajas ajustadas manualmente ni cambios de
+modelo. Verificación de este ajuste: cálculo de dimensiones y revisión del diff;
+pendiente compilación y ejecución Android con el nuevo recorte.
+
 ## Instalar y probar
 
 1. Usar la rama `experiment/sam2-evidence-20261029`.
@@ -101,3 +120,4 @@ repositorio. El paquete privado de resultados conserva máscaras, logits,
 parámetros y hashes de procedencia. Sus replays GrabCut/RGB son exploratorios:
 ROI externa, normalización RGB del recorte y sin veto anatómico; no son un
 benchmark byte a byte del Android actual.
+
