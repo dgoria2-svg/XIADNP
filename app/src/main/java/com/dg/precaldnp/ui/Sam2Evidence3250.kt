@@ -37,8 +37,45 @@ object Sam2Evidence3250 {
     private const val SQUARE_CONTEXT_SCALE = 1.25f
     private const val REL_PATH = "Pictures/PrecalDNP/DEBUG"
 
-    data class Eye3250(val name: String, val pupil: PointF, val real: Boolean, val roi: Rect)
+    data class NegativePoint3250(val name: String, val point: PointF, val source: String)
+    data class Eye3250(val name: String, val pupil: PointF, val real: Boolean, val roi: Rect,
+                       val negativePoints: List<NegativePoint3250> = emptyList())
     data class Summary3250(val status: String, val masks: Int, val elapsedMs: Long, val reason: String?)
+
+    /** Assign by distance to the real pupil, not by left/right naming. */
+    fun negativeAnchors3250(pupil: PointF, brows: List<List<PointF>>, cheeks: List<PointF>): List<NegativePoint3250> {
+        if (!pupil.x.isFinite() || !pupil.y.isFinite()) return emptyList()
+        fun finite(p: PointF) = p.x.isFinite() && p.y.isFinite()
+        fun distance(p: PointF): Double {
+            val dx = p.x.toDouble()-pupil.x; val dy = p.y.toDouble()-pupil.y
+            return dx*dx+dy*dy
+        }
+        val brow = brows.filter { it.size >= 3 && it.all(::finite) }.map { poly ->
+            PointF(poly.map { it.x.toDouble() }.average().toFloat(), poly.map { it.y.toDouble() }.average().toFloat())
+        }.minByOrNull(::distance) ?: return emptyList()
+        if (cheeks.size != 2 || !cheeks.all(::finite)) return emptyList()
+        val cheek = cheeks.withIndex().minByOrNull { distance(it.value) } ?: return emptyList()
+        return listOf(
+            NegativePoint3250("CEJA", brow, "MEDIAPIPE_BROW_CENTROID"),
+            NegativePoint3250("POMULO", PointF(cheek.value.x,cheek.value.y),
+                "MEDIAPIPE_LANDMARK_${if (cheek.index == 0) 50 else 280}")
+        )
+    }
+
+    internal fun negativeSkipReason3250(pupil: PointF, bounds: Rect, points: List<NegativePoint3250>): String? {
+        if (points.size != 2 || points.map { it.name } != listOf("CEJA", "POMULO")) return "MISSING_BROW_OR_CHEEK_LANDMARKS"
+        if (points.any { !it.point.x.isFinite() || !it.point.y.isFinite() }) return "NONFINITE_NEGATIVE_LANDMARK"
+        if (!(points[0].point.y < pupil.y && points[1].point.y > pupil.y)) return "NEGATIVE_LANDMARK_VERTICAL_ORDER"
+        val outside = points.firstOrNull { it.point.x < bounds.left || it.point.x >= bounds.right ||
+            it.point.y < bounds.top || it.point.y >= bounds.bottom }
+        return outside?.let { "NEGATIVE_OUTSIDE_INPUT_${it.name}" }
+    }
+
+    private fun negativesJson3250(points: List<NegativePoint3250>): JSONArray = JSONArray().also { arr ->
+        points.forEach { p -> arr.put(JSONObject().put("name",p.name).put("label",0).put("source",p.source)
+            .put("fullImageXY", if (p.point.x.isFinite() && p.point.y.isFinite())
+                JSONArray(listOf(p.point.x,p.point.y)) else JSONObject.NULL).put("skinValidated",false)) }
+    }
 
     /** Same still and prompts, shared context versus independent square contexts. */
     private data class InputCase3250(val name: String, val bounds: Rect, val eyes: List<Eye3250>)
@@ -62,6 +99,7 @@ object Sam2Evidence3250 {
         report.put("inputs", inputAudits)
         var activeInput: JSONObject? = null
         var emitted = 0
+        var skippedPrompts = 0
         return try {
             check(Looper.myLooper() != Looper.getMainLooper()) { "SAM2 requires capture worker" }
             val realEyes = eyes.filter { it.real }
@@ -140,8 +178,23 @@ object Sam2Evidence3250 {
                                 val py = eye.pupil.y - bounds.top
                                 val er = Rect(eye.roi)
                                 check(er.intersect(bounds)) { "EYE_ROI_EMPTY_${inputCase.name}_${eye.name}" }
-                                for (boxed in listOf(false, true)) {
-                                    val promptName = "${inputCase.name}_${eye.name}_${if (boxed) "PUPIL_BOX" else "PUPIL"}"
+                                for (kind in listOf("PUPIL", "PUPIL_BOX", "PUPIL_NEG2")) {
+                                    val boxed = kind == "PUPIL_BOX"
+                                    val negativePoints = if (kind == "PUPIL_NEG2") eye.negativePoints else emptyList()
+                                    val promptName = "${inputCase.name}_${eye.name}_$kind"
+                                    val item = JSONObject().put("prompt", promptName)
+                                        .put("pupilFullImage", JSONArray(listOf(eye.pupil.x, eye.pupil.y)))
+                                        .put("negativePrompts", negativesJson3250(negativePoints))
+                                    if (kind == "PUPIL_NEG2") {
+                                        val skipReason = negativeSkipReason3250(eye.pupil, bounds, negativePoints)
+                                        if (skipReason != null) {
+                                            skippedPrompts++
+                                            item.put("status", "SKIPPED").put("reason",skipReason)
+                                            alternatives.put(item)
+                                            Log.w(TAG, "SAM2_PROMPT_SKIPPED3250 prompt=$promptName reason=$skipReason pointsClamped=false")
+                                            continue
+                                        }
+                                    }
                                     val coords = ArrayList<Float>()
                                     val labels = ArrayList<Long>()
                                     if (boxed) {
@@ -154,10 +207,13 @@ object Sam2Evidence3250 {
                                     coords.add(px / crop.width * MODEL_SIZE)
                                     coords.add(py / crop.height * MODEL_SIZE)
                                     labels.add(1L)
+                                    for (negative in negativePoints) {
+                                        coords.add((negative.point.x-bounds.left)/crop.width*MODEL_SIZE)
+                                        coords.add((negative.point.y-bounds.top)/crop.height*MODEL_SIZE)
+                                        labels.add(0L)
+                                    }
                                     val decoded = engine.decode3250(features, coords.toFloatArray(), labels.toLongArray())
-                                    val item = JSONObject().put("prompt", promptName)
-                                        .put("pupilFullImage", JSONArray(listOf(eye.pupil.x, eye.pupil.y)))
-                                        .put("boxFullImage", if (boxed) rectJson3250(er) else JSONObject.NULL)
+                                    item.put("status", "OK").put("boxFullImage", if (boxed) rectJson3250(er) else JSONObject.NULL)
                                         .put("pointCoordsModel", JSONArray(coords)).put("pointLabels", JSONArray(labels))
                                         .put("decodeMs", decoded.elapsedMs).put("target", "UNKNOWN_REGION_NOT_VALIDATED_INNER")
                                     val candidates = JSONArray()
@@ -169,7 +225,8 @@ object Sam2Evidence3250 {
                                         val binary = IntArray(mask.size) { if (mask[it]) Color.WHITE else Color.BLACK }
                                         rawBmp.setPixels(binary, 0, crop.width, 0, 0, crop.width, crop.height)
                                         val maskUri = try { saveBitmap3250(ctx, rawBmp, "${base}_MASK.png") } finally { rawBmp.recycle() }
-                                        val overlay = overlay3250(crop, pixels, mask, px, py, promptName, index, decoded.quality[index])
+                                        val negativeLocal = negativePoints.map { it.name to PointF(it.point.x-bounds.left,it.point.y-bounds.top) }
+                                        val overlay = overlay3250(crop, pixels, mask, px, py, promptName, index, decoded.quality[index], negativeLocal)
                                         val overlayUri = try { saveBitmap3250(ctx, overlay, "${base}_RGB.png") } finally { overlay.recycle() }
                                         candidates.put(JSONObject().put("alternative", index + 1)
                                             .put("predictedQuality", decoded.quality[index].toDouble())
@@ -188,11 +245,11 @@ object Sam2Evidence3250 {
                     activeInput = null
                 }
             }
-            report.put("status", "OK_EVIDENCE_ONLY").put("emittedMasks", emitted)
+            report.put("status", "OK_EVIDENCE_ONLY").put("emittedMasks", emitted).put("skippedPrompts",skippedPrompts)
             val elapsed = SystemClock.elapsedRealtime() - started
             report.put("elapsedMs", elapsed)
             saveText3250(ctx, "SAM2_${stamp}_AUDIT.json", report.toString(2))
-            Log.i(TAG, "status=OK_EVIDENCE_ONLY inputs=${cases.size} masks=$emitted elapsedMs=$elapsed automaticWinner=NONE metricsAuthorized=false")
+            Log.i(TAG, "status=OK_EVIDENCE_ONLY inputs=${cases.size} masks=$emitted skippedPrompts=$skippedPrompts elapsedMs=$elapsed automaticWinner=NONE metricsAuthorized=false")
             Summary3250("OK_EVIDENCE_ONLY", emitted, elapsed, null)
         } catch (e: Exception) {
             val elapsed = SystemClock.elapsedRealtime() - started
@@ -325,7 +382,8 @@ object Sam2Evidence3250 {
     }
 
     private fun overlay3250(crop: Bitmap, pixels: IntArray, mask: BooleanArray, px: Float, py: Float,
-                            prompt: String, index: Int, score: Float): Bitmap {
+                            prompt: String, index: Int, score: Float,
+                            negatives: List<Pair<String,PointF>> = emptyList()): Bitmap {
         val w = crop.width; val h = crop.height
         val colored = pixels.copyOf()
         for (i in colored.indices) if (mask[i]) {
@@ -344,6 +402,13 @@ object Sam2Evidence3250 {
         canvas.drawText("EVIDENCIA: INNER sin validar / sin escala ni metricas",8f,43f,paint)
         paint.color=Color.GREEN
         canvas.drawCircle(px,py+58,3f,paint)
+        paint.color=Color.RED; paint.strokeWidth=2f; paint.textSize=12f
+        for ((name,p) in negatives) {
+            val y=p.y+58
+            canvas.drawLine(p.x-5,y,p.x+5,y,paint)
+            canvas.drawLine(p.x,y-5,p.x,y+5,paint)
+            canvas.drawText(name,p.x+6,y-6,paint)
+        }
         return out
     }
 
@@ -409,3 +474,4 @@ internal object Sam2Input3250 {
         return out
     }
 }
+

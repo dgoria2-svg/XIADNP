@@ -7,9 +7,11 @@ ojo para inventar el otro. El retorno FACE_DIRECT_CUT existente sigue vigente.
 
 En cada captura se comparan el contexto compartido rectangular y cuadrados por
 ojo, tomados del mismo still original. Por ojo y contexto se ejecutan los mismos
-dos prompts (pupila sola y pupila más caja ocular existente), con tres alternativas
-cada uno. En bilateral son 24 máscaras y 24 superposiciones, sin ganadora
-automática ni autorización de FIL, pose, escala o mediciones.
+tres prompts (pupila sola, pupila más caja ocular existente y pupila con dos
+negativos), con tres alternativas cada uno. En bilateral se generan hasta 36
+máscaras y 36 superposiciones si todos los puntos caben en los recortes; en
+monocular, hasta 18. Las variantes omitidas se registran, sin ganadora automática
+ni autorización de FIL, pose, escala o mediciones.
 
 ## Comparación de entradas cuadradas
 
@@ -191,3 +193,26 @@ repositorio. El paquete privado de resultados conserva máscaras, logits,
 parámetros y hashes de procedencia. Sus replays GrabCut/RGB son exploratorios:
 ROI externa, normalización RGB del recorte y sin veto anatómico; no son un
 benchmark byte a byte del Android actual.
+
+## Prueba de pupila positiva y dos negativos
+
+`PUPIL_NEG2` conserva el mismo modelo, preprocesado y contextos. Usa las etiquetas
+`[1, 0, 0]`: pupila real, centroide de la ceja más cercana y punto de pómulo más
+cercano entre los landmarks MediaPipe 50/280. No añade caja en esta variante.
+Las variantes `PUPIL` y `PUPIL_BOX` quedan como comparación.
+
+El overlay dibuja pupila verde y cruces rojas CEJA/POMULO. El JSON guarda origen,
+coordenadas en la foto y modelo, etiquetas y `skinValidated=false`: son candidatos
+anatómicos; hay que revisar visualmente que no caigan sobre el armazón.
+
+Si faltan landmarks, su orden vertical es inválido o un negativo cae fuera del
+contexto, se registra `SKIPPED` con razón y se incrementa `skippedPrompts`. No se
+mueven los puntos al borde ni se cambia el recorte para hacerlos caber. Esto puede
+ocurrir especialmente en SHARED si el pómulo queda fuera de su franja vertical.
+
+Validación del cambio: módulo SAM compilado aisladamente con Kotlin 2.0.21,
+Android 14 y ORT Android 1.24.2; prueba ejecutada de asignación por pupila,
+landmarks ausentes, exclusión fuera del recorte y transformación ida/vuelta.
+El decoder ONNX real acepta tres puntos con etiquetas int64 `[1,0,0]` y devuelve
+tres máscaras 256×256. Esta prueba de interfaz usa embeddings sintéticos; no
+valida evidencia óptica. Pendientes APK completo y captura física con negativos.

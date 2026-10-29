@@ -296,7 +296,8 @@ object DnpFacePipeline3250 {
         // Nunca se utilizan como medida fisica definitiva sin validacion.
         val leftIrisDiameterPx3250: Float? = null,
         val rightIrisDiameterPx3250: Float? = null,
-        val faceDepthAudit3250: com.dg.precaldnp.vision.FaceDepthAudit3250? = null
+        val faceDepthAudit3250: com.dg.precaldnp.vision.FaceDepthAudit3250? = null,
+        val cheekPromptPointsGlobal3250: List<PointF> = emptyList()
     )
     data class GlobalPupilFrame3250(
         val originGlobal3250: PointF,
@@ -1723,14 +1724,19 @@ object DnpFacePipeline3250 {
 
         // SAM2 is an independent evidence producer. All alternatives are saved;
         // it does not replace RGB evidence or authorize a FIL pose/scale/metric.
+        val samBrowPolys3250 = listOfNotNull(iris.browLeftPts3250, iris.browRightPts3250)
         val sam2Evidence3250 = Sam2Evidence3250.capture3250(
             ctx = ctx,
             photo = stillBmp,
             eyes = listOf(
                 Sam2Evidence3250.Eye3250("OD", pm.pupilOdForRoi, pm.odOkReal,
-                    edgePackOd3250.roiRectGlobal3250),
+                    edgePackOd3250.roiRectGlobal3250,
+                    Sam2Evidence3250.negativeAnchors3250(pm.pupilOdForRoi,
+                        samBrowPolys3250, iris.cheekPromptPointsGlobal3250)),
                 Sam2Evidence3250.Eye3250("OI", pm.pupilOiForRoi, pm.oiOkReal,
-                    edgePackOi3250.roiRectGlobal3250)
+                    edgePackOi3250.roiRectGlobal3250,
+                    Sam2Evidence3250.negativeAnchors3250(pm.pupilOiForRoi,
+                        samBrowPolys3250, iris.cheekPromptPointsGlobal3250))
             )
         )
         Log.i(TAG, "SAM2_CAPTURE_RESULT3250 status=${sam2Evidence3250.status} " +
@@ -4357,7 +4363,8 @@ object DnpFacePipeline3250 {
                 earPolysFineGlobal3250 = irisRaw.earPolysFineGlobal3250,
                 leftIrisDiameterPx3250 = irisRaw.leftIrisDiameterPx3250,
                 rightIrisDiameterPx3250 = irisRaw.rightIrisDiameterPx3250,
-                faceDepthAudit3250 = irisRaw.faceDepthAudit3250
+                faceDepthAudit3250 = irisRaw.faceDepthAudit3250,
+                cheekPromptPointsGlobal3250 = irisRaw.cheekPromptPointsGlobal3250
             )
         } else {
             IrisPack3250(
@@ -7174,3 +7181,4 @@ object DnpFacePipeline3250 {
         )
     }
 }
+
