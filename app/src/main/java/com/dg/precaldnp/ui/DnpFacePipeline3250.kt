@@ -1712,7 +1712,8 @@ object DnpFacePipeline3250 {
                             edgeAnatomyMasksOi3250.eyeIrisHardForPolysU83250,
                             edgeAnatomyMasksOi3250.browRawMaskU83250
                         )
-                    )
+                    ),
+                    scores = listOf(rgbHvOd3250, rgbHvOi3250)
                 )
             }.onFailure { Log.w("RGB_MATERIAL_MASK3250",
                 "saved=false reason=${it.message}", it) }
