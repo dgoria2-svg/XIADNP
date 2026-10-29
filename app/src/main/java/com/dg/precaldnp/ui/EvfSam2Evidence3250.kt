@@ -21,7 +21,7 @@ internal object EvfSam2Evidence3250 {
     data class Summary(val status:String,val elapsedMs:Long,val reason:String?,val maskUri:String?)
     private const val TAG="EVF_CAPTURE3250"
     @Synchronized
-    fun capture3250(ctx:Context,photo:Bitmap,rois:Map<String,Rect>):Summary {
+    fun capture3250(ctx:Context,photo:Bitmap,rois:Map<String,Rect>, checkpoint:File?=null):Summary {
         val started=SystemClock.elapsedRealtime();val stamp=System.currentTimeMillis().toString()
         val audit=JSONObject().put("capture",stamp).put("model","YxZhang/evf-sam2-multitask")
             .put("prompt","eyeglass").put("photoWidth",photo.width).put("photoHeight",photo.height)
@@ -30,7 +30,7 @@ internal object EvfSam2Evidence3250 {
             .put("rgbEvidenceReplaced",false).put("precalEvidenceReplaced",false)
         return try {
             check(Looper.myLooper()!=Looper.getMainLooper()) { "EVF_REQUIRES_CAPTURE_WORKER" }
-            val result=EvfSam2Runtime3250.run(ctx,photo,audit)
+            val result=EvfSam2Runtime3250.run(ctx,photo,audit,checkpoint)
             audit.put("quality",JSONArray(result.scores.toList())).put("selectedAlternative",result.winner+1)
                 .put("selectionRule","MAX_MODEL_SCORE_AS_OFFICIAL_DEMO")
                 .put("modelScoreIsOpticalConfidence",false)
