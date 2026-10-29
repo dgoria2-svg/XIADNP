@@ -170,9 +170,42 @@ object PrecalRgbRadialFusionDebug3250 {
                 if(group3250.size>=6)group3250.forEach{valid3250[it]=true}
                 else rejectedShort3250+=group3250.size
             }
+            // FIL-guided differential geometry: compare successive slopes and
+            // curvature of observed RGB hits against the immutable FIL profile.
+            // RGB supplies candidates, never defines the target tangent.
+            var shapeRejected3250=0
+            val shapeInvalid3250=BooleanArray(n3250)
+            for(i3250 in 0 until n3250) {
+                val left3250=(i3250-1+n3250)%n3250
+                val right3250=(i3250+1)%n3250
+                if(!valid3250[left3250]||!valid3250[i3250]||!valid3250[right3250])
+                    continue
+                val lh3250=chosen3250[left3250]?:continue
+                val mh3250=chosen3250[i3250]?:continue
+                val rh3250=chosen3250[right3250]?:continue
+                val lf3250=neutral3250[left3250]?:continue
+                val mf3250=neutral3250[i3250]?:continue
+                val rf3250=neutral3250[right3250]?:continue
+                val dl3250=radius3250(lh3250,px3250,py3250)-
+                    radius3250(lf3250,px3250,py3250)
+                val dm3250=radius3250(mh3250,px3250,py3250)-
+                    radius3250(mf3250,px3250,py3250)
+                val dr3250=radius3250(rh3250,px3250,py3250)-
+                    radius3250(rf3250,px3250,py3250)
+                val slope3250=kotlin.math.max(kotlin.math.abs(dm3250-dl3250),
+                    kotlin.math.abs(dr3250-dm3250))
+                val curvature3250=kotlin.math.abs(dl3250-2f*dm3250+dr3250)
+                if(slope3250>6f||curvature3250>12f)
+                    shapeInvalid3250[i3250]=true
+            }
+            for(i3250 in 0 until n3250)if(shapeInvalid3250[i3250]){
+                valid3250[i3250]=false
+                shapeRejected3250++
+            }
             val kept3250=valid3250.count{it}
             android.util.Log.i("RADIAL_RGB_TRACK_GATE3250",
                 "rays=$n3250 kept=$kept3250 shortRejected=$rejectedShort3250 " +
+                "filShapeRejected=$shapeRejected3250 " +
                 "maxNeighborJumpPx=$gate3250 minConsecutiveRays=6 " +
                 "cyclic=true trackNoFallback=true applied=false")
             return chosen3250.mapIndexed{i3250,hit3250 ->
