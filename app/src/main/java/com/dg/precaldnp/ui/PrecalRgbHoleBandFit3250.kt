@@ -211,6 +211,16 @@ object PrecalRgbHoleBandFit3250 {
                         }
                     }
                 }
+                if(panel==1||panel==2) {
+                    // Mascara COMPLETA de Precal en su proyeccion neutra.
+                    // Es referencia visual; no se altera la mascara ni los agujeros.
+                    val precalMask=frame.neutralPrecalMaskU83250
+                    if(precalMask!=null&&precalMask.size==w*h) {
+                        point.color=Color.rgb(116,30,81)
+                        for(i in precalMask.indices)if(precalMask[i].toInt()!=0)
+                            canvas.drawPoint((i%w).toFloat(),(i/w).toFloat(),point)
+                    }
+                }
                 if(panel==0){
                     for((_,ray) in rays) {
                         ray.first?.let{point.color=Color.GREEN;canvas.drawCircle(it.x,it.y,2f,point)}
