@@ -292,8 +292,54 @@ object PrecalRgbRadialFusionDebug3250 {
             }
             return last3250
         }
+        // RAMP_Y: residual vertical por altura del FIL rigidamente ajustado.
+        // Ajuste lineal robusto y acotado, nunca altera las coordenadas OMA.
+        data class RampY3250(val centerY3250:Double,val halfHeight3250:Double,
+            val intercept3250:Double,val slope3250:Double,val count3250:Int,
+            val beforeRms3250:Double,val afterRms3250:Double) {
+            fun dy3250(y3250:Double):Double {
+                val t3250=((y3250-centerY3250)/halfHeight3250).coerceIn(-1.0,1.0)
+                return (intercept3250+slope3250*t3250).coerceIn(-8.0,8.0)
+            }
+            fun map3250(p3250:PointF):PointF =
+                PointF(p3250.x,(p3250.y+dy3250(p3250.y.toDouble())).toFloat())
+        }
+        fun rampY3250(input3250:List<PairFit3250>,fit3250:SimFit3250?):RampY3250? {
+            if(fit3250==null)return null
+            val residuals3250=input3250.mapNotNull { pair3250 ->
+                val q3250=fit3250.map3250(PointF(pair3250.fil3250.x,pair3250.fil3250.y))
+                val rx3250=(q3250.x-pair3250.rgb3250.x).toDouble()
+                val ry3250=(pair3250.rgb3250.y-q3250.y).toDouble()
+                if(kotlin.math.abs(rx3250)>5.0||kotlin.math.abs(ry3250)>12.0) null
+                else Pair(q3250.y.toDouble(),ry3250)
+            }
+            if(residuals3250.size<16)return null
+            val low3250=residuals3250.minOf{it.first}
+            val high3250=residuals3250.maxOf{it.first}
+            val half3250=(high3250-low3250)/2.0
+            if(half3250<12.0)return null
+            val center3250=(high3250+low3250)/2.0
+            val sorted3250=residuals3250.map{it.second}.sorted()
+            val intercept3250=sorted3250[sorted3250.size/2].coerceIn(-5.0,5.0)
+            val normalized3250=residuals3250.map{
+                Pair(((it.first-center3250)/half3250).coerceIn(-1.0,1.0),
+                    (it.second-intercept3250))
+            }
+            val denom3250=normalized3250.sumOf{it.first*it.first}
+            if(denom3250<1.0)return null
+            val slope3250=(normalized3250.sumOf{it.first*it.second}/denom3250).coerceIn(-5.0,5.0)
+            val candidate3250=RampY3250(center3250,half3250,intercept3250,slope3250,
+                residuals3250.size,0.0,0.0)
+            val before3250=kotlin.math.sqrt(residuals3250.map{it.second*it.second}.average())
+            val after3250=kotlin.math.sqrt(residuals3250.map{
+                val d3250=it.second-candidate3250.dy3250(it.first);d3250*d3250
+            }.average())
+            if(after3250>=before3250)return null
+            return candidate3250.copy(beforeRms3250=before3250,afterRms3250=after3250)
+        }
         data class DebugEye3250(val eye3250:Eye3250,val rgb3250:List<Impact3250?>,
-            val fil3250:List<Impact3250?>,val fit3250:SimFit3250?)
+            val fil3250:List<Impact3250?>,val fit3250:SimFit3250?,
+            val rampY3250:RampY3250?)
         val debugEyes3250=ArrayList<DebugEye3250>()
         val neutralMask3250=checkNotNull(frame3250.neutralPrecalMaskU83250)
         for(eye3250 in eyes3250) {
@@ -320,7 +366,14 @@ object PrecalRgbRadialFusionDebug3250 {
                 else null
             }
             val fitted3250=fit3250(pairs3250)
-            debugEyes3250.add(DebugEye3250(eye3250,chosen3250,neutral3250,fitted3250))
+            val verticalRamp3250=rampY3250(pairs3250,fitted3250)
+            debugEyes3250.add(DebugEye3250(eye3250,chosen3250,neutral3250,fitted3250,verticalRamp3250))
+            android.util.Log.i("RADIAL_RGB_RAMP_Y3250",
+                "eye=${eye3250.name3250} valid=${verticalRamp3250!=null} " +
+                "dyCenter=${verticalRamp3250?.intercept3250} dySlope=${verticalRamp3250?.slope3250} " +
+                "pairs=${verticalRamp3250?.count3250 ?: 0} " +
+                "beforeRmsY=${verticalRamp3250?.beforeRms3250} " +
+                "afterRmsY=${verticalRamp3250?.afterRms3250} appliedToPipeline=false")
             android.util.Log.i("RADIAL_RGB_PRECAL_FIT3250",
                 "eye=${eye3250.name3250} pairCount=${pairs3250.size} " +
                 "scale=${fitted3250?.scale3250} angleDeg=${fitted3250?.angle3250?.times(180/PI)} " +
@@ -378,6 +431,57 @@ object PrecalRgbRadialFusionDebug3250 {
                     "${if(mode3250==0)"RADIAL_RGB_OBSERVED_TRACK" else "RADIAL_RGB_PRECAL_FITTED_RESULT"}_${outputStamp3250}.png")
             }finally{image3250.recycle()}
         }
+
+        // Tercer dibujo: antes (verde), despues de RAMP_Y (amarillo),
+        // RGB (celeste), vectores verticales de correccion (rojo).
+        val rampBitmap3250=Bitmap.createBitmap(w3250,h3250,Bitmap.Config.ARGB_8888)
+        try {
+            val c3250=Canvas(rampBitmap3250)
+            c3250.drawColor(Color.BLACK)
+            val rgbPaint3250=Paint().apply{color=Color.CYAN;strokeWidth=1f}
+            val beforePaint3250=Paint(Paint.ANTI_ALIAS_FLAG).apply{
+                color=Color.GREEN;style=Paint.Style.STROKE;strokeWidth=2f}
+            val afterPaint3250=Paint(Paint.ANTI_ALIAS_FLAG).apply{
+                color=Color.YELLOW;style=Paint.Style.STROKE;strokeWidth=2.5f}
+            val vectorPaint3250=Paint(Paint.ANTI_ALIAS_FLAG).apply{
+                color=Color.RED;strokeWidth=1.4f}
+            val labelPaint3250=Paint(Paint.ANTI_ALIAS_FLAG).apply{
+                color=Color.WHITE;textSize=15f}
+            for(i3250 in rgb3250.indices) {
+                if(rgb3250[i3250].toInt()!=0&&veto3250[i3250].toInt()==0)
+                    c3250.drawPoint((i3250%w3250).toFloat(),(i3250/w3250).toFloat(),rgbPaint3250)
+            }
+            for(data3250 in debugEyes3250) {
+                val rigid3250=data3250.fit3250?:continue
+                val contour3250=if(data3250.eye3250.name3250=="OD")
+                    frame3250.neutralFilOdRoi3250 else frame3250.neutralFilOiRoi3250
+                if(contour3250==null||contour3250.size<16)continue
+                val rigidPath3250=android.graphics.Path()
+                val rampPath3250=android.graphics.Path()
+                contour3250.forEachIndexed{i3250,p3250->
+                    val q3250=rigid3250.map3250(p3250)
+                    val adjusted3250=data3250.rampY3250?.map3250(q3250)?:q3250
+                    if(i3250==0) {
+                        rigidPath3250.moveTo(q3250.x,q3250.y)
+                        rampPath3250.moveTo(adjusted3250.x,adjusted3250.y)
+                    }else{
+                        rigidPath3250.lineTo(q3250.x,q3250.y)
+                        rampPath3250.lineTo(adjusted3250.x,adjusted3250.y)
+                    }
+                    if(i3250%25==0&&data3250.rampY3250!=null)
+                        c3250.drawLine(q3250.x,q3250.y,adjusted3250.x,adjusted3250.y,vectorPaint3250)
+                }
+                rigidPath3250.close();rampPath3250.close()
+                c3250.drawPath(rigidPath3250,beforePaint3250)
+                c3250.drawPath(rampPath3250,afterPaint3250)
+                val sample3250=contour3250.first()
+                val q3250=rigid3250.map3250(sample3250)
+                c3250.drawText("${data3250.eye3250.name3250} RAMP_Y=${data3250.rampY3250!=null}",
+                    q3250.x-65f,q3250.y-18f,labelPaint3250)
+            }
+            PrecalRigidRadialAudit3250.savePng(ctx3250,rampBitmap3250,
+                "RADIAL_RGB_RAMP_Y_COMPARISON_${outputStamp3250}.png")
+        } finally {rampBitmap3250.recycle()}
 
         val stamp3250 = System.currentTimeMillis()
         val colorRgb3250 = Color.rgb(50, 170, 255)
