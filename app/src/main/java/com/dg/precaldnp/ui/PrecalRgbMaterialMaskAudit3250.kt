@@ -160,7 +160,8 @@ object PrecalRgbMaterialMaskAudit3250 {
                     c.drawText(when(panel){
                         0->"RGB LAB LOCAL MATERIAL RESIDUAL"
                         1->"RGB MATERIAL cyan / BROW AMBIGUOUS orange"
-                        2->"RGB MATERIAL + NEUTRAL PRECAL MASK magenta"\n                        else->"RGB CONNECTED MATERIAL / AMBIGUOUS BROW"
+                        2->"RGB MATERIAL + NEUTRAL PRECAL MASK magenta"
+                        else->"RGB CONNECTED MATERIAL / AMBIGUOUS BROW"
                     },8f,20f,label)
                     PrecalRigidRadialAudit3250.savePng(ctx,out,
                         "${listOf("RGB_LAB_MATERIAL_RESIDUAL","RGB_MATERIAL_CANDIDATES",
