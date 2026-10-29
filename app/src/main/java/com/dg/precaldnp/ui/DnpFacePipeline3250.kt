@@ -1739,7 +1739,7 @@ object DnpFacePipeline3250 {
         if (sam2Evidence3250.status == "ERROR") {
             android.os.Handler(android.os.Looper.getMainLooper()).post {
                 android.widget.Toast.makeText(ctx,
-                    "SAM2 no produjo evidencia: ${sam2Evidence3250.reason}",
+                    "Error en comparación SAM2: ${sam2Evidence3250.reason}",
                     android.widget.Toast.LENGTH_LONG).show()
             }
         }

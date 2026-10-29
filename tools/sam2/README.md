@@ -5,10 +5,44 @@ ROI compartida, construida con las ROI oculares existentes. Conserva RGB y los
 diagnósticos previos. Sólo se ejecutan los ojos con pupila real; no se refleja un
 ojo para inventar el otro. El retorno FACE_DIRECT_CUT existente sigue vigente.
 
-Por ojo se ejecutan dos prompts: pupila sola y pupila con la caja de búsqueda
-ocular existente. Se guardan las tres alternativas de cada prompt, sin elegir
-ganadora ni modificar FIL, pose, escala o mediciones. En bilateral son 12 máscaras
-y 12 superposiciones. Una caja de búsqueda no garantiza delimitar el lente.
+En cada captura se comparan el contexto compartido rectangular y cuadrados por
+ojo, tomados del mismo still original. Por ojo y contexto se ejecutan los mismos
+dos prompts (pupila sola y pupila más caja ocular existente), con tres alternativas
+cada uno. En bilateral son 24 máscaras y 24 superposiciones, sin ganadora
+automática ni autorización de FIL, pose, escala o mediciones.
+
+## Comparación de entradas cuadradas
+
+- `SHARED`: la entrada rectangular heredada de la ROI general de FACE.
+- `OD_SQUARE` y `OI_SQUARE`: cuadrado que contiene la ROI ocular correspondiente,
+  centrado en esa ROI, con lado igual a ceil(1.25 × máximo(ancho, alto)). El 25% es
+  aumento total del lado, no 25% por cada borde. Es un valor experimental.
+- Los cuadrados se extraen de `stillBmp` original, incluyendo contexto real por
+  arriba/abajo de la ROI general. No se fabrican píxeles ni se rellena fondo.
+- Cerca de los límites se desplaza el cuadrado para mantenerlo dentro de la foto
+  y contener la ROI ocular. Si el lado no cabe, se informa error explícito.
+- Se ejecutan sólo los ojos con pupila real. En monocular se comparan `SHARED` y
+  el cuadrado de ese ojo: 12 máscaras. No se refleja un ojo para crear otro.
+
+Cada entrada guarda `SAM2_<captura>_<entrada>_INPUT_RGB.png` a tamaño del recorte y
+`..._INPUT1024_RGB.png`, una vista RGB de 1024×1024 reconstruida del tensor
+normalizado. Es sólo para inspección; no vuelve a alimentar el modelo. Las
+máscaras y overlays incluyen el nombre de entrada en el archivo.
+
+La auditoría JSON registra tamaño del still, ROI de cada entrada, matriz inversa
+1024→foto original, puntos/cajas, tiempos por entrada y estado. Los logits se
+interpolan al tamaño original de cada recorte para guardar la máscara. Su origen
+está en el JSON para ubicarla en la fotografía completa.
+
+Las sesiones se cargan una sola vez; se ejecutan tres encoders secuenciales en
+bilateral y se liberan sus features entre entradas. Esta comparación agrega
+trabajo respecto de una sola entrada. Los tiempos se miden en el teléfono.
+
+Verificación de este cambio: módulo SAM y helper compilados con Kotlin 2.0.21,
+Android 14 y ORT Android 1.24.2; geometrías de ambos logs, cuadrados en bordes,
+inclusión de ROI, transformación inversa y rechazo de contexto que no cabe.
+Pendientes: APK completo, ejecución de las nuevas entradas en teléfono y
+validación de qué contorno fotográfico reconoce cada alternativa.
 
 ## ROI general de FACE
 
@@ -18,8 +52,10 @@ las ROI originales, se conserva el 90% del ancho centrado y se intersecta cada
 ROI ocular con esos límites laterales. Se mantienen la separación nasal entre
 OD/OI, las alturas individuales y las coordenadas de la foto original.
 
-Así EdgeMap, máscaras anatómicas, RGB, los consumidores del FIL y SAM comparten
-las ROI reducidas. SAM ya no aplica otro factor 0.90: registra
+Así EdgeMap, máscaras anatómicas, RGB y los consumidores del FIL comparten
+las ROI reducidas. La entrada SHARED de SAM las hereda; las alternativas
+cuadradas agregan contexto real del still original. SAM no aplica otro factor
+0.90 a estas ROI: registra
 `roiAdditionalWidthScale=1.0`. En bilateral, una unión de 951 x 326 px pasa a
 856 x 326 px; los prompts efectivos de SAM coinciden con los del recorte local
 anterior sobre la misma foto. En monocular SAM sigue ejecutando sólo el ojo con
@@ -102,7 +138,7 @@ requieren una prueba física. El procesamiento corre en el worker de captura.
   automáticas de Android. Las pruebas no tienen verdad de referencia ni permiten
   afirmar precisión óptica, subpíxel o milimétrica.
 
-En la exploración, pupila sola puede segmentar el ojo y la cruz impresa sola puede
+En la exploración inicial, pupila sola puede segmentar el ojo y la cruz impresa sola puede
 segmentar la cruz. Punto más caja ajustada produce candidatos visualmente más
 próximos al hueco, pero no certifica INNER. El `predictedQuality` de SAM2 es una
 estimación interna del modelo, no confianza metrológica. No hay ranking por edad
@@ -155,4 +191,3 @@ repositorio. El paquete privado de resultados conserva máscaras, logits,
 parámetros y hashes de procedencia. Sus replays GrabCut/RGB son exploratorios:
 ROI externa, normalización RGB del recorte y sin veto anatómico; no son un
 benchmark byte a byte del Android actual.
-
