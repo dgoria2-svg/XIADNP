@@ -41,6 +41,7 @@ object PrecalRgbRadialFusionDebug3250 {
         require(w3250 > 0 && h3250 > 0)
         val rgb3250 = ByteArray(w3250 * h3250)
         val veto3250 = ByteArray(w3250 * h3250)
+        val browSoft3250 = ByteArray(w3250 * h3250)
         eyes3250.forEach { eye3250 ->
             val ew3250 = eye3250.roiGlobal3250.width()
             val eh3250 = eye3250.roiGlobal3250.height()
@@ -56,13 +57,20 @@ object PrecalRgbRadialFusionDebug3250 {
                 // No volver a convertir browRaw en veto HARD en el radial.
                 if ((eye3250.eyeVetoU83250?.getOrNull(local3250)?.toInt() ?: 0) != 0)
                     veto3250[target3250] = 1
+                if ((eye3250.browVetoU83250?.getOrNull(local3250)?.toInt() ?: 0) != 0)
+                    browSoft3250[target3250] = 1
             }
         }
         // Multihit diagnostico: recolectar capas separadas, sin declarar FIRST autoridad.
         // La congruencia se resuelve a traves de rayos vecinos y forma Precal.
         fun hits3250(mask3250:ByteArray, px3250:Float, py3250:Float,
-            dx3250:Float,dy3250:Float,isRgb3250:Boolean,roi3250:Rect):List<Impact3250> {
-            val found3250=ArrayList<Impact3250>(4)
+            dx3250:Float,dy3250:Float,isRgb3250:Boolean,roi3250:Rect,
+            prior3250:Impact3250?=null):List<Impact3250> {
+            val found3250=ArrayList<Impact3250>(8)
+            val referenceRadius3250=prior3250?.let {
+                hypot((it.x-px3250).toDouble(),(it.y-py3250).toDouble()).toFloat()
+            }
+            val admissible3250=referenceRadius3250?.let { kotlin.math.max(12f,it*.18f) }
             val max3250=hypot(w3250.toDouble(),h3250.toDouble()).roundToInt()
             var inEdge3250=false
             var lastX3250=Int.MIN_VALUE
@@ -84,11 +92,20 @@ object PrecalRgbRadialFusionDebug3250 {
                         hypot((candidate3250.x-found3250.last().x).toDouble(),
                               (candidate3250.y-found3250.last().y).toDouble())>=3.0)
                         found3250.add(candidate3250)
-                    if(found3250.size>=4)break
+                    // No detenerse en el cuarto impacto: la ceja puede estar antes del aro.
                 }
                 inEdge3250=present3250
             }
-            return found3250
+            return if(isRgb3250 && referenceRadius3250!=null && admissible3250!=null) {
+                found3250.filter { hit3250 ->
+                    kotlin.math.abs(hypot((hit3250.x-px3250).toDouble(),
+                        (hit3250.y-py3250).toDouble()).toFloat()-referenceRadius3250)<=admissible3250
+                }.sortedWith(compareBy<Impact3250> { hit3250 ->
+                    val rr3250=hypot((hit3250.x-px3250).toDouble(),(hit3250.y-py3250).toDouble()).toFloat()
+                    kotlin.math.abs(rr3250-referenceRadius3250) +
+                        if (browSoft3250[hit3250.y.toInt()*w3250+hit3250.x.toInt()].toInt()!=0) 7f else 0f
+                }).take(8)
+            } else found3250
         }
         fun radius3250(p3250:Impact3250,x3250:Float,y3250:Float):Float=
             hypot((p3250.x-x3250).toDouble(),(p3250.y-y3250).toDouble()).toFloat()
@@ -113,7 +130,9 @@ object PrecalRgbRadialFusionDebug3250 {
                 // This is a correspondence gate, never a change to FIL geometry.
                 val admissible3250=kotlin.math.max(12f,refRadius3250*.18f)
                 if(delta3250>admissible3250)return Double.POSITIVE_INFINITY
-                return kotlin.math.min(delta3250.toDouble()*.17,14.0) + j3250*2.5
+                val candidate3250=candidates3250[i3250][j3250]
+                val browPenalty3250=if (browSoft3250[candidate3250.y.toInt()*w3250+candidate3250.x.toInt()].toInt()!=0) 7.0 else 0.0
+                return kotlin.math.min(delta3250.toDouble()*.17,14.0) + browPenalty3250 + j3250*0.25
             }
             for(j3250 in dp3250[0].indices)dp3250[0][j3250]=unary3250(0,j3250)
             for(i3250 in 1 until n3250)for(j3250 in dp3250[i3250].indices) {
@@ -285,9 +304,11 @@ object PrecalRgbRadialFusionDebug3250 {
                 val rad3250=deg3250*PI/180.0
                 val dx3250=cos(rad3250).toFloat()
                 val dy3250=sin(rad3250).toFloat()
-                cand3250.add(hits3250(rgb3250,px3250,py3250,dx3250,dy3250,true,eye3250.roiGlobal3250))
-                neutral3250.add(hits3250(neutralMask3250,px3250,py3250,dx3250,dy3250,false,
-                    eye3250.roiGlobal3250).firstOrNull())
+                val prior3250=hits3250(neutralMask3250,px3250,py3250,dx3250,dy3250,false,
+                    eye3250.roiGlobal3250).firstOrNull()
+                neutral3250.add(prior3250)
+                cand3250.add(hits3250(rgb3250,px3250,py3250,dx3250,dy3250,true,
+                    eye3250.roiGlobal3250,prior3250))
             }
             val chosen3250=chooseTrack3250(cand3250,neutral3250,px3250,py3250)
             val pairs3250=chosen3250.indices.mapNotNull { i3250 ->
@@ -403,10 +424,11 @@ object PrecalRgbRadialFusionDebug3250 {
                         val a3250=degree3250*PI/180.0
                         val dx3250=cos(a3250).toFloat()
                         val dy3250=sin(a3250).toFloat()
+                        val prior3250=hits3250(filMask3250,px3250,py3250,dx3250,dy3250,false,
+                            eye3250.roiGlobal3250).firstOrNull()
+                        filRows3250.add(prior3250)
                         candidateRows3250.add(hits3250(rgb3250,px3250,py3250,dx3250,dy3250,true,
-                            eye3250.roiGlobal3250))
-                        filRows3250.add(hits3250(filMask3250,px3250,py3250,dx3250,dy3250,false,
-                            eye3250.roiGlobal3250).firstOrNull())
+                            eye3250.roiGlobal3250,prior3250))
                     }
                     val selectedRgb3250=chooseTrack3250(candidateRows3250,filRows3250,px3250,py3250)
                     for(i3250 in selectedRgb3250.indices) {
