@@ -96,7 +96,9 @@ object PrecalRgbRadialFusionDebug3250 {
                 }
                 inEdge3250=present3250
             }
-            return if(isRgb3250 && referenceRadius3250!=null && admissible3250!=null) {
+            return if(isRgb3250 && (referenceRadius3250==null || admissible3250==null)) {
+                emptyList()
+            } else if(isRgb3250 && referenceRadius3250!=null && admissible3250!=null) {
                 found3250.filter { hit3250 ->
                     kotlin.math.abs(hypot((hit3250.x-px3250).toDouble(),
                         (hit3250.y-py3250).toDouble()).toFloat()-referenceRadius3250)<=admissible3250
