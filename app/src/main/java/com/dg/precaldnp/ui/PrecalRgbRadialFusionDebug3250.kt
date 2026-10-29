@@ -372,6 +372,13 @@ object PrecalRgbRadialFusionDebug3250 {
                 "inliers=${fitted3250?.inliers3250} rmsPx=${fitted3250?.rms3250} " +
                 "source=NEUTRAL_PRECAL_RGB_RADIAL measured=false applied=false")
         }
+        // Nuevo experimento aislado: RGB FIRST+SECOND -> banda -> FIL bilateral
+        // -> encaje compartido -> RAMP_Y opcional. Nunca alimenta resultados.
+        runCatching {
+            PrecalRgbHoleBandFit3250.save3250(ctx3250,frame3250,eyes3250,rgb3250,veto3250)
+        }.onFailure {
+            android.util.Log.e("RGB_HOLE_BAND3250","diagnosticFailed=${it.message}",it)
+        }
         // Auditoria visual de todos los impactos ANTES de elegir la pista.
         // Gris = RGB, magenta = impactos candidatos, celeste = seleccionados.
         val candidatesImage3250=Bitmap.createBitmap(w3250,h3250,Bitmap.Config.ARGB_8888)
