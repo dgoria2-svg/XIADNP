@@ -119,7 +119,7 @@ internal object EvfSam2Runtime3250 {
     }
     private fun checkpointStage(name:String,folder:File?,stages:JSONArray,
                                 compute:()->Map<String,Value>):Map<String,Value> {
-        val file=folder?.let { File(it,"$"+"{name}.checkpoint") }
+        val file=folder?.let { File(it,"${name}.checkpoint") }
         if(file?.isFile==true) {
             try {
                 @Suppress("UNCHECKED_CAST")
@@ -127,10 +127,10 @@ internal object EvfSam2Runtime3250 {
                     it.readObject() as Map<String,Value>
                 }
                 stages.put(JSONObject().put("model",name).put("status","RESTORED_CHECKPOINT"))
-                Log.i("EVF_CAPTURE3250","stage=$"+"name status=RESTORED_CHECKPOINT")
+                Log.i("EVF_CAPTURE3250","stage=$name status=RESTORED_CHECKPOINT")
                 return restored
             } catch(e:Exception) {
-                Log.e("EVF_CAPTURE3250","stage=$"+"name invalid_checkpoint",e)
+                Log.e("EVF_CAPTURE3250","stage=$name invalid_checkpoint",e)
                 file.delete()
             }
         }
@@ -138,8 +138,8 @@ internal object EvfSam2Runtime3250 {
         if(file!=null) {
             val tmp=File(file.parentFile,file.name+".part")
             ObjectOutputStream(tmp.outputStream().buffered()).use { it.writeObject(result) }
-            check(tmp.renameTo(file)) { "EVF_CHECKPOINT_COMMIT_$"+"name" }
-            Log.i("EVF_CAPTURE3250","stage=$"+"name checkpointBytes=$"+"{file.length()}")
+            check(tmp.renameTo(file)) { "EVF_CHECKPOINT_COMMIT_$name" }
+            Log.i("EVF_CAPTURE3250","stage=$name checkpointBytes=${file.length()}")
         }
         return result
     }
