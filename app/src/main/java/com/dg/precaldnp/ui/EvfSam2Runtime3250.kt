@@ -12,6 +12,8 @@ import java.io.File
 import java.nio.ByteBuffer
 import java.nio.FloatBuffer
 import java.nio.ShortBuffer
+import java.io.ObjectInputStream
+import java.io.ObjectOutputStream
 import java.security.MessageDigest
 
 /** Native runtime for fresh FACE RGB pixels, with the complete EVF checkpoint. */
@@ -20,7 +22,7 @@ internal object EvfSam2Runtime3250 {
     private const val PREPROCESS_SHA="8293648942387e8595abc3b9c958593bc213b286b809680689b83ac4481b2422"
     data class Result(val logits: FloatArray,val scores: FloatArray,val winner: Int)
     private data class Value(val shape: LongArray,val floats: FloatArray?=null,
-                             val half: ShortArray?=null,val bytes: ByteArray?=null) {
+                             val half: ShortArray?=null,val bytes: ByteArray?=null): java.io.Serializable {
         fun tensor(env: OrtEnvironment): OnnxTensor = when {
             floats!=null -> OnnxTensor.createTensor(env,FloatBuffer.wrap(floats),shape)
             half!=null -> OnnxTensor.createTensor(env,ShortBuffer.wrap(half),shape,OnnxJavaType.FLOAT16)
@@ -83,7 +85,7 @@ internal object EvfSam2Runtime3250 {
         return file
     }
     /** Input is the already oriented still used by FACE landmarks; no extra mirror/EXIF transform. */
-    fun run(ctx:Context,photo:Bitmap,audit:JSONObject):Result {
+    fun run(ctx:Context,photo:Bitmap,audit:JSONObject,checkpoint:File?=null):Result {
         val root=modelDirectory(ctx,audit)
         val stages=JSONArray();audit.put("stages",stages)
         val raw=ByteArray(Math.multiplyExact(Math.multiplyExact(photo.width,photo.height),3))
@@ -95,16 +97,51 @@ internal object EvfSam2Runtime3250 {
         audit.put("inputSource","CURRENT_FACE_STILL_RGB").put("context","FULL_STILL")
             .put("mirrorApplied",false).put("rotationApplied",false)
             .put("preprocessSha256",PREPROCESS_SHA).put("fixedReferenceInputsUsed",false)
-        val prepared=stage(preprocessor(ctx),mapOf("rgb" to Value(
-            longArrayOf(photo.height.toLong(),photo.width.toLong(),3),bytes=raw)),stages)
-        val features=stage(File(root,"encoder.onnx"),mapOf("image" to prepared.getValue("image")),stages)
-        val prompt=stage(File(root,"image_text_prompt.onnx"),mapOf("image_224" to prepared.getValue("image_224")),stages)
-        val decoded=stage(File(root,"decoder.onnx"),features+prompt,stages)
+        // All stage outputs are durably checkpointed. A restarted worker can skip completed stages.
+        val prepared=checkpointStage("preprocess",checkpoint,stages) {
+            stage(preprocessor(ctx),mapOf("rgb" to Value(
+                longArrayOf(photo.height.toLong(),photo.width.toLong(),3),bytes=raw)),stages)
+        }
+        val features=checkpointStage("encoder",checkpoint,stages) {
+            stage(File(root,"encoder.onnx"),mapOf("image" to prepared.getValue("image")),stages)
+        }
+        val prompt=checkpointStage("prompt",checkpoint,stages) {
+            stage(File(root,"image_text_prompt.onnx"),mapOf("image_224" to prepared.getValue("image_224")),stages)
+        }
+        val decoded=checkpointStage("decoder",checkpoint,stages) {
+            stage(File(root,"decoder.onnx"),features+prompt,stages)
+        }
         val masks=checkNotNull(decoded.getValue("low_res_masks").floats)
         val scores=checkNotNull(decoded.getValue("quality").floats)
         check(masks.size==3*256*256 && scores.size==3) { "EVF_OUTPUT_SHAPE" }
         val winner=scores.indices.maxBy { scores[it] }
         return Result(masks,scores,winner)
+    }
+    private fun checkpointStage(name:String,folder:File?,stages:JSONArray,
+                                compute:()->Map<String,Value>):Map<String,Value> {
+        val file=folder?.let { File(it,"$"+"{name}.checkpoint") }
+        if(file?.isFile==true) {
+            try {
+                @Suppress("UNCHECKED_CAST")
+                val restored=ObjectInputStream(file.inputStream().buffered()).use {
+                    it.readObject() as Map<String,Value>
+                }
+                stages.put(JSONObject().put("model",name).put("status","RESTORED_CHECKPOINT"))
+                Log.i("EVF_CAPTURE3250","stage=$"+"name status=RESTORED_CHECKPOINT")
+                return restored
+            } catch(e:Exception) {
+                Log.e("EVF_CAPTURE3250","stage=$"+"name invalid_checkpoint",e)
+                file.delete()
+            }
+        }
+        val result=compute()
+        if(file!=null) {
+            val tmp=File(file.parentFile,file.name+".part")
+            ObjectOutputStream(tmp.outputStream().buffered()).use { it.writeObject(result) }
+            check(tmp.renameTo(file)) { "EVF_CHECKPOINT_COMMIT_$"+"name" }
+            Log.i("EVF_CAPTURE3250","stage=$"+"name checkpointBytes=$"+"{file.length()}")
+        }
+        return result
     }
     internal fun packRow(argb:IntArray,rgb:ByteArray,offset:Int) {
         for(x in argb.indices) { val c=argb[x];val i=offset+x*3
