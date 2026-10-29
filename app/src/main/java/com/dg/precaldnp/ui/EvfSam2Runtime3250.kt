@@ -88,17 +88,17 @@ internal object EvfSam2Runtime3250 {
     fun run(ctx:Context,photo:Bitmap,audit:JSONObject,checkpoint:File?=null):Result {
         val root=modelDirectory(ctx,audit)
         val stages=JSONArray();audit.put("stages",stages)
+        audit.put("inputSource","CURRENT_FACE_STILL_RGB").put("context","FULL_STILL")
+            .put("mirrorApplied",false).put("rotationApplied",false)
+            .put("preprocessSha256",PREPROCESS_SHA).put("fixedReferenceInputsUsed",false)
+        // All stage outputs are durably checkpointed. A restarted worker can skip completed stages.
+        val prepared=checkpointStage("preprocess",checkpoint,stages) {
         val raw=ByteArray(Math.multiplyExact(Math.multiplyExact(photo.width,photo.height),3))
         val row=IntArray(photo.width)
         for(y in 0 until photo.height) {
             photo.getPixels(row,0,photo.width,0,y,photo.width,1)
             packRow(row,raw,y*photo.width*3)
         }
-        audit.put("inputSource","CURRENT_FACE_STILL_RGB").put("context","FULL_STILL")
-            .put("mirrorApplied",false).put("rotationApplied",false)
-            .put("preprocessSha256",PREPROCESS_SHA).put("fixedReferenceInputsUsed",false)
-        // All stage outputs are durably checkpointed. A restarted worker can skip completed stages.
-        val prepared=checkpointStage("preprocess",checkpoint,stages) {
             stage(preprocessor(ctx),mapOf("rgb" to Value(
                 longArrayOf(photo.height.toLong(),photo.width.toLong(),3),bytes=raw)),stages)
         }
