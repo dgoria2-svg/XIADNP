@@ -1,79 +1,54 @@
-# EVF-SAM2 completo: prueba local en Android
+# EVF-SAM2 completo en el pipeline FACE
 
-Estado: prueba experimental aislada. Modelo convertido y comparado en CPU con
-el código oficial; clase Kotlin compilada aisladamente. Pendiente APK completo
-y ejecución física en Android. No autoriza mediciones ópticas.
+FACE ejecuta EVF-SAM2 sobre `stillBmp`, la foto actual completa, con el prompt fijo
+`eyeglass`. Ya no usa los tensores ni la foto de referencia para las capturas.
+El modelo conserva SAM2-Large y BEIT-3-Large; no se cambia por MobileSAM ni INT8.
 
-Se mantienen SAM2-Large y BEIT-3-Large del checkpoint
-`YxZhang/evf-sam2-multitask` (898444594 parámetros). No se usa MobileSAM ni INT8.
-El texto fijo es `eyeglass`, sin el prefijo `[semantic]`, como en la prueba web.
-El componente visual y el decoder usan FP32. BEIT-3 conserva FP16 del checkpoint.
-La primera exportación visual FP16 produjo NaN en ORT CPU y fue descartada.
+## Instalación y uso
 
-## Probar en el teléfono
+1. Actualizar la rama `experiment/evf-sam2-native-20261029`, compilar e instalar.
+2. Importar una sola vez las cuatro partes ya entregadas desde el icono
+   `EVF-SAM2 prueba` > `Importar carpeta EVF`. Los modelos quedan instalados.
+3. Volver a la aplicación habitual y realizar Precal y captura FACE normalmente.
+   No hace falta ejecutar la prueba de foto fija.
 
-1. Cambiar a la rama `experiment/evf-sam2-native-20261029`, compilar e instalar
-   la app con Android Studio. Aparece una entrada adicional: **EVF-SAM2 prueba**.
-2. Descargar las cuatro partes `EVF_SAM2_ANDROID_20261029.zip.001` a `.004`
-   y ponerlas juntas en una carpeta dentro de Descargas del teléfono. No renombrar
-   ni descomprimir las partes: la app las lee en secuencia y extrae el paquete.
-   Es una división del archivo para transporte; no cambia los modelos.
-   También se admite importar la carpeta completa ya descomprimida con
-   `manifest.json`, los tres ONNX y los cuatro archivos de datos/foto de referencia.
-3. Abrir **EVF-SAM2 prueba**, tocar **Importar carpeta EVF** y seleccionar esa carpeta.
-   Esperar a que termine la copia de todos los archivos.
-4. Tocar **Ejecutar prueba local**. Se verifica SHA-256, se ejecutan las tres partes
-   secuencialmente en CPU y se muestra la máscara sobre la foto de referencia.
-5. El log `EVF_PROBE3250` registra el proceso y los errores. Se guardan
-   `android_result.json` y `android_overlay.png` en la carpeta externa privada
-   `files/evf_probe` de la app. Compartir ese log para revisar el resultado.
+Si ya se importaron los modelos, no hace falta descargarlos otra vez.
+También se pueden empaquetar `manifest.json` y los tres modelos ONNX en
+`app/src/main/assets/evf_sam2/`. Ese manifiesto y los pesos son los del mismo
+paquete. El pequeño `preprocess.onnx` ya viene en la rama. El origen elegido se
+registra como ASSETS_EVF_SAM2 o IMPORTED_EVF_MODELS. Un error de assets no cambia
+al modelo importado, y un fallo de EVF no sustituye el resultado por SAM2 Tiny.
 
-La pantalla utiliza la misma foto suministrada, ya preparada en dos tensores.
-Esto verifica primero la ejecución del modelo en Android sin introducir un nuevo
-preprocesado Kotlin. Todavía no captura otra foto ni conecta EVF al pipeline FACE.
-Todo corre localmente; no añade permisos de red. No modifica SAM2 previo, RGB,
-Precal, FIL, escala ni resultados de medición.
+## Salidas de cada captura
 
-Las sesiones se cierran entre componentes. Se registran carga, ejecución y una
-muestra del heap nativo por componente; esa muestra no representa el pico real
-de memoria del proceso. La coincidencia de máscara es contra ONNX CPU con los
-mismos tensores, no una medida de exactitud anatómica u óptica.
+En Android 10 o superior, `Pictures/PrecalDNP/DEBUG` contiene:
+- `EVF_<captura>_FULL_MASK.png`: máscara binaria en coordenadas de la foto completa.
+- `EVF_<captura>_FULL_RGB.png`: superposición de vista previa, máximo 1400 px.
+- `EVF_<captura>_OD_MASK/RGB.png` y OI: recortes usando las ROI oculares existentes.
+- `EVF_<captura>_A1/A2/A3_MASK256.png`: las tres alternativas del decoder.
 
-## Conversión y comparación
+El JSON `EVF_<captura>_AUDIT.json` se guarda en `Documents/PrecalDNP/DEBUG`:
+fuente de píxeles, dimensiones, ROI, origen/hashes de modelos, entradas y salidas
+de cada etapa, tiempos, muestras de heap nativo, scores y candidato seleccionado.
+El log usa `EVF_CAPTURE3250` y `EVF_CAPTURE_RESULT3250`. En Android anterior a 10,
+los archivos quedan en la carpeta externa privada `evf_capture` de la app.
 
-Código oficial fijado en `hustvl/EVF-SAM` commit
-`9935dc52571678b806830821b3ddeacb30e7af07`.
-Checkpoint fijado en revisión `df3644009016a4f62d13c02f3f8fb6c9bbf94310`.
-El paquete contiene un manifiesto con hashes de todos los archivos.
+El preprocesado se ejecuta mediante un ONNX pequeño con entrada RGB uint8 HWC,
+generada desde los píxeles actuales del Bitmap; produce las entradas 1024x1024
+y 224x224 del modelo. La imagen ya viene orientada por FACE: no se vuelve a
+aplicar EXIF, espejado, frontalización ni otro recorte a la entrada.
 
-La foto se orientó mediante EXIF antes de generar ambos tensores. Se emplearon
-las funciones oficiales `sam_preprocess(..., model_type='sam2')` y
-`beit3_preprocess(..., 224)`. La rama de imagen procesa 1024x1024; la multimodal,
-224x224. El tokenizer oficial produce `[0,1365,20370,2]` para `eyeglass`.
+La batería SAM2 por puntos deja de ejecutarse en cada FACE; su implementación
+permanece en el repositorio. RGB y Precal mantienen sus caminos. La máscara EVF
+es región de anteojos, no INNER validado: todavía no autoriza FIL, escala o DNP.
+Si faltan modelos o falla EVF se guarda el error y se interrumpe esa captura,
+sin continuar con otro modelo.
 
-La comparación completa con inferencia oficial FP32 CPU, sobre la foto vertical
-4032x3024, obtuvo IoU de máscara 0.9999798819742489 y acuerdo por píxel
-0.9999995079050139. Es validación de conversión en una foto, no validación de
-segmentación del aro interior ni de desempeño en Android.
+## Verificación y límites
 
-Los scripts `export_probe.py` y `photo_probe.py` permiten reproducir la conversión
-desde un checkout oficial accesible en PYTHONPATH, un checkpoint local en
-`evf_checkpoint`, y el JPEG de referencia en `evf_probe/input_original.jpg`:
+Los dos módulos nuevos compilaron aisladamente con Kotlin 2.0.21, Android 14 y
+ORT 1.24.2. La compilación del APK completo y la prueba física quedan pendientes.
+No se afirma precisión óptica ni rendimiento de teléfono.
 
-```bash
-python tools/evf_sam2/export_probe.py --checkpoint evf_checkpoint --output evf_probe
-python tools/evf_sam2/export_probe.py --checkpoint evf_checkpoint --output evf_probe --component sam
-python tools/evf_sam2/photo_probe.py
-```
-
-Entorno de referencia: PyTorch 2.5.1 CPU, torchvision 0.20.1, transformers 4.31.0,
-timm 1.0.8, torchscale 0.2.0, ONNX 1.17.0, ONNX Runtime 1.24.2. El prompt exportado
-no permite cambiar el texto sin reexportar. Los scripts conservan los tres
-candidatos; la máscara mostrada usa el mayor score, como la demo oficial.
-
-Fuentes y licencias:
-- https://github.com/hustvl/EVF-SAM (Apache-2.0)
-- https://huggingface.co/YxZhang/evf-sam2-multitask (Apache-2.0)
-- https://huggingface.co/spaces/wondervictor/evf-sam2
-- https://github.com/facebookresearch/sam2 (Apache-2.0)
-- https://github.com/microsoft/unilm/tree/master/beit3 (MIT)
+Fuentes: https://github.com/hustvl/EVF-SAM y
+https://huggingface.co/YxZhang/evf-sam2-multitask.

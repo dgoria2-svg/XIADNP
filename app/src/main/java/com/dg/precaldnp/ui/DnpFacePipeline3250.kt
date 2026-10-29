@@ -1722,32 +1722,18 @@ object DnpFacePipeline3250 {
                 "saved=false reason=${it.message}", it) }
         }
 
-        // SAM2 is an independent evidence producer. All alternatives are saved;
-        // it does not replace RGB evidence or authorize a FIL pose/scale/metric.
-        val samBrowPolys3250 = listOfNotNull(iris.browLeftPts3250, iris.browRightPts3250)
-        val sam2Evidence3250 = Sam2Evidence3250.capture3250(
-            ctx = ctx,
-            photo = stillBmp,
-            eyes = listOf(
-                Sam2Evidence3250.Eye3250("OD", pm.pupilOdForRoi, pm.odOkReal,
-                    edgePackOd3250.roiRectGlobal3250,
-                    Sam2Evidence3250.negativeAnchors3250(pm.pupilOdForRoi,
-                        samBrowPolys3250, iris.cheekPromptPointsGlobal3250)),
-                Sam2Evidence3250.Eye3250("OI", pm.pupilOiForRoi, pm.oiOkReal,
-                    edgePackOi3250.roiRectGlobal3250,
-                    Sam2Evidence3250.negativeAnchors3250(pm.pupilOiForRoi,
-                        samBrowPolys3250, iris.cheekPromptPointsGlobal3250))
-            )
-        )
-        Log.i(TAG, "SAM2_CAPTURE_RESULT3250 status=${sam2Evidence3250.status} " +
-            "masks=${sam2Evidence3250.masks} elapsedMs=${sam2Evidence3250.elapsedMs} " +
-            "reason=${sam2Evidence3250.reason} rgbEvidenceReplaced=false metricsAuthorized=false")
-        if (sam2Evidence3250.status == "ERROR") {
-            android.os.Handler(android.os.Looper.getMainLooper()).post {
-                android.widget.Toast.makeText(ctx,
-                    "Error en comparación SAM2: ${sam2Evidence3250.reason}",
-                    android.widget.Toast.LENGTH_LONG).show()
-            }
+        // Active experiment: full EVF-SAM2 on THIS still, then crops in the existing eye ROIs.
+        // RGB/Precal stay independent; the eyeglasses region is not an authorized INNER.
+        val evfRois3250 = listOfNotNull(
+            if (pm.odOkReal) "OD" to edgePackOd3250.roiRectGlobal3250 else null,
+            if (pm.oiOkReal) "OI" to edgePackOi3250.roiRectGlobal3250 else null
+        ).toMap()
+        val evfEvidence3250 = EvfSam2Evidence3250.capture3250(ctx, stillBmp, evfRois3250)
+        Log.i(TAG, "EVF_CAPTURE_RESULT3250 status=${evfEvidence3250.status} " +
+            "elapsedMs=${evfEvidence3250.elapsedMs} reason=${evfEvidence3250.reason} " +
+            "maskUri=${evfEvidence3250.maskUri} activeModel=EVF_SAM2_MULTITASK metricsAuthorized=false")
+        check(evfEvidence3250.status != "ERROR") {
+            "EVF-SAM2: ${evfEvidence3250.reason}"
         }
 
         // NUEVO CIRCUITO FACE DIRECTO: cortar ANTES del radial V7/8/9/10.
@@ -7181,4 +7167,5 @@ object DnpFacePipeline3250 {
         )
     }
 }
+
 
