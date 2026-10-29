@@ -78,17 +78,24 @@ object PrecalRgbMaterialMaskAudit3250 {
                 if(within[i]&&eyeHard[i].toInt()==0&&residual[i]>=threshold)
                     candidate[i]=if(brow[i].toInt()!=0)2 else 1
             }
-            // No rellenar agujeros, ni cerrar contornos: fragmentos observados solamente.
-            // Contar componentes 8-conectados; componentes pequenas se muestran tenues,
-            // sin convertirlas en autoridad ni eliminar las cejas por completo.
+            // Continuidad local, sin búsquedas de pose ni cierre artificial.
+            // Evaluar componentes por extensión geográfica, geometría lineal
+            // local y contacto con ceja. La ceja sigue siendo SOFT/ambigua.
             val seen=BooleanArray(w*h);val coherent=ByteArray(w*h)
             val stack=IntArray(w*h)
-            var groups=0;var sizeable=0
+            var groups=0;var sizeable=0;var rejected=0
+            var retainedPixels=0;var ambiguousPixels=0
             for(seed in candidate.indices){
                 if(candidate[seed].toInt()==0||seen[seed])continue
                 var n=1;var cursor=0;stack[0]=seed;seen[seed]=true
+                var minX=w;var maxX=0;var minY=h;var maxY=0;var browCount=0
+                var sumX=0.0;var sumY=0.0
                 while(cursor<n){
                     val at=stack[cursor++];val x=at%w;val y=at/w
+                    minX=minOf(minX,x);maxX=maxOf(maxX,x)
+                    minY=minOf(minY,y);maxY=maxOf(maxY,y)
+                    sumX+=x;sumY+=y
+                    if(brow[at].toInt()!=0)browCount++
                     for(dy in -1..1)for(dx in -1..1){
                         val xx=x+dx;val yy=y+dy
                         if(xx !in 0 until w||yy !in 0 until h)continue
@@ -99,15 +106,29 @@ object PrecalRgbMaterialMaskAudit3250 {
                     }
                 }
                 groups++
-                if(n>=8) {
+                val spanX=maxX-minX+1;val spanY=maxY-minY+1
+                val span=maxOf(spanX,spanY)
+                // No confundir textura aislada con una pared longitudinal.
+                // Evitar umbrales dependientes de escala/pxmm: sólo diagnóstico.
+                val extended=n>=12&&span>=12
+                val browFraction=browCount.toFloat()/n
+                if(extended) {
                     sizeable++
-                    for(j in 0 until n)coherent[stack[j]]=candidate[stack[j]]
-                }
+                    for(j in 0 until n){
+                        val at=stack[j]
+                        // No dar autoridad automática a un componente de ceja:
+                        // aunque conecte con aro, cada píxel marcado sigue ambiguo.
+                        coherent[at]=if(brow[at].toInt()!=0 || browFraction>=0.65f)2 else 1
+                        if(coherent[at].toInt()==2)ambiguousPixels++ else retainedPixels++
+                    }
+                }else rejected++
             }
+            // Agrupación conservadora: los espacios sin evidencia permanecen vacíos.
+            // No se reconstruyen regiones ni se traza el FIL desde esta máscara.
             val stamp=System.currentTimeMillis()
             val sourcePixels=IntArray(w*h);roi.getPixels(sourcePixels,0,w,0,0,w,h)
             val pre=frame.neutralPrecalMaskU83250
-            for(panel in 0..2){
+            for(panel in 0..3){
                 val out=Bitmap.createBitmap(w,h,Bitmap.Config.ARGB_8888)
                 try{
                     val pixels=IntArray(w*h)
@@ -134,15 +155,15 @@ object PrecalRgbMaterialMaskAudit3250 {
                     c.drawText(when(panel){
                         0->"RGB LAB LOCAL MATERIAL RESIDUAL"
                         1->"RGB MATERIAL cyan / BROW AMBIGUOUS orange"
-                        else->"RGB MATERIAL + NEUTRAL PRECAL MASK magenta"
+                        2->"RGB MATERIAL + NEUTRAL PRECAL MASK magenta"\n                        else->"RGB CONNECTED MATERIAL / AMBIGUOUS BROW"
                     },8f,20f,label)
                     PrecalRigidRadialAudit3250.savePng(ctx,out,
                         "${listOf("RGB_LAB_MATERIAL_RESIDUAL","RGB_MATERIAL_CANDIDATES",
-                            "RGB_MATERIAL_VS_PRECAL")[panel]}_${stamp}.png")
+                            "RGB_MATERIAL_VS_PRECAL","RGB_MATERIAL_CONNECTED")[panel]}_${stamp}.png")
                 }finally{out.recycle()}
             }
             Log.i("RGB_MATERIAL_MASK3250","kernel=$k threshold=$threshold " +
-                "median=$med q80=$q80 components=$groups sizeable=$sizeable " +
+                "median=$med q80=$q80 components=$groups sizeable=$sizeable rejected=$rejected " +\n                "retainedPixels=$retainedPixels ambiguousPixels=$ambiguousPixels " +
                 "eyeHard=${eyeHard.count{it.toInt()!=0}} browSoft=${brow.count{it.toInt()!=0}} " +
                 "pose=false scale=false filModified=false metricsAuthorized=false")
         }finally{
