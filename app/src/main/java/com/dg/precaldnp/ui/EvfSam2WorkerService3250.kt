@@ -33,13 +33,19 @@ class EvfSam2WorkerService3250 : Service() {
                 File(folder,"state.json").writeText(JSONObject().put("status","RUNNING").toString())
                 val photo=checkNotNull(BitmapFactory.decodeFile(snapshot.absolutePath)) { "EVF_DECODE" }
                 try {
-                    val result=EvfSam2Evidence3250.capture3250(this,photo,rois,folder)
-                    File(folder,"state.json").writeText(JSONObject().put("status",result.status)
-                        .put("reason",result.reason).put("maskUri",result.maskUri).toString())
-                    Log.i("EVF_WORKER3250","job=${folder.name} status=${result.status} result=${result.maskUri}")
+                    val result=EfficientSamTinyBox3250.run(this,photo,rois,folder)
+                    val outputs=JSONObject()
+                    result.masks.forEach { (eye,file) -> outputs.put(eye,file.absolutePath) }
+                    File(folder,"state.json").writeText(JSONObject()
+                        .put("status","OK_EVIDENCE_ONLY")
+                        .put("model","EFFICIENTSAM_TI_BOX")
+                        .put("elapsedMs",result.elapsedMs)
+                        .put("outputs",outputs)
+                        .put("metricsAuthorized",false).toString())
+                    Log.i("EFFSAM_BOX3250","job=${folder.name} status=OK_EVIDENCE_ONLY elapsedMs=${result.elapsedMs} outputs=$outputs")
                 } finally { photo.recycle() }
             } catch(t:Throwable) {
-                Log.e("EVF_WORKER3250","job=$path failed",t)
+                Log.e("EFFSAM_BOX3250","job=$path failed",t)
                 runCatching { File(path,"state.json").writeText(JSONObject()
                     .put("status","ERROR").put("reason",t.toString()).toString()) }
             } finally { stopSelfResult(startId) }
