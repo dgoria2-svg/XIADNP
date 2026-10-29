@@ -1,0 +1,156 @@
+package com.dg.precaldnp.ui
+
+import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.Paint
+import android.graphics.Rect
+import android.util.Log
+import com.dg.precaldnp.vision.PrecalGuidedEvidence3250
+import org.opencv.android.Utils
+import org.opencv.core.Core
+import org.opencv.core.CvType
+import org.opencv.core.Mat
+import org.opencv.core.Size
+import org.opencv.imgproc.Imgproc
+import kotlin.math.abs
+import kotlin.math.hypot
+import kotlin.math.max
+import kotlin.math.min
+import kotlin.math.roundToInt
+
+/**
+ * Diagnostico RGB de MATERIAL solamente; no estima FIL, pose, escala o rampa.
+ * Reutiliza eye hard / brow raw del pipeline actual. NO inventa contornos cerrados.
+ * Inspirado en el residual Lab local de frame_mask(2)(3).py.
+ */
+object PrecalRgbMaterialMaskAudit3250 {
+    fun save3250(ctx: Context, photo: Bitmap,
+        frame: PrecalGuidedEvidence3250.Frame3250,
+        eyes: List<PrecalRgbRadialFusionDebug3250.Eye3250>) {
+        val w=frame.width3250;val h=frame.height3250
+        val left=frame.roiLeft3250;val top=frame.roiTop3250
+        if(w<32||h<32||left<0||top<0||left+w>photo.width||top+h>photo.height)return
+        val roi=Bitmap.createBitmap(photo,left,top,w,h)
+        val input=Mat();val lab=Mat();val background=Mat()
+        try {
+            Utils.bitmapToMat(roi,input)
+            Imgproc.cvtColor(input,lab,Imgproc.COLOR_RGBA2Lab)
+            val irisSpan=eyes.filter{it.pupilReal3250}.let{
+                if(it.size>=2)abs(it[0].pupilGlobal3250.x-it[1].pupilGlobal3250.x)else w*.35f
+            }
+            val k=((irisSpan*.16f).roundToInt().coerceIn(5,25) or 1)
+            Imgproc.medianBlur(lab,background,k)
+            val raw=ByteArray(w*h*3)
+            val bg=ByteArray(w*h*3)
+            lab.get(0,0,raw);background.get(0,0,bg)
+            val eyeHard=ByteArray(w*h);val brow=ByteArray(w*h)
+            val within=BooleanArray(w*h)
+            for(e in eyes){
+                val er=e.roiGlobal3250
+                val ew=er.width();val eh=er.height()
+                if(ew<=0||eh<=0)continue
+                for(y in 0 until eh)for(x in 0 until ew){
+                    val xx=er.left+x-left;val yy=er.top+y-top
+                    if(xx !in 0 until w||yy !in 0 until h)continue
+                    val dst=yy*w+xx;val src=y*ew+x
+                    within[dst]=true
+                    if(e.eyeVetoU83250?.getOrNull(src)?.toInt()!=0)eyeHard[dst]=1
+                    if(e.browVetoU83250?.getOrNull(src)?.toInt()!=0)brow[dst]=1
+                }
+            }
+            val residual=FloatArray(w*h)
+            val valid=ArrayList<Float>(w*h/2)
+            for(i in residual.indices){
+                if(!within[i])continue
+                val off=i*3
+                val dl=(raw[off].toInt() and 255)-(bg[off].toInt() and 255)
+                val da=(raw[off+1].toInt() and 255)-(bg[off+1].toInt() and 255)
+                val db=(raw[off+2].toInt() and 255)-(bg[off+2].toInt() and 255)
+                val v=hypot(dl.toDouble(),hypot(da*1.5,db*1.5)).toFloat()
+                residual[i]=v
+                if(eyeHard[i].toInt()==0&&brow[i].toInt()==0)valid.add(v)
+            }
+            if(valid.size<100)return
+            valid.sort()
+            val med=valid[valid.size/2]
+            val q80=valid[(valid.size*8/10).coerceAtMost(valid.lastIndex)]
+            val threshold=max(12f,max(med*2.2f,q80*1.10f))
+            val candidate=ByteArray(w*h)
+            for(i in candidate.indices) {
+                if(within[i]&&eyeHard[i].toInt()==0&&residual[i]>=threshold)
+                    candidate[i]=if(brow[i].toInt()!=0)2 else 1
+            }
+            // No rellenar agujeros, ni cerrar contornos: fragmentos observados solamente.
+            // Contar componentes 8-conectados; componentes pequenas se muestran tenues,
+            // sin convertirlas en autoridad ni eliminar las cejas por completo.
+            val seen=BooleanArray(w*h);val coherent=ByteArray(w*h)
+            val stack=IntArray(w*h)
+            var groups=0;var sizeable=0
+            for(seed in candidate.indices){
+                if(candidate[seed].toInt()==0||seen[seed])continue
+                var n=1;var cursor=0;stack[0]=seed;seen[seed]=true
+                while(cursor<n){
+                    val at=stack[cursor++];val x=at%w;val y=at/w
+                    for(dy in -1..1)for(dx in -1..1){
+                        val xx=x+dx;val yy=y+dy
+                        if(xx !in 0 until w||yy !in 0 until h)continue
+                        val pos=yy*w+xx
+                        if(!seen[pos]&&candidate[pos].toInt()!=0){
+                            seen[pos]=true;stack[n++]=pos
+                        }
+                    }
+                }
+                groups++
+                if(n>=8) {
+                    sizeable++
+                    for(j in 0 until n)coherent[stack[j]]=candidate[stack[j]]
+                }
+            }
+            val stamp=System.currentTimeMillis()
+            val sourcePixels=IntArray(w*h);roi.getPixels(sourcePixels,0,w,0,0,w,h)
+            val pre=frame.neutralPrecalMaskU83250
+            for(panel in 0..2){
+                val out=Bitmap.createBitmap(w,h,Bitmap.Config.ARGB_8888)
+                try{
+                    val pixels=IntArray(w*h)
+                    for(i in pixels.indices){
+                        val v=residual[i].roundToInt().coerceIn(0,255)
+                        pixels[i]=when(panel){
+                            0->Color.rgb(v,v,v)
+                            1->when(coherent[i].toInt()){
+                                1->Color.CYAN
+                                2->Color.rgb(255,140,0)
+                                else->if(candidate[i].toInt()!=0)Color.DKGRAY else Color.BLACK
+                            }
+                            else->when {
+                                coherent[i].toInt()==1->Color.CYAN
+                                coherent[i].toInt()==2->Color.rgb(255,140,0)
+                                pre?.getOrNull(i)?.toInt()!=0 ->Color.MAGENTA
+                                else->sourcePixels[i]
+                            }
+                        }
+                    }
+                    out.setPixels(pixels,0,w,0,0,w,h)
+                    val c=Canvas(out)
+                    val label=Paint(Paint.ANTI_ALIAS_FLAG).apply{color=Color.WHITE;textSize=16f}
+                    c.drawText(when(panel){
+                        0->"RGB LAB LOCAL MATERIAL RESIDUAL"
+                        1->"RGB MATERIAL cyan / BROW AMBIGUOUS orange"
+                        else->"RGB MATERIAL + NEUTRAL PRECAL MASK magenta"
+                    },8f,20f,label)
+                    PrecalRigidRadialAudit3250.savePng(ctx,out,
+                        "${listOf("RGB_LAB_MATERIAL_RESIDUAL","RGB_MATERIAL_CANDIDATES",
+                            "RGB_MATERIAL_VS_PRECAL")[panel]}_${stamp}.png")
+                }finally{out.recycle()}
+            }
+            Log.i("RGB_MATERIAL_MASK3250","kernel=$k threshold=$threshold " +
+                "median=$med q80=$q80 components=$groups sizeable=$sizeable " +
+                "eyeHard=${eyeHard.count{it.toInt()!=0}} browSoft=${brow.count{it.toInt()!=0}} " +
+                "pose=false scale=false filModified=false metricsAuthorized=false")
+        }finally{
+            background.release();lab.release();input.release();roi.recycle()
+        }
+    }
+}
