@@ -141,11 +141,16 @@ object PrecalRgbMaterialMaskAudit3250 {
                                 2->Color.rgb(255,140,0)
                                 else->if(candidate[i].toInt()!=0)Color.DKGRAY else Color.BLACK
                             }
-                            else->when {
+                            2->when {
                                 coherent[i].toInt()==1->Color.CYAN
                                 coherent[i].toInt()==2->Color.rgb(255,140,0)
                                 (pre?.getOrNull(i)?.toInt() ?: 0)!=0 ->Color.MAGENTA
                                 else->sourcePixels[i]
+                            }
+                            else->when(coherent[i].toInt()){
+                                1->Color.CYAN
+                                2->Color.rgb(255,140,0)
+                                else->Color.BLACK
                             }
                         }
                     }
@@ -163,7 +168,8 @@ object PrecalRgbMaterialMaskAudit3250 {
                 }finally{out.recycle()}
             }
             Log.i("RGB_MATERIAL_MASK3250","kernel=$k threshold=$threshold " +
-                "median=$med q80=$q80 components=$groups sizeable=$sizeable rejected=$rejected " +\n                "retainedPixels=$retainedPixels ambiguousPixels=$ambiguousPixels " +
+                "median=$med q80=$q80 components=$groups sizeable=$sizeable rejected=$rejected " +
+                "retainedPixels=$retainedPixels ambiguousPixels=$ambiguousPixels " +
                 "eyeHard=${eyeHard.count{it.toInt()!=0}} browSoft=${brow.count{it.toInt()!=0}} " +
                 "pose=false scale=false filModified=false metricsAuthorized=false")
         }finally{
