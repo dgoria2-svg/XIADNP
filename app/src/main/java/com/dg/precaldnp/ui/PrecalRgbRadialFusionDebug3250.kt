@@ -67,10 +67,6 @@ object PrecalRgbRadialFusionDebug3250 {
             dx3250:Float,dy3250:Float,isRgb3250:Boolean,roi3250:Rect,
             prior3250:Impact3250?=null):List<Impact3250> {
             val found3250=ArrayList<Impact3250>(8)
-            val referenceRadius3250=prior3250?.let {
-                hypot((it.x-px3250).toDouble(),(it.y-py3250).toDouble()).toFloat()
-            }
-            val admissible3250=referenceRadius3250?.let { kotlin.math.max(12f,it*.18f) }
             val max3250=hypot(w3250.toDouble(),h3250.toDouble()).roundToInt()
             var inEdge3250=false
             var lastX3250=Int.MIN_VALUE
@@ -96,18 +92,9 @@ object PrecalRgbRadialFusionDebug3250 {
                 }
                 inEdge3250=present3250
             }
-            return if(isRgb3250 && (referenceRadius3250==null || admissible3250==null)) {
-                emptyList()
-            } else if(isRgb3250 && referenceRadius3250!=null && admissible3250!=null) {
-                found3250.filter { hit3250 ->
-                    kotlin.math.abs(hypot((hit3250.x-px3250).toDouble(),
-                        (hit3250.y-py3250).toDouble()).toFloat()-referenceRadius3250)<=admissible3250
-                }.sortedWith(compareBy<Impact3250> { hit3250 ->
-                    val rr3250=hypot((hit3250.x-px3250).toDouble(),(hit3250.y-py3250).toDouble()).toFloat()
-                    kotlin.math.abs(rr3250-referenceRadius3250) +
-                        if (browSoft3250[hit3250.y.toInt()*w3250+hit3250.x.toInt()].toInt()!=0) 7f else 0f
-                }).take(8)
-            } else found3250
+            // Todos los impactos RGB sobreviven la recoleccion.
+            // Nada se rechaza por distancia al FIL inicial, incluso si la pose esta corrida.
+            return found3250
         }
         fun radius3250(p3250:Impact3250,x3250:Float,y3250:Float):Float=
             hypot((p3250.x-x3250).toDouble(),(p3250.y-y3250).toDouble()).toFloat()
@@ -124,17 +111,12 @@ object PrecalRgbRadialFusionDebug3250 {
             val back3250=Array(n3250){IntArray(candidates3250[it].size+1){-1}}
             fun unary3250(i3250:Int,j3250:Int):Double {
                 if(j3250==candidates3250[i3250].size)return 13.0
-                val ref3250=neutral3250[i3250]?:return 1.5
-                val refRadius3250=radius3250(ref3250,px3250,py3250)
-                val delta3250=kotlin.math.abs(radius3250(candidates3250[i3250][j3250],px3250,py3250)-
-                    refRadius3250)
-                // Reject internal facial edges far away from the predicted FIL wall.
-                // This is a correspondence gate, never a change to FIL geometry.
-                val admissible3250=kotlin.math.max(12f,refRadius3250*.18f)
-                if(delta3250>admissible3250)return Double.POSITIVE_INFINITY
                 val candidate3250=candidates3250[i3250][j3250]
                 val browPenalty3250=if (browSoft3250[candidate3250.y.toInt()*w3250+candidate3250.x.toInt()].toInt()!=0) 7.0 else 0.0
-                return kotlin.math.min(delta3250.toDouble()*.17,14.0) + browPenalty3250 + j3250*0.25
+                // El orden de impacto NO aporta autoridad: una ceja puede estar primero.
+                // La pista se selecciona por continuidad ENTRE impactos RGB, antes de
+                // enfrentarla con el FIL. Penalizacion ceja SOFT, no rechazo total.
+                return 1.0+browPenalty3250
             }
             for(j3250 in dp3250[0].indices)dp3250[0][j3250]=unary3250(0,j3250)
             for(i3250 in 1 until n3250)for(j3250 in dp3250[i3250].indices) {
@@ -366,6 +348,15 @@ object PrecalRgbRadialFusionDebug3250 {
                 else null
             }
             val fitted3250=fit3250(pairs3250)
+            android.util.Log.i("RADIAL_RGB_ALL_HITS3250",
+                "eye=${eye3250.name3250} rays=${cand3250.size} " +
+                "candidateHits=${cand3250.sumOf{it.size}} " +
+                "raysWithCandidates=${cand3250.count{it.isNotEmpty()}} " +
+                "selected=${chosen3250.count{it!=null}} " +
+                "lowerCandidates=${cand3250.indices.sumOf{i3250->
+                    cand3250[i3250].count{it.y>py3250}}} " +
+                "lowerSelected=${chosen3250.count{it!=null&&it.y>py3250}} " +
+                "precalDistanceGate=false")
             val verticalRamp3250=rampY3250(pairs3250,fitted3250)
             debugEyes3250.add(DebugEye3250(eye3250,chosen3250,neutral3250,fitted3250,verticalRamp3250))
             android.util.Log.i("RADIAL_RGB_RAMP_Y3250",
@@ -381,6 +372,40 @@ object PrecalRgbRadialFusionDebug3250 {
                 "inliers=${fitted3250?.inliers3250} rmsPx=${fitted3250?.rms3250} " +
                 "source=NEUTRAL_PRECAL_RGB_RADIAL measured=false applied=false")
         }
+        // Auditoria visual de todos los impactos ANTES de elegir la pista.
+        // Gris = RGB, magenta = impactos candidatos, celeste = seleccionados.
+        val candidatesImage3250=Bitmap.createBitmap(w3250,h3250,Bitmap.Config.ARGB_8888)
+        try {
+            val canvas3250=Canvas(candidatesImage3250)
+            canvas3250.drawColor(Color.BLACK)
+            val base3250=Paint().apply{color=Color.DKGRAY}
+            val all3250=Paint(Paint.ANTI_ALIAS_FLAG).apply{color=Color.MAGENTA}
+            val picked3250=Paint(Paint.ANTI_ALIAS_FLAG).apply{color=Color.CYAN}
+            val text3250=Paint(Paint.ANTI_ALIAS_FLAG).apply{color=Color.WHITE;textSize=15f}
+            for(i3250 in rgb3250.indices)
+                if(rgb3250[i3250].toInt()!=0&&veto3250[i3250].toInt()==0)
+                    canvas3250.drawPoint((i3250%w3250).toFloat(),(i3250/w3250).toFloat(),base3250)
+            for(data3250 in debugEyes3250) {
+                val eye3250=data3250.eye3250
+                val px3250=eye3250.pupilGlobal3250.x-frame3250.roiLeft3250
+                val py3250=eye3250.pupilGlobal3250.y-frame3250.roiTop3250
+                for(deg3250 in 0 until 360 step 3) {
+                    val rad3250=deg3250*PI/180.0
+                    val dirX3250=cos(rad3250).toFloat()
+                    val dirY3250=sin(rad3250).toFloat()
+                    val allHits3250=hits3250(rgb3250,px3250,py3250,dirX3250,dirY3250,
+                        true,eye3250.roiGlobal3250)
+                    for(hit3250 in allHits3250)
+                        canvas3250.drawCircle(hit3250.x,hit3250.y,1.4f,all3250)
+                }
+                for(hit3250 in data3250.rgb3250)if(hit3250!=null)
+                    canvas3250.drawCircle(hit3250.x,hit3250.y,2.8f,picked3250)
+                canvas3250.drawText("${eye3250.name3250} ALL HITS / SELECTED",
+                    px3250-75f,py3250-24f,text3250)
+            }
+            PrecalRigidRadialAudit3250.savePng(ctx3250,candidatesImage3250,
+                "RADIAL_RGB_ALL_HITS_VS_SELECTED_${System.currentTimeMillis()}.png")
+        }finally{candidatesImage3250.recycle()}
         // Separate, non-authoritative visual outputs: observed RGB track and
         // rigidly fitted original FIL. Never connect missing evidence.
         val outputStamp3250=System.currentTimeMillis()
