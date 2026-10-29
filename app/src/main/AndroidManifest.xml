@@ -28,6 +28,11 @@
             android:name="android.window.PROPERTY_COMPAT_ALLOW_RESTRICTED_RESIZABILITY"
             android:value="true" />
 
+        <service
+            android:name="com.dg.precaldnp.ui.EvfSam2WorkerService3250"
+            android:exported="false"
+            android:process=":evf" />
+
         <!-- Isolated offline probe: separate launcher entry, supplied reference photo. -->
         <activity
             android:name="com.dg.precaldnp.ui.EvfSam2ProbeActivity3250"
