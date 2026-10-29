@@ -420,132 +420,7 @@ object PrecalNormalizedRegistration3250 {
             "odCoverage=${matchOd3250.best3250.od3250.coverage3250} " +
             "oiCoverage=${matchOi3250.best3250.oi3250.coverage3250} " +
             "geometry=PER_EYE_RADIAL source=OBSERVED_PRECAL_RGB fallback=false")
-        // AUDITORIA FINAL: contorno FIL real en la FOTO RGB en color.
-        // Se aplica la transformacion de pose efectiva al FIL ya Z-compensado.
-        // No se modifica escala, pose, evidencia, autorizacion ni salida.
-        // Legacy four FACE overlays disabled: no bitmap allocation, plot or PNG.
-        // Keep measurement/pose calculations unchanged.
-        if (false && photoFilOdMm3250!=null && photoFilOiMm3250!=null && colorPhoto3250!=null &&
-            (ctx.applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE)!=0) {
-            runCatching {
-                val result3250=colorPhoto3250.copy(Bitmap.Config.ARGB_8888,true)
-                try {
-                    val canvas3250=Canvas(result3250)
-                    val paint3250=Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                        color=Color.rgb(20,245,55)
-                        style=Paint.Style.STROKE
-                        strokeWidth=3f
-                    }
-                    fun plot3250(contour3250:FilContourBuilder3250.ContourMm3250,
-                        fit3250:PrecalFrontalPrior3250.Fit3250,
-                        pose3250:PrecalBinaryRadialPose3250.Pose3250,
-                        anchor3250:Point3250, drawCanvas3250:Canvas=canvas3250, stage3250:Int=2,
-                        eyeLabel3250:String):Int {
-                        val pp3250=contour3250.ptsMm
-                        if(pp3250.size<16)return 0
-                        // FIT de Precal es la referencia FIL en el espacio fuente
-                        // normalizado. El FIL se mantiene independiente del binario.
-                        val a3250=fit3250.angleRad3250+
-                            Math.toRadians(if(eyeLabel3250=="OD")filSharedAxisDeg3250 else -filSharedAxisDeg3250).toFloat()
-                        val c3250=cos(a3250)
-                        val si3250=sin(a3250)
-                        val mm3250=prior.pxPerMm3250
-                        val path3250=Path()
-                        var r03250:PointF?=null
-                        var r1803250:PointF?=null
-                        val iR03250=0
-                        val iR1803250=pp3250.size/2 // R0/R180 actual samples, not extrema in X
-                        pp3250.forEachIndexed{idx3250,p3250->
-                            // OI de pantalla izquierda ya procede de flipOdToOi3250.
-                            // En esta auditoria se corrige la segunda inversion local
-                            // para conservar su asimetria fisica frente a Precal.
-                            // No altera la mascara ni la reconstruccion geometrica.
-                            val xMm3250=if(eyeLabel3250=="OI") {
-                                if(fit3250.mirrored3250) p3250.x else -p3250.x
-                            } else {
-                                if(fit3250.mirrored3250) -p3250.x else p3250.x
-                            }
-                            val yMm3250=-p3250.y // El FIL Face ya incluye Z; solo invertir eje Y para Bitmap.
-                            val sx3250=fit3250.center3250.x3250+
-                                (xMm3250*c3250-yMm3250*si3250)*mm3250
-                            val sy3250=fit3250.center3250.y3250+
-                                (xMm3250*si3250+yMm3250*c3250)*mm3250
-                            val q3250=when(stage3250) {
-                                0 -> Point3250(sx3250,sy3250)
-                                1 -> projection.map3250(Point3250(sx3250,sy3250))
-                                else -> reconstruction3250.map3250(
-                                    projection.map3250(Point3250(sx3250,sy3250)),target)
-                            }
-                            val x3250=q3250.x3250+(if(stage3250==0)0 else roi.left)
-                            val y3250=q3250.y3250+(if(stage3250==0)0 else roi.top)
-                            if(idx3250==iR03250)r03250=PointF(x3250,y3250)
-                            if(idx3250==iR1803250)r1803250=PointF(x3250,y3250)
-                            if(idx3250==0)path3250.moveTo(x3250,y3250)
-                            else path3250.lineTo(x3250,y3250)
-                        }
-                        path3250.close()
-                        drawCanvas3250.drawPath(path3250,paint3250)
-                        val mark3250=Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                            style=Paint.Style.FILL
-                            textSize=if(stage3250==0)20f else 29f
-                            color=Color.YELLOW
-                        }
-                        fun marker3250(p3250:PointF?,name3250:String,color3250:Int) {
-                            if(p3250==null)return
-                            mark3250.color=color3250
-                            drawCanvas3250.drawCircle(p3250.x,p3250.y,if(stage3250==0)5f else 8f,mark3250)
-                            drawCanvas3250.drawText("$eyeLabel3250 $name3250",
-                                p3250.x+12f,p3250.y-10f,mark3250)
-                        }
-                        marker3250(r03250,"R0",Color.YELLOW)
-                        marker3250(r1803250,"R180",Color.CYAN)
-                        Log.i("FACE_FIL_CARDINAL_TRACE3250",
-                            "stage=$stage3250 eye=$eyeLabel3250 mirrored=${fit3250.mirrored3250} " +
-                            "sourceFit=${fit3250.center3250} oiExtraXMirror=${eyeLabel3250=="OI"} " +
-                            "R0=$r03250 R180=$r1803250 " +
-                            "faceProjectionMirrorX=true geometryPoints=${pp3250.size}")
-                        return pp3250.size
-                    }
-                    // Mostrar el FIL REAL en las dos etapas previas, sin mezclarlo con mascara.
-                    // Precal source already validated: stop exporting this debug-only image.
-                    if (false) {
-                    val sourceOverlay3250=Bitmap.createBitmap(source.width,source.height,Bitmap.Config.ARGB_8888)
-                    try {
-                        val masked3250=IntArray(pixels.size){ index3250 ->
-                            if((pixels[index3250] and 255)>127) Color.rgb(182,39,140) else Color.BLACK
-                        }
-                        sourceOverlay3250.setPixels(masked3250,0,source.width,0,0,source.width,source.height)
-                        val c3250=Canvas(sourceOverlay3250)
-                        plot3250(photoFilOdMm3250,prior.right3250,poseOd3250,odLocal,c3250,0,"OD")
-                        plot3250(photoFilOiMm3250,prior.left3250,poseOi3250,oiLocal,c3250,0,"OI")
-                        PrecalRigidRadialAudit3250.savePng(ctx,sourceOverlay3250,
-                            "PRECAL_TRUE_FIL_SOURCE_${System.currentTimeMillis()}.png")
-                    }finally { sourceOverlay3250.recycle() }
-                    }
-                    val neutralOverlay3250=colorPhoto3250.copy(Bitmap.Config.ARGB_8888,true)
-                    try {
-                        val c3250=Canvas(neutralOverlay3250)
-                        plot3250(photoFilOdMm3250,prior.right3250,poseOd3250,odLocal,c3250,1,"OD")
-                        plot3250(photoFilOiMm3250,prior.left3250,poseOi3250,oiLocal,c3250,1,"OI")
-                        PrecalRigidRadialAudit3250.savePng(ctx,neutralOverlay3250,
-                            "FACE_RGB_COLOR_FIL_BEFORE_POSE_${System.currentTimeMillis()}.png")
-                    }finally { neutralOverlay3250.recycle() }
-                    val odCount3250=plot3250(photoFilOdMm3250,prior.right3250,poseOd3250,odLocal,eyeLabel3250="OD")
-                    val oiCount3250=plot3250(photoFilOiMm3250,prior.left3250,poseOi3250,oiLocal,eyeLabel3250="OI")
-                    check(odCount3250>0&&oiCount3250>0)
-                    PrecalRigidRadialAudit3250.savePng(ctx,result3250,
-                        "FACE_RGB_COLOR_FIL_LAST_POSE_${System.currentTimeMillis()}.png")
-                    Log.i("FACE_RGB_COLOR_FIL_LAST_POSE3250",
-                        "saved=true odPoints=$odCount3250 oiPoints=$oiCount3250 " +
-                        "fil=Z_COMPENSATED_REAL_FIL reference=PRECAL_NORMALIZED_FIT " +
-                        "transform=PRECAL_PROJECT_PLUS_RIGID_BILATERAL_REBUILD " +
-                        "radialFinalCorrectionApplied=false metricsAuthorized=false")
-                }finally{result3250.recycle()}
-            }.onFailure {
-                Log.e("FACE_RGB_COLOR_FIL_LAST_POSE3250",
-                    "saved=false reason=${it.message}",it)
-            }
-        }
+        // Auditorias FACE_RGB_COLOR_FIL antiguas retiradas: no se ejecutan ni dibujan.
         // Mismo FIL real en coordenadas ROI, transportado con el frente definitivo.
         // La polilinea es solo diagnostica, no alimenta ninguna medicion.
         fun filRoi3250(contour3250:FilContourBuilder3250.ContourMm3250?,
@@ -622,19 +497,7 @@ object PrecalNormalizedRegistration3250 {
             "capture=$captureId neutral=PRECAL_PROJECTION_AND_NEUTRAL_FIL " +
             "final=RIGID_FRONT_AND_RIGID_FIL odPts=${realFilOdRoi3250?.size} " +
             "oiPts=${realFilOiRoi3250?.size} scalePxmm=${projection.rimPxmm3250}")
-        // Prueba visual aislada: curva FIL real proyectada vs Face binario/LAB.
-        // El barrido de escala solo informa coincidencia; no selecciona escala oficial.
-        // Legacy Pistolet scale sweep disabled, including both PNGs.
-        if (false && (ctx.applicationInfo.flags and
-                android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE)!=0 &&
-            colorPhoto3250!=null) {
-            PrecalCurvePistoletVisualAudit3250.run(
-                ctx=ctx,photo=colorPhoto3250,roi=roi,binary=binary,w=w,h=h,
-                od=realFilOdRoi3250,oi=realFilOiRoi3250,
-                pupilOd=PointF(odLocal.x3250,odLocal.y3250),
-                pupilOi=PointF(oiLocal.x3250,oiLocal.y3250),
-                captureId=captureId)
-        }
+        // Barrido y PNG Pistolet antiguos retirados; el FIT oficial no cambia.
         // Diagnostico controlado: continuar con V9/V10 en builds DEBUG
         // incluso si el registro no valida. NO habilitar en release.
         // No significa que la pose sea correcta: es solo una prueba de flujo.
