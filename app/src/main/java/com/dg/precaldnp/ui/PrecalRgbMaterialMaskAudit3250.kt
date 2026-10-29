@@ -7,6 +7,9 @@ import android.graphics.Color
 import android.graphics.Paint
 import android.util.Log
 import com.dg.precaldnp.vision.PrecalGuidedEvidence3250
+import com.dg.precaldnp.vision.DnpRgbHvScoreIdentifier3250
+import kotlin.math.cos
+import kotlin.math.sin
 import org.opencv.android.Utils
 import org.opencv.core.Mat
 import org.opencv.imgproc.Imgproc
@@ -23,7 +26,8 @@ import kotlin.math.roundToInt
 object PrecalRgbMaterialMaskAudit3250 {
     fun save3250(ctx: Context, photo: Bitmap,
         frame: PrecalGuidedEvidence3250.Frame3250,
-        eyes: List<PrecalRgbRadialFusionDebug3250.Eye3250>) {
+        eyes: List<PrecalRgbRadialFusionDebug3250.Eye3250>,
+        scores: List<DnpRgbHvScoreIdentifier3250.Pack3250>) {
         val w=frame.width3250;val h=frame.height3250
         val left=frame.roiLeft3250;val top=frame.roiTop3250
         if(w<32||h<32||left<0||top<0||left+w>photo.width||top+h>photo.height)return
@@ -42,8 +46,11 @@ object PrecalRgbMaterialMaskAudit3250 {
             val bg=ByteArray(w*h*3)
             lab.get(0,0,raw);background.get(0,0,bg)
             val eyeHard=ByteArray(w*h);val brow=ByteArray(w*h)
+            val hs=ByteArray(w*h);val vs=ByteArray(w*h);val orientations=FloatArray(w*h)
+            val hasHv=BooleanArray(w*h)
             val within=BooleanArray(w*h)
-            for(e in eyes){
+            for((ei,e) in eyes.withIndex()){
+                val score=scores.getOrNull(ei)
                 val er=e.roiGlobal3250
                 val ew=er.width();val eh=er.height()
                 if(ew<=0||eh<=0)continue
@@ -54,6 +61,10 @@ object PrecalRgbMaterialMaskAudit3250 {
                     within[dst]=true
                     if(e.eyeVetoU83250?.getOrNull(src)?.toInt()!=0)eyeHard[dst]=1
                     if(e.browVetoU83250?.getOrNull(src)?.toInt()!=0)brow[dst]=1
+                    if(score!=null && score.width3250==ew && score.height3250==eh){
+                        hs[dst]=score.hScoreU83250[src];vs[dst]=score.vScoreU83250[src]
+                        orientations[dst]=score.orientationDeg3250[src];hasHv[dst]=true
+                    }
                 }
             }
             val residual=FloatArray(w*h)
@@ -73,9 +84,52 @@ object PrecalRgbMaterialMaskAudit3250 {
             val med=valid[valid.size/2]
             val q80=valid[(valid.size*8/10).coerceAtMost(valid.lastIndex)]
             val threshold=max(12f,max(med*2.2f,q80*1.10f))
+            // Transicion de Lab a ambos lados de la NORMAL de RGB Di Zenzo.
+            // No depende del FIL ni de una pose; no normaliza colores de todo el ROI.
+            val directional=FloatArray(w*h)
+            val colorDelta=FloatArray(w*h)
+            val fused=FloatArray(w*h)
             val candidate=ByteArray(w*h)
-            for(i in candidate.indices) {
-                if(within[i]&&eyeHard[i].toInt()==0&&residual[i]>=threshold)
+            fun deltaLab(a:Int,b:Int):Float{
+                val aa=a*3;val bb=b*3
+                val dl=((raw[aa].toInt() and 255)-(raw[bb].toInt() and 255)).toDouble()
+                val da=((raw[aa+1].toInt() and 255)-(raw[bb+1].toInt() and 255))*1.5
+                val db=((raw[aa+2].toInt() and 255)-(raw[bb+2].toInt() and 255))*1.5
+                return hypot(dl,hypot(da,db)).toFloat()
+            }
+            var hvAvailable=0
+            for(y in 4 until h-4)for(x in 4 until w-4){
+                val i=y*w+x
+                if(!within[i]||eyeHard[i].toInt()!=0||!hasHv[i])continue
+                hvAvailable++
+                val rad=Math.toRadians(orientations[i].toDouble())
+                val nx=cos(rad).toFloat();val ny=sin(rad).toFloat()
+                // H representa borde de trazo horizontal (normal Y);
+                // V borde de trazo vertical (normal X).
+                val hval=(hs[i].toInt() and 255)/255f
+                val vval=(vs[i].toInt() and 255)/255f
+                val dir=(kotlin.math.abs(ny)*hval+kotlin.math.abs(nx)*vval).coerceIn(0f,1f)
+                directional[i]=dir
+                // Dos muestras próximas a cada lado, sin incluir el pixel central.
+                var dsum=0f;var count=0
+                for(distance in 2..4){
+                    val x1=(x+nx*distance).roundToInt();val y1=(y+ny*distance).roundToInt()
+                    val x2=(x-nx*distance).roundToInt();val y2=(y-ny*distance).roundToInt()
+                    val a=y1*w+x1;val b=y2*w+x2
+                    if(within[a]&&within[b]&&eyeHard[a].toInt()==0&&eyeHard[b].toInt()==0){
+                        dsum+=deltaLab(a,b);count++
+                    }
+                }
+                if(count==0)continue
+                val delta=dsum/count
+                colorDelta[i]=delta
+                val lab=(residual[i]/(threshold*2f)).coerceIn(0f,1f)
+                val transition=(delta/(threshold*2f)).coerceIn(0f,1f)
+                // Conservar señal LAB con dos apoyos independientes.
+                val score=(lab*.25f+dir*.35f+transition*.40f)*
+                    if(brow[i].toInt()!=0)0.50f else 1f
+                fused[i]=score
+                if(lab>=.35f && dir>=.12f && transition>=.12f && score>=.36f)
                     candidate[i]=if(brow[i].toInt()!=0)2 else 1
             }
             // Continuidad local, sin búsquedas de pose ni cierre artificial.
@@ -128,7 +182,7 @@ object PrecalRgbMaterialMaskAudit3250 {
             val stamp=System.currentTimeMillis()
             val sourcePixels=IntArray(w*h);roi.getPixels(sourcePixels,0,w,0,0,w,h)
             val pre=frame.neutralPrecalMaskU83250
-            for(panel in 0..3){
+            for(panel in 0..5){
                 val out=Bitmap.createBitmap(w,h,Bitmap.Config.ARGB_8888)
                 try{
                     val pixels=IntArray(w*h)
@@ -147,11 +201,15 @@ object PrecalRgbMaterialMaskAudit3250 {
                                 (pre?.getOrNull(i)?.toInt() ?: 0)!=0 ->Color.MAGENTA
                                 else->sourcePixels[i]
                             }
-                            else->when(coherent[i].toInt()){
+                            3->when(coherent[i].toInt()){
                                 1->Color.CYAN
                                 2->Color.rgb(255,140,0)
                                 else->Color.BLACK
                             }
+                            4-> { val t=(directional[i]*255f).roundToInt().coerceIn(0,255)
+                                Color.rgb(t,t,t) }
+                            else-> { val t=(colorDelta[i]/(threshold*2f)*255f).roundToInt().coerceIn(0,255)
+                                Color.rgb(t,t,t) }
                         }
                     }
                     out.setPixels(pixels,0,w,0,0,w,h)
@@ -161,15 +219,18 @@ object PrecalRgbMaterialMaskAudit3250 {
                         0->"RGB LAB LOCAL MATERIAL RESIDUAL"
                         1->"RGB MATERIAL cyan / BROW AMBIGUOUS orange"
                         2->"RGB MATERIAL + NEUTRAL PRECAL MASK magenta"
-                        else->"RGB CONNECTED MATERIAL / AMBIGUOUS BROW"
+                        3->"RGB CONNECTED MATERIAL / AMBIGUOUS BROW"
+                        4->"RGB LAB H-V DIRECTIONAL SCORE"
+                        else->"RGB LAB NORMAL COLOR TRANSITION"
                     },8f,20f,label)
                     PrecalRigidRadialAudit3250.savePng(ctx,out,
                         "${listOf("RGB_LAB_MATERIAL_RESIDUAL","RGB_MATERIAL_CANDIDATES",
-                            "RGB_MATERIAL_VS_PRECAL","RGB_MATERIAL_CONNECTED")[panel]}_${stamp}.png")
+                            "RGB_MATERIAL_VS_PRECAL","RGB_MATERIAL_CONNECTED",
+                            "RGB_LAB_HV_DIRECTIONAL","RGB_LAB_NORMAL_COLOR_DELTA")[panel]}_${stamp}.png")
                 }finally{out.recycle()}
             }
             Log.i("RGB_MATERIAL_MASK3250","kernel=$k threshold=$threshold " +
-                "median=$med q80=$q80 components=$groups sizeable=$sizeable rejected=$rejected " +
+                "median=$med q80=$q80 hvAvailable=$hvAvailable components=$groups sizeable=$sizeable rejected=$rejected " +
                 "retainedPixels=$retainedPixels ambiguousPixels=$ambiguousPixels " +
                 "eyeHard=${eyeHard.count{it.toInt()!=0}} browSoft=${brow.count{it.toInt()!=0}} " +
                 "pose=false scale=false filModified=false metricsAuthorized=false")
