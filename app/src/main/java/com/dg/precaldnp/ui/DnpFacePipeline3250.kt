@@ -1658,10 +1658,14 @@ object DnpFacePipeline3250 {
             }.onFailure { Log.w("PRECAL_GUIDED_EVIDENCE3250", "drawingSaved=false reason=${it.message}", it) }
         }
 
+        // En este ensayo se mide exclusivamente la mascara RGB Lab.
+        // Los diagramas radiales se conservan en codigo y se pueden reactivar.
+        val debugLegacyRgbRadial3250 = false
+
         // Tres evidencias visuales con los mismos rayos por pupila y ojo:
         // RGB crudo identificado (con veto ojo/ceja), FIT Precal y fusion.
         // No alimentan posicionador, escala ni resultados.
-        if (DEBUG_PRECAL_GUIDED_IMAGE_3250 && activePrecalFrame3250 != null) {
+        if (DEBUG_PRECAL_GUIDED_IMAGE_3250 && debugLegacyRgbRadial3250 && activePrecalFrame3250 != null) {
             runCatching {
                 PrecalRgbRadialFusionDebug3250.save3250(
                     ctx3250 = ctx,
