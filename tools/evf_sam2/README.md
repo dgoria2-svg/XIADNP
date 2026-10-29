@@ -14,8 +14,11 @@ La primera exportación visual FP16 produjo NaN en ORT CPU y fue descartada.
 
 1. Cambiar a la rama `experiment/evf-sam2-native-20261029`, compilar e instalar
    la app con Android Studio. Aparece una entrada adicional: **EVF-SAM2 prueba**.
-2. Descargar el paquete de modelos y datos de prueba entregado aparte. Descomprimir
-   su carpeta `EVF_SAM2_ANDROID_20261029` en Descargas del teléfono. Conservar juntos
+2. Descargar las cuatro partes `EVF_SAM2_ANDROID_20261029.zip.001` a `.004`
+   y ponerlas juntas en una carpeta dentro de Descargas del teléfono. No renombrar
+   ni descomprimir las partes: la app las lee en secuencia y extrae el paquete.
+   Es una división del archivo para transporte; no cambia los modelos.
+   También se admite importar la carpeta completa ya descomprimida con
    `manifest.json`, los tres ONNX y los cuatro archivos de datos/foto de referencia.
 3. Abrir **EVF-SAM2 prueba**, tocar **Importar carpeta EVF** y seleccionar esa carpeta.
    Esperar a que termine la copia de todos los archivos.

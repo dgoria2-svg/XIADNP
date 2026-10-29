@@ -50,8 +50,8 @@ class ImageEncoder(torch.nn.Module):
 class TextDecoder(torch.nn.Module):
     def __init__(self, model):
         super().__init__()
-        # Keep the small decoder in FP32 on CPU. The official half model relies
-        # on CUDA autocast for its FP32 positional/dense prompt intermediates.
+        # Keep the small decoder in FP32 on CPU. This avoids mixed FP32 positional/dense
+        # prompt intermediates encountered when running the half model on CPU.
         self.prompt = copy.deepcopy(model.visual_model.sam_prompt_encoder).float()
         self.decoder = copy.deepcopy(model.visual_model.sam_mask_decoder).float()
 
@@ -86,7 +86,7 @@ def main():
         args.checkpoint, torch_dtype=torch.float16, low_cpu_mem_usage=True
     ).eval()
     if args.component == "sam":
-        # FP16 ONNX attention overflowed on ORT CPU despite a finite PyTorch
+        # The FP16 image export produced NaN on ORT CPU despite a finite PyTorch
         # reference. Use FP32 for the image branch in this diagnostic baseline.
         encoder = ImageEncoder(model).float().eval()
         decoder = TextDecoder(model).eval()

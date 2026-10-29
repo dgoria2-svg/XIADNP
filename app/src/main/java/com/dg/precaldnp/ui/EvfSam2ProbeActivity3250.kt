@@ -19,12 +19,16 @@ import ai.onnxruntime.*
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
+import java.io.InputStream
+import java.io.SequenceInputStream
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.nio.FloatBuffer
 import java.nio.ShortBuffer
 import java.security.MessageDigest
+import java.util.Collections
 import java.util.concurrent.Executors
+import java.util.zip.ZipInputStream
 import kotlin.math.floor
 import kotlin.math.min
 
@@ -80,19 +84,39 @@ class EvfSam2ProbeActivity3250 : Activity() {
         val children = DocumentsContract.buildChildDocumentsUriUsingTree(uri,
             DocumentsContract.getTreeDocumentId(uri))
         val found = mutableSetOf<String>()
+        val documents = mutableMapOf<String,Uri>()
         contentResolver.query(children, arrayOf(DocumentsContract.Document.COLUMN_DOCUMENT_ID,
             DocumentsContract.Document.COLUMN_DISPLAY_NAME), null, null, null)?.use { cursor ->
             while (cursor.moveToNext()) {
                 val name = cursor.getString(1)
-                if (name !in names) continue
-                note("Importando $name…")
-                val source = DocumentsContract.buildDocumentUriUsingTree(uri, cursor.getString(0))
-                val temporary = File(root, "$name.part")
-                contentResolver.openInputStream(source)!!.use { input ->
-                    temporary.outputStream().use { output -> input.copyTo(output, 1024*1024) }
+                documents[name] = DocumentsContract.buildDocumentUriUsingTree(uri,cursor.getString(0))
+            }
+        }
+        fun install(name: String, input: InputStream) {
+            note("Importando $name…")
+            val temporary = File(root, "$name.part")
+            temporary.outputStream().use { output -> input.copyTo(output, 1024*1024) }
+            check(temporary.renameTo(File(root,name))) { "No se pudo instalar $name" }
+            found.add(name)
+        }
+        val parts=(1..4).map { "EVF_SAM2_ANDROID_20261029.zip.%03d".format(it) }
+        if(parts.any { it in documents }) {
+            check(parts.all { it in documents }) { "Faltan partes: ${parts.filter { it !in documents }}" }
+            val streams=mutableListOf<InputStream>()
+            try {
+                parts.forEach { streams.add(contentResolver.openInputStream(documents.getValue(it))!! ) }
+                ZipInputStream(SequenceInputStream(Collections.enumeration(streams))).use { zip ->
+                    while(true) {
+                        val entry=zip.nextEntry ?: break
+                        val name=entry.name.removePrefix("EVF_SAM2_ANDROID_20261029/")
+                        if(!entry.isDirectory && name in names) install(name,zip)
+                        zip.closeEntry()
+                    }
                 }
-                check(temporary.renameTo(File(root,name))) { "No se pudo instalar $name" }
-                found.add(name)
+            } finally { streams.forEach { runCatching { it.close() } } }
+        } else {
+            for(name in names) documents[name]?.let { source ->
+                contentResolver.openInputStream(source)!!.use { input -> install(name,input) }
             }
         }
         check(found == names) { "Faltan archivos: ${names-found}" }
