@@ -10,24 +10,59 @@ ocular existente. Se guardan las tres alternativas de cada prompt, sin elegir
 ganadora ni modificar FIL, pose, escala o mediciones. En bilateral son 12 máscaras
 y 12 superposiciones. Una caja de búsqueda no garantiza delimitar el lente.
 
-## Ancho de entrada de SAM
+## ROI general de FACE
 
-Se recorta el ancho de la unión de ROI oculares al 90%, centrado y con la altura
-original. El ancho sigue la escala de búsqueda existente: no se fija en 850 px.
-Una unión de 946 px queda en 851 px (47 px menos por la izquierda y 48 por la
-derecha). Los prompts de caja se intersectan con el recorte efectivo y todas las
-coordenadas se transforman usando su nuevo origen y ancho.
+El recorte horizontal se aplica una sola vez en `buildRoiAndRimSource3250`, antes
+de entregar las ROI a los consumidores de FACE. Se toma la unión en píxeles de
+las ROI originales, se conserva el 90% del ancho centrado y se intersecta cada
+ROI ocular con esos límites laterales. Se mantienen la separación nasal entre
+OD/OI, las alturas individuales y las coordenadas de la foto original.
 
-La unión procede de `roiFromMidline40603250`: línea media, pupilas y HBOX/VBOX del
-FIL con el px/mm de búsqueda. En la captura auditada el px/mm viene de la hipótesis
-legacy de 65 mm entre pupilas; no es una escala métrica validada. Face Oval no
-construye este recorte. Las ROI de RGB y FIL conservan su geometría original.
+Así EdgeMap, máscaras anatómicas, RGB, los consumidores del FIL y SAM comparten
+las ROI reducidas. SAM ya no aplica otro factor 0.90: registra
+`roiAdditionalWidthScale=1.0`. En bilateral, una unión de 951 x 326 px pasa a
+856 x 326 px; los prompts efectivos de SAM coinciden con los del recorte local
+anterior sobre la misma foto. En monocular SAM sigue ejecutando sólo el ojo con
+pupila real y hereda su ROI general, sin construir evidencia del otro ojo.
 
-Log `SAM2_INPUT_ROI3250` y JSON registran ROI previa, efectiva y factor de ancho.
-Si una pupila real queda fuera del nuevo recorte, se informa error explícito.
-Este cambio no aplica fondo blanco, cajas ajustadas manualmente ni cambios de
-modelo. Verificación de este ajuste: cálculo de dimensiones y revisión del diff;
-pendiente compilación y ejecución Android con el nuevo recorte.
+La geometría inicial procede de `roiFromMidline40603250`: línea media, pupilas y
+HBOX/VBOX del FIL con el px/mm de búsqueda. En la captura auditada ese px/mm viene
+de la hipótesis legacy de 65 mm entre pupilas, no de una escala métrica validada.
+Face Oval no construye este recorte. No se modifica la captura/calibración Precal
+ni se reescala la fotografía; se limita la región de búsqueda de FACE.
+
+Log `ROI_GENERAL_WIDTH3250`: unión previa, factor 0.90 y límites de ambas ROI.
+Log `SAM2_INPUT_ROI3250`: entrada heredada, sin reducción adicional. Si una pupila
+real queda fuera o una ROI queda vacía, la captura informa error explícito.
+
+Se verificaron con las dos geometrías auditadas la inclusión de las pupilas,
+conservación de alturas/separación nasal y equivalencia de las entradas y cajas
+SAM bilaterales. Se revisó el diff. Pendientes: compilación del APK completo,
+prueba física y evaluación de la evidencia de RGB/EdgeMap con la ROI reducida.
+
+## Contrato de entrada oficial de SAM2.1
+
+El encoder exportado recibe un tensor FP32 de 1 x 3 x 1024 x 1024. El recorte de
+la fotografía puede ser rectangular: el predictor oficial recibe RGB en rango
+0..255, lo convierte a tensor y aplica Resize((1024, 1024)) y normalización
+ImageNet. Las coordenadas X/Y se escalan por ancho/alto, respectivamente; los
+logits se interpolan de vuelta al tamaño original. No se cambia ese contrato al
+reducir la ROI general. La imagen de entrada sigue siendo RGB fotográfico, sin
+los dibujos de diagnóstico ni fondo blanco agregado.
+
+Fuentes oficiales, mismo commit de los modelos exportados:
+- https://github.com/facebookresearch/sam2/blob/2b90b9f5ceec907a1c18123530e92e794ad901a4/sam2/utils/transforms.py
+- https://github.com/facebookresearch/sam2/blob/2b90b9f5ceec907a1c18123530e92e794ad901a4/sam2/sam2_image_predictor.py
+- https://github.com/facebookresearch/sam2/blob/2b90b9f5ceec907a1c18123530e92e794ad901a4/sam2/configs/sam2.1/sam2.1_hiera_t.yaml
+
+Este contrato no demuestra una ROI óptima de 850 px para monturas. El recorte
+0.90 es un experimento solicitado. Falta comparar sobre las mismas fotografías
+contexto bilateral frente a recorte por aro y distintos prompts, con referencias
+del borde interior y tramos sin evidencia. El score de máscara no sustituye esa
+validación. El predictor oficial trata un único clic como prompt ambiguo y ofrece
+tres alternativas; los puntos, cajas y logits de una predicción previa son
+entradas distintas. Nuestro decoder actual admite puntos/caja; no recibe logits
+de máscara como prompt.
 
 ## Instalar y probar
 

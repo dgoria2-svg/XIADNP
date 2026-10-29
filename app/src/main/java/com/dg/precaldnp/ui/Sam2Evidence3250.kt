@@ -27,15 +27,12 @@ import kotlin.math.ceil
 import kotlin.math.floor
 import kotlin.math.max
 import kotlin.math.min
-import kotlin.math.roundToInt
 
 /** SAM2 evidence experiment: all alternatives survive; no scale/FIL/metric authority. */
 object Sam2Evidence3250 {
     private const val TAG = "SAM2_EVIDENCE3250"
     private const val MODEL_SIZE = 1024
     private const val MASK_SIZE = 256
-    // Keep 90% of the scale-dependent shared search ROI width; preserve height.
-    private const val INPUT_ROI_WIDTH_SCALE = 0.90f
     private const val REL_PATH = "Pictures/PrecalDNP/DEBUG"
 
     data class Eye3250(val name: String, val pupil: PointF, val real: Boolean, val roi: Rect)
@@ -66,16 +63,15 @@ object Sam2Evidence3250 {
                 "INVALID_SHARED_ROI"
             }
             val sourceBounds = Rect(bounds)
-            val targetWidth = (sourceBounds.width() * INPUT_ROI_WIDTH_SCALE).roundToInt()
-            check(targetWidth > 16) { "SAM2_INPUT_ROI_TOO_NARROW" }
-            bounds.left += (sourceBounds.width() - targetWidth) / 2
-            bounds.right = bounds.left + targetWidth
+            // The caller applies the general FACE crop before producing the eye
+            // ROIs. Inherit those bounds; a second 0.90 factor would leave 81%.
             report.put("roiSource", JSONArray(listOf(sourceBounds.left, sourceBounds.top, sourceBounds.right, sourceBounds.bottom)))
-                .put("roiWidthScale", INPUT_ROI_WIDTH_SCALE.toDouble())
+                .put("roiWidthPolicy", "INHERIT_GENERAL_FACE_ROIS")
+                .put("roiAdditionalWidthScale", 1.0)
                 .put("roiSourceWidthPx", sourceBounds.width()).put("roiInputWidthPx", bounds.width())
                 .put("roi", JSONArray(listOf(bounds.left, bounds.top, bounds.right, bounds.bottom)))
-            Log.i(TAG, "SAM2_INPUT_ROI3250 source=REAL_EYE_ROI_UNION " +
-                "widthScale=$INPUT_ROI_WIDTH_SCALE sourceBounds=$sourceBounds inputBounds=$bounds " +
+            Log.i(TAG, "SAM2_INPUT_ROI3250 source=GENERAL_FACE_ROIS " +
+                "additionalWidthScale=1.0 sourceBounds=$sourceBounds inputBounds=$bounds " +
                 "sourceWidthPx=${sourceBounds.width()} inputWidthPx=${bounds.width()} " +
                 "heightPx=${bounds.height()} heightChanged=false")
             realEyes.forEach { require(bounds.contains(it.pupil.x.toInt(), it.pupil.y.toInt())) { "PUPIL_OUTSIDE_ROI_${it.name}" } }
