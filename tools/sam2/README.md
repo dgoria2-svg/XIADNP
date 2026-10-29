@@ -24,7 +24,7 @@ ni autorización de FIL, pose, escala o mediciones.
 - Cerca de los límites se desplaza el cuadrado para mantenerlo dentro de la foto
   y contener la ROI ocular. Si el lado no cabe, se informa error explícito.
 - Se ejecutan sólo los ojos con pupila real. En monocular se comparan `SHARED` y
-  el cuadrado de ese ojo: 12 máscaras. No se refleja un ojo para crear otro.
+  el cuadrado de ese ojo: hasta 18 máscaras si caben los negativos. No se refleja un ojo para crear otro.
 
 Cada entrada guarda `SAM2_<captura>_<entrada>_INPUT_RGB.png` a tamaño del recorte y
 `..._INPUT1024_RGB.png`, una vista RGB de 1024×1024 reconstruida del tensor
