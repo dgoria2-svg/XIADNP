@@ -78,6 +78,10 @@ class DnpFaceCaptureActivity : ComponentActivity() {
         // Mediana de al menos cinco muestras mas dos lecturas recientes
         // consecutivas en 590..610 mm. Sin autoridad metrica.
         private const val DNP_AUTO_MIN_CONSECUTIVE_3250 = 2
+        // Autodisparo: margen de encuadre, no calibracion ni autoridad metrica.
+        private const val DNP_AUTO_MIN_MM_3250 = 580.0
+        private const val DNP_AUTO_MAX_MM_3250 = 620.0
+        private const val DNP_AUTO_MIN_SAMPLES_3250 = 3
         private const val DNP_AUTO_GREEN_PREVIEW_MS_3250 = 120L
 
         const val EXTRA_CLEANUP_ON_EXIT_3250 = "extra_cleanup_on_exit_3250"
@@ -943,7 +947,7 @@ class DnpFaceCaptureActivity : ComponentActivity() {
                     .count3250()
 
             val stableEnough3250 =
-                sampleCount3250 >= 5
+                sampleCount3250 >= DNP_AUTO_MIN_SAMPLES_3250
 
             val inTargetBand3250 =
                 stableEnough3250 &&
@@ -1053,13 +1057,15 @@ class DnpFaceCaptureActivity : ComponentActivity() {
         if (timestampMs3250 <= autoLastProbeUiMs3250) return
         autoLastProbeUiMs3250 = timestampMs3250
 
-        val minMm3250 = DnpDistanceProbeMath3250.TARGET_MIN_MM_3250
-        val maxMm3250 = DnpDistanceProbeMath3250.TARGET_MAX_MM_3250
+        val minMm3250 = DNP_AUTO_MIN_MM_3250
+        val maxMm3250 = DNP_AUTO_MAX_MM_3250
         val inBand3250 =
-            sampleCount3250 >= 5 &&
+            sampleCount3250 >= DNP_AUTO_MIN_SAMPLES_3250 &&
                     rawMm3250.isFinite() &&
                     medianMm3250.isFinite() &&
-                    rawMm3250 in minMm3250..maxMm3250 &&
+                    // La mediana determina la distancia; el frame instantaneo
+                    // tolera ruido leve sin impedir el disparo.
+                    rawMm3250 in (minMm3250 - 10.0)..(maxMm3250 + 10.0) &&
                     medianMm3250 in minMm3250..maxMm3250
 
         if (inBand3250) {
@@ -1089,7 +1095,10 @@ class DnpFaceCaptureActivity : ComponentActivity() {
             distanceMm3250 = medianMm3250,
             inTargetBand3250 = ready3250,
             sampleCount3250 = sampleCount3250,
-            source3250 = source3250
+            source3250 = source3250,
+            minDistanceMm3250 = minMm3250,
+            maxDistanceMm3250 = maxMm3250,
+            minSamples3250 = DNP_AUTO_MIN_SAMPLES_3250
         )
 
         if (!ready3250 || !autoCaptureArmed3250 ||
