@@ -52,8 +52,9 @@ object PrecalRgbRadialFusionDebug3250 {
                 if (xx3250 !in 0 until w3250 || yy3250 !in 0 until h3250) continue
                 val target3250 = yy3250 * w3250 + xx3250
                 if (eye3250.rgbEdgeU83250[local3250].toInt() != 0) rgb3250[target3250] = 1
-                if ((eye3250.eyeVetoU83250?.getOrNull(local3250)?.toInt() ?: 0) != 0 ||
-                    (eye3250.browVetoU83250?.getOrNull(local3250)?.toInt() ?: 0) != 0)
+                // El RGB identificado ya contiene el tratamiento SOFT de ceja.
+                // No volver a convertir browRaw en veto HARD en el radial.
+                if ((eye3250.eyeVetoU83250?.getOrNull(local3250)?.toInt() ?: 0) != 0)
                     veto3250[target3250] = 1
             }
         }
