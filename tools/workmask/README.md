@@ -23,11 +23,15 @@ referencia como máximo `max(0,5 mm, 5%)`, se calcula:
 
 Se multiplican las escalas X/Y comunes por ese factor alrededor del punto medio
 del puente registrado. Ambos FIL y sus centros viajan con la misma corrección.
-No se fija 2,7%: el cociente se calcula en cada toma. La corrección requiere que
-el match crudo haya pasado los controles bilaterales (6/8 sectores por aro con
-40% de soporte sectorial), sin estar en el límite de búsqueda. Puede publicar
-métricas experimentales si el único rechazo crudo fue cobertura total <60%.
-Una pupila ausente no genera métricas oculares; las presentes deben estar en FIL.
+No se fija 2,7%: el cociente se calcula en cada toma. Los umbrales RGB
+(6/8 sectores por aro, 40% sectorial y 60% global) siguen en los diagnósticos,
+pero ya no bloquean las métricas experimentales o el editor de una pose finita
+con coincidencias. La calibración por puente conserva su control de contactos y
+tolerancia; si no está disponible, se conserva la pose base como experimental y
+el puente queda disponible solo si ambos contactos fueron observados.
+Una pupila ausente no genera métricas oculares. Las presentes deben estar en FIL
+para publicar sus medidas automáticas; una pose editable puede abrirse para
+corregir ese encaje incluso si el cálculo automático está rechazado.
 
 **El puente ahora calibra la escala.** Su igualdad posterior con la referencia
 no es una validación independiente. El JSON conserva puente antes de corrección,
@@ -50,15 +54,18 @@ por lo que puede verse elíptico bajo anisotropía. El puente se dibuja con los
 contactos RGB usados, sin sustituirlos por otra separación nasal del FIL.
 
 El snapshot manual usa schema 3 y fuente `WORKMASK_RGB_FINAL_POSE`; guarda foto
-color, FIL global corregido, pupilas, midline, ambos contactos e inversa global
-foto->mm. El botón de ajuste abre esa misma geometría. BOX modifica los cuatro
+color, FIL global corregido, pupilas, midline, contactos disponibles e inversa global
+foto->mm, además de si el puente calibró la escala. Puede existir sin ambos
+contactos: las medidas oculares siguen siendo editables y el puente queda en NaN. El botón de ajuste abre esa misma geometría. BOX modifica los cuatro
 límites sin giro nuevo y conserva la calibración de la pose final. El recálculo
 y render de estas sesiones no entran por V10/Z. Schema 2 conserva su ruta previa.
-Results marca que la medición experimental tiene escala ajustada por puente.
+Results muestra los valores de medición y permite el ajuste manual. No muestra
+puente crudo, hipótesis 2Z, origen, Z iris-puente ni factor Z. Esos datos permanecen
+en la auditoría; el puente principal usa la medida final, no un texto diagnóstico.
 
 La captura suministrada dio factor de puente 1,027036 y factor hipotético de
-landmarks `1+DeltaZ=1,022049`. No se multiplican entre sí. El Z normalizado no
-se interpreta como distancia al vértice medida ni se aplica automáticamente.
+landmarks `1+DeltaZ=1,022049`. Este test no aplica otro factor Z encima de la escala por puente. Las posibles
+conversiones en distintas etapas de Precal y FACE quedan para análisis posterior.
 
 ## Archivos y logs
 
@@ -81,8 +88,12 @@ en caché y se entrega al launcher existente de Results.
 Logs: `WORKMATCH3250 phase=SEED`, `phase=BRIDGE_SCALE`, `phase=FIL_POSE`,
 `WORKMATCH_METRICS3250`, `MANUAL_WORKMATCH_METRICS3250`, `phase=MASK_STAGES`.
 
-La selección de centro del iris y el modelo MediaPipe no cambian. El flash no
-se toma como centro pupilar. La corrección no modifica la captura Precal ni sus
+El origen de iris ahora es el landmark central nativo 468/473. El promedio de
+cinco puntos se conserva solo como auditoría, con la misma pareja y orden visual.
+El círculo cian de `_IRIS_*` marca el centro nativo USADO y la cruz blanca marca el
+promedio anterior; dx/dy es la corrección promedio->centro nativo. También se usa
+el Z de esos puntos nativos en la auditoría de profundidad. No hay desplazamiento
+fijo ni seguimiento del reflejo del flash. SDK y modelo MediaPipe no cambian. La corrección no modifica la captura Precal ni sus
 compensaciones previas. Los límites anatómicos/continuidad de WorkMask siguen
 pendientes de un experimento separado.
 
@@ -92,3 +103,17 @@ round-trip schema3, compatibilidad schema2, igualdad auto/manual y edición BOX
 real sin aplicar otra vez Z. Se incluye `WorkMaskMetricFrame3250Test` para el
 entorno Robolectric existente. Compilación de APK, render y captura física se
 comprueban en el teléfono; estas pruebas no establecen exactitud óptica.
+
+## Campo calculado de vértice
+
+`WorkMaskVertexEstimate3250` convierte por ojo `(Z_iris - Z_puente) * anchoFoto /
+pxmmX_final`. La asociación visual->OD/OI es la misma de las pupilas; datos ausentes,
+escala inválida o diferencias negativas producen NaN. Es una estimación de piel
+nasal a iris a partir de profundidad RELATIVA del modelo, no una medición de córnea
+a superficie posterior de lente. La UI la llama calculada (estimada).
+
+`MeasurementResult.vertexCalculatedOdMm3250`, `vertexCalculatedOiMm3250` y
+`vertexCalculationSource3250` la transportan y conservan al editar BOX.
+`vertexDistanceMm3250` sigue reservado a una distancia física medida y no se
+rellena desde este cálculo. No se usa iris nominal 11,7 mm para esta conversión;
+se usan los px/mm de la pose final. El cálculo no modifica DNP, altura o escala.

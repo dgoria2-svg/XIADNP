@@ -95,7 +95,8 @@ object ManualBoxSession3250 {
         val photoTop: Int = 0,
         val photoJpeg: ByteArray = byteArrayOf(),
         val metricFrame3250: WorkMaskMetricFrame3250? = null,
-        val bridgeContactsGlobal3250: List<PointF> = emptyList()
+        val bridgeContactsGlobal3250: List<PointF> = emptyList(),
+        val bridgeCalibrated3250: Boolean = true
     )
     data class Fit3250(
         val ok: Boolean, val reason: String, val contour: List<PointF> = emptyList(),
@@ -134,6 +135,7 @@ object ManualBoxSession3250 {
             .put("evidenceSource3250",if(s.metricFrame3250==null)COMPOSED_SOURCE_3250 else "WORKMASK_RGB_FINAL_POSE")
             .put("globalToMm3250",s.metricFrame3250?.let {JSONArray(it.globalToMm3250)}?:JSONObject.NULL)
             .put("bridgeContactsGlobal3250",pts(s.bridgeContactsGlobal3250))
+            .put("bridgeCalibrated3250",s.bridgeCalibrated3250)
             .put("w",s.imageW).put("h",s.imageH)
             .put("hbox",s.hboxMm.toDouble())
             .put("midA",point(s.midA)).put("midB",point(s.midB))
@@ -179,8 +181,9 @@ object ManualBoxSession3250 {
                 WorkMaskMetricFrame3250((0 until a.length()).map {a.getDouble(it)})
             }else null,
             bridgeContactsGlobal3250=if(workmatch3250)points(j.getJSONArray("bridgeContactsGlobal3250")).also {
-                require(it.size==2&&it.all {p->p.x.isFinite()&&p.y.isFinite()})
-            }else emptyList()
+                require(it.size<=2&&it.all {p->p.x.isFinite()&&p.y.isFinite()})
+            }else emptyList(),
+            bridgeCalibrated3250=j.optBoolean("bridgeCalibrated3250",true)
         )
     }catch(t:Throwable){Log.e(TAG,"snapshotLoadFailed",t);null}
     }
@@ -265,7 +268,9 @@ object ManualBoxSession3250 {
         s.metricFrame3250?.let {frame->
             val m=frame.metrics3250(od,oi,s.od.pupil,s.oi.pupil,s.odReal,s.oiReal,
                 s.midA,s.midB,s.pupilSource,s.bridgeContactsGlobal3250,
-                "MANUAL_EXPERIMENTAL_BRIDGE_SCALE","MANUAL_BOX_ON_CORRECTED_COMMON_POSE")
+                "MANUAL_EXPERIMENTAL_BRIDGE_SCALE","MANUAL_BOX_ON_CORRECTED_COMMON_POSE").copy(
+                bridgeSource3250=if(s.bridgeCalibrated3250)"WORKMATCH_BRIDGE_CALIBRATED"else
+                    if(s.bridgeContactsGlobal3250.size==2)"WORKMATCH_RGB_BOXING_CONTACTS"else"UNAVAILABLE")
             Log.i(TAG,"MANUAL_WORKMATCH_METRICS3250 pxmmX=${frame.pxPerMmX3250} " +
                 "pxmmY=${frame.pxPerMmY3250} zApplied=false dnpOd=${m.dnpOdMm} dnpOi=${m.dnpOiMm}")
             return initial.copy(pxPerMmFace3250=m.pxPerMmFaceD,

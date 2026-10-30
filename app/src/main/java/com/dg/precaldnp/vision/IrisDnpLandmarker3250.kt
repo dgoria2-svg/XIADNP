@@ -53,9 +53,10 @@ data class DnpMeasurementResult3250(
     val faceDepthAudit3250: FaceDepthAudit3250? = null,
     // Paired anatomical cheek candidates, landmark order [50, 280]. Not a skin/material classifier.
     val cheekPromptPointsGlobal3250: List<PointF> = emptyList(),
-    // Paired in the same visual order as the current mean-5 centers.
+    // Mean-5 audit and native centers share the exact same native-index pairing.
     val irisCentralPointsGlobal3250: List<PointF> = emptyList(),
-    val irisCentralIndices3250: List<Int> = emptyList()
+    val irisCentralIndices3250: List<Int> = emptyList(),
+    val irisMean5PointsGlobal3250: List<PointF> = emptyList()
 )
 
 class IrisDnpLandmarker3250(
@@ -276,18 +277,16 @@ class IrisDnpLandmarker3250(
                 h3250 = h
             )
 
-        var leftIrisPx = PointF(
-            leftCenterNorm.x * w,
-            leftCenterNorm.y * h
-        )
-
-        var rightIrisPx = PointF(
-            rightCenterNorm.x * w,
-            rightCenterNorm.y * h
-        )
+        val firstMean5=PointF(leftCenterNorm.x*w,leftCenterNorm.y*h)
+        val secondMean5=PointF(rightCenterNorm.x*w,rightCenterNorm.y*h)
+        // Native iris centers are the requested 2D measurement origin.
+        // Mean of all five points is retained only for auditing the displacement.
+        var leftIrisPx=PointF(landmarks[468].x()*w,landmarks[468].y()*h)
+        var rightIrisPx=PointF(landmarks[473].x()*w,landmarks[473].y()*h)
 
         // Orden visual izquierda -> derecha. Pair diagnostics with this exact swap.
         val swapIrises3250 = leftIrisPx.x > rightIrisPx.x
+        val mean5Points3250=if(swapIrises3250)listOf(secondMean5,firstMean5)else listOf(firstMean5,secondMean5)
         val centralIndices3250 = if (swapIrises3250) listOf(473,468) else listOf(468,473)
         val centralPoints3250 = centralIndices3250.map { index ->
             PointF(landmarks[index].x()*w,landmarks[index].y()*h)
@@ -309,8 +308,8 @@ class IrisDnpLandmarker3250(
 
         // Auditoria Z pasiva. La orientacion de los indices se valida por X,
         // igual que el resultado 2D; nunca alimenta una metrica oficial.
-        val firstIrisZ3250 = LEFT_IRIS.map { landmarks[it].z() }.average().toFloat()
-        val secondIrisZ3250 = RIGHT_IRIS.map { landmarks[it].z() }.average().toFloat()
+        val firstIrisZ3250 = landmarks[468].z()
+        val secondIrisZ3250 = landmarks[473].z()
         val firstIsVisualLeft3250 =
             landmarks[468].x() <= landmarks[473].x()
         // Wide face references: temples, bridge, chin, nose and irises.
@@ -709,6 +708,7 @@ class IrisDnpLandmarker3250(
         )
 
         return DnpMeasurementResult3250(
+            irisMean5PointsGlobal3250 = mean5Points3250,
             irisCentralPointsGlobal3250 = centralPoints3250,
             irisCentralIndices3250 = centralIndices3250,
             leftIrisCenterPx = leftIrisPx,

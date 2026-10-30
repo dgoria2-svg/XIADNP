@@ -491,6 +491,12 @@ object DnpFacePipeline3250 {
                     metrics = result3250.metrics3250,
                     finalAnnotatedUriStr3250 = result3250.annotated3250,
                     manualBoxSnapshotPath3250 = result3250.manualSnapshot3250,
+                    depthReadout3250 = com.dg.precaldnp.vision.PrecalDepthReadout3250.Result3250(
+                        vertexCalculatedOdMm3250 = result3250.vertexCalculatedOdMm3250,
+                        vertexCalculatedOiMm3250 = result3250.vertexCalculatedOiMm3250,
+                        vertexCalculationSource3250 = if(result3250.vertexCalculatedOdMm3250.isFinite() ||
+                            result3250.vertexCalculatedOiMm3250.isFinite())WorkMaskVertexEstimate3250.SOURCE3250 else "UNAVAILABLE"
+                    ),
                     metricZFactor3250 = 1.0,
                     zResearchMetrics3250 = "WORKMATCH accepted=${result3250.accepted3250} reason=${result3250.reason3250}"
                 )
@@ -4421,7 +4427,7 @@ object DnpFacePipeline3250 {
                 rightIrisDiameterPx3250 = irisRaw.rightIrisDiameterPx3250,
                 faceDepthAudit3250 = irisRaw.faceDepthAudit3250,
                 cheekPromptPointsGlobal3250 = irisRaw.cheekPromptPointsGlobal3250,
-                irisMean5PointsGlobal3250 = listOf(irisRaw.leftIrisCenterPx,irisRaw.rightIrisCenterPx),
+                irisMean5PointsGlobal3250 = irisRaw.irisMean5PointsGlobal3250,
                 irisCentralPointsGlobal3250 = irisRaw.irisCentralPointsGlobal3250,
                 irisCentralIndices3250 = irisRaw.irisCentralIndices3250
             )
@@ -5430,6 +5436,9 @@ object DnpFacePipeline3250 {
             relativeDepthZ3250 = depthReadout3250.relativeDelta3250,
             irisBridgeEstimatedMm3250 = depthReadout3250.irisBridgeEstimatedMm3250,
             vertexDistanceMm3250 = depthReadout3250.vertexDistanceMm3250,
+            vertexCalculatedOdMm3250 = depthReadout3250.vertexCalculatedOdMm3250,
+            vertexCalculatedOiMm3250 = depthReadout3250.vertexCalculatedOiMm3250,
+            vertexCalculationSource3250 = depthReadout3250.vertexCalculationSource3250,
             zResearchCapture3250 = zResearchCapture3250,
             zResearchMetrics3250 = zResearchMetrics3250
         )

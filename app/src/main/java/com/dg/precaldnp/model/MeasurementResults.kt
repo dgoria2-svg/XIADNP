@@ -71,6 +71,10 @@ data class MeasurementResult(
     val irisBridgeEstimatedMm3250: Double = Double.NaN,
     // True posterior lens–corneal vertex distance. Never populate from relative MediaPipe Z.
     val vertexDistanceMm3250: Double = Double.NaN,
+    // Calculated iris-to-nasal-bridge depth proxy; not measured cornea-to-lens distance.
+    val vertexCalculatedOdMm3250: Double = Double.NaN,
+    val vertexCalculatedOiMm3250: Double = Double.NaN,
+    val vertexCalculationSource3250: String = "UNAVAILABLE",
     val zResearchCapture3250: String = "",
     val zResearchMetrics3250: String = ""
 ) : Parcelable {

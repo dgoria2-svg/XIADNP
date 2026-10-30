@@ -229,4 +229,6 @@
     <string name="capture_auto_closer_3250">Acercá un poco el teléfono</string>
     <string name="capture_auto_hold_3250">Quedate quieto</string>
     <string name="results_adjust_unavailable_hint">No disponible en esta captura: no se pudo ubicar el armazón en los dos ojos.</string>
+    <string name="results_vertex_calculated_fmt">Distancia al vértice calculada (estimada)\nOD: %1$s mm · OI: %2$s mm</string>
+    <string name="results_vertex_measured_fmt">Distancia al vértice: %1$s mm</string>
 </resources>

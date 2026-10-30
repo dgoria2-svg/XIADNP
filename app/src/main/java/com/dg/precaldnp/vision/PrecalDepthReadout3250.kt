@@ -8,7 +8,9 @@ import kotlin.math.min
 object PrecalDepthReadout3250 {
     data class Result3250(val relativeDelta3250:Double=Double.NaN,
         val irisBridgeEstimatedMm3250:Double=Double.NaN,val legacyFactor3250:Double=1.0,
-        val vertexDistanceMm3250:Double=Double.NaN)
+        val vertexDistanceMm3250:Double=Double.NaN,
+        val vertexCalculatedOdMm3250:Double=Double.NaN,val vertexCalculatedOiMm3250:Double=Double.NaN,
+        val vertexCalculationSource3250:String="UNAVAILABLE")
     fun estimate3250(depth:FaceDepthAudit3250?,imageWidth:Int,leftDiameter:Float?,rightDiameter:Float?):Result3250 {
         if(depth?.valid3250!=true)return Result3250()
         val delta=abs(depth.bridgeZ3250.toDouble()-(depth.visualLeftIrisZ3250+depth.visualRightIrisZ3250)/2.0)

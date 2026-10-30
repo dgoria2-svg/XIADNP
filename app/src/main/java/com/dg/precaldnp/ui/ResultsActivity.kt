@@ -498,31 +498,19 @@ class ResultsActivity : ComponentActivity() {
         }
     }
 
-    private fun bridgeEvaluationText3250(r: MeasurementResult): String {
-        if(r.bridgeSource3250=="WORKMATCH_BRIDGE_CALIBRATED")
-            return "Medición experimental · escala ajustada por puente · %.2f px/mm".format(Locale.US,r.pxPerMmFace3250)
-        fun f(x: Double) = if(x.isFinite()) String.format(Locale.US,"%.2f",x) else "-"
-        val origin3250=getString(when(r.bridgeSource3250) {
-            "XY_MIRROR_ESTIMATE" -> R.string.results_bridge_mirrored
-            "V10_RAW_NASAL_GAP" -> R.string.results_bridge_observed
-            else -> R.string.results_bridge_unavailable
-        })
-        return getString(R.string.results_bridge_evaluation_fmt,
-            f(r.puenteRawMm3250),f(r.puenteOmaMm3250),origin3250)
-    }
-
     private fun bindMetricViews3250(r: MeasurementResult, orderId: String?) {
         ZResearchLogger3250.logResults3250(r)
-        findViewById<TextView>(R.id.tvDepth3250).text=getString(R.string.results_depth_readout_fmt,
-            if(r.vertexDistanceMm3250.isFinite())String.format(Locale.US,"%.2f mm",r.vertexDistanceMm3250)
-                else getString(R.string.results_vertex_unmeasured),
-            if(r.irisBridgeEstimatedMm3250.isFinite())String.format(Locale.US,"≈ %.2f mm",r.irisBridgeEstimatedMm3250)
-                else "—",
-            String.format(Locale.US,"%.5f",r.metricZFactor3250))
+        fun vertexNumber3250(v:Double)=if(v.isFinite())String.format(Locale.US,"%.2f",v)else "—"
+        findViewById<TextView>(R.id.tvDepth3250).text=
+            if(r.vertexDistanceMm3250.isFinite())getString(R.string.results_vertex_measured_fmt,
+                vertexNumber3250(r.vertexDistanceMm3250))
+            else getString(R.string.results_vertex_calculated_fmt,
+                vertexNumber3250(r.vertexCalculatedOdMm3250),vertexNumber3250(r.vertexCalculatedOiMm3250))
+
         fun f(x: Double): String =
             if (x.isFinite()) String.format(Locale.US, "%.2f", x) else "-"
 
-        findViewById<TextView>(R.id.tvBridgeEvaluation3250).text=bridgeEvaluationText3250(r)
+        findViewById<TextView>(R.id.tvBridgeEvaluation3250).visibility=View.GONE
 
         fun prefer(primary: Double, fallback: Double): Double =
             if (primary.isFinite()) primary else fallback
@@ -567,7 +555,7 @@ class ResultsActivity : ComponentActivity() {
 
         // Único puente oficial del resultado.
         cell(R.id.cellBridge, R.string.results_frame_bridge,
-            r.puenteRawMm3250)
+            r.puenteMm)
 
         // Puente DNP: diagnóstico diferenciado, no sustituye al OMA.
         cell(R.id.cellBridgeDnp, R.string.results_frame_bridge_dnp,
@@ -598,7 +586,7 @@ class ResultsActivity : ComponentActivity() {
                 )
             )
 
-            appendLine(bridgeEvaluationText3250(r))
+            appendLine("${getString(R.string.results_frame_bridge)}: ${f(r.puenteMm)} mm")
 
             // 3) DNP total desde foto
             appendLine(getString(R.string.results_line_dnp_total_fmt, f(dnpTotalMm)))

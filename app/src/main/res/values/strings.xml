@@ -257,6 +257,8 @@
     <string name="pdf_bridge_raw">Puente crudo</string>
     <string name="pdf_bridge_evaluation_fmt">Puente crudo: %1$s · Hipótesis 2Z: %2$s</string>
     <string name="manual_composition_session_required">La sesión no conserva una composición Precal–RGB verificable. Repetí la captura.</string>
+    <string name="results_vertex_calculated_fmt">Calculated vertex distance (estimated)\nOD: %1$s mm · OI: %2$s mm</string>
+    <string name="results_vertex_measured_fmt">Vertex distance: %1$s mm</string>
 </resources>
 
 
