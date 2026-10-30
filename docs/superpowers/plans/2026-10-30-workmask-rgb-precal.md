@@ -52,3 +52,10 @@ Metrics derive directional px/mm from the final RGB pose and use the full invers
 not a guessed scalar or an additional Z factor. The bridge uses original observed
 Precal contacts and the common pose. MATCH now has original-Precal, black RGB
 correspondence, and dimmed-RGB/FIL panels; still two PNG exports total.
+
+User output refinement: export independent PRECAL_FIL, RGB_MATCH and FIL_RGB
+images plus INPUT_RGB and one IRIS image per available eye. No combined contact
+sheet is saved; Results opens FIL_RGB. Preserve matching and acceptance rules.
+Expose raw candidate DNP/height/PN/diameter numbers in diagnostic JSON/log, and
+DNP/heights in FIL_RGB, with rejected candidates explicitly NOT VALIDATED.
+Official metrics keep their existing gates and bridge remains independently observed.

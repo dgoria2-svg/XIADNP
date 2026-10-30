@@ -72,27 +72,35 @@ Estos umbrales son de este ensayo, no validación clínica ni repetibilidad prob
 Si no se cumplen, se guarda el encaje REJECTED y las métricas quedan en NaN;
 no se usa otro camino de cálculo como fallback.
 
-Solo se guardan `WORKMATCH_<id>_INPUT_RGB.png` y `_MATCH.png` en
-`Pictures/medirDNP`; `_AUDIT.json` en `Download/medirDNP`. Log: `WORKMATCH3250`.
-MATCH contiene tres paneles, sin aumentar el número de archivos:
-1. Máscara observada original de Precal con su colocación original de FIL amarillo
-   y ángulos por ojo, para comprobar el encaje en la referencia.
-2. Evidencia RGB cian sobre negro; muestras de Precal magenta; coincidencias
-   blancas. El frente conserva la transformación común.
-3. RGB limitado por WorkMask y atenuado, FIL original gris y seleccionado
-   amarillo/verde; candidato sin aplicar naranja discontinuo; pupilas cian.
-   Se indican giro candidato/aplicado por ojo, escala final X/Y y control de puente.
-Cada panel lleva cabecera de 64 px. El JSON conserva coordenadas ROI sin cabeceras,
-describe los paneles y guarda las verificaciones angulares y la matriz fuente->ROI.
+Se guardan archivos separados en `Pictures/medirDNP`, con prefijo `WORKMATCH_<id>`:
 
-MATCH añade al final una fila de ampliaciones del iris, sin otro archivo PNG:
-circulo cian = promedio actual de 5 landmarks; cruz blanca = landmark central
-nativo (468/473, conservando su asociación durante el ordenamiento visual).
-Se registra la separación px y sus componentes mm mediante la inversa de la pose
-final; si el encaje no está aceptado, esa escala queda marcada como provisional.
+- `_INPUT_RGB.png`: RGB limitado por WorkMask.
+- `_PRECAL_FIL.png`: máscara observada original de Precal con FIL y ángulos.
+- `_RGB_MATCH.png`: evidencia RGB cian sobre negro, Precal magenta y coincidencias blancas.
+- `_FIL_RGB.png`: FIL sobre RGB atenuado; original gris, seleccionado amarillo/verde,
+  candidato sin aplicar naranja discontinuo. Es la imagen que abre Results.
+- `_IRIS_OD.png` y `_IRIS_OI.png`: una ampliación por ojo con datos disponibles;
+  círculo cian = promedio actual de cinco landmarks, cruz blanca = central nativo.
+
+No se exporta una lámina combinada ni `_MATCH.png`. Cada vista de ROI conserva
+su tamaño y cabecera de 64 px. Las ampliaciones del iris son independientes,
+512x384, con interpolación visual desactivada. El JSON conserva coordenadas ROI
+sin cabeceras y enumera los archivos producidos. No se borran capturas anteriores.
+`_AUDIT.json` se guarda en `Download/medirDNP`; log general `WORKMATCH3250`.
+
+Los números candidatos DNP, alturas, PN y diámetros se guardan en
+`candidateMetrics` del JSON; DNP y alturas también se muestran en `_FIL_RGB.png`.
+El log `WORKMATCH_METRICS3250` registra esos valores con `accepted` y el motivo.
+Si el encaje está rechazado, son diagnósticos NO VALIDADOS: las métricas oficiales
+siguen en NaN. El puente observado no se sustituye por la separación geométrica
+entre FIL ni por su referencia.
+
+La comparación del iris conserva las parejas al ordenar visualmente 468/473.
+Registra separación px y componentes mm con la inversa de la pose final;
+si el encaje no está aceptado, esa escala es provisional.
 Log `IRIS_CENTER_AUDIT3250`; JSON `irisCenterChecks`. Se omiten ojos declarados
-ausentes. Estas alternativas son diagnósticas: no cambian pupilas usadas, DNP,
-versión de MediaPipe ni modelo. El reflejo del flash no define el centro.
+ausentes. Estas alternativas no cambian pupilas usadas, DNP, versión de MediaPipe
+ni modelo. El reflejo del flash no define el centro.
 
 La compilación completa y la evaluación física/repetibilidad quedan para el
 teléfono, conforme a la instrucción del usuario. La compilación aislada de los

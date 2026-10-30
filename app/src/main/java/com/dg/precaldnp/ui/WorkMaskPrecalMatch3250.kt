@@ -140,6 +140,18 @@ internal object WorkMaskPrecalMatch3250 {
             metricStatusOi3250=if(oi.real)metricStatus else "UNAVAILABLE",
             metricSourceOd3250="WORKMASK_RGB_FINAL_FIL_POSE_INVERSE",metricSourceOi3250="WORKMASK_RGB_FINAL_FIL_POSE_INVERSE",
             metricReasonOd3250=finalReason,metricReasonOi3250=finalReason)
+        val candidateMetrics=JSONObject().put("accepted",metricAccepted).put("reason",finalReason)
+            .put("dnpOdMm",num(od.dnp)).put("dnpOiMm",num(oi.dnp))
+            .put("dnpTotalMm",num(if(od.real&&oi.real)od.dnp+oi.dnp else Double.NaN))
+            .put("heightOdMm",num(od.height)).put("heightOiMm",num(oi.height))
+            .put("pnOdMm",num(od.pn)).put("pnOiMm",num(oi.pn))
+            .put("diamUtilOdMm",num(od.diameter)).put("diamUtilOiMm",num(oi.diameter))
+            .put("bridgeObservedMm",num(bridge)).put("posePxPerMmX",num(pxmmX)).put("posePxPerMmY",num(pxmmY))
+        Log.i("WORKMATCH_METRICS3250","accepted=$metricAccepted reason=$finalReason mode=$mode " +
+            "candidateDnpOdMm=${od.dnp} candidateDnpOiMm=${oi.dnp} " +
+            "candidateHeightOdMm=${od.height} candidateHeightOiMm=${oi.height} " +
+            "candidatePnOdMm=${od.pn} candidatePnOiMm=${oi.pn} " +
+            "pxPerMmX=$pxmmX pxPerMmY=$pxmmY bridgeObservedMm=$bridge officialMetricsGated=true")
         val irisChecks=ArrayList<IrisCheck3250>()
         val irisAudit=JSONArray()
         if(iris.irisMean5PointsGlobal3250.size==2&&iris.irisCentralPointsGlobal3250.size==2&&
@@ -175,7 +187,8 @@ internal object WorkMaskPrecalMatch3250 {
             "bridgePrecalMm=${prior.bridgeGapMm3250} bridgeRgbMm=$bridge deltaMm=$bridgeDelta " +
             "sourceFilBridgeMm=$sourceBridge bridgeUsedForCalibration=false")
         val annotated=draw3250(ctx,photo,evidence,template,pose,mapped,angular,prior,odSourceIndex,pm,irisChecks,
-            observedLeft,observedRight,prefix,metricAccepted,finalReason,fit,bridge,prior.bridgeGapMm3250)
+            observedLeft,observedRight,prefix,metricAccepted,finalReason,fit,bridge,prior.bridgeGapMm3250,
+            doubleArrayOf(od.dnp,oi.dnp,od.height,oi.height))
         val audit=JSONObject().put("status",if(metricAccepted)"MATCHED_EXPERIMENTAL"else"REJECTED")
             .put("reason",finalReason).put("source","WORKMASK_RGB_PRECAL")
             .put("roiXYWH",JSONArray(listOf(r.left,r.top,r.width(),r.height())))
@@ -209,9 +222,11 @@ internal object WorkMaskPrecalMatch3250 {
             .put("precalObservedBridgeSourceLeft",xy(leftNasal)).put("precalObservedBridgeSourceRight",xy(rightNasal))
             .put("dnpOdMm",num(metrics.dnpOdMm)).put("dnpOiMm",num(metrics.dnpOiMm))
             .put("heightOdMm",num(metrics.heightOdMm)).put("heightOiMm",num(metrics.heightOiMm))
+            .put("candidateMetrics",candidateMetrics)
             .put("metricCoordinates","PRECAL_REFERENCE_PLANE_FROM_FINAL_RGB_POSE_AND_SELECTED_FIL")
-            .put("matchImagePanels",JSONArray(listOf("PRECAL_ORIGINAL_FIL","RGB_PRECAL_EVIDENCE_BLACK","FINAL_FIL_DIM_RGB","IRIS_CENTER_ZOOMS")))
-            .put("matchImageHeaderPx",64).put("matchImagePrecalHeightPx",max(1,(prior.height3250.toFloat()*r.width()/prior.width3250).roundToInt()))
+            .put("diagnosticImageLayout","SEPARATE_FILES").put("combinedMatchImageSaved",false)
+            .put("diagnosticImageSuffixes",JSONArray(listOf("INPUT_RGB","PRECAL_FIL","RGB_MATCH","FIL_RGB")+irisChecks.map {"IRIS_${it.eye}"}))
+            .put("roiImageHeaderPx",64).put("resultAnnotatedSuffix","FIL_RGB")
             .put("clinicalValidation",false).put("oldPathsExecuted",false).put("tinyExecuted",false)
             .put("elapsedMs",SystemClock.elapsedRealtime()-start)
         PrecalRigidRadialAudit3250.saveJson(ctx,"${prefix}_AUDIT.json",audit.toString(2))
@@ -283,7 +298,8 @@ internal object WorkMaskPrecalMatch3250 {
         prior:PrecalFrontalPrior3250,odIndex:Int,pm:DnpFacePipeline3250.PupilsMidPack3250,
         irisChecks:List<IrisCheck3250>,
         bridgeA:PointF?,bridgeB:PointF?,prefix:String,accepted:Boolean,reason:String,
-        fit:WorkMaskPrecalGeometry3250.Fit3250,bridge:Float,reference:Float):String {
+        fit:WorkMaskPrecalGeometry3250.Fit3250,bridge:Float,reference:Float,
+        candidateNumbers:DoubleArray):String {
         val r=e.roi3250;val w=r.width();val h=r.height();val header=64
         val priorHeight=max(1,(prior.height3250.toFloat()*w/prior.width3250).roundToInt())
         val evidenceTop=header+priorHeight+header
@@ -296,8 +312,7 @@ internal object WorkMaskPrecalMatch3250 {
                 input.setPixels(row,0,w,0,y,w,1)
             }
             saveImage3250(ctx,input,"${prefix}_INPUT_RGB.png")
-            val irisTop=filTop+h+header
-            val panel=Bitmap.createBitmap(w,irisTop+160,Bitmap.Config.ARGB_8888)
+            val panel=Bitmap.createBitmap(w,filTop+h,Bitmap.Config.ARGB_8888)
             try {
                 val canvas=Canvas(panel);canvas.drawColor(Color.BLACK)
                 val paint=Paint(Paint.ANTI_ALIAS_FLAG)
@@ -369,31 +384,49 @@ internal object WorkMaskPrecalMatch3250 {
                     canvas.drawCircle(p.x-r.left,p.y-r.top+filTop,4f,paint)
                 paint.color=Color.rgb(255,150,0)
                 for(p in listOfNotNull(bridgeA,bridgeB))canvas.drawCircle(p.x,p.y+filTop,4f,paint)
+                val numberStatus=if(accepted)"POSE METRICS"else"CANDIDATE - NOT VALIDATED"
+                text("$numberStatus | DNP OD=${"%.2f".format(candidateNumbers[0])} OI=${"%.2f".format(candidateNumbers[1])}mm",filTop+h-65f)
+                text("Height OD=${"%.2f".format(candidateNumbers[2])} OI=${"%.2f".format(candidateNumbers[3])}mm",filTop+h-46f)
                 text("Final pose px/mm X=${"%.3f".format(prior.pxPerMm3250*pose.sx)} Y=${"%.3f".format(prior.pxPerMm3250*pose.sy)} | inverse used for metrics",filTop+h-27f)
                 text("Bridge RGB=${"%.2f".format(bridge)}mm | Precal=${"%.2f".format(reference)}mm | EXPERIMENTAL",filTop+h-8f)
-                text("IRIS AUDIT: cyan circle=mean of 5 | white cross=native central landmark",irisTop-45f)
-                text("Diagnostic only | pupil metric source=${pm.pupilPick.src} | no flash-based correction",irisTop-26f)
-                text(if(irisChecks.isEmpty())"No paired iris center diagnostics available"else
-                    "Delta mm uses final pose inverse; scale accepted=$accepted",irisTop-7f)
-                for((column,check) in irisChecks.sortedBy {if(it.eye=="OD")0 else 1}.withIndex()) {
-                    val left=column*w/2f+8f;val cropW=64;val cropH=32
+                fun savePart(suffix:String,top:Int,height:Int):Uri {
+                    val part=Bitmap.createBitmap(panel,0,top,w,height)
+                    try {return saveImage3250(ctx,part,"${prefix}_$suffix.png")}
+                    finally {if(part!==panel)part.recycle()}
+                }
+                savePart("PRECAL_FIL",0,header+priorHeight)
+                savePart("RGB_MATCH",evidenceTop-header,header+h)
+                val finalUri=savePart("FIL_RGB",filTop-header,header+h)
+                // Each eye gets its own full-size inspection file, not a strip
+                // at the bottom of a tall contact sheet.
+                for(check in irisChecks) {
+                    val eyeBitmap=Bitmap.createBitmap(512,384,Bitmap.Config.ARGB_8888)
+                    try {
+                    val eyeCanvas=Canvas(eyeBitmap);eyeCanvas.drawColor(Color.BLACK)
+                    val eyePaint=Paint(Paint.ANTI_ALIAS_FLAG).apply {color=Color.WHITE;textSize=16f}
+                    eyeCanvas.drawText("${check.eye} IRIS | cyan circle=mean5 | white cross=LM${check.index}",8f,20f,eyePaint)
+                    eyeCanvas.drawText("Delta=${"%.4f".format(check.deltaPx)}px / ${"%.4f".format(check.deltaMm)}mm",8f,42f,eyePaint)
+                    eyeCanvas.drawText("Diagnostic | final-pose scale accepted=$accepted",8f,62f,eyePaint)
+                    val left=0f;val irisTop=80;val cropW=64;val cropH=32
                     val x=(check.mean.x-cropW/2).roundToInt().coerceIn(0,max(0,photo.width-cropW))
                     val y=(check.mean.y-cropH/2).roundToInt().coerceIn(0,max(0,photo.height-cropH))
                     val src=Rect(x,y,min(photo.width,x+cropW),min(photo.height,y+cropH))
-                    val zoom=min(4f,(w/2f-16f)/src.width())
+                    val zoom=512f/src.width()
                     val dest=RectF(left,irisTop.toFloat(),left+src.width()*zoom,irisTop+src.height()*zoom)
-                    canvas.drawBitmap(photo,src,dest,Paint().apply {isFilterBitmap=false})
+                    eyeCanvas.drawBitmap(photo,src,dest,Paint().apply {isFilterBitmap=false})
                     val mx=left+(check.mean.x-x)*zoom;val my=irisTop+(check.mean.y-y)*zoom
                     val cx=left+(check.central.x-x)*zoom;val cy=irisTop+(check.central.y-y)*zoom
-                    paint.style=Paint.Style.STROKE;paint.strokeWidth=2f;paint.color=Color.CYAN
-                    canvas.drawCircle(mx,my,6f,paint)
-                    paint.color=Color.WHITE
-                    canvas.drawLine(cx-7,cy,cx+7,cy,paint);canvas.drawLine(cx,cy-7,cx,cy+7,paint)
-                    paint.style=Paint.Style.FILL;paint.textSize=15f
-                    canvas.drawText("${check.eye} LM${check.index}: ${"%.3f".format(check.deltaPx)}px / ${"%.3f".format(check.deltaMm)}mm",
-                        left,irisTop+src.height()*zoom+20f,paint)
+                    eyePaint.style=Paint.Style.STROKE;eyePaint.strokeWidth=2f;eyePaint.color=Color.CYAN
+                    eyeCanvas.drawCircle(mx,my,8f,eyePaint)
+                    eyePaint.color=Color.WHITE
+                    eyeCanvas.drawLine(cx-9,cy,cx+9,cy,eyePaint);eyeCanvas.drawLine(cx,cy-9,cx,cy+9,eyePaint)
+                    eyePaint.style=Paint.Style.FILL;eyePaint.textSize=15f
+                    eyeCanvas.drawText("dx=${"%.4f".format(check.deltaXmm)} dy=${"%.4f".format(check.deltaYmm)}mm | pupil source=${pm.pupilPick.src}",
+                        8f,irisTop+src.height()*zoom+24f,eyePaint)
+                    saveImage3250(ctx,eyeBitmap,"${prefix}_IRIS_${check.eye}.png")
+                    } finally {eyeBitmap.recycle()}
                 }
-                return saveImage3250(ctx,panel,"${prefix}_MATCH.png").toString()
+                return finalUri.toString()
             } finally {panel.recycle()}
         } finally {input.recycle()}
     }
