@@ -1,136 +1,94 @@
-# FACE activo: WorkMask -> RGB -> Precal -> medidas
+# FACE: WorkMask, RGB, Precal y pose final editable
 
-La rama usa exclusivamente `WorkMaskPrecalMatch3250` tras landmarks y asignación
-de pupilas. No ejecuta la proyección anterior, comparaciones, barridos radiales,
-EdgeMap gris, ni el trabajo ONNX de Tiny/EVF. Sus implementaciones quedan en el
-repositorio para que el experimento sea reversible.
+El camino activo es `WorkMaskPrecalMatch3250`, después de landmarks y pupilas.
+Tiny/ONNX, proyecciones anteriores, radial y comparaciones siguen fuera del flujo.
+WorkMask es límite de búsqueda; ni su contorno ni su caja definen la escala.
+Los gradientes se calculan sobre RGB original antes de aplicar ese límite.
+GrabCut y su morfología no se modifican en este cambio.
 
-1. GrabCut conserva las reglas de la workMask antigua; devuelve sus datos sin
-   exportar los tres dibujos anteriores.
-2. Los gradientes Di Zenzo y el residual/transición Lab se calculan sobre RGB
-   original. WorkMask selecciona después la evidencia: no se fabrica un borde
-   negro en su límite. Ojos se excluyen y cejas conservan el tratamiento ambiguo.
-3. Se proyecta la evidencia observada `fitBinaryUri3250` de Precal y se busca
-   dónde coincide con el RGB dentro de WorkMask. No hay IoU, comparación de áreas
-   ni ajuste contra la frontera verde. La semilla alinea el punto medio de los
-   contactos nasales observados de Precal con la midline oficial de los ROI, en
-   `bridgeRowYpxGlobalForRoi`. La escala inicial es el cociente entre distancia
-   pupilar en la foto y distancia entre centros de FIL en Precal. Es una estimación
-   de arranque: no supone que las pupilas coincidan con esos centros ni calibra las
-   medidas. Se prueban escalas comunes 0,70/0,85/1,00/1,20/1,40 de esa estimación;
-   la escala final se busca por coincidencias RGB. Ni la caja de WorkMask ni la caja
-   de bordes RGB filtrados por ella aportan centro o escala inicial. El arranque
-   queda en `phase=SEED` y en `seedSourceToRoiAffine2x3` del JSON.
-   La función maximiza coincidencias positivas, balanceadas por sectores, con
-   recompensa `(1-(distancia/radio)^2)^2` dentro del radio y cero fuera. Fragmentos
-   ausentes o lejanos no ejercen atracción mediante su distancia. La tolerancia
-   baja de 1,5 a 0,35 mm equivalentes durante la búsqueda (mínimo final 1 px).
-   Hay una transformación común para ambos aros: traslación, rotación y escala
-   uniforme inicial. Se permite X/Y diferente si mejora el soporte al menos 3%
-   relativo y 0,01 absoluto, comparando al mismo radio final para ambas poses.
-   El encaje del frente no tiene traslación ni escala independientes por ojo.
-   Las dimensiones originales del FIL en mm se conservan.
-4. La misma transformación transporta ambos FIL, conservando sus ubicaciones
-   en Precal. El FIL final entregado a FACE aporta las dimensiones compensadas;
-   la compensación no se vuelve a aplicar como factor de salida.
-5. Las medidas usan la transformación inversa hacia el plano de referencia de
-   Precal y ambos FIL transportados con esa misma pose. La escala sale de la pose final
-   sobre RGB: se transporta una unidad métrica en cada eje para obtener px/mm X/Y.
-   No se divide una altura por la escala horizontal.
+## Registro y corrección común
 
-## Autoridad de pose: Precal completo
+El punto medio del puente observado de Precal arranca sobre la midline oficial
+ROI en `bridgeRowYpxGlobalForRoi`. La escala inicial viene de distancia pupilar /
+distancia entre centros de FIL de Precal; es solo una estimación. La búsqueda
+compara evidencia de Precal con RGB dentro de WorkMask, mediante soporte positivo
+por sectores. Una única matriz transporta todo el frente y los FIL. Se permite
+anisotropía común; no hay giros independientes por ojo.
 
-Los dos FIL conservan sus colocaciones y ángulos originales dentro de Precal.
-La búsqueda ajusta la correspondencia del frente observado de Precal contra RGB:
-una traslación, un giro y escalas X/Y comunes. Después se aplica esa misma matriz
-a ambos FIL, sin otro giro, desplazamiento o ajuste por ojo.
-`WorkMaskFilRotation3250.check3250` no se llama desde el camino activo; su archivo
-queda fuera del flujo, de modo que sus límites +/-3 o +/-7 no intervienen.
-Log `phase=FIL_POSE`; JSON `perEyeFilRotationEnabled=false` y
-`filPoseSource=PRECAL_PLACEMENTS_COMMON_RGB_TRANSFORM`. Las métricas y el puente
-usan exclusivamente esta pose común. El dibujo no muestra candidatos angulares
-posteriores al encaje del frente.
+Tras el match se buscan los dos contactos nasales RGB cerca de los contactos
+observados de Precal. Si el puente crudo es finito, positivo y difiere de su
+referencia como máximo `max(0,5 mm, 5%)`, se calcula:
 
-## El puente es un control, no una constante de salida
+`factor = puenteRGBConPoseCruda / puentePrecal`
 
-La referencia en mm es `prior.bridgeGapMm3250`. Se buscan contactos RGB cerca
-de los contactos INNER observados que definieron el boxing de Precal, transportados
-con la pose registrada, y se convierte su separación
-mediante la inversa. Se guarda referencia, observado y diferencia. Los píxeles del
-cuerpo central del puente se excluyen del objetivo de registro. No se calibra con
-el puente ni se sustituye el observado por la referencia. Los extremos del FIL
-se guardan como diagnóstico separado; no reemplazan esos contactos observados.
-La separación a la
-altura pupilar no se publica como puente boxing. No se presupone que deba reducirse.
+Se multiplican las escalas X/Y comunes por ese factor alrededor del punto medio
+del puente registrado. Ambos FIL y sus centros viajan con la misma corrección.
+No se fija 2,7%: el cociente se calcula en cada toma. La corrección requiere que
+el match crudo haya pasado los controles bilaterales (6/8 sectores por aro con
+40% de soporte sectorial), sin estar en el límite de búsqueda. Puede publicar
+métricas experimentales si el único rechazo crudo fue cobertura total <60%.
+Una pupila ausente no genera métricas oculares; las presentes deben estar en FIL.
 
-## Criterios experimentales explícitos
+**El puente ahora calibra la escala.** Su igualdad posterior con la referencia
+no es una validación independiente. El JSON conserva puente antes de corrección,
+factor, matrices, puntajes, sectores, cobertura, coincidencias y error del match
+crudo y del corregido. El fit corregido se vuelve a evaluar contra el mismo RGB.
+No se convierte un rechazo RGB de cobertura en un match aceptado; el estado de
+medición es `EXPERIMENTAL_BRIDGE_SCALE`, nunca una validación clínica.
 
-- Cobertura RGB >= 60% dentro de 0,35 mm equivalentes; >= 6 de 8 sectores por aro
-  con cobertura sectorial >= 40%. No se exige coincidencia completa de Precal.
-  El residual se informa únicamente sobre coincidencias; los tramos ausentes
-  no forman parte de un error medio que tire del ajuste. La tolerancia final
-  se fija desde la estimación independiente de arranque y no crece al agrandar una pose candidata.
-- Una pose al límite del intervalo de búsqueda no autoriza medidas.
-- El puente RGB requiere ambos contactos, buscados hasta 0,8 mm equivalentes;
-  diferencia frente a Precal <= max(0,5 mm, 5% de la referencia).
-- Pupila medida dentro del FIL registrado. Una pupila ausente no genera DNP.
+## Métricas, Results y corrección manual
 
-Estos umbrales son de este ensayo, no validación clínica ni repetibilidad probada.
-Si no se cumplen, se guarda el encaje REJECTED y las métricas quedan en NaN;
-no se usa otro camino de cálculo como fallback.
+`WorkMaskMetricFrame3250` guarda la inversa afín desde la foto GLOBAL orientada
+hasta los milímetros de Precal. Las métricas automáticas y manuales usan esa
+misma conversión, incluidas anisotropía, giro y espejo. Se conservan las unidades
+físicas del FIL. No hay un segundo factor Z de salida.
 
-Se guardan archivos separados en `Pictures/medirDNP`, con prefijo `WORKMATCH_<id>`:
+Results vuelve a usar `DnpResultsRoiRenderer3250`: recortes por ojo hasta midline,
+puntos del FIL corregido, pupilas, altura y diámetro útil. En este camino el FIL
+se dibuja amarillo y el diámetro métrico se transporta por la misma matriz,
+por lo que puede verse elíptico bajo anisotropía. El puente se dibuja con los
+contactos RGB usados, sin sustituirlos por otra separación nasal del FIL.
 
-- `_MASK_GRABCUT_RAW.png`: binario inmediatamente después de GrabCut, antes de
-  cierre, apertura, selección de componentes, relleno y dilatación.
-- `_MASK_WORK_FINAL.png`: WorkMask exacta que limita la evidencia RGB.
+El snapshot manual usa schema 3 y fuente `WORKMASK_RGB_FINAL_POSE`; guarda foto
+color, FIL global corregido, pupilas, midline, ambos contactos e inversa global
+foto->mm. El botón de ajuste abre esa misma geometría. BOX modifica los cuatro
+límites sin giro nuevo y conserva la calibración de la pose final. El recálculo
+y render de estas sesiones no entran por V10/Z. Schema 2 conserva su ruta previa.
+Results marca que la medición experimental tiene escala ajustada por puente.
+
+La captura suministrada dio factor de puente 1,027036 y factor hipotético de
+landmarks `1+DeltaZ=1,022049`. No se multiplican entre sí. El Z normalizado no
+se interpreta como distancia al vértice medida ni se aplica automáticamente.
+
+## Archivos y logs
+
+En `Pictures/medirDNP`, separados y con el mismo prefijo `WORKMATCH_<id>`:
+
+- `_MASK_GRABCUT_RAW.png`: binario después de GrabCut.
+- `_MASK_WORK_FINAL.png`: binario tras morfología, componentes, relleno y grow4.
 - `_INPUT_RGB.png`: RGB limitado por WorkMask.
-- `_PRECAL_FIL.png`: máscara observada original de Precal con FIL y ángulos.
-- `_RGB_MATCH.png`: evidencia RGB cian sobre negro, Precal magenta y coincidencias blancas.
-- `_FIL_RGB.png`: ambos FIL de Precal transportados con la pose común sobre RGB
-  atenuado, amarillo/verde según aceptación. Es la imagen que abre Results.
-- `_IRIS_OD.png` y `_IRIS_OI.png`: una ampliación por ojo con datos disponibles;
-  círculo cian = promedio actual de cinco landmarks, cruz blanca = central nativo.
+- `_PRECAL_FIL.png`: Precal con colocaciones originales de FIL.
+- `_RGB_MATCH.png`: RGB cian, muestras proyectadas sin apoyo magenta y apoyadas blancas.
+- `_FIL_RGB.png`: diagnóstico de pose corregida y métricas candidatas.
+- `_IRIS_OD.png`, `_IRIS_OI.png`: ampliaciones del promedio de cinco puntos y centro nativo.
 
-No se exporta una lámina combinada ni `_MATCH.png`. Cada vista de ROI conserva
-su tamaño y cabecera de 64 px, salvo los dos binarios de máscara: no tienen
-cabecera ni reescalado y comparten las mismas coordenadas y dimensiones del ROI.
-Ambos se guardan inmediatamente después de construir WorkMask, antes del match,
-para que un fallo posterior también deje la pareja. Un error de exportación se
-loguea y no cambia la máscara ni el cálculo. Log `phase=MASK_STAGES` registra
-píxeles crudos/finales, añadidos y eliminados con el mismo identificador.
-Las ampliaciones del iris son independientes,
-512x384, con interpolación visual desactivada. El JSON conserva coordenadas ROI
-sin cabeceras y enumera los archivos producidos. No se borran capturas anteriores.
-`_AUDIT.json` se guarda en `Download/medirDNP`; log general `WORKMATCH3250`.
+No hay lámina combinada. Los binarios no tienen cabecera ni reescalado. Los dos
+se guardan antes del match, aunque este falle. Results usa además el recorte
+habitual en caché, cuya URI figura en el JSON. El snapshot editable también queda
+en caché y se entrega al launcher existente de Results.
 
-Los números candidatos DNP, alturas, PN y diámetros se guardan en
-`candidateMetrics` del JSON; DNP y alturas también se muestran en `_FIL_RGB.png`.
-El log `WORKMATCH_METRICS3250` registra esos valores con `accepted` y el motivo.
-Si el encaje está rechazado, son diagnósticos NO VALIDADOS: las métricas oficiales
-siguen en NaN. El puente observado no se sustituye por la separación geométrica
-entre FIL ni por su referencia.
+`Download/medirDNP/WORKMATCH_<id>_AUDIT.json` conserva la auditoría.
+Logs: `WORKMATCH3250 phase=SEED`, `phase=BRIDGE_SCALE`, `phase=FIL_POSE`,
+`WORKMATCH_METRICS3250`, `MANUAL_WORKMATCH_METRICS3250`, `phase=MASK_STAGES`.
 
-La comparación del iris conserva las parejas al ordenar visualmente 468/473.
-Registra separación px y componentes mm con la inversa de la pose final;
-si el encaje no está aceptado, esa escala es provisional.
-Log `IRIS_CENTER_AUDIT3250`; JSON `irisCenterChecks`. Se omiten ojos declarados
-ausentes. Estas alternativas no cambian pupilas usadas, DNP, versión de MediaPipe
-ni modelo. El reflejo del flash no define el centro.
+La selección de centro del iris y el modelo MediaPipe no cambian. El flash no
+se toma como centro pupilar. La corrección no modifica la captura Precal ni sus
+compensaciones previas. Los límites anatómicos/continuidad de WorkMask siguen
+pendientes de un experimento separado.
 
-La compilación completa y la evaluación física/repetibilidad quedan para el
-teléfono, conforme a la instrucción del usuario. La compilación aislada de los
-módulos nuevos solo verifica tipos y sintaxis.
-
-## Continuidad de WorkMask: alcance de esta corrección
-
-Esta corrección cambia el anclaje y la escala inicial del match; no recorta ni
-reconstruye GrabCut. Una fuga todavía puede añadir ruido RGB o una máscara corta
-puede ocultar evidencia verdadera. Por eso no se promete un encaje válido solo
-por corregir el arranque; siguen vigentes los controles de soporte y puente.
-
-Propuesta para el próximo control de máscara: continuidad de los extremos por
-filas, comparados respecto de la midline con tolerancia de pose. El óvalo facial
-con margen sirve de límite lateral, pero incluye la mejilla y no evita una fuga
-hacia abajo. No se fuerza simetría bilateral ni se convierte el límite anatómico
-en borde del aro. No se implementa todavía un recorte por landmarks.
+Verificación: compilación aislada de registro, matriz métrica, sesión manual y
+renderer; pruebas numéricas con giro, anisotropía, espejo, escala por puente,
+round-trip schema3, compatibilidad schema2, igualdad auto/manual y edición BOX
+real sin aplicar otra vez Z. Se incluye `WorkMaskMetricFrame3250Test` para el
+entorno Robolectric existente. Compilación de APK, render y captura física se
+comprueban en el teléfono; estas pruebas no establecen exactitud óptica.

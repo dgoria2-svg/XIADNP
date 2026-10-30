@@ -417,18 +417,27 @@ class ManualBoxActivity3250 : ComponentActivity() {
                 metricReasonOi3250=corrected3250.metricReasonOi3250,
                 dbgPath3250=null
             )
-            val rawMetrics3250=DnpFaceMetrics3250.computeMetricsFromDimensions3250(
-                imageW=s3250.imageW,imageH=s3250.imageH,pm=pm3250,fit=fit3250,
-                pupilSrc=s3250.pupilSource,
-                bridgeFit3250=fit3250.copy(pxPerMmOd3250=s3250.od.sourceScale,pxPerMmOi3250=s3250.oi.sourceScale)
-            )
-            val metrics3250=V10DepthPlaneZAudit3250.applyAuthorizedFactors3250(
-                baseline3250=rawMetrics3250,
-                factorZ3250=initial3250.metricZFactor3250
-            )
+            val metrics3250=s3250.metricFrame3250?.metrics3250(
+                od3250,oi3250,s3250.od.pupil,s3250.oi.pupil,s3250.odReal,s3250.oiReal,
+                s3250.midA,s3250.midB,s3250.pupilSource,s3250.bridgeContactsGlobal3250,
+                "MANUAL_EXPERIMENTAL_BRIDGE_SCALE","MANUAL_BOX_ON_CORRECTED_COMMON_POSE"
+            ) ?: run {
+                val rawMetrics3250=DnpFaceMetrics3250.computeMetricsFromDimensions3250(
+                    imageW=s3250.imageW,imageH=s3250.imageH,pm=pm3250,fit=fit3250,
+                    pupilSrc=s3250.pupilSource,
+                    bridgeFit3250=fit3250.copy(pxPerMmOd3250=s3250.od.sourceScale,pxPerMmOi3250=s3250.oi.sourceScale)
+                )
+                val legacyMetrics3250=V10DepthPlaneZAudit3250.applyAuthorizedFactors3250(
+                    baseline3250=rawMetrics3250,
+                    factorZ3250=initial3250.metricZFactor3250
+                )
+                legacyMetrics3250
+            }
             DnpResultsRoiRenderer3250.renderAndSaveFinalRois3250(
                 ctx=this,stillBmp=bitmap3250,pm=pm3250,fit=fit3250,
-                metrics=metrics3250,orderId3250="manual"
+                metrics=metrics3250,orderId3250="manual",
+                metricFrame3250=s3250.metricFrame3250,
+                bridgeContactsGlobal3250=s3250.bridgeContactsGlobal3250
             )
         } finally {
             bitmap3250.recycle()

@@ -151,6 +151,41 @@ internal object WorkMaskPrecalGeometry3250 {
             isotropic.second,aniso.second,totalHits,samples.size,matchRadius,matchedSamples,seedPose)
     }
 
+    /** Re-evaluate the same RGB evidence after the explicit common correction. */
+    fun recheck3250(e:WorkMaskRgbEvidence3250.Evidence3250,samples:List<Sample3250>,
+        base:Fit3250,pose:Pose3250,sourcePpm:Float):Fit3250 {
+        val w=e.roi3250.width();val h=e.roi3250.height();val radius=base.matchRadiusPx
+        val count=IntArray(16);val hits=IntArray(16);val matched=BooleanArray(samples.size)
+        var sum=0f;var score=0f;var total=0
+        for(s in samples)count[s.group]++
+        val active=count.count {it>0}
+        for((k,s)in samples.withIndex()) {
+            val p=pose.map(s.p)
+            if(p.x<0f||p.y<0f||p.x>=w-1||p.y>=h-1)continue
+            val x=p.x.toInt();val y=p.y.toInt();val i=y*w+x
+            if(e.mask3250[i].toInt()==0)continue
+            val fx=p.x-x;val fy=p.y-y
+            val d=e.distances3250[i]*(1-fx)*(1-fy)+e.distances3250[i+1]*fx*(1-fy)+
+                e.distances3250[i+w]*(1-fx)*fy+e.distances3250[i+w+1]*fx*fy
+            if(d<=radius) {
+                matched[k]=true;hits[s.group]++;total++;sum+=d
+                val near=1f-(d/radius)*(d/radius);score+=near*near/(active*count[s.group])
+            }
+        }
+        val sectors=(0 until 16).map {if(count[it]>=4)hits[it].toFloat()/count[it]else 0f}
+        val supported=listOf((0 until 8).count {sectors[it]>=.4f},(8 until 16).count {sectors[it]>=.4f})
+        val coverage=total.toFloat()/samples.size
+        val reason=when {
+            base.reason=="POSE_AT_SEARCH_BOUNDARY"||base.reason=="NO_FINITE_POSE"->base.reason
+            supported.any {it<6}->"INSUFFICIENT_RGB_SECTORS"
+            coverage<.60f->"INSUFFICIENT_RGB_COVERAGE"
+            else->"RGB_MATCH"
+        }
+        return base.copy(pose=pose,coincidenceScore=score,coverage=coverage,sectors=sectors,
+            supportedSectors=supported,meanErrorMm=if(total>0)sum/total/(sourcePpm*sqrt(pose.sx*pose.sy))else Float.NaN,
+            accepted=reason=="RGB_MATCH",reason=reason,matchedCount=total,matchedSamples=matched)
+    }
+
     /** A bridge endpoint is observed in RGB near a predicted nasal boxing contact.
      * No value of the reference bridge participates in this nearest-edge lookup. */
     fun observed3250(expected:PointF,e:WorkMaskRgbEvidence3250.Evidence3250,radius:Float):PointF? {

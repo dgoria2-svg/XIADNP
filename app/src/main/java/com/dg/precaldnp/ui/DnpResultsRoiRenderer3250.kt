@@ -61,7 +61,9 @@ object DnpResultsRoiRenderer3250 {
         pm: DnpFacePipeline3250.PupilsMidPack3250,
         fit: DnpFacePipeline3250.FitPack3250,
         metrics: DnpMetrics3250,
-        orderId3250: String
+        orderId3250: String,
+        metricFrame3250: WorkMaskMetricFrame3250? = null,
+        bridgeContactsGlobal3250: List<PointF> = emptyList()
     ): String? {
         val wFull = stillBmp.width
         val hFull = stillBmp.height
@@ -279,12 +281,12 @@ object DnpResultsRoiRenderer3250 {
 
         // FIL de V10 (mismos puntos y coordenadas que el BOX individual).
         // Solamente overlay visual experimental: NO modifica métricas/pose.
-        if (SHOW_FIL_POSE_AUDIT_3250) {
+        if (SHOW_FIL_POSE_AUDIT_3250 || metricFrame3250 != null) {
             val magentaFil3250 = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                color = 0xFFFF20C0.toInt()
+                color = if(metricFrame3250!=null)Color.YELLOW else 0xFFFF20C0.toInt()
                 style = Paint.Style.STROKE
                 strokeWidth = (baseStroke * 0.75f).coerceAtLeast(2f)
-                pathEffect = DashPathEffect(floatArrayOf(10f, 7f), 0f)
+                pathEffect = if(metricFrame3250!=null)null else DashPathEffect(floatArrayOf(10f, 7f), 0f)
             }
             for (tile3250 in listOf(tileOd, tileOi)) {
                 val pts3250 = tile3250.placed ?: continue
@@ -321,7 +323,8 @@ object DnpResultsRoiRenderer3250 {
         // Usa la misma función que V10OutputSelection y el BOX manual.
         fun drawHeight(p: PointF?, bottomY: Float?, tile: Tile3250) {
             if (p == null) return
-            val pupilXBottom3250 =
+            val metricBottom3250=metricFrame3250?.bottom3250(tile.placed.orEmpty(),p)
+            val pupilXBottom3250 = metricBottom3250?.y ?:
                 DnpFilVerticalHeight3250.lowerYAtPupilX3250(tile.placed, p)
             Log.d(TAG, "RENDER_ALT_CONTRACT3250[${tile.label}] " +
                 "metricBottomY=$bottomY renderBottomY=$pupilXBottom3250 " +
@@ -331,8 +334,9 @@ object DnpResultsRoiRenderer3250 {
             val x = mapX(p.x, tile)
             val y0 = mapY(p.y, tile)
             val y1 = mapY(pupilXBottom3250, tile)
-            c.drawLine(x, y0, x, y1, paintOrange)
-            c.drawLine(x - 16f, y1, x + 16f, y1, paintOrange)
+            val bottomX3250=metricBottom3250?.let {mapX(it.x,tile)}?:x
+            c.drawLine(x, y0, bottomX3250, y1, paintOrange)
+            c.drawLine(bottomX3250 - 16f, y1, bottomX3250 + 16f, y1, paintOrange)
         }
         if(metrics.heightOdMm.isFinite()) drawHeight(tileOd.pupil, tileOd.rimBottomY, tileOd)
         if(metrics.heightOiMm.isFinite()) drawHeight(tileOi.pupil, tileOi.rimBottomY, tileOi)
@@ -356,6 +360,25 @@ object DnpResultsRoiRenderer3250 {
             val fx = mapX(far.x, tile)
             val fy = mapY(far.y, tile)
 
+            if(metricFrame3250!=null) {
+                val pMm3250=metricFrame3250.toMm3250(pupil)
+                val source3250=placed.map(metricFrame3250::toMm3250)
+                val farMm3250=source3250.maxByOrNull {hypot((it.x-pMm3250.x).toDouble(),(it.y-pMm3250.y).toDouble())}?:return
+                val radiusMm3250=hypot((farMm3250.x-pMm3250.x).toDouble(),(farMm3250.y-pMm3250.y).toDouble())+1.0
+                val path3250=Path()
+                for(k3250 in 0..128) {
+                    val angle3250=k3250*2.0*Math.PI/128
+                    val global3250=metricFrame3250.toGlobal3250(PointF(
+                        (pMm3250.x+radiusMm3250*kotlin.math.cos(angle3250)).toFloat(),
+                        (pMm3250.y+radiusMm3250*kotlin.math.sin(angle3250)).toFloat()))
+                    if(k3250==0)path3250.moveTo(mapX(global3250.x,tile),mapY(global3250.y,tile))
+                    else path3250.lineTo(mapX(global3250.x,tile),mapY(global3250.y,tile))
+                }
+                path3250.close();c.drawPath(path3250,paintOrange)
+                val farGlobal3250=metricFrame3250.toGlobal3250(farMm3250)
+                c.drawLine(cx,cy,mapX(farGlobal3250.x,tile),mapY(farGlobal3250.y,tile),paintOrange)
+                return
+            }
             val rBasePx = hypot((far.x - pupil.x).toDouble(), (far.y - pupil.y).toDouble()).toFloat()
             val extraPx = eyePxPerMm.toFloat() // +1 mm de radio = +2 mm de diámetro
             val rPx = (rBasePx + extraPx).coerceIn(6f, 2000f)
@@ -449,7 +472,14 @@ object DnpResultsRoiRenderer3250 {
             pupilX = oiPupil?.x
         )
 
-        if (metrics.bridgeRawMm3250.isFinite() && nasalOdX != null && nasalOiX != null) {
+        if(metricFrame3250!=null&&bridgeContactsGlobal3250.size==2) {
+            val pair3250=bridgeContactsGlobal3250.map {p3250->
+                val tile3250=if(p3250.x<midRef)tilesVisual[0]else tilesVisual[1]
+                PointF(mapX(p3250.x,tile3250),mapY(p3250.y,tile3250))
+            }
+            c.drawLine(pair3250[0].x,pair3250[0].y,pair3250[1].x,pair3250[1].y,paintOrange)
+            for(p3250 in pair3250)c.drawLine(p3250.x,p3250.y-12f,p3250.x,p3250.y+12f,paintOrange)
+        } else if (metrics.bridgeRawMm3250.isFinite() && nasalOdX != null && nasalOiX != null) {
             val xOd = mapX(nasalOdX, tileOd)
             val xOi = mapX(nasalOiX, tileOi)
 

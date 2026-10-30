@@ -93,7 +93,9 @@ object ManualBoxSession3250 {
         // No participa del calculo. Solo render y edición.
         val photoLeft: Int = 0,
         val photoTop: Int = 0,
-        val photoJpeg: ByteArray = byteArrayOf()
+        val photoJpeg: ByteArray = byteArrayOf(),
+        val metricFrame3250: WorkMaskMetricFrame3250? = null,
+        val bridgeContactsGlobal3250: List<PointF> = emptyList()
     )
     data class Fit3250(
         val ok: Boolean, val reason: String, val contour: List<PointF> = emptyList(),
@@ -128,7 +130,10 @@ object ManualBoxSession3250 {
             .put("fil",pts(e.baseFil)).put("official",pts(e.officialFilGlobal))
             .put("pupil",point(e.pupil)).put("scale",e.sourceScale.toDouble())
             .put("box",e.autoBox.json())
-        val j=JSONObject().put("schema",2).put("evidenceSource3250",COMPOSED_SOURCE_3250)
+        val j=JSONObject().put("schema",if(s.metricFrame3250==null)2 else 3)
+            .put("evidenceSource3250",if(s.metricFrame3250==null)COMPOSED_SOURCE_3250 else "WORKMASK_RGB_FINAL_POSE")
+            .put("globalToMm3250",s.metricFrame3250?.let {JSONArray(it.globalToMm3250)}?:JSONObject.NULL)
+            .put("bridgeContactsGlobal3250",pts(s.bridgeContactsGlobal3250))
             .put("w",s.imageW).put("h",s.imageH)
             .put("hbox",s.hboxMm.toDouble())
             .put("midA",point(s.midA)).put("midB",point(s.midB))
@@ -146,7 +151,8 @@ object ManualBoxSession3250 {
         return try {
         val j=JSONObject(GZIPInputStream(File(path).inputStream()).bufferedReader()
             .use{it.readText()})
-        require(j.getInt("schema")==2 && j.optString("evidenceSource3250")==COMPOSED_SOURCE_3250) {
+        val workmatch3250=j.getInt("schema")==3&&j.optString("evidenceSource3250")=="WORKMASK_RGB_FINAL_POSE"
+        require(workmatch3250 || (j.getInt("schema")==2 && j.optString("evidenceSource3250")==COMPOSED_SOURCE_3250)) {
             "manual_session_requires_registered_precal_rgb_composition_repeat_capture"
         }
         fun eye(o:JSONObject):Eye3250 {
@@ -168,7 +174,13 @@ object ManualBoxSession3250 {
             eye(j.getJSONObject("od")),eye(j.getJSONObject("oi")),
             j.optInt("photoLeft",0),j.optInt("photoTop",0),
             j.optString("photoJpeg","").takeIf { it.isNotEmpty() }
-                ?.let { Base64.decode(it,Base64.DEFAULT) } ?: byteArrayOf()
+                ?.let { Base64.decode(it,Base64.DEFAULT) } ?: byteArrayOf(),
+            metricFrame3250=if(workmatch3250)j.getJSONArray("globalToMm3250").let {a->
+                WorkMaskMetricFrame3250((0 until a.length()).map {a.getDouble(it)})
+            }else null,
+            bridgeContactsGlobal3250=if(workmatch3250)points(j.getJSONArray("bridgeContactsGlobal3250")).also {
+                require(it.size==2&&it.all {p->p.x.isFinite()&&p.y.isFinite()})
+            }else emptyList()
         )
     }catch(t:Throwable){Log.e(TAG,"snapshotLoadFailed",t);null}
     }
@@ -250,6 +262,24 @@ object ManualBoxSession3250 {
             else e.officialFilGlobal
         val od=placed(s.od);val oi=placed(s.oi)
         if(od.size<16||oi.size<16)return null
+        s.metricFrame3250?.let {frame->
+            val m=frame.metrics3250(od,oi,s.od.pupil,s.oi.pupil,s.odReal,s.oiReal,
+                s.midA,s.midB,s.pupilSource,s.bridgeContactsGlobal3250,
+                "MANUAL_EXPERIMENTAL_BRIDGE_SCALE","MANUAL_BOX_ON_CORRECTED_COMMON_POSE")
+            Log.i(TAG,"MANUAL_WORKMATCH_METRICS3250 pxmmX=${frame.pxPerMmX3250} " +
+                "pxmmY=${frame.pxPerMmY3250} zApplied=false dnpOd=${m.dnpOdMm} dnpOi=${m.dnpOiMm}")
+            return initial.copy(pxPerMmFace3250=m.pxPerMmFaceD,
+                pxPerMmOd3250=m.pxPerMmOd3250,pxPerMmOi3250=m.pxPerMmOi3250,
+                dnpOdMm=m.dnpOdMm,dnpOiMm=m.dnpOiMm,altOdMm=m.heightOdMm,altOiMm=m.heightOiMm,
+                diamUtilOdMm=m.diamUtilOdMm,diamUtilOiMm=m.diamUtilOiMm,
+                puenteMm=m.bridgeMm,puenteOmaMm3250=m.bridgeOmaMm,
+                puenteRawMm3250=m.bridgeRawMm3250,bridgeSource3250=m.bridgeSource3250,
+                puentePupilLineMm3250=m.bridgePupilLineMm,puenteDnpMm3250=m.bridgeDnpMm,
+                metricStatusOd3250=m.metricStatusOd3250,metricStatusOi3250=m.metricStatusOi3250,
+                metricSourceOd3250=m.metricSourceOd3250,metricSourceOi3250=m.metricSourceOi3250,
+                metricReasonOd3250=m.metricReasonOd3250,metricReasonOi3250=m.metricReasonOi3250,
+                metricZFactor3250=1.0,zResearchMetrics3250="WORKMATCH_MANUAL_COMMON_INVERSE_NO_EXTRA_Z")
+        }
         // El px/mm HORIZONTAL ya fue calibrado: corregir el BOX cambia la
         // proyección en píxeles, NO la escala de la cámara ni la pose.
         // Confirmar una caja no convierte un espejo en evidencia ocular.

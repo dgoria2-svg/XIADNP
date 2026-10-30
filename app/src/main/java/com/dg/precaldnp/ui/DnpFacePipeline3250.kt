@@ -490,6 +490,7 @@ object DnpFacePipeline3250 {
                     originalUriStr = savedUri.toString(), dbgPath3250 = null,
                     metrics = result3250.metrics3250,
                     finalAnnotatedUriStr3250 = result3250.annotated3250,
+                    manualBoxSnapshotPath3250 = result3250.manualSnapshot3250,
                     metricZFactor3250 = 1.0,
                     zResearchMetrics3250 = "WORKMATCH accepted=${result3250.accepted3250} reason=${result3250.reason3250}"
                 )

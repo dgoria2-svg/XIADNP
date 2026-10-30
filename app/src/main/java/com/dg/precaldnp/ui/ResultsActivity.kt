@@ -499,6 +499,8 @@ class ResultsActivity : ComponentActivity() {
     }
 
     private fun bridgeEvaluationText3250(r: MeasurementResult): String {
+        if(r.bridgeSource3250=="WORKMATCH_BRIDGE_CALIBRATED")
+            return "Medición experimental · escala ajustada por puente · %.2f px/mm".format(Locale.US,r.pxPerMmFace3250)
         fun f(x: Double) = if(x.isFinite()) String.format(Locale.US,"%.2f",x) else "-"
         val origin3250=getString(when(r.bridgeSource3250) {
             "XY_MIRROR_ESTIMATE" -> R.string.results_bridge_mirrored
