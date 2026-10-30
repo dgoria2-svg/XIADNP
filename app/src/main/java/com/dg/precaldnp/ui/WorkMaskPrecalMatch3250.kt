@@ -46,7 +46,11 @@ internal object WorkMaskPrecalMatch3250 {
         val fitStart=SystemClock.elapsedRealtime()
         val fit=WorkMaskPrecalGeometry3250.fit3250(evidence,template.samples,template.bounds,prior.pxPerMm3250,roll)
         val pose=fit.pose;val ppm=prior.pxPerMm3250
-        val mapped=template.fils.map {poly->poly.map(pose::map)}
+        val angular=template.fils.mapIndexed {index,poly->
+            WorkMaskFilRotation3250.check3250(evidence,pose,poly,template.centers[index],fit.matchRadiusPx)
+        }
+        val sourceFils=angular.map {it.selectedFil}
+        val mapped=sourceFils.map {poly->poly.map(pose::map)}
         val r=evidence.roi3250
         fun local(p:PointF)=PointF(p.x-r.left,p.y-r.top)
         fun source(p:PointF)=pose.inverse(local(p))
@@ -64,7 +68,7 @@ internal object WorkMaskPrecalMatch3250 {
         val observedRight=WorkMaskPrecalGeometry3250.observed3250(pose.map(rightNasal),evidence,radius)
         val bridge=if(observedLeft!=null&&observedRight!=null)
             abs(pose.inverse(observedRight).x-pose.inverse(observedLeft).x)/ppm else Float.NaN
-        val sourceBridge=abs(template.fils[sourceRight].minOf {it.x}-template.fils[sourceLeft].maxOf {it.x})/ppm
+        val sourceBridge=abs(sourceFils[sourceRight].minOf {it.x}-sourceFils[sourceLeft].maxOf {it.x})/ppm
         val sourceObservedBridge=abs(rightNasal.x-leftNasal.x)/ppm
         val bridgeDelta=bridge-prior.bridgeGapMm3250
         val bridgeTolerance=max(.5f,prior.bridgeGapMm3250*.05f)
@@ -75,11 +79,25 @@ internal object WorkMaskPrecalMatch3250 {
         val odSourceIndex=if(abs(pose.map(template.centers[0]).x-local(pm.pupilOdForRoi).x)<
             abs(pose.map(template.centers[1]).x-local(pm.pupilOdForRoi).x))0 else 1
         val oiSourceIndex=1-odSourceIndex
+        val angularAudit=JSONArray()
+        for(index in angular.indices) {
+            val check=angular[index];val side=if(index==odSourceIndex)"OD"else"OI"
+            val originalAngle=Math.toDegrees((if(index==0)prior.left3250 else prior.right3250).angleRad3250.toDouble())
+            Log.i(TAG,"phase=FIL_ANGLE side=$side sourceIndex=$index priorAngleDeg=$originalAngle " +
+                "candidateDeltaSourceDeg=${check.candidateDeg} appliedDeltaSourceDeg=${check.appliedDeg} " +
+                "before=${check.beforeScore} after=${check.afterScore} coverage=${check.afterCoverage} " +
+                "sectors=${check.supportedSectors} applied=${check.applied} reason=${check.reason} centersAndScaleFixed=true")
+            angularAudit.put(JSONObject().put("eye",side).put("sourceIndex",index).put("priorAngleDeg",originalAngle)
+                .put("candidateDeltaSourceDeg",num(check.candidateDeg)).put("appliedDeltaSourceDeg",num(check.appliedDeg))
+                .put("beforeScore",num(check.beforeScore)).put("afterScore",num(check.afterScore))
+                .put("beforeCoverage",num(check.beforeCoverage)).put("afterCoverage",num(check.afterCoverage))
+                .put("supportedSectors",check.supportedSectors).put("applied",check.applied).put("reason",check.reason))
+        }
         data class Eye(val real:Boolean,val inside:Boolean,val dnp:Double,val height:Double,val pn:Double,val diameter:Double)
         val midA=source(pm.midline3250.a);val midB=source(pm.midline3250.b)
         fun eye(pupil:PointF,real:Boolean,index:Int):Eye {
             if(!real)return Eye(false,false,Double.NaN,Double.NaN,Double.NaN,Double.NaN)
-            val p=source(pupil);val poly=template.fils[index]
+            val p=source(pupil);val poly=sourceFils[index]
             val ys=WorkMaskPrecalGeometry3250.intersections3250(poly,p.x,true)
             val xs=WorkMaskPrecalGeometry3250.intersections3250(poly,p.y,false)
             val inside=ys.size>=2&&xs.size>=2&&p.y>=ys.first()&&p.y<=ys.last()&&p.x>=xs.first()&&p.x<=xs.last()
@@ -97,7 +115,13 @@ internal object WorkMaskPrecalMatch3250 {
         val finalReason=if(accepted&&!metricAccepted)"PUPIL_OUTSIDE_MATCHED_FIL" else reason
         fun metric(v:Double)=if(metricAccepted)v else Double.NaN
         val mode=when {od.real&&oi.real->"BINOC";od.real->"MONO_OD";oi.real->"MONO_OI";else->"NO_PUPIL"}
-        val pxmmX=(ppm*pose.sx).toDouble()
+        // Metric authority is the final RGB pose. Keep both directional scales;
+        // actual distances below use its inverse and the final per-eye FIL.
+        val anchor=template.centers[0];val imageAnchor=pose.map(anchor)
+        val imageUnitX=pose.map(PointF(anchor.x+ppm,anchor.y))
+        val imageUnitY=pose.map(PointF(anchor.x,anchor.y+ppm))
+        val pxmmX=hypot((imageUnitX.x-imageAnchor.x).toDouble(),(imageUnitX.y-imageAnchor.y).toDouble())
+        val pxmmY=hypot((imageUnitY.x-imageAnchor.x).toDouble(),(imageUnitY.y-imageAnchor.y).toDouble())
         val metricStatus=if(metricAccepted)"MATCHED_EXPERIMENTAL" else "UNAVAILABLE"
         val metrics=DnpMetrics3250(mode3250=mode,pupilSrc=pm.pupilPick.src,pxPerMmFaceD=Double.NaN,
             pxPerMmOd3250=if(od.real)metric(pxmmX)else Double.NaN,
@@ -112,7 +136,7 @@ internal object WorkMaskPrecalMatch3250 {
             bridgeRawMm3250=metric(bridge.toDouble()),bridgeSource3250="WORKMATCH_RGB_BOXING_CONTACTS",
             metricStatusOd3250=if(od.real)metricStatus else "UNAVAILABLE",
             metricStatusOi3250=if(oi.real)metricStatus else "UNAVAILABLE",
-            metricSourceOd3250="WORKMASK_RGB_PRECAL_INVERSE",metricSourceOi3250="WORKMASK_RGB_PRECAL_INVERSE",
+            metricSourceOd3250="WORKMASK_RGB_FINAL_FIL_POSE_INVERSE",metricSourceOi3250="WORKMASK_RGB_FINAL_FIL_POSE_INVERSE",
             metricReasonOd3250=finalReason,metricReasonOi3250=finalReason)
         Log.i(TAG,"phase=MATCH elapsedMs=${SystemClock.elapsedRealtime()-fitStart} accepted=$metricAccepted reason=$finalReason " +
             "objective=PRECAL_TO_RGB_PARTIAL_SUPPORT maskContourUsed=false " +
@@ -121,7 +145,7 @@ internal object WorkMaskPrecalMatch3250 {
             "sx=${pose.sx} sy=${pose.sy} rot=${pose.degrees} anisotropic=${fit.anisotropic} mirror=${pose.mirror} " +
             "bridgePrecalMm=${prior.bridgeGapMm3250} bridgeRgbMm=$bridge deltaMm=$bridgeDelta " +
             "sourceFilBridgeMm=$sourceBridge bridgeUsedForCalibration=false")
-        val annotated=draw3250(ctx,photo,evidence,template.samples,pose,mapped,pm,
+        val annotated=draw3250(ctx,photo,evidence,template,pose,mapped,angular,prior,odSourceIndex,pm,
             observedLeft,observedRight,prefix,metricAccepted,finalReason,fit,bridge,prior.bridgeGapMm3250)
         val audit=JSONObject().put("status",if(metricAccepted)"MATCHED_EXPERIMENTAL"else"REJECTED")
             .put("reason",finalReason).put("source","WORKMASK_RGB_PRECAL")
@@ -130,6 +154,11 @@ internal object WorkMaskPrecalMatch3250 {
             .put("sourceToRoiAffine2x3",JSONArray(pose.matrix())).put("inverseUsedForMetrics",true)
             .put("scaleX",num(pose.sx)).put("scaleY",num(pose.sy)).put("rotationDeg",num(pose.degrees))
             .put("anisotropicSelected",fit.anisotropic).put("globalMirror",pose.mirror)
+            .put("filAngularChecks",angularAudit).put("filAngularFrame","PRECAL_SOURCE_PLANE")
+            .put("filSourceCenters",JSONArray(template.centers.map {JSONArray(listOf(it.x,it.y))}))
+            .put("filCentersAndCommonScaleFixed",true).put("bridgeUsesCommonFrontPoseOnly",true)
+            .put("metricScaleSource","FINAL_FIL_ON_RGB_POSE").put("facePlanePxPerMmX",num(pxmmX))
+            .put("facePlanePxPerMmY",num(pxmmY)).put("metricInversePreservesBothAxes",true)
             .put("filCorrectionXAppliedOnce",num(template.correctionX)).put("filCorrectionYAppliedOnce",num(template.correctionY))
             .put("matchObjective","PRECAL_TO_RGB_PARTIAL_SUPPORT").put("workMaskRole","SEARCH_GATE_ONLY")
             .put("maskIoUUsed",false).put("maskContourUsed",false).put("workMaskHeightUsedForScale",false)
@@ -149,7 +178,9 @@ internal object WorkMaskPrecalMatch3250 {
             .put("precalObservedBridgeSourceLeft",xy(leftNasal)).put("precalObservedBridgeSourceRight",xy(rightNasal))
             .put("dnpOdMm",num(metrics.dnpOdMm)).put("dnpOiMm",num(metrics.dnpOiMm))
             .put("heightOdMm",num(metrics.heightOdMm)).put("heightOiMm",num(metrics.heightOiMm))
-            .put("metricCoordinates","PRECAL_REFERENCE_PLANE_AFTER_INVERSE_IMAGE_AFFINE")
+            .put("metricCoordinates","PRECAL_REFERENCE_PLANE_FROM_FINAL_RGB_POSE_AND_SELECTED_FIL")
+            .put("matchImagePanels",JSONArray(listOf("PRECAL_ORIGINAL_FIL","RGB_PRECAL_EVIDENCE_BLACK","FINAL_FIL_DIM_RGB")))
+            .put("matchImageHeaderPx",64).put("matchImagePrecalHeightPx",max(1,(prior.height3250.toFloat()*r.width()/prior.width3250).roundToInt()))
             .put("clinicalValidation",false).put("oldPathsExecuted",false).put("tinyExecuted",false)
             .put("elapsedMs",SystemClock.elapsedRealtime()-start)
         PrecalRigidRadialAudit3250.saveJson(ctx,"${prefix}_AUDIT.json",audit.toString(2))
@@ -216,11 +247,15 @@ internal object WorkMaskPrecalMatch3250 {
     }
 
     private fun draw3250(ctx:Context,photo:Bitmap,e:WorkMaskRgbEvidence3250.Evidence3250,
-        samples:List<WorkMaskPrecalGeometry3250.Sample3250>,pose:WorkMaskPrecalGeometry3250.Pose3250,
-        fils:List<List<PointF>>,pm:DnpFacePipeline3250.PupilsMidPack3250,
+        template:Template3250,pose:WorkMaskPrecalGeometry3250.Pose3250,
+        fils:List<List<PointF>>,angular:List<WorkMaskFilRotation3250.Check3250>,
+        prior:PrecalFrontalPrior3250,odIndex:Int,pm:DnpFacePipeline3250.PupilsMidPack3250,
         bridgeA:PointF?,bridgeB:PointF?,prefix:String,accepted:Boolean,reason:String,
         fit:WorkMaskPrecalGeometry3250.Fit3250,bridge:Float,reference:Float):String {
-        val r=e.roi3250;val w=r.width();val h=r.height()
+        val r=e.roi3250;val w=r.width();val h=r.height();val header=64
+        val priorHeight=max(1,(prior.height3250.toFloat()*w/prior.width3250).roundToInt())
+        val evidenceTop=header+priorHeight+header
+        val filTop=evidenceTop+h+header
         val input=Bitmap.createBitmap(w,h,Bitmap.Config.ARGB_8888);val row=IntArray(w)
         try {
             for(y in 0 until h) {
@@ -229,33 +264,83 @@ internal object WorkMaskPrecalMatch3250 {
                 input.setPixels(row,0,w,0,y,w,1)
             }
             saveImage3250(ctx,input,"${prefix}_INPUT_RGB.png")
-        } finally { input.recycle() }
-        val panel=Bitmap.createBitmap(w,h+64,Bitmap.Config.ARGB_8888)
-        try {
-            val canvas=Canvas(panel);canvas.drawColor(Color.BLACK)
-            val crop=Bitmap.createBitmap(photo,r.left,r.top,w,h)
-            try { canvas.drawBitmap(crop,0f,64f,null) } finally { if(crop!==photo)crop.recycle() }
-            val paint=Paint(Paint.ANTI_ALIAS_FLAG).apply {strokeWidth=1.5f;style=Paint.Style.STROKE;color=Color.MAGENTA}
-            for((index,s) in samples.withIndex()) {
-                paint.color=if(fit.matchedSamples[index])Color.MAGENTA else Color.GRAY
-                val p=pose.map(s.p);canvas.drawPoint(p.x,p.y+64,paint)
-            }
-            paint.color=if(accepted)Color.GREEN else Color.YELLOW;paint.strokeWidth=2f
-            for(poly in fils)for(i in poly.indices) {
-                val a=poly[i];val b=poly[(i+1)%poly.size]
-                canvas.drawLine(a.x,a.y+64,b.x,b.y+64,paint)
-            }
-            paint.color=Color.CYAN
-            for((p,real) in listOf(pm.pupilOdDet to pm.odOkReal,pm.pupilOiDet to pm.oiOkReal))if(real)
-                canvas.drawCircle(p.x-r.left,p.y-r.top+64,4f,paint)
-            paint.color=Color.rgb(255,150,0)
-            for(p in listOfNotNull(bridgeA,bridgeB))canvas.drawCircle(p.x,p.y+64,4f,paint)
-            paint.style=Paint.Style.FILL;paint.color=Color.WHITE;paint.textSize=16f
-            canvas.drawText("WORKMATCH ${if(accepted)"MATCHED"else"REJECTED"} $reason",8f,19f,paint)
-            canvas.drawText("RGB matches=${fit.matchedCount}/${fit.sampleCount} X=${"%.3f".format(pose.sx)} Y=${"%.3f".format(pose.sy)}",8f,38f,paint)
-            canvas.drawText("Bridge RGB=${"%.2f".format(bridge)}mm Precal=${"%.2f".format(reference)}mm | EXPERIMENTAL",8f,57f,paint)
-            return saveImage3250(ctx,panel,"${prefix}_MATCH.png").toString()
-        } finally {panel.recycle()}
+            val panel=Bitmap.createBitmap(w,filTop+h,Bitmap.Config.ARGB_8888)
+            try {
+                val canvas=Canvas(panel);canvas.drawColor(Color.BLACK)
+                val paint=Paint(Paint.ANTI_ALIAS_FLAG)
+                fun text(line:String,y:Float) {
+                    paint.pathEffect=null;paint.style=Paint.Style.FILL;paint.color=Color.WHITE;paint.textSize=16f
+                    canvas.drawText(line,8f,y,paint)
+                }
+                fun poly(points:List<PointF>,offset:Float) {
+                    for(i in points.indices) {
+                        val a=points[i];val b=points[(i+1)%points.size]
+                        canvas.drawLine(a.x,a.y+offset,b.x,b.y+offset,paint)
+                    }
+                }
+                fun angleLine(index:Int):String {
+                    val a=angular[index];val side=if(index==odIndex)"OD"else"OI"
+                    return "$side delta Precal=${"%.2f".format(a.appliedDeg)} deg; trial=${"%.2f".format(a.candidateDeg)} deg; " +
+                        "RGB=${"%.0f".format(a.afterCoverage*100)}% ${if(a.applied)"APPLIED"else a.reason}"
+                }
+                text("PRECAL: observed mask + original FIL placement (yellow)",19f)
+                val odPrior=if(odIndex==0)prior.left3250 else prior.right3250
+                val oiPrior=if(odIndex==0)prior.right3250 else prior.left3250
+                text("OD=${"%.2f".format(Math.toDegrees(odPrior.angleRad3250.toDouble()))} deg | " +
+                    "OI=${"%.2f".format(Math.toDegrees(oiPrior.angleRad3250.toDouble()))} deg | source mm preserved",38f)
+                text("Bridge reference=${"%.2f".format(reference)}mm | original source frame",57f)
+                val original=ctx.contentResolver.openInputStream(Uri.parse(prior.fitBinaryUri3250!!)).use {
+                    checkNotNull(BitmapFactory.decodeStream(checkNotNull(it),null,
+                        BitmapFactory.Options().apply {inSampleSize=2}))
+                }
+                try {
+                    val scale=w.toFloat()/prior.width3250
+                    canvas.save();canvas.translate(0f,header.toFloat());canvas.scale(scale,scale)
+                    canvas.drawBitmap(original,null,RectF(0f,0f,prior.width3250.toFloat(),prior.height3250.toFloat()),null)
+                    paint.style=Paint.Style.STROKE;paint.color=Color.YELLOW;paint.strokeWidth=2f/scale
+                    for(points in template.fils)poly(points,0f)
+                    paint.style=Paint.Style.FILL;paint.textSize=18f/scale;paint.color=Color.CYAN
+                    for(i in template.centers.indices)canvas.drawText(if(i==odIndex)"OD"else"OI",
+                        template.centers[i].x,template.centers[i].y,paint)
+                    canvas.restore()
+                } finally {original.recycle()}
+
+                text("PRECAL -> RGB: ${if(accepted)"MATCHED"else"REJECTED"} $reason",evidenceTop-45f)
+                text("Cyan=RGB evidence | magenta=Precal | white=correspondence",evidenceTop-26f)
+                text("Matches=${fit.matchedCount}/${fit.sampleCount} X=${"%.3f".format(pose.sx)} Y=${"%.3f".format(pose.sy)}",evidenceTop-7f)
+                val pixels=IntArray(w*h) {if(e.edges3250[it].toInt()!=0)Color.CYAN else Color.BLACK}
+                val rgbEdges=Bitmap.createBitmap(pixels,w,h,Bitmap.Config.ARGB_8888)
+                try {canvas.drawBitmap(rgbEdges,0f,evidenceTop.toFloat(),null)} finally {rgbEdges.recycle()}
+                paint.style=Paint.Style.FILL
+                // Draw unmatched samples first so a white correspondence remains visible.
+                for(matched in listOf(false,true))for((index,s) in template.samples.withIndex())
+                    if(fit.matchedSamples[index]==matched) {
+                        paint.color=if(matched)Color.WHITE else Color.MAGENTA
+                        val p=pose.map(s.p);canvas.drawCircle(p.x,p.y+evidenceTop,if(matched)1.5f else 1.2f,paint)
+                    }
+
+                text("FIL on dimmed RGB: yellow/green=used | gray=original | dashed orange=trial",filTop-45f)
+                text(angleLine(odIndex),filTop-26f);text(angleLine(1-odIndex),filTop-7f)
+                canvas.drawBitmap(input,0f,filTop.toFloat(),Paint().apply {alpha=110})
+                paint.style=Paint.Style.STROKE;paint.color=Color.GRAY;paint.strokeWidth=1f
+                for(points in template.fils)poly(points.map(pose::map),filTop.toFloat())
+                paint.color=if(accepted)Color.GREEN else Color.YELLOW;paint.strokeWidth=2f
+                for(points in fils)poly(points,filTop.toFloat())
+                for(i in angular.indices)if(!angular[i].applied&&abs(angular[i].candidateDeg)>.01f) {
+                    paint.color=Color.rgb(255,150,0);paint.strokeWidth=1.5f
+                    paint.pathEffect=DashPathEffect(floatArrayOf(5f,4f),0f)
+                    poly(angular[i].candidateFil.map(pose::map),filTop.toFloat())
+                }
+                paint.pathEffect=null;paint.color=Color.CYAN;paint.strokeWidth=1.5f
+                for((p,real) in listOf(pm.pupilOdDet to pm.odOkReal,pm.pupilOiDet to pm.oiOkReal))if(real)
+                    canvas.drawCircle(p.x-r.left,p.y-r.top+filTop,4f,paint)
+                paint.color=Color.rgb(255,150,0)
+                for(p in listOfNotNull(bridgeA,bridgeB))canvas.drawCircle(p.x,p.y+filTop,4f,paint)
+                text("Final pose px/mm X=${"%.3f".format(prior.pxPerMm3250*pose.sx)} Y=${"%.3f".format(prior.pxPerMm3250*pose.sy)} | inverse used for metrics",filTop+h-27f)
+                text("Bridge RGB=${"%.2f".format(bridge)}mm | Precal=${"%.2f".format(reference)}mm | EXPERIMENTAL",filTop+h-8f)
+                return saveImage3250(ctx,panel,"${prefix}_MATCH.png").toString()
+            } finally {panel.recycle()}
+        } finally {input.recycle()}
     }
 
     private fun saveImage3250(ctx:Context,bmp:Bitmap,name:String):Uri {

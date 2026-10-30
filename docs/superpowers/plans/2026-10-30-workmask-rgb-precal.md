@@ -12,7 +12,7 @@ measured in RGB as a consistency check and never assigned its reference value.
   gradients on unmasked RGB first to avoid inventing an edge at the mask boundary.
 - [x] Register the observed Precal front with one translation, rotation and X/Y
   scale; transport both FILs with exactly that transformation. Start isotropic,
-  retain anisotropy only if it improves the fit. No per-eye independent fit.
+  retain anisotropy only if it improves the fit. No per-eye translation or scale.
 - [x] Convert coordinates through the inverse transform. Measure the observed
   boxing bridge separately against Precal's reference; do not calibrate with it.
 - [x] Enter this path immediately after landmarks/pupil assignment, before old
@@ -41,5 +41,14 @@ unmatched fragments exert no distance attraction. Initialization uses gated RGB
 width, not WorkMask height. Common X/Y scale is selected by increased RGB support
 at the same final tolerance. Bilateral coverage gates and the independent observed
 bridge check remain. MATCH shows supported samples magenta and unmatched samples
-gray, without adding exports. Revised modules passed isolated Kotlin compilation;
+gray in that initial rendering, without adding exports. Revised modules passed isolated Kotlin compilation;
 capture, inference quality and physical measurement testing remain on the phone.
+
+User refinement: residual rotation is per FIL/eye. Keep each Precal placement as
+the baseline and check a bounded angular candidate about its fixed source center,
+using RGB evidence and unchanged common front pose. Supported candidates update
+the source FIL used for metrics; unsupported candidates stay diagnostic only.
+Metrics derive directional px/mm from the final RGB pose and use the full inverse,
+not a guessed scalar or an additional Z factor. The bridge uses original observed
+Precal contacts and the common pose. MATCH now has original-Precal, black RGB
+correspondence, and dimmed-RGB/FIL panels; still two PNG exports total.

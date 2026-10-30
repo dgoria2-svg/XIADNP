@@ -21,12 +21,28 @@ repositorio para que el experimento sea reversible.
    Hay una transformación común para ambos aros: traslación, rotación y escala
    uniforme inicial. Se permite X/Y diferente si mejora el soporte al menos 3%
    relativo y 0,01 absoluto, comparando al mismo radio final para ambas poses.
-   No hay ajuste por ojo ni modificación del FIL original en mm.
+   El encaje del frente no tiene traslación ni escala independientes por ojo.
+   Las dimensiones originales del FIL en mm se conservan.
 4. La misma transformación transporta ambos FIL, conservando sus ubicaciones
    en Precal. El FIL final entregado a FACE aporta las dimensiones compensadas;
    la compensación no se vuelve a aplicar como factor de salida.
 5. Las medidas usan la transformación inversa hacia el plano de referencia de
-   Precal y su px/mm. No se divide una altura por la escala horizontal.
+   Precal y el FIL final seleccionado por ojo. La escala sale de la pose final
+   sobre RGB: se transporta una unidad métrica en cada eje para obtener px/mm X/Y.
+   No se divide una altura por la escala horizontal.
+
+## Validación angular del FIL por ojo
+
+Después del registro común, `WorkMaskFilRotation3250` busca un giro residual
+por FIL alrededor de su centro de Precal. No cambia centros, escala común ni
+contactos del puente. Rango experimental +/-3 grados en el plano fuente, paso
+0,1 y refinamiento 0,02. La transformación común (incluido espejo/anisotropía)
+se aplica después de ese giro; el delta indicado es del plano de Precal.
+Se conserva la pose original y se registra el candidato. Solo se aplica si
+mejora el soporte RGB >3% y >0,01 absoluto, alcanza 60% de cobertura y 6 sectores,
+no pierde cobertura y no queda al límite angular. En otro caso se muestra como
+prueba discontinua, sin incorporarlo a las métricas. Los criterios del frente,
+puente y pupilas siguen siendo obligatorios para publicar medidas.
 
 ## El puente es un control, no una constante de salida
 
@@ -58,11 +74,16 @@ no se usa otro camino de cálculo como fallback.
 
 Solo se guardan `WORKMATCH_<id>_INPUT_RGB.png` y `_MATCH.png` en
 `Pictures/medirDNP`; `_AUDIT.json` en `Download/medirDNP`. Log: `WORKMATCH3250`.
-Magenta: evidencia Precal con respaldo RGB; gris: muestras sin coincidencia;
-FIL verde cuando se acepta,
-amarillo cuando se rechaza; cian: pupilas reales; naranja: contactos del puente.
-El dibujo MATCH lleva cabecera de 64 px; el JSON contiene coordenadas ROI sin
-esa cabecera y la matriz fuente->ROI.
+MATCH contiene tres paneles, sin aumentar el número de archivos:
+1. Máscara observada original de Precal con su colocación original de FIL amarillo
+   y ángulos por ojo, para comprobar el encaje en la referencia.
+2. Evidencia RGB cian sobre negro; muestras de Precal magenta; coincidencias
+   blancas. El frente conserva la transformación común.
+3. RGB limitado por WorkMask y atenuado, FIL original gris y seleccionado
+   amarillo/verde; candidato sin aplicar naranja discontinuo; pupilas cian.
+   Se indican giro candidato/aplicado por ojo, escala final X/Y y control de puente.
+Cada panel lleva cabecera de 64 px. El JSON conserva coordenadas ROI sin cabeceras,
+describe los paneles y guarda las verificaciones angulares y la matriz fuente->ROI.
 
 La compilación completa y la evaluación física/repetibilidad quedan para el
 teléfono, conforme a la instrucción del usuario. La compilación aislada de los
