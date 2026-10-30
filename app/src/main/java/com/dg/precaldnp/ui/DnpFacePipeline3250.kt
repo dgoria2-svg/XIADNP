@@ -1722,6 +1722,21 @@ object DnpFacePipeline3250 {
                 "saved=false reason=${it.message}", it) }
         }
 
+        // Visual OpenCV workMask experiment, independent of RGB/FIL/EfficientSAM.
+        // Restore only the old workMask stage; leave optical outputs untouched.
+        if (pm.odOkReal && pm.oiOkReal) {
+            runCatching {
+                OpenCvWorkMaskAudit3250.save3250(
+                    ctx = ctx, photo = stillBmp,
+                    pupilOd = pm.pupilOdForRoi, pupilOi = pm.pupilOiForRoi,
+                    browBottomY = listOfNotNull(roiSrc.browBottomOdY, roiSrc.browBottomOiY).minOrNull(),
+                    flashState = captureQualityForZ3250.flashState
+                )
+            }.onFailure { Log.w("WORKMASK_CAPTURE3250", "status=ERROR reason=${it.message}", it) }
+        } else {
+            Log.i("WORKMASK_CAPTURE3250", "status=SKIPPED reason=TWO_REAL_PUPILS_REQUIRED")
+        }
+
         // Active experiment: full EVF-SAM2 on THIS still, then crops in the existing eye ROIs.
         // RGB/Precal stay independent; the eyeglasses region is not an authorized INNER.
         val evfRois3250 = listOfNotNull(

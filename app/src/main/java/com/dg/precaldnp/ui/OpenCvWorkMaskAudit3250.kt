@@ -1,0 +1,198 @@
+package com.dg.precaldnp.ui
+
+import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.Color
+import android.graphics.PointF
+import android.os.SystemClock
+import android.util.Log
+import org.json.JSONArray
+import org.json.JSONObject
+import org.opencv.android.Utils
+import org.opencv.core.Core
+import org.opencv.core.CvType
+import org.opencv.core.Mat
+import org.opencv.core.MatOfPoint
+import org.opencv.core.Point
+import org.opencv.core.Rect
+import org.opencv.core.Scalar
+import org.opencv.core.Size
+import org.opencv.imgproc.Imgproc
+import kotlin.math.abs
+import kotlin.math.ceil
+import kotlin.math.floor
+import kotlin.math.max
+import kotlin.math.min
+import kotlin.math.roundToInt
+
+/** Visual experiment only. Restores the workMask stage of GlassesFrontMasker3250,
+ * dnpapp / 4552b57f8eb71a6694c77142a7203f2307b6f4f4 (2026-04-21).
+ * Same GrabCut seeds, five iterations, morphology, component selection, fill and
+ * growPx=4. Keeps ROI-local buffers; does not calculate the later erosion masks.
+ * This region includes lens interiors and is not an observed INNER or metric FIL.
+ */
+internal object OpenCvWorkMaskAudit3250 {
+    private const val TAG = "WORKMASK_CAPTURE3250"
+
+    @Synchronized
+    fun save3250(ctx: Context, photo: Bitmap, pupilOd: PointF, pupilOi: PointF,
+                 browBottomY: Float?, flashState: String?) {
+        check(!android.os.Looper.getMainLooper().isCurrentThread) { "WORKMASK_WORKER_ONLY" }
+        val start = SystemClock.elapsedRealtime()
+        val pupils = listOf(pupilOd, pupilOi).sortedBy { it.x }
+        require(pupils.all { it.x.isFinite() && it.y.isFinite() &&
+            it.x >= 0f && it.x < photo.width && it.y >= 0f && it.y < photo.height })
+        val pLeft = pupils[0]; val pRight = pupils[1]
+        val pd = abs(pRight.x - pLeft.x).coerceAtLeast(60f)
+        val x0 = floor((pLeft.x - 1.05f * pd).toDouble()).toInt().coerceIn(0, photo.width - 2)
+        val x1 = ceil((pRight.x + 1.05f * pd).toDouble()).toInt().coerceIn(x0 + 2, photo.width)
+        val yBase = browBottomY?.takeIf { it.isFinite() } ?: (min(pLeft.y, pRight.y) - .80f * pd)
+        val y0 = floor((yBase - .20f * pd).toDouble()).toInt().coerceIn(0, photo.height - 2)
+        val y1 = ceil((max(pLeft.y, pRight.y) + .95f * pd).toDouble()).toInt().coerceIn(y0 + 2, photo.height)
+        val rw = x1 - x0; val rh = y1 - y0
+        val roi = Bitmap.createBitmap(photo, x0, y0, rw, rh)
+        val mats = ArrayList<Mat>()
+        fun own(m: Mat): Mat = m.also { mats.add(it) }
+        fun kernel(size: Int): Mat = own(Imgproc.getStructuringElement(
+            Imgproc.MORPH_ELLIPSE, Size(size.toDouble(), size.toDouble())))
+        try {
+            val rgba = own(Mat()); Utils.bitmapToMat(roi, rgba)
+            val bgr = own(Mat()); Imgproc.cvtColor(rgba, bgr, Imgproc.COLOR_RGBA2BGR)
+            val gc = own(Mat(rh, rw, CvType.CV_8U, Scalar(Imgproc.GC_PR_BGD.toDouble())))
+            val seed = own(Mat.zeros(rh, rw, CvType.CV_8U))
+            val l = Point((pLeft.x - x0).toDouble(), (pLeft.y - y0).toDouble())
+            val r = Point((pRight.x - x0).toDouble(), (pRight.y - y0).toDouble())
+            val rx = max(24, (.46f * pd).roundToInt())
+            val ry = max(18, (.38f * pd).roundToInt())
+            val topY = (((l.y + r.y) * .5) - .92 * ry).roundToInt()
+            val topH = max(5, (.12f * pd).roundToInt())
+            for (p in listOf(l, r)) {
+                val axes = Size(rx.toDouble(), ry.toDouble())
+                Imgproc.ellipse(gc, p, axes, 0.0, 0.0, 360.0, Scalar(Imgproc.GC_PR_FGD.toDouble()), -1)
+                Imgproc.ellipse(seed, p, axes, 0.0, 0.0, 360.0, Scalar(255.0), -1)
+            }
+            fillRect(gc, (l.x - rx).roundToInt(), topY, (r.x + rx).roundToInt(), topY + topH, Imgproc.GC_PR_FGD)
+            fillRect(seed, (l.x - rx).roundToInt(), topY, (r.x + rx).roundToInt(), topY + topH, 255)
+            val bx = max(4, (.05f * rw).roundToInt()); val by = max(4, (.05f * rh).roundToInt())
+            fillRect(gc, 0, 0, rw - 1, by, Imgproc.GC_BGD)
+            fillRect(gc, 0, rh - 1 - by, rw - 1, rh - 1, Imgproc.GC_BGD)
+            fillRect(gc, 0, 0, bx, rh - 1, Imgproc.GC_BGD)
+            fillRect(gc, rw - 1 - bx, 0, rw - 1, rh - 1, Imgproc.GC_BGD)
+            val bgModel = own(Mat()); val fgModel = own(Mat())
+            Imgproc.grabCut(bgr, gc, Rect(1, 1, max(2, rw - 2), max(2, rh - 2)),
+                bgModel, fgModel, 5, Imgproc.GC_INIT_WITH_MASK)
+            val fg = own(Mat()); val pfg = own(Mat()); val bin = own(Mat())
+            Core.compare(gc, Scalar(Imgproc.GC_FGD.toDouble()), fg, Core.CMP_EQ)
+            Core.compare(gc, Scalar(Imgproc.GC_PR_FGD.toDouble()), pfg, Core.CMP_EQ)
+            Core.bitwise_or(fg, pfg, bin)
+            val raw = ByteArray(rw * rh); bin.get(0, 0, raw)
+            val closeK = kernel(max(5, (.08f * pd).roundToInt()) or 1)
+            val openK = kernel(max(3, (.03f * pd).roundToInt()) or 1)
+            Imgproc.morphologyEx(bin, bin, Imgproc.MORPH_CLOSE, closeK)
+            Imgproc.morphologyEx(bin, bin, Imgproc.MORPH_OPEN, openK)
+            val seedDil = own(Mat())
+            Imgproc.dilate(seed, seedDil, kernel(max(7, (.10f * pd).roundToInt()) or 1))
+            val kept = own(keepSeededComponents(bin, seedDil))
+            val filled = own(fillExternalContours(kept, .002 * rw * rh))
+            Imgproc.morphologyEx(filled, filled, Imgproc.MORPH_CLOSE, closeK)
+            Imgproc.dilate(filled, filled, kernel(9)) // Original growPx=4.
+            val work = ByteArray(rw * rh); filled.get(0, 0, work)
+            val stamp = System.currentTimeMillis()
+            val prefix = "WORKMASK_${stamp}"
+            saveMask(ctx, raw, rw, rh, "${prefix}_GRABCUT_RAW.png")
+            saveMask(ctx, work, rw, rh, "${prefix}_BINARY.png")
+            saveGreen(ctx, roi, work, "${prefix}_GREEN.png")
+            val rawCount = raw.count { it.toInt() != 0 }
+            val workCount = work.count { it.toInt() != 0 }
+            val elapsed = SystemClock.elapsedRealtime() - start
+            val audit = JSONObject().put("status", if (workCount > 0) "GENERATED" else "EMPTY")
+                .put("source", "CURRENT_FACE_STILL_RGB").put("sourceCommit", "4552b57f8eb71a6694c77142a7203f2307b6f4f4")
+                .put("photoWidth", photo.width).put("photoHeight", photo.height)
+                .put("roiXYWH", JSONArray(listOf(x0, y0, rw, rh)))
+                .put("coordinates", "ROI_LOCAL_ORIGINAL_PIXELS_NO_RESIZE")
+                .put("pupilsVisualLeftRight", JSONArray(pupils.map { JSONArray(listOf(it.x, it.y)) }))
+                .put("pdPx", pd).put("browBottomY", browBottomY ?: JSONObject.NULL)
+                .put("flashState", flashState ?: "UNKNOWN").put("flashForcedByThisExperiment", false)
+                .put("grabCutIterations", 5).put("growPx", 4)
+                .put("rawForegroundPixels", rawCount).put("workForegroundPixels", workCount)
+                .put("elapsedMs", elapsed).put("metricsAuthorized", false)
+                .put("includesLensInteriors", true).put("filUsed", false).put("onnxUsed", false)
+            PrecalRigidRadialAudit3250.saveJson(ctx, "${prefix}_AUDIT.json", audit.toString(2))
+            Log.i(TAG, "status=${if (workCount > 0) "GENERATED" else "EMPTY"} prefix=$prefix " +
+                "roi=$x0,$y0,$rw,$rh rawPixels=$rawCount workPixels=$workCount " +
+                "flashState=$flashState elapsedMs=$elapsed metricsAuthorized=false")
+        } finally {
+            mats.asReversed().forEach { it.release() }
+            if (roi !== photo) roi.recycle()
+        }
+    }
+
+    private fun keepSeededComponents(bin: Mat, seedDil: Mat): Mat {
+        val labels = Mat(); val stats = Mat(); val centroids = Mat()
+        val out = Mat.zeros(bin.size(), CvType.CV_8U)
+        try {
+            Imgproc.connectedComponentsWithStats(bin, labels, stats, centroids, 8, CvType.CV_32S)
+            for (label in 1 until stats.rows()) {
+                val comp = Mat(); val overlap = Mat()
+                try {
+                    Core.compare(labels, Scalar(label.toDouble()), comp, Core.CMP_EQ)
+                    Core.bitwise_and(comp, seedDil, overlap)
+                    if (Core.countNonZero(overlap) > 0) Core.bitwise_or(out, comp, out)
+                } finally { comp.release(); overlap.release() }
+            }
+            if (Core.countNonZero(out) == 0) bin.copyTo(out)
+            return out
+        } catch (t: Throwable) { out.release(); throw t }
+        finally { labels.release(); stats.release(); centroids.release() }
+    }
+
+    private fun fillExternalContours(src: Mat, minArea: Double): Mat {
+        val contours = ArrayList<MatOfPoint>(); val hierarchy = Mat(); val copy = src.clone()
+        val out = Mat.zeros(src.size(), CvType.CV_8U)
+        try {
+            Imgproc.findContours(copy, contours, hierarchy, Imgproc.RETR_EXTERNAL, Imgproc.CHAIN_APPROX_SIMPLE)
+            for (c in contours) if (Imgproc.contourArea(c) >= minArea)
+                Imgproc.drawContours(out, listOf(c), -1, Scalar(255.0), -1)
+            return out
+        } catch (t: Throwable) { out.release(); throw t }
+        finally { copy.release(); hierarchy.release(); contours.forEach { it.release() } }
+    }
+
+    private fun fillRect(mask: Mat, x0: Int, y0: Int, x1: Int, y1: Int, value: Int) {
+        val l = min(x0, x1).coerceIn(0, mask.cols() - 1); val r = max(x0, x1).coerceIn(0, mask.cols() - 1)
+        val t = min(y0, y1).coerceIn(0, mask.rows() - 1); val b = max(y0, y1).coerceIn(0, mask.rows() - 1)
+        Imgproc.rectangle(mask, Point(l.toDouble(), t.toDouble()), Point(r.toDouble(), b.toDouble()),
+            Scalar(value.toDouble()), -1)
+    }
+
+    private fun saveMask(ctx: Context, mask: ByteArray, w: Int, h: Int, name: String) {
+        val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.RGB_565)
+        val row = IntArray(w)
+        try {
+            for (y in 0 until h) {
+                for (x in 0 until w) row[x] = if (mask[y * w + x].toInt() != 0) Color.WHITE else Color.BLACK
+                bmp.setPixels(row, 0, w, 0, y, w, 1)
+            }
+            PrecalRigidRadialAudit3250.savePng(ctx, bmp, name)
+        } finally { bmp.recycle() }
+    }
+
+    private fun saveGreen(ctx: Context, roi: Bitmap, mask: ByteArray, name: String) {
+        val w = roi.width; val h = roi.height
+        val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+        val row = IntArray(w); val alpha = 110f / 255f
+        try {
+            for (y in 0 until h) {
+                roi.getPixels(row, 0, w, 0, y, w, 1)
+                for (x in 0 until w) if (mask[y * w + x].toInt() != 0) {
+                    val c = row[x]
+                    row[x] = Color.rgb(((1f - alpha) * Color.red(c)).toInt(),
+                        ((1f - alpha) * Color.green(c) + alpha * 255f).toInt(),
+                        ((1f - alpha) * Color.blue(c) + alpha * 80f).toInt())
+                }
+                bmp.setPixels(row, 0, w, 0, y, w, 1)
+            }
+            PrecalRigidRadialAudit3250.savePng(ctx, bmp, name)
+        } finally { bmp.recycle() }
+    }
+}
