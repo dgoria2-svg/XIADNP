@@ -1,6 +1,9 @@
 package com.dg.precaldnp.ui
 
 import android.app.Service
+import android.content.ContentValues
+import android.os.Environment
+import android.provider.MediaStore
 import android.content.Intent
 import android.graphics.BitmapFactory
 import android.graphics.Rect
@@ -35,7 +38,14 @@ class EvfSam2WorkerService3250 : Service() {
                 try {
                     val result=EfficientSamTinyBox3250.run(this,photo,rois,folder)
                     val outputs=JSONObject()
-                    result.masks.forEach { (eye,file) -> outputs.put(eye,file.absolutePath) }
+                    result.masks.forEach { (eye,file) ->
+                        val galleryUri = runCatching { publishToGallery(file, folder.name, eye) }
+                            .onFailure { Log.e("EFFSAM_BOX3250", "gallery export failed eye=$eye", it) }
+                            .getOrNull()
+                        outputs.put(eye, JSONObject()
+                            .put("privatePath", file.absolutePath)
+                            .put("galleryUri", galleryUri?.toString() ?: JSONObject.NULL))
+                    }
                     File(folder,"state.json").writeText(JSONObject()
                         .put("status","OK_EVIDENCE_ONLY")
                         .put("model","EFFICIENTSAM_TI_BOX")
@@ -52,5 +62,34 @@ class EvfSam2WorkerService3250 : Service() {
         }
         return START_REDELIVER_INTENT
     }
+    private fun publishToGallery(mask: File, job: String, eye: String): android.net.Uri {
+        val values = ContentValues().apply {
+            put(MediaStore.Images.Media.DISPLAY_NAME, "${job}_EFFSAM_${eye}_MASK.png")
+            put(MediaStore.Images.Media.MIME_TYPE, "image/png")
+            put(MediaStore.Images.Media.RELATIVE_PATH,
+                Environment.DIRECTORY_PICTURES + "/PrecalDNP/DEBUG")
+            put(MediaStore.Images.Media.IS_PENDING, 1)
+        }
+        val uri = checkNotNull(contentResolver.insert(
+            MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values
+        )) { "EFFSAM_MEDIASTORE_INSERT_FAILED" }
+        try {
+            contentResolver.openOutputStream(uri)?.use { output ->
+                mask.inputStream().use { it.copyTo(output) }
+            } ?: error("EFFSAM_MEDIASTORE_OUTPUT_FAILED")
+            val publish = ContentValues().apply {
+                put(MediaStore.Images.Media.IS_PENDING, 0)
+            }
+            check(contentResolver.update(uri, publish, null, null) > 0) {
+                "EFFSAM_MEDIASTORE_PUBLISH_FAILED"
+            }
+            Log.i("EFFSAM_BOX3250", "gallery=OK eye=$eye uri=$uri")
+            return uri
+        } catch(t: Throwable) {
+            contentResolver.delete(uri, null, null)
+            throw t
+        }
+    }
+
     override fun onDestroy() { worker.shutdown(); super.onDestroy() }
 }
