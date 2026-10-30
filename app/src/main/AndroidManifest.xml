@@ -33,17 +33,11 @@
             android:exported="false"
             android:process=":evf" />
 
-        <!-- Isolated offline probe: separate launcher entry, supplied reference photo. -->
+        <!-- Legacy EVF import activity kept internal only; never another app launcher. -->
         <activity
             android:name="com.dg.precaldnp.ui.EvfSam2ProbeActivity3250"
-            android:exported="true"
-            android:label="EVF-SAM2 prueba"
-            android:screenOrientation="portrait">
-            <intent-filter>
-                <action android:name="android.intent.action.MAIN" />
-                <category android:name="android.intent.category.LAUNCHER" />
-            </intent-filter>
-        </activity>
+            android:exported="false"
+            android:screenOrientation="portrait" />
 
         <!-- Welcome = actividad lanzadora; usa SplashScreen del sistema vía theme -->
         <activity
