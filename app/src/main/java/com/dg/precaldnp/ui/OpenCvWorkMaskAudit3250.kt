@@ -108,6 +108,31 @@ internal object OpenCvWorkMaskAudit3250 {
         }
     }
 
+    /** Persist the two existing buffers from this run, without changing either.
+     * Save before RGB/fit so a later rejection still leaves the comparison. */
+    fun saveStages3250(ctx: Context, work: Work3250, prefix: String): List<String> {
+        val r = work.roi3250
+        val saved = ArrayList<String>()
+        var rawPixels = 0; var finalPixels = 0; var added = 0; var removed = 0
+        for (i in work.mask3250.indices) {
+            val raw = work.raw3250[i].toInt() != 0
+            val final = work.mask3250[i].toInt() != 0
+            if (raw) rawPixels++
+            if (final) finalPixels++
+            if (final && !raw) added++
+            if (raw && !final) removed++
+        }
+        for ((suffix, mask) in listOf("MASK_GRABCUT_RAW" to work.raw3250,
+            "MASK_WORK_FINAL" to work.mask3250)) {
+            runCatching { saveMask(ctx, mask, r.width(), r.height(), "${prefix}_$suffix.png") }
+                .onSuccess { saved.add(suffix) }
+                .onFailure { Log.w(TAG, "phase=MASK_SAVE prefix=$prefix suffix=$suffix", it) }
+        }
+        Log.i(TAG, "phase=MASK_STAGES prefix=$prefix roi=$r rawPixels=$rawPixels " +
+            "finalPixels=$finalPixels addedPixels=$added removedPixels=$removed saved=$saved")
+        return saved
+    }
+
     /** Compatibility entry for the disabled legacy diagnostic path. */
     fun save3250(ctx: Context, photo: Bitmap, pupilOd: PointF, pupilOi: PointF,
                  browBottomY: Float?, flashState: String?) {

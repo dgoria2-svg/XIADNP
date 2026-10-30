@@ -81,6 +81,9 @@ no se usa otro camino de cálculo como fallback.
 
 Se guardan archivos separados en `Pictures/medirDNP`, con prefijo `WORKMATCH_<id>`:
 
+- `_MASK_GRABCUT_RAW.png`: binario inmediatamente después de GrabCut, antes de
+  cierre, apertura, selección de componentes, relleno y dilatación.
+- `_MASK_WORK_FINAL.png`: WorkMask exacta que limita la evidencia RGB.
 - `_INPUT_RGB.png`: RGB limitado por WorkMask.
 - `_PRECAL_FIL.png`: máscara observada original de Precal con FIL y ángulos.
 - `_RGB_MATCH.png`: evidencia RGB cian sobre negro, Precal magenta y coincidencias blancas.
@@ -90,7 +93,13 @@ Se guardan archivos separados en `Pictures/medirDNP`, con prefijo `WORKMATCH_<id
   círculo cian = promedio actual de cinco landmarks, cruz blanca = central nativo.
 
 No se exporta una lámina combinada ni `_MATCH.png`. Cada vista de ROI conserva
-su tamaño y cabecera de 64 px. Las ampliaciones del iris son independientes,
+su tamaño y cabecera de 64 px, salvo los dos binarios de máscara: no tienen
+cabecera ni reescalado y comparten las mismas coordenadas y dimensiones del ROI.
+Ambos se guardan inmediatamente después de construir WorkMask, antes del match,
+para que un fallo posterior también deje la pareja. Un error de exportación se
+loguea y no cambia la máscara ni el cálculo. Log `phase=MASK_STAGES` registra
+píxeles crudos/finales, añadidos y eliminados con el mismo identificador.
+Las ampliaciones del iris son independientes,
 512x384, con interpolación visual desactivada. El JSON conserva coordenadas ROI
 sin cabeceras y enumera los archivos producidos. No se borran capturas anteriores.
 `_AUDIT.json` se guarda en `Download/medirDNP`; log general `WORKMATCH3250`.

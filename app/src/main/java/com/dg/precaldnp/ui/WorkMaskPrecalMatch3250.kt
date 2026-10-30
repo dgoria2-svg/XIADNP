@@ -37,6 +37,7 @@ internal object WorkMaskPrecalMatch3250 {
         val brow=listOfNotNull(iris.browLeftBottomYpx,iris.browRightBottomYpx).filter {it.isFinite()}.minOrNull()
         val work=OpenCvWorkMaskAudit3250.build3250(photo,pm.pupilOdForRoi,pm.pupilOiForRoi,brow)
         Log.i(TAG,"phase=WORKMASK elapsedMs=${work.elapsedMs3250} roi=${work.roi3250}")
+        val maskStageSuffixes=OpenCvWorkMaskAudit3250.saveStages3250(ctx,work,prefix)
         val rgbStart=SystemClock.elapsedRealtime()
         val evidence=WorkMaskRgbEvidence3250.build3250(ctx,photo,work,
             iris.eyePolysFineGlobal3250,iris.browPolysFineGlobal3250)
@@ -245,7 +246,8 @@ internal object WorkMaskPrecalMatch3250 {
             .put("candidateMetrics",candidateMetrics)
             .put("metricCoordinates","PRECAL_REFERENCE_PLANE_FROM_FINAL_RGB_POSE_AND_SELECTED_FIL")
             .put("diagnosticImageLayout","SEPARATE_FILES").put("combinedMatchImageSaved",false)
-            .put("diagnosticImageSuffixes",JSONArray(listOf("INPUT_RGB","PRECAL_FIL","RGB_MATCH","FIL_RGB")+irisChecks.map {"IRIS_${it.eye}"}))
+            .put("diagnosticImageSuffixes",JSONArray(maskStageSuffixes+listOf("INPUT_RGB","PRECAL_FIL","RGB_MATCH","FIL_RGB")+irisChecks.map {"IRIS_${it.eye}"}))
+            .put("maskStageImageHeaderPx",0)
             .put("roiImageHeaderPx",64).put("resultAnnotatedSuffix","FIL_RGB")
             .put("clinicalValidation",false).put("oldPathsExecuted",false).put("tinyExecuted",false)
             .put("elapsedMs",SystemClock.elapsedRealtime()-start)
