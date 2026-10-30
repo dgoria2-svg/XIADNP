@@ -52,7 +52,10 @@ data class DnpMeasurementResult3250(
     val rightIrisDiameterPx3250: Float? = null,
     val faceDepthAudit3250: FaceDepthAudit3250? = null,
     // Paired anatomical cheek candidates, landmark order [50, 280]. Not a skin/material classifier.
-    val cheekPromptPointsGlobal3250: List<PointF> = emptyList()
+    val cheekPromptPointsGlobal3250: List<PointF> = emptyList(),
+    // Paired in the same visual order as the current mean-5 centers.
+    val irisCentralPointsGlobal3250: List<PointF> = emptyList(),
+    val irisCentralIndices3250: List<Int> = emptyList()
 )
 
 class IrisDnpLandmarker3250(
@@ -283,8 +286,13 @@ class IrisDnpLandmarker3250(
             rightCenterNorm.y * h
         )
 
-        // Orden visual izquierda -> derecha.
-        if (leftIrisPx.x > rightIrisPx.x) {
+        // Orden visual izquierda -> derecha. Pair diagnostics with this exact swap.
+        val swapIrises3250 = leftIrisPx.x > rightIrisPx.x
+        val centralIndices3250 = if (swapIrises3250) listOf(473,468) else listOf(468,473)
+        val centralPoints3250 = centralIndices3250.map { index ->
+            PointF(landmarks[index].x()*w,landmarks[index].y()*h)
+        }
+        if (swapIrises3250) {
             val t = leftIrisPx
             leftIrisPx = rightIrisPx
             rightIrisPx = t
@@ -701,6 +709,8 @@ class IrisDnpLandmarker3250(
         )
 
         return DnpMeasurementResult3250(
+            irisCentralPointsGlobal3250 = centralPoints3250,
+            irisCentralIndices3250 = centralIndices3250,
             leftIrisCenterPx = leftIrisPx,
             rightIrisCenterPx = rightIrisPx,
             distancePx = distPxH,
@@ -1250,4 +1260,5 @@ class IrisDnpLandmarker3250(
             )
         }
 }
+
 

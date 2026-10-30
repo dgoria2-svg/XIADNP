@@ -85,6 +85,15 @@ MATCH contiene tres paneles, sin aumentar el número de archivos:
 Cada panel lleva cabecera de 64 px. El JSON conserva coordenadas ROI sin cabeceras,
 describe los paneles y guarda las verificaciones angulares y la matriz fuente->ROI.
 
+MATCH añade al final una fila de ampliaciones del iris, sin otro archivo PNG:
+circulo cian = promedio actual de 5 landmarks; cruz blanca = landmark central
+nativo (468/473, conservando su asociación durante el ordenamiento visual).
+Se registra la separación px y sus componentes mm mediante la inversa de la pose
+final; si el encaje no está aceptado, esa escala queda marcada como provisional.
+Log `IRIS_CENTER_AUDIT3250`; JSON `irisCenterChecks`. Se omiten ojos declarados
+ausentes. Estas alternativas son diagnósticas: no cambian pupilas usadas, DNP,
+versión de MediaPipe ni modelo. El reflejo del flash no define el centro.
+
 La compilación completa y la evaluación física/repetibilidad quedan para el
 teléfono, conforme a la instrucción del usuario. La compilación aislada de los
 módulos nuevos solo verifica tipos y sintaxis.

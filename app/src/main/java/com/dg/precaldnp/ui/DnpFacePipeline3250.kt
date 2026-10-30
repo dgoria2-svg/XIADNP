@@ -299,7 +299,10 @@ object DnpFacePipeline3250 {
         val leftIrisDiameterPx3250: Float? = null,
         val rightIrisDiameterPx3250: Float? = null,
         val faceDepthAudit3250: com.dg.precaldnp.vision.FaceDepthAudit3250? = null,
-        val cheekPromptPointsGlobal3250: List<PointF> = emptyList()
+        val cheekPromptPointsGlobal3250: List<PointF> = emptyList(),
+        val irisMean5PointsGlobal3250: List<PointF> = emptyList(),
+        val irisCentralPointsGlobal3250: List<PointF> = emptyList(),
+        val irisCentralIndices3250: List<Int> = emptyList()
     )
     data class GlobalPupilFrame3250(
         val originGlobal3250: PointF,
@@ -4416,7 +4419,10 @@ object DnpFacePipeline3250 {
                 leftIrisDiameterPx3250 = irisRaw.leftIrisDiameterPx3250,
                 rightIrisDiameterPx3250 = irisRaw.rightIrisDiameterPx3250,
                 faceDepthAudit3250 = irisRaw.faceDepthAudit3250,
-                cheekPromptPointsGlobal3250 = irisRaw.cheekPromptPointsGlobal3250
+                cheekPromptPointsGlobal3250 = irisRaw.cheekPromptPointsGlobal3250,
+                irisMean5PointsGlobal3250 = listOf(irisRaw.leftIrisCenterPx,irisRaw.rightIrisCenterPx),
+                irisCentralPointsGlobal3250 = irisRaw.irisCentralPointsGlobal3250,
+                irisCentralIndices3250 = irisRaw.irisCentralIndices3250
             )
         } else {
             IrisPack3250(
