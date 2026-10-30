@@ -44,14 +44,12 @@ bridge check remain. MATCH shows supported samples magenta and unmatched samples
 gray in that initial rendering, without adding exports. Revised modules passed isolated Kotlin compilation;
 capture, inference quality and physical measurement testing remain on the phone.
 
-User refinement: residual rotation is per FIL/eye. Keep each Precal placement as
-the baseline and check a bounded angular candidate about its fixed source center,
-using RGB evidence and unchanged common front pose. Supported candidates update
-the source FIL used for metrics; unsupported candidates stay diagnostic only.
-Metrics derive directional px/mm from the final RGB pose and use the full inverse,
-not a guessed scalar or an additional Z factor. The bridge uses original observed
-Precal contacts and the common pose. MATCH now has original-Precal, black RGB
-correspondence, and dimmed-RGB/FIL panels; still two PNG exports total.
+User clarification: no independent per-eye FIL rotation is allowed. Keep the
+original Precal placements and adjust only the common observed-front-to-RGB pose.
+Both FILs use exactly that matrix, including common anisotropy. Remove the local
+rotation call, angular candidates, and their overlays. The existing angular helper
+is dormant and its search limit has no effect. Metrics use the common inverse and
+unaltered Precal FIL placements; the bridge retains its independent observed check.
 
 User output refinement: export independent PRECAL_FIL, RGB_MATCH and FIL_RGB
 images plus INPUT_RGB and one IRIS image per available eye. No combined contact

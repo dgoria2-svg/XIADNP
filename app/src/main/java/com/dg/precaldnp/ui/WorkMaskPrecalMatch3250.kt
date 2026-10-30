@@ -48,10 +48,9 @@ internal object WorkMaskPrecalMatch3250 {
         val fitStart=SystemClock.elapsedRealtime()
         val fit=WorkMaskPrecalGeometry3250.fit3250(evidence,template.samples,template.bounds,prior.pxPerMm3250,roll)
         val pose=fit.pose;val ppm=prior.pxPerMm3250
-        val angular=template.fils.mapIndexed {index,poly->
-            WorkMaskFilRotation3250.check3250(evidence,pose,poly,template.centers[index],fit.matchRadiusPx)
-        }
-        val sourceFils=angular.map {it.selectedFil}
+        // Precal placements are authoritative. Both FILs travel through the
+        // same RGB registration, without any subsequent per-eye transform.
+        val sourceFils=template.fils
         val mapped=sourceFils.map {poly->poly.map(pose::map)}
         val r=evidence.roi3250
         fun local(p:PointF)=PointF(p.x-r.left,p.y-r.top)
@@ -81,19 +80,14 @@ internal object WorkMaskPrecalMatch3250 {
         val odSourceIndex=if(abs(pose.map(template.centers[0]).x-local(pm.pupilOdForRoi).x)<
             abs(pose.map(template.centers[1]).x-local(pm.pupilOdForRoi).x))0 else 1
         val oiSourceIndex=1-odSourceIndex
-        val angularAudit=JSONArray()
-        for(index in angular.indices) {
-            val check=angular[index];val side=if(index==odSourceIndex)"OD"else"OI"
+        val placementAudit=JSONArray()
+        for(index in sourceFils.indices) {
+            val side=if(index==odSourceIndex)"OD"else"OI"
             val originalAngle=Math.toDegrees((if(index==0)prior.left3250 else prior.right3250).angleRad3250.toDouble())
-            Log.i(TAG,"phase=FIL_ANGLE side=$side sourceIndex=$index priorAngleDeg=$originalAngle " +
-                "candidateDeltaSourceDeg=${check.candidateDeg} appliedDeltaSourceDeg=${check.appliedDeg} " +
-                "before=${check.beforeScore} after=${check.afterScore} coverage=${check.afterCoverage} " +
-                "sectors=${check.supportedSectors} applied=${check.applied} reason=${check.reason} centersAndScaleFixed=true")
-            angularAudit.put(JSONObject().put("eye",side).put("sourceIndex",index).put("priorAngleDeg",originalAngle)
-                .put("candidateDeltaSourceDeg",num(check.candidateDeg)).put("appliedDeltaSourceDeg",num(check.appliedDeg))
-                .put("beforeScore",num(check.beforeScore)).put("afterScore",num(check.afterScore))
-                .put("beforeCoverage",num(check.beforeCoverage)).put("afterCoverage",num(check.afterCoverage))
-                .put("supportedSectors",check.supportedSectors).put("applied",check.applied).put("reason",check.reason))
+            Log.i(TAG,"phase=FIL_POSE side=$side sourceIndex=$index priorAngleDeg=$originalAngle " +
+                "source=PRECAL_PLACEMENT transform=COMMON_RGB_POSE perEyeRotation=false")
+            placementAudit.put(JSONObject().put("eye",side).put("sourceIndex",index)
+                .put("priorAngleDeg",originalAngle).put("localRotationApplied",false))
         }
         data class Eye(val real:Boolean,val inside:Boolean,val dnp:Double,val height:Double,val pn:Double,val diameter:Double)
         val midA=source(pm.midline3250.a);val midB=source(pm.midline3250.b)
@@ -186,7 +180,7 @@ internal object WorkMaskPrecalMatch3250 {
             "sx=${pose.sx} sy=${pose.sy} rot=${pose.degrees} anisotropic=${fit.anisotropic} mirror=${pose.mirror} " +
             "bridgePrecalMm=${prior.bridgeGapMm3250} bridgeRgbMm=$bridge deltaMm=$bridgeDelta " +
             "sourceFilBridgeMm=$sourceBridge bridgeUsedForCalibration=false")
-        val annotated=draw3250(ctx,photo,evidence,template,pose,mapped,angular,prior,odSourceIndex,pm,irisChecks,
+        val annotated=draw3250(ctx,photo,evidence,template,pose,mapped,prior,odSourceIndex,pm,irisChecks,
             observedLeft,observedRight,prefix,metricAccepted,finalReason,fit,bridge,prior.bridgeGapMm3250,
             doubleArrayOf(od.dnp,oi.dnp,od.height,oi.height))
         val audit=JSONObject().put("status",if(metricAccepted)"MATCHED_EXPERIMENTAL"else"REJECTED")
@@ -196,7 +190,8 @@ internal object WorkMaskPrecalMatch3250 {
             .put("sourceToRoiAffine2x3",JSONArray(pose.matrix())).put("inverseUsedForMetrics",true)
             .put("scaleX",num(pose.sx)).put("scaleY",num(pose.sy)).put("rotationDeg",num(pose.degrees))
             .put("anisotropicSelected",fit.anisotropic).put("globalMirror",pose.mirror)
-            .put("filAngularChecks",angularAudit).put("filAngularFrame","PRECAL_SOURCE_PLANE")
+            .put("precalFilPlacements",placementAudit).put("perEyeFilRotationEnabled",false)
+            .put("filPoseSource","PRECAL_PLACEMENTS_COMMON_RGB_TRANSFORM")
             .put("filSourceCenters",JSONArray(template.centers.map {JSONArray(listOf(it.x,it.y))}))
             .put("filCentersAndCommonScaleFixed",true).put("bridgeUsesCommonFrontPoseOnly",true)
             .put("metricScaleSource","FINAL_FIL_ON_RGB_POSE").put("facePlanePxPerMmX",num(pxmmX))
@@ -294,7 +289,7 @@ internal object WorkMaskPrecalMatch3250 {
 
     private fun draw3250(ctx:Context,photo:Bitmap,e:WorkMaskRgbEvidence3250.Evidence3250,
         template:Template3250,pose:WorkMaskPrecalGeometry3250.Pose3250,
-        fils:List<List<PointF>>,angular:List<WorkMaskFilRotation3250.Check3250>,
+        fils:List<List<PointF>>,
         prior:PrecalFrontalPrior3250,odIndex:Int,pm:DnpFacePipeline3250.PupilsMidPack3250,
         irisChecks:List<IrisCheck3250>,
         bridgeA:PointF?,bridgeB:PointF?,prefix:String,accepted:Boolean,reason:String,
@@ -325,11 +320,6 @@ internal object WorkMaskPrecalMatch3250 {
                         val a=points[i];val b=points[(i+1)%points.size]
                         canvas.drawLine(a.x,a.y+offset,b.x,b.y+offset,paint)
                     }
-                }
-                fun angleLine(index:Int):String {
-                    val a=angular[index];val side=if(index==odIndex)"OD"else"OI"
-                    return "$side delta Precal=${"%.2f".format(a.appliedDeg)} deg; trial=${"%.2f".format(a.candidateDeg)} deg; " +
-                        "RGB=${"%.0f".format(a.afterCoverage*100)}% ${if(a.applied)"APPLIED"else a.reason}"
                 }
                 text("PRECAL: observed mask + original FIL placement (yellow)",19f)
                 val odPrior=if(odIndex==0)prior.left3250 else prior.right3250
@@ -367,18 +357,14 @@ internal object WorkMaskPrecalMatch3250 {
                         val p=pose.map(s.p);canvas.drawCircle(p.x,p.y+evidenceTop,if(matched)1.5f else 1.2f,paint)
                     }
 
-                text("FIL on dimmed RGB: yellow/green=used | gray=original | dashed orange=trial",filTop-45f)
-                text(angleLine(odIndex),filTop-26f);text(angleLine(1-odIndex),filTop-7f)
+                text("FIL via common Precal -> RGB pose | no per-eye rotation",filTop-45f)
+                text("Precal angles OD=${"%.2f".format(Math.toDegrees(odPrior.angleRad3250.toDouble()))} " +
+                    "OI=${"%.2f".format(Math.toDegrees(oiPrior.angleRad3250.toDouble()))} deg",filTop-26f)
+                text("Common roll=${"%.2f".format(pose.degrees)} deg X=${"%.3f".format(pose.sx)} Y=${"%.3f".format(pose.sy)}",filTop-7f)
                 canvas.drawBitmap(input,0f,filTop.toFloat(),Paint().apply {alpha=110})
-                paint.style=Paint.Style.STROKE;paint.color=Color.GRAY;paint.strokeWidth=1f
-                for(points in template.fils)poly(points.map(pose::map),filTop.toFloat())
+                paint.style=Paint.Style.STROKE
                 paint.color=if(accepted)Color.GREEN else Color.YELLOW;paint.strokeWidth=2f
                 for(points in fils)poly(points,filTop.toFloat())
-                for(i in angular.indices)if(!angular[i].applied&&abs(angular[i].candidateDeg)>.01f) {
-                    paint.color=Color.rgb(255,150,0);paint.strokeWidth=1.5f
-                    paint.pathEffect=DashPathEffect(floatArrayOf(5f,4f),0f)
-                    poly(angular[i].candidateFil.map(pose::map),filTop.toFloat())
-                }
                 paint.pathEffect=null;paint.color=Color.CYAN;paint.strokeWidth=1.5f
                 for((p,real) in listOf(pm.pupilOdDet to pm.odOkReal,pm.pupilOiDet to pm.oiOkReal))if(real)
                     canvas.drawCircle(p.x-r.left,p.y-r.top+filTop,4f,paint)

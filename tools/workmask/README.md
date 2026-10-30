@@ -27,22 +27,22 @@ repositorio para que el experimento sea reversible.
    en Precal. El FIL final entregado a FACE aporta las dimensiones compensadas;
    la compensación no se vuelve a aplicar como factor de salida.
 5. Las medidas usan la transformación inversa hacia el plano de referencia de
-   Precal y el FIL final seleccionado por ojo. La escala sale de la pose final
+   Precal y ambos FIL transportados con esa misma pose. La escala sale de la pose final
    sobre RGB: se transporta una unidad métrica en cada eje para obtener px/mm X/Y.
    No se divide una altura por la escala horizontal.
 
-## Validación angular del FIL por ojo
+## Autoridad de pose: Precal completo
 
-Después del registro común, `WorkMaskFilRotation3250` busca un giro residual
-por FIL alrededor de su centro de Precal. No cambia centros, escala común ni
-contactos del puente. Rango experimental +/-3 grados en el plano fuente, paso
-0,1 y refinamiento 0,02. La transformación común (incluido espejo/anisotropía)
-se aplica después de ese giro; el delta indicado es del plano de Precal.
-Se conserva la pose original y se registra el candidato. Solo se aplica si
-mejora el soporte RGB >3% y >0,01 absoluto, alcanza 60% de cobertura y 6 sectores,
-no pierde cobertura y no queda al límite angular. En otro caso se muestra como
-prueba discontinua, sin incorporarlo a las métricas. Los criterios del frente,
-puente y pupilas siguen siendo obligatorios para publicar medidas.
+Los dos FIL conservan sus colocaciones y ángulos originales dentro de Precal.
+La búsqueda ajusta la correspondencia del frente observado de Precal contra RGB:
+una traslación, un giro y escalas X/Y comunes. Después se aplica esa misma matriz
+a ambos FIL, sin otro giro, desplazamiento o ajuste por ojo.
+`WorkMaskFilRotation3250.check3250` no se llama desde el camino activo; su archivo
+queda fuera del flujo, de modo que sus límites +/-3 o +/-7 no intervienen.
+Log `phase=FIL_POSE`; JSON `perEyeFilRotationEnabled=false` y
+`filPoseSource=PRECAL_PLACEMENTS_COMMON_RGB_TRANSFORM`. Las métricas y el puente
+usan exclusivamente esta pose común. El dibujo no muestra candidatos angulares
+posteriores al encaje del frente.
 
 ## El puente es un control, no una constante de salida
 
@@ -77,8 +77,8 @@ Se guardan archivos separados en `Pictures/medirDNP`, con prefijo `WORKMATCH_<id
 - `_INPUT_RGB.png`: RGB limitado por WorkMask.
 - `_PRECAL_FIL.png`: máscara observada original de Precal con FIL y ángulos.
 - `_RGB_MATCH.png`: evidencia RGB cian sobre negro, Precal magenta y coincidencias blancas.
-- `_FIL_RGB.png`: FIL sobre RGB atenuado; original gris, seleccionado amarillo/verde,
-  candidato sin aplicar naranja discontinuo. Es la imagen que abre Results.
+- `_FIL_RGB.png`: ambos FIL de Precal transportados con la pose común sobre RGB
+  atenuado, amarillo/verde según aceptación. Es la imagen que abre Results.
 - `_IRIS_OD.png` y `_IRIS_OI.png`: una ampliación por ojo con datos disponibles;
   círculo cian = promedio actual de cinco landmarks, cruz blanca = central nativo.
 
