@@ -12,8 +12,15 @@ repositorio para que el experimento sea reversible.
    negro en su límite. Ojos se excluyen y cejas conservan el tratamiento ambiguo.
 3. Se proyecta la evidencia observada `fitBinaryUri3250` de Precal y se busca
    dónde coincide con el RGB dentro de WorkMask. No hay IoU, comparación de áreas
-   ni ajuste contra la frontera verde. La semilla sale del soporte RGB y la escala
-   inicial usa su ancho: la altura de WorkMask no determina escala.
+   ni ajuste contra la frontera verde. La semilla alinea el punto medio de los
+   contactos nasales observados de Precal con la midline oficial de los ROI, en
+   `bridgeRowYpxGlobalForRoi`. La escala inicial es el cociente entre distancia
+   pupilar en la foto y distancia entre centros de FIL en Precal. Es una estimación
+   de arranque: no supone que las pupilas coincidan con esos centros ni calibra las
+   medidas. Se prueban escalas comunes 0,70/0,85/1,00/1,20/1,40 de esa estimación;
+   la escala final se busca por coincidencias RGB. Ni la caja de WorkMask ni la caja
+   de bordes RGB filtrados por ella aportan centro o escala inicial. El arranque
+   queda en `phase=SEED` y en `seedSourceToRoiAffine2x3` del JSON.
    La función maximiza coincidencias positivas, balanceadas por sectores, con
    recompensa `(1-(distancia/radio)^2)^2` dentro del radio y cero fuera. Fragmentos
    ausentes o lejanos no ejercen atracción mediante su distancia. La tolerancia
@@ -62,7 +69,7 @@ altura pupilar no se publica como puente boxing. No se presupone que deba reduci
   con cobertura sectorial >= 40%. No se exige coincidencia completa de Precal.
   El residual se informa únicamente sobre coincidencias; los tramos ausentes
   no forman parte de un error medio que tire del ajuste. La tolerancia final
-  se fija desde la semilla RGB y no crece al agrandar una pose candidata.
+  se fija desde la estimación independiente de arranque y no crece al agrandar una pose candidata.
 - Una pose al límite del intervalo de búsqueda no autoriza medidas.
 - El puente RGB requiere ambos contactos, buscados hasta 0,8 mm equivalentes;
   diferencia frente a Precal <= max(0,5 mm, 5% de la referencia).
@@ -105,3 +112,16 @@ ni modelo. El reflejo del flash no define el centro.
 La compilación completa y la evaluación física/repetibilidad quedan para el
 teléfono, conforme a la instrucción del usuario. La compilación aislada de los
 módulos nuevos solo verifica tipos y sintaxis.
+
+## Continuidad de WorkMask: alcance de esta corrección
+
+Esta corrección cambia el anclaje y la escala inicial del match; no recorta ni
+reconstruye GrabCut. Una fuga todavía puede añadir ruido RGB o una máscara corta
+puede ocultar evidencia verdadera. Por eso no se promete un encaje válido solo
+por corregir el arranque; siguen vigentes los controles de soporte y puente.
+
+Propuesta para el próximo control de máscara: continuidad de los extremos por
+filas, comparados respecto de la midline con tolerancia de pose. El óvalo facial
+con margen sirve de límite lateral, pero incluye la mejilla y no evita una fuga
+hacia abajo. No se fuerza simetría bilateral ni se convierte el límite anatómico
+en borde del aro. No se implementa todavía un recorte por landmarks.

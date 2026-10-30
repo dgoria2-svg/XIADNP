@@ -21,7 +21,7 @@ internal object WorkMaskPrecalMatch3250 {
     data class Result3250(val metrics3250:DnpMetrics3250,val annotated3250:String,
         val accepted3250:Boolean,val reason3250:String)
     private data class Template3250(val samples:List<WorkMaskPrecalGeometry3250.Sample3250>,
-        val bounds:FloatArray,val fils:List<List<PointF>>,val centers:List<PointF>,
+        val fils:List<List<PointF>>,val centers:List<PointF>,
         val correctionX:Float,val correctionY:Float,val bridgeLeft:PointF,val bridgeRight:PointF)
     private data class IrisCheck3250(val eye:String,val index:Int,val mean:PointF,val central:PointF,
         val deltaPx:Float,val deltaXmm:Float,val deltaYmm:Float,val deltaMm:Float)
@@ -45,14 +45,33 @@ internal object WorkMaskPrecalMatch3250 {
         val visualPupils=listOf(pm.pupilOdForRoi,pm.pupilOiForRoi).sortedBy {it.x}
         val roll=Math.toDegrees(atan2((visualPupils[1].y-visualPupils[0].y).toDouble(),
             (visualPupils[1].x-visualPupils[0].x).toDouble())).toFloat()
+        val r=evidence.roi3250
+        val sourceBridgeCenter=PointF((template.bridgeLeft.x+template.bridgeRight.x)*.5f,
+            (template.bridgeLeft.y+template.bridgeRight.y)*.5f)
+        val bridgeRow=pm.bridgeRowYpxGlobalForRoi
+        val targetAnchor=PointF(pm.midline3250.xAt(bridgeRow,photo.width)-r.left,bridgeRow-r.top)
+        // Initialization only: pupils need not be at lens centers. Search the
+        // common scale against RGB; never use this ratio as an output metric.
+        val pupilSpan=hypot(visualPupils[1].x-visualPupils[0].x,visualPupils[1].y-visualPupils[0].y)
+        val sourceCenterSpan=hypot(template.centers[1].x-template.centers[0].x,
+            template.centers[1].y-template.centers[0].y)
+        require(pupilSpan.isFinite()&&pupilSpan>1f&&sourceCenterSpan.isFinite()&&sourceCenterSpan>1f) {
+            "WORKMATCH_NO_INDEPENDENT_SCALE_SEED"
+        }
+        val initialScale=pupilSpan/sourceCenterSpan
+        Log.i(TAG,"phase=SEED anchor=PRECAL_BRIDGE_TO_ROI_MIDLINE " +
+            "sourceBridge=(${sourceBridgeCenter.x},${sourceBridgeCenter.y}) " +
+            "targetRoi=(${targetAnchor.x},${targetAnchor.y}) " +
+            "scaleSource=PUPIL_SPAN_OVER_PRECAL_CENTER_SPAN initialScale=$initialScale " +
+            "scaleIsGuessOnly=true maskBoundsUsed=false gatedRgbBoundsUsed=false")
         val fitStart=SystemClock.elapsedRealtime()
-        val fit=WorkMaskPrecalGeometry3250.fit3250(evidence,template.samples,template.bounds,prior.pxPerMm3250,roll)
+        val fit=WorkMaskPrecalGeometry3250.fit3250(evidence,template.samples,prior.pxPerMm3250,roll,
+            sourceBridgeCenter,targetAnchor,initialScale)
         val pose=fit.pose;val ppm=prior.pxPerMm3250
         // Precal placements are authoritative. Both FILs travel through the
         // same RGB registration, without any subsequent per-eye transform.
         val sourceFils=template.fils
         val mapped=sourceFils.map {poly->poly.map(pose::map)}
-        val r=evidence.roi3250
         fun local(p:PointF)=PointF(p.x-r.left,p.y-r.top)
         fun source(p:PointF)=pose.inverse(local(p))
         fun num(v:Float):Any=if(v.isFinite())v.toDouble() else JSONObject.NULL
@@ -200,6 +219,12 @@ internal object WorkMaskPrecalMatch3250 {
             .put("irisCenterMetricSource",pm.pupilPick.src).put("irisCenterAlternative","NATIVE_CENTRAL_LANDMARK")
             .put("filCorrectionXAppliedOnce",num(template.correctionX)).put("filCorrectionYAppliedOnce",num(template.correctionY))
             .put("matchObjective","PRECAL_TO_RGB_PARTIAL_SUPPORT").put("workMaskRole","SEARCH_GATE_ONLY")
+            .put("seedAnchorSource","PRECAL_BRIDGE_TO_ROI_MIDLINE")
+            .put("seedPrecalBridgeCenter",xy(sourceBridgeCenter)).put("seedTargetRoi",xy(targetAnchor))
+            .put("seedScaleSource","PUPIL_SPAN_OVER_PRECAL_CENTER_SPAN")
+            .put("seedScaleGuess",num(initialScale)).put("seedScaleIsMetric",false)
+            .put("seedSourceToRoiAffine2x3",JSONArray(fit.seedPose.matrix()))
+            .put("workMaskBoundsUsedForSeed",false).put("gatedRgbBoundsUsedForSeed",false)
             .put("maskIoUUsed",false).put("maskContourUsed",false).put("workMaskHeightUsedForScale",false)
             .put("rgbCoincidenceScore",num(fit.coincidenceScore)).put("isotropicCoincidenceScore",num(fit.isotropicScore))
             .put("anisotropicCoincidenceScore",num(fit.anisotropicScore)).put("matchRadiusPx",num(fit.matchRadiusPx))
@@ -284,7 +309,7 @@ internal object WorkMaskPrecalMatch3250 {
             val points=groups[g];val count=min(64,points.size)
             for(i in 0 until count)samples.add(WorkMaskPrecalGeometry3250.Sample3250(points[i*points.size/count],g))
         }
-        return Template3250(samples,floatArrayOf(minX,minY,maxX,maxY),fils,centers,rx,ry,bridgeLeft,bridgeRight)
+        return Template3250(samples,fils,centers,rx,ry,bridgeLeft,bridgeRight)
     }
 
     private fun draw3250(ctx:Context,photo:Bitmap,e:WorkMaskRgbEvidence3250.Evidence3250,

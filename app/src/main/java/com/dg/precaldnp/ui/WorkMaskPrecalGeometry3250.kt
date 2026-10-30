@@ -29,28 +29,27 @@ internal object WorkMaskPrecalGeometry3250 {
         val sectors:List<Float>,val supportedSectors:List<Int>,val meanErrorMm:Float,
         val accepted:Boolean,val reason:String,val anisotropic:Boolean,val evaluations:Int,
         val isotropicScore:Float,val anisotropicScore:Float,val matchedCount:Int,
-        val sampleCount:Int,val matchRadiusPx:Float,val matchedSamples:BooleanArray)
+        val sampleCount:Int,val matchRadiusPx:Float,val matchedSamples:BooleanArray,
+        val seedPose:Pose3250)
 
     fun fit3250(e:WorkMaskRgbEvidence3250.Evidence3250,samples:List<Sample3250>,
-        sourceBounds:FloatArray,sourcePpm:Float,pupilRoll:Float):Fit3250 {
+        sourcePpm:Float,pupilRoll:Float,sourceBridgeCenter:PointF,
+        targetMidlineAnchor:PointF,initialScale:Float):Fit3250 {
         require(samples.size>=64&&sourcePpm.isFinite()&&sourcePpm>0f)
+        require(initialScale.isFinite()&&initialScale>0f&&pupilRoll.isFinite())
+        require(listOf(sourceBridgeCenter.x,sourceBridgeCenter.y,
+            targetMidlineAnchor.x,targetMidlineAnchor.y).all {it.isFinite()})
         val w=e.roi3250.width();val h=e.roi3250.height()
-        var x0=w;var x1=0;var y0=h;var y1=0
-        // WorkMask is a search gate, never a contour/area/height target.
-        // Seed from observed RGB support; a green eyebrow protrusion alone
-        // cannot enlarge the model or shift its initial bounding box.
-        for(i in e.edges3250.indices)if(e.edges3250[i].toInt()!=0&&e.mask3250[i].toInt()!=0) {
-            val x=i%w;val y=i/w;x0=min(x0,x);x1=max(x1,x);y0=min(y0,y);y1=max(y1,y)
-        }
-        require(x1>x0&&y1>y0) { "WORKMATCH_NO_GATED_RGB_SUPPORT" }
-        val sw=sourceBounds[2]-sourceBounds[0];val sh=sourceBounds[3]-sourceBounds[1]
-        require(sw>1f&&sh>1f)
-        val seed=(x1-x0)/sw
+        // Anchor the observed Precal bridge midpoint to the official ROI
+        // midline. Neither mask bounds nor gated RGB bounds seed this pose.
+        // The caller supplies only a landmark/source-placement scale guess;
+        // RGB correspondence, not that guess, determines the final scale.
+        val seed=initialScale
         val ppm=sourcePpm*seed
         val matchRadius=max(1f,.35f*ppm)
-        val centerX=(sourceBounds[0]+sourceBounds[2])/2f
-        val centerY=(sourceBounds[1]+sourceBounds[3])/2f
-        val targetX=(x0+x1)/2f;val targetY=(y0+y1)/2f
+        val centerX=sourceBridgeCenter.x;val centerY=sourceBridgeCenter.y
+        val targetX=targetMidlineAnchor.x;val targetY=targetMidlineAnchor.y
+        val seedPose=Pose3250(centerX,centerY,targetX,targetY,seed,seed,pupilRoll,false)
         val groupCounts=IntArray(16)
         for(s in samples) { require(s.group in 0 until 16);groupCounts[s.group]++ }
         val activeGroups=groupCounts.count {it>0}
@@ -112,8 +111,8 @@ internal object WorkMaskPrecalGeometry3250 {
             return p to agreement(p,matchRadius)
         }
         var best:Pair<Pose3250,Float>?=null
-        for(mirror in listOf(false,true))for(angle in listOf(-5f,0f,5f))for(scale in listOf(.90f,1f,1.10f)) {
-            val initial=Pose3250(centerX,centerY,targetX,targetY,seed*scale,seed*scale,pupilRoll+angle,mirror)
+        for(mirror in listOf(false,true))for(angle in listOf(-5f,0f,5f))for(scale in listOf(.70f,.85f,1f,1.20f,1.40f)) {
+            val initial=seedPose.copy(sx=seed*scale,sy=seed*scale,degrees=pupilRoll+angle,mirror=mirror)
             val candidate=optimize(initial,false)
             if(best==null||candidate.second>best!!.second)best=candidate
         }
@@ -149,7 +148,7 @@ internal object WorkMaskPrecalGeometry3250 {
             else->"RGB_MATCH"
         }
         return Fit3250(pose,chosen.second,coverage,sectors,supported,error,reason=="RGB_MATCH",reason,useAniso,evaluations,
-            isotropic.second,aniso.second,totalHits,samples.size,matchRadius,matchedSamples)
+            isotropic.second,aniso.second,totalHits,samples.size,matchRadius,matchedSamples,seedPose)
     }
 
     /** A bridge endpoint is observed in RGB near a predicted nasal boxing contact.
