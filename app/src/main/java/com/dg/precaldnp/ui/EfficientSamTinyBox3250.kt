@@ -62,9 +62,10 @@ internal object EfficientSamTinyBox3250 {
         val start = SystemClock.elapsedRealtime()
         // Single bilateral RGB crop: BOTH rims + bridge. Keep the source and
         // optical coordinate system immutable. No per-eye encoder pass.
-        val bilateral = roiMap.values.fold<Rect, Rect?>(null) { union, item ->
-            if (union == null) Rect(item) else union.apply { union(item) }
-        } ?: error("EFFSAM_NO_BILATERAL_ROI")
+        val eyes = roiMap.values.iterator()
+        check(eyes.hasNext()) { "EFFSAM_NO_BILATERAL_ROI" }
+        val bilateral = Rect(eyes.next())
+        while (eyes.hasNext()) bilateral.union(eyes.next())
         check(bilateral.left >= 0 && bilateral.top >= 0 &&
             bilateral.right <= source.width && bilateral.bottom <= source.height &&
             bilateral.width() > 8 && bilateral.height() > 8) {
