@@ -69,7 +69,8 @@ object DnpRgbHvScoreIdentifier3250 {
         ctx3250: Context,
         stillBmp3250: Bitmap,
         roi3250: Rect,
-        eye3250: String
+        eye3250: String,
+        includeControl3250: Boolean = true
     ): Pack3250 {
         require(roi3250.left >= 0 && roi3250.top >= 0 &&
             roi3250.right <= stillBmp3250.width && roi3250.bottom <= stillBmp3250.height)
@@ -234,8 +235,9 @@ object DnpRgbHvScoreIdentifier3250 {
             }
 
             val control30_603250 =
-                identify3250(REFERENCE_WEAK_3250, REFERENCE_STRONG_3250)
-            val active40_853250 = identify3250(WEAK_3250, STRONG_3250)
+                if (includeControl3250) identify3250(REFERENCE_WEAK_3250, REFERENCE_STRONG_3250) else byteArrayOf()
+            val active40_853250 = if (includeControl3250) identify3250(WEAK_3250, STRONG_3250) else byteArrayOf()
+            if (includeControl3250) {
             val removedPixels3250 = control30_603250.indices.count {
                 control30_603250[it].toInt() != 0 && active40_853250[it].toInt() == 0
             }
@@ -247,6 +249,8 @@ object DnpRgbHvScoreIdentifier3250 {
                 "activeNZ=${active40_853250.count { it.toInt() != 0 }} " +
                 "removed=$removedPixels3250 added=$addedPixels3250 " +
                 "onlyChange=HYSTERESIS_THRESHOLD feedsV9=40_85")
+
+            }
 
             val result3250 = Pack3250(
                 w3250,h3250,hs3250,vs3250,qs3250,scores3250,
@@ -321,3 +325,4 @@ object DnpRgbHvScoreIdentifier3250 {
         }
     }
 }
+

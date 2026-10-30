@@ -34,9 +34,12 @@ import kotlin.math.roundToInt
 internal object OpenCvWorkMaskAudit3250 {
     private const val TAG = "WORKMASK_CAPTURE3250"
 
+    data class Work3250(val roi3250: android.graphics.Rect, val raw3250: ByteArray,
+        val mask3250: ByteArray, val elapsedMs3250: Long, val pdPx3250: Float)
+
     @Synchronized
-    fun save3250(ctx: Context, photo: Bitmap, pupilOd: PointF, pupilOi: PointF,
-                 browBottomY: Float?, flashState: String?) {
+    fun build3250(photo: Bitmap, pupilOd: PointF, pupilOi: PointF,
+                   browBottomY: Float?): Work3250 {
         check(!android.os.Looper.getMainLooper().isCurrentThread) { "WORKMASK_WORKER_ONLY" }
         val start = SystemClock.elapsedRealtime()
         val pupils = listOf(pupilOd, pupilOi).sortedBy { it.x }
@@ -97,34 +100,23 @@ internal object OpenCvWorkMaskAudit3250 {
             Imgproc.morphologyEx(filled, filled, Imgproc.MORPH_CLOSE, closeK)
             Imgproc.dilate(filled, filled, kernel(9)) // Original growPx=4.
             val work = ByteArray(rw * rh); filled.get(0, 0, work)
-            val stamp = System.currentTimeMillis()
-            val prefix = "WORKMASK_${stamp}"
-            saveMask(ctx, raw, rw, rh, "${prefix}_GRABCUT_RAW.png")
-            saveMask(ctx, work, rw, rh, "${prefix}_BINARY.png")
-            saveGreen(ctx, roi, work, "${prefix}_GREEN.png")
-            val rawCount = raw.count { it.toInt() != 0 }
-            val workCount = work.count { it.toInt() != 0 }
-            val elapsed = SystemClock.elapsedRealtime() - start
-            val audit = JSONObject().put("status", if (workCount > 0) "GENERATED" else "EMPTY")
-                .put("source", "CURRENT_FACE_STILL_RGB").put("sourceCommit", "4552b57f8eb71a6694c77142a7203f2307b6f4f4")
-                .put("photoWidth", photo.width).put("photoHeight", photo.height)
-                .put("roiXYWH", JSONArray(listOf(x0, y0, rw, rh)))
-                .put("coordinates", "ROI_LOCAL_ORIGINAL_PIXELS_NO_RESIZE")
-                .put("pupilsVisualLeftRight", JSONArray(pupils.map { JSONArray(listOf(it.x, it.y)) }))
-                .put("pdPx", pd).put("browBottomY", browBottomY ?: JSONObject.NULL)
-                .put("flashState", flashState ?: "UNKNOWN").put("flashForcedByThisExperiment", false)
-                .put("grabCutIterations", 5).put("growPx", 4)
-                .put("rawForegroundPixels", rawCount).put("workForegroundPixels", workCount)
-                .put("elapsedMs", elapsed).put("metricsAuthorized", false)
-                .put("includesLensInteriors", true).put("filUsed", false).put("onnxUsed", false)
-            PrecalRigidRadialAudit3250.saveJson(ctx, "${prefix}_AUDIT.json", audit.toString(2))
-            Log.i(TAG, "status=${if (workCount > 0) "GENERATED" else "EMPTY"} prefix=$prefix " +
-                "roi=$x0,$y0,$rw,$rh rawPixels=$rawCount workPixels=$workCount " +
-                "flashState=$flashState elapsedMs=$elapsed metricsAuthorized=false")
+            return Work3250(android.graphics.Rect(x0, y0, x1, y1), raw, work,
+                SystemClock.elapsedRealtime() - start, pd)
         } finally {
             mats.asReversed().forEach { it.release() }
             if (roi !== photo) roi.recycle()
         }
+    }
+
+    /** Compatibility entry for the disabled legacy diagnostic path. */
+    fun save3250(ctx: Context, photo: Bitmap, pupilOd: PointF, pupilOi: PointF,
+                 browBottomY: Float?, flashState: String?) {
+        val work = build3250(photo, pupilOd, pupilOi, browBottomY)
+        val r = work.roi3250
+        val roi = Bitmap.createBitmap(photo, r.left, r.top, r.width(), r.height())
+        try { saveGreen(ctx, roi, work.mask3250, "WORKMASK_${System.currentTimeMillis()}_GREEN.png") }
+        finally { if (roi !== photo) roi.recycle() }
+        Log.i(TAG, "status=GENERATED roi=$r elapsedMs=${work.elapsedMs3250} flashState=$flashState")
     }
 
     private fun keepSeededComponents(bin: Mat, seedDil: Mat): Mat {
@@ -196,3 +188,4 @@ internal object OpenCvWorkMaskAudit3250 {
         } finally { bmp.recycle() }
     }
 }
+

@@ -79,6 +79,8 @@ import kotlin.math.sqrt
 object DnpFacePipeline3250 {
 
     private const val TAG = "DnpFacePipeline3250"
+    // Single active FACE experiment. Legacy paths remain in source, not executed.
+    private const val USE_WORKMASK_RGB_PRECAL_3250 = true
 
     private const val DEBUG_SAVE_PIPELINE_DRAWINGS_3250 = false
     private const val DEBUG_COLLECT_BURST_FUSED_EVIDENCE_3250 = false
@@ -464,6 +466,38 @@ object DnpFacePipeline3250 {
 // 1) Landmarks primero
         val iris = traceStage3250("estimate_iris_landmarks") {
             estimateIrisPack3250(stillBmp, irisEngine)
+        }
+
+        if (USE_WORKMASK_RGB_PRECAL_3250) {
+            Log.i(TAG, "FACE_ACTIVE_PATH3250 source=WORKMASK_RGB_PRECAL tiny=false legacyProjection=false radial=false comparisons=false")
+            try {
+                val activeBoxes3250 = resolveBoxesStill3250(stillBmp, sp)
+                val activePupils3250 = resolvePupilsAndMidline3250(
+                    stillBmp = stillBmp, iris = iris, boxes = activeBoxes3250,
+                    pupilEngine = pupilEngine, isMirrored3250 = sp.isMirrored3250,
+                    eyePresence3250 = sp.eyePresence3250
+                )
+                val activePrior3250 = requireNotNull(precalFrontalPrior3250) {
+                    "Falta la mascara observada de Precal. Repetir Precal."
+                }
+                val result3250 = WorkMaskPrecalMatch3250.run3250(
+                    ctx, stillBmp, activePupils3250, iris, activePrior3250, faceFilOdMm3250
+                )
+                return MeasureOut3250(
+                    originalUriStr = savedUri.toString(), dbgPath3250 = null,
+                    metrics = result3250.metrics3250,
+                    finalAnnotatedUriStr3250 = result3250.annotated3250,
+                    metricZFactor3250 = 1.0,
+                    zResearchMetrics3250 = "WORKMATCH accepted=${result3250.accepted3250} reason=${result3250.reason3250}"
+                )
+            } catch (t3250: Throwable) {
+                Log.e("WORKMATCH3250", "phase=ERROR reason=${t3250.message} fallback=false", t3250)
+                return recoverableMeasureOut3250(savedUri = savedUri,
+                    reason3250 = "WORKMATCH: ${t3250.message ?: t3250.javaClass.simpleName}")
+            } finally {
+                stageTimingsLocal3250.set(null)
+                stillBmp.recycle()
+            }
         }
 
         val zCaptureId3250 = burstAuditTag3250 ?: "still_${System.currentTimeMillis()}_${savedUri.lastPathSegment}"
@@ -7199,5 +7233,6 @@ object DnpFacePipeline3250 {
         )
     }
 }
+
 
 
