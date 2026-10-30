@@ -60,10 +60,37 @@ internal object EfficientSamTinyBox3250 {
             "a62f8fa5ea080447c0689418d69e58f1e83e0b7adf9c142e2bd9bcc8045c0b11")
         check(roiMap.isNotEmpty()) { "EFFSAM_NO_ROIS" }
         val start = SystemClock.elapsedRealtime()
-        val factor = minOf(1f, MAX_DIM.toFloat() / maxOf(source.width, source.height))
-        val w = maxOf(1, (source.width * factor).toInt())
-        val h = maxOf(1, (source.height * factor).toInt())
-        val reduced = Bitmap.createScaledBitmap(source, w, h, true)
+        // Single bilateral RGB crop: BOTH rims + bridge. Keep the source and
+        // optical coordinate system immutable. No per-eye encoder pass.
+        val bilateral = roiMap.values.fold<Rect, Rect?>(null) { union, item ->
+            if (union == null) Rect(item) else union.apply { union(item) }
+        } ?: error("EFFSAM_NO_BILATERAL_ROI")
+        check(bilateral.left >= 0 && bilateral.top >= 0 &&
+            bilateral.right <= source.width && bilateral.bottom <= source.height &&
+            bilateral.width() > 8 && bilateral.height() > 8) {
+            "EFFSAM_BILATERAL_OUT_OF_SOURCE roi=$bilateral source=${source.width}x${source.height}"
+        }
+        val marginX = (bilateral.width() * 0.12f).toInt().coerceAtLeast(8)
+        val marginY = (bilateral.height() * 0.20f).toInt().coerceAtLeast(8)
+        val cropRect = Rect(
+            (bilateral.left - marginX).coerceAtLeast(0),
+            (bilateral.top - marginY).coerceAtLeast(0),
+            (bilateral.right + marginX).coerceAtMost(source.width),
+            (bilateral.bottom + marginY).coerceAtMost(source.height)
+        )
+        val crop = Bitmap.createBitmap(source, cropRect.left, cropRect.top,
+            cropRect.width(), cropRect.height())
+        try {
+            File(folder, "EFFSAM_BILATERAL_INPUT.png").outputStream().use {
+                check(crop.compress(Bitmap.CompressFormat.PNG, 100, it))
+            }
+        } catch(t: Throwable) { crop.recycle(); throw t }
+        Log.i(TAG, "bilateral=OK source=${source.width}x${source.height} union=$bilateral " +
+            "crop=$cropRect image=${crop.width}x${crop.height} rois=$roiMap")
+        val factor = minOf(1f, MAX_DIM.toFloat() / maxOf(crop.width, crop.height))
+        val w = maxOf(1, (crop.width * factor).toInt())
+        val h = maxOf(1, (crop.height * factor).toInt())
+        val reduced = Bitmap.createScaledBitmap(crop, w, h, true)
         val rgb = FloatArray(3 * w * h)
         val pixels = IntArray(w)
         try {
@@ -76,7 +103,7 @@ internal object EfficientSamTinyBox3250 {
                     rgb[2*w*h+p]=(c and 255)/255f
                 }
             }
-        } finally { if(reduced!==source) reduced.recycle() }
+        } finally { if(reduced!==crop) reduced.recycle(); crop.recycle() }
         val env = OrtEnvironment.getEnvironment()
         val opts = OrtSession.SessionOptions().apply { setIntraOpNumThreads(2);setInterOpNumThreads(1) }
         val embedding: FloatArray
@@ -98,8 +125,15 @@ internal object EfficientSamTinyBox3250 {
         val result=linkedMapOf<String,File>()
         for ((eye, originalRoi) in roiMap) {
             val roi=Rect(originalRoi)
-            check(roi.intersect(0,0,source.width,source.height)) { "EFFSAM_INVALID_ROI_$eye" }
-            val coords=floatArrayOf(roi.left*factor,roi.top*factor,roi.right*factor,roi.bottom*factor)
+            check(roi.left >= cropRect.left && roi.top >= cropRect.top &&
+                roi.right <= cropRect.right && roi.bottom <= cropRect.bottom) {
+                "EFFSAM_EYE_NOT_IN_BILATERAL eye=$eye roi=$roi crop=$cropRect"
+            }
+            val coords=floatArrayOf(
+                (roi.left-cropRect.left)*factor, (roi.top-cropRect.top)*factor,
+                (roi.right-cropRect.left)*factor, (roi.bottom-cropRect.top)*factor
+            )
+            Log.i(TAG,"eye=$eye localBox=${coords.contentToString()} crop=$cropRect")
             val labels=floatArrayOf(2f,3f) // Official EfficientSAM rectangle endpoint labels.
             OrtSession.SessionOptions().use { options ->
                 options.setIntraOpNumThreads(2);options.setInterOpNumThreads(1)
