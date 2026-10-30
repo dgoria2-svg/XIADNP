@@ -1,3 +1,8 @@
+import java.io.File
+import java.net.URI
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption
+import java.security.MessageDigest
 @file:Suppress("DEPRECATION")
 
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
@@ -119,9 +124,9 @@ val prepareEfficientSamTinyModels = tasks.register("prepareEfficientSamTinyModel
             "efficientsam_ti_decoder.onnx" to "a62f8fa5ea080447c0689418d69e58f1e83e0b7adf9c142e2bd9bcc8045c0b11"
         )
         for ((name, expected) in models) {
-            val target = java.io.File(assetsDir, name)
-            fun digest(file: java.io.File): String {
-                val md = java.security.MessageDigest.getInstance("SHA-256")
+            val target = File(assetsDir, name)
+            fun digest(file: File): String {
+                val md = MessageDigest.getInstance("SHA-256")
                 file.inputStream().buffered().use { input ->
                     val block = ByteArray(1024 * 1024)
                     while (true) {
@@ -133,9 +138,9 @@ val prepareEfficientSamTinyModels = tasks.register("prepareEfficientSamTinyModel
                 return md.digest().joinToString("") { "%02x".format(it) }
             }
             if (!target.exists() || digest(target) != expected) {
-                val partial = java.io.File(assetsDir, "$name.part")
+                val partial = File(assetsDir, "$name.part")
                 partial.delete()
-                val source = java.net.URI(
+                val source = URI(
                     "https://huggingface.co/yunyangx/EfficientSAM/resolve/$revision/$name"
                 ).toURL()
                 source.openConnection().apply {
@@ -145,9 +150,9 @@ val prepareEfficientSamTinyModels = tasks.register("prepareEfficientSamTinyModel
                     partial.outputStream().buffered().use { output -> input.copyTo(output) }
                 }
                 check(digest(partial) == expected) { "EfficientSAM integrity mismatch: $name" }
-                java.nio.file.Files.move(
+                Files.move(
                     partial.toPath(), target.toPath(),
-                    java.nio.file.StandardCopyOption.REPLACE_EXISTING
+                    StandardCopyOption.REPLACE_EXISTING
                 )
             }
             check(digest(target) == expected) { "EfficientSAM assets invalid: $name" }
