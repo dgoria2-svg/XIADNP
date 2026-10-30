@@ -115,6 +115,8 @@ dependencies {
  */
 val efficientSamModelsDir = layout.projectDirectory.dir("src/main/assets/efficientsam_tiny")
 val prepareEfficientSamTinyModels = tasks.register("prepareEfficientSamTinyModels") {
+    group = "model assets"
+    description = "Download and verify EfficientSAM Tiny ONNX models for offline APK packaging."
     val assetsDir = efficientSamModelsDir.asFile
     outputs.dir(assetsDir)
     doLast {
