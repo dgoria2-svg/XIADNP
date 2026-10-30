@@ -10,6 +10,7 @@ import android.graphics.Rect
 import android.os.SystemClock
 import android.util.Log
 import java.io.File
+import java.security.MessageDigest
 import java.nio.FloatBuffer
 import java.nio.LongBuffer
 
@@ -21,12 +22,42 @@ internal object EfficientSamTinyBox3250 {
     private const val MAX_DIM = 1024
     data class Result(val elapsedMs: Long, val masks: Map<String, File>)
 
+    private fun sha256(file: File): String {
+        val md = MessageDigest.getInstance("SHA-256")
+        file.inputStream().buffered().use { input ->
+            val buffer = ByteArray(1024 * 1024)
+            while (true) {
+                val n = input.read(buffer)
+                if (n < 0) break
+                md.update(buffer, 0, n)
+            }
+        }
+        return md.digest().joinToString("") { "%02x".format(it) }
+    }
+
+    private fun installAsset(ctx: Context, root: File, name: String, expected: String): File {
+        val installed = File(root, name)
+        if (installed.isFile && sha256(installed) == expected) return installed
+        val temp = File(root, "$name.part")
+        temp.delete()
+        ctx.assets.open("efficientsam_tiny/$name").use { input ->
+            temp.outputStream().buffered().use { out -> input.copyTo(out) }
+        }
+        check(sha256(temp) == expected) { "EFFSAM_ASSET_SHA_MISMATCH_$name" }
+        check(temp.renameTo(installed)) { "EFFSAM_ASSET_INSTALL_FAILED_$name" }
+        Log.i(TAG, "installed=$name bytes=${installed.length()} source=BUNDLED_ASSETS")
+        return installed
+    }
+
     fun run(ctx: Context, source: Bitmap, roiMap: Map<String, Rect>, folder: File): Result {
-        val root = File(checkNotNull(ctx.getExternalFilesDir(null)), "efficientsam_tiny")
-        val encoder = File(root, "efficientsam_ti_encoder.onnx")
-        val decoder = File(root, "efficientsam_ti_decoder.onnx")
-        check(encoder.isFile && encoder.length() > 1024*1024) { "EFFSAM_ENCODER_NOT_INSTALLED: $encoder" }
-        check(decoder.isFile && decoder.length() > 1024*1024) { "EFFSAM_DECODER_NOT_INSTALLED: $decoder" }
+        // The models are bundled by Gradle; no phone downloads or manual imports.
+        val root = File(ctx.filesDir, "models/efficientsam_tiny").apply {
+            check(mkdirs() || isDirectory)
+        }
+        val encoder = installAsset(ctx, root, "efficientsam_ti_encoder.onnx",
+            "84ed466ffcc5c1f8d08409bc34a23bb364ab2c15e402cb12d4335a42be0e0951")
+        val decoder = installAsset(ctx, root, "efficientsam_ti_decoder.onnx",
+            "a62f8fa5ea080447c0689418d69e58f1e83e0b7adf9c142e2bd9bcc8045c0b11")
         check(roiMap.isNotEmpty()) { "EFFSAM_NO_ROIS" }
         val start = SystemClock.elapsedRealtime()
         val factor = minOf(1f, MAX_DIM.toFloat() / maxOf(source.width, source.height))
