@@ -10,10 +10,18 @@ repositorio para que el experimento sea reversible.
 2. Los gradientes Di Zenzo y el residual/transición Lab se calculan sobre RGB
    original. WorkMask selecciona después la evidencia: no se fabrica un borde
    negro en su límite. Ojos se excluyen y cejas conservan el tratamiento ambiguo.
-3. Se registra la máscara observada `fitBinaryUri3250` de Precal sobre esta
-   evidencia. Hay una transformación común para ambos aros: traslación,
-   rotación y escala uniforme inicial. Se permite X/Y diferente solo si mejora
-   el costo al menos 3% y 0,05 mm equivalentes de imagen. No hay ajuste por ojo.
+3. Se proyecta la evidencia observada `fitBinaryUri3250` de Precal y se busca
+   dónde coincide con el RGB dentro de WorkMask. No hay IoU, comparación de áreas
+   ni ajuste contra la frontera verde. La semilla sale del soporte RGB y la escala
+   inicial usa su ancho: la altura de WorkMask no determina escala.
+   La función maximiza coincidencias positivas, balanceadas por sectores, con
+   recompensa `(1-(distancia/radio)^2)^2` dentro del radio y cero fuera. Fragmentos
+   ausentes o lejanos no ejercen atracción mediante su distancia. La tolerancia
+   baja de 1,5 a 0,35 mm equivalentes durante la búsqueda (mínimo final 1 px).
+   Hay una transformación común para ambos aros: traslación, rotación y escala
+   uniforme inicial. Se permite X/Y diferente si mejora el soporte al menos 3%
+   relativo y 0,01 absoluto, comparando al mismo radio final para ambas poses.
+   No hay ajuste por ojo ni modificación del FIL original en mm.
 4. La misma transformación transporta ambos FIL, conservando sus ubicaciones
    en Precal. El FIL final entregado a FACE aporta las dimensiones compensadas;
    la compensación no se vuelve a aplicar como factor de salida.
@@ -35,7 +43,10 @@ altura pupilar no se publica como puente boxing. No se presupone que deba reduci
 ## Criterios experimentales explícitos
 
 - Cobertura RGB >= 60% dentro de 0,35 mm equivalentes; >= 6 de 8 sectores por aro
-  con cobertura sectorial >= 40%; residual medio truncado <= 0,65 mm equivalentes.
+  con cobertura sectorial >= 40%. No se exige coincidencia completa de Precal.
+  El residual se informa únicamente sobre coincidencias; los tramos ausentes
+  no forman parte de un error medio que tire del ajuste. La tolerancia final
+  se fija desde la semilla RGB y no crece al agrandar una pose candidata.
 - Una pose al límite del intervalo de búsqueda no autoriza medidas.
 - El puente RGB requiere ambos contactos, buscados hasta 0,8 mm equivalentes;
   diferencia frente a Precal <= max(0,5 mm, 5% de la referencia).
@@ -47,7 +58,8 @@ no se usa otro camino de cálculo como fallback.
 
 Solo se guardan `WORKMATCH_<id>_INPUT_RGB.png` y `_MATCH.png` en
 `Pictures/medirDNP`; `_AUDIT.json` en `Download/medirDNP`. Log: `WORKMATCH3250`.
-Magenta: puntos de máscara Precal proyectada; FIL verde cuando se acepta,
+Magenta: evidencia Precal con respaldo RGB; gris: muestras sin coincidencia;
+FIL verde cuando se acepta,
 amarillo cuando se rechaza; cian: pupilas reales; naranja: contactos del puente.
 El dibujo MATCH lleva cabecera de 64 px; el JSON contiene coordenadas ROI sin
 esa cabecera y la matriz fuente->ROI.

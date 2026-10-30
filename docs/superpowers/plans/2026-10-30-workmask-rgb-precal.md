@@ -34,3 +34,12 @@ Precal prior and metrics declarations came from the pinned repository source.
 This is not a full application build, inference test or physical measurement test.
 Bridge lookup uses the same observed INNER nasal contacts as the Precal reference;
 FIL extrema remain separate diagnostics. The bridge body is held out of pose cost.
+
+Final matching contract: WorkMask gates RGB search only. Registration maximizes
+compact positive Precal-to-RGB correspondence support, balanced by sectors;
+unmatched fragments exert no distance attraction. Initialization uses gated RGB
+width, not WorkMask height. Common X/Y scale is selected by increased RGB support
+at the same final tolerance. Bilateral coverage gates and the independent observed
+bridge check remain. MATCH shows supported samples magenta and unmatched samples
+gray, without adding exports. Revised modules passed isolated Kotlin compilation;
+capture, inference quality and physical measurement testing remain on the phone.

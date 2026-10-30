@@ -25,56 +25,76 @@ internal object WorkMaskPrecalGeometry3250 {
         }
     }
     data class Sample3250(val p:PointF,val group:Int)
-    data class Fit3250(val pose:Pose3250,val scorePx:Float,val coverage:Float,
+    data class Fit3250(val pose:Pose3250,val coincidenceScore:Float,val coverage:Float,
         val sectors:List<Float>,val supportedSectors:List<Int>,val meanErrorMm:Float,
-        val accepted:Boolean,val reason:String,val anisotropic:Boolean,val evaluations:Int)
+        val accepted:Boolean,val reason:String,val anisotropic:Boolean,val evaluations:Int,
+        val isotropicScore:Float,val anisotropicScore:Float,val matchedCount:Int,
+        val sampleCount:Int,val matchRadiusPx:Float,val matchedSamples:BooleanArray)
 
     fun fit3250(e:WorkMaskRgbEvidence3250.Evidence3250,samples:List<Sample3250>,
         sourceBounds:FloatArray,sourcePpm:Float,pupilRoll:Float):Fit3250 {
         require(samples.size>=64&&sourcePpm.isFinite()&&sourcePpm>0f)
         val w=e.roi3250.width();val h=e.roi3250.height()
         var x0=w;var x1=0;var y0=h;var y1=0
-        for(i in e.mask3250.indices)if(e.mask3250[i].toInt()!=0) {
+        // WorkMask is a search gate, never a contour/area/height target.
+        // Seed from observed RGB support; a green eyebrow protrusion alone
+        // cannot enlarge the model or shift its initial bounding box.
+        for(i in e.edges3250.indices)if(e.edges3250[i].toInt()!=0&&e.mask3250[i].toInt()!=0) {
             val x=i%w;val y=i/w;x0=min(x0,x);x1=max(x1,x);y0=min(y0,y);y1=max(y1,y)
         }
-        require(x1>x0&&y1>y0) { "WORKMATCH_EMPTY_WORKMASK" }
+        require(x1>x0&&y1>y0) { "WORKMATCH_NO_GATED_RGB_SUPPORT" }
         val sw=sourceBounds[2]-sourceBounds[0];val sh=sourceBounds[3]-sourceBounds[1]
         require(sw>1f&&sh>1f)
-        val seedX=(x1-x0)/sw;val seedY=(y1-y0)/sh
-        val seed=(3f*seedX+seedY)/4f
+        val seed=(x1-x0)/sw
         val ppm=sourcePpm*seed
-        val cap=max(3f,ppm*1.5f)
+        val matchRadius=max(1f,.35f*ppm)
         val centerX=(sourceBounds[0]+sourceBounds[2])/2f
         val centerY=(sourceBounds[1]+sourceBounds[3])/2f
         val targetX=(x0+x1)/2f;val targetY=(y0+y1)/2f
+        val groupCounts=IntArray(16)
+        for(s in samples) { require(s.group in 0 until 16);groupCounts[s.group]++ }
+        val activeGroups=groupCounts.count {it>0}
+        val weights=FloatArray(16) {if(groupCounts[it]>0)1f/(activeGroups*groupCounts[it]) else 0f}
         var evaluations=0
         fun field(p:PointF):Float {
-            if(p.x<0f||p.y<0f||p.x>=w-1||p.y>=h-1)return cap
+            if(p.x<0f||p.y<0f||p.x>=w-1||p.y>=h-1)return Float.POSITIVE_INFINITY
             val x=p.x.toInt();val y=p.y.toInt();val i=y*w+x
-            if(e.mask3250[i].toInt()==0)return cap
+            if(e.mask3250[i].toInt()==0)return Float.POSITIVE_INFINITY
             val fx=p.x-x;val fy=p.y-y
             return (e.distances3250[i]*(1-fx)*(1-fy)+e.distances3250[i+1]*fx*(1-fy)+
-                e.distances3250[i+w]*(1-fx)*fy+e.distances3250[i+w+1]*fx*fy).coerceAtMost(cap)
+                e.distances3250[i+w]*(1-fx)*fy+e.distances3250[i+w+1]*fx*fy)
         }
         fun allowed(p:Pose3250)=p.sx in seed*.60f..seed*1.55f&&p.sy in seed*.60f..seed*1.55f&&
             p.sy/p.sx in .60f..1.55f&&abs(p.degrees-pupilRoll)<=15f&&
             abs(p.tx-targetX)<=w*.22f&&abs(p.ty-targetY)<=h*.22f
-        fun score(p:Pose3250):Float {
-            if(!allowed(p))return Float.POSITIVE_INFINITY
+        fun agreement(p:Pose3250,radius:Float):Float {
+            if(!allowed(p))return Float.NEGATIVE_INFINITY
             evaluations++
-            var sum=0f
-            for(s in samples)sum+=field(p.map(s.p))
-            return sum/samples.size
+            var support=0f
+            for(s in samples) {
+                val d=field(p.map(s.p))
+                // Compact positive correspondence reward. Missing fragments,
+                // occlusions and distant clutter contribute exactly zero;
+                // their distance cannot pull the pose. No mask IoU is used.
+                if(d<radius) {
+                    val u=d/radius;val near=1f-u*u
+                    support+=weights[s.group]*near*near
+                }
+            }
+            return support
         }
         fun optimize(initial:Pose3250,anisotropic:Boolean):Pair<Pose3250,Float> {
-            var p=initial;var cost=score(p)
+            var p=initial
             val moves=floatArrayOf(10f,4f,1.5f,.5f)
             val scales=floatArrayOf(.06f,.025f,.01f,.003f)
             val angles=floatArrayOf(2f,.8f,.3f,.1f)
+            val radii=floatArrayOf(max(matchRadius,1.5f*ppm),max(matchRadius,.9f*ppm),
+                max(matchRadius,.6f*ppm),matchRadius)
             for(level in moves.indices) {
+                var support=agreement(p,radii[level])
                 for(iteration in 0 until 4) {
                     var changed=false
-                    for(axis in 0 until if(anisotropic)5 else 4)for(sign in listOf(-1f,1f)) {
+                    for(axis in 0 until (if(anisotropic)5 else 4))for(sign in listOf(-1f,1f)) {
                         val q=when(axis) {
                             0->p.copy(tx=p.tx+sign*moves[level])
                             1->p.copy(ty=p.ty+sign*moves[level])
@@ -83,48 +103,53 @@ internal object WorkMaskPrecalGeometry3250 {
                             3->p.copy(degrees=p.degrees+sign*angles[level])
                             else->p.copy(sy=p.sy+sign*seed*scales[level])
                         }
-                        val next=score(q)
-                        if(next+1e-5f<cost) {p=q;cost=next;changed=true}
+                        val next=agreement(q,radii[level])
+                        if(next>support+1e-5f) {p=q;support=next;changed=true}
                     }
                     if(!changed)break
                 }
             }
-            return p to cost
+            return p to agreement(p,matchRadius)
         }
         var best:Pair<Pose3250,Float>?=null
         for(mirror in listOf(false,true))for(angle in listOf(-5f,0f,5f))for(scale in listOf(.90f,1f,1.10f)) {
             val initial=Pose3250(centerX,centerY,targetX,targetY,seed*scale,seed*scale,pupilRoll+angle,mirror)
             val candidate=optimize(initial,false)
-            if(best==null||candidate.second<best!!.second)best=candidate
+            if(best==null||candidate.second>best!!.second)best=candidate
         }
         val isotropic=checkNotNull(best)
         val aniso=optimize(isotropic.first,true)
-        val useAniso=aniso.second<isotropic.second*.97f&&isotropic.second-aniso.second>.05f*ppm
+        // Compare both poses at the same final RGB tolerance, independent
+        // of candidate scale. Anisotropy must improve correspondence support.
+        val useAniso=aniso.second>isotropic.second*1.03f&&aniso.second-isotropic.second>.01f
         val chosen=if(useAniso)aniso else isotropic
         val pose=chosen.first
         val finalPpm=sourcePpm*sqrt(pose.sx*pose.sy)
-        val radius=max(1f,.35f*finalPpm)
         val count=IntArray(16);val hits=IntArray(16)
+        val matchedSamples=BooleanArray(samples.size)
         var sum=0f;var totalHits=0
-        for(s in samples) {
-            val d=field(pose.map(s.p));sum+=d;count[s.group]++
-            if(d<=radius) {hits[s.group]++;totalHits++}
+        for((index,s) in samples.withIndex()) {
+            val d=field(pose.map(s.p));count[s.group]++
+            if(d<=matchRadius) {hits[s.group]++;totalHits++;sum+=d;matchedSamples[index]=true}
         }
         val sectors=(0 until 16).map { if(count[it]>=4)hits[it].toFloat()/count[it] else 0f }
         val supported=listOf((0 until 8).count {sectors[it]>=.40f},(8 until 16).count {sectors[it]>=.40f})
         val coverage=totalHits.toFloat()/samples.size
-        val error=sum/samples.size/finalPpm
+        // Report residual only for observed correspondences. Coverage and
+        // bilateral sector gates separately reject insufficient support.
+        val error=if(totalHits>0)sum/totalHits/finalPpm else Float.NaN
         val boundary=pose.sx<=seed*.61f||pose.sy<=seed*.61f||pose.sx>=seed*1.54f||pose.sy>=seed*1.54f||
-            abs(pose.degrees-pupilRoll)>=14.8f
+            pose.sy/pose.sx<=.61f||pose.sy/pose.sx>=1.54f||abs(pose.degrees-pupilRoll)>=14.8f||
+            abs(pose.tx-targetX)>=w*.215f||abs(pose.ty-targetY)>=h*.215f
         val reason=when {
             !chosen.second.isFinite()->"NO_FINITE_POSE"
             boundary->"POSE_AT_SEARCH_BOUNDARY"
             supported.any {it<6}->"INSUFFICIENT_RGB_SECTORS"
             coverage<.60f->"INSUFFICIENT_RGB_COVERAGE"
-            error>.65f->"RGB_RESIDUAL_TOO_LARGE"
             else->"RGB_MATCH"
         }
-        return Fit3250(pose,chosen.second,coverage,sectors,supported,error,reason=="RGB_MATCH",reason,useAniso,evaluations)
+        return Fit3250(pose,chosen.second,coverage,sectors,supported,error,reason=="RGB_MATCH",reason,useAniso,evaluations,
+            isotropic.second,aniso.second,totalHits,samples.size,matchRadius,matchedSamples)
     }
 
     /** A bridge endpoint is observed in RGB near a predicted nasal boxing contact.

@@ -115,7 +115,9 @@ internal object WorkMaskPrecalMatch3250 {
             metricSourceOd3250="WORKMASK_RGB_PRECAL_INVERSE",metricSourceOi3250="WORKMASK_RGB_PRECAL_INVERSE",
             metricReasonOd3250=finalReason,metricReasonOi3250=finalReason)
         Log.i(TAG,"phase=MATCH elapsedMs=${SystemClock.elapsedRealtime()-fitStart} accepted=$metricAccepted reason=$finalReason " +
-            "coverage=${fit.coverage} sectors=${fit.supportedSectors} errorMm=${fit.meanErrorMm} " +
+            "objective=PRECAL_TO_RGB_PARTIAL_SUPPORT maskContourUsed=false " +
+            "support=${fit.coincidenceScore} matches=${fit.matchedCount}/${fit.sampleCount} " +
+            "coverage=${fit.coverage} sectors=${fit.supportedSectors} matchedErrorMm=${fit.meanErrorMm} " +
             "sx=${pose.sx} sy=${pose.sy} rot=${pose.degrees} anisotropic=${fit.anisotropic} mirror=${pose.mirror} " +
             "bridgePrecalMm=${prior.bridgeGapMm3250} bridgeRgbMm=$bridge deltaMm=$bridgeDelta " +
             "sourceFilBridgeMm=$sourceBridge bridgeUsedForCalibration=false")
@@ -129,8 +131,14 @@ internal object WorkMaskPrecalMatch3250 {
             .put("scaleX",num(pose.sx)).put("scaleY",num(pose.sy)).put("rotationDeg",num(pose.degrees))
             .put("anisotropicSelected",fit.anisotropic).put("globalMirror",pose.mirror)
             .put("filCorrectionXAppliedOnce",num(template.correctionX)).put("filCorrectionYAppliedOnce",num(template.correctionY))
+            .put("matchObjective","PRECAL_TO_RGB_PARTIAL_SUPPORT").put("workMaskRole","SEARCH_GATE_ONLY")
+            .put("maskIoUUsed",false).put("maskContourUsed",false).put("workMaskHeightUsedForScale",false)
+            .put("rgbCoincidenceScore",num(fit.coincidenceScore)).put("isotropicCoincidenceScore",num(fit.isotropicScore))
+            .put("anisotropicCoincidenceScore",num(fit.anisotropicScore)).put("matchRadiusPx",num(fit.matchRadiusPx))
+            .put("matchedPrecalSamples",fit.matchedCount).put("totalPrecalSamples",fit.sampleCount)
+            .put("matchedPrecalSampleIndices",JSONArray(fit.matchedSamples.indices.filter {fit.matchedSamples[it]}))
             .put("rgbCoverage",num(fit.coverage)).put("rgbSectorCoverage",JSONArray(fit.sectors))
-            .put("supportedSectorsPerEye",JSONArray(fit.supportedSectors)).put("meanErrorMm",num(fit.meanErrorMm))
+            .put("supportedSectorsPerEye",JSONArray(fit.supportedSectors)).put("matchedMeanErrorMm",num(fit.meanErrorMm))
             .put("rgbThreshold",num(evidence.threshold3250)).put("rgbEdgePixels",evidence.edgeCount3250)
             .put("bridgeReferenceMm",num(prior.bridgeGapMm3250)).put("bridgeObservedMm",num(bridge))
             .put("bridgeDeltaMm",num(bridgeDelta)).put("bridgeToleranceMm",num(bridgeTolerance))
@@ -228,7 +236,10 @@ internal object WorkMaskPrecalMatch3250 {
             val crop=Bitmap.createBitmap(photo,r.left,r.top,w,h)
             try { canvas.drawBitmap(crop,0f,64f,null) } finally { if(crop!==photo)crop.recycle() }
             val paint=Paint(Paint.ANTI_ALIAS_FLAG).apply {strokeWidth=1.5f;style=Paint.Style.STROKE;color=Color.MAGENTA}
-            for(s in samples) {val p=pose.map(s.p);canvas.drawPoint(p.x,p.y+64,paint)}
+            for((index,s) in samples.withIndex()) {
+                paint.color=if(fit.matchedSamples[index])Color.MAGENTA else Color.GRAY
+                val p=pose.map(s.p);canvas.drawPoint(p.x,p.y+64,paint)
+            }
             paint.color=if(accepted)Color.GREEN else Color.YELLOW;paint.strokeWidth=2f
             for(poly in fils)for(i in poly.indices) {
                 val a=poly[i];val b=poly[(i+1)%poly.size]
@@ -241,7 +252,7 @@ internal object WorkMaskPrecalMatch3250 {
             for(p in listOfNotNull(bridgeA,bridgeB))canvas.drawCircle(p.x,p.y+64,4f,paint)
             paint.style=Paint.Style.FILL;paint.color=Color.WHITE;paint.textSize=16f
             canvas.drawText("WORKMATCH ${if(accepted)"MATCHED"else"REJECTED"} $reason",8f,19f,paint)
-            canvas.drawText("RGB coverage=${"%.2f".format(fit.coverage)} error=${"%.2f".format(fit.meanErrorMm)}mm X=${"%.3f".format(pose.sx)} Y=${"%.3f".format(pose.sy)}",8f,38f,paint)
+            canvas.drawText("RGB matches=${fit.matchedCount}/${fit.sampleCount} X=${"%.3f".format(pose.sx)} Y=${"%.3f".format(pose.sy)}",8f,38f,paint)
             canvas.drawText("Bridge RGB=${"%.2f".format(bridge)}mm Precal=${"%.2f".format(reference)}mm | EXPERIMENTAL",8f,57f,paint)
             return saveImage3250(ctx,panel,"${prefix}_MATCH.png").toString()
         } finally {panel.recycle()}
