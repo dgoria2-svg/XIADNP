@@ -46,6 +46,14 @@
             android:paddingTop="16dp"
             android:paddingBottom="12dp">
 
+            <com.dg.precaldnp.ui.WorkMaskMetricDiagramView3250
+                android:id="@+id/metricDiagram3250"
+                android:layout_width="match_parent"
+                android:layout_height="300dp"
+                android:layout_marginBottom="16dp"
+                android:contentDescription="@string/pdf_section_fil_projection"
+                android:visibility="gone" />
+
             <!-- Medidas estructuradas (se ocultan en modo debug) -->
             <LinearLayout
                 android:id="@+id/layoutMetricsDnp"

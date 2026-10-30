@@ -39,6 +39,7 @@ class ResultsActivity : ComponentActivity() {
 
         const val EXTRA_MANUAL_BOX_SESSION_3250 = "EXTRA_MANUAL_BOX_SESSION_3250"
         private const val STATE_AUTO_BASE_3250 = "STATE_AUTO_BASE_3250"
+        private const val STATE_MANUAL_SESSION_3250 = "state_manual_session_3250"
 
         // âœ… order id (solo para mostrar en texto)
         const val EXTRA_ORDER_ID_3250 = "extra_order_id_3250"
@@ -81,6 +82,9 @@ class ResultsActivity : ComponentActivity() {
             val updatedUri3250 = parseUriForView(uriText3250)
             if (updatedUri3250 == null) return@registerForActivityResult
             result = corrected3250
+            data3250.getStringExtra(ManualBoxActivity3250.EXTRA_FINAL_SESSION_3250)?.let {
+                manualSessionPath3250=it
+            }
             shareUri = updatedUri3250
             updatedUri3250.path?.let { cleanupOnExit3250.add(it) }
             iv.setImageDrawable(null)
@@ -105,7 +109,8 @@ class ResultsActivity : ComponentActivity() {
         btnShare = findViewById(R.id.btnShare)
         btnNext = findViewById(R.id.btnNext)
         btnAdjust3250 = findViewById(R.id.btnAdjustBox3250)
-        manualSessionPath3250 = intent.getStringExtra(EXTRA_MANUAL_BOX_SESSION_3250)
+        manualSessionPath3250 = savedInstanceState?.getString(STATE_MANUAL_SESSION_3250)
+            ?:intent.getStringExtra(EXTRA_MANUAL_BOX_SESSION_3250)
 
         // âœ… order id (viene del launcher, NO del pipeline)
         orderId3250 = intent.getStringExtra(EXTRA_ORDER_ID_3250)
@@ -360,6 +365,7 @@ class ResultsActivity : ComponentActivity() {
         super.onSaveInstanceState(outState)
         result?.let { outState.putParcelable(STATE_RESULT, it) }
         automaticBaseResult3250?.let { outState.putParcelable(STATE_AUTO_BASE_3250, it) }
+        outState.putString(STATE_MANUAL_SESSION_3250,manualSessionPath3250)
     }
 
     private fun bindUi(imgUri: Uri?, rawExtra: String?, dbgExtra: String?) {
@@ -506,6 +512,21 @@ class ResultsActivity : ComponentActivity() {
                 vertexNumber3250(r.vertexDistanceMm3250))
             else getString(R.string.results_vertex_calculated_fmt,
                 vertexNumber3250(r.vertexCalculatedOdMm3250),vertexNumber3250(r.vertexCalculatedOiMm3250))
+        val editable3250=ManualBoxSession3250.load(manualSessionPath3250)
+        findViewById<WorkMaskMetricDiagramView3250>(R.id.metricDiagram3250).bind3250(editable3250,r)
+        editable3250?.let {s->
+            if(s.metricFrame3250!=null) {
+                val pose=ManualBoxSession3250.composition3250(s)
+                val base=s.metricFrame3250
+                val bridge=s.bridgeScaleFactor3250.takeIf {it.isFinite()}?:1f
+                val x=bridge*(pose?.frame3250?.pxPerMmX3250?:base.pxPerMmX3250)/base.pxPerMmX3250
+                val y=bridge*(pose?.frame3250?.pxPerMmY3250?:base.pxPerMmY3250)/base.pxPerMmY3250
+                val state=getString(if(!s.bridgeScaleFactor3250.isFinite())R.string.results_pose_scale_unavailable
+                    else if(s.bridgeCalibrated3250)R.string.results_pose_bridge_applied else R.string.results_pose_bridge_not_applied)
+                findViewById<TextView>(R.id.tvDepth3250).append("\n"+getString(R.string.results_pose_scale_fmt,
+                    String.format(Locale.US,"%+.2f",(x-1)*100),String.format(Locale.US,"%+.2f",(y-1)*100),state))
+            }
+        }
 
         fun f(x: Double): String =
             if (x.isFinite()) String.format(Locale.US, "%.2f", x) else "-"

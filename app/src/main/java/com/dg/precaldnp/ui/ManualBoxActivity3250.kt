@@ -24,7 +24,7 @@ import kotlin.math.*
 /**
  * Editor manual del BOX, separado del pipeline automático.
  * Nunca mueve dos barras a la vez. No expone controles para deformar FIL.
- * Confirmar proyecta el BOX sobre el FIL visible; conserva la escala de la foto.
+ * En WorkMatch ambos BOX definen una sola pose y recalibran px/mm.
  */
 @Suppress("DEPRECATION")
 class ManualBoxActivity3250 : ComponentActivity() {
@@ -33,6 +33,7 @@ class ManualBoxActivity3250 : ComponentActivity() {
         const val EXTRA_ORIGINAL_RESULT_3250 = "manual_box_original_result_3250"
         const val EXTRA_FINAL_RESULT_3250 = "manual_box_final_result_3250"
         const val EXTRA_FINAL_URI_3250 = "manual_box_final_uri_3250"
+        const val EXTRA_FINAL_SESSION_3250 = "manual_box_final_session_3250"
     }
     private lateinit var s3250: ManualBoxSession3250.Session3250
     private lateinit var initial3250: MeasurementResult
@@ -197,6 +198,14 @@ class ManualBoxActivity3250 : ComponentActivity() {
         }
         status3250.text=buildString {
             append(e3250.side+" · "+bar3250+" · "+confirmation3250)
+            ManualBoxSession3250.composition3250(s3250)?.let {pose->
+                val base=s3250.metricFrame3250!!
+                append(String.format(java.util.Locale.US,
+                    "\nPose común X ×%.4f · Y ×%.4f · px/mm %.3f / %.3f",
+                    pose.frame3250.pxPerMmX3250/base.pxPerMmX3250,
+                    pose.frame3250.pxPerMmY3250/base.pxPerMmY3250,
+                    pose.frame3250.pxPerMmX3250,pose.frame3250.pxPerMmY3250))
+            }
             if(detail!=null)append("\n"+detail)
         }
 
@@ -221,9 +230,7 @@ class ManualBoxActivity3250 : ComponentActivity() {
         btnPrevious3250.isEnabled=!running3250
         btnNext3250.isEnabled=!running3250
         btnApply3250.isEnabled=!running3250 &&
-            (s3250.od.adjusted || s3250.oi.adjusted) &&
-            (!s3250.od.adjusted || s3250.od.confirmed?.ok==true) &&
-            (!s3250.oi.adjusted || s3250.oi.confirmed?.ok==true)
+            (s3250.metricFrame3250!=null || s3250.od.adjusted || s3250.oi.adjusted)
         btnOd3250.isEnabled=!running3250 && s3250.odReal
         btnOi3250.isEnabled=!running3250 && s3250.oiReal
     }
@@ -278,7 +285,7 @@ class ManualBoxActivity3250 : ComponentActivity() {
             return
         }
         running3250=true
-        updateStatus3250("Proyectando FIL en la misma pose, sin cobertura…")
+        updateStatus3250("Comprobando BOX y pose común…")
         val checked=e.box
         val frozen=e.copy(box=checked)
         Thread {
@@ -288,7 +295,7 @@ class ManualBoxActivity3250 : ComponentActivity() {
                 running3250=false
                 if(e.box==checked) e.confirmed=fit
                 screen3250.invalidate()
-                updateStatus3250(if(fit.ok) "FIL reescalado X/Y. Podés aplicar."
+                updateStatus3250(if(fit.ok) "BOX confirmado. Verde: pose común que se aplicará."
                     else "Ajuste rechazado: "+fit.reason)
             }
         }.start()
@@ -296,11 +303,6 @@ class ManualBoxActivity3250 : ComponentActivity() {
 
     private fun apply3250() {
         if(running3250)return
-        if((s3250.od.adjusted&&s3250.od.confirmed?.ok!=true) ||
-            (s3250.oi.adjusted&&s3250.oi.confirmed?.ok!=true)) {
-            updateStatus3250("Confirmar cada ojo corregido antes de aplicar")
-            return
-        }
         running3250=true
         updateStatus3250("Recalculando medidas oficiales…")
         Thread {
@@ -309,14 +311,17 @@ class ManualBoxActivity3250 : ComponentActivity() {
                     ?: error("No se pudo recalcular la geometría")
                 val picture=exportComposite3250(corrected)
                     ?: error("No se pudo generar el resultado corregido")
-                Pair(corrected.copy(annotatedPath=picture),picture)
+                val session=ManualBoxSession3250.save(this,s3250)
+                    ?:error("No se pudo conservar la edición")
+                Triple(corrected.copy(annotatedPath=picture),picture,session)
             }
             runOnUiThread {
                 running3250=false
-                result.onSuccess { (r,uri) ->
+                result.onSuccess { (r,uri,session) ->
                     setResult(RESULT_OK,Intent().apply{
                         putExtra(EXTRA_FINAL_RESULT_3250,r)
                         putExtra(EXTRA_FINAL_URI_3250,uri)
+                        putExtra(EXTRA_FINAL_SESSION_3250,session)
                     })
                     finish()
                 }.onFailure {
@@ -387,8 +392,9 @@ class ManualBoxActivity3250 : ComponentActivity() {
             fun placed3250(e3250:ManualBoxSession3250.Eye3250):List<PointF> =
                 if(e3250.adjusted) e3250.confirmed!!.contour.map(e3250::global)
                 else e3250.officialFilGlobal
-            val od3250=placed3250(s3250.od)
-            val oi3250=placed3250(s3250.oi)
+            val composition3250=ManualBoxSession3250.composition3250(s3250)
+            val od3250=composition3250?.od3250?:placed3250(s3250.od)
+            val oi3250=composition3250?.oi3250?:placed3250(s3250.oi)
             val mid3250=DnpFacePipeline3250.Midline3250(
                 s3250.midA,s3250.midB,"MANUAL_FROZEN",false
             )
@@ -417,10 +423,10 @@ class ManualBoxActivity3250 : ComponentActivity() {
                 metricReasonOi3250=corrected3250.metricReasonOi3250,
                 dbgPath3250=null
             )
-            val metrics3250=s3250.metricFrame3250?.metrics3250(
+            val metrics3250=composition3250?.frame3250?.metrics3250(
                 od3250,oi3250,s3250.od.pupil,s3250.oi.pupil,s3250.odReal,s3250.oiReal,
                 s3250.midA,s3250.midB,s3250.pupilSource,s3250.bridgeContactsGlobal3250,
-                "MANUAL_EXPERIMENTAL_BRIDGE_SCALE","MANUAL_BOX_ON_CORRECTED_COMMON_POSE"
+                "MANUAL_EXPERIMENTAL_COMMON_POSE","MANUAL_BOX_COMMON_POSE_RECALIBRATED"
             ) ?: run {
                 val rawMetrics3250=DnpFaceMetrics3250.computeMetricsFromDimensions3250(
                     imageW=s3250.imageW,imageH=s3250.imageH,pm=pm3250,fit=fit3250,
@@ -436,7 +442,7 @@ class ManualBoxActivity3250 : ComponentActivity() {
             DnpResultsRoiRenderer3250.renderAndSaveFinalRois3250(
                 ctx=this,stillBmp=bitmap3250,pm=pm3250,fit=fit3250,
                 metrics=metrics3250,orderId3250="manual",
-                metricFrame3250=s3250.metricFrame3250,
+                metricFrame3250=composition3250?.frame3250,
                 bridgeContactsGlobal3250=s3250.bridgeContactsGlobal3250
             )
         } finally {
@@ -512,9 +518,12 @@ class ManualBoxActivity3250 : ComponentActivity() {
             drawPath3250(c,old,lineAuto)
             // Vista previa EN VIVO, sin esperar confirmación: exactamente los
             // 800 puntos visibles, en la pose actual y reescalados en X/Y.
-            if(e.adjusted) {
-                ManualBoxSession3250.projectCurrentBox3250(e)
-                    ?.let{drawPath3250(c,it,lineEdited)}
+            val common=ManualBoxSession3250.composition3250(s3250)
+            if(common!=null) {
+                val points=if(e.side=="OD")common.od3250 else common.oi3250
+                drawPath3250(c,points.map{PointF(it.x-e.ox,it.y-e.oy)},lineEdited)
+            } else if(e.adjusted) {
+                ManualBoxSession3250.projectCurrentBox3250(e)?.let{drawPath3250(c,it,lineEdited)}
             }
             c.drawCircle(e.pupil.x-e.ox,e.pupil.y-e.oy,4f,lineActive)
             c.restore()

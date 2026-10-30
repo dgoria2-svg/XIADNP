@@ -49,13 +49,22 @@ class WorkMaskMetricFrame3250Test {
   restored.od.confirmed=ManualBoxSession3250.fit(restored,restored.od)
   val edited=checkNotNull(ManualBoxSession3250.recompute(restored,initial))
   check(edited.altOdMm>m.heightOdMm)
-  near(edited.altOiMm,m.heightOiMm);near(edited.dnpOdMm,m.dnpOdMm)
-  near(edited.pxPerMmOd3250,m.pxPerMmOd3250)
+  val common=checkNotNull(ManualBoxSession3250.composition3250(restored))
+  near(edited.pxPerMmOd3250,common.frame3250.pxPerMmX3250)
+  near(edited.pxPerMmOd3250,edited.pxPerMmOi3250)
+  for((original,finalPoint)in od.zip(common.od3250)) {
+   val source=frame.toMm3250(original);val finalSource=common.frame3250.toMm3250(finalPoint)
+   near(source.x.toDouble(),finalSource.x.toDouble());near(source.y.toDouble(),finalSource.y.toDouble())
+  }
+  val ia=frame.globalToMm3250;val ib=common.frame3250.globalToMm3250
+  check((ia[0]*ia[4]-ia[1]*ia[3])*(ib[0]*ib[4]-ib[1]*ib[3])>0)
+  near(ia[1]/ia[0],ib[1]/ib[0],.00001)
+  near(ia[3]/ia[4],ib[3]/ib[4],.00001)
   val legacyPath=checkNotNull(ManualBoxSession3250.save(RuntimeEnvironment.getApplication<android.app.Application>(),session.copy(metricFrame3250=null,bridgeContactsGlobal3250=emptyList())))
   check(ManualBoxSession3250.load(legacyPath)?.metricFrame3250==null)
   java.io.File(legacyPath).delete()
   java.io.File(path).delete()
-  println("PASS mirror=$mirror affine axes, mm roundtrip, schema3, auto/manual parity, no extra Z")
+  println("PASS mirror=$mirror affine axes, mm roundtrip, schema3, common manual calibration, source-mm invariance, fixed roll, no extra Z")
  }
 }
 

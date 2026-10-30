@@ -17,7 +17,7 @@ import kotlin.math.*
 
 /**
  * BOX manual: reproyección X/Y del FIL visible sobre límites fijados
- * por el operador. No refina la pose ni exige evidencia EdgeMap.
+ * por el operador. Schema 3 recalibra una pose común; no exige evidencia EdgeMap.
  */
 object ManualBoxSession3250 {
     private const val TAG = "MANUAL_BOX3250"
@@ -52,7 +52,7 @@ object ManualBoxSession3250 {
         fun global(p: PointF)=PointF(p.x+ox,p.y+oy)
     }
 
-    /** Amplía sólo la vista editable; los puntos y la escala siguen globales. */
+    /** Recorte propio del ojo; nunca hereda el ROI binocular como vista. */
     fun prepareEye3250(side3250:String,roi3250:Rect,gray3250:ByteArray,composedEdge3250:ByteArray,
                        global3250:List<PointF>,pupil3250:PointF,scale3250:Float,
                        imageW3250:Int,imageH3250:Int):Eye3250? {
@@ -61,18 +61,22 @@ object ManualBoxSession3250 {
                 it.x<0f || it.y<0f || it.x>imageW3250 || it.y>imageH3250} ||
             gray3250.size!=roi3250.width()*roi3250.height() ||
             composedEdge3250.size!=gray3250.size)return null
-        val left3250=min(roi3250.left,floor(global3250.minOf{it.x}).toInt()-2).coerceAtLeast(0)
-        val top3250=min(roi3250.top,floor(global3250.minOf{it.y}).toInt()-2).coerceAtLeast(0)
-        val right3250=max(roi3250.right,ceil(global3250.maxOf{it.x}).toInt()+2).coerceAtMost(imageW3250)
-        val bottom3250=max(roi3250.bottom,ceil(global3250.maxOf{it.y}).toInt()+2).coerceAtMost(imageH3250)
+        val pad3250=max(16f,10f*scale3250)
+        val left3250=floor(min(global3250.minOf{it.x},pupil3250.x)-pad3250).toInt().coerceAtLeast(0)
+        val top3250=floor(min(global3250.minOf{it.y},pupil3250.y)-pad3250).toInt().coerceAtLeast(0)
+        val right3250=ceil(max(global3250.maxOf{it.x},pupil3250.x)+pad3250).toInt().coerceAtMost(imageW3250)
+        val bottom3250=ceil(max(global3250.maxOf{it.y},pupil3250.y)+pad3250).toInt().coerceAtMost(imageH3250)
         val w3250=right3250-left3250;val h3250=bottom3250-top3250
         if(w3250<=0 || h3250<=0)return null
         fun rebase3250(bytes3250:ByteArray):ByteArray {
             val rebased3250=ByteArray(w3250*h3250)
-            for(row3250 in 0 until roi3250.height()) {
+            val l3250=max(left3250,roi3250.left);val r3250=min(right3250,roi3250.right)
+            for(y3250 in max(top3250,roi3250.top) until min(bottom3250,roi3250.bottom)) {
+                if(r3250<=l3250)break
                 bytes3250.copyInto(rebased3250,
-                    (roi3250.top-top3250+row3250)*w3250+roi3250.left-left3250,
-                    row3250*roi3250.width(),(row3250+1)*roi3250.width())
+                    (y3250-top3250)*w3250+l3250-left3250,
+                    (y3250-roi3250.top)*roi3250.width()+l3250-roi3250.left,
+                    (y3250-roi3250.top)*roi3250.width()+r3250-roi3250.left)
             }
             return rebased3250
         }
@@ -96,7 +100,8 @@ object ManualBoxSession3250 {
         val photoJpeg: ByteArray = byteArrayOf(),
         val metricFrame3250: WorkMaskMetricFrame3250? = null,
         val bridgeContactsGlobal3250: List<PointF> = emptyList(),
-        val bridgeCalibrated3250: Boolean = true
+        val bridgeCalibrated3250: Boolean = true,
+        val bridgeScaleFactor3250: Float = Float.NaN
     )
     data class Fit3250(
         val ok: Boolean, val reason: String, val contour: List<PointF> = emptyList(),
@@ -130,12 +135,13 @@ object ManualBoxSession3250 {
             .put("gray",zip(e.gray)).put("edge",zip(e.composedEdge3250))
             .put("fil",pts(e.baseFil)).put("official",pts(e.officialFilGlobal))
             .put("pupil",point(e.pupil)).put("scale",e.sourceScale.toDouble())
-            .put("box",e.autoBox.json())
+            .put("box",e.autoBox.json()).put("editedBox",e.box.json())
         val j=JSONObject().put("schema",if(s.metricFrame3250==null)2 else 3)
             .put("evidenceSource3250",if(s.metricFrame3250==null)COMPOSED_SOURCE_3250 else "WORKMASK_RGB_FINAL_POSE")
             .put("globalToMm3250",s.metricFrame3250?.let {JSONArray(it.globalToMm3250)}?:JSONObject.NULL)
             .put("bridgeContactsGlobal3250",pts(s.bridgeContactsGlobal3250))
             .put("bridgeCalibrated3250",s.bridgeCalibrated3250)
+            .put("bridgeScaleFactor3250",s.bridgeScaleFactor3250.takeIf {it.isFinite()}?.toDouble()?:JSONObject.NULL)
             .put("w",s.imageW).put("h",s.imageH)
             .put("hbox",s.hboxMm.toDouble())
             .put("midA",point(s.midA)).put("midB",point(s.midB))
@@ -163,10 +169,12 @@ object ManualBoxSession3250 {
             require(w>0 && h>0 && gray.size==w*h && edge.size==w*h)
             val box=Box3250.read(o.getJSONObject("box"))
             require(box.valid(w,h))
+            val edited=o.optJSONObject("editedBox")?.let(Box3250::read)?:box
+            require(edited.valid(w,h))
             return Eye3250(o.getString("side"),o.getInt("ox"),o.getInt("oy"),
                 w,h,gray,edge,points(o.getJSONArray("fil")),
                 points(o.getJSONArray("official")),readPoint(o.getJSONArray("pupil")),
-                o.getDouble("scale").toFloat(),box)
+                o.getDouble("scale").toFloat(),box,edited,edited!=box)
         }
         if (j.has("over")) Log.i(TAG,"LEGACY_BRIDGE_INSET_IGNORED3250 value=${j.getDouble("over")} rawBridge=true")
         Session3250(j.getInt("w"),j.getInt("h"),j.getDouble("hbox").toFloat(),
@@ -183,13 +191,15 @@ object ManualBoxSession3250 {
             bridgeContactsGlobal3250=if(workmatch3250)points(j.getJSONArray("bridgeContactsGlobal3250")).also {
                 require(it.size<=2&&it.all {p->p.x.isFinite()&&p.y.isFinite()})
             }else emptyList(),
-            bridgeCalibrated3250=j.optBoolean("bridgeCalibrated3250",true)
-        )
+            bridgeCalibrated3250=j.optBoolean("bridgeCalibrated3250",true),
+            bridgeScaleFactor3250=j.optDouble("bridgeScaleFactor3250",Double.NaN).toFloat()
+        ).also {s->listOf(s.od,s.oi).filter {it.adjusted}.forEach {it.confirmed=fit(s,it)}}
     }catch(t:Throwable){Log.e(TAG,"snapshotLoadFailed",t);null}
     }
 
     /**
-     * Ajuste manual de la proyección YA VISIBLE.
+     * Contorno objetivo del BOX sobre la proyección YA VISIBLE.
+     * En schema 3 es una observación; composition3250 obtiene la pose común.
      *
      * El FIL oficial está colocado en la foto; su pose no se busca de nuevo.
      * Los cuatro límites del BOX son la autoridad de posición y tamaño.
@@ -238,7 +248,7 @@ object ManualBoxSession3250 {
         val sx3250=target3250.width/e.autoBox.width
         val sy3250=target3250.height/e.autoBox.height
         Log.d(TAG,"MANUAL_BOX_AXIS_RESCALE3250["+e.side+"] "+
-            "source=VISIBLE_OFFICIAL_FIL poseUnchanged=true rotDeltaDeg=0 "+
+            "source=VISIBLE_OFFICIAL_FIL targetBoxOnly=true rotDeltaDeg=0 "+
             "scaleX=$sx3250 scaleY=$sy3250 "+
             "originalBoxPx=${e.autoBox.width}x${e.autoBox.height} "+
             "correctedBoxPx=${target3250.width}x${target3250.height} "+
@@ -257,22 +267,72 @@ object ManualBoxSession3250 {
         )
     }
 
+    data class Composition3250(val frame3250:WorkMaskMetricFrame3250,
+        val od3250:List<PointF>,val oi3250:List<PointF>,val rmsPx3250:Double)
+
+    /** Both edited BOXes are observations of ONE front. Fit translation and
+     * source-axis X/Y scales, retaining the original roll and reflection.
+     * Source FIL millimetres never change. No per-eye metric calibration. */
+    fun composition3250(s:Session3250):Composition3250? {
+        val old=s.metricFrame3250?:return null
+        if(!s.od.adjusted&&!s.oi.adjusted)return Composition3250(old,s.od.officialFilGlobal,s.oi.officialFilGlobal,0.0)
+        val pairs=ArrayList<Pair<PointF,PointF>>()
+        for(e in listOf(s.od,s.oi).filter {if(it.side=="OD")s.odReal else s.oiReal}) {
+            val target=if(e.adjusted)projectCurrentBox3250(e)?.map(e::global)?:return null
+                else e.officialFilGlobal
+            if(target.size!=e.officialFilGlobal.size)return null
+            e.officialFilGlobal.zip(target).forEach {(a,b)->pairs.add(old.toMm3250(a) to b)}
+        }
+        if(pairs.size<16)return null
+        val mx=pairs.map {it.first.x.toDouble()}.average();val my=pairs.map {it.first.y.toDouble()}.average()
+        val tx=pairs.map {it.second.x.toDouble()}.average();val ty=pairs.map {it.second.y.toDouble()}.average()
+        val inverse=old.globalToMm3250;val inverseDet=inverse[0]*inverse[4]-inverse[1]*inverse[3]
+        val ux=inverse[4]/inverseDet/old.pxPerMmX3250;val uy=-inverse[3]/inverseDet/old.pxPerMmX3250
+        val vx=-inverse[1]/inverseDet/old.pxPerMmY3250;val vy=inverse[0]/inverseDet/old.pxPerMmY3250
+        var xx=0.0;var yy=0.0;var xy=0.0;var bx=0.0;var by=0.0
+        for((a,b)in pairs) {
+            val dx=a.x-mx;val dy=a.y-my;val px=b.x-tx;val py=b.y-ty
+            xx+=dx*dx*(ux*ux+uy*uy);yy+=dy*dy*(vx*vx+vy*vy)
+            xy+=dx*dy*(ux*vx+uy*vy)
+            bx+=dx*(px*ux+py*uy);by+=dy*(px*vx+py*vy)
+        }
+        val normalDet=xx*yy-xy*xy
+        if(!normalDet.isFinite()||normalDet<=1e-12)return null
+        val sx=(bx*yy-by*xy)/normalDet;val sy=(by*xx-bx*xy)/normalDet
+        if(!sx.isFinite()||!sy.isFinite()||sx<=0||sy<=0)return null
+        val a=ux*sx;val b=vx*sy;val c=uy*sx;val d=vy*sy
+        val px=tx-a*mx-b*my;val py=ty-c*mx-d*my;val det=a*d-b*c
+        if(!det.isFinite()||abs(det)<=1e-12)return null
+        val frame=WorkMaskMetricFrame3250(listOf(d/det,-b/det,(b*py-d*px)/det,
+            -c/det,a/det,(c*px-a*py)/det))
+        fun mapped(e:Eye3250)=e.officialFilGlobal.map {frame.toGlobal3250(old.toMm3250(it))}
+        val rms=sqrt(pairs.sumOf {(q,p)->val v=frame.toGlobal3250(q)
+            (v.x-p.x).toDouble().pow(2)+(v.y-p.y).toDouble().pow(2)}/pairs.size)
+        return Composition3250(frame,mapped(s.od),mapped(s.oi),rms)
+    }
+
     fun recompute(s:Session3250,initial:MeasurementResult):MeasurementResult? {
-        if((!s.od.adjusted&&!s.oi.adjusted)||
-            (s.od.adjusted&&s.od.confirmed?.ok!=true)||
-            (s.oi.adjusted&&s.oi.confirmed?.ok!=true))return null
+        if(!s.od.adjusted&&!s.oi.adjusted&&s.metricFrame3250==null)return null
+        for(e in listOf(s.od,s.oi).filter {it.adjusted}) {
+            e.confirmed=fit(s,e)
+            if(e.confirmed?.ok!=true)return null
+        }
         fun placed(e:Eye3250)=if(e.adjusted)e.confirmed!!.contour.map(e::global)
             else e.officialFilGlobal
         val od=placed(s.od);val oi=placed(s.oi)
         if(od.size<16||oi.size<16)return null
-        s.metricFrame3250?.let {frame->
-            val m=frame.metrics3250(od,oi,s.od.pupil,s.oi.pupil,s.odReal,s.oiReal,
+        s.metricFrame3250?.let {baseFrame->
+            val composition=composition3250(s)?:return null
+            val frame=composition.frame3250
+            val m=frame.metrics3250(composition.od3250,composition.oi3250,s.od.pupil,s.oi.pupil,s.odReal,s.oiReal,
                 s.midA,s.midB,s.pupilSource,s.bridgeContactsGlobal3250,
-                "MANUAL_EXPERIMENTAL_BRIDGE_SCALE","MANUAL_BOX_ON_CORRECTED_COMMON_POSE").copy(
-                bridgeSource3250=if(s.bridgeCalibrated3250)"WORKMATCH_BRIDGE_CALIBRATED"else
-                    if(s.bridgeContactsGlobal3250.size==2)"WORKMATCH_RGB_BOXING_CONTACTS"else"UNAVAILABLE")
+                "MANUAL_EXPERIMENTAL_COMMON_POSE","MANUAL_BOX_COMMON_POSE_RECALIBRATED").copy(
+                bridgeSource3250=if(s.bridgeContactsGlobal3250.size==2)"WORKMATCH_MANUAL_COMMON_POSE_CONTACTS"else"UNAVAILABLE")
             Log.i(TAG,"MANUAL_WORKMATCH_METRICS3250 pxmmX=${frame.pxPerMmX3250} " +
-                "pxmmY=${frame.pxPerMmY3250} zApplied=false dnpOd=${m.dnpOdMm} dnpOi=${m.dnpOiMm}")
+                "pxmmY=${frame.pxPerMmY3250} scaleX=${frame.pxPerMmX3250/baseFrame.pxPerMmX3250} " +
+                "scaleY=${frame.pxPerMmY3250/baseFrame.pxPerMmY3250} commonPose=true perEyeRotation=false " +
+                "rmsPx=${composition.rmsPx3250} zApplied=false dnpOd=${m.dnpOdMm} dnpOi=${m.dnpOiMm} " +
+                "heightOd=${m.heightOdMm} heightOi=${m.heightOiMm} diameterOd=${m.diamUtilOdMm} diameterOi=${m.diamUtilOiMm} bridgeMm=${m.bridgeMm}")
             return initial.copy(pxPerMmFace3250=m.pxPerMmFaceD,
                 pxPerMmOd3250=m.pxPerMmOd3250,pxPerMmOi3250=m.pxPerMmOi3250,
                 dnpOdMm=m.dnpOdMm,dnpOiMm=m.dnpOiMm,altOdMm=m.heightOdMm,altOiMm=m.heightOiMm,
@@ -283,7 +343,9 @@ object ManualBoxSession3250 {
                 metricStatusOd3250=m.metricStatusOd3250,metricStatusOi3250=m.metricStatusOi3250,
                 metricSourceOd3250=m.metricSourceOd3250,metricSourceOi3250=m.metricSourceOi3250,
                 metricReasonOd3250=m.metricReasonOd3250,metricReasonOi3250=m.metricReasonOi3250,
-                metricZFactor3250=1.0,zResearchMetrics3250="WORKMATCH_MANUAL_COMMON_INVERSE_NO_EXTRA_Z")
+                vertexCalculatedOdMm3250=initial.vertexCalculatedOdMm3250*baseFrame.pxPerMmX3250/frame.pxPerMmX3250,
+                vertexCalculatedOiMm3250=initial.vertexCalculatedOiMm3250*baseFrame.pxPerMmX3250/frame.pxPerMmX3250,
+                metricZFactor3250=1.0,zResearchMetrics3250="WORKMATCH_MANUAL_COMMON_POSE_RECALIBRATED_NO_EXTRA_Z")
         }
         // El px/mm HORIZONTAL ya fue calibrado: corregir el BOX cambia la
         // proyección en píxeles, NO la escala de la cámara ni la pose.

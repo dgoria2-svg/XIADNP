@@ -259,6 +259,11 @@
     <string name="manual_composition_session_required">La sesión no conserva una composición Precal–RGB verificable. Repetí la captura.</string>
     <string name="results_vertex_calculated_fmt">Calculated vertex distance (estimated)\nOD: %1$s mm · OI: %2$s mm</string>
     <string name="results_vertex_measured_fmt">Vertex distance: %1$s mm</string>
+    <string name="results_pose_scale_fmt">Scale over match: X %1$s%% · Y %2$s%% (%3$s)</string>
+    <string name="results_pose_bridge_applied">bridge applied</string>
+    <string name="results_pose_bridge_not_applied">bridge not applied</string>
+    <string name="results_pose_scale_unavailable">correction unavailable</string>
+    <string name="results_metric_projection_title">FIL projection · experimental pose</string>
 </resources>
 
 

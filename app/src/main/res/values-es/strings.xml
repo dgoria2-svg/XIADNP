@@ -231,4 +231,9 @@
     <string name="results_adjust_unavailable_hint">No disponible en esta captura: no se pudo ubicar el armazón en los dos ojos.</string>
     <string name="results_vertex_calculated_fmt">Distancia al vértice calculada (estimada)\nOD: %1$s mm · OI: %2$s mm</string>
     <string name="results_vertex_measured_fmt">Distancia al vértice: %1$s mm</string>
+    <string name="results_pose_scale_fmt">Escala sobre match: X %1$s%% · Y %2$s%% (%3$s)</string>
+    <string name="results_pose_bridge_applied">puente aplicado</string>
+    <string name="results_pose_bridge_not_applied">puente no aplicado</string>
+    <string name="results_pose_scale_unavailable">sin dato de corrección</string>
+    <string name="results_metric_projection_title">Proyección FIL · pose experimental</string>
 </resources>

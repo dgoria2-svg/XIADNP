@@ -151,7 +151,14 @@ internal object WorkMaskPrecalGeometry3250 {
             isotropic.second,aniso.second,totalHits,samples.size,matchRadius,matchedSamples,seedPose)
     }
 
-    /** Re-evaluate the same RGB evidence after the explicit common correction. */
+    /** Bridge calibration may not override better full-front RGB support. */
+    fun bridgeCorrectionSupported3250(base:Fit3250,candidate:Fit3250):Boolean =
+        candidate.coincidenceScore.isFinite()&&base.coincidenceScore.isFinite()&&
+        candidate.coincidenceScore+1e-6f>=base.coincidenceScore&&
+        candidate.matchedCount>=base.matchedCount&&
+        candidate.supportedSectors.zip(base.supportedSectors).all {(after,before)->after>=before}
+
+    /** Re-evaluate all poses at the same RGB evidence and pixel tolerance. */
     fun recheck3250(e:WorkMaskRgbEvidence3250.Evidence3250,samples:List<Sample3250>,
         base:Fit3250,pose:Pose3250,sourcePpm:Float):Fit3250 {
         val w=e.roi3250.width();val h=e.roi3250.height();val radius=base.matchRadiusPx

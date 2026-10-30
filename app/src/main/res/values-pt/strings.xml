@@ -231,4 +231,9 @@
     <string name="results_adjust_unavailable_hint">Indisponível nesta captura: não foi possível localizar a armação nos dois olhos.</string>
     <string name="results_vertex_calculated_fmt">Distância ao vértice calculada (estimada)\nOD: %1$s mm · OI: %2$s mm</string>
     <string name="results_vertex_measured_fmt">Distância ao vértice: %1$s mm</string>
+    <string name="results_pose_scale_fmt">Escala sobre match: X %1$s%% · Y %2$s%% (%3$s)</string>
+    <string name="results_pose_bridge_applied">ponte aplicada</string>
+    <string name="results_pose_bridge_not_applied">ponte não aplicada</string>
+    <string name="results_pose_scale_unavailable">correção indisponível</string>
+    <string name="results_metric_projection_title">Projeção FIL · pose experimental</string>
 </resources>

@@ -21,13 +21,19 @@ referencia como máximo `max(0,5 mm, 5%)`, se calcula:
 
 `factor = puenteRGBConPoseCruda / puentePrecal`
 
-Se multiplican las escalas X/Y comunes por ese factor alrededor del punto medio
-del puente registrado. Ambos FIL y sus centros viajan con la misma corrección.
+Se propone multiplicar las escalas X/Y comunes por ese factor alrededor del punto
+medio del puente registrado. Antes de aplicarlo se vuelve a comprobar el mismo
+RGB con la misma tolerancia en píxeles: puntaje, cantidad de correspondencias y
+sectores soportados de ninguno de los dos aros pueden empeorar. Si empeoran,
+se conserva la pose del match y el motivo es `RGB_SUPPORT_DEGRADED`; el cociente
+propuesto y sus resultados siguen en JSON. No se invierte ni se reemplaza por un
+factor manual. Los contactos RGB son píxeles cercanos, no extremos nasales
+homólogos verificados: se identifica esa limitación en logs/JSON. Ambos FIL y sus centros viajan con la misma corrección.
 No se fija 2,7%: el cociente se calcula en cada toma. Los umbrales RGB
 (6/8 sectores por aro, 40% sectorial y 60% global) siguen en los diagnósticos,
 pero ya no bloquean las métricas experimentales o el editor de una pose finita
-con coincidencias. La calibración por puente conserva su control de contactos y
-tolerancia; si no está disponible, se conserva la pose base como experimental y
+con coincidencias. La calibración por puente conserva su control de contactos,
+tolerancia y soporte RGB; si no está disponible, se conserva la pose base como experimental y
 el puente queda disponible solo si ambos contactos fueron observados.
 Una pupila ausente no genera métricas oculares. Las presentes deben estar en FIL
 para publicar sus medidas automáticas; una pose editable puede abrirse para
@@ -37,6 +43,7 @@ corregir ese encaje incluso si el cálculo automático está rechazado.
 no es una validación independiente. El JSON conserva puente antes de corrección,
 factor, matrices, puntajes, sectores, cobertura, coincidencias y error del match
 crudo y del corregido. El fit corregido se vuelve a evaluar contra el mismo RGB.
+Las métricas disponibles y `rgbMatchAccepted` se registran por separado.
 No se convierte un rechazo RGB de cobertura en un match aceptado; el estado de
 medición es `EXPERIMENTAL_BRIDGE_SCALE`, nunca una validación clínica.
 
@@ -46,6 +53,16 @@ medición es `EXPERIMENTAL_BRIDGE_SCALE`, nunca una validación clínica.
 hasta los milímetros de Precal. Las métricas automáticas y manuales usan esa
 misma conversión, incluidas anisotropía, giro y espejo. Se conservan las unidades
 físicas del FIL. No hay un segundo factor Z de salida.
+
+Results agrega una proyección métrica de la sesión real junto a la foto,
+construida por `WorkMaskMetricDiagram3250`. Contornos y pupilas se convierten con
+la misma inversa usada para las cifras; no se colocan a partir de DNP/altura ni
+se normaliza cada ojo. Se conserva el FIL físico, giro original, separación y
+altura medida hasta la intersección real en X pupilar. Una sola escala uniforme
+muestra ambos ojos, círculos útiles, midline y contactos. Solo se refleja TODO
+el dibujo para mostrar OD a la izquierda; no hay deformación por ojo. Esta
+proyección permite auditar geometría, no valida la correspondencia experimental.
+El PDF existente conserva su gráfico reconstruido; no se cambió en esta revisión.
 
 Results vuelve a usar `DnpResultsRoiRenderer3250`: recortes por ojo hasta midline,
 puntos del FIL corregido, pupilas, altura y diámetro útil. En este camino el FIL
@@ -57,8 +74,24 @@ El snapshot manual usa schema 3 y fuente `WORKMASK_RGB_FINAL_POSE`; guarda foto
 color, FIL global corregido, pupilas, midline, contactos disponibles e inversa global
 foto->mm, además de si el puente calibró la escala. Puede existir sin ambos
 contactos: las medidas oculares siguen siendo editables y el puente queda en NaN. El botón de ajuste abre esa misma geometría. BOX modifica los cuatro
-límites sin giro nuevo y conserva la calibración de la pose final. El recálculo
-y render de estas sesiones no entran por V10/Z. Schema 2 conserva su ruta previa.
+límites como observaciones del frente. Para schema 3 se ajusta UNA transformación
+común a ambos contornos solicitados: traslación y escalas X/Y en los ejes de Precal,
+conservando giro y espejo. El ajuste de mínimos cuadrados usa correspondencias de
+los puntos originales en mm y las proyecciones pedidas por ambos BOX; un ojo no
+editado conserva su contorno como observación. No se permite un giro por ojo.
+El verde muestra esa pose común (puede diferir de un BOX incompatible con el otro).
+La matriz inversa se recalibra: DNP, altura, diámetro, puente y profundidad calculada
+usan los nuevos px/mm. Se conservan los milímetros del FIL. El recálculo y render
+no entran por V10/Z. Schema 2 conserva su calibración y ruta previa.
+
+El editor tiene recortes COLOR independientes, alrededor de cada FIL con margen
+físico, sin heredar el ROI binocular. La extracción de gray/edge se rebasa por
+intersección y los puntos siguen globales. Aplicar comprueba los BOX actuales sin
+exigir un segundo botón de confirmación. El snapshot conserva cada BOX editado;
+Results recibe la nueva sesión y la restaura al volver a abrir y tras recreación.
+Vista previa y exportación consumen la misma composición común que las métricas.
+Results muestra además el porcentaje X/Y aplicado SOBRE el match crudo, incluyendo
+la corrección por puente y el ajuste manual. No sustituye la auditoría cruda.
 Results muestra los valores de medición y permite el ajuste manual. No muestra
 puente crudo, hipótesis 2Z, origen, Z iris-puente ni factor Z. Esos datos permanecen
 en la auditoría; el puente principal usa la medida final, no un texto diagnóstico.
@@ -100,7 +133,7 @@ pendientes de un experimento separado.
 Verificación: compilación aislada de registro, matriz métrica, sesión manual y
 renderer; pruebas numéricas con giro, anisotropía, espejo, escala por puente,
 round-trip schema3, compatibilidad schema2, igualdad auto/manual y edición BOX
-real sin aplicar otra vez Z. Se incluye `WorkMaskMetricFrame3250Test` para el
+real, recalibración común del manual y conservación de mm/giro sin aplicar otra vez Z. Se incluye `WorkMaskMetricFrame3250Test` y `ManualBoxCommonPose3250Test` para el
 entorno Robolectric existente. Compilación de APK, render y captura física se
 comprueban en el teléfono; estas pruebas no establecen exactitud óptica.
 
@@ -117,3 +150,19 @@ a superficie posterior de lente. La UI la llama calculada (estimada).
 `vertexDistanceMm3250` sigue reservado a una distancia física medida y no se
 rellena desde este cálculo. No se usa iris nominal 11,7 mm para esta conversión;
 se usan los px/mm de la pose final. El cálculo no modifica DNP, altura o escala.
+
+## Toma 1793396043475
+
+El log aportado corresponde a las imágenes: puente crudo 17,467424 mm frente a
+17,97796 mm de referencia. Se aplicó factor 0,9716021 (-2,83979%), no una ampliación.
+px/mm X pasó de 4,8713956 a 4,7330582; Y final 4,4341752. La coincidencia bajó de
+54,199% a 49,316%; sigue rechazada por sectores en la auditoría. Igualar el puente
+no asegura encaje de los aros. No se invierte el factor ni se impone el antiguo
++2,7% a otra captura. El manual anterior reescalaba contornos por ojo manteniendo
+4,7330582 px/mm, por eso DNP no cambiaba; esta revisión recalibra la pose común.
+
+En esta revisión ese candidato de puente se rechaza si reproduce la pérdida de
+soporte observada; no se fuerza el 17,467 a 17,978 a costa del resto del aro.
+`BRIDGE_CONTACTS` registra predicción cruda y píxel observado por lado, radio,
+definiciones y `identityVerified=false`. Perspectiva frente/dorso es hipótesis;
+la selección de contactos aún no distingue superficie/material homólogo.
