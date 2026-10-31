@@ -29,20 +29,31 @@ internal object WorkMaskPrecalMatch3250 {
 
     fun run3250(ctx:Context,photo:Bitmap,pm:DnpFacePipeline3250.PupilsMidPack3250,
         iris:DnpFacePipeline3250.IrisPack3250,prior:PrecalFrontalPrior3250,
-        fil:FilContourBuilder3250.ContourMm3250):Result3250 {
+        fil:FilContourBuilder3250.ContourMm3250,bilateralRoi3250:Rect):Result3250 =
+        WorkMaskRoiInput3250.crop3250(photo,bilateralRoi3250).use {inputRoi->
+            runOnRoi3250(ctx,photo,pm,iris,prior,fil,inputRoi)
+        }
+
+    private fun runOnRoi3250(ctx:Context,photo:Bitmap,pm:DnpFacePipeline3250.PupilsMidPack3250,
+        iris:DnpFacePipeline3250.IrisPack3250,prior:PrecalFrontalPrior3250,
+        fil:FilContourBuilder3250.ContourMm3250,inputRoi:WorkMaskRoiInput3250):Result3250 {
         val start=SystemClock.elapsedRealtime();val stamp=System.currentTimeMillis()
         val prefix="WORKMATCH_$stamp"
         require(pm.odOkReal||pm.oiOkReal) { "WORKMATCH_NO_REAL_PUPIL" }
         require(prior.pxPerMm3250.isFinite()&&prior.pxPerMm3250>0&&prior.template3250.size>=32)
         require(prior.bridgeGapMm3250.isFinite()&&prior.bridgeGapMm3250>0) { "WORKMATCH_NO_PRECAL_BRIDGE_REFERENCE" }
-        val brow=listOfNotNull(iris.browLeftBottomYpx,iris.browRightBottomYpx).filter {it.isFinite()}.minOrNull()
-        val work=OpenCvWorkMaskAudit3250.build3250(photo,pm.pupilOdForRoi,pm.pupilOiForRoi,brow)
-        Log.i(TAG,"phase=WORKMASK elapsedMs=${work.elapsedMs3250} roi=${work.roi3250}")
+        val roiRgbUri=runCatching {saveImage3250(ctx,inputRoi.rgb3250,"${prefix}_ROI_RGB.png").toString()}
+            .onFailure {Log.e(TAG,"roiRgbSaveFailed",it)}.getOrNull()
+        val work=OpenCvWorkMaskAudit3250.buildOnRoi3250(inputRoi,pm.pupilOdForRoi,pm.pupilOiForRoi)
+        Log.i(TAG,"phase=WORKMASK elapsedMs=${work.elapsedMs3250} roi=${work.roi3250} " +
+            "roiSource=EXISTING_BILATERAL croppedBeforeProcessing=true")
         val maskStageSuffixes=OpenCvWorkMaskAudit3250.saveStages3250(ctx,work,prefix)
         val rgbStart=SystemClock.elapsedRealtime()
-        val evidence=WorkMaskRgbEvidence3250.build3250(ctx,photo,work,
+        val evidence=WorkMaskRgbEvidence3250.build3250(ctx,inputRoi,work,
             iris.eyePolysFineGlobal3250,iris.browPolysFineGlobal3250)
-        Log.i(TAG,"phase=RGB elapsedMs=${SystemClock.elapsedRealtime()-rgbStart} edges=${evidence.edgeCount3250}")
+        Log.i(TAG,"phase=RGB elapsedMs=${SystemClock.elapsedRealtime()-rgbStart} edges=${evidence.edgeCount3250} " +
+            "roiSource=EXISTING_BILATERAL p99=${evidence.rgbP99Magnitude3250} labThreshold=${evidence.threshold3250} " +
+            "normalizationOnSharedCrop=true imageResized=false")
         val template=template3250(ctx,prior,fil)
         val visualPupils=listOf(pm.pupilOdForRoi,pm.pupilOiForRoi).sortedBy {it.x}
         val roll=Math.toDegrees(atan2((visualPupils[1].y-visualPupils[0].y).toDouble(),
@@ -71,8 +82,8 @@ internal object WorkMaskPrecalMatch3250 {
             sourceBridgeCenter,targetAnchor,initialScale)
         val rawPose=rawFit.pose;val ppm=prior.pxPerMm3250
         val sourceFils=template.fils
-        fun local(p:PointF)=PointF(p.x-r.left,p.y-r.top)
-        fun global(p:PointF)=PointF(p.x+r.left,p.y+r.top)
+        fun local(p:PointF)=inputRoi.local3250(p)
+        fun global(p:PointF)=inputRoi.global3250(p)
         fun num(v:Float):Any=if(v.isFinite())v.toDouble() else JSONObject.NULL
         fun num(v:Double):Any=if(v.isFinite())v else JSONObject.NULL
         fun xy(p:PointF?)=if(p==null)JSONObject.NULL else JSONArray(listOf(num(p.x),num(p.y)))
@@ -242,8 +253,8 @@ internal object WorkMaskPrecalMatch3250 {
             metricStatusOd3250=metrics.metricStatusOd3250,metricStatusOi3250=metrics.metricStatusOi3250,
             metricReasonOd3250=finalReason,metricReasonOi3250=finalReason,dbgPath3250=null)
         val manualSnapshot=if(supportedRaw)runCatching {
-            val crop=Bitmap.createBitmap(photo,r.left,r.top,r.width(),r.height())
-            try {
+            val crop=inputRoi.rgb3250
+            run {
                 val gray=ByteArray(r.width()*r.height());val pixels=IntArray(gray.size)
                 crop.getPixels(pixels,0,r.width(),0,0,r.width(),r.height())
                 for(i in pixels.indices)gray[i]=((Color.red(pixels[i])*77+Color.green(pixels[i])*150+Color.blue(pixels[i])*29)/256).toByte()
@@ -260,16 +271,21 @@ internal object WorkMaskPrecalMatch3250 {
                 ManualBoxSession3250.save(ctx,ManualBoxSession3250.Session3250(photo.width,photo.height,
                     fil.hboxFromPts.toFloat(),pm.midline3250.a,pm.midline3250.b,pm.odOkReal,pm.oiOkReal,
                     pm.pupilPick.src,odEye,oiEye,photoRect.left,photoRect.top,jpeg,frame,bridgeContacts,applyCorrection,bridgeScale))
-            }finally {crop.recycle()}
+            }
         }.onFailure {Log.e(TAG,"manualSnapshotFailed",it)}.getOrNull()else null
         val resultCrop=DnpResultsRoiRenderer3250.renderAndSaveFinalRois3250(ctx,photo,pm,finalFit,metrics,
             prefix,metricFrame3250=frame,bridgeContactsGlobal3250=bridgeContacts)
-        val annotated=draw3250(ctx,photo,evidence,template,pose,mapped,prior,odSourceIndex,pm,irisChecks,
+        val annotated=draw3250(ctx,inputRoi.rgb3250,evidence,template,pose,mapped,prior,odSourceIndex,pm,irisChecks,
             observedLeft,observedRight,prefix,metricAccepted,finalReason,fit,bridge,prior.bridgeGapMm3250,
             doubleArrayOf(od.dnp,oi.dnp,od.height,oi.height))
         val audit=JSONObject().put("status",if(metricAccepted)(if(applyCorrection)"BRIDGE_CALIBRATED_EXPERIMENTAL"else"POSE_EXPERIMENTAL")else"REJECTED")
             .put("reason",finalReason).put("source","WORKMASK_RGB_PRECAL")
             .put("roiXYWH",JSONArray(listOf(r.left,r.top,r.width(),r.height())))
+            .put("roiSource","EXISTING_BILATERAL").put("croppedBeforeProcessing",true)
+            .put("sharedRgbCrop",true).put("comparisonCropCount",1).put("workMaskOwnRoiCalculated",false)
+            .put("roiPixelScaleX",1.0).put("roiPixelScaleY",1.0).put("imageResized",false)
+            .put("rgbP99Magnitude",num(evidence.rgbP99Magnitude3250)).put("rgbLabThreshold",num(evidence.threshold3250))
+            .put("rgbNormalizationRegion","SHARED_BILATERAL_CROP").put("roiRgbUri",roiRgbUri?:JSONObject.NULL)
             .put("precalSourceUri",prior.fitBinaryUri3250).put("precalPxPerMm",num(ppm))
             .put("sourceToRoiAffine2x3",JSONArray(pose.matrix())).put("inverseUsedForMetrics",true)
             .put("scaleX",num(pose.sx)).put("scaleY",num(pose.sy)).put("rotationDeg",num(pose.degrees))
@@ -333,7 +349,7 @@ internal object WorkMaskPrecalMatch3250 {
             .put("candidateMetrics",candidateMetrics)
             .put("metricCoordinates","PRECAL_REFERENCE_PLANE_FROM_FINAL_RGB_POSE_AND_SELECTED_FIL")
             .put("diagnosticImageLayout","SEPARATE_FILES").put("combinedMatchImageSaved",false)
-            .put("diagnosticImageSuffixes",JSONArray(maskStageSuffixes+listOf("INPUT_RGB","PRECAL_FIL","RGB_MATCH","FIL_RGB")+irisChecks.map {"IRIS_${it.eye}"}))
+            .put("diagnosticImageSuffixes",JSONArray(maskStageSuffixes+listOf("ROI_RGB","INPUT_RGB","PRECAL_FIL","RGB_MATCH","FIL_RGB")+irisChecks.map {"IRIS_${it.eye}"}))
             .put("maskStageImageHeaderPx",0)
             .put("roiImageHeaderPx",64).put("resultAnnotatedSuffix","FIL_RGB")
             .put("clinicalValidation",false).put("oldPathsExecuted",false).put("tinyExecuted",false)
@@ -402,7 +418,7 @@ internal object WorkMaskPrecalMatch3250 {
         return Template3250(samples,fils,centers,rx,ry,bridgeLeft,bridgeRight)
     }
 
-    private fun draw3250(ctx:Context,photo:Bitmap,e:WorkMaskRgbEvidence3250.Evidence3250,
+    private fun draw3250(ctx:Context,rgbRoi:Bitmap,e:WorkMaskRgbEvidence3250.Evidence3250,
         template:Template3250,pose:WorkMaskPrecalGeometry3250.Pose3250,
         fils:List<List<PointF>>,
         prior:PrecalFrontalPrior3250,odIndex:Int,pm:DnpFacePipeline3250.PupilsMidPack3250,
@@ -417,7 +433,7 @@ internal object WorkMaskPrecalMatch3250 {
         val input=Bitmap.createBitmap(w,h,Bitmap.Config.ARGB_8888);val row=IntArray(w)
         try {
             for(y in 0 until h) {
-                photo.getPixels(row,0,w,r.left,r.top+y,w,1)
+                rgbRoi.getPixels(row,0,w,0,y,w,1)
                 for(x in 0 until w)if(e.mask3250[y*w+x].toInt()==0)row[x]=Color.BLACK
                 input.setPixels(row,0,w,0,y,w,1)
             }
@@ -509,14 +525,16 @@ internal object WorkMaskPrecalMatch3250 {
                     eyeCanvas.drawText("Delta=${"%.4f".format(check.deltaPx)}px / ${"%.4f".format(check.deltaMm)}mm",8f,42f,eyePaint)
                     eyeCanvas.drawText("Diagnostic | final-pose scale accepted=$accepted",8f,62f,eyePaint)
                     val left=0f;val irisTop=80;val cropW=64;val cropH=32
-                    val x=(check.mean.x-cropW/2).roundToInt().coerceIn(0,max(0,photo.width-cropW))
-                    val y=(check.mean.y-cropH/2).roundToInt().coerceIn(0,max(0,photo.height-cropH))
-                    val src=Rect(x,y,min(photo.width,x+cropW),min(photo.height,y+cropH))
+                    val mean=PointF(check.mean.x-r.left,check.mean.y-r.top)
+                    val central=PointF(check.central.x-r.left,check.central.y-r.top)
+                    val x=(mean.x-cropW/2).roundToInt().coerceIn(0,max(0,rgbRoi.width-cropW))
+                    val y=(mean.y-cropH/2).roundToInt().coerceIn(0,max(0,rgbRoi.height-cropH))
+                    val src=Rect(x,y,min(rgbRoi.width,x+cropW),min(rgbRoi.height,y+cropH))
                     val zoom=512f/src.width()
                     val dest=RectF(left,irisTop.toFloat(),left+src.width()*zoom,irisTop+src.height()*zoom)
-                    eyeCanvas.drawBitmap(photo,src,dest,Paint().apply {isFilterBitmap=false})
-                    val mx=left+(check.mean.x-x)*zoom;val my=irisTop+(check.mean.y-y)*zoom
-                    val cx=left+(check.central.x-x)*zoom;val cy=irisTop+(check.central.y-y)*zoom
+                    eyeCanvas.drawBitmap(rgbRoi,src,dest,Paint().apply {isFilterBitmap=false})
+                    val mx=left+(mean.x-x)*zoom;val my=irisTop+(mean.y-y)*zoom
+                    val cx=left+(central.x-x)*zoom;val cy=irisTop+(central.y-y)*zoom
                     eyePaint.style=Paint.Style.STROKE;eyePaint.strokeWidth=2f;eyePaint.color=Color.CYAN
                     eyeCanvas.drawCircle(cx,cy,8f,eyePaint)
                     eyePaint.color=Color.WHITE

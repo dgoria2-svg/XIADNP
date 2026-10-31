@@ -41,7 +41,6 @@ internal object OpenCvWorkMaskAudit3250 {
     fun build3250(photo: Bitmap, pupilOd: PointF, pupilOi: PointF,
                    browBottomY: Float?): Work3250 {
         check(!android.os.Looper.getMainLooper().isCurrentThread) { "WORKMASK_WORKER_ONLY" }
-        val start = SystemClock.elapsedRealtime()
         val pupils = listOf(pupilOd, pupilOi).sortedBy { it.x }
         require(pupils.all { it.x.isFinite() && it.y.isFinite() &&
             it.x >= 0f && it.x < photo.width && it.y >= 0f && it.y < photo.height })
@@ -52,8 +51,26 @@ internal object OpenCvWorkMaskAudit3250 {
         val yBase = browBottomY?.takeIf { it.isFinite() } ?: (min(pLeft.y, pRight.y) - .80f * pd)
         val y0 = floor((yBase - .20f * pd).toDouble()).toInt().coerceIn(0, photo.height - 2)
         val y1 = ceil((max(pLeft.y, pRight.y) + .95f * pd).toDouble()).toInt().coerceIn(y0 + 2, photo.height)
-        val rw = x1 - x0; val rh = y1 - y0
-        val roi = Bitmap.createBitmap(photo, x0, y0, rw, rh)
+        return WorkMaskRoiInput3250.crop3250(photo,android.graphics.Rect(x0,y0,x1,y1)).use {
+            buildOnRoi3250(it,pupilOd,pupilOi)
+        }
+    }
+
+    /** Active path: the caller has already cropped the canonical bilateral RGB. */
+    @Synchronized
+    fun buildOnRoi3250(input:WorkMaskRoiInput3250,pupilOd:PointF,pupilOi:PointF):Work3250 {
+        check(!android.os.Looper.getMainLooper().isCurrentThread) { "WORKMASK_WORKER_ONLY" }
+        val start=SystemClock.elapsedRealtime()
+        val bounds=input.boundsGlobal3250
+        val roi=input.rgb3250
+        val rw=roi.width;val rh=roi.height
+        require(!roi.isRecycled&&bounds.width()==rw&&bounds.height()==rh) {"WORKMASK_ROI_GRID_MISMATCH"}
+        val pupils=listOf(pupilOd,pupilOi).sortedBy {it.x}
+        require(pupils.all {it.x.isFinite()&&it.y.isFinite()&&
+            it.x>=bounds.left&&it.x<bounds.right&&it.y>=bounds.top&&it.y<bounds.bottom}) {"WORKMASK_PUPIL_OUTSIDE_BILATERAL_ROI"}
+        val pLeft=pupils[0];val pRight=pupils[1]
+        val pd=abs(pRight.x-pLeft.x).coerceAtLeast(60f)
+        val x0=bounds.left;val y0=bounds.top
         val mats = ArrayList<Mat>()
         fun own(m: Mat): Mat = m.also { mats.add(it) }
         fun kernel(size: Int): Mat = own(Imgproc.getStructuringElement(
@@ -100,11 +117,10 @@ internal object OpenCvWorkMaskAudit3250 {
             Imgproc.morphologyEx(filled, filled, Imgproc.MORPH_CLOSE, closeK)
             Imgproc.dilate(filled, filled, kernel(9)) // Original growPx=4.
             val work = ByteArray(rw * rh); filled.get(0, 0, work)
-            return Work3250(android.graphics.Rect(x0, y0, x1, y1), raw, work,
+            return Work3250(android.graphics.Rect(bounds), raw, work,
                 SystemClock.elapsedRealtime() - start, pd)
         } finally {
             mats.asReversed().forEach { it.release() }
-            if (roi !== photo) roi.recycle()
         }
     }
 

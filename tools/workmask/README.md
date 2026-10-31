@@ -166,3 +166,35 @@ soporte observada; no se fuerza el 17,467 a 17,978 a costa del resto del aro.
 `BRIDGE_CONTACTS` registra predicción cruda y píxel observado por lado, radio,
 definiciones y `identityVerified=false`. Perspectiva frente/dorso es hipótesis;
 la selección de contactos aún no distingue superficie/material homólogo.
+
+## Recortar la captura antes de procesar
+
+El camino activo ahora sigue este orden: captura original -> ROI bilateral
+existente de FACE (unión pixel-cover de OD/OI) -> un único bitmap recortado ->
+WorkMask/GrabCut -> RGB Di Zenzo/P99/Lab -> correspondencia Precal/FIL.
+El constructor del ROI se ejecuta antes del retorno del camino activo. WorkMask
+no calcula otro ROI. Los procesadores reciben el bitmap ya recortado, a resolución
+original, y no vuelven a recortarlo ni redimensionarlo. Las semillas y exclusiones
+anatómicas se convierten al mismo origen local. P99 se recalcula sobre ese recorte;
+se conservan fórmula, umbrales, morfología y guardas de escala por puente.
+
+La geometría fuente Precal/FIL conserva sus unidades y una pose común la proyecta
+al recorte. El origen global del ROI se suma al exportar Results/manual y se incluye
+en la inversa de métricas. Los recortes de presentación por ojo siguen separados.
+El diagnóstico del iris también lee del bitmap bilateral usando puntos locales.
+`WorkMaskRoiInput3250` libera el bitmap al terminar; si un recorte de foto completa
+comparte el original, no recicla la captura del llamador.
+
+`_ROI_RGB.png` guarda el recorte sin máscara. JSON/logs incluyen `roiXYWH`,
+`roiSource=EXISTING_BILATERAL`, `croppedBeforeProcessing=true`,
+`comparisonCropCount=1`, `workMaskOwnRoiCalculated=false`, escala de píxel 1,
+P99 y umbral Lab. El cambio de contexto puede modificar GrabCut y los umbrales
+estadísticos: esos valores se registran para contrastar la siguiente captura.
+
+Verificación de esta revisión: compilación aislada de los módulos modificados y
+sus dependencias directas; sintaxis de siete archivos, incluido FACE; cuatro
+comprobaciones JVM con fixtures gráficos (píxeles/origen exactos, límites inválidos,
+propiedad del bitmap y 18 inversiones con espejo/giro/anisotropía). Se agrega
+`WorkMaskRoiInput3250Test` al entorno Robolectric existente. El harness local no
+sustituye ejecución nativa de OpenCV/Robolectric ni compilación de APK; queda por
+verificar la nueva captura y sus diagnósticos en el teléfono.

@@ -18,12 +18,17 @@ import kotlin.math.*
 internal object WorkMaskRgbEvidence3250 {
     data class Evidence3250(val roi3250: Rect, val mask3250: ByteArray,
         val edges3250: ByteArray, val distances3250: FloatArray, val angles3250: FloatArray,
-        val threshold3250: Float, val edgeCount3250: Int)
+        val threshold3250: Float, val edgeCount3250: Int,
+        val rgbP99Magnitude3250:Float=Float.NaN)
 
-    fun build3250(ctx: Context, photo: Bitmap, work: OpenCvWorkMaskAudit3250.Work3250,
+    fun build3250(ctx: Context, inputRoi:WorkMaskRoiInput3250, work: OpenCvWorkMaskAudit3250.Work3250,
         eyes: List<List<PointF>>, brows: List<List<PointF>>): Evidence3250 {
-        val roi=work.roi3250; val w=roi.width();val h=roi.height();val n=w*h
-        val scores=DnpRgbHvScoreIdentifier3250.build3250(ctx,photo,roi,"WORKMASK",includeControl3250=false)
+        val roi=inputRoi.boundsGlobal3250; val crop=inputRoi.rgb3250
+        val w=crop.width;val h=crop.height;val n=w*h
+        require(roi==work.roi3250&&roi.width()==w&&roi.height()==h&&
+            work.mask3250.size==n&&work.raw3250.size==n) {"WORKMATCH_RGB_MASK_ROI_MISMATCH"}
+        val scores=DnpRgbHvScoreIdentifier3250.buildFromCrop3250(ctx,crop,"WORKMASK",includeControl3250=false)
+        check(scores.width3250==w&&scores.height3250==h) {"WORKMATCH_RGB_SCORE_GRID_MISMATCH"}
         fun anatomical(polys:List<List<PointF>>):ByteArray {
             val m=Mat.zeros(h,w,org.opencv.core.CvType.CV_8U)
             try {
@@ -35,7 +40,6 @@ internal object WorkMaskRgbEvidence3250 {
             } finally { m.release() }
         }
         val hard=anatomical(eyes);val brow=anatomical(brows)
-        val crop=Bitmap.createBitmap(photo,roi.left,roi.top,w,h)
         val input=Mat();val rgb=Mat();val lab=Mat();val background=Mat()
         val inverse=Mat();val distance=Mat()
         try {
@@ -109,10 +113,9 @@ internal object WorkMaskRgbEvidence3250 {
             inverse.put(0,0,ByteArray(n) { if(edge[it].toInt()!=0)0 else 255.toByte() })
             Imgproc.distanceTransform(inverse,distance,Imgproc.DIST_L2,3)
             val field=FloatArray(n);distance.get(0,0,field)
-            return Evidence3250(roi,work.mask3250,edge,field,scores.orientationDeg3250,threshold,edgeCount)
+            return Evidence3250(roi,work.mask3250,edge,field,scores.orientationDeg3250,threshold,edgeCount,scores.p99Magnitude3250)
         } finally {
             listOf(distance,inverse,background,lab,rgb,input).forEach { it.release() }
-            if(crop!==photo)crop.recycle()
         }
     }
 }

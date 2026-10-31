@@ -77,10 +77,26 @@ object DnpRgbHvScoreIdentifier3250 {
         val w3250 = roi3250.width()
         val h3250 = roi3250.height()
         require(w3250 > 4 && h3250 > 4)
-        val n3250 = w3250 * h3250
         val roiBmp3250 = Bitmap.createBitmap(
             stillBmp3250, roi3250.left, roi3250.top, w3250, h3250
         )
+        try {
+            return buildFromCrop3250(ctx3250,roiBmp3250,eye3250,includeControl3250)
+        } finally {
+            if(roiBmp3250!==stillBmp3250)roiBmp3250.recycle()
+        }
+    }
+
+    /** Scores the supplied crop directly; caller owns its bitmap and pixel grid. */
+    fun buildFromCrop3250(
+        ctx3250:Context,
+        roiBmp3250:Bitmap,
+        eye3250:String,
+        includeControl3250:Boolean=true
+    ):Pack3250 {
+        val w3250=roiBmp3250.width;val h3250=roiBmp3250.height
+        require(!roiBmp3250.isRecycled&&w3250>4&&h3250>4)
+        val n3250=w3250*h3250
         val rgba3250 = Mat()
         val bgr3250 = Mat()
         val channels3250 = ArrayList<Mat>()
@@ -275,7 +291,6 @@ object DnpRgbHvScoreIdentifier3250 {
             gradientsY3250.forEach { it.release() }
             rgba3250.release()
             bgr3250.release()
-            roiBmp3250.recycle()
         }
     }
 

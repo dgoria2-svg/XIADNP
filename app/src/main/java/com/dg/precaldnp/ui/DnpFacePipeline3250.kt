@@ -483,8 +483,22 @@ object DnpFacePipeline3250 {
                 val activePrior3250 = requireNotNull(precalFrontalPrior3250) {
                     "Falta la mascara observada de Precal. Repetir Precal."
                 }
+                // Resolve the existing bilateral crop before comparison processing.
+                val activeRois3250 = buildRoiAndRimSource3250(
+                    ctx = ctx, stillBmp = stillBmp, iris = iris, boxes = activeBoxes3250,
+                    pm = activePupils3250, filHboxMm = filHboxMm, filVboxMm = filVboxMm,
+                    saveRingRoiDebug = false
+                )
+                val activeBilateralRoi3250 = rectFToRectCoverPx3250(
+                    activeRois3250.roiOdRectF, stillBmp.width, stillBmp.height
+                ).apply {
+                    union(rectFToRectCoverPx3250(activeRois3250.roiOiRectF, stillBmp.width, stillBmp.height))
+                }
+                Log.i(TAG, "WORKMATCH_ROI_INPUT3250 source=EXISTING_BILATERAL roi=$activeBilateralRoi3250 " +
+                    "imageResized=false comparisonCropCount=1")
                 val result3250 = WorkMaskPrecalMatch3250.run3250(
-                    ctx, stillBmp, activePupils3250, iris, activePrior3250, faceFilOdMm3250
+                    ctx, stillBmp, activePupils3250, iris, activePrior3250, faceFilOdMm3250,
+                    activeBilateralRoi3250
                 )
                 return MeasureOut3250(
                     originalUriStr = savedUri.toString(), dbgPath3250 = null,
