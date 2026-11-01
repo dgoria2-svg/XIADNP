@@ -74,6 +74,7 @@ import java.util.Locale
 import java.util.concurrent.Executor
 import java.util.concurrent.Executors
 import kotlin.math.hypot
+import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.sqrt
@@ -861,9 +862,16 @@ class StillCaptureActivity : ComponentActivity() {
         )
 
         // Frame evidence comes ONLY from flash-on group, never FIL capture.
+        val frontalPhotoPose3250 = solvePhotoPose3250(frontSelected3250.geometry3250)
+        val frontalPhotoGeometry3250 = buildPhotoProjectionGeometry3250(
+            frontSelected3250.geometry3250,frontalPhotoPose3250,shapeTrace)
         val frontalPrior3250 = PrecalFrontalPriorCapture3250.create3250(
             this, frontSelected3250.uri3250, frontSelected3250.geometry3250, shapeTrace
-        )
+        )?.copy(fullPhotoGeometry3250=frontalPhotoGeometry3250)
+        Log.i(TAG,"PRECAL_FRONT_FULL_PHOTO3250 valid=${frontalPhotoGeometry3250?.valid3250==true} " +
+            "source=SELECTED_FRONT_EXPOSURE uri=${frontSelected3250.uri3250} " +
+            "geometry=${frontSelected3250.geometry3250.sourceWidthPx3250}x${frontSelected3250.geometry3250.sourceHeightPx3250} " +
+            "fallback=false")
         Log.i(TAG, "PRECAL_DUAL_BURST3250 frontPriorValid=${frontalPrior3250 != null} " +
             "filFlash=OFF frontFlash=ON")
         deleteCacheFile3250(frontSelected3250.uri3250)
@@ -1561,38 +1569,24 @@ class StillCaptureActivity : ComponentActivity() {
                 ?: cam3250.pixelArrayHeightPx3250
                 ?: run { recordStatus3250("sensor_height_unavailable"); return null }
 
-        val orientedW3250 =
-            sensorH3250.toDouble()
-
-        val orientedH3250 =
-            sensorW3250.toDouble()
-
-        val scaleX3250 =
-            decodedW3250.toDouble() /
-                    orientedW3250
-
-        val scaleY3250 =
-            decodedH3250.toDouble() /
-                    orientedH3250
-
-        val fxDecoded3250 =
-            cam3250.fyPx3250 * scaleX3250
-
-        val fyDecoded3250 =
-            cam3250.fxPx3250 * scaleY3250
-
-        val cxOriented3250 =
-            sensorH3250.toDouble() -
-                    cam3250.cyPx3250
-
-        val cyOriented3250 =
-            cam3250.cxPx3250
-
-        val cxDecoded3250 =
-            cxOriented3250 * scaleX3250
-
-        val cyDecoded3250 =
-            cyOriented3250 * scaleY3250
+        val resolution3250=imageCapture?.resolutionInfo
+            ?: run {recordStatus3250("full_photo_resolution_missing");return null}
+        val active3250=cam3250.activeArray3250
+            ?: run {recordStatus3250("full_photo_active_array_missing");return null}
+        if(abs(zoomRatio-1f)>1e-4f||abs(cam3250.skewPx3250)>1e-6) {
+            recordStatus3250("full_photo_zoom_or_skew_unsupported");return null
+        }
+        val crop3250=resolution3250.cropRect
+        val decodedK3250=com.dg.precaldnp.vision.FullPhotoScale3250.decoded3250(
+            sensorW3250,sensorH3250,cam3250.fxPx3250,cam3250.fyPx3250,
+            cam3250.cxPx3250-active3250.left,cam3250.cyPx3250-active3250.top,
+            resolution3250.resolution.width,resolution3250.resolution.height,
+            crop3250.left,crop3250.top,crop3250.right,crop3250.bottom,
+            resolution3250.rotationDegrees,decodedW3250,decodedH3250)
+        val fxDecoded3250=decodedK3250.fx3250
+        val fyDecoded3250=decodedK3250.fy3250
+        val cxDecoded3250=decodedK3250.cx3250
+        val cyDecoded3250=decodedK3250.cy3250
 
         val cameraMatrix3250 =
             Mat.eye(
@@ -2511,3 +2505,4 @@ private fun ImageProxy.toGrayMat(): Mat {
     }
     return mat
 }
+

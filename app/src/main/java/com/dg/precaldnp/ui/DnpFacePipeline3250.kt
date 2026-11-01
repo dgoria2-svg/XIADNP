@@ -408,6 +408,7 @@ object DnpFacePipeline3250 {
         // El FIL original es exclusivo de exportacion radial OMA y auditoria.
         filPhotoCorrectedOdMm3250: FilContourBuilder3250.ContourMm3250? = null,
         precalFrontalPrior3250: com.dg.precaldnp.model.PrecalFrontalPrior3250? = null,
+        fullPhotoFrame3250: com.dg.precaldnp.vision.FullPhotoScale3250.Frame3250? = null,
         orderId3250: String,
         irisEngine: IrisDnpLandmarker3250?,
         pupilEngine: PupilFrameEngine3250,
@@ -483,20 +484,22 @@ object DnpFacePipeline3250 {
                 val activePrior3250 = requireNotNull(precalFrontalPrior3250) {
                     "Falta la mascara observada de Precal. Repetir Precal."
                 }
-                // Pupil-only search window: Precal/FIL cannot determine this crop.
-                val activeSearchRoi3250 = PupilSearchRoi3250.build3250(
+                val fullPhoto3250=FullPhotoComparisonInput3250.build3250(
+                    activePrior3250,fullPhotoFrame3250,stillBmp.width,stillBmp.height,iris,activePupils3250)
+                val activeSearchRoi3250 = PupilSearchRoi3250.buildCalibrated3250(
                     stillBmp.width, stillBmp.height,
                     activePupils3250.pupilOdForRoi.x, activePupils3250.pupilOdForRoi.y,
-                    activePupils3250.pupilOiForRoi.x, activePupils3250.pupilOiForRoi.y
+                    activePupils3250.pupilOiForRoi.x, activePupils3250.pupilOiForRoi.y,
+                    fullPhoto3250.facePxmm3250.toFloat()
                 )
-                Log.i(TAG, "WORKMATCH_ROI_INPUT3250 source=${PupilSearchRoi3250.POLICY3250} layout=$activeSearchRoi3250 " +
-                    "guessSource=HORIZONTAL_PUPIL_SPAN_OVER_65 nominalWidthMm=180 nominalHeightMm=80 " +
+                Log.i(TAG, "WORKMATCH_ROI_INPUT3250 source=${activeSearchRoi3250.scaleSource3250} layout=$activeSearchRoi3250 " +
+                    "scaleSource=FULL_PHOTO_IRIS_11_7_ESTIMATE widthMm=180 heightMm=80 fallback=false " +
                     "aboveFraction=0.35 belowFraction=0.65 filDimensionsUsed=false additionalWidthScale=1.0 " +
                     "searchSeeds=${if(activePupils3250.hadBothReal) "REAL_PUPILS" else "MONOCULAR_MIRRORED_SEARCH_ONLY"} " +
                     "imageResized=false comparisonCropCount=1")
                 val result3250 = WorkMaskPrecalMatch3250.run3250(
                     ctx, stillBmp, activePupils3250, iris, activePrior3250, faceFilOdMm3250,
-                    activeSearchRoi3250
+                    activeSearchRoi3250,fullPhoto3250
                 )
                 return MeasureOut3250(
                     originalUriStr = savedUri.toString(), dbgPath3250 = null,
@@ -7261,6 +7264,7 @@ object DnpFacePipeline3250 {
         )
     }
 }
+
 
 
 

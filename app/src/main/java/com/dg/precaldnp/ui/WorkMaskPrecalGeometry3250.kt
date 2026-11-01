@@ -30,11 +30,11 @@ internal object WorkMaskPrecalGeometry3250 {
         val accepted:Boolean,val reason:String,val anisotropic:Boolean,val evaluations:Int,
         val isotropicScore:Float,val anisotropicScore:Float,val matchedCount:Int,
         val sampleCount:Int,val matchRadiusPx:Float,val matchedSamples:BooleanArray,
-        val seedPose:Pose3250)
+        val seedPose:Pose3250,val anisotropyProbePose3250:Pose3250?=null)
 
     fun fit3250(e:WorkMaskRgbEvidence3250.Evidence3250,samples:List<Sample3250>,
         sourcePpm:Float,pupilRoll:Float,sourceBridgeCenter:PointF,
-        targetMidlineAnchor:PointF,initialScale:Float):Fit3250 {
+        targetMidlineAnchor:PointF,initialScale:Float,fixedScale3250:Boolean=false):Fit3250 {
         require(samples.size>=64&&sourcePpm.isFinite()&&sourcePpm>0f)
         require(initialScale.isFinite()&&initialScale>0f&&pupilRoll.isFinite())
         require(listOf(sourceBridgeCenter.x,sourceBridgeCenter.y,
@@ -94,6 +94,7 @@ internal object WorkMaskPrecalGeometry3250 {
                 for(iteration in 0 until 4) {
                     var changed=false
                     for(axis in 0 until (if(anisotropic)5 else 4))for(sign in listOf(-1f,1f)) {
+                        if(fixedScale3250&&!anisotropic&&axis==2)continue
                         val q=when(axis) {
                             0->p.copy(tx=p.tx+sign*moves[level])
                             1->p.copy(ty=p.ty+sign*moves[level])
@@ -111,7 +112,8 @@ internal object WorkMaskPrecalGeometry3250 {
             return p to agreement(p,matchRadius)
         }
         var best:Pair<Pose3250,Float>?=null
-        for(mirror in listOf(false,true))for(angle in listOf(-5f,0f,5f))for(scale in listOf(.70f,.85f,1f,1.20f,1.40f)) {
+        for(mirror in listOf(false,true))for(angle in listOf(-5f,0f,5f))
+            for(scale in if(fixedScale3250)listOf(1f)else listOf(.70f,.85f,1f,1.20f,1.40f)) {
             val initial=seedPose.copy(sx=seed*scale,sy=seed*scale,degrees=pupilRoll+angle,mirror=mirror)
             val candidate=optimize(initial,false)
             if(best==null||candidate.second>best!!.second)best=candidate
@@ -120,7 +122,7 @@ internal object WorkMaskPrecalGeometry3250 {
         val aniso=optimize(isotropic.first,true)
         // Compare both poses at the same final RGB tolerance, independent
         // of candidate scale. Anisotropy must improve correspondence support.
-        val useAniso=aniso.second>isotropic.second*1.03f&&aniso.second-isotropic.second>.01f
+        val useAniso=!fixedScale3250&&aniso.second>isotropic.second*1.03f&&aniso.second-isotropic.second>.01f
         val chosen=if(useAniso)aniso else isotropic
         val pose=chosen.first
         val finalPpm=sourcePpm*sqrt(pose.sx*pose.sy)
@@ -148,7 +150,7 @@ internal object WorkMaskPrecalGeometry3250 {
             else->"RGB_MATCH"
         }
         return Fit3250(pose,chosen.second,coverage,sectors,supported,error,reason=="RGB_MATCH",reason,useAniso,evaluations,
-            isotropic.second,aniso.second,totalHits,samples.size,matchRadius,matchedSamples,seedPose)
+            isotropic.second,aniso.second,totalHits,samples.size,matchRadius,matchedSamples,seedPose,aniso.first)
     }
 
     /** Bridge calibration may not override better full-front RGB support. */
@@ -220,3 +222,4 @@ internal object WorkMaskPrecalGeometry3250 {
         return out.sorted()
     }
 }
+

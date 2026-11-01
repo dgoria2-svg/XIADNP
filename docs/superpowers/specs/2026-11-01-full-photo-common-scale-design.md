@@ -1,0 +1,9 @@
+# Full-photo common scale
+
+User approved: normalize FIL and observed Precal front into FACE scale before comparing on one physical 180 x 80 mm crop, 35% above/65% below pupils. RGB and WorkMask process that crop. Preserve Precal placements and a common isotropic drawing scale. Evaluate anisotropy as a diagnostic; do not let automatic fitting or bridge recalibration hide it.
+
+Use the actual frontal Precal exposure's full-photo geometry, not FIL exposure dimensions or its rectified px/mm. Associate CameraX sensor-to-buffer transform and camera intrinsics with the selected FACE still. Derive FACE depth from this still's measured iris diameter with the existing 11.7 mm reference; explicitly label this an iris-plane estimate, not an independent frame/vertex calibration. Keep both directional scales and use their geometric mean for the isotropic comparison baseline. Source Precal raster is rectified/normalized: compose physical source px/mm into FACE px/mm exactly once, separately from the raw-photo ratio audit.
+
+No hidden fallback: missing/invalid geometry, iris or scale rejects this experimental measurement with an explicit reason; never use pupil span/65, target 300/600 mm, prior pose scale or bridge-derived scale as replacement. Old Precal captures without frontal photo geometry require recapture. No SDK/model changes. Manual sessions preserve this baseline metric frame; subsequent explicit user edits retain the existing common-pose recalibration behavior, never an automatic fallback.
+
+Approach: pass capture-specific geometry through existing capture/prior contracts; keep RGB pixels native; fit only common translation/roll/mirror at the fixed drawing scale; run the anisotropic probe for diagnostics only. Independently resizing eyes or letting automatic affine fitting set scale would hide the residual the user wants to inspect.

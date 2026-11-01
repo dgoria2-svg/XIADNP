@@ -1158,8 +1158,8 @@ class DnpFaceCaptureActivity : ComponentActivity() {
 
         Log.d(
             TAG,
-            "DEBUG_FALLBACK_65_NOT_OFFICIAL metricSource=DEBUG_FALLBACK_65_NOT_OFFICIAL " +
-                    "official=false reason=opposite_pupil_roi_guidance_only dxMm=65.0"
+            "FACE_FULL_PHOTO_SCALE_REQUIRED3250 metricSource=FULL_PHOTO_IRIS_11_7_ESTIMATE " +
+                    "previewDistanceAuthority=false targetDistanceAuthority=false fallback=false"
         )
 
         busyCapture3250 = true
@@ -1175,6 +1175,8 @@ class DnpFaceCaptureActivity : ComponentActivity() {
             perLightPhaseK3250 = 2
         )
 
+        var selectedFullPhoto3250: com.dg.precaldnp.vision.FullPhotoScale3250.Frame3250? = null
+
         startTorchFillForDnpShot3250 {
             DnpBurstOrchestrator3250.run3250(
                 ctx = this,
@@ -1183,6 +1185,25 @@ class DnpFaceCaptureActivity : ComponentActivity() {
                 orderId = orderId3250,
                 cfg = cfg,
                 bgExecutor = measureExecutor,
+                fullPhotoFrameProvider3250 = { image3250 ->
+                    runCatching {
+                        val calibration3250=requireNotNull(cameraGeometryDistance3250) {"FACE_FULL_PHOTO_CAMERA_MISSING"}
+                        require(calibration3250.valid3250&&kotlin.math.abs(calibration3250.skewSensorPx3250)<1e-6) {
+                            "FACE_FULL_PHOTO_CAMERA_INVALID_OR_SKEWED"
+                        }
+                        val zoom3250=requireNotNull(camera?.cameraInfo?.zoomState?.value?.zoomRatio)
+                        require(kotlin.math.abs(zoom3250-1f)<1e-4f) {"FACE_FULL_PHOTO_ZOOM_UNSUPPORTED"}
+                        val matrix3250=FloatArray(9)
+                        image3250.imageInfo.sensorToBufferTransformMatrix.getValues(matrix3250)
+                        com.dg.precaldnp.vision.FullPhotoScale3250.fromSensor3250(
+                            calibration3250.sensorReferenceWidthPx3250,calibration3250.sensorReferenceHeightPx3250,
+                            image3250.width,image3250.height,image3250.imageInfo.rotationDegrees,
+                            calibration3250.fxSensorPx3250,calibration3250.fySensorPx3250,
+                            matrix3250,calibration3250.source3250+"_CAMERAX_SELECTED_STILL",image3250.imageInfo.timestamp)
+                    }.onFailure {Log.e(TAG,"FACE_FULL_PHOTO_GEOMETRY3250 valid=false fallback=false reason=${it.message}",it)}
+                        .getOrNull()
+                },
+                onSelectedFullPhoto3250 = { selectedFullPhoto3250=it },
 
                 measure = { u ->
                     DnpFacePipeline3250.measureArcFitOnlyCore3250(
@@ -1195,6 +1216,7 @@ class DnpFaceCaptureActivity : ComponentActivity() {
                         // FIL Z-compensado obligatorio desde primer calce hasta resultados.
                         filPhotoCorrectedOdMm3250 = finalFilOdMm3250,
                         precalFrontalPrior3250 = frontalPrior3250,
+                        fullPhotoFrame3250 = selectedFullPhoto3250,
                         irisEngine = irisEngine3250,
                         pupilEngine = pupilEngine3250,
                         saveRingRoiDebug = false,
@@ -1472,6 +1494,7 @@ class DnpFaceCaptureActivity : ComponentActivity() {
         if (show) layoutProcessing.bringToFront()
     }
 }
+
 
 
 

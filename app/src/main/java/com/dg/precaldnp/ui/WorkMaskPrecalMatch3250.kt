@@ -15,7 +15,7 @@ import kotlin.math.*
 
 /** Active experimental FACE path. WorkMask -> observed RGB -> common Precal pose
  * -> inverse-coordinate measurements. No radial variants, guessed metric output
- * or ONNX worker are called here. Observed bridge contacts calibrate the final common scale. */
+ * or ONNX worker are called here. Full-photo calibration fixes scale; bridge and anisotropy are diagnostics. */
 internal object WorkMaskPrecalMatch3250 {
     private const val TAG="WORKMATCH3250"
     data class Result3250(val metrics3250:DnpMetrics3250,val annotated3250:String,
@@ -29,16 +29,18 @@ internal object WorkMaskPrecalMatch3250 {
 
     fun run3250(ctx:Context,photo:Bitmap,pm:DnpFacePipeline3250.PupilsMidPack3250,
         iris:DnpFacePipeline3250.IrisPack3250,prior:PrecalFrontalPrior3250,
-        fil:FilContourBuilder3250.ContourMm3250,searchRoi3250:PupilSearchRoi3250.Layout3250):Result3250 =
+        fil:FilContourBuilder3250.ContourMm3250,searchRoi3250:PupilSearchRoi3250.Layout3250,
+        fullPhoto3250:com.dg.precaldnp.vision.FullPhotoScale3250.Relation3250):Result3250 =
         WorkMaskRoiInput3250.crop3250(photo,Rect(searchRoi3250.left3250,searchRoi3250.top3250,
             searchRoi3250.right3250,searchRoi3250.bottom3250)).use {inputRoi->
-            runOnRoi3250(ctx,photo,pm,iris,prior,fil,inputRoi,searchRoi3250)
+            runOnRoi3250(ctx,photo,pm,iris,prior,fil,inputRoi,searchRoi3250,fullPhoto3250)
         }
 
     private fun runOnRoi3250(ctx:Context,photo:Bitmap,pm:DnpFacePipeline3250.PupilsMidPack3250,
         iris:DnpFacePipeline3250.IrisPack3250,prior:PrecalFrontalPrior3250,
         fil:FilContourBuilder3250.ContourMm3250,inputRoi:WorkMaskRoiInput3250,
-        searchRoi3250:PupilSearchRoi3250.Layout3250):Result3250 {
+        searchRoi3250:PupilSearchRoi3250.Layout3250,
+        fullPhoto3250:com.dg.precaldnp.vision.FullPhotoScale3250.Relation3250):Result3250 {
         val start=SystemClock.elapsedRealtime();val stamp=System.currentTimeMillis()
         val prefix="WORKMATCH_$stamp"
         require(pm.odOkReal||pm.oiOkReal) { "WORKMATCH_NO_REAL_PUPIL" }
@@ -48,13 +50,13 @@ internal object WorkMaskPrecalMatch3250 {
             .onFailure {Log.e(TAG,"roiRgbSaveFailed",it)}.getOrNull()
         val work=OpenCvWorkMaskAudit3250.buildOnRoi3250(inputRoi,pm.pupilOdForRoi,pm.pupilOiForRoi)
         Log.i(TAG,"phase=WORKMASK elapsedMs=${work.elapsedMs3250} roi=${work.roi3250} " +
-            "roiSource=${PupilSearchRoi3250.POLICY3250} croppedBeforeProcessing=true")
+            "roiSource=${searchRoi3250.scaleSource3250} croppedBeforeProcessing=true")
         val maskStageSuffixes=OpenCvWorkMaskAudit3250.saveStages3250(ctx,work,prefix)
         val rgbStart=SystemClock.elapsedRealtime()
         val evidence=WorkMaskRgbEvidence3250.build3250(ctx,inputRoi,work,
             iris.eyePolysFineGlobal3250,iris.browPolysFineGlobal3250)
         Log.i(TAG,"phase=RGB elapsedMs=${SystemClock.elapsedRealtime()-rgbStart} edges=${evidence.edgeCount3250} " +
-            "roiSource=${PupilSearchRoi3250.POLICY3250} p99=${evidence.rgbP99Magnitude3250} labThreshold=${evidence.threshold3250} " +
+            "roiSource=${searchRoi3250.scaleSource3250} p99=${evidence.rgbP99Magnitude3250} labThreshold=${evidence.threshold3250} " +
             "normalizationOnSharedCrop=true imageResized=false")
         val template=template3250(ctx,prior,fil)
         val visualPupils=listOf(pm.pupilOdForRoi,pm.pupilOiForRoi).sortedBy {it.x}
@@ -65,23 +67,17 @@ internal object WorkMaskPrecalMatch3250 {
             (template.bridgeLeft.y+template.bridgeRight.y)*.5f)
         val bridgeRow=pm.bridgeRowYpxGlobalForRoi
         val targetAnchor=PointF(pm.midline3250.xAt(bridgeRow,photo.width)-r.left,bridgeRow-r.top)
-        // Initialization only: pupils need not be at lens centers. Search the
-        // common scale against RGB; never use this ratio as an output metric.
-        val pupilSpan=hypot(visualPupils[1].x-visualPupils[0].x,visualPupils[1].y-visualPupils[0].y)
-        val sourceCenterSpan=hypot(template.centers[1].x-template.centers[0].x,
-            template.centers[1].y-template.centers[0].y)
-        require(pupilSpan.isFinite()&&pupilSpan>1f&&sourceCenterSpan.isFinite()&&sourceCenterSpan>1f) {
-            "WORKMATCH_NO_INDEPENDENT_SCALE_SEED"
-        }
-        val initialScale=pupilSpan/sourceCenterSpan
+        // Prior has already been rectified/normalized; its source px/mm must
+        // be composed separately from the raw full-photo ratio, exactly once.
+        val initialScale=fullPhoto3250.priorToFace3250(prior.pxPerMm3250.toDouble()).toFloat()
         Log.i(TAG,"phase=SEED anchor=PRECAL_BRIDGE_TO_ROI_MIDLINE " +
             "sourceBridge=(${sourceBridgeCenter.x},${sourceBridgeCenter.y}) " +
             "targetRoi=(${targetAnchor.x},${targetAnchor.y}) " +
-            "scaleSource=PUPIL_SPAN_OVER_PRECAL_CENTER_SPAN initialScale=$initialScale " +
-            "scaleIsGuessOnly=true maskBoundsUsed=false gatedRgbBoundsUsed=false")
+            "scaleSource=FULL_PHOTO_IRIS_11_7_ESTIMATE initialScale=$initialScale " +
+            "scaleFixed=true anisotropyDiagnosticOnly=true fallback=false maskBoundsUsed=false gatedRgbBoundsUsed=false")
         val fitStart=SystemClock.elapsedRealtime()
         val rawFit=WorkMaskPrecalGeometry3250.fit3250(evidence,template.samples,prior.pxPerMm3250,roll,
-            sourceBridgeCenter,targetAnchor,initialScale)
+            sourceBridgeCenter,targetAnchor,initialScale,fixedScale3250=true)
         val rawPose=rawFit.pose;val ppm=prior.pxPerMm3250
         val sourceFils=template.fils
         fun local(p:PointF)=inputRoi.local3250(p)
@@ -104,22 +100,24 @@ internal object WorkMaskPrecalMatch3250 {
         val supportedRaw=rawFit.reason!="NO_FINITE_POSE"&&rawPose.sx.isFinite()&&rawPose.sy.isFinite()&&
             rawPose.sx>0f&&rawPose.sy>0f&&rawFit.matchedCount>0
         val bridgeEligible=bridgeOk&&supportedRaw
-        val bridgeCandidateScale=if(bridgeEligible)rawBridge/prior.bridgeGapMm3250 else 1f
-        val bridgeCandidatePose=rawPose.copy(sx=rawPose.sx*bridgeCandidateScale,sy=rawPose.sy*bridgeCandidateScale)
-        val bridgeCandidateFit=WorkMaskPrecalGeometry3250.recheck3250(evidence,template.samples,rawFit,bridgeCandidatePose,ppm)
+        val bridgeCandidateScale=if(bridgeEligible)rawBridge/prior.bridgeGapMm3250 else Float.NaN
+        val bridgeCandidateFit=if(bridgeEligible)WorkMaskPrecalGeometry3250.recheck3250(
+            evidence,template.samples,rawFit,
+            rawPose.copy(sx=rawPose.sx*bridgeCandidateScale,sy=rawPose.sy*bridgeCandidateScale),ppm)else null
         // Two nearby pixels cannot override the full Precal/RGB correspondence.
-        val bridgeRgbSupported=WorkMaskPrecalGeometry3250.bridgeCorrectionSupported3250(rawFit,bridgeCandidateFit)
-        val applyCorrection=bridgeEligible&&bridgeRgbSupported
-        val bridgeScale=if(applyCorrection)bridgeCandidateScale else 1f
-        val bridgeDecision=when {
-            !bridgeEligible->"BRIDGE_UNAVAILABLE_OR_OUTSIDE_TOLERANCE"
-            !bridgeRgbSupported->"RGB_SUPPORT_DEGRADED"
-            else->"RGB_SUPPORTED"
-        }
-        // cx/cy are the observed Precal bridge midpoint: keep its registered
-        // image position fixed while scaling the complete front and both FILs.
-        val pose=rawPose.copy(sx=rawPose.sx*bridgeScale,sy=rawPose.sy*bridgeScale)
-        val fit=if(applyCorrection)bridgeCandidateFit else rawFit
+        val bridgeRgbSupported=bridgeCandidateFit!=null&&
+            WorkMaskPrecalGeometry3250.bridgeCorrectionSupported3250(rawFit,bridgeCandidateFit)
+        val applyCorrection=false
+        val bridgeScale=1f
+        val bridgeDecision="DIAGNOSTIC_ONLY_FULL_PHOTO_SCALE_LOCKED"
+        // No automatic scale change after full-photo calibration.
+        val pose=rawPose
+        val fit=rawFit
+        val anisoProbe=checkNotNull(fit.anisotropyProbePose3250) {"WORKMATCH_ANISOTROPY_PROBE_MISSING"}
+        Log.i(TAG,"phase=ANISOTROPY_DIAGNOSTIC baselineScale=$initialScale " +
+            "probeFactorX=${anisoProbe.sx/initialScale} probeFactorY=${anisoProbe.sy/initialScale} " +
+            "probeRatioYoverX=${anisoProbe.sy/anisoProbe.sx} applied=false " +
+            "baselineScore=${fit.isotropicScore} probeScore=${fit.anisotropicScore}")
         val frame=WorkMaskMetricFrame3250.fromPose3250(pose,r.left,r.top,ppm)
         val bridgeContacts=listOfNotNull(observedLeft,observedRight).map(::global)
         val mapped=sourceFils.map {poly->poly.map(pose::map)}
@@ -134,7 +132,7 @@ internal object WorkMaskPrecalMatch3250 {
             "POSE_EXPERIMENTAL_${rawFit.reason}_BRIDGE_$bridgeDecision"
         Log.i(TAG,"phase=BRIDGE_SCALE rawBridgeMm=$rawBridge referenceMm=${prior.bridgeGapMm3250} " +
             "factor=$bridgeScale applied=$applyCorrection candidateFactor=$bridgeCandidateScale decision=$bridgeDecision " +
-            "candidateRgbCoverage=${bridgeCandidateFit.coverage} rawPxmmX=${ppm*rawPose.sx} " +
+            "candidateAvailable=$bridgeEligible candidateRgbCoverage=${bridgeCandidateFit?.coverage} rawPxmmX=${ppm*rawPose.sx} " +
             "finalPxmmX=${frame.pxPerMmX3250} finalPxmmY=${frame.pxPerMmY3250} " +
             "rawRgbCoverage=${rawFit.coverage} finalRgbCoverage=${fit.coverage} independentBridgeValidation=false zApplied=false")
         Log.i(TAG,"phase=BRIDGE_CONTACTS sourceDefinition=PRECAL_NASAL_EXTREMA targetDefinition=NEAREST_GATED_RGB_EDGES " +
@@ -185,7 +183,7 @@ internal object WorkMaskPrecalMatch3250 {
         val measured=frame.metrics3250(mapped[odSourceIndex].map(::global),mapped[oiSourceIndex].map(::global),
             pm.pupilOdDet,pm.pupilOiDet,pm.odOkReal,pm.oiOkReal,pm.midline3250.a,pm.midline3250.b,
             pm.pupilPick.src,bridgeContacts,
-            if(applyCorrection)"EXPERIMENTAL_BRIDGE_SCALE"else"EXPERIMENTAL_POSE",finalReason).copy(
+            "EXPERIMENTAL_FULL_PHOTO_IRIS_SCALE",finalReason).copy(
                 bridgeSource3250=if(applyCorrection)"WORKMATCH_BRIDGE_CALIBRATED"else if(bridge.isFinite())
                     "WORKMATCH_NEAREST_RGB_EDGE_CONTACTS"else"UNAVAILABLE")
         val metrics=if(metricAccepted)measured else measured.copy(
@@ -283,12 +281,12 @@ internal object WorkMaskPrecalMatch3250 {
         val audit=JSONObject().put("status",if(metricAccepted)(if(applyCorrection)"BRIDGE_CALIBRATED_EXPERIMENTAL"else"POSE_EXPERIMENTAL")else"REJECTED")
             .put("reason",finalReason).put("source","WORKMASK_RGB_PRECAL")
             .put("roiXYWH",JSONArray(listOf(r.left,r.top,r.width(),r.height())))
-            .put("roiSource",PupilSearchRoi3250.POLICY3250).put("croppedBeforeProcessing",true)
+            .put("roiSource",searchRoi3250.scaleSource3250).put("croppedBeforeProcessing",true)
             .put("roiNominalWidthMm",180).put("roiNominalHeightMm",80)
             .put("roiAbovePupilFraction",.35).put("roiBelowPupilFraction",.65)
-            .put("roiGuessPxPerNominalMm",num(searchRoi3250.guess3250))
-            .put("roiGuessSource","HORIZONTAL_PUPIL_SPAN_OVER_65_UNCLAMPED")
-            .put("roiGuessIsMetricCalibration",false).put("roiFilDimensionsUsed",false)
+            .put("roiPxPerMm",num(searchRoi3250.guess3250))
+            .put("roiScaleSource","FULL_PHOTO_IRIS_11_7_ESTIMATE")
+            .put("roiScaleEstimated",true).put("roiFilDimensionsUsed",false)
             .put("roiAdditionalWidthScale",1.0).put("roiClippedToImage",searchRoi3250.clipped3250)
             .put("roiRequestedBoundsLTRB",JSONArray(listOf(searchRoi3250.requestedLeft3250,
                 searchRoi3250.requestedTop3250,searchRoi3250.requestedRight3250,searchRoi3250.requestedBottom3250)))
@@ -300,12 +298,37 @@ internal object WorkMaskPrecalMatch3250 {
             .put("precalSourceUri",prior.fitBinaryUri3250).put("precalPxPerMm",num(ppm))
             .put("sourceToRoiAffine2x3",JSONArray(pose.matrix())).put("inverseUsedForMetrics",true)
             .put("scaleX",num(pose.sx)).put("scaleY",num(pose.sy)).put("rotationDeg",num(pose.degrees))
-            .put("anisotropicSelected",fit.anisotropic).put("globalMirror",pose.mirror)
+            .put("anisotropicSelected",false).put("globalMirror",pose.mirror)
+            .put("anisotropyDiagnosticOnly",true).put("automaticScaleFixed",true).put("fallbackUsed",false)
+            .put("anisotropyProbeFactorX",num(anisoProbe.sx/initialScale))
+            .put("anisotropyProbeFactorY",num(anisoProbe.sy/initialScale))
+            .put("anisotropyProbeRatioYoverX",num(anisoProbe.sy/anisoProbe.sx))
+            .put("anisotropyProbeSourceToRoi2x3",JSONArray(anisoProbe.matrix()))
+            .put("fullPhotoPrecalWidth",fullPhoto3250.precal3250.width3250)
+            .put("fullPhotoPrecalHeight",fullPhoto3250.precal3250.height3250)
+            .put("fullPhotoFaceWidth",fullPhoto3250.face3250.width3250)
+            .put("fullPhotoFaceHeight",fullPhoto3250.face3250.height3250)
+            .put("fullPhotoPrecalFx",num(fullPhoto3250.precal3250.fx3250))
+            .put("fullPhotoPrecalFy",num(fullPhoto3250.precal3250.fy3250))
+            .put("fullPhotoFaceFx",num(fullPhoto3250.face3250.fx3250))
+            .put("fullPhotoFaceFy",num(fullPhoto3250.face3250.fy3250))
+            .put("fullPhotoFaceCameraSource",fullPhoto3250.face3250.source3250)
+            .put("fullPhotoFaceTimestamp",fullPhoto3250.face3250.timestamp3250)
+            .put("fullPhotoPrecalDepthMm",num(fullPhoto3250.precalDepthMm3250))
+            .put("fullPhotoFaceIrisDepthEstimateMm",num(fullPhoto3250.faceDepthMm3250))
+            .put("fullPhotoRawRatioX",num(fullPhoto3250.rawPhotoRatioX3250))
+            .put("fullPhotoRawRatioY",num(fullPhoto3250.rawPhotoRatioY3250))
+            .put("fullPhotoFacePxmmX",num(fullPhoto3250.facePxmmX3250))
+            .put("fullPhotoFacePxmmY",num(fullPhoto3250.facePxmmY3250))
+            .put("fullPhotoIsotropicBaselinePxmm",num(fullPhoto3250.facePxmm3250))
+            .put("fullPhotoFaceFieldWidthMm",num(fullPhoto3250.faceWidthMm3250))
+            .put("fullPhotoFaceFieldHeightMm",num(fullPhoto3250.faceHeightMm3250))
+            .put("physicalFrameDepthMeasured",false).put("independentCalibration",false)
             .put("precalFilPlacements",placementAudit).put("perEyeFilRotationEnabled",false)
             .put("filPoseSource","PRECAL_PLACEMENTS_COMMON_RGB_TRANSFORM")
             .put("filSourceCenters",JSONArray(template.centers.map {JSONArray(listOf(it.x,it.y))}))
             .put("filSourcePlacementPreserved",true).put("commonScaleBridgeCorrected",applyCorrection).put("bridgeUsesCommonFrontPoseOnly",true)
-            .put("metricScaleSource","FINAL_FIL_ON_RGB_POSE").put("facePlanePxPerMmX",num(pxmmX))
+            .put("metricScaleSource","FULL_PHOTO_IRIS_11_7_ESTIMATE").put("facePlanePxPerMmX",num(pxmmX))
             .put("facePlanePxPerMmY",num(pxmmY)).put("metricInversePreservesBothAxes",true)
             .put("irisCenterChecks",irisAudit).put("irisCenterAuthorityChanged",true)
             .put("irisCenterMetricSource","NATIVE_CENTRAL_LANDMARK_468_473").put("irisCenterAlternative","MEAN_OF_FIVE_AUDIT_ONLY")
@@ -313,8 +336,8 @@ internal object WorkMaskPrecalMatch3250 {
             .put("matchObjective","PRECAL_TO_RGB_PARTIAL_SUPPORT").put("workMaskRole","SEARCH_GATE_ONLY")
             .put("seedAnchorSource","PRECAL_BRIDGE_TO_ROI_MIDLINE")
             .put("seedPrecalBridgeCenter",xy(sourceBridgeCenter)).put("seedTargetRoi",xy(targetAnchor))
-            .put("seedScaleSource","PUPIL_SPAN_OVER_PRECAL_CENTER_SPAN")
-            .put("seedScaleGuess",num(initialScale)).put("seedScaleIsMetric",false)
+            .put("seedScaleSource","FULL_PHOTO_IRIS_11_7_ESTIMATE")
+            .put("seedScale",num(initialScale)).put("seedScaleEstimated",true)
             .put("seedSourceToRoiAffine2x3",JSONArray(fit.seedPose.matrix()))
             .put("workMaskBoundsUsedForSeed",false).put("gatedRgbBoundsUsedForSeed",false)
             .put("maskIoUUsed",false).put("maskContourUsed",false).put("workMaskHeightUsedForScale",false)
@@ -330,8 +353,9 @@ internal object WorkMaskPrecalMatch3250 {
             .put("bridgeCalibrationUsed",applyCorrection)
             .put("bridgeBeforeCorrectionMm",num(rawBridge)).put("bridgeScaleFactor",num(bridgeScale))
             .put("bridgeCandidateScaleFactor",num(bridgeCandidateScale)).put("bridgeCorrectionDecision",bridgeDecision)
-            .put("bridgeCandidateRgbCoverage",num(bridgeCandidateFit.coverage))
-            .put("bridgeCandidateRgbScore",num(bridgeCandidateFit.coincidenceScore))
+            .put("bridgeCandidateAvailable",bridgeEligible)
+            .put("bridgeCandidateRgbCoverage",num(bridgeCandidateFit?.coverage?:Float.NaN))
+            .put("bridgeCandidateRgbScore",num(bridgeCandidateFit?.coincidenceScore?:Float.NaN))
             .put("bridgeCandidateRgbSupported",bridgeRgbSupported)
             .put("bridgeContactIdentityVerified",false).put("bridgeLookupRadiusPx",num(radius))
             .put("bridgeExpectedRawSourceLeftRoi",xy(rawPose.map(leftNasal)))
@@ -438,7 +462,7 @@ internal object WorkMaskPrecalMatch3250 {
         fit:WorkMaskPrecalGeometry3250.Fit3250,bridge:Float,reference:Float,
         candidateNumbers:DoubleArray):String {
         val r=e.roi3250;val w=r.width();val h=r.height();val header=64
-        val priorHeight=max(1,(prior.height3250.toFloat()*w/prior.width3250).roundToInt())
+        val priorHeight=h
         val evidenceTop=header+priorHeight+header
         val filTop=evidenceTop+h+header
         val input=Bitmap.createBitmap(w,h,Bitmap.Config.ARGB_8888);val row=IntArray(w)
@@ -463,25 +487,25 @@ internal object WorkMaskPrecalMatch3250 {
                         canvas.drawLine(a.x,a.y+offset,b.x,b.y+offset,paint)
                     }
                 }
-                text("PRECAL: observed mask + original FIL placement (yellow)",19f)
+                text("PRECAL + FIL | same FACE scale and physical crop",19f)
                 val odPrior=if(odIndex==0)prior.left3250 else prior.right3250
                 val oiPrior=if(odIndex==0)prior.right3250 else prior.left3250
                 text("OD=${"%.2f".format(Math.toDegrees(odPrior.angleRad3250.toDouble()))} deg | " +
                     "OI=${"%.2f".format(Math.toDegrees(oiPrior.angleRad3250.toDouble()))} deg | source mm preserved",38f)
-                text("Bridge reference=${"%.2f".format(reference)}mm | original source frame",57f)
+                text("Scale fixed | iris 11.7mm estimate | anisotropy diagnostic only",57f)
                 val original=ctx.contentResolver.openInputStream(Uri.parse(prior.fitBinaryUri3250!!)).use {
                     checkNotNull(BitmapFactory.decodeStream(checkNotNull(it),null,
-                        BitmapFactory.Options().apply {inSampleSize=2}))
+                        BitmapFactory.Options().apply {inScaled=false}))
                 }
                 try {
-                    val scale=w.toFloat()/prior.width3250
-                    canvas.save();canvas.translate(0f,header.toFloat());canvas.scale(scale,scale)
-                    canvas.drawBitmap(original,null,RectF(0f,0f,prior.width3250.toFloat(),prior.height3250.toFloat()),null)
-                    paint.style=Paint.Style.STROKE;paint.color=Color.YELLOW;paint.strokeWidth=2f/scale
-                    for(points in template.fils)poly(points,0f)
-                    paint.style=Paint.Style.FILL;paint.textSize=18f/scale;paint.color=Color.CYAN
-                    for(i in template.centers.indices)canvas.drawText(if(i==odIndex)"OD"else"OI",
-                        template.centers[i].x,template.centers[i].y,paint)
+                    require(original.width==prior.width3250&&original.height==prior.height3250) {
+                        "WORKMATCH_PRECAL_RASTER_GRID_MISMATCH"
+                    }
+                    val matrix=Matrix().apply {setValues((pose.matrix()+listOf(0f,0f,1f)).toFloatArray())}
+                    canvas.save();canvas.translate(0f,header.toFloat());canvas.clipRect(0,0,w,h)
+                    canvas.drawBitmap(original,matrix,null)
+                    paint.style=Paint.Style.STROKE;paint.color=Color.YELLOW;paint.strokeWidth=2f
+                    for(points in fils)poly(points,0f)
                     canvas.restore()
                 } finally {original.recycle()}
 
@@ -502,7 +526,8 @@ internal object WorkMaskPrecalMatch3250 {
                 text("FIL via common Precal -> RGB pose | no per-eye rotation",filTop-45f)
                 text("Precal angles OD=${"%.2f".format(Math.toDegrees(odPrior.angleRad3250.toDouble()))} " +
                     "OI=${"%.2f".format(Math.toDegrees(oiPrior.angleRad3250.toDouble()))} deg",filTop-26f)
-                text("Common roll=${"%.2f".format(pose.degrees)} deg X=${"%.3f".format(pose.sx)} Y=${"%.3f".format(pose.sy)}",filTop-7f)
+                val probe=checkNotNull(fit.anisotropyProbePose3250)
+                text("Scale LOCKED | diagnostic X=${"%.3f".format(probe.sx/pose.sx)} Y=${"%.3f".format(probe.sy/pose.sy)} (not applied)",filTop-7f)
                 canvas.drawBitmap(input,0f,filTop.toFloat(),Paint().apply {alpha=110})
                 paint.style=Paint.Style.STROKE
                 paint.color=if(accepted&&fit.accepted)Color.GREEN else Color.YELLOW;paint.strokeWidth=2f
@@ -575,3 +600,4 @@ internal object WorkMaskPrecalMatch3250 {
         } catch(t:Throwable) {resolver.delete(uri,null,null);throw t}
     }
 }
+

@@ -60,7 +60,8 @@ object DnpBurstOrchestrator3250 {
         var sharpness3250: Double = Double.NaN,
         // JPEG original retenido en RAM durante la rafaga; PNG solo despues de apagar torch.
         val jpegBytes3250: ByteArray? = null,
-        val rotationDeg3250: Int = 0
+        val rotationDeg3250: Int = 0,
+        val fullPhotoFrame3250: com.dg.precaldnp.vision.FullPhotoScale3250.Frame3250? = null
     )
 
     fun <T : Any> run3250(
@@ -79,6 +80,8 @@ object DnpBurstOrchestrator3250 {
             emptyList()
         },
         onAcquisitionFinished3250: (() -> Unit)? = null,
+        fullPhotoFrameProvider3250: ((ImageProxy) -> com.dg.precaldnp.vision.FullPhotoScale3250.Frame3250?)? = null,
+        onSelectedFullPhoto3250: ((com.dg.precaldnp.vision.FullPhotoScale3250.Frame3250?) -> Unit)? = null,
         onCandidatesProcessed3250: ((
             sessionId3250: String,
             winnerRunTag3250: String?
@@ -97,6 +100,8 @@ object DnpBurstOrchestrator3250 {
             lightPhaseProvider3250 = lightPhaseProvider3250,
             cleanupTokens3250 = cleanupTokens,
             onAcquisitionFinished3250 = onAcquisitionFinished3250,
+            fullPhotoFrameProvider3250 = fullPhotoFrameProvider3250,
+            onSelectedFullPhoto3250 = onSelectedFullPhoto3250,
             onCandidatesProcessed3250 = onCandidatesProcessed3250,
             onDoneMain3250 = onDoneMain
         ).start3250()
@@ -114,6 +119,8 @@ object DnpBurstOrchestrator3250 {
         private val lightPhaseProvider3250: () -> LightPhase3250,
         private val cleanupTokens3250: (T) -> List<String>,
         private val onAcquisitionFinished3250: (() -> Unit)?,
+        private val fullPhotoFrameProvider3250: ((ImageProxy) -> com.dg.precaldnp.vision.FullPhotoScale3250.Frame3250?)?,
+        private val onSelectedFullPhoto3250: ((com.dg.precaldnp.vision.FullPhotoScale3250.Frame3250?) -> Unit)?,
         private val onCandidatesProcessed3250: ((
             sessionId3250: String,
             winnerRunTag3250: String?
@@ -315,7 +322,8 @@ object DnpBurstOrchestrator3250 {
                                         requestElapsedMs3250 = requestElapsedMs3250,
                                         sharpness3250 = sharpness3250,
                                         jpegBytes3250 = jpegBytes3250,
-                                        rotationDeg3250 = rotationDeg3250
+                                        rotationDeg3250 = rotationDeg3250,
+                                        fullPhotoFrame3250 = fullPhotoFrameProvider3250?.invoke(image3250)
                                     )
 
                                 Log.d(
@@ -500,6 +508,7 @@ object DnpBurstOrchestrator3250 {
                     check(materializeWinningPngAfterTorchOff3250(selectedShot3250)) {
                         "winner_png_materialization_failed"
                     }
+                    onSelectedFullPhoto3250?.invoke(selectedShot3250.fullPhotoFrame3250)
 
                     val selectedPath3250 = selectedShot3250.file3250.absolutePath
 
@@ -929,3 +938,4 @@ object DnpBurstOrchestrator3250 {
         }
     }
 }
+

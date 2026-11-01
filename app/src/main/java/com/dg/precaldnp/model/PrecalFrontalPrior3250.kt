@@ -28,11 +28,14 @@ data class PrecalFrontalPrior3250(
     val normalizedFilAxes3250: Boolean = false,
     val normalizationRollRad3250: Float = 0f,
     val bridgeCenter3250: Point3250? = null,
-    val bridgeGapMm3250: Float = Float.NaN
+    val bridgeGapMm3250: Float = Float.NaN,
+    // Geometry belongs to the flash-ON frontal exposure, never the separate FIL exposure.
+    val fullPhotoGeometry3250: PhotoProjectionGeometry3250? = null
 ) : Serializable {
     data class Point3250(val x3250: Float, val y3250: Float) : Serializable
     data class Fit3250(val center3250: Point3250, val angleRad3250: Float,
         val mirrored3250: Boolean, val support3250: Float) : Serializable
     companion object { const val EXTRA_3250 = "precal_frontal_prior_3250" }
 }
+
 
