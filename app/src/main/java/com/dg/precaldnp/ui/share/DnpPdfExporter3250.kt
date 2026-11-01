@@ -14,6 +14,7 @@ import android.graphics.pdf.PdfDocument
 import android.net.Uri
 import com.dg.precaldnp.R
 import com.dg.precaldnp.model.MeasurementResult
+import com.dg.precaldnp.ui.PupilSearchRoi3250
 import com.dg.precaldnp.vision.FilContourBuilder3250
 import java.io.File
 import java.io.FileInputStream
@@ -377,12 +378,16 @@ object DnpPdfExporter3250 {
             )
         }
 
+        // Same nominal extent as the FACE search ROI; drawing scale stays 1:1.
+        val projectionWidthPt3250 = PupilSearchRoi3250.WIDTH_MM3250 * 72f / 25.4f
+        val projectionHeightPt3250 = PupilSearchRoi3250.HEIGHT_MM3250 * 72f / 25.4f
+        val projectionCenterX3250 = PAGE_W_3250 * .5f
         val filProjectionBox3250 =
             RectF(
-                34f,
+                projectionCenterX3250 - projectionWidthPt3250 * .5f,
                 299f,
-                561f,
-                507f
+                projectionCenterX3250 + projectionWidthPt3250 * .5f,
+                299f + projectionHeightPt3250
             )
 
         drawFilProjection3250(
@@ -415,7 +420,7 @@ object DnpPdfExporter3250 {
                     cardGap3250
 
         val top3250 =
-            519f
+            filProjectionBox3250.bottom + cardGap3250
 
         val cardH3250 =
             127f
@@ -540,7 +545,7 @@ object DnpPdfExporter3250 {
         )
 
         val bottomTop3250 =
-            658f
+            top3250 + cardH3250 + cardGap3250
 
         val bottomH3250 =
             90f
@@ -628,12 +633,12 @@ object DnpPdfExporter3250 {
         val bridgeNotePaint3250 = Paint(paintLabel3250).apply { textSize = 9f }
         canvas3250.drawText(ctx3250.getString(R.string.pdf_bridge_evaluation_fmt,
             mm3250(result3250.puenteRawMm3250), mm3250(result3250.puenteOmaMm3250)),
-            34f, 762f, bridgeNotePaint3250)
+            34f, bottomTop3250 + bottomH3250 + 14f, bridgeNotePaint3250)
         canvas3250.drawText(ctx3250.getString(when(result3250.bridgeSource3250) {
             "XY_MIRROR_ESTIMATE" -> R.string.results_bridge_mirrored
             "V10_RAW_NASAL_GAP" -> R.string.results_bridge_observed
             else -> R.string.results_bridge_unavailable
-        }), 34f, 775f, bridgeNotePaint3250)
+        }), 34f, bottomTop3250 + bottomH3250 + 27f, bridgeNotePaint3250)
 
         paintSubtitle3250.textAlign =
             Paint.Align.CENTER
@@ -643,7 +648,7 @@ object DnpPdfExporter3250 {
                 R.string.pdf_footer
             ),
             PAGE_W_3250 / 2f,
-            795f,
+            PAGE_H_3250 - 26f,
             paintSubtitle3250
         )
 
