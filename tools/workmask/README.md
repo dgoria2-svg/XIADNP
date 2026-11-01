@@ -198,3 +198,34 @@ propiedad del bitmap y 18 inversiones con espejo/giro/anisotropía). Se agrega
 `WorkMaskRoiInput3250Test` al entorno Robolectric existente. El harness local no
 sustituye ejecución nativa de OpenCV/Robolectric ni compilación de APK; queda por
 verificar la nueva captura y sus diagnósticos en el teléfono.
+
+## ROI pupilar nominal 180 x 80 (2026-11-01)
+
+Sustituye en el camino activo el constructor anterior por
+`PupilSearchRoi3250`: ancho nominal 180 mm, altura nominal máxima 80 mm,
+35% arriba (28 mm) y 65% abajo (52 mm) del punto medio de la línea pupilar.
+La ventana rectangular conserva los ejes de la foto. No rota ni interpola.
+Guess = separación horizontal entre semillas pupilares / 65, sin límites 3..12.
+Es una escala nominal para buscar: no calibra métricas ni modifica el FIL.
+
+Las dimensiones se redondean a píxeles y se cubre la ventana con floor/ceil
+(máximo un píxel adicional por eje). Si excede la foto, sólo se intersecta con
+ella: no se desplaza ni agranda. No participan HBOX/VBOX de Precal, mínimos de
+180 px, márgenes de 80/90 px ni otra reducción horizontal al 90%.
+Semillas no finitas, fuera de foto, con línea base degenerada, o recorte demasiado
+pequeño fallan explícitamente. Monocular conserva la semilla de búsqueda
+espejada existente, que nunca se convierte en segunda pupila métrica.
+
+WorkMatch recibe esa geometría, recorta una sola vez y después procesa WorkMask,
+RGB/P99/Lab y correspondencia sobre el mismo bitmap. Los diagnósticos `_ROI_RGB`,
+`_MASK_GRABCUT_RAW`, `_MASK_WORK_FINAL`, `_RGB_MATCH` y `_FIL_RGB` mantienen ese
+origen. JSON/logs identifican `PUPIL_GUESS_180X80_35_65`, Guess sin clamp,
+180/80 nominales, fracciones 0.35/0.65, límites pedidos/efectivos, clipping,
+`roiFilDimensionsUsed=false` y el origen real/espejado de las semillas.
+Los constructores históricos no gobiernan el ROI del camino activo.
+
+Verificación: cinco pruebas JUnit de la política geométrica (dimensiones,
+35/65, Guess pequeño/grande, intercambio de ojos/giro, clipping e inválidos) y
+análisis de sintaxis de los cuatro Kotlin modificados/agregados. La compilación
+del APK y ejecución nativa en el teléfono quedan pendientes; no se altera SDK,
+modelo, filtros RGB ni conversión física de las métricas.

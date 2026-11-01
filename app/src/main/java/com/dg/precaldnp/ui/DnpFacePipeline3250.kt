@@ -483,22 +483,20 @@ object DnpFacePipeline3250 {
                 val activePrior3250 = requireNotNull(precalFrontalPrior3250) {
                     "Falta la mascara observada de Precal. Repetir Precal."
                 }
-                // Resolve the existing bilateral crop before comparison processing.
-                val activeRois3250 = buildRoiAndRimSource3250(
-                    ctx = ctx, stillBmp = stillBmp, iris = iris, boxes = activeBoxes3250,
-                    pm = activePupils3250, filHboxMm = filHboxMm, filVboxMm = filVboxMm,
-                    saveRingRoiDebug = false
+                // Pupil-only search window: Precal/FIL cannot determine this crop.
+                val activeSearchRoi3250 = PupilSearchRoi3250.build3250(
+                    stillBmp.width, stillBmp.height,
+                    activePupils3250.pupilOdForRoi.x, activePupils3250.pupilOdForRoi.y,
+                    activePupils3250.pupilOiForRoi.x, activePupils3250.pupilOiForRoi.y
                 )
-                val activeBilateralRoi3250 = rectFToRectCoverPx3250(
-                    activeRois3250.roiOdRectF, stillBmp.width, stillBmp.height
-                ).apply {
-                    union(rectFToRectCoverPx3250(activeRois3250.roiOiRectF, stillBmp.width, stillBmp.height))
-                }
-                Log.i(TAG, "WORKMATCH_ROI_INPUT3250 source=EXISTING_BILATERAL roi=$activeBilateralRoi3250 " +
+                Log.i(TAG, "WORKMATCH_ROI_INPUT3250 source=${PupilSearchRoi3250.POLICY3250} layout=$activeSearchRoi3250 " +
+                    "guessSource=HORIZONTAL_PUPIL_SPAN_OVER_65 nominalWidthMm=180 nominalHeightMm=80 " +
+                    "aboveFraction=0.35 belowFraction=0.65 filDimensionsUsed=false additionalWidthScale=1.0 " +
+                    "searchSeeds=${if(activePupils3250.hadBothReal) "REAL_PUPILS" else "MONOCULAR_MIRRORED_SEARCH_ONLY"} " +
                     "imageResized=false comparisonCropCount=1")
                 val result3250 = WorkMaskPrecalMatch3250.run3250(
                     ctx, stillBmp, activePupils3250, iris, activePrior3250, faceFilOdMm3250,
-                    activeBilateralRoi3250
+                    activeSearchRoi3250
                 )
                 return MeasureOut3250(
                     originalUriStr = savedUri.toString(), dbgPath3250 = null,

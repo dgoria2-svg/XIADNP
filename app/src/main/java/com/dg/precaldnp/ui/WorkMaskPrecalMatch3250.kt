@@ -29,14 +29,16 @@ internal object WorkMaskPrecalMatch3250 {
 
     fun run3250(ctx:Context,photo:Bitmap,pm:DnpFacePipeline3250.PupilsMidPack3250,
         iris:DnpFacePipeline3250.IrisPack3250,prior:PrecalFrontalPrior3250,
-        fil:FilContourBuilder3250.ContourMm3250,bilateralRoi3250:Rect):Result3250 =
-        WorkMaskRoiInput3250.crop3250(photo,bilateralRoi3250).use {inputRoi->
-            runOnRoi3250(ctx,photo,pm,iris,prior,fil,inputRoi)
+        fil:FilContourBuilder3250.ContourMm3250,searchRoi3250:PupilSearchRoi3250.Layout3250):Result3250 =
+        WorkMaskRoiInput3250.crop3250(photo,Rect(searchRoi3250.left3250,searchRoi3250.top3250,
+            searchRoi3250.right3250,searchRoi3250.bottom3250)).use {inputRoi->
+            runOnRoi3250(ctx,photo,pm,iris,prior,fil,inputRoi,searchRoi3250)
         }
 
     private fun runOnRoi3250(ctx:Context,photo:Bitmap,pm:DnpFacePipeline3250.PupilsMidPack3250,
         iris:DnpFacePipeline3250.IrisPack3250,prior:PrecalFrontalPrior3250,
-        fil:FilContourBuilder3250.ContourMm3250,inputRoi:WorkMaskRoiInput3250):Result3250 {
+        fil:FilContourBuilder3250.ContourMm3250,inputRoi:WorkMaskRoiInput3250,
+        searchRoi3250:PupilSearchRoi3250.Layout3250):Result3250 {
         val start=SystemClock.elapsedRealtime();val stamp=System.currentTimeMillis()
         val prefix="WORKMATCH_$stamp"
         require(pm.odOkReal||pm.oiOkReal) { "WORKMATCH_NO_REAL_PUPIL" }
@@ -46,13 +48,13 @@ internal object WorkMaskPrecalMatch3250 {
             .onFailure {Log.e(TAG,"roiRgbSaveFailed",it)}.getOrNull()
         val work=OpenCvWorkMaskAudit3250.buildOnRoi3250(inputRoi,pm.pupilOdForRoi,pm.pupilOiForRoi)
         Log.i(TAG,"phase=WORKMASK elapsedMs=${work.elapsedMs3250} roi=${work.roi3250} " +
-            "roiSource=EXISTING_BILATERAL croppedBeforeProcessing=true")
+            "roiSource=${PupilSearchRoi3250.POLICY3250} croppedBeforeProcessing=true")
         val maskStageSuffixes=OpenCvWorkMaskAudit3250.saveStages3250(ctx,work,prefix)
         val rgbStart=SystemClock.elapsedRealtime()
         val evidence=WorkMaskRgbEvidence3250.build3250(ctx,inputRoi,work,
             iris.eyePolysFineGlobal3250,iris.browPolysFineGlobal3250)
         Log.i(TAG,"phase=RGB elapsedMs=${SystemClock.elapsedRealtime()-rgbStart} edges=${evidence.edgeCount3250} " +
-            "roiSource=EXISTING_BILATERAL p99=${evidence.rgbP99Magnitude3250} labThreshold=${evidence.threshold3250} " +
+            "roiSource=${PupilSearchRoi3250.POLICY3250} p99=${evidence.rgbP99Magnitude3250} labThreshold=${evidence.threshold3250} " +
             "normalizationOnSharedCrop=true imageResized=false")
         val template=template3250(ctx,prior,fil)
         val visualPupils=listOf(pm.pupilOdForRoi,pm.pupilOiForRoi).sortedBy {it.x}
@@ -281,7 +283,16 @@ internal object WorkMaskPrecalMatch3250 {
         val audit=JSONObject().put("status",if(metricAccepted)(if(applyCorrection)"BRIDGE_CALIBRATED_EXPERIMENTAL"else"POSE_EXPERIMENTAL")else"REJECTED")
             .put("reason",finalReason).put("source","WORKMASK_RGB_PRECAL")
             .put("roiXYWH",JSONArray(listOf(r.left,r.top,r.width(),r.height())))
-            .put("roiSource","EXISTING_BILATERAL").put("croppedBeforeProcessing",true)
+            .put("roiSource",PupilSearchRoi3250.POLICY3250).put("croppedBeforeProcessing",true)
+            .put("roiNominalWidthMm",180).put("roiNominalHeightMm",80)
+            .put("roiAbovePupilFraction",.35).put("roiBelowPupilFraction",.65)
+            .put("roiGuessPxPerNominalMm",num(searchRoi3250.guess3250))
+            .put("roiGuessSource","HORIZONTAL_PUPIL_SPAN_OVER_65_UNCLAMPED")
+            .put("roiGuessIsMetricCalibration",false).put("roiFilDimensionsUsed",false)
+            .put("roiAdditionalWidthScale",1.0).put("roiClippedToImage",searchRoi3250.clipped3250)
+            .put("roiRequestedBoundsLTRB",JSONArray(listOf(searchRoi3250.requestedLeft3250,
+                searchRoi3250.requestedTop3250,searchRoi3250.requestedRight3250,searchRoi3250.requestedBottom3250)))
+            .put("roiPupilSeedsSource",if(pm.hadBothReal)"REAL_PUPILS"else"MONOCULAR_MIRRORED_SEARCH_ONLY")
             .put("sharedRgbCrop",true).put("comparisonCropCount",1).put("workMaskOwnRoiCalculated",false)
             .put("roiPixelScaleX",1.0).put("roiPixelScaleY",1.0).put("imageResized",false)
             .put("rgbP99Magnitude",num(evidence.rgbP99Magnitude3250)).put("rgbLabThreshold",num(evidence.threshold3250))
