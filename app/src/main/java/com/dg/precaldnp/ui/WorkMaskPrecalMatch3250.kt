@@ -73,6 +73,20 @@ internal object WorkMaskPrecalMatch3250 {
         Log.i(TAG,"phase=RGB elapsedMs=${SystemClock.elapsedRealtime()-rgbStart} edges=${evidence.edgeCount3250} " +
             "roiSource=${searchRoi3250.scaleSource3250} p99=${evidence.rgbP99Magnitude3250} labThreshold=${evidence.threshold3250} " +
             "normalizationOnSharedCrop=true imageResized=false")
+        // Independent RGB input for the V8 experiment: full ROI, never mask-clipped.
+        val v8RgbPolys3250=com.dg.precaldnp.vision.EdgeMapPolylineDebug3250.extractAll3250(
+            evidence.edges3250,evidence.roi3250.width(),evidence.roi3250.height(),
+            evidence.roi3250.left,evidence.roi3250.top,
+            minAreaPx=0.0,minPerimeterPx=0.0,minPoints=1,approxEpsilonPx=0.0)
+        val insideMaskRgb3250=evidence.edges3250.indices.count { i ->
+            evidence.edges3250[i].toInt()!=0 && evidence.mask3250[i].toInt()!=0
+        }
+        Log.i(TAG,"phase=V8_RGB_ROI_INPUT experimental=true source=RGB_FULL_ROI " +
+            "maskRole=SEARCH_PRIOR_NOT_CLIP edges=${evidence.edgeCount3250} " +
+            "insideMask=$insideMaskRgb3250 outsideMask=${evidence.edgeCount3250-insideMaskRgb3250} " +
+            "polylines=${v8RgbPolys3250.polylines.size} " +
+            "points=${v8RgbPolys3250.polylines.sumOf { it.pointCount }} " +
+            "v8SolverConnected=false metricAuthority=false")
         val template=template3250(ctx,prior,fil)
         val visualPupils=listOf(pm.pupilOdForRoi,pm.pupilOiForRoi).sortedBy {it.x}
         val roll=Math.toDegrees(atan2((visualPupils[1].y-visualPupils[0].y).toDouble(),
@@ -498,7 +512,7 @@ internal object WorkMaskPrecalMatch3250 {
         try {
             for(y in 0 until h) {
                 rgbRoi.getPixels(row,0,w,0,y,w,1)
-                for(x in 0 until w)if(e.mask3250[y*w+x].toInt()==0)row[x]=Color.BLACK
+                // Full ROI visible; work mask is not an image crop.
                 input.setPixels(row,0,w,0,y,w,1)
             }
             // Export the *actual* RGB evidence binary, not the ROI photograph or matched-only points.
