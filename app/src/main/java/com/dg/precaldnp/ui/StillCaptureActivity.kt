@@ -114,12 +114,15 @@ class StillCaptureActivity : ComponentActivity() {
     private var readyFrames3250 = 0
     private var lostFrames3250 = 0
     private var captureTrigger3250 = "MANUAL_UNGATED_BY_GUIDE"
+    // Keep the valid flash-off FIL until a separately aligned flash-on capture succeeds.
+    private var pendingFilForFront3250: PrecalBurst3250.Selected3250? = null
     private val autoShotRunnable3250 = Runnable {
         // Toda esta lógica se ejecuta en el hilo principal (callbacks del overlay).
         if (captureReady3250 && autoArmed3250 && !captureBusy3250 &&
             imageCapture != null && !isFinishing && !isDestroyed
         ) {
-            takePhoto3250("AUTO_ALIGNED_A4")
+            if (pendingFilForFront3250 != null) captureFrontAfterAlignment3250("AUTO_ALIGNED_A4_FRONT")
+            else takePhoto3250("AUTO_ALIGNED_A4")
         }
     }
     private var cameraId: String = "back"
@@ -188,7 +191,11 @@ class StillCaptureActivity : ComponentActivity() {
 
         btnCapturar.setOnClickListener {
             // La captura manual sigue siendo libre, aun cuando la guía no esté alineada.
-            takePhoto3250("MANUAL_UNGATED_BY_GUIDE")
+            if (pendingFilForFront3250 != null) {
+                // The second exposure cannot bypass alignment: it has independent validity.
+                if (captureReady3250) captureFrontAfterAlignment3250("MANUAL_ALIGNED_A4_FRONT")
+                else Toast.makeText(this, "Reencuadrá y estabilizá la hoja antes de la frontal", Toast.LENGTH_SHORT).show()
+            } else takePhoto3250("MANUAL_UNGATED_BY_GUIDE")
         }
 
         overlay.bringToFront()
@@ -234,7 +241,9 @@ class StillCaptureActivity : ComponentActivity() {
             captureReady3250 = stable3250
             cancelAutoShot3250()
             if (stable3250 && autoArmed3250 && !captureBusy3250) {
-                tvHint.text = "Alineación estable · disparo automático en 1 segundo"
+                tvHint.text = if (pendingFilForFront3250 != null)
+                    "Frontal alineada · disparo automático" else
+                    "Alineación estable · disparo automático"
                 tvHint.postDelayed(autoShotRunnable3250, AUTO_SHOT_DELAY_MS3250)
             } else if (!stable3250) {
                 // Un nuevo autodisparo exige perder y recuperar la alineación.
@@ -546,23 +555,57 @@ class StillCaptureActivity : ComponentActivity() {
         cancelAutoShot3250()
         showProcessing(true, getString(R.string.capture_processing))
 
-        // FIL is independent: a failed optional front exposure must not discard it.
-        // FIL selection cannot receive frames from the flash-on burst.
+        // Do not chain the flash-on burst to the flash-off burst: the phone may
+        // have moved. Each exposure requires a fresh guide-stability decision.
         capture.flashMode = ImageCapture.FLASH_MODE_OFF
         runCaptureGroup3250(capture, "fil_off") { filSelected3250 ->
             if (isDestroyed || isFinishing) return@runCaptureGroup3250
             if (filSelected3250 == null) return@runCaptureGroup3250
-            Log.i(TAG, "PRECAL_DUAL_BURST3250 transition=FIL_OFF_TO_FRONT_ON")
-            capture.flashMode = ImageCapture.FLASH_MODE_ON
-            runCaptureGroup3250(capture, "front_on") { frontSelected3250 ->
-                capture.flashMode = ImageCapture.FLASH_MODE_OFF
-                bgExec.execute {
-                    processTemplateGeometry(
-                        uri = filSelected3250.uri3250,
-                        templateGeometry = filSelected3250.geometry3250,
-                        frontSelected3250 = frontSelected3250
-                    )
-                }
+            pendingFilForFront3250 = filSelected3250
+            armIndependentFrontCapture3250("FIL_OFF_SELECTED")
+        }
+    }
+
+    private fun armIndependentFrontCapture3250(reason3250: String) {
+        // Explicitly clear the previous alignment: no stale ready frames count.
+        cancelAutoShot3250()
+        captureReady3250 = false
+        readyFrames3250 = 0
+        lostFrames3250 = 0
+        autoArmed3250 = true
+        showProcessing(false)
+        tvHint.text = "FIL conservado · reencuadrá para captura frontal"
+        Log.i(TAG, "PRECAL_DUAL_BURST3250 transition=WAIT_FRONT_GUIDE reason=$reason3250 " +
+            "filRetained=${pendingFilForFront3250 != null} readyReset=true")
+    }
+
+    private fun captureFrontAfterAlignment3250(trigger3250: String) {
+        val filSelected3250 = pendingFilForFront3250 ?: return
+        val capture = imageCapture ?: return
+        if (!captureReady3250 || captureBusy3250 || isFinishing || isDestroyed) return
+        captureBusy3250 = true
+        captureTrigger3250 = trigger3250
+        autoArmed3250 = false
+        cancelAutoShot3250()
+        showProcessing(true, getString(R.string.capture_processing))
+        Log.i(TAG, "PRECAL_DUAL_BURST3250 transition=FRONT_ON_AFTER_GUIDE " +
+            "trigger=$trigger3250 filRetained=true")
+        capture.flashMode = ImageCapture.FLASH_MODE_ON
+        runCaptureGroup3250(capture, "front_on") { frontSelected3250 ->
+            capture.flashMode = ImageCapture.FLASH_MODE_OFF
+            if (isDestroyed || isFinishing) return@runCaptureGroup3250
+            if (frontSelected3250 == null) {
+                // No silent fallback: retain the FIL and re-arm the same guide.
+                armIndependentFrontCapture3250("FRONT_GEOMETRY_REJECTED")
+                return@runCaptureGroup3250
+            }
+            pendingFilForFront3250 = null
+            bgExec.execute {
+                processTemplateGeometry(
+                    uri = filSelected3250.uri3250,
+                    templateGeometry = filSelected3250.geometry3250,
+                    frontSelected3250 = frontSelected3250
+                )
             }
         }
     }
