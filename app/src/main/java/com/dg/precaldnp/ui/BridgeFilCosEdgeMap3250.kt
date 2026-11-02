@@ -4,14 +4,22 @@ import android.graphics.PointF
 import kotlin.math.*
 
 /**
- * Bridge-only FIL-cosine-guided EdgeMap. Uses actual RGB Di Zenzo pre-NMS
- * scores, never draws or rasterizes a FIL curve as an observed edge.
+ * FIL-curvature-guided RGB EdgeMap. The source FIL describes the complete
+ * contour of each rim, including smooth arcs and angular vertices. It supplies
+ * an expected normal and expected turning angle, not synthetic RGB evidence.
  *
- * The reference FIL pose is a search hypothesis, NOT a physical scale source.
- * WorkMask is deliberately ignored here: it may omit the nasal bridge.
- * The ordinary, unmodified full-ROI EdgeMap remains available independently.
+ * Global Di Zenzo evidence is retained unchanged. WorkMask is never a gate.
+ * The projected pose is a search hypothesis, not a calibrated metric scale.
  */
 internal object BridgeFilCosEdgeMap3250 {
+    data class Vertex3250(
+        val eyeIndex3250: Int,
+        val x3250: Float,
+        val y3250: Float,
+        val turnDeg3250: Float,
+        val interiorDeg3250: Float
+    )
+
     data class Result3250(
         val guided3250: ByteArray,
         val combined3250: ByteArray,
@@ -21,7 +29,8 @@ internal object BridgeFilCosEdgeMap3250 {
         val guidedPixels3250: Int,
         val addedPixels3250: Int,
         val outsideWorkMaskAdded3250: Int,
-        val radiusPx3250: Int
+        val radiusPx3250: Int,
+        val vertices3250: List<Vertex3250>
     )
 
     fun build3250(
@@ -32,7 +41,7 @@ internal object BridgeFilCosEdgeMap3250 {
         nominalPxPerMm3250: Float
     ): Result3250 {
         require(sourceFils3250.size == 2 && nasalAnchors3250.size == 2) {
-            "BRIDGE_FIL_COS_TWO_EYES_REQUIRED"
+            "FIL_CURVE_COS_TWO_EYES_REQUIRED"
         }
         val w = evidence3250.roi3250.width()
         val h = evidence3250.roi3250.height()
@@ -40,59 +49,98 @@ internal object BridgeFilCosEdgeMap3250 {
         val scores = evidence3250.preNmsScore3250
         require(scores.size == n && evidence3250.angles3250.size == n &&
             evidence3250.edges3250.size == n && evidence3250.mask3250.size == n) {
-            "BRIDGE_FIL_COS_RGB_GRID_MISMATCH"
+            "FIL_CURVE_COS_RGB_GRID_MISMATCH"
         }
         require(nominalPxPerMm3250.isFinite() && nominalPxPerMm3250 > 0f) {
-            "BRIDGE_FIL_COS_INVALID_SEARCH_SCALE"
+            "FIL_CURVE_COS_INVALID_SEARCH_SCALE"
         }
-        // Search corridor only. Does not calibrate the image.
+        // Same corridor as the initial experiment. It defines where to
+        // examine original RGB responses; it does not define observed edges.
         val radius = (3f * nominalPxPerMm3250).roundToInt().coerceIn(8, 24)
         val radiusSquared = radius.toFloat() * radius
-        val bestDistSquared = FloatArray(n) { Float.POSITIVE_INFINITY }
+        val nearestD2 = FloatArray(n) { Float.POSITIVE_INFINITY }
         val normalX = FloatArray(n)
         val normalY = FloatArray(n)
+        val vertices = ArrayList<Vertex3250>()
 
         for (eye in 0..1) {
-            val source = sourceFils3250[eye]
-            require(source.size >= 16) { "BRIDGE_FIL_COS_MISSING_SOURCE_CONTOUR" }
-            val points = source.map(pose3250::map)
-            val anchor = pose3250.map(nasalAnchors3250[eye])
-            val nearest = points.indices.minByOrNull { j ->
-                val dx = points[j].x - anchor.x
-                val dy = points[j].y - anchor.y
-                dx * dx + dy * dy
-            } ?: continue
-            // Nasal contiguous arc, rather than all FIL edges (avoids pupil/eyebrow).
-            val halfSpan = (points.size / 9).coerceIn(12, 90)
-            for (step in -halfSpan until halfSpan) {
-                val i = ((nearest + step) % points.size + points.size) % points.size
-                val j = (i + 1) % points.size
+            val points = sourceFils3250[eye].map(pose3250::map)
+            require(points.size >= 16) { "FIL_CURVE_COS_MISSING_CONTOUR" }
+            val count = points.size
+
+            // Estimate turning on an approximately 2mm neighborhood rather
+            // than on one pixel-sized segment. A round rim has distributed
+            // curvature; a squarer rim has concentrated peaks at its corners.
+            var length = 0.0
+            for (i in 0 until count) {
                 val a = points[i]
-                val b = points[j]
+                val b = points[(i + 1) % count]
+                length += hypot((b.x-a.x).toDouble(), (b.y-a.y).toDouble())
+            }
+            val meanStep = (length / count).coerceAtLeast(.1)
+            val halfSpan = (nominalPxPerMm3250 * 2.0 / meanStep)
+                .roundToInt().coerceIn(2, max(2, count / 16))
+            val turn = FloatArray(count)
+            for (i in 0 until count) {
+                val prev = points[(i - halfSpan + count) % count]
+                val cur = points[i]
+                val next = points[(i + halfSpan) % count]
+                val ax = cur.x - prev.x
+                val ay = cur.y - prev.y
+                val bx = next.x - cur.x
+                val by = next.y - cur.y
+                val an = hypot(ax.toDouble(), ay.toDouble())
+                val bn = hypot(bx.toDouble(), by.toDouble())
+                if (an < .01 || bn < .01) continue
+                val dot = ((ax * bx + ay * by) / (an * bn)).coerceIn(-1.0, 1.0)
+                turn[i] = Math.toDegrees(acos(dot)).toFloat()
+            }
+
+            // Log actual FIL vertices, not inferred RGB corner locations.
+            // Nonmaximum suppression avoids reporting one corner many times.
+            val ranked = turn.indices.sortedByDescending { turn[it] }
+            val selected = ArrayList<Int>()
+            for (i in ranked) {
+                if (turn[i] < 30f) break
+                if (selected.any { k ->
+                        val cyclicDistance = min(abs(k-i), count-abs(k-i))
+                        cyclicDistance <= halfSpan
+                    }) continue
+                selected.add(i)
+                vertices.add(Vertex3250(eye, points[i].x, points[i].y,
+                    turn[i], 180f - turn[i]))
+                if (selected.size >= 12) break
+            }
+
+            // All FIL segments, not just a nasal subset. Corners retain
+            // separate normals on either arm; no smoothing across a vertex.
+            for (i in 0 until count) {
+                val a = points[i]
+                val b = points[(i + 1) % count]
                 val dx = b.x - a.x
                 val dy = b.y - a.y
-                val lenSquared = dx * dx + dy * dy
-                if (lenSquared < .01f) continue
-                val invLen = 1f / sqrt(lenSquared)
+                val len2 = dx * dx + dy * dy
+                if (len2 < .01f) continue
+                val invLen = 1f / sqrt(len2)
                 val nx = -dy * invLen
                 val ny = dx * invLen
-                val l = floor(min(a.x, b.x) - radius).toInt().coerceAtLeast(1)
-                val r = ceil(max(a.x, b.x) + radius).toInt().coerceAtMost(w - 2)
-                val t = floor(min(a.y, b.y) - radius).toInt().coerceAtLeast(1)
-                val bot = ceil(max(a.y, b.y) + radius).toInt().coerceAtMost(h - 2)
-                if (l > r || t > bot) continue
-                for (y in t..bot) for (x in l..r) {
-                    val px = x - a.x
-                    val py = y - a.y
-                    val u = ((px * dx + py * dy) / lenSquared).coerceIn(0f, 1f)
+                val left = floor(min(a.x, b.x) - radius).toInt().coerceAtLeast(1)
+                val right = ceil(max(a.x, b.x) + radius).toInt().coerceAtMost(w - 2)
+                val top = floor(min(a.y, b.y) - radius).toInt().coerceAtLeast(1)
+                val bottom = ceil(max(a.y, b.y) + radius).toInt().coerceAtMost(h - 2)
+                if (left > right || top > bottom) continue
+                for (y in top..bottom) for (x in left..right) {
+                    val vx = x - a.x
+                    val vy = y - a.y
+                    val u = ((vx * dx + vy * dy) / len2).coerceIn(0f, 1f)
                     val ex = a.x + u * dx
                     val ey = a.y + u * dy
                     val dX = x - ex
                     val dY = y - ey
                     val d2 = dX * dX + dY * dY
                     val at = y * w + x
-                    if (d2 <= radiusSquared && d2 < bestDistSquared[at]) {
-                        bestDistSquared[at] = d2
+                    if (d2 <= radiusSquared && d2 < nearestD2[at]) {
+                        nearestD2[at] = d2
                         normalX[at] = nx
                         normalY[at] = ny
                     }
@@ -100,26 +148,23 @@ internal object BridgeFilCosEdgeMap3250 {
             }
         }
 
-        // Angle is Di Zenzo gradient normal, not FIL tangent. Compare normals.
-        // A 55-degree tolerance uses the same cos threshold as the original
-        // oriented hysteresis, now relative to the FIL's local curvature.
-        val cosMin = .5735764
+        // Di Zenzo orientation is a gradient NORMAL, while the FIL derivative
+        // is a TANGENT. Compare the RGB normal with the FIL segment normal.
+        val cosMin = .5735764 // original 55-degree compatibility
         val compatible = BooleanArray(n)
-        var corridorCount = 0
+        var corridor = 0
         var compatibleCount = 0
         for (i in 0 until n) {
-            if (!bestDistSquared[i].isFinite()) continue
-            corridorCount++
-            val theta = Math.toRadians(evidence3250.angles3250[i].toDouble())
-            val cosine = abs(cos(theta) * normalX[i] + sin(theta) * normalY[i])
-            if (cosine >= cosMin) {
+            if (!nearestD2[i].isFinite()) continue
+            corridor++
+            val a = Math.toRadians(evidence3250.angles3250[i].toDouble())
+            if (abs(cos(a) * normalX[i] + sin(a) * normalY[i]) >= cosMin) {
                 compatible[i] = true
                 compatibleCount++
             }
         }
 
-        // FIL-guided nonmaximum suppression on REAL pre-NMS RGB scores.
-        // No synthetic white pixels; the FIL is only the expected direction.
+        // Real RGB responses, NMS along the local FIL normal.
         val guidedNms = FloatArray(n)
         var nmsCount = 0
         for (y in 1 until h - 1) for (x in 1 until w - 1) {
@@ -130,17 +175,20 @@ internal object BridgeFilCosEdgeMap3250 {
             if (stepX == 0 && stepY == 0) continue
             val delta = stepY * w + stepX
             val v = scores[i]
-            if (v > 0f && v >= scores[i - delta] && v >= scores[i + delta]) {
+            if (v > 0f && v >= scores[i-delta] && v >= scores[i+delta]) {
                 guidedNms[i] = v
                 nmsCount++
             }
         }
 
-        // Same strong/weak thresholds and 8-connected angular continuity as
-        // the supplied Python (85/40, minimum six pixels).
+        // Follow each observed line through smooth arcs AND angular vertices.
+        // Compare the observed turn to the turn predicted by the two FIL arms.
+        // Smooth portions retain the original 55-degree rule; at a true corner
+        // a larger directional change is accepted only if the FIL also turns.
         val visited = BooleanArray(n)
         val out = ByteArray(n)
         val queue = IntArray(n)
+        val cornerAllowanceDeg = 55.0
         for (seed in 0 until n) {
             if (visited[seed] || guidedNms[seed] < 85f) continue
             var used = 1
@@ -160,7 +208,13 @@ internal object BridgeFilCosEdgeMap3250 {
                     val next = yy * w + xx
                     if (visited[next] || guidedNms[next] < 40f) continue
                     val b = Math.toRadians(evidence3250.angles3250[next].toDouble())
-                    if (abs(cos(a - b)) < cosMin) continue
+                    val observedTurn = Math.toDegrees(
+                        acos(abs(cos(a-b)).coerceIn(0.0, 1.0)))
+                    val expectedDot = (normalX[at]*normalX[next] +
+                        normalY[at]*normalY[next]).toDouble()
+                    val expectedTurn = Math.toDegrees(
+                        acos(abs(expectedDot).coerceIn(0.0, 1.0)))
+                    if (abs(observedTurn - expectedTurn) > cornerAllowanceDeg) continue
                     visited[next] = true
                     queue[used++] = next
                 }
@@ -181,7 +235,7 @@ internal object BridgeFilCosEdgeMap3250 {
                 combined[i] = 255.toByte()
             }
         }
-        return Result3250(out, combined, corridorCount, compatibleCount,
-            nmsCount, guidedCount, added, outside, radius)
+        return Result3250(out,combined,corridor,compatibleCount,nmsCount,
+            guidedCount,added,outside,radius,vertices)
     }
 }
