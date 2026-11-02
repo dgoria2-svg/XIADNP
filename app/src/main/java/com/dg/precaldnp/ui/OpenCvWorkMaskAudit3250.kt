@@ -138,8 +138,7 @@ internal object OpenCvWorkMaskAudit3250 {
             if (final && !raw) added++
             if (raw && !final) removed++
         }
-        for ((suffix, mask) in listOf("MASK_GRABCUT_RAW" to work.raw3250,
-            "MASK_WORK_FINAL" to work.mask3250)) {
+        for ((suffix, mask) in listOf("MASK_WORK_FINAL" to work.mask3250)) {
             runCatching { saveMask(ctx, mask, r.width(), r.height(), "${prefix}_$suffix.png") }
                 .onSuccess { saved.add(suffix) }
                 .onFailure { Log.w(TAG, "phase=MASK_SAVE prefix=$prefix suffix=$suffix", it) }
