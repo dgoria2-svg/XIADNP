@@ -51,12 +51,12 @@ internal object WorkMaskFilRotation3250 {
             if(next.score>best.score+1e-6f) {angle=a;best=next}
         }
         // Bounded angular check, not an angle inferred by eye from a screenshot.
-        for(k in -30..30)consider(k*.1f)
+        for(k in -70..70)consider(k*.1f)
         val coarse=angle
-        for(k in -5..5)consider((coarse+k*.02f).coerceIn(-3f,3f))
+        for(k in -5..5)consider((coarse+k*.02f).coerceIn(-7f,7f))
         val gain=best.score-before.score
         val reason=when {
-            abs(angle)>=2.99f->"FIL_ANGLE_AT_SEARCH_BOUNDARY"
+            abs(angle)>=6.99f->"FIL_ANGLE_AT_SEARCH_BOUNDARY"
             gain<=.01f||best.score<=before.score*1.03f->"NO_RGB_ANGULAR_GAIN"
             best.coverage<.60f||best.sectors<6||best.coverage<before.coverage->"INSUFFICIENT_FIL_RGB_SUPPORT"
             else->"FIL_ANGLE_SUPPORTED"

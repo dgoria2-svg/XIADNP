@@ -2,7 +2,14 @@ package com.dg.precaldnp.ui
 
 import android.content.ContentValues
 import android.content.Context
-import android.graphics.*
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.Matrix
+import android.graphics.Paint
+import android.graphics.PointF
+import android.graphics.Rect
 import android.net.Uri
 import android.os.SystemClock
 import android.provider.MediaStore
@@ -11,7 +18,16 @@ import com.dg.precaldnp.model.PrecalFrontalPrior3250
 import com.dg.precaldnp.vision.FilContourBuilder3250
 import org.json.JSONArray
 import org.json.JSONObject
-import kotlin.math.*
+import kotlin.math.PI
+import kotlin.math.abs
+import kotlin.math.atan2
+import kotlin.math.cos
+import kotlin.math.hypot
+import kotlin.math.max
+import kotlin.math.min
+import kotlin.math.sin
+import android.graphics.Path
+import kotlin.math.sqrt
 
 /** Active experimental FACE path. WorkMask -> observed RGB -> common Precal pose
  * -> inverse-coordinate measurements. No radial variants, guessed metric output
@@ -146,7 +162,7 @@ internal object WorkMaskPrecalMatch3250 {
         val oiSourceIndex=1-odSourceIndex
         val placementAudit=JSONArray()
         for(index in sourceFils.indices) {
-            val side=if(index==odSourceIndex)"OD"else"OI"
+            val side=if(index==odSourceIndex)"OD" else "OI"
             val originalAngle=Math.toDegrees((if(index==0)prior.left3250 else prior.right3250).angleRad3250.toDouble())
             Log.i(TAG,"phase=FIL_POSE side=$side sourceIndex=$index priorAngleDeg=$originalAngle " +
                 "source=PRECAL_PLACEMENT transform=COMMON_RGB_POSE perEyeRotation=false")
@@ -186,8 +202,8 @@ internal object WorkMaskPrecalMatch3250 {
             pm.pupilOdDet,pm.pupilOiDet,pm.odOkReal,pm.oiOkReal,pm.midline3250.a,pm.midline3250.b,
             pm.pupilPick.src,bridgeContacts,
             "EXPERIMENTAL_FULL_PHOTO_IRIS_SCALE",finalReason).copy(
-                bridgeSource3250=if(applyCorrection)"WORKMATCH_BRIDGE_CALIBRATED"else if(bridge.isFinite())
-                    "WORKMATCH_NEAREST_RGB_EDGE_CONTACTS"else"UNAVAILABLE")
+                bridgeSource3250=if(applyCorrection)"WORKMATCH_BRIDGE_CALIBRATED" else if(bridge.isFinite())
+                    "WORKMATCH_NEAREST_RGB_EDGE_CONTACTS" else "UNAVAILABLE")
         val metrics=if(metricAccepted)measured else measured.copy(
             pxPerMmFaceD=Double.NaN,pxPerMmOd3250=Double.NaN,pxPerMmOi3250=Double.NaN,
             dnpOdMm=Double.NaN,dnpOiMm=Double.NaN,dnpTotalMm=Double.NaN,npdMm=Double.NaN,
@@ -232,7 +248,7 @@ internal object WorkMaskPrecalMatch3250 {
                 if(!listOf(mean.x,mean.y,central.x,central.y).all {it.isFinite()})continue
                 val a=source(mean);val b=source(central)
                 val dx=(b.x-a.x)/ppm;val dy=(b.y-a.y)/ppm
-                val check=IrisCheck3250(if(odEye)"OD"else"OI",iris.irisCentralIndices3250[i],mean,central,
+                val check=IrisCheck3250(if(odEye)"OD" else "OI",iris.irisCentralIndices3250[i],mean,central,
                     hypot(central.x-mean.x,central.y-mean.y),dx,dy,hypot(dx,dy))
                 irisChecks.add(check)
                 Log.i("IRIS_CENTER_AUDIT3250","eye=${check.eye} landmark=${check.index} " +
@@ -287,7 +303,7 @@ internal object WorkMaskPrecalMatch3250 {
         val annotated=draw3250(ctx,inputRoi.rgb3250,evidence,template,pose,mapped,prior,odSourceIndex,pm,irisChecks,
             observedLeft,observedRight,prefix,metricAccepted,finalReason,fit,bridge,prior.bridgeGapMm3250,
             doubleArrayOf(od.dnp,oi.dnp,od.height,oi.height))
-        val audit=JSONObject().put("status",if(metricAccepted)(if(applyCorrection)"BRIDGE_CALIBRATED_EXPERIMENTAL"else"POSE_EXPERIMENTAL")else"REJECTED")
+        val audit=JSONObject().put("status",if(metricAccepted)(if(applyCorrection)"BRIDGE_CALIBRATED_EXPERIMENTAL" else "POSE_EXPERIMENTAL") else "REJECTED")
             .put("reason",finalReason).put("source","WORKMASK_RGB_PRECAL")
             .put("roiXYWH",JSONArray(listOf(r.left,r.top,r.width(),r.height())))
             .put("roiSource",searchRoi3250.scaleSource3250).put("croppedBeforeProcessing",true)
@@ -299,7 +315,7 @@ internal object WorkMaskPrecalMatch3250 {
             .put("roiAdditionalWidthScale",1.0).put("roiClippedToImage",searchRoi3250.clipped3250)
             .put("roiRequestedBoundsLTRB",JSONArray(listOf(searchRoi3250.requestedLeft3250,
                 searchRoi3250.requestedTop3250,searchRoi3250.requestedRight3250,searchRoi3250.requestedBottom3250)))
-            .put("roiPupilSeedsSource",if(pm.hadBothReal)"REAL_PUPILS"else"MONOCULAR_MIRRORED_SEARCH_ONLY")
+            .put("roiPupilSeedsSource",if(pm.hadBothReal)"REAL_PUPILS" else "MONOCULAR_MIRRORED_SEARCH_ONLY")
             .put("sharedRgbCrop",true).put("comparisonCropCount",1).put("workMaskOwnRoiCalculated",false)
             .put("roiPixelScaleX",1.0).put("roiPixelScaleY",1.0).put("imageResized",false)
             .put("rgbP99Magnitude",num(evidence.rgbP99Magnitude3250)).put("rgbLabThreshold",num(evidence.threshold3250))
@@ -565,7 +581,7 @@ internal object WorkMaskPrecalMatch3250 {
                 paint.pathEffect=null // No pupil markers in FIL / RGB matching panels.
                 paint.color=Color.rgb(255,150,0)
                 for(p in listOfNotNull(bridgeA,bridgeB))canvas.drawCircle(p.x,p.y+filTop,4f,paint)
-                val numberStatus=if(accepted)"POSE METRICS"else"CANDIDATE - NOT VALIDATED"
+                val numberStatus=if(accepted)"POSE METRICS" else "CANDIDATE - NOT VALIDATED"
                 text("$numberStatus | DNP OD=${"%.2f".format(candidateNumbers[0])} OI=${"%.2f".format(candidateNumbers[1])}mm",filTop+h-65f)
                 text("Height OD=${"%.2f".format(candidateNumbers[2])} OI=${"%.2f".format(candidateNumbers[3])}mm",filTop+h-46f)
                 text("Final pose px/mm X=${"%.3f".format(prior.pxPerMm3250*pose.sx)} Y=${"%.3f".format(prior.pxPerMm3250*pose.sy)} | inverse used for metrics",filTop+h-27f)
