@@ -46,8 +46,7 @@ internal object WorkMaskPrecalMatch3250 {
         require(pm.odOkReal||pm.oiOkReal) { "WORKMATCH_NO_REAL_PUPIL" }
         require(prior.pxPerMm3250.isFinite()&&prior.pxPerMm3250>0&&prior.template3250.size>=32)
         require(prior.bridgeGapMm3250.isFinite()&&prior.bridgeGapMm3250>0) { "WORKMATCH_NO_PRECAL_BRIDGE_REFERENCE" }
-        val roiRgbUri=runCatching {saveImage3250(ctx,inputRoi.rgb3250,"${prefix}_ROI_RGB.png").toString()}
-            .onFailure {Log.e(TAG,"roiRgbSaveFailed",it)}.getOrNull()
+        val roiRgbUri:String?=null // RGB photo not exported in geometry-only workmatch diagnostics
         val work=OpenCvWorkMaskAudit3250.buildOnRoi3250(inputRoi,pm.pupilOdForRoi,pm.pupilOiForRoi)
         Log.i(TAG,"phase=WORKMASK elapsedMs=${work.elapsedMs3250} roi=${work.roi3250} " +
             "roiSource=${searchRoi3250.scaleSource3250} croppedBeforeProcessing=true")
@@ -384,7 +383,7 @@ internal object WorkMaskPrecalMatch3250 {
             .put("candidateMetrics",candidateMetrics)
             .put("metricCoordinates","PRECAL_REFERENCE_PLANE_FROM_FINAL_RGB_POSE_AND_SELECTED_FIL")
             .put("diagnosticImageLayout","SEPARATE_FILES").put("combinedMatchImageSaved",false)
-            .put("diagnosticImageSuffixes",JSONArray(maskStageSuffixes+listOf("ROI_RGB","INPUT_RGB","PRECAL_FIL","RGB_MATCH","FIL_RGB")+irisChecks.map {"IRIS_${it.eye}"}))
+            .put("diagnosticImageSuffixes",JSONArray(maskStageSuffixes+listOf("RGB_BINARY","RGB_VETO","PRECAL_FIL","RGB_MATCH","FIL_RGB"))
             .put("maskStageImageHeaderPx",0)
             .put("roiImageHeaderPx",64).put("resultAnnotatedSuffix","FIL_RGB")
             .put("clinicalValidation",false).put("oldPathsExecuted",false).put("tinyExecuted",false)
@@ -472,7 +471,25 @@ internal object WorkMaskPrecalMatch3250 {
                 for(x in 0 until w)if(e.mask3250[y*w+x].toInt()==0)row[x]=Color.BLACK
                 input.setPixels(row,0,w,0,y,w,1)
             }
-            saveImage3250(ctx,input,"${prefix}_INPUT_RGB.png")
+            // Export the *actual* RGB evidence binary, not the ROI photograph or matched-only points.
+            val rgbBinaryPixels3250=IntArray(w*h) { if(e.edges3250[it].toInt()!=0) Color.WHITE else Color.BLACK }
+            val rgbBinary3250=Bitmap.createBitmap(rgbBinaryPixels3250,w,h,Bitmap.Config.ARGB_8888)
+            try { saveImage3250(ctx,rgbBinary3250,"${prefix}_RGB_BINARY.png") }
+            finally { rgbBinary3250.recycle() }
+            // Diagnostic only: the actual effective mask and anatomical vetos in RGB ROI space.
+            // Green=work mask allowed; red=eye hard veto; orange=brow soft veto; cyan=surviving RGB evidence.
+            val vetoPixels3250=IntArray(w*h) { i ->
+                when {
+                    e.eyeVeto3250.getOrNull(i)?.toInt()!=0 -> Color.RED
+                    e.browVeto3250.getOrNull(i)?.toInt()!=0 -> Color.rgb(255,150,0)
+                    e.edges3250[i].toInt()!=0 -> Color.CYAN
+                    e.mask3250[i].toInt()!=0 -> Color.rgb(0,65,0)
+                    else -> Color.BLACK
+                }
+            }
+            val rgbVeto3250=Bitmap.createBitmap(vetoPixels3250,w,h,Bitmap.Config.ARGB_8888)
+            try { saveImage3250(ctx,rgbVeto3250,"${prefix}_RGB_VETO.png") }
+            finally { rgbVeto3250.recycle() }
             val panel=Bitmap.createBitmap(w,filTop+h,Bitmap.Config.ARGB_8888)
             try {
                 val canvas=Canvas(panel);canvas.drawColor(Color.BLACK)
@@ -528,13 +545,14 @@ internal object WorkMaskPrecalMatch3250 {
                     "OI=${"%.2f".format(Math.toDegrees(oiPrior.angleRad3250.toDouble()))} deg",filTop-26f)
                 val probe=checkNotNull(fit.anisotropyProbePose3250)
                 text("Scale LOCKED | diagnostic X=${"%.3f".format(probe.sx/pose.sx)} Y=${"%.3f".format(probe.sy/pose.sy)} (not applied)",filTop-7f)
-                canvas.drawBitmap(input,0f,filTop.toFloat(),Paint().apply {alpha=110})
+                // Same RGB binary pixel grid and same projection transform, no photographic image.
+                val filBinary3250=Bitmap.createBitmap(rgbBinaryPixels3250,w,h,Bitmap.Config.ARGB_8888)
+                try { canvas.drawBitmap(filBinary3250,0f,filTop.toFloat(),null) }
+                finally { filBinary3250.recycle() }
                 paint.style=Paint.Style.STROKE
                 paint.color=if(accepted&&fit.accepted)Color.GREEN else Color.YELLOW;paint.strokeWidth=2f
                 for(points in fils)poly(points,filTop.toFloat())
-                paint.pathEffect=null;paint.color=Color.CYAN;paint.strokeWidth=1.5f
-                for((p,real) in listOf(pm.pupilOdDet to pm.odOkReal,pm.pupilOiDet to pm.oiOkReal))if(real)
-                    canvas.drawCircle(p.x-r.left,p.y-r.top+filTop,4f,paint)
+                paint.pathEffect=null // No pupil markers in FIL / RGB matching panels.
                 paint.color=Color.rgb(255,150,0)
                 for(p in listOfNotNull(bridgeA,bridgeB))canvas.drawCircle(p.x,p.y+filTop,4f,paint)
                 val numberStatus=if(accepted)"POSE METRICS"else"CANDIDATE - NOT VALIDATED"
@@ -550,37 +568,6 @@ internal object WorkMaskPrecalMatch3250 {
                 savePart("PRECAL_FIL",0,header+priorHeight)
                 savePart("RGB_MATCH",evidenceTop-header,header+h)
                 val finalUri=savePart("FIL_RGB",filTop-header,header+h)
-                // Each eye gets its own full-size inspection file, not a strip
-                // at the bottom of a tall contact sheet.
-                for(check in irisChecks) {
-                    val eyeBitmap=Bitmap.createBitmap(512,384,Bitmap.Config.ARGB_8888)
-                    try {
-                    val eyeCanvas=Canvas(eyeBitmap);eyeCanvas.drawColor(Color.BLACK)
-                    val eyePaint=Paint(Paint.ANTI_ALIAS_FLAG).apply {color=Color.WHITE;textSize=16f}
-                    eyeCanvas.drawText("${check.eye} IRIS | cyan=LM${check.index} USED | white cross=mean5",8f,20f,eyePaint)
-                    eyeCanvas.drawText("Delta=${"%.4f".format(check.deltaPx)}px / ${"%.4f".format(check.deltaMm)}mm",8f,42f,eyePaint)
-                    eyeCanvas.drawText("Diagnostic | final-pose scale accepted=$accepted",8f,62f,eyePaint)
-                    val left=0f;val irisTop=80;val cropW=64;val cropH=32
-                    val mean=PointF(check.mean.x-r.left,check.mean.y-r.top)
-                    val central=PointF(check.central.x-r.left,check.central.y-r.top)
-                    val x=(mean.x-cropW/2).roundToInt().coerceIn(0,max(0,rgbRoi.width-cropW))
-                    val y=(mean.y-cropH/2).roundToInt().coerceIn(0,max(0,rgbRoi.height-cropH))
-                    val src=Rect(x,y,min(rgbRoi.width,x+cropW),min(rgbRoi.height,y+cropH))
-                    val zoom=512f/src.width()
-                    val dest=RectF(left,irisTop.toFloat(),left+src.width()*zoom,irisTop+src.height()*zoom)
-                    eyeCanvas.drawBitmap(rgbRoi,src,dest,Paint().apply {isFilterBitmap=false})
-                    val mx=left+(mean.x-x)*zoom;val my=irisTop+(mean.y-y)*zoom
-                    val cx=left+(central.x-x)*zoom;val cy=irisTop+(central.y-y)*zoom
-                    eyePaint.style=Paint.Style.STROKE;eyePaint.strokeWidth=2f;eyePaint.color=Color.CYAN
-                    eyeCanvas.drawCircle(cx,cy,8f,eyePaint)
-                    eyePaint.color=Color.WHITE
-                    eyeCanvas.drawLine(mx-9,my,mx+9,my,eyePaint);eyeCanvas.drawLine(mx,my-9,mx,my+9,eyePaint)
-                    eyePaint.style=Paint.Style.FILL;eyePaint.textSize=15f
-                    eyeCanvas.drawText("dx=${"%.4f".format(check.deltaXmm)} dy=${"%.4f".format(check.deltaYmm)}mm | pupil source=${pm.pupilPick.src}",
-                        8f,irisTop+src.height()*zoom+24f,eyePaint)
-                    saveImage3250(ctx,eyeBitmap,"${prefix}_IRIS_${check.eye}.png")
-                    } finally {eyeBitmap.recycle()}
-                }
                 return finalUri.toString()
             } finally {panel.recycle()}
         } finally {input.recycle()}
