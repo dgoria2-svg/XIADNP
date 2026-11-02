@@ -58,7 +58,6 @@ internal object WorkMaskPrecalGeometry3250 {
         fun field(p:PointF):Float {
             if(p.x<0f||p.y<0f||p.x>=w-1||p.y>=h-1)return Float.POSITIVE_INFINITY
             val x=p.x.toInt();val y=p.y.toInt();val i=y*w+x
-            if(e.mask3250[i].toInt()==0)return Float.POSITIVE_INFINITY
             val fx=p.x-x;val fy=p.y-y
             return (e.distances3250[i]*(1-fx)*(1-fy)+e.distances3250[i+1]*fx*(1-fy)+
                 e.distances3250[i+w]*(1-fx)*fy+e.distances3250[i+w+1]*fx*fy)
@@ -66,18 +65,46 @@ internal object WorkMaskPrecalGeometry3250 {
         fun allowed(p:Pose3250)=p.sx in seed*.60f..seed*1.55f&&p.sy in seed*.60f..seed*1.55f&&
             p.sy/p.sx in .60f..1.55f&&abs(p.degrees-pupilRoll)<=15f&&
             abs(p.tx-targetX)<=w*.22f&&abs(p.ty-targetY)<=h*.22f
+        // Mask is a spatial prior, never a hard border. The search may recover
+        // actual RGB evidence just outside the WorkMask. Inside gets a modest
+        // preference, but a missing RGB edge is never rewarded.
+        fun priorWeight(point:PointF):Float {
+            val xx=point.x.toInt();val yy=point.y.toInt()
+            if(xx !in 0 until w || yy !in 0 until h)return 0.75f
+            return if(e.mask3250[yy*w+xx].toInt()!=0) 1f else .75f
+        }
+        // RGB orientation is the *gradient normal*, FIL derivative is tangent.
+        // Absolute dot-product handles the unknown contrast polarity.
+        fun orientationWeight(pose:Pose3250,index:Int,point:PointF):Float {
+            val xx=point.x.roundToInt();val yy=point.y.roundToInt()
+            if(xx !in 1 until w-1||yy !in 1 until h-1)return .5f
+            val rgbDeg=e.angles3250[yy*w+xx]
+            if(!rgbDeg.isFinite())return .5f
+            val previous=samples[(index-1+samples.size)%samples.size]
+            val following=samples[(index+1)%samples.size]
+            if(previous.group!=samples[index].group||following.group!=samples[index].group)return 1f
+            val before=pose.map(previous.p);val after=pose.map(following.p)
+            val tx=after.x-before.x;val ty=after.y-before.y
+            val norm=hypot(tx.toDouble(),ty.toDouble()).toFloat()
+            if(norm<1e-3f)return 1f
+            val theta=Math.toRadians(rgbDeg.toDouble())
+            val nx=cos(theta).toFloat();val ny=sin(theta).toFloat()
+            val normalAgreement=abs((tx*ny-ty*nx)/norm).coerceIn(0f,1f)
+            return .5f+.5f*normalAgreement
+        }
         fun agreement(p:Pose3250,radius:Float):Float {
             if(!allowed(p))return Float.NEGATIVE_INFINITY
             evaluations++
             var support=0f
-            for(s in samples) {
-                val d=field(p.map(s.p))
+            for((index,s) in samples.withIndex()) {
+                val mapped=p.map(s.p)
+                val d=field(mapped)
                 // Compact positive correspondence reward. Missing fragments,
                 // occlusions and distant clutter contribute exactly zero;
                 // their distance cannot pull the pose. No mask IoU is used.
                 if(d<radius) {
                     val u=d/radius;val near=1f-u*u
-                    support+=weights[s.group]*near*near
+                    support+=weights[s.group]*near*near*priorWeight(mapped)*orientationWeight(p,index,mapped)
                 }
             }
             return support
@@ -172,13 +199,14 @@ internal object WorkMaskPrecalGeometry3250 {
             val p=pose.map(s.p)
             if(p.x<0f||p.y<0f||p.x>=w-1||p.y>=h-1)continue
             val x=p.x.toInt();val y=p.y.toInt();val i=y*w+x
-            if(e.mask3250[i].toInt()==0)continue
             val fx=p.x-x;val fy=p.y-y
             val d=e.distances3250[i]*(1-fx)*(1-fy)+e.distances3250[i+1]*fx*(1-fy)+
                 e.distances3250[i+w]*(1-fx)*fy+e.distances3250[i+w+1]*fx*fy
             if(d<=radius) {
                 matched[k]=true;hits[s.group]++;total++;sum+=d
-                val near=1f-(d/radius)*(d/radius);score+=near*near/(active*count[s.group])
+                val near=1f-(d/radius)*(d/radius)
+                val priorWeight=if(e.mask3250[i].toInt()!=0)1f else .75f
+                score+=near*near*priorWeight/(active*count[s.group])
             }
         }
         val sectors=(0 until 16).map {if(count[it]>=4)hits[it].toFloat()/count[it]else 0f}
