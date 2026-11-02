@@ -211,6 +211,13 @@ internal object WorkMaskPrecalMatch3250 {
             frame.pxPerMmX3250,pm.pupilOdForRoi.x<pm.pupilOiForRoi.x,pm.odOkReal,pm.oiOkReal)
         Log.i(TAG,"phase=VERTEX_CALCULATED odMm=${vertex.odMm3250} oiMm=${vertex.oiMm3250} " +
             "source=${vertex.source3250} physicalVertexMeasured=false")
+        // Independent full-photograph projection comparison: diagnostic only.
+        // The raw-photo camera ratio is converted into the rectified Precal pixel grid
+        // before projection. All three curves share the SAME seed anchor and rotation.
+        val projectionAuditUri3250=runCatching {
+            saveFullPhotoProjectionAudit3250(ctx,photo,inputRoi,template,rawFit.seedPose,
+                prior,searchRoi3250,fullPhoto3250,vertex.odMm3250,vertex.oiMm3250,prefix)
+        }.onFailure {Log.e(TAG,"phase=FULL_PHOTO_PROJECTION_AUDIT_FAILED",it)}.getOrNull()
         val irisChecks=ArrayList<IrisCheck3250>()
         val irisAudit=JSONArray()
         if(iris.irisMean5PointsGlobal3250.size==2&&iris.irisCentralPointsGlobal3250.size==2&&
@@ -574,6 +581,83 @@ internal object WorkMaskPrecalMatch3250 {
                 return finalUri.toString()
             } finally {panel.recycle()}
         } finally {input.recycle()}
+    }
+
+    /** Diagnostic only. All coordinates end on the full FACE photo pixel grid. */
+    private fun saveFullPhotoProjectionAudit3250(
+        ctx:Context,photo:Bitmap,inputRoi:WorkMaskRoiInput3250,
+        template:Template3250,seedPose:WorkMaskPrecalGeometry3250.Pose3250,
+        prior:PrecalFrontalPrior3250,roi:PupilSearchRoi3250.Layout3250,
+        full:com.dg.precaldnp.vision.FullPhotoScale3250.Relation3250,
+        zOdMm:Double,zOiMm:Double,prefix:String
+    ):String {
+        val ppm=prior.pxPerMm3250.toDouble()
+        val guessScale=roi.guess3250.toDouble()/ppm
+        // Raw-camera scale relates full photographic pixel grids; the Precal
+        // source points are RECTIFIED, so convert by the measured raw Precal px/mm.
+        val rawPrecalPxmm=sqrt(full.precalPxmmX3250*full.precalPxmmY3250)
+        val fullRawRatio=full.rawPhotoRatio3250
+        val cameraScale=fullRawRatio*rawPrecalPxmm/ppm
+        val zValues=listOf(zOdMm,zOiMm).filter {it.isFinite()&&it>0.0}
+        // Z here is the estimated vertex distance, not a measured physical offset.
+        // No cornea-to-iris distance is available; do not fabricate one.
+        val zEstimate=if(zValues.isNotEmpty())zValues.average() else Double.NaN
+        val correctedDepth=full.faceDepthMm3250-zEstimate
+        val correctedScale=if(zEstimate.isFinite()&&correctedDepth>0.0)
+            full.facePxmm3250*full.faceDepthMm3250/correctedDepth/ppm else Double.NaN
+        require(listOf(guessScale,cameraScale).all {it.isFinite()&&it>0.0})
+        val canvasBitmap=photo.copy(Bitmap.Config.ARGB_8888,true)
+        try {
+            val canvas=Canvas(canvasBitmap)
+            val paint=Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                style=Paint.Style.STROKE
+                strokeWidth=max(2f,photo.width/900f)
+            }
+            val dx=inputRoi.global3250(PointF(0f,0f)).x
+            val dy=inputRoi.global3250(PointF(0f,0f)).y
+            fun drawCurve(scale:Double,color:Int) {
+                if(!scale.isFinite()||scale<=0.0)return
+                val pose=seedPose.copy(sx=scale.toFloat(),sy=scale.toFloat())
+                paint.color=color
+                for(poly in template.fils) {
+                    if(poly.size<2)continue
+                    val path=Path()
+                    for((index,p) in poly.withIndex()) {
+                        val q=pose.map(p)
+                        if(index==0)path.moveTo(q.x+dx,q.y+dy)
+                        else path.lineTo(q.x+dx,q.y+dy)
+                    }
+                    path.close()
+                    canvas.drawPath(path,paint)
+                }
+            }
+            drawCurve(guessScale,Color.WHITE)
+            drawCurve(cameraScale,Color.YELLOW)
+            if(correctedScale.isFinite())drawCurve(correctedScale,Color.MAGENTA)
+            paint.style=Paint.Style.FILL
+            paint.color=Color.BLACK
+            canvas.drawRect(0f,0f,photo.width.toFloat(),min(225f,photo.height*.16f),paint)
+            paint.textSize=max(25f,photo.width/95f)
+            fun label(line:String,index:Int,color:Int) {
+                paint.color=color
+                canvas.drawText(line,18f,(index+1)*paint.textSize*1.32f,paint)
+            }
+            label("BLANCO GUESS = %.5f".format(java.util.Locale.US,guessScale),0,Color.WHITE)
+            label("AMARILLO CAMARA FULL = %.5f".format(java.util.Locale.US,cameraScale),1,Color.YELLOW)
+            label(if(correctedScale.isFinite())
+                "MAGENTA CAMARA + Z EST. = %.5f".format(java.util.Locale.US,correctedScale)
+                else "MAGENTA OMITIDO: Z NO DISPONIBLE",2,Color.MAGENTA)
+            label("Z es estimado; SIN ajuste iris-cornea ni altura aro/papel",3,Color.LTGRAY)
+            val uri=saveImage3250(ctx,canvasBitmap,"${prefix}_FULL_PHOTO_3_SCALES.png")
+            Log.i(TAG,"phase=FULL_PHOTO_PROJECTION_AUDIT uri=$uri " +
+                "fullPhoto=${photo.width}x${photo.height} roiOffset=($dx,$dy) " +
+                "rawPhotoRatio=$fullRawRatio rawPrecalPxmm=$rawPrecalPxmm priorPxmm=$ppm " +
+                "guessScale=$guessScale cameraScale=$cameraScale correctedScale=$correctedScale " +
+                "faceIrisDepthMm=${full.faceDepthMm3250} zEstimatedMm=$zEstimate " +
+                "physicalVertexMeasured=false corneaIrisOffsetApplied=false precalFrameHeightApplied=false " +
+                "sameSeedAnchorRotation=true affectsResults=false")
+            return uri.toString()
+        } finally {canvasBitmap.recycle()}
     }
 
     private fun saveImage3250(ctx:Context,bmp:Bitmap,name:String):Uri {
