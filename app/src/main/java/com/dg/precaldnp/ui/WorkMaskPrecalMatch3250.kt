@@ -77,7 +77,7 @@ internal object WorkMaskPrecalMatch3250 {
         val visualPupils=listOf(pm.pupilOdForRoi,pm.pupilOiForRoi).sortedBy {it.x}
         val roll=Math.toDegrees(atan2((visualPupils[1].y-visualPupils[0].y).toDouble(),
             (visualPupils[1].x-visualPupils[0].x).toDouble())).toFloat()
-        val r=evidence.roi3250
+        val r=baseEvidence3250.roi3250
         val sourceBridgeCenter=PointF((template.bridgeLeft.x+template.bridgeRight.x)*.5f,
             (template.bridgeLeft.y+template.bridgeRight.y)*.5f)
         val bridgeRow=pm.bridgeRowYpxGlobalForRoi
