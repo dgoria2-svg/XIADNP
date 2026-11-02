@@ -68,11 +68,85 @@ internal object WorkMaskPrecalMatch3250 {
             "roiSource=${searchRoi3250.scaleSource3250} croppedBeforeProcessing=true")
         val maskStageSuffixes=OpenCvWorkMaskAudit3250.saveStages3250(ctx,work,prefix)
         val rgbStart=SystemClock.elapsedRealtime()
-        val evidence=WorkMaskRgbEvidence3250.build3250(ctx,inputRoi,work,
+        val baseEvidence3250=WorkMaskRgbEvidence3250.build3250(ctx,inputRoi,work,
             iris.eyePolysFineGlobal3250,iris.browPolysFineGlobal3250)
-        Log.i(TAG,"phase=RGB elapsedMs=${SystemClock.elapsedRealtime()-rgbStart} edges=${evidence.edgeCount3250} " +
-            "roiSource=${searchRoi3250.scaleSource3250} p99=${evidence.rgbP99Magnitude3250} labThreshold=${evidence.threshold3250} " +
+        Log.i(TAG,"phase=RGB elapsedMs=${SystemClock.elapsedRealtime()-rgbStart} edges=${baseEvidence3250.edgeCount3250} " +
+            "roiSource=${searchRoi3250.scaleSource3250} p99=${baseEvidence3250.rgbP99Magnitude3250} edgeSeedThreshold=${baseEvidence3250.threshold3250} " +
             "normalizationOnSharedCrop=true imageResized=false")
+        val template=template3250(ctx,prior,fil)
+        val visualPupils=listOf(pm.pupilOdForRoi,pm.pupilOiForRoi).sortedBy {it.x}
+        val roll=Math.toDegrees(atan2((visualPupils[1].y-visualPupils[0].y).toDouble(),
+            (visualPupils[1].x-visualPupils[0].x).toDouble())).toFloat()
+        val r=evidence.roi3250
+        val sourceBridgeCenter=PointF((template.bridgeLeft.x+template.bridgeRight.x)*.5f,
+            (template.bridgeLeft.y+template.bridgeRight.y)*.5f)
+        val bridgeRow=pm.bridgeRowYpxGlobalForRoi
+        val targetAnchor=PointF(pm.midline3250.xAt(bridgeRow,photo.width)-r.left,bridgeRow-r.top)
+        // Prior has already been rectified/normalized; its source px/mm must
+        // be composed separately from the raw full-photo ratio, exactly once.
+        require(searchRoi3250.scaleSource3250==PupilSearchRoi3250.POLICY3250) {
+            "WORKMATCH_REQUIRES_PUPIL_GUESS_ROI"
+        }
+        val initialScale=searchRoi3250.guess3250/prior.pxPerMm3250
+        Log.i(TAG,"phase=SEED anchor=PRECAL_BRIDGE_TO_ROI_MIDLINE " +
+            "sourceBridge=(${sourceBridgeCenter.x},${sourceBridgeCenter.y}) " +
+            "targetRoi=(${targetAnchor.x},${targetAnchor.y}) " +
+            "scaleSource=PUPIL_SPAN_DIV_65_GUESS initialScale=$initialScale " +
+            "scaleFixed=true anisotropyDiagnosticOnly=true fallback=false maskBoundsUsed=false gatedRgbBoundsUsed=false")
+        val fitStart=SystemClock.elapsedRealtime()
+        val rawFit=WorkMaskPrecalGeometry3250.fit3250(baseEvidence3250,template.samples,prior.pxPerMm3250,roll,
+            sourceBridgeCenter,targetAnchor,initialScale,fixedScale3250=true)
+        val rawPose=rawFit.pose;val ppm=prior.pxPerMm3250
+
+        // New bridge-only EdgeMap: FIL local normal guides RGB Di Zenzo NMS.
+        // The base pose was fitted against unmodified RGB, never guided edges.
+        val bridgeCos3250=BridgeFilCosEdgeMap3250.build3250(
+            baseEvidence3250,template.fils,listOf(template.bridgeLeft,template.bridgeRight),
+            rawPose,searchRoi3250.guess3250)
+        val evidence=if(bridgeCos3250.addedPixels3250>0) {
+            val w3250=baseEvidence3250.roi3250.width()
+            val h3250=baseEvidence3250.roi3250.height()
+            val inverse3250=org.opencv.core.Mat(h3250,w3250,org.opencv.core.CvType.CV_8UC1)
+            val dist3250=org.opencv.core.Mat()
+            try {
+                inverse3250.put(0,0,ByteArray(w3250*h3250) {
+                    if(bridgeCos3250.combined3250[it].toInt()!=0)0 else 255.toByte()
+                })
+                org.opencv.imgproc.Imgproc.distanceTransform(
+                    inverse3250,dist3250,org.opencv.imgproc.Imgproc.DIST_L2,3)
+                val field3250=FloatArray(w3250*h3250)
+                dist3250.get(0,0,field3250)
+                baseEvidence3250.copy(edges3250=bridgeCos3250.combined3250,
+                    distances3250=field3250,
+                    edgeCount3250=baseEvidence3250.edgeCount3250+bridgeCos3250.addedPixels3250)
+            } finally {dist3250.release();inverse3250.release()}
+        } else baseEvidence3250
+        Log.i(TAG,"phase=BRIDGE_FIL_COS_EDGEMAP " +
+            "source=ORIGINAL_RGB_PRE_NMS filRole=LOCAL_NORMAL_GUIDE " +
+            "poseSource=BASE_RGB_MATCH scaleAuthority=false maskGate=false " +
+            "corridorPx=${bridgeCos3250.radiusPx3250} " +
+            "corridorPixels=${bridgeCos3250.corridorPixels3250} " +
+            "orientationCompatible=${bridgeCos3250.orientationCompatible3250} " +
+            "nmsCandidates=${bridgeCos3250.nmsCandidates3250} " +
+            "guidedPixels=${bridgeCos3250.guidedPixels3250} " +
+            "addedPixels=${bridgeCos3250.addedPixels3250} " +
+            "outsideMaskAdded=${bridgeCos3250.outsideWorkMaskAdded3250} " +
+            "bridgeIdentityVerified=false metricAuthority=false")
+        runCatching {
+            val w3250=baseEvidence3250.roi3250.width()
+            val h3250=baseEvidence3250.roi3250.height()
+            fun saveBinary3250(source3250:ByteArray,suffix3250:String) {
+                val pixels3250=IntArray(w3250*h3250) {i->
+                    if(source3250[i].toInt()!=0)Color.WHITE else Color.BLACK
+                }
+                val bmp3250=Bitmap.createBitmap(pixels3250,w3250,h3250,Bitmap.Config.ARGB_8888)
+                try { saveImage3250(ctx,bmp3250,"${prefix}_${suffix3250}.png") }
+                finally {bmp3250.recycle()}
+            }
+            saveBinary3250(baseEvidence3250.edges3250,"RGB_BINARY_UNGUIDED")
+            saveBinary3250(bridgeCos3250.guided3250,"RGB_BRIDGE_FIL_COS")
+            saveBinary3250(evidence.edges3250,"RGB_BINARY_FIL_COS")
+        }.onFailure {Log.e(TAG,"phase=BRIDGE_FIL_COS_DRAW_FAILED",it)}
         // Independent RGB input for the V8 experiment: full ROI, never mask-clipped.
         val v8RgbPolys3250=com.dg.precaldnp.vision.EdgeMapPolylineDebug3250.extractAll3250(
             evidence.edges3250,evidence.roi3250.width(),evidence.roi3250.height(),
@@ -274,30 +348,7 @@ internal object WorkMaskPrecalMatch3250 {
                 }
             }
         }
-        val template=template3250(ctx,prior,fil)
-        val visualPupils=listOf(pm.pupilOdForRoi,pm.pupilOiForRoi).sortedBy {it.x}
-        val roll=Math.toDegrees(atan2((visualPupils[1].y-visualPupils[0].y).toDouble(),
-            (visualPupils[1].x-visualPupils[0].x).toDouble())).toFloat()
-        val r=evidence.roi3250
-        val sourceBridgeCenter=PointF((template.bridgeLeft.x+template.bridgeRight.x)*.5f,
-            (template.bridgeLeft.y+template.bridgeRight.y)*.5f)
-        val bridgeRow=pm.bridgeRowYpxGlobalForRoi
-        val targetAnchor=PointF(pm.midline3250.xAt(bridgeRow,photo.width)-r.left,bridgeRow-r.top)
-        // Prior has already been rectified/normalized; its source px/mm must
-        // be composed separately from the raw full-photo ratio, exactly once.
-        require(searchRoi3250.scaleSource3250==PupilSearchRoi3250.POLICY3250) {
-            "WORKMATCH_REQUIRES_PUPIL_GUESS_ROI"
-        }
-        val initialScale=searchRoi3250.guess3250/prior.pxPerMm3250
-        Log.i(TAG,"phase=SEED anchor=PRECAL_BRIDGE_TO_ROI_MIDLINE " +
-            "sourceBridge=(${sourceBridgeCenter.x},${sourceBridgeCenter.y}) " +
-            "targetRoi=(${targetAnchor.x},${targetAnchor.y}) " +
-            "scaleSource=PUPIL_SPAN_DIV_65_GUESS initialScale=$initialScale " +
-            "scaleFixed=true anisotropyDiagnosticOnly=true fallback=false maskBoundsUsed=false gatedRgbBoundsUsed=false")
-        val fitStart=SystemClock.elapsedRealtime()
-        val rawFit=WorkMaskPrecalGeometry3250.fit3250(evidence,template.samples,prior.pxPerMm3250,roll,
-            sourceBridgeCenter,targetAnchor,initialScale,fixedScale3250=true)
-        val rawPose=rawFit.pose;val ppm=prior.pxPerMm3250
+
         val sourceFils=template.fils
         fun local(p:PointF)=inputRoi.local3250(p)
         fun global(p:PointF)=inputRoi.global3250(p)
