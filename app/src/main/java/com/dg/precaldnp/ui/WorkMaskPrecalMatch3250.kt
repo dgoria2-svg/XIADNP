@@ -144,6 +144,84 @@ internal object WorkMaskPrecalMatch3250 {
                 "fullReason=${all3250.reason3250} priorReason=${prior3250.reason3250} " +
                 "v9Connected=false v10Connected=false metricsAuthorized=false")
         }
+        // Compare two complete experimental radial paths on the same ROI.
+        // Each path derives its own V8 -> V9 -> V10 result: no cross-path fallback.
+        fun compareV10Path3250(
+            label3250:String,side3250:String,pupilGlobal3250:PointF,
+            radial3250:com.dg.precaldnp.facepipeline.seed.IrisRadialHole3250.RadialFirstSecondResult3250,
+            polys3250:List<com.dg.precaldnp.vision.EdgeMapPolylineDebug3250.Polyline3250>
+        ) {
+            val pupil3250=PointF(pupilGlobal3250.x-evidence.roi3250.left,
+                pupilGlobal3250.y-evidence.roi3250.top)
+            val midlineX3250=pm.midline3250.xAt(pupilGlobal3250.y,photo.width)-evidence.roi3250.left
+            val filMm3250=fil.ptsMm
+            val v8Input3250=com.dg.precaldnp.facepipeline.seed.RadialHoleWidthInputProposal3250(
+                eye3250=side3250,pupilX3250=pupil3250.x,pupilY3250=pupil3250.y,
+                midlineX3250=midlineX3250,hboxInnerMm3250=fil.hboxFromPts.toFloat(),
+                pxPerMmGuess3250=searchRoi3250.guess3250,
+                filAxisToHboxDyMm3250=0f,
+                firstContacts3250=radial3250.firstContacts3250.map {
+                    com.dg.precaldnp.facepipeline.seed.RadialHoleEvidenceAdapter3250.contact3250(it)
+                },
+                sourcePolysFull3250=radial3250.sourcePolysFull3250.mapIndexed { i,p ->
+                    com.dg.precaldnp.facepipeline.seed.RadialHoleEvidenceAdapter3250.source3250(i,p)
+                },
+                radialContacts3250=radial3250.multiHitContacts3250.map {
+                    com.dg.precaldnp.facepipeline.seed.RadialHoleEvidenceAdapter3250.contact3250(it)
+                },
+                filPtsMm3250=filMm3250
+            )
+            val selected3250=com.dg.precaldnp.facepipeline.seed.selectRadialHoleWidthCandidate3250(v8Input3250)
+            val v9=com.dg.precaldnp.facepipeline.seed.solveRadialHoleV9FilFit3250(
+                input3250=v8Input3250,v8Pair3250=selected3250.arcLimitsAudit3250?.localV8SelectedPair3250,
+                radialCandidate3250=selected3250.candidate3250)
+            val v10=com.dg.precaldnp.facepipeline.seed.GlobalFilRegistration3250.solveFromV93250(
+                eye3250=side3250,filPtsMm3250=filMm3250,
+                hboxMm3250=fil.hboxFromPts.toFloat(),filAxisToHboxDyMm3250=0f,
+                v9Fit3250=v9,pupilLocal3250=pupil3250,evidencePolys3250=polys3250)
+            val contour3250=v10.transformedFilPtsPx3250
+            // These are shadow geometric readouts, not clinical measurements.
+            // Signed horizontal distance depends on OD/OI orientation; log
+            // unsigned distance to the closest nasal intersection only.
+            val xCrossings3250=ArrayList<Float>()
+            val yCrossings3250=ArrayList<Float>()
+            if(v10.available3250&&contour3250.size>=3) for(i in contour3250.indices) {
+                val a=contour3250[i];val b=contour3250[(i+1)%contour3250.size]
+                if((a.y<=pupil3250.y&&b.y>pupil3250.y)||(b.y<=pupil3250.y&&a.y>pupil3250.y))
+                    xCrossings3250.add(a.x+(pupil3250.y-a.y)*(b.x-a.x)/(b.y-a.y))
+                if((a.x<=pupil3250.x&&b.x>pupil3250.x)||(b.x<=pupil3250.x&&a.x>pupil3250.x))
+                    if(kotlin.math.abs(b.x-a.x)>1e-6f)
+                        yCrossings3250.add(a.y+(pupil3250.x-a.x)*(b.y-a.y)/(b.x-a.x))
+            }
+            val scale3250=v10.scalePxPerMm3250
+            val nasalX3250=if(side3250=="OD")xCrossings3250.filter {it>pupil3250.x}.minOrNull()
+                else xCrossings3250.filter {it<pupil3250.x}.maxOrNull()
+            val lowerY3250=yCrossings3250.filter {it>pupil3250.y}.minOrNull()
+            val geometryOk3250=v10.available3250&&scale3250.isFinite()&&scale3250>0f&&
+                nasalX3250!=null&&lowerY3250!=null
+            val dnp3250=if(geometryOk3250)kotlin.math.abs(nasalX3250!!-pupil3250.x)/scale3250 else Float.NaN
+            val height3250=if(geometryOk3250)(lowerY3250!!-pupil3250.y)/scale3250 else Float.NaN
+            Log.i(TAG,"phase=V8_V9_V10_TWO_PATH_MEASURES side=$side3250 path=$label3250 " +
+                "shadow=true v8Reason=${selected3250.candidate3250.reason3250} " +
+                "v9Available=${v9.available3250} v9Reason=${v9.reason3250} " +
+                "v10Available=${v10.available3250} v10Reason=${v10.reason3250} " +
+                "v10Coverage=${v10.coverage3250} pxPerMm=$scale3250 " +
+                "nasalDistanceCandidateMm=$dnp3250 heightCandidateMm=$height3250 " +
+                "metricAuthority=false validated=false")
+        }
+        for((side3250,pupil3250) in listOf("OD" to pm.pupilOdForRoi,"OI" to pm.pupilOiForRoi)) {
+            for((label3250,polys3250) in listOf(
+                "FULL_ROI" to v8RgbPolys3250.polylines,
+                "WORKMASK_PRIOR" to v8PriorPolys3250)) {
+                runCatching {
+                    val radial3250=runV8Shadow3250(label3250,polys3250,side3250,pupil3250)
+                    compareV10Path3250(label3250,side3250,pupil3250,radial3250,polys3250)
+                }.onFailure { error ->
+                    Log.e(TAG,"phase=V8_V9_V10_TWO_PATH_MEASURES side=$side3250 path=$label3250 " +
+                        "valid=false reason=EXCEPTION metricsAuthorized=false",error)
+                }
+            }
+        }
         val template=template3250(ctx,prior,fil)
         val visualPupils=listOf(pm.pupilOdForRoi,pm.pupilOiForRoi).sortedBy {it.x}
         val roll=Math.toDegrees(atan2((visualPupils[1].y-visualPupils[0].y).toDouble(),
