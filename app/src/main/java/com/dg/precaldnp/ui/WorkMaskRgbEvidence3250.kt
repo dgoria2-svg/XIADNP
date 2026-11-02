@@ -26,7 +26,8 @@ internal object WorkMaskRgbEvidence3250 {
         val threshold3250: Float, val edgeCount3250: Int,
         val rgbP99Magnitude3250: Float = Float.NaN,
         val eyeVeto3250: ByteArray = byteArrayOf(),
-        val browVeto3250: ByteArray = byteArrayOf()
+        val browVeto3250: ByteArray = byteArrayOf(),
+        val preNmsScore3250: FloatArray = floatArrayOf()
     )
 
     @Suppress("UNUSED_PARAMETER")
@@ -203,7 +204,7 @@ internal object WorkMaskRgbEvidence3250 {
                 // Empty anatomical veto masks are deliberate for this experiment.
                 return Evidence3250(
                     roi, work.mask3250, edge3250, field3250, orientations3250,
-                    85f, edgeCount, p99, ByteArray(n), ByteArray(n)
+                    85f, edgeCount, p99, ByteArray(n), ByteArray(n), score3250
                 )
             } finally {
                 distance3250.release()
