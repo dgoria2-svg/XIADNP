@@ -87,7 +87,7 @@ class StillCaptureActivity : ComponentActivity() {
     companion object {
         private const val TAG = "Precal/StillBlend"
         private const val START_ZOOM_RATIO = 1f
-        private const val TARGET_CAPTURE_DISTANCE_MM3250 = 300.0
+        private const val TARGET_CAPTURE_DISTANCE_MM3250 = 350.0
         private const val USE_PHYSICAL_DERIVED_INTRINSICS_3250 = true
         // Solo gobierna el disparo automático; la guía y su geometría son las existentes.
         private const val AUTO_SHOT_DELAY_MS3250 = 500L
@@ -2227,10 +2227,10 @@ private class Guide75Analyzer(
                     val areaH3250 = bottom3250 - top3250
                     if (areaW3250 > 10f && areaH3250 > 10f) {
                         // A4 centrado en el area REALMENTE visible del preview.
-                        // Alejar ~5 mm respecto de la guia anterior de 300 mm:
+                        // Alejar ~50 mm respecto de la guia anterior de 300 mm:
                         // el circulo objetivo y la hoja A4 se reducen juntos.
                         // Solo afecta al overlay/autodisparo, no al px/mm del JPEG.
-                        val autoGuideScale3250 = 300f / 305f
+                        val autoGuideScale3250 = 300f / 350f
                         val mmToView3250 = min(
                             0.90f * autoGuideScale3250 * areaW3250 / 210f,
                             0.90f * autoGuideScale3250 * areaH3250 / 297f
