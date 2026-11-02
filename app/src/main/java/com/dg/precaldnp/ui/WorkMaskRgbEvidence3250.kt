@@ -1,124 +1,220 @@
 package com.dg.precaldnp.ui
 
 import android.content.Context
-import android.graphics.Bitmap
 import android.graphics.PointF
 import android.graphics.Rect
+import android.util.Log
 import com.dg.precaldnp.vision.DnpRgbHvScoreIdentifier3250
-import org.opencv.android.Utils
+import org.opencv.core.CvType
 import org.opencv.core.Mat
-import org.opencv.core.MatOfPoint
-import org.opencv.core.Point
 import org.opencv.core.Scalar
+import org.opencv.core.Size
 import org.opencv.imgproc.Imgproc
 import kotlin.math.*
 
-/** Existing Di Zenzo + Lab residual/normal-transition rules, gated by workMask.
- * No projected Precal pixels enter the evidence. RGB gradients precede masking. */
+/**
+ * Independent RGB edge evidence: faithful port of the supplied Python experiment.
+ * Crop first (WorkMaskRoiInput), never resize. No anatomical veto or WorkMask gate
+ * during edge construction. WorkMask is consumed only downstream as a search prior.
+ */
 internal object WorkMaskRgbEvidence3250 {
-    data class Evidence3250(val roi3250: Rect, val mask3250: ByteArray,
+    private const val TAG3250 = "Precal/WorkMatch"
+
+    data class Evidence3250(
+        val roi3250: Rect, val mask3250: ByteArray,
         val edges3250: ByteArray, val distances3250: FloatArray, val angles3250: FloatArray,
         val threshold3250: Float, val edgeCount3250: Int,
-        val rgbP99Magnitude3250:Float=Float.NaN,
-        val eyeVeto3250:ByteArray=byteArrayOf(), val browVeto3250:ByteArray=byteArrayOf())
+        val rgbP99Magnitude3250: Float = Float.NaN,
+        val eyeVeto3250: ByteArray = byteArrayOf(),
+        val browVeto3250: ByteArray = byteArrayOf()
+    )
 
-    fun build3250(ctx: Context, inputRoi:WorkMaskRoiInput3250, work: OpenCvWorkMaskAudit3250.Work3250,
-        eyes: List<List<PointF>>, brows: List<List<PointF>>): Evidence3250 {
-        val roi=inputRoi.boundsGlobal3250; val crop=inputRoi.rgb3250
-        val w=crop.width;val h=crop.height;val n=w*h
-        require(roi==work.roi3250&&roi.width()==w&&roi.height()==h&&
-            work.mask3250.size==n&&work.raw3250.size==n) {"WORKMATCH_RGB_MASK_ROI_MISMATCH"}
-        val scores=DnpRgbHvScoreIdentifier3250.buildFromCrop3250(ctx,crop,"WORKMASK",includeControl3250=false)
-        check(scores.width3250==w&&scores.height3250==h) {"WORKMATCH_RGB_SCORE_GRID_MISMATCH"}
-        fun anatomical(polys:List<List<PointF>>):ByteArray {
-            val m=Mat.zeros(h,w,org.opencv.core.CvType.CV_8U)
-            try {
-                for(poly in polys) if(poly.size>=3) {
-                    val p=MatOfPoint(*poly.map { Point((it.x-roi.left).toDouble(),(it.y-roi.top).toDouble()) }.toTypedArray())
-                    try { Imgproc.fillPoly(m,listOf(p),Scalar(255.0)) } finally { p.release() }
-                }
-                return ByteArray(n).also { m.get(0,0,it) }
-            } finally { m.release() }
+    @Suppress("UNUSED_PARAMETER")
+    fun build3250(
+        ctx: Context, inputRoi: WorkMaskRoiInput3250,
+        work: OpenCvWorkMaskAudit3250.Work3250,
+        eyes: List<List<PointF>>, brows: List<List<PointF>>
+    ): Evidence3250 {
+        val roi = inputRoi.boundsGlobal3250
+        val crop = inputRoi.rgb3250
+        val w = crop.width
+        val h = crop.height
+        val n = w * h
+        require(roi == work.roi3250 && roi.width() == w && roi.height() == h &&
+            work.mask3250.size == n && work.raw3250.size == n) {
+            "WORKMATCH_RGB_MASK_ROI_MISMATCH"
         }
-        val hard=anatomical(eyes);val brow=anatomical(brows)
-        val input=Mat();val rgb=Mat();val lab=Mat();val background=Mat()
-        val inverse=Mat();val distance=Mat()
+
+        // Python: Image.open(...).convert("RGB"), then RGB->BGR.
+        // Android Bitmap.getPixels gives ARGB; extract B,G,R in that order.
+        val argb3250 = IntArray(n)
+        crop.getPixels(argb3250, 0, w, 0, 0, w, h)
+        val bgr3250 = ByteArray(n * 3)
+        for (i in 0 until n) {
+            val c = argb3250[i]
+            val b = c and 255
+            val g = (c ushr 8) and 255
+            val r = (c ushr 16) and 255
+            val y = .114 * b + .587 * g + .299 * r
+            val factor = if (y > 200.0) (200.0 + .30 * (y - 200.0)) / max(y, 1.0) else 1.0
+            val j = i * 3
+            bgr3250[j] = floor(b * factor + .5).toInt().coerceIn(0, 255).toByte()
+            bgr3250[j + 1] = floor(g * factor + .5).toInt().coerceIn(0, 255).toByte()
+            bgr3250[j + 2] = floor(r * factor + .5).toInt().coerceIn(0, 255).toByte()
+        }
+
+        val compressed3250 = Mat(h, w, CvType.CV_8UC3)
+        val blurred3250 = Mat()
+        val channels3250 = ArrayList<Mat>(3)
+        val gx3250 = ArrayList<Mat>(3)
+        val gy3250 = ArrayList<Mat>(3)
         try {
-            Utils.bitmapToMat(crop,input)
-            Imgproc.cvtColor(input,rgb,Imgproc.COLOR_RGBA2RGB)
-            Imgproc.cvtColor(rgb,lab,Imgproc.COLOR_RGB2Lab)
-            val k=((work.pdPx3250*.16f).roundToInt().coerceIn(5,25) or 1)
-            Imgproc.medianBlur(lab,background,k)
-            val raw=ByteArray(n*3);val bg=ByteArray(n*3)
-            lab.get(0,0,raw);background.get(0,0,bg)
-            val residual=FloatArray(n);val valid=ArrayList<Float>()
-            for(i in 0 until n) {
-                val at=i*3
-                val dl=(raw[at].toInt() and 255)-(bg[at].toInt() and 255)
-                val da=((raw[at+1].toInt() and 255)-(bg[at+1].toInt() and 255))*1.5
-                val db=((raw[at+2].toInt() and 255)-(bg[at+2].toInt() and 255))*1.5
-                residual[i]=hypot(dl.toDouble(),hypot(da,db)).toFloat()
-                if(hard[i].toInt()==0&&brow[i].toInt()==0)valid.add(residual[i])
+            compressed3250.put(0, 0, bgr3250)
+            // GaussianBlur(channel,(3,3),0) then Scharr(CV_32F) on each channel.
+            // Blurring a multichannel Mat is channel-independent.
+            Imgproc.GaussianBlur(compressed3250, blurred3250, Size(3.0, 3.0), 0.0)
+            org.opencv.core.Core.split(blurred3250, channels3250)
+            val gradX3250 = ArrayList<FloatArray>(3)
+            val gradY3250 = ArrayList<FloatArray>(3)
+            for (channel in channels3250) {
+                val dx = Mat()
+                val dy = Mat()
+                gx3250.add(dx)
+                gy3250.add(dy)
+                Imgproc.Scharr(channel, dx, CvType.CV_32F, 1, 0)
+                Imgproc.Scharr(channel, dy, CvType.CV_32F, 0, 1)
+                gradX3250.add(FloatArray(n).also { dx.get(0, 0, it) })
+                gradY3250.add(FloatArray(n).also { dy.get(0, 0, it) })
             }
-            require(valid.size>=100) { "WORKMATCH_RGB_TOO_FEW_PIXELS" }
-            valid.sort()
-            val threshold=max(12f,max(valid[valid.size/2]*2.2f,valid[valid.size*8/10]*1.10f))
-            fun delta(a:Int,b:Int):Float {
-                val aa=a*3;val bb=b*3
-                return hypot(((raw[aa].toInt() and 255)-(raw[bb].toInt() and 255)).toDouble(),
-                    hypot(((raw[aa+1].toInt() and 255)-(raw[bb+1].toInt() and 255))*1.5,
-                        ((raw[aa+2].toInt() and 255)-(raw[bb+2].toInt() and 255))*1.5)).toFloat()
-            }
-            val candidate=ByteArray(n)
-            for(y in 4 until h-4)for(x in 4 until w-4) {
-                val i=y*w+x
-                if(hard[i].toInt()!=0)continue
-                val theta=Math.toRadians(scores.orientationDeg3250[i].toDouble())
-                val nx=cos(theta).toFloat();val ny=sin(theta).toFloat()
-                val dir=(abs(ny)*(scores.hScoreU83250[i].toInt() and 255)/255f+
-                    abs(nx)*(scores.vScoreU83250[i].toInt() and 255)/255f).coerceIn(0f,1f)
-                var sum=0f;var count=0
-                for(d in 2..4) {
-                    val a=(y+ny*d).roundToInt()*w+(x+nx*d).roundToInt()
-                    val b=(y-ny*d).roundToInt()*w+(x-nx*d).roundToInt()
-                    if(hard[a].toInt()==0&&hard[b].toInt()==0) { sum+=delta(a,b);count++ }
+
+            val magnitude3250 = FloatArray(n)
+            val orientations3250 = FloatArray(n)
+            val cosOri3250 = FloatArray(n)
+            val sinOri3250 = FloatArray(n)
+            for (i in 0 until n) {
+                var gxx = 0.0
+                var gyy = 0.0
+                var gxy = 0.0
+                for (c in 0..2) {
+                    val dx = gradX3250[c][i].toDouble()
+                    val dy = gradY3250[c][i].toDouble()
+                    gxx += dx * dx
+                    gyy += dy * dy
+                    gxy += dx * dy
                 }
-                if(count==0)continue
-                val local=(residual[i]/(threshold*2f)).coerceIn(0f,1f)
-                val transition=(sum/count/(threshold*2f)).coerceIn(0f,1f)
-                val score=(local*.25f+dir*.35f+transition*.40f)*(if(brow[i].toInt()!=0).5f else 1f)
-                if(local>=.35f&&dir>=.12f&&transition>=.12f&&score>=.36f)candidate[i]=1
+                val discriminant = sqrt(max(0.0, (gxx - gyy) * (gxx - gyy) + 4.0 * gxy * gxy))
+                magnitude3250[i] = sqrt(max(0.0, .5 * (gxx + gyy + discriminant))).toFloat()
+                val degrees = Math.toDegrees(.5 * atan2(2.0 * gxy, gxx - gyy))
+                val orientation = ((degrees % 180.0) + 180.0) % 180.0
+                orientations3250[i] = orientation.toFloat()
+                val rad = Math.toRadians(orientations3250[i].toDouble())
+                cosOri3250[i] = cos(rad).toFloat()
+                sinOri3250[i] = sin(rad).toFloat()
             }
-            // Same 8-neighbour component rule as the RGB material diagnostic.
-            val edge=ByteArray(n);val seen=BooleanArray(n);val stack=IntArray(n)
-            for(seed in 0 until n)if(candidate[seed].toInt()!=0&&!seen[seed]) {
-                var used=1;var cursor=0;stack[0]=seed;seen[seed]=true
-                var loX=w;var hiX=0;var loY=h;var hiY=0;var browCount=0
-                while(cursor<used) {
-                    val at=stack[cursor++];val x=at%w;val y=at/w
-                    loX=min(loX,x);hiX=max(hiX,x);loY=min(loY,y)
-                    if(brow[at].toInt()!=0)browCount++
-                    for(dy in -1..1)for(dx in -1..1) {
-                        val xx=x+dx;val yy=y+dy
-                        if(xx !in 0 until w||yy !in 0 until h)continue
-                        val next=yy*w+xx
-                        if(!seen[next]&&candidate[next].toInt()!=0) { seen[next]=true;stack[used++]=next }
+
+            // Same P99 index as Python: ordered[int((size-1)*.99)].
+            val sorted3250 = magnitude3250.copyOf()
+            java.util.Arrays.sort(sorted3250)
+            val p99 = max(1e-6f, sorted3250[((n - 1) * .99).toInt()])
+            val score3250 = FloatArray(n)
+            for (i in 0 until n) {
+                val q = (magnitude3250[i].toDouble() / p99 * 255.0).coerceIn(0.0, 255.0)
+                val hh = q * abs(sinOri3250[i].toDouble())
+                val vv = q * abs(cosOri3250[i].toDouble())
+                val qq = hypot(hh, vv)
+                val diag = if (qq > 1e-6) 2.0 * hh * vv / (qq * qq) else 0.0
+                score3250[i] = (qq * (1.0 - .30 * diag)).toFloat()
+            }
+
+            // NMS: four quantized directions, equality preserved.
+            val nms3250 = FloatArray(n)
+            for (y in 1 until h - 1) for (x in 1 until w - 1) {
+                val i = y * w + x
+                val a = orientations3250[i]
+                val v = score3250[i]
+                val pa: Int
+                val pb: Int
+                when {
+                    a < 22.5f || a >= 157.5f -> { pa = i - 1; pb = i + 1 }
+                    a < 67.5f -> { pa = i - w - 1; pb = i + w + 1 }
+                    a < 112.5f -> { pa = i - w; pb = i + w }
+                    else -> { pa = i - w + 1; pb = i + w - 1 }
+                }
+                if (v > 0f && v >= score3250[pa] && v >= score3250[pb]) nms3250[i] = v
+            }
+
+            // Hysteresis: seed >=85, grow >=40, 8-connected, unoriented
+            // angular agreement abs(cos(delta))>=cos(55deg), min component 6.
+            val visited3250 = BooleanArray(n)
+            val edge3250 = ByteArray(n)
+            val queue3250 = IntArray(n)
+            var acceptedComponents3250 = 0
+            for (seed in 0 until n) {
+                if (visited3250[seed] || nms3250[seed] < 85f) continue
+                var used = 1
+                var cursor = 0
+                queue3250[0] = seed
+                visited3250[seed] = true
+                while (cursor < used) {
+                    val at = queue3250[cursor++]
+                    val py = at / w
+                    val px = at % w
+                    for (oy in -1..1) for (ox in -1..1) {
+                        if (oy == 0 && ox == 0) continue
+                        val ny = py + oy
+                        val nx = px + ox
+                        if (ny !in 0 until h || nx !in 0 until w) continue
+                        val next = ny * w + nx
+                        if (visited3250[next] || nms3250[next] < 40f) continue
+                        val coherence = abs(
+                            cosOri3250[at] * cosOri3250[next] +
+                                sinOri3250[at] * sinOri3250[next]
+                        )
+                        if (coherence < .5735764f) continue
+                        visited3250[next] = true
+                        queue3250[used++] = next
                     }
                 }
-                if(used>=12&&max(hiX-loX+1,hiY-loY+1)>=12&&browCount.toFloat()/used<.65f)
-                    for(j in 0 until used)if(brow[stack[j]].toInt()==0)edge[stack[j]]=255.toByte()
+                if (used >= 6) {
+                    acceptedComponents3250++
+                    for (j in 0 until used) edge3250[queue3250[j]] = 255.toByte()
+                }
             }
-            val edgeCount=edge.count { it.toInt()!=0 }
-            val outsideCount=edge.indices.count { edge[it].toInt()!=0 && work.mask3250[it].toInt()==0 }
-            android.util.Log.i("Precal/WorkMatch", "phase=RGB_SOFT_PRIOR edgePixels=$edgeCount outsideMaskEdges=$outsideCount roiPixels=$n maskIsHardGate=false")
-            require(edgeCount>=32) { "WORKMATCH_NO_RGB_EDGES" }
-            inverse.create(h,w,org.opencv.core.CvType.CV_8U)
-            inverse.put(0,0,ByteArray(n) { if(edge[it].toInt()!=0)0 else 255.toByte() })
-            Imgproc.distanceTransform(inverse,distance,Imgproc.DIST_L2,3)
-            val field=FloatArray(n);distance.get(0,0,field)
-            return Evidence3250(roi,work.mask3250,edge,field,scores.orientationDeg3250,threshold,edgeCount,scores.p99Magnitude3250,hard,brow)
+
+            val edgeCount = edge3250.count { it.toInt() != 0 }
+            val outsideCount = edge3250.indices.count {
+                edge3250[it].toInt() != 0 && work.mask3250[it].toInt() == 0
+            }
+            Log.i(TAG3250, "phase=RGB_DIZENZO_NMS_HYSTERESIS " +
+                "p99=$p99 seed=85 grow=40 minComponent=6 orientationCosMin=0.5735764 " +
+                "edgePixels=$edgeCount outsideMaskEdges=$outsideCount " +
+                "acceptedComponents=$acceptedComponents3250 anatomicalVeto=false maskIsHardGate=false")
+            require(edgeCount >= 32) { "WORKMATCH_NO_RGB_EDGES" }
+
+            val inverse3250 = Mat(h, w, CvType.CV_8UC1)
+            val distance3250 = Mat()
+            try {
+                inverse3250.put(0, 0, ByteArray(n) {
+                    if (edge3250[it].toInt() != 0) 0 else 255.toByte()
+                })
+                Imgproc.distanceTransform(inverse3250, distance3250, Imgproc.DIST_L2, 3)
+                val field3250 = FloatArray(n)
+                distance3250.get(0, 0, field3250)
+                // Empty anatomical veto masks are deliberate for this experiment.
+                return Evidence3250(
+                    roi, work.mask3250, edge3250, field3250, orientations3250,
+                    85f, edgeCount, p99, ByteArray(n), ByteArray(n)
+                )
+            } finally {
+                distance3250.release()
+                inverse3250.release()
+            }
         } finally {
-            listOf(distance,inverse,background,lab,rgb,input).forEach { it.release() }
+            for (m in gx3250) m.release()
+            for (m in gy3250) m.release()
+            for (m in channels3250) m.release()
+            blurred3250.release()
+            compressed3250.release()
         }
     }
 }
