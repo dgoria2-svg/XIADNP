@@ -99,7 +99,7 @@ internal object WorkMaskPrecalMatch3250 {
         val baseRgbFitElapsedMs3250=SystemClock.elapsedRealtime()-fitStart
         val rawPose=rawFit.pose;val ppm=prior.pxPerMm3250
 
-        // New bridge-only EdgeMap: FIL local normal guides RGB Di Zenzo NMS.
+        // Entire FIL shape guides RGB Di Zenzo NMS, including angular vertices.
         // The base pose was fitted against unmodified RGB, never guided edges.
         val bridgeCos3250=BridgeFilCosEdgeMap3250.build3250(
             baseEvidence3250,template.fils,listOf(template.bridgeLeft,template.bridgeRight),
@@ -122,8 +122,8 @@ internal object WorkMaskPrecalMatch3250 {
                     edgeCount3250=baseEvidence3250.edgeCount3250+bridgeCos3250.addedPixels3250)
             } finally {dist3250.release();inverse3250.release()}
         } else baseEvidence3250
-        Log.i(TAG,"phase=BRIDGE_FIL_COS_EDGEMAP " +
-            "source=ORIGINAL_RGB_PRE_NMS filRole=LOCAL_NORMAL_GUIDE " +
+        Log.i(TAG,"phase=FIL_CURVE_COS_EDGEMAP " +
+            "source=ORIGINAL_RGB_PRE_NMS filRole=FULL_CURVE_AND_CORNER_NORMAL_GUIDE " +
             "poseSource=BASE_RGB_MATCH scaleAuthority=false maskGate=false " +
             "corridorPx=${bridgeCos3250.radiusPx3250} " +
             "corridorPixels=${bridgeCos3250.corridorPixels3250} " +
@@ -132,7 +132,16 @@ internal object WorkMaskPrecalMatch3250 {
             "guidedPixels=${bridgeCos3250.guidedPixels3250} " +
             "addedPixels=${bridgeCos3250.addedPixels3250} " +
             "outsideMaskAdded=${bridgeCos3250.outsideWorkMaskAdded3250} " +
+            "verticesOD=${bridgeCos3250.vertices3250.count { it.eyeIndex3250==0 }} " +
+            "verticesOI=${bridgeCos3250.vertices3250.count { it.eyeIndex3250==1 }} " +
             "bridgeIdentityVerified=false metricAuthority=false")
+        for(vertex3250 in bridgeCos3250.vertices3250) {
+            Log.i(TAG,"phase=FIL_CURVE_VERTEX eyeIndex=${vertex3250.eyeIndex3250} " +
+                "xRoi=${vertex3250.x3250} yRoi=${vertex3250.y3250} " +
+                "filTurnDeg=${vertex3250.turnDeg3250} " +
+                "filInteriorDeg=${vertex3250.interiorDeg3250} " +
+                "source=PRECAL_PROJECTED_NOT_RGB_OBSERVED metricAuthority=false")
+        }
         runCatching {
             val w3250=baseEvidence3250.roi3250.width()
             val h3250=baseEvidence3250.roi3250.height()
@@ -145,9 +154,9 @@ internal object WorkMaskPrecalMatch3250 {
                 finally {bmp3250.recycle()}
             }
             saveBinary3250(baseEvidence3250.edges3250,"RGB_BINARY_UNGUIDED")
-            saveBinary3250(bridgeCos3250.guided3250,"RGB_BRIDGE_FIL_COS")
+            saveBinary3250(bridgeCos3250.guided3250,"RGB_FIL_CURVE_COS")
             saveBinary3250(evidence.edges3250,"RGB_BINARY_FIL_COS")
-        }.onFailure {Log.e(TAG,"phase=BRIDGE_FIL_COS_DRAW_FAILED",it)}
+        }.onFailure {Log.e(TAG,"phase=FIL_CURVE_COS_DRAW_FAILED",it)}
         // Independent RGB input for the V8 experiment: full ROI, never mask-clipped.
         val v8RgbPolys3250=com.dg.precaldnp.vision.EdgeMapPolylineDebug3250.extractAll3250(
             evidence.edges3250,evidence.roi3250.width(),evidence.roi3250.height(),
