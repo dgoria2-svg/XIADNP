@@ -60,8 +60,8 @@ object PrecalFrontalPriorCapture3250 {
             .coerceIn(0,work3250.width3250)
         fun y3250(mm3250: Double)=(tl3250.y+(mm3250-16.805)*ppmY3250-origin3250.getDouble(1)).roundToInt()
             .coerceIn(0,work3250.height3250)
-        // Inside the printed rectangle: remove its ink, retain the photographed front and bridge.
-        val l3250=x3250(20.0);val r3250=x3250(190.0);val t3250=y3250(191.5);val b3250=y3250(268.5)
+        // Preserve the full 180x80mm printed rectangle; veto its ink below, without changing geometry.
+        val l3250=x3250(15.0);val r3250=x3250(195.0);val t3250=y3250(190.0);val b3250=y3250(270.0)
         val w3250=r3250-l3250;val h3250=b3250-t3250
         require(w3250>100 && h3250>100)
         val rawCrop3250=ByteArray(w3250*h3250)
@@ -79,7 +79,27 @@ object PrecalFrontalPriorCapture3250 {
         val crosses3250=PrecalBilateralReference3250.CROSS_X_MM3250.map { cross3250(it) }
         require(crosses3250.all { it.x3250 in 0f..(w3250-1f)&&it.y3250 in 0f..(h3250-1f) })
         val referencePpm3250=PrecalBilateralReference3250.referenceScale3250(crosses3250[0],crosses3250[1])
-        val veto3250=PrecalBilateralReference3250.veto3250(rawCrop3250,invalidCrop3250,
+        // The printed 180x80mm rectangle is the geometric crop, never a 170x77mm crop.
+        // Suppress its 1mm printed stroke + a 3px Sobel halo as evidence only.
+        // This must not change the crop origin, coordinates, FIL geometry or px/mm.
+        val frameExcluded3250=ByteArray(w3250*h3250)
+        val frameHaloPx3250=(0.5f*referencePpm3250+3f).roundToInt()
+        for (y3250 in 0 until h3250) for (x3250 in 0 until w3250) {
+            if (x3250<=frameHaloPx3250 || x3250>=w3250-1-frameHaloPx3250 ||
+                y3250<=frameHaloPx3250 || y3250>=h3250-1-frameHaloPx3250) {
+                frameExcluded3250[y3250*w3250+x3250]=255.toByte()
+            }
+        }
+        val excludedInput3250=ByteArray(invalidCrop3250.size) { i3250 ->
+            if (invalidCrop3250[i3250].toInt()!=0 || frameExcluded3250[i3250].toInt()!=0)
+                255.toByte() else 0
+        }
+        Log.i("PRECAL_FRAME_CROP3250",
+            "paperMm=15,190,195,270 physicalSizeMm=180x80 " +
+            "cropPx=${w3250}x${h3250} referencePxmm=${referencePpm3250} " +
+            "printedFrameVetoPx=${frameHaloPx3250} frameExcludedNZ=${frameExcluded3250.count{it.toInt()!=0}} " +
+            "origin=RECTIFIED_MARKER_GEOMETRY scaleUnchanged=true")
+        val veto3250=PrecalBilateralReference3250.veto3250(rawCrop3250,excludedInput3250,
             w3250,h3250,crosses3250,referencePpm3250)
         val crop3250=veto3250.binary3250
         val minX3250=trace3250.outlinePx.minOf { it.x };val maxX3250=trace3250.outlinePx.maxOf { it.x }
@@ -187,6 +207,7 @@ object PrecalFrontalPriorCapture3250 {
         val sourceUri3250=saveBinary3250(front3250,"front")
         val poseFitUri3250=saveBinary3250(poseFit3250,"front_pose_fit_03mm")
         val rawUri3250=saveBinary3250(rawCrop3250,"front_raw")
+        val frameExcludedUri3250=saveBinary3250(frameExcluded3250,"front_frame_excluded")
         val excludedUri3250=saveBinary3250(veto3250.excluded3250,"front_excluded")
         val cleanedUri3250=saveBinary3250(crop3250,"front_cross_veto")
         fun point3250(p:Point3250?)=p?.let{JSONArray().put(it.x3250.toDouble()).put(it.y3250.toDouble())}?:JSONObject.NULL
@@ -203,7 +224,11 @@ object PrecalFrontalPriorCapture3250 {
             .put("referencePxPerMm",referencePpm3250.toDouble()).put("officialTracePxPerMm",trace3250.pxPerMm.toDouble()).put("nominalCrossDistanceMm",65)
             .put("crosses",JSONArray().put(point3250(normalization3250.map3250(crosses3250[0])))
                 .put(point3250(normalization3250.map3250(crosses3250[1]))))
-            .put("rawUri",rawUri3250).put("excludedUri",excludedUri3250).put("crossVetoUri",cleanedUri3250)
+            .put("rawUri",rawUri3250).put("excludedUri",excludedUri3250).put("frameExcludedUri",frameExcludedUri3250)
+            .put("physicalFrameMm",JSONArray().put(15).put(190).put(195).put(270))
+            .put("physicalFrameSizeMm",JSONArray().put(180).put(80))
+            .put("frameStrokeVetoPx",frameHaloPx3250)
+            .put("crossVetoUri",cleanedUri3250)
             .put("frontUri",sourceUri3250)
             .put("poseFitUri",poseFitUri3250)
             .put("poseFitHalfWidthMm",poseBandMm3250.toDouble())
