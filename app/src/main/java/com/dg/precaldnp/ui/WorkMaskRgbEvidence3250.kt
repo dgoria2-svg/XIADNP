@@ -52,7 +52,7 @@ internal object WorkMaskRgbEvidence3250 {
             val raw=ByteArray(n*3);val bg=ByteArray(n*3)
             lab.get(0,0,raw);background.get(0,0,bg)
             val residual=FloatArray(n);val valid=ArrayList<Float>()
-            for(i in 0 until n) if(work.mask3250[i].toInt()!=0) {
+            for(i in 0 until n) {
                 val at=i*3
                 val dl=(raw[at].toInt() and 255)-(bg[at].toInt() and 255)
                 val da=((raw[at+1].toInt() and 255)-(bg[at+1].toInt() and 255))*1.5
@@ -72,7 +72,7 @@ internal object WorkMaskRgbEvidence3250 {
             val candidate=ByteArray(n)
             for(y in 4 until h-4)for(x in 4 until w-4) {
                 val i=y*w+x
-                if(work.mask3250[i].toInt()==0||hard[i].toInt()!=0)continue
+                if(hard[i].toInt()!=0)continue
                 val theta=Math.toRadians(scores.orientationDeg3250[i].toDouble())
                 val nx=cos(theta).toFloat();val ny=sin(theta).toFloat()
                 val dir=(abs(ny)*(scores.hScoreU83250[i].toInt() and 255)/255f+
@@ -109,6 +109,8 @@ internal object WorkMaskRgbEvidence3250 {
                     for(j in 0 until used)if(brow[stack[j]].toInt()==0)edge[stack[j]]=255.toByte()
             }
             val edgeCount=edge.count { it.toInt()!=0 }
+            val outsideCount=edge.indices.count { edge[it].toInt()!=0 && work.mask3250[it].toInt()==0 }
+            android.util.Log.i("Precal/WorkMatch", "phase=RGB_SOFT_PRIOR edgePixels=$edgeCount outsideMaskEdges=$outsideCount roiPixels=$n maskIsHardGate=false")
             require(edgeCount>=32) { "WORKMATCH_NO_RGB_EDGES" }
             inverse.create(h,w,org.opencv.core.CvType.CV_8U)
             inverse.put(0,0,ByteArray(n) { if(edge[it].toInt()!=0)0 else 255.toByte() })
