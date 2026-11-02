@@ -486,14 +486,13 @@ object DnpFacePipeline3250 {
                 }
                 val fullPhoto3250=FullPhotoComparisonInput3250.build3250(
                     activePrior3250,fullPhotoFrame3250,stillBmp.width,stillBmp.height,iris,activePupils3250)
-                val activeSearchRoi3250 = PupilSearchRoi3250.buildCalibrated3250(
+                val activeSearchRoi3250 = PupilSearchRoi3250.build3250(
                     stillBmp.width, stillBmp.height,
                     activePupils3250.pupilOdForRoi.x, activePupils3250.pupilOdForRoi.y,
-                    activePupils3250.pupilOiForRoi.x, activePupils3250.pupilOiForRoi.y,
-                    fullPhoto3250.facePxmm3250.toFloat()
+                    activePupils3250.pupilOiForRoi.x, activePupils3250.pupilOiForRoi.y
                 )
                 Log.i(TAG, "WORKMATCH_ROI_INPUT3250 source=${activeSearchRoi3250.scaleSource3250} layout=$activeSearchRoi3250 " +
-                    "scaleSource=FULL_PHOTO_IRIS_11_7_ESTIMATE widthMm=180 heightMm=80 fallback=false " +
+                    "scaleSource=PUPIL_SPAN_DIV_65_GUESS widthMm=180 heightMm=80 fallback=false " +
                     "aboveFraction=0.35 belowFraction=0.65 filDimensionsUsed=false additionalWidthScale=1.0 " +
                     "searchSeeds=${if(activePupils3250.hadBothReal) "REAL_PUPILS" else "MONOCULAR_MIRRORED_SEARCH_ONLY"} " +
                     "imageResized=false comparisonCropCount=1")
