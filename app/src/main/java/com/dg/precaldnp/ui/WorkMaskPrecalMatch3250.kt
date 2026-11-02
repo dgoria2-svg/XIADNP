@@ -254,7 +254,7 @@ internal object WorkMaskPrecalMatch3250 {
                 } finally { drawn3250.recycle() }
             }.onFailure { Log.e(TAG,"phase=V10_TWO_PATH_DRAW_FAILED side=$side3250 path=$label3250",it) }
             Log.i(TAG,"phase=V8_V9_V10_TWO_PATH_MEASURES side=$side3250 path=$label3250 " +
-                "shadow=true v8Reason=${selected3250.candidate3250.reason3250} " +
+                "shadow=true v8Reason=${(selected3250.candidate3250?.reason3250 ?: selected3250.reason3250)} " +
                 "v9Available=${v9.available3250} v9Reason=${v9.reason3250} " +
                 "v10Available=${v10.available3250} v10Reason=${v10.reason3250} " +
                 "v10Coverage=${v10.coverage3250} pxPerMm=$scale3250 " +
