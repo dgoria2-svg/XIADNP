@@ -96,6 +96,7 @@ internal object WorkMaskPrecalMatch3250 {
         val fitStart=SystemClock.elapsedRealtime()
         val rawFit=WorkMaskPrecalGeometry3250.fit3250(baseEvidence3250,template.samples,prior.pxPerMm3250,roll,
             sourceBridgeCenter,targetAnchor,initialScale,fixedScale3250=true)
+        val baseRgbFitElapsedMs3250=SystemClock.elapsedRealtime()-fitStart
         val rawPose=rawFit.pose;val ppm=prior.pxPerMm3250
 
         // New bridge-only EdgeMap: FIL local normal guides RGB Di Zenzo NMS.
@@ -517,7 +518,7 @@ internal object WorkMaskPrecalMatch3250 {
                     .put("deltaMm",num(check.deltaMm)).put("scaleAccepted",metricAccepted))
             }
         }
-        Log.i(TAG,"phase=MATCH elapsedMs=${SystemClock.elapsedRealtime()-fitStart} accepted=$metricAccepted reason=$finalReason " +
+        Log.i(TAG,"phase=MATCH elapsedMs=$baseRgbFitElapsedMs3250 accepted=$metricAccepted reason=$finalReason " +
             "objective=PRECAL_TO_RGB_PARTIAL_SUPPORT maskContourUsed=false " +
             "support=${fit.coincidenceScore} matches=${fit.matchedCount}/${fit.sampleCount} " +
             "coverage=${fit.coverage} sectors=${fit.supportedSectors} matchedErrorMm=${fit.meanErrorMm} " +
