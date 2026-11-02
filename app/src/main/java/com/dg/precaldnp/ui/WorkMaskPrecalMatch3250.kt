@@ -234,6 +234,10 @@ internal object WorkMaskPrecalMatch3250 {
             saveFullPhotoProjectionAudit3250(ctx,photo,inputRoi,template,rawFit.seedPose,
                 prior,searchRoi3250,fullPhoto3250,vertex.odMm3250,vertex.oiMm3250,prefix)
         }.onFailure {Log.e(TAG,"phase=FULL_PHOTO_PROJECTION_AUDIT_FAILED",it)}.getOrNull()
+        runCatching {
+            savePrecalHeightProjectionAudit3250(ctx,photo,inputRoi,template,rawFit.seedPose,
+                prior,fullPhoto3250,prefix)
+        }.onFailure {Log.e(TAG,"phase=PRECAL_HEIGHT_PROJECTION_AUDIT_FAILED",it)}
         val irisChecks=ArrayList<IrisCheck3250>()
         val irisAudit=JSONArray()
         if(iris.irisMean5PointsGlobal3250.size==2&&iris.irisCentralPointsGlobal3250.size==2&&
@@ -674,6 +678,82 @@ internal object WorkMaskPrecalMatch3250 {
                 "sameSeedAnchorRotation=true affectsResults=false")
             return uri.toString()
         } finally {canvasBitmap.recycle()}
+    }
+
+    /** Independent metric sensitivity test: the Precal paper plane is measured,
+     * but the frame's elevation above that plane is not. Neither candidate
+     * height nor the iris plane is asserted to be the actual frame plane.
+     * Never changes matching, FIL coordinates or the reported measurements. */
+    private fun savePrecalHeightProjectionAudit3250(
+        ctx:Context,photo:Bitmap,inputRoi:WorkMaskRoiInput3250,
+        template:Template3250,seedPose:WorkMaskPrecalGeometry3250.Pose3250,
+        prior:PrecalFrontalPrior3250,
+        full:com.dg.precaldnp.vision.FullPhotoScale3250.Relation3250,
+        prefix:String
+    ):String {
+        val paperDepth=full.precalDepthMm3250
+        val irisDepth=full.faceDepthMm3250
+        val ppm=prior.pxPerMm3250.toDouble()
+        require(paperDepth.isFinite()&&paperDepth>0.0&&
+            irisDepth.isFinite()&&irisDepth>0.0&&ppm.isFinite()&&ppm>0.0)
+        val cameraBase=full.facePxmm3250/ppm
+        val heights=doubleArrayOf(0.0,10.0,20.0,30.0)
+        val colors=intArrayOf(Color.YELLOW,Color.CYAN,Color.GREEN,Color.WHITE)
+        val dx=inputRoi.global3250(PointF(0f,0f)).x
+        val dy=inputRoi.global3250(PointF(0f,0f)).y
+        val output=photo.copy(Bitmap.Config.ARGB_8888,true)
+        try {
+            val canvas=Canvas(output)
+            val paint=Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                style=Paint.Style.STROKE
+                strokeWidth=max(2f,photo.width/900f)
+            }
+            for(i in heights.indices) {
+                val height=heights[i]
+                // The paper depth is measured; these are explicitly hypothetical
+                // displacements toward the Precal camera, not detected heights.
+                val sourceDepth=paperDepth-height
+                require(sourceDepth>0.0)
+                val scale=cameraBase*sourceDepth/paperDepth
+                paint.color=colors[i]
+                val pose=seedPose.copy(sx=scale.toFloat(),sy=scale.toFloat())
+                for(poly in template.fils) {
+                    if(poly.size<2)continue
+                    val path=Path()
+                    for((j,p) in poly.withIndex()) {
+                        val q=pose.map(p)
+                        if(j==0)path.moveTo(q.x+dx,q.y+dy)
+                        else path.lineTo(q.x+dx,q.y+dy)
+                    }
+                    path.close()
+                    canvas.drawPath(path,paint)
+                }
+            }
+            paint.style=Paint.Style.FILL
+            paint.color=Color.BLACK
+            val font=max(25f,photo.width/95f)
+            canvas.drawRect(0f,0f,photo.width.toFloat(),min(font*7.4f,photo.height*.2f),paint)
+            paint.textSize=font
+            fun label(line:String,index:Int,color:Int) {
+                paint.color=color
+                canvas.drawText(line,18f,(index+1)*font*1.27f,paint)
+            }
+            for(i in heights.indices) {
+                val h=heights[i]
+                val scale=cameraBase*(paperDepth-h)/paperDepth
+                label("PRECAL h=%.0f mm: %.5f".format(java.util.Locale.US,h,scale),i,colors[i])
+            }
+            label("h hipotetica; FACE en plano IRIS, NO aro",4,Color.LTGRAY)
+            label("MISMO anclaje/rotacion. Solo auditoria",5,Color.LTGRAY)
+            val uri=saveImage3250(ctx,output,"${prefix}_PRECAL_HEIGHT_4_SCALES.png")
+            Log.i(TAG,"phase=PRECAL_HEIGHT_PROJECTION_AUDIT uri=$uri " +
+                "paperDepthMm=$paperDepth irisDepthMm=$irisDepth priorPxmm=$ppm " +
+                "cameraBaseScale=$cameraBase heightsMm=${heights.joinToString()} " +
+                "candidateScales=${heights.map {cameraBase*(paperDepth-it)/paperDepth}} " +
+                "precalFrameHeightMeasured=false faceFrameDepthMeasured=false " +
+                "facePlane=IRIS_ESTIMATE affectsResults=false")
+            return uri.toString()
+        } finally {output.recycle()}
     }
 
     private fun saveImage3250(ctx:Context,bmp:Bitmap,name:String):Uri {
