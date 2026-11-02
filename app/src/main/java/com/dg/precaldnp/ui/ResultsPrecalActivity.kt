@@ -125,6 +125,11 @@ class ResultsPrecalActivity : ComponentActivity() {
         seekRotate   = findViewById(R.id.seekRotate)
         tvRotateValue = findViewById(R.id.tvRotateValue)
         btnDnp = findViewById(R.id.btnDnp)
+        if(frontalPrior3250?.fullPhotoGeometry3250?.valid3250!=true) {
+            btnDnp.text="FACE: falta captura válida del frente"
+            Log.w(TAG,"PRECAL_FIL_RESULT3250 filAvailable=true faceAvailable=false " +
+                "reason=MISSING_VALID_FRONT_CAPTURE frontFallback=false")
+        }
         cardCurveNormal3250 = findViewById(R.id.cardCurveNormal3250)
         cardCurveWrap3250 = findViewById(R.id.cardCurveWrap3250)
         tvCurveNormalTitle3250 = findViewById(R.id.tvCurveNormalTitle3250)
@@ -1328,7 +1333,7 @@ class ResultsPrecalActivity : ComponentActivity() {
         )
 
         // Solo permitir Face luego de obtener la correccion fisica Z.
-        btnDnp.isEnabled = curveCorrection3250 != null
+        btnDnp.isEnabled = curveCorrection3250 != null&&frontalPrior3250?.fullPhotoGeometry3250?.valid3250==true
         Log.i(TAG, "PRECAL_FIL_Z_AUTHORITY3250 valid=${curveCorrection3250 != null} fallback=false")
         // La compensacion se calcula despues del primer preview:
         // rehacer el calce visual con el FIL ya corregido por Z.
@@ -1782,3 +1787,4 @@ class ResultsPrecalActivity : ComponentActivity() {
         )
     }
 }
+

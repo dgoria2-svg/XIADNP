@@ -14,6 +14,7 @@ import android.hardware.camera2.CameraCharacteristics
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.os.SystemClock
 import android.util.Log
 import android.util.Size
 import android.view.Gravity
@@ -108,7 +109,7 @@ class StillCaptureActivity : ComponentActivity() {
     private var camera: Camera? = null
     private var captureRotationDegrees3250: Int = 0
     private var captureReady3250 = false
-    private var captureBusy3250 = false
+    @Volatile private var captureBusy3250 = false
     private var autoArmed3250 = true
     private var readyFrames3250 = 0
     private var lostFrames3250 = 0
@@ -378,7 +379,8 @@ class StillCaptureActivity : ComponentActivity() {
             val guideAnalyzer3250 =
                 Guide75Analyzer(
                     overlay = overlay,
-                    previewView = previewView
+                    previewView = previewView,
+                    shouldAnalyze3250 = { !captureBusy3250 }
                 ) { ready3250 ->
                     handleGuideReady3250(ready3250)
                 }
@@ -544,11 +546,12 @@ class StillCaptureActivity : ComponentActivity() {
         cancelAutoShot3250()
         showProcessing(true, getString(R.string.capture_processing))
 
-        // One user trigger, two independent 3-shot bursts. No fixed gap.
+        // FIL is independent: a failed optional front exposure must not discard it.
         // FIL selection cannot receive frames from the flash-on burst.
         capture.flashMode = ImageCapture.FLASH_MODE_OFF
         runCaptureGroup3250(capture, "fil_off") { filSelected3250 ->
             if (isDestroyed || isFinishing) return@runCaptureGroup3250
+            if (filSelected3250 == null) return@runCaptureGroup3250
             Log.i(TAG, "PRECAL_DUAL_BURST3250 transition=FIL_OFF_TO_FRONT_ON")
             capture.flashMode = ImageCapture.FLASH_MODE_ON
             runCaptureGroup3250(capture, "front_on") { frontSelected3250 ->
@@ -567,7 +570,7 @@ class StillCaptureActivity : ComponentActivity() {
     private fun runCaptureGroup3250(
         capture: ImageCapture,
         group3250: String,
-        onSelected3250: (PrecalBurst3250.Selected3250) -> Unit
+        onSelected3250: (PrecalBurst3250.Selected3250?) -> Unit
     ) {
         val archiveBurst3250 = false
         PrecalBurst3250.run3250(
@@ -577,7 +580,7 @@ class StillCaptureActivity : ComponentActivity() {
             bgExecutor3250 = bgExec,
 
             cfg3250 = PrecalBurst3250.Config3250(
-                maxShots3250 = 3,
+                maxShots3250 = if(group3250=="fil_off")1 else 3,
                 delayMs3250 = 0L, // no programmed wait
                 maxDecodeDim3250 = 2800,
                 archiveBurst3250 = archiveBurst3250,
@@ -635,6 +638,12 @@ class StillCaptureActivity : ComponentActivity() {
                 "captured=${result3250.capturedCount3250} selected=${selected3250?.index3250 ?: -1} " +
                 "flashMode=${capture.flashMode}")
             if (selected3250 == null) {
+                if(group3250=="front_on") {
+                    Log.w(TAG,"PRECAL_FIL_INDEPENDENT3250 frontValid=false filSource=FIL_OFF " +
+                        "frontFallback=false action=PROCESS_VALID_FIL_FACE_UNAVAILABLE")
+                    onSelected3250(null)
+                    return@run3250
+                }
                 showProcessing(false)
                 capture.flashMode = ImageCapture.FLASH_MODE_OFF
                 Toast.makeText(this, getString(R.string.errors_capture), Toast.LENGTH_LONG).show()
@@ -708,7 +717,7 @@ class StillCaptureActivity : ComponentActivity() {
     private fun processTemplateGeometry(
         uri: Uri,
         templateGeometry: TemplateGeometryResult3250,
-        frontSelected3250: PrecalBurst3250.Selected3250
+        frontSelected3250: PrecalBurst3250.Selected3250?
     ) {
         val rectifiedBmp = templateGeometry.rectifiedBitmap
 
@@ -862,19 +871,17 @@ class StillCaptureActivity : ComponentActivity() {
         )
 
         // Frame evidence comes ONLY from flash-on group, never FIL capture.
-        val frontalPhotoPose3250 = solvePhotoPose3250(frontSelected3250.geometry3250)
-        val frontalPhotoGeometry3250 = buildPhotoProjectionGeometry3250(
-            frontSelected3250.geometry3250,frontalPhotoPose3250,shapeTrace)
-        val frontalPrior3250 = PrecalFrontalPriorCapture3250.create3250(
-            this, frontSelected3250.uri3250, frontSelected3250.geometry3250, shapeTrace
-        )?.copy(fullPhotoGeometry3250=frontalPhotoGeometry3250)
-        Log.i(TAG,"PRECAL_FRONT_FULL_PHOTO3250 valid=${frontalPhotoGeometry3250?.valid3250==true} " +
-            "source=SELECTED_FRONT_EXPOSURE uri=${frontSelected3250.uri3250} " +
-            "geometry=${frontSelected3250.geometry3250.sourceWidthPx3250}x${frontSelected3250.geometry3250.sourceHeightPx3250} " +
-            "fallback=false")
+        val frontalPrior3250 = frontSelected3250?.let { front3250 ->
+            val pose3250=solvePhotoPose3250(front3250.geometry3250)
+            val geometry3250=buildPhotoProjectionGeometry3250(front3250.geometry3250,pose3250,shapeTrace)
+            Log.i(TAG,"PRECAL_FRONT_FULL_PHOTO3250 valid=${geometry3250?.valid3250==true} " +
+                "source=SELECTED_FRONT_EXPOSURE uri=${front3250.uri3250} fallback=false")
+            PrecalFrontalPriorCapture3250.create3250(this,front3250.uri3250,front3250.geometry3250,shapeTrace)
+                ?.copy(fullPhotoGeometry3250=geometry3250)
+        }
         Log.i(TAG, "PRECAL_DUAL_BURST3250 frontPriorValid=${frontalPrior3250 != null} " +
             "filFlash=OFF frontFlash=ON")
-        deleteCacheFile3250(frontSelected3250.uri3250)
+        deleteCacheFile3250(frontSelected3250?.uri3250)
         if (rectifiedUri != null) {
             deleteCacheFile3250(uri)
         }
@@ -2139,11 +2146,14 @@ class StillCaptureActivity : ComponentActivity() {
 private class Guide75Analyzer(
     private val overlay: OverlayGuide75View,
     private val previewView: PreviewView,
+    private val shouldAnalyze3250: () -> Boolean,
     private val onReady3250: (Boolean) -> Unit
 ) : ImageAnalysis.Analyzer {
 
     private var bufW3250 = 0
     private var bufH3250 = 0
+    private data class Search3250(val circle:LiveGuideCircleChoice3250.Circle3250,val w:Int,val h:Int,val at:Long)
+    @Volatile private var search3250:Search3250?=null
 
     private fun mapBufferPointsToPreview3250(
         bufferToSensor3250: Matrix,
@@ -2161,6 +2171,7 @@ private class Guide75Analyzer(
     override fun analyze(
         image: ImageProxy
     ) {
+        if(!shouldAnalyze3250()) {image.close();return}
 
         var matGray3250: Mat? = null
         var work3250: Mat? = null
@@ -2240,6 +2251,20 @@ private class Guide75Analyzer(
                             (91.805f - 148.5f) * mmToView3250
                         overlay.setTargetCircleInView3250(
                             guideX3250, guideY3250, 50f * mmToView3250)
+                        val sensorToView3250=previewView.sensorToViewTransform
+                        val viewToBuffer3250=Matrix()
+                        val bufferToView3250=Matrix(bufferToSensor3250)
+                        if(sensorToView3250!=null)bufferToView3250.postConcat(sensorToView3250)
+                        if(sensorToView3250!=null&&bufferToView3250.invert(viewToBuffer3250)) {
+                            val points3250=floatArrayOf(guideX3250,guideY3250,
+                                guideX3250+50f*mmToView3250,guideY3250,
+                                guideX3250,guideY3250+50f*mmToView3250)
+                            viewToBuffer3250.mapPoints(points3250)
+                            val radius3250=(hypot(points3250[2]-points3250[0],points3250[3]-points3250[1])+
+                                hypot(points3250[4]-points3250[0],points3250[5]-points3250[1]))*.5f
+                            search3250=Search3250(LiveGuideCircleChoice3250.Circle3250(points3250[0],points3250[1],radius3250),
+                                w3250,h3250,SystemClock.uptimeMillis())
+                        }else search3250=null
                     } else {
                         overlay.clearTargetCircle3250()
                         onReady3250(false)
@@ -2247,6 +2272,11 @@ private class Guide75Analyzer(
                 }
             }
 
+            val search=search3250?.takeIf {it.w==w3250&&it.h==h3250&&SystemClock.uptimeMillis()-it.at<=1500L}
+            if(search==null) {
+                overlay.post {overlay.clearDetectedCircle3250();onReady3250(false)}
+                return
+            }
             matGray3250 = image.toGrayMat()
 
             if (matGray3250.empty()) {
@@ -2341,11 +2371,10 @@ private class Guide75Analyzer(
 
             // El radio reducido permite ENCUADRAR la hoja A4 completa.
             // El limite anterior de 18% impedia alejar la camara lo necesario.
-            val minR3250 =
-                (0.11 * minDim3250).toInt()
+            val expectedWorkRadius3250=search.circle.radius3250*scale3250
+            val minR3250 = max(2,(LiveGuideCircleChoice3250.MIN_RADIUS_RATIO3250*expectedWorkRadius3250).toInt())
 
-            val maxR3250 =
-                (0.48 * minDim3250).toInt()
+            val maxR3250 = max(minR3250+1,(LiveGuideCircleChoice3250.MAX_RADIUS_RATIO3250*expectedWorkRadius3250).toInt())
 
             circles3250 = Mat()
 
@@ -2354,7 +2383,7 @@ private class Guide75Analyzer(
                 circles3250,
                 Imgproc.HOUGH_GRADIENT,
                 1.2,
-                minDim3250 * 0.6,
+                max(12.0,expectedWorkRadius3250*.45),
                 160.0,
                 32.0,
                 minR3250,
@@ -2369,11 +2398,14 @@ private class Guide75Analyzer(
                 return
             }
 
-            val circle3250 =
-                circles3250.get(
-                    0,
-                    0
-                )
+            val candidates3250=(0 until circles3250.cols()).mapNotNull { index3250 ->
+                circles3250.get(0,index3250)?.takeIf {it.size>=3}?.let {
+                    LiveGuideCircleChoice3250.Circle3250((it[0]/scale3250).toFloat(),
+                        (it[1]/scale3250).toFloat(),(it[2]/scale3250).toFloat())
+                }
+            }
+            val chosen3250=LiveGuideCircleChoice3250.select3250(candidates3250,search.circle,w3250,h3250)
+            val circle3250=chosen3250?.let {doubleArrayOf(it.x3250*scale3250,it.y3250*scale3250,it.radius3250*scale3250)}
 
             if (
                 circle3250 == null ||
@@ -2505,4 +2537,5 @@ private fun ImageProxy.toGrayMat(): Mat {
     }
     return mat
 }
+
 
