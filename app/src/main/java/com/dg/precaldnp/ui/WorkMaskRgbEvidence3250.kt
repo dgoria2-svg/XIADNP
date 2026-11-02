@@ -19,7 +19,8 @@ internal object WorkMaskRgbEvidence3250 {
     data class Evidence3250(val roi3250: Rect, val mask3250: ByteArray,
         val edges3250: ByteArray, val distances3250: FloatArray, val angles3250: FloatArray,
         val threshold3250: Float, val edgeCount3250: Int,
-        val rgbP99Magnitude3250:Float=Float.NaN)
+        val rgbP99Magnitude3250:Float=Float.NaN,
+        val eyeVeto3250:ByteArray=byteArrayOf(), val browVeto3250:ByteArray=byteArrayOf())
 
     fun build3250(ctx: Context, inputRoi:WorkMaskRoiInput3250, work: OpenCvWorkMaskAudit3250.Work3250,
         eyes: List<List<PointF>>, brows: List<List<PointF>>): Evidence3250 {
@@ -113,7 +114,7 @@ internal object WorkMaskRgbEvidence3250 {
             inverse.put(0,0,ByteArray(n) { if(edge[it].toInt()!=0)0 else 255.toByte() })
             Imgproc.distanceTransform(inverse,distance,Imgproc.DIST_L2,3)
             val field=FloatArray(n);distance.get(0,0,field)
-            return Evidence3250(roi,work.mask3250,edge,field,scores.orientationDeg3250,threshold,edgeCount,scores.p99Magnitude3250)
+            return Evidence3250(roi,work.mask3250,edge,field,scores.orientationDeg3250,threshold,edgeCount,scores.p99Magnitude3250,hard,brow)
         } finally {
             listOf(distance,inverse,background,lab,rgb,input).forEach { it.release() }
         }
