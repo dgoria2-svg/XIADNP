@@ -87,6 +87,63 @@ internal object WorkMaskPrecalMatch3250 {
             "polylines=${v8RgbPolys3250.polylines.size} " +
             "points=${v8RgbPolys3250.polylines.sumOf { it.pointCount }} " +
             "v8SolverConnected=false metricAuthority=false")
+        // Actual V8 radial engine: compare all RGB ROI polylines against a
+        // mask-prioritized first pass. Both use the SAME independent RGB evidence.
+        // Outside-mask contours remain eligible in the full-ROI comparison.
+        fun runV8Shadow3250(label3250:String,
+            polys3250:List<com.dg.precaldnp.vision.EdgeMapPolylineDebug3250.Polyline3250>,
+            side3250:String,pupilGlobal3250:PointF
+        ):com.dg.precaldnp.facepipeline.seed.IrisRadialHole3250.RadialFirstSecondResult3250 {
+            val width3250=evidence.roi3250.width()
+            val height3250=evidence.roi3250.height()
+            val grayPixels3250=IntArray(width3250*height3250)
+            inputRoi.rgb3250.getPixels(grayPixels3250,0,width3250,0,0,width3250,height3250)
+            val gray3250=ByteArray(grayPixels3250.size) { i ->
+                val c=grayPixels3250[i]
+                ((android.graphics.Color.red(c)*299+android.graphics.Color.green(c)*587+
+                    android.graphics.Color.blue(c)*114)/1000).toByte()
+            }
+            return com.dg.precaldnp.facepipeline.seed.IrisRadialHole3250.run3250(
+                com.dg.precaldnp.facepipeline.seed.IrisRadialHole3250.Input3250(
+                    ctx3250=null,side3250=side3250,roiW3250=width3250,roiH3250=height3250,
+                    grayRoiU83250=gray3250,edgeU83250=evidence.edges3250,
+                    radialSourcePolys3250=polys3250,
+                    radialSourceMaskU83250=null,edgeFallbackAllowed3250=false,
+                    pupilLocal3250=PointF(pupilGlobal3250.x-evidence.roi3250.left,
+                        pupilGlobal3250.y-evidence.roi3250.top),
+                    pxPerMmSeed3250=searchRoi3250.guess3250,
+                    hboxMm3250=fil.hboxFromPts.toFloat(),
+                    vboxMm3250=fil.vboxFromPts.toFloat(),
+                    debugDump3250=false,dumpName3250="V8_RGB_${label3250}_${side3250}"
+                )
+            )
+        }
+        fun maskPriorPolyline3250(
+            poly3250:com.dg.precaldnp.vision.EdgeMapPolylineDebug3250.Polyline3250
+        ):Boolean {
+            val w=evidence.roi3250.width()
+            return poly3250.pointsLocal.any { p ->
+                val x=p.x.toInt();val y=p.y.toInt()
+                x in 0 until w && y in 0 until evidence.roi3250.height() &&
+                    evidence.mask3250[y*w+x].toInt()!=0
+            }
+        }
+        val v8PriorPolys3250=v8RgbPolys3250.polylines.filter(::maskPriorPolyline3250)
+        // Comparison only: never promote the prioritized pass to metric authority.
+        // Full-ROI V8 remains the outside-mask recovery path.
+        for((side3250,pupil3250) in listOf(
+            "OD" to pm.pupilOdForRoi,"OI" to pm.pupilOiForRoi)) {
+            val all3250=runV8Shadow3250("FULL_ROI",v8RgbPolys3250.polylines,side3250,pupil3250)
+            val prior3250=runV8Shadow3250("PRIOR_FIRST",v8PriorPolys3250,side3250,pupil3250)
+            Log.i(TAG,"phase=V8_MASK_PRIOR_COMPARE side=$side3250 shadow=true " +
+                "rgbSource=FULL_ROI maskRole=PRIOR_FIRST_NOT_HARD_GATE " +
+                "allPolys=${v8RgbPolys3250.polylines.size} priorPolys=${v8PriorPolys3250.size} " +
+                "fullFirst=${all3250.raysWithFirst3250} fullSecond=${all3250.raysWithSecond3250} " +
+                "priorFirst=${prior3250.raysWithFirst3250} priorSecond=${prior3250.raysWithSecond3250} " +
+                "fullCoverage=${all3250.trackCoverage3250} priorCoverage=${prior3250.trackCoverage3250} " +
+                "fullReason=${all3250.reason3250} priorReason=${prior3250.reason3250} " +
+                "v9Connected=false v10Connected=false metricsAuthorized=false")
+        }
         val template=template3250(ctx,prior,fil)
         val visualPupils=listOf(pm.pupilOdForRoi,pm.pupilOiForRoi).sortedBy {it.x}
         val roll=Math.toDegrees(atan2((visualPupils[1].y-visualPupils[0].y).toDouble(),
