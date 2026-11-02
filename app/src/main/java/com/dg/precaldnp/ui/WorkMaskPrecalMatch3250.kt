@@ -15,7 +15,7 @@ import kotlin.math.*
 
 /** Active experimental FACE path. WorkMask -> observed RGB -> common Precal pose
  * -> inverse-coordinate measurements. No radial variants, guessed metric output
- * or ONNX worker are called here. Full-photo calibration fixes scale; bridge and anisotropy are diagnostics. */
+ * or ONNX worker are called here. Pupil-span GUESS supplies the initial scale; bridge and anisotropy are diagnostics. */
 internal object WorkMaskPrecalMatch3250 {
     private const val TAG="WORKMATCH3250"
     data class Result3250(val metrics3250:DnpMetrics3250,val annotated3250:String,
@@ -68,11 +68,14 @@ internal object WorkMaskPrecalMatch3250 {
         val targetAnchor=PointF(pm.midline3250.xAt(bridgeRow,photo.width)-r.left,bridgeRow-r.top)
         // Prior has already been rectified/normalized; its source px/mm must
         // be composed separately from the raw full-photo ratio, exactly once.
-        val initialScale=fullPhoto3250.priorToFace3250(prior.pxPerMm3250.toDouble()).toFloat()
+        require(searchRoi3250.scaleSource3250==PupilSearchRoi3250.POLICY3250) {
+            "WORKMATCH_REQUIRES_PUPIL_GUESS_ROI"
+        }
+        val initialScale=searchRoi3250.guess3250/prior.pxPerMm3250
         Log.i(TAG,"phase=SEED anchor=PRECAL_BRIDGE_TO_ROI_MIDLINE " +
             "sourceBridge=(${sourceBridgeCenter.x},${sourceBridgeCenter.y}) " +
             "targetRoi=(${targetAnchor.x},${targetAnchor.y}) " +
-            "scaleSource=FULL_PHOTO_IRIS_11_7_ESTIMATE initialScale=$initialScale " +
+            "scaleSource=PUPIL_SPAN_DIV_65_GUESS initialScale=$initialScale " +
             "scaleFixed=true anisotropyDiagnosticOnly=true fallback=false maskBoundsUsed=false gatedRgbBoundsUsed=false")
         val fitStart=SystemClock.elapsedRealtime()
         val rawFit=WorkMaskPrecalGeometry3250.fit3250(evidence,template.samples,prior.pxPerMm3250,roll,
