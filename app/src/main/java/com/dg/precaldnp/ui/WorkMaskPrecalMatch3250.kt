@@ -201,6 +201,58 @@ internal object WorkMaskPrecalMatch3250 {
                 nasalX3250!=null&&lowerY3250!=null
             val dnp3250=if(geometryOk3250)kotlin.math.abs(nasalX3250!!-pupil3250.x)/scale3250 else Float.NaN
             val height3250=if(geometryOk3250)(lowerY3250!!-pupil3250.y)/scale3250 else Float.NaN
+            runCatching {
+                val drawn3250=Bitmap.createBitmap(inputRoi.rgb3250.width,inputRoi.rgb3250.height,Bitmap.Config.ARGB_8888)
+                try {
+                    val cv3250=Canvas(drawn3250)
+                    cv3250.drawBitmap(inputRoi.rgb3250,0f,0f,null)
+                    val paint3250=Paint(Paint.ANTI_ALIAS_FLAG)
+                    val w3250=evidence.roi3250.width()
+                    val h3250=evidence.roi3250.height()
+                    // Transparent overlay: RGB outside the mask stays visible.
+                    val overlay3250=IntArray(w3250*h3250) { i ->
+                        if(evidence.mask3250[i].toInt()!=0)Color.argb(45,0,255,0) else Color.TRANSPARENT
+                    }
+                    val layer3250=Bitmap.createBitmap(overlay3250,w3250,h3250,Bitmap.Config.ARGB_8888)
+                    try { cv3250.drawBitmap(layer3250,0f,0f,null) } finally { layer3250.recycle() }
+                    paint3250.color=Color.YELLOW;paint3250.strokeWidth=1.5f;paint3250.style=Paint.Style.STROKE
+                    for(poly3250 in polys3250) {
+                        val pts3250=poly3250.pointsLocal
+                        if(pts3250.size<2)continue
+                        val path3250=Path().apply {
+                            moveTo(pts3250[0].x,pts3250[0].y)
+                            for(i in 1 until pts3250.size)lineTo(pts3250[i].x,pts3250[i].y)
+                        }
+                        cv3250.drawPath(path3250,paint3250)
+                    }
+                    paint3250.style=Paint.Style.FILL;paint3250.color=Color.CYAN
+                    radial3250.firstPts3250.forEach { p -> cv3250.drawCircle(p.x,p.y,1.5f,paint3250) }
+                    paint3250.color=Color.BLUE
+                    radial3250.secondPts3250.forEach { p -> cv3250.drawCircle(p.x,p.y,1.5f,paint3250) }
+                    if(v10.available3250&&contour3250.size>=3) {
+                        paint3250.color=Color.MAGENTA;paint3250.strokeWidth=3f;paint3250.style=Paint.Style.STROKE
+                        val filPath3250=Path().apply {
+                            moveTo(contour3250[0].x,contour3250[0].y)
+                            for(i in 1 until contour3250.size)lineTo(contour3250[i].x,contour3250[i].y)
+                            close()
+                        }
+                        cv3250.drawPath(filPath3250,paint3250)
+                    }
+                    paint3250.style=Paint.Style.FILL;paint3250.color=Color.RED
+                    cv3250.drawCircle(pupil3250.x,pupil3250.y,5f,paint3250)
+                    paint3250.color=Color.WHITE
+                    if(geometryOk3250) {
+                        cv3250.drawCircle(nasalX3250!!,pupil3250.y,4f,paint3250)
+                        cv3250.drawCircle(pupil3250.x,lowerY3250!!,4f,paint3250)
+                    }
+                    paint3250.color=Color.WHITE;paint3250.textSize=20f;paint3250.setShadowLayer(3f,1f,1f,Color.BLACK)
+                    cv3250.drawText("$side3250 $label3250 V10=${v10.available3250}",10f,25f,paint3250)
+                    cv3250.drawText("Nasal=${"%.2f".format(java.util.Locale.US,dnp3250)}mm H=${"%.2f".format(java.util.Locale.US,height3250)}mm",10f,50f,paint3250)
+                    val file3250="${prefix}_V10_${label3250}_${side3250}.png"
+                    val uri3250=saveImage3250(ctx,drawn3250,file3250)
+                    Log.i(TAG,"phase=V10_TWO_PATH_DRAW side=$side3250 path=$label3250 uri=$uri3250")
+                } finally { drawn3250.recycle() }
+            }.onFailure { Log.e(TAG,"phase=V10_TWO_PATH_DRAW_FAILED side=$side3250 path=$label3250",it) }
             Log.i(TAG,"phase=V8_V9_V10_TWO_PATH_MEASURES side=$side3250 path=$label3250 " +
                 "shadow=true v8Reason=${selected3250.candidate3250.reason3250} " +
                 "v9Available=${v9.available3250} v9Reason=${v9.reason3250} " +
