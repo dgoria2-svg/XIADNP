@@ -506,12 +506,6 @@ class ResultsActivity : ComponentActivity() {
 
     private fun bindMetricViews3250(r: MeasurementResult, orderId: String?) {
         ZResearchLogger3250.logResults3250(r)
-        fun vertexNumber3250(v:Double)=if(v.isFinite())String.format(Locale.US,"%.2f",v)else "—"
-        findViewById<TextView>(R.id.tvDepth3250).text=
-            if(r.vertexDistanceMm3250.isFinite())getString(R.string.results_vertex_measured_fmt,
-                vertexNumber3250(r.vertexDistanceMm3250))
-            else getString(R.string.results_vertex_calculated_fmt,
-                vertexNumber3250(r.vertexCalculatedOdMm3250),vertexNumber3250(r.vertexCalculatedOiMm3250))
         val editable3250=ManualBoxSession3250.load(manualSessionPath3250)
         findViewById<WorkMaskMetricDiagramView3250>(R.id.metricDiagram3250).bind3250(editable3250,r)
         fun f(x: Double): String =
@@ -546,6 +540,9 @@ class ResultsActivity : ComponentActivity() {
         row(R.id.rowDnp, R.string.results_row_dnp, r.dnpOdMm, r.dnpOiMm)
         row(R.id.rowHeight, R.string.results_row_height, r.altOdMm, r.altOiMm)
         row(R.id.rowDiam, R.string.results_row_diam, r.diamUtilOdMm, r.diamUtilOiMm)
+        // Valores estimados por ojo: fuente única; sin texto repetido debajo del armazón.
+        row(R.id.rowVertex3250, R.string.results_row_vertex_estimated,
+            r.vertexCalculatedOdMm3250, r.vertexCalculatedOiMm3250)
 
         fun cell(id: Int, label: Int, value: Double) {
             val view = findViewById<View>(id)
