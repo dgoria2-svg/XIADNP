@@ -238,6 +238,9 @@ internal object WorkMaskPrecalMatch3250 {
                 "fullReason=${all3250.reason3250} priorReason=${prior3250.reason3250} " +
                 "v9Connected=false v10Connected=false metricsAuthorized=false")
         }
+        // Collect the independent per-eye V10 px/mm from the full-ROI path.
+        // Never derive bridge conversion from the WorkMatch FIL pose.
+        val v10BridgeScales3250=mutableMapOf<String,Float>()
         // Compare two complete experimental radial paths on the same ROI.
         // Each path derives its own V8 -> V9 -> V10 result: no cross-path fallback.
         fun compareV10Path3250(
@@ -288,6 +291,10 @@ internal object WorkMaskPrecalMatch3250 {
                         yCrossings3250.add(a.y+(pupil3250.x-a.x)*(b.y-a.y)/(b.x-a.x))
             }
             val scale3250=v10.scalePxPerMm3250
+            if(label3250=="FULL_ROI"&&v10.available3250&&
+                scale3250.isFinite()&&scale3250>0f) {
+                v10BridgeScales3250[side3250]=scale3250
+            }
             val nasalX3250=if(side3250=="OD")xCrossings3250.filter {it>pupil3250.x}.minOrNull()
                 else xCrossings3250.filter {it<pupil3250.x}.maxOrNull()
             val lowerY3250=yCrossings3250.filter {it>pupil3250.y}.minOrNull()
@@ -369,6 +376,22 @@ internal object WorkMaskPrecalMatch3250 {
             }
         }
 
+        // One bridge spans both eyes: require available and mutually consistent
+        // independent V10 scales, or one valid scale for a monocular capture.
+        val v10Od3250=v10BridgeScales3250["OD"]
+        val v10Oi3250=v10BridgeScales3250["OI"]
+        val v10Agreement3250=v10Od3250!=null&&v10Oi3250!=null&&
+            abs(v10Od3250-v10Oi3250)/max(v10Od3250,v10Oi3250)<=.03f
+        val v10BridgePpm3250=when {
+            v10Agreement3250 -> (v10Od3250!!+v10Oi3250!!)*.5f
+            v10Od3250!=null&&v10Oi3250==null -> v10Od3250
+            v10Oi3250!=null&&v10Od3250==null -> v10Oi3250
+            else -> Float.NaN
+        }
+        Log.i(TAG,"phase=V10_BRIDGE_SCALE_SELECTION odPxmm=$v10Od3250 " +
+            "oiPxmm=$v10Oi3250 bilateralAgreement=$v10Agreement3250 " +
+            "bridgePxmm=$v10BridgePpm3250 tolerancePercent=3 " +
+            "source=INDEPENDENT_V10_FULL_ROI noWorkMatchPoseFallback=true")
         val sourceFils=template.fils
         fun local(p:PointF)=inputRoi.local3250(p)
         fun global(p:PointF)=inputRoi.global3250(p)
