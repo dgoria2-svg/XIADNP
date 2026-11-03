@@ -178,6 +178,8 @@
     <string name="results_frame_b">B</string>
     <string name="results_frame_diag">Diag</string>
     <string name="results_frame_bridge">Puente</string>
+    <string name="results_frame_bridge_estimated">Puente (est.)</string>
+    <string name="results_frame_bridge_uncorrected">Puente (sin corr.)</string>
     <string name="results_frame_bridge_dnp">Puente en DNP</string>
     <string name="results_adjust_box">Ajustar límites del BOX</string>
     <string name="results_adjust_unavailable">Captura editable no disponible</string>
