@@ -98,14 +98,79 @@ internal object WorkMaskPrecalMatch3250 {
             sourceBridgeCenter,targetAnchor,initialScale,fixedScale3250=true)
         val baseRgbFitElapsedMs3250=SystemClock.elapsedRealtime()-fitStart
         val rawPose=rawFit.pose;val ppm=prior.pxPerMm3250
+        // RGB-optimized anisotropy: source FIL and nasal bridge anchor stay
+        // unchanged. The factors are recomputed independently per capture.
+        val applyCorrection=false // bridge is not independently calibrated
+        val bridgeScale=1f
+        val anisoProbe=checkNotNull(rawFit.anisotropyProbePose3250) {
+            "WORKMATCH_ANISOTROPY_PROBE_MISSING"
+        }
+        val baselineRecheck3250=WorkMaskPrecalGeometry3250.recheck3250(
+            baseEvidence3250,template.samples,rawFit,rawPose,ppm)
+        // Use ONLY the X/Y scales of the RGB optimizer proposal.
+        // Translation and rotation remain those of the common base pose.
+        val candidatePose3250=rawPose.copy(sx=anisoProbe.sx,sy=anisoProbe.sy)
+        val candidateRecheck3250=WorkMaskPrecalGeometry3250.recheck3250(
+            baseEvidence3250,template.samples,rawFit,candidatePose3250,ppm)
+        val improvesSupport3250=
+            WorkMaskPrecalGeometry3250.bridgeCorrectionSupported3250(
+                baselineRecheck3250,candidateRecheck3250) &&
+            candidateRecheck3250.coincidenceScore>baselineRecheck3250.coincidenceScore+1e-5f
+        val anisoApplied3250=improvesSupport3250&&
+            candidatePose3250.sx.isFinite()&&candidatePose3250.sy.isFinite()&&
+            candidatePose3250.sx>0f&&candidatePose3250.sy>0f
+        val pose=if(anisoApplied3250)candidatePose3250 else rawPose
+        val fit=if(anisoApplied3250)candidateRecheck3250 else baselineRecheck3250
+        val poseFactorX3250=pose.sx/rawPose.sx
+        val poseFactorY3250=pose.sy/rawPose.sy
+        val bridgeDecision=if(anisoApplied3250)"RGB_DYNAMIC_ANISO_ACCEPTED"
+            else "RGB_DYNAMIC_ANISO_REJECTED_BASE_POSE"
+        Log.i(TAG,"phase=POSE_ANISOTROPY_ACTIVE computedPerCapture=true " +
+            "applied=$anisoApplied3250 decision=$bridgeDecision " +
+            "candidateX=${anisoProbe.sx/rawPose.sx} candidateY=${anisoProbe.sy/rawPose.sy} " +
+            "appliedX=$poseFactorX3250 appliedY=$poseFactorY3250 " +
+            "beforeScore=${baselineRecheck3250.coincidenceScore} " +
+            "candidateScore=${candidateRecheck3250.coincidenceScore} " +
+            "beforeMatches=${baselineRecheck3250.matchedCount} " +
+            "candidateMatches=${candidateRecheck3250.matchedCount} " +
+            "beforeSectors=${baselineRecheck3250.supportedSectors} " +
+            "candidateSectors=${candidateRecheck3250.supportedSectors} " +
+            "onePoseForFilDnpHeightBridgeAndManual=true noFixedFactor=true")
 
-        // Entire FIL shape guides RGB Di Zenzo NMS, including angular vertices.
-        // The base pose was fitted against unmodified RGB, never guided edges.
+
+        // IMPORTANT: calculate the corrected COMMON pose before constructing
+        // any FIL-guided evidence. The original RGB binary is immutable.
+        val bandSelection3250=WorkMaskRgbFilBand3250.select3250(
+            baseEvidence3250,pose,template.fils,
+            template.bridgeLeft,template.bridgeRight,ppm,
+            iris.eyePolysFineGlobal3250,iris.browPolysFineGlobal3250
+        )
+        Log.i(TAG,"phase=FIL_BAND_RGB_V8_INPUT source=RGB_BINARY_UNGUIDED " +
+            "corridorMm=3.0 corridorPhysical=true sourcePose=FINAL_BILATERAL " +
+            "sourceEdges=${bandSelection3250.sourceEdges3250} " +
+            "rgbInsideBand=${bandSelection3250.sourceInsideCorridor3250} " +
+            "selected=${bandSelection3250.selected3250} " +
+            "removedEye=${bandSelection3250.eyeRejected3250} " +
+            "removedBrowSoft=${bandSelection3250.browRejected3250} " +
+            "insideWorkMask=${bandSelection3250.insideWorkMask3250} " +
+            "outsideWorkMask=${bandSelection3250.outsideWorkMask3250} " +
+            "nasalSelected=${bandSelection3250.nasalSelected3250} " +
+            "eyePolygons=${bandSelection3250.eyesPolys3250} " +
+            "browPolygons=${bandSelection3250.browsPolys3250} " +
+            "eyeVeto=${if(bandSelection3250.eyesPolys3250>0)"ACTIVE" else "MISSING"} " +
+            "browVeto=${if(bandSelection3250.browsPolys3250>0)"SOFT" else "MISSING"} " +
+            "maskIsHardGate=false noSyntheticPixels=true noFallback=true")
+        require(bandSelection3250.selected3250>=6) {
+            "FIL_BAND_RGB_INSUFFICIENT_REAL_EVIDENCE_NO_FALLBACK"
+        }
+        // Legacy ordered COS tracker retained ONLY as a separate audit of
+        // discarded evidence. It never supplies V8 or blocks the new path.
         val bridgeCos3250=BridgeFilCosEdgeMap3250.build3250(
             baseEvidence3250,template.fils,listOf(template.bridgeLeft,template.bridgeRight),
-            rawPose,searchRoi3250.guess3250)
-        // V8 receives ONLY ordered FIL-tracked RGB evidence, not an OR with
-        // global eye/eyebrow/reflection edges. Never silently fall back.
+            pose,searchRoi3250.guess3250
+        )
+        // V8, V9 and V10 now receive original RGB hysteresis edge pixels
+        // restricted to the 3mm FIL/nasal corridors with anatomical exclusion.
         val evidence=run {
             val w3250=baseEvidence3250.roi3250.width()
             val h3250=baseEvidence3250.roi3250.height()
@@ -113,20 +178,24 @@ internal object WorkMaskPrecalMatch3250 {
             val dist3250=org.opencv.core.Mat()
             try {
                 inverse3250.put(0,0,ByteArray(w3250*h3250) {
-                    if(bridgeCos3250.combined3250[it].toInt()!=0)0 else 255.toByte()
+                    if(bandSelection3250.binary3250[it].toInt()!=0)0 else 255.toByte()
                 })
                 org.opencv.imgproc.Imgproc.distanceTransform(
                     inverse3250,dist3250,org.opencv.imgproc.Imgproc.DIST_L2,3)
                 val field3250=FloatArray(w3250*h3250)
                 dist3250.get(0,0,field3250)
-                baseEvidence3250.copy(edges3250=bridgeCos3250.combined3250,
+                baseEvidence3250.copy(
+                    edges3250=bandSelection3250.binary3250,
                     distances3250=field3250,
-                    edgeCount3250=bridgeCos3250.guidedPixels3250)
+                    edgeCount3250=bandSelection3250.selected3250,
+                    eyeVeto3250=bandSelection3250.eyeMask3250,
+                    browVeto3250=bandSelection3250.browMask3250
+                )
             } finally {dist3250.release();inverse3250.release()}
         }
         Log.i(TAG,"phase=FIL_CURVE_COS_EDGEMAP " +
             "source=ORIGINAL_RGB_PRE_NMS filRole=FULL_CURVE_AND_CORNER_NORMAL_GUIDE " +
-            "poseSource=BASE_RGB_MATCH scaleAuthority=false maskGate=false " +
+            "poseSource=FINAL_BILATERAL_ONLY_DIAGNOSTIC metricAuthority=false maskGate=false " +
             "corridorPx=${bridgeCos3250.radiusPx3250} " +
             "filSamplesWithCandidates=${bridgeCos3250.candidateSamples3250} " +
             "selectedSamplePixels=${bridgeCos3250.observedSamples3250} " +
@@ -141,7 +210,7 @@ internal object WorkMaskPrecalMatch3250 {
             "outsideMaskAdded=${bridgeCos3250.outsideWorkMaskAdded3250} " +
             "verticesOD=${bridgeCos3250.vertices3250.count { it.eyeIndex3250==0 }} " +
             "verticesOI=${bridgeCos3250.vertices3250.count { it.eyeIndex3250==1 }} " +
-            "globalBinaryUnion=false fallback=false " +
+            "feedsV8=false globalBinaryUnion=false fallback=false " +
             "bridgeIdentityVerified=false metricAuthority=false")
         for(vertex3250 in bridgeCos3250.vertices3250) {
             Log.i(TAG,"phase=FIL_CURVE_VERTEX eyeIndex=${vertex3250.eyeIndex3250} " +
@@ -162,12 +231,16 @@ internal object WorkMaskPrecalMatch3250 {
                 finally {bmp3250.recycle()}
             }
             saveBinary3250(baseEvidence3250.edges3250,"RGB_BINARY_UNGUIDED")
-            saveBinary3250(evidence.edges3250,"RGB_BINARY_FIL_COS")
+            saveBinary3250(evidence.edges3250,"RGB_BINARY_FIL_BAND_3MM")
+            saveBinary3250(bandSelection3250.filBand3250,"RGB_FIL_CORRIDOR_3MM")
+            saveBinary3250(bandSelection3250.nasalBand3250,"RGB_NASAL_CORRIDOR_3MM")
+            saveBinary3250(bandSelection3250.eyeMask3250,"RGB_EYE_VETO")
+            saveBinary3250(bandSelection3250.browMask3250,"RGB_BROW_SOFT")
+            saveBinary3250(bridgeCos3250.guided3250,"RGB_BINARY_FIL_COS_LEGACY_AUDIT")
         }.onFailure {Log.e(TAG,"phase=FIL_CURVE_COS_DRAW_FAILED",it)}
-        require(bridgeCos3250.guidedPixels3250>=6) {
-            "FIL_CURVE_RGB_INSUFFICIENT_EVIDENCE_NO_FALLBACK"
-        }
-        // FIL-tracked real RGB input for V8, without the global edge-clutter union.
+        // Legacy tracker may recover fewer than six pixels; that is precisely
+        // what the new selector diagnoses. Never gate the new path with it.
+        // Physical FIL band filtered real RGB input for V8.
         val v8RgbPolys3250=com.dg.precaldnp.vision.EdgeMapPolylineDebug3250.extractAll3250(
             evidence.edges3250,evidence.roi3250.width(),evidence.roi3250.height(),
             evidence.roi3250.left,evidence.roi3250.top,
@@ -175,14 +248,14 @@ internal object WorkMaskPrecalMatch3250 {
         val insideMaskRgb3250=evidence.edges3250.indices.count { i ->
             evidence.edges3250[i].toInt()!=0 && evidence.mask3250[i].toInt()!=0
         }
-        Log.i(TAG,"phase=V8_RGB_ROI_INPUT experimental=true source=RGB_FIL_CURVE_TRACKED " +
+        Log.i(TAG,"phase=V8_RGB_ROI_INPUT experimental=true source=RGB_BINARY_FIL_BAND_3MM " +
             "maskRole=SEARCH_PRIOR_NOT_CLIP edges=${evidence.edgeCount3250} " +
             "insideMask=$insideMaskRgb3250 outsideMask=${evidence.edgeCount3250-insideMaskRgb3250} " +
             "polylines=${v8RgbPolys3250.polylines.size} " +
             "points=${v8RgbPolys3250.polylines.sumOf { it.pointCount }} " +
             "v8SolverConnected=false metricAuthority=false")
-        // Actual V8 radial engine: compare FIL-tracked RGB polylines against a
-        // mask-prioritized first pass. Both use the SAME FIL-tracked RGB evidence.
+        // Actual V8 radial engine: compare REAL RGB-band polylines against a
+        // WorkMask-prioritized first pass. Both use the SAME filtered RGB evidence.
         // Outside-mask contours remain eligible in the full-ROI comparison.
         fun runV8Shadow3250(label3250:String,
             polys3250:List<com.dg.precaldnp.vision.EdgeMapPolylineDebug3250.Polyline3250>,
@@ -230,7 +303,7 @@ internal object WorkMaskPrecalMatch3250 {
             val all3250=runV8Shadow3250("FULL_ROI",v8RgbPolys3250.polylines,side3250,pupil3250)
             val prior3250=runV8Shadow3250("PRIOR_FIRST",v8PriorPolys3250,side3250,pupil3250)
             Log.i(TAG,"phase=V8_MASK_PRIOR_COMPARE side=$side3250 shadow=true " +
-                "rgbSource=FIL_CURVE_TRACKED maskRole=PRIOR_FIRST_NOT_HARD_GATE " +
+                "rgbSource=RGB_BINARY_FIL_BAND_3MM maskRole=PRIOR_FIRST_NOT_HARD_GATE " +
                 "allPolys=${v8RgbPolys3250.polylines.size} priorPolys=${v8PriorPolys3250.size} " +
                 "fullFirst=${all3250.raysWithFirst3250} fullSecond=${all3250.raysWithSecond3250} " +
                 "priorFirst=${prior3250.raysWithFirst3250} priorSecond=${prior3250.raysWithSecond3250} " +
@@ -238,7 +311,7 @@ internal object WorkMaskPrecalMatch3250 {
                 "fullReason=${all3250.reason3250} priorReason=${prior3250.reason3250} " +
                 "v9Connected=false v10Connected=false metricsAuthorized=false")
         }
-        // Compare two complete experimental radial paths on the same ROI.
+        // Compare two complete experimental radial paths on the same band-filtered RGB ROI.
         // Each path derives its own V8 -> V9 -> V10 result: no cross-path fallback.
         fun compareV10Path3250(
             label3250:String,side3250:String,pupilGlobal3250:PointF,
@@ -397,44 +470,6 @@ internal object WorkMaskPrecalMatch3250 {
         // Two nearby pixels cannot override the full Precal/RGB correspondence.
         val bridgeRgbSupported=bridgeCandidateFit!=null&&
             WorkMaskPrecalGeometry3250.bridgeCorrectionSupported3250(rawFit,bridgeCandidateFit)
-        // RGB-optimized anisotropy: source FIL and nasal bridge anchor stay
-        // unchanged. The factors are recomputed independently per capture.
-        val applyCorrection=false // bridge is not independently calibrated
-        val bridgeScale=1f
-        val anisoProbe=checkNotNull(rawFit.anisotropyProbePose3250) {
-            "WORKMATCH_ANISOTROPY_PROBE_MISSING"
-        }
-        val baselineRecheck3250=WorkMaskPrecalGeometry3250.recheck3250(
-            baseEvidence3250,template.samples,rawFit,rawPose,ppm)
-        // Use ONLY the X/Y scales of the RGB optimizer proposal.
-        // Translation and rotation remain those of the common base pose.
-        val candidatePose3250=rawPose.copy(sx=anisoProbe.sx,sy=anisoProbe.sy)
-        val candidateRecheck3250=WorkMaskPrecalGeometry3250.recheck3250(
-            baseEvidence3250,template.samples,rawFit,candidatePose3250,ppm)
-        val improvesSupport3250=
-            WorkMaskPrecalGeometry3250.bridgeCorrectionSupported3250(
-                baselineRecheck3250,candidateRecheck3250) &&
-            candidateRecheck3250.coincidenceScore>baselineRecheck3250.coincidenceScore+1e-5f
-        val anisoApplied3250=improvesSupport3250&&
-            candidatePose3250.sx.isFinite()&&candidatePose3250.sy.isFinite()&&
-            candidatePose3250.sx>0f&&candidatePose3250.sy>0f
-        val pose=if(anisoApplied3250)candidatePose3250 else rawPose
-        val fit=if(anisoApplied3250)candidateRecheck3250 else baselineRecheck3250
-        val poseFactorX3250=pose.sx/rawPose.sx
-        val poseFactorY3250=pose.sy/rawPose.sy
-        val bridgeDecision=if(anisoApplied3250)"RGB_DYNAMIC_ANISO_ACCEPTED"
-            else "RGB_DYNAMIC_ANISO_REJECTED_BASE_POSE"
-        Log.i(TAG,"phase=POSE_ANISOTROPY_ACTIVE computedPerCapture=true " +
-            "applied=$anisoApplied3250 decision=$bridgeDecision " +
-            "candidateX=${anisoProbe.sx/rawPose.sx} candidateY=${anisoProbe.sy/rawPose.sy} " +
-            "appliedX=$poseFactorX3250 appliedY=$poseFactorY3250 " +
-            "beforeScore=${baselineRecheck3250.coincidenceScore} " +
-            "candidateScore=${candidateRecheck3250.coincidenceScore} " +
-            "beforeMatches=${baselineRecheck3250.matchedCount} " +
-            "candidateMatches=${candidateRecheck3250.matchedCount} " +
-            "beforeSectors=${baselineRecheck3250.supportedSectors} " +
-            "candidateSectors=${candidateRecheck3250.supportedSectors} " +
-            "onePoseForFilDnpHeightBridgeAndManual=true noFixedFactor=true")
         val frame=WorkMaskMetricFrame3250.fromPose3250(pose,r.left,r.top,ppm)
         // Distance between the nasal extrema of the TWO placed FILs.
         // Neither RGB nearest-edge search nor the Precal bridge label is
