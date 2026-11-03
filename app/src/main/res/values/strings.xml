@@ -172,6 +172,7 @@
     <string name="results_row_dnp">DNP</string>
     <string name="results_row_height">Altura</string>
     <string name="results_row_diam">Diám. útil</string>
+    <string name="results_row_vertex_estimated">Dist. vért. (est.)</string>
     <string name="results_section_frame">Armazón</string>
     <string name="results_frame_a">A</string>
     <string name="results_frame_b">B</string>
