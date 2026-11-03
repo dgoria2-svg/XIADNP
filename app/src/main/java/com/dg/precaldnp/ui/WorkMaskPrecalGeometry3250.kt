@@ -34,7 +34,8 @@ internal object WorkMaskPrecalGeometry3250 {
 
     fun fit3250(e:WorkMaskRgbEvidence3250.Evidence3250,samples:List<Sample3250>,
         sourcePpm:Float,pupilRoll:Float,sourceBridgeCenter:PointF,
-        targetMidlineAnchor:PointF,initialScale:Float,fixedScale3250:Boolean=false):Fit3250 {
+        targetMidlineAnchor:PointF,initialScale:Float,fixedScale3250:Boolean=false,
+        autoChooseAnisotropy3250:Boolean=true):Fit3250 {
         require(samples.size>=64&&sourcePpm.isFinite()&&sourcePpm>0f)
         require(initialScale.isFinite()&&initialScale>0f&&pupilRoll.isFinite())
         require(listOf(sourceBridgeCenter.x,sourceBridgeCenter.y,
@@ -149,7 +150,8 @@ internal object WorkMaskPrecalGeometry3250 {
         val aniso=optimize(isotropic.first,true)
         // Compare both poses at the same final RGB tolerance, independent
         // of candidate scale. Anisotropy must improve correspondence support.
-        val useAniso=!fixedScale3250&&aniso.second>isotropic.second*1.03f&&aniso.second-isotropic.second>.01f
+        val useAniso=autoChooseAnisotropy3250&&!fixedScale3250&&
+            aniso.second>isotropic.second*1.03f&&aniso.second-isotropic.second>.01f
         val chosen=if(useAniso)aniso else isotropic
         val pose=chosen.first
         val finalPpm=sourcePpm*sqrt(pose.sx*pose.sy)
