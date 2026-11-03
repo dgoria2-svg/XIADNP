@@ -23,4 +23,64 @@ class LiveGuideCircleChoice3250Test {
             LiveGuideCircleChoice3250.Circle3250(Float.NaN,240f,83f),
             LiveGuideCircleChoice3250.Circle3250(20f,240f,83f)),target,640,480))
     }
+
+    private val trackerTarget3250 = LiveGuideCircleChoice3250.Circle3250(320f, 240f, 100f)
+    private fun circle3250(x: Float = 320f, y: Float = 240f, r: Float = 100f) =
+        LiveGuideCircleChoice3250.Circle3250(x, y, r)
+    private fun track3250(
+        tracker: LiveGuideCircleChoice3250.Tracker3250,
+        at: Long,
+        vararg circles: LiveGuideCircleChoice3250.Circle3250
+    ) = tracker.track3250(circles.toList(), trackerTarget3250, 640, 480, at)
+
+    @Test fun requiresThreeConsistentObservationsBeforeDisplaying() {
+        val t = LiveGuideCircleChoice3250.Tracker3250()
+        assertNull(track3250(t, 100, circle3250()))
+        assertNull(track3250(t, 200, circle3250(322f)))
+        assertNotNull(track3250(t, 300, circle3250(324f)))
+        assertEquals("TRACKED", t.state3250)
+        assertEquals(3, t.consistentFrames3250)
+    }
+
+    @Test fun abruptJumpRequiresNewTrackInsteadOfMovingCircleImmediately() {
+        val t = LiveGuideCircleChoice3250.Tracker3250()
+        track3250(t, 100, circle3250())
+        track3250(t, 200, circle3250())
+        track3250(t, 300, circle3250())
+        assertNull(track3250(t, 400, circle3250(390f)))
+        assertEquals("JUMP_REJECTED_REACQUIRE", t.state3250)
+        assertNull(track3250(t, 500, circle3250(390f)))
+        assertNotNull(track3250(t, 600, circle3250(390f)))
+    }
+
+    @Test fun missingCircleInvalidatesTrackWithoutReusingOldPosition() {
+        val t = LiveGuideCircleChoice3250.Tracker3250()
+        track3250(t, 100, circle3250())
+        track3250(t, 200, circle3250())
+        assertNotNull(track3250(t, 300, circle3250()))
+        assertNull(track3250(t, 400))
+        assertEquals("NO_CIRCLE_IN_SEARCH", t.state3250)
+        assertNull(track3250(t, 500, circle3250()))
+        assertNull(track3250(t, 600, circle3250()))
+        assertNotNull(track3250(t, 700, circle3250()))
+    }
+
+    @Test fun radiusOutlierAndLongGapForceNewAcquisition() {
+        val t = LiveGuideCircleChoice3250.Tracker3250()
+        assertNull(track3250(t, 100, circle3250(r=140f)))
+        track3250(t, 200, circle3250())
+        track3250(t, 300, circle3250())
+        assertNotNull(track3250(t, 400, circle3250()))
+        assertNull(track3250(t, 4000, circle3250()))
+        assertEquals(1, t.consistentFrames3250)
+    }
+
+    @Test fun prioritizeContinuityOverAnUnrelatedCandidateCloserToTarget() {
+        val t = LiveGuideCircleChoice3250.Tracker3250()
+        track3250(t, 100, circle3250(360f))
+        track3250(t, 200, circle3250(359f), circle3250(320f))
+        val result = track3250(t, 300, circle3250(358f), circle3250(320f))
+        assertNotNull(result)
+        assertEquals(358f, result!!.x3250, 0.001f)
+    }
 }
