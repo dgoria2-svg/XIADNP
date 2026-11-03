@@ -180,6 +180,10 @@
                     <include
                         android:id="@+id/rowDiam"
                         layout="@layout/item_results_eye_row" />
+
+                    <include
+                        android:id="@+id/rowVertex3250"
+                        layout="@layout/item_results_eye_row" />
                 </LinearLayout>
 
                 <!-- Armazón -->
@@ -234,14 +238,6 @@
                     </LinearLayout>
                 </LinearLayout>
             </LinearLayout>
-
-            <TextView
-                android:id="@+id/tvDepth3250"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="12dp"
-                android:textColor="?attr/colorOnSurface"
-                android:textSize="14sp" />
 
             <TextView
                 android:id="@+id/tvBridgeEvaluation3250"
