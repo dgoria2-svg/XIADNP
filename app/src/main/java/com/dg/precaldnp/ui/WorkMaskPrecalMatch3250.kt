@@ -610,7 +610,7 @@ internal object WorkMaskPrecalMatch3250 {
         }.onFailure {Log.e(TAG,"manualSnapshotFailed",it)}.getOrNull()else null
         val resultCrop=DnpResultsRoiRenderer3250.renderAndSaveFinalRois3250(ctx,photo,pm,finalFit,metrics,
             prefix,metricFrame3250=frame,bridgeContactsGlobal3250=bridgeContacts)
-        val annotated=draw3250(ctx,inputRoi.rgb3250,evidence,template,pose,mapped,prior,odSourceIndex,pm,irisChecks,
+        val annotated=draw3250(ctx,inputRoi.rgb3250,evidence,template,pose,rawPose,mapped,prior,odSourceIndex,pm,irisChecks,
             observedLeft,observedRight,prefix,metricAccepted,finalReason,fit,bridge,prior.bridgeGapMm3250,
             doubleArrayOf(od.dnp,oi.dnp,od.height,oi.height))
         val audit=JSONObject().put("status",if(metricAccepted)(if(applyCorrection)"BRIDGE_CALIBRATED_EXPERIMENTAL" else "POSE_EXPERIMENTAL") else "REJECTED")
@@ -804,6 +804,7 @@ internal object WorkMaskPrecalMatch3250 {
 
     private fun draw3250(ctx:Context,rgbRoi:Bitmap,e:WorkMaskRgbEvidence3250.Evidence3250,
         template:Template3250,pose:WorkMaskPrecalGeometry3250.Pose3250,
+        rawPose3250:WorkMaskPrecalGeometry3250.Pose3250,
         fils:List<List<PointF>>,
         prior:PrecalFrontalPrior3250,odIndex:Int,pm:DnpFacePipeline3250.PupilsMidPack3250,
         irisChecks:List<IrisCheck3250>,
@@ -859,7 +860,7 @@ internal object WorkMaskPrecalMatch3250 {
                 val oiPrior=if(odIndex==0)prior.right3250 else prior.left3250
                 text("OD=${"%.2f".format(Math.toDegrees(odPrior.angleRad3250.toDouble()))} deg | " +
                     "OI=${"%.2f".format(Math.toDegrees(oiPrior.angleRad3250.toDouble()))} deg | source mm preserved",38f)
-                text("Scale fixed | iris 11.7mm estimate | anisotropy diagnostic only",57f)
+                text("Common FIL pose X*1.015 Y*1.010 applied | scale estimated",57f)
                 val original=ctx.contentResolver.openInputStream(Uri.parse(prior.fitBinaryUri3250!!)).use {
                     checkNotNull(BitmapFactory.decodeStream(checkNotNull(it),null,
                         BitmapFactory.Options().apply {inScaled=false}))
@@ -893,8 +894,7 @@ internal object WorkMaskPrecalMatch3250 {
                 text("FIL via common Precal -> RGB pose | no per-eye rotation",filTop-45f)
                 text("Precal angles OD=${"%.2f".format(Math.toDegrees(odPrior.angleRad3250.toDouble()))} " +
                     "OI=${"%.2f".format(Math.toDegrees(oiPrior.angleRad3250.toDouble()))} deg",filTop-26f)
-                val probe=checkNotNull(fit.anisotropyProbePose3250)
-                text("Scale LOCKED | diagnostic X=${"%.3f".format(probe.sx/pose.sx)} Y=${"%.3f".format(probe.sy/pose.sy)} (not applied)",filTop-7f)
+                text("Active X*1.015 Y*1.010 | one common metric frame",filTop-7f)
                 // Same RGB binary pixel grid and same projection transform, no photographic image.
                 val filBinary3250=Bitmap.createBitmap(rgbBinaryPixels3250,w,h,Bitmap.Config.ARGB_8888)
                 try { canvas.drawBitmap(filBinary3250,0f,filTop.toFloat(),null) }
@@ -909,7 +909,7 @@ internal object WorkMaskPrecalMatch3250 {
                 text("$numberStatus | DNP OD=${"%.2f".format(candidateNumbers[0])} OI=${"%.2f".format(candidateNumbers[1])}mm",filTop+h-65f)
                 text("Height OD=${"%.2f".format(candidateNumbers[2])} OI=${"%.2f".format(candidateNumbers[3])}mm",filTop+h-46f)
                 text("Final pose px/mm X=${"%.3f".format(prior.pxPerMm3250*pose.sx)} Y=${"%.3f".format(prior.pxPerMm3250*pose.sy)} | inverse used for metrics",filTop+h-27f)
-                text("Bridge RGB=${"%.2f".format(bridge)}mm | Precal=${"%.2f".format(reference)}mm | EXPERIMENTAL",filTop+h-8f)
+                text("Bridge FIL=${"%.2f".format(bridge)}mm | Precal=${"%.2f".format(reference)}mm | NOT independent",filTop+h-8f)
                 fun savePart(suffix:String,top:Int,height:Int):Uri {
                     val part=Bitmap.createBitmap(panel,0,top,w,height)
                     try {return saveImage3250(ctx,part,"${prefix}_$suffix.png")}
@@ -918,17 +918,8 @@ internal object WorkMaskPrecalMatch3250 {
                 savePart("PRECAL_FIL",0,header+priorHeight)
                 savePart("RGB_MATCH",evidenceTop-header,header+h)
                 val finalUri=savePart("FIL_RGB",filTop-header,header+h)
-                // Exact visual application requested: preserve the original
-                // pose and metric output, generate a separate screenshot with
-                // X * 1.015 and Y * 1.010 around the SAME bridge anchor.
-                // No image stretching, no change to Precal/FIL source mm.
-                val previewX3250=1.015f
-                val previewY3250=1.010f
-                val previewPose3250=pose.copy(
-                    sx=pose.sx*previewX3250,
-                    sy=pose.sy*previewY3250
-                )
-                // Replace only the FIL_RGB section of the diagnostic panel.
+                // Original-versus-ACTIVE pose diagnostic, with identical RGB.
+                // Do not apply the coefficients twice to the corrected pose.
                 canvas.save()
                 canvas.clipRect(0f,(filTop-header).toFloat(),w.toFloat(),(filTop+h).toFloat())
                 paint.pathEffect=null
@@ -937,35 +928,30 @@ internal object WorkMaskPrecalMatch3250 {
                 canvas.drawRect(0f,(filTop-header).toFloat(),w.toFloat(),(filTop+h).toFloat(),paint)
                 paint.textSize=16f
                 paint.color=Color.WHITE
-                canvas.drawText("FIL RGB PREVIEW | X*1.015 Y*1.010 | bridge anchor unchanged",8f,(filTop-45).toFloat(),paint)
-                canvas.drawText("Dim orange=original | Yellow=adjusted | RGB binary=white",8f,(filTop-26).toFloat(),paint)
-                canvas.drawText("DIAGNOSTIC ONLY | original pose/metrics unchanged",8f,(filTop-7).toFloat(),paint)
-                val previewBinary3250=Bitmap.createBitmap(
+                canvas.drawText("FIL RGB before/after | ACTIVE X*1.015 Y*1.010",8f,(filTop-45).toFloat(),paint)
+                canvas.drawText("Orange=original | Yellow=active | White=RGB binary",8f,(filTop-26).toFloat(),paint)
+                canvas.drawText("One common pose | changes DNP and heights",8f,(filTop-7).toFloat(),paint)
+                val comparisonBinary3250=Bitmap.createBitmap(
                     rgbBinaryPixels3250,w,h,Bitmap.Config.ARGB_8888)
-                try {canvas.drawBitmap(previewBinary3250,0f,filTop.toFloat(),null)}
-                finally {previewBinary3250.recycle()}
+                try {canvas.drawBitmap(comparisonBinary3250,0f,filTop.toFloat(),null)}
+                finally {comparisonBinary3250.recycle()}
                 paint.style=Paint.Style.STROKE
                 paint.strokeWidth=1f
                 paint.color=Color.rgb(150,95,10)
-                for(points3250 in fils)poly(points3250,filTop.toFloat())
+                for(src3250 in template.fils)poly(src3250.map(rawPose3250::map),filTop.toFloat())
                 paint.strokeWidth=2f
                 paint.color=Color.YELLOW
-                for(source3250 in template.fils) {
-                    val adjusted3250=source3250.map(previewPose3250::map)
-                    poly(adjusted3250,filTop.toFloat())
-                }
+                for(points3250 in fils)poly(points3250,filTop.toFloat())
                 paint.style=Paint.Style.FILL
                 paint.color=Color.WHITE
-                canvas.drawText(
-                    "Pose X=${"%.5f".format(java.util.Locale.US,previewPose3250.sx)} " +
-                    "Y=${"%.5f".format(java.util.Locale.US,previewPose3250.sy)} | NOT APPLIED TO METRICS",
-                    8f,(filTop+h-27).toFloat(),paint)
-                val previewUri3250=savePart("FIL_RGB_X1015_Y1010",filTop-header,header+h)
+                canvas.drawText("Active px/mm X=${"%.3f".format(prior.pxPerMm3250*pose.sx)} " +
+                    "Y=${"%.3f".format(prior.pxPerMm3250*pose.sy)}",8f,(filTop+h-27).toFloat(),paint)
+                val comparisonUri3250=savePart("FIL_RGB_X1015_Y1010",filTop-header,header+h)
                 canvas.restore()
-                Log.i(TAG,"phase=FIL_RGB_X1015_Y1010_PREVIEW uri=$previewUri3250 " +
-                    "sxBase=${pose.sx} syBase=${pose.sy} " +
-                    "sxPreview=${previewPose3250.sx} syPreview=${previewPose3250.sy} " +
-                    "sourceAnchorSame=true affectsMetrics=false affectsV8=false")
+                Log.i(TAG,"phase=FIL_RGB_X1015_Y1010_ACTIVE uri=$comparisonUri3250 " +
+                    "sxBefore=${rawPose3250.sx} syBefore=${rawPose3250.sy} " +
+                    "sxActive=${pose.sx} syActive=${pose.sy} " +
+                    "sourceAnchorSame=true affectsMetrics=true affectsV8=false")
                 return finalUri.toString()
             } finally {panel.recycle()}
         } finally {input.recycle()}
