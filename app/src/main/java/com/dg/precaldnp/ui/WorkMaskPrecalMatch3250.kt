@@ -634,7 +634,7 @@ internal object WorkMaskPrecalMatch3250 {
             .put("irisCenterChecks",irisAudit).put("irisCenterAuthorityChanged",true)
             .put("irisCenterMetricSource","NATIVE_CENTRAL_LANDMARK_468_473").put("irisCenterAlternative","MEAN_OF_FIVE_AUDIT_ONLY")
             .put("filCorrectionXAppliedOnce",num(template.correctionX)).put("filCorrectionYAppliedOnce",num(template.correctionY))
-            .put("matchObjective","PRECAL_TO_RGB_PARTIAL_SUPPORT").put("workMaskRole","SEARCH_GATE_ONLY")
+            .put("matchObjective","PRECAL_TO_RGB_PARTIAL_SUPPORT").put("workMaskRole","POST_RGB_SEARCH_PRIOR_NOT_HARD_GATE")
             .put("seedAnchorSource","PRECAL_BRIDGE_TO_ROI_MIDLINE")
             .put("seedPrecalBridgeCenter",xy(sourceBridgeCenter)).put("seedTargetRoi",xy(targetAnchor))
             .put("seedScaleSource","FULL_PHOTO_IRIS_11_7_ESTIMATE")
