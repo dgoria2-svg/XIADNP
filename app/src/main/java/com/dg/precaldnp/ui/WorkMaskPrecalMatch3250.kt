@@ -659,6 +659,8 @@ internal object WorkMaskPrecalMatch3250 {
             "candidateHeightOdMm=${od.height} candidateHeightOiMm=${oi.height} " +
             "candidatePnOdMm=${od.pn} candidatePnOiMm=${oi.pn} " +
             "pxPerMmX=$pxmmX pxPerMmY=$pxmmY bridgeObservedMm=$bridge " +
+            "precalRawMm=${prior.bridgeGapMm3250} resultBridgeMm=$displayBridge3250 " +
+            "bridgeSource=$displayBridgeSource3250 " +
             "experimentalMetrics=true rgbFitValidated=${fit.accepted} " +
             "rgbFitReason=${fit.reason} pupil65OnlySeed=true")
         val vertex=WorkMaskVertexEstimate3250.calculate3250(iris.faceDepthAudit3250,photo.width,
@@ -918,12 +920,19 @@ internal object WorkMaskPrecalMatch3250 {
             .put("experimentalMetricsAvailable",metricAccepted)
             .put("sourceFilBridgeMm",num(sourceBridge))
             .put("precalBridgeRawMm",num(prior.bridgeGapMm3250))
-            .put("precalBridgeCorrectedMm",num(displayBridge3250))
+            .put("precalBridgeCorrectedMm",correctedBridge3250?.let(::num)?:JSONObject.NULL)
+            .put("precalBridgeDisplayedMm",num(displayBridge3250))
             .put("precalBridgeCorrectionApplied",correctedBridge3250!=null)
             .put("precalNasalLeftThicknessMm",nasalThickness3250?.left3250?.thicknessMm3250?.let(::num)?:JSONObject.NULL)
             .put("precalNasalRightThicknessMm",nasalThickness3250?.right3250?.thicknessMm3250?.let(::num)?:JSONObject.NULL)
             .put("precalNasalLeftSupportRows",nasalThickness3250?.left3250?.supportRows3250 ?: 0)
             .put("precalNasalRightSupportRows",nasalThickness3250?.right3250?.supportRows3250 ?: 0)
+            .put("precalNasalLeftTestedRows",nasalThickness3250?.left3250?.testedRows3250 ?: 0)
+            .put("precalNasalRightTestedRows",nasalThickness3250?.right3250?.testedRows3250 ?: 0)
+            .put("precalNasalLeftInnerOffsetMm",nasalThickness3250?.left3250?.innerOffsetMm3250?.let(::num)?:JSONObject.NULL)
+            .put("precalNasalRightInnerOffsetMm",nasalThickness3250?.right3250?.innerOffsetMm3250?.let(::num)?:JSONObject.NULL)
+            .put("precalNasalLeftOuterOffsetMm",nasalThickness3250?.left3250?.outerOffsetMm3250?.let(::num)?:JSONObject.NULL)
+            .put("precalNasalRightOuterOffsetMm",nasalThickness3250?.right3250?.outerOffsetMm3250?.let(::num)?:JSONObject.NULL)
             .put("precalNasalLeftReason",nasalThickness3250?.left3250?.reason3250 ?: "SOURCE_UNAVAILABLE")
             .put("precalNasalRightReason",nasalThickness3250?.right3250?.reason3250 ?: "SOURCE_UNAVAILABLE")
             .put("precalNasalCorrectionMm",nasalThickness3250?.correctionMm3250?.let(::num)?:JSONObject.NULL)
