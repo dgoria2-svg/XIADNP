@@ -92,7 +92,7 @@ internal object WorkMaskPrecalMatch3250 {
             "sourceBridge=(${sourceBridgeCenter.x},${sourceBridgeCenter.y}) " +
             "targetRoi=(${targetAnchor.x},${targetAnchor.y}) " +
             "scaleSource=PUPIL_SPAN_DIV_65_GUESS initialScale=$initialScale " +
-            "scaleFixed=true anisotropyDiagnosticOnly=true fallback=false maskBoundsUsed=false gatedRgbBoundsUsed=false")
+            "initialIsotropicScaleFixed=true anisotropyOptimizedPerCapture=true fallback=false maskBoundsUsed=false gatedRgbBoundsUsed=false")
         val fitStart=SystemClock.elapsedRealtime()
         val rawFit=WorkMaskPrecalGeometry3250.fit3250(baseEvidence3250,template.samples,prior.pxPerMm3250,roll,
             sourceBridgeCenter,targetAnchor,initialScale,fixedScale3250=true)
@@ -652,8 +652,8 @@ internal object WorkMaskPrecalMatch3250 {
             .put("baseRgbMatchedBefore",baselineRecheck3250.matchedCount)
             .put("baseRgbMatchedAfter",fit.matchedCount)
             .put("anisoSource","RGB_OPTIMIZER_PER_CAPTURE")
-            .put("anisotropyProbeFactorX",num(anisoProbe.sx/initialScale))
-            .put("anisotropyProbeFactorY",num(anisoProbe.sy/initialScale))
+            .put("anisotropyProbeFactorX",num(anisoProbe.sx/rawPose.sx))
+            .put("anisotropyProbeFactorY",num(anisoProbe.sy/rawPose.sy))
             .put("anisotropyProbeRatioYoverX",num(anisoProbe.sy/anisoProbe.sx))
             .put("anisotropyProbeSourceToRoi2x3",JSONArray(anisoProbe.matrix()))
             .put("fullPhotoPrecalWidth",fullPhoto3250.precal3250.width3250)
