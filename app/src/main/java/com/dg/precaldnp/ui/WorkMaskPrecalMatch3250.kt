@@ -238,9 +238,6 @@ internal object WorkMaskPrecalMatch3250 {
                 "fullReason=${all3250.reason3250} priorReason=${prior3250.reason3250} " +
                 "v9Connected=false v10Connected=false metricsAuthorized=false")
         }
-        // Collect the independent per-eye V10 px/mm from the full-ROI path.
-        // Never derive bridge conversion from the WorkMatch FIL pose.
-        val v10BridgeScales3250=mutableMapOf<String,Float>()
         // Compare two complete experimental radial paths on the same ROI.
         // Each path derives its own V8 -> V9 -> V10 result: no cross-path fallback.
         fun compareV10Path3250(
@@ -291,10 +288,6 @@ internal object WorkMaskPrecalMatch3250 {
                         yCrossings3250.add(a.y+(pupil3250.x-a.x)*(b.y-a.y)/(b.x-a.x))
             }
             val scale3250=v10.scalePxPerMm3250
-            if(label3250=="FULL_ROI"&&v10.available3250&&
-                scale3250.isFinite()&&scale3250>0f) {
-                v10BridgeScales3250[side3250]=scale3250
-            }
             val nasalX3250=if(side3250=="OD")xCrossings3250.filter {it>pupil3250.x}.minOrNull()
                 else xCrossings3250.filter {it<pupil3250.x}.maxOrNull()
             val lowerY3250=yCrossings3250.filter {it>pupil3250.y}.minOrNull()
@@ -376,22 +369,6 @@ internal object WorkMaskPrecalMatch3250 {
             }
         }
 
-        // One bridge spans both eyes: require available and mutually consistent
-        // independent V10 scales, or one valid scale for a monocular capture.
-        val v10Od3250=v10BridgeScales3250["OD"]
-        val v10Oi3250=v10BridgeScales3250["OI"]
-        val v10Agreement3250=v10Od3250!=null&&v10Oi3250!=null&&
-            abs(v10Od3250-v10Oi3250)/max(v10Od3250,v10Oi3250)<=.03f
-        val v10BridgePpm3250=when {
-            v10Agreement3250 -> (v10Od3250!!+v10Oi3250!!)*.5f
-            v10Od3250!=null&&v10Oi3250==null -> v10Od3250
-            v10Oi3250!=null&&v10Od3250==null -> v10Oi3250
-            else -> Float.NaN
-        }
-        Log.i(TAG,"phase=V10_BRIDGE_SCALE_SELECTION odPxmm=$v10Od3250 " +
-            "oiPxmm=$v10Oi3250 bilateralAgreement=$v10Agreement3250 " +
-            "bridgePxmm=$v10BridgePpm3250 tolerancePercent=3 " +
-            "source=INDEPENDENT_V10_FULL_ROI noWorkMatchPoseFallback=true")
         val sourceFils=template.fils
         fun local(p:PointF)=inputRoi.local3250(p)
         fun global(p:PointF)=inputRoi.global3250(p)
@@ -420,19 +397,50 @@ internal object WorkMaskPrecalMatch3250 {
         // Two nearby pixels cannot override the full Precal/RGB correspondence.
         val bridgeRgbSupported=bridgeCandidateFit!=null&&
             WorkMaskPrecalGeometry3250.bridgeCorrectionSupported3250(rawFit,bridgeCandidateFit)
-        val applyCorrection=false
+        // Apply the approved experimental correction ONCE to the common
+        // Precal-to-FACE pose, anchored at the observed Precal bridge center.
+        // All automatic metrics and the manual session share its inverse frame.
+        val applyCorrection=false // bridge calibration by independent observation: NOT done
         val bridgeScale=1f
-        val bridgeDecision="DIAGNOSTIC_ONLY_FULL_PHOTO_SCALE_LOCKED"
-        // No automatic scale change after full-photo calibration.
-        val pose=rawPose
-        val fit=rawFit
-        val anisoProbe=checkNotNull(fit.anisotropyProbePose3250) {"WORKMATCH_ANISOTROPY_PROBE_MISSING"}
-        Log.i(TAG,"phase=ANISOTROPY_DIAGNOSTIC baselineScale=$initialScale " +
-            "probeFactorX=${anisoProbe.sx/initialScale} probeFactorY=${anisoProbe.sy/initialScale} " +
-            "probeRatioYoverX=${anisoProbe.sy/anisoProbe.sx} applied=false " +
-            "baselineScore=${fit.isotropicScore} probeScore=${fit.anisotropicScore}")
+        val bridgeDecision="FIL_POSE_ANISOTROPY_ACTIVE_NOT_INDEPENDENT_BRIDGE"
+        val poseFactorX3250=1.015f
+        val poseFactorY3250=1.010f
+        val pose=rawPose.copy(
+            sx=rawPose.sx*poseFactorX3250,
+            sy=rawPose.sy*poseFactorY3250
+        )
+        val baselineRecheck3250=WorkMaskPrecalGeometry3250.recheck3250(
+            baseEvidence3250,template.samples,rawFit,rawPose,ppm)
+        val fit=WorkMaskPrecalGeometry3250.recheck3250(
+            baseEvidence3250,template.samples,rawFit,pose,ppm)
+        val anisoProbe=checkNotNull(rawFit.anisotropyProbePose3250) {
+            "WORKMATCH_ANISOTROPY_PROBE_MISSING"
+        }
+        Log.i(TAG,"phase=POSE_ANISOTROPY_ACTIVE applied=true " +
+            "factorX="+poseFactorX3250+" factorY="+poseFactorY3250+
+            " baseX="+rawPose.sx+" baseY="+rawPose.sy+
+            " activeX="+pose.sx+" activeY="+pose.sy+
+            " beforeCoverage="+baselineRecheck3250.coverage+
+            " afterCoverage="+fit.coverage+
+            " beforeScore="+baselineRecheck3250.coincidenceScore+
+            " afterScore="+fit.coincidenceScore+
+            " beforeMatches="+baselineRecheck3250.matchedCount+
+            " afterMatches="+fit.matchedCount+
+            " metricAuthority=COMMON_FIL_POSE_INVERSE " +
+            "bridgeAuthority=PLACED_FIL_COMMON_POSE " +
+            "v10MetricAuthority=false noFallback=true")
         val frame=WorkMaskMetricFrame3250.fromPose3250(pose,r.left,r.top,ppm)
-        val bridgeContacts=listOfNotNull(observedLeft,observedRight).map(::global)
+        // Distance between the nasal extrema of the TWO placed FILs.
+        // Neither RGB nearest-edge search nor the Precal bridge label is
+        // substituted into the metric. The source FIL geometry is preserved.
+        val leftFilContact3250=sourceFils[sourceLeft].maxByOrNull { it.x }
+            ?:error("WORKMATCH_EMPTY_LEFT_FIL")
+        val rightFilContact3250=sourceFils[sourceRight].minByOrNull { it.x }
+            ?:error("WORKMATCH_EMPTY_RIGHT_FIL")
+        val bridgeContacts=listOf(
+            pose.map(leftFilContact3250),pose.map(rightFilContact3250)
+        ).map(::global)
+        val bridgePlacedPx3250=abs(bridgeContacts[1].x-bridgeContacts[0].x)
         val mapped=sourceFils.map {poly->poly.map(pose::map)}
         fun source(p:PointF)=pose.inverse(local(p))
         val bridge=if(bridgeContacts.size==2)
@@ -441,17 +449,21 @@ internal object WorkMaskPrecalMatch3250 {
         val sourceObservedBridge=abs(rightNasal.x-leftNasal.x)/ppm
         val bridgeDelta=bridge-prior.bridgeGapMm3250
         val accepted=supportedRaw
-        val reason=if(applyCorrection)"BRIDGE_SCALE_EXPERIMENTAL_${fit.reason}" else
-            "POSE_EXPERIMENTAL_${rawFit.reason}_BRIDGE_$bridgeDecision"
+        val reason="POSE_ANISO_EXPERIMENTAL_${fit.reason}_BRIDGE_$bridgeDecision"
         Log.i(TAG,"phase=BRIDGE_SCALE rawBridgeMm=$rawBridge referenceMm=${prior.bridgeGapMm3250} " +
             "factor=$bridgeScale applied=$applyCorrection candidateFactor=$bridgeCandidateScale decision=$bridgeDecision " +
             "candidateAvailable=$bridgeEligible candidateRgbCoverage=${bridgeCandidateFit?.coverage} rawPxmmX=${ppm*rawPose.sx} " +
             "finalPxmmX=${frame.pxPerMmX3250} finalPxmmY=${frame.pxPerMmY3250} " +
             "rawRgbCoverage=${rawFit.coverage} finalRgbCoverage=${fit.coverage} independentBridgeValidation=false zApplied=false")
-        Log.i(TAG,"phase=BRIDGE_CONTACTS sourceDefinition=PRECAL_NASAL_EXTREMA targetDefinition=NEAREST_GATED_RGB_EDGES " +
-            "identityVerified=false lookupRadiusPx=$radius expectedLeftRaw=${rawPose.map(leftNasal)} observedLeft=$observedLeft " +
-            "expectedRightRaw=${rawPose.map(rightNasal)} observedRight=$observedRight " +
-            "referenceMm=${prior.bridgeGapMm3250} rawConvertedGapMm=$rawBridge")
+        Log.i(TAG,"phase=PLACED_FIL_BRIDGE source=FIL_NASAL_EXTREMA " +
+            "sourceLeft="+leftFilContact3250+" sourceRight="+rightFilContact3250+
+            " projectedGlobalLeft="+bridgeContacts[0]+
+            " projectedGlobalRight="+bridgeContacts[1]+
+            " gapPx="+bridgePlacedPx3250+
+            " pxmmX="+frame.pxPerMmX3250+
+            " bridgeMm="+bridge+
+            " precalReferenceMm="+prior.bridgeGapMm3250+
+            " sameInverseUsedForDnpHeight=true independentlyValidated=false")
         val odSourceIndex=if(abs(pose.map(template.centers[0]).x-local(pm.pupilOdForRoi).x)<
             abs(pose.map(template.centers[1]).x-local(pm.pupilOdForRoi).x))0 else 1
         val oiSourceIndex=1-odSourceIndex
@@ -497,8 +509,7 @@ internal object WorkMaskPrecalMatch3250 {
             pm.pupilOdDet,pm.pupilOiDet,pm.odOkReal,pm.oiOkReal,pm.midline3250.a,pm.midline3250.b,
             pm.pupilPick.src,bridgeContacts,
             "EXPERIMENTAL_FULL_PHOTO_IRIS_SCALE",finalReason).copy(
-                bridgeSource3250=if(applyCorrection)"WORKMATCH_BRIDGE_CALIBRATED" else if(bridge.isFinite())
-                    "WORKMATCH_NEAREST_RGB_EDGE_CONTACTS" else "UNAVAILABLE")
+                bridgeSource3250=if(bridge.isFinite())"WORKMATCH_PLACED_FIL_SAME_POSE" else "UNAVAILABLE")
         val metrics=if(metricAccepted)measured else measured.copy(
             pxPerMmFaceD=Double.NaN,pxPerMmOd3250=Double.NaN,pxPerMmOi3250=Double.NaN,
             dnpOdMm=Double.NaN,dnpOiMm=Double.NaN,dnpTotalMm=Double.NaN,npdMm=Double.NaN,
