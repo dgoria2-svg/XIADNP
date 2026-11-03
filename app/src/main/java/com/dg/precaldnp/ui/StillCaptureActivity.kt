@@ -92,8 +92,11 @@ class StillCaptureActivity : ComponentActivity() {
         private const val USE_PHYSICAL_DERIVED_INTRINSICS_3250 = true
         // Solo gobierna el disparo automático; la guía y su geometría son las existentes.
         private const val AUTO_SHOT_DELAY_MS3250 = 500L
-        private const val AUTO_READY_FRAMES3250 = 2
-        private const val AUTO_LOST_FRAMES3250 = 2
+        // Only sustained, fresh and continuously tracked circles can arm autoshot.
+        private const val AUTO_READY_FRAMES3250 = 4
+        private const val AUTO_READY_MIN_MS3250 = 350L
+        private const val AUTO_READY_MAX_AGE_MS3250 = 1500L
+        private const val AUTO_LOST_FRAMES3250 = 1
     }
 
     private lateinit var previewView: PreviewView
@@ -113,14 +116,23 @@ class StillCaptureActivity : ComponentActivity() {
     private var autoArmed3250 = true
     private var readyFrames3250 = 0
     private var lostFrames3250 = 0
+    private var firstReadyAt3250 = 0L
+    private var lastReadyAt3250 = 0L
     private var captureTrigger3250 = "MANUAL_UNGATED_BY_GUIDE"
     // Keep the valid flash-off FIL until a separately aligned flash-on capture succeeds.
     private var pendingFilForFront3250: PrecalBurst3250.Selected3250? = null
     private val autoShotRunnable3250 = Runnable {
-        // Toda esta lógica se ejecuta en el hilo principal (callbacks del overlay).
-        if (captureReady3250 && autoArmed3250 && !captureBusy3250 &&
+        // Confirmar que la detección siguió llegando DURANTE el countdown.
+        // No disparar sobre un "ready" antiguo si el analizador se quedó sin frames.
+        val age3250 = SystemClock.uptimeMillis() - lastReadyAt3250
+        if (captureReady3250 && age3250 > AUTO_READY_MAX_AGE_MS3250) {
+            Log.w(TAG, "LIVE_GUIDE_AUTOSHOT3250 rejected=STALE_TRACK ageMs=$age3250")
+            handleGuideReady3250(false)
+        } else if (captureReady3250 && autoArmed3250 && !captureBusy3250 &&
             imageCapture != null && !isFinishing && !isDestroyed
         ) {
+            Log.i(TAG, "LIVE_GUIDE_AUTOSHOT3250 accepted=true readyFrames=$readyFrames3250 " +
+                "readyMs=${SystemClock.uptimeMillis()-firstReadyAt3250} freshMs=$age3250")
             if (pendingFilForFront3250 != null) captureFrontAfterAlignment3250("AUTO_ALIGNED_A4_FRONT")
             else takePhoto3250("AUTO_ALIGNED_A4")
         }
@@ -220,19 +232,25 @@ class StillCaptureActivity : ComponentActivity() {
     }
 
     private fun handleGuideReady3250(rawReady3250: Boolean) {
-        if (isFinishing || isDestroyed) return
+        if (isFinishing || isDestroyed || captureBusy3250) return
 
-        // La medición de alineación es exactamente la que ya entrega nuestro overlay A4.
+        val now3250 = SystemClock.uptimeMillis()
         if (rawReady3250) {
+            if (readyFrames3250 == 0) firstReadyAt3250 = now3250
             readyFrames3250++
             lostFrames3250 = 0
+            lastReadyAt3250 = now3250
         } else {
             lostFrames3250++
             readyFrames3250 = 0
+            firstReadyAt3250 = 0L
+            lastReadyAt3250 = 0L
         }
 
         val stable3250 = when {
-            !captureReady3250 && readyFrames3250 >= AUTO_READY_FRAMES3250 -> true
+            !captureReady3250 &&
+                readyFrames3250 >= AUTO_READY_FRAMES3250 &&
+                now3250 - firstReadyAt3250 >= AUTO_READY_MIN_MS3250 -> true
             captureReady3250 && lostFrames3250 >= AUTO_LOST_FRAMES3250 -> false
             else -> captureReady3250
         }
@@ -572,6 +590,8 @@ class StillCaptureActivity : ComponentActivity() {
         captureReady3250 = false
         readyFrames3250 = 0
         lostFrames3250 = 0
+        firstReadyAt3250 = 0L
+        lastReadyAt3250 = 0L
         autoArmed3250 = true
         showProcessing(false)
         tvHint.text = "FIL conservado · reencuadrá para captura frontal"
@@ -2195,6 +2215,7 @@ private class Guide75Analyzer(
 
     private var bufW3250 = 0
     private var bufH3250 = 0
+    private val tracker3250 = LiveGuideCircleChoice3250.Tracker3250()
     private data class Search3250(val circle:LiveGuideCircleChoice3250.Circle3250,val w:Int,val h:Int,val at:Long)
     @Volatile private var search3250:Search3250?=null
 
@@ -2214,7 +2235,11 @@ private class Guide75Analyzer(
     override fun analyze(
         image: ImageProxy
     ) {
-        if(!shouldAnalyze3250()) {image.close();return}
+        if(!shouldAnalyze3250()) {
+            tracker3250.reset3250("CAPTURE_BUSY")
+            image.close()
+            return
+        }
 
         var matGray3250: Mat? = null
         var work3250: Mat? = null
@@ -2224,6 +2249,7 @@ private class Guide75Analyzer(
         try {
 
             if (image.format != ImageFormat.YUV_420_888) {
+                tracker3250.reset3250("UNSUPPORTED_FRAME")
                 overlay.post {
                     overlay.clearDetectedCircle3250()
                     onReady3250(false)
@@ -2251,6 +2277,7 @@ private class Guide75Analyzer(
             // No confundir orientacion, recorte ni FIT_CENTER de Preview/Analysis.
             val bufferToSensor3250 = Matrix()
             if (!image.imageInfo.sensorToBufferTransformMatrix.invert(bufferToSensor3250)) {
+                tracker3250.reset3250("INVALID_SENSOR_TRANSFORM")
                 overlay.post {
                     overlay.clearTargetCircle3250()
                     onReady3250(false)
@@ -2317,12 +2344,14 @@ private class Guide75Analyzer(
 
             val search=search3250?.takeIf {it.w==w3250&&it.h==h3250&&SystemClock.uptimeMillis()-it.at<=1500L}
             if(search==null) {
+                tracker3250.reset3250("NO_CURRENT_SEARCH_PRIOR")
                 overlay.post {overlay.clearDetectedCircle3250();onReady3250(false)}
                 return
             }
             matGray3250 = image.toGrayMat()
 
             if (matGray3250.empty()) {
+                tracker3250.reset3250("EMPTY_GRAY_FRAME")
                 overlay.post {
                     overlay.clearDetectedCircle3250()
                     onReady3250(false)
@@ -2434,6 +2463,7 @@ private class Guide75Analyzer(
             )
 
             if (circles3250.empty()) {
+                tracker3250.reset3250("HOUGH_NO_CIRCLES")
                 overlay.post {
                     overlay.clearDetectedCircle3250()
                     onReady3250(false)
@@ -2447,7 +2477,15 @@ private class Guide75Analyzer(
                         (it[1]/scale3250).toFloat(),(it[2]/scale3250).toFloat())
                 }
             }
-            val chosen3250=LiveGuideCircleChoice3250.select3250(candidates3250,search.circle,w3250,h3250)
+            val chosen3250=tracker3250.track3250(
+                candidates3250,search.circle,w3250,h3250,SystemClock.uptimeMillis()
+            )
+            if (chosen3250 == null) {
+                Log.d("Precal/StillBlend",
+                    "LIVE_GUIDE_TRACK3250 state=${tracker3250.state3250} " +
+                    "consistentFrames=${tracker3250.consistentFrames3250} " +
+                    "candidates=${candidates3250.size} accepted=false")
+            }
             val circle3250=chosen3250?.let {doubleArrayOf(it.x3250*scale3250,it.y3250*scale3250,it.radius3250*scale3250)}
 
             if (
@@ -2494,7 +2532,9 @@ private class Guide75Analyzer(
                         "r=%.2f".format(
                             Locale.US,
                             rBuf3250
-                        )
+                        ) +
+                        " state=${tracker3250.state3250} " +
+                        "consistentFrames=${tracker3250.consistentFrames3250}"
             )
 
             overlay.post {
@@ -2534,6 +2574,7 @@ private class Guide75Analyzer(
             }
 
         } catch (t3250: Throwable) {
+            tracker3250.reset3250("ANALYZER_EXCEPTION")
 
             Log.w(
                 "Precal/StillBlend",
