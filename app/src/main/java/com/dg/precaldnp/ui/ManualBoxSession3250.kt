@@ -101,7 +101,11 @@ object ManualBoxSession3250 {
         val metricFrame3250: WorkMaskMetricFrame3250? = null,
         val bridgeContactsGlobal3250: List<PointF> = emptyList(),
         val bridgeCalibrated3250: Boolean = true,
-        val bridgeScaleFactor3250: Float = Float.NaN
+        val bridgeScaleFactor3250: Float = Float.NaN,
+        // Precal bridge never changes when the user adjusts the FACE BOX.
+        // NaN means old snapshots, not an invented corrected measurement.
+        val precalBridgeDisplayMm3250: Double = Double.NaN,
+        val precalBridgeSource3250: String = "UNAVAILABLE"
     )
     data class Fit3250(
         val ok: Boolean, val reason: String, val contour: List<PointF> = emptyList(),
@@ -142,6 +146,8 @@ object ManualBoxSession3250 {
             .put("bridgeContactsGlobal3250",pts(s.bridgeContactsGlobal3250))
             .put("bridgeCalibrated3250",s.bridgeCalibrated3250)
             .put("bridgeScaleFactor3250",s.bridgeScaleFactor3250.takeIf {it.isFinite()}?.toDouble()?:JSONObject.NULL)
+            .put("precalBridgeDisplayMm3250",s.precalBridgeDisplayMm3250.takeIf {it.isFinite()}?:JSONObject.NULL)
+            .put("precalBridgeSource3250",s.precalBridgeSource3250)
             .put("w",s.imageW).put("h",s.imageH)
             .put("hbox",s.hboxMm.toDouble())
             .put("midA",point(s.midA)).put("midB",point(s.midB))
@@ -192,7 +198,9 @@ object ManualBoxSession3250 {
                 require(it.size<=2&&it.all {p->p.x.isFinite()&&p.y.isFinite()})
             }else emptyList(),
             bridgeCalibrated3250=j.optBoolean("bridgeCalibrated3250",true),
-            bridgeScaleFactor3250=j.optDouble("bridgeScaleFactor3250",Double.NaN).toFloat()
+            bridgeScaleFactor3250=j.optDouble("bridgeScaleFactor3250",Double.NaN).toFloat(),
+            precalBridgeDisplayMm3250=j.optDouble("precalBridgeDisplayMm3250",Double.NaN),
+            precalBridgeSource3250=j.optString("precalBridgeSource3250","UNAVAILABLE")
         ).also {s->listOf(s.od,s.oi).filter {it.adjusted}.forEach {it.confirmed=fit(s,it)}}
     }catch(t:Throwable){Log.e(TAG,"snapshotLoadFailed",t);null}
     }
@@ -338,10 +346,17 @@ object ManualBoxSession3250 {
                 "MANUAL_EXPERIMENTAL_COMMON_POSE","MANUAL_BOX_COMMON_POSE_RECALIBRATED").copy(
                 bridgeSource3250=if(adjustedBridgeContacts3250.size==2)
                     "WORKMATCH_MANUAL_PLACED_FIL_SAME_POSE" else "UNAVAILABLE")
+            val bridgeForResults3250=s.precalBridgeDisplayMm3250
+                .takeIf {it.isFinite() && it>0.0} ?: m.bridgeMm
+            val bridgeSourceForResults3250=if(s.precalBridgeDisplayMm3250.isFinite()&&
+                s.precalBridgeDisplayMm3250>0.0)
+                s.precalBridgeSource3250 else m.bridgeSource3250
             Log.i(TAG,"MANUAL_BRIDGE_FIL3250 contacts="+adjustedBridgeContacts3250+
-                " mm="+m.bridgeMm+" xPxmm="+frame.pxPerMmX3250+
+                " rawFilMm="+m.bridgeMm+" displayedPrecalMm="+bridgeForResults3250+
+                " displayedSource="+bridgeSourceForResults3250+
+                " xPxmm="+frame.pxPerMmX3250+
                 " yPxmm="+frame.pxPerMmY3250+
-                " authority=ONE_COMMON_FIL_POSE noStaleContactReuse=true")
+                " authority=PRECAL_UNCHANGED_BY_MANUAL_BOX noStaleContactReuse=true")
             Log.i(TAG,"MANUAL_WORKMATCH_METRICS3250 pxmmX=${frame.pxPerMmX3250} " +
                 "pxmmY=${frame.pxPerMmY3250} scaleX=${frame.pxPerMmX3250/baseFrame.pxPerMmX3250} " +
                 "scaleY=${frame.pxPerMmY3250/baseFrame.pxPerMmY3250} commonPose=true perEyeRotation=false " +
@@ -351,8 +366,8 @@ object ManualBoxSession3250 {
                 pxPerMmOd3250=m.pxPerMmOd3250,pxPerMmOi3250=m.pxPerMmOi3250,
                 dnpOdMm=m.dnpOdMm,dnpOiMm=m.dnpOiMm,altOdMm=m.heightOdMm,altOiMm=m.heightOiMm,
                 diamUtilOdMm=m.diamUtilOdMm,diamUtilOiMm=m.diamUtilOiMm,
-                puenteMm=m.bridgeMm,puenteOmaMm3250=m.bridgeOmaMm,
-                puenteRawMm3250=m.bridgeRawMm3250,bridgeSource3250=m.bridgeSource3250,
+                puenteMm=bridgeForResults3250,puenteOmaMm3250=m.bridgeOmaMm,
+                puenteRawMm3250=m.bridgeRawMm3250,bridgeSource3250=bridgeSourceForResults3250,
                 puentePupilLineMm3250=m.bridgePupilLineMm,puenteDnpMm3250=m.bridgeDnpMm,
                 metricStatusOd3250=m.metricStatusOd3250,metricStatusOi3250=m.metricStatusOi3250,
                 metricSourceOd3250=m.metricSourceOd3250,metricSourceOi3250=m.metricSourceOi3250,
