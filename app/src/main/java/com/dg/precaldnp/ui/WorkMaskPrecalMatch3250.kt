@@ -96,8 +96,11 @@ internal object WorkMaskPrecalMatch3250 {
             "anisotropyOptimizedPerCapture=true fallback=false maskBoundsUsed=false gatedRgbBoundsUsed=false")
         val fitStart=SystemClock.elapsedRealtime()
         val rawFit=WorkMaskPrecalGeometry3250.fit3250(baseEvidence3250,template.samples,prior.pxPerMm3250,roll,
-            sourceBridgeCenter,targetAnchor,initialScale,fixedScale3250=false)
+            sourceBridgeCenter,targetAnchor,initialScale,
+            fixedScale3250=false,autoChooseAnisotropy3250=false)
         val baseRgbFitElapsedMs3250=SystemClock.elapsedRealtime()-fitStart
+        // rawFit is the free-scale ISOTROPIC optimizer winner.
+        // Anisotropy remains a separate RGB-evidence-gated proposal.
         val rawPose=rawFit.pose;val ppm=prior.pxPerMm3250
         val seedFacePpm3250=searchRoi3250.guess3250
         val rgbOptimizedPpmX3250=ppm*rawPose.sx
