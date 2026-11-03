@@ -581,7 +581,7 @@ internal object WorkMaskPrecalMatch3250 {
         val measured=frame.metrics3250(mapped[odSourceIndex].map(::global),mapped[oiSourceIndex].map(::global),
             pm.pupilOdDet,pm.pupilOiDet,pm.odOkReal,pm.oiOkReal,pm.midline3250.a,pm.midline3250.b,
             pm.pupilPick.src,bridgeContacts,
-            "EXPERIMENTAL_FULL_PHOTO_IRIS_SCALE",finalReason).copy(
+            "EXPERIMENTAL_FREE_RGB_PRECAL_POSE_SCALE",finalReason).copy(
                 bridgeSource3250=if(bridge.isFinite())"WORKMATCH_PLACED_FIL_SAME_POSE" else "UNAVAILABLE")
         val metrics=if(metricAccepted)measured else measured.copy(
             pxPerMmFaceD=Double.NaN,pxPerMmOd3250=Double.NaN,pxPerMmOi3250=Double.NaN,
@@ -601,7 +601,9 @@ internal object WorkMaskPrecalMatch3250 {
             "candidateDnpOdMm=${od.dnp} candidateDnpOiMm=${oi.dnp} " +
             "candidateHeightOdMm=${od.height} candidateHeightOiMm=${oi.height} " +
             "candidatePnOdMm=${od.pn} candidatePnOiMm=${oi.pn} " +
-            "pxPerMmX=$pxmmX pxPerMmY=$pxmmY bridgeObservedMm=$bridge experimentalMetrics=true")
+            "pxPerMmX=$pxmmX pxPerMmY=$pxmmY bridgeObservedMm=$bridge " +
+            "experimentalMetrics=true rgbFitValidated=${fit.accepted} " +
+            "rgbFitReason=${fit.reason} pupil65OnlySeed=true")
         val vertex=WorkMaskVertexEstimate3250.calculate3250(iris.faceDepthAudit3250,photo.width,
             frame.pxPerMmX3250,pm.pupilOdForRoi.x<pm.pupilOiForRoi.x,pm.odOkReal,pm.oiOkReal)
         Log.i(TAG,"phase=VERTEX_CALCULATED odMm=${vertex.odMm3250} oiMm=${vertex.oiMm3250} " +
@@ -693,7 +695,7 @@ internal object WorkMaskPrecalMatch3250 {
             .put("roiNominalWidthMm",180).put("roiNominalHeightMm",80)
             .put("roiAbovePupilFraction",.35).put("roiBelowPupilFraction",.65)
             .put("roiPxPerMm",num(searchRoi3250.guess3250))
-            .put("roiScaleSource","FULL_PHOTO_IRIS_11_7_ESTIMATE")
+            .put("roiScaleSource","PUPIL_SPAN_DIV_65_SEARCH_CROP_ONLY")
             .put("roiScaleEstimated",true).put("roiFilDimensionsUsed",false)
             .put("roiAdditionalWidthScale",1.0).put("roiClippedToImage",searchRoi3250.clipped3250)
             .put("roiRequestedBoundsLTRB",JSONArray(listOf(searchRoi3250.requestedLeft3250,
@@ -756,7 +758,7 @@ internal object WorkMaskPrecalMatch3250 {
             .put("filPoseSource","PRECAL_PLACEMENTS_COMMON_RGB_TRANSFORM")
             .put("filSourceCenters",JSONArray(template.centers.map {JSONArray(listOf(it.x,it.y))}))
             .put("filSourcePlacementPreserved",true).put("commonScaleBridgeCorrected",applyCorrection).put("bridgeUsesCommonFrontPoseOnly",true)
-            .put("metricScaleSource","ONE_COMMON_FIL_RGB_POSE_DYNAMIC_ANISO_IRIS_SEED_ESTIMATE").put("facePlanePxPerMmX",num(pxmmX))
+            .put("metricScaleSource","RGB_FREE_FIT_COMMON_PRECAL_FIL_POSE").put("facePlanePxPerMmX",num(pxmmX))
             .put("facePlanePxPerMmY",num(pxmmY)).put("metricInversePreservesBothAxes",true)
             .put("irisCenterChecks",irisAudit).put("irisCenterAuthorityChanged",true)
             .put("irisCenterMetricSource","NATIVE_CENTRAL_LANDMARK_468_473").put("irisCenterAlternative","MEAN_OF_FIVE_AUDIT_ONLY")
@@ -764,7 +766,7 @@ internal object WorkMaskPrecalMatch3250 {
             .put("matchObjective","PRECAL_TO_RGB_PARTIAL_SUPPORT").put("workMaskRole","POST_RGB_SEARCH_PRIOR_NOT_HARD_GATE")
             .put("seedAnchorSource","PRECAL_BRIDGE_TO_ROI_MIDLINE")
             .put("seedPrecalBridgeCenter",xy(sourceBridgeCenter)).put("seedTargetRoi",xy(targetAnchor))
-            .put("seedScaleSource","FULL_PHOTO_IRIS_11_7_ESTIMATE")
+            .put("seedScaleSource","PUPIL_SPAN_DIV_65_SEARCH_INITIALIZATION_ONLY")
             .put("seedScale",num(initialScale)).put("seedScaleEstimated",true)
             .put("seedSourceToRoiAffine2x3",JSONArray(fit.seedPose.matrix()))
             .put("workMaskBoundsUsedForSeed",false).put("gatedRgbBoundsUsedForSeed",false)
@@ -850,7 +852,10 @@ internal object WorkMaskPrecalMatch3250 {
             .put("manualSnapshotReady",manualSnapshot!=null).put("resultsCropUri",resultCrop?:JSONObject.NULL)
             .put("bridgeSourceDefinition","PLACED_FIL_NASAL_EXTREMA_FROM_PRECAL_TEMPLATE")
             .put("bridgeDefinition","SAME_COMMON_POSE_AND_INVERSE_AS_DNP_HEIGHT")
-            .put("rgbMatchAccepted",fit.accepted).put("experimentalMetricsAvailable",metricAccepted)
+            .put("rgbMatchAccepted",fit.accepted)
+            .put("rgbFitValidated",fit.accepted)
+            .put("rgbUnvalidatedMetricsAreExperimental",!fit.accepted&&metricAccepted)
+            .put("experimentalMetricsAvailable",metricAccepted)
             .put("sourceFilBridgeMm",num(sourceBridge)).put("bridgeObservedSourceLeftRoi",xy(observedLeft))
             .put("bridgeObservedSourceRightRoi",xy(observedRight))
             .put("sourceObservedBridgeMm",num(sourceObservedBridge))
