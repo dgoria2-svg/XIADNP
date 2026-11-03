@@ -104,7 +104,9 @@ internal object WorkMaskPrecalMatch3250 {
         val bridgeCos3250=BridgeFilCosEdgeMap3250.build3250(
             baseEvidence3250,template.fils,listOf(template.bridgeLeft,template.bridgeRight),
             rawPose,searchRoi3250.guess3250)
-        val evidence=if(bridgeCos3250.addedPixels3250>0) {
+        // V8 receives ONLY ordered FIL-tracked RGB evidence, not an OR with
+        // global eye/eyebrow/reflection edges. Never silently fall back.
+        val evidence=run {
             val w3250=baseEvidence3250.roi3250.width()
             val h3250=baseEvidence3250.roi3250.height()
             val inverse3250=org.opencv.core.Mat(h3250,w3250,org.opencv.core.CvType.CV_8UC1)
@@ -119,13 +121,18 @@ internal object WorkMaskPrecalMatch3250 {
                 dist3250.get(0,0,field3250)
                 baseEvidence3250.copy(edges3250=bridgeCos3250.combined3250,
                     distances3250=field3250,
-                    edgeCount3250=baseEvidence3250.edgeCount3250+bridgeCos3250.addedPixels3250)
+                    edgeCount3250=bridgeCos3250.guidedPixels3250)
             } finally {dist3250.release();inverse3250.release()}
-        } else baseEvidence3250
+        }
         Log.i(TAG,"phase=FIL_CURVE_COS_EDGEMAP " +
             "source=ORIGINAL_RGB_PRE_NMS filRole=FULL_CURVE_AND_CORNER_NORMAL_GUIDE " +
             "poseSource=BASE_RGB_MATCH scaleAuthority=false maskGate=false " +
             "corridorPx=${bridgeCos3250.radiusPx3250} " +
+            "filSamplesWithCandidates=${bridgeCos3250.candidateSamples3250} " +
+            "selectedSamplePixels=${bridgeCos3250.observedSamples3250} " +
+            "supportedRuns=${bridgeCos3250.supportedRuns3250} " +
+            "selectedEye0=${bridgeCos3250.perEyePixels3250[0]} " +
+            "selectedEye1=${bridgeCos3250.perEyePixels3250[1]} " +
             "corridorPixels=${bridgeCos3250.corridorPixels3250} " +
             "orientationCompatible=${bridgeCos3250.orientationCompatible3250} " +
             "nmsCandidates=${bridgeCos3250.nmsCandidates3250} " +
@@ -134,6 +141,7 @@ internal object WorkMaskPrecalMatch3250 {
             "outsideMaskAdded=${bridgeCos3250.outsideWorkMaskAdded3250} " +
             "verticesOD=${bridgeCos3250.vertices3250.count { it.eyeIndex3250==0 }} " +
             "verticesOI=${bridgeCos3250.vertices3250.count { it.eyeIndex3250==1 }} " +
+            "globalBinaryUnion=false fallback=false " +
             "bridgeIdentityVerified=false metricAuthority=false")
         for(vertex3250 in bridgeCos3250.vertices3250) {
             Log.i(TAG,"phase=FIL_CURVE_VERTEX eyeIndex=${vertex3250.eyeIndex3250} " +
@@ -154,10 +162,12 @@ internal object WorkMaskPrecalMatch3250 {
                 finally {bmp3250.recycle()}
             }
             saveBinary3250(baseEvidence3250.edges3250,"RGB_BINARY_UNGUIDED")
-            saveBinary3250(bridgeCos3250.guided3250,"RGB_FIL_CURVE_COS")
             saveBinary3250(evidence.edges3250,"RGB_BINARY_FIL_COS")
         }.onFailure {Log.e(TAG,"phase=FIL_CURVE_COS_DRAW_FAILED",it)}
-        // Independent RGB input for the V8 experiment: full ROI, never mask-clipped.
+        require(bridgeCos3250.guidedPixels3250>=6) {
+            "FIL_CURVE_RGB_INSUFFICIENT_EVIDENCE_NO_FALLBACK"
+        }
+        // FIL-tracked real RGB input for V8, without the global edge-clutter union.
         val v8RgbPolys3250=com.dg.precaldnp.vision.EdgeMapPolylineDebug3250.extractAll3250(
             evidence.edges3250,evidence.roi3250.width(),evidence.roi3250.height(),
             evidence.roi3250.left,evidence.roi3250.top,
@@ -165,14 +175,14 @@ internal object WorkMaskPrecalMatch3250 {
         val insideMaskRgb3250=evidence.edges3250.indices.count { i ->
             evidence.edges3250[i].toInt()!=0 && evidence.mask3250[i].toInt()!=0
         }
-        Log.i(TAG,"phase=V8_RGB_ROI_INPUT experimental=true source=RGB_FULL_ROI " +
+        Log.i(TAG,"phase=V8_RGB_ROI_INPUT experimental=true source=RGB_FIL_CURVE_TRACKED " +
             "maskRole=SEARCH_PRIOR_NOT_CLIP edges=${evidence.edgeCount3250} " +
             "insideMask=$insideMaskRgb3250 outsideMask=${evidence.edgeCount3250-insideMaskRgb3250} " +
             "polylines=${v8RgbPolys3250.polylines.size} " +
             "points=${v8RgbPolys3250.polylines.sumOf { it.pointCount }} " +
             "v8SolverConnected=false metricAuthority=false")
-        // Actual V8 radial engine: compare all RGB ROI polylines against a
-        // mask-prioritized first pass. Both use the SAME independent RGB evidence.
+        // Actual V8 radial engine: compare FIL-tracked RGB polylines against a
+        // mask-prioritized first pass. Both use the SAME FIL-tracked RGB evidence.
         // Outside-mask contours remain eligible in the full-ROI comparison.
         fun runV8Shadow3250(label3250:String,
             polys3250:List<com.dg.precaldnp.vision.EdgeMapPolylineDebug3250.Polyline3250>,
@@ -220,7 +230,7 @@ internal object WorkMaskPrecalMatch3250 {
             val all3250=runV8Shadow3250("FULL_ROI",v8RgbPolys3250.polylines,side3250,pupil3250)
             val prior3250=runV8Shadow3250("PRIOR_FIRST",v8PriorPolys3250,side3250,pupil3250)
             Log.i(TAG,"phase=V8_MASK_PRIOR_COMPARE side=$side3250 shadow=true " +
-                "rgbSource=FULL_ROI maskRole=PRIOR_FIRST_NOT_HARD_GATE " +
+                "rgbSource=FIL_CURVE_TRACKED maskRole=PRIOR_FIRST_NOT_HARD_GATE " +
                 "allPolys=${v8RgbPolys3250.polylines.size} priorPolys=${v8PriorPolys3250.size} " +
                 "fullFirst=${all3250.raysWithFirst3250} fullSecond=${all3250.raysWithSecond3250} " +
                 "priorFirst=${prior3250.raysWithFirst3250} priorSecond=${prior3250.raysWithSecond3250} " +
@@ -675,7 +685,7 @@ internal object WorkMaskPrecalMatch3250 {
             .put("candidateMetrics",candidateMetrics)
             .put("metricCoordinates","PRECAL_REFERENCE_PLANE_FROM_FINAL_RGB_POSE_AND_SELECTED_FIL")
             .put("diagnosticImageLayout","SEPARATE_FILES").put("combinedMatchImageSaved",false)
-            .put("diagnosticImageSuffixes",JSONArray(maskStageSuffixes+listOf("RGB_BINARY","RGB_VETO","PRECAL_FIL","RGB_MATCH","FIL_RGB")))
+            .put("diagnosticImageSuffixes",JSONArray(maskStageSuffixes+listOf("RGB_BINARY_UNGUIDED","RGB_BINARY_FIL_COS","RGB_BINARY","RGB_VETO","PRECAL_FIL","RGB_MATCH","FIL_RGB")))
             .put("maskStageImageHeaderPx",0)
             .put("roiImageHeaderPx",64).put("resultAnnotatedSuffix","FIL_RGB")
             .put("clinicalValidation",false).put("oldPathsExecuted",false).put("tinyExecuted",false)
