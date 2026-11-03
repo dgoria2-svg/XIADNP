@@ -481,6 +481,56 @@ internal object WorkMaskPrecalMatch3250 {
         fun xy(p:PointF?)=if(p==null)JSONObject.NULL else JSONArray(listOf(num(p.x),num(p.y)))
         val sourceLeft=if(template.centers[0].x<template.centers[1].x)0 else 1
         val sourceRight=1-sourceLeft
+        // Re-read the ORIGINAL normalized Precal edge binary. The screenshot
+        // and RGB guide are never valid measurements of nasal material thickness.
+        val nasalThickness3250=runCatching {
+            val rawUri3250=requireNotNull(prior.rawBinaryUri3250) {
+                "PRECAL_NASAL_RAW_BINARY_UNAVAILABLE"
+            }
+            val b3250=ctx.contentResolver.openInputStream(Uri.parse(rawUri3250)).use { stream3250 ->
+                requireNotNull(BitmapFactory.decodeStream(requireNotNull(stream3250),null,
+                    BitmapFactory.Options().apply {inScaled=false}))
+            }
+            try {
+                require(b3250.width==prior.width3250 && b3250.height==prior.height3250) {
+                    "PRECAL_NASAL_BINARY_DIMENSION_MISMATCH"
+                }
+                val w3250=b3250.width;val h3250=b3250.height
+                val pixels3250=IntArray(w3250*h3250)
+                b3250.getPixels(pixels3250,0,w3250,0,0,w3250,h3250)
+                val raw3250=ByteArray(pixels3250.size) { ix3250 ->
+                    if(Color.red(pixels3250[ix3250])>127) 1 else 0
+                }
+                fun points3250(index3250:Int)=sourceFils[index3250].map {
+                    PrecalNasalThickness3250.Point3250(it.x,it.y)
+                }
+                PrecalNasalThickness3250.measure3250(raw3250,w3250,h3250,prior.pxPerMm3250,
+                    points3250(sourceLeft),points3250(sourceRight),prior.bridgeGapMm3250)
+            }finally {b3250.recycle()}
+        }.onFailure {Log.w(TAG,"phase=PRECAL_NASAL_THICKNESS readError=${it.message} "+
+            "correctionApplied=false fallback=EXPLICIT_UNCORRECTED_PRECAL",it)}.getOrNull()
+        val correctedBridge3250=nasalThickness3250?.bridgeCorrectedMm3250
+            ?.takeIf {it.isFinite() && it>0f}
+        val displayBridge3250=correctedBridge3250?.toDouble()?:prior.bridgeGapMm3250.toDouble()
+        val displayBridgeSource3250=if(correctedBridge3250!=null)
+            "PRECAL_NASAL_HALF_WALL_ESTIMATE_UNVALIDATED"
+            else "PRECAL_UNCORRECTED_NASAL_WALL_NOT_VERIFIED"
+        Log.i(TAG,"phase=PRECAL_NASAL_THICKNESS source=ORIGINAL_PRECAL_BINARY "+
+            "precalPxmm=${prior.pxPerMm3250} "+
+            "leftMm=${nasalThickness3250?.left3250?.thicknessMm3250} "+
+            "rightMm=${nasalThickness3250?.right3250?.thicknessMm3250} "+
+            "leftSupport=${nasalThickness3250?.left3250?.supportRows3250}/"+
+            "${nasalThickness3250?.left3250?.testedRows3250} "+
+            "rightSupport=${nasalThickness3250?.right3250?.supportRows3250}/"+
+            "${nasalThickness3250?.right3250?.testedRows3250} "+
+            "leftReason=${nasalThickness3250?.left3250?.reason3250} "+
+            "rightReason=${nasalThickness3250?.right3250?.reason3250} "+
+            "halfWallFactor=${PrecalNasalThickness3250.GROOVE_FRACTION3250} "+
+            "offsetSumMm=${nasalThickness3250?.correctionMm3250} "+
+            "basePrecalMm=${prior.bridgeGapMm3250} "+
+            "correctedMm=$displayBridge3250 accepted=${correctedBridge3250!=null} "+
+            "status=${nasalThickness3250?.status3250 ?: "SOURCE_UNAVAILABLE"} "+
+            "filUnchanged=true dnpHeightUnaffected=true omaFilUnchanged=true")
         val leftNasal=template.bridgeLeft;val rightNasal=template.bridgeRight
         val radius=max(2f,.8f*ppm*max(rawPose.sx,rawPose.sy))
         val observedLeft=WorkMaskPrecalGeometry3250.observed3250(rawPose.map(leftNasal),evidence,radius)
@@ -582,7 +632,11 @@ internal object WorkMaskPrecalMatch3250 {
             pm.pupilOdDet,pm.pupilOiDet,pm.odOkReal,pm.oiOkReal,pm.midline3250.a,pm.midline3250.b,
             pm.pupilPick.src,bridgeContacts,
             "EXPERIMENTAL_FREE_RGB_PRECAL_POSE_SCALE",finalReason).copy(
-                bridgeSource3250=if(bridge.isFinite())"WORKMATCH_PLACED_FIL_SAME_POSE" else "UNAVAILABLE")
+                // Results uses the calibrated Precal gap + measured half-wall
+                // hypothesis. Preserve the placed-FIL gap for audits and OMA.
+                bridgeMm=displayBridge3250,
+                bridgeRawMm3250=bridge.toDouble(),
+                bridgeSource3250=displayBridgeSource3250)
         val metrics=if(metricAccepted)measured else measured.copy(
             pxPerMmFaceD=Double.NaN,pxPerMmOd3250=Double.NaN,pxPerMmOi3250=Double.NaN,
             dnpOdMm=Double.NaN,dnpOiMm=Double.NaN,dnpTotalMm=Double.NaN,npdMm=Double.NaN,
@@ -596,7 +650,10 @@ internal object WorkMaskPrecalMatch3250 {
             .put("heightOdMm",num(od.height)).put("heightOiMm",num(oi.height))
             .put("pnOdMm",num(od.pn)).put("pnOiMm",num(oi.pn))
             .put("diamUtilOdMm",num(od.diameter)).put("diamUtilOiMm",num(oi.diameter))
-            .put("bridgeObservedMm",num(bridge)).put("posePxPerMmX",num(pxmmX)).put("posePxPerMmY",num(pxmmY))
+            .put("bridgeObservedMm",num(bridge))
+            .put("bridgeDisplayedMm",num(displayBridge3250))
+            .put("bridgeDisplayedSource",displayBridgeSource3250)
+            .put("posePxPerMmX",num(pxmmX)).put("posePxPerMmY",num(pxmmY))
         Log.i("WORKMATCH_METRICS3250","accepted=$metricAccepted reason=$finalReason mode=$mode " +
             "candidateDnpOdMm=${od.dnp} candidateDnpOiMm=${oi.dnp} " +
             "candidateHeightOdMm=${od.height} candidateHeightOiMm=${oi.height} " +
@@ -680,7 +737,10 @@ internal object WorkMaskPrecalMatch3250 {
                 }}finally {if(editableCrop!==photo&&editableCrop!==crop)editableCrop.recycle()}
                 ManualBoxSession3250.save(ctx,ManualBoxSession3250.Session3250(photo.width,photo.height,
                     fil.hboxFromPts.toFloat(),pm.midline3250.a,pm.midline3250.b,pm.odOkReal,pm.oiOkReal,
-                    pm.pupilPick.src,odEye,oiEye,photoRect.left,photoRect.top,jpeg,frame,bridgeContacts,applyCorrection,bridgeScale))
+                    pm.pupilPick.src,odEye,oiEye,photoRect.left,photoRect.top,jpeg,frame,bridgeContacts,
+                    applyCorrection,bridgeScale,
+                    precalBridgeDisplayMm3250=displayBridge3250,
+                    precalBridgeSource3250=displayBridgeSource3250))
             }
         }.onFailure {Log.e(TAG,"manualSnapshotFailed",it)}.getOrNull()else null
         val resultCrop=DnpResultsRoiRenderer3250.renderAndSaveFinalRois3250(ctx,photo,pm,finalFit,metrics,
@@ -856,7 +916,21 @@ internal object WorkMaskPrecalMatch3250 {
             .put("rgbFitValidated",fit.accepted)
             .put("rgbUnvalidatedMetricsAreExperimental",!fit.accepted&&metricAccepted)
             .put("experimentalMetricsAvailable",metricAccepted)
-            .put("sourceFilBridgeMm",num(sourceBridge)).put("bridgeObservedSourceLeftRoi",xy(observedLeft))
+            .put("sourceFilBridgeMm",num(sourceBridge))
+            .put("precalBridgeRawMm",num(prior.bridgeGapMm3250))
+            .put("precalBridgeCorrectedMm",num(displayBridge3250))
+            .put("precalBridgeCorrectionApplied",correctedBridge3250!=null)
+            .put("precalNasalLeftThicknessMm",nasalThickness3250?.left3250?.thicknessMm3250?.let(::num)?:JSONObject.NULL)
+            .put("precalNasalRightThicknessMm",nasalThickness3250?.right3250?.thicknessMm3250?.let(::num)?:JSONObject.NULL)
+            .put("precalNasalLeftSupportRows",nasalThickness3250?.left3250?.supportRows3250 ?: 0)
+            .put("precalNasalRightSupportRows",nasalThickness3250?.right3250?.supportRows3250 ?: 0)
+            .put("precalNasalLeftReason",nasalThickness3250?.left3250?.reason3250 ?: "SOURCE_UNAVAILABLE")
+            .put("precalNasalRightReason",nasalThickness3250?.right3250?.reason3250 ?: "SOURCE_UNAVAILABLE")
+            .put("precalNasalCorrectionMm",nasalThickness3250?.correctionMm3250?.let(::num)?:JSONObject.NULL)
+            .put("precalNasalHalfWallFraction",PrecalNasalThickness3250.GROOVE_FRACTION3250.toDouble())
+            .put("bridgeDisplayedSource",displayBridgeSource3250)
+            .put("precalNasalHypothesisClinicalValidation",false)
+            .put("bridgeObservedSourceLeftRoi",xy(observedLeft))
             .put("bridgeObservedSourceRightRoi",xy(observedRight))
             .put("sourceObservedBridgeMm",num(sourceObservedBridge))
             .put("precalObservedBridgeSourceLeft",xy(leftNasal)).put("precalObservedBridgeSourceRight",xy(rightNasal))
