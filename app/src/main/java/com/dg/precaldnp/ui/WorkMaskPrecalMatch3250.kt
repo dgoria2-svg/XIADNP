@@ -906,14 +906,10 @@ internal object WorkMaskPrecalMatch3250 {
                 canvas.drawText("FIL RGB PREVIEW | X*1.015 Y*1.010 | bridge anchor unchanged",8f,(filTop-45).toFloat(),paint)
                 canvas.drawText("Dim orange=original | Yellow=adjusted | RGB binary=white",8f,(filTop-26).toFloat(),paint)
                 canvas.drawText("DIAGNOSTIC ONLY | original pose/metrics unchanged",8f,(filTop-7).toFloat(),paint)
-                try {
-                    canvas.drawBitmap(filBinary3250,0f,filTop.toFloat(),null)
-                } catch (unused3250:IllegalStateException) {
-                    // Bitmap was recycled by the ordinary panel renderer.
-                    val pixels3250=Bitmap.createBitmap(rgbBinaryPixels3250,w,h,Bitmap.Config.ARGB_8888)
-                    try {canvas.drawBitmap(pixels3250,0f,filTop.toFloat(),null)}
-                    finally {pixels3250.recycle()}
-                }
+                val previewBinary3250=Bitmap.createBitmap(
+                    rgbBinaryPixels3250,w,h,Bitmap.Config.ARGB_8888)
+                try {canvas.drawBitmap(previewBinary3250,0f,filTop.toFloat(),null)}
+                finally {previewBinary3250.recycle()}
                 paint.style=Paint.Style.STROKE
                 paint.strokeWidth=1f
                 paint.color=Color.rgb(150,95,10)
