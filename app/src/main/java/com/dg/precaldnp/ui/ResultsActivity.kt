@@ -514,20 +514,6 @@ class ResultsActivity : ComponentActivity() {
                 vertexNumber3250(r.vertexCalculatedOdMm3250),vertexNumber3250(r.vertexCalculatedOiMm3250))
         val editable3250=ManualBoxSession3250.load(manualSessionPath3250)
         findViewById<WorkMaskMetricDiagramView3250>(R.id.metricDiagram3250).bind3250(editable3250,r)
-        editable3250?.let {s->
-            if(s.metricFrame3250!=null) {
-                val pose=ManualBoxSession3250.composition3250(s)
-                val base=s.metricFrame3250
-                val bridge=s.bridgeScaleFactor3250.takeIf {it.isFinite()}?:1f
-                val x=bridge*(pose?.frame3250?.pxPerMmX3250?:base.pxPerMmX3250)/base.pxPerMmX3250
-                val y=bridge*(pose?.frame3250?.pxPerMmY3250?:base.pxPerMmY3250)/base.pxPerMmY3250
-                val state=getString(if(!s.bridgeScaleFactor3250.isFinite())R.string.results_pose_scale_unavailable
-                    else if(s.bridgeCalibrated3250)R.string.results_pose_bridge_applied else R.string.results_pose_bridge_not_applied)
-                findViewById<TextView>(R.id.tvDepth3250).append("\n"+getString(R.string.results_pose_scale_fmt,
-                    String.format(Locale.US,"%+.2f",(x-1)*100),String.format(Locale.US,"%+.2f",(y-1)*100),state))
-            }
-        }
-
         fun f(x: Double): String =
             if (x.isFinite()) String.format(Locale.US, "%.2f", x) else "-"
 
@@ -578,9 +564,6 @@ class ResultsActivity : ComponentActivity() {
         cell(R.id.cellBridge, R.string.results_frame_bridge,
             r.puenteMm)
 
-        // Puente DNP: diagnóstico diferenciado, no sustituye al OMA.
-        cell(R.id.cellBridgeDnp, R.string.results_frame_bridge_dnp,
-            r.puenteDnpMm3250)
     }
     private fun buildMetricsText(r: MeasurementResult, orderId: String?): String {
         fun f(x: Double) = if (x.isFinite()) String.format(Locale.US, "%.2f", x) else "-"
