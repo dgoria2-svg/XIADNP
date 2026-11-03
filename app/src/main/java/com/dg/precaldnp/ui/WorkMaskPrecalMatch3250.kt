@@ -92,12 +92,26 @@ internal object WorkMaskPrecalMatch3250 {
             "sourceBridge=(${sourceBridgeCenter.x},${sourceBridgeCenter.y}) " +
             "targetRoi=(${targetAnchor.x},${targetAnchor.y}) " +
             "scaleSource=PUPIL_SPAN_DIV_65_GUESS initialScale=$initialScale " +
-            "initialIsotropicScaleFixed=true anisotropyOptimizedPerCapture=true fallback=false maskBoundsUsed=false gatedRgbBoundsUsed=false")
+            "initialIsotropicScaleFixed=false isotropicScaleOptimizedAgainstOriginalRGB=true " +
+            "anisotropyOptimizedPerCapture=true fallback=false maskBoundsUsed=false gatedRgbBoundsUsed=false")
         val fitStart=SystemClock.elapsedRealtime()
         val rawFit=WorkMaskPrecalGeometry3250.fit3250(baseEvidence3250,template.samples,prior.pxPerMm3250,roll,
-            sourceBridgeCenter,targetAnchor,initialScale,fixedScale3250=true)
+            sourceBridgeCenter,targetAnchor,initialScale,fixedScale3250=false)
         val baseRgbFitElapsedMs3250=SystemClock.elapsedRealtime()-fitStart
         val rawPose=rawFit.pose;val ppm=prior.pxPerMm3250
+        val seedFacePpm3250=searchRoi3250.guess3250
+        val rgbOptimizedPpmX3250=ppm*rawPose.sx
+        val rgbOptimizedPpmY3250=ppm*rawPose.sy
+        val observedPupilSpanPx3250=abs(pm.pupilOdForRoi.x-pm.pupilOiForRoi.x)
+        val optimizedDnpSpanMm3250=observedPupilSpanPx3250/rgbOptimizedPpmX3250
+        Log.i(TAG,"phase=RGB_SCALE_INDEPENDENCE " +
+            "pupilSpanPx=$observedPupilSpanPx3250 " +
+            "seedBy65Pxmm=$seedFacePpm3250 " +
+            "rgbOptimizedPxmmX=$rgbOptimizedPpmX3250 rgbOptimizedPxmmY=$rgbOptimizedPpmY3250 " +
+            "observedPupilSpanDivRgbScaleMm=$optimizedDnpSpanMm3250 " +
+            "ratioOptimizedTo65Seed=${rgbOptimizedPpmX3250/seedFacePpm3250} " +
+            "fitReason=${rawFit.reason} fitAccepted=${rawFit.accepted} " +
+            "roiSourceStillPupilDiv65=true metricSourceNo65Lock=true noFallback=true")
         // RGB-optimized anisotropy: source FIL and nasal bridge anchor stay
         // unchanged. The factors are recomputed independently per capture.
         val applyCorrection=false // bridge is not independently calibrated
@@ -155,6 +169,8 @@ internal object WorkMaskPrecalMatch3250 {
             "insideWorkMask=${bandSelection3250.insideWorkMask3250} " +
             "outsideWorkMask=${bandSelection3250.outsideWorkMask3250} " +
             "nasalSelected=${bandSelection3250.nasalSelected3250} " +
+            "nasalVerticalOnlySelected=${bandSelection3250.nasalVerticalOnlySelected3250} " +
+            "nasalPatchHalfHeightMm=10.0 nasalEndMarginMm=2.0 " +
             "eyePolygons=${bandSelection3250.eyesPolys3250} " +
             "browPolygons=${bandSelection3250.browsPolys3250} " +
             "eyeVeto=${if(bandSelection3250.eyesPolys3250>0)"ACTIVE" else "MISSING"} " +
@@ -233,7 +249,9 @@ internal object WorkMaskPrecalMatch3250 {
             saveBinary3250(baseEvidence3250.edges3250,"RGB_BINARY_UNGUIDED")
             saveBinary3250(evidence.edges3250,"RGB_BINARY_FIL_BAND_3MM")
             saveBinary3250(bandSelection3250.filBand3250,"RGB_FIL_CORRIDOR_3MM")
-            saveBinary3250(bandSelection3250.nasalBand3250,"RGB_NASAL_CORRIDOR_3MM")
+            saveBinary3250(bandSelection3250.nasalLine3250,"RGB_NASAL_LINE_3MM")
+            saveBinary3250(bandSelection3250.nasalPatch3250,"RGB_BRIDGE_PATCH_2D_10MM")
+            saveBinary3250(bandSelection3250.nasalBand3250,"RGB_BRIDGE_SUPPORT_UNION")
             saveBinary3250(bandSelection3250.eyeMask3250,"RGB_EYE_VETO")
             saveBinary3250(bandSelection3250.browMask3250,"RGB_BROW_SOFT")
             saveBinary3250(bridgeCos3250.guided3250,"RGB_BINARY_FIL_COS_LEGACY_AUDIT")
@@ -505,6 +523,7 @@ internal object WorkMaskPrecalMatch3250 {
             "factor=$bridgeScale applied=$applyCorrection candidateFactor=$bridgeCandidateScale decision=$bridgeDecision " +
             "candidateAvailable=$bridgeEligible candidateRgbCoverage=${bridgeCandidateFit?.coverage} rawPxmmX=${ppm*rawPose.sx} " +
             "finalPxmmX=${frame.pxPerMmX3250} finalPxmmY=${frame.pxPerMmY3250} " +
+            "seedPupil65Pxmm=$seedFacePpm3250 rgbScaleFreeFit=true " +
             "rawRgbCoverage=${rawFit.coverage} finalRgbCoverage=${fit.coverage} independentBridgeValidation=false zApplied=false")
         Log.i(TAG,"phase=PLACED_FIL_BRIDGE source=FIL_NASAL_EXTREMA " +
             "sourceLeft="+leftFilContact3250+" sourceRight="+rightFilContact3250+
@@ -688,7 +707,16 @@ internal object WorkMaskPrecalMatch3250 {
             .put("anisotropyApplied",anisoApplied3250).put("anisotropyDecision",bridgeDecision).put("anisotropyFactorXApplied",num(poseFactorX3250))
             .put("anisotropyFactorYApplied",num(poseFactorY3250))
             .put("anisotropyDiagnosticOnly",false)
-            .put("initialPoseScaleFixed",true).put("fallbackUsed",false)
+            .put("initialPoseScaleFixed",false)
+            .put("sourceScaleSeed","PUPIL_SPAN_DIV_65_SEARCH_SEED_ONLY")
+            .put("rgbScaleOptimizedFromOriginalEvidence",true)
+            .put("metricScaleLockedTo65Mm",false)
+            .put("pupilSpanRawPx",num(observedPupilSpanPx3250))
+            .put("seedBy65Pxmm",num(seedFacePpm3250))
+            .put("rgbOptimizedPxmmX",num(rgbOptimizedPpmX3250))
+            .put("rgbOptimizedPxmmY",num(rgbOptimizedPpmY3250))
+            .put("pupilSpanDivOptimizedScaleMm",num(optimizedDnpSpanMm3250))
+            .put("fallbackUsed",false)
             .put("poseBeforeAnisotropySourceToRoiAffine2x3",JSONArray(rawPose.matrix()))
             .put("baseRgbScoreBefore",num(baselineRecheck3250.coincidenceScore))
             .put("baseRgbScoreAfter",num(fit.coincidenceScore))
@@ -754,6 +782,10 @@ internal object WorkMaskPrecalMatch3250 {
             .put("filBandSelectedLeftHalf",selectedLeftHalf3250)
             .put("filBandSelectedRightHalf",selectedRightHalf3250)
             .put("filBandSelectedNasal",bandSelection3250.nasalSelected3250)
+            .put("filBandSelectedNasalVerticalOnly",bandSelection3250.nasalVerticalOnlySelected3250)
+            .put("nasalPatchHalfHeightMm",10.0)
+            .put("nasalPatchEndMarginMm",2.0)
+            .put("nasalSupportMode","NASAL_LINE_3MM_OR_VERTICAL_2D_PATCH")
             .put("filBandEyeVetoRemoved",bandSelection3250.eyeRejected3250)
             .put("filBandBrowSoftRemoved",bandSelection3250.browRejected3250)
             .put("filBandEyePolygons",bandSelection3250.eyesPolys3250)
@@ -825,7 +857,7 @@ internal object WorkMaskPrecalMatch3250 {
             .put("candidateMetrics",candidateMetrics)
             .put("metricCoordinates","PRECAL_REFERENCE_PLANE_FROM_FINAL_RGB_POSE_AND_SELECTED_FIL")
             .put("diagnosticImageLayout","SEPARATE_FILES").put("combinedMatchImageSaved",false)
-            .put("diagnosticImageSuffixes",JSONArray(maskStageSuffixes+listOf("RGB_BINARY_UNGUIDED","RGB_BINARY_FIL_BAND_3MM","RGB_FIL_CORRIDOR_3MM","RGB_NASAL_CORRIDOR_3MM","RGB_EYE_VETO","RGB_BROW_SOFT","RGB_BINARY_FIL_COS_LEGACY_AUDIT","RGB_BINARY","RGB_VETO","PRECAL_FIL","RGB_MATCH","FIL_RGB","FIL_RGB_ANISO_DYNAMIC")))
+            .put("diagnosticImageSuffixes",JSONArray(maskStageSuffixes+listOf("RGB_BINARY_UNGUIDED","RGB_BINARY_FIL_BAND_3MM","RGB_FIL_CORRIDOR_3MM","RGB_NASAL_LINE_3MM","RGB_BRIDGE_PATCH_2D_10MM","RGB_BRIDGE_SUPPORT_UNION","RGB_EYE_VETO","RGB_BROW_SOFT","RGB_BINARY_FIL_COS_LEGACY_AUDIT","RGB_BINARY","RGB_VETO","PRECAL_FIL","RGB_MATCH","FIL_RGB","FIL_RGB_ANISO_DYNAMIC")))
             .put("maskStageImageHeaderPx",0)
             .put("roiImageHeaderPx",64).put("resultAnnotatedSuffix","FIL_RGB")
             .put("clinicalValidation",false).put("oldPathsExecuted",false).put("tinyExecuted",false)
