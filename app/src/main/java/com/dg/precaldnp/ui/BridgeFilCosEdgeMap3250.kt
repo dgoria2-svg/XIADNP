@@ -8,10 +8,12 @@ import kotlin.math.*
  * contour of each rim, including smooth arcs and angular vertices. It supplies
  * an expected normal and expected turning angle, not synthetic RGB evidence.
  *
- * Global Di Zenzo evidence is retained unchanged. WorkMask is never a gate.
+ * Original global Di Zenzo evidence is kept for audit; only tracked RGB evidence
+ * is returned for V8. WorkMask is never a gate.
  * The projected pose is a search hypothesis, not a calibrated metric scale.
  */
 internal object BridgeFilCosEdgeMap3250 {
+    private data class CurveSample3250(val x:Float,val y:Float,val nx:Float,val ny:Float)
     data class Vertex3250(
         val eyeIndex3250: Int,
         val x3250: Float,
@@ -30,7 +32,11 @@ internal object BridgeFilCosEdgeMap3250 {
         val addedPixels3250: Int,
         val outsideWorkMaskAdded3250: Int,
         val radiusPx3250: Int,
-        val vertices3250: List<Vertex3250>
+        val vertices3250: List<Vertex3250>,
+        val candidateSamples3250: Int,
+        val observedSamples3250: Int,
+        val supportedRuns3250: Int,
+        val perEyePixels3250: IntArray
     )
 
     fun build3250(
@@ -62,6 +68,7 @@ internal object BridgeFilCosEdgeMap3250 {
         val normalX = FloatArray(n)
         val normalY = FloatArray(n)
         val vertices = ArrayList<Vertex3250>()
+        val trackSamples3250 = Array(2) { ArrayList<CurveSample3250>() }
 
         for (eye in 0..1) {
             val points = sourceFils3250[eye].map(pose3250::map)
@@ -124,6 +131,14 @@ internal object BridgeFilCosEdgeMap3250 {
                 val invLen = 1f / sqrt(len2)
                 val nx = -dy * invLen
                 val ny = dx * invLen
+                // Arc-length ordered samples: ~1 RGB pixel per step. The FIL
+                // predicts where a smooth arc continues or a corner turns.
+                val steps3250 = max(1, ceil(sqrt(len2.toDouble())).toInt())
+                for(k3250 in 0 until steps3250) {
+                    val f3250 = k3250.toFloat()/steps3250
+                    trackSamples3250[eye].add(CurveSample3250(
+                        a.x+dx*f3250,a.y+dy*f3250,nx,ny))
+                }
                 val left = floor(min(a.x, b.x) - radius).toInt().coerceAtLeast(1)
                 val right = ceil(max(a.x, b.x) + radius).toInt().coerceAtMost(w - 2)
                 val top = floor(min(a.y, b.y) - radius).toInt().coerceAtLeast(1)
@@ -181,61 +196,166 @@ internal object BridgeFilCosEdgeMap3250 {
             }
         }
 
-        // Follow each observed line through smooth arcs AND angular vertices.
-        // Compare the observed turn to the turn predicted by the two FIL arms.
-        // Smooth portions retain the original 55-degree rule; at a true corner
-        // a larger directional change is accepted only if the FIL also turns.
-        val visited = BooleanArray(n)
+
+        // One ordered RGB trajectory per physical Precal FIL.
+        // Each state is a signed offset along a FIL normal, or MISSING.
+        // A real local maximum, P99-normalized strength >=40 and cosine
+        // agreement with the FIL normal are required for every white pixel.
+        // Viterbi chooses a sequence; unlike the former union, unrelated
+        // eye/eyebrow/glare edges are NOT copied from the global EdgeMap.
         val out = ByteArray(n)
-        val queue = IntArray(n)
-        val cornerAllowanceDeg = 55.0
-        for (seed in 0 until n) {
-            if (visited[seed] || guidedNms[seed] < 85f) continue
-            var used = 1
-            var cursor = 0
-            queue[0] = seed
-            visited[seed] = true
-            while (cursor < used) {
-                val at = queue[cursor++]
-                val py = at / w
-                val px = at % w
-                val a = Math.toRadians(evidence3250.angles3250[at].toDouble())
-                for (oy in -1..1) for (ox in -1..1) {
-                    if (oy == 0 && ox == 0) continue
-                    val xx = px + ox
-                    val yy = py + oy
-                    if (xx !in 0 until w || yy !in 0 until h) continue
-                    val next = yy * w + xx
-                    if (visited[next] || guidedNms[next] < 40f) continue
-                    val b = Math.toRadians(evidence3250.angles3250[next].toDouble())
-                    val observedTurn = Math.toDegrees(
-                        acos(abs(cos(a-b)).coerceIn(0.0, 1.0)))
-                    val expectedDot = (normalX[at]*normalX[next] +
-                        normalY[at]*normalY[next]).toDouble()
-                    val expectedTurn = Math.toDegrees(
-                        acos(abs(expectedDot).coerceIn(0.0, 1.0)))
-                    if (abs(observedTurn - expectedTurn) > cornerAllowanceDeg) continue
-                    visited[next] = true
-                    queue[used++] = next
+        val offsets3250=2*radius+1
+        val missing3250=offsets3250
+        val states3250=offsets3250+1
+        var candidateSamples3250=0
+        var observedSamples3250=0
+        var supportedRuns3250=0
+        val perEye3250=IntArray(2)
+        val runCosToleranceDeg3250=55.0
+        for(eye3250 in 0..1) {
+            val samples3250=trackSamples3250[eye3250]
+            val count3250=samples3250.size
+            if(count3250==0)continue
+            val pixels3250=IntArray(count3250*offsets3250){-1}
+            val quality3250=FloatArray(count3250*offsets3250)
+            val strong3250=BooleanArray(count3250*offsets3250)
+            val angleRads3250=DoubleArray(count3250*offsets3250)
+            for(i3250 in samples3250.indices) {
+                val s3250=samples3250[i3250]
+                for(state3250 in 0 until offsets3250) {
+                    val offset3250=state3250-radius
+                    val x3250=(s3250.x+s3250.nx*offset3250).roundToInt()
+                    val y3250=(s3250.y+s3250.ny*offset3250).roundToInt()
+                    if(x3250 !in 1 until w-1||y3250 !in 1 until h-1)continue
+                    val p3250=y3250*w+x3250
+                    val v3250=guidedNms[p3250]
+                    if(v3250<40f)continue
+                    val theta3250=Math.toRadians(evidence3250.angles3250[p3250].toDouble())
+                    val agreement3250=abs(cos(theta3250)*s3250.nx+
+                        sin(theta3250)*s3250.ny)
+                    if(agreement3250<cosMin)continue
+                    val pos3250=i3250*offsets3250+state3250
+                    pixels3250[pos3250]=p3250
+                    angleRads3250[pos3250]=theta3250
+                    strong3250[pos3250]=v3250>=85f
+                    quality3250[pos3250]=
+                        (v3250/85f*agreement3250).toFloat() -
+                        0.08f*abs(offset3250)/radius
                 }
+                if((0 until offsets3250).any {
+                    pixels3250[i3250*offsets3250+it]>=0
+                })candidateSamples3250++
             }
-            if (used >= 6) for (k in 0 until used) out[queue[k]] = 255.toByte()
+            // Ordered dynamic programming. A real supported edge costs less
+            // than a gap, but changing the normal offset and its direction
+            // costs support. A corner is allowed to turn according to FIL.
+            val previous3250=IntArray(count3250*states3250){missing3250}
+            var dp3250=FloatArray(states3250){Float.NEGATIVE_INFINITY}
+            dp3250[missing3250]=0f
+            for(i3250 in 0 until count3250) {
+                val next3250=FloatArray(states3250){Float.NEGATIVE_INFINITY}
+                var bestMissing3250=dp3250[missing3250]-.20f
+                var bestMissingParent3250=missing3250
+                for(old3250 in 0 until offsets3250) {
+                    val value3250=dp3250[old3250]-.65f
+                    if(value3250>bestMissing3250) {
+                        bestMissing3250=value3250
+                        bestMissingParent3250=old3250
+                    }
+                }
+                next3250[missing3250]=bestMissing3250
+                previous3250[i3250*states3250+missing3250]=bestMissingParent3250
+                for(state3250 in 0 until offsets3250) {
+                    val index3250=i3250*offsets3250+state3250
+                    val pixel3250=pixels3250[index3250]
+                    if(pixel3250<0)continue
+                    var best3250=dp3250[missing3250]-.65f
+                    var parent3250=missing3250
+                    if(i3250>0)for(old3250 in max(0,state3250-3)..
+                        min(offsets3250-1,state3250+3)) {
+                        val oldIndex3250=(i3250-1)*offsets3250+old3250
+                        val oldPixel3250=pixels3250[oldIndex3250]
+                        if(oldPixel3250<0||!dp3250[old3250].isFinite())continue
+                        val xx3250=pixel3250%w-(oldPixel3250%w)
+                        val yy3250=pixel3250/w-(oldPixel3250/w)
+                        if(xx3250*xx3250+yy3250*yy3250>8)continue
+                        val expected3250=abs(
+                            samples3250[i3250-1].nx*samples3250[i3250].nx+
+                            samples3250[i3250-1].ny*samples3250[i3250].ny
+                        ).coerceIn(0f,1f).toDouble()
+                        val observed3250=abs(cos(
+                            angleRads3250[index3250]-angleRads3250[oldIndex3250]
+                        )).coerceIn(0.0,1.0)
+                        val turnDifference3250=abs(Math.toDegrees(acos(observed3250))-
+                            Math.toDegrees(acos(expected3250)))
+                        if(turnDifference3250>runCosToleranceDeg3250)continue
+                        val proposed3250=dp3250[old3250] -
+                            .45f*abs(state3250-old3250) -
+                            (turnDifference3250/55.0*.15).toFloat()
+                        if(proposed3250>best3250) {
+                            best3250=proposed3250
+                            parent3250=old3250
+                        }
+                    }
+                    next3250[state3250]=best3250+quality3250[index3250]
+                    previous3250[i3250*states3250+state3250]=parent3250
+                }
+                dp3250=next3250
+            }
+            var state3250=dp3250.indices.maxByOrNull {dp3250[it]}?:missing3250
+            val path3250=IntArray(count3250){missing3250}
+            for(i3250 in count3250-1 downTo 0) {
+                path3250[i3250]=state3250
+                state3250=previous3250[i3250*states3250+state3250]
+            }
+            // Original Python's evidence rule retained: >=6 REAL pixels and
+            // at least one >=85 strong point per supported run. Gaps of up
+            // to two curve samples separate observed fragments; never fill them.
+            var i3250=0
+            while(i3250<count3250) {
+                if(path3250[i3250]==missing3250) {i3250++;continue}
+                val observedPixels3250=LinkedHashSet<Int>()
+                var strongRun3250=false
+                var lastHit3250=i3250
+                var cursor3250=i3250
+                while(cursor3250<count3250&&cursor3250-lastHit3250<=2) {
+                    val selected3250=path3250[cursor3250]
+                    if(selected3250!=missing3250) {
+                        val at3250=cursor3250*offsets3250+selected3250
+                        val observed3250=pixels3250[at3250]
+                        if(observed3250>=0) {
+                            observedPixels3250.add(observed3250)
+                            strongRun3250=strongRun3250||strong3250[at3250]
+                            lastHit3250=cursor3250
+                        }
+                    }
+                    cursor3250++
+                }
+                if(strongRun3250&&observedPixels3250.size>=6) {
+                    supportedRuns3250++
+                    observedSamples3250+=observedPixels3250.size
+                    perEye3250[eye3250]+=observedPixels3250.size
+                    for(p3250 in observedPixels3250)out[p3250]=255.toByte()
+                }
+                i3250=max(cursor3250,lastHit3250+1)
+            }
         }
 
-        val combined = evidence3250.edges3250.copyOf()
-        var guidedCount = 0
-        var added = 0
-        var outside = 0
-        for (i in 0 until n) {
-            if (out[i].toInt() == 0) continue
+        // No global binary union and no fallback on missing evidence.
+        val combined=out.copyOf() // compatibility output; BOTH refer to tracked RGB only
+        var guidedCount=0
+        var added=0
+        var outside=0
+        for(i3250 in out.indices) {
+            if(out[i3250].toInt()==0)continue
             guidedCount++
-            if (combined[i].toInt() == 0) {
-                added++
-                if (evidence3250.mask3250[i].toInt() == 0) outside++
-                combined[i] = 255.toByte()
-            }
+            if(evidence3250.edges3250[i3250].toInt()==0)added++
+            if(evidence3250.mask3250[i3250].toInt()==0)outside++
         }
         return Result3250(out,combined,corridor,compatibleCount,nmsCount,
-            guidedCount,added,outside,radius,vertices)
+            guidedCount,added,outside,radius,vertices,
+            candidateSamples3250,observedSamples3250,supportedRuns3250,
+            perEye3250)
+
     }
 }
