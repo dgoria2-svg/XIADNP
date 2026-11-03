@@ -237,7 +237,7 @@ internal object WorkMaskPrecalMatch3250 {
             saveBinary3250(bandSelection3250.eyeMask3250,"RGB_EYE_VETO")
             saveBinary3250(bandSelection3250.browMask3250,"RGB_BROW_SOFT")
             saveBinary3250(bridgeCos3250.guided3250,"RGB_BINARY_FIL_COS_LEGACY_AUDIT")
-        }.onFailure {Log.e(TAG,"phase=FIL_CURVE_COS_DRAW_FAILED",it)}
+        }.onFailure {Log.e(TAG,"phase=FIL_BAND_DIAGNOSTIC_IMAGE_SAVE_FAILED",it)}
         // Legacy tracker may recover fewer than six pixels; that is precisely
         // what the new selector diagnoses. Never gate the new path with it.
         // Physical FIL band filtered real RGB input for V8.
@@ -245,6 +245,16 @@ internal object WorkMaskPrecalMatch3250 {
             evidence.edges3250,evidence.roi3250.width(),evidence.roi3250.height(),
             evidence.roi3250.left,evidence.roi3250.top,
             minAreaPx=0.0,minPerimeterPx=0.0,minPoints=1,approxEpsilonPx=0.0)
+        val finalBridgeX3250=pose.map(sourceBridgeCenter).x
+        val selectedLeftHalf3250=bandSelection3250.binary3250.indices.count { i3250 ->
+            bandSelection3250.binary3250[i3250].toInt()!=0&&
+                i3250%evidence.roi3250.width()<finalBridgeX3250
+        }
+        val selectedRightHalf3250=bandSelection3250.selected3250-selectedLeftHalf3250
+        Log.i(TAG,"phase=RGB_FIL_BAND_BILATERAL selectedLeft=$selectedLeftHalf3250 " +
+            "selectedRight=$selectedRightHalf3250 " +
+            "selectedNasal=${bandSelection3250.nasalSelected3250} " +
+            "source=ORIGINAL_RGB_WITH_BAND_AND_ANATOMY_VETO")
         val insideMaskRgb3250=evidence.edges3250.indices.count { i ->
             evidence.edges3250[i].toInt()!=0 && evidence.mask3250[i].toInt()!=0
         }
@@ -735,12 +745,32 @@ internal object WorkMaskPrecalMatch3250 {
             .put("rgbCoverage",num(fit.coverage)).put("rgbSectorCoverage",JSONArray(fit.sectors))
             .put("supportedSectorsPerEye",JSONArray(fit.supportedSectors)).put("matchedMeanErrorMm",num(fit.meanErrorMm))
             .put("rgbThreshold",num(evidence.threshold3250)).put("rgbEdgePixels",evidence.edgeCount3250)
-            .put("rgbBinaryConstruction","FIL_CURVATURE_ORDERED_TRACE_ON_DI_ZENZO")
+            .put("rgbBinaryConstruction","ORIGINAL_DI_ZENZO_HYSTERESIS_FIL_BAND_3MM")
+            .put("filBandRadiusMm",3.0)
+            .put("filBandPoseSource","FINAL_COMMON_RGB_POSE")
+            .put("filBandSourceRgbEdgePixels",bandSelection3250.sourceEdges3250)
+            .put("filBandSourceWithinCorridors",bandSelection3250.sourceInsideCorridor3250)
+            .put("filBandSelectedRealRgbPixels",bandSelection3250.selected3250)
+            .put("filBandSelectedLeftHalf",selectedLeftHalf3250)
+            .put("filBandSelectedRightHalf",selectedRightHalf3250)
+            .put("filBandSelectedNasal",bandSelection3250.nasalSelected3250)
+            .put("filBandEyeVetoRemoved",bandSelection3250.eyeRejected3250)
+            .put("filBandBrowSoftRemoved",bandSelection3250.browRejected3250)
+            .put("filBandEyePolygons",bandSelection3250.eyesPolys3250)
+            .put("filBandBrowPolygons",bandSelection3250.browsPolys3250)
+            .put("filBandInsideWorkMask",bandSelection3250.insideWorkMask3250)
+            .put("filBandOutsideWorkMask",bandSelection3250.outsideWorkMask3250)
+            .put("filBandSyntheticPixels",0)
+            .put("filBandMaskUsedAsGate",false)
+            .put("filBandBrowNearFilProtectionMm",.75)
             .put("filSource","FRONTAL_PRECAL_CAPTURE")
             .put("faceSource","FACE_RGB_CAPTURE")
             .put("globalRgbBinaryOrMerged",false)
             .put("workMaskUsedAsHardGate",false)
             .put("guidedCurveMetricAuthority",false)
+            .put("legacyCosTrackerOnlyForAudit",true)
+            .put("v8V9V10Source","RGB_BINARY_FIL_BAND_3MM")
+            .put("v8V9V10MetricAuthority",false)
             .put("guidedSamplesWithCandidates",bridgeCos3250.candidateSamples3250)
             .put("guidedSelectedSamplePixels",bridgeCos3250.observedSamples3250)
             .put("guidedSupportedRuns",bridgeCos3250.supportedRuns3250)
@@ -793,7 +823,7 @@ internal object WorkMaskPrecalMatch3250 {
             .put("candidateMetrics",candidateMetrics)
             .put("metricCoordinates","PRECAL_REFERENCE_PLANE_FROM_FINAL_RGB_POSE_AND_SELECTED_FIL")
             .put("diagnosticImageLayout","SEPARATE_FILES").put("combinedMatchImageSaved",false)
-            .put("diagnosticImageSuffixes",JSONArray(maskStageSuffixes+listOf("RGB_BINARY_UNGUIDED","RGB_BINARY_FIL_COS","RGB_BINARY","RGB_VETO","PRECAL_FIL","RGB_MATCH","FIL_RGB","FIL_RGB_ANISO_DYNAMIC")))
+            .put("diagnosticImageSuffixes",JSONArray(maskStageSuffixes+listOf("RGB_BINARY_UNGUIDED","RGB_BINARY_FIL_BAND_3MM","RGB_FIL_CORRIDOR_3MM","RGB_NASAL_CORRIDOR_3MM","RGB_EYE_VETO","RGB_BROW_SOFT","RGB_BINARY_FIL_COS_LEGACY_AUDIT","RGB_BINARY","RGB_VETO","PRECAL_FIL","RGB_MATCH","FIL_RGB","FIL_RGB_ANISO_DYNAMIC")))
             .put("maskStageImageHeaderPx",0)
             .put("roiImageHeaderPx",64).put("resultAnnotatedSuffix","FIL_RGB")
             .put("clinicalValidation",false).put("oldPathsExecuted",false).put("tinyExecuted",false)
