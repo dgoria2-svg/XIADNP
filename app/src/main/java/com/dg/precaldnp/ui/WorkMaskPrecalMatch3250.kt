@@ -397,38 +397,44 @@ internal object WorkMaskPrecalMatch3250 {
         // Two nearby pixels cannot override the full Precal/RGB correspondence.
         val bridgeRgbSupported=bridgeCandidateFit!=null&&
             WorkMaskPrecalGeometry3250.bridgeCorrectionSupported3250(rawFit,bridgeCandidateFit)
-        // Apply the approved experimental correction ONCE to the common
-        // Precal-to-FACE pose, anchored at the observed Precal bridge center.
-        // All automatic metrics and the manual session share its inverse frame.
-        val applyCorrection=false // bridge calibration by independent observation: NOT done
+        // RGB-optimized anisotropy: source FIL and nasal bridge anchor stay
+        // unchanged. The factors are recomputed independently per capture.
+        val applyCorrection=false // bridge is not independently calibrated
         val bridgeScale=1f
-        val bridgeDecision="FIL_POSE_ANISOTROPY_ACTIVE_NOT_INDEPENDENT_BRIDGE"
-        val poseFactorX3250=1.015f
-        val poseFactorY3250=1.010f
-        val pose=rawPose.copy(
-            sx=rawPose.sx*poseFactorX3250,
-            sy=rawPose.sy*poseFactorY3250
-        )
-        val baselineRecheck3250=WorkMaskPrecalGeometry3250.recheck3250(
-            baseEvidence3250,template.samples,rawFit,rawPose,ppm)
-        val fit=WorkMaskPrecalGeometry3250.recheck3250(
-            baseEvidence3250,template.samples,rawFit,pose,ppm)
         val anisoProbe=checkNotNull(rawFit.anisotropyProbePose3250) {
             "WORKMATCH_ANISOTROPY_PROBE_MISSING"
         }
-        Log.i(TAG,"phase=POSE_ANISOTROPY_ACTIVE applied=true " +
-            "factorX="+poseFactorX3250+" factorY="+poseFactorY3250+
-            " baseX="+rawPose.sx+" baseY="+rawPose.sy+
-            " activeX="+pose.sx+" activeY="+pose.sy+
-            " beforeCoverage="+baselineRecheck3250.coverage+
-            " afterCoverage="+fit.coverage+
-            " beforeScore="+baselineRecheck3250.coincidenceScore+
-            " afterScore="+fit.coincidenceScore+
-            " beforeMatches="+baselineRecheck3250.matchedCount+
-            " afterMatches="+fit.matchedCount+
-            " metricAuthority=COMMON_FIL_POSE_INVERSE " +
-            "bridgeAuthority=PLACED_FIL_COMMON_POSE " +
-            "v10MetricAuthority=false noFallback=true")
+        val baselineRecheck3250=WorkMaskPrecalGeometry3250.recheck3250(
+            baseEvidence3250,template.samples,rawFit,rawPose,ppm)
+        // Use ONLY the X/Y scales of the RGB optimizer proposal.
+        // Translation and rotation remain those of the common base pose.
+        val candidatePose3250=rawPose.copy(sx=anisoProbe.sx,sy=anisoProbe.sy)
+        val candidateRecheck3250=WorkMaskPrecalGeometry3250.recheck3250(
+            baseEvidence3250,template.samples,rawFit,candidatePose3250,ppm)
+        val improvesSupport3250=
+            WorkMaskPrecalGeometry3250.bridgeCorrectionSupported3250(
+                baselineRecheck3250,candidateRecheck3250) &&
+            candidateRecheck3250.coincidenceScore>baselineRecheck3250.coincidenceScore+1e-5f
+        val anisoApplied3250=improvesSupport3250&&
+            candidatePose3250.sx.isFinite()&&candidatePose3250.sy.isFinite()&&
+            candidatePose3250.sx>0f&&candidatePose3250.sy>0f
+        val pose=if(anisoApplied3250)candidatePose3250 else rawPose
+        val fit=if(anisoApplied3250)candidateRecheck3250 else baselineRecheck3250
+        val poseFactorX3250=pose.sx/rawPose.sx
+        val poseFactorY3250=pose.sy/rawPose.sy
+        val bridgeDecision=if(anisoApplied3250)"RGB_DYNAMIC_ANISO_ACCEPTED"
+            else "RGB_DYNAMIC_ANISO_REJECTED_BASE_POSE"
+        Log.i(TAG,"phase=POSE_ANISOTROPY_ACTIVE computedPerCapture=true " +
+            "applied=$anisoApplied3250 decision=$bridgeDecision " +
+            "candidateX=${anisoProbe.sx/rawPose.sx} candidateY=${anisoProbe.sy/rawPose.sy} " +
+            "appliedX=$poseFactorX3250 appliedY=$poseFactorY3250 " +
+            "beforeScore=${baselineRecheck3250.coincidenceScore} " +
+            "candidateScore=${candidateRecheck3250.coincidenceScore} " +
+            "beforeMatches=${baselineRecheck3250.matchedCount} " +
+            "candidateMatches=${candidateRecheck3250.matchedCount} " +
+            "beforeSectors=${baselineRecheck3250.supportedSectors} " +
+            "candidateSectors=${candidateRecheck3250.supportedSectors} " +
+            "onePoseForFilDnpHeightBridgeAndManual=true noFixedFactor=true")
         val frame=WorkMaskMetricFrame3250.fromPose3250(pose,r.left,r.top,ppm)
         // Distance between the nasal extrema of the TWO placed FILs.
         // Neither RGB nearest-edge search nor the Precal bridge label is
@@ -610,7 +616,7 @@ internal object WorkMaskPrecalMatch3250 {
         }.onFailure {Log.e(TAG,"manualSnapshotFailed",it)}.getOrNull()else null
         val resultCrop=DnpResultsRoiRenderer3250.renderAndSaveFinalRois3250(ctx,photo,pm,finalFit,metrics,
             prefix,metricFrame3250=frame,bridgeContactsGlobal3250=bridgeContacts)
-        val annotated=draw3250(ctx,inputRoi.rgb3250,evidence,template,pose,rawPose,mapped,prior,odSourceIndex,pm,irisChecks,
+        val annotated=draw3250(ctx,inputRoi.rgb3250,evidence,template,pose,rawPose,poseFactorX3250,poseFactorY3250,anisoApplied3250,mapped,prior,odSourceIndex,pm,irisChecks,
             observedLeft,observedRight,prefix,metricAccepted,finalReason,fit,bridge,prior.bridgeGapMm3250,
             doubleArrayOf(od.dnp,oi.dnp,od.height,oi.height))
         val audit=JSONObject().put("status",if(metricAccepted)(if(applyCorrection)"BRIDGE_CALIBRATED_EXPERIMENTAL" else "POSE_EXPERIMENTAL") else "REJECTED")
@@ -633,8 +639,8 @@ internal object WorkMaskPrecalMatch3250 {
             .put("precalSourceUri",prior.fitBinaryUri3250).put("precalPxPerMm",num(ppm))
             .put("sourceToRoiAffine2x3",JSONArray(pose.matrix())).put("inverseUsedForMetrics",true)
             .put("scaleX",num(pose.sx)).put("scaleY",num(pose.sy)).put("rotationDeg",num(pose.degrees))
-            .put("anisotropicSelected",true).put("globalMirror",pose.mirror)
-            .put("anisotropyApplied",true).put("anisotropyFactorXApplied",num(poseFactorX3250))
+            .put("anisotropicSelected",anisoApplied3250).put("globalMirror",pose.mirror)
+            .put("anisotropyApplied",anisoApplied3250).put("anisotropyDecision",bridgeDecision).put("anisotropyFactorXApplied",num(poseFactorX3250))
             .put("anisotropyFactorYApplied",num(poseFactorY3250))
             .put("anisotropyDiagnosticOnly",false)
             .put("initialPoseScaleFixed",true).put("fallbackUsed",false)
@@ -645,7 +651,7 @@ internal object WorkMaskPrecalMatch3250 {
             .put("baseRgbCoverageAfter",num(fit.coverage))
             .put("baseRgbMatchedBefore",baselineRecheck3250.matchedCount)
             .put("baseRgbMatchedAfter",fit.matchedCount)
-            .put("anisoSource","EXPLICIT_USER_REQUEST_X1015_Y1010")
+            .put("anisoSource","RGB_OPTIMIZER_PER_CAPTURE")
             .put("anisotropyProbeFactorX",num(anisoProbe.sx/initialScale))
             .put("anisotropyProbeFactorY",num(anisoProbe.sy/initialScale))
             .put("anisotropyProbeRatioYoverX",num(anisoProbe.sy/anisoProbe.sx))
@@ -674,7 +680,7 @@ internal object WorkMaskPrecalMatch3250 {
             .put("filPoseSource","PRECAL_PLACEMENTS_COMMON_RGB_TRANSFORM")
             .put("filSourceCenters",JSONArray(template.centers.map {JSONArray(listOf(it.x,it.y))}))
             .put("filSourcePlacementPreserved",true).put("commonScaleBridgeCorrected",applyCorrection).put("bridgeUsesCommonFrontPoseOnly",true)
-            .put("metricScaleSource","ONE_COMMON_FIL_RGB_POSE_X1015_Y1010_IRIS_SEED_ESTIMATE").put("facePlanePxPerMmX",num(pxmmX))
+            .put("metricScaleSource","ONE_COMMON_FIL_RGB_POSE_DYNAMIC_ANISO_IRIS_SEED_ESTIMATE").put("facePlanePxPerMmX",num(pxmmX))
             .put("facePlanePxPerMmY",num(pxmmY)).put("metricInversePreservesBothAxes",true)
             .put("irisCenterChecks",irisAudit).put("irisCenterAuthorityChanged",true)
             .put("irisCenterMetricSource","NATIVE_CENTRAL_LANDMARK_468_473").put("irisCenterAlternative","MEAN_OF_FIVE_AUDIT_ONLY")
@@ -752,7 +758,7 @@ internal object WorkMaskPrecalMatch3250 {
             .put("candidateMetrics",candidateMetrics)
             .put("metricCoordinates","PRECAL_REFERENCE_PLANE_FROM_FINAL_RGB_POSE_AND_SELECTED_FIL")
             .put("diagnosticImageLayout","SEPARATE_FILES").put("combinedMatchImageSaved",false)
-            .put("diagnosticImageSuffixes",JSONArray(maskStageSuffixes+listOf("RGB_BINARY_UNGUIDED","RGB_BINARY_FIL_COS","RGB_BINARY","RGB_VETO","PRECAL_FIL","RGB_MATCH","FIL_RGB")))
+            .put("diagnosticImageSuffixes",JSONArray(maskStageSuffixes+listOf("RGB_BINARY_UNGUIDED","RGB_BINARY_FIL_COS","RGB_BINARY","RGB_VETO","PRECAL_FIL","RGB_MATCH","FIL_RGB","FIL_RGB_ANISO_DYNAMIC")))
             .put("maskStageImageHeaderPx",0)
             .put("roiImageHeaderPx",64).put("resultAnnotatedSuffix","FIL_RGB")
             .put("clinicalValidation",false).put("oldPathsExecuted",false).put("tinyExecuted",false)
@@ -824,6 +830,7 @@ internal object WorkMaskPrecalMatch3250 {
     private fun draw3250(ctx:Context,rgbRoi:Bitmap,e:WorkMaskRgbEvidence3250.Evidence3250,
         template:Template3250,pose:WorkMaskPrecalGeometry3250.Pose3250,
         rawPose3250:WorkMaskPrecalGeometry3250.Pose3250,
+        factorX3250:Float,factorY3250:Float,anisoAppliedForDraw3250:Boolean,
         fils:List<List<PointF>>,
         prior:PrecalFrontalPrior3250,odIndex:Int,pm:DnpFacePipeline3250.PupilsMidPack3250,
         irisChecks:List<IrisCheck3250>,
@@ -879,7 +886,7 @@ internal object WorkMaskPrecalMatch3250 {
                 val oiPrior=if(odIndex==0)prior.right3250 else prior.left3250
                 text("OD=${"%.2f".format(Math.toDegrees(odPrior.angleRad3250.toDouble()))} deg | " +
                     "OI=${"%.2f".format(Math.toDegrees(oiPrior.angleRad3250.toDouble()))} deg | source mm preserved",38f)
-                text("Common FIL pose X*1.015 Y*1.010 applied | scale estimated",57f)
+                text("Common FIL pose | RGB anisotropy per capture | scale estimated",57f)
                 val original=ctx.contentResolver.openInputStream(Uri.parse(prior.fitBinaryUri3250!!)).use {
                     checkNotNull(BitmapFactory.decodeStream(checkNotNull(it),null,
                         BitmapFactory.Options().apply {inScaled=false}))
@@ -913,7 +920,7 @@ internal object WorkMaskPrecalMatch3250 {
                 text("FIL via common Precal -> RGB pose | no per-eye rotation",filTop-45f)
                 text("Precal angles OD=${"%.2f".format(Math.toDegrees(odPrior.angleRad3250.toDouble()))} " +
                     "OI=${"%.2f".format(Math.toDegrees(oiPrior.angleRad3250.toDouble()))} deg",filTop-26f)
-                text("Active X*1.015 Y*1.010 | one common metric frame",filTop-7f)
+                text("Aniso X=${"%.4f".format(factorX3250)} Y=${"%.4f".format(factorY3250)} applied=$anisoAppliedForDraw3250",filTop-7f)
                 // Same RGB binary pixel grid and same projection transform, no photographic image.
                 val filBinary3250=Bitmap.createBitmap(rgbBinaryPixels3250,w,h,Bitmap.Config.ARGB_8888)
                 try { canvas.drawBitmap(filBinary3250,0f,filTop.toFloat(),null) }
@@ -947,9 +954,9 @@ internal object WorkMaskPrecalMatch3250 {
                 canvas.drawRect(0f,(filTop-header).toFloat(),w.toFloat(),(filTop+h).toFloat(),paint)
                 paint.textSize=16f
                 paint.color=Color.WHITE
-                canvas.drawText("FIL RGB before/after | ACTIVE X*1.015 Y*1.010",8f,(filTop-45).toFloat(),paint)
+                canvas.drawText("FIL RGB before/after | DYNAMIC X/Y",8f,(filTop-45).toFloat(),paint)
                 canvas.drawText("Orange=original | Yellow=active | White=RGB binary",8f,(filTop-26).toFloat(),paint)
-                canvas.drawText("One common pose | changes DNP and heights",8f,(filTop-7).toFloat(),paint)
+                canvas.drawText("X=${"%.4f".format(factorX3250)} Y=${"%.4f".format(factorY3250)} applied=$anisoAppliedForDraw3250",8f,(filTop-7).toFloat(),paint)
                 val comparisonBinary3250=Bitmap.createBitmap(
                     rgbBinaryPixels3250,w,h,Bitmap.Config.ARGB_8888)
                 try {canvas.drawBitmap(comparisonBinary3250,0f,filTop.toFloat(),null)}
@@ -965,9 +972,9 @@ internal object WorkMaskPrecalMatch3250 {
                 paint.color=Color.WHITE
                 canvas.drawText("Active px/mm X=${"%.3f".format(prior.pxPerMm3250*pose.sx)} " +
                     "Y=${"%.3f".format(prior.pxPerMm3250*pose.sy)}",8f,(filTop+h-27).toFloat(),paint)
-                val comparisonUri3250=savePart("FIL_RGB_X1015_Y1010",filTop-header,header+h)
+                val comparisonUri3250=savePart("FIL_RGB_ANISO_DYNAMIC",filTop-header,header+h)
                 canvas.restore()
-                Log.i(TAG,"phase=FIL_RGB_X1015_Y1010_ACTIVE uri=$comparisonUri3250 " +
+                Log.i(TAG,"phase=FIL_RGB_ANISO_DYNAMIC_ACTIVE uri=$comparisonUri3250 " +
                     "sxBefore=${rawPose3250.sx} syBefore=${rawPose3250.sy} " +
                     "sxActive=${pose.sx} syActive=${pose.sy} " +
                     "sourceAnchorSame=true affectsMetrics=true affectsV8=false")
