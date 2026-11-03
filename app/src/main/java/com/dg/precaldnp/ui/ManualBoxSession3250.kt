@@ -324,10 +324,24 @@ object ManualBoxSession3250 {
         s.metricFrame3250?.let {baseFrame->
             val composition=composition3250(s)?:return null
             val frame=composition.frame3250
+            // Recompute nasal spacing from the CURRENT placed FILs, not
+            // the two automatic bridge points frozen in the session.
+            // One metric frame determines DNP, heights, bridge and manual BOX.
+            val sortedFils3250=listOf(composition.od3250,composition.oi3250)
+                .sortedBy { fil3250 -> fil3250.map { it.x.toDouble() }.average() }
+            val nasalLeft3250=sortedFils3250[0].maxByOrNull { it.x }
+            val nasalRight3250=sortedFils3250[1].minByOrNull { it.x }
+            val adjustedBridgeContacts3250=if(nasalLeft3250!=null&&nasalRight3250!=null)
+                listOf(nasalLeft3250,nasalRight3250) else emptyList()
             val m=frame.metrics3250(composition.od3250,composition.oi3250,s.od.pupil,s.oi.pupil,s.odReal,s.oiReal,
-                s.midA,s.midB,s.pupilSource,s.bridgeContactsGlobal3250,
+                s.midA,s.midB,s.pupilSource,adjustedBridgeContacts3250,
                 "MANUAL_EXPERIMENTAL_COMMON_POSE","MANUAL_BOX_COMMON_POSE_RECALIBRATED").copy(
-                bridgeSource3250=if(s.bridgeContactsGlobal3250.size==2)"WORKMATCH_MANUAL_COMMON_POSE_CONTACTS"else"UNAVAILABLE")
+                bridgeSource3250=if(adjustedBridgeContacts3250.size==2)
+                    "WORKMATCH_MANUAL_PLACED_FIL_SAME_POSE" else "UNAVAILABLE")
+            Log.i(TAG,"MANUAL_BRIDGE_FIL3250 contacts="+adjustedBridgeContacts3250+
+                " mm="+m.bridgeMm+" xPxmm="+frame.pxPerMmX3250+
+                " yPxmm="+frame.pxPerMmY3250+
+                " authority=ONE_COMMON_FIL_POSE noStaleContactReuse=true")
             Log.i(TAG,"MANUAL_WORKMATCH_METRICS3250 pxmmX=${frame.pxPerMmX3250} " +
                 "pxmmY=${frame.pxPerMmY3250} scaleX=${frame.pxPerMmX3250/baseFrame.pxPerMmX3250} " +
                 "scaleY=${frame.pxPerMmY3250/baseFrame.pxPerMmY3250} commonPose=true perEyeRotation=false " +
