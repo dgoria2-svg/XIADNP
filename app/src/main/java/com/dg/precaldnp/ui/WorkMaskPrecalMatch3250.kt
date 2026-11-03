@@ -193,7 +193,7 @@ internal object WorkMaskPrecalMatch3250 {
                 )
             } finally {dist3250.release();inverse3250.release()}
         }
-        Log.i(TAG,"phase=FIL_CURVE_COS_EDGEMAP " +
+        Log.i(TAG,"phase=FIL_CURVE_COS_LEGACY_DIAGNOSTIC " +
             "source=ORIGINAL_RGB_PRE_NMS filRole=FULL_CURVE_AND_CORNER_NORMAL_GUIDE " +
             "poseSource=FINAL_BILATERAL_ONLY_DIAGNOSTIC metricAuthority=false maskGate=false " +
             "corridorPx=${bridgeCos3250.radiusPx3250} " +
@@ -263,7 +263,7 @@ internal object WorkMaskPrecalMatch3250 {
             "insideMask=$insideMaskRgb3250 outsideMask=${evidence.edgeCount3250-insideMaskRgb3250} " +
             "polylines=${v8RgbPolys3250.polylines.size} " +
             "points=${v8RgbPolys3250.polylines.sumOf { it.pointCount }} " +
-            "v8SolverConnected=false metricAuthority=false")
+            "v8SolverConnected=true v8MetricAuthority=false")
         // Actual V8 radial engine: compare REAL RGB-band polylines against a
         // WorkMask-prioritized first pass. Both use the SAME filtered RGB evidence.
         // Outside-mask contours remain eligible in the full-ROI comparison.
@@ -769,6 +769,8 @@ internal object WorkMaskPrecalMatch3250 {
             .put("workMaskUsedAsHardGate",false)
             .put("guidedCurveMetricAuthority",false)
             .put("legacyCosTrackerOnlyForAudit",true)
+            .put("legacyCosAuditExecutionCostPresent",true)
+            .put("filBandRgbSourceImmutable",true)
             .put("v8V9V10Source","RGB_BINARY_FIL_BAND_3MM")
             .put("v8V9V10MetricAuthority",false)
             .put("guidedSamplesWithCandidates",bridgeCos3250.candidateSamples3250)
