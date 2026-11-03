@@ -227,10 +227,6 @@
                             android:id="@+id/cellBridge"
                             layout="@layout/item_results_frame_cell" />
 
-                        <include
-                            android:id="@+id/cellBridgeDnp"
-                            layout="@layout/item_results_frame_cell" />
-
                         <Space
                             android:layout_width="0dp"
                             android:layout_height="0dp"
