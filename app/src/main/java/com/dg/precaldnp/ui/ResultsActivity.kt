@@ -558,8 +558,14 @@ class ResultsActivity : ComponentActivity() {
             prefer(r.filEyeSizeMm3250, r.diagMayorMm))
 
         // Único puente oficial del resultado.
-        cell(R.id.cellBridge, R.string.results_frame_bridge,
-            r.puenteMm)
+        val bridgeLabel3250=when {
+            r.bridgeSource3250=="PRECAL_NASAL_HALF_WALL_ESTIMATE_UNVALIDATED" ->
+                R.string.results_frame_bridge_estimated
+            r.bridgeSource3250=="PRECAL_UNCORRECTED_NASAL_WALL_NOT_VERIFIED" ->
+                R.string.results_frame_bridge_uncorrected
+            else -> R.string.results_frame_bridge
+        }
+        cell(R.id.cellBridge, bridgeLabel3250, r.puenteMm)
 
     }
     private fun buildMetricsText(r: MeasurementResult, orderId: String?): String {
