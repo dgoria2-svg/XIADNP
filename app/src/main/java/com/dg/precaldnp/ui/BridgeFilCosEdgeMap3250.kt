@@ -214,6 +214,7 @@ internal object BridgeFilCosEdgeMap3250 {
         val runCosToleranceDeg3250=55.0
         for(eye3250 in 0..1) {
             val samples3250=trackSamples3250[eye3250]
+            val observedEyePixels3250=LinkedHashSet<Int>()
             val count3250=samples3250.size
             if(count3250==0)continue
             val pixels3250=IntArray(count3250*offsets3250){-1}
@@ -334,11 +335,12 @@ internal object BridgeFilCosEdgeMap3250 {
                 if(strongRun3250&&observedPixels3250.size>=6) {
                     supportedRuns3250++
                     observedSamples3250+=observedPixels3250.size
-                    perEye3250[eye3250]+=observedPixels3250.size
+                    observedEyePixels3250.addAll(observedPixels3250)
                     for(p3250 in observedPixels3250)out[p3250]=255.toByte()
                 }
                 i3250=max(cursor3250,lastHit3250+1)
             }
+            perEye3250[eye3250]=observedEyePixels3250.size
         }
 
         // No global binary union and no fallback on missing evidence.
@@ -349,8 +351,10 @@ internal object BridgeFilCosEdgeMap3250 {
         for(i3250 in out.indices) {
             if(out[i3250].toInt()==0)continue
             guidedCount++
-            if(evidence3250.edges3250[i3250].toInt()==0)added++
-            if(evidence3250.mask3250[i3250].toInt()==0)outside++
+            if(evidence3250.edges3250[i3250].toInt()==0) {
+                added++
+                if(evidence3250.mask3250[i3250].toInt()==0)outside++
+            }
         }
         return Result3250(out,combined,corridor,compatibleCount,nmsCount,
             guidedCount,added,outside,radius,vertices,
