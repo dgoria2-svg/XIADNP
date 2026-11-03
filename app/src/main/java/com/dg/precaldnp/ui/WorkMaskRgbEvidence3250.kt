@@ -236,11 +236,17 @@ internal object WorkMaskRgbEvidence3250 {
 internal object WorkMaskRgbFilBand3250 {
     private const val WIDE_RADIUS_MM3250=3f
     private const val BROW_PROTECT_RADIUS_MM3250=.75f
+    // The old +/-3mm horizontal nasal capsule did not reach the saddle's
+    // upper and lower RGB edges. Keep lateral and vertical limits separate.
+    private const val NASAL_HALF_HEIGHT_MM3250=10f
+    private const val NASAL_END_MARGIN_MM3250=2f
 
     data class Selection3250(
         val binary3250:ByteArray,
         val filBand3250:ByteArray,
         val nasalBand3250:ByteArray,
+        val nasalLine3250:ByteArray,
+        val nasalPatch3250:ByteArray,
         val eyeMask3250:ByteArray,
         val browMask3250:ByteArray,
         val sourceEdges3250:Int,
@@ -251,6 +257,7 @@ internal object WorkMaskRgbFilBand3250 {
         val insideWorkMask3250:Int,
         val outsideWorkMask3250:Int,
         val nasalSelected3250:Int,
+        val nasalVerticalOnlySelected3250:Int,
         val eyesPolys3250:Int,
         val browsPolys3250:Int,
         val widthRadiusMm3250:Float=WIDE_RADIUS_MM3250
@@ -306,6 +313,54 @@ internal object WorkMaskRgbFilBand3250 {
         }
     }
 
+    /** A genuine 2D saddle patch, not another 3mm capsule.
+     *  The whole source-space rectangle is projected through the one final
+     *  bilateral pose. Vertical height is +/-10mm from the bridge axis;
+     *  horizontal end margins are +/-2mm, independent of its height.
+     */
+    private fun projectedNasalPatch3250(
+        w:Int,h:Int,pose3250:WorkMaskPrecalGeometry3250.Pose3250,
+        sourcePpm3250:Float,left3250:PointF,right3250:PointF
+    ):ByteArray {
+        val dx3250=right3250.x-left3250.x
+        val dy3250=right3250.y-left3250.y
+        val len3250=hypot(dx3250.toDouble(),dy3250.toDouble()).toFloat()
+        require(len3250>1e-3f) {"FIL_BRIDGE_PATCH_ANCHORS_COLLAPSED"}
+        val tx3250=dx3250/len3250
+        val ty3250=dy3250/len3250
+        val nx3250=-ty3250
+        val ny3250=tx3250
+        val lateral3250=NASAL_END_MARGIN_MM3250*sourcePpm3250
+        val vertical3250=NASAL_HALF_HEIGHT_MM3250*sourcePpm3250
+        val start3250=PointF(left3250.x-tx3250*lateral3250,
+            left3250.y-ty3250*lateral3250)
+        val finish3250=PointF(right3250.x+tx3250*lateral3250,
+            right3250.y+ty3250*lateral3250)
+        val corners3250=listOf(
+            PointF(start3250.x-nx3250*vertical3250,
+                start3250.y-ny3250*vertical3250),
+            PointF(finish3250.x-nx3250*vertical3250,
+                finish3250.y-ny3250*vertical3250),
+            PointF(finish3250.x+nx3250*vertical3250,
+                finish3250.y+ny3250*vertical3250),
+            PointF(start3250.x+nx3250*vertical3250,
+                start3250.y+ny3250*vertical3250)
+        )
+        return bitmapMask3250(w,h) { canvas3250 ->
+            val mapped3250=corners3250.map(pose3250::map)
+            val polygon3250=Path().apply {
+                moveTo(mapped3250[0].x,mapped3250[0].y)
+                for(i3250 in 1 until mapped3250.size)
+                    lineTo(mapped3250[i3250].x,mapped3250[i3250].y)
+                close()
+            }
+            canvas3250.drawPath(polygon3250,Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color=Color.WHITE
+                style=Paint.Style.FILL
+            })
+        }
+    }
+
     private fun anatomyMask3250(
         w:Int,h:Int,left:Int,top:Int,polys3250:List<List<PointF>>
     ):ByteArray=bitmapMask3250(w,h) { canvas3250 ->
@@ -357,12 +412,21 @@ internal object WorkMaskRgbFilBand3250 {
             w3250,h3250,pose3250,sourcePpm3250,sourceFils3250,
             BROW_PROTECT_RADIUS_MM3250,true
         )
-        // Bridge between the two nasal contacts: never require a WorkMask hit.
-        val nasalBand3250=projectedBand3250(
+        // Retain the 3mm nasal bar only for audit, and UNION it with the
+        // independent 2D vertical saddle patch. Neither requires WorkMask.
+        val nasalLine3250=projectedBand3250(
             w3250,h3250,pose3250,sourcePpm3250,
             listOf(listOf(bridgeLeft3250,bridgeRight3250)),
             WIDE_RADIUS_MM3250,false
         )
+        val nasalPatch3250=projectedNasalPatch3250(
+            w3250,h3250,pose3250,sourcePpm3250,
+            bridgeLeft3250,bridgeRight3250
+        )
+        val nasalBand3250=ByteArray(n3250) { i3250 ->
+            if(nasalLine3250[i3250].toInt()!=0||
+                nasalPatch3250[i3250].toInt()!=0)1 else 0
+        }
         val eyesValid3250=eyesGlobal3250.count {poly3250->
             poly3250.count {it.x.isFinite()&&it.y.isFinite()}>=3
         }
@@ -384,6 +448,7 @@ internal object WorkMaskRgbFilBand3250 {
         var inMask3250=0
         var outMask3250=0
         var nasalChosen3250=0
+        var nasalVerticalOnlyChosen3250=0
         for(i3250 in 0 until n3250) {
             if(evidence3250.edges3250[i3250].toInt()==0)continue
             sourceCount3250++
@@ -405,7 +470,12 @@ internal object WorkMaskRgbFilBand3250 {
             }
             binary3250[i3250]=255.toByte()
             chosen3250++
-            if(inNasal3250)nasalChosen3250++
+            if(inNasal3250) {
+                nasalChosen3250++
+                if(nasalPatch3250[i3250].toInt()!=0&&
+                    nasalLine3250[i3250].toInt()==0)
+                    nasalVerticalOnlyChosen3250++
+            }
             if(evidence3250.mask3250[i3250].toInt()!=0)inMask3250++
             else outMask3250++
         }
@@ -414,9 +484,10 @@ internal object WorkMaskRgbFilBand3250 {
             "FIL_BAND_SOURCE_CONSERVATION_FAILED"
         }
         return Selection3250(binary3250,filBand3250,nasalBand3250,
+            nasalLine3250,nasalPatch3250,
             eyeMask3250,browMask3250,sourceCount3250,inCorridor3250,
             chosen3250,eyeRejected3250,browRejected3250,
             inMask3250,outMask3250,nasalChosen3250,
-            eyesValid3250,browsValid3250)
+            nasalVerticalOnlyChosen3250,eyesValid3250,browsValid3250)
     }
 }
