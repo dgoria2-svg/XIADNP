@@ -35,13 +35,18 @@ class WorkMaskMetricDiagramView3250 @JvmOverloads constructor(
         if(all.isEmpty())return
         val minX=all.minOf {it.x};val maxX=all.maxOf {it.x}
         val minY=all.minOf {it.y};val maxY=all.maxOf {it.y}
-        val pad=14f*resources.displayMetrics.density
-        val header=30f*resources.displayMetrics.density
+
+        // Separate measurement labels from the two lens diagrams.
+        val dp3250=resources.displayMetrics.density
+        val pad=14f*dp3250
+        val header=80f*dp3250
+        val footer=56f*dp3250
+        val plotHeight3250=(height-header-footer).coerceAtLeast(1f)
         val scale=min((width-2*pad)/(maxX-minX).coerceAtLeast(1f),
-            (height-header-2*pad)/(maxY-minY).coerceAtLeast(1f)).coerceAtLeast(.01f)
+            plotHeight3250/(maxY-minY).coerceAtLeast(1f)).coerceAtLeast(.01f)
         val cx=(minX+maxX)*.5f;val cy=(minY+maxY)*.5f
         fun map(p:PointF)=PointF(width*.5f+(p.x-cx)*scale*(if(d.mirrorDisplay3250)-1 else 1),
-            header+(height-header)*.5f+(p.y-cy)*scale)
+            header+plotHeight3250*.5f+(p.y-cy)*scale)
         fun line(a:PointF,b:PointF,color:Int) {
             ink3250.color=color;ink3250.style=Paint.Style.STROKE;ink3250.strokeWidth=1.5f*resources.displayMetrics.density
             val p=map(a);val q=map(b);c.drawLine(p.x,p.y,q.x,q.y,ink3250)
@@ -52,7 +57,7 @@ class WorkMaskMetricDiagramView3250 @JvmOverloads constructor(
             ink3250.textSize=10f*resources.displayMetrics.scaledDensity;ink3250.textAlign=align
             c.drawText(text,x,y,ink3250)
         }
-        label(context.getString(R.string.results_metric_projection_title),pad,header*.65f,Paint.Align.LEFT)
+        label(context.getString(R.string.results_metric_projection_title),pad,20f*dp3250,Paint.Align.LEFT)
         val cyan=Color.rgb(0,167,185);val orange=Color.rgb(220,133,0)
         val midDy=d.midB3250.y-d.midA3250.y
         if(abs(midDy)>1e-5f) {
@@ -69,20 +74,21 @@ class WorkMaskMetricDiagramView3250 @JvmOverloads constructor(
             if(e.diameter3250.isFinite()&&e.diameter3250>0) {
                 ink3250.color=orange;c.drawCircle(q.x,q.y,(e.diameter3250*.5*scale).toFloat(),ink3250)
             }
-            e.mid3250?.let {mid->line(mid,p,cyan)
-                val m=map(mid);label("DNP ${e.side3250} ${number(e.dnp3250)} mm",(m.x+q.x)*.5f,q.y-6f)}
-            e.bottom3250?.let {bottom->line(p,bottom,orange)
-                val b=map(bottom);val left=q.x<width*.5f
-                label("${context.getString(R.string.results_row_height)} ${number(e.height3250)} mm",
-                    q.x+(if(left)5 else -5),(q.y+b.y)*.5f,if(left)Paint.Align.LEFT else Paint.Align.RIGHT)}
+
+            e.mid3250?.let { mid -> line(mid,p,cyan) }
+            e.bottom3250?.let { bottom -> line(p,bottom,orange) }
             ink3250.style=Paint.Style.FILL;ink3250.color=cyan;c.drawCircle(q.x,q.y,3f,ink3250)
-            label("${e.side3250} Ø ${number(e.diameter3250)} mm",q.x,
-                (q.y-(e.diameter3250.takeIf {it.isFinite()}?:0.0).toFloat()*.5f*scale-5f).coerceAtLeast(header+10f))
+            val columnX3250=if(q.x<width*.5f)width*.25f else width*.75f
+            label("${e.side3250} Ø ${number(e.diameter3250)} mm",columnX3250,44f*dp3250)
+            label("DNP ${e.side3250} ${number(e.dnp3250)} mm",columnX3250,63f*dp3250)
+            label("${context.getString(R.string.results_row_height)} ${e.side3250} ${number(e.height3250)} mm",
+                columnX3250,height-13f*dp3250)
         }
         if(d.contacts3250.size==2&&d.bridge3250.isFinite()) {
             val a=d.contacts3250[0];val b=d.contacts3250[1];line(a,b,orange)
-            val p=map(a);val q=map(b)
-            label("${context.getString(R.string.results_frame_bridge)} ${number(d.bridge3250)} mm",(p.x+q.x)*.5f,(p.y+q.y)*.5f+15f)
+
+            label("${context.getString(R.string.results_frame_bridge)} ${number(d.bridge3250)} mm",
+                width*.5f,height-36f*dp3250)
         }
     }
 }
