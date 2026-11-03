@@ -96,6 +96,8 @@ class StillCaptureActivity : ComponentActivity() {
         private const val AUTO_READY_FRAMES3250 = 4
         private const val AUTO_READY_MIN_MS3250 = 350L
         private const val AUTO_READY_MAX_AGE_MS3250 = 1500L
+        private const val AUTO_CONFIRM_RECHECK_MS3250 = 180L
+        private const val AUTO_CONFIRM_TIMEOUT_MS3250 = 2500L
         private const val AUTO_LOST_FRAMES3250 = 1
     }
 
@@ -118,21 +120,34 @@ class StillCaptureActivity : ComponentActivity() {
     private var lostFrames3250 = 0
     private var firstReadyAt3250 = 0L
     private var lastReadyAt3250 = 0L
+    private var autoArmedAt3250 = 0L
+    private var readyConfirmedAfterArm3250 = false
     private var captureTrigger3250 = "MANUAL_UNGATED_BY_GUIDE"
     // Keep the valid flash-off FIL until a separately aligned flash-on capture succeeds.
     private var pendingFilForFront3250: PrecalBurst3250.Selected3250? = null
-    private val autoShotRunnable3250 = Runnable {
-        // Confirmar que la detección siguió llegando DURANTE el countdown.
-        // No disparar sobre un "ready" antiguo si el analizador se quedó sin frames.
-        val age3250 = SystemClock.uptimeMillis() - lastReadyAt3250
-        if (captureReady3250 && age3250 > AUTO_READY_MAX_AGE_MS3250) {
-            Log.w(TAG, "LIVE_GUIDE_AUTOSHOT3250 rejected=STALE_TRACK ageMs=$age3250")
-            handleGuideReady3250(false)
-        } else if (captureReady3250 && autoArmed3250 && !captureBusy3250 &&
-            imageCapture != null && !isFinishing && !isDestroyed
-        ) {
+    private val autoShotRunnable3250 = object : Runnable {
+        override fun run() {
+            if (!captureReady3250 || !autoArmed3250 || captureBusy3250 ||
+                imageCapture == null || isFinishing || isDestroyed) return
+            val now3250 = SystemClock.uptimeMillis()
+            val age3250 = now3250 - lastReadyAt3250
+            val armedAge3250 = now3250 - autoArmedAt3250
+            if (age3250 > AUTO_READY_MAX_AGE_MS3250 ||
+                armedAge3250 > AUTO_CONFIRM_TIMEOUT_MS3250) {
+                Log.w(TAG, "LIVE_GUIDE_AUTOSHOT3250 rejected=STALE_OR_UNCONFIRMED " +
+                    "lastFrameAgeMs=$age3250 armedAgeMs=$armedAge3250")
+                handleGuideReady3250(false)
+                return
+            }
+            // Exigir al menos un nuevo fotograma Hough válido DESPUÉS de iniciar
+            // la cuenta. Si el análisis es lento, esperar sin usar la pose antigua.
+            if (!readyConfirmedAfterArm3250) {
+                tvHint.postDelayed(this, AUTO_CONFIRM_RECHECK_MS3250)
+                return
+            }
             Log.i(TAG, "LIVE_GUIDE_AUTOSHOT3250 accepted=true readyFrames=$readyFrames3250 " +
-                "readyMs=${SystemClock.uptimeMillis()-firstReadyAt3250} freshMs=$age3250")
+                "readyMs=${now3250-firstReadyAt3250} freshMs=$age3250 " +
+                "confirmedAfterArm=true")
             if (pendingFilForFront3250 != null) captureFrontAfterAlignment3250("AUTO_ALIGNED_A4_FRONT")
             else takePhoto3250("AUTO_ALIGNED_A4")
         }
@@ -240,11 +255,15 @@ class StillCaptureActivity : ComponentActivity() {
             readyFrames3250++
             lostFrames3250 = 0
             lastReadyAt3250 = now3250
+            if (captureReady3250 && now3250 > autoArmedAt3250) {
+                readyConfirmedAfterArm3250 = true
+            }
         } else {
             lostFrames3250++
             readyFrames3250 = 0
             firstReadyAt3250 = 0L
             lastReadyAt3250 = 0L
+            readyConfirmedAfterArm3250 = false
         }
 
         val stable3250 = when {
@@ -259,12 +278,16 @@ class StillCaptureActivity : ComponentActivity() {
             captureReady3250 = stable3250
             cancelAutoShot3250()
             if (stable3250 && autoArmed3250 && !captureBusy3250) {
+                autoArmedAt3250 = now3250
+                readyConfirmedAfterArm3250 = false
                 tvHint.text = if (pendingFilForFront3250 != null)
                     "Frontal alineada · disparo automático" else
                     "Alineación estable · disparo automático"
                 tvHint.postDelayed(autoShotRunnable3250, AUTO_SHOT_DELAY_MS3250)
             } else if (!stable3250) {
                 // Un nuevo autodisparo exige perder y recuperar la alineación.
+                autoArmedAt3250 = 0L
+                readyConfirmedAfterArm3250 = false
                 autoArmed3250 = true
             }
         }
@@ -592,6 +615,8 @@ class StillCaptureActivity : ComponentActivity() {
         lostFrames3250 = 0
         firstReadyAt3250 = 0L
         lastReadyAt3250 = 0L
+        autoArmedAt3250 = 0L
+        readyConfirmedAfterArm3250 = false
         autoArmed3250 = true
         showProcessing(false)
         tvHint.text = "FIL conservado · reencuadrá para captura frontal"
