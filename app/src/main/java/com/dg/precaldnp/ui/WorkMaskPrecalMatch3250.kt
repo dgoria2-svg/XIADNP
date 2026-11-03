@@ -884,6 +884,58 @@ internal object WorkMaskPrecalMatch3250 {
                 savePart("PRECAL_FIL",0,header+priorHeight)
                 savePart("RGB_MATCH",evidenceTop-header,header+h)
                 val finalUri=savePart("FIL_RGB",filTop-header,header+h)
+                // Exact visual application requested: preserve the original
+                // pose and metric output, generate a separate screenshot with
+                // X * 1.015 and Y * 1.010 around the SAME bridge anchor.
+                // No image stretching, no change to Precal/FIL source mm.
+                val previewX3250=1.015f
+                val previewY3250=1.010f
+                val previewPose3250=pose.copy(
+                    sx=pose.sx*previewX3250,
+                    sy=pose.sy*previewY3250
+                )
+                // Replace only the FIL_RGB section of the diagnostic panel.
+                canvas.save()
+                canvas.clipRect(0f,(filTop-header).toFloat(),w.toFloat(),(filTop+h).toFloat())
+                paint.pathEffect=null
+                paint.color=Color.BLACK
+                paint.style=Paint.Style.FILL
+                canvas.drawRect(0f,(filTop-header).toFloat(),w.toFloat(),(filTop+h).toFloat(),paint)
+                paint.textSize=16f
+                paint.color=Color.WHITE
+                canvas.drawText("FIL RGB PREVIEW | X*1.015 Y*1.010 | bridge anchor unchanged",8f,(filTop-45).toFloat(),paint)
+                canvas.drawText("Dim orange=original | Yellow=adjusted | RGB binary=white",8f,(filTop-26).toFloat(),paint)
+                canvas.drawText("DIAGNOSTIC ONLY | original pose/metrics unchanged",8f,(filTop-7).toFloat(),paint)
+                try {
+                    canvas.drawBitmap(filBinary3250,0f,filTop.toFloat(),null)
+                } catch (unused3250:IllegalStateException) {
+                    // Bitmap was recycled by the ordinary panel renderer.
+                    val pixels3250=Bitmap.createBitmap(rgbBinaryPixels3250,w,h,Bitmap.Config.ARGB_8888)
+                    try {canvas.drawBitmap(pixels3250,0f,filTop.toFloat(),null)}
+                    finally {pixels3250.recycle()}
+                }
+                paint.style=Paint.Style.STROKE
+                paint.strokeWidth=1f
+                paint.color=Color.rgb(150,95,10)
+                for(points3250 in fils)poly(points3250,filTop.toFloat())
+                paint.strokeWidth=2f
+                paint.color=Color.YELLOW
+                for(source3250 in template.fils) {
+                    val adjusted3250=source3250.map(previewPose3250::map)
+                    poly(adjusted3250,filTop.toFloat())
+                }
+                paint.style=Paint.Style.FILL
+                paint.color=Color.WHITE
+                canvas.drawText(
+                    "Pose X=${"%.5f".format(java.util.Locale.US,previewPose3250.sx)} " +
+                    "Y=${"%.5f".format(java.util.Locale.US,previewPose3250.sy)} | NOT APPLIED TO METRICS",
+                    8f,(filTop+h-27).toFloat(),paint)
+                val previewUri3250=savePart("FIL_RGB_X1015_Y1010",filTop-header,header+h)
+                canvas.restore()
+                Log.i(TAG,"phase=FIL_RGB_X1015_Y1010_PREVIEW uri=$previewUri3250 " +
+                    "sxBase=${pose.sx} syBase=${pose.sy} " +
+                    "sxPreview=${previewPose3250.sx} syPreview=${previewPose3250.sy} " +
+                    "sourceAnchorSame=true affectsMetrics=false affectsV8=false")
                 return finalUri.toString()
             } finally {panel.recycle()}
         } finally {input.recycle()}
