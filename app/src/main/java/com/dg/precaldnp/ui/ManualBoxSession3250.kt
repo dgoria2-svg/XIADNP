@@ -334,7 +334,9 @@ object ManualBoxSession3250 {
             val frame=composition.frame3250
             // Recompute nasal spacing from the CURRENT placed FILs, not
             // the two automatic bridge points frozen in the session.
-            // One metric frame determines DNP, heights, bridge and manual BOX.
+            // One metric frame determines DNP, heights and raw FIL spacing.
+            // Displayed bridge comes from Precal when this capture has the
+            // nasal-wall estimate (or explicit uncorrected Precal reference).
             val sortedFils3250=listOf(composition.od3250,composition.oi3250)
                 .sortedBy { fil3250 -> fil3250.map { it.x.toDouble() }.average() }
             val nasalLeft3250=sortedFils3250[0].maxByOrNull { it.x }
