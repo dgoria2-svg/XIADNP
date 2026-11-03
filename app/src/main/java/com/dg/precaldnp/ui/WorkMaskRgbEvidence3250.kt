@@ -1,6 +1,12 @@
 package com.dg.precaldnp.ui
 
 import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.Matrix
+import android.graphics.Paint
+import android.graphics.Path
 import android.graphics.PointF
 import android.graphics.Rect
 import android.util.Log
@@ -217,5 +223,200 @@ internal object WorkMaskRgbEvidence3250 {
             blurred3250.release()
             compressed3250.release()
         }
+    }
+}
+
+/**
+ * Injects ONLY original (hysteresis-accepted) RGB pixels into the V8 evidence.
+ * The corrected common bilateral FIL pose defines a +/-3mm physical corridor.
+ * A narrow FIL band protects actual rim edges where eyebrows overlap.
+ * The nasal connection gets its own corridor and is not gated by WorkMask.
+ * No synthetic edges, global union, or silent relaxation of missing anatomy.
+ */
+internal object WorkMaskRgbFilBand3250 {
+    private const val WIDE_RADIUS_MM3250=3f
+    private const val BROW_PROTECT_RADIUS_MM3250=.75f
+
+    data class Selection3250(
+        val binary3250:ByteArray,
+        val filBand3250:ByteArray,
+        val nasalBand3250:ByteArray,
+        val eyeMask3250:ByteArray,
+        val browMask3250:ByteArray,
+        val sourceEdges3250:Int,
+        val sourceInsideCorridor3250:Int,
+        val selected3250:Int,
+        val eyeRejected3250:Int,
+        val browRejected3250:Int,
+        val insideWorkMask3250:Int,
+        val outsideWorkMask3250:Int,
+        val nasalSelected3250:Int,
+        val eyesPolys3250:Int,
+        val browsPolys3250:Int,
+        val widthRadiusMm3250:Float=WIDE_RADIUS_MM3250
+    )
+
+    private fun bitmapMask3250(w:Int,h:Int,draw3250:(Canvas)->Unit):ByteArray {
+        val bitmap3250=Bitmap.createBitmap(w,h,Bitmap.Config.ARGB_8888)
+        try {
+            val canvas3250=Canvas(bitmap3250)
+            draw3250(canvas3250)
+            val pixels3250=IntArray(w*h)
+            bitmap3250.getPixels(pixels3250,0,w,0,0,w,h)
+            return ByteArray(w*h) { i3250 ->
+                if(Color.alpha(pixels3250[i3250])>=128)1 else 0
+            }
+        } finally {
+            bitmap3250.recycle()
+        }
+    }
+
+    private fun projectedBand3250(
+        w:Int,h:Int,pose3250:WorkMaskPrecalGeometry3250.Pose3250,
+        sourcePpm3250:Float,source3250:List<List<PointF>>,radiusMm3250:Float,
+        close3250:Boolean
+    ):ByteArray {
+        val matrix3250=Matrix()
+        val m3250=pose3250.matrix()
+        matrix3250.setValues(floatArrayOf(
+            m3250[0],m3250[1],m3250[2],
+            m3250[3],m3250[4],m3250[5],
+            0f,0f,1f
+        ))
+        return bitmapMask3250(w,h) { canvas3250 ->
+            val paint3250=Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color=Color.WHITE
+                style=Paint.Style.STROKE
+                strokeWidth=2f*radiusMm3250*sourcePpm3250
+                strokeCap=Paint.Cap.ROUND
+                strokeJoin=Paint.Join.ROUND
+            }
+            canvas3250.save()
+            canvas3250.concat(matrix3250)
+            for(points3250 in source3250) {
+                if(points3250.size<2)continue
+                val path3250=Path()
+                path3250.moveTo(points3250[0].x,points3250[0].y)
+                for(i3250 in 1 until points3250.size)
+                    path3250.lineTo(points3250[i3250].x,points3250[i3250].y)
+                if(close3250)path3250.close()
+                canvas3250.drawPath(path3250,paint3250)
+            }
+            canvas3250.restore()
+        }
+    }
+
+    private fun anatomyMask3250(
+        w:Int,h:Int,left:Int,top:Int,polys3250:List<List<PointF>>
+    ):ByteArray=bitmapMask3250(w,h) { canvas3250 ->
+        val paint3250=Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color=Color.WHITE
+            style=Paint.Style.FILL
+        }
+        for(poly3250 in polys3250) {
+            val valid3250=poly3250.filter { it.x.isFinite()&&it.y.isFinite() }
+            if(valid3250.size<3)continue
+            val path3250=Path()
+            path3250.moveTo(valid3250[0].x-left,valid3250[0].y-top)
+            for(i3250 in 1 until valid3250.size)
+                path3250.lineTo(valid3250[i3250].x-left,valid3250[i3250].y-top)
+            path3250.close()
+            canvas3250.drawPath(path3250,paint3250)
+        }
+    }
+
+    fun select3250(
+        evidence3250:WorkMaskRgbEvidence3250.Evidence3250,
+        pose3250:WorkMaskPrecalGeometry3250.Pose3250,
+        sourceFils3250:List<List<PointF>>,
+        bridgeLeft3250:PointF,bridgeRight3250:PointF,
+        sourcePpm3250:Float,
+        eyesGlobal3250:List<List<PointF>>,
+        browsGlobal3250:List<List<PointF>>
+    ):Selection3250 {
+        require(sourceFils3250.size==2&&sourceFils3250.all {it.size>=16}) {
+            "FIL_BAND_INVALID_SOURCE_FILS"
+        }
+        require(sourcePpm3250.isFinite()&&sourcePpm3250>0f) {
+            "FIL_BAND_INVALID_PRECAL_SCALE"
+        }
+        val roi3250=evidence3250.roi3250
+        val w3250=roi3250.width()
+        val h3250=roi3250.height()
+        val n3250=w3250*h3250
+        require(evidence3250.edges3250.size==n3250&&
+            evidence3250.mask3250.size==n3250) {"FIL_BAND_RGB_GRID_MISMATCH"}
+
+        // Rasterize the FIL in source Precal coordinates, then transform
+        // the entire stroke through the SAME common pose as Results.
+        val filBand3250=projectedBand3250(
+            w3250,h3250,pose3250,sourcePpm3250,sourceFils3250,
+            WIDE_RADIUS_MM3250,true
+        )
+        val narrowBand3250=projectedBand3250(
+            w3250,h3250,pose3250,sourcePpm3250,sourceFils3250,
+            BROW_PROTECT_RADIUS_MM3250,true
+        )
+        // Bridge between the two nasal contacts: never require a WorkMask hit.
+        val nasalBand3250=projectedBand3250(
+            w3250,h3250,pose3250,sourcePpm3250,
+            listOf(listOf(bridgeLeft3250,bridgeRight3250)),
+            WIDE_RADIUS_MM3250,false
+        )
+        val eyesValid3250=eyesGlobal3250.count {poly3250->
+            poly3250.count {it.x.isFinite()&&it.y.isFinite()}>=3
+        }
+        val browsValid3250=browsGlobal3250.count {poly3250->
+            poly3250.count {it.x.isFinite()&&it.y.isFinite()}>=3
+        }
+        val eyeMask3250=anatomyMask3250(
+            w3250,h3250,roi3250.left,roi3250.top,eyesGlobal3250
+        )
+        val browMask3250=anatomyMask3250(
+            w3250,h3250,roi3250.left,roi3250.top,browsGlobal3250
+        )
+        val binary3250=ByteArray(n3250)
+        var sourceCount3250=0
+        var inCorridor3250=0
+        var chosen3250=0
+        var eyeRejected3250=0
+        var browRejected3250=0
+        var inMask3250=0
+        var outMask3250=0
+        var nasalChosen3250=0
+        for(i3250 in 0 until n3250) {
+            if(evidence3250.edges3250[i3250].toInt()==0)continue
+            sourceCount3250++
+            val inFil3250=filBand3250[i3250].toInt()!=0
+            val inNasal3250=nasalBand3250[i3250].toInt()!=0
+            if(!inFil3250&&!inNasal3250)continue
+            inCorridor3250++
+            // Strong eye exclusion; never relabel pupil/eyelid as a frame.
+            if(eyeMask3250[i3250].toInt()!=0) {
+                eyeRejected3250++
+                continue
+            }
+            // Soft brow exclusion: preserve real RGB immediately on the
+            // projected FIL and through the nasal bridge connection.
+            if(browMask3250[i3250].toInt()!=0&&
+                narrowBand3250[i3250].toInt()==0&&!inNasal3250) {
+                browRejected3250++
+                continue
+            }
+            binary3250[i3250]=255.toByte()
+            chosen3250++
+            if(inNasal3250)nasalChosen3250++
+            if(evidence3250.mask3250[i3250].toInt()!=0)inMask3250++
+            else outMask3250++
+        }
+        require(chosen3250<=sourceCount3250&&
+            chosen3250==inMask3250+outMask3250) {
+            "FIL_BAND_SOURCE_CONSERVATION_FAILED"
+        }
+        return Selection3250(binary3250,filBand3250,nasalBand3250,
+            eyeMask3250,browMask3250,sourceCount3250,inCorridor3250,
+            chosen3250,eyeRejected3250,browRejected3250,
+            inMask3250,outMask3250,nasalChosen3250,
+            eyesValid3250,browsValid3250)
     }
 }
