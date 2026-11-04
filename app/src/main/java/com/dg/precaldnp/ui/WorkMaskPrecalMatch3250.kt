@@ -471,7 +471,13 @@ internal object WorkMaskPrecalMatch3250 {
                     pm.pupilPick.src,odEye,oiEye,photoRect.left,photoRect.top,jpeg,frame,bridgeContacts,
                     applyCorrection,bridgeScale,
                     precalBridgeDisplayMm3250=displayBridge3250,
-                    precalBridgeSource3250=displayBridgeSource3250))
+                    precalBridgeSource3250=displayBridgeSource3250,
+                    precalR0OdRad3250=if(prior.normalizedFilAxes3250)
+                        (if(odSourceIndex==0)prior.left3250 else prior.right3250).angleRad3250
+                        else Float.NaN,
+                    precalR0OiRad3250=if(prior.normalizedFilAxes3250)
+                        (if(oiSourceIndex==0)prior.left3250 else prior.right3250).angleRad3250
+                        else Float.NaN))
             }
         }.onFailure {Log.e(TAG,"manualSnapshotFailed",it)}.getOrNull()else null
         val resultCrop=DnpResultsRoiRenderer3250.renderAndSaveFinalRois3250(ctx,photo,pm,finalFit,metrics,
