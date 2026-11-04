@@ -88,17 +88,19 @@ class StillCaptureActivity : ComponentActivity() {
     companion object {
         private const val TAG = "Precal/StillBlend"
         private const val START_ZOOM_RATIO = 1f
-        private const val TARGET_CAPTURE_DISTANCE_MM3250 = 350.0
+        // Nominal framing only: allow more A4 margin and shoot from farther away.
+        // Actual JPEG px/mm remains calibrated from the printed 100 mm circle.
+        private const val TARGET_CAPTURE_DISTANCE_MM3250 = 430.0
         private const val USE_PHYSICAL_DERIVED_INTRINSICS_3250 = true
         // Solo gobierna el disparo automático; la guía y su geometría son las existentes.
-        private const val AUTO_SHOT_DELAY_MS3250 = 500L
-        // Only sustained, fresh and continuously tracked circles can arm autoshot.
-        private const val AUTO_READY_FRAMES3250 = 4
-        private const val AUTO_READY_MIN_MS3250 = 350L
+        // Jugoprex reference: 2 ready / 2 lost frames. Tracking already
+        // requires 3 coherent Hough detections before any ready reaches here.
+        private const val AUTO_SHOT_DELAY_MS3250 = 450L
+        private const val AUTO_READY_FRAMES3250 = 2
         private const val AUTO_READY_MAX_AGE_MS3250 = 1500L
-        private const val AUTO_CONFIRM_RECHECK_MS3250 = 180L
+        private const val AUTO_CONFIRM_RECHECK_MS3250 = 150L
         private const val AUTO_CONFIRM_TIMEOUT_MS3250 = 2500L
-        private const val AUTO_LOST_FRAMES3250 = 1
+        private const val AUTO_LOST_FRAMES3250 = 2
     }
 
     private lateinit var previewView: PreviewView
@@ -267,14 +269,16 @@ class StillCaptureActivity : ComponentActivity() {
         }
 
         val stable3250 = when {
-            !captureReady3250 &&
-                readyFrames3250 >= AUTO_READY_FRAMES3250 &&
-                now3250 - firstReadyAt3250 >= AUTO_READY_MIN_MS3250 -> true
+            !captureReady3250 && readyFrames3250 >= AUTO_READY_FRAMES3250 -> true
             captureReady3250 && lostFrames3250 >= AUTO_LOST_FRAMES3250 -> false
             else -> captureReady3250
         }
 
         if (stable3250 != captureReady3250) {
+            Log.i(TAG,"LIVE_GUIDE_READINESS3250 from=$captureReady3250 to=$stable3250 " +
+                "readyFrames=$readyFrames3250 lostFrames=$lostFrames3250 " +
+                "frontStage=${pendingFilForFront3250!=null} " +
+                "timeMs=$now3250")
             captureReady3250 = stable3250
             cancelAutoShot3250()
             if (stable3250 && autoArmed3250 && !captureBusy3250) {
@@ -2333,10 +2337,11 @@ private class Guide75Analyzer(
                     val areaH3250 = bottom3250 - top3250
                     if (areaW3250 > 10f && areaH3250 > 10f) {
                         // A4 centrado en el area REALMENTE visible del preview.
-                        // Alejar ~50 mm respecto de la guia anterior de 300 mm:
-                        // el circulo objetivo y la hoja A4 se reducen juntos.
-                        // Solo afecta al overlay/autodisparo, no al px/mm del JPEG.
-                        val autoGuideScale3250 = 300f / 350f
+                        // Reference: 300 mm guide. At 430 mm the A4 page has
+                        // more visible margin, including the full frame below.
+                        // Only affects alignment and autoshot; never JPEG px/mm.
+                        val autoGuideScale3250 =
+                            300f / TARGET_CAPTURE_DISTANCE_MM3250.toFloat()
                         val mmToView3250 = min(
                             0.90f * autoGuideScale3250 * areaW3250 / 210f,
                             0.90f * autoGuideScale3250 * areaH3250 / 297f
