@@ -162,7 +162,7 @@ internal object WorkMaskPrecalMatch3250 {
             template.bridgeLeft,template.bridgeRight,ppm,
             iris.eyePolysFineGlobal3250,iris.browPolysFineGlobal3250
         )
-        Log.i(TAG,"phase=FIL_BAND_RGB_V8_INPUT source=RGB_BINARY_UNGUIDED " +
+        Log.i(TAG,"phase=FIL_BAND_RGB_WORKMATCH_INPUT source=RGB_BINARY_UNGUIDED " +
             "corridorMm=3.0 corridorPhysical=true sourcePose=FINAL_BILATERAL " +
             "sourceEdges=${bandSelection3250.sourceEdges3250} " +
             "rgbInsideBand=${bandSelection3250.sourceInsideCorridor3250} " +
@@ -797,7 +797,7 @@ internal object WorkMaskPrecalMatch3250 {
                 Log.i(TAG,"phase=FIL_RGB_ANISO_DYNAMIC_ACTIVE uri=$uri3250 "+
                     "sxBefore=${rawPose3250.sx} syBefore=${rawPose3250.sy} "+
                     "sxActive=${pose.sx} syActive=${pose.sy} "+
-                    "sourceAnchorSame=true affectsMetrics=true affectsV8=false "+
+                    "sourceAnchorSame=true affectsMetrics=true v8v9v10Executed=false "+
                     "diagnosticImagesOnly=3")
                 return uri3250.toString()
             } finally {drawn3250.recycle()}
