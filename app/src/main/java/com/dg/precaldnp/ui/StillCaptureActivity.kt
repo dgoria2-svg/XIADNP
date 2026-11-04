@@ -83,7 +83,7 @@ import org.opencv.core.Size as CvSize
 
 // File-private: both StillCaptureActivity and the separate top-level
 // Guide75Analyzer use the same nominal framing distance.
-private const val TARGET_CAPTURE_DISTANCE_MM3250 = 430.0
+private const val TARGET_CAPTURE_DISTANCE_MM3250 = 400.0
 
 @OptIn(ExperimentalCamera2Interop::class)
 @Suppress("DEPRECATION", "SameParameterValue")
@@ -231,7 +231,7 @@ class StillCaptureActivity : ComponentActivity() {
         btnCapturar = findViewById(R.id.btnCapturar)
 
         tvHint.text = getString(R.string.capture_hint)
-        Log.i(TAG, "PRECAL_GUIDE_POLICY3250 revision=20261104_PHYSICAL_RADIUS_FRONT_FLASH_ON_V3 " +
+        Log.i(TAG, "PRECAL_GUIDE_POLICY3250 revision=20261104_PHYSICAL_RADIUS_400MM_FRONT_FLASH_ON_V4 " +
             "nominalMm=$TARGET_CAPTURE_DISTANCE_MM3250 " +
             "roiHough=true autoshot=true manualFilOff=true manualFrontOn=true " +
             "photoGeometryGate=REQUIRED filOffShots=1 frontOnShots=3 flashFront=ON_REQUIRED")
