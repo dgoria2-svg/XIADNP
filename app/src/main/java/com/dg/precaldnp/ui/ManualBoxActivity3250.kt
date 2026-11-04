@@ -331,18 +331,6 @@ class ManualBoxActivity3250 : ComponentActivity() {
         }.start()
     }
 
-    private fun drawPath3250(
-        canvas:Canvas,points:List<PointF>, paint:Paint,
-        offsetX:Float=0f, offsetY:Float=0f
-    ) {
-        if(points.size<2)return
-        val path=Path()
-        path.moveTo(points.first().x+offsetX,points.first().y+offsetY)
-        for(i in 1 until points.size)
-            path.lineTo(points[i].x+offsetX,points[i].y+offsetY)
-        path.close()
-        canvas.drawPath(path,paint)
-    }
     private fun grayBitmap3250(e:ManualBoxSession3250.Eye3250):Bitmap {
         val px=IntArray(e.w*e.h){i->
             val g=e.gray[i].toInt() and 255
@@ -514,18 +502,9 @@ class ManualBoxActivity3250 : ComponentActivity() {
                 "LEFT"->c.drawLine(box.l,box.t,box.l,box.b,lineActive)
                 else->c.drawLine(box.r,box.t,box.r,box.b,lineActive)
             }
-            val old=e.officialFilGlobal.map{PointF(it.x-e.ox,it.y-e.oy)}
-            drawPath3250(c,old,lineAuto)
-            // Vista previa EN VIVO, sin esperar confirmación: exactamente los
-            // 800 puntos visibles, en la pose actual y reescalados en X/Y.
-            val common=ManualBoxSession3250.composition3250(s3250)
-            if(common!=null) {
-                val points=if(e.side=="OD")common.od3250 else common.oi3250
-                drawPath3250(c,points.map{PointF(it.x-e.ox,it.y-e.oy)},lineEdited)
-            } else if(e.adjusted) {
-                ManualBoxSession3250.projectCurrentBox3250(e)?.let{drawPath3250(c,it,lineEdited)}
-            }
-            c.drawCircle(e.pupil.x-e.ox,e.pupil.y-e.oy,4f,lineActive)
+            // BOX only. The FIL is retained in Session3250 for recomputation,
+            // export and measurements, but never drawn in manual adjustment.
+            // No pupil dot or hidden FIL preview covers the frame edges.
             c.restore()
             c.drawText("Arrastrar: "+bar3250+"  ·  "+e.side,10f,23f,text)
         }
