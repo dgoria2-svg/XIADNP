@@ -65,10 +65,8 @@ class WorkMaskMetricDiagramView3250 @JvmOverloads constructor(
             line(midAt(minY),midAt(maxY),cyan)
         }
         for(e in d.eyes3250) {
-            val path=Path()
-            e.fil3250.forEachIndexed {i,p->val q=map(p);if(i==0)path.moveTo(q.x,q.y)else path.lineTo(q.x,q.y)}
-            path.close();ink3250.color=Color.rgb(25,35,65);ink3250.style=Paint.Style.STROKE
-            ink3250.strokeWidth=1.5f*resources.displayMetrics.density;c.drawPath(path,ink3250)
+            // Official FIL geometry remains available for bounds, height and
+            // diameter calculations, but is not rendered in Results.
             val p=e.pupil3250?:continue
             val q=map(p)
             if(e.diameter3250.isFinite()&&e.diameter3250>0) {
