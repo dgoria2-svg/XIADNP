@@ -29,9 +29,28 @@ data class PrecalFrontalPrior3250(
     val normalizationRollRad3250: Float = 0f,
     val bridgeCenter3250: Point3250? = null,
     val bridgeGapMm3250: Float = Float.NaN,
+    // Measured ONCE on the original normalized Precal binary, before FACE.
+    // The symmetrical one-side estimate is identified separately in status.
+    val nasalMeasurement3250: NasalMeasurement3250? = null,
     // Geometry belongs to the flash-ON frontal exposure, never the separate FIL exposure.
     val fullPhotoGeometry3250: PhotoProjectionGeometry3250? = null
 ) : Serializable {
+    data class NasalSide3250(
+        val thicknessMm3250: Float,
+        val innerOffsetMm3250: Float,
+        val outerOffsetMm3250: Float,
+        val supportRows3250: Int,
+        val testedRows3250: Int,
+        val reason3250: String
+    ) : Serializable
+    data class NasalMeasurement3250(
+        val left3250: NasalSide3250,
+        val right3250: NasalSide3250,
+        val bridgePrecalMm3250: Float,
+        val bridgeCorrectedMm3250: Float,
+        val correctionMm3250: Float,
+        val status3250: String
+    ) : Serializable
     data class Point3250(val x3250: Float, val y3250: Float) : Serializable
     data class Fit3250(val center3250: Point3250, val angleRad3250: Float,
         val mirrored3250: Boolean, val support3250: Float) : Serializable
