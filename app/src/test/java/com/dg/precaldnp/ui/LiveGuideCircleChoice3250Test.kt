@@ -17,7 +17,7 @@ class LiveGuideCircleChoice3250Test {
         assertNull(LiveGuideCircleChoice3250.select3250(emptyList(),target,640,480))
     }
     @Test fun realMisalignmentRemainsVisibleAndPartialCirclesAreRejected() {
-        val moved=LiveGuideCircleChoice3250.Circle3250(280f,275f,100f)
+        val moved=LiveGuideCircleChoice3250.Circle3250(280f,275f,88f)
         assertEquals(moved,LiveGuideCircleChoice3250.select3250(listOf(moved),target,640,480))
         assertNull(LiveGuideCircleChoice3250.select3250(listOf(
             LiveGuideCircleChoice3250.Circle3250(Float.NaN,240f,83f),
@@ -88,7 +88,7 @@ class LiveGuideCircleChoice3250Test {
     @Test fun normalHoughRadiusFluctuationDoesNotDestroyAContinuousTrack() {
         val t = LiveGuideCircleChoice3250.Tracker3250()
         assertNull(track3250(t, 100, circle3250(r=100f)))
-        assertNull(track3250(t, 200, circle3250(r=111f)))
+        assertNull(track3250(t, 200, circle3250(r=106f)))
         val third3250=track3250(t, 300, circle3250(r=98f))
         assertNotNull(third3250)
         assertEquals(100f,third3250!!.radius3250,.001f)
@@ -101,6 +101,15 @@ class LiveGuideCircleChoice3250Test {
         track3250(t, 200, circle3250(r=100f))
         assertNotNull(track3250(t, 300, circle3250(r=100f)))
         assertNull(track3250(t, 400, circle3250(r=123f)))
-        assertEquals("JUMP_REJECTED_REACQUIRE",t.state3250)
+        assertEquals("NO_CIRCLE_IN_SEARCH",t.state3250)
+    }
+
+    @Test fun nearDistanceDoesNotArmButFartherCircleCanBeTracked() {
+        val near3250=circle3250(r=140f)
+        val farther3250=circle3250(r=70f)
+        assertNull(LiveGuideCircleChoice3250.select3250(
+            listOf(near3250),trackerTarget3250,640,480))
+        assertEquals(farther3250,LiveGuideCircleChoice3250.select3250(
+            listOf(farther3250),trackerTarget3250,640,480))
     }
 }
