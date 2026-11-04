@@ -14,7 +14,7 @@ import kotlin.math.roundToInt
  * image), with Precal's calibrated pixels/mm and its placed FIL polygons.
  * Searches for TWO independently visible edge ridges along each local outward
  * normal at the nasal FIL extrema. No fixed wall thickness, no metal/zilo guess,
- * no fabricated missing edge. Ambiguous or incomplete evidence is UNAVAILABLE.
+ * no fabricated missing edge. An ambiguous side remains UNAVAILABLE; when only\n * one wall is verified, the opposite side may be explicitly estimated from\n * it under the symmetric-frame hypothesis.
  *
  * The half-wall inset is a user-requested hypothesis for repeated-capture
  * evaluation, NOT a measurement of the hidden bevel groove.
@@ -192,17 +192,44 @@ internal object PrecalNasalThickness3250 {
             && precalBridgeMm3250>0f)
         val left3250=measureSide3250(raw3250,width3250,height3250,ppm3250,leftFil3250,true)
         val right3250=measureSide3250(raw3250,width3250,height3250,ppm3250,rightFil3250,false)
-        val correction3250=if(left3250.accepted3250 && right3250.accepted3250)
-            (left3250.thicknessMm3250+right3250.thicknessMm3250)*GROOVE_FRACTION3250
-            else Float.NaN
+        // A symmetric frame permits a one-sided ESTIMATE when the opposite
+        // nasal ridge is occluded/ambiguous. This is not a second measurement.
+        // Keep both-side disagreement explicit: a 10 px vs 90 px wall is never
+        // silently averaged, and an invalid side is never marked "observed".
+        val lValid3250=left3250.accepted3250
+        val rValid3250=right3250.accepted3250
+        val both3250=lValid3250 && rValid3250
+        val l3250=left3250.thicknessMm3250
+        val r3250=right3250.thicknessMm3250
+        val coherent3250=if(both3250) {
+            val largest3250=max(l3250,r3250)
+            val diff3250=abs(l3250-r3250)
+            diff3250<=0.40f && diff3250<=largest3250*0.35f
+        } else false
+        val correction3250=when {
+            both3250 && coherent3250 ->
+                (l3250+r3250)*GROOVE_FRACTION3250
+            both3250 -> Float.NaN // measured disagreement, never override it
+            lValid3250 -> l3250*(2f*GROOVE_FRACTION3250)
+            rValid3250 -> r3250*(2f*GROOVE_FRACTION3250)
+            else -> Float.NaN
+        }
         val corrected3250=(precalBridgeMm3250-correction3250).takeIf {
             it.isFinite() && it>0f
         } ?: Float.NaN
         val status3250=when {
-            corrected3250.isFinite()->"ESTIMATED_HALF_VISIBLE_NASAL_WALL"
-            !left3250.accepted3250->"LEFT_"+left3250.reason3250
-            !right3250.accepted3250->"RIGHT_"+right3250.reason3250
-            else->"NON_POSITIVE_CORRECTED_BRIDGE"
+            both3250 && !coherent3250 -> "BILATERAL_THICKNESS_DISAGREEMENT"
+            corrected3250.isFinite() && both3250 ->
+                "ESTIMATED_HALF_VISIBLE_NASAL_WALL_BILATERAL"
+            corrected3250.isFinite() && lValid3250 ->
+                "ESTIMATED_SYMMETRIC_FROM_LEFT_ONLY"
+            corrected3250.isFinite() && rValid3250 ->
+                "ESTIMATED_SYMMETRIC_FROM_RIGHT_ONLY"
+            both3250 -> "NON_POSITIVE_CORRECTED_BRIDGE"
+            !lValid3250 && !rValid3250 ->
+                "NO_VERIFIED_NASAL_THICKNESS_LEFT_"+left3250.reason3250+
+                "_RIGHT_"+right3250.reason3250
+            else -> "NON_POSITIVE_CORRECTED_BRIDGE"
         }
         return Estimate3250(left3250,right3250,precalBridgeMm3250,
             corrected3250,correction3250,status3250)
