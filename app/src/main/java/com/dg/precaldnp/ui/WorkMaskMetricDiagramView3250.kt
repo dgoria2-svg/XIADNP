@@ -4,6 +4,7 @@ import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
+import android.graphics.Path
 import android.graphics.PointF
 import android.util.AttributeSet
 import android.view.View
@@ -17,6 +18,18 @@ class WorkMaskMetricDiagramView3250 @JvmOverloads constructor(
     context:Context,attrs:AttributeSet?=null):View(context,attrs) {
     private var diagram3250:WorkMaskMetricDiagram3250.Diagram3250?=null
     private val ink3250=Paint(Paint.ANTI_ALIAS_FLAG)
+    // Separate stroke paints; a text label must never fill the next eye's ring.
+    private val diameterStroke3250=Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color=Color.rgb(220,133,0)
+        style=Paint.Style.STROKE
+        strokeWidth=1.5f*resources.displayMetrics.density
+    }
+    private val filStroke3250=Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color=Color.rgb(25,35,65)
+        style=Paint.Style.STROKE
+        strokeWidth=1.5f*resources.displayMetrics.density
+        strokeJoin=Paint.Join.ROUND
+    }
     fun bind3250(s:ManualBoxSession3250.Session3250?,r:MeasurementResult) {
         diagram3250=s?.let {WorkMaskMetricDiagram3250.build3250(it,r)}
         visibility=if(diagram3250==null)GONE else VISIBLE
@@ -78,12 +91,24 @@ class WorkMaskMetricDiagramView3250 @JvmOverloads constructor(
             line(midAt(minY),midAt(maxY),cyan)
         }
         for(e in d.eyes3250) {
-            // Official FIL geometry remains available for bounds, height and
-            // diameter calculations, but is not rendered in Results.
+            // Render the normalized Precal FIL only in this schematic.
+            // The original FIL and metric frame remain unchanged.
+            if(e.fil3250.size>=3) {
+                val first3250=map(e.fil3250.first())
+                val path3250=Path().apply {
+                    moveTo(first3250.x,first3250.y)
+                    for(i3250 in 1 until e.fil3250.size) {
+                        val q3250=map(e.fil3250[i3250])
+                        lineTo(q3250.x,q3250.y)
+                    }
+                    close()
+                }
+                c.drawPath(path3250,filStroke3250)
+            }
             val p=e.pupil3250?:continue
             val q=map(p)
             if(e.diameter3250.isFinite()&&e.diameter3250>0) {
-                ink3250.color=orange;c.drawCircle(q.x,q.y,(e.diameter3250*.5*scale).toFloat(),ink3250)
+                c.drawCircle(q.x,q.y,(e.diameter3250*.5*scale).toFloat(),diameterStroke3250)
             }
 
             // Display-only dimensions in the normalized R0 coordinate system.
@@ -108,7 +133,8 @@ class WorkMaskMetricDiagramView3250 @JvmOverloads constructor(
             line(PointF(a.x,a.y-1.3f),PointF(a.x,a.y+1.3f),orange)
             line(PointF(b.x,b.y-1.3f),PointF(b.x,b.y+1.3f),orange)
             val bridgeText3250=when(d.bridgeSource3250) {
-                "PRECAL_NASAL_HALF_WALL_ESTIMATE_UNVALIDATED" -> "Puente est."
+                "PRECAL_NASAL_HALF_WALL_ESTIMATE_UNVALIDATED",
+                "PRECAL_NASAL_SYMMETRY_ESTIMATE_ONE_SIDE" -> "Puente est."
                 "PRECAL_UNCORRECTED_NASAL_WALL_NOT_VERIFIED" -> "Puente sin corr."
                 else -> context.getString(R.string.results_frame_bridge)
             }
