@@ -61,10 +61,32 @@ class PrecalNasalThickness3250Test {
         assertTrue(result3250.bridgeCorrectedMm3250.isNaN())
     }
 
-    @Test fun missingOneSideCannotSilentlyCorrectBridge() {
+    @Test fun leftOnlyProducesExplicitSymmetryEstimate() {
         val result3250=measure3250(12f,null)
-        assertFalse(result3250.accepted3250)
+        assertTrue(result3250.accepted3250)
         assertTrue(result3250.right3250.thicknessMm3250.isNaN())
+        assertEquals("ESTIMATED_SYMMETRIC_FROM_LEFT_ONLY",result3250.status3250)
+        assertEquals(result3250.left3250.thicknessMm3250,
+            result3250.correctionMm3250,.001f)
+        assertEquals(11f-result3250.left3250.thicknessMm3250,
+            result3250.bridgeCorrectedMm3250,.001f)
+    }
+
+    @Test fun rightOnlyProducesExplicitSymmetryEstimate() {
+        val result3250=measure3250(null,14f)
+        assertTrue(result3250.accepted3250)
+        assertTrue(result3250.left3250.thicknessMm3250.isNaN())
+        assertEquals("ESTIMATED_SYMMETRIC_FROM_RIGHT_ONLY",result3250.status3250)
+        assertEquals(result3250.right3250.thicknessMm3250,
+            result3250.correctionMm3250,.001f)
+    }
+
+    @Test fun stronglyDiscordantObservedThicknessesMustNotBeAveraged() {
+        val result3250=measure3250(12f,27f)
+        assertTrue(result3250.left3250.accepted3250)
+        assertTrue(result3250.right3250.accepted3250)
+        assertFalse(result3250.accepted3250)
+        assertEquals("BILATERAL_THICKNESS_DISAGREEMENT",result3250.status3250)
         assertTrue(result3250.correctionMm3250.isNaN())
     }
 
