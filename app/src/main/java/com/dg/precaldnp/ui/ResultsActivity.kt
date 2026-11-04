@@ -559,7 +559,8 @@ class ResultsActivity : ComponentActivity() {
 
         // Único puente oficial del resultado.
         val bridgeLabel3250=when {
-            r.bridgeSource3250=="PRECAL_NASAL_HALF_WALL_ESTIMATE_UNVALIDATED" ->
+            r.bridgeSource3250=="PRECAL_NASAL_HALF_WALL_ESTIMATE_UNVALIDATED" ||
+                r.bridgeSource3250=="PRECAL_NASAL_SYMMETRY_ESTIMATE_ONE_SIDE" ->
                 R.string.results_frame_bridge_estimated
             r.bridgeSource3250=="PRECAL_UNCORRECTED_NASAL_WALL_NOT_VERIFIED" ->
                 R.string.results_frame_bridge_uncorrected
