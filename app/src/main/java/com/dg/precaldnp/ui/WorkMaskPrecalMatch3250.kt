@@ -66,7 +66,7 @@ internal object WorkMaskPrecalMatch3250 {
         val work=OpenCvWorkMaskAudit3250.buildOnRoi3250(inputRoi,pm.pupilOdForRoi,pm.pupilOiForRoi)
         Log.i(TAG,"phase=WORKMASK elapsedMs=${work.elapsedMs3250} roi=${work.roi3250} " +
             "roiSource=${searchRoi3250.scaleSource3250} croppedBeforeProcessing=true")
-        val maskStageSuffixes=OpenCvWorkMaskAudit3250.saveStages3250(ctx,work,prefix)
+        // Keep WorkMask as runtime search evidence. Do not export its intermediary PNG.
         val rgbStart=SystemClock.elapsedRealtime()
         val baseEvidence3250=WorkMaskRgbEvidence3250.build3250(ctx,inputRoi,work,
             iris.eyePolysFineGlobal3250,iris.browPolysFineGlobal3250)
@@ -182,14 +182,9 @@ internal object WorkMaskPrecalMatch3250 {
         require(bandSelection3250.selected3250>=6) {
             "FIL_BAND_RGB_INSUFFICIENT_REAL_EVIDENCE_NO_FALLBACK"
         }
-        // Legacy ordered COS tracker retained ONLY as a separate audit of
-        // discarded evidence. It never supplies V8 or blocks the new path.
-        val bridgeCos3250=BridgeFilCosEdgeMap3250.build3250(
-            baseEvidence3250,template.fils,listOf(template.bridgeLeft,template.bridgeRight),
-            pose,searchRoi3250.guess3250
-        )
-        // V8, V9 and V10 now receive original RGB hysteresis edge pixels
-        // restricted to the 3mm FIL/nasal corridors with anatomical exclusion.
+        // The FIL-band RGB evidence remains active for WorkMatch measurements
+        // and the requested RGB_BINARY / RGB_BINARY_FIL_BAND_3MM outputs.
+        // V8/V9/V10 shadows and the COS legacy tracker are not metric inputs.
         val evidence=run {
             val w3250=baseEvidence3250.roi3250.width()
             val h3250=baseEvidence3250.roi3250.height()
@@ -212,275 +207,18 @@ internal object WorkMaskPrecalMatch3250 {
                 )
             } finally {dist3250.release();inverse3250.release()}
         }
-        Log.i(TAG,"phase=FIL_CURVE_COS_LEGACY_DIAGNOSTIC " +
-            "source=ORIGINAL_RGB_PRE_NMS filRole=FULL_CURVE_AND_CORNER_NORMAL_GUIDE " +
-            "poseSource=FINAL_BILATERAL_ONLY_DIAGNOSTIC metricAuthority=false maskGate=false " +
-            "corridorPx=${bridgeCos3250.radiusPx3250} " +
-            "filSamplesWithCandidates=${bridgeCos3250.candidateSamples3250} " +
-            "selectedSamplePixels=${bridgeCos3250.observedSamples3250} " +
-            "supportedRuns=${bridgeCos3250.supportedRuns3250} " +
-            "selectedEye0=${bridgeCos3250.perEyePixels3250[0]} " +
-            "selectedEye1=${bridgeCos3250.perEyePixels3250[1]} " +
-            "corridorPixels=${bridgeCos3250.corridorPixels3250} " +
-            "orientationCompatible=${bridgeCos3250.orientationCompatible3250} " +
-            "nmsCandidates=${bridgeCos3250.nmsCandidates3250} " +
-            "guidedPixels=${bridgeCos3250.guidedPixels3250} " +
-            "addedPixels=${bridgeCos3250.addedPixels3250} " +
-            "outsideMaskAdded=${bridgeCos3250.outsideWorkMaskAdded3250} " +
-            "verticesOD=${bridgeCos3250.vertices3250.count { it.eyeIndex3250==0 }} " +
-            "verticesOI=${bridgeCos3250.vertices3250.count { it.eyeIndex3250==1 }} " +
-            "feedsV8=false globalBinaryUnion=false fallback=false " +
-            "bridgeIdentityVerified=false metricAuthority=false")
-        for(vertex3250 in bridgeCos3250.vertices3250) {
-            Log.i(TAG,"phase=FIL_CURVE_VERTEX eyeIndex=${vertex3250.eyeIndex3250} " +
-                "xRoi=${vertex3250.x3250} yRoi=${vertex3250.y3250} " +
-                "filTurnDeg=${vertex3250.turnDeg3250} " +
-                "filInteriorDeg=${vertex3250.interiorDeg3250} " +
-                "source=PRECAL_PROJECTED_NOT_RGB_OBSERVED metricAuthority=false")
-        }
-        runCatching {
-            val w3250=baseEvidence3250.roi3250.width()
-            val h3250=baseEvidence3250.roi3250.height()
-            fun saveBinary3250(source3250:ByteArray,suffix3250:String) {
-                val pixels3250=IntArray(w3250*h3250) {i->
-                    if(source3250[i].toInt()!=0)Color.WHITE else Color.BLACK
-                }
-                val bmp3250=Bitmap.createBitmap(pixels3250,w3250,h3250,Bitmap.Config.ARGB_8888)
-                try { saveImage3250(ctx,bmp3250,"${prefix}_${suffix3250}.png") }
-                finally {bmp3250.recycle()}
-            }
-            saveBinary3250(baseEvidence3250.edges3250,"RGB_BINARY_UNGUIDED")
-            saveBinary3250(evidence.edges3250,"RGB_BINARY_FIL_BAND_3MM")
-            saveBinary3250(bandSelection3250.filBand3250,"RGB_FIL_CORRIDOR_3MM")
-            saveBinary3250(bandSelection3250.nasalLine3250,"RGB_NASAL_LINE_3MM")
-            saveBinary3250(bandSelection3250.nasalPatch3250,"RGB_BRIDGE_PATCH_2D_10MM")
-            saveBinary3250(bandSelection3250.nasalBand3250,"RGB_BRIDGE_SUPPORT_UNION")
-            saveBinary3250(bandSelection3250.eyeMask3250,"RGB_EYE_VETO")
-            saveBinary3250(bandSelection3250.browMask3250,"RGB_BROW_SOFT")
-            saveBinary3250(bridgeCos3250.guided3250,"RGB_BINARY_FIL_COS_LEGACY_AUDIT")
-        }.onFailure {Log.e(TAG,"phase=FIL_BAND_DIAGNOSTIC_IMAGE_SAVE_FAILED",it)}
-        // Legacy tracker may recover fewer than six pixels; that is precisely
-        // what the new selector diagnoses. Never gate the new path with it.
-        // Physical FIL band filtered real RGB input for V8.
-        val v8RgbPolys3250=com.dg.precaldnp.vision.EdgeMapPolylineDebug3250.extractAll3250(
-            evidence.edges3250,evidence.roi3250.width(),evidence.roi3250.height(),
-            evidence.roi3250.left,evidence.roi3250.top,
-            minAreaPx=0.0,minPerimeterPx=0.0,minPoints=1,approxEpsilonPx=0.0)
         val finalBridgeX3250=pose.map(sourceBridgeCenter).x
         val selectedLeftHalf3250=bandSelection3250.binary3250.indices.count { i3250 ->
             bandSelection3250.binary3250[i3250].toInt()!=0&&
                 i3250%evidence.roi3250.width()<finalBridgeX3250
         }
         val selectedRightHalf3250=bandSelection3250.selected3250-selectedLeftHalf3250
-        Log.i(TAG,"phase=RGB_FIL_BAND_BILATERAL selectedLeft=$selectedLeftHalf3250 " +
-            "selectedRight=$selectedRightHalf3250 " +
-            "selectedNasal=${bandSelection3250.nasalSelected3250} " +
-            "source=ORIGINAL_RGB_WITH_BAND_AND_ANATOMY_VETO")
-        val insideMaskRgb3250=evidence.edges3250.indices.count { i ->
-            evidence.edges3250[i].toInt()!=0 && evidence.mask3250[i].toInt()!=0
-        }
-        Log.i(TAG,"phase=V8_RGB_ROI_INPUT experimental=true source=RGB_BINARY_FIL_BAND_3MM " +
-            "maskRole=SEARCH_PRIOR_NOT_CLIP edges=${evidence.edgeCount3250} " +
-            "insideMask=$insideMaskRgb3250 outsideMask=${evidence.edgeCount3250-insideMaskRgb3250} " +
-            "polylines=${v8RgbPolys3250.polylines.size} " +
-            "points=${v8RgbPolys3250.polylines.sumOf { it.pointCount }} " +
-            "v8SolverConnected=true v8MetricAuthority=false")
-        // Actual V8 radial engine: compare REAL RGB-band polylines against a
-        // WorkMask-prioritized first pass. Both use the SAME filtered RGB evidence.
-        // Outside-mask contours remain eligible in the full-ROI comparison.
-        fun runV8Shadow3250(label3250:String,
-            polys3250:List<com.dg.precaldnp.vision.EdgeMapPolylineDebug3250.Polyline3250>,
-            side3250:String,pupilGlobal3250:PointF
-        ):com.dg.precaldnp.facepipeline.seed.IrisRadialHole3250.RadialFirstSecondResult3250 {
-            val width3250=evidence.roi3250.width()
-            val height3250=evidence.roi3250.height()
-            val grayPixels3250=IntArray(width3250*height3250)
-            inputRoi.rgb3250.getPixels(grayPixels3250,0,width3250,0,0,width3250,height3250)
-            val gray3250=ByteArray(grayPixels3250.size) { i ->
-                val c=grayPixels3250[i]
-                ((android.graphics.Color.red(c)*299+android.graphics.Color.green(c)*587+
-                    android.graphics.Color.blue(c)*114)/1000).toByte()
-            }
-            return com.dg.precaldnp.facepipeline.seed.IrisRadialHole3250.run3250(
-                com.dg.precaldnp.facepipeline.seed.IrisRadialHole3250.Input3250(
-                    ctx3250=null,side3250=side3250,roiW3250=width3250,roiH3250=height3250,
-                    grayRoiU83250=gray3250,edgeU83250=evidence.edges3250,
-                    radialSourcePolys3250=polys3250,
-                    radialSourceMaskU83250=null,edgeFallbackAllowed3250=false,
-                    pupilLocal3250=PointF(pupilGlobal3250.x-evidence.roi3250.left,
-                        pupilGlobal3250.y-evidence.roi3250.top),
-                    pxPerMmSeed3250=searchRoi3250.guess3250,
-                    hboxMm3250=fil.hboxFromPts.toFloat(),
-                    vboxMm3250=fil.vboxFromPts.toFloat(),
-                    debugDump3250=false,dumpName3250="V8_RGB_${label3250}_${side3250}"
-                )
-            )
-        }
-        fun maskPriorPolyline3250(
-            poly3250:com.dg.precaldnp.vision.EdgeMapPolylineDebug3250.Polyline3250
-        ):Boolean {
-            val w=evidence.roi3250.width()
-            return poly3250.pointsLocal.any { p ->
-                val x=p.x.toInt();val y=p.y.toInt()
-                x in 0 until w && y in 0 until evidence.roi3250.height() &&
-                    evidence.mask3250[y*w+x].toInt()!=0
-            }
-        }
-        val v8PriorPolys3250=v8RgbPolys3250.polylines.filter(::maskPriorPolyline3250)
-        // Comparison only: never promote the prioritized pass to metric authority.
-        // Full-ROI V8 remains the outside-mask recovery path.
-        for((side3250,pupil3250) in listOf(
-            "OD" to pm.pupilOdForRoi,"OI" to pm.pupilOiForRoi)) {
-            val all3250=runV8Shadow3250("FULL_ROI",v8RgbPolys3250.polylines,side3250,pupil3250)
-            val prior3250=runV8Shadow3250("PRIOR_FIRST",v8PriorPolys3250,side3250,pupil3250)
-            Log.i(TAG,"phase=V8_MASK_PRIOR_COMPARE side=$side3250 shadow=true " +
-                "rgbSource=RGB_BINARY_FIL_BAND_3MM maskRole=PRIOR_FIRST_NOT_HARD_GATE " +
-                "allPolys=${v8RgbPolys3250.polylines.size} priorPolys=${v8PriorPolys3250.size} " +
-                "fullFirst=${all3250.raysWithFirst3250} fullSecond=${all3250.raysWithSecond3250} " +
-                "priorFirst=${prior3250.raysWithFirst3250} priorSecond=${prior3250.raysWithSecond3250} " +
-                "fullCoverage=${all3250.trackCoverage3250} priorCoverage=${prior3250.trackCoverage3250} " +
-                "fullReason=${all3250.reason3250} priorReason=${prior3250.reason3250} " +
-                "v9Connected=false v10Connected=false metricsAuthorized=false")
-        }
-        // Compare two complete experimental radial paths on the same band-filtered RGB ROI.
-        // Each path derives its own V8 -> V9 -> V10 result: no cross-path fallback.
-        fun compareV10Path3250(
-            label3250:String,side3250:String,pupilGlobal3250:PointF,
-            radial3250:com.dg.precaldnp.facepipeline.seed.IrisRadialHole3250.RadialFirstSecondResult3250,
-            polys3250:List<com.dg.precaldnp.vision.EdgeMapPolylineDebug3250.Polyline3250>
-        ) {
-            val pupil3250=PointF(pupilGlobal3250.x-evidence.roi3250.left,
-                pupilGlobal3250.y-evidence.roi3250.top)
-            val midlineX3250=pm.midline3250.xAt(pupilGlobal3250.y,photo.width)-evidence.roi3250.left
-            val filMm3250=fil.ptsMm
-            val v8Input3250=com.dg.precaldnp.facepipeline.seed.RadialHoleWidthInputProposal3250(
-                eye3250=side3250,pupilX3250=pupil3250.x,pupilY3250=pupil3250.y,
-                midlineX3250=midlineX3250,hboxInnerMm3250=fil.hboxFromPts.toFloat(),
-                pxPerMmGuess3250=searchRoi3250.guess3250,
-                filAxisToHboxDyMm3250=0f,
-                firstContacts3250=radial3250.firstContacts3250.map {
-                    com.dg.precaldnp.facepipeline.seed.RadialHoleEvidenceAdapter3250.contact3250(it)
-                },
-                sourcePolysFull3250=radial3250.sourcePolysFull3250.mapIndexed { i,p ->
-                    com.dg.precaldnp.facepipeline.seed.RadialHoleEvidenceAdapter3250.source3250(i,p)
-                },
-                radialContacts3250=radial3250.multiHitContacts3250.map {
-                    com.dg.precaldnp.facepipeline.seed.RadialHoleEvidenceAdapter3250.contact3250(it)
-                },
-                filPtsMm3250=filMm3250
-            )
-            val selected3250=com.dg.precaldnp.facepipeline.seed.selectRadialHoleWidthCandidate3250(v8Input3250)
-            val v9=com.dg.precaldnp.facepipeline.seed.solveRadialHoleV9FilFit3250(
-                input3250=v8Input3250,v8Pair3250=selected3250.arcLimitsAudit3250?.localV8SelectedPair3250,
-                radialCandidate3250=selected3250.candidate3250)
-            val v10=com.dg.precaldnp.facepipeline.seed.GlobalFilRegistration3250.solveFromV93250(
-                eye3250=side3250,filPtsMm3250=filMm3250,
-                hboxMm3250=fil.hboxFromPts.toFloat(),filAxisToHboxDyMm3250=0f,
-                v9Fit3250=v9,pupilLocal3250=pupil3250,evidencePolys3250=polys3250)
-            val contour3250=v10.transformedFilPtsPx3250
-            // These are shadow geometric readouts, not clinical measurements.
-            // Signed horizontal distance depends on OD/OI orientation; log
-            // unsigned distance to the closest nasal intersection only.
-            val xCrossings3250=ArrayList<Float>()
-            val yCrossings3250=ArrayList<Float>()
-            if(v10.available3250&&contour3250.size>=3) for(i in contour3250.indices) {
-                val a=contour3250[i];val b=contour3250[(i+1)%contour3250.size]
-                if((a.y<=pupil3250.y&&b.y>pupil3250.y)||(b.y<=pupil3250.y&&a.y>pupil3250.y))
-                    xCrossings3250.add(a.x+(pupil3250.y-a.y)*(b.x-a.x)/(b.y-a.y))
-                if((a.x<=pupil3250.x&&b.x>pupil3250.x)||(b.x<=pupil3250.x&&a.x>pupil3250.x))
-                    if(kotlin.math.abs(b.x-a.x)>1e-6f)
-                        yCrossings3250.add(a.y+(pupil3250.x-a.x)*(b.y-a.y)/(b.x-a.x))
-            }
-            val scale3250=v10.scalePxPerMm3250
-            val nasalX3250=if(side3250=="OD")xCrossings3250.filter {it>pupil3250.x}.minOrNull()
-                else xCrossings3250.filter {it<pupil3250.x}.maxOrNull()
-            val lowerY3250=yCrossings3250.filter {it>pupil3250.y}.minOrNull()
-            val geometryOk3250=v10.available3250&&scale3250.isFinite()&&scale3250>0f&&
-                nasalX3250!=null&&lowerY3250!=null
-            val dnp3250=if(geometryOk3250)kotlin.math.abs(nasalX3250!!-pupil3250.x)/scale3250 else Float.NaN
-            val height3250=if(geometryOk3250)(lowerY3250!!-pupil3250.y)/scale3250 else Float.NaN
-            runCatching {
-                val drawn3250=Bitmap.createBitmap(inputRoi.rgb3250.width,inputRoi.rgb3250.height,Bitmap.Config.ARGB_8888)
-                try {
-                    val cv3250=Canvas(drawn3250)
-                    cv3250.drawBitmap(inputRoi.rgb3250,0f,0f,null)
-                    val paint3250=Paint(Paint.ANTI_ALIAS_FLAG)
-                    val w3250=evidence.roi3250.width()
-                    val h3250=evidence.roi3250.height()
-                    // Transparent overlay: RGB outside the mask stays visible.
-                    val overlay3250=IntArray(w3250*h3250) { i ->
-                        if(evidence.mask3250[i].toInt()!=0)Color.argb(45,0,255,0) else Color.TRANSPARENT
-                    }
-                    val layer3250=Bitmap.createBitmap(overlay3250,w3250,h3250,Bitmap.Config.ARGB_8888)
-                    try { cv3250.drawBitmap(layer3250,0f,0f,null) } finally { layer3250.recycle() }
-                    paint3250.color=Color.YELLOW;paint3250.strokeWidth=1.5f;paint3250.style=Paint.Style.STROKE
-                    for(poly3250 in polys3250) {
-                        val pts3250=poly3250.pointsLocal
-                        if(pts3250.size<2)continue
-                        val path3250=Path().apply {
-                            moveTo(pts3250[0].x,pts3250[0].y)
-                            for(i in 1 until pts3250.size)lineTo(pts3250[i].x,pts3250[i].y)
-                        }
-                        cv3250.drawPath(path3250,paint3250)
-                    }
-                    paint3250.style=Paint.Style.FILL;paint3250.color=Color.CYAN
-                    radial3250.firstPts3250.forEach { p -> cv3250.drawCircle(p.x,p.y,1.5f,paint3250) }
-                    paint3250.color=Color.BLUE
-                    radial3250.secondPts3250.forEach { p -> cv3250.drawCircle(p.x,p.y,1.5f,paint3250) }
-                    if(v10.available3250&&contour3250.size>=3) {
-                        paint3250.color=Color.MAGENTA;paint3250.strokeWidth=3f;paint3250.style=Paint.Style.STROKE
-                        val filPath3250=Path().apply {
-                            moveTo(contour3250[0].x,contour3250[0].y)
-                            for(i in 1 until contour3250.size)lineTo(contour3250[i].x,contour3250[i].y)
-                            close()
-                        }
-                        cv3250.drawPath(filPath3250,paint3250)
-                    }
-                    paint3250.style=Paint.Style.FILL;paint3250.color=Color.RED
-                    cv3250.drawCircle(pupil3250.x,pupil3250.y,5f,paint3250)
-                    paint3250.color=Color.WHITE
-                    if(geometryOk3250) {
-                        cv3250.drawCircle(nasalX3250!!,pupil3250.y,4f,paint3250)
-                        cv3250.drawCircle(pupil3250.x,lowerY3250!!,4f,paint3250)
-                    }
-                    paint3250.color=Color.WHITE;paint3250.textSize=20f;paint3250.setShadowLayer(3f,1f,1f,Color.BLACK)
-                    cv3250.drawText("$side3250 $label3250 V10=${v10.available3250}",10f,25f,paint3250)
-                    cv3250.drawText("Nasal=${"%.2f".format(java.util.Locale.US,dnp3250)}mm H=${"%.2f".format(java.util.Locale.US,height3250)}mm",10f,50f,paint3250)
-                    val file3250="${prefix}_V10_${label3250}_${side3250}.png"
-                    val uri3250=saveImage3250(ctx,drawn3250,file3250)
-                    Log.i(TAG,"phase=V10_TWO_PATH_DRAW side=$side3250 path=$label3250 uri=$uri3250")
-                } finally { drawn3250.recycle() }
-            }.onFailure { Log.e(TAG,"phase=V10_TWO_PATH_DRAW_FAILED side=$side3250 path=$label3250",it) }
-            Log.i(TAG,"phase=V8_V9_V10_TWO_PATH_MEASURES side=$side3250 path=$label3250 " +
-                "shadow=true v8Reason=${(selected3250.candidate3250?.reason3250 ?: selected3250.reason3250)} " +
-                "v9Available=${v9.available3250} v9Reason=${v9.reason3250} " +
-                "v10Available=${v10.available3250} v10Reason=${v10.reason3250} " +
-                "v10Coverage=${v10.coverage3250} pxPerMm=$scale3250 " +
-                "nasalDistanceCandidateMm=$dnp3250 heightCandidateMm=$height3250 " +
-                "metricAuthority=false validated=false")
-        }
-        for((side3250,pupil3250) in listOf("OD" to pm.pupilOdForRoi,"OI" to pm.pupilOiForRoi)) {
-            for((label3250,polys3250) in listOf(
-                "FULL_ROI" to v8RgbPolys3250.polylines,
-                "WORKMASK_PRIOR" to v8PriorPolys3250)) {
-                runCatching {
-                    val radial3250=runV8Shadow3250(label3250,polys3250,side3250,pupil3250)
-                    compareV10Path3250(label3250,side3250,pupil3250,radial3250,polys3250)
-                }.onFailure { error ->
-                    Log.e(TAG,"phase=V8_V9_V10_TWO_PATH_MEASURES side=$side3250 path=$label3250 " +
-                        "valid=false reason=EXCEPTION metricsAuthorized=false",error)
-                }
-            }
-        }
+        Log.i(TAG,"phase=RGB_FIL_BAND_BILATERAL selectedLeft=$selectedLeftHalf3250 "+
+            "selectedRight=$selectedRightHalf3250 "+
+            "selectedNasal=${bandSelection3250.nasalSelected3250} "+
+            "source=ORIGINAL_RGB_WITH_BAND_AND_ANATOMY_VETO "+
+            "v8v9v10Executed=false legacyCosExecuted=false")
 
-        val sourceFils=template.fils
-        fun local(p:PointF)=inputRoi.local3250(p)
-        fun global(p:PointF)=inputRoi.global3250(p)
-        fun num(v:Float):Any=if(v.isFinite())v.toDouble() else JSONObject.NULL
-        fun num(v:Double):Any=if(v.isFinite())v else JSONObject.NULL
-        fun xy(p:PointF?)=if(p==null)JSONObject.NULL else JSONArray(listOf(num(p.x),num(p.y)))
-        val sourceLeft=if(template.centers[0].x<template.centers[1].x)0 else 1
-        val sourceRight=1-sourceLeft
         // Re-read the ORIGINAL normalized Precal edge binary. The screenshot
         // and RGB guide are never valid measurements of nasal material thickness.
         val nasalThickness3250=runCatching {
@@ -667,17 +405,8 @@ internal object WorkMaskPrecalMatch3250 {
             frame.pxPerMmX3250,pm.pupilOdForRoi.x<pm.pupilOiForRoi.x,pm.odOkReal,pm.oiOkReal)
         Log.i(TAG,"phase=VERTEX_CALCULATED odMm=${vertex.odMm3250} oiMm=${vertex.oiMm3250} " +
             "source=${vertex.source3250} physicalVertexMeasured=false")
-        // Independent full-photograph projection comparison: diagnostic only.
-        // The raw-photo camera ratio is converted into the rectified Precal pixel grid
-        // before projection. All three curves share the SAME seed anchor and rotation.
-        val projectionAuditUri3250=runCatching {
-            saveFullPhotoProjectionAudit3250(ctx,photo,inputRoi,template,rawFit.seedPose,
-                prior,searchRoi3250,fullPhoto3250,vertex.odMm3250,vertex.oiMm3250,prefix)
-        }.onFailure {Log.e(TAG,"phase=FULL_PHOTO_PROJECTION_AUDIT_FAILED",it)}.getOrNull()
-        runCatching {
-            savePrecalHeightProjectionAudit3250(ctx,photo,inputRoi,template,rawFit.seedPose,
-                prior,fullPhoto3250,prefix)
-        }.onFailure {Log.e(TAG,"phase=PRECAL_HEIGHT_PROJECTION_AUDIT_FAILED",it)}
+        // No full-resolution projection audit PNGs. The depth/vertex numbers
+        // remain computed and logged above; these overlays never changed them.
         val irisChecks=ArrayList<IrisCheck3250>()
         val irisAudit=JSONArray()
         if(iris.irisMean5PointsGlobal3250.size==2&&iris.irisCentralPointsGlobal3250.size==2&&
@@ -867,16 +596,11 @@ internal object WorkMaskPrecalMatch3250 {
             .put("globalRgbBinaryOrMerged",false)
             .put("workMaskUsedAsHardGate",false)
             .put("guidedCurveMetricAuthority",false)
-            .put("legacyCosTrackerOnlyForAudit",true)
-            .put("legacyCosAuditExecutionCostPresent",true)
+            .put("legacyCosTrackerOnlyForAudit",false)
+            .put("legacyCosAuditExecutionCostPresent",false)
             .put("filBandRgbSourceImmutable",true)
-            .put("v8V9V10Source","RGB_BINARY_FIL_BAND_3MM")
+            .put("v8V9V10Executed",false)
             .put("v8V9V10MetricAuthority",false)
-            .put("guidedSamplesWithCandidates",bridgeCos3250.candidateSamples3250)
-            .put("guidedSelectedSamplePixels",bridgeCos3250.observedSamples3250)
-            .put("guidedSupportedRuns",bridgeCos3250.supportedRuns3250)
-            .put("guidedEdgePixelsEye0",bridgeCos3250.perEyePixels3250[0])
-            .put("guidedEdgePixelsEye1",bridgeCos3250.perEyePixels3250[1])
             .put("guidedEvidenceFromRgbOnly",true)
             .put("bridgeReferenceStillFromPrecal",true)
             .put("bridgeIdentityVerified",false)
@@ -950,9 +674,9 @@ internal object WorkMaskPrecalMatch3250 {
             .put("candidateMetrics",candidateMetrics)
             .put("metricCoordinates","DNP_HEIGHT_FROM_FINAL_RGB_POSE__BRIDGE_FROM_ORIGINAL_PRECAL_WITH_OPTIONAL_NASAL_WALL_ESTIMATE")
             .put("diagnosticImageLayout","SEPARATE_FILES").put("combinedMatchImageSaved",false)
-            .put("diagnosticImageSuffixes",JSONArray(maskStageSuffixes+listOf("RGB_BINARY_UNGUIDED","RGB_BINARY_FIL_BAND_3MM","RGB_FIL_CORRIDOR_3MM","RGB_NASAL_LINE_3MM","RGB_BRIDGE_PATCH_2D_10MM","RGB_BRIDGE_SUPPORT_UNION","RGB_EYE_VETO","RGB_BROW_SOFT","RGB_BINARY_FIL_COS_LEGACY_AUDIT","RGB_BINARY","RGB_VETO","PRECAL_FIL","RGB_MATCH","FIL_RGB","FIL_RGB_ANISO_DYNAMIC")))
+            .put("diagnosticImageSuffixes",JSONArray(listOf("RGB_BINARY","RGB_BINARY_FIL_BAND_3MM","FIL_RGB_ANISO_DYNAMIC")))
             .put("maskStageImageHeaderPx",0)
-            .put("roiImageHeaderPx",64).put("resultAnnotatedSuffix","FIL_RGB")
+            .put("roiImageHeaderPx",64).put("resultAnnotatedSuffix","FIL_RGB_ANISO_DYNAMIC")
             .put("clinicalValidation",false).put("oldPathsExecuted",false).put("tinyExecuted",false)
             .put("elapsedMs",SystemClock.elapsedRealtime()-start)
         PrecalRigidRadialAudit3250.saveJson(ctx,"${prefix}_AUDIT.json",audit.toString(2))
@@ -1019,6 +743,7 @@ internal object WorkMaskPrecalMatch3250 {
         return Template3250(samples,fils,centers,rx,ry,bridgeLeft,bridgeRight)
     }
 
+    /** Minimal final diagnostics: exactly the three agreed RGB/FIL captures. */
     private fun draw3250(ctx:Context,rgbRoi:Bitmap,e:WorkMaskRgbEvidence3250.Evidence3250,
         template:Template3250,pose:WorkMaskPrecalGeometry3250.Pose3250,
         rawPose3250:WorkMaskPrecalGeometry3250.Pose3250,
@@ -1029,303 +754,54 @@ internal object WorkMaskPrecalMatch3250 {
         bridgeA:PointF?,bridgeB:PointF?,prefix:String,accepted:Boolean,reason:String,
         fit:WorkMaskPrecalGeometry3250.Fit3250,bridge:Float,reference:Float,
         candidateNumbers:DoubleArray):String {
-        val r=e.roi3250;val w=r.width();val h=r.height();val header=64
-        val priorHeight=h
-        val evidenceTop=header+priorHeight+header
-        val filTop=evidenceTop+h+header
-        val input=Bitmap.createBitmap(w,h,Bitmap.Config.ARGB_8888);val row=IntArray(w)
+        val w=e.roi3250.width();val h=e.roi3250.height()
+        val pixels3250=IntArray(w*h) { if(e.edges3250[it].toInt()!=0)Color.WHITE else Color.BLACK }
+        val binary3250=Bitmap.createBitmap(pixels3250,w,h,Bitmap.Config.ARGB_8888)
         try {
-            for(y in 0 until h) {
-                rgbRoi.getPixels(row,0,w,0,y,w,1)
-                // Full ROI visible; work mask is not an image crop.
-                input.setPixels(row,0,w,0,y,w,1)
-            }
-            // Export the *actual* RGB evidence binary, not the ROI photograph or matched-only points.
-            val rgbBinaryPixels3250=IntArray(w*h) { if(e.edges3250[it].toInt()!=0) Color.WHITE else Color.BLACK }
-            val rgbBinary3250=Bitmap.createBitmap(rgbBinaryPixels3250,w,h,Bitmap.Config.ARGB_8888)
-            try { saveImage3250(ctx,rgbBinary3250,"${prefix}_RGB_BINARY.png") }
-            finally { rgbBinary3250.recycle() }
-            // Diagnostic only: the actual effective mask and anatomical vetos in RGB ROI space.
-            // Green=work mask allowed; red=eye hard veto; orange=brow soft veto; cyan=surviving RGB evidence.
-            val vetoPixels3250=IntArray(w*h) { i ->
-                when {
-                    e.eyeVeto3250.getOrNull(i)?.toInt()!=0 -> Color.RED
-                    e.browVeto3250.getOrNull(i)?.toInt()!=0 -> Color.rgb(255,150,0)
-                    e.edges3250[i].toInt()!=0 -> Color.CYAN
-                    e.mask3250[i].toInt()!=0 -> Color.rgb(0,65,0)
-                    else -> Color.BLACK
-                }
-            }
-            val rgbVeto3250=Bitmap.createBitmap(vetoPixels3250,w,h,Bitmap.Config.ARGB_8888)
-            try { saveImage3250(ctx,rgbVeto3250,"${prefix}_RGB_VETO.png") }
-            finally { rgbVeto3250.recycle() }
-            val panel=Bitmap.createBitmap(w,filTop+h,Bitmap.Config.ARGB_8888)
+            // Deliberately retain both named binary observations for per-capture
+            // comparison, even when they coincide pixel for pixel.
+            saveImage3250(ctx,binary3250,"${prefix}_RGB_BINARY.png")
+            saveImage3250(ctx,binary3250,"${prefix}_RGB_BINARY_FIL_BAND_3MM.png")
+            val header3250=64
+            val drawn3250=Bitmap.createBitmap(w,h+header3250,Bitmap.Config.ARGB_8888)
             try {
-                val canvas=Canvas(panel);canvas.drawColor(Color.BLACK)
-                val paint=Paint(Paint.ANTI_ALIAS_FLAG)
-                fun text(line:String,y:Float) {
-                    paint.pathEffect=null;paint.style=Paint.Style.FILL;paint.color=Color.WHITE;paint.textSize=16f
-                    canvas.drawText(line,8f,y,paint)
-                }
-                fun poly(points:List<PointF>,offset:Float) {
-                    for(i in points.indices) {
-                        val a=points[i];val b=points[(i+1)%points.size]
-                        canvas.drawLine(a.x,a.y+offset,b.x,b.y+offset,paint)
+                val c3250=Canvas(drawn3250)
+                c3250.drawColor(Color.BLACK)
+                c3250.drawBitmap(binary3250,0f,header3250.toFloat(),null)
+                val p3250=Paint(Paint.ANTI_ALIAS_FLAG).apply {textSize=16f;color=Color.WHITE}
+                c3250.drawText("FIL RGB before/after | DYNAMIC X/Y",8f,18f,p3250)
+                c3250.drawText("Orange=original | Yellow=active | White=RGB binary",8f,37f,p3250)
+                c3250.drawText("X=${"%.4f".format(java.util.Locale.US,factorX3250)} "+
+                    "Y=${"%.4f".format(java.util.Locale.US,factorY3250)} "+
+                    "applied=$anisoAppliedForDraw3250",8f,56f,p3250)
+                p3250.style=Paint.Style.STROKE
+                fun drawFil3250(poly3250:List<PointF>) {
+                    if(poly3250.size<3)return
+                    val path3250=Path().apply {
+                        moveTo(poly3250[0].x,poly3250[0].y+header3250)
+                        for(i3250 in 1 until poly3250.size)
+                            lineTo(poly3250[i3250].x,poly3250[i3250].y+header3250)
+                        close()
                     }
+                    c3250.drawPath(path3250,p3250)
                 }
-                text("PRECAL + FIL | same FACE scale and physical crop",19f)
-                val odPrior=if(odIndex==0)prior.left3250 else prior.right3250
-                val oiPrior=if(odIndex==0)prior.right3250 else prior.left3250
-                text("OD=${"%.2f".format(Math.toDegrees(odPrior.angleRad3250.toDouble()))} deg | " +
-                    "OI=${"%.2f".format(Math.toDegrees(oiPrior.angleRad3250.toDouble()))} deg | source mm preserved",38f)
-                text("Common FIL pose | RGB anisotropy per capture | scale estimated",57f)
-                val original=ctx.contentResolver.openInputStream(Uri.parse(prior.fitBinaryUri3250!!)).use {
-                    checkNotNull(BitmapFactory.decodeStream(checkNotNull(it),null,
-                        BitmapFactory.Options().apply {inScaled=false}))
-                }
-                try {
-                    require(original.width==prior.width3250&&original.height==prior.height3250) {
-                        "WORKMATCH_PRECAL_RASTER_GRID_MISMATCH"
-                    }
-                    val matrix=Matrix().apply {setValues((pose.matrix()+listOf(0f,0f,1f)).toFloatArray())}
-                    canvas.save();canvas.translate(0f,header.toFloat());canvas.clipRect(0,0,w,h)
-                    canvas.drawBitmap(original,matrix,null)
-                    paint.style=Paint.Style.STROKE;paint.color=Color.YELLOW;paint.strokeWidth=2f
-                    for(points in fils)poly(points,0f)
-                    canvas.restore()
-                } finally {original.recycle()}
-
-                text("PRECAL -> RGB: ${fit.reason} | experimental",evidenceTop-45f)
-                text("Cyan=RGB evidence | magenta=Precal | white=correspondence",evidenceTop-26f)
-                text("Matches=${fit.matchedCount}/${fit.sampleCount} X=${"%.3f".format(pose.sx)} Y=${"%.3f".format(pose.sy)}",evidenceTop-7f)
-                val pixels=IntArray(w*h) {if(e.edges3250[it].toInt()!=0)Color.CYAN else Color.BLACK}
-                val rgbEdges=Bitmap.createBitmap(pixels,w,h,Bitmap.Config.ARGB_8888)
-                try {canvas.drawBitmap(rgbEdges,0f,evidenceTop.toFloat(),null)} finally {rgbEdges.recycle()}
-                paint.style=Paint.Style.FILL
-                // Draw unmatched samples first so a white correspondence remains visible.
-                for(matched in listOf(false,true))for((index,s) in template.samples.withIndex())
-                    if(fit.matchedSamples[index]==matched) {
-                        paint.color=if(matched)Color.WHITE else Color.MAGENTA
-                        val p=pose.map(s.p);canvas.drawCircle(p.x,p.y+evidenceTop,if(matched)1.5f else 1.2f,paint)
-                    }
-
-                text("FIL via common Precal -> RGB pose | no per-eye rotation",filTop-45f)
-                text("Precal angles OD=${"%.2f".format(Math.toDegrees(odPrior.angleRad3250.toDouble()))} " +
-                    "OI=${"%.2f".format(Math.toDegrees(oiPrior.angleRad3250.toDouble()))} deg",filTop-26f)
-                text("Aniso X=${"%.4f".format(factorX3250)} Y=${"%.4f".format(factorY3250)} applied=$anisoAppliedForDraw3250",filTop-7f)
-                // Same RGB binary pixel grid and same projection transform, no photographic image.
-                val filBinary3250=Bitmap.createBitmap(rgbBinaryPixels3250,w,h,Bitmap.Config.ARGB_8888)
-                try { canvas.drawBitmap(filBinary3250,0f,filTop.toFloat(),null) }
-                finally { filBinary3250.recycle() }
-                paint.style=Paint.Style.STROKE
-                paint.color=if(accepted&&fit.accepted)Color.GREEN else Color.YELLOW;paint.strokeWidth=2f
-                for(points in fils)poly(points,filTop.toFloat())
-                paint.pathEffect=null // No pupil markers in FIL / RGB matching panels.
-                paint.color=Color.rgb(255,150,0)
-                for(p in listOfNotNull(bridgeA,bridgeB))canvas.drawCircle(p.x,p.y+filTop,4f,paint)
-                val numberStatus=if(accepted)"POSE METRICS" else "CANDIDATE - NOT VALIDATED"
-                text("$numberStatus | DNP OD=${"%.2f".format(candidateNumbers[0])} OI=${"%.2f".format(candidateNumbers[1])}mm",filTop+h-65f)
-                text("Height OD=${"%.2f".format(candidateNumbers[2])} OI=${"%.2f".format(candidateNumbers[3])}mm",filTop+h-46f)
-                text("Final pose px/mm X=${"%.3f".format(prior.pxPerMm3250*pose.sx)} Y=${"%.3f".format(prior.pxPerMm3250*pose.sy)} | inverse used for metrics",filTop+h-27f)
-                text("Bridge FIL=${"%.2f".format(bridge)}mm | Precal=${"%.2f".format(reference)}mm | NOT independent",filTop+h-8f)
-                fun savePart(suffix:String,top:Int,height:Int):Uri {
-                    val part=Bitmap.createBitmap(panel,0,top,w,height)
-                    try {return saveImage3250(ctx,part,"${prefix}_$suffix.png")}
-                    finally {if(part!==panel)part.recycle()}
-                }
-                savePart("PRECAL_FIL",0,header+priorHeight)
-                savePart("RGB_MATCH",evidenceTop-header,header+h)
-                val finalUri=savePart("FIL_RGB",filTop-header,header+h)
-                // Original-versus-ACTIVE pose diagnostic, with identical RGB.
-                // Do not apply the coefficients twice to the corrected pose.
-                canvas.save()
-                canvas.clipRect(0f,(filTop-header).toFloat(),w.toFloat(),(filTop+h).toFloat())
-                paint.pathEffect=null
-                paint.color=Color.BLACK
-                paint.style=Paint.Style.FILL
-                canvas.drawRect(0f,(filTop-header).toFloat(),w.toFloat(),(filTop+h).toFloat(),paint)
-                paint.textSize=16f
-                paint.color=Color.WHITE
-                canvas.drawText("FIL RGB before/after | DYNAMIC X/Y",8f,(filTop-45).toFloat(),paint)
-                canvas.drawText("Orange=original | Yellow=active | White=RGB binary",8f,(filTop-26).toFloat(),paint)
-                canvas.drawText("X=${"%.4f".format(factorX3250)} Y=${"%.4f".format(factorY3250)} applied=$anisoAppliedForDraw3250",8f,(filTop-7).toFloat(),paint)
-                val comparisonBinary3250=Bitmap.createBitmap(
-                    rgbBinaryPixels3250,w,h,Bitmap.Config.ARGB_8888)
-                try {canvas.drawBitmap(comparisonBinary3250,0f,filTop.toFloat(),null)}
-                finally {comparisonBinary3250.recycle()}
-                paint.style=Paint.Style.STROKE
-                paint.strokeWidth=1f
-                paint.color=Color.rgb(150,95,10)
-                for(src3250 in template.fils)poly(src3250.map(rawPose3250::map),filTop.toFloat())
-                paint.strokeWidth=2f
-                paint.color=Color.YELLOW
-                for(points3250 in fils)poly(points3250,filTop.toFloat())
-                paint.style=Paint.Style.FILL
-                paint.color=Color.WHITE
-                canvas.drawText("Active px/mm X=${"%.3f".format(prior.pxPerMm3250*pose.sx)} " +
-                    "Y=${"%.3f".format(prior.pxPerMm3250*pose.sy)}",8f,(filTop+h-27).toFloat(),paint)
-                val comparisonUri3250=savePart("FIL_RGB_ANISO_DYNAMIC",filTop-header,header+h)
-                canvas.restore()
-                Log.i(TAG,"phase=FIL_RGB_ANISO_DYNAMIC_ACTIVE uri=$comparisonUri3250 " +
-                    "sxBefore=${rawPose3250.sx} syBefore=${rawPose3250.sy} " +
-                    "sxActive=${pose.sx} syActive=${pose.sy} " +
-                    "sourceAnchorSame=true affectsMetrics=true affectsV8=false")
-                return finalUri.toString()
-            } finally {panel.recycle()}
-        } finally {input.recycle()}
-    }
-
-    /** Diagnostic only. All coordinates end on the full FACE photo pixel grid. */
-    private fun saveFullPhotoProjectionAudit3250(
-        ctx:Context,photo:Bitmap,inputRoi:WorkMaskRoiInput3250,
-        template:Template3250,seedPose:WorkMaskPrecalGeometry3250.Pose3250,
-        prior:PrecalFrontalPrior3250,roi:PupilSearchRoi3250.Layout3250,
-        full:com.dg.precaldnp.vision.FullPhotoScale3250.Relation3250,
-        zOdMm:Double,zOiMm:Double,prefix:String
-    ):String {
-        val ppm=prior.pxPerMm3250.toDouble()
-        val guessScale=roi.guess3250.toDouble()/ppm
-        // Raw-camera scale relates full photographic pixel grids; the Precal
-        // source points are RECTIFIED, so convert by the measured raw Precal px/mm.
-        val rawPrecalPxmm=sqrt(full.precalPxmmX3250*full.precalPxmmY3250)
-        val fullRawRatio=full.rawPhotoRatio3250
-        val cameraScale=fullRawRatio*rawPrecalPxmm/ppm
-        val zValues=listOf(zOdMm,zOiMm).filter {it.isFinite()&&it>0.0}
-        // Z here is the estimated vertex distance, not a measured physical offset.
-        // No cornea-to-iris distance is available; do not fabricate one.
-        val zEstimate=if(zValues.isNotEmpty())zValues.average() else Double.NaN
-        val correctedDepth=full.faceDepthMm3250-zEstimate
-        val correctedScale=if(zEstimate.isFinite()&&correctedDepth>0.0)
-            full.facePxmm3250*full.faceDepthMm3250/correctedDepth/ppm else Double.NaN
-        require(listOf(guessScale,cameraScale).all {it.isFinite()&&it>0.0})
-        val canvasBitmap=photo.copy(Bitmap.Config.ARGB_8888,true)
-        try {
-            val canvas=Canvas(canvasBitmap)
-            val paint=Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                style=Paint.Style.STROKE
-                strokeWidth=max(2f,photo.width/900f)
-            }
-            val dx=inputRoi.global3250(PointF(0f,0f)).x
-            val dy=inputRoi.global3250(PointF(0f,0f)).y
-            fun drawCurve(scale:Double,color:Int) {
-                if(!scale.isFinite()||scale<=0.0)return
-                val pose=seedPose.copy(sx=scale.toFloat(),sy=scale.toFloat())
-                paint.color=color
-                for(poly in template.fils) {
-                    if(poly.size<2)continue
-                    val path=Path()
-                    for((index,p) in poly.withIndex()) {
-                        val q=pose.map(p)
-                        if(index==0)path.moveTo(q.x+dx,q.y+dy)
-                        else path.lineTo(q.x+dx,q.y+dy)
-                    }
-                    path.close()
-                    canvas.drawPath(path,paint)
-                }
-            }
-            drawCurve(guessScale,Color.WHITE)
-            drawCurve(cameraScale,Color.YELLOW)
-            if(correctedScale.isFinite())drawCurve(correctedScale,Color.MAGENTA)
-            paint.style=Paint.Style.FILL
-            paint.color=Color.BLACK
-            canvas.drawRect(0f,0f,photo.width.toFloat(),min(225f,photo.height*.16f),paint)
-            paint.textSize=max(25f,photo.width/95f)
-            fun label(line:String,index:Int,color:Int) {
-                paint.color=color
-                canvas.drawText(line,18f,(index+1)*paint.textSize*1.32f,paint)
-            }
-            label("BLANCO GUESS = %.5f".format(java.util.Locale.US,guessScale),0,Color.WHITE)
-            label("AMARILLO CAMARA FULL = %.5f".format(java.util.Locale.US,cameraScale),1,Color.YELLOW)
-            label(if(correctedScale.isFinite())
-                "MAGENTA CAMARA + Z EST. = %.5f".format(java.util.Locale.US,correctedScale)
-                else "MAGENTA OMITIDO: Z NO DISPONIBLE",2,Color.MAGENTA)
-            label("Z es estimado; SIN ajuste iris-cornea ni altura aro/papel",3,Color.LTGRAY)
-            val uri=saveImage3250(ctx,canvasBitmap,"${prefix}_FULL_PHOTO_3_SCALES.png")
-            Log.i(TAG,"phase=FULL_PHOTO_PROJECTION_AUDIT uri=$uri " +
-                "fullPhoto=${photo.width}x${photo.height} roiOffset=($dx,$dy) " +
-                "rawPhotoRatio=$fullRawRatio rawPrecalPxmm=$rawPrecalPxmm priorPxmm=$ppm " +
-                "guessScale=$guessScale cameraScale=$cameraScale correctedScale=$correctedScale " +
-                "faceIrisDepthMm=${full.faceDepthMm3250} zEstimatedMm=$zEstimate " +
-                "physicalVertexMeasured=false corneaIrisOffsetApplied=false precalFrameHeightApplied=false " +
-                "sameSeedAnchorRotation=true affectsResults=false")
-            return uri.toString()
-        } finally {canvasBitmap.recycle()}
-    }
-
-    /** Independent metric sensitivity test: the Precal paper plane is measured,
-     * but the frame's elevation above that plane is not. Neither candidate
-     * height nor the iris plane is asserted to be the actual frame plane.
-     * Never changes matching, FIL coordinates or the reported measurements. */
-    private fun savePrecalHeightProjectionAudit3250(
-        ctx:Context,photo:Bitmap,inputRoi:WorkMaskRoiInput3250,
-        template:Template3250,seedPose:WorkMaskPrecalGeometry3250.Pose3250,
-        prior:PrecalFrontalPrior3250,
-        full:com.dg.precaldnp.vision.FullPhotoScale3250.Relation3250,
-        prefix:String
-    ):String {
-        val paperDepth=full.precalDepthMm3250
-        val irisDepth=full.faceDepthMm3250
-        val ppm=prior.pxPerMm3250.toDouble()
-        require(paperDepth.isFinite()&&paperDepth>0.0&&
-            irisDepth.isFinite()&&irisDepth>0.0&&ppm.isFinite()&&ppm>0.0)
-        val cameraBase=full.facePxmm3250/ppm
-        val heights=doubleArrayOf(0.0,10.0,20.0,30.0)
-        val colors=intArrayOf(Color.YELLOW,Color.CYAN,Color.GREEN,Color.WHITE)
-        val dx=inputRoi.global3250(PointF(0f,0f)).x
-        val dy=inputRoi.global3250(PointF(0f,0f)).y
-        val output=photo.copy(Bitmap.Config.ARGB_8888,true)
-        try {
-            val canvas=Canvas(output)
-            val paint=Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                style=Paint.Style.STROKE
-                strokeWidth=max(2f,photo.width/900f)
-            }
-            for(i in heights.indices) {
-                val height=heights[i]
-                // The paper depth is measured; these are explicitly hypothetical
-                // displacements toward the Precal camera, not detected heights.
-                val sourceDepth=paperDepth-height
-                require(sourceDepth>0.0)
-                val scale=cameraBase*sourceDepth/paperDepth
-                paint.color=colors[i]
-                val pose=seedPose.copy(sx=scale.toFloat(),sy=scale.toFloat())
-                for(poly in template.fils) {
-                    if(poly.size<2)continue
-                    val path=Path()
-                    for((j,p) in poly.withIndex()) {
-                        val q=pose.map(p)
-                        if(j==0)path.moveTo(q.x+dx,q.y+dy)
-                        else path.lineTo(q.x+dx,q.y+dy)
-                    }
-                    path.close()
-                    canvas.drawPath(path,paint)
-                }
-            }
-            paint.style=Paint.Style.FILL
-            paint.color=Color.BLACK
-            val font=max(25f,photo.width/95f)
-            canvas.drawRect(0f,0f,photo.width.toFloat(),min(font*7.4f,photo.height*.2f),paint)
-            paint.textSize=font
-            fun label(line:String,index:Int,color:Int) {
-                paint.color=color
-                canvas.drawText(line,18f,(index+1)*font*1.27f,paint)
-            }
-            for(i in heights.indices) {
-                val h=heights[i]
-                val scale=cameraBase*(paperDepth-h)/paperDepth
-                label("PRECAL h=%.0f mm: %.5f".format(java.util.Locale.US,h,scale),i,colors[i])
-            }
-            label("h hipotetica; FACE en plano IRIS, NO aro",4,Color.LTGRAY)
-            label("MISMO anclaje/rotacion. Solo auditoria",5,Color.LTGRAY)
-            val uri=saveImage3250(ctx,output,"${prefix}_PRECAL_HEIGHT_4_SCALES.png")
-            Log.i(TAG,"phase=PRECAL_HEIGHT_PROJECTION_AUDIT uri=$uri " +
-                "paperDepthMm=$paperDepth irisDepthMm=$irisDepth priorPxmm=$ppm " +
-                "cameraBaseScale=$cameraBase heightsMm=${heights.joinToString()} " +
-                "candidateScales=${heights.map {cameraBase*(paperDepth-it)/paperDepth}} " +
-                "precalFrameHeightMeasured=false faceFrameDepthMeasured=false " +
-                "facePlane=IRIS_ESTIMATE affectsResults=false")
-            return uri.toString()
-        } finally {output.recycle()}
+                p3250.color=Color.rgb(150,95,10);p3250.strokeWidth=1f
+                template.fils.forEach { src3250 -> drawFil3250(src3250.map(rawPose3250::map)) }
+                p3250.color=Color.YELLOW;p3250.strokeWidth=2f
+                fils.forEach(::drawFil3250)
+                p3250.style=Paint.Style.FILL;p3250.color=Color.WHITE
+                c3250.drawText("Active px/mm X=${"%.3f".format(java.util.Locale.US,prior.pxPerMm3250*pose.sx)} "+
+                    "Y=${"%.3f".format(java.util.Locale.US,prior.pxPerMm3250*pose.sy)}",
+                    8f,(header3250+h-16).toFloat(),p3250)
+                val uri3250=saveImage3250(ctx,drawn3250,"${prefix}_FIL_RGB_ANISO_DYNAMIC.png")
+                Log.i(TAG,"phase=FIL_RGB_ANISO_DYNAMIC_ACTIVE uri=$uri3250 "+
+                    "sxBefore=${rawPose3250.sx} syBefore=${rawPose3250.sy} "+
+                    "sxActive=${pose.sx} syActive=${pose.sy} "+
+                    "sourceAnchorSame=true affectsMetrics=true affectsV8=false "+
+                    "diagnosticImagesOnly=3")
+                return uri3250.toString()
+            } finally {drawn3250.recycle()}
+        } finally {binary3250.recycle()}
     }
 
     private fun saveImage3250(ctx:Context,bmp:Bitmap,name:String):Uri {
