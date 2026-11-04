@@ -303,7 +303,9 @@ class StillCaptureActivity : ComponentActivity() {
             tvHint.text = if (captureReady3250) {
                 "Círculo alineado · verificá el aro completo · disparo libre"
             } else {
-                "Encuadrá la hoja y el aro en la caja verde · disparo libre"
+                if (pendingFilForFront3250 != null)
+                    "Frontal: alineá el círculo o usá el disparo manual"
+                else "Encuadrá la hoja y el aro en la caja verde · disparo libre"
             }
         }
         btnCapturar.isEnabled = !captureBusy3250 && imageCapture != null
@@ -647,8 +649,10 @@ class StillCaptureActivity : ComponentActivity() {
         autoArmed3250 = false
         cancelAutoShot3250()
         showProcessing(true, getString(R.string.capture_processing))
-        Log.i(TAG, "PRECAL_DUAL_BURST3250 transition=FRONT_ON_AFTER_GUIDE " +
-            "trigger=$trigger3250 filRetained=true")
+        Log.i(TAG, "PRECAL_DUAL_BURST3250 transition=" +
+            (if(manual3250) "FRONT_ON_MANUAL" else "FRONT_ON_AFTER_GUIDE") +
+            " trigger=$trigger3250 filRetained=true " +
+            "guideBypassed=$manual3250 photoGeometryGate=REQUIRED")
         capture.flashMode = ImageCapture.FLASH_MODE_ON
         runCaptureGroup3250(capture, "front_on") { frontSelected3250 ->
             capture.flashMode = ImageCapture.FLASH_MODE_OFF
