@@ -219,6 +219,17 @@ internal object WorkMaskPrecalMatch3250 {
             "source=ORIGINAL_RGB_WITH_BAND_AND_ANATOMY_VETO "+
             "v8v9v10Executed=false legacyCosExecuted=false")
 
+        // Required metric/FIL mappings retained from the working WorkMatch
+        // path. These are NOT part of the deleted V8/V9/V10 shadow audit.
+        val sourceFils=template.fils
+        fun local(p:PointF)=inputRoi.local3250(p)
+        fun global(p:PointF)=inputRoi.global3250(p)
+        fun num(v:Float):Any=if(v.isFinite())v.toDouble() else JSONObject.NULL
+        fun num(v:Double):Any=if(v.isFinite())v else JSONObject.NULL
+        fun xy(p:PointF?)=if(p==null)JSONObject.NULL else JSONArray(listOf(num(p.x),num(p.y)))
+        val sourceLeft=if(template.centers[0].x<template.centers[1].x)0 else 1
+        val sourceRight=1-sourceLeft
+
         // Re-read the ORIGINAL normalized Precal edge binary. The screenshot
         // and RGB guide are never valid measurements of nasal material thickness.
         val nasalThickness3250=runCatching {
