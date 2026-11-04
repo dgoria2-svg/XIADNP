@@ -67,7 +67,7 @@ class RawBridgeAuthority3250Test {
             V10OutputSelection3250.EyeInput3250(
                 GlobalFilRegistration3250.Result3250(valid, side, if (valid) "fixture" else "no_evidence",
                     scalePxPerMm3250 = 5f, transformedFilPtsPx3250 = if (valid) rim(left, right) else emptyList()),
-                0, 0, PointF(pupilX, 160f), rim(left, right), 5f)
+                0, 0, PointF(pupilX, 160f))
         return V10OutputSelection3250.select3250(
             eye("OD", odValid, 50f, 260f, 140f), eye("OI", oiValid, 340f, 550f, 460f))
     }
