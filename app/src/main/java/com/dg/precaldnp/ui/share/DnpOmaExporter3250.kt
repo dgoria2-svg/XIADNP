@@ -13,25 +13,19 @@ object DnpOmaExporter3250 {
         orderId3250: String?,
         sourceFilText3250: String
     ): File? {
-        val safeOrder3250 =
-            orderId3250
-                ?.trim()
-                ?.takeIf { it.isNotEmpty() }
-                ?.replace(Regex("[^A-Za-z0-9_-]"), "_")
-                ?: "DNP"
+        // The working JOB is numeric by contract. Never invent a "DNP" order
+        // or silently modify the identifier used by an edging machine.
+        val safeOrder3250 = orderId3250?.trim()
+            ?.takeIf { it.matches(Regex("^[0-9]+$")) }
+            ?: return null
 
         val dir3250 =
             File(ctx3250.cacheDir, "dnp_share_3250").apply {
                 mkdirs()
             }
 
-        val bridgeQualifier3250 = if (result3250.bridgeSource3250 == "XY_MIRROR_ESTIMATE")
-            "RAW_XY_ESTIMATE" else "RAW"
-        val file3250 =
-            File(
-                dir3250,
-                "${safeOrder3250}_${bridgeQualifier3250}_DNP.oma"
-            )
+        // One machine-ready filename, no RAW / DNP / estimation suffixes.
+        val file3250 = File(dir3250, "${safeOrder3250}.oma")
 
         return try {
             val oma3250 =
