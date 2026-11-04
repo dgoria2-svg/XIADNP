@@ -26,7 +26,9 @@ class OverlayGuide75View @JvmOverloads constructor(
         private const val CENTER_TOLERANCE3250 = 0.06
 
         /** Cu├ínto puede diferir el radio detectado del objetivo, en proporci├│n. Es la distancia a la hoja. */
-        private const val RADIUS_TOLERANCE3250 = 0.12
+        // Nominal 430 mm guide must also accept the validated ~345 mm Precal
+        // photos. This is a preview tolerance only; JPEG calibration is independent.
+        private const val RADIUS_TOLERANCE3250 = 0.30
     }
 
     private var targetCxPx3250 = 0f
@@ -269,8 +271,18 @@ class OverlayGuide75View @JvmOverloads constructor(
             (detectedCyPx3250 - targetCyPx3250).toDouble()
         ) / min(width, height).coerceAtLeast(1).toDouble()
         val radiusError3250 = abs(detectedRPx3250 - targetRPx3250) / targetRPx3250
+        // At a non-nominal distance accept a real circle ONLY if the printed
+        // complete A4 still fits the shared PreviewView field. No invented
+        // radius lock: the dimensions come from the 100 mm circle in this frame.
+        val pxPerMm3250 = detectedRPx3250 / 50f
+        val margin3250 = min(width, height).toFloat() * .01f
+        val paperFits3250 =
+            detectedCxPx3250 - 105f * pxPerMm3250 >= margin3250 &&
+            detectedCxPx3250 + 105f * pxPerMm3250 <= width - margin3250 &&
+            detectedCyPx3250 - 91.805f * pxPerMm3250 >= margin3250 &&
+            detectedCyPx3250 + (297f - 91.805f) * pxPerMm3250 <= height - margin3250
         ready3250 = positionError3250 < CENTER_TOLERANCE3250 &&
-            radiusError3250 < RADIUS_TOLERANCE3250
+            radiusError3250 < RADIUS_TOLERANCE3250 && paperFits3250
         animateAlign3250(ready3250)
         postInvalidateOnAnimation()
         return ready3250
