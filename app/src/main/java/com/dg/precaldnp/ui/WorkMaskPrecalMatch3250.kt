@@ -261,9 +261,12 @@ internal object WorkMaskPrecalMatch3250 {
         val correctedBridge3250=nasalThickness3250?.bridgeCorrectedMm3250
             ?.takeIf {it.isFinite() && it>0f}
         val displayBridge3250=correctedBridge3250?.toDouble()?:prior.bridgeGapMm3250.toDouble()
-        val displayBridgeSource3250=if(correctedBridge3250!=null)
-            "PRECAL_NASAL_HALF_WALL_ESTIMATE_UNVALIDATED"
-            else "PRECAL_UNCORRECTED_NASAL_WALL_NOT_VERIFIED"
+        val displayBridgeSource3250=when {
+            correctedBridge3250==null -> "PRECAL_UNCORRECTED_NASAL_WALL_NOT_VERIFIED"
+            nasalThickness3250?.status3250?.startsWith("ESTIMATED_SYMMETRIC_")==true ->
+                "PRECAL_NASAL_SYMMETRY_ESTIMATE_ONE_SIDE"
+            else -> "PRECAL_NASAL_HALF_WALL_ESTIMATE_UNVALIDATED"
+        }
         Log.i(TAG,"phase=PRECAL_NASAL_THICKNESS source=ORIGINAL_PRECAL_BINARY "+
             "precalPxmm=${prior.pxPerMm3250} "+
             "leftMm=${nasalThickness3250?.left3250?.thicknessMm3250} "+
@@ -666,6 +669,14 @@ internal object WorkMaskPrecalMatch3250 {
             .put("precalBridgeCorrectedMm",correctedBridge3250?.let(::num)?:JSONObject.NULL)
             .put("precalBridgeDisplayedMm",num(displayBridge3250))
             .put("precalBridgeCorrectionApplied",correctedBridge3250!=null)
+            .put("precalNasalCorrectionStatus",nasalThickness3250?.status3250 ?: "SOURCE_UNAVAILABLE")
+            .put("precalNasalSymmetryAssumed",displayBridgeSource3250=="PRECAL_NASAL_SYMMETRY_ESTIMATE_ONE_SIDE")
+            .put("precalNasalMeasuredSide",when(nasalThickness3250?.status3250) {
+                "ESTIMATED_SYMMETRIC_FROM_LEFT_ONLY" -> "LEFT_ONLY"
+                "ESTIMATED_SYMMETRIC_FROM_RIGHT_ONLY" -> "RIGHT_ONLY"
+                "ESTIMATED_HALF_VISIBLE_NASAL_WALL_BILATERAL" -> "BOTH"
+                else -> "NONE"
+            })
             .put("precalNasalLeftThicknessMm",nasalThickness3250?.left3250?.thicknessMm3250?.let(::num)?:JSONObject.NULL)
             .put("precalNasalRightThicknessMm",nasalThickness3250?.right3250?.thicknessMm3250?.let(::num)?:JSONObject.NULL)
             .put("precalNasalLeftSupportRows",nasalThickness3250?.left3250?.supportRows3250 ?: 0)
