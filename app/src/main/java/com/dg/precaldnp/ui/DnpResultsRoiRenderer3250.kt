@@ -445,13 +445,35 @@ object DnpResultsRoiRenderer3250 {
             pupilX = oiPupil?.x
         )
 
-        if(metricFrame3250!=null&&bridgeContactsGlobal3250.size==2) {
+        if(metricFrame3250!=null&&bridgeContactsGlobal3250.size==2 &&
+            metrics.bridgeMm.isFinite() && metrics.bridgeMm>0.0) {
+            // The two real nasal extrema are allowed to have DIFFERENT Y.
+            // Connecting their 2-D positions makes a hypotenuse, not DBL.
+            // Draw the measured/estimated Precal boxing bridge as a horizontal
+            // dimension in the photo plane. The source FIL and raw pose remain
+            // untouched; no artificial nasal edge is inserted.
             val pair3250=bridgeContactsGlobal3250.map {p3250->
                 val tile3250=if(p3250.x<midRef)tilesVisual[0]else tilesVisual[1]
                 PointF(mapX(p3250.x,tile3250),mapY(p3250.y,tile3250))
             }
-            c.drawLine(pair3250[0].x,pair3250[0].y,pair3250[1].x,pair3250[1].y,paintOrange)
-            for(p3250 in pair3250)c.drawLine(p3250.x,p3250.y-12f,p3250.x,p3250.y+12f,paintOrange)
+            val originGlobal3250=metricFrame3250.toGlobal3250(PointF(0f,0f))
+            val oneMmGlobal3250=metricFrame3250.toGlobal3250(PointF(1f,0f))
+            val horizontalPxPerMm3250=abs(oneMmGlobal3250.x-originGlobal3250.x)
+            val bridgeWidthPx3250=(metrics.bridgeMm*horizontalPxPerMm3250).toFloat()
+            val midX3250=(pair3250[0].x+pair3250[1].x)*.5f
+            val yDimension3250=(pair3250[0].y+pair3250[1].y)*.5f
+            if(bridgeWidthPx3250.isFinite() && bridgeWidthPx3250>0f) {
+                val leftX3250=midX3250-bridgeWidthPx3250*.5f
+                val rightX3250=midX3250+bridgeWidthPx3250*.5f
+                c.drawLine(leftX3250,yDimension3250,rightX3250,yDimension3250,paintOrange)
+                c.drawLine(leftX3250,yDimension3250-12f,leftX3250,yDimension3250+12f,paintOrange)
+                c.drawLine(rightX3250,yDimension3250-12f,rightX3250,yDimension3250+12f,paintOrange)
+                Log.i(TAG,"RENDER_BRIDGE_HORIZONTAL3250 valueMm=${metrics.bridgeMm} "+
+                    "lengthPx=$bridgeWidthPx3250 horizontalPxPerMm=$horizontalPxPerMm3250 "+
+                    "sourceContactDyPx=${abs(pair3250[1].y-pair3250[0].y)} "+
+                    "drawDyPx=0 source=PRECAL_CORRECTED_BOXING_GAP "+
+                    "rawPhotoAndFilUnchanged=true")
+            }
         } else if (metrics.bridgeRawMm3250.isFinite() && nasalOdX != null && nasalOiX != null) {
             val xOd = mapX(nasalOdX, tileOd)
             val xOi = mapX(nasalOiX, tileOi)
