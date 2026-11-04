@@ -188,7 +188,23 @@ class StillCaptureActivity : ComponentActivity() {
         val cyDecodedPx3250: Double,
         val reprojectionErrorPx3250: Double
     )
-    private var cameraGeometryCapture3250: CameraGeometryCapture3250? = null
+    @Volatile private var cameraGeometryCapture3250: CameraGeometryCapture3250? = null
+
+    // Project the printed 100 mm circle using real camera intrinsics.
+    // Screen fitting is NOT a distance measurement.
+    private fun nominalReferenceRadiusBuffer3250(w3250:Int,h3250:Int):Float? {
+        val c3250=cameraGeometryCapture3250 ?: return null
+        if(!c3250.validIntrinsics3250 || w3250<=0 || h3250<=0)return null
+        val sw3250=c3250.activeArray3250?.width()
+            ?:c3250.pixelArrayWidthPx3250?:return null
+        val sh3250=c3250.activeArray3250?.height()
+            ?:c3250.pixelArrayHeightPx3250?:return null
+        if(sw3250<=0||sh3250<=0)return null
+        val fx3250=c3250.fxPx3250*w3250/sw3250
+        val fy3250=c3250.fyPx3250*h3250/sh3250
+        val r3250=(fx3250+fy3250)*.5*50.0/TARGET_CAPTURE_DISTANCE_MM3250
+        return r3250.takeIf {it.isFinite()&&it>0.0}?.toFloat()
+    }
 
     private val exec: Executor by lazy { ContextCompat.getMainExecutor(this) }
     private val bgExec = Executors.newSingleThreadExecutor()
@@ -443,6 +459,9 @@ class StillCaptureActivity : ComponentActivity() {
                 Guide75Analyzer(
                     overlay = overlay,
                     previewView = previewView,
+                    referenceRadiusBuffer3250 = {w3250,h3250->
+                        nominalReferenceRadiusBuffer3250(w3250,h3250)
+                    },
                     shouldAnalyze3250 = { !captureBusy3250 }
                 ) { ready3250 ->
                     handleGuideReady3250(ready3250)
@@ -576,6 +595,9 @@ class StillCaptureActivity : ComponentActivity() {
 
                 cameraGeometryCapture3250 =
                     readCameraGeometry3250(cam)
+                Log.i(TAG,"PRECAL_GUIDE_PHYSICAL_RADIUS3250 nominalMm=$TARGET_CAPTURE_DISTANCE_MM3250 "+
+                    "nominalR640x480=${nominalReferenceRadiusBuffer3250(640,480)} "+
+                    "source=CAMERA_INTRINSICS_100MM_CIRCLE")
                 // Contrato de captura: sólo luz ambiente indirecta.
                 runCatching {
                     cam.cameraControl.enableTorch(false)
@@ -2258,6 +2280,7 @@ class StillCaptureActivity : ComponentActivity() {
 private class Guide75Analyzer(
     private val overlay: OverlayGuide75View,
     private val previewView: PreviewView,
+    private val referenceRadiusBuffer3250: (Int,Int)->Float?,
     private val shouldAnalyze3250: () -> Boolean,
     private val onReady3250: (Boolean) -> Unit
 ) : ImageAnalysis.Analyzer {
@@ -2358,16 +2381,32 @@ private class Guide75Analyzer(
                     val areaW3250 = right3250 - left3250
                     val areaH3250 = bottom3250 - top3250
                     if (areaW3250 > 10f && areaH3250 > 10f) {
-                        // A4 centrado en el area REALMENTE visible del preview.
-                        // Reference: 300 mm guide. At 430 mm the A4 page has
-                        // more visible margin, including the full frame below.
-                        // Only affects alignment and autoshot; never JPEG px/mm.
-                        val autoGuideScale3250 =
-                            300f / TARGET_CAPTURE_DISTANCE_MM3250.toFloat()
-                        val mmToView3250 = min(
-                            0.90f * autoGuideScale3250 * areaW3250 / 210f,
-                            0.90f * autoGuideScale3250 * areaH3250 / 297f
-                        )
+                        // Radius comes from physical intrinsics, not an arbitrary
+                        // A4-to-screen fit. The view determines position only.
+                        val nominalRBuf3250=referenceRadiusBuffer3250(w3250,h3250)
+                        if(nominalRBuf3250==null) {
+                            search3250=null
+                            overlay.clearTargetCircle3250()
+                            onReady3250(false)
+                            return@post
+                        }
+                        val projected3250=mapBufferPointsToPreview3250(bufferToSensor3250,
+                            floatArrayOf(
+                                w3250*.5f,h3250*.5f,
+                                w3250*.5f+nominalRBuf3250,h3250*.5f,
+                                w3250*.5f,h3250*.5f+nominalRBuf3250
+                            ))
+                        if(projected3250==null) {
+                            search3250=null
+                            overlay.clearTargetCircle3250()
+                            onReady3250(false)
+                            return@post
+                        }
+                        val rView3250=(hypot(projected3250[2]-projected3250[0],
+                            projected3250[3]-projected3250[1])+
+                            hypot(projected3250[4]-projected3250[0],
+                            projected3250[5]-projected3250[1]))*.5f
+                        val mmToView3250=rView3250/50f
                         val guideX3250 = (left3250 + right3250) * .5f
                         val guideY3250 = (top3250 + bottom3250) * .5f +
                             (91.805f - 148.5f) * mmToView3250
