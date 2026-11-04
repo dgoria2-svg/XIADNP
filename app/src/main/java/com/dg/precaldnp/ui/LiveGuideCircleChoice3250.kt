@@ -12,7 +12,7 @@ internal object LiveGuideCircleChoice3250 {
     // Acotar la búsqueda: antes admitía un radio 0.60..1.50 y hasta 1.50 radios de distancia.
     // Accept farther A4 captures while rejecting close-range circles.
     const val MIN_RADIUS_RATIO3250 = .68f
-    // 430 mm / 1.08 ≈ 398 mm nominal minimum to arm auto.
+    // With a nominal 400 mm visual guide, 1.08 radius ratio admits nearer A4 framing (~370 mm).
     const val MAX_RADIUS_RATIO3250 = 1.08f
     private const val MAX_CENTER_RADII3250 = .85f
 
