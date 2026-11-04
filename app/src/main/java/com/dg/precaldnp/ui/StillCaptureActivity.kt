@@ -81,6 +81,10 @@ import kotlin.math.min
 import kotlin.math.sqrt
 import org.opencv.core.Size as CvSize
 
+// File-private: both StillCaptureActivity and the separate top-level
+// Guide75Analyzer use the same nominal framing distance.
+private const val TARGET_CAPTURE_DISTANCE_MM3250 = 430.0
+
 @OptIn(ExperimentalCamera2Interop::class)
 @Suppress("DEPRECATION", "SameParameterValue")
 class StillCaptureActivity : ComponentActivity() {
@@ -88,9 +92,6 @@ class StillCaptureActivity : ComponentActivity() {
     companion object {
         private const val TAG = "Precal/StillBlend"
         private const val START_ZOOM_RATIO = 1f
-        // Nominal framing only: allow more A4 margin and shoot from farther away.
-        // Actual JPEG px/mm remains calibrated from the printed 100 mm circle.
-        private const val TARGET_CAPTURE_DISTANCE_MM3250 = 430.0
         private const val USE_PHYSICAL_DERIVED_INTRINSICS_3250 = true
         // Solo gobierna el disparo automático; la guía y su geometría son las existentes.
         // Jugoprex reference: 2 ready / 2 lost frames. Tracking already
