@@ -220,11 +220,13 @@ class StillCaptureActivity : ComponentActivity() {
         btnCapturar.isEnabled = true
 
         btnCapturar.setOnClickListener {
-            // La captura manual sigue siendo libre, aun cuando la guía no esté alineada.
+            // Manual is ALWAYS available in both stages. Guide is advisory.
+            // Independent full-resolution geometry + photo pose still decide
+            // whether the frontal image can be used; no silent acceptance.
             if (pendingFilForFront3250 != null) {
-                // The second exposure cannot bypass alignment: it has independent validity.
-                if (captureReady3250) captureFrontAfterAlignment3250("MANUAL_ALIGNED_A4_FRONT")
-                else Toast.makeText(this, "Reencuadrá y estabilizá la hoja antes de la frontal", Toast.LENGTH_SHORT).show()
+                Log.i(TAG, "PRECAL_DUAL_BURST3250 manualFrontRequested=true " +
+                    "guideReady=$captureReady3250 photoGeometryGate=REQUIRED")
+                captureFrontAfterAlignment3250("MANUAL_UNGATED_A4_FRONT")
             } else takePhoto3250("MANUAL_UNGATED_BY_GUIDE")
         }
 
@@ -624,7 +626,7 @@ class StillCaptureActivity : ComponentActivity() {
         readyConfirmedAfterArm3250 = false
         autoArmed3250 = true
         showProcessing(false)
-        tvHint.text = "FIL conservado · reencuadrá para captura frontal"
+        tvHint.text = "FIL conservado · frontal: disparo manual libre o automático"
         Log.i(TAG, "PRECAL_DUAL_BURST3250 transition=WAIT_FRONT_GUIDE reason=$reason3250 " +
             "filRetained=${pendingFilForFront3250 != null} readyReset=true")
     }
@@ -632,7 +634,14 @@ class StillCaptureActivity : ComponentActivity() {
     private fun captureFrontAfterAlignment3250(trigger3250: String) {
         val filSelected3250 = pendingFilForFront3250 ?: return
         val capture = imageCapture ?: return
-        if (!captureReady3250 || captureBusy3250 || isFinishing || isDestroyed) return
+        val manual3250 = trigger3250 == "MANUAL_UNGATED_A4_FRONT"
+        if (captureBusy3250 || isFinishing || isDestroyed) return
+        if (!manual3250 && !captureReady3250) {
+            Log.w(TAG, "PRECAL_DUAL_BURST3250 autoFrontRejected=GUIDE_NOT_READY")
+            return
+        }
+        Log.i(TAG, "PRECAL_DUAL_BURST3250 frontRequested manual=$manual3250 " +
+            "guideReady=$captureReady3250 validity=INDEPENDENT_PHOTO_GEOMETRY_REQUIRED")
         captureBusy3250 = true
         captureTrigger3250 = trigger3250
         autoArmed3250 = false
@@ -647,6 +656,8 @@ class StillCaptureActivity : ComponentActivity() {
             if (frontSelected3250 == null) {
                 // No silent fallback: retain the FIL and re-arm the same guide.
                 armIndependentFrontCapture3250("FRONT_GEOMETRY_REJECTED")
+                Toast.makeText(this, "Frontal sin geometría válida. Reencuadrá y repetí.",
+                    Toast.LENGTH_LONG).show()
                 return@runCaptureGroup3250
             }
             pendingFilForFront3250 = null
