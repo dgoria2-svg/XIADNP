@@ -471,12 +471,10 @@ object DnpPdfExporter3250 {
                                 )
                             ),
 
-                    ctx3250.getString(
-                        R.string.pdf_bridge_raw
-                    ) to
-                            mm3250(
-                                result3250.puenteRawMm3250
-                            )
+                    // Same bridge as Results: Precal nasal-wall estimate when
+                    // available, or the explicitly uncorrected value otherwise.
+                    ctx3250.getString(bridgeLabel3250(result3250)) to
+                            mm3250(result3250.puenteMm)
                 ),
             sectionPaint3250 =
                 paintSection3250,
@@ -527,12 +525,10 @@ object DnpPdfExporter3250 {
                                 result3250.dnpOiMm
                             ),
 
-                    ctx3250.getString(
-                        R.string.pdf_bridge_dnp
-                    ) to
-                            mm3250(
-                                result3250.puenteDnpMm3250
-                            )
+                    // Results also shows vertex estimates per eye. Neither
+                    // this PDF nor its metrics reconstructs a new Z value.
+                    "Z est. OD / OI" to
+                            vertexPair3250(result3250)
                 ),
             sectionPaint3250 =
                 paintSection3250,
@@ -630,15 +626,8 @@ object DnpPdfExporter3250 {
                 paintCard3250
         )
 
-        val bridgeNotePaint3250 = Paint(paintLabel3250).apply { textSize = 9f }
-        canvas3250.drawText(ctx3250.getString(R.string.pdf_bridge_evaluation_fmt,
-            mm3250(result3250.puenteRawMm3250), mm3250(result3250.puenteOmaMm3250)),
-            34f, bottomTop3250 + bottomH3250 + 14f, bridgeNotePaint3250)
-        canvas3250.drawText(ctx3250.getString(when(result3250.bridgeSource3250) {
-            "XY_MIRROR_ESTIMATE" -> R.string.results_bridge_mirrored
-            "V10_RAW_NASAL_GAP" -> R.string.results_bridge_observed
-            else -> R.string.results_bridge_unavailable
-        }), 34f, bottomTop3250 + bottomH3250 + 27f, bridgeNotePaint3250)
+        // No second raw bridge / 2Z caption below the cards. Results has
+        // exactly one bridge value and the PDF follows the same policy.
 
         paintSubtitle3250.textAlign =
             Paint.Align.CENTER
@@ -725,8 +714,10 @@ object DnpPdfExporter3250 {
         val oi3250 =
             contours3250.oi
 
-        val bridgeMm3250 = result3250.puenteRawMm3250
+        val filGeometryGapMm3250 = result3250.puenteRawMm3250
             .takeIf { it.isFinite() && it >= 0.0 } ?: return
+        val bridgeDisplayMm3250 = result3250.puenteMm
+            .takeIf { it.isFinite() && it > 0.0 }
 
         /*
          * ---------------------------------------------------------
@@ -738,14 +729,16 @@ object DnpPdfExporter3250 {
          * OD = izquierda del PDF
          * OI = derecha del PDF
          *
-         * La distancia entre los bordes nasales es el puente OMA.
+         * El FIL sigue ubicado según su separación original de Precal.
+         * La cota horizontal usa, por separado, el puente oficial de Results.
+         * NUNCA mover ni escalar los FIL para forzar el valor corregido.
          */
         val odTxMm3250 =
-            -bridgeMm3250 * 0.5 -
+            -filGeometryGapMm3250 * 0.5 -
                     od3250.maxX
 
         val oiTxMm3250 =
-            bridgeMm3250 * 0.5 -
+            filGeometryGapMm3250 * 0.5 -
                     oi3250.minX
 
         /*
@@ -953,90 +946,22 @@ object DnpPdfExporter3250 {
         )
 
         /*
-         * ---------------------------------------------------------
-         * PUENTE
-         * ---------------------------------------------------------
-         *
-         * Exactamente entre ambos bordes nasales del FIL.
+         * PUENTE EN RESULTS: cota horizontal con la longitud real del valor
+         * mostrado. Si la medida no existe, no se inventa ni se dibuja.
+         * La distancia visual entre FILs conserva el valor original Precal.
          */
-        val bridgeY3250 =
-            0.0
-
-        val bridgeLeft3250 =
-            map3250(
-                -bridgeMm3250 * 0.5,
-                bridgeY3250
-            )
-
-        val bridgeRight3250 =
-            map3250(
-                bridgeMm3250 * 0.5,
-                bridgeY3250
-            )
-
-        canvas3250.drawLine(
-            bridgeLeft3250.x,
-            bridgeLeft3250.y,
-            bridgeRight3250.x,
-            bridgeRight3250.y,
-            paintMeasure3250
-        )
-
-        val tickPt3250 =
-            (
-                    1.5 *
-                            ptPerMm3250
-                    ).toFloat()
-
-        canvas3250.drawLine(
-            bridgeLeft3250.x,
-            bridgeLeft3250.y -
-                    tickPt3250,
-            bridgeLeft3250.x,
-            bridgeLeft3250.y +
-                    tickPt3250,
-            paintMeasure3250
-        )
-
-        canvas3250.drawLine(
-            bridgeRight3250.x,
-            bridgeRight3250.y -
-                    tickPt3250,
-            bridgeRight3250.x,
-            bridgeRight3250.y +
-                    tickPt3250,
-            paintMeasure3250
-        )
-
-        if (
-            bridgeMm3250.isFinite()
-        ) {
-
-            val bridgeText3250 =
-                ctx3250.getString(
-                    R.string.pdf_bridge
-                ) +
-                        " " +
-                        mm3250(
-                            bridgeMm3250
-                        )
-
-            paintText3250.textAlign =
-                Paint.Align.CENTER
-
-            canvas3250.drawText(
-                bridgeText3250,
-                (
-                        bridgeLeft3250.x +
-                                bridgeRight3250.x
-                        ) * 0.5f,
-                bridgeLeft3250.y -
-                        5f,
-                paintText3250
-            )
-
-            paintText3250.textAlign =
-                Paint.Align.LEFT
+        if (bridgeDisplayMm3250 != null) {
+            val bridgeY3250 = 0.0
+            val bridgeLeft3250 = map3250(-bridgeDisplayMm3250 * .5,bridgeY3250)
+            val bridgeRight3250 = map3250(bridgeDisplayMm3250 * .5,bridgeY3250)
+            canvas3250.drawLine(bridgeLeft3250.x,bridgeLeft3250.y,
+                bridgeRight3250.x,bridgeRight3250.y,paintMeasure3250)
+            val tickPt3250 = (1.5 * ptPerMm3250).toFloat()
+            canvas3250.drawLine(bridgeLeft3250.x,bridgeLeft3250.y-tickPt3250,
+                bridgeLeft3250.x,bridgeLeft3250.y+tickPt3250,paintMeasure3250)
+            canvas3250.drawLine(bridgeRight3250.x,bridgeRight3250.y-tickPt3250,
+                bridgeRight3250.x,bridgeRight3250.y+tickPt3250,paintMeasure3250)
+            // Do not repeat the bridge caption here: one value in the frame card.
         }
 
         /*
@@ -1553,6 +1478,25 @@ object DnpPdfExporter3250 {
 
             null
         }
+    }
+
+    /** Exactly the same bridge status labels as ResultsActivity. */
+    private fun bridgeLabel3250(result3250: MeasurementResult): Int =
+        when (result3250.bridgeSource3250) {
+            "PRECAL_NASAL_HALF_WALL_ESTIMATE_UNVALIDATED",
+            "PRECAL_NASAL_SYMMETRY_ESTIMATE_ONE_SIDE" ->
+                R.string.results_frame_bridge_estimated
+            "PRECAL_UNCORRECTED_NASAL_WALL_NOT_VERIFIED" ->
+                R.string.results_frame_bridge_uncorrected
+            else -> R.string.results_frame_bridge
+        }
+
+    private fun vertexPair3250(result3250: MeasurementResult): String {
+        fun mmNoUnit3250(value3250: Double): String =
+            if (value3250.isFinite()) String.format(Locale.US,"%.2f",value3250) else "-"
+        val od3250=result3250.vertexCalculatedOdMm3250
+        val oi3250=result3250.vertexCalculatedOiMm3250
+        return "${mmNoUnit3250(od3250)} / ${mmNoUnit3250(oi3250)} mm"
     }
 
     private fun dnpTotal3250(
