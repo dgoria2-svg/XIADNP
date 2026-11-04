@@ -71,6 +71,9 @@ internal object LiveGuideCircleChoice3250 {
      */
     class Tracker3250 {
         private var last3250: Circle3250? = null
+        // Median of actual Hough observations: stabilizes 2-5 px radius jitter,
+        // never fabricates a detection when this frame has no valid circle.
+        private val recent3250 = ArrayList<Circle3250>(5)
         private var lastTarget3250: Circle3250? = null
         private var lastFrameAt3250: Long = -1L
         private var frameW3250 = 0
@@ -82,6 +85,7 @@ internal object LiveGuideCircleChoice3250 {
 
         fun reset3250(reason3250: String = "RESET") {
             last3250 = null
+            recent3250.clear()
             lastTarget3250 = null
             lastFrameAt3250 = -1L
             consistentFrames3250 = 0
@@ -137,15 +141,31 @@ internal object LiveGuideCircleChoice3250 {
 
             if (continued3250 != null) {
                 last3250 = continued3250
+                recent3250.add(continued3250)
+                if (recent3250.size > 5) recent3250.removeAt(0)
                 consistentFrames3250++
                 state3250 = if (consistentFrames3250 >= REQUIRED_TRACK_FRAMES3250)
                     "TRACKED" else "ACQUIRING"
-                return if (consistentFrames3250 >= REQUIRED_TRACK_FRAMES3250)
-                    continued3250 else null
+                if (consistentFrames3250 < REQUIRED_TRACK_FRAMES3250) return null
+                fun median3250(values3250: List<Float>): Float {
+                    val a3250 = values3250.sorted()
+                    val mid3250 = a3250.size / 2
+                    return if (a3250.size % 2 == 1) a3250[mid3250]
+                    else (a3250[mid3250 - 1] + a3250[mid3250]) * .5f
+                }
+                // Output stays evidence-bound: all samples are accepted real
+                // Hough observations from this continuous track.
+                return Circle3250(
+                    median3250(recent3250.map { it.x3250 }),
+                    median3250(recent3250.map { it.y3250 }),
+                    median3250(recent3250.map { it.radius3250 })
+                )
             }
 
             // Primer candidato o cambio brusco: empieza una adquisición nueva, sin dibujar.
             last3250 = select3250(valid3250, target3250, width3250, height3250)
+            recent3250.clear()
+            last3250?.let(recent3250::add)
             consistentFrames3250 = 1
             state3250 = if (previous3250 == null) "ACQUIRING" else "JUMP_REJECTED_REACQUIRE"
             return null
