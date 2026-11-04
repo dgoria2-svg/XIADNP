@@ -36,15 +36,10 @@ class WorkMaskMetricDiagramView3250 @JvmOverloads constructor(
             sorted3250[0].fil3250.maxBy {it.x},
             sorted3250[1].fil3250.minBy {it.x}
         )else emptyList()
-        val bridgeLevelMm3250=if(nasalTips3250.size==2)
-            (nasalTips3250[0].y+nasalTips3250[1].y)*.5f else Float.NaN
-        val bridgeCenterMm3250=if(nasalTips3250.size==2)
-            (nasalTips3250[0].x+nasalTips3250[1].x)*.5f else Float.NaN
-        val bridgeDim3250=if(d.bridge3250.isFinite()&&d.bridge3250>0 &&
-            bridgeLevelMm3250.isFinite()&&bridgeCenterMm3250.isFinite())listOf(
-                PointF(bridgeCenterMm3250-d.bridge3250.toFloat()*.5f,bridgeLevelMm3250),
-                PointF(bridgeCenterMm3250+d.bridge3250.toFloat()*.5f,bridgeLevelMm3250)
-            )else emptyList()
+        val bridgeDim3250=if(nasalTips3250.size==2)
+            WorkMaskMetricDiagram3250.horizontalBridge3250(
+                nasalTips3250[0],nasalTips3250[1],d.bridge3250)
+            else emptyList()
         val all=d.eyes3250.flatMap {e->
             val p=e.pupil3250;val radius=e.diameter3250*.5
             e.fil3250+listOfNotNull(p,e.mid3250,e.bottom3250)+if(p!=null&&radius.isFinite()&&radius>0)
