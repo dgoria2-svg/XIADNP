@@ -55,6 +55,21 @@ internal object WorkMaskMetricDiagram3250 {
             (cy3250-s3250*dx3250+c3250*dy3250).toFloat())
     }
 
+    /** Precal-corrected boxing dimension: equal Y and horizontal extent
+     * exactly bridgeMm, independent of the different Y of nasal extrema. */
+    internal fun horizontalBridge3250(
+        leftNasal3250:PointF,rightNasal3250:PointF,bridgeMm3250:Double
+    ):List<PointF> {
+        if(!bridgeMm3250.isFinite()||bridgeMm3250<=0.0||
+            !leftNasal3250.x.isFinite()||!leftNasal3250.y.isFinite()||
+            !rightNasal3250.x.isFinite()||!rightNasal3250.y.isFinite())
+            return emptyList()
+        val cx3250=(leftNasal3250.x+rightNasal3250.x)*.5f
+        val cy3250=(leftNasal3250.y+rightNasal3250.y)*.5f
+        val r3250=bridgeMm3250.toFloat()*.5f
+        return listOf(PointF(cx3250-r3250,cy3250),PointF(cx3250+r3250,cy3250))
+    }
+
     fun build3250(s:ManualBoxSession3250.Session3250,r:MeasurementResult):Diagram3250? {
         val common3250=ManualBoxSession3250.composition3250(s)?:return null
         val frame3250=common3250.frame3250
