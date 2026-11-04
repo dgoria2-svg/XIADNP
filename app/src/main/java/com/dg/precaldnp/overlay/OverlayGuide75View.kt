@@ -29,6 +29,13 @@ class OverlayGuide75View @JvmOverloads constructor(
         // Nominal 400 mm visual guide. Acceptance remains broader than the visual reference:
         // photos. This is a preview tolerance only; JPEG calibration is independent.
         private const val RADIUS_TOLERANCE3250 = 0.35
+
+        // Visual preview alignment: from the user's actual 400 mm A4 screenshot,
+        // the white paper frame is ~1.4x smaller than the observed paper.
+        // Apply the SAME enlargement to the A4 frame and the green frame.
+        // IMPORTANT: do not change the circular guide, measured radius,
+        // search prior, readiness, autoshot, camera scale or rectification.
+        private const val A4_FRAME_VISUAL_SCALE3250 = 1.40f
     }
 
     private var targetCxPx3250 = 0f
@@ -128,7 +135,9 @@ class OverlayGuide75View @JvmOverloads constructor(
         if (hasTarget3250) {
             // A4 210x297 mm: centro del circulo (105,91.805) mm.
             // Frontal completo en x=15..195 e y=190..270 mm.
-            val pxPerMmGuide3250 = targetRPx3250 / 50f
+            // Only rectangular drawing uses this visual correction.
+            // The circle below still draws targetRPx3250 without any scaling.
+            val pxPerMmGuide3250 = (targetRPx3250 / 50f) * A4_FRAME_VISUAL_SCALE3250
             val cx3250 = targetCxPx3250
             val cy3250 = targetCyPx3250
             val paperTop3250 = cy3250 - 91.805f * pxPerMmGuide3250
