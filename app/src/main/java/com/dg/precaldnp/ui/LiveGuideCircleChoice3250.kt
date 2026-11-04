@@ -16,7 +16,9 @@ internal object LiveGuideCircleChoice3250 {
 
     // Un círculo nuevo debe mantenerse coherente en fotogramas sucesivos.
     private const val MAX_STEP_CENTER_RADII3250 = .15f
-    private const val MAX_STEP_RADIUS_REL3250 = .08f
+    // Hough's instantaneous radius fluctuates by ~10% on the real 640x480 log.
+    // Keep rejecting true wrong-circle jumps, but don't reacquire on ordinary noise.
+    private const val MAX_STEP_RADIUS_REL3250 = .15f
     private const val REQUIRED_TRACK_FRAMES3250 = 3
     private const val TRACK_MAX_GAP_MS3250 = 2500L
 
