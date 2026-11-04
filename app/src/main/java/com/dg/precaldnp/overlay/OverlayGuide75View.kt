@@ -23,10 +23,10 @@ class OverlayGuide75View @JvmOverloads constructor(
 
     companion object {
         /** Cu├ínto puede alejarse el centro detectado del objetivo, sobre el lado menor de la vista. */
-        private const val CENTER_TOLERANCE3250 = 0.02
+        private const val CENTER_TOLERANCE3250 = 0.025
 
         /** Cu├ínto puede diferir el radio detectado del objetivo, en proporci├│n. Es la distancia a la hoja. */
-        private const val RADIUS_TOLERANCE3250 = 0.03
+        private const val RADIUS_TOLERANCE3250 = 0.05
     }
 
     private var targetCxPx3250 = 0f
