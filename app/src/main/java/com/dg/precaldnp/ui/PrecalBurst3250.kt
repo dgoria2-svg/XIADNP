@@ -197,7 +197,7 @@ object PrecalBurst3250 {
 
             if (
                 nextIndex3250 >=
-                cfg3250.maxShots3250.coerceIn(3, 5)
+                cfg3250.maxShots3250.coerceIn(1, 5)
             ) {
                 finalizeAndSelect3250()
                 return
@@ -369,7 +369,8 @@ object PrecalBurst3250 {
                                     "ok=${geometry3250.ok} " +
                                     "circleDiameterPx=${geometry3250.circleDiameterPx} " +
                                     "pxPerMmCircle=${geometry3250.pxPerMmCircle} " +
-                                    "pxPerMmUsed=${geometry3250.pxPerMmUsed}"
+                                    "pxPerMmUsed=${geometry3250.pxPerMmUsed} " +
+                                    "reason=${geometry3250.reason}"
                         )
                         /*
                          * Sólo tiene sentido resolver pose
@@ -695,13 +696,13 @@ object PrecalBurst3250 {
                     .put("schema_version", 2)
                     .put("archive_content", "expanded_rectified_binary_pngs_no_photographs")
                     .put("binary_count", binaryFrames3250.size)
-                    .put("binaries_complete", binaryFrames3250.size == cfg3250.maxShots3250.coerceIn(3, 5) &&
-                        shots3250.size == cfg3250.maxShots3250.coerceIn(3, 5))
+                    .put("binaries_complete", binaryFrames3250.size == cfg3250.maxShots3250.coerceIn(1, 5) &&
+                        shots3250.size == cfg3250.maxShots3250.coerceIn(1, 5))
                     .put("authority", false)
                     .put("session_id", sessionId3250)
                     .put("created_at_ms", sessionCreatedAtMs3250)
                     .put("timing_source", "wall_clock_request_and_save_callback_not_sensor_timestamp")
-                    .put("requested_count", cfg3250.maxShots3250.coerceIn(3, 5))
+                    .put("requested_count", cfg3250.maxShots3250.coerceIn(1, 5))
                     .put("attempted_count", nextIndex3250)
                     .put("captured_count", shots3250.size)
                     .put("selection_completed", processingError3250 == null)
