@@ -2565,7 +2565,7 @@ private class Guide75Analyzer(
                     }
                     val radiusRatio3250 = nearest3250?.radius3250
                         ?.div(search.circle.radius3250)
-                    Log.d(TAG, "LIVE_GUIDE_TRACK3250 state=${tracker3250.state3250} " +
+                    Log.d("Precal/StillBlend", "LIVE_GUIDE_TRACK3250 state=${tracker3250.state3250} " +
                         "consistentFrames=${tracker3250.consistentFrames3250} " +
                         "candidates=${candidates3250.size} accepted=false " +
                         "expectedR=${search.circle.radius3250} " +
