@@ -33,8 +33,8 @@ class WorkMaskMetricFrame3250Test {
   val odEye=eye("OD",od,pd);val oiEye=eye("OI",oi,pi)
   val session=ManualBoxSession3250.Session3250(1200,1000,50f,a,b,true,true,"test",odEye,oiEye,
       metricFrame3250=frame,bridgeContactsGlobal3250=contacts)
-  val cache=RuntimeEnvironment.getApplication<android.app.Application>().cacheDir
-  val path=checkNotNull(ManualBoxSession3250.save(RuntimeEnvironment.getApplication<android.app.Application>(),session))
+  val cache=RuntimeEnvironment.getApplication().cacheDir
+  val path=checkNotNull(ManualBoxSession3250.save(RuntimeEnvironment.getApplication(),session))
   val restored=checkNotNull(ManualBoxSession3250.load(path))
   check(restored.metricFrame3250==frame&&restored.bridgeContactsGlobal3250.size==2)
   restored.od.adjusted=true;restored.od.confirmed=ManualBoxSession3250.fit(restored,restored.od)
@@ -60,7 +60,7 @@ class WorkMaskMetricFrame3250Test {
   check((ia[0]*ia[4]-ia[1]*ia[3])*(ib[0]*ib[4]-ib[1]*ib[3])>0)
   near(ia[1]/ia[0],ib[1]/ib[0],.00001)
   near(ia[3]/ia[4],ib[3]/ib[4],.00001)
-  val legacyPath=checkNotNull(ManualBoxSession3250.save(RuntimeEnvironment.getApplication<android.app.Application>(),session.copy(metricFrame3250=null,bridgeContactsGlobal3250=emptyList())))
+  val legacyPath=checkNotNull(ManualBoxSession3250.save(RuntimeEnvironment.getApplication(),session.copy(metricFrame3250=null,bridgeContactsGlobal3250=emptyList())))
   check(ManualBoxSession3250.load(legacyPath)?.metricFrame3250==null)
   java.io.File(legacyPath).delete()
   java.io.File(path).delete()
