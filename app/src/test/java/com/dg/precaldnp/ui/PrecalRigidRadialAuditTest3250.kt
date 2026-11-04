@@ -154,7 +154,10 @@ class PrecalRigidRadialAuditTest3250 {
         val polys=PrecalGuidedPolyline3250.annotate3250(listOf(poly),result,pose)
         PrecalGuidedEvidenceRenderer3250.save3250(RuntimeEnvironment.getApplication(),
             PrecalGuidedEvidence3250.Frame3250(w,h,100,200,mask,pose,true,false),
-            listOf(PrecalGuidedEvidenceRenderer3250.Eye3250("OD",100,200,result,polys)))
+            listOf(PrecalGuidedEvidenceRenderer3250.Eye3250("OD",100,200,result,polys)),
+            odPupilGlobal3250=PointF(120f,210f), oiPupilGlobal3250=PointF(240f,210f),
+            odPupilReal3250=true, oiPupilReal3250=false,
+            hboxMm3250=9.1f, faceScaleOd3250=4.5f, faceScaleOi3250=4.5f)
         for(prefix in listOf("PRECAL_GUIDED_BINARY_","PRECAL_GUIDED_EVIDENCE_","PRECAL_GUIDED_POLYS_"))
             assertTrue(provider.files.keys.any{it.startsWith(prefix)})
         val binary=BitmapFactory.decodeFile(provider.files.entries.single{it.key.startsWith("PRECAL_GUIDED_BINARY_")}.value.absolutePath)
@@ -183,7 +186,10 @@ class PrecalRigidRadialAuditTest3250 {
             org.opencv.core.Rect(13,10,24,1),24)
         val polys=PrecalGuidedPolyline3250.annotate3250(listOf(poly),result,pose)
         PrecalGuidedEvidenceRenderer3250.save3250(RuntimeEnvironment.getApplication(),frame,
-            listOf(PrecalGuidedEvidenceRenderer3250.Eye3250("OD",100,200,result,polys)))
+            listOf(PrecalGuidedEvidenceRenderer3250.Eye3250("OD",100,200,result,polys)),
+            odPupilGlobal3250=PointF(120f,210f), oiPupilGlobal3250=PointF(240f,210f),
+            odPupilReal3250=true, oiPupilReal3250=false,
+            hboxMm3250=9.1f, faceScaleOd3250=4.5f, faceScaleOi3250=4.5f)
         for(prefix in listOf("PRECAL_GUIDED_EVIDENCE_","PRECAL_GUIDED_POLYS_")) {
             val bitmap=BitmapFactory.decodeFile(
                 provider.files.entries.single{it.key.startsWith(prefix)}.value.absolutePath)
