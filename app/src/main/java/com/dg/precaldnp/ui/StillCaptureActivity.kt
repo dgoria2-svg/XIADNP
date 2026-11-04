@@ -2257,6 +2257,7 @@ private class Guide75Analyzer(
     private var bufW3250 = 0
     private var bufH3250 = 0
     private val tracker3250 = LiveGuideCircleChoice3250.Tracker3250()
+    private var rejectionLogCounter3250 = 0
     private data class Search3250(val circle:LiveGuideCircleChoice3250.Circle3250,val w:Int,val h:Int,val at:Long)
     @Volatile private var search3250:Search3250?=null
 
@@ -2286,6 +2287,7 @@ private class Guide75Analyzer(
         var work3250: Mat? = null
         var highlights3250: Mat? = null
         var circles3250: Mat? = null
+        var houghRoi3250: Mat? = null
 
         try {
 
@@ -2483,23 +2485,39 @@ private class Guide75Analyzer(
                     work3250.cols()
                 )
 
-            // El radio reducido permite ENCUADRAR la hoja A4 completa.
-            // El limite anterior de 18% impedia alejar la camara lo necesario.
-            val expectedWorkRadius3250=search.circle.radius3250*scale3250
-            val minR3250 = max(2,(LiveGuideCircleChoice3250.MIN_RADIUS_RATIO3250*expectedWorkRadius3250).toInt())
-
-            val maxR3250 = max(minR3250+1,(LiveGuideCircleChoice3250.MAX_RADIUS_RATIO3250*expectedWorkRadius3250).toInt())
+            // Search ONLY around the printed 100 mm circle's expected field.
+            // Running Hough over the complete A4 + frame/bridge finds unrelated
+            // arcs and produces hundreds of rejected candidates (Nov 4 log).
+            // The ROI is an acceleration/prior, NEVER a substitute for the
+            // high-resolution geometric calibration of the captured JPEG.
+            val expectedWorkRadius3250 = search.circle.radius3250 * scale3250
+            val minR3250 = max(2,
+                (LiveGuideCircleChoice3250.MIN_RADIUS_RATIO3250 * expectedWorkRadius3250).toInt())
+            val maxR3250 = max(minR3250 + 1,
+                (LiveGuideCircleChoice3250.MAX_RADIUS_RATIO3250 * expectedWorkRadius3250).toInt())
+            val roiHalf3250 = max(64, (expectedWorkRadius3250 * 2.5f).toInt())
+            val xc3250 = (search.circle.x3250 * scale3250).toInt()
+            val yc3250 = (search.circle.y3250 * scale3250).toInt()
+            val roiLeft3250 = (xc3250 - roiHalf3250).coerceIn(0, work3250.cols() - 1)
+            val roiTop3250 = (yc3250 - roiHalf3250).coerceIn(0, work3250.rows() - 1)
+            val roiRight3250 = (xc3250 + roiHalf3250).coerceIn(
+                roiLeft3250 + 1, work3250.cols())
+            val roiBottom3250 = (yc3250 + roiHalf3250).coerceIn(
+                roiTop3250 + 1, work3250.rows())
+            houghRoi3250 = work3250.submat(org.opencv.core.Rect(
+                roiLeft3250, roiTop3250,
+                roiRight3250 - roiLeft3250, roiBottom3250 - roiTop3250
+            ))
 
             circles3250 = Mat()
-
             Imgproc.HoughCircles(
-                work3250,
+                houghRoi3250,
                 circles3250,
                 Imgproc.HOUGH_GRADIENT,
                 1.2,
-                max(12.0,expectedWorkRadius3250*.45),
+                max(12.0, expectedWorkRadius3250 * .45),
                 160.0,
-                32.0,
+                28.0,
                 minR3250,
                 maxR3250
             )
@@ -2515,18 +2533,39 @@ private class Guide75Analyzer(
 
             val candidates3250=(0 until circles3250.cols()).mapNotNull { index3250 ->
                 circles3250.get(0,index3250)?.takeIf {it.size>=3}?.let {
-                    LiveGuideCircleChoice3250.Circle3250((it[0]/scale3250).toFloat(),
-                        (it[1]/scale3250).toFloat(),(it[2]/scale3250).toFloat())
+                    LiveGuideCircleChoice3250.Circle3250(
+                        ((it[0] + roiLeft3250) / scale3250).toFloat(),
+                        ((it[1] + roiTop3250) / scale3250).toFloat(),
+                        (it[2] / scale3250).toFloat()
+                    )
                 }
             }
             val chosen3250=tracker3250.track3250(
                 candidates3250,search.circle,w3250,h3250,SystemClock.uptimeMillis()
             )
             if (chosen3250 == null) {
-                Log.d("Precal/StillBlend",
-                    "LIVE_GUIDE_TRACK3250 state=${tracker3250.state3250} " +
-                    "consistentFrames=${tracker3250.consistentFrames3250} " +
-                    "candidates=${candidates3250.size} accepted=false")
+                rejectionLogCounter3250++
+                if (rejectionLogCounter3250 % 15 == 0 ||
+                    tracker3250.state3250 == "JUMP_REJECTED_REACQUIRE") {
+                    val nearest3250 = candidates3250.minByOrNull { it3250 ->
+                        hypot(it3250.x3250 - search.circle.x3250,
+                            it3250.y3250 - search.circle.y3250)
+                    }
+                    val distanceR3250 = nearest3250?.let { it3250 ->
+                        hypot(it3250.x3250 - search.circle.x3250,
+                            it3250.y3250 - search.circle.y3250) / search.circle.radius3250
+                    }
+                    val radiusRatio3250 = nearest3250?.radius3250
+                        ?.div(search.circle.radius3250)
+                    Log.d(TAG, "LIVE_GUIDE_TRACK3250 state=${tracker3250.state3250} " +
+                        "consistentFrames=${tracker3250.consistentFrames3250} " +
+                        "candidates=${candidates3250.size} accepted=false " +
+                        "expectedR=${search.circle.radius3250} " +
+                        "nearestCenterR=$distanceR3250 nearestRadiusRatio=$radiusRatio3250 " +
+                        "roi=${roiRight3250-roiLeft3250}x${roiBottom3250-roiTop3250}")
+                }
+            } else {
+                rejectionLogCounter3250 = 0
             }
             val circle3250=chosen3250?.let {doubleArrayOf(it.x3250*scale3250,it.y3250*scale3250,it.radius3250*scale3250)}
 
@@ -2635,6 +2674,7 @@ private class Guide75Analyzer(
         } finally {
 
             circles3250?.release()
+            houghRoi3250?.release()
             highlights3250?.release()
             work3250?.release()
             matGray3250?.release()
