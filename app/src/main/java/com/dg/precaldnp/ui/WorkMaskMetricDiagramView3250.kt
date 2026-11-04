@@ -132,14 +132,9 @@ class WorkMaskMetricDiagramView3250 @JvmOverloads constructor(
             line(a,b,orange) // y is IDENTICAL for both ends.
             line(PointF(a.x,a.y-1.3f),PointF(a.x,a.y+1.3f),orange)
             line(PointF(b.x,b.y-1.3f),PointF(b.x,b.y+1.3f),orange)
-            val bridgeText3250=when(d.bridgeSource3250) {
-                "PRECAL_NASAL_HALF_WALL_ESTIMATE_UNVALIDATED",
-                "PRECAL_NASAL_SYMMETRY_ESTIMATE_ONE_SIDE" -> "Puente est."
-                "PRECAL_UNCORRECTED_NASAL_WALL_NOT_VERIFIED" -> "Puente sin corr."
-                else -> context.getString(R.string.results_frame_bridge)
-            }
-            label("$bridgeText3250 ${number(d.bridge3250)} mm",
-                width*.5f,height-36f*dp3250)
+            // No duplicate caption: the Results frame cell below this diagram
+            // shows the single official bridge value and its estimated/source label.
+            // Keep the horizontal dimension line and endpoints unchanged.
         }
     }
 }
