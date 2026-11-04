@@ -2548,7 +2548,11 @@ private class Guide75Analyzer(
                 circle3250[2].toFloat() *
                         invScale3250
 
-            Log.d(
+            // Limit the 2 per-frame format-heavy diagnostics from the original
+            // path. Readiness transitions and every reacquisition remain logged.
+            val sampledGuideLog3250=tracker3250.consistentFrames3250==3 ||
+                tracker3250.consistentFrames3250%20==0
+            if(sampledGuideLog3250) Log.d(
                 "Precal/StillBlend",
                 "LIVE_GUIDE3250 " +
                         "cx=%.2f ".format(
@@ -2594,7 +2598,7 @@ private class Guide75Analyzer(
                     val ready3250 = overlay.setDetectedCircleInView3250(
                         mappedCx3250, mappedCy3250, radiusView3250
                     )
-                    Log.d("Precal/StillBlend", "PRECAL_GUIDE_SENSOR_TO_VIEW3250 " +
+                    if(sampledGuideLog3250) Log.d("Precal/StillBlend", "PRECAL_GUIDE_SENSOR_TO_VIEW3250 " +
                         "analysis=${w3250}x${h3250} rotation=$rotation3250 " +
                         "buffer=(${cxBuf3250},${cyBuf3250}) " +
                         "view=(${mappedCx3250},${mappedCy3250}) " +
