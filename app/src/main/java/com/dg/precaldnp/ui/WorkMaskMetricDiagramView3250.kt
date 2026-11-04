@@ -26,11 +26,30 @@ class WorkMaskMetricDiagramView3250 @JvmOverloads constructor(
         super.onDraw(c)
         val d=diagram3250?:return
         c.drawColor(Color.rgb(247,248,251))
+        val sorted3250=d.eyes3250.filter{it.fil3250.size>=3}
+            .sortedBy { it.fil3250.map { p3250->p3250.x.toDouble() }.average() }
+        // Boxing reference is HORIZONTAL across the nasal X extrema, not
+        // the sloping segment between two different extrema Y coordinates.
+        // The displayed corrected Precal DBL is a separate measurement
+        // (rim half-wall estimate), not the Euclidean distance of those tips.
+        val nasalTips3250=if(sorted3250.size==2)listOf(
+            sorted3250[0].fil3250.maxBy {it.x},
+            sorted3250[1].fil3250.minBy {it.x}
+        )else emptyList()
+        val bridgeLevelMm3250=if(nasalTips3250.size==2)
+            (nasalTips3250[0].y+nasalTips3250[1].y)*.5f else Float.NaN
+        val bridgeCenterMm3250=if(nasalTips3250.size==2)
+            (nasalTips3250[0].x+nasalTips3250[1].x)*.5f else Float.NaN
+        val bridgeDim3250=if(d.bridge3250.isFinite()&&d.bridge3250>0 &&
+            bridgeLevelMm3250.isFinite()&&bridgeCenterMm3250.isFinite())listOf(
+                PointF(bridgeCenterMm3250-d.bridge3250.toFloat()*.5f,bridgeLevelMm3250),
+                PointF(bridgeCenterMm3250+d.bridge3250.toFloat()*.5f,bridgeLevelMm3250)
+            )else emptyList()
         val all=d.eyes3250.flatMap {e->
             val p=e.pupil3250;val radius=e.diameter3250*.5
             e.fil3250+listOfNotNull(p,e.mid3250,e.bottom3250)+if(p!=null&&radius.isFinite()&&radius>0)
                 listOf(PointF(p.x-radius.toFloat(),p.y-radius.toFloat()),PointF(p.x+radius.toFloat(),p.y+radius.toFloat()))else emptyList()
-        }+d.contacts3250
+        }+bridgeDim3250
         if(all.isEmpty())return
         val minX=all.minOf {it.x};val maxX=all.maxOf {it.x}
         val minY=all.minOf {it.y};val maxY=all.maxOf {it.y}
@@ -81,10 +100,17 @@ class WorkMaskMetricDiagramView3250 @JvmOverloads constructor(
             label("${context.getString(R.string.results_row_height)} ${e.side3250} ${number(e.height3250)} mm",
                 columnX3250,height-13f*dp3250)
         }
-        if(d.contacts3250.size==2&&d.bridge3250.isFinite()) {
-            val a=d.contacts3250[0];val b=d.contacts3250[1];line(a,b,orange)
-
-            label("${context.getString(R.string.results_frame_bridge)} ${number(d.bridge3250)} mm",
+        if(bridgeDim3250.size==2) {
+            val a=bridgeDim3250[0];val b=bridgeDim3250[1]
+            line(a,b,orange) // y is IDENTICAL for both ends.
+            line(PointF(a.x,a.y-1.3f),PointF(a.x,a.y+1.3f),orange)
+            line(PointF(b.x,b.y-1.3f),PointF(b.x,b.y+1.3f),orange)
+            val bridgeText3250=when(d.bridgeSource3250) {
+                "PRECAL_NASAL_HALF_WALL_ESTIMATE_UNVALIDATED" -> "Puente est."
+                "PRECAL_UNCORRECTED_NASAL_WALL_NOT_VERIFIED" -> "Puente sin corr."
+                else -> context.getString(R.string.results_frame_bridge)
+            }
+            label("$bridgeText3250 ${number(d.bridge3250)} mm",
                 width*.5f,height-36f*dp3250)
         }
     }
