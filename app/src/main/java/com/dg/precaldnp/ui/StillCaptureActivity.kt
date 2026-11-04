@@ -231,10 +231,10 @@ class StillCaptureActivity : ComponentActivity() {
         btnCapturar = findViewById(R.id.btnCapturar)
 
         tvHint.text = getString(R.string.capture_hint)
-        Log.i(TAG, "PRECAL_GUIDE_POLICY3250 revision=20261104_PHYSICAL_RADIUS_FRONT_OFF_V2 " +
+        Log.i(TAG, "PRECAL_GUIDE_POLICY3250 revision=20261104_PHYSICAL_RADIUS_FRONT_FLASH_ON_V3 " +
             "nominalMm=$TARGET_CAPTURE_DISTANCE_MM3250 " +
             "roiHough=true autoshot=true manualFilOff=true manualFrontOn=true " +
-            "photoGeometryGate=REQUIRED filOffShots=1 frontOffShots=3 flashFront=OFF_EXPERIMENTAL")
+            "photoGeometryGate=REQUIRED filOffShots=1 frontOnShots=3 flashFront=ON_REQUIRED")
 
         captureReady3250 = false
         btnCapturar.isEnabled = true
@@ -676,15 +676,14 @@ class StillCaptureActivity : ComponentActivity() {
         cancelAutoShot3250()
         showProcessing(true, getString(R.string.capture_processing))
         Log.i(TAG, "PRECAL_DUAL_BURST3250 transition=" +
-            (if(manual3250) "FRONT_OFF_MANUAL" else "FRONT_OFF_AFTER_GUIDE") +
+            (if(manual3250) "FRONT_ON_MANUAL" else "FRONT_ON_AFTER_GUIDE") +
             " trigger=$trigger3250 filRetained=true " +
             "guideBypassed=$manual3250 photoGeometryGate=REQUIRED")
-        // Experimental: first FIL-off images rectify successfully; nine
-        // FLASH_ON frontal photos failed geometry in Nov 4 run. Keep the
-        // independent frontal exposure and its full geometry validation,
-        // but remove the flash variable while checking the failure reason.
-        capture.flashMode = ImageCapture.FLASH_MODE_OFF
-        runCaptureGroup3250(capture, "front_off") { frontSelected3250 ->
+        // The flash is REQUIRED in this second exposure for RGB evidence.
+        // A failed geometry must be diagnosed explicitly, never "fixed" by
+        // silently disabling flash or reusing the first image.
+        capture.flashMode = ImageCapture.FLASH_MODE_ON
+        runCaptureGroup3250(capture, "front_on") { frontSelected3250 ->
             capture.flashMode = ImageCapture.FLASH_MODE_OFF
             if (isDestroyed || isFinishing) return@runCaptureGroup3250
             if (frontSelected3250 == null) {
@@ -776,7 +775,7 @@ class StillCaptureActivity : ComponentActivity() {
                 "captured=${result3250.capturedCount3250} selected=${selected3250?.index3250 ?: -1} " +
                 "flashMode=${capture.flashMode}")
             if (selected3250 == null) {
-                if(group3250=="front_off") {
+                if(group3250=="front_on") {
                     Log.w(TAG,"PRECAL_FIL_INDEPENDENT3250 frontValid=false filSource=FIL_OFF " +
                         "frontFallback=false action=PROCESS_VALID_FIL_FACE_UNAVAILABLE")
                     onSelected3250(null)
