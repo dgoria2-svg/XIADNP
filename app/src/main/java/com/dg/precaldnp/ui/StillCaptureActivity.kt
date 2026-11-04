@@ -215,6 +215,10 @@ class StillCaptureActivity : ComponentActivity() {
         btnCapturar = findViewById(R.id.btnCapturar)
 
         tvHint.text = getString(R.string.capture_hint)
+        Log.i(TAG, "PRECAL_GUIDE_POLICY3250 revision=20261104_ROI_MANUAL_FRONT_V1 " +
+            "nominalMm=$TARGET_CAPTURE_DISTANCE_MM3250 " +
+            "roiHough=true autoshot=true manualFilOff=true manualFrontOn=true " +
+            "photoGeometryGate=REQUIRED filOffShots=1 frontOnShots=3")
 
         captureReady3250 = false
         btnCapturar.isEnabled = true
