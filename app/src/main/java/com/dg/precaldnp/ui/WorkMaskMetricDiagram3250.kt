@@ -75,12 +75,20 @@ internal object WorkMaskMetricDiagram3250 {
             val bottomOriginal3250=if(pupilOriginal3250!=null && height3250.isFinite())
                 frame3250.bottom3250(poly3250,p3250)?.let(frame3250::toMm3250)else null
             val doNormalize3250=r0Rad3250.isFinite() && filOriginal3250.size>=3
-            fun point3250(pt3250:PointF?)=pt3250?.let{
-                if(doNormalize3250)unrotateR03250(filOriginal3250,it,r0Rad3250)else it
+            // One centroid / trig pair per eye, NOT 800 repeated centroid scans.
+            val cx3250=if(doNormalize3250)filOriginal3250.map{it.x.toDouble()}.average() else 0.0
+            val cy3250=if(doNormalize3250)filOriginal3250.map{it.y.toDouble()}.average() else 0.0
+            val c3250=if(doNormalize3250)cos(r0Rad3250.toDouble()) else 1.0
+            val si3250=if(doNormalize3250)sin(r0Rad3250.toDouble()) else 0.0
+            fun unrotate3250(pt3250:PointF):PointF {
+                if(!doNormalize3250)return pt3250
+                val dx3250=pt3250.x-cx3250
+                val dy3250=pt3250.y-cy3250
+                return PointF((cx3250+c3250*dx3250+si3250*dy3250).toFloat(),
+                    (cy3250-si3250*dx3250+c3250*dy3250).toFloat())
             }
-            val fil3250=if(doNormalize3250)
-                filOriginal3250.map{unrotateR03250(filOriginal3250,it,r0Rad3250)}
-            else filOriginal3250
+            fun point3250(pt3250:PointF?)=pt3250?.let(::unrotate3250)
+            val fil3250=filOriginal3250.map(::unrotate3250)
             Log.i("R0_RESULTS_DIAGRAM3250","side=$side3250 normalized=$doNormalize3250 "+
                 "r0Rad=$r0Rad3250 source=PRECAL_NORMALIZED_PER_EYE_RESIDUAL "+
                 "sourceFilUnchanged=true lengthAndMetricsUnchanged=true")
