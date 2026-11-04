@@ -23,8 +23,6 @@ import kotlin.math.roundToInt
 object DnpResultsRoiRenderer3250 {
 
     private const val TAG = "DnpResultsRoiRenderer3250"
-    // Solo experimental: el FIL se superpone para comprobar flecha y pose.
-    private const val SHOW_FIL_POSE_AUDIT_3250 = false // auditoría V9 exclusiva
 
     // Colores acordados
     private const val ORANGE = 0xFFFF9800.toInt()   // armazón / métricas de aro
@@ -279,33 +277,9 @@ object DnpResultsRoiRenderer3250 {
             color = CYAN
         }
 
-        // FIL de V10 (mismos puntos y coordenadas que el BOX individual).
-        // Solamente overlay visual experimental: NO modifica métricas/pose.
-        if (SHOW_FIL_POSE_AUDIT_3250 || metricFrame3250 != null) {
-            val magentaFil3250 = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                color = if(metricFrame3250!=null)Color.YELLOW else 0xFFFF20C0.toInt()
-                style = Paint.Style.STROKE
-                strokeWidth = (baseStroke * 0.75f).coerceAtLeast(2f)
-                pathEffect = if(metricFrame3250!=null)null else DashPathEffect(floatArrayOf(10f, 7f), 0f)
-            }
-            for (tile3250 in listOf(tileOd, tileOi)) {
-                val pts3250 = tile3250.placed ?: continue
-                if (pts3250.size < 3) continue
-                val pth3250 = Path()
-                pth3250.moveTo(mapX(pts3250[0].x, tile3250), mapY(pts3250[0].y, tile3250))
-                for (i3250 in 1 until pts3250.size) {
-                    pth3250.lineTo(mapX(pts3250[i3250].x, tile3250),
-                        mapY(pts3250[i3250].y, tile3250))
-                }
-                pth3250.close()
-                c.drawPath(pth3250, magentaFil3250)
-                Log.d(TAG, "RENDER_FIL_POSE_AUDIT3250[${tile3250.label}] " +
-                    "roiTop=${tile3250.roi.top} dstY=${tile3250.dstY} " +
-                    "placedPoints=${pts3250.size} origin=V10_GLOBAL")
-            }
-        }
+        // Results: do not draw FIL. Retain source FIL coordinates internally
+        // to calculate fitting height and useful diameter from the real shape.
 
-        // Línea pupilar única, ya horizontal porque alineamos por irisline
         c.drawLine(0f, topNeed, (outW - 1).toFloat(), topNeed, paintCyan)
 
         // Marcadores pupila
