@@ -86,8 +86,15 @@ class WorkMaskMetricDiagramView3250 @JvmOverloads constructor(
                 ink3250.color=orange;c.drawCircle(q.x,q.y,(e.diameter3250*.5*scale).toFloat(),ink3250)
             }
 
-            e.mid3250?.let { mid -> line(mid,p,cyan) }
-            e.bottom3250?.let { bottom -> line(p,bottom,orange) }
+            // Display-only dimensions in the normalized R0 coordinate system.
+            // DNP remains horizontal and height vertical, with the original
+            // numeric values preserved from WorkMatch/Precal (no remeasurement).
+            if(e.mid3250!=null && e.dnp3250.isFinite() && e.dnp3250>=0) {
+                val midSign3250=if(e.mid3250.x>=p.x)1f else -1f
+                line(PointF(p.x+midSign3250*e.dnp3250.toFloat(),p.y),p,cyan)
+            }
+            if(e.height3250.isFinite() && e.height3250>=0)
+                line(p,PointF(p.x,p.y+e.height3250.toFloat()),orange)
             ink3250.style=Paint.Style.FILL;ink3250.color=cyan;c.drawCircle(q.x,q.y,3f,ink3250)
             val columnX3250=if(q.x<width*.5f)width*.25f else width*.75f
             label("${e.side3250} Ø ${number(e.diameter3250)} mm",columnX3250,44f*dp3250)
