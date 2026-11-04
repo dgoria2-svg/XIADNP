@@ -81,6 +81,26 @@ class LiveGuideCircleChoice3250Test {
         track3250(t, 200, circle3250(359f), circle3250(320f))
         val result = track3250(t, 300, circle3250(358f), circle3250(320f))
         assertNotNull(result)
-        assertEquals(358f, result!!.x3250, 0.001f)
+        // Display uses the median of recent real detections (360, 359, 358).
+        assertEquals(359f, result!!.x3250, 0.001f)
+    }
+
+    @Test fun normalHoughRadiusFluctuationDoesNotDestroyAContinuousTrack() {
+        val t = LiveGuideCircleChoice3250.Tracker3250()
+        assertNull(track3250(t, 100, circle3250(r=100f)))
+        assertNull(track3250(t, 200, circle3250(r=111f)))
+        val third3250=track3250(t, 300, circle3250(r=98f))
+        assertNotNull(third3250)
+        assertEquals(100f,third3250!!.radius3250,.001f)
+        assertEquals(3,t.consistentFrames3250)
+    }
+
+    @Test fun implausibleRadiusJumpStillRequiresFreshAcquisition() {
+        val t = LiveGuideCircleChoice3250.Tracker3250()
+        track3250(t, 100, circle3250(r=100f))
+        track3250(t, 200, circle3250(r=100f))
+        assertNotNull(track3250(t, 300, circle3250(r=100f)))
+        assertNull(track3250(t, 400, circle3250(r=123f)))
+        assertEquals("JUMP_REJECTED_REACQUIRE",t.state3250)
     }
 }
