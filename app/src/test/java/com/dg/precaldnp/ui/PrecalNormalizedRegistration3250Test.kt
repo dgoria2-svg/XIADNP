@@ -58,7 +58,7 @@ class PrecalNormalizedRegistration3250Test {
             val result=PrecalNormalizedRegistration3250.register3250(ctx,face,w,h,bmp,prior,
                 Point3250(seedOd.x,seedOd.y),Point3250(seedOi.x,seedOi.y),5f,Rect(0,0,w,h),null,null,
                 referenceSource=if(odReal && oiReal)"MEASURED_PUPIL_LINE" else "ROI_SEARCH_PRIOR",
-                odPupilReal=odReal,oiPupilReal=oiReal,captureId="fixture"){345f}
+                odPupilReal=odReal,oiPupilReal=oiReal,captureId="fixture",midlineXAt={345f})
             assertTrue("Perfect observed match must register without relative Z",result.available3250)
             assertEquals(5f,result.pose3250.lockedPxmm3250,.001f)
             assertEquals(0f,result.pose3250.rotationDeg3250,.001f)
