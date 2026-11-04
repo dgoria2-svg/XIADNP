@@ -105,7 +105,11 @@ object ManualBoxSession3250 {
         // Precal bridge never changes when the user adjusts the FACE BOX.
         // NaN means old snapshots, not an invented corrected measurement.
         val precalBridgeDisplayMm3250: Double = Double.NaN,
-        val precalBridgeSource3250: String = "UNAVAILABLE"
+        val precalBridgeSource3250: String = "UNAVAILABLE",
+        // Display-only per-eye R0 residual from the normalized Precal plane.
+        // Not an additional rotation of the measured/photo/OMA FIL.
+        val precalR0OdRad3250: Float = Float.NaN,
+        val precalR0OiRad3250: Float = Float.NaN
     )
     data class Fit3250(
         val ok: Boolean, val reason: String, val contour: List<PointF> = emptyList(),
@@ -148,6 +152,8 @@ object ManualBoxSession3250 {
             .put("bridgeScaleFactor3250",s.bridgeScaleFactor3250.takeIf {it.isFinite()}?.toDouble()?:JSONObject.NULL)
             .put("precalBridgeDisplayMm3250",s.precalBridgeDisplayMm3250.takeIf {it.isFinite()}?:JSONObject.NULL)
             .put("precalBridgeSource3250",s.precalBridgeSource3250)
+            .put("precalR0OdRad3250",s.precalR0OdRad3250.takeIf {it.isFinite()}?.toDouble() ?: JSONObject.NULL)
+            .put("precalR0OiRad3250",s.precalR0OiRad3250.takeIf {it.isFinite()}?.toDouble() ?: JSONObject.NULL)
             .put("w",s.imageW).put("h",s.imageH)
             .put("hbox",s.hboxMm.toDouble())
             .put("midA",point(s.midA)).put("midB",point(s.midB))
@@ -200,7 +206,9 @@ object ManualBoxSession3250 {
             bridgeCalibrated3250=j.optBoolean("bridgeCalibrated3250",true),
             bridgeScaleFactor3250=j.optDouble("bridgeScaleFactor3250",Double.NaN).toFloat(),
             precalBridgeDisplayMm3250=j.optDouble("precalBridgeDisplayMm3250",Double.NaN),
-            precalBridgeSource3250=j.optString("precalBridgeSource3250","UNAVAILABLE")
+            precalBridgeSource3250=j.optString("precalBridgeSource3250","UNAVAILABLE"),
+            precalR0OdRad3250=j.optDouble("precalR0OdRad3250",Double.NaN).toFloat(),
+            precalR0OiRad3250=j.optDouble("precalR0OiRad3250",Double.NaN).toFloat()
         ).also {s->listOf(s.od,s.oi).filter {it.adjusted}.forEach {it.confirmed=fit(s,it)}}
     }catch(t:Throwable){Log.e(TAG,"snapshotLoadFailed",t);null}
     }
