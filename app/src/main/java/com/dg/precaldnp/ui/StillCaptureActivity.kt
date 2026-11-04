@@ -231,7 +231,7 @@ class StillCaptureActivity : ComponentActivity() {
         btnCapturar = findViewById(R.id.btnCapturar)
 
         tvHint.text = getString(R.string.capture_hint)
-        Log.i(TAG, "PRECAL_GUIDE_POLICY3250 revision=20261104_ROI_MANUAL_FRONT_V1 " +
+        Log.i(TAG, "PRECAL_GUIDE_POLICY3250 revision=20261104_PHYSICAL_RADIUS_FRONT_OFF_V2 " +
             "nominalMm=$TARGET_CAPTURE_DISTANCE_MM3250 " +
             "roiHough=true autoshot=true manualFilOff=true manualFrontOn=true " +
             "photoGeometryGate=REQUIRED filOffShots=1 frontOffShots=3 flashFront=OFF_EXPERIMENTAL")
@@ -2670,7 +2670,9 @@ private class Guide75Analyzer(
                             rBuf3250
                         ) +
                         " state=${tracker3250.state3250} " +
-                        "consistentFrames=${tracker3250.consistentFrames3250}"
+                        "consistentFrames=${tracker3250.consistentFrames3250} " +
+                        "estimatedWorkingDistanceMm=${TARGET_CAPTURE_DISTANCE_MM3250*search.circle.radius3250/rBuf3250} " +
+                        "distanceSource=INTRINSICS_AND_HOUGH_APPROX"
             )
 
             overlay.post {
