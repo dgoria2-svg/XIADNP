@@ -26,7 +26,7 @@ class OverlayGuide75View @JvmOverloads constructor(
         private const val CENTER_TOLERANCE3250 = 0.06
 
         /** Cu├ínto puede diferir el radio detectado del objetivo, en proporci├│n. Es la distancia a la hoja. */
-        // Nominal 430 mm guide must also accept the validated ~345 mm Precal
+        // Nominal 400 mm visual guide. Acceptance remains broader than the visual reference:
         // photos. This is a preview tolerance only; JPEG calibration is independent.
         private const val RADIUS_TOLERANCE3250 = 0.35
     }
