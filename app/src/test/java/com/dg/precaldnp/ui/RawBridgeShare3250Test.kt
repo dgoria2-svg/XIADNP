@@ -17,24 +17,46 @@ class RawBridgeShare3250Test {
         puenteOmaMm3250 = 16.0 / 1.1, puenteRawMm3250 = raw,
         bridgeSource3250 = "XY_MIRROR_ESTIMATE", metricZFactor3250 = 1.05)
 
-    @Test fun omaBridgeMatchesTheRawBridgeDisplayedInResults() {
-        val fil = "TRCFMT=1;4;U;R;F\nR=1000;1000;1000;1000\n"
-        val file = requireNotNull(DnpOmaExporter3250.create3250(RuntimeEnvironment.getApplication(), result(), "fixture", fil))
+    private val fil = "TRCFMT=1;4;U;R;F\nR=1000;1000;1000;1000\n"
+
+    @Test fun omaNameIsExactlyNumericJobAndRawFilMetadataIsPreserved() {
+        val file = requireNotNull(DnpOmaExporter3250.create3250(
+            RuntimeEnvironment.getApplication(), result(), "5", fil))
         try {
             val lines = file.readLines()
+            assertEquals("5.oma", file.name)
+            assertFalse(file.name.contains("RAW", ignoreCase = true))
+            assertEquals("JOB=\"5\"", lines.single { it.startsWith("JOB=") })
+            // DBL remains the source FIL geometry, never a re-scaled picture.
             assertEquals("DBL=16.00", lines.single { it.startsWith("DBL=") })
-            assertTrue("Qualification must travel with the OMA", file.name.contains("XY_ESTIMATE"))
             assertEquals("IPD=32.00;", lines.single { it.startsWith("IPD=") })
             assertTrue(lines.contains("TRCFMT=1;4;U;R;F"))
             assertTrue(lines.contains("R=1000;1000;1000;1000"))
         } finally { file.delete() }
     }
 
-    @Test fun missingRawBridgeDoesNotExportTheZVariantAsItsReplacement() {
-        val file = requireNotNull(DnpOmaExporter3250.create3250(RuntimeEnvironment.getApplication(),
-            result(Double.NaN), "missing", "TRCFMT=1;4;U;R;F\nR=1000;1000;1000;1000\n"))
+    @Test fun missingSourceBridgeDoesNotSubstituteZAdjustedValue() {
+        val file = requireNotNull(DnpOmaExporter3250.create3250(
+            RuntimeEnvironment.getApplication(), result(Double.NaN), "105", fil))
         try {
+            assertEquals("105.oma", file.name)
             assertFalse(file.readLines().any { it.startsWith("DBL=") || it.startsWith("MPD=") })
         } finally { file.delete() }
+    }
+
+    @Test fun preservesLeadingZerosInJobNumber() {
+        val file = requireNotNull(DnpOmaExporter3250.create3250(
+            RuntimeEnvironment.getApplication(), result(), "0005", fil))
+        try {
+            assertEquals("0005.oma", file.name)
+            assertTrue(file.readLines().contains("JOB=\"0005\""))
+        } finally { file.delete() }
+    }
+
+    @Test fun rejectsNonNumericJobInsteadOfInventingFileName() {
+        assertNull(DnpOmaExporter3250.create3250(
+            RuntimeEnvironment.getApplication(), result(), "RAW_5", fil))
+        assertNull(DnpOmaExporter3250.create3250(
+            RuntimeEnvironment.getApplication(), result(), null, fil))
     }
 }
