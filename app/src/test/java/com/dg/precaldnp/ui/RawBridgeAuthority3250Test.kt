@@ -72,12 +72,13 @@ class RawBridgeAuthority3250Test {
             eye("OD", odValid, 50f, 260f, 140f), eye("OI", oiValid, 340f, 550f, 460f))
     }
 
-    @Test fun reflectedEyeCannotBecomeOcularMetricAuthority() {
+    @Test fun missingEyeDoesNotCreateReflectedFilForMetricsOrDrawing() {
         val output = selected(true, false)
         assertNotNull(output.metricFit3250.placedOdUsed)
         assertNull("Reflected OI is exclusively bridge geometry", output.metricFit3250.placedOiUsed)
         assertTrue(output.metricFit3250.pxPerMmOi3250.isNaN())
-        assertNotNull("Keep the reflected bridge geometry visible", output.drawableFit3250.placedOiUsed)
+        assertNull("No synthetic reflected FIL in drawing either", output.drawableFit3250.placedOiUsed)
+        assertNull("No synthetic reflected FIL for bridge", output.bridgeFit3250.placedOiUsed)
     }
 
     @Test fun failedEyeWithRealPupilStillHasNoOcularMetrics() {
@@ -90,8 +91,8 @@ class RawBridgeAuthority3250Test {
         assertTrue(actual.heightOiMm.isNaN())
         assertTrue(actual.diamUtilOiMm.isNaN())
         assertTrue(actual.dnpTotalMm.isNaN())
-        assertEquals(16.0, actual.bridgeOmaMm, 1e-6)
-        assertEquals("XY_MIRROR_ESTIMATE", actual.bridgeSource3250)
+        assertTrue("Single valid FIL cannot establish bilateral bridge", actual.bridgeOmaMm.isNaN())
+        assertEquals("UNAVAILABLE", actual.bridgeSource3250)
     }
 
     @Test fun syntheticStatusCannotBeBypassedWithFiniteDrawingScale() {
@@ -115,7 +116,7 @@ class RawBridgeAuthority3250Test {
         assertTrue(actual.bridgeMm.isNaN())
     }
 
-    @Test fun monocularPupilMeasuresOnlyItsObservedEyeAndReflectionSuppliesOnlyBridge() {
+    @Test fun monocularPupilMeasuresObservedEyeAndNeverInventsSecondFilBridge() {
         for (odReal in listOf(true, false)) {
             val output = selected(odReal, !odReal)
             val actual = DnpFaceMetrics3250.computeMetricsFromDimensions3250(
@@ -125,8 +126,8 @@ class RawBridgeAuthority3250Test {
             assertEquals(32.0, if (odReal) actual.dnpOdMm else actual.dnpOiMm, 1e-6)
             assertTrue((if (odReal) actual.dnpOiMm else actual.dnpOdMm).isNaN())
             assertTrue((if (odReal) actual.heightOiMm else actual.heightOdMm).isNaN())
-            assertEquals(16.0, actual.bridgeRawMm3250, 1e-6)
-            assertEquals("XY_MIRROR_ESTIMATE", actual.bridgeSource3250)
+            assertTrue("No artificial second nasal wall",actual.bridgeRawMm3250.isNaN())
+            assertEquals("UNAVAILABLE", actual.bridgeSource3250)
         }
     }
 
@@ -136,14 +137,14 @@ class RawBridgeAuthority3250Test {
         assertEquals(3.2, actual.bridgeRawMm3250, 1e-6)
     }
 
-    @Test fun zComparisonPreservesRawBridgeAndItsSyntheticProvenance() {
+    @Test fun zComparisonDoesNotCreateMissingBridgeFromOnlyOneFil() {
         val output = selected(true, false)
         val raw = DnpFaceMetrics3250.computeMetricsFromDimensions3250(
             600, 320, pupils(true, false), output.metricFit3250, "fixture", output.bridgeFit3250)
         val corrected = V10DepthPlaneZAudit3250.applyAuthorizedFactors3250(raw, 1.05)
-        assertEquals(16.0, corrected.bridgeRawMm3250, 1e-6)
-        assertEquals(16.0 / 1.1, corrected.bridgeOmaMm, 1e-6)
-        assertEquals("XY_MIRROR_ESTIMATE", corrected.bridgeSource3250)
+        assertTrue(corrected.bridgeRawMm3250.isNaN())
+        assertTrue(corrected.bridgeOmaMm.isNaN())
+        assertEquals("UNAVAILABLE", corrected.bridgeSource3250)
         assertTrue(corrected.dnpOiMm.isNaN())
     }
 
