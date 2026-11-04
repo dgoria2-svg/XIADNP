@@ -230,34 +230,14 @@ internal object WorkMaskPrecalMatch3250 {
         val sourceLeft=if(template.centers[0].x<template.centers[1].x)0 else 1
         val sourceRight=1-sourceLeft
 
-        // Re-read the ORIGINAL normalized Precal edge binary. The screenshot
-        // and RGB guide are never valid measurements of nasal material thickness.
-        val nasalThickness3250=runCatching {
-            val rawUri3250=requireNotNull(prior.rawBinaryUri3250) {
-                "PRECAL_NASAL_RAW_BINARY_UNAVAILABLE"
-            }
-            val b3250=ctx.contentResolver.openInputStream(Uri.parse(rawUri3250)).use { stream3250 ->
-                requireNotNull(BitmapFactory.decodeStream(requireNotNull(stream3250),null,
-                    BitmapFactory.Options().apply {inScaled=false}))
-            }
-            try {
-                require(b3250.width==prior.width3250 && b3250.height==prior.height3250) {
-                    "PRECAL_NASAL_BINARY_DIMENSION_MISMATCH"
-                }
-                val w3250=b3250.width;val h3250=b3250.height
-                val pixels3250=IntArray(w3250*h3250)
-                b3250.getPixels(pixels3250,0,w3250,0,0,w3250,h3250)
-                val raw3250=ByteArray(pixels3250.size) { ix3250 ->
-                    if(Color.red(pixels3250[ix3250])>127) 1 else 0
-                }
-                fun points3250(index3250:Int)=sourceFils[index3250].map {
-                    PrecalNasalThickness3250.Point3250(it.x,it.y)
-                }
-                PrecalNasalThickness3250.measure3250(raw3250,w3250,h3250,prior.pxPerMm3250,
-                    points3250(sourceLeft),points3250(sourceRight),prior.bridgeGapMm3250)
-            }finally {b3250.recycle()}
-        }.onFailure {Log.w(TAG,"phase=PRECAL_NASAL_THICKNESS readError=${it.message} "+
-            "correctionApplied=false fallback=EXPLICIT_UNCORRECTED_PRECAL",it)}.getOrNull()
+        // Read only the measurement already computed during Precal capture.
+        // FACE must not reread its binary, recalculate nasal wall thickness or
+        // let the RGB/work mask modify physical bridge calibration.
+        val nasalThickness3250=prior.nasalMeasurement3250
+        if(nasalThickness3250==null)
+            Log.w(TAG,"phase=PRECAL_NASAL_THICKNESS source=PRECAL_PRIOR "+
+                "status=MISSING_PRECAL_MEASUREMENT noRemeasureInFace=true "+
+                "display=EXPLICIT_UNCORRECTED_PRECAL")
         val correctedBridge3250=nasalThickness3250?.bridgeCorrectedMm3250
             ?.takeIf {it.isFinite() && it>0f}
         val displayBridge3250=correctedBridge3250?.toDouble()?:prior.bridgeGapMm3250.toDouble()
@@ -282,6 +262,7 @@ internal object WorkMaskPrecalMatch3250 {
             "basePrecalMm=${prior.bridgeGapMm3250} "+
             "correctedMm=$displayBridge3250 accepted=${correctedBridge3250!=null} "+
             "status=${nasalThickness3250?.status3250 ?: "SOURCE_UNAVAILABLE"} "+
+            "computedAt=PRECAL_PRIOR reusedInFace=true binReadInFace=false "+
             "filUnchanged=true dnpHeightUnaffected=true omaFilUnchanged=true")
         val leftNasal=template.bridgeLeft;val rightNasal=template.bridgeRight
         val radius=max(2f,.8f*ppm*max(rawPose.sx,rawPose.sy))
