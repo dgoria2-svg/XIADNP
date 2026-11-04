@@ -188,6 +188,74 @@ object PrecalFrontalPriorCapture3250 {
             "leftAxisRad=${left3250.angleRad3250-normalization3250.rollRad3250} "+
             "rightAxisRad=${right3250.angleRad3250-normalization3250.rollRad3250} "+
             "bridgeGapMm=${bridge3250.boxingGapMm3250} transform=RIGID_COMMON scaleUnchanged=true")
+        // Metric nasal-wall measurement belongs to PRECAL, not FACE. Reuse
+        // the exact binary which will be archived as front_raw (normalization
+        // only rotates/crops the original binary; no RGB or work mask here).
+        val priorFits3250=listOf(
+            normalization3250.fit3250(left3250),
+            normalization3250.fit3250(right3250)
+        )
+        val nasalMeasurement3250=runCatching {
+            val rawNormalized3250=normalization3250.binary3250(rawCrop3250)
+            require(rawNormalized3250.size==
+                normalization3250.width3250*normalization3250.height3250)
+            val templateCx3250=(template3250.minOf{it.x3250}+
+                template3250.maxOf{it.x3250})*.5f
+            val templateCy3250=(template3250.minOf{it.y3250}+
+                template3250.maxOf{it.y3250})*.5f
+            val filContours3250=priorFits3250.map { fit3250 ->
+                val co3250=cos(fit3250.angleRad3250)
+                val si3250=sin(fit3250.angleRad3250)
+                template3250.map { p3250 ->
+                    val fx3250=(p3250.x3250-templateCx3250)*
+                        (if(fit3250.mirrored3250)-1f else 1f)
+                    val fy3250=p3250.y3250-templateCy3250
+                    PrecalNasalThickness3250.Point3250(
+                        fit3250.center3250.x3250+co3250*fx3250-si3250*fy3250,
+                        fit3250.center3250.y3250+si3250*fx3250+co3250*fy3250
+                    )
+                }
+            }
+            val measured3250=PrecalNasalThickness3250.measure3250(
+                rawNormalized3250,normalization3250.width3250,
+                normalization3250.height3250,referencePpm3250,
+                filContours3250[0],filContours3250[1],
+                bridge3250.boxingGapMm3250
+            )
+            fun snapshotSide3250(side3250:PrecalNasalThickness3250.Side3250)=
+                PrecalFrontalPrior3250.NasalSide3250(
+                    side3250.thicknessMm3250,side3250.innerOffsetMm3250,
+                    side3250.outerOffsetMm3250,side3250.supportRows3250,
+                    side3250.testedRows3250,side3250.reason3250)
+            PrecalFrontalPrior3250.NasalMeasurement3250(
+                snapshotSide3250(measured3250.left3250),
+                snapshotSide3250(measured3250.right3250),
+                measured3250.bridgePrecalMm3250,
+                measured3250.bridgeCorrectedMm3250,
+                measured3250.correctionMm3250,
+                measured3250.status3250)
+        }.onFailure { error3250 ->
+            Log.e("PRECAL_NASAL_THICKNESS3250",
+                "stage=PRECAL failed=true reason=${error3250.message} "+
+                "faceNotAuthorizedToRemeasure=true",error3250)
+        }.getOrNull()
+        Log.i("PRECAL_NASAL_THICKNESS3250",
+            "stage=PRECAL source=FRONT_RAW_ORIGINAL_NORMALIZED_BINARY "+
+            "referencePxmm=$referencePpm3250 "+
+            "leftMm=${nasalMeasurement3250?.left3250?.thicknessMm3250} "+
+            "rightMm=${nasalMeasurement3250?.right3250?.thicknessMm3250} "+
+            "leftSupport=${nasalMeasurement3250?.left3250?.supportRows3250}/"+
+            "${nasalMeasurement3250?.left3250?.testedRows3250} "+
+            "rightSupport=${nasalMeasurement3250?.right3250?.supportRows3250}/"+
+            "${nasalMeasurement3250?.right3250?.testedRows3250} "+
+            "leftReason=${nasalMeasurement3250?.left3250?.reason3250} "+
+            "rightReason=${nasalMeasurement3250?.right3250?.reason3250} "+
+            "correctionMm=${nasalMeasurement3250?.correctionMm3250} "+
+            "bridgeSourceMm=${bridge3250.boxingGapMm3250} "+
+            "bridgeEstimatedMm=${nasalMeasurement3250?.bridgeCorrectedMm3250} "+
+            "status=${nasalMeasurement3250?.status3250 ?: "MEASUREMENT_EXCEPTION"} "+
+            "repeatedDuringFace=false filUnchanged=true")
+
         val folder3250=File(ctx3250.cacheDir,"precal_front_prior_3250").apply { mkdirs() }
         val stamp3250=System.currentTimeMillis()
         fun uri3250(file:File)=FileProvider.getUriForFile(ctx3250,"${ctx3250.packageName}.fileprovider",file).toString()
@@ -237,6 +305,18 @@ object PrecalFrontalPriorCapture3250 {
             .put("poseFitProjectedToFace",false)
             .put("normalizationOrigin",point3250(bridgeCenter3250))
             .put("selection","FIL-guided closed-chain radial candidates; 1.2mm selection window; missing rays remain null")
+        sourceAudit3250.put("nasalThickness",JSONObject()
+            .put("computedAt","PRECAL_FRONT_PRIOR")
+            .put("source","ORIGINAL_NORMALIZED_FRONT_RAW_BINARY")
+            .put("leftThicknessMm",nasalMeasurement3250?.left3250?.thicknessMm3250?.takeIf{it.isFinite()}?.toDouble() ?: JSONObject.NULL)
+            .put("rightThicknessMm",nasalMeasurement3250?.right3250?.thicknessMm3250?.takeIf{it.isFinite()}?.toDouble() ?: JSONObject.NULL)
+            .put("leftSupport",nasalMeasurement3250?.left3250?.supportRows3250 ?: 0)
+            .put("rightSupport",nasalMeasurement3250?.right3250?.supportRows3250 ?: 0)
+            .put("leftReason",nasalMeasurement3250?.left3250?.reason3250 ?: "NOT_MEASURED")
+            .put("rightReason",nasalMeasurement3250?.right3250?.reason3250 ?: "NOT_MEASURED")
+            .put("correctionMm",nasalMeasurement3250?.correctionMm3250?.takeIf{it.isFinite()}?.toDouble() ?: JSONObject.NULL)
+            .put("correctedBridgeMm",nasalMeasurement3250?.bridgeCorrectedMm3250?.takeIf{it.isFinite()}?.toDouble() ?: JSONObject.NULL)
+            .put("status",nasalMeasurement3250?.status3250 ?: "MEASUREMENT_EXCEPTION"))
         sourceAudit3250.put("radial",JSONArray().also { eyes -> radial3250.forEach { rays ->
             eyes.put(JSONArray().also { rows ->rays.forEach { ray ->rows.put(JSONObject().put("ray",ray.ray3250)
                 .put("candidates",JSONArray().also{candidates->ray.candidates3250.forEach{
@@ -256,7 +336,8 @@ object PrecalFrontalPriorCapture3250 {
             fitBinaryUri3250=sourceUri3250,referenceVersion3250="CROSS65_BILATERAL_V1",
             poseFitBinaryUri3250=poseFitUri3250,normalizedFilAxes3250=true,
             normalizationRollRad3250=normalization3250.rollRad3250,bridgeCenter3250=bridgeCenter3250,
-            bridgeGapMm3250=bridge3250.boxingGapMm3250)
+            bridgeGapMm3250=bridge3250.boxingGapMm3250,
+            nasalMeasurement3250=nasalMeasurement3250)
         Log.d("PRECAL_FRONT_PRIOR3250","saved=true view=INTERNAL size=${w3250}x$h3250 referencePxmm=$referencePpm3250 tracePxmm=${trace3250.pxPerMm} "+
             "leftSupport=${left3250.support3250} rightSupport=${right3250.support3250} "+
             "leftRadial=${prior3250.radialLeft3250.count{it!=null}} rightRadial=${prior3250.radialRight3250.count{it!=null}} "+
