@@ -100,7 +100,7 @@ class ManualBoxCommonPose3250Test {
   "reopen"->{
    od.box=od.autoBox.copy(b=od.autoBox.b+8);od.adjusted=true
    od.confirmed=ManualBoxSession3250.fit(s,od)
-   val path=checkNotNull(ManualBoxSession3250.save(RuntimeEnvironment.getApplication<android.app.Application>(),s))
+   val path=checkNotNull(ManualBoxSession3250.save(RuntimeEnvironment.getApplication(),s))
    val restored=checkNotNull(ManualBoxSession3250.load(path))
    check(restored.od.box==od.box&&restored.od.adjusted){"Reopening discards the edited BOX"}
    check(restored.od.confirmed?.ok==true)
