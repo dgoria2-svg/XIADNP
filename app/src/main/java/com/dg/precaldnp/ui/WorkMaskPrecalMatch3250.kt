@@ -1,18 +1,14 @@
 package com.dg.precaldnp.ui
 
-import android.content.ContentValues
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
-import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Matrix
-import android.graphics.Paint
 import android.graphics.PointF
 import android.graphics.Rect
 import android.net.Uri
 import android.os.SystemClock
-import android.provider.MediaStore
 import android.util.Log
 import com.dg.precaldnp.model.PrecalFrontalPrior3250
 import com.dg.precaldnp.vision.FilContourBuilder3250
@@ -26,7 +22,6 @@ import kotlin.math.hypot
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.sin
-import android.graphics.Path
 import kotlin.math.sqrt
 
 /** Active experimental FACE path. WorkMask -> observed RGB -> common Precal pose
@@ -477,9 +472,11 @@ internal object WorkMaskPrecalMatch3250 {
         }.onFailure {Log.e(TAG,"manualSnapshotFailed",it)}.getOrNull()else null
         val resultCrop=DnpResultsRoiRenderer3250.renderAndSaveFinalRois3250(ctx,photo,pm,finalFit,metrics,
             prefix,metricFrame3250=frame,bridgeContactsGlobal3250=bridgeContacts)
-        val annotated=draw3250(ctx,inputRoi.rgb3250,evidence,template,pose,rawPose,poseFactorX3250,poseFactorY3250,anisoApplied3250,mapped,prior,odSourceIndex,pm,irisChecks,
-            observedLeft,observedRight,prefix,metricAccepted,finalReason,fit,bridge,prior.bridgeGapMm3250,
-            doubleArrayOf(od.dnp,oi.dnp,od.height,oi.height))
+        // Old three RGB diagnostics are retired. Results uses the final
+        // measured ROI drawing exclusively, not a debug binary fallback.
+        val annotated=checkNotNull(resultCrop) {
+            "WORKMATCH_RESULTS_ROI_IMAGE_UNAVAILABLE"
+        }
         val audit=JSONObject().put("status",if(metricAccepted)(if(applyCorrection)"BRIDGE_CALIBRATED_EXPERIMENTAL" else "POSE_EXPERIMENTAL") else "REJECTED")
             .put("reason",finalReason).put("source","WORKMASK_RGB_PRECAL")
             .put("roiXYWH",JSONArray(listOf(r.left,r.top,r.width(),r.height())))
@@ -682,15 +679,17 @@ internal object WorkMaskPrecalMatch3250 {
             .put("heightOdMm",num(metrics.heightOdMm)).put("heightOiMm",num(metrics.heightOiMm))
             .put("candidateMetrics",candidateMetrics)
             .put("metricCoordinates","DNP_HEIGHT_FROM_FINAL_RGB_POSE__BRIDGE_FROM_ORIGINAL_PRECAL_WITH_OPTIONAL_NASAL_WALL_ESTIMATE")
-            .put("diagnosticImageLayout","SEPARATE_FILES").put("combinedMatchImageSaved",false)
-            .put("diagnosticImageSuffixes",JSONArray(listOf("RGB_BINARY","RGB_BINARY_FIL_BAND_3MM","FIL_RGB_ANISO_DYNAMIC")))
-            .put("maskStageImageHeaderPx",0)
-            .put("roiImageHeaderPx",64).put("resultAnnotatedSuffix","FIL_RGB_ANISO_DYNAMIC")
+            .put("diagnosticImageLayout","PRECAL_3MM_ONLY").put("combinedMatchImageSaved",false)
+            .put("diagnosticImageSuffixes",JSONArray(listOf(
+                "PRECAL_3MM_01_FIL_EN_PRECAL",
+                "PRECAL_3MM_02_MASCARA_RECORTADA",
+                "PRECAL_3MM_03_PARES_NASALES")))
+            .put("resultAnnotatedSuffix","RESULTS_FINAL_ROI")
             .put("clinicalValidation",false).put("oldPathsExecuted",false).put("tinyExecuted",false)
             .put("elapsedMs",SystemClock.elapsedRealtime()-start)
         PrecalRigidRadialAudit3250.saveJson(ctx,"${prefix}_AUDIT.json",audit.toString(2))
         Log.i(TAG,"phase=RESULT accepted=$metricAccepted reason=$finalReason elapsedMs=${SystemClock.elapsedRealtime()-start} annotated=$annotated")
-        return Result3250(metrics,resultCrop?:annotated,metricAccepted,finalReason,manualSnapshot,
+        return Result3250(metrics,annotated,metricAccepted,finalReason,manualSnapshot,
             vertex.odMm3250,vertex.oiMm3250)
     }
 
@@ -752,79 +751,4 @@ internal object WorkMaskPrecalMatch3250 {
         return Template3250(samples,fils,centers,rx,ry,bridgeLeft,bridgeRight)
     }
 
-    /** Minimal final diagnostics: exactly the three agreed RGB/FIL captures. */
-    private fun draw3250(ctx:Context,rgbRoi:Bitmap,e:WorkMaskRgbEvidence3250.Evidence3250,
-        template:Template3250,pose:WorkMaskPrecalGeometry3250.Pose3250,
-        rawPose3250:WorkMaskPrecalGeometry3250.Pose3250,
-        factorX3250:Float,factorY3250:Float,anisoAppliedForDraw3250:Boolean,
-        fils:List<List<PointF>>,
-        prior:PrecalFrontalPrior3250,odIndex:Int,pm:DnpFacePipeline3250.PupilsMidPack3250,
-        irisChecks:List<IrisCheck3250>,
-        bridgeA:PointF?,bridgeB:PointF?,prefix:String,accepted:Boolean,reason:String,
-        fit:WorkMaskPrecalGeometry3250.Fit3250,bridge:Float,reference:Float,
-        candidateNumbers:DoubleArray):String {
-        val w=e.roi3250.width();val h=e.roi3250.height()
-        val pixels3250=IntArray(w*h) { if(e.edges3250[it].toInt()!=0)Color.WHITE else Color.BLACK }
-        val binary3250=Bitmap.createBitmap(pixels3250,w,h,Bitmap.Config.ARGB_8888)
-        try {
-            // Deliberately retain both named binary observations for per-capture
-            // comparison, even when they coincide pixel for pixel.
-            saveImage3250(ctx,binary3250,"${prefix}_RGB_BINARY.png")
-            saveImage3250(ctx,binary3250,"${prefix}_RGB_BINARY_FIL_BAND_3MM.png")
-            val header3250=64
-            val drawn3250=Bitmap.createBitmap(w,h+header3250,Bitmap.Config.ARGB_8888)
-            try {
-                val c3250=Canvas(drawn3250)
-                c3250.drawColor(Color.BLACK)
-                c3250.drawBitmap(binary3250,0f,header3250.toFloat(),null)
-                val p3250=Paint(Paint.ANTI_ALIAS_FLAG).apply {textSize=16f;color=Color.WHITE}
-                c3250.drawText("FIL RGB before/after | DYNAMIC X/Y",8f,18f,p3250)
-                c3250.drawText("Orange=original | Yellow=active | White=RGB binary",8f,37f,p3250)
-                c3250.drawText("X=${"%.4f".format(java.util.Locale.US,factorX3250)} "+
-                    "Y=${"%.4f".format(java.util.Locale.US,factorY3250)} "+
-                    "applied=$anisoAppliedForDraw3250",8f,56f,p3250)
-                p3250.style=Paint.Style.STROKE
-                fun drawFil3250(poly3250:List<PointF>) {
-                    if(poly3250.size<3)return
-                    val path3250=Path().apply {
-                        moveTo(poly3250[0].x,poly3250[0].y+header3250)
-                        for(i3250 in 1 until poly3250.size)
-                            lineTo(poly3250[i3250].x,poly3250[i3250].y+header3250)
-                        close()
-                    }
-                    c3250.drawPath(path3250,p3250)
-                }
-                p3250.color=Color.rgb(150,95,10);p3250.strokeWidth=1f
-                template.fils.forEach { src3250 -> drawFil3250(src3250.map(rawPose3250::map)) }
-                p3250.color=Color.YELLOW;p3250.strokeWidth=2f
-                fils.forEach(::drawFil3250)
-                p3250.style=Paint.Style.FILL;p3250.color=Color.WHITE
-                c3250.drawText("Active px/mm X=${"%.3f".format(java.util.Locale.US,prior.pxPerMm3250*pose.sx)} "+
-                    "Y=${"%.3f".format(java.util.Locale.US,prior.pxPerMm3250*pose.sy)}",
-                    8f,(header3250+h-16).toFloat(),p3250)
-                val uri3250=saveImage3250(ctx,drawn3250,"${prefix}_FIL_RGB_ANISO_DYNAMIC.png")
-                Log.i(TAG,"phase=FIL_RGB_ANISO_DYNAMIC_ACTIVE uri=$uri3250 "+
-                    "sxBefore=${rawPose3250.sx} syBefore=${rawPose3250.sy} "+
-                    "sxActive=${pose.sx} syActive=${pose.sy} "+
-                    "sourceAnchorSame=true affectsMetrics=true v8v9v10Executed=false "+
-                    "diagnosticImagesOnly=3")
-                return uri3250.toString()
-            } finally {drawn3250.recycle()}
-        } finally {binary3250.recycle()}
-    }
-
-    private fun saveImage3250(ctx:Context,bmp:Bitmap,name:String):Uri {
-        val resolver=ctx.contentResolver
-        val values=ContentValues().apply {
-            put(MediaStore.Images.Media.DISPLAY_NAME,name);put(MediaStore.Images.Media.MIME_TYPE,"image/png")
-            put(MediaStore.Images.Media.RELATIVE_PATH,"Pictures/medirDNP");put(MediaStore.Images.Media.IS_PENDING,1)
-        }
-        val uri=checkNotNull(resolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI,values))
-        try {
-            checkNotNull(resolver.openOutputStream(uri)).use {check(bmp.compress(Bitmap.CompressFormat.PNG,100,it))}
-            resolver.update(uri,ContentValues().apply {put(MediaStore.Images.Media.IS_PENDING,0)},null,null)
-            return uri
-        } catch(t:Throwable) {resolver.delete(uri,null,null);throw t}
-    }
 }
-
