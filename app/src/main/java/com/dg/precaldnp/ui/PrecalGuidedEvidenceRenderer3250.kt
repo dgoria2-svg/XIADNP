@@ -94,7 +94,12 @@ object PrecalGuidedEvidenceRenderer3250 {
             }
         }
         fun save(pixels:IntArray,name:String,lines:List<String>) {
-            val bitmap=Bitmap.createBitmap(pixels,w,h,Bitmap.Config.ARGB_8888)
+            // createBitmap(intArray,...) is IMMUTABLE on Android/Robolectric.
+            // An audit image is annotated with the real FIL, so allocate
+            // a writable surface and populate it explicitly.
+            val bitmap=Bitmap.createBitmap(w,h,Bitmap.Config.ARGB_8888).apply {
+                setPixels(pixels,0,w,0,0,w,h)
+            }
             try {
                 drawTrueFil3250(Canvas(bitmap))
                 PrecalRigidRadialAudit3250.savePanel(ctx,bitmap,"${name}_$stamp.png",
