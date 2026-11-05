@@ -5,6 +5,7 @@ import android.content.Context
 import android.graphics.Canvas
 import android.graphics.DashPathEffect
 import android.graphics.Paint
+import android.graphics.Path
 import android.graphics.RectF
 import android.os.SystemClock
 import android.util.AttributeSet
@@ -30,18 +31,20 @@ class OverlayGuide75View @JvmOverloads constructor(
         // photos. This is a preview tolerance only; JPEG calibration is independent.
         private const val RADIUS_TOLERANCE3250 = 0.35
 
-        // Visual preview alignment: from the user's actual 400 mm A4 screenshot,
-        // the white paper frame is ~1.4x smaller than the observed paper.
-        // Apply the SAME enlargement to the A4 frame and the green frame.
-        // IMPORTANT: do not change the circular guide, measured radius,
-        // search prior, readiness, autoshot, camera scale or rectification.
-        private const val A4_FRAME_VISUAL_SCALE3250 = 1.40f
+        // Preview rectangle: live four-marker homography is authoritative
+        // for drawing. If unavailable, a dashed 1:1 provisional A4 appears
+        // using the unmodified circle geometry. Never silently use 1.40.
     }
 
     private var targetCxPx3250 = 0f
     private var targetCyPx3250 = 0f
     private var targetRPx3250 = 0f
     private var hasTarget3250 = false
+
+    // LIVE marker projection is visual only; never used by setDetected...,
+    // readiness, countdown, photo rectification or metric calibration.
+    private var markerPaperView3250:FloatArray?=null
+    private var markerFrameView3250:FloatArray?=null
 
     private var detectedCxPx3250 = 0f
     private var detectedCyPx3250 = 0f
@@ -133,34 +136,55 @@ class OverlayGuide75View @JvmOverloads constructor(
         val t3250 = if (shooting3250) 1f else alignProgress3250
 
         if (hasTarget3250) {
-            // A4 210x297 mm: centro del circulo (105,91.805) mm.
-            // Frontal completo en x=15..195 e y=190..270 mm.
-            // Only rectangular drawing uses this visual correction.
-            // The circle below still draws targetRPx3250 without any scaling.
-            val pxPerMmGuide3250 = (targetRPx3250 / 50f) * A4_FRAME_VISUAL_SCALE3250
-            val cx3250 = targetCxPx3250
-            val cy3250 = targetCyPx3250
-            val paperTop3250 = cy3250 - 91.805f * pxPerMmGuide3250
-            val paperBottom3250 = cy3250 + (297f - 91.805f) * pxPerMmGuide3250
-            val paperHalfWidth3250 = 105f * pxPerMmGuide3250
-            canvas.drawRect(
-                cx3250 - paperHalfWidth3250, paperTop3250,
-                cx3250 + paperHalfWidth3250, paperBottom3250,
-                paperGuidePaint3250
-            )
-            val frameTop3250 = cy3250 + (190f - 91.805f) * pxPerMmGuide3250
-            val frameBottom3250 = cy3250 + (270f - 91.805f) * pxPerMmGuide3250
-            canvas.drawRect(
-                cx3250 - 90f * pxPerMmGuide3250, frameTop3250,
-                cx3250 + 90f * pxPerMmGuide3250, frameBottom3250,
-                frameGuidePaint3250
-            )
-            canvas.drawText(
-                "ARO + PUENTE COMPLETOS",
-                cx3250 - 88f * pxPerMmGuide3250,
-                (frameBottom3250 + dp3250(18f)).coerceAtMost(height - dp3250(8f)),
-                captionGuidePaint3250
-            )
+            // ONLY rectangular guide geometry may change. The reference
+            // circle is rendered below with its ORIGINAL targetRPx3250.
+            val observedPaper3250=markerPaperView3250
+            val observedFrame3250=markerFrameView3250
+            fun outline3250(pts3250:FloatArray,paint3250:Paint) {
+                val path3250=Path().apply {
+                    moveTo(pts3250[0],pts3250[1])
+                    lineTo(pts3250[2],pts3250[3])
+                    lineTo(pts3250[4],pts3250[5])
+                    lineTo(pts3250[6],pts3250[7])
+                    close()
+                }
+                canvas.drawPath(path3250,paint3250)
+            }
+            if(observedPaper3250!=null && observedFrame3250!=null) {
+                // Two genuinely observed rectangles: marker-centre 150 mm
+                // homography, including small tilt/perspective in PreviewView.
+                paperGuidePaint3250.pathEffect=null
+                frameGuidePaint3250.pathEffect=null
+                outline3250(observedPaper3250,paperGuidePaint3250)
+                outline3250(observedFrame3250,frameGuidePaint3250)
+                val left3250=min(observedFrame3250[0],observedFrame3250[6])
+                val bottom3250=maxOf(observedFrame3250[5],observedFrame3250[7])
+                canvas.drawText("ARO + PUENTE COMPLETOS",
+                    left3250+dp3250(4f),
+                    (bottom3250+dp3250(18f)).coerceAtMost(height-dp3250(8f)),
+                    captionGuidePaint3250)
+            } else {
+                // EXPLICIT provisional rectangle based on 100mm circle (no
+                // multiplier). Dashed lines distinguish it from marker-locked
+                // projection. This never changes autodisparo.
+                val mm3250=targetRPx3250/50f
+                val cx3250=targetCxPx3250
+                val cy3250=targetCyPx3250
+                paperGuidePaint3250.pathEffect=targetDash3250
+                frameGuidePaint3250.pathEffect=targetDash3250
+                canvas.drawRect(
+                    cx3250-105f*mm3250,cy3250-91.805f*mm3250,
+                    cx3250+105f*mm3250,cy3250+(297f-91.805f)*mm3250,
+                    paperGuidePaint3250)
+                val frameTop3250=cy3250+(190f-91.805f)*mm3250
+                val frameBottom3250=cy3250+(270f-91.805f)*mm3250
+                canvas.drawRect(cx3250-90f*mm3250,frameTop3250,
+                    cx3250+90f*mm3250,frameBottom3250,frameGuidePaint3250)
+                canvas.drawText("ARO + PUENTE (A4 provisional)",
+                    cx3250-88f*mm3250,
+                    (frameBottom3250+dp3250(18f)).coerceAtMost(height-dp3250(8f)),
+                    captionGuidePaint3250)
+            }
             // Anillo punteado/solido y halo propios de jugoprex.
             // Buscando: anillo blanco punteado ("and├í ac├í"). Alineado: se vuelve s├│lido y del color de la marca.
             targetPaint3250.color = ColorUtils.blendARGB(white3250, brand3250, t3250)
@@ -248,10 +272,27 @@ class OverlayGuide75View @JvmOverloads constructor(
      * Las transforma CameraX desde el sensor antes de invocar esta funcion.
      */
     fun clearTargetCircle3250() {
+        markerPaperView3250=null
+        markerFrameView3250=null
         hasTarget3250 = false
         hasDetected3250 = false
         ready3250 = false
         animateAlign3250(false)
+        postInvalidateOnAnimation()
+    }
+
+    /**
+     * Optional projected A4 + lens frame from FOUR real live marker centers.
+     * Calling with null explicitly reverts to dashed provisional rectangles.
+     * Main thread only; values are in PreviewView pixel coordinates.
+     */
+    fun setMarkerProjectedGuideInView3250(
+        paper3250:FloatArray?,frame3250:FloatArray?
+    ) {
+        val valid3250=paper3250?.size==8&&frame3250?.size==8&&
+            paper3250.all{it.isFinite()}&&frame3250.all{it.isFinite()}
+        markerPaperView3250=if(valid3250)paper3250?.copyOf()else null
+        markerFrameView3250=if(valid3250)frame3250?.copyOf()else null
         postInvalidateOnAnimation()
     }
 
