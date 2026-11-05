@@ -51,10 +51,11 @@ internal object PrecalNasalThickness3250 {
     // Match TWO CURVED nasal borders, not a tangent or two vertical columns.
     // A plate/bridge connection may create a convincing PAIR at one Y, but
     // not a FIL-following, mutually parallel curve across a useful arc.
-    private const val BAND_HALF_MM3250 = 4.0f
+    private const val BAND_HALF_MM3250 = 13.0f
     private const val ROW_STEP_MM3250 = .25f
-    private const val INNER_ANCHOR_TOL_MM3250 = .55f
-    private const val RIDGE_TRACK_TOL_MM3250 = .35f
+    private const val NASAL_SEARCH_INSET_MM3250 = 3.5f
+    private const val NASAL_SEARCH_OUTSET_MM3250 = 3.5f
+    private const val RIDGE_STEP_TOL_MM3250 = .75f
     data class Pair3250(
         val yPx3250: Float,
         val filXPx3250: Float,
@@ -114,7 +115,7 @@ internal object PrecalNasalThickness3250 {
             "NO_CURVED_NASAL_PAIR_WITH_SUFFICIENT_SPAN")
         if(poly3250.size<32 || !poly3250.all{it.x3250.isFinite()&&it.y3250.isFinite()})
             return missing3250.copy(reason3250="INVALID_FIL")
-        val tip3250=if(left3250)poly3250.maxBy{it.x3250}else poly3250.minBy{it.x3250}
+        val anchorY3250=(poly3250.minOf{it.y3250}+poly3250.maxOf{it.y3250})*.5f
         val sign3250=if(left3250)1f else -1f
         val allRows3250=ArrayList<List<Pair3250>>(rowsCount3250)
         val rejectedRows3250=ArrayList<List<Pair3250>>(rowsCount3250)
@@ -131,20 +132,18 @@ internal object PrecalNasalThickness3250 {
         // Start at the printed cross and move nasally; the entire accepted
         // pair must stay within 3.2 mm beyond the FIL, never a distant bridge.
         for(i3250 in -halfSteps3250..halfSteps3250) {
-            val y3250=tip3250.y3250+i3250*ROW_STEP_MM3250*ppm3250
+            val y3250=anchorY3250+i3250*ROW_STEP_MM3250*ppm3250
             val filX3250=nasalAtY3250(poly3250,y3250,left3250)
             val row3250=ArrayList<Pair3250>()
             if(filX3250==null || y3250.roundToInt() !in 0 until height3250) {
                 allRows3250.add(row3250);continue
             }
-            val startX3250=if(crossX3250!=null&&crossX3250.isFinite()&&
-                (filX3250-crossX3250)*sign3250>0f)crossX3250
-                else filX3250-sign3250*1.0f*ppm3250
+            val startX3250=filX3250-sign3250*NASAL_SEARCH_INSET_MM3250*ppm3250
             // IMPORTANT: the scan must continue well PAST the near nasal
             // wall, or it cannot observe the long terminal BLACK region.
             // We inspect out to 3.5 mm of possible rim + bridge/2 + margin.
             val endX3250=filX3250+
-                sign3250*(3.5f+blackRequiredMm3250+1f)*ppm3250
+                sign3250*(NASAL_SEARCH_OUTSET_MM3250+blackRequiredMm3250+1f)*ppm3250
             val wantedSteps3250=abs(endX3250-startX3250).roundToInt()
             val runs3250=ArrayList<WhiteRun3250>()
             var whiteStartX3250=0f
@@ -187,7 +186,8 @@ internal object PrecalNasalThickness3250 {
                 val innerRun3250=runs3250[j3250]
                 val inner3250=innerRun3250.firstX3250
                 val innerOff3250=sign3250*(inner3250-filX3250)/ppm3250
-                if(abs(innerOff3250)>INNER_ANCHOR_TOL_MM3250)continue
+                if(innerOff3250 < -NASAL_SEARCH_INSET_MM3250 ||
+                    innerOff3250 > NASAL_SEARCH_OUTSET_MM3250)continue
                 if(innerRun3250.firstStep3250<(.4f*ppm3250).roundToInt())
                     continue // black on lens side of the inner boundary
                 val previousWhiteEnd3250=if(j3250>0)runs3250[j3250-1].lastStep3250 else -1
@@ -230,46 +230,50 @@ internal object PrecalNasalThickness3250 {
                 pairs3250=rejected3250
             )
         }
-        // Seed the two border curves near the FIL. Offsets are measured at
-        // each Y from the FIL nasal X(Y), so the tracks may curve freely;
-        // they need NOT stay at the same absolute X for successive rows.
-        val tracks3250=seeds3250.mapNotNull {seed3250->
-            val candidates3250=allRows3250.mapNotNull {row3250->
-                row3250.filter{
-                    abs(it.innerMm3250-seed3250.innerMm3250)<=RIDGE_TRACK_TOL_MM3250 &&
-                    abs(it.outerMm3250-seed3250.outerMm3250)<=RIDGE_TRACK_TOL_MM3250 &&
-                    abs(it.widthMm3250-seed3250.widthMm3250)<=RIDGE_TRACK_TOL_MM3250
-                }.minByOrNull{
-                    abs(it.innerMm3250-seed3250.innerMm3250)+
-                    abs(it.outerMm3250-seed3250.outerMm3250)
+        // Follow BOTH observed nasal borders by local X/Y continuity, not by
+        // maintaining a fixed offset from the FIL. The FIL only bounds the
+        // nasal search region; it does not decide the measured material edge.
+        // Every candidate already proves last-white -> >half-bridge black.
+        val tracks3250=ArrayList<Track3250>()
+        val seen3250=HashSet<String>()
+        for(seed3250 in seeds3250) {
+            val seedRow3250=seed3250.row3250
+            val tracked3250=ArrayList<Pair3250>()
+            tracked3250.add(seed3250)
+            fun grow3250(direction3250:Int) {
+                var previous3250=seed3250
+                var missed3250=0
+                var rowNumber3250=seedRow3250+direction3250
+                while(rowNumber3250 in allRows3250.indices && missed3250<=1) {
+                    val candidates3250=allRows3250[rowNumber3250]
+                    // Allow the physically curved border to drift, but only
+                    // gradually from the *previous observed row*.
+                    val limitMm3250=RIDGE_STEP_TOL_MM3250*(missed3250+1)
+                    val next3250=candidates3250.filter {
+                        abs(it.innerXPx3250-previous3250.innerXPx3250)/ppm3250<=limitMm3250 &&
+                        abs(it.outerXPx3250-previous3250.outerXPx3250)/ppm3250<=limitMm3250 &&
+                        abs(it.widthMm3250-previous3250.widthMm3250)<=limitMm3250
+                    }.minByOrNull {
+                        abs(it.innerXPx3250-previous3250.innerXPx3250)+
+                        abs(it.outerXPx3250-previous3250.outerXPx3250)
+                    }
+                    if(next3250==null) missed3250++ else {
+                        tracked3250.add(next3250)
+                        previous3250=next3250
+                        missed3250=0
+                    }
+                    rowNumber3250+=direction3250
                 }
-            }.sortedBy{it.row3250}
-            if(candidates3250.isEmpty())return@mapNotNull null
-            // One continuous physical arc, allowing at most a missed row.
-            val segments3250=ArrayList<List<Pair3250>>()
-            var segment3250=ArrayList<Pair3250>()
-            for(pair3250 in candidates3250) {
-                if(segment3250.isNotEmpty() &&
-                    pair3250.row3250-segment3250.last().row3250>2) {
-                    segments3250.add(segment3250)
-                    segment3250=ArrayList()
-                }
-                segment3250.add(pair3250)
             }
-            if(segment3250.isNotEmpty())segments3250.add(segment3250)
-            val rows3250=segments3250.maxWithOrNull(
-                compareBy<List<Pair3250>>{it.last().row3250-it.first().row3250}
-                    .thenBy{it.size}
-            )?:return@mapNotNull null
+            grow3250(-1)
+            grow3250(1)
+            val rows3250=tracked3250.distinctBy{it.row3250}.sortedBy{it.row3250}
+            val key3250=rows3250.joinToString(","){it.row3250.toString()+":"+
+                it.innerXPx3250.roundToInt()+":"+it.outerXPx3250.roundToInt()}
+            if(rows3250.isEmpty() || !seen3250.add(key3250))continue
             val innerMed3250=median3250(rows3250.map{it.innerMm3250})
             val outerMed3250=median3250(rows3250.map{it.outerMm3250})
             var maxParallel3250=0f
-            // A curved rim has different horizontal tangents at different
-            // Y, even when both physical boundaries are correct. A *slope*
-            // limit therefore rejected good concentric 1.4mm walls.
-            // Instead check whether the 1mm changes themselves jump:
-            // second finite differences of width and inner-FIL offset.
-            // Smooth, parallel CURVES pass; a sudden join/plate does not.
             for(i3250 in rows3250.indices) {
                 val j3250=rows3250.indices.firstOrNull{j3250->
                     rows3250[j3250].row3250>=rows3250[i3250].row3250+4
@@ -282,57 +286,43 @@ internal object PrecalNasalThickness3250 {
                 val cc3250=rows3250[k3250]
                 val jumpWidth3250=abs(
                     (cc3250.widthMm3250-bb3250.widthMm3250)-
-                    (bb3250.widthMm3250-aa3250.widthMm3250)
-                )
+                    (bb3250.widthMm3250-aa3250.widthMm3250))
                 val jumpInner3250=abs(
-                    (cc3250.innerMm3250-bb3250.innerMm3250)-
-                    (bb3250.innerMm3250-aa3250.innerMm3250)
-                )
-                maxParallel3250=max(maxParallel3250,
-                    max(jumpWidth3250,jumpInner3250))
+                    (cc3250.innerXPx3250-bb3250.innerXPx3250)-
+                    (bb3250.innerXPx3250-aa3250.innerXPx3250))/ppm3250
+                maxParallel3250=max(maxParallel3250,max(jumpWidth3250,jumpInner3250))
             }
-            Track3250(rows3250,median3250(rows3250.map{it.widthMm3250}),
+            tracks3250.add(Track3250(rows3250,
+                median3250(rows3250.map{it.widthMm3250}),
                 innerMed3250,outerMed3250,
                 rows3250.maxOf{abs(it.innerMm3250-innerMed3250)},
                 rows3250.maxOf{abs(it.outerMm3250-outerMed3250)},
-                (rows3250.last().row3250-rows3250.first().row3250)*
-                    ROW_STEP_MM3250,
-                maxParallel3250)
-        }.sortedWith(
-            compareByDescending<Track3250>{it.spanMm3250}
+                (rows3250.last().row3250-rows3250.first().row3250)*ROW_STEP_MM3250,
+                maxParallel3250))
+        }
+        val requiredRows3250=(requiredMm3250/ROW_STEP_MM3250*.75f).roundToInt()
+        val congruent3250=tracks3250.filter{
+            it.spanMm3250>=requiredMm3250 &&
+            it.rows3250.size>=requiredRows3250 &&
+            it.maxParallelChangeMm3250<=.32f
+        }
+        // Requested authority: among physically congruent pairs, take the
+        // THINNEST observed wall, never the one closest to the placed FIL.
+        val best3250=congruent3250.minWithOrNull(
+            compareBy<Track3250>{it.widthMm3250}
+                .thenByDescending{it.spanMm3250}
                 .thenByDescending{it.rows3250.size}
-                .thenBy{abs(it.medianInnerMm3250)}
-                .thenBy{it.maxParallelChangeMm3250}
         )
-        val best3250=tracks3250.firstOrNull()?:return missing3250
-        fun rejected3250(reason3250:String)=missing3250.copy(
-            supportRows3250=best3250.rows3250.size,
-            testedRows3250=rowsCount3250,
-            reason3250=reason3250,
-            // Show the exact rejected candidates in the diagnostic. They are
-            // never accepted as an actual thickness.
-            pairs3250=best3250.rows3250
-        )
-        val central3250=best3250.rows3250.any {
-            abs(it.row3250-halfSteps3250)*ROW_STEP_MM3250<=1f
+        if(best3250==null) {
+            val longest3250=tracks3250.maxByOrNull{it.spanMm3250}
+                ?:return missing3250
+            return missing3250.copy(
+                supportRows3250=longest3250.rows3250.size,
+                reason3250=if(longest3250.spanMm3250<requiredMm3250)
+                    "NASAL_CURVES_INSUFFICIENT_CONTINUITY"
+                else "NASAL_CURVES_NOT_CONGRUENT",
+                pairs3250=longest3250.rows3250)
         }
-        val enough3250=best3250.spanMm3250>=requiredMm3250 &&
-            best3250.rows3250.size>=
-                (requiredMm3250/ROW_STEP_MM3250*.75f).roundToInt()
-        if(!central3250||!enough3250)
-            return rejected3250("NASAL_PAIR_TOO_SHORT_OR_OFF_FIL_TIP")
-        // The detector has ALREADY proved the full last-white to black run.
-        // Compare only abrupt 1mm changes in CURVATURE, not the natural
-        // difference between horizontal tangents at the top and the tip.
-        // This still rejects a kink where a nasal plate joins the rim.
-        if(best3250.maxParallelChangeMm3250>.32f)
-            return rejected3250("CURVED_NASAL_BORDERS_DIVERGE")
-        val rivals3250=tracks3250.filter{
-            abs(it.widthMm3250-best3250.widthMm3250)>.50f &&
-            it.spanMm3250>=best3250.spanMm3250*.8f
-        }
-        if(rivals3250.isNotEmpty())
-            return rejected3250("AMBIGUOUS_CURVED_NASAL_BORDERS")
         return Side3250(best3250.widthMm3250,best3250.medianInnerMm3250,
             best3250.medianOuterMm3250,best3250.rows3250.size,
             rowsCount3250,"OBSERVED_PARALLEL_NASAL_CURVES",
