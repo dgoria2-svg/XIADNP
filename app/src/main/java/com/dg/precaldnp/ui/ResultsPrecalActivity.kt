@@ -337,6 +337,7 @@ class ResultsPrecalActivity : ComponentActivity() {
                 putExtra("PRECAL_OFFICIAL_A_MM3250",precalFinalTrace3250.hboxMm)
                 putExtra("PRECAL_OFFICIAL_B_MM3250",precalFinalTrace3250.vboxMm)
                 putExtra("PRECAL_OFFICIAL_DIAG_MM3250",precalFinalTrace3250.fedMm)
+                putExtra("PRECAL_OFFICIAL_CIRC_MM3250",precalFinalTrace3250.circMm)
                 putExtra(DnpFaceCaptureActivity.EXTRA_SHAPE_TRACE, stLocal)
                 val height3250 = currentVisualFilPtsMm3250()?.let { pts3250 ->
                     pts3250.maxOf { p3250 -> p3250.y } - pts3250.minOf { p3250 -> p3250.y }
