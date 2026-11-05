@@ -143,7 +143,7 @@ class PrecalRigidRadialAuditTest3250 {
             result.pose3250.lockedPxmm3250,1e-3f)
     }
 
-    @Test fun exportsTheGuidedBinaryFinalPolylinePointsAndTheirProvenance() {
+    @Test fun exportsFinalPolylinePointsAndTheirEvidenceProvenanceWithoutOldBinaryPng() {
         val w=41;val h=31;val direct=ByteArray(w*h);val nms=ByteArray(w*h);val mask=ByteArray(w*h)
         for(x in 4..36){val i=10*w+x;mask[i]=1;nms[i]=45;if(x<=10||x>=30){direct[i]=1;nms[i]=100}}
         val result=PrecalGuidedEvidence3250.prepare3250(w,h,direct,nms,FloatArray(w*h){90f},mask)
@@ -158,11 +158,16 @@ class PrecalRigidRadialAuditTest3250 {
             odPupilGlobal3250=PointF(120f,210f), oiPupilGlobal3250=PointF(240f,210f),
             odPupilReal3250=true, oiPupilReal3250=false,
             hboxMm3250=9.1f, faceScaleOd3250=4.5f, faceScaleOi3250=4.5f)
-        for(prefix in listOf("PRECAL_GUIDED_BINARY_","PRECAL_GUIDED_EVIDENCE_","PRECAL_GUIDED_POLYS_"))
-            assertTrue(provider.files.keys.any{it.startsWith(prefix)})
-        val binary=BitmapFactory.decodeFile(provider.files.entries.single{it.key.startsWith("PRECAL_GUIDED_BINARY_")}.value.absolutePath)
-        try {assertEquals(41,binary.width);assertEquals("Raw evidence PNG must not include a text header",31,binary.height)}
-        finally{binary.recycle()}
+        for(prefix in listOf("PRECAL_GUIDED_EVIDENCE_","PRECAL_GUIDED_POLYS_FIL_PUPILS_"))
+            assertTrue("Current diagnostic PNG missing: $prefix",
+                provider.files.keys.any{it.startsWith(prefix)})
+        assertFalse("Removed redundant binary PNG must not be resurrected",
+            provider.files.keys.any{it.startsWith("PRECAL_GUIDED_BINARY_")})
+        assertEquals("Two current PNG panels only",2,
+            provider.files.keys.count{it.endsWith(".png")})
+        // The actual frame mask is still available in memory; its data
+        // must remain independent of which PNG panels are saved.
+        assertEquals(1,mask[10*w+20].toInt())
         val json=JSONObject(provider.files.entries.single{it.key.startsWith("PRECAL_GUIDED_AUDIT_")}.value.readText())
         val eye=json.getJSONArray("eyes").getJSONObject(0)
         val row=eye.getJSONArray("polylines").getJSONObject(0).getJSONArray("points").getJSONObject(16)
@@ -190,19 +195,25 @@ class PrecalRigidRadialAuditTest3250 {
             odPupilGlobal3250=PointF(120f,210f), oiPupilGlobal3250=PointF(240f,210f),
             odPupilReal3250=true, oiPupilReal3250=false,
             hboxMm3250=9.1f, faceScaleOd3250=4.5f, faceScaleOi3250=4.5f)
-        for(prefix in listOf("PRECAL_GUIDED_EVIDENCE_","PRECAL_GUIDED_POLYS_")) {
+        // The evidence panel paints the selected projected pixel in CYAN.
+        // The final polylines panel then overlays the projected FIL boundary
+        // in MAGENTA. Neither changes the *audited* PROJECTED_PRECAL origin.
+        val actual3250=listOf(
+            "PRECAL_GUIDED_EVIDENCE_" to Color.CYAN,
+            "PRECAL_GUIDED_POLYS_FIL_PUPILS_" to Color.MAGENTA
+        )
+        for((prefix,expectedColor) in actual3250) {
             val bitmap=BitmapFactory.decodeFile(
                 provider.files.entries.single{it.key.startsWith(prefix)}.value.absolutePath)
             try {
-                // savePanel now uses a 142px header, not the old 150px.
-                // Derive the offset from the actual image: original image is 31px tall.
                 val yOnPanel3250=bitmap.height-h+10
-                assertEquals("Projected candidates retain their provenance color",
-                    Color.CYAN,bitmap.getPixel(20,yOnPanel3250))
+                assertEquals("Unexpected visual layer for $prefix",
+                    expectedColor,bitmap.getPixel(20,yOnPanel3250))
             } finally{bitmap.recycle()}
         }
-        val binary=BitmapFactory.decodeFile(provider.files.entries.single{it.key.startsWith("PRECAL_GUIDED_BINARY_")}.value.absolutePath)
-        try{assertEquals(Color.WHITE,binary.getPixel(20,10))}finally{binary.recycle()}
+        assertFalse("Redundant binary PNG was retired; provenance lives in JSON",
+            provider.files.keys.any{it.startsWith("PRECAL_GUIDED_BINARY_")})
+        assertEquals(1,frame.fitMaskU83250[10*w+20].toInt())
         val json=JSONObject(provider.files.entries.single{it.key.startsWith("PRECAL_GUIDED_AUDIT_")}.value.readText())
         assertTrue(json.getBoolean("estimatedPriorPixelsFeedRadial"))
         val row=json.getJSONArray("eyes").getJSONObject(0).getJSONArray("polylines").getJSONObject(0).getJSONArray("points").getJSONObject(0)
