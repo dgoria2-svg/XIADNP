@@ -679,11 +679,11 @@ internal object WorkMaskPrecalMatch3250 {
             .put("heightOdMm",num(metrics.heightOdMm)).put("heightOiMm",num(metrics.heightOiMm))
             .put("candidateMetrics",candidateMetrics)
             .put("metricCoordinates","DNP_HEIGHT_FROM_FINAL_RGB_POSE__BRIDGE_FROM_ORIGINAL_PRECAL_WITH_OPTIONAL_NASAL_WALL_ESTIMATE")
-            .put("diagnosticImageLayout","PRECAL_3MM_ONLY").put("combinedMatchImageSaved",false)
+            .put("diagnosticImageLayout","PRECAL_CURVED_NASAL_ONLY").put("combinedMatchImageSaved",false)
             .put("diagnosticImageSuffixes",JSONArray(listOf(
-                "PRECAL_3MM_01_FIL_EN_PRECAL",
-                "PRECAL_3MM_02_MASCARA_RECORTADA",
-                "PRECAL_3MM_03_PARES_NASALES")))
+                "PRECAL_NASAL_CURVAS_01_FIL_EN_PRECAL",
+                "PRECAL_NASAL_CURVAS_02_MASCARA_RECORTADA",
+                "PRECAL_NASAL_CURVAS_03_PARES_NASALES")))
             .put("resultAnnotatedSuffix","RESULTS_FINAL_ROI")
             .put("clinicalValidation",false).put("oldPathsExecuted",false).put("tinyExecuted",false)
             .put("elapsedMs",SystemClock.elapsedRealtime()-start)
