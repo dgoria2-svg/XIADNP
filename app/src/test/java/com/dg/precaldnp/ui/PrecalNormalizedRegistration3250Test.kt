@@ -45,9 +45,12 @@ class PrecalNormalizedRegistration3250Test {
         val bmp=Bitmap.createBitmap(pixels,sw,sh,Bitmap.Config.ARGB_8888)
         val file=File(ctx.cacheDir,"normalized-front.png")
         file.outputStream().use{bmp.compress(Bitmap.CompressFormat.PNG,100,it)}
-        val prior=PrecalFrontalPrior3250(file.toURI().toString(),sw,sh,5f,emptyList(),
+        // Android ContentResolver uses a canonical file:/// URI here; the
+        // java.net.URI file:/ form is not equivalent under Robolectric.
+        val observedUri3250=android.net.Uri.fromFile(file).toString()
+        val prior=PrecalFrontalPrior3250(observedUri3250,sw,sh,5f,emptyList(),
             Fit3250(Point3250(175f,130f),0f,false,1f),Fit3250(Point3250(405f,130f),0f,true,1f),
-            radialLeft3250=left,radialRight3250=right,fitBinaryUri3250=file.toURI().toString(),
+            radialLeft3250=left,radialRight3250=right,fitBinaryUri3250=observedUri3250,
             referenceVersion3250="CROSS65_BILATERAL_V1",normalizedFilAxes3250=true,
             bridgeCenter3250=Point3250(290f,130f),bridgeGapMm3250=16f)
         try {
