@@ -50,6 +50,10 @@ class PrecalNormalizedRegistration3250Test {
         val observedUri3250=android.net.Uri.fromFile(file).toString()
         val prior=PrecalFrontalPrior3250(observedUri3250,sw,sh,5f,emptyList(),
             Fit3250(Point3250(175f,130f),0f,false,1f),Fit3250(Point3250(405f,130f),0f,true,1f),
+            // Registration requires both actual observed Precal crosses;
+            // they are not inferred from the bridge or mirrored FIL.
+            crossLeft3250=Point3250(175f,130f),
+            crossRight3250=Point3250(405f,130f),
             radialLeft3250=left,radialRight3250=right,fitBinaryUri3250=observedUri3250,
             referenceVersion3250="CROSS65_BILATERAL_V1",normalizedFilAxes3250=true,
             bridgeCenter3250=Point3250(290f,130f),bridgeGapMm3250=16f)
