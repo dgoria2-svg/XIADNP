@@ -167,9 +167,13 @@ class OverlayGuide75View @JvmOverloads constructor(
                 // EXPLICIT provisional rectangle based on 100mm circle (no
                 // multiplier). Dashed lines distinguish it from marker-locked
                 // projection. This never changes autodisparo.
-                val mm3250=targetRPx3250/50f
-                val cx3250=targetCxPx3250
-                val cy3250=targetCyPx3250
+                // When available, the OBSERVED 100 mm circle supplies
+                // the provisional A4 size (never the old fixed nominal or
+                // 1.40 fudge). This changes rectangles ONLY, not circles,
+                // readiness, autoshot or physical calibration.
+                val mm3250=(if(hasDetected3250)detectedRPx3250 else targetRPx3250)/50f
+                val cx3250=if(hasDetected3250)detectedCxPx3250 else targetCxPx3250
+                val cy3250=if(hasDetected3250)detectedCyPx3250 else targetCyPx3250
                 paperGuidePaint3250.pathEffect=targetDash3250
                 frameGuidePaint3250.pathEffect=targetDash3250
                 canvas.drawRect(
