@@ -230,76 +230,88 @@ internal object PrecalNasalThickness3250 {
                 pairs3250=rejected3250
             )
         }
-        // Seed the two border curves near the FIL. Offsets are measured at
-        // each Y from the FIL nasal X(Y), so the tracks may curve freely;
-        // they need NOT stay at the same absolute X for successive rows.
-        val tracks3250=seeds3250.mapNotNull {seed3250->
-            val candidates3250=allRows3250.mapNotNull {row3250->
-                row3250.filter{
-                    abs(it.innerMm3250-seed3250.innerMm3250)<=RIDGE_TRACK_TOL_MM3250 &&
-                    abs(it.outerMm3250-seed3250.outerMm3250)<=RIDGE_TRACK_TOL_MM3250 &&
-                    abs(it.widthMm3250-seed3250.widthMm3250)<=RIDGE_TRACK_TOL_MM3250
-                }.minByOrNull{
-                    abs(it.innerMm3250-seed3250.innerMm3250)+
-                    abs(it.outerMm3250-seed3250.outerMm3250)
+        // Follow the two observed borders progressively, one scan row at a time.
+        // A single fixed FIL-relative offset cannot describe the real curved
+        // nasal wall: it splits a correct arc into 2-7 isolated rows.
+        // Each step must be supported by real binary WHITE/BLACK evidence;
+        // no curve pixels or missing rows are fabricated.
+        val tracks3250=ArrayList<Track3250>()
+        val visited3250=HashSet<String>()
+        fun trackFrom3250(seed3250:Pair3250):Track3250 {
+            val picked3250=ArrayList<Pair3250>()
+            picked3250.add(seed3250)
+            var current3250=seed3250
+            while(true) {
+                var next3250:Pair3250?=null
+                var bestCost3250=Float.POSITIVE_INFINITY
+                // Allow one absent scan row, but never insert an inferred point.
+                for(gap3250 in 1..2) {
+                    val nextRow3250=current3250.row3250+gap3250
+                    if(nextRow3250>=allRows3250.size)break
+                    for(candidate3250 in allRows3250[nextRow3250]) {
+                        val deltaInner3250=abs(candidate3250.innerXPx3250-
+                            current3250.innerXPx3250)/ppm3250
+                        val deltaOuter3250=abs(candidate3250.outerXPx3250-
+                            current3250.outerXPx3250)/ppm3250
+                        val deltaWidth3250=abs(candidate3250.widthMm3250-
+                            current3250.widthMm3250)
+                        // Local movement is evaluated in real image X, not
+                        // relative to the FIL or to a remote seed row.
+                        val movementLimit3250=1.15f*gap3250
+                        if(deltaInner3250>movementLimit3250 ||
+                           deltaOuter3250>movementLimit3250 ||
+                           deltaWidth3250>.55f*gap3250)continue
+                        val cost3250=deltaInner3250+deltaOuter3250+
+                            1.5f*deltaWidth3250+(gap3250-1)*.5f
+                        if(cost3250<bestCost3250) {
+                            bestCost3250=cost3250
+                            next3250=candidate3250
+                        }
+                    }
                 }
-            }.sortedBy{it.row3250}
-            if(candidates3250.isEmpty())return@mapNotNull null
-            // One continuous physical arc, allowing at most a missed row.
-            val segments3250=ArrayList<List<Pair3250>>()
-            var segment3250=ArrayList<Pair3250>()
-            for(pair3250 in candidates3250) {
-                if(segment3250.isNotEmpty() &&
-                    pair3250.row3250-segment3250.last().row3250>2) {
-                    segments3250.add(segment3250)
-                    segment3250=ArrayList()
-                }
-                segment3250.add(pair3250)
+                if(next3250==null)break
+                picked3250.add(next3250)
+                current3250=next3250
             }
-            if(segment3250.isNotEmpty())segments3250.add(segment3250)
-            val rows3250=segments3250.maxWithOrNull(
-                compareBy<List<Pair3250>>{it.last().row3250-it.first().row3250}
-                    .thenBy{it.size}
-            )?:return@mapNotNull null
-            val innerMed3250=median3250(rows3250.map{it.innerMm3250})
-            val outerMed3250=median3250(rows3250.map{it.outerMm3250})
-            var maxParallel3250=0f
-            // A curved rim has different horizontal tangents at different
-            // Y, even when both physical boundaries are correct. A *slope*
-            // limit therefore rejected good concentric 1.4mm walls.
-            // Instead check whether the 1mm changes themselves jump:
-            // second finite differences of width and inner-FIL offset.
-            // Smooth, parallel CURVES pass; a sudden join/plate does not.
-            for(i3250 in rows3250.indices) {
-                val j3250=rows3250.indices.firstOrNull{j3250->
-                    rows3250[j3250].row3250>=rows3250[i3250].row3250+4
-                }?:continue
-                val k3250=rows3250.indices.firstOrNull{k3250->
-                    rows3250[k3250].row3250>=rows3250[j3250].row3250+4
-                }?:continue
-                val aa3250=rows3250[i3250]
-                val bb3250=rows3250[j3250]
-                val cc3250=rows3250[k3250]
-                val jumpWidth3250=abs(
-                    (cc3250.widthMm3250-bb3250.widthMm3250)-
-                    (bb3250.widthMm3250-aa3250.widthMm3250)
-                )
-                val jumpInner3250=abs(
-                    (cc3250.innerXPx3250-2f*bb3250.innerXPx3250+aa3250.innerXPx3250)/ppm3250
-                )
-                val jumpOuter3250=abs(
-                    (cc3250.outerXPx3250-2f*bb3250.outerXPx3250+aa3250.outerXPx3250)/ppm3250
-                )
-                maxParallel3250=max(maxParallel3250,
-                    max(jumpWidth3250,max(jumpInner3250,jumpOuter3250)))
+            val medInner3250=median3250(picked3250.map{it.innerMm3250})
+            val medOuter3250=median3250(picked3250.map{it.outerMm3250})
+            var maxSecondDifference3250=0f
+            // Curvature is allowed. Only abrupt changes between adjacent
+            // observed steps are penalized; curved walls need not be vertical
+            // or maintain a fixed offset from the FIL.
+            for(i3250 in 2 until picked3250.size) {
+                val aa3250=picked3250[i3250-2]
+                val bb3250=picked3250[i3250-1]
+                val cc3250=picked3250[i3250]
+                val dy13250=(bb3250.row3250-aa3250.row3250).toFloat()
+                val dy23250=(cc3250.row3250-bb3250.row3250).toFloat()
+                val innerV13250=(bb3250.innerXPx3250-aa3250.innerXPx3250)/
+                    (ppm3250*dy13250)
+                val innerV23250=(cc3250.innerXPx3250-bb3250.innerXPx3250)/
+                    (ppm3250*dy23250)
+                val outerV13250=(bb3250.outerXPx3250-aa3250.outerXPx3250)/
+                    (ppm3250*dy13250)
+                val outerV23250=(cc3250.outerXPx3250-bb3250.outerXPx3250)/
+                    (ppm3250*dy23250)
+                maxSecondDifference3250=max(maxSecondDifference3250,
+                    max(abs(innerV23250-innerV13250),
+                        abs(outerV23250-outerV13250)))
             }
-            Track3250(rows3250,median3250(rows3250.map{it.widthMm3250}),
-                innerMed3250,outerMed3250,
-                rows3250.maxOf{abs(it.innerMm3250-innerMed3250)},
-                rows3250.maxOf{abs(it.outerMm3250-outerMed3250)},
-                (rows3250.last().row3250-rows3250.first().row3250)*
+            return Track3250(picked3250,
+                median3250(picked3250.map{it.widthMm3250}),
+                medInner3250,medOuter3250,
+                picked3250.maxOf{abs(it.innerMm3250-medInner3250)},
+                picked3250.maxOf{abs(it.outerMm3250-medOuter3250)},
+                (picked3250.last().row3250-picked3250.first().row3250)*
                     ROW_STEP_MM3250,
-                maxParallel3250)
+                maxSecondDifference3250)
+        }
+        for(seed3250 in seeds3250) {
+            val track3250=trackFrom3250(seed3250)
+            val signature3250=track3250.rows3250.joinToString(","){
+                "${it.row3250}:${it.innerXPx3250.roundToInt()}:${it.outerXPx3250.roundToInt()}"
+            }
+            if(visited3250.add(signature3250))tracks3250.add(track3250)
         }
         // A physical pair must span a useful continuous Y arc and have
         // congruent inner/outer contours in IMAGE coordinates. Neither
@@ -308,7 +320,7 @@ internal object PrecalNasalThickness3250 {
             val lengthOk3250=track3250.spanMm3250>=requiredMm3250 &&
                 track3250.rows3250.size>=
                     (requiredMm3250/ROW_STEP_MM3250*.75f).roundToInt()
-            lengthOk3250 && track3250.maxParallelChangeMm3250<=.32f
+            lengthOk3250 && track3250.maxParallelChangeMm3250<=1.05f
         }
         // The selection rule is the THINNEST congruent observed pair.
         // More support is only a tie-breaker, never a license to pick a
