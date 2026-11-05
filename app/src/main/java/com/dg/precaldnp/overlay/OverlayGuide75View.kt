@@ -294,7 +294,7 @@ class OverlayGuide75View @JvmOverloads constructor(
         paper3250:FloatArray?,frame3250:FloatArray?
     ) {
         val valid3250=paper3250?.size==8&&frame3250?.size==8&&
-            paper3250.all{it.isFinite()}&&frame3250.all{it.isFinite()}
+            paper3250?.all{it.isFinite()}==true&&frame3250?.all{it.isFinite()}==true
         markerPaperView3250=if(valid3250)paper3250?.copyOf()else null
         markerFrameView3250=if(valid3250)frame3250?.copyOf()else null
         postInvalidateOnAnimation()
