@@ -317,7 +317,26 @@ class ResultsPrecalActivity : ComponentActivity() {
                 return@setOnClickListener
             }
 
+            // A/B/diagonal displayed by Precal are the authority for Results.
+            // They must not be re-derived in Face from a resampled FIL contour.
+            val precalFinalTrace3250 = currentFinalFilTrace3250(
+                effectiveCapturedRotationDeg3250()
+            )
+            if(precalFinalTrace3250==null ||
+                !precalFinalTrace3250.hboxMm.isFinite() ||
+                !precalFinalTrace3250.vboxMm.isFinite() ||
+                !precalFinalTrace3250.fedMm.isFinite() ||
+                precalFinalTrace3250.hboxMm<=0.0 ||
+                precalFinalTrace3250.vboxMm<=0.0 ||
+                precalFinalTrace3250.fedMm<=0.0) {
+                Log.e(TAG,"PRECAL_RESULTS_DIMENSIONS3250 invalid=true fallback=false")
+                Toast.makeText(this,"No hay dimensiones originales de Precal",Toast.LENGTH_LONG).show()
+                return@setOnClickListener
+            }
             val intent = Intent(this, DnpFaceCaptureActivity::class.java).apply {
+                putExtra("PRECAL_OFFICIAL_A_MM3250",precalFinalTrace3250.hboxMm)
+                putExtra("PRECAL_OFFICIAL_B_MM3250",precalFinalTrace3250.vboxMm)
+                putExtra("PRECAL_OFFICIAL_DIAG_MM3250",precalFinalTrace3250.fedMm)
                 putExtra(DnpFaceCaptureActivity.EXTRA_SHAPE_TRACE, stLocal)
                 val height3250 = currentVisualFilPtsMm3250()?.let { pts3250 ->
                     pts3250.maxOf { p3250 -> p3250.y } - pts3250.minOf { p3250 -> p3250.y }
@@ -341,7 +360,7 @@ class ResultsPrecalActivity : ComponentActivity() {
                 )
 
                 putExtra(DnpFaceCaptureActivity.EXTRA_ORDER_ID, orderNum)
-                putExtra("EXTRA_FIL_EYESIZE_MM", currentFinalFilTrace3250(currentRotationDeg)?.fedMm?.toFloat() ?: Float.NaN)
+                putExtra("EXTRA_FIL_EYESIZE_MM", precalFinalTrace3250.fedMm.toFloat())
                 putExtra(DnpFaceCaptureActivity.EXTRA_FIL_CURVE_PROFILE_3250, selectedCurveProfile3250.name)
             }
 
