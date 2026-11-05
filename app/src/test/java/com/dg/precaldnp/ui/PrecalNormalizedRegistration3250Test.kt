@@ -45,9 +45,15 @@ class PrecalNormalizedRegistration3250Test {
         val bmp=Bitmap.createBitmap(pixels,sw,sh,Bitmap.Config.ARGB_8888)
         val file=File(ctx.cacheDir,"normalized-front.png")
         file.outputStream().use{bmp.compress(Bitmap.CompressFormat.PNG,100,it)}
-        // Android ContentResolver uses a canonical file:/// URI here; the
-        // java.net.URI file:/ form is not equivalent under Robolectric.
-        val observedUri3250=android.net.Uri.fromFile(file).toString()
+        // Production uses a ContentResolver URI, not direct java.io.File.
+        // Register a REAL file-backed source with Robolectric so this test
+        // exercises exactly that production read path on Windows and Linux.
+        val fixtureUri3250=android.net.Uri.parse(
+            "content://precal-normalized-fixture/front-binary")
+        org.robolectric.Shadows.shadowOf(ctx.contentResolver)
+            .registerInputStreamSupplier(fixtureUri3250,
+                java.util.function.Supplier { file.inputStream() })
+        val observedUri3250=fixtureUri3250.toString()
         val prior=PrecalFrontalPrior3250(observedUri3250,sw,sh,5f,emptyList(),
             Fit3250(Point3250(175f,130f),0f,false,1f),Fit3250(Point3250(405f,130f),0f,true,1f),
             // Registration requires both actual observed Precal crosses;
