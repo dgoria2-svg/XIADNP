@@ -132,7 +132,7 @@ internal object PrecalNasalDiagnostics3250 {
                 val c3250=Canvas(third3250)
                 c3250.drawColor(Color.BLACK)
                 caption3250(c3250,"PRECAL / DOS CURVAS NASALES RELACIONADAS AL FIL",12f,27f)
-                caption3250(c3250,"Cian=interno | Magenta=externo | Verde=espesor | Amarillo=FIL",
+                caption3250(c3250,"Cian=primer blanco | Magenta=ultimo blanco | Verde=espesor | Rojo=rechazo",
                     12f,54f,Color.LTGRAY,15f)
                 val src3250=Rect(xMin3250.toInt(),yMin3250.toInt(),
                     xMax3250.toInt().coerceAtLeast(xMin3250.toInt()+1),
@@ -184,6 +184,18 @@ internal object PrecalNasalDiagnostics3250 {
                         }
                         c3250.drawCircle(inner3250,yy3250,2.8f,innerPaint3250)
                         c3250.drawCircle(outer3250,yy3250,2.8f,outerPaint3250)
+                        // Horizontal proof: actual consecutive BLACK after
+                        // last white, in the direction of the bridge.
+                        val towardBridge3250=if(side3250===measured3250.left3250)1f else -1f
+                        val endDark3250=px3250(pair3250.outerXPx3250+
+                            towardBridge3250*pair3250.blackAfterMm3250*ppm3250)
+                        val darkPaint3250=Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                            color=if(pair3250.blackEnough3250)Color.rgb(90,255,120)
+                                else Color.RED
+                            strokeWidth=1.5f
+                        }
+                        c3250.drawLine(outer3250,yy3250+4f,endDark3250,yy3250+4f,
+                            darkPaint3250)
                     }
                     line3250.color=Color.CYAN
                     c3250.drawPath(innerPath3250,line3250)
@@ -206,9 +218,11 @@ internal object PrecalNasalDiagnostics3250 {
                 caption3250(c3250,"R motivo: ${r3250.reason3250}",
                     12f,thirdH3250-60f,Color.LTGRAY,14f)
                 caption3250(c3250,"Puente FIL: ${mm3250(measured3250.bridgePrecalMm3250)} | " +
-                    "Resta: ${mm3250(measured3250.correctionMm3250)} | " +
+                    "Negro obligatorio: > ${mm3250(measured3250.bridgePrecalMm3250*.5f)} mm",
+                    12f,thirdH3250-35f,Color.WHITE,14f)
+                caption3250(c3250,"Resta: ${mm3250(measured3250.correctionMm3250)} | " +
                     "Estado: ${measured3250.status3250}",
-                    12f,thirdH3250-25f,Color.WHITE,14f)
+                    12f,thirdH3250-15f,Color.WHITE,14f)
                 results3250.add(save3250(ctx3250,third3250,
                     "${PREFIX3250}_03_PARES_NASALES_${stamp3250}.png"))
             } finally {third3250.recycle()}
