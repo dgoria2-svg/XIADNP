@@ -316,9 +316,12 @@ internal object PrecalNasalThickness3250 {
         // Confirm both curves remain parallel and the inner curve follows
         // the Precal FIL curvature. A bridge join often changes the outer
         // curve's direction at the nose.
-        if(best3250.maxParallelChangeMm3250>.32f ||
-            best3250.maxInnerDriftMm3250>.30f ||
-            best3250.maxOuterDriftMm3250>.38f)
+        // A true curved rim changes its offset to the FIL smoothly as Y
+        // moves away from the nasal tip (the original ±.38mm global drift
+        // criterion rejected valid concentric walls with 1.4mm thickness).
+        // Reject local 1mm shape discontinuities instead; this is measured
+        // AFTER the strictly continuous terminal-black requirement.
+        if(best3250.maxParallelChangeMm3250>.32f)
             return rejected3250("CURVED_NASAL_BORDERS_DIVERGE")
         val rivals3250=tracks3250.filter{
             abs(it.widthMm3250-best3250.widthMm3250)>.50f &&
