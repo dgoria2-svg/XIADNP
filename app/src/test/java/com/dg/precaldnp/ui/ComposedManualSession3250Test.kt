@@ -50,8 +50,13 @@ class ComposedManualSession3250Test {
         val file=File(requireNotNull(ManualBoxSession3250.save(RuntimeEnvironment.getApplication(),source)))
         try {
             val restored=requireNotNull(ManualBoxSession3250.load(file.absolutePath))
-            assertEquals(0,restored.od.ox)
-            assertEquals(50,restored.oi.ox)
+            // prepareEye3250 deliberately pads/rebases each eye to keep
+            // the complete FIL; the persisted origin must preserve that
+            // computed crop, not the source ROI's original x=50.
+            assertEquals(source.od.ox,restored.od.ox)
+            assertEquals(source.oi.ox,restored.oi.ox)
+            assertEquals(source.od.oy,restored.od.oy)
+            assertEquals(source.oi.oy,restored.oi.oy)
             assertArrayEquals(source.od.composedEdge3250,restored.od.composedEdge3250)
             assertArrayEquals(source.oi.composedEdge3250,restored.oi.composedEdge3250)
             assertEquals((-1).toByte(),restored.oi.composedEdge3250[20*50+12])
