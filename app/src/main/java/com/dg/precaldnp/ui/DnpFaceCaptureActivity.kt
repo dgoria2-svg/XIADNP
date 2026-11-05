@@ -93,6 +93,9 @@ class DnpFaceCaptureActivity : ComponentActivity() {
     private var frontalPrior3250: com.dg.precaldnp.model.PrecalFrontalPrior3250? = null
     private lateinit var orderId3250: String
     private lateinit var shapeTrace3250: ShapeTraceResult
+    private var officialPrecalA3250=Double.NaN
+    private var officialPrecalB3250=Double.NaN
+    private var officialPrecalDiag3250=Double.NaN
     private var filCurveProfile3250: String = "BASE4_DEFAULT"
 
     // --- FIL
@@ -266,6 +269,21 @@ class DnpFaceCaptureActivity : ComponentActivity() {
         finalFilUri3250 = finalFilUri
         orderId3250 = orderId
         shapeTrace3250 = shapeTrace
+        officialPrecalA3250=intent.getDoubleExtra("PRECAL_OFFICIAL_A_MM3250",Double.NaN)
+        officialPrecalB3250=intent.getDoubleExtra("PRECAL_OFFICIAL_B_MM3250",Double.NaN)
+        officialPrecalDiag3250=intent.getDoubleExtra("PRECAL_OFFICIAL_DIAG_MM3250",Double.NaN)
+        if(!officialPrecalA3250.isFinite()||officialPrecalA3250<=0.0||
+            !officialPrecalB3250.isFinite()||officialPrecalB3250<=0.0||
+            !officialPrecalDiag3250.isFinite()||officialPrecalDiag3250<=0.0) {
+            Log.e(TAG,"PRECAL_RESULTS_DIMENSIONS3250 missing_official_from_precal fallback=false")
+            Toast.makeText(this,"Faltan las medidas de Precal. Repetir la captura.",
+                Toast.LENGTH_LONG).show()
+            finish()
+            return
+        }
+        Log.i("PRECAL_RESULTS_DIMENSIONS3250",
+            "source=PRECAL_FINAL_FIL A=$officialPrecalA3250 B=$officialPrecalB3250 " +
+            "FED=$officialPrecalDiag3250 transformedByFace=false")
         filCurveProfile3250 = intent.getStringExtra(EXTRA_FIL_CURVE_PROFILE_3250) ?: "BASE4_DEFAULT"
         Log.d(TAG, "FIL_CURVE_PROFILE3250 profile=$filCurveProfile3250 source=intent")
 
@@ -1295,10 +1313,13 @@ class DnpFaceCaptureActivity : ComponentActivity() {
                         Toast.makeText(this, getString(R.string.errors_dnp_measure_failed), Toast.LENGTH_LONG).show()
                         return@runOnUiThread
                     }
-                    val ancho = (shapeTrace3250.bboxWidthMm ?: Float.NaN).toDouble()
-                    val alto  = (shapeTrace3250.bboxHeightMm ?: Float.NaN).toDouble()
-                    val filEyeSizeMm = intent.getFloatExtra("EXTRA_FIL_EYESIZE_MM", Float.NaN).toDouble()
-                    val diag = filEyeSizeMm.takeIf { it.isFinite() } ?: Double.NaN
+                    // All three numbers are immutable Precal output. The FIL
+                    // placement, WorkMatch scaling and Z compensation never
+                    // redefine A/B/FED in Results.
+                    val ancho = officialPrecalA3250
+                    val alto = officialPrecalB3250
+                    val filEyeSizeMm = officialPrecalDiag3250
+                    val diag = officialPrecalDiag3250
 
                     val result = DnpFacePipeline3250.metricsToMeasurementResult3250(
                         m = out.metrics,
@@ -1308,8 +1329,8 @@ class DnpFaceCaptureActivity : ComponentActivity() {
                         anchoMm = ancho,
                         altoMm = alto,
                         diagMayorMm = diag,
-                        filHboxMm = finalFilOdMm3250.hboxFromPts,
-                        filVboxMm = finalFilOdMm3250.vboxFromPts,
+                        filHboxMm = officialPrecalA3250,
+                        filVboxMm = officialPrecalB3250,
                         filEyeSizeMm = filEyeSizeMm,
                         filCircMm = finalFilOdMm3250.circFromPts,
                         metricZFactor3250 = out.metricZFactor3250,
