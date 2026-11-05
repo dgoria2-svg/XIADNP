@@ -90,6 +90,43 @@ class PrecalNasalThickness3250Test {
         assertTrue(result3250.correctionMm3250.isNaN())
     }
 
+    @Test fun shortBridgePlaqueCannotMasqueradeAsCurvedNasalWall() {
+        val b3250=ByteArray(w3250*h3250)
+        putCircle3250(b3250,cxLeft3250,r3250)
+        putCircle3250(b3250,cxRight3250,r3250)
+        // Extra nasal segment (plaquette-like): convincing in one tangent,
+        // absent over the longer curved FIL neighbourhood.
+        for(dy3250 in -5..5) {
+            val y3250=cy3250.toInt()+dy3250
+            val x3250=(cxLeft3250+r3250+12f).roundToInt()
+            if(y3250 in 0 until h3250 && x3250 in 0 until w3250)
+                b3250[y3250*w3250+x3250]=1
+        }
+        val got3250=PrecalNasalThickness3250.measure3250(
+            b3250,w3250,h3250,ppm3250,
+            circle3250(cxLeft3250,r3250),
+            circle3250(cxRight3250,r3250),11f)
+        assertFalse("A short centre-piece must not become nasal thickness",
+            got3250.left3250.accepted3250)
+        assertFalse(got3250.accepted3250)
+        assertTrue(got3250.left3250.reason3250.contains("SHORT") ||
+            got3250.left3250.reason3250.contains("NASAL") ||
+            got3250.left3250.reason3250.contains("TWO"))
+    }
+
+    @Test fun concentricCurvedNasalEdgesNeedNotStayAtFixedX() {
+        // The points curve with Y; no constant-X column assumption is allowed.
+        val got3250=measure3250(12f,12f)
+        assertTrue(got3250.left3250.toString(),got3250.left3250.accepted3250)
+        assertTrue(got3250.right3250.toString(),got3250.right3250.accepted3250)
+        assertEquals("OBSERVED_PARALLEL_NASAL_CURVES",
+            got3250.left3250.reason3250)
+        assertTrue(got3250.left3250.pairs3250.size>=10)
+        val x3250=got3250.left3250.pairs3250.map {it.innerXPx3250}
+        assertTrue("nasal curve bends in X as Y changes",
+            x3250.maxOrNull()!!-x3250.minOrNull()!!>0f)
+    }
+
     @Test fun negativeOrZeroSourceScaleMustBeRejected() {
         var rejected3250=false
         try {
