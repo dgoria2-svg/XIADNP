@@ -2674,6 +2674,19 @@ private class Guide75Analyzer(
                         "distanceSource=INTRINSICS_AND_HOUGH_APPROX"
             )
 
+            // Lightweight four-marker detection uses the ORIGINAL YUV luma,
+            // not the blurred/Hough work image. It is a visual observation only:
+            // never a condition for readiness or for capturing the JPEG.
+            val observedA43250=runCatching {
+                LiveA4MarkerGuide3250.detect3250(
+                    checkNotNull(matGray3250),
+                    LiveGuideCircleChoice3250.Circle3250(
+                        cxBuf3250,cyBuf3250,rBuf3250))
+            }.onFailure {
+                Log.w("Precal/StillBlend",
+                    "LIVE_A4_MARKERS3250 state=DETECTION_EXCEPTION reason=${it.javaClass.simpleName}")
+            }.getOrNull()
+
             overlay.post {
                 val pts3250 = mapBufferPointsToPreview3250(
                     bufferToSensor3250,
@@ -2698,6 +2711,35 @@ private class Guide75Analyzer(
                         (pts3250[5] - mappedCy3250).toDouble()
                     ).toFloat()
                     val radiusView3250 = (rx3250 + ry3250) * .5f
+                    // EXACT SAME CameraX analysis-buffer -> sensor ->
+                    // PreviewView matrix as the unchanged reference circle.
+                    val markerViewPts3250=observedA43250?.let { observed3250 ->
+                        mapBufferPointsToPreview3250(
+                            bufferToSensor3250,
+                            observed3250.centers3250.flatMap {
+                                listOf(it.x,it.y)
+                            }.toFloatArray()
+                        )
+                    }
+                    val markerProjection3250=markerViewPts3250?.let {
+                        LiveA4PreviewProjection3250.project3250(
+                            it,mappedCx3250,mappedCy3250,radiusView3250
+                        )
+                    }
+                    overlay.setMarkerProjectedGuideInView3250(
+                        markerProjection3250?.paper3250,
+                        markerProjection3250?.frame3250
+                    )
+                    if(sampledGuideLog3250) {
+                        Log.d("Precal/StillBlend","LIVE_A4_MARKERS3250 " +
+                            "fourMarkers=${observedA43250!=null} " +
+                            "projectionAccepted=${markerProjection3250!=null} " +
+                            "quality=${observedA43250?.quality3250} " +
+                            "circleErrorPx=${markerProjection3250?.circleCentreErrorPx3250} " +
+                            "radiusErrorFraction=${markerProjection3250?.circleRadiusErrorFraction3250} " +
+                            "rectangles=${if(markerProjection3250!=null) "OBSERVED_4_MARKER" else "PROVISIONAL_DASHED"} " +
+                            "captureAuthority=CIRCLE_UNCHANGED")
+                    }
                     val ready3250 = overlay.setDetectedCircleInView3250(
                         mappedCx3250, mappedCy3250, radiusView3250
                     )
