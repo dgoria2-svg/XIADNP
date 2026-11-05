@@ -264,24 +264,32 @@ internal object PrecalNasalThickness3250 {
             val innerMed3250=median3250(rows3250.map{it.innerMm3250})
             val outerMed3250=median3250(rows3250.map{it.outerMm3250})
             var maxParallel3250=0f
-            // Compare *changes of shape* over a 1mm baseline, rather than
-            // demanding straight X columns or relying on a single tangent.
+            // A curved rim has different horizontal tangents at different
+            // Y, even when both physical boundaries are correct. A *slope*
+            // limit therefore rejected good concentric 1.4mm walls.
+            // Instead check whether the 1mm changes themselves jump:
+            // second finite differences of width and inner-FIL offset.
+            // Smooth, parallel CURVES pass; a sudden join/plate does not.
             for(i3250 in rows3250.indices) {
                 val j3250=rows3250.indices.firstOrNull{j3250->
                     rows3250[j3250].row3250>=rows3250[i3250].row3250+4
                 }?:continue
+                val k3250=rows3250.indices.firstOrNull{k3250->
+                    rows3250[k3250].row3250>=rows3250[j3250].row3250+4
+                }?:continue
                 val aa3250=rows3250[i3250]
                 val bb3250=rows3250[j3250]
-                val parallelDelta3250=abs(
-                    (bb3250.outerXPx3250-aa3250.outerXPx3250)-
-                    (bb3250.innerXPx3250-aa3250.innerXPx3250)
-                )/ppm3250
-                val filFollowing3250=abs(
-                    (bb3250.innerXPx3250-aa3250.innerXPx3250)-
-                    (bb3250.filXPx3250-aa3250.filXPx3250)
-                )/ppm3250
+                val cc3250=rows3250[k3250]
+                val jumpWidth3250=abs(
+                    (cc3250.widthMm3250-bb3250.widthMm3250)-
+                    (bb3250.widthMm3250-aa3250.widthMm3250)
+                )
+                val jumpInner3250=abs(
+                    (cc3250.innerMm3250-bb3250.innerMm3250)-
+                    (bb3250.innerMm3250-aa3250.innerMm3250)
+                )
                 maxParallel3250=max(maxParallel3250,
-                    max(parallelDelta3250,filFollowing3250))
+                    max(jumpWidth3250,jumpInner3250))
             }
             Track3250(rows3250,median3250(rows3250.map{it.widthMm3250}),
                 innerMed3250,outerMed3250,
@@ -313,14 +321,10 @@ internal object PrecalNasalThickness3250 {
                 (requiredMm3250/ROW_STEP_MM3250*.75f).roundToInt()
         if(!central3250||!enough3250)
             return rejected3250("NASAL_PAIR_TOO_SHORT_OR_OFF_FIL_TIP")
-        // Confirm both curves remain parallel and the inner curve follows
-        // the Precal FIL curvature. A bridge join often changes the outer
-        // curve's direction at the nose.
-        // A true curved rim changes its offset to the FIL smoothly as Y
-        // moves away from the nasal tip (the original ±.38mm global drift
-        // criterion rejected valid concentric walls with 1.4mm thickness).
-        // Reject local 1mm shape discontinuities instead; this is measured
-        // AFTER the strictly continuous terminal-black requirement.
+        // The detector has ALREADY proved the full last-white to black run.
+        // Compare only abrupt 1mm changes in CURVATURE, not the natural
+        // difference between horizontal tangents at the top and the tip.
+        // This still rejects a kink where a nasal plate joins the rim.
         if(best3250.maxParallelChangeMm3250>.32f)
             return rejected3250("CURVED_NASAL_BORDERS_DIVERGE")
         val rivals3250=tracks3250.filter{
