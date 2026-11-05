@@ -195,20 +195,29 @@ class PrecalRigidRadialAuditTest3250 {
             odPupilGlobal3250=PointF(120f,210f), oiPupilGlobal3250=PointF(240f,210f),
             odPupilReal3250=true, oiPupilReal3250=false,
             hboxMm3250=9.1f, faceScaleOd3250=4.5f, faceScaleOi3250=4.5f)
-        // The evidence panel paints the selected projected pixel in CYAN.
-        // The final polylines panel then overlays the projected FIL boundary
-        // in MAGENTA. Neither changes the *audited* PROJECTED_PRECAL origin.
+        // All three pixels come from the same real PROJECTED_PRECAL row.
+        // Final POLYS adds magenta on the mask boundary, then YELLOW at
+        // the real pupil (20,10). Test each intended layer at an unoccluded
+        // location rather than requiring magenta UNDER the yellow pupil.
+        data class Pixel3250(val prefix3250:String,val x3250:Int,
+            val color3250:Int,val layer3250:String)
         val actual3250=listOf(
-            "PRECAL_GUIDED_EVIDENCE_" to Color.CYAN,
-            "PRECAL_GUIDED_POLYS_FIL_PUPILS_" to Color.MAGENTA
+            Pixel3250("PRECAL_GUIDED_EVIDENCE_",20,Color.CYAN,"projected band"),
+            Pixel3250("PRECAL_GUIDED_POLYS_FIL_PUPILS_",36,Color.MAGENTA,
+                "registered mask boundary"),
+            Pixel3250("PRECAL_GUIDED_POLYS_FIL_PUPILS_",20,Color.YELLOW,
+                "observed pupil")
         )
-        for((prefix,expectedColor) in actual3250) {
+        for(check3250 in actual3250) {
             val bitmap=BitmapFactory.decodeFile(
-                provider.files.entries.single{it.key.startsWith(prefix)}.value.absolutePath)
+                provider.files.entries.single{
+                    it.key.startsWith(check3250.prefix3250)
+                }.value.absolutePath)
             try {
                 val yOnPanel3250=bitmap.height-h+10
-                assertEquals("Unexpected visual layer for $prefix",
-                    expectedColor,bitmap.getPixel(20,yOnPanel3250))
+                assertEquals("Unexpected ${check3250.layer3250}",
+                    check3250.color3250,
+                    bitmap.getPixel(check3250.x3250,yOnPanel3250))
             } finally{bitmap.recycle()}
         }
         assertFalse("Redundant binary PNG was retired; provenance lives in JSON",
