@@ -12,8 +12,10 @@ import kotlin.math.roundToInt
  *
  * Reads the ORIGINAL normalized Precal binary (not FACE RGB or a resized debug
  * image), with Precal's calibrated pixels/mm and its placed FIL polygons.
- * Searches for TWO independently visible edge ridges along each local outward
- * normal at the nasal FIL extrema. No fixed wall thickness, no metal/zilo guess,
+ * Scans from the lens cross through the nasal FIL: the complete WHITE wall
+ * ends ONLY when followed by uninterrupted BLACK > half of the observed
+ * bridge gap. Across Y, the two boundaries must also follow coherent curves.
+ * No fixed wall thickness, no metal/zilo guess,
  * no fabricated missing edge. An ambiguous side remains UNAVAILABLE; when only one wall is verified,\n * the opposite side may be explicitly estimated under the symmetry hypothesis.
  *
  * The half-wall inset is a user-requested hypothesis for repeated-capture
@@ -61,7 +63,9 @@ internal object PrecalNasalThickness3250 {
         val innerMm3250: Float,
         val outerMm3250: Float,
         val widthMm3250: Float,
-        val row3250: Int
+        val row3250: Int,
+        val blackAfterMm3250: Float = 0f,
+        val blackEnough3250: Boolean = false
     )
     data class Track3250(
         val rows3250: List<Pair3250>,
@@ -96,7 +100,8 @@ internal object PrecalNasalThickness3250 {
 
     private fun measureSide3250(
         raw3250:ByteArray,width3250:Int,height3250:Int,ppm3250:Float,
-        poly3250:List<Point3250>,left3250:Boolean,crossX3250:Float?
+        poly3250:List<Point3250>,left3250:Boolean,crossX3250:Float?,
+        bridgeMm3250:Float
     ):Side3250 {
         val halfSteps3250=(BAND_HALF_MM3250/ROW_STEP_MM3250).roundToInt()
         val rowsCount3250=halfSteps3250*2+1
@@ -112,6 +117,17 @@ internal object PrecalNasalThickness3250 {
         val tip3250=if(left3250)poly3250.maxBy{it.x3250}else poly3250.minBy{it.x3250}
         val sign3250=if(left3250)1f else -1f
         val allRows3250=ArrayList<List<Pair3250>>(rowsCount3250)
+        val rejectedRows3250=ArrayList<List<Pair3250>>(rowsCount3250)
+        // Dynamic, not a fixed 9 mm: after the LAST white of the rim, the
+        // actual black run must exceed HALF of this capture's Precal bridge.
+        val blackRequiredMm3250=bridgeMm3250*.5f
+        val blackRequiredPx3250=(blackRequiredMm3250*ppm3250).toInt()+1
+        if(blackRequiredPx3250<=0)
+            return missing3250.copy(reason3250="INVALID_BRIDGE_BLACK_REFERENCE")
+        data class WhiteRun3250(
+            val firstX3250:Float,val lastX3250:Float,
+            val firstStep3250:Int,val lastStep3250:Int
+        )
         // Start at the printed cross and move nasally; the entire accepted
         // pair must stay within 3.2 mm beyond the FIL, never a distant bridge.
         for(i3250 in -halfSteps3250..halfSteps3250) {
@@ -124,48 +140,96 @@ internal object PrecalNasalThickness3250 {
             val startX3250=if(crossX3250!=null&&crossX3250.isFinite()&&
                 (filX3250-crossX3250)*sign3250>0f)crossX3250
                 else filX3250-sign3250*1.0f*ppm3250
-            val endX3250=filX3250+sign3250*3.5f*ppm3250
-            val edgeHits3250=ArrayList<Float>()
-            // Walk horizontally from the lens cross toward the bridge.
-            // Collect continuous white-pixel runs, NEVER isolated edge pixels.
-            var run3250=ArrayList<Float>()
-            var prevPx3250=Int.MIN_VALUE
-            fun flush3250() {
-                if(run3250.isNotEmpty()) {
-                    edgeHits3250.add(median3250(run3250))
-                    run3250=ArrayList()
+            // IMPORTANT: the scan must continue well PAST the near nasal
+            // wall, or it cannot observe the long terminal BLACK region.
+            // We inspect out to 3.5 mm of possible rim + bridge/2 + margin.
+            val endX3250=filX3250+
+                sign3250*(3.5f+blackRequiredMm3250+1f)*ppm3250
+            val wantedSteps3250=abs(endX3250-startX3250).roundToInt()
+            val runs3250=ArrayList<WhiteRun3250>()
+            var whiteStartX3250=0f
+            var whiteStartStep3250=-1
+            var whiteEndX3250=0f
+            var whiteEndStep3250=-1
+            var lastValidStep3250=-1
+            fun finishWhiteRun3250() {
+                if(whiteStartStep3250>=0) {
+                    runs3250.add(WhiteRun3250(whiteStartX3250,whiteEndX3250,
+                        whiteStartStep3250,whiteEndStep3250))
+                    whiteStartStep3250=-1
                 }
             }
-            val widthStep3250=(abs(endX3250-startX3250)*2f).toInt().coerceAtLeast(1)
-            for(step3250 in 0..widthStep3250) {
-                val x3250=(startX3250+sign3250*step3250*.5f).roundToInt()
-                val yy3250=y3250.roundToInt()
-                if(x3250 !in 0 until width3250) {flush3250();continue}
-                if(x3250==prevPx3250)continue
-                prevPx3250=x3250
-                if(raw3250[yy3250*width3250+x3250].toInt()!=0)
-                    run3250.add(x3250.toFloat())
-                else flush3250()
+            val yy3250=y3250.roundToInt()
+            for(step3250 in 0..wantedSteps3250) {
+                val x3250=(startX3250+sign3250*step3250).roundToInt()
+                if(x3250 !in 0 until width3250) {
+                    finishWhiteRun3250()
+                    break // outside the image is NOT valid black evidence
+                }
+                lastValidStep3250=step3250
+                if(raw3250[yy3250*width3250+x3250].toInt()!=0) {
+                    if(whiteStartStep3250<0) {
+                        whiteStartStep3250=step3250
+                        whiteStartX3250=x3250.toFloat()
+                    }
+                    whiteEndStep3250=step3250
+                    whiteEndX3250=x3250.toFloat()
+                } else finishWhiteRun3250()
             }
-            flush3250()
-            val near3250=edgeHits3250.filter {
-                abs(it-filX3250)/ppm3250<=INNER_ANCHOR_TOL_MM3250
-            }
-            for(inner3250 in near3250)for(outer3250 in edgeHits3250) {
+            finishWhiteRun3250()
+            // A pair is NOT two bright ridges. It is the COMPLETE material
+            // from the first nasal WHITE impact near the FIL to the LAST
+            // WHITE impact, followed by more than bridge/2 of uninterrupted
+            // actual BLACK pixels. Short dark gaps between reflections are
+            // included in the wall instead of truncating it prematurely.
+            val failedCandidates3250=ArrayList<Pair3250>()
+            for(j3250 in runs3250.indices) {
+                val innerRun3250=runs3250[j3250]
+                val inner3250=innerRun3250.firstX3250
                 val innerOff3250=sign3250*(inner3250-filX3250)/ppm3250
-                val outerOff3250=sign3250*(outer3250-filX3250)/ppm3250
-                val widthMm3250=outerOff3250-innerOff3250
-                if(outerOff3250>=.3f && widthMm3250 in .3f..3.2f) {
-                    row3250.add(Pair3250(y3250,filX3250,inner3250,
+                if(abs(innerOff3250)>INNER_ANCHOR_TOL_MM3250)continue
+                if(innerRun3250.firstStep3250<(.4f*ppm3250).roundToInt())
+                    continue // black on lens side of the inner boundary
+                val previousWhiteEnd3250=if(j3250>0)runs3250[j3250-1].lastStep3250 else -1
+                if(innerRun3250.firstStep3250-previousWhiteEnd3250-1<
+                    (.4f*ppm3250).roundToInt())continue
+                for(k3250 in j3250 until runs3250.size) {
+                    val outerRun3250=runs3250[k3250]
+                    val outer3250=outerRun3250.lastX3250
+                    val outerOff3250=sign3250*(outer3250-filX3250)/ppm3250
+                    val widthMm3250=outerOff3250-innerOff3250
+                    if(widthMm3250 !in .3f..3.2f||outerOff3250<.3f)continue
+                    val nextWhiteStep3250=if(k3250+1<runs3250.size)
+                        runs3250[k3250+1].firstStep3250 else lastValidStep3250+1
+                    val blackCount3250=(nextWhiteStep3250-
+                        outerRun3250.lastStep3250-1).coerceAtLeast(0)
+                    val blackMm3250=blackCount3250/ppm3250
+                    val confirmed3250=blackCount3250>=blackRequiredPx3250
+                    val pair3250=Pair3250(y3250,filX3250,inner3250,
                         outer3250,innerOff3250,outerOff3250,widthMm3250,
-                        i3250+halfSteps3250))
+                        i3250+halfSteps3250,blackMm3250,confirmed3250)
+                    if(confirmed3250) row3250.add(pair3250)
+                    else failedCandidates3250.add(pair3250)
                 }
             }
+            // Retain the strongest rejected candidate for visual auditing.
+            // None of these candidates participates in valid curve tracking.
+            rejectedRows3250.add(failedCandidates3250.sortedWith(
+                compareByDescending<Pair3250>{it.blackAfterMm3250}
+                    .thenBy{abs(it.innerMm3250)}
+            ).take(1))
             allRows3250.add(row3250)
         }
         val seeds3250=allRows3250.flatten()
-        if(seeds3250.isEmpty())
-            return missing3250.copy(reason3250="NO_TWO_NASAL_EDGES")
+        if(seeds3250.isEmpty()) {
+            val rejected3250=rejectedRows3250.flatten()
+            return missing3250.copy(
+                supportRows3250=0,
+                reason3250=if(rejected3250.isEmpty())"NO_COMPLETE_NASAL_WHITE_WALL"
+                    else "BLACK_AFTER_LAST_WHITE_SHORTER_THAN_HALF_BRIDGE",
+                pairs3250=rejected3250
+            )
+        }
         // Seed the two border curves near the FIL. Offsets are measured at
         // each Y from the FIL nasal X(Y), so the tracks may curve freely;
         // they need NOT stay at the same absolute X for successive rows.
@@ -277,8 +341,10 @@ internal object PrecalNasalThickness3250 {
         require(width3250>0 && height3250>0 && raw3250.size==width3250*height3250)
         require(ppm3250.isFinite() && ppm3250>0f && precalBridgeMm3250.isFinite()
             && precalBridgeMm3250>0f)
-        val left3250=measureSide3250(raw3250,width3250,height3250,ppm3250,leftFil3250,true,leftCrossX3250)
-        val right3250=measureSide3250(raw3250,width3250,height3250,ppm3250,rightFil3250,false,rightCrossX3250)
+        val left3250=measureSide3250(raw3250,width3250,height3250,ppm3250,
+            leftFil3250,true,leftCrossX3250,precalBridgeMm3250)
+        val right3250=measureSide3250(raw3250,width3250,height3250,ppm3250,
+            rightFil3250,false,rightCrossX3250,precalBridgeMm3250)
         // A symmetric frame permits a one-sided ESTIMATE when the opposite
         // nasal ridge is occluded/ambiguous. This is not a second measurement.
         // Keep both-side disagreement explicit: a 10 px vs 90 px wall is never
