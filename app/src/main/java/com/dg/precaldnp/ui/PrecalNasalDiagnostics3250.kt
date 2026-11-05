@@ -23,7 +23,7 @@ import kotlin.math.min
  * Never contributes to any detector, FIL transform, scale or metric decision.
  */
 internal object PrecalNasalDiagnostics3250 {
-    private const val PREFIX3250="PRECAL_3MM"
+    private const val PREFIX3250="PRECAL_NASAL_CURVAS"
     private fun bitmap3250(b3250:ByteArray,w3250:Int,h3250:Int):Bitmap {
         require(b3250.size==w3250*h3250)
         val rgb3250=IntArray(b3250.size){if(b3250[it].toInt()!=0)Color.WHITE else Color.BLACK}
@@ -126,19 +126,19 @@ internal object PrecalNasalDiagnostics3250 {
             val yMax3250=min(h3250.toFloat(),
                 max(leftTip3250.y3250,rightTip3250.y3250)+4f*ppm3250)
             val thirdW3250=max(840,w3250)
-            val thirdH3250=520
+            val thirdH3250=590
             val third3250=Bitmap.createBitmap(thirdW3250,thirdH3250,Bitmap.Config.ARGB_8888)
             try {
                 val c3250=Canvas(third3250)
                 c3250.drawColor(Color.BLACK)
-                caption3250(c3250,"PRECAL ESPESOR NASAL / PARES 3 mm Y",12f,27f)
+                caption3250(c3250,"PRECAL / DOS CURVAS NASALES RELACIONADAS AL FIL",12f,27f)
                 caption3250(c3250,"Cian=interno | Magenta=externo | Verde=espesor | Amarillo=FIL",
                     12f,54f,Color.LTGRAY,15f)
                 val src3250=Rect(xMin3250.toInt(),yMin3250.toInt(),
                     xMax3250.toInt().coerceAtLeast(xMin3250.toInt()+1),
                     yMax3250.toInt().coerceAtLeast(yMin3250.toInt()+1))
                 val k3250=min((thirdW3250-24f)/src3250.width(),
-                    (thirdH3250-185f)/src3250.height())
+                    (thirdH3250-225f)/src3250.height())
                 val left3250=(thirdW3250-src3250.width()*k3250)*.5f
                 val top3250=72f
                 fun px3250(x3250:Float)=left3250+(x3250-src3250.left)*k3250
@@ -159,27 +159,56 @@ internal object PrecalNasalDiagnostics3250 {
                     color=Color.GREEN;strokeWidth=2f
                 }
                 for(side3250 in listOf(measured3250.left3250,measured3250.right3250)) {
-                    for(pair3250 in side3250.pairs3250) {
-                        val yy3250=py3250(pair3250.yPx3250)
-                        val x13250=px3250(pair3250.innerXPx3250)
-                        val x43250=px3250(pair3250.outerXPx3250)
-                        c3250.drawLine(x13250,yy3250,x43250,yy3250,spanPaint3250)
-                        c3250.drawCircle(x13250,yy3250,2.8f,innerPaint3250)
-                        c3250.drawCircle(x43250,yy3250,2.8f,outerPaint3250)
+                    val ordered3250=side3250.pairs3250.sortedBy{it.yPx3250}
+                    val accepted3250=side3250.accepted3250
+                    val line3250=Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                        style=Paint.Style.STROKE
+                        strokeWidth=2.7f
                     }
+                    // Draw two visibly CURVED, paired nasal boundary traces.
+                    // RED bars are rejected candidates; green are measurements.
+                    spanPaint3250.color=if(accepted3250)Color.GREEN else Color.RED
+                    val innerPath3250=Path()
+                    val outerPath3250=Path()
+                    ordered3250.forEachIndexed{i3250,pair3250->
+                        val yy3250=py3250(pair3250.yPx3250)
+                        val inner3250=px3250(pair3250.innerXPx3250)
+                        val outer3250=px3250(pair3250.outerXPx3250)
+                        c3250.drawLine(inner3250,yy3250,outer3250,yy3250,spanPaint3250)
+                        if(i3250==0) {
+                            innerPath3250.moveTo(inner3250,yy3250)
+                            outerPath3250.moveTo(outer3250,yy3250)
+                        } else {
+                            innerPath3250.lineTo(inner3250,yy3250)
+                            outerPath3250.lineTo(outer3250,yy3250)
+                        }
+                        c3250.drawCircle(inner3250,yy3250,2.8f,innerPaint3250)
+                        c3250.drawCircle(outer3250,yy3250,2.8f,outerPaint3250)
+                    }
+                    line3250.color=Color.CYAN
+                    c3250.drawPath(innerPath3250,line3250)
+                    line3250.color=Color.MAGENTA
+                    c3250.drawPath(outerPath3250,line3250)
                 }
                 fun mm3250(value3250:Float)=
                     if(value3250.isFinite())String.format(java.util.Locale.US,
                         "%.3f",value3250)else "NO VERIFICADO"
-                caption3250(c3250,"Aro izquierdo: ${mm3250(measured3250.left3250.thicknessMm3250)} mm " +
-                    "(${measured3250.left3250.supportRows3250}/${measured3250.left3250.testedRows3250})",
-                    12f,thirdH3250-72f,Color.CYAN,17f)
-                caption3250(c3250,"Aro derecho: ${mm3250(measured3250.right3250.thicknessMm3250)} mm " +
-                    "(${measured3250.right3250.supportRows3250}/${measured3250.right3250.testedRows3250})",
-                    12f,thirdH3250-48f,Color.MAGENTA,17f)
-                caption3250(c3250,"Puente Precal: ${mm3250(measured3250.bridgePrecalMm3250)} mm | " +
-                    "Correccion: ${mm3250(measured3250.correctionMm3250)} mm",
-                    12f,thirdH3250-24f,Color.WHITE,16f)
+                val l3250=measured3250.left3250
+                val r3250=measured3250.right3250
+                caption3250(c3250,"Aro L: ${mm3250(l3250.thicknessMm3250)} mm | " +
+                    "${l3250.supportRows3250}/${l3250.testedRows3250} ${if(l3250.accepted3250) "ACEPTADO" else "RECHAZADO"}",
+                    12f,thirdH3250-136f,Color.CYAN,16f)
+                caption3250(c3250,"L motivo: ${l3250.reason3250}",
+                    12f,thirdH3250-111f,Color.LTGRAY,14f)
+                caption3250(c3250,"Aro R: ${mm3250(r3250.thicknessMm3250)} mm | " +
+                    "${r3250.supportRows3250}/${r3250.testedRows3250} ${if(r3250.accepted3250) "ACEPTADO" else "RECHAZADO"}",
+                    12f,thirdH3250-85f,Color.MAGENTA,16f)
+                caption3250(c3250,"R motivo: ${r3250.reason3250}",
+                    12f,thirdH3250-60f,Color.LTGRAY,14f)
+                caption3250(c3250,"Puente FIL: ${mm3250(measured3250.bridgePrecalMm3250)} | " +
+                    "Resta: ${mm3250(measured3250.correctionMm3250)} | " +
+                    "Estado: ${measured3250.status3250}",
+                    12f,thirdH3250-25f,Color.WHITE,14f)
                 results3250.add(save3250(ctx3250,third3250,
                     "${PREFIX3250}_03_PARES_NASALES_${stamp3250}.png"))
             } finally {third3250.recycle()}
