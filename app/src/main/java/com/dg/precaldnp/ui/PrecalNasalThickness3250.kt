@@ -14,7 +14,7 @@ import kotlin.math.roundToInt
  * image), with Precal's calibrated pixels/mm and its placed FIL polygons.
  * Searches for TWO independently visible edge ridges along each local outward
  * normal at the nasal FIL extrema. No fixed wall thickness, no metal/zilo guess,
- * no fabricated missing edge. An ambiguous side remains UNAVAILABLE; when only\n * one wall is verified, the opposite side may be explicitly estimated from\n * it under the symmetric-frame hypothesis.
+ * no fabricated missing edge. An ambiguous side remains UNAVAILABLE; when only one wall is verified,\n * the opposite side may be explicitly estimated under the symmetry hypothesis.
  *
  * The half-wall inset is a user-requested hypothesis for repeated-capture
  * evaluation, NOT a measurement of the hidden bevel groove.
@@ -29,7 +29,8 @@ internal object PrecalNasalThickness3250 {
         val outerOffsetMm3250: Float,
         val supportRows3250: Int,
         val testedRows3250: Int,
-        val reason3250: String
+        val reason3250: String,
+        val pairs3250: List<Pair3250> = emptyList()
     ) {
         val accepted3250: Boolean get() = thicknessMm3250.isFinite()
     }
@@ -44,154 +45,178 @@ internal object PrecalNasalThickness3250 {
         val accepted3250: Boolean get() = bridgeCorrectedMm3250.isFinite()
     }
 
-    private data class Ridge3250(val distancePx3250: Float)
-    private data class Sample3250(
-        val row3250: Int,
+
+    // Paired rows persist for 3.00 mm of Y. A single bridge strut or a
+    // chance pairing in one row is not a nasal rim thickness measurement.
+    private const val BAND_HALF_MM3250 = 1.5f
+    private const val ROW_STEP_MM3250 = .25f
+    private const val INNER_ANCHOR_TOL_MM3250 = .7f
+    private const val RIDGE_TRACK_TOL_MM3250 = .27f
+    data class Pair3250(
+        val yPx3250: Float,
+        val filXPx3250: Float,
+        val innerXPx3250: Float,
+        val outerXPx3250: Float,
+        val innerMm3250: Float,
+        val outerMm3250: Float,
         val widthMm3250: Float,
-        val innerOffsetMm3250: Float,
-        val outerOffsetMm3250: Float
+        val row3250: Int
+    )
+    data class Track3250(
+        val rows3250: List<Pair3250>,
+        val widthMm3250: Float,
+        val medianInnerMm3250: Float,
+        val medianOuterMm3250: Float,
+        val maxInnerDriftMm3250: Float,
+        val maxOuterDriftMm3250: Float
     )
     private fun median3250(v3250: List<Float>): Float {
         val sorted3250=v3250.sorted()
         return if(sorted3250.size%2==1)sorted3250[sorted3250.size/2]
-        else (sorted3250[sorted3250.size/2-1]+sorted3250[sorted3250.size/2])*0.5f
+        else (sorted3250[sorted3250.size/2-1]+sorted3250[sorted3250.size/2])*.5f
     }
-    private fun pointAlong3250(poly3250: List<Point3250>, idx3250: Int, travelPx3250: Float): Point3250 {
-        var remaining3250=abs(travelPx3250)
-        var i3250=idx3250
-        val direction3250=if(travelPx3250>=0f)1 else -1
-        // Closed FIL: walk true perimeter lengths, not index-dependent strides.
-        for (step3250 in 0..poly3250.size) {
-            val next3250=(i3250+direction3250+poly3250.size)%poly3250.size
-            val p3250=poly3250[i3250]
-            val q3250=poly3250[next3250]
-            val length3250=hypot(q3250.x3250-p3250.x3250,q3250.y3250-p3250.y3250)
-            if(length3250>1e-5f) {
-                if(remaining3250<=length3250) {
-                    val f3250=remaining3250/length3250
-                    return Point3250(p3250.x3250+(q3250.x3250-p3250.x3250)*f3250,
-                        p3250.y3250+(q3250.y3250-p3250.y3250)*f3250)
-                }
-                remaining3250-=length3250
+
+    // Intersection of the FIL with the SAME horizontal Y used by the scan.
+    private fun nasalAtY3250(poly3250:List<Point3250>,y3250:Float,left3250:Boolean):Float? {
+        val intersections3250=ArrayList<Float>()
+        for(i3250 in poly3250.indices) {
+            val a3250=poly3250[i3250]
+            val b3250=poly3250[(i3250+1)%poly3250.size]
+            if((a3250.y3250<=y3250&&b3250.y3250>y3250)||
+               (b3250.y3250<=y3250&&a3250.y3250>y3250)) {
+                val f3250=(y3250-a3250.y3250)/(b3250.y3250-a3250.y3250)
+                intersections3250.add(a3250.x3250+f3250*(b3250.x3250-a3250.x3250))
             }
-            i3250=next3250
         }
-        return poly3250[idx3250]
+        return if(left3250)intersections3250.maxOrNull()else intersections3250.minOrNull()
     }
 
     private fun measureSide3250(
-        raw3250: ByteArray, width3250: Int, height3250: Int, ppm3250: Float,
-        poly3250: List<Point3250>, left3250: Boolean
-    ): Side3250 {
-        val missing3250=Side3250(Float.NaN,Float.NaN,Float.NaN,0,13,"NO_TWO_CONFIRMED_NASAL_RIDGES")
-        if(poly3250.size<32 || !poly3250.all { it.x3250.isFinite() && it.y3250.isFinite() })
+        raw3250:ByteArray,width3250:Int,height3250:Int,ppm3250:Float,
+        poly3250:List<Point3250>,left3250:Boolean,crossX3250:Float?
+    ):Side3250 {
+        val rowsCount3250=13 // y = -1.50 ... +1.50 mm
+        val missing3250=Side3250(Float.NaN,Float.NaN,Float.NaN,0,rowsCount3250,
+            "NO_CONTINUOUS_3MM_PARALLEL_RIDGES")
+        if(poly3250.size<32 || !poly3250.all{it.x3250.isFinite()&&it.y3250.isFinite()})
             return missing3250.copy(reason3250="INVALID_FIL")
-        val tipIndex3250=if(left3250)poly3250.indices.maxByOrNull {poly3250[it].x3250}
-            else poly3250.indices.minByOrNull {poly3250[it].x3250}
-        val tip3250=tipIndex3250 ?: return missing3250
-        val outwardSign3250=if(left3250)1f else -1f
-        val samples3250=ArrayList<Sample3250>()
-        var eligibleRows3250=0
-        for(row3250 in -6..6) {
-            val at3250=pointAlong3250(poly3250,tip3250,row3250*.5f*ppm3250)
-            val before3250=pointAlong3250(poly3250,tip3250,(row3250*.5f-.4f)*ppm3250)
-            val after3250=pointAlong3250(poly3250,tip3250,(row3250*.5f+.4f)*ppm3250)
-            val dx3250=after3250.x3250-before3250.x3250
-            val dy3250=after3250.y3250-before3250.y3250
-            val tangentLength3250=hypot(dx3250,dy3250)
-            if(tangentLength3250<1e-4f) continue
-            var nx3250=-dy3250/tangentLength3250
-            var ny3250=dx3250/tangentLength3250
-            if(nx3250*outwardSign3250<0f) { nx3250=-nx3250;ny3250=-ny3250 }
-            // At the nasal tip the normal must point mostly toward the bridge.
-            if(nx3250*outwardSign3250<.65f) continue
-            eligibleRows3250++
-            val ridgeOffsets3250=ArrayList<Float>()
-            var lastPx3250=Int.MIN_VALUE
-            var current3250=ArrayList<Float>()
+        val tip3250=if(left3250)poly3250.maxBy{it.x3250}else poly3250.minBy{it.x3250}
+        val sign3250=if(left3250)1f else -1f
+        val allRows3250=ArrayList<List<Pair3250>>(rowsCount3250)
+        // Start at the printed cross and move nasally; the entire accepted
+        // pair must stay within 3.2 mm beyond the FIL, never a distant bridge.
+        for(i3250 in -6..6) {
+            val y3250=tip3250.y3250+i3250*ROW_STEP_MM3250*ppm3250
+            val filX3250=nasalAtY3250(poly3250,y3250,left3250)
+            val row3250=ArrayList<Pair3250>()
+            if(filX3250==null || y3250.roundToInt() !in 0 until height3250) {
+                allRows3250.add(row3250);continue
+            }
+            val startX3250=if(crossX3250!=null&&crossX3250.isFinite()&&
+                (filX3250-crossX3250)*sign3250>0f)crossX3250
+                else filX3250-sign3250*1.0f*ppm3250
+            val endX3250=filX3250+sign3250*3.5f*ppm3250
+            val edgeHits3250=ArrayList<Float>()
+            // Walk horizontally from the lens cross toward the bridge.
+            // Collect continuous white-pixel runs, NEVER isolated edge pixels.
+            var run3250=ArrayList<Float>()
+            var prevPx3250=Int.MIN_VALUE
             fun flush3250() {
-                if(current3250.isNotEmpty()) {
-                    ridgeOffsets3250.add(median3250(current3250))
-                    current3250=ArrayList()
+                if(run3250.isNotEmpty()) {
+                    edgeHits3250.add(median3250(run3250))
+                    run3250=ArrayList()
                 }
             }
-            val steps3250=ceil(4.2f*ppm3250*2f).toInt()
-            for(i3250 in 0..steps3250) {
-                val distance3250=(-.7f*ppm3250+i3250*.5f)
-                if(distance3250>3.5f*ppm3250)break
-                val xx3250=(at3250.x3250+nx3250*distance3250).roundToInt()
-                val yy3250=(at3250.y3250+ny3250*distance3250).roundToInt()
-                if(xx3250 !in 0 until width3250 || yy3250 !in 0 until height3250) {
-                    flush3250()
-                    lastPx3250=Int.MIN_VALUE
-                    continue
-                }
-                val pixel3250=yy3250*width3250+xx3250
-                if(pixel3250==lastPx3250)continue
-                lastPx3250=pixel3250
-                if(raw3250[pixel3250].toInt()!=0) current3250.add(distance3250)
+            val widthStep3250=(abs(endX3250-startX3250)*2f).toInt().coerceAtLeast(1)
+            for(step3250 in 0..widthStep3250) {
+                val x3250=(startX3250+sign3250*step3250*.5f).roundToInt()
+                val yy3250=y3250.roundToInt()
+                if(x3250 !in 0 until width3250) {flush3250();continue}
+                if(x3250==prevPx3250)continue
+                prevPx3250=x3250
+                if(raw3250[yy3250*width3250+x3250].toInt()!=0)
+                    run3250.add(x3250.toFloat())
                 else flush3250()
             }
             flush3250()
-            // Two different edge runs: a first ridge near the actual FIL,
-            // followed by a ridge toward the physical nose/bridge.
-            val inner3250=ridgeOffsets3250.filter {abs(it)<=.7f*ppm3250}
-                .minByOrNull {abs(it)} ?: continue
-            for(outer3250 in ridgeOffsets3250) {
-                val widthMm3250=(outer3250-inner3250)/ppm3250
-                if(outer3250>=.3f*ppm3250 && widthMm3250 in .3f..3.2f)
-                    samples3250.add(Sample3250(row3250+6,widthMm3250,
-                        inner3250/ppm3250,outer3250/ppm3250))
+            val near3250=edgeHits3250.filter {
+                abs(it-filX3250)/ppm3250<=INNER_ANCHOR_TOL_MM3250
             }
+            for(inner3250 in near3250)for(outer3250 in edgeHits3250) {
+                val innerOff3250=sign3250*(inner3250-filX3250)/ppm3250
+                val outerOff3250=sign3250*(outer3250-filX3250)/ppm3250
+                val widthMm3250=outerOff3250-innerOff3250
+                if(outerOff3250>=.3f && widthMm3250 in .3f..3.2f) {
+                    row3250.add(Pair3250(y3250,filX3250,inner3250,
+                        outer3250,innerOff3250,outerOff3250,widthMm3250,i3250+6))
+                }
+            }
+            allRows3250.add(row3250)
         }
-        if(samples3250.isEmpty())
-            return missing3250.copy(testedRows3250=eligibleRows3250,reason3250="SECOND_EDGE_NOT_OBSERVED")
-        // Vote for one wall thickness across independent nearby scan normals.
-        // Multiple visible ridges cannot be silently picked by proximity alone.
-        val candidates3250=samples3250.map {it.widthMm3250}.distinct()
-        val ranked3250=candidates3250.map {center3250 ->
-            val inliers3250=samples3250.filter {abs(it.widthMm3250-center3250)<=.22f}
-            val rows3250=inliers3250.map {it.row3250}.toSet()
-            Triple(center3250,rows3250.size,inliers3250)
-        }.sortedWith(compareByDescending<Triple<Float,Int,List<Sample3250>>> {it.second}
-            .thenBy {it.third.map {s->abs(s.innerOffsetMm3250)}.average()})
-        val best3250=ranked3250.first()
-        val minimumRows3250=max(6,ceil(eligibleRows3250*.50f).toInt())
-        if(best3250.second<minimumRows3250)
-            return missing3250.copy(supportRows3250=best3250.second,
-                testedRows3250=eligibleRows3250,reason3250="INSUFFICIENT_PERSISTENT_OUTER_EDGE")
-        val rival3250=ranked3250.firstOrNull {
-            abs(it.first-best3250.first)>.55f && it.second.toFloat()>=best3250.second*.80f
+        val seeds3250=allRows3250.flatten()
+        if(seeds3250.isEmpty())
+            return missing3250.copy(reason3250="NO_TWO_NASAL_EDGES")
+        val tracks3250=seeds3250.map {seed3250->
+            val matches3250=allRows3250.mapNotNull{row3250->
+                row3250.filter{
+                    abs(it.innerMm3250-seed3250.innerMm3250)<=RIDGE_TRACK_TOL_MM3250 &&
+                    abs(it.outerMm3250-seed3250.outerMm3250)<=RIDGE_TRACK_TOL_MM3250 &&
+                    abs(it.widthMm3250-seed3250.widthMm3250)<=RIDGE_TRACK_TOL_MM3250
+                }.minByOrNull{abs(it.innerMm3250-seed3250.innerMm3250)+
+                    abs(it.outerMm3250-seed3250.outerMm3250)}
+            }
+            if(matches3250.isEmpty())null else {
+                val innerMed3250=median3250(matches3250.map{it.innerMm3250})
+                val outerMed3250=median3250(matches3250.map{it.outerMm3250})
+                Track3250(matches3250,median3250(matches3250.map{it.widthMm3250}),
+                    innerMed3250,outerMed3250,
+                    matches3250.maxOf{abs(it.innerMm3250-innerMed3250)},
+                    matches3250.maxOf{abs(it.outerMm3250-outerMed3250)})
+            }
+        }.filterNotNull().sortedWith(
+            compareByDescending<Track3250>{it.rows3250.size}
+                .thenBy{abs(it.medianInnerMm3250)}
+                .thenBy{it.maxInnerDriftMm3250+it.maxOuterDriftMm3250}
+        )
+        val best3250=tracks3250.first()
+        // Both ends of a real 3.00 mm longitudinal interval must be present,
+        // with at least 11/13 paired levels (no disjoint short segments).
+        val span3250=best3250.rows3250.maxOf{it.row3250}-
+            best3250.rows3250.minOf{it.row3250}
+        if(best3250.rows3250.size<11 || span3250<12) {
+            return missing3250.copy(supportRows3250=best3250.rows3250.size,
+                reason3250="NO_PAIRED_RIDGES_OVER_3MM")
+        }
+        // Coherent columns, no sudden jump to a bridge connector at some Y.
+        if(best3250.maxInnerDriftMm3250>.27f ||
+            best3250.maxOuterDriftMm3250>.27f) {
+            return missing3250.copy(supportRows3250=best3250.rows3250.size,
+                reason3250="NASAL_COLUMNS_NOT_COHERENT")
+        }
+        val rival3250=tracks3250.firstOrNull{
+            abs(it.widthMm3250-best3250.widthMm3250)>.55f &&
+            it.rows3250.size>=best3250.rows3250.size*.8f
         }
         if(rival3250!=null)
-            return missing3250.copy(supportRows3250=best3250.second,
-                testedRows3250=eligibleRows3250,reason3250="AMBIGUOUS_PARALLEL_EDGES")
-        // One observation per normal. A line with several candidate peaks must
-        // not contribute multiple votes to the same wall-thickness estimate.
-        val selected3250=best3250.third.groupBy {it.row3250}.values.map {row->
-            row.minBy {abs(it.widthMm3250-best3250.first)}
-        }
-        val final3250=median3250(selected3250.map {it.widthMm3250})
-        val dispersion3250=median3250(selected3250.map {abs(it.widthMm3250-final3250)})
-        if(dispersion3250>.28f)
-            return missing3250.copy(supportRows3250=selected3250.size,
-                testedRows3250=eligibleRows3250,reason3250="INCONSISTENT_NASAL_WIDTH")
-        return Side3250(final3250,
-            median3250(selected3250.map {it.innerOffsetMm3250}),
-            median3250(selected3250.map {it.outerOffsetMm3250}),
-            selected3250.size,eligibleRows3250,"OBSERVED_TWO_NASAL_BOUNDARIES")
+            return missing3250.copy(supportRows3250=best3250.rows3250.size,
+                reason3250="AMBIGUOUS_PARALLEL_NASAL_PAIRS")
+        return Side3250(best3250.widthMm3250,best3250.medianInnerMm3250,
+            best3250.medianOuterMm3250,best3250.rows3250.size,
+            rowsCount3250,"OBSERVED_PAIRED_3MM_NASAL_COLUMNS",
+            best3250.rows3250)
     }
 
     fun measure3250(
         raw3250: ByteArray,width3250: Int,height3250: Int,ppm3250: Float,
         leftFil3250: List<Point3250>,rightFil3250: List<Point3250>,
-        precalBridgeMm3250: Float
+        precalBridgeMm3250: Float,
+        leftCrossX3250:Float?=null,rightCrossX3250:Float?=null
     ): Estimate3250 {
         require(width3250>0 && height3250>0 && raw3250.size==width3250*height3250)
         require(ppm3250.isFinite() && ppm3250>0f && precalBridgeMm3250.isFinite()
             && precalBridgeMm3250>0f)
-        val left3250=measureSide3250(raw3250,width3250,height3250,ppm3250,leftFil3250,true)
-        val right3250=measureSide3250(raw3250,width3250,height3250,ppm3250,rightFil3250,false)
+        val left3250=measureSide3250(raw3250,width3250,height3250,ppm3250,leftFil3250,true,leftCrossX3250)
+        val right3250=measureSide3250(raw3250,width3250,height3250,ppm3250,rightFil3250,false,rightCrossX3250)
         // A symmetric frame permits a one-sided ESTIMATE when the opposite
         // nasal ridge is occluded/ambiguous. This is not a second measurement.
         // Keep both-side disagreement explicit: a 10 px vs 90 px wall is never
