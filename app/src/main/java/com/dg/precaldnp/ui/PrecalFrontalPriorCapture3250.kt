@@ -346,12 +346,15 @@ object PrecalFrontalPriorCapture3250 {
                         .put("innerX",p3250.innerXPx3250.toDouble())
                         .put("outerX",p3250.outerXPx3250.toDouble())
                         .put("widthMm",p3250.widthMm3250.toDouble())
+                        .put("blackAfterLastWhiteMm",p3250.blackAfterMm3250.toDouble())
+                        .put("blackOverHalfBridge",p3250.blackEnough3250)
                     )
                 }
             }
         sourceAudit3250.put("nasalThickness",JSONObject()
             .put("coordinateSpace","NORMALIZED_FIL_FRAME_PX")
-            .put("trackingPolicy","TWO_CURVED_BOUNDARIES_PARALLEL_TO_NASAL_FIL_ADAPTIVE_Y_SPAN")
+            .put("trackingPolicy","COMPLETE_WHITE_WALL_LAST_PIXEL_THEN_BLACK_GREATER_THAN_HALF_BRIDGE_WITH_CURVED_Y_TRACKS")
+            .put("minTerminalBlackMmExclusive",bridge3250.boxingGapMm3250*.5f)
             .put("leftActualPairs",tracePairs3250(measuredNasalDebug3250?.left3250))
             .put("rightActualPairs",tracePairs3250(measuredNasalDebug3250?.right3250))
             .put("computedAt","PRECAL_FRONT_PRIOR")
