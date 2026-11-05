@@ -260,6 +260,9 @@ object PrecalFrontalPriorCapture3250 {
             "rightReason=${nasalMeasurement3250?.right3250?.reason3250} "+
             "correctionMm=${nasalMeasurement3250?.correctionMm3250} "+
             "bridgeSourceMm=${bridge3250.boxingGapMm3250} "+
+            "requiredBlackMmStrictlyOver=${bridge3250.boxingGapMm3250*.5f} "+
+            "leftBlackRunMm=${measuredNasalDebug3250?.left3250?.pairs3250?.map{it.blackAfterMm3250}} "+
+            "rightBlackRunMm=${measuredNasalDebug3250?.right3250?.pairs3250?.map{it.blackAfterMm3250}} "+
             "bridgeEstimatedMm=${nasalMeasurement3250?.bridgeCorrectedMm3250} "+
             "status=${nasalMeasurement3250?.status3250 ?: "MEASUREMENT_EXCEPTION"} "+
             "repeatedDuringFace=false filUnchanged=true")
