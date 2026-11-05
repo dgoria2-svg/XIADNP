@@ -96,6 +96,7 @@ class DnpFaceCaptureActivity : ComponentActivity() {
     private var officialPrecalA3250=Double.NaN
     private var officialPrecalB3250=Double.NaN
     private var officialPrecalDiag3250=Double.NaN
+    private var officialPrecalCirc3250=Double.NaN
     private var filCurveProfile3250: String = "BASE4_DEFAULT"
 
     // --- FIL
@@ -272,9 +273,11 @@ class DnpFaceCaptureActivity : ComponentActivity() {
         officialPrecalA3250=intent.getDoubleExtra("PRECAL_OFFICIAL_A_MM3250",Double.NaN)
         officialPrecalB3250=intent.getDoubleExtra("PRECAL_OFFICIAL_B_MM3250",Double.NaN)
         officialPrecalDiag3250=intent.getDoubleExtra("PRECAL_OFFICIAL_DIAG_MM3250",Double.NaN)
+        officialPrecalCirc3250=intent.getDoubleExtra("PRECAL_OFFICIAL_CIRC_MM3250",Double.NaN)
         if(!officialPrecalA3250.isFinite()||officialPrecalA3250<=0.0||
             !officialPrecalB3250.isFinite()||officialPrecalB3250<=0.0||
-            !officialPrecalDiag3250.isFinite()||officialPrecalDiag3250<=0.0) {
+            !officialPrecalDiag3250.isFinite()||officialPrecalDiag3250<=0.0||
+            !officialPrecalCirc3250.isFinite()||officialPrecalCirc3250<=0.0) {
             Log.e(TAG,"PRECAL_RESULTS_DIMENSIONS3250 missing_official_from_precal fallback=false")
             Toast.makeText(this,"Faltan las medidas de Precal. Repetir la captura.",
                 Toast.LENGTH_LONG).show()
@@ -283,7 +286,7 @@ class DnpFaceCaptureActivity : ComponentActivity() {
         }
         Log.i("PRECAL_RESULTS_DIMENSIONS3250",
             "source=PRECAL_FINAL_FIL A=$officialPrecalA3250 B=$officialPrecalB3250 " +
-            "FED=$officialPrecalDiag3250 transformedByFace=false")
+            "FED=$officialPrecalDiag3250 CIRC=$officialPrecalCirc3250 transformedByFace=false")
         filCurveProfile3250 = intent.getStringExtra(EXTRA_FIL_CURVE_PROFILE_3250) ?: "BASE4_DEFAULT"
         Log.d(TAG, "FIL_CURVE_PROFILE3250 profile=$filCurveProfile3250 source=intent")
 
@@ -1332,7 +1335,7 @@ class DnpFaceCaptureActivity : ComponentActivity() {
                         filHboxMm = officialPrecalA3250,
                         filVboxMm = officialPrecalB3250,
                         filEyeSizeMm = filEyeSizeMm,
-                        filCircMm = finalFilOdMm3250.circFromPts,
+                        filCircMm = officialPrecalCirc3250,
                         metricZFactor3250 = out.metricZFactor3250,
                         depthReadout3250 = out.depthReadout3250,
                         zResearchCapture3250 = out.zResearchCapture3250,
