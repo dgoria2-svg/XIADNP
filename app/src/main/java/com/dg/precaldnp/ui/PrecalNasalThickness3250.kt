@@ -51,7 +51,6 @@ internal object PrecalNasalThickness3250 {
     // Match TWO CURVED nasal borders, not a tangent or two vertical columns.
     // A plate/bridge connection may create a convincing PAIR at one Y, but
     // not a FIL-following, mutually parallel curve across a useful arc.
-    private const val BAND_HALF_MM3250 = 13.0f
     private const val ROW_STEP_MM3250 = .25f
     private const val INNER_ANCHOR_TOL_MM3250 = 1.75f
     private const val RIDGE_TRACK_TOL_MM3250 = .45f
@@ -103,8 +102,12 @@ internal object PrecalNasalThickness3250 {
         poly3250:List<Point3250>,left3250:Boolean,crossX3250:Float?,
         bridgeMm3250:Float
     ):Side3250 {
-        val halfSteps3250=(BAND_HALF_MM3250/ROW_STEP_MM3250).roundToInt()
-        val rowsCount3250=halfSteps3250*2+1
+        // Sweep the entire source crop in Y, not a narrow band around the
+        // nasal FIL tip. The FIL only determines whether a given scan row
+        // has a physical nasal intersection; it does not limit Y coverage.
+        val rowStepPx3250=ROW_STEP_MM3250*ppm3250
+        val rowsCount3250=if(rowStepPx3250>0f&&rowStepPx3250.isFinite())
+            ((height3250-1)/rowStepPx3250).toInt()+1 else 0
         val filHeightMm3250=(poly3250.maxOfOrNull{it.y3250}?.minus(
             poly3250.minOfOrNull{it.y3250}?:0f)?:0f)/ppm3250
         // Useful length grows with lens B, but never claims a 3mm constant.
@@ -112,9 +115,9 @@ internal object PrecalNasalThickness3250 {
         val requiredMm3250=(filHeightMm3250*.09f).coerceIn(2.75f,4.5f)
         val missing3250=Side3250(Float.NaN,Float.NaN,Float.NaN,0,rowsCount3250,
             "NO_CURVED_NASAL_PAIR_WITH_SUFFICIENT_SPAN")
+        if(rowsCount3250<=0)return missing3250.copy(reason3250="INVALID_SCAN_SCALE")
         if(poly3250.size<32 || !poly3250.all{it.x3250.isFinite()&&it.y3250.isFinite()})
             return missing3250.copy(reason3250="INVALID_FIL")
-        val tip3250=if(left3250)poly3250.maxBy{it.x3250}else poly3250.minBy{it.x3250}
         val sign3250=if(left3250)1f else -1f
         val allRows3250=ArrayList<List<Pair3250>>(rowsCount3250)
         val rejectedRows3250=ArrayList<List<Pair3250>>(rowsCount3250)
@@ -130,8 +133,8 @@ internal object PrecalNasalThickness3250 {
         )
         // Search the physical nasal wall over Y, rather than forcing a
         // single chosen FIL-tip height. The FIL is a spatial bound only.
-        for(i3250 in -halfSteps3250..halfSteps3250) {
-            val y3250=tip3250.y3250+i3250*ROW_STEP_MM3250*ppm3250
+        for(i3250 in 0 until rowsCount3250) {
+            val y3250=i3250*rowStepPx3250
             val filX3250=nasalAtY3250(poly3250,y3250,left3250)
             val row3250=ArrayList<Pair3250>()
             if(filX3250==null || y3250.roundToInt() !in 0 until height3250) {
@@ -207,7 +210,7 @@ internal object PrecalNasalThickness3250 {
                     val confirmed3250=blackCount3250>=blackRequiredPx3250
                     val pair3250=Pair3250(y3250,filX3250,inner3250,
                         outer3250,innerOff3250,outerOff3250,widthMm3250,
-                        i3250+halfSteps3250,blackMm3250,confirmed3250)
+                        i3250,blackMm3250,confirmed3250)
                     if(confirmed3250) row3250.add(pair3250)
                     else failedCandidates3250.add(pair3250)
                 }
