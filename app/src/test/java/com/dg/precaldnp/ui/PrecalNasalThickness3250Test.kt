@@ -127,6 +127,61 @@ class PrecalNasalThickness3250Test {
             x3250.maxOrNull()!!-x3250.minOrNull()!!>0f)
     }
 
+    @Test fun reflectionsInsideRimDoNotFinishWallBeforeLastWhite() {
+        val b3250=ByteArray(w3250*h3250)
+        putCircle3250(b3250,cxLeft3250,r3250)
+        putCircle3250(b3250,cxRight3250,r3250)
+        // Three white impacts: first real border, bright reflection and
+        // last real border; the black following the reflection is SHORT.
+        putCircle3250(b3250,cxLeft3250,r3250+5f)
+        putCircle3250(b3250,cxRight3250,r3250+5f)
+        putCircle3250(b3250,cxLeft3250,r3250+12f)
+        putCircle3250(b3250,cxRight3250,r3250+12f)
+        val got3250=PrecalNasalThickness3250.measure3250(
+            b3250,w3250,h3250,ppm3250,
+            circle3250(cxLeft3250,r3250),
+            circle3250(cxRight3250,r3250),11f)
+        assertTrue("left=${got3250.left3250}",got3250.left3250.accepted3250)
+        assertTrue("right=${got3250.right3250}",got3250.right3250.accepted3250)
+        assertEquals(1.2f,got3250.left3250.thicknessMm3250,.25f)
+        assertTrue("Do not finish at 5px reflection",
+            got3250.left3250.thicknessMm3250>.9f)
+        assertTrue(got3250.left3250.pairs3250.all{
+            it.blackEnough3250 && it.blackAfterMm3250>11f*.5f
+        })
+    }
+
+    @Test fun blackMustExtendBeyondHalfOfActualBridgeNotFixedNineMillimeters() {
+        val b3250=ByteArray(w3250*h3250)
+        putCircle3250(b3250,cxLeft3250,r3250)
+        putCircle3250(b3250,cxRight3250,r3250)
+        putCircle3250(b3250,cxLeft3250,r3250+12f)
+        putCircle3250(b3250,cxRight3250,r3250+12f)
+        // Central bridge/reflective trace interrupts black ~5mm after
+        // left nasal white. Only a real >half-bridge stretch can certify it.
+        for(y3250 in (cy3250-48f).roundToInt()..(cy3250+48f).roundToInt()) {
+            b3250[y3250*w3250+250]=1
+        }
+        val shorterBridge3250=PrecalNasalThickness3250.measure3250(
+            b3250,w3250,h3250,ppm3250,
+            circle3250(cxLeft3250,r3250),
+            circle3250(cxRight3250,r3250),8f)
+        val longerBridge3250=PrecalNasalThickness3250.measure3250(
+            b3250,w3250,h3250,ppm3250,
+            circle3250(cxLeft3250,r3250),
+            circle3250(cxRight3250,r3250),18f)
+        assertTrue("4 mm black threshold should be met on L",
+            shorterBridge3250.left3250.accepted3250)
+        assertFalse("9 mm threshold (18/2) fails with intervening white",
+            longerBridge3250.left3250.accepted3250)
+        assertEquals("BLACK_AFTER_LAST_WHITE_SHORTER_THAN_HALF_BRIDGE",
+            longerBridge3250.left3250.reason3250)
+        assertTrue("Retain failed pair for red audit",
+            longerBridge3250.left3250.pairs3250.any{
+                !it.blackEnough3250 && it.blackAfterMm3250<=9f
+            })
+    }
+
     @Test fun negativeOrZeroSourceScaleMustBeRejected() {
         var rejected3250=false
         try {
