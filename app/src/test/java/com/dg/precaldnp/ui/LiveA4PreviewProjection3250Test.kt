@@ -1,7 +1,6 @@
 package com.dg.precaldnp.ui
 
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -23,7 +22,7 @@ class LiveA4PreviewProjection3250Test {
             val markers=points(floatArrayOf(
                 30f,16.805f, 180f,16.805f,
                 180f,166.805f, 30f,166.805f))
-            val projected=assertNotNull(LiveA4PreviewProjection3250.project3250(
+            val projected=requireNotNull(LiveA4PreviewProjection3250.project3250(
                 markers,tx+105f*scale,ty+91.805f*scale,50f*scale))
             val paper=points(floatArrayOf(
                 0f,0f, 210f,0f, 210f,297f, 0f,297f))
