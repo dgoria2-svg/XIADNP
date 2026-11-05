@@ -238,41 +238,48 @@ internal object PrecalNasalThickness3250 {
         val tracks3250=ArrayList<Track3250>()
         val visited3250=HashSet<String>()
         fun trackFrom3250(seed3250:Pair3250):Track3250 {
+            // Grow from the seed in BOTH directions. Starting at an
+            // arbitrary scan row and walking only toward increasing Y
+            // truncated real curved walls at the seed.
             val picked3250=ArrayList<Pair3250>()
-            picked3250.add(seed3250)
-            var current3250=seed3250
-            while(true) {
-                var next3250:Pair3250?=null
-                var bestCost3250=Float.POSITIVE_INFINITY
-                // Allow one absent scan row, but never insert an inferred point.
-                for(gap3250 in 1..2) {
-                    val nextRow3250=current3250.row3250+gap3250
-                    if(nextRow3250>=allRows3250.size)break
-                    for(candidate3250 in allRows3250[nextRow3250]) {
-                        val deltaInner3250=abs(candidate3250.innerXPx3250-
-                            current3250.innerXPx3250)/ppm3250
-                        val deltaOuter3250=abs(candidate3250.outerXPx3250-
-                            current3250.outerXPx3250)/ppm3250
-                        val deltaWidth3250=abs(candidate3250.widthMm3250-
-                            current3250.widthMm3250)
-                        // Local movement is evaluated in real image X, not
-                        // relative to the FIL or to a remote seed row.
-                        val movementLimit3250=1.15f*gap3250
-                        if(deltaInner3250>movementLimit3250 ||
-                           deltaOuter3250>movementLimit3250 ||
-                           deltaWidth3250>.55f*gap3250)continue
-                        val cost3250=deltaInner3250+deltaOuter3250+
-                            1.5f*deltaWidth3250+(gap3250-1)*.5f
-                        if(cost3250<bestCost3250) {
-                            bestCost3250=cost3250
-                            next3250=candidate3250
+            fun extend3250(direction3250:Int):List<Pair3250> {
+                val portion3250=ArrayList<Pair3250>()
+                var current3250=seed3250
+                while(true) {
+                    var next3250:Pair3250?=null
+                    var bestCost3250=Float.POSITIVE_INFINITY
+                    for(gap3250 in 1..2) {
+                        val nextRow3250=current3250.row3250+
+                            direction3250*gap3250
+                        if(nextRow3250 !in allRows3250.indices)break
+                        for(candidate3250 in allRows3250[nextRow3250]) {
+                            val deltaInner3250=abs(candidate3250.innerXPx3250-
+                                current3250.innerXPx3250)/ppm3250
+                            val deltaOuter3250=abs(candidate3250.outerXPx3250-
+                                current3250.outerXPx3250)/ppm3250
+                            val deltaWidth3250=abs(candidate3250.widthMm3250-
+                                current3250.widthMm3250)
+                            val movementLimit3250=1.15f*gap3250
+                            if(deltaInner3250>movementLimit3250 ||
+                               deltaOuter3250>movementLimit3250 ||
+                               deltaWidth3250>.55f*gap3250)continue
+                            val cost3250=deltaInner3250+deltaOuter3250+
+                                1.5f*deltaWidth3250+(gap3250-1)*.5f
+                            if(cost3250<bestCost3250) {
+                                bestCost3250=cost3250
+                                next3250=candidate3250
+                            }
                         }
                     }
+                    if(next3250==null)break
+                    portion3250.add(next3250)
+                    current3250=next3250
                 }
-                if(next3250==null)break
-                picked3250.add(next3250)
-                current3250=next3250
+                return portion3250
             }
+            picked3250.addAll(extend3250(-1).reversed())
+            picked3250.add(seed3250)
+            picked3250.addAll(extend3250(1))
             val medInner3250=median3250(picked3250.map{it.innerMm3250})
             val medOuter3250=median3250(picked3250.map{it.outerMm3250})
             var maxSecondDifference3250=0f
