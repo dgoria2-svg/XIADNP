@@ -337,7 +337,23 @@ object PrecalFrontalPriorCapture3250 {
             .put("poseFitProjectedToFace",false)
             .put("normalizationOrigin",point3250(bridgeCenter3250))
             .put("selection","FIL-guided closed-chain radial candidates; 1.2mm selection window; missing rays remain null")
+        fun tracePairs3250(side3250:PrecalNasalThickness3250.Side3250?):JSONArray =
+            JSONArray().also {list3250->
+                side3250?.pairs3250?.forEach {p3250->
+                    list3250.put(JSONObject()
+                        .put("yPx",p3250.yPx3250.toDouble())
+                        .put("filX",p3250.filXPx3250.toDouble())
+                        .put("innerX",p3250.innerXPx3250.toDouble())
+                        .put("outerX",p3250.outerXPx3250.toDouble())
+                        .put("widthMm",p3250.widthMm3250.toDouble())
+                    )
+                }
+            }
         sourceAudit3250.put("nasalThickness",JSONObject()
+            .put("coordinateSpace","NORMALIZED_FIL_FRAME_PX")
+            .put("trackingPolicy","TWO_CURVED_BOUNDARIES_PARALLEL_TO_NASAL_FIL_ADAPTIVE_Y_SPAN")
+            .put("leftActualPairs",tracePairs3250(measuredNasalDebug3250?.left3250))
+            .put("rightActualPairs",tracePairs3250(measuredNasalDebug3250?.right3250))
             .put("computedAt","PRECAL_FRONT_PRIOR")
             .put("source","ORIGINAL_NORMALIZED_FRONT_RAW_BINARY")
             .put("leftThicknessMm",nasalMeasurement3250?.left3250?.thicknessMm3250?.takeIf{it.isFinite()}?.toDouble() ?: JSONObject.NULL)
