@@ -195,8 +195,12 @@ object PrecalFrontalPriorCapture3250 {
             normalization3250.fit3250(left3250),
             normalization3250.fit3250(right3250)
         )
+        var measuredNasalDebug3250:PrecalNasalThickness3250.Estimate3250?=null
+        var placedFilDebug3250:List<List<PrecalNasalThickness3250.Point3250>>?=null
+        var rawForNasalDebug3250:ByteArray?=null
         val nasalMeasurement3250=runCatching {
             val rawNormalized3250=normalization3250.binary3250(rawCrop3250)
+            rawForNasalDebug3250=rawNormalized3250
             require(rawNormalized3250.size==
                 normalization3250.width3250*normalization3250.height3250)
             val templateCx3250=(template3250.minOf{it.x3250}+
@@ -216,12 +220,16 @@ object PrecalFrontalPriorCapture3250 {
                     )
                 }
             }
+            placedFilDebug3250=filContours3250
             val measured3250=PrecalNasalThickness3250.measure3250(
                 rawNormalized3250,normalization3250.width3250,
                 normalization3250.height3250,referencePpm3250,
                 filContours3250[0],filContours3250[1],
-                bridge3250.boxingGapMm3250
+                bridge3250.boxingGapMm3250,
+                normalization3250.map3250(crosses3250[0]).x3250,
+                normalization3250.map3250(crosses3250[1]).x3250
             )
+            measuredNasalDebug3250=measured3250
             fun snapshotSide3250(side3250:PrecalNasalThickness3250.Side3250)=
                 PrecalFrontalPrior3250.NasalSide3250(
                     side3250.thicknessMm3250,side3250.innerOffsetMm3250,
@@ -255,6 +263,30 @@ object PrecalFrontalPriorCapture3250 {
             "bridgeEstimatedMm=${nasalMeasurement3250?.bridgeCorrectedMm3250} "+
             "status=${nasalMeasurement3250?.status3250 ?: "MEASUREMENT_EXCEPTION"} "+
             "repeatedDuringFace=false filUnchanged=true")
+
+        val rawDebug3250=rawForNasalDebug3250
+        val filDebug3250=placedFilDebug3250
+        val measureDebug3250=measuredNasalDebug3250
+        if(rawDebug3250!=null&&filDebug3250!=null&&measureDebug3250!=null) {
+            runCatching {
+                val croppedMask3250=normalization3250.binary3250(crop3250)
+                val urls3250=PrecalNasalDiagnostics3250.saveThree3250(
+                    ctx3250,rawDebug3250,croppedMask3250,
+                    normalization3250.width3250,normalization3250.height3250,
+                    referencePpm3250,filDebug3250,measureDebug3250)
+                Log.i("PRECAL_NASAL_DIAGNOSTICS3250",
+                    "stage=PRECAL exported=3 rawFil=${urls3250[0]} " +
+                    "maskCrop=${urls3250[1]} pairs=${urls3250[2]} " +
+                    "status=${measureDebug3250.status3250} " +
+                    "source=ORIGINAL_PRECAL_BINARY noFaceReprocessing=true")
+            }.onFailure{error3250->
+                Log.e("PRECAL_NASAL_DIAGNOSTICS3250",
+                    "stage=PRECAL exportFailed=true reason=${error3250.message}",error3250)
+            }
+        } else {
+            Log.w("PRECAL_NASAL_DIAGNOSTICS3250",
+                "stage=PRECAL exported=0 reason=nasal_measurement_unavailable")
+        }
 
         val folder3250=File(ctx3250.cacheDir,"precal_front_prior_3250").apply { mkdirs() }
         val stamp3250=System.currentTimeMillis()
