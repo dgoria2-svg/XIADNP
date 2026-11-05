@@ -83,7 +83,7 @@ import org.opencv.core.Size as CvSize
 
 // File-private: both StillCaptureActivity and the separate top-level
 // Guide75Analyzer use the same nominal framing distance.
-private const val TARGET_CAPTURE_DISTANCE_MM3250 = 400.0
+private const val TARGET_CAPTURE_DISTANCE_MM3250 = 350.0
 
 @OptIn(ExperimentalCamera2Interop::class)
 @Suppress("DEPRECATION", "SameParameterValue")
