@@ -59,7 +59,14 @@ class ComposedManualSession3250Test {
             assertEquals(source.oi.oy,restored.oi.oy)
             assertArrayEquals(source.od.composedEdge3250,restored.od.composedEdge3250)
             assertArrayEquals(source.oi.composedEdge3250,restored.oi.composedEdge3250)
-            assertEquals((-1).toByte(),restored.oi.composedEdge3250[20*50+12])
+            // Original marker is (ROI left 50 + local x12, global y20).
+            // Check the SAME GLOBAL pixel after the enlarged eye crop.
+            val markerX3250=50+12-restored.oi.ox
+            val markerY3250=20-restored.oi.oy
+            assertTrue(markerX3250 in 0 until restored.oi.w)
+            assertTrue(markerY3250 in 0 until restored.oi.h)
+            assertEquals((-1).toByte(),restored.oi.composedEdge3250[
+                markerY3250*restored.oi.w+markerX3250])
         } finally {file.delete()}
     }
 
