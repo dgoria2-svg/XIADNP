@@ -437,6 +437,8 @@ class OverlayGuide75View @JvmOverloads constructor(
     }
 
     fun clearDetectedCircle3250() {
+        markerPaperView3250=null
+        markerFrameView3250=null
         hasDetected3250 = false
         ready3250 = false
         animateAlign3250(false)
