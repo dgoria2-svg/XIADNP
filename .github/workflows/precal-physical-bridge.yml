@@ -7,7 +7,15 @@ on:
     paths:
       - 'app/src/main/java/com/dg/precaldnp/ui/PrecalPhysicalBridge3250.kt'
       - 'app/src/main/java/com/dg/precaldnp/ui/PrecalFrontalPriorCapture3250.kt'
-      - 'app/src/main/java/com/dg/precaldnp/ui/PrecalNasalDiagnostics3250.kt'
+      - 'app/src/main/java/com/dg/precaldnp/ui/DnpFacePipeline3250.kt'
+      - 'app/src/main/java/com/dg/precaldnp/ui/ManualBoxActivity3250.kt'
+      - 'app/src/main/java/com/dg/precaldnp/ui/StillCaptureActivity.kt'
+      - 'app/src/main/java/com/dg/precaldnp/overlay/DnpFilOverlayFrame3250.kt'
+      - 'app/src/main/java/com/dg/precaldnp/ui/WorkMaskMetricDiagramView3250.kt'
+      - 'app/src/main/java/com/dg/precaldnp/billing/PlayBilling3250.kt'
+      - 'app/src/main/res/layout/activity_instructions.xml'
+      - 'scripts/check_ui_i18n.py'
+
       - 'app/src/main/java/com/dg/precaldnp/model/PrecalFrontalPrior3250.kt'
       - 'app/src/test/java/com/dg/precaldnp/ui/PrecalPhysicalBridge3250Test.kt'
       - '.github/workflows/precal-physical-bridge.yml'
@@ -34,6 +42,8 @@ jobs:
           distribution: temurin
           java-version: '17'
       - uses: gradle/actions/setup-gradle@v4
+      - name: Verify all shipped UI translations and no direct text literals
+        run: python3 scripts/check_ui_i18n.py
       - name: Build APK without unrelated legacy tests
         run: |
           sed -i '/^org\.gradle\.java\.home=/d' gradle.properties
