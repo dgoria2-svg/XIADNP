@@ -544,10 +544,12 @@ class ResultsActivity : ComponentActivity() {
         row(R.id.rowVertex3250, R.string.results_row_vertex_estimated,
             r.vertexCalculatedOdMm3250, r.vertexCalculatedOiMm3250)
 
-        fun cell(id: Int, label: Int, value: Double) {
+        fun cell(id: Int, label: Int, value: Double, decimals3250: Int = 2) {
             val view = findViewById<View>(id)
             view.findViewById<TextView>(R.id.tvCellLabel).setText(label)
-            view.findViewById<TextView>(R.id.tvCellValue).text = f(value)
+            view.findViewById<TextView>(R.id.tvCellValue).text =
+                if(value.isFinite())String.format(Locale.US,
+                    "%.${decimals3250}f",value)else "-"
         }
 
         cell(R.id.cellA, R.string.results_frame_a,
@@ -557,16 +559,12 @@ class ResultsActivity : ComponentActivity() {
         cell(R.id.cellDiag, R.string.results_frame_diag,
             prefer(r.filEyeSizeMm3250, r.diagMayorMm))
 
-        // Único puente oficial del resultado.
-        val bridgeLabel3250=when {
-            r.bridgeSource3250=="PRECAL_NASAL_HALF_WALL_ESTIMATE_UNVALIDATED" ||
-                r.bridgeSource3250=="PRECAL_NASAL_SYMMETRY_ESTIMATE_ONE_SIDE" ->
-                R.string.results_frame_bridge_estimated
-            r.bridgeSource3250=="PRECAL_UNCORRECTED_NASAL_WALL_NOT_VERIFIED" ->
-                R.string.results_frame_bridge_uncorrected
-            else -> R.string.results_frame_bridge
-        }
-        cell(R.id.cellBridge, bridgeLabel3250, r.puenteMm)
+        // Two independent PHYSICAL Precal bridge labels.
+        // No fallback to FACE raw bridge, FIL curve or symmetry.
+        cell(R.id.cellBridge, R.string.results_frame_bridge_nominal,
+            r.puenteNominalMm3250,0)
+        cell(R.id.cellBridgeOma, R.string.results_frame_bridge_oma,
+            r.puenteOmaFisicoMm3250,1)
 
     }
     private fun buildMetricsText(r: MeasurementResult, orderId: String?): String {
@@ -594,7 +592,14 @@ class ResultsActivity : ComponentActivity() {
                 )
             )
 
-            appendLine("${getString(R.string.results_frame_bridge)}: ${f(r.puenteMm)} mm")
+            appendLine(getString(R.string.results_frame_bridge_nominal)+": "+
+                (if(r.puenteNominalMm3250.isFinite())
+                    String.format(Locale.US,"%.0f",r.puenteNominalMm3250)
+                    else "-")+" mm")
+            appendLine(getString(R.string.results_frame_bridge_oma)+": "+
+                (if(r.puenteOmaFisicoMm3250.isFinite())
+                    String.format(Locale.US,"%.1f",r.puenteOmaFisicoMm3250)
+                    else "-")+" mm")
 
             // 3) DNP total desde foto
             appendLine(getString(R.string.results_line_dnp_total_fmt, f(dnpTotalMm)))
