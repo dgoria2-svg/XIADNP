@@ -237,4 +237,5 @@
     <string name="results_adjust_unavailable_hint">此次拍摄不可用：未能在双眼上定位镜架。</string>
     <string name="pdf_vertex_distance_estimated_od">估算顶点距 OD</string>
     <string name="pdf_vertex_distance_estimated_oi">估算顶点距 OI</string>
+    <string name="precal_audit_bridges_fmt">标称鼻梁宽度：%1$s mm | OMA 鼻梁宽度：%2$s mm | FIL 未更改 | %3$s</string>
 </resources>
