@@ -273,6 +273,8 @@
     <string name="results_pose_bridge_not_applied">bridge not applied</string>
     <string name="results_pose_scale_unavailable">correction unavailable</string>
     <string name="results_metric_projection_title">FIL projection · experimental pose</string>
+    <string name="pdf_vertex_distance_estimated_od">Dist. vert. estimada OD</string>
+    <string name="pdf_vertex_distance_estimated_oi">Dist. vert. estimada OI</string>
 </resources>
 
 
