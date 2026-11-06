@@ -303,4 +303,23 @@
     <string name="manual_pose_fmt">共同姿态 X ×%1$.4f · Y ×%2$.4f · px/mm %3$.3f / %4$.3f</string>
     <string name="manual_adjustment_rejected">调整被拒绝：请检查 BOX 位置</string>
     <string name="manual_apply_failed">无法应用调整，请检查 BOX 后重试。</string>
+    <string name="results_row_vertex_estimated">估算顶点距</string>
+    <string name="results_frame_bridge_estimated">鼻梁宽度（估算）</string>
+    <string name="results_frame_bridge_uncorrected">鼻梁宽度（未校正）</string>
+    <string name="results_vertex_unmeasured">未测量（mm）</string>
+    <string name="results_depth_readout_fmt">顶点距：%1$s\n虹膜至鼻梁深度：%2$s（估算；标称虹膜 11.7 mm）\n深度系数：%3$s（无单位）</string>
+    <string name="results_bridge_evaluation_fmt">原始鼻梁宽度：%1$s mm\n2Z 假设：%2$s mm\n来源：%3$s</string>
+    <string name="results_bridge_mirrored">XY 镜像估算 · 仅鼻梁</string>
+    <string name="results_bridge_observed">V10 估算</string>
+    <string name="results_bridge_unavailable">不可用</string>
+    <string name="pdf_bridge_raw">原始鼻梁宽度</string>
+    <string name="pdf_bridge_evaluation_fmt">原始鼻梁宽度：%1$s · 2Z 假设：%2$s</string>
+    <string name="manual_composition_session_required">此会话没有可验证的 Precal–RGB 合成，请重新拍摄。</string>
+    <string name="results_vertex_calculated_fmt">计算顶点距（估算）\nOD：%1$s mm · OI：%2$s mm</string>
+    <string name="results_vertex_measured_fmt">顶点距：%1$s mm</string>
+    <string name="results_pose_scale_fmt">匹配比例：X %1$s%% · Y %2$s%%（%3$s）</string>
+    <string name="results_pose_bridge_applied">已应用鼻梁</string>
+    <string name="results_pose_bridge_not_applied">未应用鼻梁</string>
+    <string name="results_pose_scale_unavailable">无法校正</string>
+    <string name="results_metric_projection_title">FIL 投影 · 实验姿态</string>
 </resources>
