@@ -988,47 +988,6 @@ class ResultsPrecalActivity : ComponentActivity() {
         return c
     }
 
-    /** Parsea R=..., los rota con el ángulo y reescribe R/HBOX/VBOX/FED/CIRC. */
-    private fun applyAxisRotationToFilText(base: String, angleDeg: Float): String {
-        val lines = base.split("\n")
-        val passthrough = ArrayList<String>()
-
-        for (raw in lines) {
-            val line = raw.trim()
-            if (!line.startsWith("R=") &&
-                !line.startsWith("TRCFMT=") &&
-                !line.startsWith("A=") &&
-                !line.startsWith("HBOX=") &&
-                !line.startsWith("VBOX=") &&
-                !line.startsWith("FED=")  &&
-                !line.startsWith("EYESIZ=") &&
-                !line.startsWith("CIRC=") &&
-                line.isNotEmpty()) {
-                passthrough.add(line)
-            }
-        }
-
-        val final3250 = buildFinalFilTraceFromText3250(base, angleDeg, selectedCurveProfile3250, logEnabled3250 = true)
-            ?: return base
-        val trace = final3250.trace3250
-
-        val out = StringBuilder()
-        // 1) encabezado y todo lo que no sea R/HBOX/VBOX/FED/CIRC
-        for (l in passthrough) out.appendLine(l)
-        final3250.marker3250?.let { out.appendLine(it) }
-        // 2) R= reescritos
-        appendOmaTrace3250(out, trace)
-        out.appendLine()
-        // 3) métricas recalculadas
-        out.appendLine("CIRC=%.2f;?".format(Locale.US, trace.circMm))
-        out.appendLine("FED=%.2f;?".format(Locale.US, trace.fedMm))
-        out.appendLine("HBOX=%.2f;?".format(Locale.US, trace.hboxMm))
-        out.appendLine("VBOX=%.2f;?".format(Locale.US, trace.vboxMm))
-        out.appendLine("EYESIZ=%.2f".format(Locale.US, trace.fedMm))
-        out.appendLine()
-        return out.toString()
-    }
-
     // Single visible/exported FIL authority: the original 2D radii,
     // with the selected rotation. Never use the Z-projected geometry here.
     private fun currentFlatFilTrace3250(rotationDeg3250: Float):
@@ -1042,15 +1001,6 @@ class ResultsPrecalActivity : ComponentActivity() {
         )
     }
 
-    private fun currentFinalFilTrace3250(rotationDeg3250: Float): FilReconstruction3250.OmaTrace3250? {
-        val base3250 = buildBaseFilContent3250(orderNum = "PREVIEW")
-        return buildFinalFilTraceFromText3250(
-            base3250 = base3250,
-            rotationDeg3250 = rotationDeg3250,
-            profile3250 = selectedCurveProfile3250,
-            logEnabled3250 = false
-        )?.trace3250
-    }
     private fun currentVisualFilPtsMm3250(): List<PointF>? {
         val base3250 = buildBaseFilContent3250(orderNum = "PREVIEW")
         val r3250 = parseRFromFilText3250(base3250)
