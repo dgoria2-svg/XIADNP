@@ -49,7 +49,7 @@ object DnpOmaExporter3250 {
         }
     }
 
-    private fun buildOma3250(
+    internal fun buildOma3250(
         result3250: MeasurementResult,
         orderId3250: String,
         sourceFilText3250: String
