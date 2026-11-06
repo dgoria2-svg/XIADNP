@@ -47,7 +47,9 @@ object ManualBoxSession3250 {
         val baseFil: List<PointF>, val officialFilGlobal: List<PointF>,
         val pupil: PointF, val sourceScale: Float,
         val autoBox: Box3250, var box: Box3250 = autoBox,
-        var adjusted: Boolean = false, var confirmed: Fit3250? = null
+        var adjusted: Boolean = false, var confirmed: Fit3250? = null,
+        // Exact FLAT Precal FIL used only for displays, never for fitting.
+        val visibleFlatFilGlobal3250: List<PointF> = emptyList()
     ) {
         fun global(p: PointF)=PointF(p.x+ox,p.y+oy)
     }
@@ -142,6 +144,7 @@ object ManualBoxSession3250 {
             .put("w",e.w).put("h",e.h)
             .put("gray",zip(e.gray)).put("edge",zip(e.composedEdge3250))
             .put("fil",pts(e.baseFil)).put("official",pts(e.officialFilGlobal))
+            .put("visibleFlatFil",pts(e.visibleFlatFilGlobal3250))
             .put("pupil",point(e.pupil)).put("scale",e.sourceScale.toDouble())
             .put("box",e.autoBox.json()).put("editedBox",e.box.json())
         val j=JSONObject().put("schema",if(s.metricFrame3250==null)2 else 3)
@@ -186,7 +189,9 @@ object ManualBoxSession3250 {
             return Eye3250(o.getString("side"),o.getInt("ox"),o.getInt("oy"),
                 w,h,gray,edge,points(o.getJSONArray("fil")),
                 points(o.getJSONArray("official")),readPoint(o.getJSONArray("pupil")),
-                o.getDouble("scale").toFloat(),box,edited,edited!=box)
+                o.getDouble("scale").toFloat(),box,edited,edited!=box,
+                visibleFlatFilGlobal3250=o.optJSONArray("visibleFlatFil")
+                    ?.let(::points) ?: emptyList())
         }
         if (j.has("over")) Log.i(TAG,"LEGACY_BRIDGE_INSET_IGNORED3250 value=${j.getDouble("over")} rawBridge=true")
         Session3250(j.getInt("w"),j.getInt("h"),j.getDouble("hbox").toFloat(),
