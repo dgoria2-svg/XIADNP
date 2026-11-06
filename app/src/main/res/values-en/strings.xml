@@ -246,6 +246,7 @@
     <string name="manual_composition_session_required">This session does not preserve a verifiable Precal–RGB composition. Repeat the capture.</string>
     <string name="pdf_vertex_distance_estimated_od">Est. vertex distance OD</string>
     <string name="pdf_vertex_distance_estimated_oi">Est. vertex distance OI</string>
+    <string name="precal_audit_bridges_fmt">Nominal bridge: %1$s mm | OMA bridge: %2$s mm | FIL unchanged | %3$s</string>
 </resources>
 
 
