@@ -328,4 +328,9 @@
     <string name="billing_offer_invalid">所选优惠不可用</string>
     <string name="billing_purchase_canceled">已取消购买</string>
     <string name="billing_error_generic">无法完成 Google Play 操作</string>
+    <string name="instructions_step_number_1" translatable="false">一</string>
+    <string name="instructions_step_number_2" translatable="false">二</string>
+    <string name="instructions_step_number_3" translatable="false">三</string>
+    <string name="instructions_step_number_4" translatable="false">四</string>
+    <string name="instructions_step_number_5" translatable="false">五</string>
 </resources>
