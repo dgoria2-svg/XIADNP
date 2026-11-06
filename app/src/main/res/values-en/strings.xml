@@ -118,6 +118,8 @@
     <string name="pdf_frame_height">Height</string>
     <string name="pdf_frame_diagonal">Diagonal</string>
     <string name="pdf_bridge">Bridge</string>
+    <string name="pdf_bridge_nominal">Nominal bridge</string>
+    <string name="pdf_bridge_oma">OMA bridge</string>
     <string name="pdf_bridge_dnp">Bridge on DNP line</string>
     <string name="pdf_dnp_total">Total DNP</string>
     <string name="pdf_dnp_od">DNP OD</string>
@@ -158,6 +160,10 @@
     <string name="results_frame_b">B</string>
     <string name="results_frame_diag">Diag</string>
     <string name="results_frame_bridge">Bridge</string>
+    <string name="results_frame_bridge_nominal">Nominal bridge</string>
+    <string name="results_frame_bridge_oma">OMA bridge</string>
+    <string name="results_line_bridge_nominal_fmt">Nominal bridge: %1$s mm</string>
+    <string name="results_value_unverified">—</string>
     <string name="results_frame_bridge_dnp">Bridge at DNP</string>
     <string name="results_adjust_box">Adjust BOX limits</string>
     <string name="results_adjust_unavailable">Editable capture not available</string>
