@@ -25,7 +25,7 @@ class PrecalBridgeOutput3250Test {
         leftCorrectionMm3250=leftCorrection3250,
         rightCorrectionMm3250=rightCorrection3250,
         proposedCorrectionMm3250=leftCorrection3250+rightCorrection3250,
-        proposedFilBridgeMm3250=18.005f-leftCorrection3250-rightCorrection3250,
+        physicalOmaBridgeMm3250=internalMm3250-leftCorrection3250-rightCorrection3250,
         status3250=status3250,
         applied3250=false
     )
@@ -38,7 +38,7 @@ class PrecalBridgeOutput3250Test {
         assertEquals(16.844,values3250.omaMm3250,.001)
         assertEquals("16.8",String.format(Locale.US,"%.1f",values3250.omaMm3250))
         // It must be from PHYSICAL minimum, not the optical FIL 18.005.
-        assertEquals(16.805,physical3250().proposedFilBridgeMm3250.toDouble(),.001)
+        assertEquals(16.844,physical3250().physicalOmaBridgeMm3250.toDouble(),.001)
     }
 
     @Test fun unverifiedOrUnilateralPhysicalWallMustNotShowBridge() {
@@ -51,6 +51,25 @@ class PrecalBridgeOutput3250Test {
             physical3250(internalMm3250=Float.NaN)))
     }
 
+    @Test fun secondFrameReportsNominal17AndOma15Point5() {
+        val physical=physical3250(
+            internalMm3250=16.594f,
+            leftMm3250=1.329f,
+            rightMm3250=1.047f,
+            leftCorrection3250=.600f,
+            rightCorrection3250=.5235f)
+        val output=PrecalBridgeOutput3250.fromPhysical3250(physical)
+        assertNotNull(output)
+        assertEquals(17,output!!.nominalMm3250)
+        assertEquals(15.4705,output.omaMm3250,.001)
+        assertEquals("15.5",String.format(Locale.US,"%.1f",output.omaMm3250))
+    }
+
+    @Test fun inconsistentPhysicalOmaMustNotLeakToExports() {
+        val bad=physical3250().copy(physicalOmaBridgeMm3250=15f)
+        assertNull(PrecalBridgeOutput3250.fromPhysical3250(bad))
+    }
+
     @Test fun correctionAbove06PerSideMustNotBeUsed() {
         assertNull(PrecalBridgeOutput3250.fromPhysical3250(
             physical3250(leftCorrection3250=.7f)))
@@ -59,6 +78,7 @@ class PrecalBridgeOutput3250Test {
     @Test fun useUnroundedMeasuredMinimumForOma() {
         val got3250=PrecalBridgeOutput3250.fromPhysical3250(
             physical3250(internalMm3250=18.49f,
+                leftMm3250=1.0f,rightMm3250=1.0f,
                 leftCorrection3250=.5f,rightCorrection3250=.5f))
         assertNotNull(got3250)
         assertEquals(18,got3250!!.nominalMm3250)
