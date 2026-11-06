@@ -348,11 +348,11 @@ class DnpFilOverlayFrame3250 @JvmOverloads constructor(
         val text3250 = when {
             ready3250 ->
                 context.getString(com.dg.precaldnp.R.string.capture_auto_ready_3250)
-            distanceMm3250 == null -> "BUSCANDO ROSTRO"
-            distanceMm3250!! < autoMinDistanceMm3250 -> "ALEJATE"
-            distanceMm3250!! > autoMaxDistanceMm3250 -> "ACERCATE"
-            distanceSampleCount3250 < autoMinSamples3250 -> "MANTENE LA POSICION"
-            else -> "ALINEANDO... "
+            distanceMm3250 == null -> context.getString(com.dg.precaldnp.R.string.capture_face_searching)
+            distanceMm3250!! < autoMinDistanceMm3250 -> context.getString(com.dg.precaldnp.R.string.capture_face_move_away)
+            distanceMm3250!! > autoMaxDistanceMm3250 -> context.getString(com.dg.precaldnp.R.string.capture_face_move_closer)
+            distanceSampleCount3250 < autoMinSamples3250 -> context.getString(com.dg.precaldnp.R.string.capture_face_hold_position)
+            else -> context.getString(com.dg.precaldnp.R.string.capture_face_aligning)
         }
 
         val baseline3250 =
