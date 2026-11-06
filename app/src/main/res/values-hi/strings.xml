@@ -328,9 +328,9 @@
     <string name="billing_offer_invalid">चयनित ऑफ़र उपलब्ध नहीं है</string>
     <string name="billing_purchase_canceled">खरीद रद्द कर दी गई</string>
     <string name="billing_error_generic">Google Play प्रक्रिया पूरी नहीं हो सकी</string>
-    <string name="instructions_step_number_1" translatable="false">१</string>
-    <string name="instructions_step_number_2" translatable="false">२</string>
-    <string name="instructions_step_number_3" translatable="false">३</string>
-    <string name="instructions_step_number_4" translatable="false">४</string>
-    <string name="instructions_step_number_5" translatable="false">५</string>
+    <string name="instructions_step_number_1">१</string>
+    <string name="instructions_step_number_2">२</string>
+    <string name="instructions_step_number_3">३</string>
+    <string name="instructions_step_number_4">४</string>
+    <string name="instructions_step_number_5">५</string>
 </resources>
