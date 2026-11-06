@@ -322,7 +322,9 @@ class DnpFaceCaptureActivity : ComponentActivity() {
         val finalParsed3250 = FilParser3250.parseFromText(finalFilText3250)
         finalFilOdMm3250 = FilContourBuilder3250.buildOdFromParsed3250(finalParsed3250)
         overlay.setFilParsed3250(parsed)
+        overlay.setCalculationFilParsed3250(finalParsed3250)
         Log.i(TAG, "FACE_PREVIEW_FIL_AUTHORITY3250 visible=PRECAL_FLAT_FIL " +
+            "shotHint=PRECAL_Z_COMPENSATED_FIL " +
             "calculation=PRECAL_Z_COMPENSATED_FIL " +
             "export=PRECAL_FLAT_FIL fallback=false")
 
