@@ -11,6 +11,14 @@ on:
       - 'app/src/main/java/com/dg/precaldnp/model/PrecalFrontalPrior3250.kt'
       - 'app/src/test/java/com/dg/precaldnp/ui/PrecalPhysicalBridge3250Test.kt'
       - '.github/workflows/precal-physical-bridge.yml'
+      - 'app/src/main/java/com/dg/precaldnp/ui/PrecalBridgeOutput3250.kt'
+      - 'app/src/main/java/com/dg/precaldnp/ui/ResultsActivity.kt'
+      - 'app/src/main/java/com/dg/precaldnp/ui/ResultsPrecalActivity.kt'
+      - 'app/src/main/java/com/dg/precaldnp/ui/DnpFaceCaptureActivity.kt'
+      - 'app/src/main/java/com/dg/precaldnp/model/MeasurementResults.kt'
+      - 'app/src/main/res/layout/activity_results.xml'
+      - 'app/src/main/res/values/strings.xml'
+      - 'app/src/test/java/com/dg/precaldnp/ui/PrecalBridgeOutput3250Test.kt'
 
 jobs:
   compile-and-test-physical:
@@ -28,5 +36,9 @@ jobs:
           sed -i '/^org\.gradle\.java\.home=/d' gradle.properties
           chmod +x gradlew
           ./gradlew :app:assembleDebug --stacktrace
-      - name: Test physical bridge detector only
-        run: ./gradlew :app:testDebugUnitTest --tests 'com.dg.precaldnp.ui.PrecalPhysicalBridge3250Test' --stacktrace
+      - name: Test physical bridge and displayed nominal/OMA values
+        run: |
+          ./gradlew :app:testDebugUnitTest \
+            --tests 'com.dg.precaldnp.ui.PrecalPhysicalBridge3250Test' \
+            --tests 'com.dg.precaldnp.ui.PrecalBridgeOutput3250Test' \
+            --stacktrace
