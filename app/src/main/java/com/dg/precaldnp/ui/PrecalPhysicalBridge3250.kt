@@ -207,6 +207,10 @@ internal object PrecalPhysicalBridge3250 {
                     REQUIRED_TRACK_SPAN_MM3250
         }.sortedWith(compareByDescending<TrackState3250>{it.support3250}
             .thenByDescending{it.point3250.yPx3250-it.initialY3250}
+            // Keep the exterior edge of the same coherent physical wall.
+            // The earlier support-only tie chose an inner reflection,
+            // even when a wider observed outer boundary persisted in Y.
+            .thenByDescending{it.point3250.thicknessMm3250}
             .thenBy{it.movementCost3250})
 
         val viable3250=ArrayList<Pair<Float,List<WallRow3250>>>()
@@ -301,19 +305,14 @@ internal object PrecalPhysicalBridge3250 {
         val reliableLeft3250=reliableTracks3250(leftTracks3250)
         val reliableRight3250=reliableTracks3250(rightTracks3250)
         val paired3250=ArrayList<PhysicalPair3250>()
-        fun blackConnects3250(y3250:Int,leftOuter3250:Int,
-                              rightOuter3250:Int):Boolean {
-            if(rightOuter3250-leftOuter3250<2)return false
-            if(leftOuter3250 !in 0 until width3250 ||
-               rightOuter3250 !in 0 until width3250)return false
-            // The bridge's black corridor MUST reach the opposing white
-            // nasal pair. Do not stop at the first black after a rim.
-            for(x3250 in leftOuter3250+1 until rightOuter3250) {
-                if(binary3250[y3250*width3250+x3250].toInt()!=0)
-                    return false
-            }
-            return true
-        }
+        // The physical frame BRIDGE joins the two rims. Its material is
+        // therefore WHITE in the same binary and may cross the space between
+        // their observed nasal walls. Rejecting every row containing bridge
+        // material erased valid ~18mm measurements in real captures.
+        //
+        // Geometry must instead come from the TWO independently continuous
+        // nasal wall curves, intersected at EXACTLY the same observed Y.
+        // No interpolation, no mirrored missing wall, no FIL-derived Y.
         for(l3250 in reliableLeft3250) {
             if(!l3250.accepted3250)continue
             for(r3250 in reliableRight3250) {
@@ -333,14 +332,11 @@ internal object PrecalPhysicalBridge3250 {
                         leftRow3250.outerXPx3250)/ppm3250
                     if(inner3250<=0f||free3250<=0f||free3250>inner3250)
                         return@mapNotNull null
-                    if(!blackConnects3250(leftRow3250.yPx3250,
-                        leftRow3250.outerXPx3250,
-                        rightRow3250.outerXPx3250))
-                        return@mapNotNull null
                     Gap3250(leftRow3250.yPx3250,inner3250,free3250)
                 }
-                // A physical min needs multiple locally congruent black-
-                // connected cross-sections, not one isolated narrow row.
+                // A physical min needs multiple locally congruent
+                // SAME-Y observations, not one isolated row or a
+                // falsely required all-black bridge span.
                 val stable3250=gaps3250.filter{g3250->
                     gaps3250.count{
                         abs(it.y3250-g3250.y3250)/ppm3250<=1.5f &&
@@ -365,7 +361,9 @@ internal object PrecalPhysicalBridge3250 {
                 (strongest3250*.65f).roundToInt())
         }.minWithOrNull(compareBy<PhysicalPair3250>{
             it.minInternal3250.internal3250
-        }.thenByDescending{it.support3250})
+        }.thenByDescending{it.support3250}
+            .thenByDescending{it.left3250.thicknessMm3250+
+                it.right3250.thicknessMm3250})
         val left3250=best3250?.left3250?:leftTracks3250.first()
         val right3250=best3250?.right3250?:rightTracks3250.first()
         val minInternal3250=best3250?.minInternal3250
@@ -376,7 +374,7 @@ internal object PrecalPhysicalBridge3250 {
             else Float.NaN
         val status3250=when {
             !bilateral3250 -> "INCOMPLETE_PHYSICAL_WALLS_NO_SYMMETRY"
-            minInternal3250==null -> "NO_CONNECTED_BLACK_CORRIDOR_WITH_CONGRUENT_BILATERAL_CURVES"
+            minInternal3250==null -> "NO_SHARED_Y_WITH_CONGRUENT_BILATERAL_CURVES"
             else -> "OBSERVED_PHYSICAL_BRIDGE_AUDIT_ONLY"
         }
         return Result3250(filBridgeMm3250,left3250,right3250,
