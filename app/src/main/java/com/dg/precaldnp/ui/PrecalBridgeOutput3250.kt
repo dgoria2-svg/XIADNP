@@ -1,6 +1,8 @@
 package com.dg.precaldnp.ui
 
 import com.dg.precaldnp.model.PrecalFrontalPrior3250
+import kotlin.math.abs
+import kotlin.math.min
 import kotlin.math.roundToInt
 
 /**
@@ -41,7 +43,12 @@ internal object PrecalBridgeOutput3250 {
         // Retain the observed physical correction; never recompute an
         // alternative from face geometry or an unverified opposite side.
         val sum3250=corrL3250+corrR3250
-        val oma3250=minInternal3250-sum3250
+        val oma3250=physical3250.physicalOmaBridgeMm3250.toDouble()
+        if(abs(corrL3250-min(wallL3250*.5,.6))>.015 ||
+           abs(corrR3250-min(wallR3250*.5,.6))>.015 ||
+           !physical3250.proposedCorrectionMm3250.isFinite() ||
+           abs(sum3250-physical3250.proposedCorrectionMm3250.toDouble())>.015 ||
+           abs(oma3250-(minInternal3250-sum3250))>.015)return null
         if(!oma3250.isFinite()||oma3250<=0.0)return null
         return Values3250(minInternal3250.roundToInt(),oma3250,
             minInternal3250,sum3250)
