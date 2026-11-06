@@ -1350,6 +1350,9 @@ class DnpFaceCaptureActivity : ComponentActivity() {
                         puenteNominalMm3250=physicalBridgeLabels3250?.nominalMm3250?.toDouble()
                             ?: Double.NaN,
                         puenteOmaFisicoMm3250=physicalBridgeLabels3250?.omaMm3250
+                            ?: Double.NaN,
+                        puenteFilPlanoMm3250=frontalPrior3250?.bridgeGapMm3250
+                            ?.toDouble()?.takeIf{it.isFinite()&&it>0.0}
                             ?: Double.NaN
                     )
                     Log.i(TAG,"PRECAL_BRIDGE_METRICS3250 "+
