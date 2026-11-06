@@ -77,7 +77,8 @@ class WorkMaskMetricDiagramView3250 @JvmOverloads constructor(
             ink3250.color=color;ink3250.style=Paint.Style.STROKE;ink3250.strokeWidth=1.5f*resources.displayMetrics.density
             val p=map(a);val q=map(b);c.drawLine(p.x,p.y,q.x,q.y,ink3250)
         }
-        fun number(v:Double)=if(v.isFinite())String.format(Locale.US,"%.2f",v)else "—"
+        fun number(v:Double)=if(v.isFinite())String.format(resources.configuration.locales[0],"%.2f",v)
+            else context.getString(R.string.results_value_unverified)
         fun label(text:String,x:Float,y:Float,align:Paint.Align=Paint.Align.CENTER) {
             ink3250.style=Paint.Style.FILL;ink3250.color=Color.rgb(25,35,65)
             ink3250.textSize=10f*resources.displayMetrics.scaledDensity;ink3250.textAlign=align
@@ -122,9 +123,12 @@ class WorkMaskMetricDiagramView3250 @JvmOverloads constructor(
                 line(p,PointF(p.x,p.y+e.height3250.toFloat()),orange)
             ink3250.style=Paint.Style.FILL;ink3250.color=cyan;c.drawCircle(q.x,q.y,3f,ink3250)
             val columnX3250=if(q.x<width*.5f)width*.25f else width*.75f
-            label("${e.side3250} Ø ${number(e.diameter3250)} mm",columnX3250,44f*dp3250)
-            label("DNP ${e.side3250} ${number(e.dnp3250)} mm",columnX3250,63f*dp3250)
-            label("${context.getString(R.string.results_row_height)} ${e.side3250} ${number(e.height3250)} mm",
+            label(context.getString(R.string.results_diagram_diameter_fmt,
+                e.side3250,number(e.diameter3250)),columnX3250,44f*dp3250)
+            label(context.getString(R.string.results_diagram_dnp_fmt,
+                e.side3250,number(e.dnp3250)),columnX3250,63f*dp3250)
+            label(context.getString(R.string.results_diagram_height_fmt,
+                e.side3250,number(e.height3250)),
                 columnX3250,height-13f*dp3250)
         }
         if(bridgeDim3250.size==2) {
