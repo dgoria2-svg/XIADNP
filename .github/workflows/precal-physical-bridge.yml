@@ -19,6 +19,9 @@ on:
       - 'app/src/main/res/layout/activity_results.xml'
       - 'app/src/main/res/values/strings.xml'
       - 'app/src/test/java/com/dg/precaldnp/ui/PrecalBridgeOutput3250Test.kt'
+      - 'app/src/main/java/com/dg/precaldnp/ui/share/DnpPdfExporter3250.kt'
+      - 'app/src/main/java/com/dg/precaldnp/ui/share/DnpOmaExporter3250.kt'
+      - 'app/src/test/java/com/dg/precaldnp/ui/share/DnpOmaExporter3250Test.kt'
 
 jobs:
   compile-and-test-physical:
@@ -41,4 +44,5 @@ jobs:
           ./gradlew :app:testDebugUnitTest \
             --tests 'com.dg.precaldnp.ui.PrecalPhysicalBridge3250Test' \
             --tests 'com.dg.precaldnp.ui.PrecalBridgeOutput3250Test' \
+            --tests 'com.dg.precaldnp.ui.share.DnpOmaExporter3250Test' \
             --stacktrace
