@@ -1365,9 +1365,11 @@ class DnpFaceCaptureActivity : ComponentActivity() {
                             out.manualBoxSnapshotPath3250
                         )
                         putExtra(ResultsActivity.EXTRA_ORDER_ID_3250, orderId3250)
+                        // Exported radial OMA authority = ORIGINAL Precal FIL.
+                        // Z-compensated FIL remains FACE-only for its overlay.
                         putExtra(
                             ResultsActivity.EXTRA_FIL_URI_3250,
-                            finalFilUri3250.toString()
+                            filUri3250.toString()
                         )
                         putExtra(
                             ResultsActivity.EXTRA_FLAT_FIL_URI_3250,
