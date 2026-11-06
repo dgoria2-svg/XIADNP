@@ -182,6 +182,64 @@ class PrecalNasalThickness3250Test {
             })
     }
 
+    @Test fun nasalTrackingContinuesDownYAcrossMissingBinaryRows() {
+        val b3250=ByteArray(w3250*h3250)
+        putCircle3250(b3250,cxLeft3250,r3250)
+        putCircle3250(b3250,cxRight3250,r3250)
+        // Three REAL fragments of each outer nasal curve. The missing
+        // horizontal scan rows must not be invented or terminate tracking.
+        // Every uninterrupted fragment by itself is shorter than the
+        // required coherent Y span.
+        val bands3250=listOf(98..116,130..146,162..179)
+        for(cx3250 in listOf(cxLeft3250,cxRight3250)) {
+            for(i3250 in 0 until 25000) {
+                val t3250=2.0*PI*i3250/25000
+                val x3250=(cx3250+(r3250+12f)*cos(t3250)).roundToInt()
+                val y3250=(cy3250+(r3250+12f)*sin(t3250)).roundToInt()
+                if(x3250 in 0 until w3250 && y3250 in 0 until h3250 &&
+                    bands3250.any{y3250 in it})
+                    b3250[y3250*w3250+x3250]=1
+            }
+        }
+        val got3250=PrecalNasalThickness3250.measure3250(
+            b3250,w3250,h3250,ppm3250,
+            circle3250(cxLeft3250,r3250),
+            circle3250(cxRight3250,r3250),11f)
+        assertTrue("left=${got3250.left3250}",got3250.left3250.accepted3250)
+        assertTrue("right=${got3250.right3250}",got3250.right3250.accepted3250)
+        for(side3250 in listOf(got3250.left3250,got3250.right3250)) {
+            assertTrue(side3250.pairs3250.any{it.yPx3250<116f})
+            assertTrue(side3250.pairs3250.any{it.yPx3250>162f})
+            assertTrue("No fabricated rows",side3250.pairs3250.all{
+                pair3250->bands3250.any{pair3250.yPx3250.roundToInt() in it}
+            })
+            assertTrue(side3250.pairs3250.all{it.blackEnough3250})
+        }
+    }
+
+    @Test fun trackingMustNotBridgeAnArbitrarilyLongMissingNasalsWall() {
+        val b3250=ByteArray(w3250*h3250)
+        putCircle3250(b3250,cxLeft3250,r3250)
+        putCircle3250(b3250,cxRight3250,r3250)
+        // A long absent interval cannot be treated as observed continuity.
+        val bands3250=listOf(94..106,174..183)
+        for(i3250 in 0 until 25000) {
+            val t3250=2.0*PI*i3250/25000
+            val x3250=(cxLeft3250+(r3250+12f)*cos(t3250)).roundToInt()
+            val y3250=(cy3250+(r3250+12f)*sin(t3250)).roundToInt()
+            if(x3250 in 0 until w3250 && y3250 in 0 until h3250 &&
+                bands3250.any{y3250 in it})
+                b3250[y3250*w3250+x3250]=1
+        }
+        val got3250=PrecalNasalThickness3250.measure3250(
+            b3250,w3250,h3250,ppm3250,
+            circle3250(cxLeft3250,r3250),
+            circle3250(cxRight3250,r3250),11f)
+        assertFalse("Missing 6.8 mm of the wall must remain unverified",
+            got3250.left3250.accepted3250)
+        assertFalse(got3250.accepted3250)
+    }
+
     @Test fun negativeOrZeroSourceScaleMustBeRejected() {
         var rejected3250=false
         try {
