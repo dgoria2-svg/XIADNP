@@ -17,7 +17,7 @@ on:
       - 'app/src/main/java/com/dg/precaldnp/ui/DnpFaceCaptureActivity.kt'
       - 'app/src/main/java/com/dg/precaldnp/model/MeasurementResults.kt'
       - 'app/src/main/res/layout/activity_results.xml'
-      - 'app/src/main/res/values/strings.xml'
+      - 'app/src/main/res/values*/strings.xml'
       - 'app/src/test/java/com/dg/precaldnp/ui/PrecalBridgeOutput3250Test.kt'
       - 'app/src/main/java/com/dg/precaldnp/ui/share/DnpPdfExporter3250.kt'
       - 'app/src/main/java/com/dg/precaldnp/ui/share/DnpOmaExporter3250.kt'
