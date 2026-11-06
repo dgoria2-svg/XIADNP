@@ -88,19 +88,44 @@ class PrecalPhysicalBridge3250Test {
         assertEquals(.3f,got3250.left3250.correctionMm3250,.06f)
     }
 
-    @Test fun aContinuousBridgeReflectionCannotReplaceTheFirstPhysicalRim() {
+    @Test fun persistentWhiteBridgeObstructionIsNotAConnectedBlackGap() {
         val b3250=binary3250()
         for(y3250 in 90..230) {
-            // Persistent false white band *inside the bridge*, beyond the
-            // physical lens-facing wall. This was the actual screenshot trap.
+            // The bridge is not black-connected if this white obstacle
+            // crosses EVERY Y. A fake 18-mm answer would be unacceptable.
             for(x3250 in 266..279)put3250(b3250,x3250,y3250)
             for(x3250 in 291..303)put3250(b3250,x3250,y3250)
         }
         val got3250=read3250(b3250)
-        assertTrue(got3250.bilateral3250)
-        assertEquals("OBSERVED_PHYSICAL_BRIDGE_AUDIT_ONLY",got3250.status3250)
-        assertTrue("The inner walls must belong to the lens rim",
-            got3250.minInternalWallsMm3250>12f)
+        assertTrue(got3250.minInternalWallsMm3250.isNaN())
+        assertTrue(got3250.proposedCorrectionMm3250.isNaN())
+        assertEquals("NO_CONNECTED_BLACK_CORRIDOR_WITH_CONGRUENT_BILATERAL_CURVES",
+            got3250.status3250)
+    }
+
+    @Test fun aBlackGapReachesTheOppositeGreenPairNotJustNextBlackPixel() {
+        val b3250=binary3250()
+        // A short isolated white band appears before the real right rim.
+        // It cannot be treated as the endpoint of the black corridor.
+        for(y3250 in 90..230) {
+            for(x3250 in 303..305)put3250(b3250,x3250,y3250)
+        }
+        val got3250=read3250(b3250)
+        assertTrue(got3250.minInternalWallsMm3250.isNaN())
+        assertTrue(got3250.proposedCorrectionMm3250.isNaN())
+    }
+
+    @Test fun itDoesNotSelectSparseRightEvidenceAgainstLongLeftWall() {
+        val b3250=binary3250()
+        for(y3250 in 90..230) {
+            if(y3250 !in 90..110)
+                for(x3250 in 290..380)b3250[y3250*w3250+x3250]=0
+        }
+        val got3250=read3250(b3250)
+        assertTrue(got3250.left3250.accepted3250)
+        assertFalse(got3250.right3250.accepted3250)
+        assertTrue(got3250.minInternalWallsMm3250.isNaN())
+        assertTrue(got3250.proposedCorrectionMm3250.isNaN())
     }
 
     @Test fun independentWallsAtDifferentYDoNotGenerateAPhysicalGap() {
@@ -117,7 +142,8 @@ class PrecalPhysicalBridge3250Test {
         assertTrue(got3250.right3250.accepted3250)
         assertTrue(got3250.minInternalWallsMm3250.isNaN())
         assertTrue(got3250.proposedCorrectionMm3250.isNaN())
-        assertEquals("NO_SAME_Y_BILATERAL_WALL_GAP",got3250.status3250)
+        assertEquals("NO_CONNECTED_BLACK_CORRIDOR_WITH_CONGRUENT_BILATERAL_CURVES",
+            got3250.status3250)
     }
 
     @Test fun invalidScaleIsNeverSilentlyReplaced() {
