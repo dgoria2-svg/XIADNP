@@ -328,9 +328,9 @@
     <string name="billing_offer_invalid">العرض المحدد غير متاح</string>
     <string name="billing_purchase_canceled">تم إلغاء الشراء</string>
     <string name="billing_error_generic">تعذّر إكمال العملية عبر Google Play</string>
-    <string name="instructions_step_number_1" translatable="false">١</string>
-    <string name="instructions_step_number_2" translatable="false">٢</string>
-    <string name="instructions_step_number_3" translatable="false">٣</string>
-    <string name="instructions_step_number_4" translatable="false">٤</string>
-    <string name="instructions_step_number_5" translatable="false">٥</string>
+    <string name="instructions_step_number_1">١</string>
+    <string name="instructions_step_number_2">٢</string>
+    <string name="instructions_step_number_3">٣</string>
+    <string name="instructions_step_number_4">٤</string>
+    <string name="instructions_step_number_5">٥</string>
 </resources>
