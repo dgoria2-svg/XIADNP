@@ -2,6 +2,8 @@ package com.dg.precaldnp.billing
 
 import android.app.Activity
 import android.content.Context
+import android.util.Log
+import com.dg.precaldnp.R
 import com.android.billingclient.api.AcknowledgePurchaseParams
 import com.android.billingclient.api.BillingClient
 import com.android.billingclient.api.BillingClient.BillingResponseCode
@@ -77,7 +79,7 @@ class PlayBilling3250(
                     } else {
                         listener3250.onBillingMessage3250(
                             billingResult3250.responseCode,
-                            billingResult3250.debugMessage
+                            appContext3250.getString(R.string.billing_error_generic)
                         )
                     }
                 }
@@ -85,7 +87,7 @@ class PlayBilling3250(
                 override fun onBillingServiceDisconnected() {
                     listener3250.onBillingMessage3250(
                         BillingResponseCode.SERVICE_DISCONNECTED,
-                        "Google Play Billing desconectado"
+                        appContext3250.getString(R.string.billing_disconnected)
                     )
                 }
             }
@@ -131,7 +133,7 @@ class PlayBilling3250(
             ) {
                 listener3250.onBillingMessage3250(
                     billingResult3250.responseCode,
-                    billingResult3250.debugMessage
+                    appContext3250.getString(R.string.billing_error_generic)
                 )
                 return@queryProductDetailsAsync
             }
@@ -150,7 +152,7 @@ class PlayBilling3250(
             if (details3250 == null) {
                 listener3250.onBillingMessage3250(
                     BillingResponseCode.ITEM_UNAVAILABLE,
-                    "No se encontró la suscripción $subscriptionProductId3250 en Google Play"
+                    appContext3250.getString(R.string.billing_subscription_unavailable_fmt,subscriptionProductId3250)
                 )
                 listener3250.onBillingReady3250(
                     emptyList()
@@ -208,7 +210,7 @@ class PlayBilling3250(
                         BillingResponseCode.ITEM_UNAVAILABLE
                     )
                     .setDebugMessage(
-                        "ProductDetails todavía no disponible"
+                        appContext3250.getString(R.string.billing_product_pending)
                     )
                     .build()
 
@@ -228,7 +230,7 @@ class PlayBilling3250(
                     BillingResponseCode.DEVELOPER_ERROR
                 )
                 .setDebugMessage(
-                    "OfferToken no pertenece al producto consultado"
+                    appContext3250.getString(R.string.billing_offer_invalid)
                 )
                 .build()
         }
@@ -282,7 +284,7 @@ class PlayBilling3250(
             ) {
                 listener3250.onBillingMessage3250(
                     billingResult3250.responseCode,
-                    billingResult3250.debugMessage
+                    appContext3250.getString(R.string.billing_error_generic)
                 )
                 return@queryPurchasesAsync
             }
@@ -309,14 +311,14 @@ class PlayBilling3250(
             BillingResponseCode.USER_CANCELED -> {
                 listener3250.onBillingMessage3250(
                     BillingResponseCode.USER_CANCELED,
-                    "Compra cancelada"
+                    appContext3250.getString(R.string.billing_purchase_canceled)
                 )
             }
 
             else -> {
                 listener3250.onBillingMessage3250(
                     billingResult3250.responseCode,
-                    billingResult3250.debugMessage
+                    appContext3250.getString(R.string.billing_error_generic)
                 )
             }
         }
