@@ -112,6 +112,8 @@
     <string name="pdf_frame_height">Alto</string>
     <string name="pdf_frame_diagonal">Diagonal</string>
     <string name="pdf_bridge">Puente</string>
+    <string name="pdf_bridge_nominal">Puente nominal</string>
+    <string name="pdf_bridge_oma">Puente OMA</string>
     <string name="pdf_bridge_dnp">Puente en línea DNP</string>
     <string name="pdf_dnp_total">DNP total</string>
     <string name="pdf_dnp_od">DNP OD</string>
