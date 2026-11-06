@@ -68,11 +68,11 @@ internal object PrecalPhysicalBridge3250 {
             else (s3250[s3250.size/2-1]+s3250[s3250.size/2])*.5f
     }
 
-    private fun measureWall3250(
+    private fun measureWallTracks3250(
         bin3250:ByteArray,w3250:Int,h3250:Int,ppm3250:Float,
         originX3250:Float,halfBridgePx3250:Int,midlineX3250:Float,
         left3250:Boolean
-    ):Wall3250 {
+    ):List<Wall3250> {
         val stepPx3250=max(1,(STEP_MM3250*ppm3250).roundToInt())
         val rowCount3250=(h3250-1)/stepPx3250+1
         val missing3250=Wall3250(originX3250,Float.NaN,Float.NaN,0,
@@ -88,7 +88,7 @@ internal object PrecalPhysicalBridge3250 {
             min(mid3250-1,(originX3250+halfBridgePx3250).roundToInt())
         else max(mid3250+1,(originX3250-halfBridgePx3250).roundToInt())
         val usableEnd3250=end3250.coerceIn(0,w3250-1)
-        if((usableEnd3250-start3250)*sign3250<=0)return missing3250
+        if((usableEnd3250-start3250)*sign3250<=0)return listOf(missing3250)
 
         for(rowIndex3250 in 0 until rowCount3250) {
             val y3250=rowIndex3250*stepPx3250
@@ -123,7 +123,10 @@ internal object PrecalPhysicalBridge3250 {
                 x3250+=sign3250
             }
             finish3250()
-            rows3250.add(candidates3250)
+            // The physical wall is the FIRST qualified material found
+            // when scanning from the open lens toward the bridge.
+            // Later fragments may be plaquettes or bridge decoration.
+            rows3250.add(candidates3250.take(1))
         }
 
         // Track measured physical edges through Y; a row never acquires an
@@ -174,16 +177,18 @@ internal object PrecalPhysicalBridge3250 {
         }.sortedWith(compareBy<Pair<Float,List<WallRow3250>>>{it.first}
             .thenByDescending{it.second.size}
             .thenBy{abs(it.second[it.second.size/2].innerXPx3250-originX3250)})
-        val selected3250=viable3250.firstOrNull() ?:
-            return missing3250.copy(
-                supportRows3250=tracks3250.maxOfOrNull{it.size}?:0,
-                reason3250=if(tracks3250.isEmpty())
-                    "NO_WHITE_PAIR_MIN_0_3MM" else "NO_CONTINUOUS_OBSERVED_WALL")
-        val thicknessMm3250=selected3250.first
-        return Wall3250(originX3250,thicknessMm3250,
-            min(thicknessMm3250*.5f,MAX_CORRECTION_PER_SIDE_MM3250),
-            selected3250.second.size,rowCount3250,
-            "OBSERVED_NASAL_WALL_MIN_CONGRUENT",selected3250.second)
+        if(viable3250.isEmpty())return listOf(missing3250.copy(
+            supportRows3250=tracks3250.maxOfOrNull{it.size}?:0,
+            reason3250=if(tracks3250.isEmpty())
+                "NO_WHITE_PAIR_MIN_0_3MM" else "NO_CONTINUOUS_OBSERVED_WALL"))
+        return viable3250.map{candidate3250->
+            val thick3250=candidate3250.first
+            Wall3250(originX3250,thick3250,
+                min(thick3250*.5f,MAX_CORRECTION_PER_SIDE_MM3250),
+                candidate3250.second.size,rowCount3250,
+                "OBSERVED_NASAL_WALL_MIN_CONGRUENT",
+                candidate3250.second)
+        }
     }
 
     fun measure3250(
@@ -199,36 +204,67 @@ internal object PrecalPhysicalBridge3250 {
             filLeftNasalXPx3250<filRightNasalXPx3250)
         val halfPx3250=max(1,(filBridgeMm3250*.5f*ppm3250).roundToInt())
         val mid3250=(filLeftNasalXPx3250+filRightNasalXPx3250)*.5f
-        val left3250=measureWall3250(binary3250,width3250,height3250,
-            ppm3250,filLeftNasalXPx3250,halfPx3250,mid3250,true)
-        val right3250=measureWall3250(binary3250,width3250,height3250,
-            ppm3250,filRightNasalXPx3250,halfPx3250,mid3250,false)
+        val leftTracks3250=measureWallTracks3250(binary3250,width3250,
+            height3250,ppm3250,filLeftNasalXPx3250,halfPx3250,mid3250,true)
+        val rightTracks3250=measureWallTracks3250(binary3250,width3250,
+            height3250,ppm3250,filRightNasalXPx3250,halfPx3250,mid3250,false)
 
-        // Only the SAME directly observed Y contributes to physical distance.
-        val rightByY3250=right3250.observed3250.associateBy{it.yPx3250}
+        // Pair physical walls only at the SAME Y. Choosing the thinnest
+        // track independently on each side can pair a bridge reflection
+        // with the nasal rim and produce a fictitious physical gap.
         data class Gap3250(val y3250:Int,val internal3250:Float,val free3250:Float)
-        val gaps3250=left3250.observed3250.mapNotNull{l3250->
-            val r3250=rightByY3250[l3250.yPx3250]?:return@mapNotNull null
-            val innerMm3250=(r3250.innerXPx3250-l3250.innerXPx3250)/ppm3250
-            val freeMm3250=(r3250.outerXPx3250-l3250.outerXPx3250)/ppm3250
-            if(innerMm3250<=0f||freeMm3250<=0f||freeMm3250>innerMm3250)
-                return@mapNotNull null
-            Gap3250(l3250.yPx3250,innerMm3250,freeMm3250)
+        data class PhysicalPair3250(
+            val left3250:Wall3250,val right3250:Wall3250,
+            val minInternal3250:Gap3250,val minFree3250:Gap3250,
+            val support3250:Int
+        )
+        val paired3250=ArrayList<PhysicalPair3250>()
+        for(l3250 in leftTracks3250) {
+            if(!l3250.accepted3250)continue
+            for(r3250 in rightTracks3250) {
+                if(!r3250.accepted3250)continue
+                val byY3250=r3250.observed3250.associateBy{it.yPx3250}
+                val gaps3250=l3250.observed3250.mapNotNull {leftRow3250->
+                    val rightRow3250=byY3250[leftRow3250.yPx3250]
+                        ?:return@mapNotNull null
+                    val inner3250=(rightRow3250.innerXPx3250-
+                        leftRow3250.innerXPx3250)/ppm3250
+                    val free3250=(rightRow3250.outerXPx3250-
+                        leftRow3250.outerXPx3250)/ppm3250
+                    if(inner3250<=0f||free3250<=0f||free3250>inner3250)
+                        return@mapNotNull null
+                    Gap3250(leftRow3250.yPx3250,inner3250,free3250)
+                }
+                // At least three observed same-Y pairs in a 1.5mm vicinity.
+                val stable3250=gaps3250.filter{g3250->
+                    gaps3250.count{
+                        abs(it.y3250-g3250.y3250)/ppm3250<=1.5f
+                    }>=3
+                }
+                if(stable3250.size<3)continue
+                paired3250.add(PhysicalPair3250(l3250,r3250,
+                    stable3250.minBy{it.internal3250},
+                    stable3250.minBy{it.free3250},
+                    stable3250.size))
+            }
         }
-        // A single isolated white pixel cannot define the physical minimum:
-        // require three Y observations in a 1.5-mm local neighbourhood.
-        val stableGaps3250=gaps3250.filter{gap3250->
-            gaps3250.count{
-                abs(it.y3250-gap3250.y3250)/ppm3250<=1.5f
-            }>=3
-        }
-        val minInternal3250=stableGaps3250.minByOrNull{it.internal3250}
-        val minFree3250=stableGaps3250.minByOrNull{it.free3250}
+        // The physical minimum is primary; among equally close physical
+        // walls, prefer the thinner congruent rim pair, not the FIL position.
+        val best3250=paired3250.minWithOrNull(
+            compareBy<PhysicalPair3250>{it.minInternal3250.internal3250}
+                .thenBy{it.left3250.thicknessMm3250+
+                    it.right3250.thicknessMm3250}
+                .thenByDescending{it.support3250}
+        )
+        val left3250=best3250?.left3250?:leftTracks3250.first()
+        val right3250=best3250?.right3250?:rightTracks3250.first()
+        val minInternal3250=best3250?.minInternal3250
+        val minFree3250=best3250?.minFree3250
         val bilateral3250=left3250.accepted3250&&right3250.accepted3250
-        // Without observed bilateral walls at a common Y the correction
-        // cannot be evaluated; do not publish a deceptively complete proposal.
-        val correction3250=if(bilateral3250&&minInternal3250!=null)
-            left3250.correctionMm3250+right3250.correctionMm3250 else Float.NaN
+        // No correction may be proposed without a real bilateral same-Y gap.
+        val correction3250=if(best3250!=null)
+            left3250.correctionMm3250+right3250.correctionMm3250
+            else Float.NaN
         val status3250=when {
             !bilateral3250 -> "INCOMPLETE_PHYSICAL_WALLS_NO_SYMMETRY"
             minInternal3250==null -> "NO_SAME_Y_BILATERAL_WALL_GAP"
