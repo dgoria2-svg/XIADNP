@@ -237,4 +237,5 @@
     <string name="results_adjust_unavailable_hint">غير متاح لهذا الالتقاط: تعذّر تحديد موضع الإطار على العينين.</string>
     <string name="pdf_vertex_distance_estimated_od">مسافة الرأس التقديرية OD</string>
     <string name="pdf_vertex_distance_estimated_oi">مسافة الرأس التقديرية OI</string>
+    <string name="precal_audit_bridges_fmt">الجسر الاسمي: %1$s مم | جسر OMA: %2$s مم | FIL دون تغيير | %3$s</string>
 </resources>
