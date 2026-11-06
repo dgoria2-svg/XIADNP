@@ -71,15 +71,24 @@ internal object WorkMaskMetricDiagram3250 {
     }
 
     fun build3250(s:ManualBoxSession3250.Session3250,r:MeasurementResult):Diagram3250? {
+        // A legacy snapshot without a separately persisted flat FIL must
+        // not silently display the compensated calculation geometry.
+        if(s.od.visibleFlatFilGlobal3250.size<3||
+           s.oi.visibleFlatFilGlobal3250.size<3)return null
         val common3250=ManualBoxSession3250.composition3250(s)?:return null
         val frame3250=common3250.frame3250
+        val originalFrame3250=s.metricFrame3250?:return null
         val a3250=frame3250.toMm3250(s.midA)
         val b3250=frame3250.toMm3250(s.midB)
         fun eye3250(
-            side3250:String,poly3250:List<PointF>,p3250:PointF,real3250:Boolean,
+            side3250:String,poly3250:List<PointF>,visible3250:List<PointF>,
+            p3250:PointF,real3250:Boolean,
             dnp3250:Double,height3250:Double,diam3250:Double,r0Rad3250:Float
         ):Eye3250 {
-            val filOriginal3250=poly3250.map(frame3250::toMm3250)
+            // Flat FIL values live in the original Precal millimetre plane.
+            // Current manual BOX repositions pupils/pose but never deforms
+            // the displayed or exported flat source outline.
+            val filOriginal3250=visible3250.map(originalFrame3250::toMm3250)
             val pupilOriginal3250=if(real3250)frame3250.toMm3250(p3250)else null
             val midOriginal3250=pupilOriginal3250?.let{p3250mm->
                 if(abs(b3250.y-a3250.y)>1e-5f)
@@ -111,14 +120,16 @@ internal object WorkMaskMetricDiagram3250 {
                 point3250(midOriginal3250),point3250(bottomOriginal3250),
                 dnp3250,height3250,diam3250,r0Rad3250,doNormalize3250)
         }
-        val od3250=eye3250("OD",common3250.od3250,s.od.pupil,s.odReal,
+        val od3250=eye3250("OD",common3250.od3250,s.od.visibleFlatFilGlobal3250,
+            s.od.pupil,s.odReal,
             r.dnpOdMm,r.altOdMm,r.diamUtilOdMm,s.precalR0OdRad3250)
-        val oi3250=eye3250("OI",common3250.oi3250,s.oi.pupil,s.oiReal,
+        val oi3250=eye3250("OI",common3250.oi3250,s.oi.visibleFlatFilGlobal3250,
+            s.oi.pupil,s.oiReal,
             r.dnpOiMm,r.altOiMm,r.diamUtilOiMm,s.precalR0OiRad3250)
         val mirror3250=od3250.fil3250.map{it.x}.average()>
             oi3250.fil3250.map{it.x}.average()
         return Diagram3250(listOf(od3250,oi3250),
             s.bridgeContactsGlobal3250.map(frame3250::toMm3250),
-            r.puenteMm,a3250,b3250,mirror3250,r.bridgeSource3250)
+            r.puenteNominalMm3250,a3250,b3250,mirror3250,r.bridgeSource3250)
     }
 }
