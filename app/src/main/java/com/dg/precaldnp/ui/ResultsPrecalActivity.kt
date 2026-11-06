@@ -817,21 +817,19 @@ class ResultsPrecalActivity : ComponentActivity() {
         // R original para OMA; geometria compensada una sola vez para Face.
         val radii3250 = parseRFromFilText3250(base3250)
         if (radii3250.isEmpty()) return null
-        // SOLO los radiales R del archivo OMA permanecen sin Z.
-        // Todas las dimensiones, aun las etiquetas del archivo exportado,
-        // deben nacer del FIL fisico compensado.
-        if (curveCorrection3250 == null) {
-            Log.e(TAG, "FIL_PATH_AUTHORITY3250 valid=false reason=no_z_compensation fallback=false")
-            return null
-        }
-        val compensatedTrace3250 = buildFinalFilTraceFromText3250(
-            base3250 = base3250,
-            rotationDeg3250 = effectiveCapturedRotationDeg3250(),
-            profile3250 = selectedCurveProfile3250,
-            logEnabled3250 = true
-        )?.trace3250 ?: return null
+        // FLAT: one visible/exportable FIL independent of Z.
+        // COMPENSATED: internal FACE calculation input only, never exported.
         val trace3250 = if (compensatedForFace3250) {
-            compensatedTrace3250
+            if (curveCorrection3250 == null) {
+                Log.e(TAG, "FIL_PATH_AUTHORITY3250 valid=false reason=no_z_compensation fallback=false")
+                return null
+            }
+            buildFinalFilTraceFromText3250(
+                base3250 = base3250,
+                rotationDeg3250 = effectiveCapturedRotationDeg3250(),
+                profile3250 = selectedCurveProfile3250,
+                logEnabled3250 = true
+            )?.trace3250 ?: return null
         } else {
             FilReconstruction3250.omaTraceFromPts3250(
                 ptsMm = FilReconstruction3250.reconstructHundredths3250(radii3250).ptsMm,
@@ -894,7 +892,7 @@ class ResultsPrecalActivity : ComponentActivity() {
         val metricTrace3250 = exportTrace3250
         Log.i(TAG, "FIL_EXPORT_METRICS3250 radialSource=" +
             (if (compensatedForFace3250) "COMPENSATED_FACE" else "RAW_OMA") +
-            " dimensionSource=Z_COMPENSATED hbox=${metricTrace3250.hboxMm} " +
+            " dimensionSource=${if(compensatedForFace3250)"Z_COMPENSATED_INTERNAL" else "PRECAL_FLAT"} hbox=${metricTrace3250.hboxMm} " +
             "vbox=${metricTrace3250.vboxMm} fallback=false")
 
         val out3250 =
@@ -944,12 +942,9 @@ class ResultsPrecalActivity : ComponentActivity() {
         out3250.appendLine("FMFR=PRECAL")
         out3250.appendLine("FRAM=$orderNum")
 
-        out3250.appendLine(
-            "EYESIZ=%.2f".format(
-                Locale.US,
-                metricTrace3250.fedMm
-            )
-        )
+        // OMA EYESIZ is the nominal horizontal boxing size (integer),
+        // not the frame effective diameter FED.
+        out3250.appendLine("EYESIZ=${metricTrace3250.hboxMm.roundToInt()}")
 
         out3250.appendLine()
 
