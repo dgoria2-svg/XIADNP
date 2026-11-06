@@ -47,6 +47,9 @@ class DnpFilOverlayFrame3250 @JvmOverloads constructor(
     private var radiiMm3250: DoubleArray? = null
     private var odContourMm3250: ContourMm3250? = null
     private var oiContourMm3250: ContourMm3250? = null
+    // Invisible Z-corrected contour used ONLY for camera shot-hint boxes.
+    private var calculationOdMm3250: ContourMm3250? = null
+    private var calculationOiMm3250: ContourMm3250? = null
 
     // ====== Layout calculado ======
     private var layoutDirty3250 = true
@@ -189,6 +192,17 @@ class DnpFilOverlayFrame3250 @JvmOverloads constructor(
         postInvalidateOnAnimation()
     }
 
+    /**
+     * Hidden computation geometry. Does NOT change the displayed flat FIL,
+     * its scale, colors, or the PDF/OMA tracing.
+     */
+    fun setCalculationFilParsed3250(parsed: FilParser3250.FilRadii3250) {
+        val od3250=FilContourBuilder3250.buildOdFromParsed3250(parsed)
+        calculationOdMm3250=contourFromVision3250(od3250)
+        calculationOiMm3250=contourFromVision3250(
+            FilContourBuilder3250.flipOdToOi3250(od3250))
+    }
+
     fun getLensBoxRectPx(): Rect? {
         if (odBoxPx3250.isEmpty) return null
         return paddedRectInt3250(odBoxPx3250)
@@ -202,35 +216,37 @@ class DnpFilOverlayFrame3250 @JvmOverloads constructor(
         rotationDeg3250: Int = 0,
         workEye3250: WorkEye3250 = WorkEye3250.RIGHT_OD
     ): DnpShotHint3250? {
-        val od = odContourMm3250 ?: return null
-        val oi = oiContourMm3250 ?: return null
+        val od = calculationOdMm3250 ?: return null
+        val oi = calculationOiMm3250 ?: return null
         if (width <= 0 || height <= 0) return null
 
-        ensureLayout3250(od, oi)
+        // This hidden geometry equals the previous pre-change capture hint.
+        // Never modify the visible overlay's cached layout to calculate it.
+        val capture3250=calculateLayout3250(od,oi)
 
         return DnpShotHint3250(
             previewWidth = width,
             previewHeight = height,
 
-            leftBoxPreview = RectF(oiBoxPx3250),
-            rightBoxPreview = RectF(odBoxPx3250),
+            leftBoxPreview = RectF(capture3250.oiBox3250),
+            rightBoxPreview = RectF(capture3250.odBox3250),
 
             leftBoxReal3250 = true,
             rightBoxReal3250 = true,
 
-            leftPupilRoiPreview = paddedRectF3250(oiBoxPx3250),
-            rightPupilRoiPreview = paddedRectF3250(odBoxPx3250),
+            leftPupilRoiPreview = paddedRectF3250(capture3250.oiBox3250),
+            rightPupilRoiPreview = paddedRectF3250(capture3250.odBox3250),
 
             leftPupilRoiEstimated3250 = true,
             rightPupilRoiEstimated3250 = true,
 
-            pupilLeftPreview = PointF(oiCenterPx3250.x, oiCenterPx3250.y),
-            pupilRightPreview = PointF(odCenterPx3250.x, odCenterPx3250.y),
+            pupilLeftPreview = PointF(capture3250.oiCenter3250.x, capture3250.oiCenter3250.y),
+            pupilRightPreview = PointF(capture3250.odCenter3250.x, capture3250.odCenter3250.y),
 
             midlineXPreview3250 = midlineXOverridePx3250 ?: (width * 0.5f),
             midlineEstimated3250 = midlineXOverridePx3250 == null,
 
-            pxPerMmFace3250 = scalePxPerMm3250,
+            pxPerMmFace3250 = capture3250.scale3250,
 
             rotationDegPreview3250 = rotationDeg3250,
             isMirrored3250 = false,
@@ -414,58 +430,47 @@ class DnpFilOverlayFrame3250 @JvmOverloads constructor(
         return ContourMm3250(pts, hboxMm, vboxMm)
     }
 
+    private data class Layout3250(
+        val scale3250:Float,val odBox3250:RectF,val oiBox3250:RectF,
+        val odCenter3250:PointF,val oiCenter3250:PointF
+    )
+
+    // One identical layout formula for the visible flat outline and the
+    // invisible Z-compensated shot-hint. No geometry is shared by mutation.
+    private fun calculateLayout3250(od:ContourMm3250,oi:ContourMm3250):Layout3250 {
+        val w=width.toFloat()
+        val h=height.toFloat()
+        val marginX=w*fitMarginFrac3250
+        val marginY=h*fitMarginFrac3250
+        val availW=(w-2f*marginX).coerceAtLeast(1f)
+        val availH=(h-2f*marginY).coerceAtLeast(1f)
+        val hbox=od.hboxMm.coerceAtLeast(1e-3f)
+        val vbox=od.vboxMm.coerceAtLeast(1e-3f)
+        val scale=min(availW/(hbox*(2f+gapFracOfBoxW3250)),
+            availH/vbox).coerceAtLeast(.1f)
+        val boxW=hbox*scale
+        val boxH=vbox*scale
+        val gap=boxW*gapFracOfBoxW3250
+        val midX=midlineXOverridePx3250 ?: w*.5f
+        val cy=(h*centerYFrac3250).coerceIn(
+            marginY+boxH*.5f,h-marginY-boxH*.5f)
+        val cxL=midX-(gap*.5f+boxW*.5f)
+        val cxR=midX+(gap*.5f+boxW*.5f)
+        return Layout3250(scale,
+            RectF(cxL-boxW*.5f,cy-boxH*.5f,cxL+boxW*.5f,cy+boxH*.5f),
+            RectF(cxR-boxW*.5f,cy-boxH*.5f,cxR+boxW*.5f,cy+boxH*.5f),
+            PointF(cxL,cy),PointF(cxR,cy))
+    }
+
     private fun ensureLayout3250(od: ContourMm3250, oi: ContourMm3250) {
         if (!layoutDirty3250) return
-
-        val w = width.toFloat()
-        val h = height.toFloat()
-
-        val marginX = w * fitMarginFrac3250
-        val marginY = h * fitMarginFrac3250
-        val availW = (w - 2f * marginX).coerceAtLeast(1f)
-        val availH = (h - 2f * marginY).coerceAtLeast(1f)
-
-        val hboxMm = od.hboxMm.coerceAtLeast(1e-3f)
-        val vboxMm = od.vboxMm.coerceAtLeast(1e-3f)
-
-        // Queremos que entren DOS cajas + gap, dentro del ancho disponible
-        val totalWFactor = 2f + gapFracOfBoxW3250
-        val scaleFromW = availW / (hboxMm * totalWFactor)
-        val scaleFromH = availH / vboxMm
-        scalePxPerMm3250 = min(scaleFromW, scaleFromH).coerceAtLeast(0.1f)
-
-        val boxW = hboxMm * scalePxPerMm3250
-        val boxH = vboxMm * scalePxPerMm3250
-        val gapPx = boxW * gapFracOfBoxW3250
-
-        val midX = midlineXOverridePx3250 ?: (w * 0.5f)
-        var cy = h * centerYFrac3250
-
-        // Clamp vertical para que no se vaya de pantalla
-        val minCy = marginY + boxH * 0.5f
-        val maxCy = h - marginY - boxH * 0.5f
-        cy = cy.coerceIn(minCy, maxCy)
-
-        val cxLeft = midX - (gapPx * 0.5f + boxW * 0.5f)
-        val cxRight = midX + (gapPx * 0.5f + boxW * 0.5f)
-
-        odCenterPx3250.set(cxLeft, cy)
-        oiCenterPx3250.set(cxRight, cy)
-
-        odBoxPx3250.set(
-            cxLeft - boxW * 0.5f,
-            cy - boxH * 0.5f,
-            cxLeft + boxW * 0.5f,
-            cy + boxH * 0.5f
-        )
-        oiBoxPx3250.set(
-            cxRight - boxW * 0.5f,
-            cy - boxH * 0.5f,
-            cxRight + boxW * 0.5f,
-            cy + boxH * 0.5f
-        )
-
-        layoutDirty3250 = false
+        val value3250=calculateLayout3250(od,oi)
+        scalePxPerMm3250=value3250.scale3250
+        odCenterPx3250.set(value3250.odCenter3250.x,value3250.odCenter3250.y)
+        oiCenterPx3250.set(value3250.oiCenter3250.x,value3250.oiCenter3250.y)
+        odBoxPx3250.set(value3250.odBox3250)
+        oiBoxPx3250.set(value3250.oiBox3250)
+        layoutDirty3250=false
     }
 
     private fun buildPathFromContour3250(ptsMm: List<PointF>, centerPx: PointF): Path {
