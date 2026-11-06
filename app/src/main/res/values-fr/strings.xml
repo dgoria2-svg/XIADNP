@@ -328,4 +328,9 @@
     <string name="billing_offer_invalid">Offre sélectionnée indisponible</string>
     <string name="billing_purchase_canceled">Achat annulé</string>
     <string name="billing_error_generic">Impossible de terminer l’opération Google Play</string>
+    <string name="instructions_step_number_1" translatable="false">1</string>
+    <string name="instructions_step_number_2" translatable="false">2</string>
+    <string name="instructions_step_number_3" translatable="false">3</string>
+    <string name="instructions_step_number_4" translatable="false">4</string>
+    <string name="instructions_step_number_5" translatable="false">5</string>
 </resources>
