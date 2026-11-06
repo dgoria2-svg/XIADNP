@@ -225,7 +225,9 @@ internal object PrecalPhysicalBridge3250 {
         val minInternal3250=stableGaps3250.minByOrNull{it.internal3250}
         val minFree3250=stableGaps3250.minByOrNull{it.free3250}
         val bilateral3250=left3250.accepted3250&&right3250.accepted3250
-        val correction3250=if(bilateral3250)
+        // Without observed bilateral walls at a common Y the correction
+        // cannot be evaluated; do not publish a deceptively complete proposal.
+        val correction3250=if(bilateral3250&&minInternal3250!=null)
             left3250.correctionMm3250+right3250.correctionMm3250 else Float.NaN
         val status3250=when {
             !bilateral3250 -> "INCOMPLETE_PHYSICAL_WALLS_NO_SYMMETRY"
