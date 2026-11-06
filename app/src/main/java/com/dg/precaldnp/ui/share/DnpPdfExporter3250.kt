@@ -534,10 +534,12 @@ object DnpPdfExporter3250 {
                                 result3250.dnpOiMm
                             ),
 
-                    // Results also shows vertex estimates per eye. Neither
-                    // this PDF nor its metrics reconstructs a new Z value.
-                    "Z est. OD / OI" to
-                            vertexPair3250(result3250)
+                    // Estimated vertex distance, explicitly labeled per eye.
+                    // Reuse existing per-eye result values; no recalculation.
+                    ctx3250.getString(R.string.pdf_vertex_distance_estimated_od) to
+                            mm3250(result3250.vertexCalculatedOdMm3250),
+                    ctx3250.getString(R.string.pdf_vertex_distance_estimated_oi) to
+                            mm3250(result3250.vertexCalculatedOiMm3250)
                 ),
             sectionPaint3250 =
                 paintSection3250,
@@ -1502,14 +1504,6 @@ object DnpPdfExporter3250 {
                 R.string.results_frame_bridge_uncorrected
             else -> R.string.results_frame_bridge
         }
-
-    private fun vertexPair3250(result3250: MeasurementResult): String {
-        fun mmNoUnit3250(value3250: Double): String =
-            if (value3250.isFinite()) String.format(Locale.US,"%.2f",value3250) else "-"
-        val od3250=result3250.vertexCalculatedOdMm3250
-        val oi3250=result3250.vertexCalculatedOiMm3250
-        return "${mmNoUnit3250(od3250)} / ${mmNoUnit3250(oi3250)} mm"
-    }
 
     private fun dnpTotal3250(
         result3250: MeasurementResult
