@@ -303,4 +303,23 @@
     <string name="manual_pose_fmt">साझा स्थिति X ×%1$.4f · Y ×%2$.4f · px/mm %3$.3f / %4$.3f</string>
     <string name="manual_adjustment_rejected">समायोजन अस्वीकृत: BOX की स्थिति जाँचें</string>
     <string name="manual_apply_failed">समायोजन लागू नहीं हुआ। BOX जाँचें और फिर प्रयास करें।</string>
+    <string name="results_row_vertex_estimated">अनुमानित वर्टेक्स दूरी</string>
+    <string name="results_frame_bridge_estimated">ब्रिज (अनुमानित)</string>
+    <string name="results_frame_bridge_uncorrected">ब्रिज (बिना सुधार)</string>
+    <string name="results_vertex_unmeasured">मापा नहीं गया (mm)</string>
+    <string name="results_depth_readout_fmt">वर्टेक्स दूरी: %1$s\nआईरिस–ब्रिज गहराई: %2$s (अनुमान; नाममात्र आईरिस 11.7 mm)\nगहराई गुणांक: %3$s (इकाई रहित)</string>
+    <string name="results_bridge_evaluation_fmt">मूल ब्रिज: %1$s mm\n2Z परिकल्पना: %2$s mm\nस्रोत: %3$s</string>
+    <string name="results_bridge_mirrored">XY प्रतिबिंब अनुमान · केवल ब्रिज</string>
+    <string name="results_bridge_observed">V10 अनुमान</string>
+    <string name="results_bridge_unavailable">उपलब्ध नहीं</string>
+    <string name="pdf_bridge_raw">मूल ब्रिज</string>
+    <string name="pdf_bridge_evaluation_fmt">मूल ब्रिज: %1$s · 2Z परिकल्पना: %2$s</string>
+    <string name="manual_composition_session_required">इस सत्र में सत्यापित Precal–RGB संयोजन नहीं है। दोबारा कैप्चर करें।</string>
+    <string name="results_vertex_calculated_fmt">गणना की गई वर्टेक्स दूरी (अनुमानित)\nOD: %1$s mm · OI: %2$s mm</string>
+    <string name="results_vertex_measured_fmt">वर्टेक्स दूरी: %1$s mm</string>
+    <string name="results_pose_scale_fmt">मिलान स्केल: X %1$s%% · Y %2$s%% (%3$s)</string>
+    <string name="results_pose_bridge_applied">ब्रिज लागू</string>
+    <string name="results_pose_bridge_not_applied">ब्रिज लागू नहीं</string>
+    <string name="results_pose_scale_unavailable">सुधार उपलब्ध नहीं</string>
+    <string name="results_metric_projection_title">FIL प्रक्षेपण · प्रयोगात्मक स्थिति</string>
 </resources>
