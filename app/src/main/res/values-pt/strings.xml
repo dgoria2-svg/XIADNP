@@ -242,4 +242,6 @@
     <string name="results_pose_bridge_not_applied">ponte não aplicada</string>
     <string name="results_pose_scale_unavailable">correção indisponível</string>
     <string name="results_metric_projection_title">Projeção FIL · pose experimental</string>
+    <string name="pdf_vertex_distance_estimated_od">Dist. ao vértice est. OD</string>
+    <string name="pdf_vertex_distance_estimated_oi">Dist. ao vértice est. OI</string>
 </resources>
