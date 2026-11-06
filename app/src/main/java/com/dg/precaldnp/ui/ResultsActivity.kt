@@ -76,7 +76,7 @@ class ResultsActivity : ComponentActivity() {
                 ManualBoxActivity3250.EXTRA_FINAL_URI_3250
             )
             if (corrected3250 == null || uriText3250.isNullOrBlank()) {
-                Toast.makeText(this, "No se aplicÃ³ el ajuste", Toast.LENGTH_LONG).show()
+                Toast.makeText(this, getString(R.string.results_adjust_not_applied), Toast.LENGTH_LONG).show()
                 return@registerForActivityResult
             }
             val updatedUri3250 = parseUriForView(uriText3250)
@@ -181,7 +181,7 @@ class ResultsActivity : ComponentActivity() {
             if (base3250 == null || snapshot3250.isNullOrBlank() ||
                 !File(snapshot3250).isFile
             ) {
-                Toast.makeText(this, "Captura editable no disponible", Toast.LENGTH_LONG).show()
+                Toast.makeText(this, getString(R.string.results_editable_capture_unavailable), Toast.LENGTH_LONG).show()
                 return@setOnClickListener
             }
             manualEditLauncher3250.launch(
