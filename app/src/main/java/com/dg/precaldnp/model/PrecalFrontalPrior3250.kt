@@ -64,7 +64,7 @@ data class PrecalFrontalPrior3250(
         val leftCorrectionMm3250: Float,
         val rightCorrectionMm3250: Float,
         val proposedCorrectionMm3250: Float,
-        val proposedFilBridgeMm3250: Float,
+        val physicalOmaBridgeMm3250: Float,
         val status3250: String,
         val applied3250: Boolean = false
     ) : Serializable
