@@ -593,14 +593,16 @@ class ResultsActivity : ComponentActivity() {
                 )
             )
 
-            appendLine(getString(R.string.results_frame_bridge_nominal)+": "+
-                (if(r.puenteNominalMm3250.isFinite())
-                    String.format(Locale.US,"%.0f",r.puenteNominalMm3250)
-                    else "-")+" mm")
-            appendLine(getString(R.string.results_frame_bridge_oma)+": "+
-                (if(r.puenteOmaFisicoMm3250.isFinite())
-                    String.format(Locale.US,"%.1f",r.puenteOmaFisicoMm3250)
-                    else "-")+" mm")
+            val missingBridge3250=getString(R.string.results_value_unverified)
+            appendLine(getString(R.string.results_line_bridge_nominal_fmt,
+                if(r.puenteNominalMm3250.isFinite())
+                    r.puenteNominalMm3250.toInt().toString()
+                else missingBridge3250))
+            appendLine(getString(R.string.results_line_bridge_oma_fmt,
+                if(r.puenteOmaFisicoMm3250.isFinite())
+                    String.format(resources.configuration.locales[0],
+                        "%.1f",r.puenteOmaFisicoMm3250)
+                else missingBridge3250))
 
             // 3) DNP total desde foto
             appendLine(getString(R.string.results_line_dnp_total_fmt, f(dnpTotalMm)))
