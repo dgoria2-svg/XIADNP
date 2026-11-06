@@ -322,6 +322,12 @@
     <string name="results_pose_bridge_not_applied">bridge not applied</string>
     <string name="results_pose_scale_unavailable">correction unavailable</string>
     <string name="results_metric_projection_title">FIL projection · experimental pose</string>
+    <string name="billing_disconnected">Google Play purchases service disconnected</string>
+    <string name="billing_subscription_unavailable_fmt">Subscription %1$s is not available on Google Play</string>
+    <string name="billing_product_pending">Subscription information is not available yet</string>
+    <string name="billing_offer_invalid">The selected offer is unavailable</string>
+    <string name="billing_purchase_canceled">Purchase canceled</string>
+    <string name="billing_error_generic">Could not complete the Google Play operation</string>
 </resources>
 
 
