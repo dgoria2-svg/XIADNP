@@ -299,7 +299,7 @@ object PrecalFrontalPriorCapture3250 {
             "rightCorrectionMm=${physicalMm3250(physical3250?.right3250?.correctionMm3250)} "+
             "filMinusInternalMm=${physicalMm3250(physical3250?.filMinusInternalMm3250)} "+
             "proposedTotalCorrectionMm=${physicalMm3250(physical3250?.proposedCorrectionMm3250)} "+
-            "proposedBridgeMm=${physicalMm3250(physical3250?.proposedFilBridgeMm3250)} "+
+            "physicalOmaMm=${physicalMm3250(physical3250?.physicalOmaBridgeMm3250)} "+
             "status=${physical3250?.status3250?:"MEASUREMENT_UNAVAILABLE"} "+
             "applied=false filUnchanged=true faceUnchanged=true")
         val rawDebug3250=rawForNasalDebug3250
@@ -438,7 +438,7 @@ object PrecalFrontalPriorCapture3250 {
             .put("rightCorrectionMm",jsonMm3250(physical3250?.right3250?.correctionMm3250))
             .put("correctionCapPerSideMm",0.6)
             .put("proposedTotalCorrectionMm",jsonMm3250(physical3250?.proposedCorrectionMm3250))
-            .put("proposedFilBridgeMm",jsonMm3250(physical3250?.proposedFilBridgeMm3250))
+            .put("physicalOmaBridgeMm",jsonMm3250(physical3250?.physicalOmaBridgeMm3250))
             .put("leftSupportRows",physical3250?.left3250?.supportRows3250?:0)
             .put("rightSupportRows",physical3250?.right3250?.supportRows3250?:0)
             .put("leftReason",physical3250?.left3250?.reason3250?:"NOT_MEASURED")
@@ -474,7 +474,7 @@ object PrecalFrontalPriorCapture3250 {
                     p3250.minNasalFreeMm3250,p3250.filMinusInternalMm3250,
                     p3250.left3250.thicknessMm3250,p3250.right3250.thicknessMm3250,
                     p3250.left3250.correctionMm3250,p3250.right3250.correctionMm3250,
-                    p3250.proposedCorrectionMm3250,p3250.proposedFilBridgeMm3250,
+                    p3250.proposedCorrectionMm3250,p3250.physicalOmaBridgeMm3250,
                     p3250.status3250,applied3250=false)
             })
         Log.d("PRECAL_FRONT_PRIOR3250","saved=true view=INTERNAL size=${w3250}x$h3250 referencePxmm=$referencePpm3250 tracePxmm=${trace3250.pxPerMm} "+
