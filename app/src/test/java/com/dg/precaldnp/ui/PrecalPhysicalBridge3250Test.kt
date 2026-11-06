@@ -76,7 +76,7 @@ class PrecalPhysicalBridge3250Test {
     @Test fun isolatedWhiteCannotChangePhysicalMinimum() {
         val b3250=binary3250()
         // False one-row nasal reflections inside the physical gap.
-        for(x3250 in 272..284)put3250(b3250,x3250,160)
+        for(x3250 in 272..284)put3250(b3250,x3250,159)
         val got3250=read3250(b3250)
         assertTrue(got3250.bilateral3250)
         assertTrue("outlier is not the physical wall",got3250.minNasalFreeMm3250>7f)
