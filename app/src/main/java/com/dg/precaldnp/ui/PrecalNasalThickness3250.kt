@@ -233,11 +233,11 @@ internal object PrecalNasalThickness3250 {
                 pairs3250=rejected3250
             )
         }
-        // Follow the two observed borders progressively, one scan row at a time.
-        // A single fixed FIL-relative offset cannot describe the real curved
-        // nasal wall: it splits a correct arc into 2-7 isolated rows.
-        // Each step must be supported by real binary WHITE/BLACK evidence;
-        // no curve pixels or missing rows are fabricated.
+        // Keep following the SAME nasal pair in Y after brief gaps in the
+        // observed binary. The horizontal WHITE/BLACK evidence and FIL anchor
+        // are unchanged; skipped rows never become synthetic observations.
+        // This is a tracking gap, NOT a limit on the Y sweep (already full crop).
+        val maxTrackingGapRows3250=(4f/ROW_STEP_MM3250).roundToInt()
         val tracks3250=ArrayList<Track3250>()
         val visited3250=HashSet<String>()
         fun trackFrom3250(seed3250:Pair3250):Track3250 {
@@ -250,11 +250,19 @@ internal object PrecalNasalThickness3250 {
                 var current3250=seed3250
                 while(true) {
                     var next3250:Pair3250?=null
-                    var bestCost3250=Float.POSITIVE_INFINITY
-                    for(gap3250 in 1..2) {
+                    // Prefer the nearest observed scan row. If it is missing,
+                    // continue searching Y up to 4 mm with no fabricated row.
+                    // Preserve a tight WIDTH gate across the gap: a remote
+                    // bridge/plate must not be joined as a nasal rim.
+                    for(gap3250 in 1..maxTrackingGapRows3250) {
                         val nextRow3250=current3250.row3250+
                             direction3250*gap3250
                         if(nextRow3250 !in allRows3250.indices)break
+                        val travelMm3250=gap3250*ROW_STEP_MM3250
+                        val movementLimit3250=.45f+1.4f*travelMm3250
+                        val widthLimit3250=.55f
+                        var bestInRow3250:Pair3250?=null
+                        var bestCost3250=Float.POSITIVE_INFINITY
                         for(candidate3250 in allRows3250[nextRow3250]) {
                             val deltaInner3250=abs(candidate3250.innerXPx3250-
                                 current3250.innerXPx3250)/ppm3250
@@ -262,16 +270,19 @@ internal object PrecalNasalThickness3250 {
                                 current3250.outerXPx3250)/ppm3250
                             val deltaWidth3250=abs(candidate3250.widthMm3250-
                                 current3250.widthMm3250)
-                            val movementLimit3250=1.15f*gap3250
                             if(deltaInner3250>movementLimit3250 ||
                                deltaOuter3250>movementLimit3250 ||
-                               deltaWidth3250>.55f*gap3250)continue
+                               deltaWidth3250>widthLimit3250)continue
                             val cost3250=deltaInner3250+deltaOuter3250+
-                                1.5f*deltaWidth3250+(gap3250-1)*.5f
+                                1.5f*deltaWidth3250
                             if(cost3250<bestCost3250) {
                                 bestCost3250=cost3250
-                                next3250=candidate3250
+                                bestInRow3250=candidate3250
                             }
+                        }
+                        if(bestInRow3250!=null) {
+                            next3250=bestInRow3250
+                            break
                         }
                     }
                     if(next3250==null)break
