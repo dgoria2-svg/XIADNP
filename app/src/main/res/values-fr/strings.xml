@@ -235,4 +235,6 @@
     <string name="capture_auto_closer_3250">Rapprochez un peu le téléphone</string>
     <string name="capture_auto_hold_3250">Ne bougez pas</string>
     <string name="results_adjust_unavailable_hint">Indisponible pour cette capture : la monture n’a pas pu être localisée sur les deux yeux.</string>
+    <string name="pdf_vertex_distance_estimated_od">Dist. au sommet est. OD</string>
+    <string name="pdf_vertex_distance_estimated_oi">Dist. au sommet est. OI</string>
 </resources>
