@@ -298,8 +298,8 @@ class DnpFaceCaptureActivity : ComponentActivity() {
         }
 
         val parsed = FilParser3250.parseFromText(filText)
-        // El FIL plano se conserva solo para exportacion radial OMA/auditoria.
-        // El overlay usa exclusivamente el FIL final compensado.
+        // Un solo FIL visible/exportado: plano de Precal.
+        // Z-compensado: exclusivamente para calce y metricas internas.
         val od = FilContourBuilder3250.buildOdFromParsed3250(parsed)
         val oi = FilContourBuilder3250.flipOdToOi3250(od)
         filOdMm3250 = od
@@ -321,8 +321,10 @@ class DnpFaceCaptureActivity : ComponentActivity() {
 
         val finalParsed3250 = FilParser3250.parseFromText(finalFilText3250)
         finalFilOdMm3250 = FilContourBuilder3250.buildOdFromParsed3250(finalParsed3250)
-        overlay.setFilParsed3250(finalParsed3250)
-        Log.i(TAG, "FACE_PREVIEW_FIL_AUTHORITY3250 source=PRECAL_FINAL_FIL fallback=false")
+        overlay.setFilParsed3250(parsed)
+        Log.i(TAG, "FACE_PREVIEW_FIL_AUTHORITY3250 visible=PRECAL_FLAT_FIL " +
+            "calculation=PRECAL_Z_COMPENSATED_FIL " +
+            "export=PRECAL_FLAT_FIL fallback=false")
 
         Log.d(
             TAG,
@@ -1366,7 +1368,7 @@ class DnpFaceCaptureActivity : ComponentActivity() {
                         )
                         putExtra(ResultsActivity.EXTRA_ORDER_ID_3250, orderId3250)
                         // Exported radial OMA authority = ORIGINAL Precal FIL.
-                        // Z-compensated FIL remains FACE-only for its overlay.
+                        // Z-compensated FIL remains internal to FACE calculations.
                         putExtra(
                             ResultsActivity.EXTRA_FIL_URI_3250,
                             filUri3250.toString()
