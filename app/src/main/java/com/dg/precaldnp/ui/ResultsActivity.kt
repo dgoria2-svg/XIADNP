@@ -548,8 +548,9 @@ class ResultsActivity : ComponentActivity() {
             val view = findViewById<View>(id)
             view.findViewById<TextView>(R.id.tvCellLabel).setText(label)
             view.findViewById<TextView>(R.id.tvCellValue).text =
-                if(value.isFinite())String.format(Locale.US,
-                    "%.${decimals3250}f",value)else "-"
+                if(value.isFinite())String.format(resources.configuration.locales[0],
+                    "%.${decimals3250}f",value)
+                else getString(R.string.results_value_unverified)
         }
 
         cell(R.id.cellA, R.string.results_frame_a,
