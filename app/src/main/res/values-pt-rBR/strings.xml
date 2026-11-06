@@ -235,4 +235,6 @@
     <string name="capture_auto_closer_3250">Aproxime um pouco o telefone</string>
     <string name="capture_auto_hold_3250">Fique parado</string>
     <string name="results_adjust_unavailable_hint">Indisponível nesta captura: não foi possível localizar a armação nos dois olhos.</string>
+    <string name="pdf_vertex_distance_estimated_od">Dist. ao vértice est. OD</string>
+    <string name="pdf_vertex_distance_estimated_oi">Dist. ao vértice est. OI</string>
 </resources>
