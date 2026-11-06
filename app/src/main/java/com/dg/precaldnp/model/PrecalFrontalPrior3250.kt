@@ -32,11 +32,11 @@ data class PrecalFrontalPrior3250(
     // Measured ONCE on the original normalized Precal binary, before FACE.
     // The symmetrical one-side estimate is identified separately in status.
     val nasalMeasurement3250: NasalMeasurement3250? = null,
-    // Observed PHYSICAL nasal walls, independent of FIL-Y and FACE RGB.
-    // Audit candidate only: never silently overrides the optical FIL bridge.
-    val physicalBridge3250: PhysicalBridge3250? = null,
     // Geometry belongs to the flash-ON frontal exposure, never the separate FIL exposure.
-    val fullPhotoGeometry3250: PhotoProjectionGeometry3250? = null
+    val fullPhotoGeometry3250: PhotoProjectionGeometry3250? = null,
+    // Observed PHYSICAL nasal walls, independent of FIL-Y and FACE RGB.
+    // Keep the new optional argument LAST so old positional constructors work.
+    val physicalBridge3250: PhysicalBridge3250? = null
 ) : Serializable {
     data class NasalSide3250(
         val thicknessMm3250: Float,
