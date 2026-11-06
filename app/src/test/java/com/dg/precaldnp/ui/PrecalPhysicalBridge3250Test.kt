@@ -53,7 +53,8 @@ class PrecalPhysicalBridge3250Test {
         assertEquals(.6f,result3250.left3250.correctionMm3250,.0001f)
         assertEquals(.6f,result3250.right3250.correctionMm3250,.0001f)
         assertEquals(1.2f,result3250.proposedCorrectionMm3250,.001f)
-        assertEquals(11.8f,result3250.proposedFilBridgeMm3250,.001f)
+        assertEquals(result3250.minInternalWallsMm3250-1.2f,
+            result3250.physicalOmaBridgeMm3250,.001f)
         assertTrue(result3250.minInternalWallsMm3250 in 12f..13f)
         assertTrue(result3250.minNasalFreeMm3250<result3250.minInternalWallsMm3250)
         assertTrue(result3250.minInternalAtYPx3250>0)
