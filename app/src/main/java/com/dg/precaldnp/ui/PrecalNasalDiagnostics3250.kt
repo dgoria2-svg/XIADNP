@@ -102,8 +102,8 @@ internal object PrecalNasalDiagnostics3250 {
                 c3250.drawColor(Color.BLACK)
                 c3250.drawBitmap(rawBmp3250,0f,75f,null)
                 fil3250(c3250,fils3250,1f,0f,75f)
-                caption3250(c3250,"PRECAL ORIGINAL + FIL UBICADO",8f,27f)
-                caption3250(c3250,"Fuente: binario frontal, sin transformar el FIL",
+                caption3250(c3250,ctx3250.getString(com.dg.precaldnp.R.string.precal_diag_original_title),8f,27f)
+                caption3250(c3250,ctx3250.getString(com.dg.precaldnp.R.string.precal_diag_original_source),
                     8f,54f,Color.LTGRAY,14f)
                 results3250.add(save3250(ctx3250,first3250,
                     "${PREFIX3250}_01_FIL_EN_PRECAL_${stamp3250}.png"))
@@ -113,8 +113,8 @@ internal object PrecalNasalDiagnostics3250 {
                 val c3250=Canvas(second3250)
                 c3250.drawColor(Color.BLACK)
                 c3250.drawBitmap(cleanedBmp3250,0f,75f,null)
-                caption3250(c3250,"PRECAL MASCARA RECORTADA",8f,27f)
-                caption3250(c3250,"180 x 80 mm; veto de marco y cruces",8f,54f,Color.LTGRAY,14f)
+                caption3250(c3250,ctx3250.getString(com.dg.precaldnp.R.string.precal_diag_mask_title),8f,27f)
+                caption3250(c3250,ctx3250.getString(com.dg.precaldnp.R.string.precal_diag_mask_detail),8f,54f,Color.LTGRAY,14f)
                 results3250.add(save3250(ctx3250,second3250,
                     "${PREFIX3250}_02_MASCARA_RECORTADA_${stamp3250}.png"))
             } finally {second3250.recycle()}
@@ -140,11 +140,11 @@ internal object PrecalNasalDiagnostics3250 {
                 val c3250=Canvas(third3250)
                 c3250.drawColor(Color.BLACK)
                 caption3250(c3250,if(physical3250!=null)
-                    "PRECAL / PAREDES FISICAS DEL PUENTE (FIL SOLO X)"
-                    else "PRECAL / MODELO NASAL ANTERIOR NO FISICO",12f,27f)
+                    ctx3250.getString(com.dg.precaldnp.R.string.precal_diag_physical_title)
+                    else ctx3250.getString(com.dg.precaldnp.R.string.precal_diag_legacy_title),12f,27f)
                 caption3250(c3250,if(physical3250!=null)
-                    "Amarillo=X inicial | Cian=interior | Magenta=exterior | Verde=espesor real"
-                    else "Sin auditoria fisica; se muestra detector anterior",
+                    ctx3250.getString(com.dg.precaldnp.R.string.precal_diag_legend)
+                    else ctx3250.getString(com.dg.precaldnp.R.string.precal_diag_legacy_subtitle),
                     12f,54f,Color.LTGRAY,15f)
                 val src3250=Rect(xMin3250.toInt(),yMin3250.toInt(),
                     xMax3250.toInt().coerceAtLeast(xMin3250.toInt()+1),
@@ -228,7 +228,7 @@ internal object PrecalNasalDiagnostics3250 {
                 }
                 fun mm3250(value3250:Float)=
                     if(value3250.isFinite())String.format(java.util.Locale.US,
-                        "%.3f",value3250)else "NO VERIFICADO"
+                        "%.3f",value3250)else ctx3250.getString(com.dg.precaldnp.R.string.results_value_unverified)
                 val l3250=measured3250.left3250
                 val r3250=measured3250.right3250
                 caption3250(c3250,"Aro L: ${mm3250(l3250.thicknessMm3250)} mm | " +
