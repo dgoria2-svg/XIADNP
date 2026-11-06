@@ -231,21 +231,27 @@ internal object PrecalNasalDiagnostics3250 {
                         "%.3f",value3250)else ctx3250.getString(com.dg.precaldnp.R.string.results_value_unverified)
                 val l3250=measured3250.left3250
                 val r3250=measured3250.right3250
-                caption3250(c3250,"Aro L: ${mm3250(l3250.thicknessMm3250)} mm | " +
-                    "${l3250.supportRows3250}/${l3250.testedRows3250} ${if(l3250.accepted3250) "ACEPTADO" else "RECHAZADO"}",
+                caption3250(c3250,ctx3250.getString(com.dg.precaldnp.R.string.precal_diag_legacy_wall_fmt,
+                    ctx3250.getString(com.dg.precaldnp.R.string.precal_diag_left),
+                    mm3250(l3250.thicknessMm3250),l3250.supportRows3250,l3250.testedRows3250,
+                    ctx3250.getString(if(l3250.accepted3250)com.dg.precaldnp.R.string.precal_diag_accepted
+                        else com.dg.precaldnp.R.string.precal_diag_rejected)),
                     12f,thirdH3250-136f,Color.CYAN,16f)
-                caption3250(c3250,"L motivo: ${l3250.reason3250}",
+                caption3250(c3250,ctx3250.getString(com.dg.precaldnp.R.string.precal_diag_technical_details),
                     12f,thirdH3250-111f,Color.LTGRAY,14f)
-                caption3250(c3250,"Aro R: ${mm3250(r3250.thicknessMm3250)} mm | " +
-                    "${r3250.supportRows3250}/${r3250.testedRows3250} ${if(r3250.accepted3250) "ACEPTADO" else "RECHAZADO"}",
+                caption3250(c3250,ctx3250.getString(com.dg.precaldnp.R.string.precal_diag_legacy_wall_fmt,
+                    ctx3250.getString(com.dg.precaldnp.R.string.precal_diag_right),
+                    mm3250(r3250.thicknessMm3250),r3250.supportRows3250,r3250.testedRows3250,
+                    ctx3250.getString(if(r3250.accepted3250)com.dg.precaldnp.R.string.precal_diag_accepted
+                        else com.dg.precaldnp.R.string.precal_diag_rejected)),
                     12f,thirdH3250-85f,Color.MAGENTA,16f)
-                caption3250(c3250,"R motivo: ${r3250.reason3250}",
+                caption3250(c3250,ctx3250.getString(com.dg.precaldnp.R.string.precal_diag_technical_details),
                     12f,thirdH3250-60f,Color.LTGRAY,14f)
-                caption3250(c3250,"Puente FIL: ${mm3250(measured3250.bridgePrecalMm3250)} | " +
-                    "Negro obligatorio: > ${mm3250(measured3250.bridgePrecalMm3250*.5f)} mm",
+                caption3250(c3250,ctx3250.getString(com.dg.precaldnp.R.string.precal_diag_legacy_fil_fmt,
+                    mm3250(measured3250.bridgePrecalMm3250)),
                     12f,thirdH3250-35f,Color.WHITE,14f)
-                caption3250(c3250,"Resta: ${mm3250(measured3250.correctionMm3250)} | " +
-                    "Estado: ${measured3250.status3250}",
+                caption3250(c3250,ctx3250.getString(com.dg.precaldnp.R.string.precal_diag_legacy_correction_fmt,
+                    mm3250(measured3250.correctionMm3250)),
                     12f,thirdH3250-15f,Color.WHITE,14f)
                 } else {
                     val physicalSpans3250=Paint(Paint.ANTI_ALIAS_FLAG).apply{
