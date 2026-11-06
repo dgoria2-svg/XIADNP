@@ -387,7 +387,7 @@ class PlayBilling3250(
             ) {
                 listener3250.onBillingMessage3250(
                     result3250.responseCode,
-                    result3250.debugMessage
+                    appContext3250.getString(R.string.billing_error_generic)
                 )
             }
         }
