@@ -237,4 +237,5 @@
     <string name="results_adjust_unavailable_hint">Indisponible pour cette capture : la monture n’a pas pu être localisée sur les deux yeux.</string>
     <string name="pdf_vertex_distance_estimated_od">Dist. au sommet est. OD</string>
     <string name="pdf_vertex_distance_estimated_oi">Dist. au sommet est. OI</string>
+    <string name="precal_audit_bridges_fmt">Pont nominal : %1$s mm | Pont OMA : %2$s mm | FIL inchangé | %3$s</string>
 </resources>
