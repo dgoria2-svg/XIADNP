@@ -196,6 +196,7 @@ object PrecalFrontalPriorCapture3250 {
             normalization3250.fit3250(right3250)
         )
         var measuredNasalDebug3250:PrecalNasalThickness3250.Estimate3250?=null
+        var physicalNasalDebug3250:PrecalPhysicalBridge3250.Result3250?=null
         var placedFilDebug3250:List<List<PrecalNasalThickness3250.Point3250>>?=null
         var rawForNasalDebug3250:ByteArray?=null
         val nasalMeasurement3250=runCatching {
@@ -221,6 +222,19 @@ object PrecalFrontalPriorCapture3250 {
                 }
             }
             placedFilDebug3250=filContours3250
+            // FIL contributes only projected nasal X, never its Y nor a
+            // prescribed rim position. The physical measurement is audit-only.
+            physicalNasalDebug3250=runCatching {
+                PrecalPhysicalBridge3250.measure3250(
+                    rawNormalized3250,normalization3250.width3250,
+                    normalization3250.height3250,referencePpm3250,
+                    filContours3250[0].maxOf{it.x3250},
+                    filContours3250[1].minOf{it.x3250},
+                    bridge3250.boxingGapMm3250)
+            }.onFailure{t3250->
+                Log.e("PRECAL_PHYSICAL_BRIDGE3250",
+                    "stage=PRECAL failed=true source=ORIGINAL_NORMALIZED_FRONT_RAW_BINARY",t3250)
+            }.getOrNull()
             val measured3250=PrecalNasalThickness3250.measure3250(
                 rawNormalized3250,normalization3250.width3250,
                 normalization3250.height3250,referencePpm3250,
@@ -267,6 +281,27 @@ object PrecalFrontalPriorCapture3250 {
             "status=${nasalMeasurement3250?.status3250 ?: "MEASUREMENT_EXCEPTION"} "+
             "repeatedDuringFace=false filUnchanged=true")
 
+        val physical3250=physicalNasalDebug3250
+        fun physicalMm3250(v3250:Float?):String=
+            v3250?.takeIf{it.isFinite()}?.toString()?:"UNVERIFIED"
+        Log.i("PRECAL_PHYSICAL_BRIDGE3250",
+            "stage=PRECAL source=ORIGINAL_NORMALIZED_FRONT_RAW_BINARY "+
+            "filOnlyX=true filYUsed=false fullCropY=true "+
+            "opticalFilBridgeMm=${bridge3250.boxingGapMm3250} "+
+            "minInternalWallsMm=${physicalMm3250(physical3250?.minInternalWallsMm3250)} "+
+            "minInternalYpx=${physical3250?.minInternalAtYPx3250} "+
+            "minNasalFreeMm=${physicalMm3250(physical3250?.minNasalFreeMm3250)} "+
+            "leftWidthMm=${physicalMm3250(physical3250?.left3250?.thicknessMm3250)} "+
+            "rightWidthMm=${physicalMm3250(physical3250?.right3250?.thicknessMm3250)} "+
+            "leftSupport=${physical3250?.left3250?.supportRows3250} "+
+            "rightSupport=${physical3250?.right3250?.supportRows3250} "+
+            "leftCorrectionMm=${physicalMm3250(physical3250?.left3250?.correctionMm3250)} "+
+            "rightCorrectionMm=${physicalMm3250(physical3250?.right3250?.correctionMm3250)} "+
+            "filMinusInternalMm=${physicalMm3250(physical3250?.filMinusInternalMm3250)} "+
+            "proposedTotalCorrectionMm=${physicalMm3250(physical3250?.proposedCorrectionMm3250)} "+
+            "proposedBridgeMm=${physicalMm3250(physical3250?.proposedFilBridgeMm3250)} "+
+            "status=${physical3250?.status3250?:"MEASUREMENT_UNAVAILABLE"} "+
+            "applied=false filUnchanged=true faceUnchanged=true")
         val rawDebug3250=rawForNasalDebug3250
         val filDebug3250=placedFilDebug3250
         val measureDebug3250=measuredNasalDebug3250
@@ -276,7 +311,7 @@ object PrecalFrontalPriorCapture3250 {
                 val urls3250=PrecalNasalDiagnostics3250.saveThree3250(
                     ctx3250,rawDebug3250,croppedMask3250,
                     normalization3250.width3250,normalization3250.height3250,
-                    referencePpm3250,filDebug3250,measureDebug3250)
+                    referencePpm3250,filDebug3250,measureDebug3250,physical3250)
                 Log.i("PRECAL_NASAL_DIAGNOSTICS3250",
                     "stage=PRECAL exported=3 rawFil=${urls3250[0]} " +
                     "maskCrop=${urls3250[1]} pairs=${urls3250[2]} " +
@@ -371,6 +406,47 @@ object PrecalFrontalPriorCapture3250 {
             .put("correctionMm",nasalMeasurement3250?.correctionMm3250?.takeIf{it.isFinite()}?.toDouble() ?: JSONObject.NULL)
             .put("correctedBridgeMm",nasalMeasurement3250?.bridgeCorrectedMm3250?.takeIf{it.isFinite()}?.toDouble() ?: JSONObject.NULL)
             .put("status",nasalMeasurement3250?.status3250 ?: "MEASUREMENT_EXCEPTION"))
+        // Distinct, nullable physical evidence. Never populate missing sides
+        // from symmetry and never apply the proposal to the optical FIL.
+        fun jsonMm3250(v3250:Float?):Any=
+            v3250?.takeIf{it.isFinite()}?.toDouble()?:JSONObject.NULL
+        fun physicalRows3250(rows3250:List<PrecalPhysicalBridge3250.WallRow3250>?)=
+            JSONArray().also{array3250->
+                rows3250?.forEach{p3250->
+                    array3250.put(JSONObject()
+                        .put("yPx",p3250.yPx3250)
+                        .put("innerX",p3250.innerXPx3250)
+                        .put("outerX",p3250.outerXPx3250)
+                        .put("thicknessMm",p3250.thicknessMm3250.toDouble()))
+                }
+            }
+        sourceAudit3250.put("physicalNasalBridge",JSONObject()
+            .put("authority","OBSERVED_BINARY_FOR_COMPARISON_ONLY")
+            .put("source","ORIGINAL_NORMALIZED_FRONT_RAW_BINARY")
+            .put("filUsage","NASAL_X_ORIGIN_ONLY")
+            .put("filYUsed",false)
+            .put("wholeCropY",true)
+            .put("opticalFilBridgeMm",bridge3250.boxingGapMm3250.toDouble())
+            .put("minInternalWallsMm",jsonMm3250(physical3250?.minInternalWallsMm3250))
+            .put("minInternalAtYPx",physical3250?.minInternalAtYPx3250?:-1)
+            .put("minNasalFreeMm",jsonMm3250(physical3250?.minNasalFreeMm3250))
+            .put("minNasalAtYPx",physical3250?.minNasalAtYPx3250?:-1)
+            .put("filMinusInternalMm",jsonMm3250(physical3250?.filMinusInternalMm3250))
+            .put("leftWallMm",jsonMm3250(physical3250?.left3250?.thicknessMm3250))
+            .put("rightWallMm",jsonMm3250(physical3250?.right3250?.thicknessMm3250))
+            .put("leftCorrectionMm",jsonMm3250(physical3250?.left3250?.correctionMm3250))
+            .put("rightCorrectionMm",jsonMm3250(physical3250?.right3250?.correctionMm3250))
+            .put("correctionCapPerSideMm",0.6)
+            .put("proposedTotalCorrectionMm",jsonMm3250(physical3250?.proposedCorrectionMm3250))
+            .put("proposedFilBridgeMm",jsonMm3250(physical3250?.proposedFilBridgeMm3250))
+            .put("leftSupportRows",physical3250?.left3250?.supportRows3250?:0)
+            .put("rightSupportRows",physical3250?.right3250?.supportRows3250?:0)
+            .put("leftReason",physical3250?.left3250?.reason3250?:"NOT_MEASURED")
+            .put("rightReason",physical3250?.right3250?.reason3250?:"NOT_MEASURED")
+            .put("leftObservedWalls",physicalRows3250(physical3250?.left3250?.observed3250))
+            .put("rightObservedWalls",physicalRows3250(physical3250?.right3250?.observed3250))
+            .put("status",physical3250?.status3250?:"MEASUREMENT_EXCEPTION")
+            .put("applied",false))
         sourceAudit3250.put("radial",JSONArray().also { eyes -> radial3250.forEach { rays ->
             eyes.put(JSONArray().also { rows ->rays.forEach { ray ->rows.put(JSONObject().put("ray",ray.ray3250)
                 .put("candidates",JSONArray().also{candidates->ray.candidates3250.forEach{
@@ -391,7 +467,16 @@ object PrecalFrontalPriorCapture3250 {
             poseFitBinaryUri3250=poseFitUri3250,normalizedFilAxes3250=true,
             normalizationRollRad3250=normalization3250.rollRad3250,bridgeCenter3250=bridgeCenter3250,
             bridgeGapMm3250=bridge3250.boxingGapMm3250,
-            nasalMeasurement3250=nasalMeasurement3250)
+            nasalMeasurement3250=nasalMeasurement3250,
+            physicalBridge3250=physical3250?.let{p3250->
+                PrecalFrontalPrior3250.PhysicalBridge3250(
+                    p3250.filBridgeMm3250,p3250.minInternalWallsMm3250,
+                    p3250.minNasalFreeMm3250,p3250.filMinusInternalMm3250,
+                    p3250.left3250.thicknessMm3250,p3250.right3250.thicknessMm3250,
+                    p3250.left3250.correctionMm3250,p3250.right3250.correctionMm3250,
+                    p3250.proposedCorrectionMm3250,p3250.proposedFilBridgeMm3250,
+                    p3250.status3250,applied3250=false)
+            })
         Log.d("PRECAL_FRONT_PRIOR3250","saved=true view=INTERNAL size=${w3250}x$h3250 referencePxmm=$referencePpm3250 tracePxmm=${trace3250.pxPerMm} "+
             "leftSupport=${left3250.support3250} rightSupport=${right3250.support3250} "+
             "leftRadial=${prior3250.radialLeft3250.count{it!=null}} rightRadial=${prior3250.radialRight3250.count{it!=null}} "+
