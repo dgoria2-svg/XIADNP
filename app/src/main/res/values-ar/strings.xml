@@ -118,6 +118,8 @@
     <string name="pdf_frame_height">الارتفاع</string>
     <string name="pdf_frame_diagonal">القطر</string>
     <string name="pdf_bridge">الجسر</string>
+    <string name="pdf_bridge_nominal">الجسر الاسمي</string>
+    <string name="pdf_bridge_oma">جسر OMA</string>
     <string name="pdf_bridge_dnp">الجسر على خط DNP</string>
     <string name="pdf_dnp_total">إجمالي DNP</string>
     <string name="pdf_dnp_od">DNP OD</string>
@@ -158,6 +160,10 @@
     <string name="results_frame_b">B</string>
     <string name="results_frame_diag">Diag</string>
     <string name="results_frame_bridge">الجسر</string>
+    <string name="results_frame_bridge_nominal">الجسر الاسمي</string>
+    <string name="results_frame_bridge_oma">جسر OMA</string>
+    <string name="results_line_bridge_nominal_fmt">الجسر الاسمي: %1$s مم</string>
+    <string name="results_value_unverified">—</string>
     <string name="results_frame_bridge_dnp">الجسر عند DNP</string>
     <string name="results_adjust_box">ضبط حدود BOX</string>
     <string name="results_adjust_unavailable">الالتقاط القابل للتعديل غير متاح</string>
