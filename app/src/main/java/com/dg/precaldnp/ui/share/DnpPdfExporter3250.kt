@@ -471,10 +471,18 @@ object DnpPdfExporter3250 {
                                 )
                             ),
 
-                    // Same bridge as Results: Precal nasal-wall estimate when
-                    // available, or the explicitly uncorrected value otherwise.
-                    ctx3250.getString(bridgeLabel3250(result3250)) to
-                            mm3250(result3250.puenteMm)
+                    // Independent physical bridge display: do not replace
+                    // either label with the FACE/FIL geometric bridge.
+                    ctx3250.getString(R.string.pdf_bridge_nominal) to
+                            (if(result3250.puenteNominalMm3250.isFinite())
+                                String.format(Locale.US,"%.0f mm",
+                                    result3250.puenteNominalMm3250)
+                                else "-"),
+                    ctx3250.getString(R.string.pdf_bridge_oma) to
+                            (if(result3250.puenteOmaFisicoMm3250.isFinite())
+                                String.format(Locale.US,"%.1f mm",
+                                    result3250.puenteOmaFisicoMm3250)
+                                else "-")
                 ),
             sectionPaint3250 =
                 paintSection3250,
