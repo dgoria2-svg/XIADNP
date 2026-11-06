@@ -322,4 +322,10 @@
     <string name="results_pose_bridge_not_applied">pont non appliqué</string>
     <string name="results_pose_scale_unavailable">correction indisponible</string>
     <string name="results_metric_projection_title">Projection FIL · pose expérimentale</string>
+    <string name="billing_disconnected">Service Google Play Achats déconnecté</string>
+    <string name="billing_subscription_unavailable_fmt">Abonnement %1$s indisponible sur Google Play</string>
+    <string name="billing_product_pending">Informations d’abonnement encore indisponibles</string>
+    <string name="billing_offer_invalid">Offre sélectionnée indisponible</string>
+    <string name="billing_purchase_canceled">Achat annulé</string>
+    <string name="billing_error_generic">Impossible de terminer l’opération Google Play</string>
 </resources>
