@@ -4,6 +4,7 @@ import android.content.Context
 import com.dg.precaldnp.model.MeasurementResult
 import java.io.File
 import java.util.Locale
+import kotlin.math.roundToInt
 
 object DnpOmaExporter3250 {
 
@@ -114,17 +115,34 @@ object DnpOmaExporter3250 {
         val circ3250 =
             result3250.filCircMm3250
 
-        val dbl3250 = result3250.puenteRawMm3250
+        // OMA/VCA record semantics:
+        // EYESIZ: nominal frame eye size, integer (HBOX, not FED).
+        // BRGSIZ: nominal frame bridge, integer.
+        // DBL: numeric spacing requested for the machine, here the
+        // validated, NASALLY COMPENSATED physical value.
+        // Never silently substitute the FACE raw gap when missing.
+        require(hbox3250.isFinite() && hbox3250 > 0.0) {
+            "missing_precal_hbox_for_eyesiz"
+        }
+        val eyeSize3250 = hbox3250.roundToInt()
+        require(eyeSize3250 > 0) { "invalid_nominal_eyesiz" }
 
-        val mpd3250 =
-            if (
-                hbox3250.isFinite() &&
-                dbl3250.isFinite()
-            ) {
-                hbox3250 + dbl3250
-            } else {
-                Double.NaN
-            }
+        val bridgeNominal3250 = result3250.puenteNominalMm3250
+        require(bridgeNominal3250.isFinite() &&
+            bridgeNominal3250 > 0.0 &&
+            bridgeNominal3250 == bridgeNominal3250.roundToInt().toDouble()) {
+            "missing_verified_physical_nominal_bridge"
+        }
+        val bridgeOmaPhysical3250 = result3250.puenteOmaFisicoMm3250
+        require(bridgeOmaPhysical3250.isFinite() &&
+            bridgeOmaPhysical3250 > 0.0 &&
+            bridgeOmaPhysical3250 <= bridgeNominal3250 + 0.5) {
+            "missing_verified_physical_oma_bridge"
+        }
+        // The OMA file must carry the same 1-decimal value as the UI/PDF.
+        val dblText3250 = String.format(Locale.US,"%.1f",bridgeOmaPhysical3250)
+        val dbl3250 = dblText3250.toDouble()
+        val mpd3250 = hbox3250 + dbl3250
 
         return buildString {
             appendLine("REQ=FIL")
@@ -154,10 +172,9 @@ object DnpOmaExporter3250 {
                 value3250 = circ3250
             )
 
-            appendMetric3250(
-                label3250 = "DBL",
-                value3250 = dbl3250
-            )
+            appendLine("EYESIZ=$eyeSize3250")
+            appendLine("BRGSIZ=${bridgeNominal3250.roundToInt()}")
+            appendLine("DBL=$dblText3250")
 
             appendMetric3250(
                 label3250 = "MPD",
