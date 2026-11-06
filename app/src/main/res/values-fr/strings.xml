@@ -303,4 +303,23 @@
     <string name="manual_pose_fmt">Pose commune X ×%1$.4f · Y ×%2$.4f · px/mm %3$.3f / %4$.3f</string>
     <string name="manual_adjustment_rejected">Ajustement refusé : vérifiez la position du BOX</string>
     <string name="manual_apply_failed">Impossible de modifier. Vérifiez le BOX et réessayez.</string>
+    <string name="results_row_vertex_estimated">Dist. au sommet (est.)</string>
+    <string name="results_frame_bridge_estimated">Pont (estimé)</string>
+    <string name="results_frame_bridge_uncorrected">Pont (non corrigé)</string>
+    <string name="results_vertex_unmeasured">non mesurée (mm)</string>
+    <string name="results_depth_readout_fmt">Distance au sommet : %1$s\nProfondeur iris–pont : %2$s (estimée ; iris nominal 11,7 mm)\nFacteur de profondeur : %3$s (sans unité)</string>
+    <string name="results_bridge_evaluation_fmt">Pont brut : %1$s mm\nHypothèse 2Z : %2$s mm\nOrigine : %3$s</string>
+    <string name="results_bridge_mirrored">Estimation par miroir XY · pont uniquement</string>
+    <string name="results_bridge_observed">Estimation V10</string>
+    <string name="results_bridge_unavailable">Indisponible</string>
+    <string name="pdf_bridge_raw">Pont brut</string>
+    <string name="pdf_bridge_evaluation_fmt">Pont brut : %1$s · Hypothèse 2Z : %2$s</string>
+    <string name="manual_composition_session_required">Cette session ne contient pas de composition Precal–RGB vérifiable. Reprenez la capture.</string>
+    <string name="results_vertex_calculated_fmt">Distance au sommet calculée (estimée)\nOD : %1$s mm · OI : %2$s mm</string>
+    <string name="results_vertex_measured_fmt">Distance au sommet : %1$s mm</string>
+    <string name="results_pose_scale_fmt">Échelle du calage : X %1$s%% · Y %2$s%% (%3$s)</string>
+    <string name="results_pose_bridge_applied">pont appliqué</string>
+    <string name="results_pose_bridge_not_applied">pont non appliqué</string>
+    <string name="results_pose_scale_unavailable">correction indisponible</string>
+    <string name="results_metric_projection_title">Projection FIL · pose expérimentale</string>
 </resources>
