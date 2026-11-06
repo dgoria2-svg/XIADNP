@@ -725,7 +725,9 @@ object DnpPdfExporter3250 {
         val oi3250 =
             contours3250.oi
 
-        val filGeometryGapMm3250 = result3250.puenteRawMm3250
+        // Exact optical X spacing from the FLAT Precal capture.
+        // FACE raw gap belongs to the compensated matching plane only.
+        val filGeometryGapMm3250 = result3250.puenteFilPlanoMm3250
             .takeIf { it.isFinite() && it >= 0.0 } ?: return
         // The printed bridge dimension is nominal physical frame gap.
         // Keep the FIL placement and its geometry entirely unchanged.
