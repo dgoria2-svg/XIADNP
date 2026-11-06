@@ -322,4 +322,10 @@
     <string name="pdf_bridge_raw">Puente crudo</string>
     <string name="pdf_bridge_evaluation_fmt">Puente crudo: %1$s · Hipótesis 2Z: %2$s</string>
     <string name="manual_composition_session_required">La sesión no conserva una composición Precal–RGB verificable. Repetí la captura.</string>
+    <string name="billing_disconnected">Servicio de compras de Google Play desconectado</string>
+    <string name="billing_subscription_unavailable_fmt">La suscripción %1$s no está disponible en Google Play</string>
+    <string name="billing_product_pending">Información de suscripción todavía no disponible</string>
+    <string name="billing_offer_invalid">La oferta seleccionada no está disponible</string>
+    <string name="billing_purchase_canceled">Compra cancelada</string>
+    <string name="billing_error_generic">No se pudo completar la operación con Google Play</string>
 </resources>
