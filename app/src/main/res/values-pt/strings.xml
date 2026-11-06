@@ -310,4 +310,16 @@
     <string name="manual_pose_fmt">Pose comum X ×%1$.4f · Y ×%2$.4f · px/mm %3$.3f / %4$.3f</string>
     <string name="manual_adjustment_rejected">Ajuste rejeitado: verifique a posição do BOX</string>
     <string name="manual_apply_failed">Não foi possível aplicar o ajuste. Verifique o BOX e tente novamente.</string>
+    <string name="results_row_vertex_estimated">Dist. ao vértice (est.)</string>
+    <string name="results_frame_bridge_estimated">Ponte (estimada)</string>
+    <string name="results_frame_bridge_uncorrected">Ponte (sem correção)</string>
+    <string name="results_vertex_unmeasured">não medida (mm)</string>
+    <string name="results_depth_readout_fmt">Distância ao vértice: %1$s\nProfundidade íris–ponte: %2$s (estimada; íris nominal 11,7 mm)\nFator de profundidade: %3$s (sem unidade)</string>
+    <string name="results_bridge_evaluation_fmt">Ponte bruta: %1$s mm\nHipótese 2Z: %2$s mm\nOrigem: %3$s</string>
+    <string name="results_bridge_mirrored">Estimado por espelhamento XY · somente ponte</string>
+    <string name="results_bridge_observed">Estimativa V10</string>
+    <string name="results_bridge_unavailable">Indisponível</string>
+    <string name="pdf_bridge_raw">Ponte bruta</string>
+    <string name="pdf_bridge_evaluation_fmt">Ponte bruta: %1$s · Hipótese 2Z: %2$s</string>
+    <string name="manual_composition_session_required">A sessão não contém uma composição Precal–RGB verificável. Repita a captura.</string>
 </resources>
