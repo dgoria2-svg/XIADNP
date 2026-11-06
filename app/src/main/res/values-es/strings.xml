@@ -310,4 +310,16 @@
     <string name="results_diagram_diameter_fmt">%1$s · Diám. útil %2$s mm</string>
     <string name="results_diagram_dnp_fmt">DNP %1$s %2$s mm</string>
     <string name="results_diagram_height_fmt">Altura %1$s %2$s mm</string>
+    <string name="results_row_vertex_estimated">Dist. vért. (est.)</string>
+    <string name="results_frame_bridge_estimated">Puente (est.)</string>
+    <string name="results_frame_bridge_uncorrected">Puente (sin corr.)</string>
+    <string name="results_vertex_unmeasured">no medida (mm)</string>
+    <string name="results_depth_readout_fmt">Distancia al vértice: %1$s\nZ iris–puente: %2$s (estimación; iris nominal 11,7 mm)\nFactor Z: %3$s (sin unidad)</string>
+    <string name="results_bridge_evaluation_fmt">Puente crudo: %1$s mm\nHipótesis 2Z: %2$s mm\nOrigen: %3$s</string>
+    <string name="results_bridge_mirrored">Estimado por espejo XY · solo puente</string>
+    <string name="results_bridge_observed">Estimación V10</string>
+    <string name="results_bridge_unavailable">No disponible</string>
+    <string name="pdf_bridge_raw">Puente crudo</string>
+    <string name="pdf_bridge_evaluation_fmt">Puente crudo: %1$s · Hipótesis 2Z: %2$s</string>
+    <string name="manual_composition_session_required">La sesión no conserva una composición Precal–RGB verificable. Repetí la captura.</string>
 </resources>
