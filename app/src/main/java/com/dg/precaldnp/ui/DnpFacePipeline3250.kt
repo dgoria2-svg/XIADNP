@@ -2485,137 +2485,16 @@ object DnpFacePipeline3250 {
         )
 
 
-        // AUDITORIA MINIMA V8/V9. SOLO verticales de los dos ganadores
-        // (V8 azul / V9 verde) y sus respectivas lineas X
-        // (V8 celeste / V9 amarillo). Foto original como fondo.
-        // Ni FIL, ni polilineas, ni V7, ni RADIAL, ni iris.
-        fun dumpV9XWallsOnly3250(
-            eye3250: String,
-            roi3250: android.graphics.Rect,
-            binaryActiveU83250: ByteArray,
-            v8Pair3250: com.dg.precaldnp.facepipeline.seed.RadialHoleArcLocalPairAudit3250?,
-            v9Result3250: com.dg.precaldnp.facepipeline.seed.RadialHoleV9FilFit3250
-        ) {
-            if (roi3250.width() < 2 || roi3250.height() < 2) return
-            val width3250 = roi3250.width()
-            val height3250 = roi3250.height()
-            if (binaryActiveU83250.size != width3250 * height3250) return
-            Log.d(TAG, "V9_XWALL_PHOTO3250[$eye3250] bg=PHOTO_RGB selectorBinary=RGB40_85 " +
-                "v8Blue=true v9Green=true otherDraws=false")
-            val header3250 = 55
-            // La referencia visual debe ser LA FOTO, no el binario.
-            // V8/V9 siguen eligiendo sobre el mismo binario 40/85; el
-            // fondo no participa de la medicion ni altera los candidatos.
-            val photoRoi3250 = Bitmap.createBitmap(
-                stillBmp, roi3250.left, roi3250.top, width3250, height3250
-            )
-            val output3250 = Bitmap.createBitmap(
-                width3250, height3250 + header3250, Bitmap.Config.ARGB_8888
-            )
-            try {
-                val canvas3250 = android.graphics.Canvas(output3250)
-                canvas3250.drawColor(Color.BLACK)
-                canvas3250.drawBitmap(photoRoi3250, 0f, header3250.toFloat(), null)
-                val paint3250 = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
-                paint3250.style = android.graphics.Paint.Style.STROKE
-                paint3250.strokeWidth = 2.6f
-
-                // Comparacion limpia: solo V8/V9, barras X y lineas HBOX.
-                // Las polilineas completas no se superponen en este PNG.
-                fun vertical3250(x3250: Float, color3250: Int) {
-                    if (!x3250.isFinite()) return
-                    paint3250.color = color3250
-                    canvas3250.drawLine(
-                        x3250, header3250.toFloat(),
-                        x3250, (header3250 + height3250).toFloat(), paint3250
-                    )
-                }
-                fun xLine3250(left3250: PointF, right3250: PointF, color3250: Int) {
-                    val y3250 = (left3250.y + right3250.y) * 0.5f + header3250
-                    if (!y3250.isFinite()) return
-                    paint3250.color = color3250
-                    paint3250.strokeWidth = 2f
-                    canvas3250.drawLine(left3250.x, y3250, right3250.x, y3250, paint3250)
-                    paint3250.strokeWidth = 2.6f
-                }
-                val v8Left3250 = v8Pair3250?.let {
-                    PointF(it.leftContact3250.xPx3250, it.leftContact3250.yPx3250)
-                }
-                val v8Right3250 = v8Pair3250?.let {
-                    PointF(it.rightContact3250.xPx3250, it.rightContact3250.yPx3250)
-                }
-                val v9Left3250 = v9Result3250.leftPoint3250.takeIf {
-                    v9Result3250.available3250 && it != null
-                }
-                val v9Right3250 = v9Result3250.rightPoint3250.takeIf {
-                    v9Result3250.available3250 && it != null
-                }
-                if (v8Left3250 != null && v8Right3250 != null) {
-                    vertical3250(v8Left3250.x, Color.BLUE)
-                    vertical3250(v8Right3250.x, Color.BLUE)
-                    xLine3250(v8Left3250, v8Right3250, Color.CYAN)
-                }
-                if (v9Left3250 != null && v9Right3250 != null) {
-                    vertical3250(v9Left3250.x, Color.GREEN)
-                    vertical3250(v9Right3250.x, Color.GREEN)
-                    xLine3250(v9Left3250, v9Right3250, Color.YELLOW)
-                }
-                paint3250.style = android.graphics.Paint.Style.FILL
-                paint3250.textSize = 13f
-                paint3250.color = Color.WHITE
-                fun f3250(value3250: Float?) =
-                    value3250?.takeIf { it.isFinite() }?.let {
-                        "%.1f".format(Locale.US, it)
-                    } ?: "--"
-                canvas3250.drawText(
-                    "V9 X $eye3250   PRECAL RGB   V8 AZUL / V9 VERDE",
-                    5f, 17f, paint3250
-                )
-                canvas3250.drawText(
-                    "V8 L=${f3250(v8Left3250?.x)} R=${f3250(v8Right3250?.x)} " +
-                        "Y=${f3250(if(v8Left3250 != null && v8Right3250 != null)
-                            (v8Left3250.y + v8Right3250.y) / 2f else null)}",
-                    5f, 33f, paint3250
-                )
-                canvas3250.drawText(
-                    "V9 L=${f3250(v9Left3250?.x)} R=${f3250(v9Right3250?.x)} " +
-                        "dL=${f3250(if(v8Left3250 != null && v9Left3250 != null)
-                            v9Left3250.x - v8Left3250.x else null)} " +
-                        "dR=${f3250(if(v8Right3250 != null && v9Right3250 != null)
-                            v9Right3250.x - v8Right3250.x else null)}",
-                    5f, 49f, paint3250
-                )
-                Log.d(TAG, "V9_XWALL_ONLY3250[$eye3250] " +
-                    "v8LeftX=${v8Left3250?.x} v8RightX=${v8Right3250?.x} " +
-                    "v8AxisY=${if(v8Left3250 != null && v8Right3250 != null)
-                        (v8Left3250.y + v8Right3250.y) / 2f else Float.NaN} " +
-                    "v9LeftX=${v9Left3250?.x} v9RightX=${v9Right3250?.x} " +
-                    "v9AxisY=${if(v9Left3250 != null && v9Right3250 != null)
-                        (v9Left3250.y + v9Right3250.y) / 2f else Float.NaN} " +
-                    "v9Available=${v9Result3250.available3250} " +
-                    "v9Reason=${v9Result3250.reason3250} " +
-                    "v9ScalePxmm=${v9Result3250.pxPerMm3250} " +
-                    "v9RotDeg=${v9Result3250.rotationDeg3250}")
-                saveDebugBitmap3250(ctx, output3250, "V9_XWALL_ONLY_$eye3250")
-            } finally {
-                photoRoi3250.recycle()
-                output3250.recycle()
-            }
-        }
-
-        dumpV9XWallsOnly3250(
-            "OD", edgePackOd3250.roiRectGlobal3250,
-            officialEdgeInputOdU83250,
-            radialHoleSelectionOd3250.arcLimitsAudit3250?.localV8SelectedPair3250,
-            v9FitOd3250
-        )
-        dumpV9XWallsOnly3250(
-            "OI", edgePackOi3250.roiRectGlobal3250,
-            officialEdgeInputOiU83250,
-            radialHoleSelectionOi3250.arcLimitsAudit3250?.localV8SelectedPair3250,
-            v9FitOi3250
-        )
-
+        // Final-cleanup: expensive V9 image dumps removed.
+        // Keep only numeric diagnostics; never generate gallery drawings.
+        Log.i(TAG,"V9_NASAL_WALL_FINAL3250 "+
+            "odValid=${v9FitOd3250.available3250} "+
+            "oiValid=${v9FitOi3250.available3250} "+
+            "odLeft=${v9FitOd3250.leftPoint3250?.x} "+
+            "odRight=${v9FitOd3250.rightPoint3250?.x} "+
+            "oiLeft=${v9FitOi3250.leftPoint3250?.x} "+
+            "oiRight=${v9FitOi3250.rightPoint3250?.x} "+
+            "visualDumps=disabled")
 
         // V10 consume los MISMOS puntos Z-compensados que el primer prior/V9.
         // Nunca re-compensar ni recuperar puntos planos.
@@ -2729,100 +2608,8 @@ object DnpFacePipeline3250 {
         )
         val fitForUi3250 = v10Output3250.drawableFit3250
 
-        // AUDITORIA V8 -> POLILINEAS REALES -> RESULTADO V10.
-        // No cambia seleccion, pose, escala ni salida. Puntos locales de EdgeMap,
-        // V8 en coordenadas locales y FIL final V10 en coordenadas globales.
-        fun dumpV8PolysV10Audit3250(
-            eye3250: String,
-            roi3250: android.graphics.Rect,
-            polys3250: List<com.dg.precaldnp.vision.EdgeMapPolylineDebug3250.Polyline3250>,
-            v8Pair3250: com.dg.precaldnp.facepipeline.seed.RadialHoleArcLocalPairAudit3250?,
-            resultFilGlobal3250: List<PointF>?,
-            v10Pxmm3250: Float
-        ) {
-            if (roi3250.width() < 2 || roi3250.height() < 2) return
-            val header3250 = 92
-            val width3250 = roi3250.width()
-            val height3250 = roi3250.height()
-            val photo3250 = Bitmap.createBitmap(stillBmp, roi3250.left, roi3250.top,
-                width3250, height3250)
-            val out3250 = Bitmap.createBitmap(width3250, height3250 + header3250,
-                Bitmap.Config.ARGB_8888)
-            try {
-                val canvas3250 = android.graphics.Canvas(out3250)
-                canvas3250.drawColor(Color.BLACK)
-                canvas3250.drawBitmap(photo3250, 0f, header3250.toFloat(), null)
-                val paint3250 = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
-                    style = android.graphics.Paint.Style.STROKE
-                    strokeWidth = 1.3f
-                }
-                // Dibujar las MISMAS polilineas que reciben scanner y V10.
-                paint3250.color = Color.rgb(255, 210, 30)
-                for (poly3250 in polys3250) {
-                    val pts3250 = poly3250.pointsLocal
-                    if (pts3250.isEmpty()) continue
-                    val path3250 = android.graphics.Path()
-                    path3250.moveTo(pts3250[0].x, pts3250[0].y + header3250)
-                    for (i3250 in 1 until pts3250.size)
-                        path3250.lineTo(pts3250[i3250].x, pts3250[i3250].y + header3250)
-                    canvas3250.drawPath(path3250, paint3250)
-                }
-                // Azul: extremos verticales elegidos por V8; cian: HBOX V8.
-                val left3250 = v8Pair3250?.leftContact3250
-                val right3250 = v8Pair3250?.rightContact3250
-                if (left3250 != null && right3250 != null) {
-                    paint3250.color = Color.BLUE
-                    paint3250.strokeWidth = 2.5f
-                    for (x3250 in listOf(left3250.xPx3250, right3250.xPx3250)) {
-                        canvas3250.drawLine(x3250, header3250.toFloat(),
-                            x3250, (header3250 + height3250).toFloat(), paint3250)
-                    }
-                    paint3250.color = Color.CYAN
-                    canvas3250.drawLine(left3250.xPx3250, left3250.yPx3250 + header3250,
-                        right3250.xPx3250, right3250.yPx3250 + header3250, paint3250)
-                }
-                // Verde: FIL realmente publicado por V10, puntos globales.
-                if (!resultFilGlobal3250.isNullOrEmpty()) {
-                    paint3250.color = Color.GREEN
-                    paint3250.strokeWidth = 2f
-                    val path3250 = android.graphics.Path()
-                    resultFilGlobal3250.forEachIndexed { index3250, q3250 ->
-                        val x3250 = q3250.x - roi3250.left
-                        val y3250 = q3250.y - roi3250.top + header3250
-                        if (index3250 == 0) path3250.moveTo(x3250, y3250)
-                        else path3250.lineTo(x3250, y3250)
-                    }
-                    path3250.close()
-                    canvas3250.drawPath(path3250, paint3250)
-                }
-                paint3250.style = android.graphics.Paint.Style.FILL
-                paint3250.color = Color.WHITE
-                paint3250.textSize = 13f
-                canvas3250.drawText("V8 + POLIS OFICIALES + V10 FINAL [$eye3250]",
-                    5f, 18f, paint3250)
-                canvas3250.drawText("AMARILLO=POLIS  AZUL=V8  CIAN=HBOX  VERDE=V10",
-                    5f, 37f, paint3250)
-                canvas3250.drawText("Metodo=$officialEdgeInputSource3250",
-                    5f, 55f, paint3250)
-                canvas3250.drawText("polys=${polys3250.size} pts=${polys3250.sumOf { it.pointCount }} " +
-                    "V8L=${left3250?.xPx3250} V8R=${right3250?.xPx3250}",
-                    5f, 72f, paint3250)
-                canvas3250.drawText("V10pxmm=$v10Pxmm3250 FIL=${resultFilGlobal3250?.size ?: 0}",
-                    5f, 88f, paint3250)
-                Log.i(TAG, "V8_POLYS_V10_AUDIT3250[$eye3250] method=$officialEdgeInputSource3250 " +
-                    "polys=${polys3250.size} points=${polys3250.sumOf { it.pointCount }} " +
-                    "v8L=${left3250?.xPx3250} v8R=${right3250?.xPx3250} " +
-                    "v10Pxmm=$v10Pxmm3250 filCount=${resultFilGlobal3250?.size ?: 0}")
-                saveDebugBitmap3250(ctx, out3250, "V8_POLYS_V10_AUDIT_$eye3250")
-            } finally {
-                photo3250.recycle()
-                out3250.recycle()
-            }
-        }
-
-        // Auditorias V8/V10 PNG retiradas: la unica inspeccion grafica de
-        // FACE conserva PRECAL_GUIDED_EVIDENCE + PRECAL_GUIDED_POLYS_FIL_PUPILS.
-        // El calculo V8/V9/V10 y sus logs se mantienen sin modificar.
+        // No V8/V9/V10 image audits in the final path.
+        // Computation and metric selection remain untouched.
         // V8/V9 fijan la escala; V10 corrige solamente la pose del aro.
         // No alteramos su resultado crudo; Z solo modifica unidades para
         // DNP (plano pupilar) y puente fotografico (pared nasal anterior).
