@@ -762,12 +762,26 @@ class ResultsPrecalActivity : ComponentActivity() {
             currentFinalFilTrace3250(
                 effectiveCapturedRotationDeg3250()
             ) ?: return
-        tvStatus.text = getString(
-            R.string.results_precal_metrics_status_fmt,
-            trace3250.hboxMm.toFloat(),
-            trace3250.vboxMm.toFloat(),
-            trace3250.fedMm.toFloat()
-        )
+        val physicalBridge3250=PrecalBridgeOutput3250.fromPhysical3250(
+            frontalPrior3250?.physicalBridge3250)
+        tvStatus.text = buildString {
+            append(getString(
+                R.string.results_precal_metrics_status_fmt,
+                trace3250.hboxMm.toFloat(),
+                trace3250.vboxMm.toFloat(),
+                trace3250.fedMm.toFloat()
+            ))
+            append("\n")
+            append(if(physicalBridge3250!=null)
+                getString(R.string.results_line_bridge_nominal_fmt,
+                    physicalBridge3250.nominalMm3250)
+                else getString(R.string.results_frame_bridge_nominal)+": -")
+            append("\n")
+            append(getString(R.string.results_line_bridge_oma_fmt,
+                physicalBridge3250?.let {
+                    String.format(Locale.US,"%.1f",it.omaMm3250)
+                } ?: "-"))
+        }
     }
 
     private fun rotateR(src: IntArray, angleDeg: Float): IntArray {
