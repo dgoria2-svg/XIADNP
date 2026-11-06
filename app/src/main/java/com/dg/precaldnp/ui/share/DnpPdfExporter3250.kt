@@ -724,7 +724,9 @@ object DnpPdfExporter3250 {
 
         val filGeometryGapMm3250 = result3250.puenteRawMm3250
             .takeIf { it.isFinite() && it >= 0.0 } ?: return
-        val bridgeDisplayMm3250 = result3250.puenteMm
+        // The printed bridge dimension is nominal physical frame gap.
+        // Keep the FIL placement and its geometry entirely unchanged.
+        val bridgeDisplayMm3250 = result3250.puenteNominalMm3250
             .takeIf { it.isFinite() && it > 0.0 }
 
         /*
