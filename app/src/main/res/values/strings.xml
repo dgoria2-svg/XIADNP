@@ -341,6 +341,12 @@
     <string name="results_diagram_diameter_fmt">%1$s · Diám. útil %2$s mm</string>
     <string name="results_diagram_dnp_fmt">DNP %1$s %2$s mm</string>
     <string name="results_diagram_height_fmt">Altura %1$s %2$s mm</string>
+    <string name="billing_disconnected">Servicio de compras de Google Play desconectado</string>
+    <string name="billing_subscription_unavailable_fmt">La suscripción %1$s no está disponible en Google Play</string>
+    <string name="billing_product_pending">Información de suscripción todavía no disponible</string>
+    <string name="billing_offer_invalid">La oferta seleccionada no está disponible</string>
+    <string name="billing_purchase_canceled">Compra cancelada</string>
+    <string name="billing_error_generic">No se pudo completar la operación con Google Play</string>
 </resources>
 
 
