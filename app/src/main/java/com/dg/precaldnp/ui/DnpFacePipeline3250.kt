@@ -498,7 +498,7 @@ object DnpFacePipeline3250 {
                     "imageResized=false comparisonCropCount=1")
                 val result3250 = WorkMaskPrecalMatch3250.run3250(
                     ctx, stillBmp, activePupils3250, iris, activePrior3250, faceFilOdMm3250,
-                    activeSearchRoi3250,fullPhoto3250
+                    filOdMm,activeSearchRoi3250,fullPhoto3250
                 )
                 return MeasureOut3250(
                     originalUriStr = savedUri.toString(), dbgPath3250 = null,
