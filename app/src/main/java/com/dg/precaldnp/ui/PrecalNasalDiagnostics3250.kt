@@ -84,7 +84,8 @@ internal object PrecalNasalDiagnostics3250 {
         ctx3250:Context,raw3250:ByteArray,clean3250:ByteArray,
         w3250:Int,h3250:Int,ppm3250:Float,
         fils3250:List<List<PrecalNasalThickness3250.Point3250>>,
-        measured3250:PrecalNasalThickness3250.Estimate3250
+        measured3250:PrecalNasalThickness3250.Estimate3250,
+        physical3250:PrecalPhysicalBridge3250.Result3250?=null
     ):List<Uri> {
         require(fils3250.size==2&&raw3250.size==w3250*h3250&&
             clean3250.size==w3250*h3250)
@@ -122,17 +123,23 @@ internal object PrecalNasalDiagnostics3250 {
             val xMin3250=max(0f,min(leftTip3250.x3250,rightTip3250.x3250)-6f*ppm3250)
             val xMax3250=min(w3250.toFloat(),
                 max(leftTip3250.x3250,rightTip3250.x3250)+6f*ppm3250)
-            val yMin3250=max(0f,min(leftTip3250.y3250,rightTip3250.y3250)-4f*ppm3250)
-            val yMax3250=min(h3250.toFloat(),
-                max(leftTip3250.y3250,rightTip3250.y3250)+4f*ppm3250)
+            val yMin3250=if(physical3250!=null)0f else
+                max(0f,min(leftTip3250.y3250,rightTip3250.y3250)-4f*ppm3250)
+            val yMax3250=if(physical3250!=null)h3250.toFloat() else
+                min(h3250.toFloat(),
+                    max(leftTip3250.y3250,rightTip3250.y3250)+4f*ppm3250)
             val thirdW3250=max(840,w3250)
-            val thirdH3250=590
+            val thirdH3250=if(physical3250!=null)700 else 590
             val third3250=Bitmap.createBitmap(thirdW3250,thirdH3250,Bitmap.Config.ARGB_8888)
             try {
                 val c3250=Canvas(third3250)
                 c3250.drawColor(Color.BLACK)
-                caption3250(c3250,"PRECAL / DOS CURVAS NASALES RELACIONADAS AL FIL",12f,27f)
-                caption3250(c3250,"Cian=primer blanco | Magenta=ultimo blanco | Verde=espesor | Rojo=rechazo",
+                caption3250(c3250,if(physical3250!=null)
+                    "PRECAL / PAREDES FISICAS DEL PUENTE (FIL SOLO X)"
+                    else "PRECAL / MODELO NASAL ANTERIOR NO FISICO",12f,27f)
+                caption3250(c3250,if(physical3250!=null)
+                    "Amarillo=X inicial | Cian=interior | Magenta=exterior | Verde=espesor real"
+                    else "Sin auditoria fisica; se muestra detector anterior",
                     12f,54f,Color.LTGRAY,15f)
                 val src3250=Rect(xMin3250.toInt(),yMin3250.toInt(),
                     xMax3250.toInt().coerceAtLeast(xMin3250.toInt()+1),
@@ -147,8 +154,19 @@ internal object PrecalNasalDiagnostics3250 {
                     RectF(left3250,top3250,left3250+src3250.width()*k3250,
                         top3250+src3250.height()*k3250),
                     Paint().apply{isFilterBitmap=false})
-                fil3250(c3250,fils3250,k3250,
-                    left3250-src3250.left*k3250,top3250-src3250.top*k3250)
+                if(physical3250==null) {
+                    fil3250(c3250,fils3250,k3250,
+                        left3250-src3250.left*k3250,top3250-src3250.top*k3250)
+                } else {
+                    val projectionPaint3250=Paint(Paint.ANTI_ALIAS_FLAG).apply{
+                        color=Color.YELLOW;strokeWidth=1.4f;alpha=160
+                    }
+                    for(x3250 in listOf(physical3250.left3250.originXPx3250,
+                                      physical3250.right3250.originXPx3250)) {
+                        c3250.drawLine(px3250(x3250),top3250,px3250(x3250),
+                            top3250+src3250.height()*k3250,projectionPaint3250)
+                    }
+                }
                 val innerPaint3250=Paint(Paint.ANTI_ALIAS_FLAG).apply {
                     color=Color.CYAN;strokeWidth=2f
                 }
@@ -158,6 +176,7 @@ internal object PrecalNasalDiagnostics3250 {
                 val spanPaint3250=Paint(Paint.ANTI_ALIAS_FLAG).apply {
                     color=Color.GREEN;strokeWidth=2f
                 }
+                if(physical3250==null) {
                 for(side3250 in listOf(measured3250.left3250,measured3250.right3250)) {
                     val ordered3250=side3250.pairs3250.sortedBy{it.yPx3250}
                     val accepted3250=side3250.accepted3250
@@ -223,8 +242,62 @@ internal object PrecalNasalDiagnostics3250 {
                 caption3250(c3250,"Resta: ${mm3250(measured3250.correctionMm3250)} | " +
                     "Estado: ${measured3250.status3250}",
                     12f,thirdH3250-15f,Color.WHITE,14f)
+                } else {
+                    val physicalSpans3250=Paint(Paint.ANTI_ALIAS_FLAG).apply{
+                        color=Color.GREEN;strokeWidth=2f
+                    }
+                    val physicalInner3250=Paint(Paint.ANTI_ALIAS_FLAG).apply{
+                        color=Color.CYAN;strokeWidth=2.5f
+                    }
+                    val physicalOuter3250=Paint(Paint.ANTI_ALIAS_FLAG).apply{
+                        color=Color.MAGENTA;strokeWidth=2.5f
+                    }
+                    for(side3250 in listOf(physical3250.left3250,physical3250.right3250)) {
+                        for(p3250 in side3250.observed3250) {
+                            val yy3250=py3250(p3250.yPx3250.toFloat())
+                            val inner3250=px3250(p3250.innerXPx3250.toFloat())
+                            val outer3250=px3250(p3250.outerXPx3250.toFloat())
+                            c3250.drawLine(inner3250,yy3250,outer3250,yy3250,physicalSpans3250)
+                            c3250.drawCircle(inner3250,yy3250,2f,physicalInner3250)
+                            c3250.drawCircle(outer3250,yy3250,2f,physicalOuter3250)
+                        }
+                    }
+                    // Draw only measured SAME-Y internal-wall gap. No path
+                    // interpolation across missing or nonmatching rows.
+                    val gapY3250=physical3250.minInternalAtYPx3250
+                    val ll3250=physical3250.left3250.observed3250
+                        .firstOrNull{it.yPx3250==gapY3250}
+                    val rr3250=physical3250.right3250.observed3250
+                        .firstOrNull{it.yPx3250==gapY3250}
+                    if(ll3250!=null&&rr3250!=null) {
+                        val actualGap3250=Paint(Paint.ANTI_ALIAS_FLAG).apply{
+                            color=Color.rgb(255,165,0);strokeWidth=3.5f
+                        }
+                        c3250.drawLine(px3250(ll3250.innerXPx3250.toFloat()),
+                            py3250(gapY3250.toFloat()),
+                            px3250(rr3250.innerXPx3250.toFloat()),
+                            py3250(gapY3250.toFloat()),actualGap3250)
+                    }
+                    fun format3250(v3250:Float)=
+                        if(v3250.isFinite())String.format(java.util.Locale.US,
+                            "%.3f",v3250)else "NO VERIFICADO"
+                    caption3250(c3250,"Puente optico FIL: ${format3250(physical3250.filBridgeMm3250)} mm",
+                        12f,thirdH3250-167f,Color.WHITE,15f)
+                    caption3250(c3250,"Minimo entre paredes internas: ${format3250(physical3250.minInternalWallsMm3250)} mm  Y=${physical3250.minInternalAtYPx3250}",
+                        12f,thirdH3250-144f,Color.rgb(255,190,60),15f)
+                    caption3250(c3250,"Minimo espacio libre nasal: ${format3250(physical3250.minNasalFreeMm3250)} mm",
+                        12f,thirdH3250-121f,Color.LTGRAY,15f)
+                    caption3250(c3250,"Aro L: ${format3250(physical3250.left3250.thicknessMm3250)} mm  soporte=${physical3250.left3250.supportRows3250}  correc=${format3250(physical3250.left3250.correctionMm3250)}",
+                        12f,thirdH3250-98f,Color.CYAN,15f)
+                    caption3250(c3250,"Aro R: ${format3250(physical3250.right3250.thicknessMm3250)} mm  soporte=${physical3250.right3250.supportRows3250}  correc=${format3250(physical3250.right3250.correctionMm3250)}",
+                        12f,thirdH3250-75f,Color.MAGENTA,15f)
+                    caption3250(c3250,"Diferencia FIL-interior: ${format3250(physical3250.filMinusInternalMm3250)} mm  propuesta total=${format3250(physical3250.proposedCorrectionMm3250)} mm",
+                        12f,thirdH3250-52f,Color.WHITE,15f)
+                    caption3250(c3250,"Candidato FIL corregido: ${format3250(physical3250.proposedFilBridgeMm3250)} mm  NO APLICADO  ${physical3250.status3250}",
+                        12f,thirdH3250-27f,Color.WHITE,15f)
+                }
                 results3250.add(save3250(ctx3250,third3250,
-                    "${PREFIX3250}_03_PARES_NASALES_${stamp3250}.png"))
+                    "${PREFIX3250}_03_PUENTE_FISICO_${stamp3250}.png"))
             } finally {third3250.recycle()}
         } finally {
             rawBmp3250.recycle()
