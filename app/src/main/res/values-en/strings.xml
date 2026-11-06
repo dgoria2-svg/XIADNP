@@ -328,11 +328,11 @@
     <string name="billing_offer_invalid">The selected offer is unavailable</string>
     <string name="billing_purchase_canceled">Purchase canceled</string>
     <string name="billing_error_generic">Could not complete the Google Play operation</string>
-    <string name="instructions_step_number_1" translatable="false">1</string>
-    <string name="instructions_step_number_2" translatable="false">2</string>
-    <string name="instructions_step_number_3" translatable="false">3</string>
-    <string name="instructions_step_number_4" translatable="false">4</string>
-    <string name="instructions_step_number_5" translatable="false">5</string>
+    <string name="instructions_step_number_1">1</string>
+    <string name="instructions_step_number_2">2</string>
+    <string name="instructions_step_number_3">3</string>
+    <string name="instructions_step_number_4">4</string>
+    <string name="instructions_step_number_5">5</string>
 </resources>
 
 
