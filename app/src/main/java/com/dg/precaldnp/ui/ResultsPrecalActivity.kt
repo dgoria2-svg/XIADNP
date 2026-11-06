@@ -319,7 +319,7 @@ class ResultsPrecalActivity : ComponentActivity() {
 
             // A/B/diagonal displayed by Precal are the authority for Results.
             // They must not be re-derived in Face from a resampled FIL contour.
-            val precalFinalTrace3250 = currentFinalFilTrace3250(
+            val precalFinalTrace3250 = currentFlatFilTrace3250(
                 effectiveCapturedRotationDeg3250()
             )
             if(precalFinalTrace3250==null ||
@@ -661,11 +661,10 @@ class ResultsPrecalActivity : ComponentActivity() {
     // ============================ Preview rojo vs azul ============================
 
     private fun buildPreviewCompare() {
-        // La vista de calce Precal solo representa el FIL compensado.
-        if (curveCorrection3250 == null) return
-
+        // El trazado VISIBLE siempre es el FIL plano de Precal.
+        // La compensación Z no participa del dibujo.
         val finalTrace3250 =
-            currentFinalFilTrace3250(
+            currentFlatFilTrace3250(
                 rotationDeg3250 = 0f
             ) ?: return
 
@@ -759,7 +758,7 @@ class ResultsPrecalActivity : ComponentActivity() {
 
     private fun updateMetricsUI() {
         val trace3250 =
-            currentFinalFilTrace3250(
+            currentFlatFilTrace3250(
                 effectiveCapturedRotationDeg3250()
             ) ?: return
         val physicalBridge3250=PrecalBridgeOutput3250.fromPhysical3250(
@@ -890,11 +889,9 @@ class ResultsPrecalActivity : ComponentActivity() {
                     ptsMm = ptsExport3250
                 )
 
-        val metricTrace3250 = if (compensatedForFace3250) {
-            exportTrace3250
-        } else {
-            compensatedTrace3250
-        }
+        // Matching radii and dimensions in each output. The visible /
+        // exported flat FIL must never borrow compensated dimensions.
+        val metricTrace3250 = exportTrace3250
         Log.i(TAG, "FIL_EXPORT_METRICS3250 radialSource=" +
             (if (compensatedForFace3250) "COMPENSATED_FACE" else "RAW_OMA") +
             " dimensionSource=Z_COMPENSATED hbox=${metricTrace3250.hboxMm} " +
@@ -1035,6 +1032,19 @@ class ResultsPrecalActivity : ComponentActivity() {
         out.appendLine("EYESIZ=%.2f".format(Locale.US, trace.fedMm))
         out.appendLine()
         return out.toString()
+    }
+
+    // Single visible/exported FIL authority: the original 2D radii,
+    // with the selected rotation. Never use the Z-projected geometry here.
+    private fun currentFlatFilTrace3250(rotationDeg3250: Float):
+        FilReconstruction3250.OmaTrace3250? {
+        val raw3250=buildBaseFilContent3250(orderNum="PREVIEW")
+        val radii3250=parseRFromFilText3250(raw3250)
+        if(radii3250.size<16)return null
+        return FilReconstruction3250.omaTraceFromPts3250(
+            ptsMm=FilReconstruction3250.reconstructHundredths3250(radii3250).ptsMm,
+            rotationDeg=rotationDeg3250.toDouble()
+        )
     }
 
     private fun currentFinalFilTrace3250(rotationDeg3250: Float): FilReconstruction3250.OmaTrace3250? {
@@ -1693,11 +1703,12 @@ class ResultsPrecalActivity : ComponentActivity() {
     private fun saveFlatDnpFilToCache3250(
         orderNum3250: String
     ): Uri? {
-        val text3250 =
-            buildFlatDnpFilContent3250(
-                orderNum3250 = orderNum3250,
-                rotationDeg3250 = currentRotationDeg
-            ) ?: return null
+        // Same exact flat FIL definition as Save/Share from Precal.
+        val text3250 = buildFilContent(
+            orderNum = orderNum3250,
+            st = shapeTrace ?: return null,
+            compensatedForFace3250 = false
+        ) ?: return null
 
         val dir3250 =
             File(
