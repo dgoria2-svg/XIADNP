@@ -235,4 +235,6 @@
     <string name="capture_auto_closer_3250">把手机稍微拿近一点</string>
     <string name="capture_auto_hold_3250">请保持不动</string>
     <string name="results_adjust_unavailable_hint">此次拍摄不可用：未能在双眼上定位镜架。</string>
+    <string name="pdf_vertex_distance_estimated_od">估算顶点距 OD</string>
+    <string name="pdf_vertex_distance_estimated_oi">估算顶点距 OI</string>
 </resources>
