@@ -1324,6 +1324,10 @@ class DnpFaceCaptureActivity : ComponentActivity() {
                     val filEyeSizeMm = officialPrecalDiag3250
                     val diag = officialPrecalDiag3250
 
+                    // These two display values come from ORIGINAL Precal
+                    // physical walls; never substitute FACE or FIL bridge.
+                    val physicalBridgeLabels3250=PrecalBridgeOutput3250.fromPhysical3250(
+                        frontalPrior3250?.physicalBridge3250)
                     val result = DnpFacePipeline3250.metricsToMeasurementResult3250(
                         m = out.metrics,
                         originalUriStr = out.originalUriStr,
@@ -1340,7 +1344,17 @@ class DnpFaceCaptureActivity : ComponentActivity() {
                         depthReadout3250 = out.depthReadout3250,
                         zResearchCapture3250 = out.zResearchCapture3250,
                         zResearchMetrics3250 = out.zResearchMetrics3250
+                    ).copy(
+                        puenteNominalMm3250=physicalBridgeLabels3250?.nominalMm3250?.toDouble()
+                            ?: Double.NaN,
+                        puenteOmaFisicoMm3250=physicalBridgeLabels3250?.omaMm3250
+                            ?: Double.NaN
                     )
+                    Log.i(TAG,"PRECAL_BRIDGE_METRICS3250 "+
+                        "nominalMm=${physicalBridgeLabels3250?.nominalMm3250} "+
+                        "omaMm=${physicalBridgeLabels3250?.omaMm3250} "+
+                        "physicalMinMm=${physicalBridgeLabels3250?.minInternalMm3250} "+
+                        "source=PRECAL_OBSERVED_WALLS notFaceBridge=true")
                     val intent = Intent(this, ResultsActivity::class.java).apply {
                         addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                         putExtra(ResultsActivity.KEY_RESULT, result)
