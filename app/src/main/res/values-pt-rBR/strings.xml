@@ -237,4 +237,5 @@
     <string name="results_adjust_unavailable_hint">Indisponível nesta captura: não foi possível localizar a armação nos dois olhos.</string>
     <string name="pdf_vertex_distance_estimated_od">Dist. ao vértice est. OD</string>
     <string name="pdf_vertex_distance_estimated_oi">Dist. ao vértice est. OI</string>
+    <string name="precal_audit_bridges_fmt">Ponte nominal: %1$s mm | Ponte OMA: %2$s mm | FIL inalterado | %3$s</string>
 </resources>
