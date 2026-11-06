@@ -322,4 +322,10 @@
     <string name="results_pose_bridge_not_applied">لم يُطبَّق الجسر</string>
     <string name="results_pose_scale_unavailable">التصحيح غير متاح</string>
     <string name="results_metric_projection_title">إسقاط FIL · وضعية تجريبية</string>
+    <string name="billing_disconnected">خدمة مشتريات Google Play غير متصلة</string>
+    <string name="billing_subscription_unavailable_fmt">الاشتراك %1$s غير متاح على Google Play</string>
+    <string name="billing_product_pending">معلومات الاشتراك غير متاحة بعد</string>
+    <string name="billing_offer_invalid">العرض المحدد غير متاح</string>
+    <string name="billing_purchase_canceled">تم إلغاء الشراء</string>
+    <string name="billing_error_generic">تعذّر إكمال العملية عبر Google Play</string>
 </resources>
