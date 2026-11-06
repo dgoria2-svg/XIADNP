@@ -58,7 +58,7 @@ internal object PrecalPhysicalBridge3250 {
         val minNasalAtYPx3250: Int,
         val filMinusInternalMm3250: Float,
         val proposedCorrectionMm3250: Float,
-        val proposedFilBridgeMm3250: Float,
+        val physicalOmaBridgeMm3250: Float,
         val status3250: String
     ) {
         val bilateral3250: Boolean get() =
@@ -384,7 +384,8 @@ internal object PrecalPhysicalBridge3250 {
             minFree3250?.y3250?:-1,
             minInternal3250?.let{filBridgeMm3250-it.internal3250}?:Float.NaN,
             correction3250,
-            if(correction3250.isFinite())filBridgeMm3250-correction3250
+            if(correction3250.isFinite()&&minInternal3250!=null)
+                minInternal3250.internal3250-correction3250
                 else Float.NaN,
             status3250)
     }
