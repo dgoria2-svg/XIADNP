@@ -1,0 +1,49 @@
+package com.dg.precaldnp.ui
+
+import com.dg.precaldnp.model.PrecalFrontalPrior3250
+import kotlin.math.roundToInt
+
+/**
+ * Display-only bridge labels, both from the same independently observed
+ * physical nasal-wall minimum. FIL supplies only search X, never Y.
+ *
+ * NOMINAL: rounded integer min between observed physical internal walls.
+ * OMA: UNROUNDED physical min minus bilateral half-wall corrections
+ *      capped at 0.6 mm PER SIDE. Never derive OMA from FIL bridge.
+ *
+ * Does not modify official FIL, OMA geometry, BOX, FACE, or DNP metrics.
+ */
+internal object PrecalBridgeOutput3250 {
+    data class Values3250(
+        val nominalMm3250: Int,
+        val omaMm3250: Double,
+        val minInternalMm3250: Double,
+        val totalCorrectionMm3250: Double
+    )
+
+    fun fromPhysical3250(
+        physical3250: PrecalFrontalPrior3250.PhysicalBridge3250?
+    ): Values3250? {
+        if(physical3250==null ||
+            physical3250.status3250!="OBSERVED_PHYSICAL_BRIDGE_AUDIT_ONLY")return null
+
+        val minInternal3250=physical3250.minInternalWallsMm3250.toDouble()
+        val wallL3250=physical3250.leftWallMm3250.toDouble()
+        val wallR3250=physical3250.rightWallMm3250.toDouble()
+        val corrL3250=physical3250.leftCorrectionMm3250.toDouble()
+        val corrR3250=physical3250.rightCorrectionMm3250.toDouble()
+        if(!minInternal3250.isFinite()||minInternal3250<=0.0 ||
+            !wallL3250.isFinite()||wallL3250<.3 ||
+            !wallR3250.isFinite()||wallR3250<.3 ||
+            !corrL3250.isFinite()||corrL3250<0.0||corrL3250>.60001 ||
+            !corrR3250.isFinite()||corrR3250<0.0||corrR3250>.60001)return null
+
+        // Retain the observed physical correction; never recompute an
+        // alternative from face geometry or an unverified opposite side.
+        val sum3250=corrL3250+corrR3250
+        val oma3250=minInternal3250-sum3250
+        if(!oma3250.isFinite()||oma3250<=0.0)return null
+        return Values3250(minInternal3250.roundToInt(),oma3250,
+            minInternal3250,sum3250)
+    }
+}
