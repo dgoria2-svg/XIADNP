@@ -119,6 +119,12 @@ internal object PrecalPhysicalBridge3250 {
 
             val candidates3250=ArrayList<WallRow3250>()
             for(i3250 in runs3250.indices) {
+                // A physical INNER wall starts at the earliest observed
+                // white ridge in its local material band. Do not start at
+                // the SECOND white ridge of that same wall: doing so
+                // changes its thickness and the nominal bridge.
+                if(i3250>0 && abs(runs3250[i3250].first-
+                        runs3250[i3250-1].first)<=maxWallPx3250)continue
                 val first3250=runs3250[i3250].first
                 for(j3250 in i3250 until runs3250.size) {
                     val last3250=runs3250[j3250].second
@@ -272,6 +278,28 @@ internal object PrecalPhysicalBridge3250 {
             val minInternal3250:Gap3250,val minFree3250:Gap3250,
             val support3250:Int
         )
+        // The FIL gives only a projected initial X, not the Y or rim
+        // geometry. Among equally continuous trajectories start with
+        // the one nearest that X; a distant line inside the bridge is
+        // not entitled to replace the real nasal rim merely because
+        // it also forms a short white pair.
+        fun reliableTracks3250(tracks3250:List<Wall3250>):List<Wall3250> {
+            val accepted3250=tracks3250.filter{it.accepted3250}
+            if(accepted3250.isEmpty())return tracks3250
+            val maxSupport3250=accepted3250.maxOf{it.supportRows3250}
+            val supported3250=accepted3250.filter{
+                it.supportRows3250>=max(12,(maxSupport3250*.65f).roundToInt())
+            }
+            fun offset3250(t3250:Wall3250)=median3250(
+                t3250.observed3250.map{
+                    abs(it.innerXPx3250-t3250.originXPx3250)})
+            val minOffset3250=supported3250.minOf{offset3250(it)}
+            return supported3250.filter{
+                (offset3250(it)-minOffset3250)/ppm3250<=1.25f
+            }
+        }
+        val reliableLeft3250=reliableTracks3250(leftTracks3250)
+        val reliableRight3250=reliableTracks3250(rightTracks3250)
         val paired3250=ArrayList<PhysicalPair3250>()
         fun blackConnects3250(y3250:Int,leftOuter3250:Int,
                               rightOuter3250:Int):Boolean {
@@ -286,9 +314,9 @@ internal object PrecalPhysicalBridge3250 {
             }
             return true
         }
-        for(l3250 in leftTracks3250) {
+        for(l3250 in reliableLeft3250) {
             if(!l3250.accepted3250)continue
-            for(r3250 in rightTracks3250) {
+            for(r3250 in reliableRight3250) {
                 if(!r3250.accepted3250)continue
                 // A tiny patch on one rim cannot validate a full opposing
                 // nasal curve: require comparable bilateral evidence.
