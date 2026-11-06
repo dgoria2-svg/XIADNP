@@ -227,7 +227,7 @@ internal object PrecalNasalDiagnostics3250 {
                     c3250.drawPath(outerPath3250,line3250)
                 }
                 fun mm3250(value3250:Float)=
-                    if(value3250.isFinite())String.format(java.util.Locale.US,
+                    if(value3250.isFinite())String.format(ctx3250.resources.configuration.locales[0],
                         "%.3f",value3250)else ctx3250.getString(com.dg.precaldnp.R.string.results_value_unverified)
                 val l3250=measured3250.left3250
                 val r3250=measured3250.right3250
@@ -290,30 +290,45 @@ internal object PrecalNasalDiagnostics3250 {
                             py3250(gapY3250.toFloat()),actualGap3250)
                     }
                     fun format3250(v3250:Float)=
-                        if(v3250.isFinite())String.format(java.util.Locale.US,
+                        if(v3250.isFinite())String.format(ctx3250.resources.configuration.locales[0],
                             "%.3f",v3250)else "NO VERIFICADO"
-                    caption3250(c3250,"Puente optico FIL: ${format3250(physical3250.filBridgeMm3250)} mm",
+                    caption3250(c3250,ctx3250.getString(com.dg.precaldnp.R.string.precal_diag_optical_fil_fmt,
+                        format3250(physical3250.filBridgeMm3250)),
                         12f,thirdH3250-167f,Color.WHITE,15f)
-                    caption3250(c3250,"Minimo entre paredes internas: ${format3250(physical3250.minInternalWallsMm3250)} mm  Y=${physical3250.minInternalAtYPx3250}",
+                    caption3250(c3250,ctx3250.getString(com.dg.precaldnp.R.string.precal_diag_internal_min_fmt,
+                        format3250(physical3250.minInternalWallsMm3250),physical3250.minInternalAtYPx3250),
                         12f,thirdH3250-144f,Color.rgb(255,190,60),15f)
-                    caption3250(c3250,"Minimo espacio libre nasal: ${format3250(physical3250.minNasalFreeMm3250)} mm",
+                    caption3250(c3250,ctx3250.getString(com.dg.precaldnp.R.string.precal_diag_free_min_fmt,
+                        format3250(physical3250.minNasalFreeMm3250)),
                         12f,thirdH3250-121f,Color.LTGRAY,15f)
-                    caption3250(c3250,"Aro L: ${format3250(physical3250.left3250.thicknessMm3250)} mm  soporte=${physical3250.left3250.supportRows3250}  correc=${format3250(physical3250.left3250.correctionMm3250)}",
+                    caption3250(c3250,ctx3250.getString(com.dg.precaldnp.R.string.precal_diag_physical_wall_fmt,
+                        ctx3250.getString(com.dg.precaldnp.R.string.precal_diag_left),
+                        format3250(physical3250.left3250.thicknessMm3250),
+                        physical3250.left3250.supportRows3250,
+                        format3250(physical3250.left3250.correctionMm3250)),
                         12f,thirdH3250-98f,Color.CYAN,15f)
-                    caption3250(c3250,"Aro R: ${format3250(physical3250.right3250.thicknessMm3250)} mm  soporte=${physical3250.right3250.supportRows3250}  correc=${format3250(physical3250.right3250.correctionMm3250)}",
+                    caption3250(c3250,ctx3250.getString(com.dg.precaldnp.R.string.precal_diag_physical_wall_fmt,
+                        ctx3250.getString(com.dg.precaldnp.R.string.precal_diag_right),
+                        format3250(physical3250.right3250.thicknessMm3250),
+                        physical3250.right3250.supportRows3250,
+                        format3250(physical3250.right3250.correctionMm3250)),
                         12f,thirdH3250-75f,Color.MAGENTA,15f)
-                    caption3250(c3250,"Diferencia FIL-interior: ${format3250(physical3250.filMinusInternalMm3250)} mm  propuesta total=${format3250(physical3250.proposedCorrectionMm3250)} mm",
+                    caption3250(c3250,ctx3250.getString(com.dg.precaldnp.R.string.precal_diag_diff_fmt,
+                        format3250(physical3250.filMinusInternalMm3250),
+                        format3250(physical3250.proposedCorrectionMm3250)),
                         12f,thirdH3250-52f,Color.WHITE,15f)
                     val nominal3250=physical3250.minInternalWallsMm3250
                         .takeIf{it.isFinite()}?.let{it.roundToInt()}
                     val oma3250=physical3250.physicalOmaBridgeMm3250
                     caption3250(c3250,ctx3250.getString(
                         com.dg.precaldnp.R.string.precal_audit_bridges_fmt,
-                        nominal3250?.toString() ?: "-",
+                        nominal3250?.toString() ?: ctx3250.getString(com.dg.precaldnp.R.string.results_value_unverified),
                         if(oma3250.isFinite())String.format(
                             ctx3250.resources.configuration.locales[0],"%.1f",oma3250)
-                        else "-",
-                        physical3250.status3250),
+                        else ctx3250.getString(com.dg.precaldnp.R.string.results_value_unverified),
+                         ctx3250.getString(if(physical3250.bilateral3250)
+                             com.dg.precaldnp.R.string.precal_diag_accepted
+                         else com.dg.precaldnp.R.string.precal_diag_rejected)),
                         12f,thirdH3250-27f,Color.WHITE,15f)
                 }
                 results3250.add(save3250(ctx3250,third3250,
