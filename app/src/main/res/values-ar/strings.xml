@@ -303,4 +303,23 @@
     <string name="manual_pose_fmt">الوضع المشترك X ×%1$.4f · Y ×%2$.4f · بكسل/مم %3$.3f / %4$.3f</string>
     <string name="manual_adjustment_rejected">تم رفض الضبط: تحقق من موضع BOX</string>
     <string name="manual_apply_failed">تعذر تطبيق الضبط. تحقق من BOX وحاول مجددًا.</string>
+    <string name="results_row_vertex_estimated">مسافة الرأس التقديرية</string>
+    <string name="results_frame_bridge_estimated">الجسر (تقديري)</string>
+    <string name="results_frame_bridge_uncorrected">الجسر (دون تصحيح)</string>
+    <string name="results_vertex_unmeasured">لم تُقَس (مم)</string>
+    <string name="results_depth_readout_fmt">مسافة الرأس: %1$s\nعمق القزحية–الجسر: %2$s (تقديري؛ القزحية الاسمية 11.7 مم)\nمعامل العمق: %3$s (بلا وحدة)</string>
+    <string name="results_bridge_evaluation_fmt">الجسر الخام: %1$s مم\nفرضية 2Z: %2$s مم\nالمصدر: %3$s</string>
+    <string name="results_bridge_mirrored">تقدير بالانعكاس XY · الجسر فقط</string>
+    <string name="results_bridge_observed">تقدير V10</string>
+    <string name="results_bridge_unavailable">غير متاح</string>
+    <string name="pdf_bridge_raw">الجسر الخام</string>
+    <string name="pdf_bridge_evaluation_fmt">الجسر الخام: %1$s · فرضية 2Z: %2$s</string>
+    <string name="manual_composition_session_required">لا تحتوي هذه الجلسة على تكوين Precal–RGB قابل للتحقق. أعد الالتقاط.</string>
+    <string name="results_vertex_calculated_fmt">مسافة الرأس المحسوبة (تقديرية)\nOD: %1$s مم · OI: %2$s مم</string>
+    <string name="results_vertex_measured_fmt">مسافة الرأس: %1$s مم</string>
+    <string name="results_pose_scale_fmt">مقياس المطابقة: X %1$s%% · Y %2$s%% (%3$s)</string>
+    <string name="results_pose_bridge_applied">تم تطبيق الجسر</string>
+    <string name="results_pose_bridge_not_applied">لم يُطبَّق الجسر</string>
+    <string name="results_pose_scale_unavailable">التصحيح غير متاح</string>
+    <string name="results_metric_projection_title">إسقاط FIL · وضعية تجريبية</string>
 </resources>
