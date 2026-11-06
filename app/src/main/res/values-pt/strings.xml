@@ -322,4 +322,10 @@
     <string name="pdf_bridge_raw">Ponte bruta</string>
     <string name="pdf_bridge_evaluation_fmt">Ponte bruta: %1$s · Hipótese 2Z: %2$s</string>
     <string name="manual_composition_session_required">A sessão não contém uma composição Precal–RGB verificável. Repita a captura.</string>
+    <string name="billing_disconnected">Serviço de compras do Google Play desconectado</string>
+    <string name="billing_subscription_unavailable_fmt">A assinatura %1$s não está disponível no Google Play</string>
+    <string name="billing_product_pending">Informações de assinatura ainda indisponíveis</string>
+    <string name="billing_offer_invalid">A oferta selecionada não está disponível</string>
+    <string name="billing_purchase_canceled">Compra cancelada</string>
+    <string name="billing_error_generic">Não foi possível concluir a operação com o Google Play</string>
 </resources>
