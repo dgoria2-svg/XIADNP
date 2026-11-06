@@ -444,7 +444,7 @@ object DnpPdfExporter3250 {
                     ctx3250.getString(
                         R.string.pdf_frame_width
                     ) to
-                            mm3250(
+                            mm3250(ctx3250, 
                                 prefer3250(
                                     result3250.filHboxMm3250,
                                     result3250.anchoMm
@@ -454,7 +454,7 @@ object DnpPdfExporter3250 {
                     ctx3250.getString(
                         R.string.pdf_frame_height
                     ) to
-                            mm3250(
+                            mm3250(ctx3250, 
                                 prefer3250(
                                     result3250.filVboxMm3250,
                                     result3250.altoMm
@@ -464,7 +464,7 @@ object DnpPdfExporter3250 {
                     ctx3250.getString(
                         R.string.pdf_frame_diagonal
                     ) to
-                            mm3250(
+                            mm3250(ctx3250, 
                                 prefer3250(
                                     result3250.filEyeSizeMm3250,
                                     result3250.diagMayorMm
@@ -514,7 +514,7 @@ object DnpPdfExporter3250 {
                     ctx3250.getString(
                         R.string.pdf_dnp_total
                     ) to
-                            mm3250(
+                            mm3250(ctx3250, 
                                 dnpTotal3250(
                                     result3250
                                 )
@@ -523,23 +523,23 @@ object DnpPdfExporter3250 {
                     ctx3250.getString(
                         R.string.pdf_dnp_od
                     ) to
-                            mm3250(
+                            mm3250(ctx3250, 
                                 result3250.dnpOdMm
                             ),
 
                     ctx3250.getString(
                         R.string.pdf_dnp_oi
                     ) to
-                            mm3250(
+                            mm3250(ctx3250, 
                                 result3250.dnpOiMm
                             ),
 
                     // Estimated vertex distance, explicitly labeled per eye.
                     // Reuse existing per-eye result values; no recalculation.
                     ctx3250.getString(R.string.pdf_vertex_distance_estimated_od) to
-                            mm3250(result3250.vertexCalculatedOdMm3250),
+                            mm3250(ctx3250, result3250.vertexCalculatedOdMm3250),
                     ctx3250.getString(R.string.pdf_vertex_distance_estimated_oi) to
-                            mm3250(result3250.vertexCalculatedOiMm3250)
+                            mm3250(ctx3250, result3250.vertexCalculatedOiMm3250)
                 ),
             sectionPaint3250 =
                 paintSection3250,
@@ -576,14 +576,14 @@ object DnpPdfExporter3250 {
                     ctx3250.getString(
                         R.string.pdf_height_od
                     ) to
-                            mm3250(
+                            mm3250(ctx3250, 
                                 result3250.altOdMm
                             ),
 
                     ctx3250.getString(
                         R.string.pdf_height_oi
                     ) to
-                            mm3250(
+                            mm3250(ctx3250, 
                                 result3250.altOiMm
                             )
                 ),
@@ -616,14 +616,14 @@ object DnpPdfExporter3250 {
                     ctx3250.getString(
                         R.string.pdf_diam_od
                     ) to
-                            mm3250(
+                            mm3250(ctx3250, 
                                 result3250.diamUtilOdMm
                             ),
 
                     ctx3250.getString(
                         R.string.pdf_diam_oi
                     ) to
-                            mm3250(
+                            mm3250(ctx3250, 
                                 result3250.diamUtilOiMm
                             )
                 ),
@@ -1142,7 +1142,7 @@ object DnpPdfExporter3250 {
                     }
                 ) +
                         " " +
-                        mm3250(
+                        mm3250(ctx3250, 
                             dnpMm3250
                         )
 
@@ -1188,7 +1188,7 @@ object DnpPdfExporter3250 {
                         }
                     ) +
                             " " +
-                            mm3250(
+                            mm3250(ctx3250, 
                                 heightMm3250
                             )
 
@@ -1263,7 +1263,7 @@ object DnpPdfExporter3250 {
                         }
                     ) +
                             " Ø " +
-                            mm3250(
+                            mm3250(ctx3250, 
                                 diamMm3250
                             )
 
@@ -1546,24 +1546,18 @@ object DnpPdfExporter3250 {
     }
 
     private fun mm3250(
+        ctx3250: Context,
         value3250: Double
     ): String {
-
-        return if (
-            value3250
-                .isFinite()
-        ) {
-
-            String.format(
-                Locale.US,
-                "%.2f mm",
-                value3250
-            )
-
-        } else {
-
-            "-"
+        if (!value3250.isFinite()) {
+            return ctx3250.getString(R.string.results_value_unverified)
         }
+        val number3250=String.format(
+            ctx3250.resources.configuration.locales[0],
+            "%.2f",
+            value3250
+        )
+        return ctx3250.getString(R.string.results_mm_fmt,number3250)
     }
 }
 
