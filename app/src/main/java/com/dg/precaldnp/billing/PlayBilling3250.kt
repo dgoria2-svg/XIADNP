@@ -2,7 +2,6 @@ package com.dg.precaldnp.billing
 
 import android.app.Activity
 import android.content.Context
-import android.util.Log
 import com.dg.precaldnp.R
 import com.android.billingclient.api.AcknowledgePurchaseParams
 import com.android.billingclient.api.BillingClient
