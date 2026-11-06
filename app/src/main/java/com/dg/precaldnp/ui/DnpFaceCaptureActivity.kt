@@ -279,7 +279,7 @@ class DnpFaceCaptureActivity : ComponentActivity() {
             !officialPrecalDiag3250.isFinite()||officialPrecalDiag3250<=0.0||
             !officialPrecalCirc3250.isFinite()||officialPrecalCirc3250<=0.0) {
             Log.e(TAG,"PRECAL_RESULTS_DIMENSIONS3250 missing_official_from_precal fallback=false")
-            Toast.makeText(this,"Faltan las medidas de Precal. Repetir la captura.",
+            Toast.makeText(this,getString(R.string.capture_face_precal_dimensions_missing),
                 Toast.LENGTH_LONG).show()
             finish()
             return
