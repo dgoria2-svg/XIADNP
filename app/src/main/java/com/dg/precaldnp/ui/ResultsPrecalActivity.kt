@@ -772,15 +772,17 @@ class ResultsPrecalActivity : ComponentActivity() {
                 trace3250.fedMm.toFloat()
             ))
             append("\n")
-            append(if(physicalBridge3250!=null)
-                getString(R.string.results_line_bridge_nominal_fmt,
-                    physicalBridge3250.nominalMm3250)
-                else getString(R.string.results_frame_bridge_nominal)+": -")
+            val missing3250=getString(R.string.results_value_unverified)
+            val nominalValue3250=physicalBridge3250?.nominalMm3250?.toString()
+                ?:missing3250
+            append(getString(R.string.results_line_bridge_nominal_fmt,
+                nominalValue3250))
             append("\n")
             append(getString(R.string.results_line_bridge_oma_fmt,
                 physicalBridge3250?.let {
-                    String.format(Locale.US,"%.1f",it.omaMm3250)
-                } ?: "-"))
+                    String.format(resources.configuration.locales[0],
+                        "%.1f",it.omaMm3250)
+                } ?: missing3250))
         }
     }
 
