@@ -237,4 +237,5 @@
     <string name="results_adjust_unavailable_hint">इस कैप्चर के लिए उपलब्ध नहीं: दोनों आँखों पर फ्रेम का पता नहीं लगाया जा सका।</string>
     <string name="pdf_vertex_distance_estimated_od">अनुमानित वर्टेक्स दूरी OD</string>
     <string name="pdf_vertex_distance_estimated_oi">अनुमानित वर्टेक्स दूरी OI</string>
+    <string name="precal_audit_bridges_fmt">नाममात्र ब्रिज: %1$s mm | OMA ब्रिज: %2$s mm | FIL अपरिवर्तित | %3$s</string>
 </resources>
