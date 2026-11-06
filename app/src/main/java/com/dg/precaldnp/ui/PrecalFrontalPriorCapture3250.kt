@@ -197,11 +197,8 @@ object PrecalFrontalPriorCapture3250 {
         )
         var measuredNasalDebug3250:PrecalNasalThickness3250.Estimate3250?=null
         var physicalNasalDebug3250:PrecalPhysicalBridge3250.Result3250?=null
-        var placedFilDebug3250:List<List<PrecalNasalThickness3250.Point3250>>?=null
-        var rawForNasalDebug3250:ByteArray?=null
         val nasalMeasurement3250=runCatching {
             val rawNormalized3250=normalization3250.binary3250(rawCrop3250)
-            rawForNasalDebug3250=rawNormalized3250
             require(rawNormalized3250.size==
                 normalization3250.width3250*normalization3250.height3250)
             val templateCx3250=(template3250.minOf{it.x3250}+
@@ -221,7 +218,6 @@ object PrecalFrontalPriorCapture3250 {
                     )
                 }
             }
-            placedFilDebug3250=filContours3250
             // FIL contributes only projected nasal X, never its Y nor a
             // prescribed rim position. The physical measurement is audit-only.
             physicalNasalDebug3250=runCatching {
