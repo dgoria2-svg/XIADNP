@@ -76,7 +76,11 @@ data class MeasurementResult(
     val vertexCalculatedOiMm3250: Double = Double.NaN,
     val vertexCalculationSource3250: String = "UNAVAILABLE",
     val zResearchCapture3250: String = "",
-    val zResearchMetrics3250: String = ""
+    val zResearchMetrics3250: String = "",
+    // Physical Precal bridge display only; independent of the FACE bridge.
+    // Keep these last and nullable (NaN) for legacy/manual snapshots.
+    val puenteNominalMm3250: Double = Double.NaN,
+    val puenteOmaFisicoMm3250: Double = Double.NaN
 ) : Parcelable {
 
     // Alias semántico correcto
