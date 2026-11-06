@@ -88,6 +88,38 @@ class PrecalPhysicalBridge3250Test {
         assertEquals(.3f,got3250.left3250.correctionMm3250,.06f)
     }
 
+    @Test fun aContinuousBridgeReflectionCannotReplaceTheFirstPhysicalRim() {
+        val b3250=binary3250()
+        for(y3250 in 90..230) {
+            // Persistent false white band *inside the bridge*, beyond the
+            // physical lens-facing wall. This was the actual screenshot trap.
+            for(x3250 in 266..279)put3250(b3250,x3250,y3250)
+            for(x3250 in 291..303)put3250(b3250,x3250,y3250)
+        }
+        val got3250=read3250(b3250)
+        assertTrue(got3250.bilateral3250)
+        assertEquals("OBSERVED_PHYSICAL_BRIDGE_AUDIT_ONLY",got3250.status3250)
+        assertTrue("The inner walls must belong to the lens rim",
+            got3250.minInternalWallsMm3250>12f)
+    }
+
+    @Test fun independentWallsAtDifferentYDoNotGenerateAPhysicalGap() {
+        val b3250=binary3250()
+        for(y3250 in 90..230) {
+            for(x3250 in 0 until w3250) {
+                if((y3250<160&&x3250>300)||
+                   (y3250>=160&&x3250<300))
+                    b3250[y3250*w3250+x3250]=0
+            }
+        }
+        val got3250=read3250(b3250)
+        assertTrue(got3250.left3250.accepted3250)
+        assertTrue(got3250.right3250.accepted3250)
+        assertTrue(got3250.minInternalWallsMm3250.isNaN())
+        assertTrue(got3250.proposedCorrectionMm3250.isNaN())
+        assertEquals("NO_SAME_Y_BILATERAL_WALL_GAP",got3250.status3250)
+    }
+
     @Test fun invalidScaleIsNeverSilentlyReplaced() {
         var threw3250=false
         try {
