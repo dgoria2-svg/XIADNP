@@ -88,31 +88,52 @@ class PrecalPhysicalBridge3250Test {
         assertEquals(.3f,got3250.left3250.correctionMm3250,.06f)
     }
 
-    @Test fun persistentWhiteBridgeObstructionIsNotAConnectedBlackGap() {
+    @Test fun whiteBridgeMaterialDoesNotEraseTwoObservedPhysicalNasalWalls() {
         val b3250=binary3250()
         for(y3250 in 90..230) {
-            // The bridge is not black-connected if this white obstacle
-            // crosses EVERY Y. A fake 18-mm answer would be unacceptable.
+            // The real bridge is WHITE: it crosses the inter-rim interval.
+            // Neither its fill nor its reflections may be confused with
+            // the independently tracked nasal walls near the FIL-X origins.
             for(x3250 in 266..279)put3250(b3250,x3250,y3250)
             for(x3250 in 291..303)put3250(b3250,x3250,y3250)
         }
         val got3250=read3250(b3250)
-        assertTrue(got3250.minInternalWallsMm3250.isNaN())
-        assertTrue(got3250.proposedCorrectionMm3250.isNaN())
-        assertEquals("NO_CONNECTED_BLACK_CORRIDOR_WITH_CONGRUENT_BILATERAL_CURVES",
-            got3250.status3250)
+        assertTrue(got3250.bilateral3250)
+        assertEquals("OBSERVED_PHYSICAL_BRIDGE_AUDIT_ONLY",got3250.status3250)
+        assertTrue(got3250.minInternalWallsMm3250 in 12f..13f)
+        assertTrue(got3250.proposedCorrectionMm3250.isFinite())
     }
 
-    @Test fun aBlackGapReachesTheOppositeGreenPairNotJustNextBlackPixel() {
+    @Test fun anExtraWhiteLineInsideBridgeCannotBecomeTheOppositeRim() {
         val b3250=binary3250()
-        // A short isolated white band appears before the real right rim.
-        // It cannot be treated as the endpoint of the black corridor.
         for(y3250 in 90..230) {
             for(x3250 in 303..305)put3250(b3250,x3250,y3250)
         }
         val got3250=read3250(b3250)
-        assertTrue(got3250.minInternalWallsMm3250.isNaN())
-        assertTrue(got3250.proposedCorrectionMm3250.isNaN())
+        assertEquals("OBSERVED_PHYSICAL_BRIDGE_AUDIT_ONLY",got3250.status3250)
+        assertTrue(got3250.minInternalWallsMm3250 in 12f..13f)
+        assertTrue(got3250.proposedCorrectionMm3250.isFinite())
+    }
+
+    @Test fun physicalNominal18PersistsEvenWithWhiteBridgeCrossbar() {
+        val b3250=ByteArray(600*330)
+        // FIL-X references alone: the actual white walls are observed at
+        // x=220 and x=400; they occupy the SAME Y, with a white crossbar.
+        for(y3250 in 90..230) {
+            for(x3250 in 220..223)put3250(b3250,x3250,y3250)
+            put3250(b3250,232,y3250)
+            for(x3250 in 397..400)put3250(b3250,x3250,y3250)
+            put3250(b3250,384,y3250)
+            // Horizontal white material physically joins the rims.
+            if(y3250 in 130..145)
+                for(x3250 in 235..382)put3250(b3250,x3250,y3250)
+        }
+        val got3250=PrecalPhysicalBridge3250.measure3250(
+            b3250,600,330,10f,220f,400f,18f)
+        assertTrue(got3250.bilateral3250)
+        assertTrue("physical nominal: "+got3250.minInternalWallsMm3250,
+            got3250.minInternalWallsMm3250 in 17.7f..18.3f)
+        assertTrue(got3250.proposedCorrectionMm3250.isFinite())
     }
 
     @Test fun itDoesNotSelectSparseRightEvidenceAgainstLongLeftWall() {
@@ -142,7 +163,7 @@ class PrecalPhysicalBridge3250Test {
         assertTrue(got3250.right3250.accepted3250)
         assertTrue(got3250.minInternalWallsMm3250.isNaN())
         assertTrue(got3250.proposedCorrectionMm3250.isNaN())
-        assertEquals("NO_CONNECTED_BLACK_CORRIDOR_WITH_CONGRUENT_BILATERAL_CURVES",
+        assertEquals("NO_SHARED_Y_WITH_CONGRUENT_BILATERAL_CURVES",
             got3250.status3250)
     }
 
