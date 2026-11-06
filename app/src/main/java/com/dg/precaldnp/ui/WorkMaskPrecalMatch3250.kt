@@ -40,16 +40,21 @@ internal object WorkMaskPrecalMatch3250 {
 
     fun run3250(ctx:Context,photo:Bitmap,pm:DnpFacePipeline3250.PupilsMidPack3250,
         iris:DnpFacePipeline3250.IrisPack3250,prior:PrecalFrontalPrior3250,
-        fil:FilContourBuilder3250.ContourMm3250,searchRoi3250:PupilSearchRoi3250.Layout3250,
+        fil:FilContourBuilder3250.ContourMm3250,
+        flatVisibleFil3250:FilContourBuilder3250.ContourMm3250,
+        searchRoi3250:PupilSearchRoi3250.Layout3250,
         fullPhoto3250:com.dg.precaldnp.vision.FullPhotoScale3250.Relation3250):Result3250 =
         WorkMaskRoiInput3250.crop3250(photo,Rect(searchRoi3250.left3250,searchRoi3250.top3250,
             searchRoi3250.right3250,searchRoi3250.bottom3250)).use {inputRoi->
-            runOnRoi3250(ctx,photo,pm,iris,prior,fil,inputRoi,searchRoi3250,fullPhoto3250)
+            runOnRoi3250(ctx,photo,pm,iris,prior,fil,flatVisibleFil3250,
+                inputRoi,searchRoi3250,fullPhoto3250)
         }
 
     private fun runOnRoi3250(ctx:Context,photo:Bitmap,pm:DnpFacePipeline3250.PupilsMidPack3250,
         iris:DnpFacePipeline3250.IrisPack3250,prior:PrecalFrontalPrior3250,
-        fil:FilContourBuilder3250.ContourMm3250,inputRoi:WorkMaskRoiInput3250,
+        fil:FilContourBuilder3250.ContourMm3250,
+        flatVisibleFil3250:FilContourBuilder3250.ContourMm3250,
+        inputRoi:WorkMaskRoiInput3250,
         searchRoi3250:PupilSearchRoi3250.Layout3250,
         fullPhoto3250:com.dg.precaldnp.vision.FullPhotoScale3250.Relation3250):Result3250 {
         val start=SystemClock.elapsedRealtime();val stamp=System.currentTimeMillis()
@@ -69,6 +74,7 @@ internal object WorkMaskPrecalMatch3250 {
             "roiSource=${searchRoi3250.scaleSource3250} p99=${baseEvidence3250.rgbP99Magnitude3250} edgeSeedThreshold=${baseEvidence3250.threshold3250} " +
             "normalizationOnSharedCrop=true imageResized=false")
         val template=template3250(ctx,prior,fil)
+        val flatVisibleSource3250=flatFilsForDisplay3250(prior,flatVisibleFil3250)
         val visualPupils=listOf(pm.pupilOdForRoi,pm.pupilOiForRoi).sortedBy {it.x}
         val roll=Math.toDegrees(atan2((visualPupils[1].y-visualPupils[0].y).toDouble(),
             (visualPupils[1].x-visualPupils[0].x).toDouble())).toFloat()
@@ -432,6 +438,12 @@ internal object WorkMaskPrecalMatch3250 {
             "bridgePrecalMm=${prior.bridgeGapMm3250} bridgeRgbMm=$bridge deltaMm=$bridgeDelta " +
             "sourceFilBridgeMm=$sourceBridge bridgeUsedForCalibration=$applyCorrection")
         val odGlobal=mapped[odSourceIndex].map(::global);val oiGlobal=mapped[oiSourceIndex].map(::global)
+        val flatMapped3250=flatVisibleSource3250.map{poly3250->poly3250.map(pose::map).map(::global)}
+        val flatOd3250=flatMapped3250[odSourceIndex]
+        val flatOi3250=flatMapped3250[oiSourceIndex]
+        Log.i(TAG,"phase=VISIBLE_FIL_AUTHORITY source=PRECAL_FLAT " +
+            "metricSource=PRECAL_Z_COMPENSATED metricUnchanged=true " +
+            "odPoints=${flatOd3250.size} oiPoints=${flatOi3250.size}")
         val finalFit=DnpFacePipeline3250.FitPack3250(pxPerMmFaceD=frame.pxPerMmX3250,
             pxPerMmOd3250=frame.pxPerMmX3250.toFloat(),pxPerMmOi3250=frame.pxPerMmX3250.toFloat(),
             placedOdUsed=odGlobal,placedOiUsed=oiGlobal,
@@ -449,7 +461,9 @@ internal object WorkMaskPrecalMatch3250 {
                 fun eye(side:String,poly:List<PointF>,pupil:PointF)=checkNotNull(ManualBoxSession3250.prepareEye3250(
                     side,r,gray,evidence.edges3250,poly,pupil,frame.pxPerMmX3250.toFloat(),photo.width,photo.height))
                 val odEye=eye("OD",odGlobal,if(pm.odOkReal)pm.pupilOdDet else pm.pupilOdForRoi)
+                    .copy(visibleFlatFilGlobal3250=flatOd3250)
                 val oiEye=eye("OI",oiGlobal,if(pm.oiOkReal)pm.pupilOiDet else pm.pupilOiForRoi)
+                    .copy(visibleFlatFilGlobal3250=flatOi3250)
                 val photoRect=Rect(min(odEye.ox,oiEye.ox),min(odEye.oy,oiEye.oy),
                     max(odEye.ox+odEye.w,oiEye.ox+oiEye.w),max(odEye.oy+odEye.h,oiEye.oy+oiEye.h))
                 val editableCrop=Bitmap.createBitmap(photo,photoRect.left,photoRect.top,photoRect.width(),photoRect.height())
@@ -691,6 +705,34 @@ internal object WorkMaskPrecalMatch3250 {
         Log.i(TAG,"phase=RESULT accepted=$metricAccepted reason=$finalReason elapsedMs=${SystemClock.elapsedRealtime()-start} annotated=$annotated")
         return Result3250(metrics,annotated,metricAccepted,finalReason,manualSnapshot,
             vertex.odMm3250,vertex.oiMm3250)
+    }
+
+    // Exact original flat Precal shape, using the same frozen Precal eye
+    // placements and final RGB pose. Display-only: never enters matching.
+    private fun flatFilsForDisplay3250(
+        prior3250:PrecalFrontalPrior3250,
+        flat3250:FilContourBuilder3250.ContourMm3250
+    ):List<List<PointF>> {
+        val t3250=prior3250.template3250
+        val tw3250=t3250.maxOf{it.x3250}-t3250.minOf{it.x3250}
+        val th3250=t3250.maxOf{it.y3250}-t3250.minOf{it.y3250}
+        require(tw3250>0f&&th3250>0f&&t3250.size>=16)
+        val cx3250=(t3250.maxOf{it.x3250}+t3250.minOf{it.x3250})*.5f
+        val cy3250=(t3250.maxOf{it.y3250}+t3250.minOf{it.y3250})*.5f
+        val rx3250=(flat3250.hboxFromPts*prior3250.pxPerMm3250/tw3250).toFloat()
+        val ry3250=(flat3250.vboxFromPts*prior3250.pxPerMm3250/th3250).toFloat()
+        require(rx3250.isFinite()&&ry3250.isFinite()&&rx3250>0f&&ry3250>0f)
+        return listOf(prior3250.left3250,prior3250.right3250).map{f3250->
+            val c3250=cos(f3250.angleRad3250)
+            val si3250=sin(f3250.angleRad3250)
+            t3250.map{p3250->
+                val x3250=(p3250.x3250-cx3250)*rx3250*
+                    (if(f3250.mirrored3250)-1f else 1f)
+                val y3250=(p3250.y3250-cy3250)*ry3250
+                PointF(f3250.center3250.x3250+c3250*x3250-si3250*y3250,
+                    f3250.center3250.y3250+si3250*x3250+c3250*y3250)
+            }
+        }
     }
 
     private fun template3250(ctx:Context,prior:PrecalFrontalPrior3250,fil:FilContourBuilder3250.ContourMm3250):Template3250 {
