@@ -1367,8 +1367,9 @@ object DnpPdfExporter3250 {
             valuePaint3250.textAlign =
                 Paint.Align.LEFT
 
-            y3250 +=
-                24f
+            // Five rows in the frame card: avoid running below its 127pt box.
+            // Other existing cards retain their original 24pt spacing.
+            y3250 += if(rows3250.size>=5)18f else 24f
         }
     }
 
