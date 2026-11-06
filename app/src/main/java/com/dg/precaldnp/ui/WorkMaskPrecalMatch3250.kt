@@ -713,22 +713,22 @@ internal object WorkMaskPrecalMatch3250 {
         prior3250:PrecalFrontalPrior3250,
         flat3250:FilContourBuilder3250.ContourMm3250
     ):List<List<PointF>> {
-        val t3250=prior3250.template3250
-        val tw3250=t3250.maxOf{it.x3250}-t3250.minOf{it.x3250}
-        val th3250=t3250.maxOf{it.y3250}-t3250.minOf{it.y3250}
-        require(tw3250>0f&&th3250>0f&&t3250.size>=16)
-        val cx3250=(t3250.maxOf{it.x3250}+t3250.minOf{it.x3250})*.5f
-        val cy3250=(t3250.maxOf{it.y3250}+t3250.minOf{it.y3250})*.5f
-        val rx3250=(flat3250.hboxFromPts*prior3250.pxPerMm3250/tw3250).toFloat()
-        val ry3250=(flat3250.vboxFromPts*prior3250.pxPerMm3250/th3250).toFloat()
-        require(rx3250.isFinite()&&ry3250.isFinite()&&rx3250>0f&&ry3250>0f)
+        // Reproject the EXACT exported flat radial vertices, not an
+        // approximation inferred from the compensated template's bounding box.
+        val vertices3250=flat3250.ptsMm
+        require(vertices3250.size>=16&&vertices3250.all{
+            it.x.isFinite()&&it.y.isFinite()})
+        val cx3250=(flat3250.minX+flat3250.maxX)*.5
+        val cy3250=(flat3250.minY+flat3250.maxY)*.5
+        val ppm3250=prior3250.pxPerMm3250
+        require(ppm3250.isFinite()&&ppm3250>0f)
         return listOf(prior3250.left3250,prior3250.right3250).map{f3250->
             val c3250=cos(f3250.angleRad3250)
             val si3250=sin(f3250.angleRad3250)
-            t3250.map{p3250->
-                val x3250=(p3250.x3250-cx3250)*rx3250*
+            vertices3250.map{p3250->
+                val x3250=((p3250.x-cx3250)*ppm3250).toFloat()*
                     (if(f3250.mirrored3250)-1f else 1f)
-                val y3250=(p3250.y3250-cy3250)*ry3250
+                val y3250=((p3250.y-cy3250)*ppm3250).toFloat()
                 PointF(f3250.center3250.x3250+c3250*x3250-si3250*y3250,
                     f3250.center3250.y3250+si3250*x3250+c3250*y3250)
             }
