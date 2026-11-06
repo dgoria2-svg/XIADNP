@@ -120,9 +120,13 @@ internal object PrecalNasalDiagnostics3250 {
 
             val leftTip3250=fils3250[0].maxBy {it.x3250}
             val rightTip3250=fils3250[1].minBy {it.x3250}
-            val xMin3250=max(0f,min(leftTip3250.x3250,rightTip3250.x3250)-6f*ppm3250)
+            val searchMarginMm3250=if(physical3250!=null)
+                physical3250.filBridgeMm3250*.5f else 6f
+            val xMin3250=max(0f,min(leftTip3250.x3250,rightTip3250.x3250)-
+                searchMarginMm3250*ppm3250)
             val xMax3250=min(w3250.toFloat(),
-                max(leftTip3250.x3250,rightTip3250.x3250)+6f*ppm3250)
+                max(leftTip3250.x3250,rightTip3250.x3250)+
+                    searchMarginMm3250*ppm3250)
             val yMin3250=if(physical3250!=null)0f else
                 max(0f,min(leftTip3250.y3250,rightTip3250.y3250)-4f*ppm3250)
             val yMax3250=if(physical3250!=null)h3250.toFloat() else
