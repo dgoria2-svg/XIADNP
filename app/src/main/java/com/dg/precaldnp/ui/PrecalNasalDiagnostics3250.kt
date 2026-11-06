@@ -13,6 +13,7 @@ import android.net.Uri
 import android.provider.MediaStore
 import kotlin.math.max
 import kotlin.math.min
+import kotlin.math.roundToInt
 
 /**
  * Exactly THREE requested Precal diagnostics:
@@ -298,7 +299,7 @@ internal object PrecalNasalDiagnostics3250 {
                     caption3250(c3250,"Diferencia FIL-interior: ${format3250(physical3250.filMinusInternalMm3250)} mm  propuesta total=${format3250(physical3250.proposedCorrectionMm3250)} mm",
                         12f,thirdH3250-52f,Color.WHITE,15f)
                     val nominal3250=physical3250.minInternalWallsMm3250
-                        .takeIf{it.isFinite()}?.let{kotlin.math.roundToInt(it)}
+                        .takeIf{it.isFinite()}?.let{it.roundToInt()}
                     val oma3250=physical3250.physicalOmaBridgeMm3250
                     caption3250(c3250,ctx3250.getString(
                         com.dg.precaldnp.R.string.precal_audit_bridges_fmt,
