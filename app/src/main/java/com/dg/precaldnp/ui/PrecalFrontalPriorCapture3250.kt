@@ -302,30 +302,6 @@ object PrecalFrontalPriorCapture3250 {
             "physicalOmaMm=${physicalMm3250(physical3250?.physicalOmaBridgeMm3250)} "+
             "status=${physical3250?.status3250?:"MEASUREMENT_UNAVAILABLE"} "+
             "applied=false filUnchanged=true faceUnchanged=true")
-        val rawDebug3250=rawForNasalDebug3250
-        val filDebug3250=placedFilDebug3250
-        val measureDebug3250=measuredNasalDebug3250
-        if(rawDebug3250!=null&&filDebug3250!=null&&measureDebug3250!=null) {
-            runCatching {
-                val croppedMask3250=normalization3250.binary3250(crop3250)
-                val urls3250=PrecalNasalDiagnostics3250.saveThree3250(
-                    ctx3250,rawDebug3250,croppedMask3250,
-                    normalization3250.width3250,normalization3250.height3250,
-                    referencePpm3250,filDebug3250,measureDebug3250,physical3250)
-                Log.i("PRECAL_NASAL_DIAGNOSTICS3250",
-                    "stage=PRECAL exported=3 rawFil=${urls3250[0]} " +
-                    "maskCrop=${urls3250[1]} pairs=${urls3250[2]} " +
-                    "status=${measureDebug3250.status3250} " +
-                    "source=ORIGINAL_PRECAL_BINARY noFaceReprocessing=true")
-            }.onFailure{error3250->
-                Log.e("PRECAL_NASAL_DIAGNOSTICS3250",
-                    "stage=PRECAL exportFailed=true reason=${error3250.message}",error3250)
-            }
-        } else {
-            Log.w("PRECAL_NASAL_DIAGNOSTICS3250",
-                "stage=PRECAL exported=0 reason=nasal_measurement_unavailable")
-        }
-
         val folder3250=File(ctx3250.cacheDir,"precal_front_prior_3250").apply { mkdirs() }
         val stamp3250=System.currentTimeMillis()
         fun uri3250(file:File)=FileProvider.getUriForFile(ctx3250,"${ctx3250.packageName}.fileprovider",file).toString()
