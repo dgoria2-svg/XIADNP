@@ -80,7 +80,10 @@ data class MeasurementResult(
     // Physical Precal bridge display only; independent of the FACE bridge.
     // Keep these last and nullable (NaN) for legacy/manual snapshots.
     val puenteNominalMm3250: Double = Double.NaN,
-    val puenteOmaFisicoMm3250: Double = Double.NaN
+    val puenteOmaFisicoMm3250: Double = Double.NaN,
+    // Optical spacing from the ORIGINAL flat Precal FIL only, for PDF
+    // placement. Never substitute Z-compensated FACE metric spacing.
+    val puenteFilPlanoMm3250: Double = Double.NaN
 ) : Parcelable {
 
     // Alias semántico correcto
