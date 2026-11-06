@@ -475,14 +475,15 @@ object DnpPdfExporter3250 {
                     // either label with the FACE/FIL geometric bridge.
                     ctx3250.getString(R.string.pdf_bridge_nominal) to
                             (if(result3250.puenteNominalMm3250.isFinite())
-                                String.format(Locale.US,"%.0f mm",
-                                    result3250.puenteNominalMm3250)
-                                else "-"),
+                                ctx3250.getString(R.string.results_mm_fmt,
+                                    result3250.puenteNominalMm3250.toInt().toString())
+                                else ctx3250.getString(R.string.results_value_unverified)),
                     ctx3250.getString(R.string.pdf_bridge_oma) to
                             (if(result3250.puenteOmaFisicoMm3250.isFinite())
-                                String.format(Locale.US,"%.1f mm",
-                                    result3250.puenteOmaFisicoMm3250)
-                                else "-")
+                                ctx3250.getString(R.string.results_mm_fmt,
+                                    String.format(ctx3250.resources.configuration.locales[0],
+                                        "%.1f",result3250.puenteOmaFisicoMm3250))
+                                else ctx3250.getString(R.string.results_value_unverified))
                 ),
             sectionPaint3250 =
                 paintSection3250,
