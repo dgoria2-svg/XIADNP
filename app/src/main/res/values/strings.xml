@@ -182,7 +182,8 @@
     <string name="results_frame_bridge">Puente</string>
     <string name="results_frame_bridge_nominal">Puente nominal</string>
     <string name="results_frame_bridge_oma">Puente OMA</string>
-    <string name="results_line_bridge_nominal_fmt">Puente nominal: %1$d mm</string>
+    <string name="results_line_bridge_nominal_fmt">Puente nominal: %1$s mm</string>
+    <string name="results_value_unverified">—</string>
     <string name="results_frame_bridge_estimated">Puente (est.)</string>
     <string name="results_frame_bridge_uncorrected">Puente (sin corr.)</string>
     <string name="results_frame_bridge_dnp">Puente en DNP</string>
