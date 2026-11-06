@@ -297,7 +297,16 @@ internal object PrecalNasalDiagnostics3250 {
                         12f,thirdH3250-75f,Color.MAGENTA,15f)
                     caption3250(c3250,"Diferencia FIL-interior: ${format3250(physical3250.filMinusInternalMm3250)} mm  propuesta total=${format3250(physical3250.proposedCorrectionMm3250)} mm",
                         12f,thirdH3250-52f,Color.WHITE,15f)
-                    caption3250(c3250,"Candidato FIL corregido: ${format3250(physical3250.proposedFilBridgeMm3250)} mm  NO APLICADO  ${physical3250.status3250}",
+                    val nominal3250=physical3250.minInternalWallsMm3250
+                        .takeIf{it.isFinite()}?.let{kotlin.math.roundToInt(it)}
+                    val oma3250=physical3250.physicalOmaBridgeMm3250
+                    caption3250(c3250,ctx3250.getString(
+                        com.dg.precaldnp.R.string.precal_audit_bridges_fmt,
+                        nominal3250?.toString() ?: "-",
+                        if(oma3250.isFinite())String.format(
+                            ctx3250.resources.configuration.locales[0],"%.1f",oma3250)
+                        else "-",
+                        physical3250.status3250),
                         12f,thirdH3250-27f,Color.WHITE,15f)
                 }
                 results3250.add(save3250(ctx3250,third3250,
