@@ -308,8 +308,8 @@ class StillCaptureActivity : ComponentActivity() {
                 autoArmedAt3250 = now3250
                 readyConfirmedAfterArm3250 = false
                 tvHint.text = if (pendingFilForFront3250 != null)
-                    "Frontal alineada · disparo automático" else
-                    "Alineación estable · disparo automático"
+                    getString(R.string.capture_precal_front_aligned_auto) else
+                    getString(R.string.capture_precal_alignment_stable_auto)
                 tvHint.postDelayed(autoShotRunnable3250, AUTO_SHOT_DELAY_MS3250)
             } else if (!stable3250) {
                 // Un nuevo autodisparo exige perder y recuperar la alineación.
@@ -321,11 +321,11 @@ class StillCaptureActivity : ComponentActivity() {
 
         if (!captureBusy3250 && !(captureReady3250 && autoArmed3250)) {
             tvHint.text = if (captureReady3250) {
-                "Círculo alineado · verificá el aro completo · disparo libre"
+                getString(R.string.capture_precal_circle_ready_manual)
             } else {
                 if (pendingFilForFront3250 != null)
-                    "Frontal: alineá el círculo o usá el disparo manual"
-                else "Encuadrá la hoja y el aro en la caja verde · disparo libre"
+                    getString(R.string.capture_precal_front_align_or_manual)
+                else getString(R.string.capture_precal_frame_sheet_free)
             }
         }
         btnCapturar.isEnabled = !captureBusy3250 && imageCapture != null
@@ -654,7 +654,7 @@ class StillCaptureActivity : ComponentActivity() {
         readyConfirmedAfterArm3250 = false
         autoArmed3250 = true
         showProcessing(false)
-        tvHint.text = "FIL conservado · frontal: disparo manual libre o automático"
+        tvHint.text = getString(R.string.capture_precal_fil_retained_front)
         Log.i(TAG, "PRECAL_DUAL_BURST3250 transition=WAIT_FRONT_GUIDE reason=$reason3250 " +
             "filRetained=${pendingFilForFront3250 != null} readyReset=true")
     }
@@ -689,7 +689,7 @@ class StillCaptureActivity : ComponentActivity() {
             if (frontSelected3250 == null) {
                 // No silent fallback: retain the FIL and re-arm the same guide.
                 armIndependentFrontCapture3250("FRONT_GEOMETRY_REJECTED")
-                Toast.makeText(this, "Frontal sin geometría válida. Reencuadrá y repetí.",
+                Toast.makeText(this, getString(R.string.capture_precal_front_geometry_invalid),
                     Toast.LENGTH_LONG).show()
                 return@runCaptureGroup3250
             }
