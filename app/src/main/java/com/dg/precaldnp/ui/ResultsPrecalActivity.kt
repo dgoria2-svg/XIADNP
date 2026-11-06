@@ -126,7 +126,7 @@ class ResultsPrecalActivity : ComponentActivity() {
         tvRotateValue = findViewById(R.id.tvRotateValue)
         btnDnp = findViewById(R.id.btnDnp)
         if(frontalPrior3250?.fullPhotoGeometry3250?.valid3250!=true) {
-            btnDnp.text="FACE: falta captura válida del frente"
+            btnDnp.text=getString(R.string.results_precal_face_front_missing)
             Log.w(TAG,"PRECAL_FIL_RESULT3250 filAvailable=true faceAvailable=false " +
                 "reason=MISSING_VALID_FRONT_CAPTURE frontFallback=false")
         }
@@ -313,7 +313,7 @@ class ResultsPrecalActivity : ComponentActivity() {
             )
             if (flatDnpFilUri3250 == null || compensatedFaceUri3250 == null) {
                 Log.e(TAG, "PRECAL_FACE_FIL3250 valid=false no_compensated_fil fallback=false")
-                Toast.makeText(this, "No se puede iniciar Face: falta compensacion Z del demolens.", Toast.LENGTH_LONG).show()
+                Toast.makeText(this, getString(R.string.results_precal_face_compensation_missing), Toast.LENGTH_LONG).show()
                 return@setOnClickListener
             }
 
@@ -330,7 +330,7 @@ class ResultsPrecalActivity : ComponentActivity() {
                 precalFinalTrace3250.vboxMm<=0.0 ||
                 precalFinalTrace3250.fedMm<=0.0) {
                 Log.e(TAG,"PRECAL_RESULTS_DIMENSIONS3250 invalid=true fallback=false")
-                Toast.makeText(this,"No hay dimensiones originales de Precal",Toast.LENGTH_LONG).show()
+                Toast.makeText(this,getString(R.string.results_precal_dimensions_missing),Toast.LENGTH_LONG).show()
                 return@setOnClickListener
             }
             val intent = Intent(this, DnpFaceCaptureActivity::class.java).apply {
