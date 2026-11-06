@@ -322,4 +322,10 @@
     <string name="results_pose_bridge_not_applied">ब्रिज लागू नहीं</string>
     <string name="results_pose_scale_unavailable">सुधार उपलब्ध नहीं</string>
     <string name="results_metric_projection_title">FIL प्रक्षेपण · प्रयोगात्मक स्थिति</string>
+    <string name="billing_disconnected">Google Play खरीद सेवा से कनेक्शन टूट गया</string>
+    <string name="billing_subscription_unavailable_fmt">सदस्यता %1$s Google Play पर उपलब्ध नहीं है</string>
+    <string name="billing_product_pending">सदस्यता जानकारी अभी उपलब्ध नहीं है</string>
+    <string name="billing_offer_invalid">चयनित ऑफ़र उपलब्ध नहीं है</string>
+    <string name="billing_purchase_canceled">खरीद रद्द कर दी गई</string>
+    <string name="billing_error_generic">Google Play प्रक्रिया पूरी नहीं हो सकी</string>
 </resources>
