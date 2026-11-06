@@ -322,4 +322,10 @@
     <string name="results_pose_bridge_not_applied">未应用鼻梁</string>
     <string name="results_pose_scale_unavailable">无法校正</string>
     <string name="results_metric_projection_title">FIL 投影 · 实验姿态</string>
+    <string name="billing_disconnected">Google Play 购买服务已断开</string>
+    <string name="billing_subscription_unavailable_fmt">Google Play 上没有订阅 %1$s</string>
+    <string name="billing_product_pending">订阅信息暂不可用</string>
+    <string name="billing_offer_invalid">所选优惠不可用</string>
+    <string name="billing_purchase_canceled">已取消购买</string>
+    <string name="billing_error_generic">无法完成 Google Play 操作</string>
 </resources>
