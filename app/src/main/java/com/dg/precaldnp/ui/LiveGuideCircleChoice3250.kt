@@ -9,11 +9,14 @@ import kotlin.math.ln
  * No participa en la calibración del JPEG, la escala de Precal ni los FIL.
  */
 internal object LiveGuideCircleChoice3250 {
-    // Acotar la búsqueda: antes admitía un radio 0.60..1.50 y hasta 1.50 radios de distancia.
-    // Accept farther A4 captures while rejecting close-range circles.
-    const val MIN_RADIUS_RATIO3250 = .68f
-    // With a nominal 400 mm visual guide, 1.08 radius ratio admits nearer A4 framing (~370 mm).
-    const val MAX_RADIUS_RATIO3250 = 1.08f
+    // La guia nominal se calcula para 350 mm, pero el circulo real puede
+    // ocupar otro radio durante la aproximacion o el disparo manual.
+    // La captura valida del 09-11-2026 estimo Z≈269 mm (ratio ≈350/269=1.30);
+    // la ventana antigua 0.68..1.08 descartaba ese circulo fisico.
+    // Evitamos tambien aceptar los arcos espurios de radio ~0.69 del nominal.
+    // Estos limites SOLO afectan a Hough en vivo, nunca a la escala del JPEG.
+    const val MIN_RADIUS_RATIO3250 = .85f
+    const val MAX_RADIUS_RATIO3250 = 1.45f
     private const val MAX_CENTER_RADII3250 = .85f
 
     // Un círculo nuevo debe mantenerse coherente en fotogramas sucesivos.
