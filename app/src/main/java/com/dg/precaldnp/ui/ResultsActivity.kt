@@ -506,8 +506,11 @@ class ResultsActivity : ComponentActivity() {
 
     private fun bindMetricViews3250(r: MeasurementResult, orderId: String?) {
         ZResearchLogger3250.logResults3250(r)
-        val editable3250=ManualBoxSession3250.load(manualSessionPath3250)
-        findViewById<WorkMaskMetricDiagramView3250>(R.id.metricDiagram3250).bind3250(editable3250,r)
+        // Draw the SAME source FIL and metric layout as the exported PDF.
+        // The editable WorkMask snapshot is never used as visual FIL authority.
+        val flatFilText3250=readFilText3250(flatFilUri3250)
+        findViewById<WorkMaskMetricDiagramView3250>(R.id.metricDiagram3250)
+            .bindFlatFil3250(flatFilText3250,r)
         fun f(x: Double): String =
             if (x.isFinite()) String.format(Locale.US, "%.2f", x) else "-"
 
