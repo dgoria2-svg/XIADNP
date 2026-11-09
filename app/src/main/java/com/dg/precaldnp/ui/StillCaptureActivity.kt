@@ -83,7 +83,7 @@ import org.opencv.core.Size as CvSize
 
 // File-private: both StillCaptureActivity and the separate top-level
 // Guide75Analyzer use the same nominal framing distance.
-private const val TARGET_CAPTURE_DISTANCE_MM3250 = 350.0
+private const val TARGET_CAPTURE_DISTANCE_MM3250 = 250.0
 
 @OptIn(ExperimentalCamera2Interop::class)
 @Suppress("DEPRECATION", "SameParameterValue")
@@ -2412,7 +2412,7 @@ private class Guide75Analyzer(
                         val mmToView3250=rView3250/50f
                         val guideX3250 = (left3250 + right3250) * .5f
                         val guideY3250 = (top3250 + bottom3250) * .5f +
-                            (91.805f - 148.5f) * mmToView3250
+                            (TemplateGeometryRectifier3250.CIRCLE_CENTER_Y_MM.toFloat() - 165f) * mmToView3250
                         overlay.setTargetCircleInView3250(
                             guideX3250, guideY3250, 50f * mmToView3250)
                         val sensorToView3250=previewView.sensorToViewTransform
