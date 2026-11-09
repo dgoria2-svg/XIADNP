@@ -82,6 +82,9 @@ object TemplateGeometryRectifier3250 {
 
     const val MARKER_SPAN_MM = 150.0
     const val CIRCLE_DIAMETER_MM = 100.0
+    // Referencia de encuadre en vivo validada junto a guideY=centro+(115-165)*mmToView.
+    // No participa de homografia, calibracion JPEG, escala px/mm ni trazado FIL.
+    const val CIRCLE_CENTER_Y_MM = 115.0
 
     private const val DETECT_MAX_W = 1600
     private const val TOPK_PER_QUAD = 3
