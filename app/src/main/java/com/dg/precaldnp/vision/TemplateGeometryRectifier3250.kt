@@ -82,10 +82,6 @@ object TemplateGeometryRectifier3250 {
 
     const val MARKER_SPAN_MM = 150.0
     const val CIRCLE_DIAMETER_MM = 100.0
-    // Centro impreso del circulo Ø100: coincide con el centro del cuadrado
-    // de marcadores (marcadores desde Y=40 mm, lado 150 mm).
-    // Validado tambien con la deteccion rectificada de la captura 09-11-2026.
-    const val CIRCLE_CENTER_Y_MM = 115.0
 
     private const val DETECT_MAX_W = 1600
     private const val TOPK_PER_QUAD = 3
