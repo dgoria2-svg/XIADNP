@@ -30,28 +30,88 @@ class WorkMaskMetricDiagramView3250 @JvmOverloads constructor(
         strokeWidth=1.5f*resources.displayMetrics.density
         strokeJoin=Paint.Join.ROUND
     }
-    fun bind3250(s:ManualBoxSession3250.Session3250?,r:MeasurementResult) {
-        diagram3250=s?.let {WorkMaskMetricDiagram3250.build3250(it,r)}
-        visibility=if(diagram3250==null)GONE else VISIBLE
+    /**
+     * Exactly the flat-FIL coordinate contract of DnpPdfExporter3250.drawFilProjection3250:
+     * same FIL text, optical bridge positioning, centered common Y axis, DNP pupils
+     * and bottom-plus-height. Only ptPerMm is replaced by a single fit-to-view px/mm.
+     * Never reads or mutates WorkMask, the editable BOX or a compensated Face FIL.
+     */
+    fun bindFlatFil3250(flatFilText3250:String?,r:MeasurementResult) {
+        val flat3250=flatFilText3250?.takeIf { it.isNotBlank() }?.let { text3250->
+            runCatching {
+                com.dg.precaldnp.vision.FilContourBuilder3250
+                    .buildOdOiFromFilTextAsIs3250(text3250)
+            }.onFailure {
+                android.util.Log.e("PDF_PARITY_RESULTS3250","invalid_flat_fil",it)
+            }.getOrNull()
+        }
+        val gap3250=r.puenteFilPlanoMm3250
+        if(flat3250==null||!gap3250.isFinite()||gap3250<0.0) {
+            android.util.Log.w("PDF_PARITY_RESULTS3250",
+                "diagramUnavailable flatFilValid=${flat3250!=null} gapMm=$gap3250 noFallback=true")
+            diagram3250=null
+            visibility=GONE
+            invalidate()
+            return
+        }
+        // Same placement as PDF, in the same millimetre Y-up reference.
+        val od3250=flat3250.od
+        val oi3250=flat3250.oi
+        val odTx3250=-gap3250*.5-od3250.maxX
+        val oiTx3250=gap3250*.5-oi3250.minX
+        val ty3250=-od3250.bboxCenterMm.y.toDouble()
+        fun eye3250(
+            side3250:String,
+            contour3250:com.dg.precaldnp.vision.FilContourBuilder3250.ContourMm3250,
+            tx3250:Double,
+            dnp3250:Double,
+            height3250:Double,
+            diam3250:Double,
+            isOd3250:Boolean
+        ):WorkMaskMetricDiagram3250.Eye3250 {
+            val contourPt3250=contour3250.ptsMm.map { p3250->
+                PointF((p3250.x+tx3250).toFloat(),(p3250.y+ty3250).toFloat())
+            }
+            val bottomMm3250=contour3250.minY+ty3250
+            val pupilX3250=if(isOd3250)-dnp3250 else dnp3250
+            val pupilY3250=if(height3250.isFinite())bottomMm3250+height3250 else 0.0
+            val pupil3250=if(dnp3250.isFinite())PointF(pupilX3250.toFloat(),pupilY3250.toFloat())
+                else null
+            val bottom3250=if(pupil3250!=null&&height3250.isFinite())
+                PointF(pupil3250.x,bottomMm3250.toFloat()) else null
+            return WorkMaskMetricDiagram3250.Eye3250(
+                side3250,contourPt3250,pupil3250,
+                pupil3250?.let { PointF(0f,it.y) },bottom3250,
+                dnp3250,height3250,diam3250
+            )
+        }
+        diagram3250=WorkMaskMetricDiagram3250.Diagram3250(
+            eyes3250=listOf(
+                eye3250("OD",od3250,odTx3250,r.dnpOdMm,r.altOdMm,r.diamUtilOdMm,true),
+                eye3250("OI",oi3250,oiTx3250,r.dnpOiMm,r.altOiMm,r.diamUtilOiMm,false)
+            ),
+            contacts3250=emptyList(),
+            bridge3250=r.puenteNominalMm3250,
+            midA3250=PointF(0f,-25f),
+            midB3250=PointF(0f,25f),
+            mirrorDisplay3250=false,
+            bridgeSource3250=r.bridgeSource3250
+        )
+        android.util.Log.i("PDF_PARITY_RESULTS3250",
+            "source=SAME_FLAT_FIL_AS_PDF gapMm=$gap3250 odTx=$odTx3250 oiTx=$oiTx3250 " +
+            "tyMm=$ty3250 metricValuesUnchanged=true manualBoxUnchanged=true")
+        visibility=VISIBLE
         invalidate()
     }
     override fun onDraw(c:Canvas) {
         super.onDraw(c)
         val d=diagram3250?:return
         c.drawColor(Color.rgb(247,248,251))
-        val sorted3250=d.eyes3250.filter{it.fil3250.size>=3}
-            .sortedBy { it.fil3250.map { p3250->p3250.x.toDouble() }.average() }
-        // Boxing reference is HORIZONTAL across the nasal X extrema, not
-        // the sloping segment between two different extrema Y coordinates.
-        // The displayed corrected Precal DBL is a separate measurement
-        // (rim half-wall estimate), not the Euclidean distance of those tips.
-        val nasalTips3250=if(sorted3250.size==2)listOf(
-            sorted3250[0].fil3250.maxBy {it.x},
-            sorted3250[1].fil3250.minBy {it.x}
-        )else emptyList()
-        val bridgeDim3250=if(nasalTips3250.size==2)
-            WorkMaskMetricDiagram3250.horizontalBridge3250(
-                nasalTips3250[0],nasalTips3250[1],d.bridge3250)
+        // Same dimension construction as PDF: measured bridge label centered
+        // at x=0, y=0; the flat FIL spacing is a separate, unchanged value.
+        val bridgeDim3250=if(d.bridge3250.isFinite()&&d.bridge3250>0.0)
+            listOf(PointF((-d.bridge3250*.5).toFloat(),0f),
+                PointF((d.bridge3250*.5).toFloat(),0f))
             else emptyList()
         val all=d.eyes3250.flatMap {e->
             val p=e.pupil3250;val radius=e.diameter3250*.5
@@ -72,7 +132,7 @@ class WorkMaskMetricDiagramView3250 @JvmOverloads constructor(
             plotHeight3250/(maxY-minY).coerceAtLeast(1f)).coerceAtLeast(.01f)
         val cx=(minX+maxX)*.5f;val cy=(minY+maxY)*.5f
         fun map(p:PointF)=PointF(width*.5f+(p.x-cx)*scale*(if(d.mirrorDisplay3250)-1 else 1),
-            header+plotHeight3250*.5f+(p.y-cy)*scale)
+            header+plotHeight3250*.5f-(p.y-cy)*scale)
         fun line(a:PointF,b:PointF,color:Int) {
             ink3250.color=color;ink3250.style=Paint.Style.STROKE;ink3250.strokeWidth=1.5f*resources.displayMetrics.density
             val p=map(a);val q=map(b);c.drawLine(p.x,p.y,q.x,q.y,ink3250)
@@ -92,8 +152,8 @@ class WorkMaskMetricDiagramView3250 @JvmOverloads constructor(
             line(midAt(minY),midAt(maxY),cyan)
         }
         for(e in d.eyes3250) {
-            // Render the normalized Precal FIL only in this schematic.
-            // The original FIL and metric frame remain unchanged.
+            // Exact flat Precal FIL, same contour and coordinate convention as PDF.
+            // WorkMask and the official/manual FIL remain unchanged.
             if(e.fil3250.size>=3) {
                 val first3250=map(e.fil3250.first())
                 val path3250=Path().apply {
@@ -120,7 +180,7 @@ class WorkMaskMetricDiagramView3250 @JvmOverloads constructor(
                 line(PointF(p.x+midSign3250*e.dnp3250.toFloat(),p.y),p,cyan)
             }
             if(e.height3250.isFinite() && e.height3250>=0)
-                line(p,PointF(p.x,p.y+e.height3250.toFloat()),orange)
+                line(p,PointF(p.x,p.y-e.height3250.toFloat()),orange)
             ink3250.style=Paint.Style.FILL;ink3250.color=cyan;c.drawCircle(q.x,q.y,3f,ink3250)
             val columnX3250=if(q.x<width*.5f)width*.25f else width*.75f
             label(context.getString(R.string.results_diagram_diameter_fmt,
