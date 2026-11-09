@@ -2411,11 +2411,11 @@ private class Guide75Analyzer(
                             projected3250[5]-projected3250[1]))*.5f
                         val mmToView3250=rView3250/50f
                         val guideX3250 = (left3250 + right3250) * .5f
-                        // Contracto de la plantilla: centro del circulo Ø100
-                        // = centro del cuadrado de marcadores (Y=40+150/2=115 mm).
-                        // No confundir con el centro geometrico del A4 (148.5 mm).
+                        // Centro del circulo impreso (Y=115 mm) segun el
+                        // contrato de la plantilla y la captura rectificada.
+                        // No confundirlo con el centro del A4 (Y=148.5 mm).
                         val guideY3250 = (top3250 + bottom3250) * .5f +
-                            (115f - 148.5f) * mmToView3250
+                            (TemplateGeometryRectifier3250.CIRCLE_CENTER_Y_MM.toFloat() - 148.5f) * mmToView3250
                         overlay.setTargetCircleInView3250(
                             guideX3250, guideY3250, 50f * mmToView3250)
                         val sensorToView3250=previewView.sensorToViewTransform
