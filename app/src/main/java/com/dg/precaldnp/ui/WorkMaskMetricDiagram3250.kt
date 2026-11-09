@@ -112,7 +112,17 @@ internal object WorkMaskMetricDiagram3250 {
                     (cy3250-si3250*dx3250+c3250*dy3250).toFloat())
             }
             fun point3250(pt3250:PointF?)=pt3250?.let(::unrotate3250)
-            val fil3250=filOriginal3250.map(::unrotate3250)
+            val normalizedFil3250=filOriginal3250.map(::unrotate3250)
+            // Only the Results schematic uses this reflection. The flat FIL
+            // vertices arrive in polar Y-up convention, whereas the drawing
+            // presents them in screen Y-down. Reflect inside THIS lens's own
+            // vertical bounding box, never around global Y=0: the latter
+            // disconnects the contour from pupils, diameter and bridge.
+            val filMidY3250=(normalizedFil3250.minOf{it.y}+
+                normalizedFil3250.maxOf{it.y})*.5f
+            val fil3250=normalizedFil3250.map { p3250->
+                PointF(p3250.x,2f*filMidY3250-p3250.y)
+            }
             Log.i("R0_RESULTS_DIAGRAM3250","side=$side3250 normalized=$doNormalize3250 "+
                 "r0Rad=$r0Rad3250 source=PRECAL_NORMALIZED_PER_EYE_RESIDUAL "+
                 "sourceFilUnchanged=true lengthAndMetricsUnchanged=true")
