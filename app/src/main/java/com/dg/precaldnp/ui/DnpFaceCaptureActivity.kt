@@ -39,7 +39,6 @@ import com.dg.precaldnp.model.EyePresence3250
 import com.dg.precaldnp.model.ShapeTraceResult
 import com.dg.precaldnp.model.WorkEye3250
 import com.dg.precaldnp.overlay.DnpFilOverlayFrame3250
-import com.dg.precaldnp.vision.BurstFusedEvidence3250
 import com.dg.precaldnp.vision.CameraGeometryDistance3250
 import com.dg.precaldnp.vision.DnpDistanceProbeMath3250
 import com.dg.precaldnp.vision.DnpDistanceRollingMedian3250
@@ -1284,20 +1283,6 @@ class DnpFaceCaptureActivity : ComponentActivity() {
 
                     toks
                 },
-
-                onCandidatesProcessed3250 = {
-                    sessionId3250,
-                    winnerRunTag3250 ->
-
-                    BurstFusedEvidence3250
-                        .finalizeAndSave3250(
-                            ctx3250 = this,
-                            sessionId3250 =
-                                sessionId3250,
-                            anchorRunTag3250 =
-                                winnerRunTag3250
-                        )
-                }
 
             ) { res ->
                 runOnUiThread {
