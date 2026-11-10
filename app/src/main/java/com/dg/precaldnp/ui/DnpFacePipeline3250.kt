@@ -1,78 +1,30 @@
 package com.dg.precaldnp.ui
 
 
-import android.app.Activity
-import android.content.ContentValues
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
-import android.graphics.Color
 import android.graphics.Matrix
 import android.graphics.PointF
 import android.graphics.RectF
 import android.net.Uri
-import android.os.Handler
-import android.os.Looper
-import android.provider.MediaStore
 import android.util.Log
-import android.widget.Toast
 import androidx.annotation.StringRes
 import androidx.core.graphics.get
 import androidx.exifinterface.media.ExifInterface
-import com.dg.precaldnp.R
-import com.dg.precaldnp.facepipeline.common.CommonHole3250
-import com.dg.precaldnp.facepipeline.common.DnpAuthority3250
-import com.dg.precaldnp.facepipeline.common.DnpEyeLabel3250
-import com.dg.precaldnp.facepipeline.common.DnpFitState3250
-import com.dg.precaldnp.facepipeline.common.DnpPipelineStage3250
-import com.dg.precaldnp.facepipeline.common.DnpStageTrace3250
-import com.dg.precaldnp.facepipeline.common.MetricAuthority3250
-import com.dg.precaldnp.facepipeline.common.MetricAuthorityStatus3250
-import com.dg.precaldnp.facepipeline.construction.RimPolylineEvidence3250
-import com.dg.precaldnp.facepipeline.fit.EyeFitResult3250
-import com.dg.precaldnp.facepipeline.metrics.DnpMetricsBuilder3250
-import com.dg.precaldnp.facepipeline.seed.GlobalFilRegistration3250
-import com.dg.precaldnp.facepipeline.seed.IrisRadialHole3250
-import com.dg.precaldnp.facepipeline.seed.RadialMultiGeometryAudit3250
-import com.dg.precaldnp.facepipeline.seed.RadialMultiGeometryRenderer3250
-import com.dg.precaldnp.facepipeline.seed.RadialHoleContactProposal3250
-import com.dg.precaldnp.facepipeline.seed.RadialHoleSourcePolyProposal3250
-import com.dg.precaldnp.facepipeline.seed.RadialHoleWidthCandidate3250
-import com.dg.precaldnp.facepipeline.seed.RadialHoleWidthInputProposal3250
-import com.dg.precaldnp.facepipeline.seed.RadialHoleWidthRowProbe3250
-import com.dg.precaldnp.facepipeline.seed.SeedFilXLineMatcher3250.findHboxXLine3250
-import com.dg.precaldnp.facepipeline.seed.radialHoleBilateralValidationLogLine3250
-import com.dg.precaldnp.facepipeline.seed.radialHoleWidthLogLine3250
-import com.dg.precaldnp.facepipeline.seed.selectRadialHoleWidthCandidate3250
-import com.dg.precaldnp.facepipeline.seed.solveRadialHoleV9FilFit3250
-import com.dg.precaldnp.facepipeline.seed.validateRadialHoleWidthCrossEye3250
 import com.dg.precaldnp.model.DnpShotHint3250
 import com.dg.precaldnp.model.EyePresence3250
 import com.dg.precaldnp.model.MeasurementResult
-import com.dg.precaldnp.vision.BurstFusedEvidence3250
-import com.dg.precaldnp.vision.DnpRgbHvScoreIdentifier3250
-import com.dg.precaldnp.vision.EdgeMapBuilder3250
-import com.dg.precaldnp.vision.EdgeMapPolylineDebug3250
-import com.dg.precaldnp.vision.EdgeMapPolylineDebugRenderer3250
 import com.dg.precaldnp.vision.EyeEllipseMask3250
 import com.dg.precaldnp.vision.FilContourBuilder3250
 import com.dg.precaldnp.vision.IrisDnpLandmarker3250
-import com.dg.precaldnp.vision.PolyArcFilFit3250
 import com.dg.precaldnp.vision.PupilFrameEngine3250
 import org.opencv.core.Rect
 import java.io.ByteArrayInputStream
-import java.text.SimpleDateFormat
-import java.util.Date
 import java.util.Locale
-import kotlin.math.PI
 import kotlin.math.abs
-import kotlin.math.atan2
-import kotlin.math.ceil
-import kotlin.math.hypot
 import kotlin.math.max
 import kotlin.math.min
-import kotlin.math.roundToInt
-import kotlin.math.sqrt
 
 
 @Suppress("SameParameterValue")
@@ -412,12 +364,7 @@ object DnpFacePipeline3250 {
 
 
 
-    private fun angleDiffDeg3250(a3250: Float, b3250: Float): Float {
-        var d3250 = ((b3250 - a3250) * 180f / PI.toFloat()) % 360f
-        if (d3250 < -180f) d3250 += 360f
-        if (d3250 > 180f) d3250 -= 360f
-        return abs(d3250)
-    }
+
 
 
 
@@ -1460,16 +1407,7 @@ object DnpFacePipeline3250 {
 
 
 
-    private fun polylineArcLen3250(pts3250: List<PointF>): Float {
-        if (pts3250.size < 2) return 0f
-        var len3250 = 0f
-        for (i3250 in 1 until pts3250.size) {
-            val a3250 = pts3250[i3250 - 1]
-            val b3250 = pts3250[i3250]
-            len3250 += hypot((b3250.x - a3250.x).toDouble(), (b3250.y - a3250.y).toDouble()).toFloat()
-        }
-        return len3250
-    }
+
 
 
 
