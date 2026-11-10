@@ -184,31 +184,15 @@ internal object WorkMaskPrecalMatch3250 {
         require(bandSelection3250.selected3250>=6) {
             "FIL_BAND_RGB_INSUFFICIENT_REAL_EVIDENCE_NO_FALLBACK"
         }
-        // The FIL-band RGB evidence remains active for WorkMatch measurements
-        // and the requested RGB_BINARY / RGB_BINARY_FIL_BAND_3MM outputs.
-        // V8/V9/V10 shadows and the COS legacy tracker are not metric inputs.
-        val evidence=run {
-            val w3250=baseEvidence3250.roi3250.width()
-            val h3250=baseEvidence3250.roi3250.height()
-            val inverse3250=org.opencv.core.Mat(h3250,w3250,org.opencv.core.CvType.CV_8UC1)
-            val dist3250=org.opencv.core.Mat()
-            try {
-                inverse3250.put(0,0,ByteArray(w3250*h3250) {
-                    if(bandSelection3250.binary3250[it].toInt()!=0)0 else 255.toByte()
-                })
-                org.opencv.imgproc.Imgproc.distanceTransform(
-                    inverse3250,dist3250,org.opencv.imgproc.Imgproc.DIST_L2,3)
-                val field3250=FloatArray(w3250*h3250)
-                dist3250.get(0,0,field3250)
-                baseEvidence3250.copy(
-                    edges3250=bandSelection3250.binary3250,
-                    distances3250=field3250,
-                    edgeCount3250=bandSelection3250.selected3250,
-                    eyeVeto3250=bandSelection3250.eyeMask3250,
-                    browVeto3250=bandSelection3250.browMask3250
-                )
-            } finally {dist3250.release();inverse3250.release()}
-        }
+        // The selected RGB band still feeds the manual BOX and the real
+        // evidence-count gate. Its second distance transform was used ONLY
+        // by the unapplied experimental bridge-scale simulation.
+        val evidence=baseEvidence3250.copy(
+            edges3250=bandSelection3250.binary3250,
+            edgeCount3250=bandSelection3250.selected3250,
+            eyeVeto3250=bandSelection3250.eyeMask3250,
+            browVeto3250=bandSelection3250.browMask3250
+        )
         val finalBridgeX3250=pose.map(sourceBridgeCenter).x
         val selectedLeftHalf3250=bandSelection3250.binary3250.indices.count { i3250 ->
             bandSelection3250.binary3250[i3250].toInt()!=0&&
@@ -267,25 +251,11 @@ internal object WorkMaskPrecalMatch3250 {
             "computedAt=PRECAL_PRIOR reusedInFace=true binReadInFace=false "+
             "filUnchanged=true dnpHeightUnaffected=true omaFilUnchanged=true")
         val leftNasal=template.bridgeLeft;val rightNasal=template.bridgeRight
-        val radius=max(2f,.8f*ppm*max(rawPose.sx,rawPose.sy))
-        val observedLeft=WorkMaskPrecalGeometry3250.observed3250(rawPose.map(leftNasal),evidence,radius)
-        val observedRight=WorkMaskPrecalGeometry3250.observed3250(rawPose.map(rightNasal),evidence,radius)
-        val rawBridge=if(observedLeft!=null&&observedRight!=null)
-            abs(rawPose.inverse(observedRight).x-rawPose.inverse(observedLeft).x)/ppm else Float.NaN
-        val bridgeTolerance=max(.5f,prior.bridgeGapMm3250*.05f)
-        val bridgeOk=rawBridge.isFinite()&&rawBridge>0f&&abs(rawBridge-prior.bridgeGapMm3250)<=bridgeTolerance
-        // The experiment exposes a usable geometric candidate even when RGB
-        // sector/coverage gates reject it. Keep that rejection in the audit.
+        // The frozen optical bridge remains from Precal. No RGB bridge
+        // scale candidate is fitted, rechecked or applied in this path.
+        // Preserve the existing finite-pose acceptance criterion.
         val supportedRaw=rawFit.reason!="NO_FINITE_POSE"&&rawPose.sx.isFinite()&&rawPose.sy.isFinite()&&
             rawPose.sx>0f&&rawPose.sy>0f&&rawFit.matchedCount>0
-        val bridgeEligible=bridgeOk&&supportedRaw
-        val bridgeCandidateScale=if(bridgeEligible)rawBridge/prior.bridgeGapMm3250 else Float.NaN
-        val bridgeCandidateFit=if(bridgeEligible)WorkMaskPrecalGeometry3250.recheck3250(
-            evidence,template.samples,rawFit,
-            rawPose.copy(sx=rawPose.sx*bridgeCandidateScale,sy=rawPose.sy*bridgeCandidateScale),ppm)else null
-        // Two nearby pixels cannot override the full Precal/RGB correspondence.
-        val bridgeRgbSupported=bridgeCandidateFit!=null&&
-            WorkMaskPrecalGeometry3250.bridgeCorrectionSupported3250(rawFit,bridgeCandidateFit)
         val frame=WorkMaskMetricFrame3250.fromPose3250(pose,r.left,r.top,ppm)
         // Distance between the nasal extrema of the TWO placed FILs.
         // Neither RGB nearest-edge search nor the Precal bridge label is
@@ -307,12 +277,10 @@ internal object WorkMaskPrecalMatch3250 {
         val bridgeDelta=bridge-prior.bridgeGapMm3250
         val accepted=supportedRaw
         val reason="POSE_ANISO_EXPERIMENTAL_${fit.reason}_BRIDGE_$bridgeDecision"
-        Log.i(TAG,"phase=BRIDGE_SCALE rawBridgeMm=$rawBridge referenceMm=${prior.bridgeGapMm3250} " +
-            "factor=$bridgeScale applied=$applyCorrection candidateFactor=$bridgeCandidateScale decision=$bridgeDecision " +
-            "candidateAvailable=$bridgeEligible candidateRgbCoverage=${bridgeCandidateFit?.coverage} rawPxmmX=${ppm*rawPose.sx} " +
+        Log.i(TAG,"phase=BRIDGE_SCALE referenceMm=${prior.bridgeGapMm3250} " +
+            "factor=$bridgeScale applied=$applyCorrection candidate=NOT_COMPUTED_DISABLED " +
             "finalPxmmX=${frame.pxPerMmX3250} finalPxmmY=${frame.pxPerMmY3250} " +
-            "seedPupil65Pxmm=$seedFacePpm3250 rgbScaleFreeFit=true " +
-            "rawRgbCoverage=${rawFit.coverage} finalRgbCoverage=${fit.coverage} independentBridgeValidation=false zApplied=false")
+            "rgbScaleFreeFit=true independentBridgeValidation=false zApplied=false")
         Log.i(TAG,"phase=PLACED_FIL_BRIDGE source=FIL_NASAL_EXTREMA " +
             "sourceLeft="+leftFilContact3250+" sourceRight="+rightFilContact3250+
             " projectedGlobalLeft="+bridgeContacts[0]+
@@ -436,7 +404,7 @@ internal object WorkMaskPrecalMatch3250 {
             "support=${fit.coincidenceScore} matches=${fit.matchedCount}/${fit.sampleCount} " +
             "coverage=${fit.coverage} sectors=${fit.supportedSectors} matchedErrorMm=${fit.meanErrorMm} " +
             "sx=${pose.sx} sy=${pose.sy} rot=${pose.degrees} anisotropic=${fit.anisotropic} mirror=${pose.mirror} " +
-            "bridgePrecalMm=${prior.bridgeGapMm3250} bridgeRgbMm=$bridge deltaMm=$bridgeDelta " +
+            "bridgePrecalMm=${prior.bridgeGapMm3250} bridgeRgbAuditSkipped=true bridgeFromFilMm=$bridge deltaMm=$bridgeDelta " +
             "sourceFilBridgeMm=$sourceBridge bridgeUsedForCalibration=$applyCorrection")
         val odGlobal=mapped[odSourceIndex].map(::global);val oiGlobal=mapped[oiSourceIndex].map(::global)
         val flatMapped3250=flatVisibleSource3250.map{poly3250->poly3250.map(pose::map).map(::global)}
@@ -636,16 +604,18 @@ internal object WorkMaskPrecalMatch3250 {
             .put("bridgeSourceMetric","FIL_NASAL_EXTREMA_POSE_INVERSE")
             .put("bridgeIndependentValidation",false)
             .put("bridgePoseScaleCancelsDuringInverse",true)
-            .put("bridgeDeltaMm",num(bridgeDelta)).put("bridgeToleranceMm",num(bridgeTolerance))
+            .put("bridgeDeltaMm",num(bridgeDelta))
+            .put("bridgeToleranceMm",JSONObject.NULL)
             .put("bridgeCalibrationUsed",applyCorrection)
-            .put("bridgeBeforeCorrectionMm",num(rawBridge)).put("bridgeScaleFactor",num(bridgeScale))
-            .put("bridgeCandidateScaleFactor",num(bridgeCandidateScale)).put("bridgeCorrectionDecision",bridgeDecision)
-            .put("bridgeCandidateAvailable",bridgeEligible)
-            .put("bridgeCandidateRgbCoverage",num(bridgeCandidateFit?.coverage?:Float.NaN))
-            .put("bridgeCandidateRgbScore",num(bridgeCandidateFit?.coincidenceScore?:Float.NaN))
-            .put("bridgeCandidateRgbSupported",bridgeRgbSupported)
+            .put("bridgeBeforeCorrectionMm",JSONObject.NULL).put("bridgeScaleFactor",num(bridgeScale))
+            .put("bridgeCandidateScaleFactor",JSONObject.NULL).put("bridgeCorrectionDecision",bridgeDecision)
+            .put("bridgeCandidateAvailable",false)
+            .put("bridgeCandidateRgbCoverage",JSONObject.NULL)
+            .put("bridgeCandidateRgbScore",JSONObject.NULL)
+            .put("bridgeCandidateRgbSupported",false)
+            .put("bridgeCandidateAudit","NOT_COMPUTED_DISABLED")
             .put("independentRgbBridgeContactsVerified",false)
-            .put("diagnosticRgbNearestLookupRadiusPx",num(radius))
+            .put("diagnosticRgbNearestLookupRadiusPx",JSONObject.NULL)
             .put("bridgeExpectedRawSourceLeftRoi",xy(rawPose.map(leftNasal)))
             .put("bridgeExpectedRawSourceRightRoi",xy(rawPose.map(rightNasal)))
             .put("bridgeExpectedFinalSourceLeftRoi",xy(pose.map(leftNasal)))
@@ -699,8 +669,8 @@ internal object WorkMaskPrecalMatch3250 {
             .put("precalNasalHalfWallFraction",PrecalNasalThickness3250.GROOVE_FRACTION3250.toDouble())
             .put("bridgeDisplayedSource",displayBridgeSource3250)
             .put("precalNasalHypothesisClinicalValidation",false)
-            .put("bridgeObservedSourceLeftRoi",xy(observedLeft))
-            .put("bridgeObservedSourceRightRoi",xy(observedRight))
+            .put("bridgeObservedSourceLeftRoi",JSONObject.NULL)
+            .put("bridgeObservedSourceRightRoi",JSONObject.NULL)
             .put("sourceObservedBridgeMm",num(sourceObservedBridge))
             .put("precalObservedBridgeSourceLeft",xy(leftNasal)).put("precalObservedBridgeSourceRight",xy(rightNasal))
             .put("dnpOdMm",num(metrics.dnpOdMm)).put("dnpOiMm",num(metrics.dnpOiMm))
