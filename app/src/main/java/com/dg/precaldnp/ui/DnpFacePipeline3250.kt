@@ -32,27 +32,11 @@ object DnpFacePipeline3250 {
 
     private const val TAG = "DnpFacePipeline3250"
 
-    // Experimento DNP aislado: el EdgeMap oficial permanece intacto para Precal.
-    // Sólo cambia la fuente de polilíneas dentro de DnpFacePipeline3250.
-    // Camino oficial sin comparaciones de auditoria AUTH11/AUTH13/MIX.
-    // Costly, diagnostic-only multi-rank radial shadow selector: OFF by default.
-    // Auditoria de ramales: NO afecta el radial, la pose activa ni las polis oficiales.
-    // Pose Z03: no exportar mosaicos anteriores. Sus algoritmos siguen
-    // disponibles pero no se ejecutan ni guardan como auditoria.
-    // No gallery debug drawings in legacy paths while auditing one WorkMatch Y image.
-
-    // Geometría temporal de referencia: conserva el ancho por ojo de la lógica
-    // legacy, pero acerca la altura del ROI al gray de referencia (~306 px
-    // para expH~191 px). No reescala imagen: sólo define el recorte.
-    // Shared FACE crop, applied once before producing any ROI-local evidence.
+    // Only WorkMatch RGB + Precal drives FACE measurements.
+    // All old V radial/photo-comparison branches were removed from this object.
 
     private const val STAGE_WARN_MS_3250 = 1500L
     private const val STAGE_FATAL_MS_3250 = 8000L
-    private val stageTimingsLocal3250 = ThreadLocal<MutableMap<String, Long>?>()
-
-
-
-
 
 
     private inline fun <T> traceStage3250(
@@ -65,9 +49,6 @@ object DnpFacePipeline3250 {
             block3250()
         } finally {
             val dt = android.os.SystemClock.elapsedRealtime() - t0
-            stageTimingsLocal3250.get()?.let { timings3250 ->
-                timings3250[name3250] = (timings3250[name3250] ?: 0L) + dt
-            }
             Log.d(TAG, "STAGE_END3250 name=$name3250 elapsedMs=$dt")
             if (dt >= STAGE_WARN_MS_3250) {
                 val threshold3250 = if (dt >= STAGE_FATAL_MS_3250) STAGE_FATAL_MS_3250 else STAGE_WARN_MS_3250
@@ -75,7 +56,6 @@ object DnpFacePipeline3250 {
             }
         }
     }
-
 
 
     fun interface StageCb3250 {
@@ -263,7 +243,8 @@ object DnpFacePipeline3250 {
                 reason3250 = "No se pudo leer la foto."
             )
 
-        // Contrato fail-closed: una captura Face nunca debe recurrir al FIL plano.
+        // Face calculation and visible FIL are both the unmodified Precal
+        // FLAT contour. This required input rejects invalid or missing files.
         val faceFilOdMm3250 = filPhotoCorrectedOdMm3250?.takeIf { contour3250 ->
             contour3250.ptsMm.size >= 16 &&
                 contour3250.ptsMm.size == filOdMm.ptsMm.size &&
@@ -271,13 +252,13 @@ object DnpFacePipeline3250 {
                 contour3250.vboxFromPts.isFinite() && contour3250.vboxFromPts > 0.0 &&
                 contour3250.ptsMm.all { it.x.isFinite() && it.y.isFinite() }
         } ?: run {
-            Log.e(TAG, "FACE_FIL_Z_AUTHORITY3250 valid=false reason=missing_or_invalid_z_compensated_fil fallback=false")
+            Log.e(TAG, "FACE_FIL_FLAT_AUTHORITY3250 valid=false reason=missing_or_invalid_flat_fil fallback=false")
             return recoverableMeasureOut3250(
                 savedUri = savedUri,
-                reason3250 = "FIL del demolens sin compensacion Z valida. Repetir Precal."
+                reason3250 = "FIL plano de Precal ausente o inválido. Repetir Precal."
             )
         }
-        Log.i(TAG, "FACE_FIL_Z_AUTHORITY3250 valid=true source=PRECAL_FINAL_FIL " +
+        Log.i(TAG, "FACE_FIL_FLAT_AUTHORITY3250 valid=true source=PRECAL_FLAT_FIL " +
             "flatH=${filOdMm.hboxFromPts} flatV=${filOdMm.vboxFromPts} " +
             "faceFlatH=${faceFilOdMm3250.hboxFromPts} " +
             "faceFlatV=${faceFilOdMm3250.vboxFromPts} fallback=false")
@@ -345,7 +326,6 @@ object DnpFacePipeline3250 {
             return recoverableMeasureOut3250(savedUri = savedUri,
                 reason3250 = "WORKMATCH: ${t3250.message ?: t3250.javaClass.simpleName}")
         } finally {
-            stageTimingsLocal3250.set(null)
             stillBmp.recycle()
         }
     }
@@ -359,26 +339,6 @@ object DnpFacePipeline3250 {
         }
 
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
     /**
      * Rescate TOP por geometria de polilinea, independiente del FIL y de px/mm.
      *
@@ -389,15 +349,6 @@ object DnpFacePipeline3250 {
      * El avance horizontal >=70 px y la razon arco/avance limitan bucles.
      * No constituye prueba de aro: solo protege del veto SOFT de ceja.
      */
-
-
-
-
-
-
-
-
-
 
 
     private fun isPngBytes3250(bytes: ByteArray): Boolean {
@@ -469,15 +420,6 @@ object DnpFacePipeline3250 {
             null
         }
     }
-
-
-
-
-
-
-
-
-
 
 
     @Deprecated("Legacy diagnostic only. Official preview-to-still mapping is center-crop inverse.")
@@ -633,13 +575,6 @@ object DnpFacePipeline3250 {
                     "aspectDelta=${fmt33250(aspectDelta3250)} warning=$warning3250"
         )
     }
-
-
-
-
-
-
-
 
 
     private fun estimateIrisPack3250(
@@ -1200,19 +1135,6 @@ object DnpFacePipeline3250 {
     // ============================================================
 
 
-
-
-
-
-
-
-
-
-
-
-
-
-
     fun metricsToMeasurementResult3250(
         m: DnpMetrics3250,
         originalUriStr: String,
@@ -1367,27 +1289,6 @@ object DnpFacePipeline3250 {
     }
 
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
     private fun formatRectF3250(r3250: RectF?): String {
         return r3250?.let {
             "{${fmt13250(it.left)},${fmt13250(it.top)},${fmt13250(it.right)},${fmt13250(it.bottom)}}"
@@ -1395,25 +1296,9 @@ object DnpFacePipeline3250 {
     }
 
 
-
     private fun fmt13250(v3250: Float): String = String.format(Locale.US, "%.1f", v3250)
 
     private fun fmt33250(v3250: Float): String = String.format(Locale.US, "%.3f", v3250)
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 
 
     fun bboxOf3250(pts3250: List<PointF>): RectF? {
@@ -1430,14 +1315,6 @@ object DnpFacePipeline3250 {
     }
 
 
-
-
-
-
-
-
 }
-
-
 
 
