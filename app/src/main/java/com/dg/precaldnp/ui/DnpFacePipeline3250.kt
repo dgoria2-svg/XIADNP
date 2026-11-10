@@ -433,33 +433,7 @@ object DnpFacePipeline3250 {
 
 
 
-    private fun tangentBreakMetric3250(
-        pts3250: List<PointF>,
-        holeCenter3250: PointF,
-        i3250: Int,
-        k3250: Int
-    ): TangentBreakCut3250? {
-        val pBefore3250 = pts3250[i3250 - k3250]
-        val p3250 = pts3250[i3250]
-        val pAfter3250 = pts3250[i3250 + k3250]
-        val beforeDx3250 = p3250.x - pBefore3250.x
-        val beforeDy3250 = p3250.y - pBefore3250.y
-        val afterDx3250 = pAfter3250.x - p3250.x
-        val afterDy3250 = pAfter3250.y - p3250.y
-        val beforeLen3250 = sqrt(beforeDx3250 * beforeDx3250 + beforeDy3250 * beforeDy3250)
-        val afterLen3250 = sqrt(afterDx3250 * afterDx3250 + afterDy3250 * afterDy3250)
-        if (beforeLen3250 < 2f || afterLen3250 < 2f) return null
-        val aBefore3250 = atan2(beforeDy3250, beforeDx3250)
-        val aAfter3250 = atan2(afterDy3250, afterDx3250)
-        val angleDiff3250 = angleDiffDeg3250(aBefore3250, aAfter3250)
-        val dBefore3250 = distPoints3250(pBefore3250, holeCenter3250)
-        val dAfter3250 = distPoints3250(pAfter3250, holeCenter3250)
-        return TangentBreakCut3250(
-            cutIndex3250 = i3250,
-            angleDiffDeg3250 = angleDiff3250,
-            deltaDist3250 = dAfter3250 - dBefore3250
-        )
-    }
+
 
     private fun angleDiffDeg3250(a3250: Float, b3250: Float): Float {
         var d3250 = ((b3250 - a3250) * 180f / PI.toFloat()) % 360f
@@ -470,30 +444,7 @@ object DnpFacePipeline3250 {
 
 
 
-    private fun polylinesMinDistanceSampled3250(
-        a3250: EdgeMapPolylineDebug3250.Polyline3250,
-        b3250: EdgeMapPolylineDebug3250.Polyline3250,
-        step3250: Int
-    ): Float {
-        var best3250 = Float.POSITIVE_INFINITY
-        val stepA3250 = max(1, step3250)
-        val stepB3250 = max(1, step3250)
-        var i3250 = 0
-        while (i3250 < a3250.pointsLocal.size) {
-            val pa3250 = a3250.pointsLocal[i3250]
-            var j3250 = 0
-            while (j3250 < b3250.pointsLocal.size) {
-                val pb3250 = b3250.pointsLocal[j3250]
-                val dx3250 = pa3250.x - pb3250.x
-                val dy3250 = pa3250.y - pb3250.y
-                val d23250 = dx3250 * dx3250 + dy3250 * dy3250
-                if (d23250 < best3250) best3250 = d23250
-                j3250 += stepB3250
-            }
-            i3250 += stepA3250
-        }
-        return sqrt(best3250)
-    }
+
 
 
 
@@ -505,130 +456,7 @@ object DnpFacePipeline3250 {
         val reason3250: String
     )
 
-    private fun classifyPrePolylineRole3250(
-        eyeLabel3250: String,
-        poly3250: EdgeMapPolylineDebug3250.Polyline3250,
-        roiW3250: Int,
-        roiH3250: Int
-    ): PrePolylineRole3250 {
-        val pts3250 = poly3250.pointsLocal
-        val box3250 = bboxOf3250(pts3250)
-            ?: return PrePolylineRole3250("NOISE", false, 0, 0f, "no_bbox")
-        val roiShort3250 = min(roiW3250, roiH3250).toFloat().coerceAtLeast(1f)
-        val roiLong3250 = max(roiW3250, roiH3250).toFloat().coerceAtLeast(1f)
-        val arc3250 = arcLengthPx3250(pts3250)
-        val spanX3250 = box3250.width()
-        val spanY3250 = box3250.height()
-        val spanMax3250 = max(spanX3250, spanY3250)
-        val continuity3250 = continuityRatio3250(pts3250)
-        val gap3250 = gapScore3250(pts3250)
-        val centerX3250 = box3250.centerX()
-        val centerY3250 = box3250.centerY()
-        val touchesRoi3250 =
-            box3250.left <= 1f || box3250.top <= 1f ||
-                    box3250.right >= roiW3250 - 2f || box3250.bottom >= roiH3250 - 2f
 
-        val tiny3250 = pts3250.size < 6 ||
-                arc3250 < max(12f, roiShort3250 * 0.032f) ||
-                spanMax3250 < max(7f, roiShort3250 * 0.020f)
-        val incoherent3250 = continuity3250 < 0.12f || gap3250 < 0.05f
-        val roiBorderNoise3250 = touchesRoi3250 && arc3250 < max(60f, roiShort3250 * 0.16f)
-        val fullRoiLine3250 =
-            (spanX3250 > roiW3250 * 0.82f && spanY3250 < roiShort3250 * 0.08f) ||
-                    (spanY3250 > roiH3250 * 0.82f && spanX3250 < roiShort3250 * 0.08f)
-        if (tiny3250 || incoherent3250 || roiBorderNoise3250 || fullRoiLine3250) {
-            return PrePolylineRole3250("NOISE", false, 0, 0f, when {
-                tiny3250 -> "tiny"
-                incoherent3250 -> "weak_continuity"
-                roiBorderNoise3250 -> "roi_border_noise"
-                else -> "roi_scanline"
-            })
-        }
-
-        val longEnough3250 = arc3250 >= max(18f, roiShort3250 * 0.045f)
-        val horizontal3250 = spanX3250 >= max(roiShort3250 * 0.10f, spanY3250 * 1.10f)
-        val vertical3250 = spanY3250 >= max(roiShort3250 * 0.10f, spanX3250 * 1.05f)
-        val curved3250 = spanX3250 >= roiShort3250 * 0.055f &&
-                spanY3250 >= roiShort3250 * 0.055f &&
-                arc3250 >= spanMax3250 * 1.12f
-        val score3250 = (
-                (arc3250 / (roiLong3250 * 0.30f)).coerceIn(0f, 1f) * 0.45f +
-                        continuity3250.coerceIn(0f, 1f) * 0.30f +
-                        gap3250.coerceIn(0f, 1f) * 0.25f
-                ).coerceIn(0f, 1f)
-        val bottom3250 =
-            longEnough3250 &&
-                    (centerY3250 >= roiH3250 * 0.58f ||
-                            box3250.bottom >= roiH3250 * 0.68f) &&
-                    (horizontal3250 || curved3250)
-
-        if (bottom3250) {
-            return PrePolylineRole3250(
-                "BOTTOM",
-                true,
-                4,
-                score3250,
-                "bottom_structural"
-            )
-        }
-
-        val top3250 =
-            longEnough3250 &&
-                    (centerY3250 <= roiH3250 * 0.42f ||
-                            box3250.top <= roiH3250 * 0.30f) &&
-                    (horizontal3250 || curved3250) &&
-                    arc3250 >= max(
-                24f,
-                roiShort3250 * 0.060f
-            )
-
-        if (top3250) {
-            return PrePolylineRole3250(
-                "TOP",
-                true,
-                1,
-                score3250 * 0.85f,
-                "top_candidate"
-            )
-        }
-
-        val side3250 =
-            longEnough3250 &&
-                    (horizontal3250 || vertical3250 || curved3250)
-
-        if (side3250) {
-            val rightSide3250 =
-                centerX3250 >= roiW3250 * 0.5f
-
-            val sector3250 =
-                when (eyeLabel3250.uppercase(Locale.US)) {
-                    "OD" ->
-                        if (rightSide3250) "NASAL" else "TEMPORAL"
-
-                    "OI" ->
-                        if (rightSide3250) "TEMPORAL" else "NASAL"
-
-                    else ->
-                        if (rightSide3250) "TEMPORAL" else "NASAL"
-                }
-
-            return PrePolylineRole3250(
-                sector3250,
-                true,
-                3,
-                score3250,
-                "side_structural"
-            )
-        }
-
-        return PrePolylineRole3250(
-            "NOISE",
-            false,
-            0,
-            score3250,
-            "no_structural_shape"
-        )
-    }
 
 
 
@@ -653,35 +481,7 @@ object DnpFacePipeline3250 {
 
 
 
-    private fun preSeedDistancePointSegmentPx3250(
-        x3250: Float,
-        y3250: Float,
-        a3250: PointF,
-        b3250: PointF
-    ): Float {
-        val vx3250 = b3250.x - a3250.x
-        val vy3250 = b3250.y - a3250.y
-        val wx3250 = x3250 - a3250.x
-        val wy3250 = y3250 - a3250.y
 
-        val len23250 = vx3250 * vx3250 + vy3250 * vy3250
-
-        if (len23250 <= 0.000001f) {
-            val dx3250 = x3250 - a3250.x
-            val dy3250 = y3250 - a3250.y
-            return sqrt(dx3250 * dx3250 + dy3250 * dy3250)
-        }
-
-        val t3250 = ((wx3250 * vx3250 + wy3250 * vy3250) / len23250).coerceIn(0f, 1f)
-
-        val px3250 = a3250.x + t3250 * vx3250
-        val py3250 = a3250.y + t3250 * vy3250
-
-        val dx3250 = x3250 - px3250
-        val dy3250 = y3250 - py3250
-
-        return sqrt(dx3250 * dx3250 + dy3250 * dy3250)
-    }
     private fun isPngBytes3250(bytes: ByteArray): Boolean {
         if (bytes.size < 8) return false
         return (bytes[0].toInt() and 0xFF) == 0x89 &&
@@ -763,59 +563,7 @@ object DnpFacePipeline3250 {
         val noiseEstimate3250: Double
     )
 
-    private fun captureGrayMetrics3250(bmp3250: Bitmap, roi3250: android.graphics.Rect?): CaptureGrayMetrics3250 {
-        val left3250 = roi3250?.left?.coerceIn(0, bmp3250.width - 1) ?: 0
-        val top3250 = roi3250?.top?.coerceIn(0, bmp3250.height - 1) ?: 0
-        val right3250 = roi3250?.right?.coerceIn(left3250 + 1, bmp3250.width) ?: bmp3250.width
-        val bottom3250 = roi3250?.bottom?.coerceIn(top3250 + 1, bmp3250.height) ?: bmp3250.height
-        val rw3250 = right3250 - left3250
-        val rh3250 = bottom3250 - top3250
-        val step3250 = max(1, max(rw3250, rh3250) / 256)
-        val sw3250 = (rw3250 + step3250 - 1) / step3250
-        val sh3250 = (rh3250 + step3250 - 1) / step3250
-        val gray3250 = IntArray(sw3250 * sh3250)
-        val values3250 = ArrayList<Int>(gray3250.size)
-        for (yy3250 in 0 until sh3250) {
-            val y3250 = (top3250 + yy3250 * step3250).coerceAtMost(bottom3250 - 1)
-            for (xx3250 in 0 until sw3250) {
-                val x3250 = (left3250 + xx3250 * step3250).coerceAtMost(right3250 - 1)
-                val c3250 = bmp3250[x3250, y3250]
-                val g3250 = ((Color.red(c3250) * 299 + Color.green(c3250) * 587 + Color.blue(c3250) * 114) / 1000).coerceIn(0, 255)
-                gray3250[yy3250 * sw3250 + xx3250] = g3250
-                values3250 += g3250
-            }
-        }
-        val sorted3250 = values3250.sorted()
-        val p053250 = sorted3250[(sorted3250.lastIndex * 0.05f).roundToInt().coerceIn(0, sorted3250.lastIndex)]
-        val p953250 = sorted3250[(sorted3250.lastIndex * 0.95f).roundToInt().coerceIn(0, sorted3250.lastIndex)]
-        val mean3250 = values3250.average()
-        var lapSum3250 = 0.0
-        var lapSq3250 = 0.0
-        var lapN3250 = 0
-        var diffSum3250 = 0.0
-        var diffN3250 = 0
-        for (y3250 in 1 until sh3250 - 1) {
-            for (x3250 in 1 until sw3250 - 1) {
-                val idx3250 = y3250 * sw3250 + x3250
-                val lap3250 = (gray3250[idx3250 - 1] + gray3250[idx3250 + 1] + gray3250[idx3250 - sw3250] + gray3250[idx3250 + sw3250] - 4 * gray3250[idx3250]).toDouble()
-                lapSum3250 += lap3250
-                lapSq3250 += lap3250 * lap3250
-                lapN3250++
-                diffSum3250 += abs(gray3250[idx3250] - gray3250[idx3250 - 1]).toDouble()
-                diffSum3250 += abs(gray3250[idx3250] - gray3250[idx3250 - sw3250]).toDouble()
-                diffN3250 += 2
-            }
-        }
-        val lapMean3250 = if (lapN3250 > 0) lapSum3250 / lapN3250 else 0.0
-        val lapVar3250 = if (lapN3250 > 0) (lapSq3250 / lapN3250 - lapMean3250 * lapMean3250).coerceAtLeast(0.0) else 0.0
-        val noise3250 = if (diffN3250 > 0) diffSum3250 / diffN3250 else 0.0
-        return CaptureGrayMetrics3250(
-            lapVar3250 = sqrt(lapVar3250),
-            contrastRange3250 = (p953250 - p053250).toDouble(),
-            brightnessMean3250 = mean3250,
-            noiseEstimate3250 = noise3250
-        )
-    }
+
 
 
 
@@ -973,25 +721,13 @@ object DnpFacePipeline3250 {
         )
     }
 
-    private fun filFmtKind3250(contour3250: FilContourBuilder3250.ContourMm3250): String {
-        val fmt3250 = contour3250.traceFmt3250?.split(';')?.map { it.trim() }.orEmpty()
-        return fmt3250.getOrNull(2)?.takeIf { it.isNotBlank() }
-            ?: if (contour3250.usesExplicitAngles3250) "U" else "E"
-    }
 
 
 
 
 
-    private fun nearestFilPointByAngleMm3250(points3250: List<PointF>, targetDeg3250: Double): PointF? {
-        if (points3250.isEmpty()) return null
-        return points3250.minByOrNull { p3250 ->
-            var deg3250 = Math.toDegrees(atan2(p3250.y.toDouble(), p3250.x.toDouble()))
-            if (deg3250 < 0.0) deg3250 += 360.0
-            val d3250 = abs(deg3250 - targetDeg3250)
-            min(d3250, 360.0 - d3250)
-        }
-    }
+
+
 
     private fun estimateIrisPack3250(
         stillBmp: Bitmap,
@@ -1549,120 +1285,11 @@ object DnpFacePipeline3250 {
     }
 
     // ============================================================
-    private fun roiFromMidline40603250(
-        mid: Midline3250,
-        pupil: PointF,
-        bmpW: Int,
-        bmpH: Int,
-        expWpx: Float,
-        expHpx: Float,
-        yRefGlobal: Float,
-        pupilXFracFromMid: Float = 0.33f,
-        gapPx: Float = 0f,
-        widthScale: Float = 1.40f,
-        heightScale: Float = 1.60f,
-        pupilYFracFromTop: Float = 0.45f,
-        roiWOverride3250: Float? = null,
-        roiHOverride3250: Float? = null
-    ): RectF {
 
-        val midAtRef = mid.xAt(yRefGlobal, bmpW)
-        val isLeftSide = pupil.x < midAtRef
-        val distMidToPupil = abs(pupil.x - midAtRef).coerceAtLeast(12f)
-        val w = bmpW.toFloat()
-        val h = bmpH.toFloat()
-        Log.d(
-            TAG,
-            "ROI3250 yRef=%.1f midAtRef=%.1f pupil=(%.1f,%.1f) isLeft=%s dist=%.1f expW=%.1f expH=%.1f"
-                .format(
-                    yRefGlobal, midAtRef, pupil.x, pupil.y,
-                    isLeftSide, distMidToPupil, expWpx, expHpx
-                )
-        )
 
-        val roiW =
-            roiWOverride3250
-                ?.takeIf {
-                    it.isFinite() &&
-                            it > 0f
-                }
-                ?: max(
-                    distMidToPupil / pupilXFracFromMid,
-                    (expWpx * widthScale)
-                        .coerceAtLeast(
-                            expWpx + 80f
-                        )
-                )
-                    .coerceIn(
-                        180f,
-                        w * 0.95f
-                    )
 
-        val roiH =
-            roiHOverride3250
-                ?.takeIf {
-                    it.isFinite() &&
-                            it > 0f
-                }
-                ?: (expHpx * heightScale + 90f)
-                    .coerceIn(
-                        180f,
-                        h * 0.90f
-                    )
-        val top = (pupil.y - roiH * pupilYFracFromTop).coerceIn(0f, h - 2f)
-        val bottom = (top + roiH).coerceIn(top + 2f, h)
 
-        val overlap = gapPx.coerceIn(0f, 60f)   // (si querés, después renombrás param a overlapPx)
 
-        val midTop = mid.xAt(top, bmpW)
-        val midBot = mid.xAt(bottom, bmpW)
-
-        val seamMin = min(midTop, midBot)
-        val seamMax = max(midTop, midBot)
-
-        val left: Float
-        val right: Float
-
-        if (isLeftSide) {
-            // ✅ ojo izq.: el ROI TIENE que cruzar la midline hacia la derecha
-            right = (seamMax + overlap).coerceIn(2f, w)
-            left = (right - roiW).coerceIn(0f, right - 2f)
-        } else {
-            // ✅ ojo der: el ROI TIENE que cruzar la midline hacia la izquierda
-            left = (seamMin - overlap).coerceIn(0f, w - 2f)
-            right = (left + roiW).coerceIn(left + 2f, w)
-        }
-
-        val nasalMargin = if (isLeftSide) (midAtRef - right) else (left - midAtRef)
-
-        Log.d(
-            TAG,
-            String.format(
-                Locale.US,
-                "ROI3250 yRef=%.1f midAtRef=%.1f seamMin=%.1f seamMax=%.1f overlap=%.1f nasalMargin=%.1f  L=%.1f R=%.1f T=%.1f B=%.1f roiW=%.1f roiH=%.1f",
-                yRefGlobal, midAtRef, seamMin, seamMax, overlap, nasalMargin,
-                left, right, top, bottom, (right - left), (bottom - top)
-            )
-        )
-        return RectF(left, top, right, bottom)
-    }
-
-    private fun clampRectFToBmp3250(r: RectF, w: Int, h: Int): RectF {
-        val ww = w.toFloat()
-        val hh = h.toFloat()
-        val l = r.left.coerceIn(0f, ww - 2f)
-        val t = r.top.coerceIn(0f, hh - 2f)
-        val rr = r.right.coerceIn(l + 2f, ww)   // ✅ permite rr==w
-        val bb = r.bottom.coerceIn(t + 2f, hh)  // ✅ permite bb==h
-        return RectF(l, t, rr, bb)
-    }
-
-    private fun rectFToCvRect3250(r: RectF, w: Int, h: Int): Rect {
-        val roi = rectFToRectCoverPx3250(r, w, h)
-        val ww = roi.width().coerceAtLeast(2)
-        val hh = roi.height().coerceAtLeast(2)
-        return Rect(roi.left, roi.top, ww, hh)
-    }
 
     private fun rectFToRectCoverPx3250(r: RectF, w: Int, h: Int): android.graphics.Rect {
         val l = kotlin.math.floor(r.left).toInt().coerceIn(0, w)
@@ -1673,50 +1300,9 @@ object DnpFacePipeline3250 {
     }
 
 
-    private fun cropBitmap(src: Bitmap, r: RectF): Bitmap? {
-        val roi = rectFToRectCoverPx3250(r, src.width, src.height)
-        val w = roi.width()
-        val h = roi.height()
-        if (w <= 0 || h <= 0) return null
-        return try {
-            Bitmap.createBitmap(src, roi.left, roi.top, w, h)
-        } catch (_: Throwable) {
-            null
-        }
-    }
 
-    private fun saveDebugBitmap3250(ctx: Context, bmp: Bitmap, namePrefix: String): String? {
-        // Perfil visual cerrado para este experimento.
-        // Exportar exclusivamente la comparación V8/V10; mantener apagados
-        // todos los dumps antiguos para no penalizar CPU, disco ni memoria.
-        val allowed3250 = namePrefix.startsWith("V8_POLYS_V10_AUDIT_")
-        if (!allowed3250) return null
 
-        return try {
-            val time = SimpleDateFormat("yyyyMMdd_HHmmss_SSS", Locale.US).format(Date())
-            val fileName3250 = "${namePrefix}_$time.png"
-            val values3250 = ContentValues().apply {
-                put(MediaStore.Images.Media.DISPLAY_NAME, fileName3250)
-                put(MediaStore.Images.Media.MIME_TYPE, "image/png")
-                put(MediaStore.Images.Media.RELATIVE_PATH, "Pictures/medirDNP")
-                put(MediaStore.Images.Media.IS_PENDING, 1)
-            }
-            val resolver3250 = ctx.contentResolver
-            val uri3250 = resolver3250.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values3250)
-                ?: return null
-            resolver3250.openOutputStream(uri3250)?.use { out3250 ->
-                bmp.compress(Bitmap.CompressFormat.PNG, 100, out3250)
-            } ?: return null
-            values3250.clear()
-            values3250.put(MediaStore.Images.Media.IS_PENDING, 0)
-            resolver3250.update(uri3250, values3250, null, null)
-            Log.d(TAG, "DBG saved medirDNP: $uri3250 name=$fileName3250")
-            uri3250.toString()
-        } catch (t: Throwable) {
-            Log.e(TAG, "DBG save error", t)
-            null
-        }
-    }
+
 
 
 
@@ -1874,19 +1460,7 @@ object DnpFacePipeline3250 {
     }
 
 
-    private fun countNzU83250(src3250: ByteArray?): Int {
-        if (src3250 == null) return 0
 
-        var n3250 = 0
-
-        for (b3250 in src3250) {
-            if ((b3250.toInt() and 0xFF) != 0) {
-                n3250++
-            }
-        }
-
-        return n3250
-    }
 
     private class EdgeAnatomyRoiMasks3250(
         val hardVetoU83250: ByteArray?,
@@ -1898,152 +1472,21 @@ object DnpFacePipeline3250 {
     )
 
 
-    private fun nearestPolysForRoiLocalMask3250(
-        polys3250: List<List<PointF>>,
-        roi3250: android.graphics.Rect,
-        pupilGlobal3250: PointF,
-        marginX3250: Float,
-        marginY3250: Float,
-        maxCount3250: Int
-    ): List<List<PointF>> {
-        if (polys3250.isEmpty() || maxCount3250 <= 0) return emptyList()
-        val roiF3250 = RectF(
-            roi3250.left.toFloat(),
-            roi3250.top.toFloat(),
-            roi3250.right.toFloat(),
-            roi3250.bottom.toFloat()
-        )
-        val expanded3250 = expandRectF3250(roiF3250, marginX3250, marginY3250)
-        return polys3250
-            .filter { it.size >= 3 }
-            .mapNotNull { poly3250 ->
-                val box3250 = bboxOf3250(poly3250) ?: return@mapNotNull null
-                if (!rectsIntersect3250(box3250, expanded3250)) return@mapNotNull null
-                val center3250 = rectCenter3250(box3250) ?: return@mapNotNull null
-                poly3250 to distPoints3250(center3250, pupilGlobal3250)
-            }
-            .sortedBy { it.second }
-            .take(maxCount3250)
-            .map { it.first }
-    }
-
-    private fun buildIrisDiskMaskRoiLocal3250(
-        eyePolys3250: List<List<PointF>>,
-        roi3250: android.graphics.Rect,
-        pupilGlobal3250: PointF,
-        w3250: Int,
-        h3250: Int
-    ): ByteArray {
-        val out3250 = ByteArray(w3250 * h3250)
-        val eyeBox3250 = bboxOf3250(eyePolys3250.flatten())
-        val radius3250 = ((min(eyeBox3250?.width() ?: 0f, eyeBox3250?.height() ?: 0f) * 0.23f)
-            .takeIf { it.isFinite() && it > 0f } ?: 7f).coerceIn(5f, 16f)
-        val cx3250 = pupilGlobal3250.x - roi3250.left.toFloat()
-        val cy3250 = pupilGlobal3250.y - roi3250.top.toFloat()
-        val r23250 = radius3250 * radius3250
-        for (y3250 in 0 until h3250) {
-            val dy3250 = y3250.toFloat() - cy3250
-            val row3250 = y3250 * w3250
-            for (x3250 in 0 until w3250) {
-                val dx3250 = x3250.toFloat() - cx3250
-                if (dx3250 * dx3250 + dy3250 * dy3250 <= r23250) {
-                    out3250[row3250 + x3250] = 0xFF.toByte()
-                }
-            }
-        }
-        return out3250
-    }
-
-    private fun mergeMasksU83250(vararg masks3250: ByteArray): ByteArray {
-        val n3250 = masks3250.firstOrNull()?.size ?: return ByteArray(0)
-        val out3250 = ByteArray(n3250)
-        for (mask3250 in masks3250) {
-            if (mask3250.size < n3250) continue
-            for (i3250 in 0 until n3250) {
-                if ((mask3250[i3250].toInt() and 0xFF) != 0) out3250[i3250] = 0xFF.toByte()
-            }
-        }
-        return out3250
-    }
-
-    private fun eyePolysForRoi3250(
-        iris3250: IrisPack3250,
-        roi3250: android.graphics.Rect,
-        pupilGlobal3250: PointF
-    ): List<List<PointF>> {
-        if (!iris3250.ok || iris3250.eyePolysFineGlobal3250.isEmpty()) return emptyList()
-        val roiRectF3250 = RectF(
-            roi3250.left.toFloat(),
-            roi3250.top.toFloat(),
-            roi3250.right.toFloat(),
-            roi3250.bottom.toFloat()
-        )
-        return iris3250.eyePolysFineGlobal3250
-            .filter { it.size >= 3 }
-            .mapNotNull { poly3250 ->
-                val box3250 = bboxOf3250(poly3250) ?: return@mapNotNull null
-                if (!rectsIntersect3250(box3250, roiRectF3250)) return@mapNotNull null
-                val center3250 = rectCenter3250(box3250) ?: return@mapNotNull null
-                val dist3250 = hypot(center3250.x - pupilGlobal3250.x, center3250.y - pupilGlobal3250.y)
-                poly3250 to dist3250
-            }
-            .sortedBy { it.second }
-            .take(1)
-            .map { it.first }
-    }
-
-    private fun rasterizeGlobalPolysToRoiMask3250(
-        polysGlobal3250: List<List<PointF>>,
-        roi3250: android.graphics.Rect,
-        w3250: Int,
-        h3250: Int,
-        dilatePx3250: Int = 0
-    ): ByteArray {
-        if (w3250 <= 0 || h3250 <= 0) return ByteArray(0)
-        val mask3250 = org.opencv.core.Mat.zeros(h3250, w3250, org.opencv.core.CvType.CV_8UC1)
-        polysGlobal3250.forEach { poly3250 ->
-            val pts3250 = poly3250
-                .filter { it.x.isFinite() && it.y.isFinite() }
-                .map {
-                    org.opencv.core.Point(
-                        (it.x - roi3250.left.toFloat()).roundToInt().coerceIn(0, w3250 - 1).toDouble(),
-                        (it.y - roi3250.top.toFloat()).roundToInt().coerceIn(0, h3250 - 1).toDouble()
-                    )
-                }
-            if (pts3250.size >= 3) {
-                val mop3250 = org.opencv.core.MatOfPoint()
-                mop3250.fromList(pts3250)
-                org.opencv.imgproc.Imgproc.fillPoly(mask3250, listOf(mop3250), org.opencv.core.Scalar(255.0))
-                mop3250.release()
-            }
-        }
-        val d3250 = dilatePx3250.coerceIn(0, 24)
-        if (d3250 > 0) {
-            val k3250 = org.opencv.imgproc.Imgproc.getStructuringElement(
-                org.opencv.imgproc.Imgproc.MORPH_ELLIPSE,
-                org.opencv.core.Size((d3250 * 2 + 1).toDouble(), (d3250 * 2 + 1).toDouble())
-            )
-            org.opencv.imgproc.Imgproc.dilate(mask3250, mask3250, k3250)
-            k3250.release()
-        }
-        val out3250 = ByteArray(w3250 * h3250)
-        mask3250.get(0, 0, out3250)
-        mask3250.release()
-        return out3250
-    }
 
 
 
 
 
-    private fun isValidLocalPoint3250(p3250: PointF, roiW3250: Int, roiH3250: Int): Boolean {
-        return p3250.x.isFinite() &&
-                p3250.y.isFinite() &&
-                p3250.x >= 0f &&
-                p3250.y >= 0f &&
-                p3250.x <= (roiW3250 - 1).toFloat() &&
-                p3250.y <= (roiH3250 - 1).toFloat()
-    }
+
+
+
+
+
+
+
+
+
+
 
     private fun formatRectF3250(r3250: RectF?): String {
         return r3250?.let {
@@ -2051,25 +1494,13 @@ object DnpFacePipeline3250 {
         } ?: "null"
     }
 
-    private fun formatPointF3250(p3250: PointF?): String {
-        return p3250?.let { "(${fmt13250(it.x)},${fmt13250(it.y)})" } ?: "null"
-    }
+
 
     private fun fmt13250(v3250: Float): String = String.format(Locale.US, "%.1f", v3250)
 
     private fun fmt33250(v3250: Float): String = String.format(Locale.US, "%.3f", v3250)
 
-    private fun fmtD3250(v3250: Double?): String =
-        v3250?.takeIf { it.isFinite() }?.let { String.format(Locale.US, "%.3f", it) } ?: "NaN"
 
-    private fun expandRectF3250(r3250: RectF, marginX3250: Float, marginY3250: Float): RectF {
-        return RectF(
-            r3250.left - marginX3250,
-            r3250.top - marginY3250,
-            r3250.right + marginX3250,
-            r3250.bottom + marginY3250
-        )
-    }
 
     private fun rectsIntersect3250(a3250: RectF, b3250: RectF): Boolean {
         return a3250.left <= b3250.right &&
