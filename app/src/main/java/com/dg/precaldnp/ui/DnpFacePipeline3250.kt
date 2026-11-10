@@ -423,14 +423,6 @@ object DnpFacePipeline3250 {
                 reason3250 = "No se pudo leer la foto."
             )
 
-        val burstAuditMeta3250 =
-            parseBurstAuditMeta3250(
-                savedUri
-            )
-
-        val burstAuditTag3250 =
-            burstAuditMeta3250
-                ?.runTag3250
         // Contrato fail-closed: una captura Face nunca debe recurrir al FIL plano.
         val faceFilOdMm3250 = filPhotoCorrectedOdMm3250?.takeIf { contour3250 ->
             contour3250.ptsMm.size >= 16 &&
@@ -454,8 +446,6 @@ object DnpFacePipeline3250 {
         val pipelineTiming3250 = linkedMapOf<String, Long>()
         val pipelineStartMs3250 = android.os.SystemClock.elapsedRealtime()
         stageTimingsLocal3250.set(pipelineTiming3250)
-        val captureQualityForZ3250 = auditCaptureQuality3250(ctx, savedUri, stillBmp, null, "FULL")
-
         Log.d(
             "SHOT_HINT_3250",
             "still=${stillBmp.width}x${stillBmp.height} " +
@@ -464,10 +454,8 @@ object DnpFacePipeline3250 {
                     "leftBox=${sp.leftBoxPreview} realL=${sp.leftBoxReal3250}"
         )
 
-        logFilParseContract3250("OD", filOdMm)
-        logFilParseContract3250("OI", filOiMm)
-        logFilReferences3250("OD", filOdMm)
-        logFilReferences3250("OI", filOiMm)
+        // These four old angular/format scans only served legacy diagnostics.
+        // The active WorkMatch path already validates the 800 optical vertices.
 // 1) Landmarks primero
         val iris = traceStage3250("estimate_iris_landmarks") {
             estimateIrisPack3250(stillBmp, irisEngine)
@@ -524,6 +512,18 @@ object DnpFacePipeline3250 {
                 stillBmp.recycle()
             }
         }
+
+        // The active WorkMatch branch returned above. None of these EXIF
+        // reads, burst-name regexes or 4 FIL angular scans feed its metrics.
+        // Keep their behavior only in the legacy branch, without changing it.
+        val burstAuditMeta3250 = parseBurstAuditMeta3250(savedUri)
+        val burstAuditTag3250 = burstAuditMeta3250?.runTag3250
+        val captureQualityForZ3250 =
+            auditCaptureQuality3250(ctx, savedUri, stillBmp, null, "FULL")
+        logFilParseContract3250("OD", filOdMm)
+        logFilParseContract3250("OI", filOiMm)
+        logFilReferences3250("OD", filOdMm)
+        logFilReferences3250("OI", filOiMm)
 
         val zCaptureId3250 = burstAuditTag3250 ?: "still_${System.currentTimeMillis()}_${savedUri.lastPathSegment}"
         Log.i(ZResearchLogger3250.TAG3250,"phase=CAMERA_CONTEXT capture=$zCaptureId3250 " +
