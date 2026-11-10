@@ -72,7 +72,12 @@ internal object WorkMaskPrecalMatch3250 {
         Log.i(TAG,"phase=RGB elapsedMs=${SystemClock.elapsedRealtime()-rgbStart} edges=${baseEvidence3250.edgeCount3250} " +
             "roiSource=${searchRoi3250.scaleSource3250} p99=${baseEvidence3250.rgbP99Magnitude3250} edgeSeedThreshold=${baseEvidence3250.threshold3250} " +
             "normalizationOnSharedCrop=true imageResized=false")
-        val template=template3250(prior,fil)
+        // MATCH and METRICS use the UNCOMPENSATED flat optical FIL only.
+        val template=template3250(prior,flatVisibleFil3250)
+        Log.i(TAG,"phase=MATCH_INPUT_AUTHORITY source=FLAT_UNCOMPENSATED " +
+            "flatHboxMm=${flatVisibleFil3250.hboxFromPts} flatVboxMm=${flatVisibleFil3250.vboxFromPts} " +
+            "compensatedFaceHboxUnusedMm=${fil.hboxFromPts} " +
+            "compensatedFaceVboxUnusedMm=${fil.vboxFromPts}")
         val flatVisibleSource3250=flatFilsForDisplay3250(prior,flatVisibleFil3250)
         val visualPupils=listOf(pm.pupilOdForRoi,pm.pupilOiForRoi).sortedBy {it.x}
         val roll=Math.toDegrees(atan2((visualPupils[1].y-visualPupils[0].y).toDouble(),
@@ -479,7 +484,7 @@ internal object WorkMaskPrecalMatch3250 {
                     check(editableCrop.compress(Bitmap.CompressFormat.JPEG,96,out));out.toByteArray()
                 }}finally {if(editableCrop!==photo&&editableCrop!==crop)editableCrop.recycle()}
                 ManualBoxSession3250.save(ctx,ManualBoxSession3250.Session3250(photo.width,photo.height,
-                    fil.hboxFromPts.toFloat(),pm.midline3250.a,pm.midline3250.b,pm.odOkReal,pm.oiOkReal,
+                    flatVisibleFil3250.hboxFromPts.toFloat(),pm.midline3250.a,pm.midline3250.b,pm.odOkReal,pm.oiOkReal,
                     pm.pupilPick.src,odEye,oiEye,photoRect.left,photoRect.top,jpeg,frame,bridgeContacts,
                     applyCorrection,bridgeScale,
                     precalBridgeDisplayMm3250=displayBridge3250,
@@ -740,9 +745,13 @@ internal object WorkMaskPrecalMatch3250 {
         }
     }
 
-    // RAW + bridge experimental matcher, FACE only. The exported original FIL,
-    // official Precal dimensions, and OMA files are not modified.
-    // The box is measured per capture: NO fixed target HBOX such as 53.56 mm.
+
+    /**
+     * The optical FLAT FIL is the unique matching and metric source.
+     * Bridge and photographic Y compensation are NOT applied here.
+     * Optical Y-UP is converted once to Android bitmap Y-DOWN.
+     * The Y photographic delta is reserved for manual BOX line display.
+     */
     private fun template3250(
         prior:PrecalFrontalPrior3250,
         fil:FilContourBuilder3250.ContourMm3250
@@ -750,128 +759,83 @@ internal object WorkMaskPrecalMatch3250 {
         val ppm=prior.pxPerMm3250
         require(ppm.isFinite()&&ppm>0f)
         require(fil.ptsMm.size>=100&&fil.hboxFromPts>0.0&&fil.vboxFromPts>0.0)
-
+        require(fil.ptsMm.all{it.x.isFinite()&&it.y.isFinite()}) {
+            "WORKMATCH_FLAT_FIL_INVALID"
+        }
         val rawX=prior.workmatchRawHboxMm3250
         val rawY=prior.workmatchRawVboxMm3250
         val photoDeltaY=prior.workmatchRawPhotoDeltaYMm3250
-        val physicalBridge=requireNotNull(prior.physicalBridge3250) {
-            "WORKMATCH_RAW_BRIDGE_NO_PRECAL_PHYSICAL_MEASUREMENT"
+        require(rawX.isFinite()&&rawX>0f&&rawY.isFinite()&&rawY>0f&&photoDeltaY.isFinite()) {
+            "WORKMATCH_RAW_REFERENCE_MISSING"
         }
-        val bridgeProposal=physicalBridge.proposedCorrectionMm3250
-        require(rawX.isFinite()&&rawX>0f&&rawY.isFinite()&&rawY>0f&&
-            photoDeltaY.isFinite()&&bridgeProposal.isFinite()&&bridgeProposal>0f) {
-            "WORKMATCH_RAW_BRIDGE_INVALID_MEASURED_REFERENCE"
-        }
-        // 1.2 mm is the physical maximum permitted, not a fixed addition.
-        val bridgeApplied=min(bridgeProposal,MAX_EXPERIMENTAL_BRIDGE_PENETRATION_MM3250)
-        val targetWidthMm=rawX+bridgeApplied
-        // Preserve the photographic Z contraction ONCE, after starting from RAW Y.
-        val targetHeightMm=rawY+photoDeltaY
-        require(targetWidthMm.isFinite()&&targetWidthMm>0f&&
-            targetHeightMm.isFinite()&&targetHeightMm>0f) {
-            "WORKMATCH_RAW_BRIDGE_INVALID_TARGET_BOX"
-        }
-
-        val leftObserved=prior.radialLeft3250.filterNotNull().filter {
+        val leftObserved=prior.radialLeft3250.filterNotNull().filter{
             it.x3250.isFinite()&&it.y3250.isFinite()
         }
-        val rightObserved=prior.radialRight3250.filterNotNull().filter {
+        val rightObserved=prior.radialRight3250.filterNotNull().filter{
             it.x3250.isFinite()&&it.y3250.isFinite()
         }
         require(leftObserved.size>=80&&rightObserved.size>=80) {
             "WORKMATCH_NO_OBSERVED_PRECAL_BRIDGE_CONTACTS"
         }
-        val a=leftObserved.maxByOrNull { it.x3250 }!!
-        val b=rightObserved.minByOrNull { it.x3250 }!!
+        val a=leftObserved.maxByOrNull{it.x3250}!!
+        val b=rightObserved.minByOrNull{it.x3250}!!
         val bridgeLeft=PointF(a.x3250,a.y3250)
         val bridgeRight=PointF(b.x3250,b.y3250)
         val observedGap=(bridgeRight.x-bridgeLeft.x)/ppm
         require(observedGap>0f&&abs(observedGap-prior.bridgeGapMm3250)<=.05f) {
             "WORKMATCH_PRECAL_BRIDGE_COORDINATES"
         }
-
         val placements=listOf(prior.left3250,prior.right3250)
-        val centers=placements.map { PointF(it.center3250.x3250,it.center3250.y3250) }
-        val filCenterX=((fil.minX+fil.maxX)*.5).toFloat()
-        val filCenterY=((fil.minY+fil.maxY)*.5).toFloat()
-
-        // Reconstruct the matching contour FROM ALL PHYSICAL FIL VERTICES.
-        // Rotate and mirror with the measured Precal eye placements, then
-        // rebuild each BOX to exactly the derived width and height.
-        // Do not use prior.template3250 or a rescaled mask as a FIL substitute.
-        val fils=placements.map { placement ->
-            // Optical FIL is Y-UP, observed Precal masks and RGB are Y-DOWN.
-            // Convert ONCE before placement rotation and measured BOX correction.
-            val points=fil.ptsMm.map { vertex ->
-                WorkMaskFilPhotoCoordinates3250.project3250(
-                    vertex,filCenterX,filCenterY,ppm,placement)
+        val centers=placements.map{
+            PointF(it.center3250.x3250,it.center3250.y3250)
+        }
+        val cx=((fil.minX+fil.maxX)*.5).toFloat()
+        val cy=((fil.minY+fil.maxY)*.5).toFloat()
+        // No HBOX/VBOX normalization or shape rescaling: exact flat vertices.
+        val fils=placements.map{placement->
+            fil.ptsMm.map{v->
+                WorkMaskFilPhotoCoordinates3250.project3250(v,cx,cy,ppm,placement)
             }
-            val xMin=points.minOf { it.x };val xMax=points.maxOf { it.x }
-            val yMin=points.minOf { it.y };val yMax=points.maxOf { it.y }
-            val width=xMax-xMin;val height=yMax-yMin
+        }
+        for((index,points) in fils.withIndex()){
+            val width=(points.maxOf{it.x}-points.minOf{it.x})/ppm
+            val height=(points.maxOf{it.y}-points.minOf{it.y})/ppm
             require(width.isFinite()&&width>0f&&height.isFinite()&&height>0f) {
-                "WORKMATCH_RAW_BRIDGE_EMPTY_FIL_BOX"
+                "WORKMATCH_UNCOMPENSATED_SOURCE_BOX_INVALID_$index"
             }
-            val factorX=targetWidthMm*ppm/width
-            val factorY=targetHeightMm*ppm/height
-            val centerBoxX=(xMin+xMax)*.5f
-            val centerBoxY=(yMin+yMax)*.5f
-            points.map { p ->
-                PointF(placement.center3250.x3250+(p.x-centerBoxX)*factorX,
-                    placement.center3250.y3250+(p.y-centerBoxY)*factorY)
-            }
+            Log.i(TAG,"phase=RAW_SOURCE_BOX eyeSourceIndex=$index "+
+                "projectedXmm=${width} projectedYmm=${height} "+
+                "rawReferenceXmm=${rawX} rawReferenceYmm=${rawY} "+
+                "precalRotationCanChangeAxialBounds=true "+
+                "bridgeExpansion=false photoYExpansion=false")
         }
-
-        // Verify the BOX is reconstructed from the vertices actually used.
-        for((index,points) in fils.withIndex()) {
-            val measuredX=(points.maxOf { it.x }-points.minOf { it.x })/ppm
-            val measuredY=(points.maxOf { it.y }-points.minOf { it.y })/ppm
-            require(abs(measuredX-targetWidthMm)<.005f&&
-                abs(measuredY-targetHeightMm)<.005f) {
-                "WORKMATCH_RAW_BRIDGE_BOX_MISMATCH_EYE_$index"
-            }
-            Log.i(TAG,"phase=RAW_BRIDGE_REBUILT_BOX eyeSourceIndex=$index " +
-                "measuredXmm=$measuredX measuredYmm=$measuredY " +
-                "targetXmm=$targetWidthMm targetYmm=$targetHeightMm " +
-                "vertices=${points.size} exactSameVerticesForMatching=true")
-        }
-
-        // Use the SAME rebuilt 800-vertex FIL for RGB pose correspondence
-        // and downstream bridge/BOX calculations. The original Precal binary
-        // remains available for audit but is not a matching contour here.
-        val groups=Array(16) { ArrayList<PointF>() }
-        for(index in fils.indices) {
-            val c=centers[index]
-            for(p in fils[index]) {
-                val angle=atan2(p.y-c.y,p.x-c.x)
+        val groups=Array(16){ArrayList<PointF>()}
+        for(index in fils.indices){
+            val center=centers[index]
+            for(p in fils[index]){
+                val angle=atan2(p.y-center.y,p.x-center.x)
                 val sector=(((angle+PI)/(2*PI)*8).toInt()).coerceIn(0,7)
                 groups[index*8+sector].add(p)
             }
         }
         val samples=ArrayList<WorkMaskPrecalGeometry3250.Sample3250>()
-        for(group in groups.indices) {
+        for(group in groups.indices){
             val points=groups[group]
-            require(points.size>=4) { "WORKMATCH_RAW_BRIDGE_EMPTY_FIL_SECTOR_$group" }
+            require(points.size>=4) {"WORKMATCH_FLAT_FIL_EMPTY_SECTOR_$group"}
             val count=min(64,points.size)
-            for(i in 0 until count) {
+            for(i in 0 until count)
                 samples.add(WorkMaskPrecalGeometry3250.Sample3250(
                     points[i*points.size/count],group))
-            }
         }
-        val rx=(targetWidthMm/fil.hboxFromPts).toFloat()
-        val ry=(targetHeightMm/fil.vboxFromPts).toFloat()
-        Log.i(TAG,"phase=RAW_BRIDGE_FIL_MATCH source=PRECAL_RAW_PLUS_MEASURED_PHYSICAL_BRIDGE "+
-            "rawXmm=$rawX rawYmm=$rawY photoDeltaYmm=$photoDeltaY "+
-            "bridgeProposalMm=$bridgeProposal bridgeAppliedMm=$bridgeApplied "+
-            "bridgeCapMm=$MAX_EXPERIMENTAL_BRIDGE_PENETRATION_MM3250 "+
-            "targetXmm=$targetWidthMm targetYmm=$targetHeightMm "+
-            "sourceCompensatedXmm=${fil.hboxFromPts} sourceCompensatedYmm=${fil.vboxFromPts} "+
-            "appliedRelativeX=$rx appliedRelativeY=$ry "+
-            "filVerticesPerEye=${fil.ptsMm.size} matchSamples=${samples.size} "+
+        Log.i(TAG,"phase=RAW_UNCOMPENSATED_FIL_MATCH "+
+            "source=PRECAL_FLAT_VERTICES_800 rawXmm=${rawX} rawYmm=${rawY} "+
+            "photoDeltaYVisualBoxOnly=${photoDeltaY} "+
+            "bridgePhysicalAuditOnly=${prior.physicalBridge3250?.proposedCorrectionMm3250} "+
+            "bridgeAppliedMm=0 scaleXApplied=1 scaleYApplied=1 "+
+            "matchSamples=${samples.size} filVerticesPerEye=${fil.ptsMm.size} "+
             "coordinateContract=${WorkMaskFilPhotoCoordinates3250.CONTRACT3250} "+
-            "matchSource=REBUILT_FIL_800 notOriginalBinary=true "+
-            "officialPrecalFilUnchanged=true omaUnchanged=true")
-        return Template3250(samples,fils,centers,rx,ry,bridgeLeft,bridgeRight)
+            "matchingAndMetricsUncompensated=true omaUnchanged=true")
+        return Template3250(samples,fils,centers,1f,1f,bridgeLeft,bridgeRight)
     }
 
 }
