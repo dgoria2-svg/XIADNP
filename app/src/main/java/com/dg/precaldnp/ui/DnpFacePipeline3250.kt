@@ -97,7 +97,8 @@ object DnpFacePipeline3250 {
     private const val DEBUG_SHAVER_AUDIT_3250 = false
     // Pose Z03: no exportar mosaicos anteriores. Sus algoritmos siguen
     // disponibles pero no se ejecutan ni guardan como auditoria.
-    private const val DEBUG_PRECAL_GUIDED_IMAGE_3250 = true
+    // No gallery debug drawings in legacy paths while auditing one WorkMatch Y image.
+    private const val DEBUG_PRECAL_GUIDED_IMAGE_3250 = false
     private const val DEBUG_MULTIHIT_GEOMETRY_3250 = false
 
     // Geometría temporal de referencia: conserva el ancho por ojo de la lógica
