@@ -1291,13 +1291,7 @@ object DnpFacePipeline3250 {
 
 
 
-    private fun rectFToRectCoverPx3250(r: RectF, w: Int, h: Int): android.graphics.Rect {
-        val l = kotlin.math.floor(r.left).toInt().coerceIn(0, w)
-        val t = kotlin.math.floor(r.top).toInt().coerceIn(0, h)
-        val rr = ceil(r.right).toInt().coerceIn(l, w)
-        val bb = ceil(r.bottom).toInt().coerceIn(t, h)
-        return android.graphics.Rect(l, t, rr, bb) // right/bottom EXCLUSIVOS
-    }
+
 
 
 
@@ -1502,16 +1496,9 @@ object DnpFacePipeline3250 {
 
 
 
-    private fun rectsIntersect3250(a3250: RectF, b3250: RectF): Boolean {
-        return a3250.left <= b3250.right &&
-                a3250.right >= b3250.left &&
-                a3250.top <= b3250.bottom &&
-                a3250.bottom >= b3250.top
-    }
 
-    private fun rectCenter3250(r3250: RectF?): PointF? {
-        return r3250?.let { PointF(it.centerX(), it.centerY()) }
-    }
+
+
 
 
     private fun polylineArcLen3250(pts3250: List<PointF>): Float {
@@ -1525,41 +1512,11 @@ object DnpFacePipeline3250 {
         return len3250
     }
 
-    private fun arcLengthPx3250(pts3250: List<PointF>): Float =
-        polylineArcLen3250(pts3250)
 
-    private fun distPoints3250(a3250: PointF, b3250: PointF): Float =
-        hypot(a3250.x - b3250.x, a3250.y - b3250.y)
 
-    private fun medianFloat3250(values3250: List<Float>): Float {
-        val sorted3250 = values3250.filter { it.isFinite() }.sorted()
-        if (sorted3250.isEmpty()) return Float.NaN
-        val idx3250 = ((sorted3250.size - 1) * 0.5f).roundToInt().coerceIn(0, sorted3250.lastIndex)
-        return sorted3250[idx3250]
-    }
 
-    private fun continuityRatio3250(pts3250: List<PointF>): Float {
-        if (pts3250.size < 3) return 1f
-        val steps3250 = ArrayList<Float>(pts3250.size - 1)
-        for (i3250 in 1 until pts3250.size) {
-            steps3250 += distPoints3250(pts3250[i3250 - 1], pts3250[i3250])
-        }
-        val medianStep3250 = medianFloat3250(steps3250).takeIf { it.isFinite() && it > 0f } ?: return 0f
-        val maxAllowed3250 = max(6f, medianStep3250 * 3.5f)
-        val continuous3250 = steps3250.count { it <= maxAllowed3250 }
-        return continuous3250.toFloat() / steps3250.size.coerceAtLeast(1).toFloat()
-    }
 
-    private fun gapScore3250(points3250: List<PointF>): Float {
-        if (points3250.size < 3) return 1f
-        val steps3250 = ArrayList<Float>(points3250.size - 1)
-        for (i3250 in 1 until points3250.size) {
-            steps3250 += distPoints3250(points3250[i3250 - 1], points3250[i3250])
-        }
-        val medianStep3250 = medianFloat3250(steps3250).takeIf { it.isFinite() && it > 0f } ?: return 0f
-        val maxStep3250 = steps3250.maxOrNull()?.takeIf { it.isFinite() } ?: return 0f
-        return (1f - ((maxStep3250 - medianStep3250) / max(1f, medianStep3250 * 8f))).coerceIn(0f, 1f)
-    }
+
 
 
     fun bboxOf3250(pts3250: List<PointF>): RectF? {
