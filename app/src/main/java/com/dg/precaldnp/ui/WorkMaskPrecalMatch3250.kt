@@ -75,7 +75,9 @@ internal object WorkMaskPrecalMatch3250 {
             "flatHboxMm=${flatVisibleFil3250.hboxFromPts} flatVboxMm=${flatVisibleFil3250.vboxFromPts} " +
             "compensatedFaceHboxUnusedMm=${fil.hboxFromPts} " +
             "compensatedFaceVboxUnusedMm=${fil.vboxFromPts}")
-        val flatVisibleSource3250=flatFilsForDisplay3250(prior,flatVisibleFil3250)
+        // Exactly the same FLAT FIL vertices now feed matching and display.
+        // No second 800-vertex-per-eye projection with an independent Y convention.
+        val flatVisibleSource3250=template.fils
         val visualPupils=listOf(pm.pupilOdForRoi,pm.pupilOiForRoi).sortedBy {it.x}
         val roll=Math.toDegrees(atan2((visualPupils[1].y-visualPupils[0].y).toDouble(),
             (visualPupils[1].x-visualPupils[0].x).toDouble())).toFloat()
@@ -688,32 +690,6 @@ internal object WorkMaskPrecalMatch3250 {
         return Result3250(metrics,annotated,metricAccepted,finalReason,manualSnapshot,
             vertex.odMm3250,vertex.oiMm3250)
     }
-
-    // Exact original flat Precal shape, using the same frozen Precal eye
-    // placements and final RGB pose. Display-only: never enters matching.
-    private fun flatFilsForDisplay3250(
-        prior3250:PrecalFrontalPrior3250,
-        flat3250:FilContourBuilder3250.ContourMm3250
-    ):List<List<PointF>> {
-        // Reproject the EXACT exported flat radial vertices, not an
-        // approximation inferred from the compensated template's bounding box.
-        val vertices3250=flat3250.ptsMm
-        require(vertices3250.size>=16&&vertices3250.all{
-            it.x.isFinite()&&it.y.isFinite()})
-        val cx3250=(flat3250.minX+flat3250.maxX)*.5
-        val cy3250=(flat3250.minY+flat3250.maxY)*.5
-        val ppm3250=prior3250.pxPerMm3250
-        require(ppm3250.isFinite()&&ppm3250>0f)
-        return listOf(prior3250.left3250,prior3250.right3250).map{placement3250->
-            // Same optical->photo convention as the measured matching FIL.
-            // This visible flat FIL is never allowed to invent a second Y flip.
-            vertices3250.map { vertex3250 ->
-                WorkMaskFilPhotoCoordinates3250.project3250(
-                    vertex3250,cx3250.toFloat(),cy3250.toFloat(),ppm3250,placement3250)
-            }
-        }
-    }
-
 
     /**
      * The optical FLAT FIL is the unique matching and metric source.
