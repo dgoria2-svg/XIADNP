@@ -819,6 +819,20 @@ internal object WorkMaskPrecalMatch3250 {
             }
         }
 
+        // Verify the BOX is reconstructed from the vertices actually used.
+        for((index,points) in fils.withIndex()) {
+            val measuredX=(points.maxOf { it.x }-points.minOf { it.x })/ppm
+            val measuredY=(points.maxOf { it.y }-points.minOf { it.y })/ppm
+            require(abs(measuredX-targetWidthMm)<.005f&&
+                abs(measuredY-targetHeightMm)<.005f) {
+                "WORKMATCH_RAW_BRIDGE_BOX_MISMATCH_EYE_$index"
+            }
+            Log.i(TAG,"phase=RAW_BRIDGE_REBUILT_BOX eyeSourceIndex=$index " +
+                "measuredXmm=$measuredX measuredYmm=$measuredY " +
+                "targetXmm=$targetWidthMm targetYmm=$targetHeightMm " +
+                "vertices=${points.size} exactSameVerticesForMatching=true")
+        }
+
         // Use the SAME rebuilt 800-vertex FIL for RGB pose correspondence
         // and downstream bridge/BOX calculations. The original Precal binary
         // remains available for audit but is not a matching contour here.
