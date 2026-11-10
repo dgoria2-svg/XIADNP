@@ -441,6 +441,7 @@ internal object WorkMaskPrecalMatch3250 {
         val flatOd3250=flatMapped3250[odSourceIndex]
         val flatOi3250=flatMapped3250[oiSourceIndex]
         Log.i(TAG,"phase=VISIBLE_FIL_AUTHORITY source=PRECAL_FLAT " +
+            "coordinateContract=${WorkMaskFilPhotoCoordinates3250.CONTRACT3250} " +
             "metricSource=PRECAL_Z_COMPENSATED metricUnchanged=true " +
             "odPoints=${flatOd3250.size} oiPoints=${flatOi3250.size}")
         val finalFit=DnpFacePipeline3250.FitPack3250(pxPerMmFaceD=frame.pxPerMmX3250,
@@ -729,15 +730,12 @@ internal object WorkMaskPrecalMatch3250 {
         val cy3250=(flat3250.minY+flat3250.maxY)*.5
         val ppm3250=prior3250.pxPerMm3250
         require(ppm3250.isFinite()&&ppm3250>0f)
-        return listOf(prior3250.left3250,prior3250.right3250).map{f3250->
-            val c3250=cos(f3250.angleRad3250)
-            val si3250=sin(f3250.angleRad3250)
-            vertices3250.map{p3250->
-                val x3250=((p3250.x-cx3250)*ppm3250).toFloat()*
-                    (if(f3250.mirrored3250)-1f else 1f)
-                val y3250=((p3250.y-cy3250)*ppm3250).toFloat()
-                PointF(f3250.center3250.x3250+c3250*x3250-si3250*y3250,
-                    f3250.center3250.y3250+si3250*x3250+c3250*y3250)
+        return listOf(prior3250.left3250,prior3250.right3250).map{placement3250->
+            // Same optical->photo convention as the measured matching FIL.
+            // This visible flat FIL is never allowed to invent a second Y flip.
+            vertices3250.map { vertex3250 ->
+                WorkMaskFilPhotoCoordinates3250.project3250(
+                    vertex3250,cx3250.toFloat(),cy3250.toFloat(),ppm3250,placement3250)
             }
         }
     }
@@ -802,14 +800,11 @@ internal object WorkMaskPrecalMatch3250 {
         // rebuild each BOX to exactly the derived width and height.
         // Do not use prior.template3250 or a rescaled mask as a FIL substitute.
         val fils=placements.map { placement ->
-            val co=cos(placement.angleRad3250)
-            val si=sin(placement.angleRad3250)
+            // Optical FIL is Y-UP, observed Precal masks and RGB are Y-DOWN.
+            // Convert ONCE before placement rotation and measured BOX correction.
             val points=fil.ptsMm.map { vertex ->
-                val xx=(vertex.x-filCenterX)*ppm*
-                    (if(placement.mirrored3250)-1f else 1f)
-                val yy=(vertex.y-filCenterY)*ppm
-                PointF(placement.center3250.x3250+co*xx-si*yy,
-                    placement.center3250.y3250+si*xx+co*yy)
+                WorkMaskFilPhotoCoordinates3250.project3250(
+                    vertex,filCenterX,filCenterY,ppm,placement)
             }
             val xMin=points.minOf { it.x };val xMax=points.maxOf { it.x }
             val yMin=points.minOf { it.y };val yMax=points.maxOf { it.y }
@@ -873,6 +868,7 @@ internal object WorkMaskPrecalMatch3250 {
             "sourceCompensatedXmm=${fil.hboxFromPts} sourceCompensatedYmm=${fil.vboxFromPts} "+
             "appliedRelativeX=$rx appliedRelativeY=$ry "+
             "filVerticesPerEye=${fil.ptsMm.size} matchSamples=${samples.size} "+
+            "coordinateContract=${WorkMaskFilPhotoCoordinates3250.CONTRACT3250} "+
             "matchSource=REBUILT_FIL_800 notOriginalBinary=true "+
             "officialPrecalFilUnchanged=true omaUnchanged=true")
         return Template3250(samples,fils,centers,rx,ry,bridgeLeft,bridgeRight)
