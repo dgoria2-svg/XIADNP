@@ -302,28 +302,27 @@ internal object WorkMaskPrecalMatch3250 {
             placementAudit.put(JSONObject().put("eye",side).put("sourceIndex",index)
                 .put("priorAngleDeg",originalAngle).put("localRotationApplied",false))
         }
-        data class Eye(val real:Boolean,val inside:Boolean,val dnp:Double,val height:Double,val pn:Double,val diameter:Double)
-        val midA=source(pm.midline3250.a);val midB=source(pm.midline3250.b)
-        fun eye(pupil:PointF,real:Boolean,index:Int):Eye {
-            if(!real)return Eye(false,false,Double.NaN,Double.NaN,Double.NaN,Double.NaN)
+        // Pupil containment is an actual acceptance gate and stays intact.
+        // DNP/height/PN/diameter are computed once by frame.metrics3250 below,
+        // not a second time solely for the candidateMetrics JSON audit.
+        fun pupilInside3250(pupil:PointF,real:Boolean,index:Int):Boolean {
+            if(!real)return true
             val p=source(pupil);val poly=sourceFils[index]
             val ys=WorkMaskPrecalGeometry3250.intersections3250(poly,p.x,true)
             val xs=WorkMaskPrecalGeometry3250.intersections3250(poly,p.y,false)
-            val inside=ys.size>=2&&xs.size>=2&&p.y>=ys.first()&&p.y<=ys.last()&&p.x>=xs.first()&&p.x<=xs.last()
-            val midX=if(abs(midB.y-midA.y)>1e-4f)midA.x+(p.y-midA.y)*(midB.x-midA.x)/(midB.y-midA.y) else Float.NaN
-            val nasal=if(index==sourceLeft)xs.lastOrNull() else xs.firstOrNull()
-            val dnp=if(midX.isFinite())(abs(p.x-midX)/ppm).toDouble() else Double.NaN
-            val height=ys.lastOrNull()?.let {((it-p.y)/ppm).toDouble()}?:Double.NaN
-            val pn=nasal?.let {(abs(it-p.x)/ppm).toDouble()}?:Double.NaN
-            val diameter=2.0*poly.maxOf {hypot((it.x-p.x).toDouble(),(it.y-p.y).toDouble())}/ppm+2.0
-            return Eye(true,inside,dnp,height,pn,diameter)
+            return ys.size>=2&&xs.size>=2&&p.y>=ys.first()&&p.y<=ys.last()&&
+                p.x>=xs.first()&&p.x<=xs.last()
         }
-        val od=eye(pm.pupilOdDet,pm.odOkReal,odSourceIndex)
-        val oi=eye(pm.pupilOiDet,pm.oiOkReal,oiSourceIndex)
-        val metricAccepted=accepted&&(!od.real||od.inside)&&(!oi.real||oi.inside)
+        val odInside3250=pupilInside3250(pm.pupilOdDet,pm.odOkReal,odSourceIndex)
+        val oiInside3250=pupilInside3250(pm.pupilOiDet,pm.oiOkReal,oiSourceIndex)
+        val metricAccepted=accepted&&odInside3250&&oiInside3250
         val finalReason=if(accepted&&!metricAccepted)"PUPIL_OUTSIDE_MATCHED_FIL" else reason
-        fun metric(v:Double)=if(metricAccepted)v else Double.NaN
-        val mode=when {od.real&&oi.real->"BINOC";od.real->"MONO_OD";oi.real->"MONO_OI";else->"NO_PUPIL"}
+        val mode=when {
+            pm.odOkReal&&pm.oiOkReal->"BINOC"
+            pm.odOkReal->"MONO_OD"
+            pm.oiOkReal->"MONO_OI"
+            else->"NO_PUPIL"
+        }
         // Metric authority is the final RGB pose. Keep both directional scales;
         // actual distances below use its inverse and the final per-eye FIL.
         val anchor=template.centers[0];val imageAnchor=pose.map(anchor)
@@ -347,23 +346,14 @@ internal object WorkMaskPrecalMatch3250 {
             pnOdMm=Double.NaN,pnOiMm=Double.NaN,heightOdMm=Double.NaN,heightOiMm=Double.NaN,
             diamUtilOdMm=Double.NaN,diamUtilOiMm=Double.NaN,
             metricStatusOd3250="UNAVAILABLE",metricStatusOi3250="UNAVAILABLE",bridgeSource3250="UNAVAILABLE")
-        val candidateMetrics=JSONObject().put("accepted",metricAccepted).put("reason",finalReason)
-            .put("dnpOdMm",num(od.dnp)).put("dnpOiMm",num(oi.dnp))
-            .put("dnpTotalMm",num(if(od.real&&oi.real)od.dnp+oi.dnp else Double.NaN))
-            .put("heightOdMm",num(od.height)).put("heightOiMm",num(oi.height))
-            .put("pnOdMm",num(od.pn)).put("pnOiMm",num(oi.pn))
-            .put("diamUtilOdMm",num(od.diameter)).put("diamUtilOiMm",num(oi.diameter))
-            .put("bridgeObservedMm",num(bridge))
-            .put("bridgeDisplayedMm",num(displayBridge3250))
-            .put("bridgeDisplayedSource",displayBridgeSource3250)
-            .put("posePxPerMmX",num(pxmmX)).put("posePxPerMmY",num(pxmmY))
         Log.i("WORKMATCH_METRICS3250","accepted=$metricAccepted reason=$finalReason mode=$mode " +
-            "candidateDnpOdMm=${od.dnp} candidateDnpOiMm=${oi.dnp} " +
-            "candidateHeightOdMm=${od.height} candidateHeightOiMm=${oi.height} " +
-            "candidatePnOdMm=${od.pn} candidatePnOiMm=${oi.pn} " +
+            "dnpOdMm=${measured.dnpOdMm} dnpOiMm=${measured.dnpOiMm} " +
+            "heightOdMm=${measured.heightOdMm} heightOiMm=${measured.heightOiMm} " +
+            "pnOdMm=${measured.pnOdMm} pnOiMm=${measured.pnOiMm} " +
             "pxPerMmX=$pxmmX pxPerMmY=$pxmmY bridgeObservedMm=$bridge " +
             "precalRawMm=${prior.bridgeGapMm3250} resultBridgeMm=$displayBridge3250 " +
             "bridgeSource=$displayBridgeSource3250 " +
+            "pupilOdInside=$odInside3250 pupilOiInside=$oiInside3250 " +
             "experimentalMetrics=true rgbFitValidated=${fit.accepted} " +
             "rgbFitReason=${fit.reason} pupil65OnlySeed=true")
         val vertex=WorkMaskVertexEstimate3250.calculate3250(iris.faceDepthAudit3250,photo.width,
@@ -650,7 +640,9 @@ internal object WorkMaskPrecalMatch3250 {
             .put("precalObservedBridgeSourceLeft",xy(leftNasal)).put("precalObservedBridgeSourceRight",xy(rightNasal))
             .put("dnpOdMm",num(metrics.dnpOdMm)).put("dnpOiMm",num(metrics.dnpOiMm))
             .put("heightOdMm",num(metrics.heightOdMm)).put("heightOiMm",num(metrics.heightOiMm))
-            .put("candidateMetrics",candidateMetrics)
+            .put("candidateMetrics",JSONObject().put("source","PRIMARY_WORKMASK_METRIC_FRAME")
+                .put("duplicatedCalculationRemoved",true)
+                .put("pupilOdInside",odInside3250).put("pupilOiInside",oiInside3250))
             .put("metricCoordinates","DNP_HEIGHT_FROM_FINAL_RGB_POSE__BRIDGE_FROM_ORIGINAL_PRECAL_WITH_OPTIONAL_NASAL_WALL_ESTIMATE")
             .put("diagnosticImageLayout","NONE_CLEANUP_PRODUCTION")
             .put("combinedMatchImageSaved",false)
