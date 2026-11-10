@@ -52,7 +52,8 @@ object ManualBoxSession3250 {
         val visibleFlatFilGlobal3250: List<PointF> = emptyList(),
         // The photographic Y difference belongs EXCLUSIVELY to the BOX
         // lines drawn in manual verification, not to FIL, RGB or metrics.
-        val visualPhotoDeltaYMm3250: Float = 0f
+        val visualPhotoDeltaYMm3250: Float = 0f,
+        val visualPxPerMmY3250: Float = Float.NaN
     ) {
         fun global(p: PointF)=PointF(p.x+ox,p.y+oy)
     }
@@ -63,19 +64,24 @@ object ManualBoxSession3250 {
      * modify autoBox, box, measured FIL, px/mm or the metric inverse.
      * Physical bridge correction is deliberately absent on both axes.
      */
+    private fun visualHalfHeightDelta3250(e:Eye3250):Float {
+        require(e.visualPhotoDeltaYMm3250.isFinite())
+        if(e.visualPhotoDeltaYMm3250==0f)return 0f
+        require(e.visualPxPerMmY3250.isFinite()&&e.visualPxPerMmY3250>0f) {
+            "MANUAL_BOX_VISUAL_Y_SCALE_MISSING"
+        }
+        return e.visualPhotoDeltaYMm3250*e.visualPxPerMmY3250*.5f
+    }
+
     fun visualBox3250(e:Eye3250,metricBox:Box3250=e.box):Box3250 {
-        require(e.visualPhotoDeltaYMm3250.isFinite()&&
-            e.sourceScale.isFinite()&&e.sourceScale>0f)
-        val halfDeltaPx3250=e.visualPhotoDeltaYMm3250*e.sourceScale*.5f
+        val halfDeltaPx3250=visualHalfHeightDelta3250(e)
         return metricBox.copy(t=metricBox.t-halfDeltaPx3250,
             b=metricBox.b+halfDeltaPx3250)
     }
 
     /** Inverse of the display-only guide for manual dragging. */
     fun metricBoxFromVisual3250(e:Eye3250,visualBox:Box3250):Box3250 {
-        require(e.visualPhotoDeltaYMm3250.isFinite()&&
-            e.sourceScale.isFinite()&&e.sourceScale>0f)
-        val halfDeltaPx3250=e.visualPhotoDeltaYMm3250*e.sourceScale*.5f
+        val halfDeltaPx3250=visualHalfHeightDelta3250(e)
         return visualBox.copy(t=visualBox.t+halfDeltaPx3250,
             b=visualBox.b-halfDeltaPx3250)
     }
@@ -172,6 +178,8 @@ object ManualBoxSession3250 {
             .put("fil",pts(e.baseFil)).put("official",pts(e.officialFilGlobal))
             .put("visibleFlatFil",pts(e.visibleFlatFilGlobal3250))
             .put("visualPhotoDeltaYMm3250",e.visualPhotoDeltaYMm3250.toDouble())
+            .put("visualPxPerMmY3250",e.visualPxPerMmY3250.takeIf {it.isFinite()&&it>0f}
+                ?.toDouble()?:JSONObject.NULL)
             .put("pupil",point(e.pupil)).put("scale",e.sourceScale.toDouble())
             .put("box",e.autoBox.json()).put("editedBox",e.box.json())
         val j=JSONObject().put("schema",if(s.metricFrame3250==null)2 else 3)
@@ -220,7 +228,10 @@ object ManualBoxSession3250 {
                 visibleFlatFilGlobal3250=o.optJSONArray("visibleFlatFil")
                     ?.let(::points) ?: emptyList(),
                 visualPhotoDeltaYMm3250=o.optDouble("visualPhotoDeltaYMm3250",0.0).toFloat()
-                    .also{ require(it.isFinite()) })
+                    .also{ require(it.isFinite()) },
+                visualPxPerMmY3250=o.optDouble("visualPxPerMmY3250",Double.NaN).toFloat()
+                    .also{ if(o.optDouble("visualPhotoDeltaYMm3250",0.0)!=0.0)
+                        require(it.isFinite()&&it>0f) })
         }
         if (j.has("over")) Log.i(TAG,"LEGACY_BRIDGE_INSET_IGNORED3250 value=${j.getDouble("over")} rawBridge=true")
         Session3250(j.getInt("w"),j.getInt("h"),j.getDouble("hbox").toFloat(),
