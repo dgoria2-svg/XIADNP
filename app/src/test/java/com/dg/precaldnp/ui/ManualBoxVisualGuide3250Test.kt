@@ -23,7 +23,8 @@ class ManualBoxVisualGuide3250Test {
             gray=ByteArray(450*450),composedEdge3250=ByteArray(450*450),
             baseFil=points,officialFilGlobal=points,
             pupil=PointF(250f,200f),sourceScale=4.676589f,
-            autoBox=box,visualPhotoDeltaYMm3250=yDeltaMm
+            autoBox=box,visualPhotoDeltaYMm3250=yDeltaMm,
+            visualPxPerMmY3250=4.5f
         )
     }
 
@@ -33,7 +34,7 @@ class ManualBoxVisualGuide3250Test {
         val visual=ManualBoxSession3250.visualBox3250(e)
         near(visual.l,100f);near(visual.r,350f)
         near(visual.width,originalMetric.width)
-        near(visual.height,originalMetric.height-.49f*e.sourceScale)
+        near(visual.height,originalMetric.height-.49f*e.visualPxPerMmY3250)
         near(visual.cy,originalMetric.cy)
         // Physical bridge does not appear in horizontal BOX geometry.
         check(originalMetric===e.autoBox)
@@ -42,6 +43,7 @@ class ManualBoxVisualGuide3250Test {
         near(e.box.width,250f)
         near(e.box.height,210f)
         near(e.sourceScale,4.676589f)
+        near(e.visualPxPerMmY3250,4.5f)
     }
 
     @Test fun displayedTopBottomDragHasExactInverseBeforeMetrics() {
