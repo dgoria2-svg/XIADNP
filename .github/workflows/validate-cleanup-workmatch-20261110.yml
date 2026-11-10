@@ -1,4 +1,4 @@
-name: Validate frozen WorkMatch cleanup
+name: Validate WorkMatch cleanup (no legacy model assets)
 
 on:
   push:
@@ -40,24 +40,3 @@ jobs:
             --tests 'com.dg.precaldnp.ui.PupilSearchRoi3250Test' \
             --stacktrace
 
-  frozen-baseline-full-tests:
-    runs-on: ubuntu-latest
-    timeout-minutes: 35
-    steps:
-      - name: Checkout EXACT frozen production commit for baseline
-        uses: actions/checkout@v5
-        with:
-          ref: a5d079671503cad427474512907e704607378984
-      - name: Java 17
-        uses: actions/setup-java@v5
-        with:
-          distribution: temurin
-          java-version: '17'
-      - name: Gradle
-        uses: gradle/actions/setup-gradle@v4
-      - name: Run full frozen test suite to identify preexisting failures
-        continue-on-error: true
-        run: |
-          sed -i '/^org\.gradle\.java\.home=/d' gradle.properties
-          chmod +x gradlew
-          ./gradlew :app:testDebugUnitTest --stacktrace
