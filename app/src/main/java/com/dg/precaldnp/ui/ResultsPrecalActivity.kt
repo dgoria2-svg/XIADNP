@@ -307,11 +307,9 @@ class ResultsPrecalActivity : ComponentActivity() {
             }
 
             val flatDnpFilUri3250 = saveFlatDnpFilToCache3250(orderNum3250 = orderNum)
-            val compensatedFaceUri3250 = saveCompensatedFaceFilToCache3250(
-                orderNum3250 = orderNum,
-                st3250 = stLocal
-            )
-            if (flatDnpFilUri3250 == null || compensatedFaceUri3250 == null) {
+            // FACE uses ONLY the FLAT optical FIL. Photographic Y
+            // remains an independent display-only guide for manual BOX.
+            if (flatDnpFilUri3250 == null) {
                 Log.e(TAG, "PRECAL_FACE_FIL3250 valid=false no_compensated_fil fallback=false")
                 Toast.makeText(this, getString(R.string.results_precal_face_compensation_missing), Toast.LENGTH_LONG).show()
                 return@setOnClickListener
@@ -377,10 +375,10 @@ class ResultsPrecalActivity : ComponentActivity() {
                     flatDnpFilUri3250
                 )
 
-                // FIL Z-compensado obligatorio para calce y metricas Face.
+                // No compensated FIL enters RGB matching or metrics.
                 putExtra(
                     DnpFaceCaptureActivity.EXTRA_FINAL_FIL_URI_3250,
-                    compensatedFaceUri3250
+                    flatDnpFilUri3250
                 )
 
                 putExtra(DnpFaceCaptureActivity.EXTRA_ORDER_ID, orderNum)
@@ -390,7 +388,7 @@ class ResultsPrecalActivity : ComponentActivity() {
 
             Log.d(
                 "ResultsPrecal",
-                "Lanzando DnpFaceCapture: source=Z_COMPENSATED_FIL orderId=$orderNum st.src=${stLocal.srcWidth}x${stLocal.srcHeight}"
+                "Lanzando DnpFaceCapture: source=FLAT_UNCOMPENSATED_FIL orderId=$orderNum st.src=${stLocal.srcWidth}x${stLocal.srcHeight}"
             )
 
             startActivity(intent)
