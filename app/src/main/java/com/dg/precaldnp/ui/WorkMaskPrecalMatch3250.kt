@@ -15,11 +15,9 @@ import org.json.JSONObject
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.atan2
-import kotlin.math.cos
 import kotlin.math.hypot
 import kotlin.math.max
 import kotlin.math.min
-import kotlin.math.sin
 import kotlin.math.sqrt
 
 /** Active experimental FACE path. WorkMask -> observed RGB -> common Precal pose
@@ -27,7 +25,6 @@ import kotlin.math.sqrt
  * or ONNX worker are called here. Pupil-span GUESS supplies the initial scale; bridge and anisotropy are diagnostics. */
 internal object WorkMaskPrecalMatch3250 {
     private const val TAG="WORKMATCH3250"
-    private const val MAX_EXPERIMENTAL_BRIDGE_PENETRATION_MM3250 = 1.2f
     data class Result3250(val metrics3250:DnpMetrics3250,val annotated3250:String,
         val accepted3250:Boolean,val reason3250:String,val manualSnapshot3250:String? = null,
         val vertexCalculatedOdMm3250:Double=Double.NaN,val vertexCalculatedOiMm3250:Double=Double.NaN)
