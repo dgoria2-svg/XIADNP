@@ -333,6 +333,24 @@ class ResultsPrecalActivity : ComponentActivity() {
                 Toast.makeText(this,getString(R.string.results_precal_dimensions_missing),Toast.LENGTH_LONG).show()
                 return@setOnClickListener
             }
+            // Experimental FACE matching reference, independent from the official
+            // rotated FIL that Results and OMA retain unchanged.
+            val rawMatchTrace3250 = currentFlatFilTrace3250(0f)
+            val rawMatchPhotoDeltaY3250 = curveCorrection3250?.correctionYMm3250?.toFloat()
+            if (rawMatchTrace3250 == null ||
+                !rawMatchTrace3250.hboxMm.isFinite() ||
+                !rawMatchTrace3250.vboxMm.isFinite() ||
+                rawMatchTrace3250.hboxMm <= 0.0 ||
+                rawMatchTrace3250.vboxMm <= 0.0 ||
+                rawMatchPhotoDeltaY3250 == null ||
+                !rawMatchPhotoDeltaY3250.isFinite()) {
+                Log.e(TAG, "WORKMATCH_RAW_BRIDGE_INPUT3250 valid=false reason=RAW_OR_Z_MISSING fallback=false")
+                Toast.makeText(this, getString(R.string.results_precal_face_compensation_missing), Toast.LENGTH_LONG).show()
+                return@setOnClickListener
+            }
+            Log.i(TAG, "WORKMATCH_RAW_BRIDGE_INPUT3250 rawH=${rawMatchTrace3250.hboxMm} " +
+                "rawV=${rawMatchTrace3250.vboxMm} photoDeltaY=$rawMatchPhotoDeltaY3250 " +
+                "source=PRECAL_METRICS_RAW officialFilUnchanged=true")
             val intent = Intent(this, DnpFaceCaptureActivity::class.java).apply {
                 putExtra("PRECAL_OFFICIAL_A_MM3250",precalFinalTrace3250.hboxMm)
                 putExtra("PRECAL_OFFICIAL_B_MM3250",precalFinalTrace3250.vboxMm)
@@ -346,7 +364,12 @@ class ResultsPrecalActivity : ComponentActivity() {
                 val filScaleY3250 = if (height3250 != null && height3250 > 0f)
                     (height3250 + corrY3250) / height3250 else 1f
                 putExtra(com.dg.precaldnp.model.PrecalFrontalPrior3250.EXTRA_3250,
-                    frontalPrior3250?.copy(filScaleY3250 = filScaleY3250))
+                    frontalPrior3250?.copy(
+                        filScaleY3250 = filScaleY3250,
+                        workmatchRawHboxMm3250 = rawMatchTrace3250.hboxMm.toFloat(),
+                        workmatchRawVboxMm3250 = rawMatchTrace3250.vboxMm.toFloat(),
+                        workmatchRawPhotoDeltaYMm3250 = rawMatchPhotoDeltaY3250
+                    ))
 
                 // FIL plano conservado exclusivamente para auditoria y radiales OMA.
                 putExtra(
