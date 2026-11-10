@@ -36,7 +36,12 @@ data class PrecalFrontalPrior3250(
     val fullPhotoGeometry3250: PhotoProjectionGeometry3250? = null,
     // Observed PHYSICAL nasal walls, independent of FIL-Y and FACE RGB.
     // Keep the new optional argument LAST so old positional constructors work.
-    val physicalBridge3250: PhysicalBridge3250? = null
+    val physicalBridge3250: PhysicalBridge3250? = null,
+    // FACE experiment only: original RAW unrotated BOX and photographic Y delta.
+    // Official Precal FIL / OMA dimensions are never changed by these references.
+    val workmatchRawHboxMm3250: Float = Float.NaN,
+    val workmatchRawVboxMm3250: Float = Float.NaN,
+    val workmatchRawPhotoDeltaYMm3250: Float = Float.NaN
 ) : Serializable {
     data class NasalSide3250(
         val thicknessMm3250: Float,
