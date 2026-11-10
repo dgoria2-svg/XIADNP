@@ -475,10 +475,12 @@ internal object WorkMaskPrecalMatch3250 {
                     side,r,gray,evidence.edges3250,poly,pupil,frame.pxPerMmX3250.toFloat(),photo.width,photo.height))
                 val odEye=eye("OD",odGlobal,if(pm.odOkReal)pm.pupilOdDet else pm.pupilOdForRoi)
                     .copy(visibleFlatFilGlobal3250=flatOd3250,
-                        visualPhotoDeltaYMm3250=prior.workmatchRawPhotoDeltaYMm3250)
+                        visualPhotoDeltaYMm3250=prior.workmatchRawPhotoDeltaYMm3250,
+                        visualPxPerMmY3250=frame.pxPerMmY3250.toFloat())
                 val oiEye=eye("OI",oiGlobal,if(pm.oiOkReal)pm.pupilOiDet else pm.pupilOiForRoi)
                     .copy(visibleFlatFilGlobal3250=flatOi3250,
-                        visualPhotoDeltaYMm3250=prior.workmatchRawPhotoDeltaYMm3250)
+                        visualPhotoDeltaYMm3250=prior.workmatchRawPhotoDeltaYMm3250,
+                        visualPxPerMmY3250=frame.pxPerMmY3250.toFloat())
 
                 Log.i(TAG,"phase=MANUAL_BOX_VISUAL_GUIDE "+
                     "photoDeltaYMm=${prior.workmatchRawPhotoDeltaYMm3250} "+
