@@ -79,46 +79,27 @@ import kotlin.math.sqrt
 object DnpFacePipeline3250 {
 
     private const val TAG = "DnpFacePipeline3250"
-    private const val DEBUG_SAVE_PIPELINE_DRAWINGS_3250 = false
-    private const val DEBUG_COLLECT_BURST_FUSED_EVIDENCE_3250 = false
 
     // Experimento DNP aislado: el EdgeMap oficial permanece intacto para Precal.
     // Sólo cambia la fuente de polilíneas dentro de DnpFacePipeline3250.
-    private const val USE_DNP_V2_RIM_EXPERIMENT_3250 = true
-    private const val DEBUG_DNP_V2_RIM_EXPERIMENT_3250 = false
     // Camino oficial sin comparaciones de auditoria AUTH11/AUTH13/MIX.
-    private const val DEBUG_DNP_V2_SIX_IMAGES_3250 = false
     // Costly, diagnostic-only multi-rank radial shadow selector: OFF by default.
-    private const val DEBUG_MULTIHIT_DENSE_RUN_SHADOW_3250 = false
     // Auditoria de ramales: NO afecta el radial, la pose activa ni las polis oficiales.
-    private const val DEBUG_SHAVER_AUDIT_3250 = false
     // Pose Z03: no exportar mosaicos anteriores. Sus algoritmos siguen
     // disponibles pero no se ejecutan ni guardan como auditoria.
     // No gallery debug drawings in legacy paths while auditing one WorkMatch Y image.
-    private const val DEBUG_PRECAL_GUIDED_IMAGE_3250 = false
-    private const val DEBUG_MULTIHIT_GEOMETRY_3250 = false
 
     // Geometría temporal de referencia: conserva el ancho por ojo de la lógica
     // legacy, pero acerca la altura del ROI al gray de referencia (~306 px
     // para expH~191 px). No reescala imagen: sólo define el recorte.
-    private const val ROI_REFERENCE_HEIGHT_SCALE_3250 = 1.13f
     // Shared FACE crop, applied once before producing any ROI-local evidence.
-    private const val ROI_GENERAL_WIDTH_SCALE_3250 = 0.90f
 
-    private const val MAX_FINAL_FIT_CANDIDATES_3250 = 80
-    private const val MAX_FINAL_FIT_POINTS_3250 = 700
-    private const val MAX_FINAL_FIT_FIL_SAMPLES_3250 = 160
-    private const val FINAL_FIT_TIMEOUT_MS_3250 = 1500L
     private const val STAGE_WARN_MS_3250 = 1500L
     private const val STAGE_FATAL_MS_3250 = 8000L
     private val stageTimingsLocal3250 = ThreadLocal<MutableMap<String, Long>?>()
 
 
-    private data class BurstAuditMeta3250(
-        val sessionId3250: String?,
-        val runTag3250: String?,
-        val phase3250: String?
-    )
+
 
 
 
@@ -425,11 +406,7 @@ object DnpFacePipeline3250 {
             null
         }
 
-    private data class TangentBreakCut3250(
-        val cutIndex3250: Int,
-        val angleDiffDeg3250: Float,
-        val deltaDist3250: Float
-    )
+
 
 
 
@@ -448,13 +425,7 @@ object DnpFacePipeline3250 {
 
 
 
-    private data class PrePolylineRole3250(
-        val sector3250: String,
-        val structural3250: Boolean,
-        val priority3250: Int,
-        val score3250: Float,
-        val reason3250: String
-    )
+
 
 
 
@@ -556,12 +527,7 @@ object DnpFacePipeline3250 {
 
 
 
-    private data class CaptureGrayMetrics3250(
-        val lapVar3250: Double,
-        val contrastRange3250: Double,
-        val brightnessMean3250: Double,
-        val noiseEstimate3250: Double
-    )
+
 
 
 
@@ -1456,14 +1422,7 @@ object DnpFacePipeline3250 {
 
 
 
-    private class EdgeAnatomyRoiMasks3250(
-        val hardVetoU83250: ByteArray?,
-        val softVetoU83250: ByteArray?,
-        val browRawMaskU83250: ByteArray? = null,
-        // Exclusivamente ojo + iris, para excluir su evidencia antes de findContours.
-        // Nariz y otros vetos mantienen sus etapas existentes.
-        val eyeIrisHardForPolysU83250: ByteArray? = null
-    )
+
 
 
 
