@@ -447,7 +447,7 @@ internal object WorkMaskPrecalMatch3250 {
         val flatOi3250=flatMapped3250[oiSourceIndex]
         Log.i(TAG,"phase=VISIBLE_FIL_AUTHORITY source=PRECAL_FLAT " +
             "coordinateContract=${WorkMaskFilPhotoCoordinates3250.CONTRACT3250} " +
-            "metricSource=PRECAL_Z_COMPENSATED metricUnchanged=true " +
+            "metricSource=PRECAL_FLAT_UNCOMPENSATED metricUnchanged=true " +
             "odPoints=${flatOd3250.size} oiPoints=${flatOi3250.size}")
         val finalFit=DnpFacePipeline3250.FitPack3250(pxPerMmFaceD=frame.pxPerMmX3250,
             pxPerMmOd3250=frame.pxPerMmX3250.toFloat(),pxPerMmOi3250=frame.pxPerMmX3250.toFloat(),
@@ -474,9 +474,17 @@ internal object WorkMaskPrecalMatch3250 {
                 fun eye(side:String,poly:List<PointF>,pupil:PointF)=checkNotNull(ManualBoxSession3250.prepareEye3250(
                     side,r,gray,evidence.edges3250,poly,pupil,frame.pxPerMmX3250.toFloat(),photo.width,photo.height))
                 val odEye=eye("OD",odGlobal,if(pm.odOkReal)pm.pupilOdDet else pm.pupilOdForRoi)
-                    .copy(visibleFlatFilGlobal3250=flatOd3250)
+                    .copy(visibleFlatFilGlobal3250=flatOd3250,
+                        visualPhotoDeltaYMm3250=prior.workmatchRawPhotoDeltaYMm3250)
                 val oiEye=eye("OI",oiGlobal,if(pm.oiOkReal)pm.pupilOiDet else pm.pupilOiForRoi)
-                    .copy(visibleFlatFilGlobal3250=flatOi3250)
+                    .copy(visibleFlatFilGlobal3250=flatOi3250,
+                        visualPhotoDeltaYMm3250=prior.workmatchRawPhotoDeltaYMm3250)
+
+                Log.i(TAG,"phase=MANUAL_BOX_VISUAL_GUIDE "+
+                    "photoDeltaYMm=${prior.workmatchRawPhotoDeltaYMm3250} "+
+                    "visualHeightDeltaPx=${prior.workmatchRawPhotoDeltaYMm3250*frame.pxPerMmY3250} "+
+                    "visualBridgeCorrectionApplied=false metricBoxUncompensated=true "+
+                    "matchedFilUncompensated=true metricScaleUncompensated=true")
                 val photoRect=Rect(min(odEye.ox,oiEye.ox),min(odEye.oy,oiEye.oy),
                     max(odEye.ox+odEye.w,oiEye.ox+oiEye.w),max(odEye.oy+odEye.h,oiEye.oy+oiEye.h))
                 val editableCrop=Bitmap.createBitmap(photo,photoRect.left,photoRect.top,photoRect.width(),photoRect.height())
