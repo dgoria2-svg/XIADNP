@@ -298,8 +298,8 @@ class DnpFaceCaptureActivity : ComponentActivity() {
         }
 
         val parsed = FilParser3250.parseFromText(filText)
-        // Un solo FIL visible/exportado: plano de Precal.
-        // Z-compensado: exclusivamente para calce y metricas internas.
+        // WorkMatch uses the SAME Precal flat FIL for visible/metric/RGB.
+        // Photo Y is used only by the manual BOX display (separate prior).
         val od = FilContourBuilder3250.buildOdFromParsed3250(parsed)
         val oi = FilContourBuilder3250.flipOdToOi3250(od)
         filOdMm3250 = od
@@ -324,8 +324,8 @@ class DnpFaceCaptureActivity : ComponentActivity() {
         overlay.setFilParsed3250(parsed)
         overlay.setCalculationFilParsed3250(finalParsed3250)
         Log.i(TAG, "FACE_PREVIEW_FIL_AUTHORITY3250 visible=PRECAL_FLAT_FIL " +
-            "shotHint=PRECAL_Z_COMPENSATED_FIL " +
-            "calculation=PRECAL_Z_COMPENSATED_FIL " +
+            "shotHint=PRECAL_FLAT_UNCOMPENSATED_FIL " +
+            "calculation=PRECAL_FLAT_UNCOMPENSATED_FIL " +
             "export=PRECAL_FLAT_FIL fallback=false")
 
         Log.d(
