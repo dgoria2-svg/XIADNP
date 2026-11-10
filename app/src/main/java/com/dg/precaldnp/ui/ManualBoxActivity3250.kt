@@ -507,8 +507,10 @@ class ManualBoxActivity3250 : ComponentActivity() {
             c.translate(tx,ty)
             c.scale(sx,sx)
             c.drawBitmap(bitmap,0f,0f,null)
-            val orig=e.autoBox
-            val box=e.box
+            // DISPLAY ONLY: visual photographic Y compensation belongs to
+            // the manual BOX lines; its inverse never enters raw RGB metrics.
+            val orig=ManualBoxSession3250.visualBox3250(e,e.autoBox)
+            val box=ManualBoxSession3250.visualBox3250(e,e.box)
             c.drawRect(orig.l,orig.t,orig.r,orig.b,lineAuto)
             c.drawRect(box.l,box.t,box.r,box.b,lineEdited)
             val selected=selectedLimit3250(e)
@@ -530,7 +532,7 @@ class ManualBoxActivity3250 : ComponentActivity() {
             val e=eye3250()
             val x=((event.x-tx)/sx).coerceIn(0f,e.w.toFloat())
             val y=((event.y-ty)/sx).coerceIn(0f,e.h.toFloat())
-            val b=e.box
+            val b=ManualBoxSession3250.visualBox3250(e,e.box)
             val active=selectedLimit3250(e)
             when(event.actionMasked){
                 MotionEvent.ACTION_DOWN->{
@@ -560,7 +562,9 @@ class ManualBoxActivity3250 : ComponentActivity() {
                 "TOP"->b.copy(t=y.coerceIn(0f,b.b-16f))
                 else->b.copy(b=y.coerceIn(b.t+16f,e.h.toFloat()))
             }
-            setBox3250(e,next)
+            // Convert a visual drag back to the UNCOMPENSATED metric BOX.
+            // Pure visualization offset never changes px/mm by itself.
+            setBox3250(e,ManualBoxSession3250.metricBoxFromVisual3250(e,next))
             return true
         }
     }
