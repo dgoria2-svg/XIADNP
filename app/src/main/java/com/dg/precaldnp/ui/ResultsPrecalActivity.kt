@@ -342,13 +342,15 @@ class ResultsPrecalActivity : ComponentActivity() {
                 rawMatchTrace3250.vboxMm <= 0.0 ||
                 rawMatchPhotoDeltaY3250 == null ||
                 !rawMatchPhotoDeltaY3250.isFinite()) {
-                Log.e(TAG, "WORKMATCH_RAW_BRIDGE_INPUT3250 valid=false reason=RAW_OR_Z_MISSING fallback=false")
+                Log.e(TAG, "WORKMATCH_RAW_BOX_INPUT3250 valid=false reason=RAW_OR_PHOTO_Y_GUIDE_MISSING fallback=false")
                 Toast.makeText(this, getString(R.string.results_precal_face_compensation_missing), Toast.LENGTH_LONG).show()
                 return@setOnClickListener
             }
-            Log.i(TAG, "WORKMATCH_RAW_BRIDGE_INPUT3250 rawH=${rawMatchTrace3250.hboxMm} " +
+            Log.i(TAG, "WORKMATCH_RAW_BOX_INPUT3250 rawH=${rawMatchTrace3250.hboxMm} " +
                 "rawV=${rawMatchTrace3250.vboxMm} photoDeltaY=$rawMatchPhotoDeltaY3250 " +
-                "source=PRECAL_METRICS_RAW officialFilUnchanged=true")
+                "source=PRECAL_METRICS_RAW matchingUncompensated=true " +
+                "photoDeltaYForManualBoxOnly=true bridgeAddedToHbox=false " +
+                "officialFilUnchanged=true")
             val intent = Intent(this, DnpFaceCaptureActivity::class.java).apply {
                 putExtra("PRECAL_OFFICIAL_A_MM3250",precalFinalTrace3250.hboxMm)
                 putExtra("PRECAL_OFFICIAL_B_MM3250",precalFinalTrace3250.vboxMm)
