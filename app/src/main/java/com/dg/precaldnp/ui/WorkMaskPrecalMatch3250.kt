@@ -31,8 +31,6 @@ internal object WorkMaskPrecalMatch3250 {
     private data class Template3250(val samples:List<WorkMaskPrecalGeometry3250.Sample3250>,
         val fils:List<List<PointF>>,val centers:List<PointF>,
         val correctionX:Float,val correctionY:Float,val bridgeLeft:PointF,val bridgeRight:PointF)
-    private data class IrisCheck3250(val eye:String,val index:Int,val mean:PointF,val central:PointF,
-        val deltaPx:Float,val deltaXmm:Float,val deltaYmm:Float,val deltaMm:Float)
 
     fun run3250(ctx:Context,photo:Bitmap,pm:DnpFacePipeline3250.PupilsMidPack3250,
         iris:DnpFacePipeline3250.IrisPack3250,prior:PrecalFrontalPrior3250,
@@ -374,33 +372,8 @@ internal object WorkMaskPrecalMatch3250 {
             "source=${vertex.source3250} physicalVertexMeasured=false")
         // No full-resolution projection audit PNGs. The depth/vertex numbers
         // remain computed and logged above; these overlays never changed them.
-        val irisChecks=ArrayList<IrisCheck3250>()
-        val irisAudit=JSONArray()
-        if(iris.irisMean5PointsGlobal3250.size==2&&iris.irisCentralPointsGlobal3250.size==2&&
-            iris.irisCentralIndices3250.size==2) {
-            val means=iris.irisMean5PointsGlobal3250
-            val odIndex=if(hypot(means[0].x-pm.pupilOdForRoi.x,means[0].y-pm.pupilOdForRoi.y)<=
-                hypot(means[1].x-pm.pupilOdForRoi.x,means[1].y-pm.pupilOdForRoi.y))0 else 1
-            for(i in means.indices) {
-                val odEye=i==odIndex
-                if(!(if(odEye)pm.odOkReal else pm.oiOkReal))continue
-                val mean=means[i];val central=iris.irisCentralPointsGlobal3250[i]
-                if(!listOf(mean.x,mean.y,central.x,central.y).all {it.isFinite()})continue
-                val a=source(mean);val b=source(central)
-                val dx=(b.x-a.x)/ppm;val dy=(b.y-a.y)/ppm
-                val check=IrisCheck3250(if(odEye)"OD" else "OI",iris.irisCentralIndices3250[i],mean,central,
-                    hypot(central.x-mean.x,central.y-mean.y),dx,dy,hypot(dx,dy))
-                irisChecks.add(check)
-                Log.i("IRIS_CENTER_AUDIT3250","eye=${check.eye} landmark=${check.index} " +
-                    "mean5=${check.mean} central=${check.central} deltaPx=${check.deltaPx} " +
-                    "deltaXmm=${check.deltaXmm} deltaYmm=${check.deltaYmm} deltaMm=${check.deltaMm} " +
-                    "scaleSource=FINAL_RGB_POSE scaleAccepted=$metricAccepted pupilSrc=${pm.pupilPick.src} authorityChanged=true")
-                irisAudit.put(JSONObject().put("eye",check.eye).put("centralIndex",check.index)
-                    .put("mean5Global",xy(check.mean)).put("centralGlobal",xy(check.central))
-                    .put("deltaPx",num(check.deltaPx)).put("deltaXmm",num(dx)).put("deltaYmm",num(dy))
-                    .put("deltaMm",num(check.deltaMm)).put("scaleAccepted",metricAccepted))
-            }
-        }
+        // Redundant iris-center vs mean-of-five audit removed: neither value
+        // was used to select the pupil, scale, pose, DNP or height.
         Log.i(TAG,"phase=MATCH elapsedMs=$baseRgbFitElapsedMs3250 accepted=$metricAccepted reason=$finalReason " +
             "objective=PRECAL_TO_RGB_PARTIAL_SUPPORT maskContourUsed=false " +
             "support=${fit.coincidenceScore} matches=${fit.matchedCount}/${fit.sampleCount} " +
@@ -547,8 +520,8 @@ internal object WorkMaskPrecalMatch3250 {
             .put("filSourcePlacementPreserved",true).put("commonScaleBridgeCorrected",applyCorrection).put("bridgeUsesCommonFrontPoseOnly",true)
             .put("metricScaleSource","RGB_FREE_FIT_COMMON_PRECAL_FIL_POSE").put("facePlanePxPerMmX",num(pxmmX))
             .put("facePlanePxPerMmY",num(pxmmY)).put("metricInversePreservesBothAxes",true)
-            .put("irisCenterChecks",irisAudit).put("irisCenterAuthorityChanged",true)
-            .put("irisCenterMetricSource","NATIVE_CENTRAL_LANDMARK_468_473").put("irisCenterAlternative","MEAN_OF_FIVE_AUDIT_ONLY")
+            .put("irisCenterMetricSource","NATIVE_CENTRAL_LANDMARK_468_473")
+            .put("irisCenterAlternativeAudit","NOT_COMPUTED_CLEANUP")
             .put("filCorrectionXAppliedOnce",num(template.correctionX)).put("filCorrectionYAppliedOnce",num(template.correctionY))
             .put("matchObjective","PRECAL_TO_RGB_PARTIAL_SUPPORT").put("workMaskRole","POST_RGB_SEARCH_PRIOR_NOT_HARD_GATE")
             .put("seedAnchorSource","PRECAL_BRIDGE_TO_ROI_MIDLINE")
