@@ -170,9 +170,14 @@ internal object WorkMaskVerticalColumnAudit3250 {
         require(filOd.size>=16&&filOi.size>=16)
         val od=eye("OD",filOd,selectedRgb,w,h,pxmm)
         val oi=eye("OI",filOi,selectedRgb,w,h,pxmm)
-        val bitmap=checkNotNull(photoRoi.copy(Bitmap.Config.ARGB_8888,true))
+        // Separate caption BELOW the photo; do not hide the upper rim or bridge.
+        // Still only one combined PNG, and no transformation of the RGB itself.
+        val footerHeight=102
+        val bitmap=Bitmap.createBitmap(w,h+footerHeight,Bitmap.Config.ARGB_8888)
         try {
             val c=Canvas(bitmap)
+            c.drawColor(Color.BLACK)
+            c.drawBitmap(photoRoi,0f,0f,null)
             val green=Paint().apply {
                 color=Color.argb(210,98,235,93)
                 style=Paint.Style.STROKE
@@ -199,15 +204,15 @@ internal object WorkMaskVerticalColumnAudit3250 {
             for((e,p) in listOf(od to filOd,oi to filOi)) {
                 if(e.valid)filPath(p,e.dyPx,magenta,true)
             }
-            val panel=Paint().apply{color=Color.argb(232,18,20,26)}
-            c.drawRect(0f,0f,min(w.toFloat(),850f),100f,panel)
-            val label=Paint(Paint.ANTI_ALIAS_FLAG).apply{color=Color.WHITE;textSize=19f}
-            c.drawText("Y AUDIT ONLY | RGB green / FIL cyan / proposal magenta",8f,25f,label)
+            val panel=Paint().apply{color=Color.rgb(18,20,26)}
+            c.drawRect(0f,h.toFloat(),w.toFloat(),(h+footerHeight).toFloat(),panel)
+            val label=Paint(Paint.ANTI_ALIAS_FLAG).apply{color=Color.WHITE;textSize=18f}
+            c.drawText("Y AUDIT | green=RGB | cyan=current FIL | magenta=unapplied",8f,h+25f,label)
             for((i,e) in listOf(od,oi).withIndex()) {
                 val ytext=if(e.valid)String.format(java.util.Locale.US,
                     "%+.2f px / %+.3f mm",e.dyPx,e.dyMm) else "NO ESTIMATE"
                 c.drawText(e.side+": "+ytext+" | cols="+e.used.size+
-                    " | "+e.reason,8f,50f+i*22f,label)
+                    " | "+e.reason,8f,h+51f+i*22f,label)
             }
             PrecalRigidRadialAudit3250.savePng(ctx,bitmap,imageName)
         } finally {
