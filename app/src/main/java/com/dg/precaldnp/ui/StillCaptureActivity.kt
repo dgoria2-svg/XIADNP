@@ -314,6 +314,28 @@ class StillCaptureActivity : ComponentActivity() {
         bgExec.shutdownNow()
     }
 
+    /** Jugoprex: cerrar Preview/Analysis despues de guardar las tomas. */
+    private fun stopCamera3250() {
+        cancelAutoShot3250()
+        camera?.cameraInfo?.zoomState?.removeObservers(this)
+        cameraProvider3250?.unbindAll()
+        camera = null
+    }
+
+    private fun restartCamera3250() {
+        if (isFinishing || isDestroyed) return
+        captureReady3250 = false
+        readyFrames3250 = 0
+        lostFrames3250 = 0
+        readyConfirmedAfterArm3250 = false
+        captureBusy3250 = false
+        autoArmed3250 = true
+        overlay.setShooting3250(false)
+        overlay.clearDetectedCircle3250()
+        btnCapturar.isEnabled = pendingFilForFront3250 != null
+        startCamera()
+    }
+
     private fun cancelAutoShot3250() {
         tvHint.removeCallbacks(autoShotRunnable3250)
         if (::overlay.isInitialized) overlay.cancelCountdown3250()
@@ -568,7 +590,8 @@ class StillCaptureActivity : ComponentActivity() {
         captureTrigger3250 = trigger3250
         autoArmed3250 = false
         cancelAutoShot3250()
-        showProcessing(true, getString(R.string.capture_processing))
+        overlay.setShooting3250(true)
+        tvHint.setText(R.string.capture_shooting_hint)
 
         // Do not chain the flash-on burst to the flash-off burst: the phone may
         // have moved. Each exposure requires a fresh guide-stability decision.
@@ -594,6 +617,8 @@ class StillCaptureActivity : ComponentActivity() {
         autoArmed3250 = true
         showProcessing(false)
         tvHint.text = getString(R.string.capture_precal_fil_retained_front)
+        // La toma frontal empieza con una nueva camara/guía despues de procesar FIL.
+        restartCamera3250()
         Log.i(TAG, "PRECAL_DUAL_BURST3250 transition=WAIT_FRONT_GUIDE reason=$reason3250 " +
             "filRetained=${pendingFilForFront3250 != null} readyReset=true")
     }
@@ -613,7 +638,8 @@ class StillCaptureActivity : ComponentActivity() {
         captureTrigger3250 = trigger3250
         autoArmed3250 = false
         cancelAutoShot3250()
-        showProcessing(true, getString(R.string.capture_processing))
+        overlay.setShooting3250(true)
+        tvHint.setText(R.string.capture_shooting_hint)
         Log.i(TAG, "PRECAL_DUAL_BURST3250 transition=" +
             (if(manual3250) "FRONT_ON_MANUAL" else "FRONT_ON_AFTER_GUIDE") +
             " trigger=$trigger3250 filRetained=true " +
@@ -668,6 +694,7 @@ class StillCaptureActivity : ComponentActivity() {
             onShotsTaken3250 = {
                 runOnUiThread {
                     if (!isDestroyed && !isFinishing) {
+                        stopCamera3250()
                         showProcessing(true, getString(R.string.capture_processing))
                         processingOverlay.bringToFront()
                     }
@@ -722,6 +749,7 @@ class StillCaptureActivity : ComponentActivity() {
                 }
                 showProcessing(false)
                 capture.flashMode = ImageCapture.FLASH_MODE_OFF
+                restartCamera3250()
                 Toast.makeText(this, getString(R.string.errors_capture), Toast.LENGTH_LONG).show()
                 return@run3250
             }
