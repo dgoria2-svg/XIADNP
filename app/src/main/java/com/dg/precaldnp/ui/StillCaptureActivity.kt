@@ -729,12 +729,20 @@ class StillCaptureActivity : ComponentActivity() {
             },
 
             poseErrorProvider3250 = { geometry3250 ->
-
-                solvePhotoPose3250(
-                    templateGeometry3250 = geometry3250
-                )
-                    ?.reprojectionErrorPx3250
-                    ?.takeIf { it.isFinite() }
+                val auditPose3250 = JSONObject()
+                val poseAttempt3250 = runCatching {
+                    solvePhotoPose3250(geometry3250, auditPose3250)
+                }
+                val pose3250 = poseAttempt3250.getOrNull()
+                if (pose3250 == null) {
+                    Log.w(TAG, "PRECAL_PHOTO_POSE_REJECT3250 " +
+                        "group=$group3250 " +
+                        "status=${auditPose3250.optString("solver_status", "unknown")} " +
+                        "exception=${poseAttempt3250.exceptionOrNull()?.message ?: "none"} " +
+                        "streamSnapshot=${capturedStreamGeometry3250 != null} " +
+                        "markerCount=${geometry3250.markerCentersOriginal.size}")
+                }
+                pose3250?.reprojectionErrorPx3250?.takeIf { it.isFinite() }
             },
 
             poseEvaluationProvider3250 = if (archiveBurst3250) {
