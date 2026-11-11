@@ -24,10 +24,13 @@ jobs:
           git fetch origin release/congelado-produccion-20261110 --depth=1
           CHANGED="$(git diff --name-only origin/release/congelado-produccion-20261110 HEAD)"
           echo "$CHANGED"
-          if echo "$CHANGED" | grep -E '^app/src/main/java/com/dg/precaldnp/(vision|facepipeline|model|io|net|billing|overlay)/|^app/src/main/java/com/dg/precaldnp/ui/(DnpFacePipeline3250|DnpBurst|PrecalBurst|DnpFaceMetrics3250|Dnpscale3250)' ; then
+          if echo "$CHANGED" | grep -E '^app/src/main/java/com/dg/precaldnp/(vision|facepipeline|model|io|net|billing|overlay)/|^app/src/main/java/com/dg/precaldnp/ui/(DnpBurst|PrecalBurst|DnpFaceMetrics3250|Dnpscale3250)' ; then
             echo "ERROR: el cambio afecta código de medición"
             exit 1
           fi
+
+      - name: Comprobar que solo se eliminó el sidecar SAM del pipeline facial
+        run: python3 scripts/check_frozen_measurement_sam_removed.py
 
       - name: Verificar todos los idiomas y textos visibles
         run: python3 scripts/check_ui_i18n.py
