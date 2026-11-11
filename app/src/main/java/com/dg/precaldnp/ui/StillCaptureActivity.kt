@@ -234,7 +234,7 @@ class StillCaptureActivity : ComponentActivity() {
         Log.i(TAG, "PRECAL_GUIDE_POLICY3250 revision=20261104_PHYSICAL_RADIUS_400MM_FRONT_FLASH_ON_V4 " +
             "nominalMm=$TARGET_CAPTURE_DISTANCE_MM3250 " +
             "roiHough=true autoshot=true manualFilOff=true manualFrontOn=true " +
-            "photoGeometryGate=REQUIRED filOffShots=1 frontOnShots=3 flashFront=ON_REQUIRED")
+            "photoGeometryGate=REQUIRED filOffShots=5 frontOnShots=3 flashFront=ON_REQUIRED")
 
         captureReady3250 = false
         btnCapturar.isEnabled = true
@@ -717,8 +717,8 @@ class StillCaptureActivity : ComponentActivity() {
             bgExecutor3250 = bgExec,
 
             cfg3250 = PrecalBurst3250.Config3250(
-                maxShots3250 = if(group3250=="fil_off")1 else 3,
-                delayMs3250 = 0L, // no programmed wait
+                maxShots3250 = if(group3250=="fil_off")5 else 3,
+                delayMs3250 = if(group3250=="fil_off")180L else 0L, // FIL: misma rafaga de Jugoprex; frontal independiente
                 maxDecodeDim3250 = 2800,
                 archiveBurst3250 = archiveBurst3250,
                 captureGroup3250 = group3250
