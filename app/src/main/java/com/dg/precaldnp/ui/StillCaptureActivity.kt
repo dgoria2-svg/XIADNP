@@ -96,7 +96,7 @@ class StillCaptureActivity : ComponentActivity() {
         // Solo gobierna el disparo automático; la guía y su geometría son las existentes.
         // Jugoprex reference: 2 ready / 2 lost frames. Tracking already
         // requires 3 coherent Hough detections before any ready reaches here.
-        private const val AUTO_SHOT_DELAY_MS3250 = 450L
+        private const val AUTO_SHOT_DELAY_MS3250 = 1000L
         private const val AUTO_READY_FRAMES3250 = 2
         private const val AUTO_READY_MAX_AGE_MS3250 = 1500L
         private const val AUTO_CONFIRM_RECHECK_MS3250 = 150L
@@ -283,7 +283,7 @@ class StillCaptureActivity : ComponentActivity() {
             "photoGeometryGate=REQUIRED filOffShots=5 frontOnShots=3 flashFront=ON_REQUIRED")
 
         captureReady3250 = false
-        btnCapturar.isEnabled = true
+        btnCapturar.isEnabled = false
 
         btnCapturar.setOnClickListener {
             // Manual is ALWAYS available in both stages. Guide is advisory.
@@ -296,6 +296,7 @@ class StillCaptureActivity : ComponentActivity() {
             } else takePhoto3250("MANUAL_UNGATED_BY_GUIDE")
         }
 
+        findViewById<ImageButton>(R.id.btnBack).setOnClickListener { finish() }
         overlay.bringToFront()
 
         setupProcessingOverlay()
@@ -315,6 +316,7 @@ class StillCaptureActivity : ComponentActivity() {
 
     private fun cancelAutoShot3250() {
         tvHint.removeCallbacks(autoShotRunnable3250)
+        if (::overlay.isInitialized) overlay.cancelCountdown3250()
     }
 
     private fun handleGuideReady3250(rawReady3250: Boolean) {
@@ -357,6 +359,7 @@ class StillCaptureActivity : ComponentActivity() {
                     getString(R.string.capture_precal_front_aligned_auto) else
                     getString(R.string.capture_precal_alignment_stable_auto)
                 tvHint.postDelayed(autoShotRunnable3250, AUTO_SHOT_DELAY_MS3250)
+                overlay.startCountdown3250(AUTO_SHOT_DELAY_MS3250)
             } else if (!stable3250) {
                 // Un nuevo autodisparo exige perder y recuperar la alineación.
                 autoArmedAt3250 = 0L
@@ -374,7 +377,8 @@ class StillCaptureActivity : ComponentActivity() {
                 else getString(R.string.capture_precal_frame_sheet_free)
             }
         }
-        btnCapturar.isEnabled = !captureBusy3250 && imageCapture != null
+        btnCapturar.isEnabled = !captureBusy3250 && imageCapture != null &&
+            (captureReady3250 || pendingFilForFront3250 != null)
     }
 
     private fun setupProcessingOverlay() {
@@ -467,6 +471,7 @@ class StillCaptureActivity : ComponentActivity() {
         val providerFuture = ProcessCameraProvider.getInstance(this)
         providerFuture.addListener({
             val cameraProvider = providerFuture.get()
+            cameraProvider3250 = cameraProvider
             cameraProvider.unbindAll()
 
             // Jugoprex: Preview y analisis con CameraX sin ViewPort ni
@@ -510,7 +515,7 @@ class StillCaptureActivity : ComponentActivity() {
                 "analysis=${analysis.resolutionInfo?.resolution} " +
                 "capture=${imageCapture?.resolutionInfo?.resolution} " +
                 "viewPort=false guide=JUGOPREX")
-            val captureResolutionInfo3250 =            val captureResolutionInfo3250 =
+            val captureResolutionInfo3250 =
                 imageCapture?.resolutionInfo
             captureRotationDegrees3250 =
                 captureResolutionInfo3250?.rotationDegrees ?: 0
