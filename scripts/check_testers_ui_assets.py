@@ -23,7 +23,7 @@ def main() -> None:
         assert 1000 < len(data) <= 150_000, f"Image not optimized: {name} ({len(data)} bytes)"
         total += len(data)
 
-    references = re.findall(r"R\\.drawable\\.(dnpxia_mascota_\\d{2})", HELPER.read_text(encoding="utf-8"))
+    references = re.findall(r"R\.drawable\.(dnpxia_mascota_\d{2})", HELPER.read_text(encoding="utf-8"))
     assert references == [x.removesuffix(".webp") for x in EXPECTED], "Mascot references mismatch"
     assert total < 1_500_000, f"Images use too much storage: {total} bytes"
     print(f"Testers assets OK: {len(EXPECTED)} WebP, {total:,} bytes")
