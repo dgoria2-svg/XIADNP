@@ -351,6 +351,43 @@ object TemplateGeometryRectifier3250 {
             "reason=${if(circle == null) "NO_CIRCLE_DETECTED" else "HOUGH_CANNY_RADIAL_CANDIDATE"} " +
             "fallback=false acceptance=EXISTING_CIRCLE_SCALE_GATES")
 
+        /*
+         * EXPERIMENTO: medicion del circulo exclusivamente con Sobel radial.
+         * La escala oficial SIGUE siendo CIRCLE_JUGOPREX3250, sin fallback.
+         * Solo se ejecuta en esta rama de auditoria.
+         */
+        val sobelAudit3250 = try {
+            PrecalCircleSobelAudit3250.measure3250(rectified, pxPerMmMarkers)
+        } catch (t3250: Throwable) {
+            Log.w(
+                TAG,
+                "CIRCLE_SOBEL_AUDIT3250 status=ERROR " +
+                    "error=${t3250.javaClass.simpleName} officialUnchanged=true"
+            )
+            null
+        }
+        if (sobelAudit3250 == null) {
+            Log.i(TAG, "CIRCLE_SOBEL_AUDIT3250 status=NO_VALID_RESULT officialUnchanged=true")
+        } else {
+            val oldPxMm3250 = circle?.diameterPx?.div(CIRCLE_DIAMETER_MM) ?: Double.NaN
+            val deltaPct3250 =
+                if (oldPxMm3250.isFinite() && oldPxMm3250 > 0.0) {
+                    100.0 * (sobelAudit3250.pxPerMm3250 / oldPxMm3250 - 1.0)
+                } else Double.NaN
+            Log.i(
+                TAG,
+                "CIRCLE_SOBEL_AUDIT3250 status=OK method=RADIAL_SOBEL_ONLY " +
+                    "radiusPx=${sobelAudit3250.radiusPx3250} " +
+                    "sobelPxMm=${sobelAudit3250.pxPerMm3250} " +
+                    "houghPxMm=$oldPxMm3250 deltaPct=$deltaPct3250 " +
+                    "coverage=${sobelAudit3250.coverage3250} " +
+                    "madPx=${sobelAudit3250.madPx3250} " +
+                    "strokeWidthPx=${sobelAudit3250.strokeWidthPx3250} " +
+                    "rays=${sobelAudit3250.acceptedRays3250} " +
+                    "officialUnchanged=true"
+            )
+        }
+
         val pxPerMmCircle =
             if (circle != null) {
                 circle.diameterPx /
