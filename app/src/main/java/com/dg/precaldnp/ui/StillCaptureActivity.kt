@@ -118,6 +118,16 @@ class StillCaptureActivity : ComponentActivity() {
     private var imageCapture: ImageCapture? = null
     private var camera: Camera? = null
     private var captureRotationDegrees3250: Int = 0
+    // CameraX libera resolutionInfo al hacer unbindAll() tras la rafaga.
+    // Guardar la geometria JPEG real MIENTRAS el ImageCapture aun esta enlazado.
+    // Nunca suponer un recorte/rotacion predeterminados.
+    private data class CaptureStreamGeometry3250(
+        val widthPx3250: Int,
+        val heightPx3250: Int,
+        val cropRect3250: Rect,
+        val rotationDegrees3250: Int
+    )
+    private var capturedStreamGeometry3250: CaptureStreamGeometry3250? = null
     private var captureReady3250 = false
     @Volatile private var captureBusy3250 = false
     private var autoArmed3250 = true
@@ -541,8 +551,21 @@ class StillCaptureActivity : ComponentActivity() {
                 "viewPort=false guide=JUGOPREX")
             val captureResolutionInfo3250 =
                 imageCapture?.resolutionInfo
+            capturedStreamGeometry3250 = captureResolutionInfo3250?.let { info3250 ->
+                CaptureStreamGeometry3250(
+                    widthPx3250 = info3250.resolution.width,
+                    heightPx3250 = info3250.resolution.height,
+                    cropRect3250 = Rect(info3250.cropRect),
+                    rotationDegrees3250 = info3250.rotationDegrees
+                )
+            }
             captureRotationDegrees3250 =
                 captureResolutionInfo3250?.rotationDegrees ?: 0
+            Log.i(TAG, "PRECAL_PHOTO_GEOMETRY_SNAPSHOT3250 " +
+                "valid=${capturedStreamGeometry3250 != null} " +
+                "stream=${capturedStreamGeometry3250?.widthPx3250}x${capturedStreamGeometry3250?.heightPx3250} " +
+                "crop=${capturedStreamGeometry3250?.cropRect3250} " +
+                "rotation=${capturedStreamGeometry3250?.rotationDegrees3250}")
 
             Log.d(
                 TAG,
@@ -1684,20 +1707,20 @@ class StillCaptureActivity : ComponentActivity() {
                 ?: cam3250.pixelArrayHeightPx3250
                 ?: run { recordStatus3250("sensor_height_unavailable"); return null }
 
-        val resolution3250=imageCapture?.resolutionInfo
-            ?: run {recordStatus3250("full_photo_resolution_missing");return null}
+        val resolution3250=capturedStreamGeometry3250
+            ?: run {recordStatus3250("full_photo_resolution_snapshot_missing");return null}
         val active3250=cam3250.activeArray3250
             ?: run {recordStatus3250("full_photo_active_array_missing");return null}
         if(abs(zoomRatio-1f)>1e-4f||abs(cam3250.skewPx3250)>1e-6) {
             recordStatus3250("full_photo_zoom_or_skew_unsupported");return null
         }
-        val crop3250=resolution3250.cropRect
+        val crop3250=resolution3250.cropRect3250
         val decodedK3250=com.dg.precaldnp.vision.FullPhotoScale3250.decoded3250(
             sensorW3250,sensorH3250,cam3250.fxPx3250,cam3250.fyPx3250,
             cam3250.cxPx3250-active3250.left,cam3250.cyPx3250-active3250.top,
-            resolution3250.resolution.width,resolution3250.resolution.height,
+            resolution3250.widthPx3250,resolution3250.heightPx3250,
             crop3250.left,crop3250.top,crop3250.right,crop3250.bottom,
-            resolution3250.rotationDegrees,decodedW3250,decodedH3250)
+            resolution3250.rotationDegrees3250,decodedW3250,decodedH3250)
         val fxDecoded3250=decodedK3250.fx3250
         val fyDecoded3250=decodedK3250.fy3250
         val cxDecoded3250=decodedK3250.cx3250
