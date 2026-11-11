@@ -333,4 +333,8 @@
     <string name="instructions_step_number_3">٣</string>
     <string name="instructions_step_number_4">٤</string>
     <string name="instructions_step_number_5">٥</string>
+    <!-- Eye presence selector: UI only -->
+    <string name="capture_eye_presence_both">كلاهما</string>
+    <string name="capture_eye_presence_od">OD فقط</string>
+    <string name="capture_eye_presence_oi">OI فقط</string>
 </resources>
