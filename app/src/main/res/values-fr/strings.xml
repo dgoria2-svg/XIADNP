@@ -333,4 +333,8 @@
     <string name="instructions_step_number_3">3</string>
     <string name="instructions_step_number_4">4</string>
     <string name="instructions_step_number_5">5</string>
+    <!-- Eye presence selector: UI only -->
+    <string name="capture_eye_presence_both">Les deux</string>
+    <string name="capture_eye_presence_od">OD uniquement</string>
+    <string name="capture_eye_presence_oi">OI uniquement</string>
 </resources>
