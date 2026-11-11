@@ -508,13 +508,27 @@ class StillCaptureActivity : ComponentActivity() {
             cameraProvider3250 = cameraProvider
             cameraProvider.unbindAll()
 
-            // Jugoprex: Preview y analisis con CameraX sin ViewPort ni
-            // selector 4:3 forzado; en Samsung el preview operativo es 1088x1088.
-            // La fotografia JPEG mantiene su resolucion nativa.
+            // SOLO visualizacion: preview 4:3, vertical en pantalla (no cuadrado).
+            // ImageAnalysis, ImageCapture, el FIL y la segunda captura NO cambian.
             val rotation3250 = previewView.display?.rotation ?: Surface.ROTATION_0
             val preview = Preview.Builder()
                 .setTargetRotation(rotation3250)
-                .setTargetResolution(Size(1280, 960))
+                .setResolutionSelector(
+                    ResolutionSelector.Builder()
+                        .setAspectRatioStrategy(
+                            AspectRatioStrategy(
+                                AspectRatio.RATIO_4_3,
+                                AspectRatioStrategy.FALLBACK_RULE_NONE
+                            )
+                        )
+                        .setResolutionStrategy(
+                            ResolutionStrategy(
+                                Size(1280, 960),
+                                ResolutionStrategy.FALLBACK_RULE_CLOSEST_LOWER_THEN_HIGHER
+                            )
+                        )
+                        .build()
+                )
                 .build()
                 .also { it.surfaceProvider = previewView.surfaceProvider }
 
