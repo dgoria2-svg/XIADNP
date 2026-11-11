@@ -333,4 +333,8 @@
     <string name="instructions_step_number_3">३</string>
     <string name="instructions_step_number_4">४</string>
     <string name="instructions_step_number_5">५</string>
+    <!-- Eye presence selector: UI only -->
+    <string name="capture_eye_presence_both">दोनों</string>
+    <string name="capture_eye_presence_od">केवल OD</string>
+    <string name="capture_eye_presence_oi">केवल OI</string>
 </resources>
