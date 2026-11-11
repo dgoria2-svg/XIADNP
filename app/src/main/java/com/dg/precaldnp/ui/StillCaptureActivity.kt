@@ -112,6 +112,7 @@ class StillCaptureActivity : ComponentActivity() {
     // ====== Overlay de espera (solo “cartelito” mientras procesa) ======
     private lateinit var processingOverlay: FrameLayout
     private lateinit var processingText: TextView
+    private lateinit var processingMascot3250: android.widget.ImageView
 
     private var imageCapture: ImageCapture? = null
     private var camera: Camera? = null
@@ -368,6 +369,16 @@ class StillCaptureActivity : ComponentActivity() {
             setPadding(0, (10f * density).toInt(), 0, 0)
         }
 
+        // Mascota local y liviana: nunca se decodifica en el hilo de visión.
+        val imageSize3250 = (176f * density).toInt()
+        processingMascot3250 = android.widget.ImageView(this).apply {
+            layoutParams = LinearLayout.LayoutParams(imageSize3250, imageSize3250).apply {
+                bottomMargin = (12f * density).toInt()
+            }
+            scaleType = android.widget.ImageView.ScaleType.FIT_CENTER
+            visibility = View.GONE
+        }
+        card.addView(processingMascot3250)
         card.addView(pb)
         card.addView(processingText)
 
@@ -385,6 +396,9 @@ class StillCaptureActivity : ComponentActivity() {
         runOnUiThread {
             captureBusy3250 = show
             processingText.text = message
+            if (show && processingOverlay.visibility != View.VISIBLE) {
+                MascotWaitingUi3250.chooseForWaiting3250(processingMascot3250)
+            }
             processingOverlay.visibility = if (show) View.VISIBLE else View.GONE
             btnCapturar.isEnabled =
                 !show && imageCapture != null

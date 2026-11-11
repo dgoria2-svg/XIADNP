@@ -188,9 +188,9 @@ class DnpFaceCaptureActivity : ComponentActivity() {
         val presenceRow3250 = android.widget.RadioGroup(this).apply {
             orientation = android.widget.RadioGroup.HORIZONTAL
             val options3250 = listOf(
-                EyePresence3250.BOTH to "Ambos",
-                EyePresence3250.OD_ONLY to "Solo OD",
-                EyePresence3250.OI_ONLY to "Solo OI"
+                EyePresence3250.BOTH to getString(R.string.capture_eye_presence_both),
+                EyePresence3250.OD_ONLY to getString(R.string.capture_eye_presence_od),
+                EyePresence3250.OI_ONLY to getString(R.string.capture_eye_presence_oi)
             )
             val ids3250 = mutableMapOf<Int, EyePresence3250>()
             options3250.forEach { (mode3250, label3250) ->
@@ -1537,6 +1537,12 @@ class DnpFaceCaptureActivity : ComponentActivity() {
     }
 
     private fun showProcessing(show: Boolean) {
+        // Presentación solamente. El primer frame de cada espera elige una mascota.
+        if (show && layoutProcessing.visibility != View.VISIBLE) {
+            MascotWaitingUi3250.chooseForWaiting3250(
+                findViewById(R.id.mascotProcessing3250)
+            )
+        }
         layoutProcessing.visibility = if (show) View.VISIBLE else View.GONE
         if (show) layoutProcessing.bringToFront()
     }
