@@ -200,24 +200,40 @@ class ResultsPrecalActivity : ComponentActivity() {
             tvStatus.setText(R.string.results_precal_status_missing)
             disableActions()
         } else {
-            bindPreview(st)
-            tvStatus.setText(R.string.results_precal_status_ok)
+            // Solo la presentación se pospone un frame para mostrar el panel.
+            // Los cálculos y su orden interno permanecen exactamente iguales.
+            val thinking3250 = findViewById<View>(R.id.panelThinking)
+            MascotWaitingUi3250.chooseForWaiting3250(
+                findViewById(R.id.mascotThinking3250)
+            )
+            thinking3250.visibility = View.VISIBLE
+            btnDnp.isEnabled = false
             disableActions()
-            btnDnp.isEnabled = false // Requiere compensacion Z valida.
+            thinking3250.postDelayed({
+                if (!isFinishing && !isDestroyed) {
+                    try {
+                        bindPreview(st)
+                        tvStatus.setText(R.string.results_precal_status_ok)
+                        disableActions()
+                        btnDnp.isEnabled = false // Requiere compensacion Z valida.
 
+                        // 1) Geometría base, sin cambiar su autoridad.
+                        simpleGeo = precalMetrics?.let { metrics ->
+                            try { buildSimpleGeoFromPrecalMetrics(metrics) } catch (_: Throwable) { computeSimpleGeo(st) }
+                        } ?: computeSimpleGeo(st)
 
-            // 1) Geometría base (si hay métricas, desde R; si no, fallback desde contorno)
-            simpleGeo = precalMetrics?.let { metrics ->
-                try { buildSimpleGeoFromPrecalMetrics(metrics) } catch (_: Throwable) { computeSimpleGeo(st) }
-            } ?: computeSimpleGeo(st)
+                        // 2) Preview 2D original, sin alterar datos.
+                        buildPreviewCompare()
 
-            // 2) Preview 2D: contorno (izq, rojo) vs FIL (der, azul)
-            buildPreviewCompare()
-
-            // 3) Métricas visibles iniciales (derivadas de R)
-            updateMetricsUI()
-            // 4) Auditoría física BASE 4 / BASE 8
-            runPhysicalPhotoProjectionAudit3250()
+                        // 3) Métricas visibles derivadas del mismo R.
+                        updateMetricsUI()
+                        // 4) Auditoría física original BASE 4 / BASE 8.
+                        runPhysicalPhotoProjectionAudit3250()
+                    } finally {
+                        thinking3250.visibility = View.GONE
+                    }
+                }
+            }, 32L)
         }
 
         etOrder.addTextChangedListener(object : TextWatcher {
