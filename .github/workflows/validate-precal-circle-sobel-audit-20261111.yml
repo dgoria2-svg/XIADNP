@@ -1,4 +1,4 @@
-name: Validate Precal circle Sobel audit (metrics unchanged)
+name: Validate Precal Sobel official circle (experimental)
 
 on:
   push:
@@ -10,7 +10,7 @@ permissions:
   contents: read
 
 jobs:
-  precal-circle-sobel-build-and-regressions:
+  precal-sobel-authority-build-and-regressions:
     runs-on: ubuntu-latest
     timeout-minutes: 35
     steps:
