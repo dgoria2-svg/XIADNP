@@ -13,7 +13,12 @@ from xml.etree import ElementTree as ET
 ROOT = Path(__file__).resolve().parents[1]
 RES = ROOT / "app/src/main/res"
 ANDROID = "{http://schemas.android.com/apk/res/android}"
-REQUIRED_LOCALES = ("", "-es", "-en", "-pt", "-pt-rBR", "-fr", "-hi", "-ar", "-zh-rCN")
+# 20 idiomas con tabla completa; pt-rBR es una variante regional adicional.
+REQUIRED_LOCALES = (
+    "", "-es", "-en", "-pt", "-pt-rBR", "-fr", "-hi", "-ar", "-zh-rCN",
+    "-bn", "-id", "-ur", "-ru", "-de", "-ja", "-mr", "-vi", "-te",
+    "-sw", "-ha", "-tr", "-ta",
+)
 UI_ATTRS = {"text", "hint", "title", "subtitle", "label", "summary",
             "contentDescription", "dialogTitle", "dialogMessage",
             "positiveButtonText", "negativeButtonText"}
@@ -119,5 +124,5 @@ if __name__ == "__main__":
         for failure in failures:
             print(f"FAIL: {failure}")
         raise SystemExit(1)
-    print("UI i18n gate passed: all 9 string tables match, formats agree, "
+    print("UI i18n gate passed: all 22 resource tables match, formats agree, "
           "XML labels and primary UI text have no direct literals.")
