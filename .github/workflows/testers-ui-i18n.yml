@@ -32,6 +32,22 @@ jobs:
       - name: Comprobar que solo se eliminó el sidecar SAM del pipeline facial
         run: python3 scripts/check_frozen_measurement_sam_removed.py
 
+      - name: Confirmar que SAM y ONNX no se empaquetan ni ejecutan
+        shell: bash
+        run: |
+          if find app/src/main -type f | grep -Ei '/[^/]*(evf.?sam|sam2|efficient.?sam|\\.onnx)' ; then
+            echo "ERROR: quedaron archivos SAM/ONNX en la aplicación"
+            exit 1
+          fi
+          if grep -REn 'ai\\.onnxruntime|EfficientSamTinyBox3250|EvfSam2WorkerService3250|Sam2Evidence3250' app/src/main/java app/src/main/AndroidManifest.xml app/build.gradle.kts ; then
+            echo "ERROR: quedaron referencias activas SAM/ONNX"
+            exit 1
+          fi
+          if grep -E 'prepareEfficientSamTinyModels|onnxruntime-android' app/build.gradle.kts ; then
+            echo "ERROR: el build aún prepara o empaqueta SAM"
+            exit 1
+          fi
+
       - name: Verificar todos los idiomas y textos visibles
         run: python3 scripts/check_ui_i18n.py
 
