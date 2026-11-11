@@ -18,12 +18,10 @@ import org.opencv.core.Size
 import org.opencv.imgproc.Imgproc
 import kotlin.math.abs
 import kotlin.math.atan2
-import kotlin.math.cos
 import kotlin.math.hypot
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
-import kotlin.math.sin
 
 data class TemplateGeometryResult3250(
     val ok: Boolean,
@@ -331,62 +329,43 @@ object TemplateGeometryRectifier3250 {
                     MARKER_SPAN_MM
 
         /*
-         * CÍRCULO CENTRAL Ø100:
-         * única referencia métrica oficial.
-         *
-         * Detector importado sin cambios de precaldemolens/test-jugoprex:
-         * Hough + Canny + barrido radial y mediana del borde cercano a Hough.
-         * No se promedian los flancos ni se usa un detector alternativo.
+         * CIRCULO CENTRAL de 100 mm: unica autoridad metrica oficial.
+         * En esta rama experimental se mide el borde EXTERIOR impreso con
+         * gradiente radial SOBEL, sin Hough, sin Canny y sin fallback.
+         * Los cuatro marcadores solo rectifican y acotan el universo radial.
          */
-        val circle =
-            detectCircleRectified3250(
-                rectified,
-                pxPerMmMarkers
-            )
-
-        Log.i(TAG, "CIRCLE_JUGOPREX3250 method=HOUGH_CANNY_RADIAL_MEDIAN " +
-            "sourceCommit=b6fd50bc08e3db21deecd138fb1bf3b56f9fd3d9 " +
-            "found=${circle != null} radiusPx=${circle?.radiusPx} " +
-            "diameterPx=${circle?.diameterPx} coverage=${circle?.coverage} madRel=${circle?.madRel} " +
-            "reason=${if(circle == null) "NO_CIRCLE_DETECTED" else "HOUGH_CANNY_RADIAL_CANDIDATE"} " +
-            "fallback=false acceptance=EXISTING_CIRCLE_SCALE_GATES")
-
-        /*
-         * EXPERIMENTO: medicion del circulo exclusivamente con Sobel radial.
-         * La escala oficial SIGUE siendo CIRCLE_JUGOPREX3250, sin fallback.
-         * Solo se ejecuta en esta rama de auditoria.
-         */
-        val sobelAudit3250 = try {
-            PrecalCircleSobelAudit3250.measure3250(rectified, pxPerMmMarkers)
+        val sobel3250 = try {
+            PrecalCircleSobel3250.measure3250(rectified, pxPerMmMarkers)
         } catch (t3250: Throwable) {
-            Log.w(
-                TAG,
-                "CIRCLE_SOBEL_AUDIT3250 status=ERROR " +
-                    "error=${t3250.javaClass.simpleName} officialUnchanged=true"
-            )
+            Log.e(TAG, "CIRCLE_SOBEL3250 status=ERROR " +
+                "error=${t3250.javaClass.simpleName} fallback=false", t3250)
             null
         }
-        if (sobelAudit3250 == null) {
-            Log.i(TAG, "CIRCLE_SOBEL_AUDIT3250 status=NO_VALID_RESULT officialUnchanged=true")
-        } else {
-            val oldPxMm3250 = circle?.diameterPx?.div(CIRCLE_DIAMETER_MM) ?: Double.NaN
-            val deltaPct3250 =
-                if (oldPxMm3250.isFinite() && oldPxMm3250 > 0.0) {
-                    100.0 * (sobelAudit3250.pxPerMm3250 / oldPxMm3250 - 1.0)
-                } else Double.NaN
-            Log.i(
-                TAG,
-                "CIRCLE_SOBEL_AUDIT3250 status=OK method=RADIAL_SOBEL_ONLY " +
-                    "radiusPx=${sobelAudit3250.radiusPx3250} " +
-                    "sobelPxMm=${sobelAudit3250.pxPerMm3250} " +
-                    "houghPxMm=$oldPxMm3250 deltaPct=$deltaPct3250 " +
-                    "coverage=${sobelAudit3250.coverage3250} " +
-                    "madPx=${sobelAudit3250.madPx3250} " +
-                    "strokeWidthPx=${sobelAudit3250.strokeWidthPx3250} " +
-                    "rays=${sobelAudit3250.acceptedRays3250} " +
-                    "officialUnchanged=true"
+        val circle = sobel3250?.let { observed3250 ->
+            CircleRect3250(
+                center = PointF(
+                    observed3250.centerXPx3250.toFloat(),
+                    observed3250.centerYPx3250.toFloat()
+                ),
+                radiusPx = observed3250.radiusPx3250,
+                diameterPx = observed3250.radiusPx3250 * 2.0,
+                coverage = observed3250.coverage3250,
+                madRel = observed3250.madPx3250 /
+                    observed3250.radiusPx3250.coerceAtLeast(1e-6)
             )
         }
+        Log.i(TAG,
+            "CIRCLE_SOBEL3250 status=${if (circle != null) "OK" else "REJECTED"} " +
+            "method=RADIAL_SOBEL_OUTER " +
+            "center=${circle?.center} " +
+            "radiusPx=${circle?.radiusPx} diameterPx=${circle?.diameterPx} " +
+            "pxPerMm=${sobel3250?.pxPerMm3250} " +
+            "coverage=${circle?.coverage} " +
+            "madPx=${sobel3250?.madPx3250} " +
+            "strokeWidthPx=${sobel3250?.strokeWidthPx3250} " +
+            "rays=${sobel3250?.acceptedRays3250} " +
+            "scaleAuthority=CIRCLE_100 fallback=false"
+        )
 
         val pxPerMmCircle =
             if (circle != null) {
@@ -663,7 +642,7 @@ object TemplateGeometryRectifier3250 {
                     "pxPerMmCircle=${pxPerMmCircle.fmt3250()} " +
                     "pxPerMmBar=NaN " +
                     "pxPerMmUsed=${pxPerMmUsed.fmt3250()} " +
-                    "sourceUsed=CIRCLE_100_ONLY " +
+                    "sourceUsed=CIRCLE_100_ONLY detector=RADIAL_SOBEL_OUTER " +
                     "confidence=${confidence.fmt3250()} " +
                     "reason=$reason"
         )
@@ -690,7 +669,7 @@ object TemplateGeometryRectifier3250 {
         Log.d(
             TAG,
             "PAPER_SCALE_USE3250 " +
-                    "usedMode=CIRCLE_100_ONLY " +
+                    "usedMode=CIRCLE_100_ONLY detector=RADIAL_SOBEL_OUTER " +
                     "pxPerMmUsed=${pxPerMmUsed.fmt3250()} " +
                     "pxPerMmX=${pxPerMmUsed.fmt3250()} " +
                     "pxPerMmY=${pxPerMmUsed.fmt3250()} " +
@@ -1610,453 +1589,6 @@ object TemplateGeometryRectifier3250 {
         }
 
         return best
-    }
-
-    private fun detectCircleRectified3250(
-        rgbaRect: Mat,
-        pxPerMmMarkers: Double
-    ): CircleRect3250? {
-
-        val gray =
-            Mat()
-
-        Imgproc.cvtColor(
-            rgbaRect,
-            gray,
-            Imgproc.COLOR_RGBA2GRAY
-        )
-
-        Imgproc.GaussianBlur(
-            gray,
-            gray,
-            Size(
-                5.0,
-                5.0
-            ),
-            0.0
-        )
-
-        val circles =
-            Mat()
-
-        val minDim =
-            min(
-                gray.cols(),
-                gray.rows()
-            )
-
-        Imgproc.HoughCircles(
-            gray,
-            circles,
-            Imgproc.HOUGH_GRADIENT,
-            1.4,
-            minDim *
-                    0.35,
-            120.0,
-            28.0,
-            (
-                    minDim *
-                            0.25
-                    ).roundToInt(),
-            (
-                    minDim *
-                            0.45
-                    ).roundToInt()
-        )
-
-        if (
-            circles.empty()
-        ) {
-            gray.release()
-            circles.release()
-            return null
-        }
-
-        val edges =
-            Mat()
-
-        Imgproc.Canny(
-            gray,
-            edges,
-            50.0,
-            150.0
-        )
-
-        val edgeU8 =
-            matToU83250(
-                edges
-            )
-
-        val expectedCx =
-            rgbaRect.cols() *
-                    0.5
-
-        val expectedCy =
-            rgbaRect.rows() *
-                    0.5
-
-        val expectedR =
-            0.5 *
-                    CIRCLE_DIAMETER_MM *
-                    pxPerMmMarkers
-
-        var best: CircleRect3250? =
-            null
-
-        var bestScore =
-            Double.NEGATIVE_INFINITY
-
-        for (
-        i in
-        0 until
-                circles.cols()
-        ) {
-
-            val c =
-                circles.get(
-                    0,
-                    i
-                )
-                    ?: continue
-
-            if (
-                c.size <
-                3
-            ) {
-                continue
-            }
-
-            val cx =
-                c[0]
-
-            val cy =
-                c[1]
-
-            val r0 =
-                c[2]
-
-            val sweep =
-                radialSweep3250(
-                    edgeU8,
-                    edges.cols(),
-                    edges.rows(),
-                    cx,
-                    cy,
-                    r0
-                )
-
-            if (
-                !sweep.radius.isFinite() ||
-                sweep.coverage <
-                0.65
-            ) {
-                continue
-            }
-
-            val centerErr =
-                hypot(
-                    cx -
-                            expectedCx,
-                    cy -
-                            expectedCy
-                ) /
-                        minDim
-                            .coerceAtLeast(
-                                1
-                            )
-                            .toDouble()
-
-            val radiusErr =
-                relErr3250(
-                    sweep.radius,
-                    expectedR
-                )
-
-            val score =
-                3.0 *
-                        sweep.coverage -
-                        2.0 *
-                        sweep.madRel -
-                        1.2 *
-                        centerErr -
-                        radiusErr
-
-            if (
-                score >
-                bestScore
-            ) {
-                bestScore =
-                    score
-
-                best =
-                    CircleRect3250(
-                        center =
-                            PointF(
-                                cx.toFloat(),
-                                cy.toFloat()
-                            ),
-                        radiusPx =
-                            sweep.radius,
-                        diameterPx =
-                            2.0 *
-                                    sweep.radius,
-                        coverage =
-                            sweep.coverage,
-                        madRel =
-                            sweep.madRel
-                    )
-            }
-        }
-
-        edges.release()
-        gray.release()
-        circles.release()
-
-        return best
-    }
-
-    private data class Sweep3250(
-        val radius: Double,
-        val coverage: Double,
-        val madRel: Double
-    )
-
-    private fun radialSweep3250(
-        edges: ByteArray,
-        w: Int,
-        h: Int,
-        cx: Double,
-        cy: Double,
-        r0: Double
-    ): Sweep3250 {
-
-        val radii =
-            ArrayList<Double>(
-                180
-            )
-
-        val band =
-            (
-                    r0 *
-                            0.12
-                    )
-                .coerceIn(
-                    20.0,
-                    160.0
-                )
-                .roundToInt()
-
-        fun at(
-            x: Int,
-            y: Int
-        ): Boolean =
-            x in
-                    0 until
-                    w &&
-                    y in
-                    0 until
-                    h &&
-                    (
-                            (
-                                    edges[
-                                        y *
-                                                w +
-                                                x
-                                    ].toInt() and
-                                            0xFF
-                                    ) !=
-                                    0
-                            )
-
-        var total =
-            0
-
-        var hits =
-            0
-
-        for (
-        a in
-        0 until
-                360 step
-                2
-        ) {
-
-            total++
-
-            val th =
-                Math.toRadians(
-                    a.toDouble()
-                )
-
-            val dx =
-                cos(
-                    th
-                )
-
-            val dy =
-                sin(
-                    th
-                )
-
-            var bestR =
-                Double.NaN
-
-            var bestD =
-                Int.MAX_VALUE
-
-            for (
-            d in
-            -band..
-                    band
-            ) {
-
-                val rr =
-                    r0 +
-                            d
-
-                if (
-                    rr <=
-                    1.0
-                ) {
-                    continue
-                }
-
-                val x =
-                    (
-                            cx +
-                                    rr *
-                                    dx
-                            )
-                        .roundToInt()
-
-                val y =
-                    (
-                            cy +
-                                    rr *
-                                    dy
-                            )
-                        .roundToInt()
-
-                if (
-                    at(
-                        x,
-                        y
-                    ) &&
-                    abs(d) <
-                    bestD
-                ) {
-                    bestD =
-                        abs(
-                            d
-                        )
-
-                    bestR =
-                        rr
-                }
-            }
-
-            if (
-                bestR.isFinite()
-            ) {
-                hits++
-
-                radii.add(
-                    bestR
-                )
-            }
-        }
-
-        if (
-            radii.isEmpty()
-        ) {
-            return Sweep3250(
-                Double.NaN,
-                0.0,
-                Double.POSITIVE_INFINITY
-            )
-        }
-
-        radii.sort()
-
-        val med =
-            radii[
-                radii.size /
-                        2
-            ]
-
-        val dev =
-            radii
-                .map {
-                    abs(
-                        it -
-                                med
-                    )
-                }
-                .sorted()
-
-        val mad =
-            dev[
-                dev.size /
-                        2
-            ]
-
-        return Sweep3250(
-            radius =
-                med,
-            coverage =
-                hits
-                    .toDouble() /
-                        total
-                            .toDouble()
-                            .coerceAtLeast(
-                                1.0
-                            ),
-            madRel =
-                mad /
-                        med.coerceAtLeast(
-                            1e-6
-                        )
-        )
-    }
-
-    private fun matToU83250(
-        m: Mat
-    ): ByteArray {
-
-        val n =
-            (
-                    m.total() *
-                            m.channels()
-                    ).toInt()
-
-        val out =
-            ByteArray(
-                n
-            )
-
-        if (
-            m.isContinuous
-        ) {
-            m.get(
-                0,
-                0,
-                out
-            )
-        } else {
-
-            val tmp =
-                m.clone()
-
-            tmp.get(
-                0,
-                0,
-                out
-            )
-
-            tmp.release()
-        }
-
-        return out
     }
 
     private data class CircleRect3250(
