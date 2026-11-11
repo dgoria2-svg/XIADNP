@@ -379,7 +379,7 @@ class StillCaptureActivity : ComponentActivity() {
                 readyConfirmedAfterArm3250 = false
                 tvHint.text = if (pendingFilForFront3250 != null)
                     getString(R.string.capture_precal_front_aligned_auto) else
-                    getString(R.string.capture_precal_alignment_stable_auto)
+                    getString(R.string.capture_auto_hint)
                 tvHint.postDelayed(autoShotRunnable3250, AUTO_SHOT_DELAY_MS3250)
                 overlay.startCountdown3250(AUTO_SHOT_DELAY_MS3250)
             } else if (!stable3250) {
@@ -392,11 +392,13 @@ class StillCaptureActivity : ComponentActivity() {
 
         if (!captureBusy3250 && !(captureReady3250 && autoArmed3250)) {
             tvHint.text = if (captureReady3250) {
-                getString(R.string.capture_precal_circle_ready_manual)
+                if (pendingFilForFront3250 != null)
+                    getString(R.string.capture_precal_circle_ready_manual)
+                else getString(R.string.capture_ready_hint)
             } else {
                 if (pendingFilForFront3250 != null)
                     getString(R.string.capture_precal_front_align_or_manual)
-                else getString(R.string.capture_precal_frame_sheet_free)
+                else getString(R.string.capture_align_hint)
             }
         }
         btnCapturar.isEnabled = !captureBusy3250 && imageCapture != null &&
@@ -587,6 +589,7 @@ class StillCaptureActivity : ComponentActivity() {
         if (captureBusy3250 || isFinishing || isDestroyed) return
         val capture = imageCapture ?: return
         captureBusy3250 = true
+        btnCapturar.isEnabled = false
         captureTrigger3250 = trigger3250
         autoArmed3250 = false
         cancelAutoShot3250()
@@ -635,6 +638,7 @@ class StillCaptureActivity : ComponentActivity() {
         Log.i(TAG, "PRECAL_DUAL_BURST3250 frontRequested manual=$manual3250 " +
             "guideReady=$captureReady3250 validity=INDEPENDENT_PHOTO_GEOMETRY_REQUIRED")
         captureBusy3250 = true
+        btnCapturar.isEnabled = false
         captureTrigger3250 = trigger3250
         autoArmed3250 = false
         cancelAutoShot3250()
