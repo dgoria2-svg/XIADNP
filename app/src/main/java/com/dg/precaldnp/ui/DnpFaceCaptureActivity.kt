@@ -1537,6 +1537,12 @@ class DnpFaceCaptureActivity : ComponentActivity() {
     }
 
     private fun showProcessing(show: Boolean) {
+        // Presentación solamente. El primer frame de cada espera elige una mascota.
+        if (show && layoutProcessing.visibility != View.VISIBLE) {
+            MascotWaitingUi3250.chooseForWaiting3250(
+                findViewById(R.id.mascotProcessing3250)
+            )
+        }
         layoutProcessing.visibility = if (show) View.VISIBLE else View.GONE
         if (show) layoutProcessing.bringToFront()
     }
