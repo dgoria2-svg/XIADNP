@@ -18,12 +18,16 @@ import kotlin.math.sin
  * selecciona la transicion exterior de tinta oscura a papel claro.
  */
 internal object PrecalCircleSobel3250 {
-    private const val AUDIT_SIDE3250 = 1080
+    private const val WORK_SIDE3250 = 1080
     private const val RAYS3250 = 180
     private const val STEP_PX3250 = 0.5
     private const val MIN_GRADIENT3250 = 28.0
 
+    private data class Radial3250(val radiusPx3250: Double, val ux3250: Double, val uy3250: Double, val strokePx3250: Double)
+
     data class Result3250(
+        val centerXPx3250: Double,
+        val centerYPx3250: Double,
         val radiusPx3250: Double,
         val pxPerMm3250: Double,
         val coverage3250: Double,
@@ -49,7 +53,7 @@ internal object PrecalCircleSobel3250 {
                 else -> return null
             }
             Imgproc.resize(
-                gray3250, work3250, Size(AUDIT_SIDE3250.toDouble(), AUDIT_SIDE3250.toDouble()),
+                gray3250, work3250, Size(WORK_SIDE3250.toDouble(), WORK_SIDE3250.toDouble()),
                 0.0, 0.0, Imgproc.INTER_AREA
             )
             Imgproc.GaussianBlur(work3250, work3250, Size(3.0, 3.0), 0.8)
@@ -71,8 +75,7 @@ internal object PrecalCircleSobel3250 {
             val minRadius3250 = expectedRadius3250 - halfWindow3250
             val maxRadius3250 = expectedRadius3250 + halfWindow3250
 
-            val radii3250 = ArrayList<Double>(RAYS3250)
-            val widths3250 = ArrayList<Double>(RAYS3250)
+            val rays3250 = ArrayList<Radial3250>(RAYS3250)
             for (angle3250 in 0 until 360 step 2) {
                 val theta3250 = Math.toRadians(angle3250.toDouble())
                 val ux3250 = cos(theta3250)
@@ -147,24 +150,47 @@ internal object PrecalCircleSobel3250 {
                 } else 0.0
                 val radiusFull3250 =
                     (positiveRadius3250 + correction3250) / imageScale3250
-                radii3250 += radiusFull3250
-                widths3250 += (positiveRadius3250 - negativeRadius3250) / imageScale3250
+                rays3250 += Radial3250(
+                    radiusFull3250, ux3250, uy3250,
+                    (positiveRadius3250 - negativeRadius3250) / imageScale3250
+                )
             }
 
-            if (radii3250.size < (RAYS3250 * 0.65).toInt()) return null
-            val firstMedian3250 = median3250(radii3250)
-            val mad3250 = median3250(radii3250.map { abs(it - firstMedian3250) })
+            if (rays3250.size < (RAYS3250 * 0.65).toInt()) return null
+            val firstMedian3250 = median3250(rays3250.map { it.radiusPx3250 })
+            val mad3250 = median3250(rays3250.map { abs(it.radiusPx3250 - firstMedian3250) })
             val cutoff3250 = max(2.0, 4.0 * mad3250)
-            val inliers3250 = radii3250.filter { abs(it - firstMedian3250) <= cutoff3250 }
+            val inliers3250 = rays3250.filter {
+                abs(it.radiusPx3250 - firstMedian3250) <= cutoff3250
+            }
             if (inliers3250.size < (RAYS3250 * 0.65).toInt()) return null
 
-            val radiusFull3250 = median3250(inliers3250)
+            // La rectificacion fija el centro esperado, pero los marcadores y
+            // el JPEG pueden desplazarlo unos pixeles. Ajuste geometrico por
+            // primer armonico de los radios reales, sin Hough ni centro inventado.
+            val dx3250 = 2.0 * inliers3250.sumOf {
+                (it.radiusPx3250 - firstMedian3250) * it.ux3250
+            } / inliers3250.size
+            val dy3250 = 2.0 * inliers3250.sumOf {
+                (it.radiusPx3250 - firstMedian3250) * it.uy3250
+            } / inliers3250.size
+            if (abs(dx3250) > 12.0 || abs(dy3250) > 12.0) return null
+            val adjusted3250 = inliers3250.map {
+                it.radiusPx3250 - dx3250 * it.ux3250 - dy3250 * it.uy3250
+            }
+            val radiusFull3250 = median3250(adjusted3250)
+            val residualMad3250 = median3250(adjusted3250.map { abs(it - radiusFull3250) })
+            if (!radiusFull3250.isFinite() || radiusFull3250 <= 0.0 ||
+                residualMad3250 > 4.0) return null
+
             return Result3250(
+                centerXPx3250 = (cx3250 / imageScale3250) + dx3250,
+                centerYPx3250 = (cy3250 / imageScale3250) + dy3250,
                 radiusPx3250 = radiusFull3250,
                 pxPerMm3250 = (2.0 * radiusFull3250) / 100.0,
                 coverage3250 = inliers3250.size.toDouble() / RAYS3250,
-                madPx3250 = median3250(inliers3250.map { abs(it - radiusFull3250) }),
-                strokeWidthPx3250 = median3250(widths3250),
+                madPx3250 = residualMad3250,
+                strokeWidthPx3250 = median3250(inliers3250.map { it.strokePx3250 }),
                 acceptedRays3250 = inliers3250.size
             )
         } finally {
