@@ -736,7 +736,12 @@ class StillCaptureActivity : ComponentActivity() {
                 runOnUiThread {
                     if (!isDestroyed && !isFinishing) {
                         stopCamera3250()
-                        showProcessing(true, getString(R.string.capture_processing))
+                        val processingTitle3250 = when (group3250) {
+                            "fil_off" -> R.string.capture_processing
+                            "front_on" -> R.string.capture_scanning_frame
+                            else -> error("PRECAL_UNKNOWN_CAPTURE_GROUP3250:$group3250")
+                        }
+                        showProcessing(true, getString(processingTitle3250))
                         processingOverlay.bringToFront()
                     }
                 }
