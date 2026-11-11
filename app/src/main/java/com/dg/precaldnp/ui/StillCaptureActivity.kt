@@ -112,6 +112,8 @@ class StillCaptureActivity : ComponentActivity() {
     // ====== Overlay de espera (solo “cartelito” mientras procesa) ======
     private lateinit var processingOverlay: FrameLayout
     private lateinit var processingText: TextView
+    private lateinit var processingSub3250: TextView
+    private var cameraProvider3250: ProcessCameraProvider? = null
 
     private var imageCapture: ImageCapture? = null
     private var camera: Camera? = null
@@ -339,58 +341,73 @@ class StillCaptureActivity : ComponentActivity() {
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.MATCH_PARENT
             )
-            setBackgroundColor(0xAA000000.toInt()) // negro semi-transparente
+            setBackgroundColor(ContextCompat.getColor(context, R.color.md_background))
             visibility = View.GONE
             isClickable = true // bloquea taps mientras procesa
             isFocusable = true
         }
 
-        val density = resources.displayMetrics.density
-        val pad = (20f * density).toInt()
-
-        val card = LinearLayout(this).apply {
+        val pad = V6Style3250.dp3250(this, 32f)
+        val content = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER
+            gravity = Gravity.CENTER_HORIZONTAL
             setPadding(pad, pad, pad, pad)
-            // gris muy oscuro semi opaco
-            setBackgroundColor(0xCC111111.toInt())
         }
 
-        val pb = ProgressBar(this).apply {
+        content.addView(ProgressBar(this).apply {
             isIndeterminate = true
-        }
+            indeterminateTintList = android.content.res.ColorStateList.valueOf(
+                ContextCompat.getColor(context, R.color.md_primary)
+            )
+        }, LinearLayout.LayoutParams(V6Style3250.dp3250(this, 48f), V6Style3250.dp3250(this, 48f)))
 
-        processingText = TextView(this).apply {
-            text = getString(R.string.capture_processing)
-            setTextColor(0xFFFFFFFF.toInt())
-            textSize = 16f
+        processingText = V6Style3250.title3250(this, getString(R.string.capture_processing)).apply {
             gravity = Gravity.CENTER
-            setPadding(0, (10f * density).toInt(), 0, 0)
         }
+        content.addView(processingText, LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.WRAP_CONTENT,
+            LinearLayout.LayoutParams.WRAP_CONTENT
+        ).apply { topMargin = V6Style3250.dp3250(this@StillCaptureActivity, 24f) })
 
-        card.addView(pb)
-        card.addView(processingText)
+        processingSub3250 = V6Style3250.body3250(this, "").apply { gravity = Gravity.CENTER }
+        content.addView(processingSub3250, LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.WRAP_CONTENT,
+            LinearLayout.LayoutParams.WRAP_CONTENT
+        ).apply { topMargin = V6Style3250.dp3250(this@StillCaptureActivity, 8f) })
 
-        val lp = FrameLayout.LayoutParams(
-            FrameLayout.LayoutParams.WRAP_CONTENT,
+        processingOverlay.addView(content, FrameLayout.LayoutParams(
+            FrameLayout.LayoutParams.MATCH_PARENT,
             FrameLayout.LayoutParams.WRAP_CONTENT
-        ).apply { gravity = Gravity.CENTER }
-
-        processingOverlay.addView(card, lp)
+        ).apply { gravity = Gravity.CENTER })
         root.addView(processingOverlay)
         processingOverlay.bringToFront()
+        UiInsets3250.applySystemBarsPadding3250(processingOverlay)
     }
 
-    private fun showProcessing(show: Boolean, message: String = getString(R.string.capture_processing)) {
+    private fun showProcessing(
+        show: Boolean,
+        message: String = getString(R.string.capture_processing),
+        detail3250: String = ""
+    ) {
         runOnUiThread {
+
             captureBusy3250 = show
+            if (!show) overlay.setShooting3250(false)
             processingText.text = message
-            processingOverlay.visibility = if (show) View.VISIBLE else View.GONE
+            processingSub3250.text = detail3250
+            processingSub3250.visibility = if (detail3250.isEmpty()) View.GONE else View.VISIBLE
+
+            processingOverlay.visibility =
+                if (show) {
+                    View.VISIBLE
+                } else {
+                    View.GONE
+                }
+
             btnCapturar.isEnabled =
-                !show && imageCapture != null
+                !show && imageCapture != null && (captureReady3250 || pendingFilForFront3250 != null)
         }
     }
-
     private fun checkPermissionAndStart() {
         if (ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA)
             == PackageManager.PERMISSION_GRANTED
