@@ -26,8 +26,8 @@ class OverlayGuide75View @JvmOverloads constructor(
         private const val CENTER_TOLERANCE3250 = 0.06
 
         /** Cu├ínto puede diferir el radio detectado del objetivo, en proporci├│n. Es la distancia a la hoja. */
-        // Igual que Jugoprex: coincidencia entre radios con tolerancia del 12 %.
-        private const val RADIUS_TOLERANCE3250 = 0.12
+        // Autocaptura mas estricta: radio dentro de +/-6 % de la guia nominal.
+        private const val RADIUS_TOLERANCE3250 = 0.06
 
     }
 
