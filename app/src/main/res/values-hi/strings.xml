@@ -11,13 +11,13 @@
     <string name="welcome_title">Precal DNP</string>
     <string name="welcome_sub">हम AI से लेंस कंटूर ट्रेस और नासोप्यूपिलरी दूरी (DNP) मापेंगे</string>
     <string name="welcome_view_instructions">निर्देश देखें</string>
-    <string name="instructions_title">फ़ोटो कैसे लें</string>
-    <string name="instructions_subtitle">कैप्चर से पहले 5 चरण</string>
-    <string name="instructions_step1">A4 गाइड को 100&#160;% पर प्रिंट करें (पेज पर फ़िट किए बिना) और जाँचें कि वृत्त 100&#160;mm का है।</string>
-    <string name="instructions_step2">Demolens को वृत्त के अंदर रखें और ठीक ऊपर से उसकी फ़ोटो लें।</string>
-    <string name="instructions_step3">अप्रत्यक्ष रोशनी का उपयोग करें और प्रतिबिंबों से बचें: Demolens पर छाया या चमक ट्रेसिंग को रोकती है।</string>
-    <string name="instructions_step4">यदि आकार गलत दिशा में है, तो परिणाम स्क्रीन पर रोटेशन नियंत्रण से उसे ठीक करें।</string>
-    <string name="instructions_step5">इसके बाद आप चेहरे पर DNP, फ़िटिंग ऊँचाई, ब्रिज और उपयोगी व्यास माप सकते हैं।</string>
+    <string name="instructions_title">Precal DNP का उपयोग कैसे करें</string>
+    <string name="instructions_subtitle">त्वरित मार्गदर्शिका: फ्रेम और चेहरे की माप</string>
+    <string name="instructions_step1">A4 गाइड को 100 % पर प्रिंट करें और 100 mm की रेखा जाँचें।</string>
+    <string name="instructions_step2">Demolens की बाहरी रेखा रंगें। उसे गोले में और फ्रेम को आयत में रखें।</string>
+    <string name="instructions_step3">सफेद गोलों को मिलाएँ। वे हल्के नीले होते ही बिना फ्लैश पहली फोटो अपने आप खिंचेगी।</string>
+    <string name="instructions_step4">फ्लैश के साथ दूसरी स्वचालित फोटो के लिए गोलों को फिर मिलाएँ।</string>
+    <string name="instructions_step5">स्क्रीन पर माप जाँचें।</string>
     <string name="instructions_body" formatted="false">A4 गाइड को 100% पर प्रिंट करें (100 mm वृत्त)। जांचें कि गाइड माप (100 mm) स्केल पर है। Demolens को वृत्त के अंदर रखें और फोटो लें। ऐप इसी संदर्भ से आकार ट्रेस करेगा। अप्रत्यक्ष रोशनी का उपयोग करना और प्रतिबिंबों से बचना बहुत महत्वपूर्ण है। Demolens पर रोशनी या छाया सही ट्रेसिंग रोकती है। मापों की जांच के लिए Demolens पर दिख रही जानकारी देखें और जरूरत होने पर अक्ष स्लाइडर से क्षैतिज दिशा ठीक करें। इसके बाद आप नासोप्यूपिलरी दूरी (DNP), फिटिंग हाइट, ब्रिज और लेंस प्रोसेस करने के लिए जरूरी उपयोगी व्यास माप सकेंगे।</string>
     <string name="instructions_download_pdf">गाइड देखें / प्रिंट करें</string>
     <string name="instructions_share_pdf">गाइड साझा करें</string>
@@ -333,8 +333,16 @@
     <string name="instructions_step_number_3">३</string>
     <string name="instructions_step_number_4">४</string>
     <string name="instructions_step_number_5">५</string>
+    <string name="instructions_step_number_9">9</string>
+    <string name="instructions_step_number_8">8</string>
+    <string name="instructions_step_number_7">7</string>
+    <string name="instructions_step_number_6">6</string>
     <!-- Eye presence selector: UI only -->
     <string name="capture_eye_presence_both">दोनों</string>
     <string name="capture_eye_presence_od">केवल OD</string>
     <string name="capture_eye_presence_oi">केवल OI</string>
+    <string name="instructions_step6">कार्य संख्या दर्ज करें।</string>
+    <string name="instructions_step7">मरीज के चेहरे की फोटो लें, फ्रेम सामान्य पहनने की स्थिति में हो।</string>
+    <string name="instructions_step8">BOX जाँचें और जरूरत हो तो सुधारें। ऑर्डर का विवरण भरना वैकल्पिक है।</string>
+    <string name="instructions_step9">OMA और PDF फ़ाइलें साझा करें।</string>
 </resources>
