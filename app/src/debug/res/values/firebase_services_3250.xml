@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Configuracion Firebase exclusiva para debug: com.dg.precaldnp.uitest.
+  Proyecto: precaldnp; el google-services.json tiene registrados los dos paquetes.
+  Se crean recursos equivalentes a los generados por google-services-plugin.
+  NO copiar el google_app_id de release: Android separa los dos paquetes.
+  Este archivo habilita inicializacion Firebase Analytics, no cuotas ni cobros.
+-->
+<resources>
+    <string name="google_app_id" translatable="false">1:94033472028:android:cd00ce66575fe89d604dd9</string>
+    <string name="gcm_defaultSenderId" translatable="false">94033472028</string>
+    <string name="google_api_key" translatable="false">AIzaSyB2MKM2B3h3iV9vQDWitTHVdN9FqtLtObY</string>
+    <string name="google_crash_reporting_api_key" translatable="false">AIzaSyB2MKM2B3h3iV9vQDWitTHVdN9FqtLtObY</string>
+    <string name="project_id" translatable="false">precaldnp</string>
+    <string name="google_storage_bucket" translatable="false">precaldnp.firebasestorage.app</string>
+</resources>
