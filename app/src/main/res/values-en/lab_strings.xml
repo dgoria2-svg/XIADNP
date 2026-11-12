@@ -21,4 +21,7 @@
     <string name="lab_pdf_vertex_abbr">Vertex R/L</string>
     <string name="lab_pdf_diam">Useful diam.</string>
     <string name="lab_pdf_eye">Eye</string>
+    <string name="lab_pdf_subtitle">Measurement and laboratory order</string>
+    <string name="lab_pdf_rx_title">PRESCRIPTION AND LAB MEASUREMENTS</string>
+    <string name="lab_pdf_footer">Precal DNP · Measurement and optical laboratory order</string>
 </resources>
