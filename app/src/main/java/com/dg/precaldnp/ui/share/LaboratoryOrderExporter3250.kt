@@ -89,9 +89,9 @@ object LaboratoryOrderExporter3250 {
         try {
             oma3250.writeText(omaText3250,Charsets.US_ASCII)
             val pdf3250=DnpPdfExporter3250.create3250(
-                ctx3250,corrected3250,order3250,image3250,flatFil3250,
-                work3250=work3250,omaText3250=omaText3250,
-                measuredResult3250=result3250
+                ctx3250,corrected3250,order3250,image3250,
+                flatFil3250 ?: sourceFil3250,
+                work3250=work3250,omaText3250=omaText3250
             ) ?: error("pdf_generation_failed")
             return oma3250 to pdf3250
         }catch(e3250:Exception) {
