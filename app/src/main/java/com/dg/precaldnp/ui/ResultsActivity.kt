@@ -55,6 +55,7 @@ class ResultsActivity : ComponentActivity() {
     private lateinit var btnShare: Button
     private lateinit var btnNext: Button
     private lateinit var btnAdjust3250: Button
+    private lateinit var btnLab3250: Button
     private var manualSessionPath3250: String? = null
     private var automaticBaseResult3250: MeasurementResult? = null
     private val manualEditLauncher3250 =
@@ -92,6 +93,7 @@ class ResultsActivity : ComponentActivity() {
             tvMetrics.text = buildMetricsText(corrected3250, orderId3250)
             bindMetricViews3250(corrected3250, orderId3250)
             btnShare.isEnabled = !sourceFilUri3250.isNullOrBlank()
+            btnLab3250.isEnabled = !sourceFilUri3250.isNullOrBlank()
         }
 
     private var orderId3250: String? = null
@@ -109,6 +111,7 @@ class ResultsActivity : ComponentActivity() {
         btnShare = findViewById(R.id.btnShare)
         btnNext = findViewById(R.id.btnNext)
         btnAdjust3250 = findViewById(R.id.btnAdjustBox3250)
+        btnLab3250 = findViewById(R.id.btnLaboratoryOrder3250)
         manualSessionPath3250 = savedInstanceState?.getString(STATE_MANUAL_SESSION_3250)
             ?:intent.getStringExtra(EXTRA_MANUAL_BOX_SESSION_3250)
 
@@ -190,6 +193,28 @@ class ResultsActivity : ComponentActivity() {
                     putExtra(ManualBoxActivity3250.EXTRA_ORIGINAL_RESULT_3250, base3250)
                 }
             )
+        }
+
+        btnLab3250.setOnClickListener {
+            val measured3250=result ?: return@setOnClickListener
+            val order3250=orderId3250?.trim().orEmpty()
+            if(!order3250.matches(Regex("^[0-9]+$"))) {
+                Toast.makeText(this,R.string.v6_order_first,Toast.LENGTH_LONG).show()
+                return@setOnClickListener
+            }
+            val filText3250=readSourceFilText3250()
+            if(filText3250.isNullOrBlank()) {
+                Toast.makeText(this,R.string.v6_no_shape,Toast.LENGTH_LONG).show()
+                return@setOnClickListener
+            }
+            startActivity(Intent(this,WorkDataActivity3250::class.java).apply {
+                putExtra(WorkDataActivity3250.EXTRA_ORDER_NUMBER_3250,order3250)
+                putExtra(WorkDataActivity3250.EXTRA_SHAPE_FIL_3250,filText3250)
+                putExtra(WorkDataActivity3250.EXTRA_FLAT_FIL_3250,
+                    readFilText3250(flatFilUri3250))
+                putExtra(WorkDataActivity3250.EXTRA_IMAGE_URI_3250,shareUri?.toString())
+                putExtra(WorkDataActivity3250.EXTRA_MEASUREMENT_3250,measured3250)
+            })
         }
 
         btnShare.setOnClickListener {
@@ -398,6 +423,8 @@ class ResultsActivity : ComponentActivity() {
 
         btnShare.isEnabled =
             (shareUri != null && currentResult3250 != null && !sourceFilUri3250.isNullOrBlank())
+        btnLab3250.isEnabled =
+            (currentResult3250 != null && !sourceFilUri3250.isNullOrBlank())
 
         btnNext.isEnabled = true
     }
