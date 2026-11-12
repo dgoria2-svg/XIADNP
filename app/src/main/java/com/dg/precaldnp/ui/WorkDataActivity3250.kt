@@ -3,6 +3,7 @@ package com.dg.precaldnp.ui
 import android.content.Intent
 import android.content.ClipData
 import android.net.Uri
+import android.util.Log
 import android.os.Build
 import android.content.res.ColorStateList
 import android.graphics.Color
@@ -375,7 +376,7 @@ class WorkDataActivity3250 : ComponentActivity() {
         addNumericRow3250(card3250, getString(R.string.v6_prism), "prism", true)
         addNumericRow3250(card3250, getString(R.string.v6_base), "base", false)
         addNumericRow3250(card3250, getString(R.string.v6_add), "add", true)
-        addNumericRow3250(card3250, getString(R.string.v6_ipd), "ipd", true)
+        addNumericRow3250(card3250, getString(R.string.lab_dnp), "ipd", true)
         addNumericRow3250(card3250, getString(R.string.lab_ocht), "ocht", true)
         addNumericRow3250(card3250, getString(R.string.lab_seg_height), "segHeight", true)
         card3250.addView(body3250(this,getString(R.string.lab_auto_prefill_note)).apply {
@@ -535,6 +536,14 @@ class WorkDataActivity3250 : ComponentActivity() {
         set3250(oiFields3250,"ipd",prefill3250.oi3250.dnpMm3250)
         set3250(odFields3250,"ocht",prefill3250.od3250.heightMm3250)
         set3250(oiFields3250,"ocht",prefill3250.oi3250.heightMm3250)
+        Log.i("DNP_LAB_PREFILL3250",
+            "odDnp=${prefill3250.od3250.dnpMm3250} oiDnp=${prefill3250.oi3250.dnpMm3250} " +
+            "odHeight=${prefill3250.od3250.heightMm3250} oiHeight=${prefill3250.oi3250.heightMm3250} " +
+            "odStatus=${finalMeasurement3250.metricStatusOd3250} " +
+            "oiStatus=${finalMeasurement3250.metricStatusOi3250} " +
+            "odSource=${finalMeasurement3250.metricSourceOd3250} " +
+            "oiSource=${finalMeasurement3250.metricSourceOi3250} " +
+            "provisional=${prefill3250.hasProvisional3250} missing=${prefill3250.hasMissing3250}")
         requiresPrefillConfirmation3250=prefill3250.hasProvisional3250
         val text3250=when {
             prefill3250.hasProvisional3250 && prefill3250.hasMissing3250 ->
