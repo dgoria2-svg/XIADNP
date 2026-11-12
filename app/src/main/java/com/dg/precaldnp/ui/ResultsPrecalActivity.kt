@@ -112,7 +112,9 @@ class ResultsPrecalActivity : ComponentActivity() {
             (intent.getSerializableExtra(com.dg.precaldnp.model.PrecalFrontalPrior3250.EXTRA_3250)
                     as? com.dg.precaldnp.model.PrecalFrontalPrior3250)
         }
-        UiInsets3250.applySystemBarsPadding3250(findViewById(R.id.rootResultsPrecal))
+        UiInsets3250.applySystemBarsPadding3250(
+            findViewById(R.id.rootResultsPrecal), applyIme3250 = true
+        )
 
         ivPhoto      = findViewById(R.id.ivPhoto)
         traceView    = findViewById(R.id.traceView)
