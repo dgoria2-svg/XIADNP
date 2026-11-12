@@ -65,6 +65,21 @@ internal object DnpLabSinglePagePdf3250 {
         c3250.drawText(value3250,x3250,y3250,p3250)
     }
 
+    private fun fitRightText3250(c3250:Canvas,value3250:String,
+                                 right3250:Float,y3250:Float,limit3250:Float,
+                                 initialSize3250:Float,minSize3250:Float,
+                                 color3250:Int,bold3250:Boolean) {
+        val p3250=paint3250(initialSize3250,color3250,bold3250).apply {
+            textAlign=Paint.Align.RIGHT
+        }
+        while(p3250.measureText(value3250)>limit3250 && p3250.textSize>minSize3250)
+            p3250.textSize=(p3250.textSize-.25f).coerceAtLeast(minSize3250)
+        require(p3250.measureText(value3250)<=limit3250) {
+            "lab_order_number_exceeds_header"
+        }
+        c3250.drawText(value3250,right3250,y3250,p3250)
+    }
+
     private fun pairValue3250(records3250:Map<String,String>,key3250:String,eye3250:Int):String =
         records3250[key3250]?.split(';')?.getOrNull(eye3250)
             ?.trim()?.takeIf {it.isNotEmpty()} ?: "-"
@@ -133,10 +148,10 @@ internal object DnpLabSinglePagePdf3250 {
             94f,39f,333f,21f,16f,NAVY,true)
         fitText3250(c3250,ctx3250.getString(R.string.lab_pdf_subtitle),
             94f,56f,333f,9.5f,8f,MUTED)
-        fitText3250(c3250,ctx3250.getString(R.string.pdf_job_number),
-            518f,30f,45f,7.5f,6.5f,MUTED,true)
-        fitText3250(c3250,order3250.orEmpty(),
-            535f,55f,28f,19f,13f,NAVY,true)
+        fitRightText3250(c3250,ctx3250.getString(R.string.lab_pdf_job),
+            561f,30f,96f,7.5f,6.5f,MUTED,true)
+        fitRightText3250(c3250,order3250.orEmpty(),
+            561f,55f,96f,19f,9f,NAVY,true)
         c3250.drawLine(34f,66f,561f,66f,stroke3250)
 
         // Form data. Use localized descriptions, never raw enum identifiers.
