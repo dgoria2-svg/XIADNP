@@ -11,13 +11,13 @@
     <string name="welcome_title">Precal DNP</string>
     <string name="welcome_sub">Nous mesurerons le tracé du contour du verre et la distance nasopupillaire (DNP) avec IA</string>
     <string name="welcome_view_instructions">Voir les instructions</string>
-    <string name="instructions_title">Comment prendre la photo</string>
-    <string name="instructions_subtitle">5 étapes avant la capture</string>
-    <string name="instructions_step1">Imprimez le guide A4 à 100&#160;% (sans ajuster à la page) et vérifiez que le cercle mesure 100&#160;mm.</string>
-    <string name="instructions_step2">Placez la Demolens dans le cercle et photographiez-la par le dessus.</string>
-    <string name="instructions_step3">Utilisez une lumière indirecte et évitez les reflets : les ombres ou reflets sur la Demolens empêchent le tracé.</string>
-    <string name="instructions_step4">Si la forme est mal orientée, corrigez-la avec la commande de rotation sur l’écran des résultats.</string>
-    <string name="instructions_step5">Vous pourrez ensuite mesurer sur le visage l’écart pupillaire, la hauteur de montage, le pont et le diamètre utile.</string>
+    <string name="instructions_title">Comment utiliser Precal DNP</string>
+    <string name="instructions_subtitle">Guide rapide : monture et mesures faciales</string>
+    <string name="instructions_step1">Imprimez le guide A4 à 100 % et vérifiez le trait de 100 mm.</string>
+    <string name="instructions_step2">Coloriez le contour de la Demolens. Placez-la dans le cercle et la monture dans le rectangle.</string>
+    <string name="instructions_step3">Alignez les cercles blancs. Quand ils deviennent cyan, la première photo est prise automatiquement sans flash.</string>
+    <string name="instructions_step4">Réalignez les cercles pour la deuxième prise automatique, avec flash.</string>
+    <string name="instructions_step5">Vérifiez les mesures affichées.</string>
     <string name="instructions_body" formatted="false">Imprimez le guide A4 à 100% (cercle de 100 mm). Vérifiez que la mesure guide (100 mm) est à l’échelle. Placez la Demolens dans le cercle et prenez la photo. L’application utilisera cette référence pour tracer la forme. Il est très important d’utiliser un éclairage indirect et d’éviter les reflets. Les lumières ou les ombres sur la Demolens empêchent un tracé correct. Vérifiez les informations visibles de la Demolens pour contrôler les mesures et, si nécessaire, corrigez l’orientation horizontale avec le curseur d’axe. Vous pourrez ensuite mesurer la distance nasopupillaire (DNP), la hauteur de montage, le pont et le diamètre utile nécessaires au traitement du verre.</string>
     <string name="instructions_download_pdf">Voir / imprimer le guide</string>
     <string name="instructions_share_pdf">Partager le guide</string>
@@ -333,8 +333,16 @@
     <string name="instructions_step_number_3">3</string>
     <string name="instructions_step_number_4">4</string>
     <string name="instructions_step_number_5">5</string>
+    <string name="instructions_step_number_9">9</string>
+    <string name="instructions_step_number_8">8</string>
+    <string name="instructions_step_number_7">7</string>
+    <string name="instructions_step_number_6">6</string>
     <!-- Eye presence selector: UI only -->
     <string name="capture_eye_presence_both">Les deux</string>
     <string name="capture_eye_presence_od">OD uniquement</string>
     <string name="capture_eye_presence_oi">OI uniquement</string>
+    <string name="instructions_step6">Attribuez un numéro de travail.</string>
+    <string name="instructions_step7">Photographiez le visage du patient avec la monture en position de port.</string>
+    <string name="instructions_step8">Vérifiez le BOX et ajustez-le si nécessaire. Vous pouvez aussi compléter la commande.</string>
+    <string name="instructions_step9">Partagez les fichiers OMA et PDF.</string>
 </resources>
