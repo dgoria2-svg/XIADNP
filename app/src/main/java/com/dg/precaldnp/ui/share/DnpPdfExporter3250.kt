@@ -220,13 +220,15 @@ object DnpPdfExporter3250 {
         }
         // Provenance tracks optician changes versus the original measurement.
         fun origin3250(current3250:Double?,measured3250:Double,
-                       status3250:String,source3250:String):String =
-            if(current3250==null) "-"
-            else if(measured3250.isFinite() &&
-                com.dg.precaldnp.ui.DnpMetricAuthority3250.ocular3250(status3250,source3250) &&
-                kotlin.math.abs(current3250-measured3250)<0.005)
+                       status3250:String,source3250:String):String {
+            if(current3250==null)return "-"
+            if(!measured3250.isFinite() ||
+                kotlin.math.abs(current3250-measured3250)>=0.005)
+                return ctx3250.getString(R.string.lab_source_manual)
+            return if(com.dg.precaldnp.ui.DnpMetricAuthority3250.ocular3250(status3250,source3250))
                 ctx3250.getString(R.string.lab_source_measurement)
-            else ctx3250.getString(R.string.lab_source_manual)
+            else ctx3250.getString(R.string.lab_source_provisional_confirmed)
+        }
         y3250+=7f
         row3250("Origen DNP",
             origin3250(work3250.odIpdMm3250,originallyMeasured3250?.dnpOdMm ?: Double.NaN,
