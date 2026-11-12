@@ -13,12 +13,12 @@
     <string name="welcome_view_instructions">View instructions</string>
     <string name="instructions_title">How to use Precal DNP</string>
     <string name="instructions_subtitle">Quick guide: frame and facial measurements</string>
-    <string name="instructions_step1">Print the A4 guide at 100% and check the 100 mm line.</string>
+    <string name="instructions_step1">Print the A4 guide at 100 % and check the 100 mm line.</string>
     <string name="instructions_step2">Color the Demolens outline. Place it in the circle and the frame in the rectangle.</string>
     <string name="instructions_step3">Align the white circles. When they turn cyan, the first photo is taken automatically without flash.</string>
     <string name="instructions_step4">Realign the circles for the second automatic capture, with flash.</string>
     <string name="instructions_step5">Check the measurements on screen.</string>
-    <string name="instructions_body" formatted="false">Print the A4 guide at 100% (100 mm circle). Check that the guide measurement (100 mm) is to scale. Place the Demolens inside the circle and take the photo. The app will use that reference to trace the shape. It is very important to use indirect lighting and avoid reflections. Lights or shadows on the Demolens prevent proper tracing. Check the visible information on the Demolens to verify measurements and, if needed, correct the horizontal orientation with the axis slider. You can then measure nasopupillary distance (DNP), fitting height, bridge and useful diameter needed to process the lens.</string>
+    <string name="instructions_body" formatted="false">Print the A4 guide at 100 % (100 mm circle). Check that the guide measurement (100 mm) is to scale. Place the Demolens inside the circle and take the photo. The app will use that reference to trace the shape. It is very important to use indirect lighting and avoid reflections. Lights or shadows on the Demolens prevent proper tracing. Check the visible information on the Demolens to verify measurements and, if needed, correct the horizontal orientation with the axis slider. You can then measure nasopupillary distance (DNP), fitting height, bridge and useful diameter needed to process the lens.</string>
     <string name="instructions_download_pdf">View / print guide</string>
     <string name="instructions_share_pdf">Share guide</string>
     <string name="instructions_accept">Accept</string>
@@ -113,7 +113,7 @@
     <string name="pdf_section_heights">Heights</string>
     <string name="pdf_section_diameter">Useful diameter</string>
     <string name="pdf_section_fil_projection">FIL projection</string>
-    <string name="pdf_fil_scale_note">1:1 scale · print at 100%</string>
+    <string name="pdf_fil_scale_note">1:1 scale · print at 100 %</string>
     <string name="pdf_frame_width">Width</string>
     <string name="pdf_frame_height">Height</string>
     <string name="pdf_frame_diagonal">Diagonal</string>
@@ -342,7 +342,7 @@
     <string name="capture_eye_presence_od">OD only</string>
     <string name="capture_eye_presence_oi">OI only</string>
     <string name="instructions_step6">Enter a job number.</string>
-    <string name="instructions_step7">Capture the patient's face with the frame in its normal wearing position.</string>
+    <string name="instructions_step7">Capture the patient face with the frame in its normal wearing position.</string>
     <string name="instructions_step8">Check the BOX and adjust it if needed. Optionally, complete the order details.</string>
     <string name="instructions_step9">Share the OMA and PDF.</string>
 </resources>
