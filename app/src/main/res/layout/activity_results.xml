@@ -287,6 +287,16 @@
             android:text="@string/results_adjust_box"
             android:textColor="@color/btn_outline_text" />
 
+        <Button
+            android:id="@+id/btnLaboratoryOrder3250"
+            style="@style/Widget.MedirDNP.Button"
+            android:layout_width="match_parent"
+            android:layout_height="50dp"
+            android:layout_marginTop="8dp"
+            android:background="@drawable/btn_primary"
+            android:text="@string/lab_open_button"
+            android:textColor="@color/md_on_primary" />
+
         <!-- Visible solo si no hay captura editable (falló un ojo) -->
         <TextView
             android:id="@+id/tvAdjustBoxUnavailable"
