@@ -11,13 +11,13 @@
     <string name="welcome_title">Precal DNP</string>
     <string name="welcome_sub">We will measure the lens outline trace and nasopupillary distance (DNP) using AI</string>
     <string name="welcome_view_instructions">View instructions</string>
-    <string name="instructions_title">How to take the photo</string>
-    <string name="instructions_subtitle">5 steps before capturing</string>
-    <string name="instructions_step1">Print the A4 guide at 100&#160;% (no fit-to-page) and check that the circle measures 100&#160;mm.</string>
-    <string name="instructions_step2">Place the Demolens inside the circle and photograph it from directly above.</string>
-    <string name="instructions_step3">Use indirect light and avoid reflections: shadows or glare on the Demolens prevent tracing.</string>
-    <string name="instructions_step4">If the shape is misaligned, fix it with the rotation control on the results screen.</string>
-    <string name="instructions_step5">Then you can measure PD, fitting height, bridge and minimum blank diameter on the face.</string>
+    <string name="instructions_title">How to use Precal DNP</string>
+    <string name="instructions_subtitle">Quick guide: frame and facial measurements</string>
+    <string name="instructions_step1">Print the A4 guide at 100% and check the 100 mm line.</string>
+    <string name="instructions_step2">Color the Demolens outline. Place it in the circle and the frame in the rectangle.</string>
+    <string name="instructions_step3">Align the white circles. When they turn cyan, the first photo is taken automatically without flash.</string>
+    <string name="instructions_step4">Realign the circles for the second automatic capture, with flash.</string>
+    <string name="instructions_step5">Check the measurements on screen.</string>
     <string name="instructions_body" formatted="false">Print the A4 guide at 100% (100 mm circle). Check that the guide measurement (100 mm) is to scale. Place the Demolens inside the circle and take the photo. The app will use that reference to trace the shape. It is very important to use indirect lighting and avoid reflections. Lights or shadows on the Demolens prevent proper tracing. Check the visible information on the Demolens to verify measurements and, if needed, correct the horizontal orientation with the axis slider. You can then measure nasopupillary distance (DNP), fitting height, bridge and useful diameter needed to process the lens.</string>
     <string name="instructions_download_pdf">View / print guide</string>
     <string name="instructions_share_pdf">Share guide</string>
@@ -333,8 +333,16 @@
     <string name="instructions_step_number_3">3</string>
     <string name="instructions_step_number_4">4</string>
     <string name="instructions_step_number_5">5</string>
+    <string name="instructions_step_number_9">9</string>
+    <string name="instructions_step_number_8">8</string>
+    <string name="instructions_step_number_7">7</string>
+    <string name="instructions_step_number_6">6</string>
     <!-- Eye presence selector: UI only -->
     <string name="capture_eye_presence_both">Both</string>
     <string name="capture_eye_presence_od">OD only</string>
     <string name="capture_eye_presence_oi">OI only</string>
+    <string name="instructions_step6">Enter a job number.</string>
+    <string name="instructions_step7">Capture the patient's face with the frame in its normal wearing position.</string>
+    <string name="instructions_step8">Check the BOX and adjust it if needed. Optionally, complete the order details.</string>
+    <string name="instructions_step9">Share the OMA and PDF.</string>
 </resources>
