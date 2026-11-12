@@ -5,6 +5,7 @@ import android.graphics.PointF
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import com.dg.precaldnp.analytics.PrecalAnalytics3250
 import android.os.Environment
 import android.text.Editable
 import android.text.TextWatcher
@@ -229,6 +230,7 @@ class ResultsPrecalActivity : ComponentActivity() {
 
                         // 3) Métricas visibles derivadas del mismo R.
                         updateMetricsUI()
+                        PrecalAnalytics3250.event3250(this, "precal_resultado_visible")
                         // 4) Auditoría física original BASE 4 / BASE 8.
                         runPhysicalPhotoProjectionAudit3250()
                     } finally {
@@ -282,6 +284,7 @@ class ResultsPrecalActivity : ComponentActivity() {
                 Toast.makeText(this, getString(R.string.results_toast_invalid_order), Toast.LENGTH_SHORT).show()
                 return@setOnClickListener
             }
+            PrecalAnalytics3250.event3250(this, "precal_guardar_intento")
             val uri = saveFilToDocuments(orderNum, stLocal)
             if (uri != null) {
                 lastFilUri = uri
@@ -298,12 +301,14 @@ class ResultsPrecalActivity : ComponentActivity() {
                 Toast.makeText(this, getString(R.string.results_toast_invalid_order), Toast.LENGTH_SHORT).show()
                 return@setOnClickListener
             }
+            PrecalAnalytics3250.event3250(this, "precal_compartir_intento")
             shareFil(orderNum, stLocal)
         }
 
         btnBack.setOnClickListener { confirmDiscardAndGoToWelcome3250() }
         onBackPressedDispatcher.addCallback(this) { confirmDiscardAndGoToWelcome3250() }
         btnDnp.setOnClickListener {
+            PrecalAnalytics3250.event3250(this, "face_iniciar_intento")
             val stLocal = shapeTrace
             if (stLocal == null) {
                 Toast.makeText(

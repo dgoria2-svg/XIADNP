@@ -6,6 +6,7 @@ import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
+import com.dg.precaldnp.analytics.PrecalAnalytics3250
 import android.widget.Button
 import android.widget.Toast
 import androidx.activity.ComponentActivity
@@ -36,11 +37,13 @@ class InstructionsActivity : ComponentActivity() {
 
         // Ver / "descargar" PDF (abre visor si existe)
         btnDownloadPdf.setOnClickListener {
+            PrecalAnalytics3250.event3250(this, "plantilla_pdf_abierta")
             openLocalPdf()
         }
 
         // Compartir PDF (WhatsApp, mail, imprimir, etc.)
         btnSharePdf.setOnClickListener {
+            PrecalAnalytics3250.event3250(this, "plantilla_pdf_compartida")
             shareLocalPdf()
         }
 

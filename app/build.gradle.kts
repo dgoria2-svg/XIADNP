@@ -70,6 +70,8 @@ dependencies {
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.robolectric:robolectric:4.13")
     implementation("com.android.billingclient:billing-ktx:9.1.0")
+    implementation(platform("com.google.firebase:firebase-bom:35.1.0"))
+    implementation("com.google.firebase:firebase-analytics")
     // ⚠️ Importante: NO mezcles "libs.androidx.camera.*" con strings con versión distinta.
     // Elegí uno solo (catálogo o hardcode) y que TODAS las camera-* tengan la MISMA versión.
 

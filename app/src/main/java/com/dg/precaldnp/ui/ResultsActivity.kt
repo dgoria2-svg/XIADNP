@@ -5,6 +5,7 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import com.dg.precaldnp.analytics.PrecalAnalytics3250
 import android.util.Log
 import android.view.View
 import android.widget.Button
@@ -170,6 +171,7 @@ class ResultsActivity : ComponentActivity() {
         )
 
         // 6) UI
+        if (result != null) PrecalAnalytics3250.event3250(this, "dnp_resultado_visible")
         bindUi(
             imgUri = imgUriForView,
             rawExtra = rawExtra,
@@ -179,6 +181,7 @@ class ResultsActivity : ComponentActivity() {
         btnAdjust3250.isEnabled =
             manualSessionPath3250?.let { File(it).isFile } == true
         btnAdjust3250.setOnClickListener {
+            PrecalAnalytics3250.event3250(this, "box_ajuste_abierto")
             val base3250 = automaticBaseResult3250
             val snapshot3250 = manualSessionPath3250
             if (base3250 == null || snapshot3250.isNullOrBlank() ||
@@ -196,6 +199,7 @@ class ResultsActivity : ComponentActivity() {
         }
 
         btnLab3250.setOnClickListener {
+            PrecalAnalytics3250.event3250(this, "laboratorio_abierto")
             val measured3250=result ?: return@setOnClickListener
             val order3250=orderId3250?.trim().orEmpty()
             if(!order3250.matches(Regex("^[0-9]+$"))) {
@@ -218,6 +222,7 @@ class ResultsActivity : ComponentActivity() {
         }
 
         btnShare.setOnClickListener {
+            PrecalAnalytics3250.event3250(this, "dnp_compartir_intento")
             val result3250 =
                 result
                     ?: return@setOnClickListener
@@ -344,6 +349,7 @@ class ResultsActivity : ComponentActivity() {
                     clipData = clip3250
                 }
 
+            PrecalAnalytics3250.event3250(this, "compartir_abierto", "tipo", "dnp_pdf_oma")
             startActivity(
                 Intent.createChooser(
                     shareIntent3250,
