@@ -92,5 +92,21 @@ class LaboratoryOrderExporter3250Test {
             measured3250(),work3250,"1006",fil3250)
         assertFalse(oma3250.lines().any {it.startsWith("IPD=")})
         assertFalse(oma3250.lines().any {it.startsWith("OCHT=")})
+        assertFalse(oma3250.lines().any {it.startsWith("SPH=")})
+        assertFalse(oma3250.lines().any {it.startsWith("CYL=")})
+        assertFalse(oma3250.lines().any {it.startsWith("AX=")})
+        assertFalse(oma3250.lines().any {it.startsWith("PRVM=")})
     }
+
+    @Test fun prescriptionForSingleEyeDoesNotInventSecondSide3250() {
+        val work3250=WorkDataDraft3250(
+            laboratoryName3250="Lab",bridgeMm3250=17.0,
+            odSphere3250=-2.25,odCylinder3250=-0.75,odAxis3250=95
+        )
+        val oma3250=LaboratoryOrderExporter3250.buildOma3250(
+            measured3250(),work3250,"1007",fil3250)
+        assertTrue(oma3250.contains("SPH=-2.25;\r\n"))
+        assertTrue(oma3250.contains("CYL=-0.75;\r\n"))
+        assertTrue(oma3250.contains("AX=95;\r\n"))
+        assertFalse(oma3250.contains("SPH=-2.25;0.00"))
 }
