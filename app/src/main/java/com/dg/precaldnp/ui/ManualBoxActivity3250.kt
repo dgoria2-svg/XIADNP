@@ -17,6 +17,7 @@ import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.activity.ComponentActivity
+import androidx.core.content.ContextCompat
 import com.dg.precaldnp.model.MeasurementResult
 import com.dg.precaldnp.R
 import kotlin.math.*
@@ -57,6 +58,25 @@ class ManualBoxActivity3250 : ComponentActivity() {
     private var running3250 = false
 
     private fun eye3250() = if(selected3250 == "OD") s3250.od else s3250.oi
+    private fun dp3250(value3250:Int) =
+        (value3250*resources.displayMetrics.density).roundToInt()
+    private fun uiColor3250(colorRes3250:Int) = ContextCompat.getColor(this,colorRes3250)
+
+    // Reuse the same palette and rounded button assets as the Results screens.
+    // UI-only: no BOX coordinates, scale, FIL or gesture calculations are changed.
+    private fun styleManualButton3250(button3250:Button, primary3250:Boolean=false,
+                                      secondary3250:Boolean=false) {
+        button3250.backgroundTintList=null
+        button3250.setBackgroundResource(when {
+            primary3250 -> R.drawable.btn_primary
+            secondary3250 -> R.drawable.btn_secondary
+            else -> R.drawable.btn_outline
+        })
+        button3250.setTextColor(uiColor3250(
+            if(primary3250 || secondary3250) R.color.md_on_primary
+            else R.color.md_primary_press
+        ))
+    }
     private fun makeButton3250(text:String, click:()->Unit):Button =
         Button(this).apply {
             this.text=text
@@ -65,9 +85,9 @@ class ManualBoxActivity3250 : ComponentActivity() {
             isSingleLine=false
             maxLines=2
             minWidth=0
-            minimumHeight=(48f*resources.displayMetrics.density).roundToInt()
-            val pad3250=(3f*resources.displayMetrics.density).roundToInt()
-            setPadding(pad3250,0,pad3250,0)
+            minimumHeight=dp3250(48)
+            setPadding(dp3250(6),0,dp3250(6),0)
+            styleManualButton3250(this)
             setOnClickListener { click() }
         }
 
@@ -91,7 +111,8 @@ class ManualBoxActivity3250 : ComponentActivity() {
 
         val root=LinearLayout(this).apply {
             orientation=LinearLayout.VERTICAL
-            setPadding(8,8,8,8)
+            setPadding(dp3250(12),dp3250(8),dp3250(12),dp3250(8))
+            setBackgroundColor(uiColor3250(R.color.md_primary_soft))
         }
         val title=TextView(this).apply {
             text=when {
@@ -99,29 +120,53 @@ class ManualBoxActivity3250 : ComponentActivity() {
                 s3250.odReal && !s3250.oiReal -> getString(R.string.manual_title_od_only)
                 else -> getString(R.string.manual_title_both)
             }
-            textSize=17f
-            setPadding(6,7,6,7)
+            textSize=18f
+            typeface=android.graphics.Typeface.create("sans-serif-medium",
+                android.graphics.Typeface.NORMAL)
+            gravity=android.view.Gravity.CENTER
+            setTextColor(uiColor3250(R.color.md_primary_press))
+            setPadding(dp3250(6),dp3250(6),dp3250(6),dp3250(10))
         }
         root.addView(title)
-        val eyesRow=LinearLayout(this)
+        val eyesRow=LinearLayout(this).apply {
+            setBackgroundResource(R.drawable.bg_card)
+            setPadding(dp3250(6),dp3250(6),dp3250(6),dp3250(6))
+        }
         btnOd3250=makeButton3250(getString(R.string.manual_eye_od)){chooseEye3250("OD")}
         btnOi3250=makeButton3250(getString(R.string.manual_eye_oi)){chooseEye3250("OI")}
         eyesRow.addView(btnOd3250,LinearLayout.LayoutParams(0,-2,1f))
         eyesRow.addView(btnOi3250,LinearLayout.LayoutParams(0,-2,1f))
-        root.addView(eyesRow)
+        root.addView(eyesRow,LinearLayout.LayoutParams(-1,-2).apply {
+            bottomMargin=dp3250(8)
+        })
         status3250=TextView(this).apply{
-            textSize=15f
-            setPadding(5,6,5,6)
+            textSize=14f
+            setTextColor(uiColor3250(R.color.md_on_surface))
+            setBackgroundResource(R.drawable.bg_card)
+            setPadding(dp3250(12),dp3250(9),dp3250(12),dp3250(9))
         }
-        root.addView(status3250)
+        root.addView(status3250,LinearLayout.LayoutParams(-1,-2).apply {
+            bottomMargin=dp3250(8)
+        })
         screen3250=ManualBoxView3250()
-        root.addView(screen3250,LinearLayout.LayoutParams(-1,0,1f))
+        val imageCard3250=android.widget.FrameLayout(this).apply {
+            setBackgroundResource(R.drawable.bg_card)
+            setPadding(dp3250(5),dp3250(5),dp3250(5),dp3250(5))
+            addView(screen3250,android.widget.FrameLayout.LayoutParams(-1,-1))
+        }
+        root.addView(imageCard3250,LinearLayout.LayoutParams(-1,0,1f).apply {
+            bottomMargin=dp3250(8)
+        })
         // A bounded scrollable control tray guarantees access to every action
         // without pushing the optical canvas or navigation controls off screen.
-        val controlsLayout3250=LinearLayout(this).apply { orientation=LinearLayout.VERTICAL }
+        val controlsLayout3250=LinearLayout(this).apply {
+            orientation=LinearLayout.VERTICAL
+            setPadding(dp3250(8),dp3250(8),dp3250(8),dp3250(8))
+        }
         val controlsScroll3250=android.widget.ScrollView(this).apply {
             isFillViewport=false
             isVerticalScrollBarEnabled=true
+            setBackgroundResource(R.drawable.bg_card)
         }
         val rowBars=LinearLayout(this)
         listOf(
@@ -155,6 +200,7 @@ class ManualBoxActivity3250 : ComponentActivity() {
         arrowHint3250=TextView(this).apply{
             text=getString(R.string.manual_step_per_tap)
             textSize=14f
+            setTextColor(uiColor3250(R.color.md_on_surface))
             gravity=android.view.Gravity.CENTER
         }
         arrows3250.addView(btnPrevious3250,LinearLayout.LayoutParams(0,-2,1f))
@@ -165,13 +211,17 @@ class ManualBoxActivity3250 : ComponentActivity() {
         val rowActions=LinearLayout(this)
         rowActions.addView(makeButton3250(getString(R.string.manual_restore_eye)){resetEye3250()},
             LinearLayout.LayoutParams(0,-2,1f))
-        rowActions.addView(makeButton3250(getString(R.string.manual_confirm_eye)){validateEye3250()},
+        rowActions.addView(makeButton3250(getString(R.string.manual_confirm_eye)){
+            validateEye3250()
+        }.apply { styleManualButton3250(this,secondary3250=true) },
             LinearLayout.LayoutParams(0,-2,1f))
         controlsLayout3250.addView(rowActions)
         val rowEnd=LinearLayout(this)
         rowEnd.addView(makeButton3250(getString(R.string.manual_cancel)){setResult(RESULT_CANCELED);finish()},
             LinearLayout.LayoutParams(0,-2,1f))
-        btnApply3250=makeButton3250(getString(R.string.manual_apply_recalculate)){apply3250()}
+        btnApply3250=makeButton3250(getString(R.string.manual_apply_recalculate)){
+            apply3250()
+        }.apply { styleManualButton3250(this,primary3250=true) }
         rowEnd.addView(btnApply3250,LinearLayout.LayoutParams(0,-2,1f))
         controlsLayout3250.addView(rowEnd)
         controlsScroll3250.addView(controlsLayout3250)
@@ -255,8 +305,19 @@ class ManualBoxActivity3250 : ComponentActivity() {
             getString(R.string.manual_move_horizontal)
         else getString(R.string.manual_move_vertical)
 
+        // The selected eye/bar is distinguishable without shrinking unreadable text.
+        btnOd3250.setBackgroundResource(
+            if(selected3250=="OD") R.drawable.bg_pill_od else R.drawable.btn_outline
+        )
+        btnOi3250.setBackgroundResource(
+            if(selected3250=="OI") R.drawable.bg_pill_oi else R.drawable.btn_outline
+        )
         barButtons3250.forEach { (name3250,button3250) ->
-            button3250.alpha=if(name3250==bar3250)1f else 0.55f
+            button3250.setBackgroundResource(
+                if(name3250==bar3250) R.drawable.bg_card_highlight
+                else R.drawable.btn_outline
+            )
+            button3250.alpha=if(running3250)0.7f else 1f
             button3250.isEnabled=!running3250
         }
         btnPrevious3250.isEnabled=!running3250
