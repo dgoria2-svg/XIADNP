@@ -37,6 +37,12 @@
             </intent-filter>
         </activity>
 
+        <!-- Consulta de planes (sin checkout hasta validar compras en servidor) -->
+        <activity
+            android:name="com.dg.precaldnp.ui.PlansActivity3250"
+            android:exported="false"
+            android:screenOrientation="portrait" />
+
         <!-- Instrucciones -->
         <activity
             android:name="com.dg.precaldnp.ui.InstructionsActivity"

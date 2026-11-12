@@ -1,0 +1,172 @@
+package com.dg.precaldnp.ui
+
+import android.os.Bundle
+import android.util.Log
+import android.widget.Button
+import android.widget.TextView
+import android.widget.Toast
+import androidx.activity.ComponentActivity
+import com.android.billingclient.api.BillingClient
+import com.android.billingclient.api.BillingClientStateListener
+import com.android.billingclient.api.BillingResult
+import com.android.billingclient.api.PendingPurchasesParams
+import com.android.billingclient.api.ProductDetails
+import com.android.billingclient.api.QueryProductDetailsParams
+import com.dg.precaldnp.R
+import com.dg.precaldnp.analytics.PrecalAnalytics3250
+import com.dg.precaldnp.monetization.PlansCatalog3250
+import com.dg.precaldnp.monetization.PrecalTrialUsage3250
+
+/**
+ * Pantalla informativa y consulta REAL de planes en Play.
+ * El checkout NO está conectado: sin validación de servidor sería irresponsable
+ * cobrar al usuario. No simular derechos de compra con el estado del dispositivo.
+ */
+class PlansActivity3250 : ComponentActivity() {
+    private val buttons3250 = mutableMapOf<Pair<String, String>, Button>()
+    private lateinit var billingClient3250: BillingClient
+    private lateinit var trial3250: TextView
+    private lateinit var status3250: TextView
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        setContentView(R.layout.activity_plans_3250)
+        UiInsets3250.applySystemBarsPadding3250(findViewById(R.id.rootPlans3250))
+        trial3250 = findViewById(R.id.tvTrial3250)
+        status3250 = findViewById(R.id.tvPlayStatus3250)
+
+        buttons3250[PlansCatalog3250.PRECAL_PRODUCT_3250 to PlansCatalog3250.MONTHLY_BASE_3250] =
+            findViewById(R.id.btnPrecalMonthly3250)
+        buttons3250[PlansCatalog3250.PRECAL_PRODUCT_3250 to PlansCatalog3250.ANNUAL_BASE_3250] =
+            findViewById(R.id.btnPrecalAnnual3250)
+        buttons3250[PlansCatalog3250.COMPLETE_PRODUCT_3250 to PlansCatalog3250.MONTHLY_BASE_3250] =
+            findViewById(R.id.btnCompleteMonthly3250)
+        buttons3250[PlansCatalog3250.COMPLETE_PRODUCT_3250 to PlansCatalog3250.ANNUAL_BASE_3250] =
+            findViewById(R.id.btnCompleteAnnual3250)
+
+        buttons3250.forEach { (_, button3250) ->
+            button3250.setOnClickListener {
+                // La pantalla es consulta de oferta: no iniciar compra sin backend seguro.
+                PrecalAnalytics3250.event3250(this, "plan_seleccionado")
+                Toast.makeText(this, R.string.plans_not_purchasable, Toast.LENGTH_LONG).show()
+            }
+        }
+        findViewById<Button>(R.id.btnPlansClose3250).setOnClickListener { finish() }
+        PrecalAnalytics3250.event3250(this, "planes_abiertos")
+        showTrial3250()
+        connectToPlay3250()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        if (::trial3250.isInitialized) showTrial3250()
+    }
+
+    private fun showTrial3250() {
+        val precal3250 = PrecalTrialUsage3250.snapshot3250(
+            this, PrecalTrialUsage3250.Type3250.PRECAL
+        )
+        val dnp3250 = PrecalTrialUsage3250.snapshot3250(
+            this, PrecalTrialUsage3250.Type3250.DNP
+        )
+        trial3250.text = getString(
+            R.string.plans_trial_remaining_fmt, precal3250.remaining3250, dnp3250.remaining3250
+        )
+    }
+
+    private fun connectToPlay3250() {
+        billingClient3250 = BillingClient.newBuilder(this)
+            .setListener { _, _ -> Unit } // No hay compras iniciadas desde esta pantalla.
+            .enablePendingPurchases(
+                PendingPurchasesParams.newBuilder().enableOneTimeProducts().build()
+            )
+            .enableAutoServiceReconnection()
+            .build()
+
+        billingClient3250.startConnection(object : BillingClientStateListener {
+            override fun onBillingSetupFinished(result3250: BillingResult) {
+                if (result3250.responseCode == BillingClient.BillingResponseCode.OK) {
+                    queryPlans3250()
+                } else {
+                    showPlayFailure3250(result3250.responseCode)
+                }
+            }
+
+            override fun onBillingServiceDisconnected() {
+                showPlayFailure3250(BillingClient.BillingResponseCode.SERVICE_DISCONNECTED)
+            }
+        })
+    }
+
+    private fun queryPlans3250() {
+        val params3250 = QueryProductDetailsParams.newBuilder()
+            .setProductList(
+                listOf(
+                    PlansCatalog3250.PRECAL_PRODUCT_3250,
+                    PlansCatalog3250.COMPLETE_PRODUCT_3250
+                ).map { productId3250 ->
+                    QueryProductDetailsParams.Product.newBuilder()
+                        .setProductId(productId3250)
+                        .setProductType(BillingClient.ProductType.SUBS)
+                        .build()
+                }
+            ).build()
+
+        billingClient3250.queryProductDetailsAsync(params3250) { result3250, productResult3250 ->
+            if (result3250.responseCode != BillingClient.BillingResponseCode.OK) {
+                showPlayFailure3250(result3250.responseCode)
+                return@queryProductDetailsAsync
+            }
+
+            val prices3250 = mutableMapOf<Pair<String, String>, String>()
+            val basePlans3250 = setOf(
+                PlansCatalog3250.MONTHLY_BASE_3250, PlansCatalog3250.ANNUAL_BASE_3250
+            )
+            for (product3250: ProductDetails in productResult3250.productDetailsList) {
+                for (offer3250 in product3250.subscriptionOfferDetails.orEmpty()) {
+                    if (offer3250.offerId != null || offer3250.basePlanId !in basePlans3250) {
+                        continue
+                    }
+                    val paid3250 = offer3250.pricingPhases.pricingPhaseList.lastOrNull()
+                        ?: continue
+                    if (paid3250.priceAmountMicros <= 0L) continue
+                    prices3250[product3250.productId to offer3250.basePlanId] =
+                        paid3250.formattedPrice
+                }
+            }
+            runOnUiThread {
+                if (isFinishing || isDestroyed) return@runOnUiThread
+                for ((key3250, price3250) in prices3250) {
+                    buttons3250[key3250]?.text = getString(
+                        if (key3250.second == PlansCatalog3250.MONTHLY_BASE_3250)
+                            R.string.plans_month_price_fmt else R.string.plans_year_price_fmt,
+                        price3250
+                    )
+                }
+                status3250.setText(
+                    if (prices3250.size == 4) R.string.plans_play_prices_loaded
+                    else R.string.plans_play_missing
+                )
+                PrecalAnalytics3250.event3250(
+                    this, "planes_play_consultados", "ofertas", prices3250.size.toString()
+                )
+                Log.i("PLANS_PLAY3250", "basePlansLoaded=" + prices3250.size +
+                    "/4 products=" + productResult3250.productDetailsList.size)
+            }
+        }
+    }
+
+    private fun showPlayFailure3250(code3250: Int) {
+        Log.w("PLANS_PLAY3250", "Google Play service status=" + code3250)
+        runOnUiThread {
+            if (!isFinishing && !isDestroyed) {
+                status3250.setText(R.string.plans_play_missing)
+            }
+        }
+    }
+
+    override fun onDestroy() {
+        if (::billingClient3250.isInitialized) billingClient3250.endConnection()
+        super.onDestroy()
+    }
+}

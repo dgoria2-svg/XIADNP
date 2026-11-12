@@ -77,6 +77,16 @@
             android:text="@string/welcome_view_instructions" />
 
         <Button
+            android:id="@+id/btnPlans3250"
+            style="@style/Widget.MedirDNP.Button"
+            android:layout_width="match_parent"
+            android:layout_height="44dp"
+            android:layout_marginTop="8dp"
+            android:background="@drawable/btn_outline"
+            android:textColor="?attr/colorPrimary"
+            android:text="@string/plans_open" />
+
+        <Button
             android:id="@+id/btnRight"
             style="@style/Widget.MedirDNP.Button"
             android:layout_width="match_parent"

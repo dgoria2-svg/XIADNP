@@ -30,6 +30,7 @@ class WelcomeActivity : ComponentActivity() {
         val tvSub   = findViewById<TextView>(R.id.tvSub)
         val btnLeft = findViewById<Button>(R.id.btnLeft)
         val btnRight= findViewById<Button>(R.id.btnRight)
+        val btnPlans3250 = findViewById<Button>(R.id.btnPlans3250)
 
         tvTitle.text = getString(R.string.welcome_title)
         tvSub.text   = getString(R.string.welcome_sub)
@@ -37,6 +38,10 @@ class WelcomeActivity : ComponentActivity() {
         // Etiquetas fijas: Ver instrucciones / Continuar
         btnLeft.text  = getString(R.string.welcome_view_instructions)
         btnRight.text = getString(R.string.common_continue)
+
+        btnPlans3250.setOnClickListener {
+            startActivity(Intent(this, PlansActivity3250::class.java))
+        }
 
         // Ver instrucciones (el usuario acepta ahí)
         btnLeft.setOnClickListener {
