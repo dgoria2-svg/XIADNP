@@ -53,6 +53,7 @@
 
         <activity
             android:name="com.dg.precaldnp.ui.ResultsPrecalActivity"
+            android:windowSoftInputMode="adjustResize"
             android:exported="false"
             android:label="@string/results_precal_title"
             android:screenOrientation="portrait" />
