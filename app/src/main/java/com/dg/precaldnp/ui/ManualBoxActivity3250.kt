@@ -61,7 +61,7 @@ class ManualBoxActivity3250 : ComponentActivity() {
         Button(this).apply {
             this.text=text
             textSize=12.5f
-            isAllCaps=false
+            setAllCaps(false)
             isSingleLine=false
             maxLines=2
             minWidth=0
