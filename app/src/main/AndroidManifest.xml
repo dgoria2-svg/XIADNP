@@ -7,9 +7,6 @@
     <uses-permission
         android:name="android.permission.WRITE_EXTERNAL_STORAGE"
         android:maxSdkVersion="28" />
-    <!-- Si vas a leer de galería en Android 13+/14+, usá UNO -->
-    <uses-permission android:name="android.permission.READ_MEDIA_IMAGES" />
-    <!-- <uses-permission android:name="android.permission.READ_MEDIA_VISUAL_USER_SELECTED" /> -->
 
     <!-- Cámara no obligatoria para instalar -->
     <uses-feature
