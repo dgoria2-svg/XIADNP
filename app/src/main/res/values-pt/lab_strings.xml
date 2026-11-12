@@ -14,15 +14,11 @@
     <string name="lab_lab_order_subtitle">Receita, medidas e dados do trabalho</string>
     <string name="lab_oma_appendix_title">Anexo técnico: OMA completo</string>
     <string name="lab_oma_appendix_note">Transcrição completa do OMA gerado para este pedido.</string>
-    <string name="lab_source_manual">Entrada / correção manual</string>
-    <string name="lab_source_measurement">Medição Precal DNP</string>
     <string name="lab_eye_unavailable">Sem medida</string>
-    <string name="lab_prefill_missing">DNP ou altura indisponível nos resultados: informe somente o que mediu. Não serão inventados valores.</string>
-    <string name="lab_prefill_provisional">Os valores disponíveis de DNP/altura foram preenchidos, mas ainda não têm validação óptica independente. Revise antes de compartilhar.</string>
-    <string name="lab_prefill_provisional_and_missing">Os valores numéricos disponíveis foram preenchidos; alguns precisam de revisão e outros estão ausentes.</string>
-    <string name="lab_prefill_verified">DNP e alturas validadas disponíveis foram preenchidas automaticamente.</string>
-    <string name="lab_confirm_unverified">Revisei e confirmo as medidas calculadas não validadas antes de enviá-las ao laboratório.</string>
-    <string name="lab_confirm_required">Revise e confirme explicitamente as medidas não validadas antes de exportar.</string>
-    <string name="lab_source_provisional_confirmed">Cálculo provisório confirmado pelo óptico</string>
     <string name="lab_dnp">DNP</string>
+    <string name="lab_pdf_photo">Captura facial</string>
+    <string name="lab_pdf_fil_preview">FIL - Vista esquemática (fora de escala)</string>
+    <string name="lab_pdf_vertex_abbr">Vértice OD/OE</string>
+    <string name="lab_pdf_diam">Diâm. útil</string>
+    <string name="lab_pdf_eye">Olho</string>
 </resources>
