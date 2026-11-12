@@ -24,4 +24,5 @@
     <string name="lab_confirm_unverified">I reviewed and confirm the unverified calculated measurements before sending them to the laboratory.</string>
     <string name="lab_confirm_required">Review and explicitly confirm unverified values before exporting.</string>
     <string name="lab_source_provisional_confirmed">Provisional calculation confirmed by optician</string>
+    <string name="lab_dnp">Monocular PD</string>
 </resources>
