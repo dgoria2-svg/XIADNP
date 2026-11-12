@@ -11,13 +11,13 @@
     <string name="welcome_title">Precal DNP</string>
     <string name="welcome_sub">我们将使用 AI 测量镜片轮廓轨迹和鼻瞳距 (DNP)</string>
     <string name="welcome_view_instructions">查看说明</string>
-    <string name="instructions_title">如何拍摄照片</string>
-    <string name="instructions_subtitle">拍摄前的 5 个步骤</string>
-    <string name="instructions_step1">以 100&#160;% 比例打印 A4 指南（不要缩放至页面），并确认圆的直径为 100&#160;mm。</string>
-    <string name="instructions_step2">将 Demolens 放在圆圈内，从正上方拍摄。</string>
-    <string name="instructions_step3">使用间接光线并避免反光：Demolens 上的阴影或反光会导致无法描边。</string>
-    <string name="instructions_step4">如果形状方向不正，请在结果页面使用旋转控件进行校正。</string>
-    <string name="instructions_step5">之后即可在脸部测量单眼瞳距、配镜高度、鼻梁宽度和有效直径。</string>
+    <string name="instructions_title">如何使用 Precal DNP</string>
+    <string name="instructions_subtitle">快速指南：镜架与面部测量</string>
+    <string name="instructions_step1">以 100 % 比例打印 A4 参考纸，并核对 100 mm 标线。</string>
+    <string name="instructions_step2">给 Demolens 的轮廓着色。将其放入圆圈，镜架放入矩形框。</string>
+    <string name="instructions_step3">对齐白色圆圈。圆圈变成青色时，会自动拍摄第一张无闪光灯照片。</string>
+    <string name="instructions_step4">重新对齐圆圈，自动拍摄第二张照片，此次使用闪光灯。</string>
+    <string name="instructions_step5">检查屏幕上的测量结果。</string>
     <string name="instructions_body" formatted="false">请以 100% 打印 A4 指南（100 mm 圆）。确认指南测量值（100 mm）符合比例。将 Demolens 放在圆内并拍照。应用将使用该参考来追踪形状。请务必使用间接照明并避免反光。Demolens 上的强光或阴影会影响正确追踪。请检查 Demolens 上可见的信息以核对测量值；如有需要，请使用轴位滑块校正水平方向。之后可测量鼻瞳距 (DNP)、装配高度、鼻梁和处理镜片所需的有效直径。</string>
     <string name="instructions_download_pdf">查看 / 打印指南</string>
     <string name="instructions_share_pdf">分享指南</string>
@@ -333,8 +333,16 @@
     <string name="instructions_step_number_3">三</string>
     <string name="instructions_step_number_4">四</string>
     <string name="instructions_step_number_5">五</string>
+    <string name="instructions_step_number_9">9</string>
+    <string name="instructions_step_number_8">8</string>
+    <string name="instructions_step_number_7">7</string>
+    <string name="instructions_step_number_6">6</string>
     <!-- Eye presence selector: UI only -->
     <string name="capture_eye_presence_both">双眼</string>
     <string name="capture_eye_presence_od">仅 OD</string>
     <string name="capture_eye_presence_oi">仅 OI</string>
+    <string name="instructions_step6">填写工单编号。</string>
+    <string name="instructions_step7">让患者正常佩戴镜架，拍摄患者面部。</string>
+    <string name="instructions_step8">检查 BOX，必要时调整。可选择补充订单信息。</string>
+    <string name="instructions_step9">分享 OMA 和 PDF 文件。</string>
 </resources>
