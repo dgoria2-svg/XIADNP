@@ -60,8 +60,14 @@ class ManualBoxActivity3250 : ComponentActivity() {
     private fun makeButton3250(text:String, click:()->Unit):Button =
         Button(this).apply {
             this.text=text
-            textSize=11f
-            setPadding(2,0,2,0)
+            textSize=12.5f
+            isAllCaps=false
+            isSingleLine=false
+            maxLines=2
+            minWidth=0
+            minimumHeight=(48f*resources.displayMetrics.density).roundToInt()
+            val pad3250=(3f*resources.displayMetrics.density).roundToInt()
+            setPadding(pad3250,0,pad3250,0)
             setOnClickListener { click() }
         }
 
@@ -110,6 +116,13 @@ class ManualBoxActivity3250 : ComponentActivity() {
         root.addView(status3250)
         screen3250=ManualBoxView3250()
         root.addView(screen3250,LinearLayout.LayoutParams(-1,0,1f))
+        // A bounded scrollable control tray guarantees access to every action
+        // without pushing the optical canvas or navigation controls off screen.
+        val controlsLayout3250=LinearLayout(this).apply { orientation=LinearLayout.VERTICAL }
+        val controlsScroll3250=android.widget.ScrollView(this).apply {
+            isFillViewport=false
+            isVerticalScrollBarEnabled=true
+        }
         val rowBars=LinearLayout(this)
         listOf(
             "SUPERIOR" to R.string.manual_bar_top_short,
@@ -123,7 +136,7 @@ class ManualBoxActivity3250 : ComponentActivity() {
             barButtons3250[name]=button3250
             rowBars.addView(button3250,LinearLayout.LayoutParams(0,-2,1f))
         }
-        root.addView(rowBars)
+        controlsLayout3250.addView(rowBars)
 
         // Flechas grandes: las barras verticales se mueven en X,
         // y las barras horizontales solamente en Y. Paso fino = 0,2 mm.
@@ -147,21 +160,25 @@ class ManualBoxActivity3250 : ComponentActivity() {
         arrows3250.addView(btnPrevious3250,LinearLayout.LayoutParams(0,-2,1f))
         arrows3250.addView(arrowHint3250,LinearLayout.LayoutParams(0,-2,1.35f))
         arrows3250.addView(btnNext3250,LinearLayout.LayoutParams(0,-2,1f))
-        root.addView(arrows3250)
+        controlsLayout3250.addView(arrows3250)
 
         val rowActions=LinearLayout(this)
         rowActions.addView(makeButton3250(getString(R.string.manual_restore_eye)){resetEye3250()},
             LinearLayout.LayoutParams(0,-2,1f))
         rowActions.addView(makeButton3250(getString(R.string.manual_confirm_eye)){validateEye3250()},
             LinearLayout.LayoutParams(0,-2,1f))
-        root.addView(rowActions)
+        controlsLayout3250.addView(rowActions)
         val rowEnd=LinearLayout(this)
         rowEnd.addView(makeButton3250(getString(R.string.manual_cancel)){setResult(RESULT_CANCELED);finish()},
             LinearLayout.LayoutParams(0,-2,1f))
         btnApply3250=makeButton3250(getString(R.string.manual_apply_recalculate)){apply3250()}
         rowEnd.addView(btnApply3250,LinearLayout.LayoutParams(0,-2,1f))
-        root.addView(rowEnd)
+        controlsLayout3250.addView(rowEnd)
+        controlsScroll3250.addView(controlsLayout3250)
+        val controlsHeight3250=(resources.displayMetrics.heightPixels*0.36f).roundToInt()
+        root.addView(controlsScroll3250,LinearLayout.LayoutParams(-1,controlsHeight3250))
         setContentView(root)
+        UiInsets3250.applySystemBarsPadding3250(root)
         updateStatus3250()
     }
 
