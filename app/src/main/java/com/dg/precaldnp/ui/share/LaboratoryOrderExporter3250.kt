@@ -105,9 +105,6 @@ object LaboratoryOrderExporter3250 {
         "${od3250?:0};${oi3250?:0}"
 
 
-        (od3250?.let {String.format(Locale.US,"%.2f",it)}.orEmpty())+
-        ";"+(oi3250?.let {String.format(Locale.US,"%.2f",it)}.orEmpty())
-
     private fun safeAscii3250(raw3250:String):String =
         Normalizer.normalize(raw3250,Normalizer.Form.NFD)
             .replace(Regex("\\p{M}+"),"")
