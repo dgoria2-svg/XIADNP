@@ -183,22 +183,43 @@ class DnpFaceCaptureActivity : ComponentActivity() {
         tvInfo = findViewById(R.id.tvInfoDnp)
         layoutProcessing = findViewById(R.id.layoutProcessing)
 
-        // Seleccion clinica de ojos presentes, no de BOX/aro.
-        // Por defecto BINOC conserva la conducta anterior.
+        // Eye mode changes only clinical eye presence, not FIL pose or optical fit.
+        // Keep labels short and a localized OD/OI key visible to avoid truncation.
+        val bottomBar3250 = findViewById<android.widget.LinearLayout>(R.id.bottomBar)
+        val eyeSelectorTitle3250 = TextView(this).apply {
+            text = getString(R.string.manual_box_eye_label)
+            textSize = 14f
+            gravity = android.view.Gravity.CENTER
+            setTextColor(android.graphics.Color.WHITE)
+        }
         val presenceRow3250 = android.widget.RadioGroup(this).apply {
             orientation = android.widget.RadioGroup.HORIZONTAL
             val options3250 = listOf(
-                EyePresence3250.BOTH to getString(R.string.capture_eye_presence_both),
-                EyePresence3250.OD_ONLY to getString(R.string.capture_eye_presence_od),
-                EyePresence3250.OI_ONLY to getString(R.string.capture_eye_presence_oi)
+                Triple(EyePresence3250.BOTH,
+                    getString(R.string.capture_eye_presence_both),
+                    getString(R.string.capture_eye_presence_both)),
+                Triple(EyePresence3250.OD_ONLY,
+                    getString(R.string.results_eye_od),
+                    getString(R.string.capture_eye_presence_od)),
+                Triple(EyePresence3250.OI_ONLY,
+                    getString(R.string.results_eye_oi),
+                    getString(R.string.capture_eye_presence_oi))
             )
             val ids3250 = mutableMapOf<Int, EyePresence3250>()
-            options3250.forEach { (mode3250, label3250) ->
+            options3250.forEach { (mode3250, label3250, spokenLabel3250) ->
                 val rb3250 = android.widget.RadioButton(this@DnpFaceCaptureActivity).apply {
                     id = View.generateViewId()
                     text = label3250
-                    textSize = 12f
-                    isSingleLine = true
+                    contentDescription = spokenLabel3250
+                    textSize = 14f
+                    isSingleLine = false
+                    maxLines = 2
+                    minimumHeight = (48f * resources.displayMetrics.density).toInt()
+                    gravity = android.view.Gravity.CENTER_VERTICAL
+                    setTextColor(android.graphics.Color.WHITE)
+                    buttonTintList = android.content.res.ColorStateList.valueOf(
+                        android.graphics.Color.WHITE
+                    )
                 }
                 ids3250[rb3250.id] = mode3250
                 addView(rb3250,
@@ -220,9 +241,26 @@ class DnpFaceCaptureActivity : ComponentActivity() {
             }
             check(getChildAt(0).id)
         }
-        findViewById<android.widget.LinearLayout>(R.id.bottomBar).addView(
-            presenceRow3250, 0
-        )
+        val eyeSelectorKey3250 = TextView(this).apply {
+            text = getString(R.string.manual_eye_od) + "     " +
+                getString(R.string.manual_eye_oi)
+            textSize = 12f
+            gravity = android.view.Gravity.CENTER
+            setTextColor(android.graphics.Color.WHITE)
+            setPadding(0, 0, 0, (6f * resources.displayMetrics.density).toInt())
+        }
+        bottomBar3250.addView(eyeSelectorTitle3250, 0,
+            android.widget.LinearLayout.LayoutParams(
+                android.widget.LinearLayout.LayoutParams.MATCH_PARENT,
+                android.widget.LinearLayout.LayoutParams.WRAP_CONTENT))
+        bottomBar3250.addView(presenceRow3250, 1,
+            android.widget.LinearLayout.LayoutParams(
+                android.widget.LinearLayout.LayoutParams.MATCH_PARENT,
+                android.widget.LinearLayout.LayoutParams.WRAP_CONTENT))
+        bottomBar3250.addView(eyeSelectorKey3250, 2,
+            android.widget.LinearLayout.LayoutParams(
+                android.widget.LinearLayout.LayoutParams.MATCH_PARENT,
+                android.widget.LinearLayout.LayoutParams.WRAP_CONTENT))
 
         previewView.implementationMode = PreviewView.ImplementationMode.COMPATIBLE
 
