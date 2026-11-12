@@ -21,4 +21,7 @@
     <string name="lab_pdf_vertex_abbr">Vértice OD/OE</string>
     <string name="lab_pdf_diam">Diâm. útil</string>
     <string name="lab_pdf_eye">Olho</string>
+    <string name="lab_pdf_subtitle">Medição e pedido ao laboratório</string>
+    <string name="lab_pdf_rx_title">RECEITA E MEDIDAS PARA LABORATÓRIO</string>
+    <string name="lab_pdf_footer">Precal DNP · Relatório de medição e pedido óptico</string>
 </resources>
