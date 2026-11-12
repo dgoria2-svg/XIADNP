@@ -15,6 +15,7 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.AdapterView
 import android.widget.Button
+import android.widget.CheckBox
 import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.ImageView
@@ -67,6 +68,9 @@ class WorkDataActivity3250 : ComponentActivity() {
     private lateinit var bridge3250: EditText
     private lateinit var scroll3250: ScrollView
     private lateinit var shareButton3250: Button
+    private lateinit var prefillWarning3250: TextView
+    private lateinit var prefillConfirmation3250: CheckBox
+    private var requiresPrefillConfirmation3250: Boolean = false
 
     /** Se habilita compartir recién cuando el usuario bajó hasta el final una vez (y queda así). */
     private var reachedEnd3250 = false
@@ -377,6 +381,21 @@ class WorkDataActivity3250 : ComponentActivity() {
         card3250.addView(body3250(this,getString(R.string.lab_auto_prefill_note)).apply {
             textSize=12f
         }, LinearLayout.LayoutParams(-1,-2).apply { topMargin=dp3250(10) })
+        prefillWarning3250 = body3250(this,getString(R.string.lab_prefill_missing)).apply {
+            textSize=12.5f
+            visibility=View.GONE
+        }
+        card3250.addView(prefillWarning3250,
+            LinearLayout.LayoutParams(-1,-2).apply { topMargin=dp3250(9) })
+        prefillConfirmation3250 = CheckBox(this).apply {
+            text=getString(R.string.lab_confirm_unverified)
+            textSize=13f
+            setTextColor(onSurface3250)
+            isChecked=false
+            visibility=View.GONE
+        }
+        card3250.addView(prefillConfirmation3250,
+            LinearLayout.LayoutParams(-1,-2).apply { topMargin=dp3250(7) })
 
         card3250.addView(View(this).apply {
             setBackgroundColor(border3250)
@@ -455,6 +474,11 @@ class WorkDataActivity3250 : ComponentActivity() {
             addLaboratory3250(thenShare3250=true)
             return
         }
+        if(requiresPrefillConfirmation3250 && !prefillConfirmation3250.isChecked) {
+            Toast.makeText(this,R.string.lab_confirm_required,Toast.LENGTH_LONG).show()
+            scroll3250.smoothScrollTo(0,scroll3250.getChildAt(0).height)
+            return
+        }
         val draft3250=collectDraft3250() ?: return
         val order3250=intent.getStringExtra(EXTRA_ORDER_NUMBER_3250).orEmpty().trim()
         val fil3250=intent.getStringExtra(EXTRA_SHAPE_FIL_3250).orEmpty()
@@ -498,31 +522,37 @@ class WorkDataActivity3250 : ComponentActivity() {
         }
     }
 
-    // Never substitute a missing image measurement with zero or a mirrored eye.
-    // Values are prefilled only from the CURRENT ResultsActivity snapshot.
+    // Read the exact numeric result displayed in ResultsActivity.
+    // Experimental finite values remain explicitly unverified; missing (NaN)
+    // and mirrored values never receive fabricated measurements.
     private fun prefillFromFinalMeasurement3250() {
-        fun permitted3250(value3250:Double,status3250:String,source3250:String):Boolean =
-            value3250.isFinite() && value3250>0.0 &&
-            DnpMetricAuthority3250.ocular3250(status3250,source3250)
-        fun set3250(side3250:Map<String,EditText>,key3250:String,
-                    value3250:Double,status3250:String,source3250:String) {
-            if(permitted3250(value3250,status3250,source3250))
-                side3250[key3250]?.setText(String.format(Locale.US,"%.2f",value3250))
+        val prefill3250=LaboratoryMeasurementPrefill3250.from3250(finalMeasurement3250)
+        fun set3250(side3250:Map<String,EditText>,key3250:String,value3250:Double?) {
+            value3250?.let { side3250[key3250]?.setText(
+                String.format(Locale.US,"%.2f",it)) }
         }
-        val m3250=finalMeasurement3250
-        set3250(odFields3250,"ipd",m3250.dnpOdMm,
-            m3250.metricStatusOd3250,m3250.metricSourceOd3250)
-        set3250(oiFields3250,"ipd",m3250.dnpOiMm,
-            m3250.metricStatusOi3250,m3250.metricSourceOi3250)
-        set3250(odFields3250,"ocht",m3250.altOdMm,
-            m3250.metricStatusOd3250,m3250.metricSourceOd3250)
-        set3250(oiFields3250,"ocht",m3250.altOiMm,
-            m3250.metricStatusOi3250,m3250.metricSourceOi3250)
-        if(m3250.puenteNominalMm3250.isFinite() && m3250.puenteNominalMm3250>0.0)
-            bridge3250.setText(String.format(Locale.US,"%.0f",m3250.puenteNominalMm3250))
+        set3250(odFields3250,"ipd",prefill3250.od3250.dnpMm3250)
+        set3250(oiFields3250,"ipd",prefill3250.oi3250.dnpMm3250)
+        set3250(odFields3250,"ocht",prefill3250.od3250.heightMm3250)
+        set3250(oiFields3250,"ocht",prefill3250.oi3250.heightMm3250)
+        requiresPrefillConfirmation3250=prefill3250.hasProvisional3250
+        val text3250=when {
+            prefill3250.hasProvisional3250 && prefill3250.hasMissing3250 ->
+                R.string.lab_prefill_provisional_and_missing
+            prefill3250.hasProvisional3250 -> R.string.lab_prefill_provisional
+            prefill3250.hasMissing3250 -> R.string.lab_prefill_missing
+            else -> R.string.lab_prefill_verified
+        }
+        prefillWarning3250.setText(text3250)
+        prefillWarning3250.visibility=View.VISIBLE
+        prefillConfirmation3250.visibility=
+            if(requiresPrefillConfirmation3250)View.VISIBLE else View.GONE
+        prefillConfirmation3250.isChecked=false
+        if(finalMeasurement3250.puenteNominalMm3250.isFinite() &&
+            finalMeasurement3250.puenteNominalMm3250>0.0)
+            bridge3250.setText(String.format(Locale.US,"%.0f",
+                finalMeasurement3250.puenteNominalMm3250))
         bridge3250.isEnabled=false
-        // The optical measurements may be missing without preventing an
-        // optician from entering a manually measured value explicitly.
     }
 
     private fun refreshLaboratories3250() {
