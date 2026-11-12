@@ -14,15 +14,11 @@
     <string name="lab_lab_order_subtitle">Prescription, measurements and job details</string>
     <string name="lab_oma_appendix_title">Technical appendix: full OMA file</string>
     <string name="lab_oma_appendix_note">Complete transcription of the OMA created for this order.</string>
-    <string name="lab_source_manual">Manual entry / correction</string>
-    <string name="lab_source_measurement">Precal DNP measurement</string>
     <string name="lab_eye_unavailable">No measurement</string>
-    <string name="lab_prefill_missing">DNP or height missing from DNP Results: enter only values you measured. Missing data is never guessed.</string>
-    <string name="lab_prefill_provisional">Available DNP/height values have been prefilled from DNP Results, but are not independently validated. Review before sharing.</string>
-    <string name="lab_prefill_provisional_and_missing">Available numeric measurements are prefilled; some require review and others are missing. No substitute values are invented.</string>
-    <string name="lab_prefill_verified">Available validated DNP and height values were prefilled from DNP Results.</string>
-    <string name="lab_confirm_unverified">I reviewed and confirm the unverified calculated measurements before sending them to the laboratory.</string>
-    <string name="lab_confirm_required">Review and explicitly confirm unverified values before exporting.</string>
-    <string name="lab_source_provisional_confirmed">Provisional calculation confirmed by optician</string>
     <string name="lab_dnp">Monocular PD</string>
+    <string name="lab_pdf_photo">Face capture</string>
+    <string name="lab_pdf_fil_preview">FIL - Schematic view (not to scale)</string>
+    <string name="lab_pdf_vertex_abbr">Vertex R/L</string>
+    <string name="lab_pdf_diam">Useful diam.</string>
+    <string name="lab_pdf_eye">Eye</string>
 </resources>
