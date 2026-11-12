@@ -83,6 +83,7 @@ class ResultsPrecalActivity : ComponentActivity() {
     private var lastPngUri: Uri? = null
     private var lastFilUri: Uri? = null
     private var shapeTrace: ShapeTraceResult? = null
+    private var metricsCountedThisScreen3250 = false
     private var precalMetrics: PrecalMetrics? = null
     private var photoProjectionGeometry3250: PhotoProjectionGeometry3250? = null
     private var frontalPrior3250: com.dg.precaldnp.model.PrecalFrontalPrior3250? = null
@@ -231,15 +232,6 @@ class ResultsPrecalActivity : ComponentActivity() {
 
                         // 3) Métricas visibles derivadas del mismo R.
                         updateMetricsUI()
-                        // Resultado válido: un uso por evidencia física, aun si se reabre o se rota.
-                        val trial3250 = PrecalTrialUsage3250.registerVisibleResult3250(
-                            this, PrecalTrialUsage3250.Type3250.PRECAL,
-                            shapeTrace?.imageUri?.toString()
-                        )
-                        if (trial3250.status3250 == PrecalTrialUsage3250.Status3250.COUNTED) {
-                            PrecalAnalytics3250.event3250(this, "uso_precal_registrado", "restantes", trial3250.remaining3250.toString())
-                        }
-                        PrecalAnalytics3250.event3250(this, "precal_resultado_visible")
                         // 4) Auditoría física original BASE 4 / BASE 8.
                         runPhysicalPhotoProjectionAudit3250()
                     } finally {
@@ -837,6 +829,20 @@ class ResultsPrecalActivity : ComponentActivity() {
                     String.format(resources.configuration.locales[0],
                         "%.1f",it.omaMm3250)
                 } ?: missing3250))
+        }
+        // Solamente después de mostrar métricas reales de un FIL válido.
+        if (!metricsCountedThisScreen3250) {
+            metricsCountedThisScreen3250 = true
+            val trial3250 = PrecalTrialUsage3250.registerVisibleResult3250(
+                this, PrecalTrialUsage3250.Type3250.PRECAL,
+                shapeTrace?.imageUri?.toString()
+            )
+            if (trial3250.status3250 == PrecalTrialUsage3250.Status3250.COUNTED) {
+                PrecalAnalytics3250.event3250(
+                    this, "uso_precal_registrado", "restantes", trial3250.remaining3250.toString()
+                )
+            }
+            PrecalAnalytics3250.event3250(this, "precal_resultado_visible")
         }
     }
 

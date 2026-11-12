@@ -19,10 +19,14 @@ object PrecalAnalytics3250 {
 
     fun installScreenCounter3250(app3250: Application) {
         app3250.registerActivityLifecycleCallbacks(object : Application.ActivityLifecycleCallbacks {
-            override fun onActivityCreated(activity: Activity, savedInstanceState: Bundle?) = Unit
+            override fun onActivityCreated(activity: Activity, savedInstanceState: Bundle?) {
+                if (savedInstanceState == null) {
+                    event3250(activity, "pantalla_abierta", "pantalla", activity.javaClass.simpleName)
+                }
+            }
             override fun onActivityStarted(activity: Activity) = Unit
             override fun onActivityResumed(activity: Activity) {
-                event3250(activity, "pantalla_abierta", "pantalla", activity.javaClass.simpleName)
+                event3250(activity, "pantalla_vista", "pantalla", activity.javaClass.simpleName)
             }
             override fun onActivityPaused(activity: Activity) = Unit
             override fun onActivityStopped(activity: Activity) = Unit
