@@ -501,20 +501,23 @@ class WorkDataActivity3250 : ComponentActivity() {
     // Never substitute a missing image measurement with zero or a mirrored eye.
     // Values are prefilled only from the CURRENT ResultsActivity snapshot.
     private fun prefillFromFinalMeasurement3250() {
-        fun permitted3250(value3250:Double,status3250:String):Boolean =
+        fun permitted3250(value3250:Double,status3250:String,source3250:String):Boolean =
             value3250.isFinite() && value3250>0.0 &&
-            status3250!="UNAVAILABLE" && status3250!="INVALID" &&
-            !status3250.startsWith("MIRRORED")
+            DnpMetricAuthority3250.ocular3250(status3250,source3250)
         fun set3250(side3250:Map<String,EditText>,key3250:String,
-                    value3250:Double,status3250:String) {
-            if(permitted3250(value3250,status3250))
+                    value3250:Double,status3250:String,source3250:String) {
+            if(permitted3250(value3250,status3250,source3250))
                 side3250[key3250]?.setText(String.format(Locale.US,"%.2f",value3250))
         }
         val m3250=finalMeasurement3250
-        set3250(odFields3250,"ipd",m3250.dnpOdMm,m3250.metricStatusOd3250)
-        set3250(oiFields3250,"ipd",m3250.dnpOiMm,m3250.metricStatusOi3250)
-        set3250(odFields3250,"ocht",m3250.altOdMm,m3250.metricStatusOd3250)
-        set3250(oiFields3250,"ocht",m3250.altOiMm,m3250.metricStatusOi3250)
+        set3250(odFields3250,"ipd",m3250.dnpOdMm,
+            m3250.metricStatusOd3250,m3250.metricSourceOd3250)
+        set3250(oiFields3250,"ipd",m3250.dnpOiMm,
+            m3250.metricStatusOi3250,m3250.metricSourceOi3250)
+        set3250(odFields3250,"ocht",m3250.altOdMm,
+            m3250.metricStatusOd3250,m3250.metricSourceOd3250)
+        set3250(oiFields3250,"ocht",m3250.altOiMm,
+            m3250.metricStatusOi3250,m3250.metricSourceOi3250)
         if(m3250.puenteNominalMm3250.isFinite() && m3250.puenteNominalMm3250>0.0)
             bridge3250.setText(String.format(Locale.US,"%.0f",m3250.puenteNominalMm3250))
         bridge3250.isEnabled=false
