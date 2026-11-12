@@ -104,7 +104,7 @@ object DnpPdfExporter3250 {
                     result3250,measuredResult3250
                 )
                 pdf3250.finishPage(labPage3250)
-                addOmaAnnexPages3250(pdf3250,ctx3250,orderId3250,omaText3250)
+                addOmaAnnexPages3250(pdf3250,ctx3250,orderId3250,omaText3250,work3250)
             }
 
             FileOutputStream(
@@ -250,7 +250,8 @@ object DnpPdfExporter3250 {
     }
 
     private fun addOmaAnnexPages3250(
-        pdf3250:PdfDocument,ctx3250:Context,order3250:String?,oma3250:String
+        pdf3250:PdfDocument,ctx3250:Context,order3250:String?,oma3250:String,
+        work3250:WorkDataDraft3250
     ) {
         val mono3250=Paint(3).apply {
             color=Color.rgb(20,24,34)
@@ -264,6 +265,20 @@ object DnpPdfExporter3250 {
         val availableChars3250=((PAGE_W_3250-68f)/
             mono3250.measureText("W")).toInt().coerceAtLeast(40)
         val rows3250=mutableListOf<String>()
+        // Preserve every optician-entered string, even when the summary
+        // page is visually limited to a shorter preview.
+        val metadata3250=listOf(
+            ctx3250.getString(R.string.v6_section_laboratory)+": "+work3250.laboratoryName3250,
+            ctx3250.getString(R.string.v6_client_code_hint)+": "+work3250.customerCode3250,
+            ctx3250.getString(R.string.v6_job_label)+": "+work3250.jobType3250.name,
+            ctx3250.getString(R.string.v6_vision_label)+": "+work3250.visionType3250.name,
+            ctx3250.getString(R.string.v6_frame_label)+": "+work3250.frameType3250.name,
+            ctx3250.getString(R.string.v6_lens_label)+": "+work3250.lensDescription3250,
+            "----- OMA -----"
+        )
+        metadata3250.forEach { line3250->
+            rows3250.addAll(line3250.chunked(availableChars3250))
+        }
         oma3250.replace("\r\n","\n").replace('\r','\n')
             .split('\n').filter {it.isNotEmpty()}.forEach {line3250->
                 rows3250.addAll(line3250.chunked(availableChars3250))
