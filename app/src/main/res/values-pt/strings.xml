@@ -13,12 +13,12 @@
     <string name="welcome_view_instructions">Ver instruções</string>
     <string name="instructions_title">Como usar o Precal DNP</string>
     <string name="instructions_subtitle">Guia rápido: armação e medição facial</string>
-    <string name="instructions_step1">Imprima a guia A4 a 100% e confira a linha de 100 mm.</string>
+    <string name="instructions_step1">Imprima a guia A4 a 100 % e confira a linha de 100 mm.</string>
     <string name="instructions_step2">Pinte o contorno da Demolens. Coloque-a no círculo e a armação no retângulo.</string>
     <string name="instructions_step3">Alinhe os círculos brancos. Quando ficarem azul-claros, a primeira foto será capturada automaticamente sem flash.</string>
     <string name="instructions_step4">Alinhe os círculos novamente para a segunda captura automática, com flash.</string>
     <string name="instructions_step5">Confira as medidas na tela.</string>
-    <string name="instructions_body" formatted="false">Imprima o guia A4 em 100% (círculo de 100 mm). Verifique se a medida guia (100 mm) está em escala. Coloque a Demolens dentro do círculo e tire a foto. O app usará essa referência para traçar a forma. É muito importante usar iluminação indireta e evitar reflexos. Luzes ou sombras sobre a Demolens impedem o traçado correto. Confira as informações visíveis da Demolens para verificar as medidas e, se necessário, corrija a orientação horizontal com o controle deslizante do eixo. Depois você poderá medir distância nasopupilar (DNP), altura de montagem, ponte e diâmetro útil necessários para processar a lente.</string>
+    <string name="instructions_body" formatted="false">Imprima o guia A4 em 100 % (círculo de 100 mm). Verifique se a medida guia (100 mm) está em escala. Coloque a Demolens dentro do círculo e tire a foto. O app usará essa referência para traçar a forma. É muito importante usar iluminação indireta e evitar reflexos. Luzes ou sombras sobre a Demolens impedem o traçado correto. Confira as informações visíveis da Demolens para verificar as medidas e, se necessário, corrija a orientação horizontal com o controle deslizante do eixo. Depois você poderá medir distância nasopupilar (DNP), altura de montagem, ponte e diâmetro útil necessários para processar a lente.</string>
     <string name="instructions_download_pdf">Ver / imprimir guia</string>
     <string name="instructions_share_pdf">Compartilhar guia</string>
     <string name="instructions_accept">Aceitar</string>
@@ -113,7 +113,7 @@
     <string name="pdf_section_heights">Alturas</string>
     <string name="pdf_section_diameter">Diâmetro útil</string>
     <string name="pdf_section_fil_projection">Projeção FIL</string>
-    <string name="pdf_fil_scale_note">Escala 1:1 · imprimir a 100%</string>
+    <string name="pdf_fil_scale_note">Escala 1:1 · imprimir a 100 %</string>
     <string name="pdf_frame_width">Largura</string>
     <string name="pdf_frame_height">Altura</string>
     <string name="pdf_frame_diagonal">Diagonal</string>
