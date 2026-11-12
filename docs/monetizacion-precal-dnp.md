@@ -24,8 +24,16 @@ No usar textos estáticos como autoridad de un cobro.
 
 ## Estado técnico real
 
-- Android: `PlayBilling3250` contiene mecanismos de compra, restauración y ACK, pero aún no
-  está integrado en pantalla de planes ni en control de acceso de Results.
+- Android: `PlansActivity3250` ahora muestra dos suscripciones y cuatro opciones de
+  precio, consulta `ProductDetails` mediante Google Play Billing 9.1.0 y presenta
+  las cifras reales/locales si los cuatro planes básicos existen; si no, indica
+  explícitamente que no están configurados y muestra solo USD de referencia.
+- `PlayBilling3250` tiene utilidades de compra/restauración/ACK, pero no se usa
+  para contratar todavía. **ATENCIÓN:** el ACK local actual no valida el
+  token contra Google Play Developer API. No se debe conectar como fuente
+  de autoridad comercial hasta sustituirlo por verificación y ACK seguros
+  del lado servidor. No otorgar acceso basándose solo en `PurchaseState`.
+- `WelcomeActivity` tiene botón `Planes y usos`; no hay checkout activo.
 - Prueba: `PrecalTrialUsage3250` registra localmente los dos tipos sin bloquear la medición,
   con huellas SHA-256 de evidencias de captura y sin datos de paciente. **Solo staging**:
   se borra si el usuario elimina datos de app / reinstala.
@@ -63,3 +71,40 @@ Hasta configurarlo, los eventos se registran de forma explícita solo en Logcat:
 Cuando exista configuración propia de Firebase se podrá comprobar DebugView,
 retención y conversiones reales. Documentar tratamiento de datos y consentimiento
 cuando corresponda antes de publicar.
+
+## Productos previstos en Google Play Console
+
+Crear en la aplicación **com.dg.precaldnp** (no en Precal Demolens):
+
+| Producto de suscripción propuesto | Plan básico | Renovación | USD referencia |
+| --- | --- | --- | ---: |
+| `precaldnp_precal` | `monthly` | P1M | 5 |
+| `precaldnp_precal` | `annual` | P1Y | 48 |
+| `precaldnp_completo` | `monthly` | P1M | 15 |
+| `precaldnp_completo` | `annual` | P1Y | 90 |
+
+No crear ninguna oferta de **7 días gratuitos**; la política acordada son
+5 resultados Precal y 5 DNP, sin tarjeta, contados en la app / backend.
+Las divisas y tributos reales se fijan en Play Console por región; los USD
+de la pantalla son orientativos hasta consultar `ProductDetails`.
+Los IDs son nuevos y propuestos: para activarlos se deben crear **exactamente**
+con esos nombres o adaptar `PlansCatalog3250` a los IDs existentes verificados.
+
+## Pruebas de la pantalla de planes
+
+1. Desde Inicio, abrir `Planes y usos`: aparecen los contadores 5/5 y 5/5
+   en una instalación nueva. Reabrir no los altera.
+2. Llegar a Results Precal válido: resta un Precal. Llegar a Results DNP:
+   resta un DNP. Reabrir el mismo trabajo no resta otro.
+3. Tocar cualquiera de los cuatro importes: se registra el intento
+   `plan_seleccionado` con producto/periodo; muestra explícitamente que
+   comprar aún no está disponible y **no se factura**.
+4. En Google Play internal testing con la app real `com.dg.precaldnp`,
+   confirmar que se reciben 4 precios desde las ofertas sin `offerId`
+   y con plan base `monthly` / `annual`. La APK de testers
+   `com.dg.precaldnp.uitest` puede no encontrar esas suscripciones.
+5. En Firebase con configuración propia de DNP, comprobar
+   `planes_abiertos`, `planes_play_consultados`, `plan_seleccionado`.
+6. No habilitar checkout o bloqueo hasta disponer de usuario autenticado,
+   cuota atómica en servidor y validación de tokens / cambios de plan
+   con la Google Play Developer API. 

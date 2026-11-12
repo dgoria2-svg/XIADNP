@@ -44,10 +44,13 @@ class PlansActivity3250 : ComponentActivity() {
         buttons3250[PlansCatalog3250.COMPLETE_PRODUCT_3250 to PlansCatalog3250.ANNUAL_BASE_3250] =
             findViewById(R.id.btnCompleteAnnual3250)
 
-        buttons3250.forEach { (_, button3250) ->
+        buttons3250.forEach { (selected3250, button3250) ->
             button3250.setOnClickListener {
                 // La pantalla es consulta de oferta: no iniciar compra sin backend seguro.
-                PrecalAnalytics3250.event3250(this, "plan_seleccionado")
+                PrecalAnalytics3250.event3250(
+                    this, "plan_seleccionado", "plan",
+                    selected3250.first + "_" + selected3250.second
+                )
                 Toast.makeText(this, R.string.plans_not_purchasable, Toast.LENGTH_LONG).show()
             }
         }

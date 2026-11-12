@@ -78,7 +78,7 @@ jobs:
           ./gradlew :app:assembleDebug --stacktrace
 
       - name: Probar OMA de laboratorio y contadores Precal/DNP
-        run: ./gradlew :app:testDebugUnitTest --tests com.dg.precaldnp.ui.share.LaboratoryOrderExporter3250Test --tests com.dg.precaldnp.ui.LaboratoryMeasurementPrefill3250Test --tests com.dg.precaldnp.monetization.PrecalTrialUsage3250Test --stacktrace
+        run: ./gradlew :app:testDebugUnitTest --tests com.dg.precaldnp.ui.share.LaboratoryOrderExporter3250Test --tests com.dg.precaldnp.ui.LaboratoryMeasurementPrefill3250Test --tests com.dg.precaldnp.monetization.PrecalTrialUsage3250Test --tests com.dg.precaldnp.monetization.PlansCatalog3250Test --stacktrace
 
       - name: Guardar APK de pruebas
         if: success()
