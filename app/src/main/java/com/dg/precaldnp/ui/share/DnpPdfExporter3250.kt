@@ -219,21 +219,31 @@ object DnpPdfExporter3250 {
             y3250+=29f
         }
         // Provenance tracks optician changes versus the original measurement.
-        fun origin3250(current3250:Double?,measured3250:Double):String =
+        fun origin3250(current3250:Double?,measured3250:Double,
+                       status3250:String,source3250:String):String =
             if(current3250==null) "-"
             else if(measured3250.isFinite() &&
+                com.dg.precaldnp.ui.DnpMetricAuthority3250.ocular3250(status3250,source3250) &&
                 kotlin.math.abs(current3250-measured3250)<0.005)
                 ctx3250.getString(R.string.lab_source_measurement)
             else ctx3250.getString(R.string.lab_source_manual)
         y3250+=7f
         row3250("Origen DNP",
-            origin3250(work3250.odIpdMm3250,originallyMeasured3250?.dnpOdMm ?: Double.NaN),
-            origin3250(work3250.oiIpdMm3250,originallyMeasured3250?.dnpOiMm ?: Double.NaN),
+            origin3250(work3250.odIpdMm3250,originallyMeasured3250?.dnpOdMm ?: Double.NaN,
+                originallyMeasured3250?.metricStatusOd3250.orEmpty(),
+                originallyMeasured3250?.metricSourceOd3250.orEmpty()),
+            origin3250(work3250.oiIpdMm3250,originallyMeasured3250?.dnpOiMm ?: Double.NaN,
+                originallyMeasured3250?.metricStatusOi3250.orEmpty(),
+                originallyMeasured3250?.metricSourceOi3250.orEmpty()),
             y3250)
         y3250+=21f
         row3250("Origen altura",
-            origin3250(work3250.odOchtMm3250,originallyMeasured3250?.altOdMm ?: Double.NaN),
-            origin3250(work3250.oiOchtMm3250,originallyMeasured3250?.altOiMm ?: Double.NaN),
+            origin3250(work3250.odOchtMm3250,originallyMeasured3250?.altOdMm ?: Double.NaN,
+                originallyMeasured3250?.metricStatusOd3250.orEmpty(),
+                originallyMeasured3250?.metricSourceOd3250.orEmpty()),
+            origin3250(work3250.oiOchtMm3250,originallyMeasured3250?.altOiMm ?: Double.NaN,
+                originallyMeasured3250?.metricStatusOi3250.orEmpty(),
+                originallyMeasured3250?.metricSourceOi3250.orEmpty()),
             y3250)
         y3250+=34f
         canvas3250.drawText(ctx3250.getString(R.string.v6_lens_label),
