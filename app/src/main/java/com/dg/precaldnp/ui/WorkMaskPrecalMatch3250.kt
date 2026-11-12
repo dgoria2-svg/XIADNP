@@ -454,14 +454,9 @@ internal object WorkMaskPrecalMatch3250 {
             fitSourceOd3250=metrics.metricSourceOd3250,fitSourceOi3250=metrics.metricSourceOi3250,
             metricStatusOd3250=metrics.metricStatusOd3250,metricStatusOi3250=metrics.metricStatusOi3250,
             metricReasonOd3250=finalReason,metricReasonOi3250=finalReason,dbgPath3250=null)
-        // Diagnostic ONLY: one picture, both eyes; preserve every geometry/metric input.
-        // Reuses the TOP/BOTTOM vertical-column idea, never the legacy Piece fit.
-        val yColumnsAudit3250=runCatching {
-            WorkMaskVerticalColumnAudit3250.run(
-                ctx,inputRoi.rgb3250,bandSelection3250.binary3250,
-                mapped[odSourceIndex],mapped[oiSourceIndex],
-                frame.pxPerMmX3250.toFloat(),prefix+"_Y_COLUMNS_AUDIT.png")
-        }.onFailure { Log.e(TAG,"phase=Y_COLUMNS_AUDIT_FAILED noPoseChange=true",it) }.getOrNull()
+        // The Y-columns visual audit was diagnostic only: do not calculate it,
+        // allocate its bitmap or publish an unused PNG in the user's Gallery.
+        // Final measured ROI remains stored privately for Results and PDF.
         val manualSnapshot=if(supportedRaw)runCatching {
             val crop=inputRoi.rgb3250
             run {
@@ -713,11 +708,11 @@ internal object WorkMaskPrecalMatch3250 {
             .put("heightOdMm",num(metrics.heightOdMm)).put("heightOiMm",num(metrics.heightOiMm))
             .put("candidateMetrics",candidateMetrics)
             .put("metricCoordinates","DNP_HEIGHT_FROM_FINAL_RGB_POSE__BRIDGE_FROM_ORIGINAL_PRECAL_WITH_OPTIONAL_NASAL_WALL_ESTIMATE")
-            .put("yColumnsAuditOnly",yColumnsAudit3250?.json()?:JSONObject.NULL)
-            .put("diagnosticImageLayout","SINGLE_Y_COLUMNS_OD_OI")
-            .put("combinedMatchImageSaved",yColumnsAudit3250!=null)
-            .put("diagnosticImageSuffixes",JSONArray(
-                if(yColumnsAudit3250!=null) listOf("Y_COLUMNS_AUDIT") else emptyList<String>()))
+            .put("yColumnsAuditOnly",JSONObject.NULL)
+            .put("diagnosticImageLayout","DISABLED")
+            .put("combinedMatchImageSaved",false)
+            .put("diagnosticImageSuffixes",JSONArray())
+            .put("unusedWorkMatchGalleryPngDisabled",true)
             .put("resultAnnotatedSuffix","RESULTS_FINAL_ROI")
             .put("clinicalValidation",false).put("oldPathsExecuted",false).put("tinyExecuted",false)
             .put("elapsedMs",SystemClock.elapsedRealtime()-start)
