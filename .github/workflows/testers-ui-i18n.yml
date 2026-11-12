@@ -72,7 +72,7 @@ jobs:
           ./gradlew :app:assembleDebug --stacktrace
 
       - name: Probar contrato OMA de laboratorios (2 ojos, OD, OI y puentes)
-        run: ./gradlew :app:testDebugUnitTest --tests com.dg.precaldnp.ui.share.LaboratoryOrderExporter3250Test --stacktrace
+        run: ./gradlew :app:testDebugUnitTest --tests com.dg.precaldnp.ui.share.LaboratoryOrderExporter3250Test --tests com.dg.precaldnp.ui.LaboratoryMeasurementPrefill3250Test --stacktrace
 
       - name: Guardar APK de pruebas
         if: success()
