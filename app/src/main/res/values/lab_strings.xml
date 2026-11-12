@@ -24,4 +24,5 @@
     <string name="lab_confirm_unverified">Revisé y confirmo las medidas calculadas no validadas antes de enviarlas al laboratorio.</string>
     <string name="lab_confirm_required">Revisá y confirmá expresamente las medidas pendientes antes de exportar.</string>
     <string name="lab_source_provisional_confirmed">Cálculo provisional confirmado por óptico</string>
+    <string name="lab_dnp">DNP</string>
 </resources>
