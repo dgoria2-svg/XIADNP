@@ -41,24 +41,18 @@ object LaboratoryOrderExporter3250 {
             add("ACCN="+safeAscii3250(work3250.customerCode3250.ifBlank { "0" }))
             val rem3250=safeAscii3250(work3250.lensDescription3250)
             if(rem3250.isNotBlank())add("REM="+rem3250)
-            if(work3250.odSphere3250!=null || work3250.oiSphere3250!=null)
-                add("SPH="+pairOptional3250(work3250.odSphere3250,work3250.oiSphere3250))
-            if(work3250.odCylinder3250!=null || work3250.oiCylinder3250!=null)
-                add("CYL="+pairOptional3250(work3250.odCylinder3250,work3250.oiCylinder3250))
-            if(work3250.odAxis3250!=null || work3250.oiAxis3250!=null)
-                add("AX="+work3250.odAxis3250?.toString().orEmpty()+
-                    ";"+work3250.oiAxis3250?.toString().orEmpty())
-            if(work3250.odAddDeg3250!=null || work3250.oiAddDeg3250!=null)
-                add("ADD="+pairOptional3250(work3250.odAddDeg3250,work3250.oiAddDeg3250))
-            if(work3250.odPrism3250!=null || work3250.oiPrism3250!=null)
-                add("PRVM="+pairOptional3250(work3250.odPrism3250,work3250.oiPrism3250))
-            // Missing prism axis is NOT silently replaced by zero.
-            if(work3250.odBaseDeg3250!=null || work3250.oiBaseDeg3250!=null)
-                add("PRVA="+(work3250.odBaseDeg3250?.toString().orEmpty())+
-                    ";"+(work3250.oiBaseDeg3250?.toString().orEmpty()))
-            if(work3250.odSegHeightMm3250!=null || work3250.oiSegHeightMm3250!=null)
-                add("SEGHT="+pairOptional3250(
-                    work3250.odSegHeightMm3250,work3250.oiSegHeightMm3250))
+            // Full optical prescription: a blank field in the optician's
+            // prescription is explicitly encoded as ZERO for each eye.
+            // This policy does NOT apply to unmeasured IPD/OCHT: those
+            // measurements remain absent instead of being fabricated.
+            add("SPH="+pairPrescription3250(work3250.odSphere3250,work3250.oiSphere3250))
+            add("CYL="+pairPrescription3250(work3250.odCylinder3250,work3250.oiCylinder3250))
+            add("AX="+pairDegrees3250(work3250.odAxis3250,work3250.oiAxis3250))
+            add("ADD="+pairPrescription3250(work3250.odAddDeg3250,work3250.oiAddDeg3250))
+            add("PRVM="+pairPrescription3250(work3250.odPrism3250,work3250.oiPrism3250))
+            add("PRVA="+pairDegrees3250(work3250.odBaseDeg3250,work3250.oiBaseDeg3250))
+            add("SEGHT="+pairPrescription3250(
+                work3250.odSegHeightMm3250,work3250.oiSegHeightMm3250))
             when(work3250.frameType3250) {
                 FrameType3250.FULL_RIM -> add("ETYP=1")
                 FrameType3250.GROOVED -> add("ETYP=3")
@@ -100,7 +94,17 @@ object LaboratoryOrderExporter3250 {
         }
     }
 
-    private fun pairOptional3250(od3250:Double?,oi3250:Double?):String =
+    private fun pairPrescription3250(od3250:Double?,oi3250:Double?):String {
+        require(listOfNotNull(od3250,oi3250).all { it.isFinite() }) {
+            "nonfinite_prescription_value"
+        }
+        return String.format(Locale.US,"%.2f;%.2f",od3250?:0.0,oi3250?:0.0)
+    }
+
+    private fun pairDegrees3250(od3250:Int?,oi3250:Int?):String =
+        "${od3250?:0};${oi3250?:0}"
+
+
         (od3250?.let {String.format(Locale.US,"%.2f",it)}.orEmpty())+
         ";"+(oi3250?.let {String.format(Locale.US,"%.2f",it)}.orEmpty())
 
