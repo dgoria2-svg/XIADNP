@@ -35,6 +35,10 @@ android {
             )
         }
         debug {
+            // Instalable junto a la version firmada por Google Play.
+            // No reemplaza ni elimina datos de Precal DNP testers.
+            applicationIdSuffix = ".uitest"
+            versionNameSuffix = "-UI"
             isDebuggable = true
             isPseudoLocalesEnabled = true
         }
