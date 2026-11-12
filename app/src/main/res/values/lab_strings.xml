@@ -17,4 +17,10 @@
     <string name="lab_source_manual">Ingreso / corrección manual</string>
     <string name="lab_source_measurement">Medición Precal DNP</string>
     <string name="lab_eye_unavailable">Sin medida</string>
+    <string name="lab_prefill_missing">DNP o altura no disponibles en Resultados DNP: completá solamente lo que mediste. No se sustituyen valores faltantes.</string>
+    <string name="lab_prefill_provisional">DNP y/o altura precargadas desde Resultados DNP como valores calculados, todavía sin validación óptica independiente. Revisá antes de compartir.</string>
+    <string name="lab_prefill_provisional_and_missing">Se precargaron los valores numéricos disponibles, pero algunos requieren revisión y otros no se pudieron medir. No se inventan datos.</string>
+    <string name="lab_prefill_verified">DNP y alturas disponibles precargadas desde Resultados DNP con estado validado.</string>
+    <string name="lab_confirm_unverified">Revisé y confirmo las medidas calculadas no validadas antes de enviarlas al laboratorio.</string>
+    <string name="lab_confirm_required">Revisá y confirmá expresamente las medidas pendientes antes de exportar.</string>
 </resources>
