@@ -199,7 +199,7 @@ object DnpPdfExporter3250 {
             Triple(ctx3250.getString(R.string.v6_cylinder),
                 format3250(work3250.odCylinder3250),format3250(work3250.oiCylinder3250)),
             Triple(ctx3250.getString(R.string.v6_axis),
-                work3250.odAxis3250.toString(),work3250.oiAxis3250.toString()),
+                value3250(work3250.odAxis3250),value3250(work3250.oiAxis3250)),
             Triple(ctx3250.getString(R.string.v6_add),
                 format3250(work3250.odAddDeg3250),format3250(work3250.oiAddDeg3250)),
             Triple(ctx3250.getString(R.string.v6_prism),
