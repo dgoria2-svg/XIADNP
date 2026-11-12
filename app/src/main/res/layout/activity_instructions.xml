@@ -11,7 +11,9 @@
         android:layout_height="0dp"
         android:layout_weight="1"
         android:clipToPadding="false"
-        android:padding="20dp">
+        android:paddingHorizontal="14dp"
+        android:paddingTop="10dp"
+        android:paddingBottom="4dp">
 
         <LinearLayout
             android:layout_width="match_parent"
@@ -24,174 +26,322 @@
                 android:layout_height="wrap_content"
                 android:text="@string/instructions_title"
                 android:textAppearance="@style/TextAppearance.MedirDNP.Title"
-                android:textSize="21sp" />
+                android:textSize="19sp" />
 
             <TextView
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="4dp"
-                android:layout_marginBottom="18dp"
+                android:layout_marginBottom="9dp"
                 android:text="@string/instructions_subtitle"
                 android:textAppearance="@style/TextAppearance.MedirDNP.Label"
-                android:textAllCaps="false" />
+                android:textAllCaps="false"
+                android:textSize="11.5sp" />
 
             <!-- Paso 1 -->
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginBottom="10dp"
+                android:layout_marginBottom="4dp"
                 android:background="@drawable/bg_card"
                 android:orientation="horizontal"
-                android:padding="14dp">
+                android:gravity="center_vertical"
+                android:paddingHorizontal="10dp"
+                android:paddingVertical="7dp">
 
                 <TextView
-                    android:layout_width="24dp"
-                    android:layout_height="24dp"
+                    android:layout_width="22dp"
+                    android:layout_height="22dp"
                     android:background="@drawable/bg_step_badge"
                     android:gravity="center"
                     android:text="@string/instructions_step_number_1"
                     android:textColor="@color/md_secondary"
                     android:textAppearance="@style/TextAppearance.MedirDNP.Label"
                     android:textAllCaps="false"
-                    android:textSize="12.5sp" />
+                    android:textSize="11sp" />
 
                 <TextView
                     android:id="@+id/tvStep1"
                     android:layout_width="0dp"
                     android:layout_height="wrap_content"
                     android:layout_weight="1"
-                    android:layout_marginStart="12dp"
+                    android:layout_marginStart="8dp"
                     android:text="@string/instructions_step1"
                     android:textAppearance="@style/TextAppearance.MedirDNP.Body"
-                    android:lineSpacingMultiplier="1.35"
-                    android:textSize="14.5sp" />
+                    android:lineSpacingMultiplier="1.08"
+                    android:textSize="12.5sp" />
             </LinearLayout>
 
             <!-- Paso 2 -->
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginBottom="10dp"
+                android:layout_marginBottom="4dp"
                 android:background="@drawable/bg_card"
                 android:orientation="horizontal"
-                android:padding="14dp">
+                android:gravity="center_vertical"
+                android:paddingHorizontal="10dp"
+                android:paddingVertical="7dp">
 
                 <TextView
-                    android:layout_width="24dp"
-                    android:layout_height="24dp"
+                    android:layout_width="22dp"
+                    android:layout_height="22dp"
                     android:background="@drawable/bg_step_badge"
                     android:gravity="center"
                     android:text="@string/instructions_step_number_2"
                     android:textColor="@color/md_secondary"
                     android:textAppearance="@style/TextAppearance.MedirDNP.Label"
                     android:textAllCaps="false"
-                    android:textSize="12.5sp" />
+                    android:textSize="11sp" />
 
                 <TextView
                     android:id="@+id/tvStep2"
                     android:layout_width="0dp"
                     android:layout_height="wrap_content"
                     android:layout_weight="1"
-                    android:layout_marginStart="12dp"
+                    android:layout_marginStart="8dp"
                     android:text="@string/instructions_step2"
                     android:textAppearance="@style/TextAppearance.MedirDNP.Body"
-                    android:lineSpacingMultiplier="1.35"
-                    android:textSize="14.5sp" />
+                    android:lineSpacingMultiplier="1.08"
+                    android:textSize="12.5sp" />
             </LinearLayout>
 
             <!-- Paso 3 -->
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginBottom="10dp"
+                android:layout_marginBottom="4dp"
                 android:background="@drawable/bg_card"
                 android:orientation="horizontal"
-                android:padding="14dp">
+                android:gravity="center_vertical"
+                android:paddingHorizontal="10dp"
+                android:paddingVertical="7dp">
 
                 <TextView
-                    android:layout_width="24dp"
-                    android:layout_height="24dp"
+                    android:layout_width="22dp"
+                    android:layout_height="22dp"
                     android:background="@drawable/bg_step_badge"
                     android:gravity="center"
                     android:text="@string/instructions_step_number_3"
                     android:textColor="@color/md_secondary"
                     android:textAppearance="@style/TextAppearance.MedirDNP.Label"
                     android:textAllCaps="false"
-                    android:textSize="12.5sp" />
+                    android:textSize="11sp" />
 
                 <TextView
                     android:id="@+id/tvStep3"
                     android:layout_width="0dp"
                     android:layout_height="wrap_content"
                     android:layout_weight="1"
-                    android:layout_marginStart="12dp"
+                    android:layout_marginStart="8dp"
                     android:text="@string/instructions_step3"
                     android:textAppearance="@style/TextAppearance.MedirDNP.Body"
-                    android:lineSpacingMultiplier="1.35"
-                    android:textSize="14.5sp" />
+                    android:lineSpacingMultiplier="1.08"
+                    android:textSize="12.5sp" />
             </LinearLayout>
 
             <!-- Paso 4 -->
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginBottom="10dp"
+                android:layout_marginBottom="4dp"
                 android:background="@drawable/bg_card"
                 android:orientation="horizontal"
-                android:padding="14dp">
+                android:gravity="center_vertical"
+                android:paddingHorizontal="10dp"
+                android:paddingVertical="7dp">
 
                 <TextView
-                    android:layout_width="24dp"
-                    android:layout_height="24dp"
+                    android:layout_width="22dp"
+                    android:layout_height="22dp"
                     android:background="@drawable/bg_step_badge"
                     android:gravity="center"
                     android:text="@string/instructions_step_number_4"
                     android:textColor="@color/md_secondary"
                     android:textAppearance="@style/TextAppearance.MedirDNP.Label"
                     android:textAllCaps="false"
-                    android:textSize="12.5sp" />
+                    android:textSize="11sp" />
 
                 <TextView
                     android:id="@+id/tvStep4"
                     android:layout_width="0dp"
                     android:layout_height="wrap_content"
                     android:layout_weight="1"
-                    android:layout_marginStart="12dp"
+                    android:layout_marginStart="8dp"
                     android:text="@string/instructions_step4"
                     android:textAppearance="@style/TextAppearance.MedirDNP.Body"
-                    android:lineSpacingMultiplier="1.35"
-                    android:textSize="14.5sp" />
+                    android:lineSpacingMultiplier="1.08"
+                    android:textSize="12.5sp" />
             </LinearLayout>
 
             <!-- Paso 5 -->
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
+                android:layout_marginBottom="4dp"
                 android:background="@drawable/bg_card"
                 android:orientation="horizontal"
-                android:padding="14dp">
+                android:gravity="center_vertical"
+                android:paddingHorizontal="10dp"
+                android:paddingVertical="7dp">
 
                 <TextView
-                    android:layout_width="24dp"
-                    android:layout_height="24dp"
+                    android:layout_width="22dp"
+                    android:layout_height="22dp"
                     android:background="@drawable/bg_step_badge"
                     android:gravity="center"
                     android:text="@string/instructions_step_number_5"
                     android:textColor="@color/md_secondary"
                     android:textAppearance="@style/TextAppearance.MedirDNP.Label"
                     android:textAllCaps="false"
-                    android:textSize="12.5sp" />
+                    android:textSize="11sp" />
 
                 <TextView
                     android:id="@+id/tvStep5"
                     android:layout_width="0dp"
                     android:layout_height="wrap_content"
                     android:layout_weight="1"
-                    android:layout_marginStart="12dp"
+                    android:layout_marginStart="8dp"
                     android:text="@string/instructions_step5"
                     android:textAppearance="@style/TextAppearance.MedirDNP.Body"
-                    android:lineSpacingMultiplier="1.35"
-                    android:textSize="14.5sp" />
+                    android:lineSpacingMultiplier="1.08"
+                    android:textSize="12.5sp" />
+            </LinearLayout>
+
+            <!-- Paso 6 -->
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginBottom="4dp"
+                android:background="@drawable/bg_card"
+                android:orientation="horizontal"
+                android:gravity="center_vertical"
+                android:paddingHorizontal="10dp"
+                android:paddingVertical="7dp">
+
+                <TextView
+                    android:layout_width="22dp"
+                    android:layout_height="22dp"
+                    android:background="@drawable/bg_step_badge"
+                    android:gravity="center"
+                    android:text="@string/instructions_step_number_6"
+                    android:textColor="@color/md_secondary"
+                    android:textAppearance="@style/TextAppearance.MedirDNP.Label"
+                    android:textAllCaps="false"
+                    android:textSize="11sp" />
+
+                <TextView
+                    android:id="@+id/tvStep6"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:layout_marginStart="8dp"
+                    android:text="@string/instructions_step6"
+                    android:textAppearance="@style/TextAppearance.MedirDNP.Body"
+                    android:lineSpacingMultiplier="1.08"
+                    android:textSize="12.5sp" />
+            </LinearLayout>
+
+            <!-- Paso 7 -->
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginBottom="4dp"
+                android:background="@drawable/bg_card"
+                android:orientation="horizontal"
+                android:gravity="center_vertical"
+                android:paddingHorizontal="10dp"
+                android:paddingVertical="7dp">
+
+                <TextView
+                    android:layout_width="22dp"
+                    android:layout_height="22dp"
+                    android:background="@drawable/bg_step_badge"
+                    android:gravity="center"
+                    android:text="@string/instructions_step_number_7"
+                    android:textColor="@color/md_secondary"
+                    android:textAppearance="@style/TextAppearance.MedirDNP.Label"
+                    android:textAllCaps="false"
+                    android:textSize="11sp" />
+
+                <TextView
+                    android:id="@+id/tvStep7"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:layout_marginStart="8dp"
+                    android:text="@string/instructions_step7"
+                    android:textAppearance="@style/TextAppearance.MedirDNP.Body"
+                    android:lineSpacingMultiplier="1.08"
+                    android:textSize="12.5sp" />
+            </LinearLayout>
+
+            <!-- Paso 8 -->
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginBottom="4dp"
+                android:background="@drawable/bg_card"
+                android:orientation="horizontal"
+                android:gravity="center_vertical"
+                android:paddingHorizontal="10dp"
+                android:paddingVertical="7dp">
+
+                <TextView
+                    android:layout_width="22dp"
+                    android:layout_height="22dp"
+                    android:background="@drawable/bg_step_badge"
+                    android:gravity="center"
+                    android:text="@string/instructions_step_number_8"
+                    android:textColor="@color/md_secondary"
+                    android:textAppearance="@style/TextAppearance.MedirDNP.Label"
+                    android:textAllCaps="false"
+                    android:textSize="11sp" />
+
+                <TextView
+                    android:id="@+id/tvStep8"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:layout_marginStart="8dp"
+                    android:text="@string/instructions_step8"
+                    android:textAppearance="@style/TextAppearance.MedirDNP.Body"
+                    android:lineSpacingMultiplier="1.08"
+                    android:textSize="12.5sp" />
+            </LinearLayout>
+
+            <!-- Paso 9 -->
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginBottom="0dp"
+                android:background="@drawable/bg_card"
+                android:orientation="horizontal"
+                android:gravity="center_vertical"
+                android:paddingHorizontal="10dp"
+                android:paddingVertical="7dp">
+
+                <TextView
+                    android:layout_width="22dp"
+                    android:layout_height="22dp"
+                    android:background="@drawable/bg_step_badge"
+                    android:gravity="center"
+                    android:text="@string/instructions_step_number_9"
+                    android:textColor="@color/md_secondary"
+                    android:textAppearance="@style/TextAppearance.MedirDNP.Label"
+                    android:textAllCaps="false"
+                    android:textSize="11sp" />
+
+                <TextView
+                    android:id="@+id/tvStep9"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:layout_marginStart="8dp"
+                    android:text="@string/instructions_step9"
+                    android:textAppearance="@style/TextAppearance.MedirDNP.Body"
+                    android:lineSpacingMultiplier="1.08"
+                    android:textSize="12.5sp" />
             </LinearLayout>
 
             <!-- Acciones PDF -->
@@ -200,31 +350,31 @@
                 android:layout_height="wrap_content"
                 android:orientation="horizontal"
                 android:weightSum="2"
-                android:layout_marginTop="16dp"
+                android:layout_marginTop="8dp"
                 tools:ignore="UselessParent">
 
                 <Button
                     android:id="@+id/btnDownloadPdf"
                     style="@style/Widget.MedirDNP.Button"
                     android:layout_width="0dp"
-                    android:layout_height="48dp"
+                    android:layout_height="44dp"
                     android:layout_weight="1"
                     android:layout_marginEnd="5dp"
                     android:background="@drawable/btn_outline"
                     android:textColor="?attr/colorPrimary"
-                    android:textSize="13.5sp"
+                    android:textSize="12sp"
                     android:text="@string/instructions_download_pdf" />
 
                 <Button
                     android:id="@+id/btnSharePdf"
                     style="@style/Widget.MedirDNP.Button"
                     android:layout_width="0dp"
-                    android:layout_height="48dp"
+                    android:layout_height="44dp"
                     android:layout_weight="1"
                     android:layout_marginStart="5dp"
                     android:background="@drawable/btn_outline"
                     android:textColor="?attr/colorPrimary"
-                    android:textSize="13.5sp"
+                    android:textSize="12sp"
                     android:text="@string/instructions_share_pdf" />
             </LinearLayout>
 
@@ -238,15 +388,15 @@
         android:orientation="horizontal"
         android:weightSum="2"
         android:background="?android:attr/colorBackground"
-        android:paddingHorizontal="20dp"
-        android:paddingTop="12dp"
-        android:paddingBottom="24dp">
+        android:paddingHorizontal="14dp"
+        android:paddingTop="7dp"
+        android:paddingBottom="10dp">
 
         <Button
             android:id="@+id/btnBack"
             style="@style/Widget.MedirDNP.Button"
             android:layout_width="0dp"
-            android:layout_height="52dp"
+            android:layout_height="46dp"
             android:layout_weight="1"
             android:background="@drawable/btn_outline"
             android:textColor="?attr/colorPrimary"
@@ -256,7 +406,7 @@
             android:id="@+id/btnAccept"
             style="@style/Widget.MedirDNP.Button"
             android:layout_width="0dp"
-            android:layout_height="52dp"
+            android:layout_height="46dp"
             android:layout_weight="1"
             android:layout_marginStart="8dp"
             android:background="@drawable/btn_primary"
