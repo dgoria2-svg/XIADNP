@@ -24,6 +24,7 @@ class WelcomeActivity : ComponentActivity() {
         }
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_welcome)
+        UiInsets3250.applySystemBarsPadding3250(findViewById(R.id.rootWelcome))
 
         val tvTitle = findViewById<TextView>(R.id.tvTitle)
         val tvSub   = findViewById<TextView>(R.id.tvSub)
