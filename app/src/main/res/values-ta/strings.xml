@@ -337,4 +337,20 @@
     <string name="instructions_step7">சட்டகத்தை வழக்கமாக அணிந்துள்ள நோயாளியின் முகத்தைப் படம்பிடிக்கவும்.</string>
     <string name="instructions_step8">BOX-ஐச் சரிபார்த்து தேவையெனில் திருத்தவும். ஆர்டர் விவரங்கள் விருப்பமானவை.</string>
     <string name="instructions_step9">OMA மற்றும் PDF கோப்புகளைப் பகிரவும்.</string>
+    <string name="plans_open">திட்டங்கள் மற்றும் பயன்பாடுகள்</string>
+    <string name="plans_title">Precal DNP திட்டங்கள்</string>
+    <string name="plans_trial_remaining_fmt">இலவச பயன்பாடுகள்: Precal %1$d/5 · DNP %2$d/5</string>
+    <string name="plans_trial_placeholder">இலவச பயன்பாடுகள்: Precal 5/5 · DNP 5/5</string>
+    <string name="plans_precal_title">Precal</string>
+    <string name="plans_full_title">Precal + Face + ஆய்வகம்</string>
+    <string name="plans_precal_month_ref">US$ 5 / மாதம்</string>
+    <string name="plans_precal_year_ref">US$ 48 / ஆண்டு (−20 %)</string>
+    <string name="plans_full_month_ref">US$ 15 / மாதம்</string>
+    <string name="plans_full_year_ref">US$ 90 / ஆண்டு (−50 %)</string>
+    <string name="plans_play_missing">Google Play-இல் தயாரிப்புகள் அமைக்கப்படவில்லை.</string>
+    <string name="plans_play_prices_loaded">Google Play-இலிருந்து அதிகாரப்பூர்வ விலைகள் பெறப்பட்டன.</string>
+    <string name="plans_price_note">USD குறிப்பு விலை மட்டுமே; Google Play உள்ளூர் நாணயம், வரி பயன்படுத்துகிறது.</string>
+    <string name="plans_not_purchasable">சேவையகத்தில் சந்தா சரிபார்க்கப்படும் வரை வாங்க முடியாது.</string>
+    <string name="plans_month_price_fmt">%1$s / மாதம்</string>
+    <string name="plans_year_price_fmt">%1$s / ஆண்டு</string>
 </resources>

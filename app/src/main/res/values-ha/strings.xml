@@ -337,4 +337,20 @@
     <string name="instructions_step7">Ɗauki hoton fuskar mara lafiya da firam a yadda ake sakawa.</string>
     <string name="instructions_step8">Duba BOX kuma gyara idan ya dace. Cika bayanan oda idan ana so.</string>
     <string name="instructions_step9">Raba fayilolin OMA da PDF.</string>
+    <string name="plans_open">Tsare-tsare da amfani</string>
+    <string name="plans_title">Tsare-tsaren Precal DNP</string>
+    <string name="plans_trial_remaining_fmt">Amfani kyauta: Precal %1$d/5 · DNP %2$d/5</string>
+    <string name="plans_trial_placeholder">Amfani kyauta: Precal 5/5 · DNP 5/5</string>
+    <string name="plans_precal_title">Precal</string>
+    <string name="plans_full_title">Precal + Face + dakin gwaje-gwaje</string>
+    <string name="plans_precal_month_ref">US$ 5 / wata</string>
+    <string name="plans_precal_year_ref">US$ 48 / shekara (−20 %)</string>
+    <string name="plans_full_month_ref">US$ 15 / wata</string>
+    <string name="plans_full_year_ref">US$ 90 / shekara (−50 %)</string>
+    <string name="plans_play_missing">Ba a saita kayayyaki a Google Play ba.</string>
+    <string name="plans_play_prices_loaded">An samo farashi na hukuma daga Google Play.</string>
+    <string name="plans_price_note">USD don misali ne; Google Play yana amfani da kudin gida da haraji.</string>
+    <string name="plans_not_purchasable">An dakatar da saye har sai an tantance biyan kuɗi a sabar.</string>
+    <string name="plans_month_price_fmt">%1$s / wata</string>
+    <string name="plans_year_price_fmt">%1$s / shekara</string>
 </resources>

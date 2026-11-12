@@ -337,4 +337,20 @@
     <string name="instructions_step7">Piga picha ya uso wa mgonjwa akiwa amevaa fremu kama kawaida.</string>
     <string name="instructions_step8">Kagua BOX na urekebishe ikihitajika. Maelezo ya oda ni ya hiari.</string>
     <string name="instructions_step9">Shiriki faili za OMA na PDF.</string>
+    <string name="plans_open">Mipango na matumizi</string>
+    <string name="plans_title">Mipango ya Precal DNP</string>
+    <string name="plans_trial_remaining_fmt">Matumizi ya bure: Precal %1$d/5 · DNP %2$d/5</string>
+    <string name="plans_trial_placeholder">Matumizi ya bure: Precal 5/5 · DNP 5/5</string>
+    <string name="plans_precal_title">Precal</string>
+    <string name="plans_full_title">Precal + Face + maabara</string>
+    <string name="plans_precal_month_ref">US$ 5 / mwezi</string>
+    <string name="plans_precal_year_ref">US$ 48 / mwaka (−20 %)</string>
+    <string name="plans_full_month_ref">US$ 15 / mwezi</string>
+    <string name="plans_full_year_ref">US$ 90 / mwaka (−50 %)</string>
+    <string name="plans_play_missing">Bidhaa hazijawekwa kwenye Google Play.</string>
+    <string name="plans_play_prices_loaded">Bei halisi zimepatikana kutoka Google Play.</string>
+    <string name="plans_price_note">USD ni makadirio; Google Play hutumia sarafu na kodi za eneo.</string>
+    <string name="plans_not_purchasable">Ununuzi umesitishwa hadi usajili uhakikiwe kwenye seva.</string>
+    <string name="plans_month_price_fmt">%1$s / mwezi</string>
+    <string name="plans_year_price_fmt">%1$s / mwaka</string>
 </resources>

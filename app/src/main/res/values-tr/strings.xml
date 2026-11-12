@@ -337,4 +337,20 @@
     <string name="instructions_step7">Çerçeve normal takılıyken hastanın yüzünü fotoğraflayın.</string>
     <string name="instructions_step8">BOX alanını kontrol edin, gerekiyorsa düzeltin. Sipariş bilgileri isteğe bağlıdır.</string>
     <string name="instructions_step9">OMA ve PDF dosyalarını paylaşın.</string>
+    <string name="plans_open">Paketler ve kullanım</string>
+    <string name="plans_title">Precal DNP paketleri</string>
+    <string name="plans_trial_remaining_fmt">Ücretsiz kullanım: Precal %1$d/5 · DNP %2$d/5</string>
+    <string name="plans_trial_placeholder">Ücretsiz kullanım: Precal 5/5 · DNP 5/5</string>
+    <string name="plans_precal_title">Precal</string>
+    <string name="plans_full_title">Precal + Face + laboratuvar</string>
+    <string name="plans_precal_month_ref">US$ 5 / ay</string>
+    <string name="plans_precal_year_ref">US$ 48 / yıl (−20 %)</string>
+    <string name="plans_full_month_ref">US$ 15 / ay</string>
+    <string name="plans_full_year_ref">US$ 90 / yıl (−50 %)</string>
+    <string name="plans_play_missing">Ürünler Google Play üzerinde yapılandırılmamış.</string>
+    <string name="plans_play_prices_loaded">Google Play resmi fiyatları alındı.</string>
+    <string name="plans_price_note">USD fiyatları örnektir; Google Play yerel para ve vergi uygular.</string>
+    <string name="plans_not_purchasable">Abonelik sunucuda doğrulanana kadar satın alma kapalıdır.</string>
+    <string name="plans_month_price_fmt">%1$s / ay</string>
+    <string name="plans_year_price_fmt">%1$s / yıl</string>
 </resources>

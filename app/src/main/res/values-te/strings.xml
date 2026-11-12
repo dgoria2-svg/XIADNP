@@ -337,4 +337,20 @@
     <string name="instructions_step7">సాధారణంగా ఫ్రేమ్ ధరించిన రోగి ముఖాన్ని ఫోటో తీయండి.</string>
     <string name="instructions_step8">BOX‌ను తనిఖీ చేసి అవసరమైతే సరిచేయండి. ఆర్డర్ వివరాలు ఐచ్ఛికం.</string>
     <string name="instructions_step9">OMA మరియు PDF ఫైళ్లను షేర్ చేయండి.</string>
+    <string name="plans_open">ప్లాన్‌లు మరియు వినియోగం</string>
+    <string name="plans_title">Precal DNP ప్లాన్‌లు</string>
+    <string name="plans_trial_remaining_fmt">ఉచిత వినియోగాలు: Precal %1$d/5 · DNP %2$d/5</string>
+    <string name="plans_trial_placeholder">ఉచిత వినియోగాలు: Precal 5/5 · DNP 5/5</string>
+    <string name="plans_precal_title">Precal</string>
+    <string name="plans_full_title">Precal + Face + ల్యాబ్</string>
+    <string name="plans_precal_month_ref">US$ 5 / నెల</string>
+    <string name="plans_precal_year_ref">US$ 48 / సంవత్సరం (−20 %)</string>
+    <string name="plans_full_month_ref">US$ 15 / నెల</string>
+    <string name="plans_full_year_ref">US$ 90 / సంవత్సరం (−50 %)</string>
+    <string name="plans_play_missing">Google Playలో ఉత్పత్తులు సెట్ చేయలేదు.</string>
+    <string name="plans_play_prices_loaded">Google Play అధికారిక ధరలు అందాయి.</string>
+    <string name="plans_price_note">USD సూచన కోసం మాత్రమే; Google Play స్థానిక కరెన్సీ, పన్నులు వర్తింపజేస్తుంది.</string>
+    <string name="plans_not_purchasable">సర్వర్‌లో సభ్యత్వ నిర్ధారణ వరకు కొనుగోళ్లు నిలిపివేశారు.</string>
+    <string name="plans_month_price_fmt">%1$s / నెల</string>
+    <string name="plans_year_price_fmt">%1$s / సంవత్సరం</string>
 </resources>
