@@ -11,13 +11,13 @@
     <string name="welcome_title">Precal DNP</string>
     <string name="welcome_sub">سنقيس أثر محيط العدسة والمسافة الأنفية الحدقية (DNP) باستخدام الذكاء الاصطناعي</string>
     <string name="welcome_view_instructions">عرض التعليمات</string>
-    <string name="instructions_title">كيفية التقاط الصورة</string>
-    <string name="instructions_subtitle">5 خطوات قبل الالتقاط</string>
-    <string name="instructions_step1">اطبع دليل A4 بنسبة 100&#160;% (دون ملاءمة للصفحة) وتحقق من أن قطر الدائرة 100&#160;مم.</string>
-    <string name="instructions_step2">ضع العدسة التجريبية (Demolens) داخل الدائرة وصوّرها من الأعلى مباشرة.</string>
-    <string name="instructions_step3">استخدم إضاءة غير مباشرة وتجنب الانعكاسات: الظلال أو اللمعان على العدسة يمنعان التتبع.</string>
-    <string name="instructions_step4">إذا كان الشكل مائلًا، صحّحه باستخدام أداة التدوير في شاشة النتائج.</string>
-    <string name="instructions_step5">بعد ذلك يمكنك قياس المسافة الأنفية الحدقية وارتفاع التركيب والجسر والقطر المفيد على الوجه.</string>
+    <string name="instructions_title">كيفية استخدام Precal DNP</string>
+    <string name="instructions_subtitle">دليل سريع: الإطار وقياسات الوجه</string>
+    <string name="instructions_step1">اطبع دليل A4 بحجم 100 % وتحقق من خط 100 مم.</string>
+    <string name="instructions_step2">لوّن محيط Demolens. ضعها داخل الدائرة والإطار داخل المستطيل.</string>
+    <string name="instructions_step3">طابق الدوائر البيضاء. عندما تصبح سماوية، تُلتقط الصورة الأولى تلقائيًا دون فلاش.</string>
+    <string name="instructions_step4">أعد مطابقة الدوائر لالتقاط الصورة الثانية تلقائيًا مع الفلاش.</string>
+    <string name="instructions_step5">تحقق من القياسات على الشاشة.</string>
     <string name="instructions_body" formatted="false">اطبع دليل A4 بنسبة 100% (دائرة 100 مم). تحقق من أن قياس الدليل (100 مم) مطابق للمقياس. ضع Demolens داخل الدائرة والتقط الصورة. سيستخدم التطبيق هذه الإشارة لتتبع الشكل. من المهم جدا استخدام إضاءة غير مباشرة وتجنب الانعكاسات. تمنع الإضاءة أو الظلال على Demolens التتبع الصحيح. تحقق من المعلومات المرئية على Demolens لمراجعة القياسات، وإذا لزم الأمر صحح الاتجاه الأفقي باستخدام منزلق المحور. بعد ذلك يمكنك قياس المسافة الأنفية الحدقية (DNP)، وارتفاع التركيب، والجسر، والقطر المفيد اللازم لمعالجة العدسة.</string>
     <string name="instructions_download_pdf">عرض / طباعة الدليل</string>
     <string name="instructions_share_pdf">مشاركة الدليل</string>
@@ -333,8 +333,16 @@
     <string name="instructions_step_number_3">٣</string>
     <string name="instructions_step_number_4">٤</string>
     <string name="instructions_step_number_5">٥</string>
+    <string name="instructions_step_number_9">9</string>
+    <string name="instructions_step_number_8">8</string>
+    <string name="instructions_step_number_7">7</string>
+    <string name="instructions_step_number_6">6</string>
     <!-- Eye presence selector: UI only -->
     <string name="capture_eye_presence_both">كلاهما</string>
     <string name="capture_eye_presence_od">OD فقط</string>
     <string name="capture_eye_presence_oi">OI فقط</string>
+    <string name="instructions_step6">أدخل رقم العمل.</string>
+    <string name="instructions_step7">صوّر وجه المريض والإطار في وضع ارتدائه الطبيعي.</string>
+    <string name="instructions_step8">راجع BOX وعدّله عند الحاجة. يمكنك إكمال بيانات الطلب اختياريًا.</string>
+    <string name="instructions_step9">شارك ملفي OMA وPDF.</string>
 </resources>
