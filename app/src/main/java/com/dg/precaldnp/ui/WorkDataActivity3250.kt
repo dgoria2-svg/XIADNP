@@ -798,11 +798,17 @@ class WorkDataActivity3250 : ComponentActivity() {
         }
 
     private fun collectDraft3250(): WorkDataDraft3250? {
-        fun d3250(side3250: Map<String, EditText>, key3250: String): Double =
-            side3250[key3250]?.text?.toString()?.trim()?.replace(',', '.')?.toDoubleOrNull() ?: 0.0
-
-        fun i3250(side3250: Map<String, EditText>, key3250: String): Int =
-            side3250[key3250]?.text?.toString()?.trim()?.toIntOrNull() ?: 0
+        // Empty means absent; a real 0 is sent only if the optician typed 0.
+        fun d3250(side3250: Map<String, EditText>, key3250: String): Double? {
+            val raw3250=side3250[key3250]?.text?.toString()?.trim()
+                ?.replace(',','.')?.takeIf {it.isNotEmpty()} ?: return null
+            return raw3250.toDoubleOrNull() ?: Double.NaN
+        }
+        fun i3250(side3250: Map<String, EditText>, key3250: String): Int? {
+            val raw3250=side3250[key3250]?.text?.toString()?.trim()
+                ?.takeIf {it.isNotEmpty()} ?: return null
+            return raw3250.toIntOrNull() ?: Int.MIN_VALUE
+        }
 
         fun base3250(side3250: Map<String, EditText>): Int? {
             val raw3250 = side3250["base"]?.text?.toString()?.trim().orEmpty()
@@ -822,8 +828,31 @@ class WorkDataActivity3250 : ComponentActivity() {
 
         val odAxis3250 = i3250(odFields3250, "axis")
         val oiAxis3250 = i3250(oiFields3250, "axis")
-        if (odAxis3250 !in 0..180 || oiAxis3250 !in 0..180) {
+        if ((odAxis3250!=null && odAxis3250 !in 0..180) ||
+            (oiAxis3250!=null && oiAxis3250 !in 0..180)) {
             Toast.makeText(this, getString(R.string.v6_axis_invalid), Toast.LENGTH_SHORT).show()
+            return null
+        }
+
+        val rxKeys3250=listOf("sphere","cylinder","prism","add")
+        if((rxKeys3250.flatMap { key3250 ->
+            listOfNotNull(d3250(odFields3250,key3250),
+                d3250(oiFields3250,key3250)) }).any { !it.isFinite() }) {
+            Toast.makeText(this,R.string.lab_measure_invalid,Toast.LENGTH_LONG).show()
+            return null
+        }
+        val odCylinder3250=d3250(odFields3250,"cylinder")
+        val oiCylinder3250=d3250(oiFields3250,"cylinder")
+        if((odCylinder3250!=null && odCylinder3250!=0.0 && odAxis3250==null) ||
+           (oiCylinder3250!=null && oiCylinder3250!=0.0 && oiAxis3250==null)) {
+            Toast.makeText(this,R.string.v6_axis_invalid,Toast.LENGTH_LONG).show()
+            return null
+        }
+        val odPrism3250=d3250(odFields3250,"prism")
+        val oiPrism3250=d3250(oiFields3250,"prism")
+        if((odPrism3250!=null && odPrism3250!=0.0 && odBase3250==null) ||
+           (oiPrism3250!=null && oiPrism3250!=0.0 && oiBase3250==null)) {
+            Toast.makeText(this,R.string.v6_base_invalid,Toast.LENGTH_LONG).show()
             return null
         }
 
