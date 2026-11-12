@@ -102,6 +102,9 @@ internal object DnpLabSinglePagePdf3250 {
             FrameType3250.SAFETY -> R.string.v6_frame_safety
         })
 
+    // A4 geometry, approved job 58 composition:
+    // compact header, 360x159-pt photo, original FIL at physical 1:1,
+    // frame/face cards, complete OD/OI table and one notes area.
     fun draw3250(ctx3250:Context,c3250:Canvas,
                   result3250:MeasurementResult,
                   order3250:String?,image3250:Uri?,
@@ -111,102 +114,143 @@ internal object DnpLabSinglePagePdf3250 {
         require(rec3250["JOB"]?.trim('"')==order3250) { "pdf_oma_job_mismatch" }
         require(value3250(rec3250,"BRGSIZ")!="-") { "missing_oma_brgsiz" }
         require(value3250(rec3250,"DBL")!="-") { "missing_oma_dbl" }
-        val pw3250=595f
+        require(!flatFil3250.isNullOrBlank()) { "missing_flat_fil_for_1to1_pdf" }
+        require(result3250.puenteFilPlanoMm3250.isFinite() &&
+                result3250.puenteFilPlanoMm3250>=0.0) {
+            "missing_flat_fil_bridge_for_1to1_pdf"
+        }
+
         c3250.drawColor(Color.WHITE)
-        val line3250=Paint(Paint.ANTI_ALIAS_FLAG).apply {color=LINE;strokeWidth=.8f}
+        val stroke3250=Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color=LINE
+            strokeWidth=.8f
+        }
 
-        // HEADER - same Precal DNP navy/white identity as the measured report.
-        val logo3250=BitmapFactory.decodeResource(ctx3250.resources,R.drawable.iconoprecal)
+        // Same header/brand as the original printed optical measurement.
+        val logo3250=BitmapFactory.decodeResource(
+            ctx3250.resources,R.drawable.iconoprecal)
         try {
-            if(logo3250!=null)
-                c3250.drawBitmap(logo3250,null,RectF(30f,22f,79f,71f),null)
+            logo3250?.let { c3250.drawBitmap(it,null,
+                RectF(34f,15f,80f,61f),null) }
         } finally {logo3250?.recycle()}
-        fitText3250(c3250,ctx3250.getString(R.string.app_name),91f,43f,305f,20f,14f,NAVY,true)
-        fitText3250(c3250,ctx3250.getString(R.string.lab_lab_order_title),
-            91f,61f,305f,10f,8f,MUTED)
-        val job3250=order3250.orEmpty()
-        fitText3250(c3250,ctx3250.getString(R.string.pdf_job_number),465f,40f,95f,8f,7f,MUTED)
-        fitText3250(c3250,job3250,465f,61f,95f,15f,10f,NAVY,true)
-        c3250.drawLine(30f,79f,565f,79f,line3250)
+        fitText3250(c3250,ctx3250.getString(R.string.app_name),
+            94f,39f,333f,21f,16f,NAVY,true)
+        fitText3250(c3250,ctx3250.getString(R.string.lab_pdf_subtitle),
+            94f,56f,333f,9.5f,8f,MUTED)
+        fitText3250(c3250,ctx3250.getString(R.string.pdf_job_number),
+            518f,30f,45f,7.5f,6.5f,MUTED,true)
+        fitText3250(c3250,order3250.orEmpty(),
+            535f,55f,28f,19f,13f,NAVY,true)
+        c3250.drawLine(34f,66f,561f,66f,stroke3250)
 
-        // LABORATORY AND JOB - two compact columns, never display enum tokens.
-        rect3250(c3250,30f,88f,565f,161f)
+        // Form data. Use localized descriptions, never raw enum identifiers.
+        rect3250(c3250,34f,72f,561f,121f)
         fitText3250(c3250,ctx3250.getString(R.string.v6_section_laboratory),
-            42f,106f,230f,10f,8f,NAVY,true)
+            44f,85f,200f,8f,7f,MUTED,true)
         fitText3250(c3250,ctx3250.getString(R.string.v6_client_code_hint),
-            310f,106f,225f,9f,7f,MUTED)
-        fitText3250(c3250,work3250.laboratoryName3250,42f,123f,245f,12f,7f,NAVY,true)
-        fitText3250(c3250,work3250.customerCode3250,310f,123f,225f,12f,7f,NAVY,true)
-        c3250.drawLine(42f,132f,553f,132f,line3250)
-        fitText3250(c3250,ctx3250.getString(R.string.v6_job_label)+": "+job3250(ctx3250,work3250),
-            42f,150f,159f,9f,7f,NAVY)
-        fitText3250(c3250,ctx3250.getString(R.string.v6_vision_label)+": "+vision3250(ctx3250,work3250),
-            211f,150f,160f,9f,7f,NAVY)
-        fitText3250(c3250,ctx3250.getString(R.string.v6_frame_label)+": "+frame3250(ctx3250,work3250),
-            382f,150f,170f,9f,7f,NAVY)
+            261f,85f,280f,8f,7f,MUTED,true)
+        fitText3250(c3250,work3250.laboratoryName3250,
+            44f,103f,207f,11f,7f,NAVY,true)
+        fitText3250(c3250,work3250.customerCode3250,
+            261f,103f,270f,11f,7f,NAVY,true)
+        c3250.drawLine(44f,107f,551f,107f,stroke3250)
+        fitText3250(c3250,ctx3250.getString(R.string.v6_job_label)+": "+
+            job3250(ctx3250,work3250),44f,117f,176f,8f,6.7f,NAVY,true)
+        fitText3250(c3250,ctx3250.getString(R.string.v6_vision_label)+": "+
+            vision3250(ctx3250,work3250),243f,117f,138f,8f,6.7f,NAVY,true)
+        fitText3250(c3250,ctx3250.getString(R.string.v6_frame_label)+": "+
+            frame3250(ctx3250,work3250),401f,117f,149f,8f,6.7f,NAVY,true)
 
-        // The photo and FIL are informative only; the PDF does not remeasure.
-        rect3250(c3250,30f,171f,291f,316f)
-        rect3250(c3250,303f,171f,565f,316f)
-        fitText3250(c3250,ctx3250.getString(R.string.lab_pdf_photo),
-            41f,187f,235f,10f,8f,NAVY,true)
-        fitText3250(c3250,ctx3250.getString(R.string.lab_pdf_fil_preview),
-            314f,187f,235f,10f,8f,NAVY,true)
-        drawPhoto3250(ctx3250,c3250,image3250,RectF(40f,193f,281f,305f))
-        drawFil3250(c3250,flatFil3250,RectF(315f,196f,553f,306f))
+        // The optician's actual annotated image, keeping its print footprint.
+        drawPhoto3250(ctx3250,c3250,image3250,
+            RectF(117f,124f,478f,283f))
 
-        // Two soft cards with machine-consistent values and both bridges.
-        rect3250(c3250,30f,327f,291f,428f)
-        rect3250(c3250,303f,327f,565f,428f)
-        fitText3250(c3250,ctx3250.getString(R.string.pdf_section_frame),41f,345f,238f,10f,8f,NAVY,true)
-        fitText3250(c3250,ctx3250.getString(R.string.pdf_section_facial),314f,345f,240f,10f,8f,NAVY,true)
-        val l3250=listOf(
-            "HBOX" to value3250(rec3250,"HBOX"),
-            "VBOX" to value3250(rec3250,"VBOX"),
-            "FED" to value3250(rec3250,"FED"),
-            "CIRC" to value3250(rec3250,"CIRC"),
-            "EYESIZ" to value3250(rec3250,"EYESIZ"))
-        val totalDnp3250=if(rec3250.containsKey("IPD")){
+        // Preserve old Precal FIL projection renderer, exact true-size
+        // 72pt/25.4mm. No optical scaling-to-fit or coordinate changes.
+        val pointsPerMm3250=72f/25.4f
+        val projectionWidth3250=180f*pointsPerMm3250
+        val projectionHeight3250=80f*pointsPerMm3250
+        val projectionTop3250=288f
+        val projected3250=RectF(
+            595f/2f-projectionWidth3250/2f,
+            projectionTop3250,
+            595f/2f+projectionWidth3250/2f,
+            projectionTop3250+projectionHeight3250
+        )
+        DnpPdfExporter3250.drawFilProjection3250(
+            ctx3250,c3250,projected3250,result3250,flatFil3250,
+            Paint(Paint.ANTI_ALIAS_FLAG).apply { color=PANEL },
+            paint3250(11f,NAVY,true),
+            paint3250(8f,MUTED)
+        )
+
+        // Compact measurements match the approved one-page mockup.
+        rect3250(c3250,34f,521f,293f,586f)
+        rect3250(c3250,302f,521f,561f,586f)
+        fitText3250(c3250,ctx3250.getString(R.string.pdf_section_frame),
+            44f,535f,238f,9f,7f,NAVY,true)
+        fitText3250(c3250,ctx3250.getString(R.string.pdf_section_facial),
+            312f,535f,238f,9f,7f,NAVY,true)
+        val left3250=listOf(
+            "HBOX" to decimal3250(value3250(rec3250,"HBOX")),
+            "VBOX" to decimal3250(value3250(rec3250,"VBOX")),
+            "FED" to decimal3250(value3250(rec3250,"FED")),
+            "BRGSIZ · declarado" to decimal3250(value3250(rec3250,"BRGSIZ")),
+            "DBL · físico" to decimal3250(value3250(rec3250,"DBL"))
+        )
+        val total3250=rec3250["IPD"]?.let { _ ->
             val od3250=pairValue3250(rec3250,"IPD",0).toDoubleOrNull()
             val oi3250=pairValue3250(rec3250,"IPD",1).toDoubleOrNull()
             if(od3250!=null && oi3250!=null)
                 String.format(Locale.US,"%.2f",od3250+oi3250) else "-"
-        }else "-"
-        val r3250=listOf(
-            ctx3250.getString(R.string.pdf_bridge_nominal) to value3250(rec3250,"BRGSIZ"),
-            ctx3250.getString(R.string.pdf_bridge_oma) to value3250(rec3250,"DBL"),
-            "MPD" to value3250(rec3250,"MPD"),
-            ctx3250.getString(R.string.pdf_dnp_total) to totalDnp3250,
+        } ?: "-"
+        val right3250=listOf(
+            ctx3250.getString(R.string.pdf_dnp_total) to decimal3250(total3250),
+            "DNP OD / OI" to
+                (decimal3250(pairValue3250(rec3250,"IPD",0))+" / "+
+                 decimal3250(pairValue3250(rec3250,"IPD",1))),
             ctx3250.getString(R.string.lab_pdf_vertex_abbr) to
-                (format3250(result3250.vertexCalculatedOdMm3250)+
-                " / "+format3250(result3250.vertexCalculatedOiMm3250)))
-        for(i3250 in 0..4){
-            val y3250=359f+i3250*13.4f
-            fitText3250(c3250,l3250[i3250].first,41f,y3250,128f,8.4f,7f,MUTED)
-            fitText3250(c3250,l3250[i3250].second,178f,y3250,101f,9.5f,7f,NAVY,true)
-            fitText3250(c3250,r3250[i3250].first,314f,y3250,130f,8.4f,7f,MUTED)
-            fitText3250(c3250,r3250[i3250].second,451f,y3250,101f,9.5f,7f,NAVY,true)
+                (decimal3250(format3250(result3250.vertexCalculatedOdMm3250))+" / "+
+                 decimal3250(format3250(result3250.vertexCalculatedOiMm3250))),
+            ctx3250.getString(R.string.pdf_diam_od) to
+                decimal3250(format3250(result3250.diamUtilOdMm)),
+            ctx3250.getString(R.string.pdf_diam_oi) to
+                decimal3250(format3250(result3250.diamUtilOiMm))
+        )
+        for(i3250 in 0..4) {
+            val y3250=547f+i3250*9.25f
+            fitText3250(c3250,left3250[i3250].first,44f,y3250,149f,
+                7.7f,6.6f,MUTED)
+            fitText3250(c3250,left3250[i3250].second+
+                if(left3250[i3250].second=="-")"" else " mm",
+                211f,y3250,72f,8.2f,7.1f,NAVY,true)
+            fitText3250(c3250,right3250[i3250].first,312f,y3250,150f,
+                7.7f,6.6f,MUTED)
+            val measured3250=right3250[i3250].second
+            fitText3250(c3250,measured3250+
+                if(measured3250=="-" || measured3250.contains(" / "))"" else " mm",
+                462f,y3250,91f,8.2f,7f,NAVY,true)
         }
 
-        // Standard laboratory prescription grid, one row per eye, one column
-        // for useful diameter (there are no H/V diameter columns).
-        fitText3250(c3250,ctx3250.getString(R.string.v6_section_prescription),
-            30f,448f,530f,13f,10f,NAVY,true)
-        drawPrescription3250(ctx3250,c3250,rec3250,result3250,453f)
+        fitText3250(c3250,ctx3250.getString(R.string.lab_pdf_rx_title),
+            43f,601f,510f,11f,9f,NAVY,true)
+        drawPrescription3250(ctx3250,c3250,rec3250,result3250,607f)
 
-        // Full optician note is preserved. Never silently truncate: fail the
-        // export if an unusually long note cannot fit on this one A4 page.
-        rect3250(c3250,30f,597f,565f,790f)
+        rect3250(c3250,34f,710f,561f,779f)
         fitText3250(c3250,ctx3250.getString(R.string.v6_lens_label),
-            42f,615f,500f,10f,8f,NAVY,true)
-        val note3250=work3250.lensDescription3250.ifBlank { "-" }
-        drawWrapped3250(c3250,note3250,42f,635f,510f,141f)
-
-        val footer3250=ctx3250.getString(R.string.pdf_footer)
-        val footerPaint3250=paint3250(9f,MUTED)
-        footerPaint3250.textAlign=Paint.Align.CENTER
-        c3250.drawText(footer3250,pw3250/2f,819f,footerPaint3250)
+            44f,728f,495f,9.8f,8f,NAVY,true)
+        val note3250=work3250.lensDescription3250.ifBlank {"-"}
+        drawWrapped3250(c3250,note3250,44f,747f,502f,25f)
+        c3250.drawLine(34f,794f,561f,794f,stroke3250)
+        val footer3250=ctx3250.getString(R.string.lab_pdf_footer)
+        paint3250(8.2f,MUTED).apply {
+            textAlign=Paint.Align.CENTER
+            c3250.drawText(footer3250,297.5f,810f,this)
+        }
     }
+
+    private fun decimal3250(v3250:String):String =
+        v3250.replace('.',',')
 
     private fun format3250(value3250:Double):String =
         if(value3250.isFinite())String.format(Locale.US,"%.2f",value3250) else "-"
