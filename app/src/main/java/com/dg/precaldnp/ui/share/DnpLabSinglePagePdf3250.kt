@@ -311,7 +311,6 @@ internal object DnpLabSinglePagePdf3250 {
         var x3250=l3250
         widths3250.forEachIndexed{index3250,w3250->
             val middle3250=x3250+w3250/2f
-            val headerPaint3250=paint3250(7.5f,NAVY,true).apply{textAlign=Paint.Align.CENTER}
             headers3250[index3250].forEachIndexed {line3250,str3250->
                 val hp3250=paint3250(7.5f,NAVY,true).apply{textAlign=Paint.Align.CENTER}
                 while(hp3250.measureText(str3250)>w3250-4f && hp3250.textSize>6.3f)
@@ -352,7 +351,7 @@ internal object DnpLabSinglePagePdf3250 {
             var line3250=""
             for(word3250 in words3250){
                 require(p3250.measureText(word3250)<=width3250){"pdf_note_word_too_long"}
-                val test3250=if(line3250.isEmpty())word3250 else "$"+"{line3250} $"+ "{word3250}"
+                val test3250=if(line3250.isEmpty())word3250 else line3250+" "+word3250
                 if(p3250.measureText(test3250)>width3250 && line3250.isNotEmpty()){
                     lines3250.add(line3250);line3250=word3250
                 }else line3250=test3250
