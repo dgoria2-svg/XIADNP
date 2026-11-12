@@ -14,6 +14,7 @@ import android.graphics.pdf.PdfDocument
 import android.net.Uri
 import com.dg.precaldnp.R
 import com.dg.precaldnp.model.MeasurementResult
+import com.dg.precaldnp.ui.WorkDataDraft3250
 import com.dg.precaldnp.ui.PupilSearchRoi3250
 import com.dg.precaldnp.vision.FilContourBuilder3250
 import java.io.File
@@ -31,7 +32,10 @@ object DnpPdfExporter3250 {
         result3250: MeasurementResult,
         orderId3250: String?,
         imageUri3250: Uri?,
-        flatFilText3250: String?
+        flatFilText3250: String?,
+        work3250: WorkDataDraft3250? = null,
+        omaText3250: String? = null,
+        measuredResult3250: MeasurementResult? = null
     ): File? {
 
         val safeOrder3250 =
@@ -91,6 +95,18 @@ object DnpPdfExporter3250 {
                 page3250
             )
 
+            if(work3250!=null && omaText3250!=null) {
+                val labPage3250=pdf3250.startPage(
+                    PdfDocument.PageInfo.Builder(PAGE_W_3250,PAGE_H_3250,2).create()
+                )
+                drawLaboratoryPage3250(
+                    ctx3250,labPage3250.canvas,orderId3250,work3250,
+                    result3250,measuredResult3250
+                )
+                pdf3250.finishPage(labPage3250)
+                addOmaAnnexPages3250(pdf3250,ctx3250,orderId3250,omaText3250)
+            }
+
             FileOutputStream(
                 file3250
             ).use { out3250 ->
@@ -115,6 +131,159 @@ object DnpPdfExporter3250 {
             runCatching {
                 pdf3250.close()
             }
+        }
+    }
+
+    /**
+     * Companion work order page. Every record in the OMA is also reproduced
+     * literally in the following annex pages, with no text truncation.
+     */
+    private fun drawLaboratoryPage3250(
+        ctx3250:Context, canvas3250:Canvas, order3250:String?,
+        work3250:WorkDataDraft3250, final3250:MeasurementResult,
+        originallyMeasured3250:MeasurementResult?
+    ) {
+        canvas3250.drawColor(Color.WHITE)
+        val title3250=Paint(3).apply {
+            color=Color.rgb(19,30,71);textSize=21f
+            typeface=Typeface.create(Typeface.DEFAULT,Typeface.BOLD)
+        }
+        val label3250=Paint(3).apply {color=Color.rgb(83,91,117);textSize=10f}
+        val body3250=Paint(3).apply {color=Color.rgb(20,24,34);textSize=11f}
+        val mono3250=Paint(3).apply {
+            color=Color.rgb(20,24,34);textSize=11.5f
+            typeface=Typeface.MONOSPACE
+        }
+        fun line3250(labelText3250:String,value3250:String,y3250:Float) {
+            canvas3250.drawText(labelText3250,34f,y3250,label3250)
+            canvas3250.drawText(value3250,192f,y3250,body3250)
+        }
+        fun format3250(v3250:Double?):String =
+            if(v3250!=null && v3250.isFinite())
+                String.format(Locale.US,"%.2f",v3250) else "-"
+        fun value3250(v3250:Int?):String=v3250?.toString() ?: "-"
+        fun row3250(labelText3250:String,od3250:String,oi3250:String,y3250:Float) {
+            canvas3250.drawText(labelText3250,34f,y3250,label3250)
+            canvas3250.drawText(od3250,264f,y3250,mono3250)
+            canvas3250.drawText(oi3250,416f,y3250,mono3250)
+        }
+        canvas3250.drawText(ctx3250.getString(R.string.lab_lab_order_title),
+            34f,58f,title3250)
+        canvas3250.drawText(ctx3250.getString(R.string.lab_lab_order_subtitle),
+            34f,77f,label3250)
+        line3250(ctx3250.getString(R.string.pdf_job_number),order3250.orEmpty(),109f)
+        line3250(ctx3250.getString(R.string.v6_section_laboratory),
+            work3250.laboratoryName3250.take(52),131f)
+        line3250(ctx3250.getString(R.string.v6_client_code_hint),
+            work3250.customerCode3250,153f)
+        line3250(ctx3250.getString(R.string.v6_job_label),
+            work3250.jobType3250.name,175f)
+        line3250(ctx3250.getString(R.string.v6_vision_label),
+            work3250.visionType3250.name,197f)
+        line3250(ctx3250.getString(R.string.v6_frame_label),
+            work3250.frameType3250.name,219f)
+        line3250(ctx3250.getString(R.string.lab_bridge_nominal),
+            format3250(work3250.bridgeMm3250)+" mm",241f)
+        line3250(ctx3250.getString(R.string.pdf_bridge_oma),
+            format3250(final3250.puenteOmaFisicoMm3250)+" mm",263f)
+
+        canvas3250.drawLine(34f,280f,559f,280f,label3250)
+        canvas3250.drawText(ctx3250.getString(R.string.v6_section_prescription),
+            34f,305f,title3250)
+        canvas3250.drawText("OD",264f,328f,mono3250)
+        canvas3250.drawText("OI",416f,328f,mono3250)
+        var y3250=352f
+        val rows3250=listOf(
+            Triple(ctx3250.getString(R.string.v6_sphere),
+                format3250(work3250.odSphere3250),format3250(work3250.oiSphere3250)),
+            Triple(ctx3250.getString(R.string.v6_cylinder),
+                format3250(work3250.odCylinder3250),format3250(work3250.oiCylinder3250)),
+            Triple(ctx3250.getString(R.string.v6_axis),
+                work3250.odAxis3250.toString(),work3250.oiAxis3250.toString()),
+            Triple(ctx3250.getString(R.string.v6_add),
+                format3250(work3250.odAddDeg3250),format3250(work3250.oiAddDeg3250)),
+            Triple(ctx3250.getString(R.string.v6_prism),
+                format3250(work3250.odPrism3250),format3250(work3250.oiPrism3250)),
+            Triple(ctx3250.getString(R.string.v6_base),
+                value3250(work3250.odBaseDeg3250),value3250(work3250.oiBaseDeg3250)),
+            Triple("DNP / IPD (mm)",format3250(work3250.odIpdMm3250),
+                format3250(work3250.oiIpdMm3250)),
+            Triple(ctx3250.getString(R.string.lab_ocht)+" / OCHT (mm)",
+                format3250(work3250.odOchtMm3250),format3250(work3250.oiOchtMm3250)),
+            Triple(ctx3250.getString(R.string.lab_seg_height)+" / SEGHT (mm)",
+                format3250(work3250.odSegHeightMm3250),
+                format3250(work3250.oiSegHeightMm3250))
+        )
+        rows3250.forEach { (name3250,od3250,oi3250) ->
+            row3250(name3250,od3250,oi3250,y3250)
+            y3250+=29f
+        }
+        // Provenance tracks optician changes versus the original measurement.
+        fun origin3250(current3250:Double?,measured3250:Double):String =
+            if(current3250==null) "-"
+            else if(measured3250.isFinite() &&
+                kotlin.math.abs(current3250-measured3250)<0.005)
+                ctx3250.getString(R.string.lab_source_measurement)
+            else ctx3250.getString(R.string.lab_source_manual)
+        y3250+=7f
+        row3250("Origen DNP",
+            origin3250(work3250.odIpdMm3250,originallyMeasured3250?.dnpOdMm ?: Double.NaN),
+            origin3250(work3250.oiIpdMm3250,originallyMeasured3250?.dnpOiMm ?: Double.NaN),
+            y3250)
+        y3250+=21f
+        row3250("Origen altura",
+            origin3250(work3250.odOchtMm3250,originallyMeasured3250?.altOdMm ?: Double.NaN),
+            origin3250(work3250.oiOchtMm3250,originallyMeasured3250?.altOiMm ?: Double.NaN),
+            y3250)
+        y3250+=34f
+        canvas3250.drawText(ctx3250.getString(R.string.v6_lens_label),
+            34f,y3250,label3250)
+        y3250+=18f
+        // Long lens notes must remain visible; the literal OMA REM also appears
+        // in the full annex, even if longer than this summary.
+        for(chunk3250 in work3250.lensDescription3250.chunked(78).take(4)){
+            canvas3250.drawText(chunk3250,34f,y3250,body3250)
+            y3250+=15f
+        }
+        canvas3250.drawText(ctx3250.getString(R.string.lab_oma_appendix_note),
+            34f,PAGE_H_3250-27f,label3250)
+    }
+
+    private fun addOmaAnnexPages3250(
+        pdf3250:PdfDocument,ctx3250:Context,order3250:String?,oma3250:String
+    ) {
+        val mono3250=Paint(3).apply {
+            color=Color.rgb(20,24,34)
+            textSize=7.2f
+            typeface=Typeface.MONOSPACE
+        }
+        val title3250=Paint(3).apply {
+            color=Color.rgb(19,30,71);textSize=14f
+            typeface=Typeface.create(Typeface.DEFAULT,Typeface.BOLD)
+        }
+        val availableChars3250=((PAGE_W_3250-68f)/
+            mono3250.measureText("W")).toInt().coerceAtLeast(40)
+        val rows3250=mutableListOf<String>()
+        oma3250.replace("\r\n","\n").replace('\r','\n')
+            .split('\n').filter {it.isNotEmpty()}.forEach {line3250->
+                rows3250.addAll(line3250.chunked(availableChars3250))
+            }
+        val linesPerPage3250=78
+        rows3250.chunked(linesPerPage3250).forEachIndexed {index3250,chunk3250->
+            val page3250=pdf3250.startPage(PdfDocument.PageInfo.Builder(
+                PAGE_W_3250,PAGE_H_3250,index3250+3).create())
+            val canvas3250=page3250.canvas
+            canvas3250.drawColor(Color.WHITE)
+            canvas3250.drawText(ctx3250.getString(R.string.lab_oma_appendix_title),
+                34f,42f,title3250)
+            canvas3250.drawText((order3250 ?: "-")+" | "+(index3250+1),
+                34f,60f,mono3250)
+            var y3250=79f
+            chunk3250.forEach {l3250->
+                canvas3250.drawText(l3250,34f,y3250,mono3250)
+                y3250+=9.2f
+            }
+            pdf3250.finishPage(page3250)
         }
     }
 
