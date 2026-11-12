@@ -364,4 +364,20 @@
     <string name="instructions_step7">Capturá el rostro del paciente con el armazón en posición de uso.</string>
     <string name="instructions_step8">Revisá el BOX y ajustalo si es necesario. Opcionalmente, completá los datos del pedido.</string>
     <string name="instructions_step9">Compartí el OMA y el PDF.</string>
+    <string name="plans_open">Planes y usos</string>
+    <string name="plans_title">Planes Precal DNP</string>
+    <string name="plans_trial_remaining_fmt">Usos gratis: Precal %1$d/5 · DNP %2$d/5</string>
+    <string name="plans_trial_placeholder">Usos gratis: Precal 5/5 · DNP 5/5</string>
+    <string name="plans_precal_title">Precal</string>
+    <string name="plans_full_title">Precal + Face + laboratorio</string>
+    <string name="plans_precal_month_ref">US$ 5 / mes</string>
+    <string name="plans_precal_year_ref">US$ 48 / año (−20 %)</string>
+    <string name="plans_full_month_ref">US$ 15 / mes</string>
+    <string name="plans_full_year_ref">US$ 90 / año (−50 %)</string>
+    <string name="plans_play_missing">Productos sin configurar en Google Play.</string>
+    <string name="plans_play_prices_loaded">Precios oficiales consultados en Google Play.</string>
+    <string name="plans_price_note">USD de referencia; Google Play aplica moneda e impuestos locales.</string>
+    <string name="plans_not_purchasable">Compras deshabilitadas hasta validar suscripciones en servidor.</string>
+    <string name="plans_month_price_fmt">%1$s / mes</string>
+    <string name="plans_year_price_fmt">%1$s / año</string>
 </resources>

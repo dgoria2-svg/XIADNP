@@ -345,4 +345,20 @@
     <string name="instructions_step7">Photographiez le visage du patient avec la monture en position de port.</string>
     <string name="instructions_step8">Vérifiez le BOX et ajustez-le si nécessaire. Vous pouvez aussi compléter la commande.</string>
     <string name="instructions_step9">Partagez les fichiers OMA et PDF.</string>
+    <string name="plans_open">Forfaits et utilisations</string>
+    <string name="plans_title">Forfaits Precal DNP</string>
+    <string name="plans_trial_remaining_fmt">Essais gratuits : Precal %1$d/5 · DNP %2$d/5</string>
+    <string name="plans_trial_placeholder">Essais gratuits : Precal 5/5 · DNP 5/5</string>
+    <string name="plans_precal_title">Precal</string>
+    <string name="plans_full_title">Precal + Face + laboratoire</string>
+    <string name="plans_precal_month_ref">US$ 5 / mois</string>
+    <string name="plans_precal_year_ref">US$ 48 / an (−20 %)</string>
+    <string name="plans_full_month_ref">US$ 15 / mois</string>
+    <string name="plans_full_year_ref">US$ 90 / an (−50 %)</string>
+    <string name="plans_play_missing">Produits non configurés dans Google Play.</string>
+    <string name="plans_play_prices_loaded">Prix officiels reçus de Google Play.</string>
+    <string name="plans_price_note">USD indicatifs ; Google Play applique devise et taxes locales.</string>
+    <string name="plans_not_purchasable">Achats désactivés jusqu’à vérification des abonnements sur serveur.</string>
+    <string name="plans_month_price_fmt">%1$s / mois</string>
+    <string name="plans_year_price_fmt">%1$s / an</string>
 </resources>
