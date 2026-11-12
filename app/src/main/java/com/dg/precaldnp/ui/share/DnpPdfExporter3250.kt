@@ -12,6 +12,7 @@ import android.graphics.RectF
 import android.graphics.Typeface
 import android.graphics.pdf.PdfDocument
 import android.net.Uri
+import android.util.Log
 import com.dg.precaldnp.R
 import com.dg.precaldnp.model.MeasurementResult
 import com.dg.precaldnp.ui.WorkDataDraft3250
@@ -107,7 +108,10 @@ object DnpPdfExporter3250 {
 
             file3250
 
-        } catch (_: Throwable) {
+        } catch (error3250: Throwable) {
+            Log.e("DNP_LAB_PDF3250",
+                "render_failed order=${orderId3250 ?: "-"} lab=${work3250!=null} " +
+                "singlePage=true noFallback=true",error3250)
 
             runCatching {
                 file3250.delete()
