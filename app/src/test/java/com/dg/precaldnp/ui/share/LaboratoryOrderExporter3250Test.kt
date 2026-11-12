@@ -53,7 +53,7 @@ class LaboratoryOrderExporter3250Test {
             measured3250(),work3250,"1002",fil3250)
         assertTrue(oma3250.contains("IPD=30.30;\r\n"))
         assertTrue(oma3250.contains("OCHT=23.20;\r\n"))
-        assertFalse(oma3250.contains("SEGHT="))
+        assertTrue(oma3250.contains("SEGHT=0.00;0.00\r\n"))
         assertFalse(oma3250.contains("IPD=30.30;0.00"))
     }
 
@@ -66,7 +66,7 @@ class LaboratoryOrderExporter3250Test {
             measured3250(),work3250,"1003",fil3250)
         assertTrue(oma3250.contains("IPD=;31.40\r\n"))
         assertTrue(oma3250.contains("OCHT=;22.60\r\n"))
-        assertFalse(oma3250.contains("SEGHT="))
+        assertTrue(oma3250.contains("SEGHT=0.00;0.00\r\n"))
     }
 
     @Test fun cannotSubstituteDeclaredBridgeForPhysicalBridge3250() {
@@ -92,10 +92,27 @@ class LaboratoryOrderExporter3250Test {
             measured3250(),work3250,"1006",fil3250)
         assertFalse(oma3250.lines().any {it.startsWith("IPD=")})
         assertFalse(oma3250.lines().any {it.startsWith("OCHT=")})
-        assertFalse(oma3250.lines().any {it.startsWith("SPH=")})
-        assertFalse(oma3250.lines().any {it.startsWith("CYL=")})
-        assertFalse(oma3250.lines().any {it.startsWith("AX=")})
-        assertFalse(oma3250.lines().any {it.startsWith("PRVM=")})
+        for(key3250 in listOf("SPH","CYL","ADD","PRVM","SEGHT")) {
+            assertTrue(oma3250.contains("$"+"{key3250}=0.00;0.00\r\n"))
+        }
+        assertTrue(oma3250.contains("AX=0;0\r\n"))
+        assertTrue(oma3250.contains("PRVA=0;0\r\n"))
+    }
+
+    @Test fun userExampleSphereTwoCylinderBlank3250() {
+        val work3250=WorkDataDraft3250(
+            laboratoryName3250="Test",bridgeMm3250=17.0,
+            odSphere3250=2.0,oiSphere3250=2.0,
+            odAddDeg3250=3.0,oiAddDeg3250=3.0)
+        val oma3250=LaboratoryOrderExporter3250.buildOma3250(
+            measured3250(),work3250,"58",fil3250)
+        assertTrue(oma3250.contains("SPH=2.00;2.00\r\n"))
+        assertTrue(oma3250.contains("CYL=0.00;0.00\r\n"))
+        assertTrue(oma3250.contains("AX=0;0\r\n"))
+        assertTrue(oma3250.contains("ADD=3.00;3.00\r\n"))
+        assertTrue(oma3250.contains("PRVM=0.00;0.00\r\n"))
+        assertTrue(oma3250.contains("PRVA=0;0\r\n"))
+        assertTrue(oma3250.contains("SEGHT=0.00;0.00\r\n"))
     }
 
     @Test fun prescriptionForSingleEyeDoesNotInventSecondSide3250() {
@@ -105,9 +122,11 @@ class LaboratoryOrderExporter3250Test {
         )
         val oma3250=LaboratoryOrderExporter3250.buildOma3250(
             measured3250(),work3250,"1007",fil3250)
-        assertTrue(oma3250.contains("SPH=-2.25;\r\n"))
-        assertTrue(oma3250.contains("CYL=-0.75;\r\n"))
-        assertTrue(oma3250.contains("AX=95;\r\n"))
-        assertFalse(oma3250.contains("SPH=-2.25;0.00"))
+        assertTrue(oma3250.contains("SPH=-2.25;0.00\r\n"))
+        assertTrue(oma3250.contains("CYL=-0.75;0.00\r\n"))
+        assertTrue(oma3250.contains("AX=95;0\r\n"))
+        assertTrue(oma3250.contains("ADD=0.00;0.00\r\n"))
+        assertTrue(oma3250.contains("PRVM=0.00;0.00\r\n"))
+        assertTrue(oma3250.contains("PRVA=0;0\r\n"))
     }
 }
