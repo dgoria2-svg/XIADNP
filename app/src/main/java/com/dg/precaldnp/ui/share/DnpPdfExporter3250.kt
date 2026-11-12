@@ -190,8 +190,8 @@ object DnpPdfExporter3250 {
         canvas3250.drawLine(34f,280f,559f,280f,label3250)
         canvas3250.drawText(ctx3250.getString(R.string.v6_section_prescription),
             34f,305f,title3250)
-        canvas3250.drawText("OD",264f,328f,mono3250)
-        canvas3250.drawText("OI",416f,328f,mono3250)
+        canvas3250.drawText(ctx3250.getString(R.string.v6_od),264f,328f,mono3250)
+        canvas3250.drawText(ctx3250.getString(R.string.v6_oi),416f,328f,mono3250)
         var y3250=352f
         val rows3250=listOf(
             Triple(ctx3250.getString(R.string.v6_sphere),
