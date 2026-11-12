@@ -208,9 +208,9 @@ internal object DnpLabSinglePagePdf3250 {
             ctx3250.getString(R.string.lab_pdf_vertex_abbr) to
                 (decimal3250(format3250(result3250.vertexCalculatedOdMm3250))+" / "+
                  decimal3250(format3250(result3250.vertexCalculatedOiMm3250))),
-            ctx3250.getString(R.string.pdf_diam_od) to
+            (ctx3250.getString(R.string.lab_pdf_diam)+" OD") to
                 decimal3250(format3250(result3250.diamUtilOdMm)),
-            ctx3250.getString(R.string.pdf_diam_oi) to
+            (ctx3250.getString(R.string.lab_pdf_diam)+" OI") to
                 decimal3250(format3250(result3250.diamUtilOiMm))
         )
         for(i3250 in 0..4) {
@@ -236,7 +236,7 @@ internal object DnpLabSinglePagePdf3250 {
         fitText3250(c3250,ctx3250.getString(R.string.v6_lens_label),
             44f,728f,495f,9.8f,8f,NAVY,true)
         val note3250=work3250.lensDescription3250.ifBlank {"-"}
-        drawWrapped3250(c3250,note3250,44f,747f,502f,25f)
+        drawWrapped3250(c3250,note3250,44f,747f,502f,30f)
         c3250.drawLine(34f,794f,561f,794f,stroke3250)
         val footer3250=ctx3250.getString(R.string.lab_pdf_footer)
         paint3250(8.2f,MUTED).apply {
