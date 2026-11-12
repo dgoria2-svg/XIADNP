@@ -93,7 +93,7 @@ class LaboratoryOrderExporter3250Test {
         assertFalse(oma3250.lines().any {it.startsWith("IPD=")})
         assertFalse(oma3250.lines().any {it.startsWith("OCHT=")})
         for(key3250 in listOf("SPH","CYL","ADD","PRVM","SEGHT")) {
-            assertTrue(oma3250.contains("$"+"{key3250}=0.00;0.00\r\n"))
+            assertTrue(oma3250.contains(key3250+"=0.00;0.00\r\n"))
         }
         assertTrue(oma3250.contains("AX=0;0\r\n"))
         assertTrue(oma3250.contains("PRVA=0;0\r\n"))
