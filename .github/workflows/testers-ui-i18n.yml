@@ -5,6 +5,7 @@ on:
     branches:
       - release/testers-mascota-i18n20-20261111
       - release/precaldnp-prod-permissions-20261112
+      - feature/precaldnp-labs-oma-pdf-20261112
   pull_request:
     branches:
       - release/congelado-produccion-20261110
