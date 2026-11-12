@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="lab_open_button">Complete laboratory order</string>
+    <string name="lab_share_oma_pdf">Share OMA + PDF</string>
+    <string name="lab_bridge_nominal">Declared bridge</string>
+    <string name="lab_ocht">Optical height</string>
+    <string name="lab_seg_height">Seg. height</string>
+    <string name="lab_optional_hint">—</string>
+    <string name="lab_auto_prefill_note">DNP and optical height are prefilled from final measurements and remain editable. SEGHT is a separate segment-height field.</string>
+    <string name="lab_manual_needed_note">Some measurements are unverified or unavailable; those fields are empty and may be entered manually.</string>
+    <string name="lab_export_error">Could not create the order. Check values, physical bridge and FIL shape.</string>
+    <string name="lab_measure_invalid">DNP and heights must be valid positive numbers.</string>
+    <string name="lab_lab_order_title">Laboratory order</string>
+    <string name="lab_lab_order_subtitle">Prescription, measurements and job details</string>
+    <string name="lab_oma_appendix_title">Technical appendix: full OMA file</string>
+    <string name="lab_oma_appendix_note">Complete transcription of the OMA created for this order.</string>
+    <string name="lab_source_manual">Manual entry / correction</string>
+    <string name="lab_source_measurement">Precal DNP measurement</string>
+    <string name="lab_eye_unavailable">No measurement</string>
+</resources>
