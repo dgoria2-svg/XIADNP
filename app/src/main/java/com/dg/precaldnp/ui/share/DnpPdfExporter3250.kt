@@ -664,7 +664,9 @@ object DnpPdfExporter3250 {
         logo3250?.recycle()
     }
 
-    private fun drawFilProjection3250(
+    // Shared with laboratory PDF to preserve the proven physical 72/25.4 pt/mm
+    // geometry. Never rescale the FIL to fit a decorative preview rectangle.
+    internal fun drawFilProjection3250(
         ctx3250: Context,
         canvas3250: Canvas,
         box3250: RectF,
