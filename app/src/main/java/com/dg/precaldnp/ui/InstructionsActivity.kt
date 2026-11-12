@@ -26,6 +26,7 @@ class InstructionsActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_instructions)
+        UiInsets3250.applySystemBarsPadding3250(findViewById(R.id.rootInstructions))
 
         // IDs tal cual tu XML
         val btnDownloadPdf: Button = findViewById(R.id.btnDownloadPdf)
