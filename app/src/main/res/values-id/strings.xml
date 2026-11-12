@@ -337,4 +337,20 @@
     <string name="instructions_step7">Foto wajah pasien dengan bingkai dalam posisi pemakaian normal.</string>
     <string name="instructions_step8">Periksa BOX dan sesuaikan jika perlu. Detail pesanan dapat diisi bila diperlukan.</string>
     <string name="instructions_step9">Bagikan file OMA dan PDF.</string>
+    <string name="plans_open">Paket dan penggunaan</string>
+    <string name="plans_title">Paket Precal DNP</string>
+    <string name="plans_trial_remaining_fmt">Pemakaian gratis: Precal %1$d/5 · DNP %2$d/5</string>
+    <string name="plans_trial_placeholder">Pemakaian gratis: Precal 5/5 · DNP 5/5</string>
+    <string name="plans_precal_title">Precal</string>
+    <string name="plans_full_title">Precal + Face + lab</string>
+    <string name="plans_precal_month_ref">US$ 5 / bulan</string>
+    <string name="plans_precal_year_ref">US$ 48 / tahun (−20 %)</string>
+    <string name="plans_full_month_ref">US$ 15 / bulan</string>
+    <string name="plans_full_year_ref">US$ 90 / tahun (−50 %)</string>
+    <string name="plans_play_missing">Produk belum diatur di Google Play.</string>
+    <string name="plans_play_prices_loaded">Harga resmi diterima dari Google Play.</string>
+    <string name="plans_price_note">USD hanya acuan; Google Play memakai mata uang dan pajak setempat.</string>
+    <string name="plans_not_purchasable">Pembelian dinonaktifkan hingga langganan diverifikasi di server.</string>
+    <string name="plans_month_price_fmt">%1$s / bulan</string>
+    <string name="plans_year_price_fmt">%1$s / tahun</string>
 </resources>

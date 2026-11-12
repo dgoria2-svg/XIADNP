@@ -345,4 +345,20 @@
     <string name="instructions_step7">让患者正常佩戴镜架，拍摄患者面部。</string>
     <string name="instructions_step8">检查 BOX，必要时调整。可选择补充订单信息。</string>
     <string name="instructions_step9">分享 OMA 和 PDF 文件。</string>
+    <string name="plans_open">套餐与使用次数</string>
+    <string name="plans_title">Precal DNP 套餐</string>
+    <string name="plans_trial_remaining_fmt">免费次数：Precal %1$d/5 · DNP %2$d/5</string>
+    <string name="plans_trial_placeholder">免费次数：Precal 5/5 · DNP 5/5</string>
+    <string name="plans_precal_title">Precal</string>
+    <string name="plans_full_title">Precal + Face + 实验室</string>
+    <string name="plans_precal_month_ref">US$ 5 / 月</string>
+    <string name="plans_precal_year_ref">US$ 48 / 年 (−20 %)</string>
+    <string name="plans_full_month_ref">US$ 15 / 月</string>
+    <string name="plans_full_year_ref">US$ 90 / 年 (−50 %)</string>
+    <string name="plans_play_missing">Google Play 尚未配置商品。</string>
+    <string name="plans_play_prices_loaded">已读取 Google Play 官方价格。</string>
+    <string name="plans_price_note">美元仅供参考；Google Play 按当地货币及税费计价。</string>
+    <string name="plans_not_purchasable">服务器完成订阅验证之前，暂不开放购买。</string>
+    <string name="plans_month_price_fmt">%1$s / 月</string>
+    <string name="plans_year_price_fmt">%1$s / 年</string>
 </resources>

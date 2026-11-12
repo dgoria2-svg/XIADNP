@@ -337,4 +337,20 @@
     <string name="instructions_step7">রোগীর মুখের ছবি তুলুন, ফ্রেমটি স্বাভাবিক পরার অবস্থায় রাখুন।</string>
     <string name="instructions_step8">BOX যাচাই করুন এবং প্রয়োজনে ঠিক করুন। ইচ্ছা হলে অর্ডারের তথ্য পূরণ করুন।</string>
     <string name="instructions_step9">OMA ও PDF ফাইল শেয়ার করুন।</string>
+    <string name="plans_open">প্ল্যান ও ব্যবহার</string>
+    <string name="plans_title">Precal DNP প্ল্যান</string>
+    <string name="plans_trial_remaining_fmt">বিনামূল্যে ব্যবহার: Precal %1$d/5 · DNP %2$d/5</string>
+    <string name="plans_trial_placeholder">বিনামূল্যে ব্যবহার: Precal 5/5 · DNP 5/5</string>
+    <string name="plans_precal_title">Precal</string>
+    <string name="plans_full_title">Precal + Face + ল্যাব</string>
+    <string name="plans_precal_month_ref">US$ 5 / মাস</string>
+    <string name="plans_precal_year_ref">US$ 48 / বছর (−20 %)</string>
+    <string name="plans_full_month_ref">US$ 15 / মাস</string>
+    <string name="plans_full_year_ref">US$ 90 / বছর (−50 %)</string>
+    <string name="plans_play_missing">Google Play-তে পণ্য সেট করা নেই।</string>
+    <string name="plans_play_prices_loaded">Google Play থেকে আসল মূল্য পাওয়া গেছে।</string>
+    <string name="plans_price_note">USD শুধু ধারণার জন্য; Google Play স্থানীয় মুদ্রা ও কর ব্যবহার করে।</string>
+    <string name="plans_not_purchasable">সার্ভারে সাবস্ক্রিপশন যাচাই না হওয়া পর্যন্ত ক্রয় বন্ধ।</string>
+    <string name="plans_month_price_fmt">%1$s / মাস</string>
+    <string name="plans_year_price_fmt">%1$s / বছর</string>
 </resources>
