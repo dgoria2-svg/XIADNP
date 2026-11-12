@@ -6,7 +6,6 @@ import android.graphics.BitmapFactory
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
-import android.graphics.Path
 import android.graphics.RectF
 import android.graphics.Typeface
 import android.net.Uri
@@ -16,7 +15,6 @@ import com.dg.precaldnp.ui.FrameType3250
 import com.dg.precaldnp.ui.JobType3250
 import com.dg.precaldnp.ui.VisionType3250
 import com.dg.precaldnp.ui.WorkDataDraft3250
-import com.dg.precaldnp.vision.FilContourBuilder3250
 import java.io.File
 import java.util.Locale
 import kotlin.math.min
@@ -35,9 +33,7 @@ internal object DnpLabSinglePagePdf3250 {
     private const val MUTED = 0xFF5C6273.toInt()
     private const val PANEL = 0xFFF7F8FB.toInt()
     private const val LINE = 0xFFE0E3EA.toInt()
-    private const val CYAN = 0xFF00B8CC.toInt()
     private const val GREEN_HEADER = 0xFFE4F1E5.toInt()
-    private const val ORANGE = 0xFFFF9800.toInt()
 
     private fun paint3250(size3250: Float, color3250: Int = NAVY,
                           bold3250: Boolean = false): Paint =
@@ -277,77 +273,36 @@ internal object DnpLabSinglePagePdf3250 {
         }finally{image3250.recycle()}
     }
 
-    private fun drawFil3250(c3250:Canvas,fil3250:String?,box3250:RectF) {
-        if(fil3250.isNullOrBlank())return
-        val contours3250=runCatching {
-            FilContourBuilder3250.buildOdOiFromFilTextAsIs3250(fil3250)
-        }.getOrNull()?:return
-        val eyes3250=listOf(contours3250.od,contours3250.oi)
-        val maxW3250=eyes3250.maxOf {it.maxX-it.minX}.toFloat()
-        val maxH3250=eyes3250.maxOf {it.maxY-it.minY}.toFloat()
-        if(maxW3250<=0f||maxH3250<=0f)return
-        val eyeWidth3250=(box3250.width()-25f)*.5f
-        val scale3250=min((eyeWidth3250-12f)/maxW3250,
-            (box3250.height()-13f)/maxH3250)
-        val filPaint3250=Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color=NAVY;style=Paint.Style.STROKE;strokeWidth=1.5f
-        }
-        eyes3250.forEachIndexed{index3250,eye3250->
-            val cx3250=box3250.left+eyeWidth3250*(index3250+.5f)+
-                if(index3250==1) 25f else 0f
-            val cy3250=box3250.centerY()
-            val midX3250=(eye3250.minX+eye3250.maxX)*.5
-            val midY3250=(eye3250.minY+eye3250.maxY)*.5
-            val points3250=eye3250.ptsMm
-            if(points3250.size>=3){
-                val p3250=Path()
-                points3250.forEachIndexed{j3250,pt3250->
-                    val x3250=(cx3250+(pt3250.x-midX3250)*scale3250).toFloat()
-                    val y3250=(cy3250-(pt3250.y-midY3250)*scale3250).toFloat()
-                    if(j3250==0)p3250.moveTo(x3250,y3250)
-                    else p3250.lineTo(x3250,y3250)
-                }
-                p3250.close()
-                c3250.drawPath(p3250,filPaint3250)
-            }
-        }
-        val guide3250=Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color=CYAN;strokeWidth=.9f
-        }
-        c3250.drawLine(box3250.centerX(),box3250.top+4f,
-            box3250.centerX(),box3250.bottom-4f,guide3250)
-    }
-
     private fun drawPrescription3250(ctx3250:Context,c3250:Canvas,
                                      records3250:Map<String,String>,
                                      m3250:MeasurementResult,top3250:Float){
         val widths3250=listOf(34f,48f,48f,39f,49f,43f,49f,54f,55f,50f,58f)
         require(widths3250.sum()==527f)
         val l3250=34f
-        val hHeader3250=56f
-        val hEye3250=35f
+        val hHeader3250=39f
+        val hEye3250=26f
         rect3250(c3250,l3250,top3250,l3250+527f,top3250+hHeader3250+
             hEye3250*2f,Color.WHITE,0f)
         rect3250(c3250,l3250,top3250,l3250+527f,top3250+hHeader3250,
             GREEN_HEADER,0f)
         val headers3250=listOf(
-            listOf("Ojo"),listOf("ESF"),listOf("CIL"),listOf("EJE"),
+            listOf(ctx3250.getString(R.string.lab_pdf_eye)),listOf("ESF"),listOf("CIL"),listOf("EJE"),
             listOf("PRISMA"),listOf("BASE"),listOf("ADD"),
             listOf("DNP","mm"),listOf("ALTURA","mm"),
             listOf("SEGHT","mm"),listOf(ctx3250.getString(R.string.lab_pdf_diam), "mm"))
         val rows3250=listOf(0,1).map {eye3250->
             listOf(if(eye3250==0)ctx3250.getString(R.string.v6_od)
                 else ctx3250.getString(R.string.v6_oi),
-                pairValue3250(records3250,"SPH",eye3250),
-                pairValue3250(records3250,"CYL",eye3250),
-                pairValue3250(records3250,"AX",eye3250),
-                pairValue3250(records3250,"PRVM",eye3250),
-                pairValue3250(records3250,"PRVA",eye3250),
-                pairValue3250(records3250,"ADD",eye3250),
-                pairValue3250(records3250,"IPD",eye3250),
-                pairValue3250(records3250,"OCHT",eye3250),
-                pairValue3250(records3250,"SEGHT",eye3250),
-                format3250(if(eye3250==0)m3250.diamUtilOdMm else m3250.diamUtilOiMm))
+                decimal3250(pairValue3250(records3250,"SPH",eye3250)),
+                decimal3250(pairValue3250(records3250,"CYL",eye3250)),
+                decimal3250(pairValue3250(records3250,"AX",eye3250)),
+                decimal3250(pairValue3250(records3250,"PRVM",eye3250)),
+                decimal3250(pairValue3250(records3250,"PRVA",eye3250)),
+                decimal3250(pairValue3250(records3250,"ADD",eye3250)),
+                decimal3250(pairValue3250(records3250,"IPD",eye3250)),
+                decimal3250(pairValue3250(records3250,"OCHT",eye3250)),
+                decimal3250(pairValue3250(records3250,"SEGHT",eye3250)),
+                decimal3250(format3250(if(eye3250==0)m3250.diamUtilOdMm else m3250.diamUtilOiMm)))
         }
         val border3250=Paint(Paint.ANTI_ALIAS_FLAG).apply{
             color=LINE;style=Paint.Style.STROKE;strokeWidth=.8f
@@ -362,7 +317,7 @@ internal object DnpLabSinglePagePdf3250 {
                 require(hp3250.measureText(str3250)<=w3250-4f){"pdf_header_too_wide"}
                 c3250.drawText(str3250,middle3250,
                     top3250+if(headers3250[index3250].size>1)
-                        27f+line3250*10f else 32f,hp3250)
+                        17f+line3250*10f else 24f,hp3250)
             }
             rows3250.forEachIndexed{eye3250,row3250->
                 val v3250=row3250[index3250]
