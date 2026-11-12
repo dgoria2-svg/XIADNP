@@ -16,7 +16,6 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.AdapterView
 import android.widget.Button
-import android.widget.CheckBox
 import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.ImageView
@@ -69,9 +68,6 @@ class WorkDataActivity3250 : ComponentActivity() {
     private lateinit var bridge3250: EditText
     private lateinit var scroll3250: ScrollView
     private lateinit var shareButton3250: Button
-    private lateinit var prefillWarning3250: TextView
-    private lateinit var prefillConfirmation3250: CheckBox
-    private var requiresPrefillConfirmation3250: Boolean = false
 
     /** Se habilita compartir recién cuando el usuario bajó hasta el final una vez (y queda así). */
     private var reachedEnd3250 = false
@@ -382,22 +378,6 @@ class WorkDataActivity3250 : ComponentActivity() {
         card3250.addView(body3250(this,getString(R.string.lab_auto_prefill_note)).apply {
             textSize=12f
         }, LinearLayout.LayoutParams(-1,-2).apply { topMargin=dp3250(10) })
-        prefillWarning3250 = body3250(this,getString(R.string.lab_prefill_missing)).apply {
-            textSize=12.5f
-            visibility=View.GONE
-        }
-        card3250.addView(prefillWarning3250,
-            LinearLayout.LayoutParams(-1,-2).apply { topMargin=dp3250(9) })
-        prefillConfirmation3250 = CheckBox(this).apply {
-            text=getString(R.string.lab_confirm_unverified)
-            textSize=13f
-            setTextColor(onSurface3250)
-            isChecked=false
-            visibility=View.GONE
-        }
-        card3250.addView(prefillConfirmation3250,
-            LinearLayout.LayoutParams(-1,-2).apply { topMargin=dp3250(7) })
-
         card3250.addView(View(this).apply {
             setBackgroundColor(border3250)
             layoutParams = LinearLayout.LayoutParams(
@@ -475,11 +455,6 @@ class WorkDataActivity3250 : ComponentActivity() {
             addLaboratory3250(thenShare3250=true)
             return
         }
-        if(requiresPrefillConfirmation3250 && !prefillConfirmation3250.isChecked) {
-            Toast.makeText(this,R.string.lab_confirm_required,Toast.LENGTH_LONG).show()
-            scroll3250.smoothScrollTo(0,scroll3250.getChildAt(0).height)
-            return
-        }
         val draft3250=collectDraft3250() ?: return
         val order3250=intent.getStringExtra(EXTRA_ORDER_NUMBER_3250).orEmpty().trim()
         val fil3250=intent.getStringExtra(EXTRA_SHAPE_FIL_3250).orEmpty()
@@ -544,19 +519,6 @@ class WorkDataActivity3250 : ComponentActivity() {
             "odSource=${finalMeasurement3250.metricSourceOd3250} " +
             "oiSource=${finalMeasurement3250.metricSourceOi3250} " +
             "provisional=${prefill3250.hasProvisional3250} missing=${prefill3250.hasMissing3250}")
-        requiresPrefillConfirmation3250=prefill3250.hasProvisional3250
-        val text3250=when {
-            prefill3250.hasProvisional3250 && prefill3250.hasMissing3250 ->
-                R.string.lab_prefill_provisional_and_missing
-            prefill3250.hasProvisional3250 -> R.string.lab_prefill_provisional
-            prefill3250.hasMissing3250 -> R.string.lab_prefill_missing
-            else -> R.string.lab_prefill_verified
-        }
-        prefillWarning3250.setText(text3250)
-        prefillWarning3250.visibility=View.VISIBLE
-        prefillConfirmation3250.visibility=
-            if(requiresPrefillConfirmation3250)View.VISIBLE else View.GONE
-        prefillConfirmation3250.isChecked=false
         if(finalMeasurement3250.puenteNominalMm3250.isFinite() &&
             finalMeasurement3250.puenteNominalMm3250>0.0)
             bridge3250.setText(String.format(Locale.US,"%.0f",
