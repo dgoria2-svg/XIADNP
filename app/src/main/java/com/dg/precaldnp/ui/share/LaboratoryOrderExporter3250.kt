@@ -41,11 +41,17 @@ object LaboratoryOrderExporter3250 {
             add("ACCN="+safeAscii3250(work3250.customerCode3250.ifBlank { "0" }))
             val rem3250=safeAscii3250(work3250.lensDescription3250)
             if(rem3250.isNotBlank())add("REM="+rem3250)
-            add("SPH="+pair3250(work3250.odSphere3250,work3250.oiSphere3250))
-            add("CYL="+pair3250(work3250.odCylinder3250,work3250.oiCylinder3250))
-            add("AX="+work3250.odAxis3250+";"+work3250.oiAxis3250)
-            add("ADD="+pair3250(work3250.odAddDeg3250,work3250.oiAddDeg3250))
-            add("PRVM="+pair3250(work3250.odPrism3250,work3250.oiPrism3250))
+            if(work3250.odSphere3250!=null || work3250.oiSphere3250!=null)
+                add("SPH="+pairOptional3250(work3250.odSphere3250,work3250.oiSphere3250))
+            if(work3250.odCylinder3250!=null || work3250.oiCylinder3250!=null)
+                add("CYL="+pairOptional3250(work3250.odCylinder3250,work3250.oiCylinder3250))
+            if(work3250.odAxis3250!=null || work3250.oiAxis3250!=null)
+                add("AX="+work3250.odAxis3250?.toString().orEmpty()+
+                    ";"+work3250.oiAxis3250?.toString().orEmpty())
+            if(work3250.odAddDeg3250!=null || work3250.oiAddDeg3250!=null)
+                add("ADD="+pairOptional3250(work3250.odAddDeg3250,work3250.oiAddDeg3250))
+            if(work3250.odPrism3250!=null || work3250.oiPrism3250!=null)
+                add("PRVM="+pairOptional3250(work3250.odPrism3250,work3250.oiPrism3250))
             // Missing prism axis is NOT silently replaced by zero.
             if(work3250.odBaseDeg3250!=null || work3250.oiBaseDeg3250!=null)
                 add("PRVA="+(work3250.odBaseDeg3250?.toString().orEmpty())+
@@ -94,8 +100,6 @@ object LaboratoryOrderExporter3250 {
         }
     }
 
-    private fun pair3250(od3250:Double,oi3250:Double):String =
-        String.format(Locale.US,"%.2f;%.2f",od3250,oi3250)
     private fun pairOptional3250(od3250:Double?,oi3250:Double?):String =
         (od3250?.let {String.format(Locale.US,"%.2f",it)}.orEmpty())+
         ";"+(oi3250?.let {String.format(Locale.US,"%.2f",it)}.orEmpty())
