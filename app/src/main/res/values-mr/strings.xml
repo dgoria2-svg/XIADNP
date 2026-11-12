@@ -337,4 +337,20 @@
     <string name="instructions_step7">फ्रेम नेहमीप्रमाणे घातलेल्या रुग्णाच्या चेहऱ्याचा फोटो घ्या.</string>
     <string name="instructions_step8">BOX तपासा आणि गरजेनुसार दुरुस्त करा. ऑर्डरचा तपशील भरणे ऐच्छिक आहे.</string>
     <string name="instructions_step9">OMA आणि PDF फाइल शेअर करा.</string>
+    <string name="plans_open">प्लॅन आणि वापर</string>
+    <string name="plans_title">Precal DNP प्लॅन</string>
+    <string name="plans_trial_remaining_fmt">मोफत वापर शिल्लक: Precal %1$d/5 · DNP %2$d/5</string>
+    <string name="plans_trial_placeholder">मोफत वापर शिल्लक: Precal 5/5 · DNP 5/5</string>
+    <string name="plans_precal_title">Precal</string>
+    <string name="plans_full_title">Precal + Face + लॅब</string>
+    <string name="plans_precal_month_ref">US$ 5 / महिना</string>
+    <string name="plans_precal_year_ref">US$ 48 / वर्ष (−20 %)</string>
+    <string name="plans_full_month_ref">US$ 15 / महिना</string>
+    <string name="plans_full_year_ref">US$ 90 / वर्ष (−50 %)</string>
+    <string name="plans_play_missing">Google Play मध्ये उत्पादने सेट केलेली नाहीत.</string>
+    <string name="plans_play_prices_loaded">Google Play कडून अधिकृत किमती मिळाल्या.</string>
+    <string name="plans_price_note">USD फक्त संदर्भासाठी; Google Play स्थानिक चलन आणि कर लावते.</string>
+    <string name="plans_not_purchasable">सर्व्हरवर सदस्यत्व पडताळणी होईपर्यंत खरेदी बंद आहे.</string>
+    <string name="plans_month_price_fmt">%1$s / महिना</string>
+    <string name="plans_year_price_fmt">%1$s / वर्ष</string>
 </resources>

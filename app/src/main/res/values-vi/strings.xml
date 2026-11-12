@@ -337,4 +337,20 @@
     <string name="instructions_step7">Chụp khuôn mặt bệnh nhân khi đeo gọng đúng vị trí sử dụng.</string>
     <string name="instructions_step8">Kiểm tra BOX và chỉnh nếu cần. Có thể bổ sung thông tin đơn hàng.</string>
     <string name="instructions_step9">Chia sẻ tệp OMA và PDF.</string>
+    <string name="plans_open">Gói và lượt dùng</string>
+    <string name="plans_title">Gói Precal DNP</string>
+    <string name="plans_trial_remaining_fmt">Lượt miễn phí: Precal %1$d/5 · DNP %2$d/5</string>
+    <string name="plans_trial_placeholder">Lượt miễn phí: Precal 5/5 · DNP 5/5</string>
+    <string name="plans_precal_title">Precal</string>
+    <string name="plans_full_title">Precal + Face + phòng lab</string>
+    <string name="plans_precal_month_ref">US$ 5 / tháng</string>
+    <string name="plans_precal_year_ref">US$ 48 / năm (−20 %)</string>
+    <string name="plans_full_month_ref">US$ 15 / tháng</string>
+    <string name="plans_full_year_ref">US$ 90 / năm (−50 %)</string>
+    <string name="plans_play_missing">Chưa cấu hình sản phẩm trên Google Play.</string>
+    <string name="plans_play_prices_loaded">Đã lấy giá chính thức từ Google Play.</string>
+    <string name="plans_price_note">Giá USD chỉ để tham khảo; Google Play dùng tiền tệ và thuế địa phương.</string>
+    <string name="plans_not_purchasable">Chưa mở mua hàng cho đến khi máy chủ xác minh đăng ký.</string>
+    <string name="plans_month_price_fmt">%1$s / tháng</string>
+    <string name="plans_year_price_fmt">%1$s / năm</string>
 </resources>

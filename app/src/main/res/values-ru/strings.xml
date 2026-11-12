@@ -337,4 +337,20 @@
     <string name="instructions_step7">Сфотографируйте лицо пациента с оправой в обычном положении.</string>
     <string name="instructions_step8">Проверьте BOX и при необходимости поправьте его. Данные заказа можно заполнить по желанию.</string>
     <string name="instructions_step9">Отправьте файлы OMA и PDF.</string>
+    <string name="plans_open">Тарифы и использования</string>
+    <string name="plans_title">Тарифы Precal DNP</string>
+    <string name="plans_trial_remaining_fmt">Бесплатно осталось: Precal %1$d/5 · DNP %2$d/5</string>
+    <string name="plans_trial_placeholder">Бесплатно осталось: Precal 5/5 · DNP 5/5</string>
+    <string name="plans_precal_title">Precal</string>
+    <string name="plans_full_title">Precal + Face + лаборатория</string>
+    <string name="plans_precal_month_ref">US$ 5 / мес.</string>
+    <string name="plans_precal_year_ref">US$ 48 / год (−20 %)</string>
+    <string name="plans_full_month_ref">US$ 15 / мес.</string>
+    <string name="plans_full_year_ref">US$ 90 / год (−50 %)</string>
+    <string name="plans_play_missing">Продукты не настроены в Google Play.</string>
+    <string name="plans_play_prices_loaded">Получены официальные цены Google Play.</string>
+    <string name="plans_price_note">USD — ориентир; Google Play применяет местную валюту и налоги.</string>
+    <string name="plans_not_purchasable">Покупки выключены до серверной проверки подписок.</string>
+    <string name="plans_month_price_fmt">%1$s / мес.</string>
+    <string name="plans_year_price_fmt">%1$s / год</string>
 </resources>

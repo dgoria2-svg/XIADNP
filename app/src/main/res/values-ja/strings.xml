@@ -337,4 +337,20 @@
     <string name="instructions_step7">フレームを通常の装用位置にかけた患者の顔を撮影します。</string>
     <string name="instructions_step8">BOXを確認し、必要なら調整します。注文情報の入力は任意です。</string>
     <string name="instructions_step9">OMA と PDF を共有します。</string>
+    <string name="plans_open">プランと利用回数</string>
+    <string name="plans_title">Precal DNP のプラン</string>
+    <string name="plans_trial_remaining_fmt">無料残数：Precal %1$d/5 · DNP %2$d/5</string>
+    <string name="plans_trial_placeholder">無料残数：Precal 5/5 · DNP 5/5</string>
+    <string name="plans_precal_title">Precal</string>
+    <string name="plans_full_title">Precal + Face + ラボ</string>
+    <string name="plans_precal_month_ref">US$ 5 / 月</string>
+    <string name="plans_precal_year_ref">US$ 48 / 年 (−20 %)</string>
+    <string name="plans_full_month_ref">US$ 15 / 月</string>
+    <string name="plans_full_year_ref">US$ 90 / 年 (−50 %)</string>
+    <string name="plans_play_missing">Google Play の商品は未設定です。</string>
+    <string name="plans_play_prices_loaded">Google Play の正式価格を取得しました。</string>
+    <string name="plans_price_note">USDは参考価格です。Google Playが現地通貨と税額を適用します。</string>
+    <string name="plans_not_purchasable">サーバーで購入確認ができるまで決済は無効です。</string>
+    <string name="plans_month_price_fmt">%1$s / 月</string>
+    <string name="plans_year_price_fmt">%1$s / 年</string>
 </resources>

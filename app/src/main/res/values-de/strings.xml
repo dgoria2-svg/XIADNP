@@ -337,4 +337,20 @@
     <string name="instructions_step7">Fotografieren Sie das Gesicht des Patienten mit der Fassung in Trageposition.</string>
     <string name="instructions_step8">Prüfen Sie die BOX und korrigieren Sie sie bei Bedarf. Auftragsdaten sind optional.</string>
     <string name="instructions_step9">Teilen Sie die OMA- und PDF-Dateien.</string>
+    <string name="plans_open">Tarife und Nutzungen</string>
+    <string name="plans_title">Precal DNP Tarife</string>
+    <string name="plans_trial_remaining_fmt">Gratisnutzungen: Precal %1$d/5 · DNP %2$d/5</string>
+    <string name="plans_trial_placeholder">Gratisnutzungen: Precal 5/5 · DNP 5/5</string>
+    <string name="plans_precal_title">Precal</string>
+    <string name="plans_full_title">Precal + Face + Labor</string>
+    <string name="plans_precal_month_ref">US$ 5 / Monat</string>
+    <string name="plans_precal_year_ref">US$ 48 / Jahr (−20 %)</string>
+    <string name="plans_full_month_ref">US$ 15 / Monat</string>
+    <string name="plans_full_year_ref">US$ 90 / Jahr (−50 %)</string>
+    <string name="plans_play_missing">Produkte in Google Play noch nicht eingerichtet.</string>
+    <string name="plans_play_prices_loaded">Offizielle Preise von Google Play geladen.</string>
+    <string name="plans_price_note">USD nur als Richtwert; Google Play berechnet lokale Währung und Steuern.</string>
+    <string name="plans_not_purchasable">Käufe bis zur serverseitigen Abo-Prüfung deaktiviert.</string>
+    <string name="plans_month_price_fmt">%1$s / Monat</string>
+    <string name="plans_year_price_fmt">%1$s / Jahr</string>
 </resources>
