@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="lab_open_button">Completar pedido para laboratório</string>
+    <string name="lab_share_oma_pdf">Compartilhar OMA + PDF</string>
+    <string name="lab_bridge_nominal">Ponte declarada</string>
+    <string name="lab_ocht">Altura óptica</string>
+    <string name="lab_seg_height">Alt. segmento</string>
+    <string name="lab_optional_hint">—</string>
+    <string name="lab_auto_prefill_note">DNP e altura óptica são preenchidas com a medição final, mas podem ser editadas. SEGHT é uma altura de segmento separada.</string>
+    <string name="lab_manual_needed_note">Algumas medidas não estão verificadas ou disponíveis. Os campos ficam vazios e podem ser preenchidos manualmente.</string>
+    <string name="lab_export_error">Não foi possível gerar o pedido. Verifique os valores, a ponte física e o traçado FIL.</string>
+    <string name="lab_measure_invalid">DNP e alturas devem ser números válidos maiores que zero.</string>
+    <string name="lab_lab_order_title">Pedido ao laboratório</string>
+    <string name="lab_lab_order_subtitle">Receita, medidas e dados do trabalho</string>
+    <string name="lab_oma_appendix_title">Anexo técnico: OMA completo</string>
+    <string name="lab_oma_appendix_note">Transcrição completa do OMA gerado para este pedido.</string>
+    <string name="lab_source_manual">Entrada / correção manual</string>
+    <string name="lab_source_measurement">Medição Precal DNP</string>
+    <string name="lab_eye_unavailable">Sem medida</string>
+</resources>
