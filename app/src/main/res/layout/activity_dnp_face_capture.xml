@@ -51,7 +51,7 @@
         android:layout_width="0dp"
         android:layout_height="wrap_content"
         android:fillViewport="true"
-        android:verticalScrollBarEnabled="false"
+        android:scrollbars="none"
         android:background="@drawable/bg_capture_scrim"
         app:layout_constrainedHeight="true"
         app:layout_constraintVertical_bias="1"
