@@ -24,4 +24,5 @@
     <string name="lab_pdf_subtitle">Medición y pedido al laboratorio</string>
     <string name="lab_pdf_rx_title">RECETA Y MEDIDAS PARA LABORATORIO</string>
     <string name="lab_pdf_footer">Precal DNP · Informe de medición y pedido óptico</string>
+    <string name="lab_pdf_job">TRABAJO</string>
 </resources>
