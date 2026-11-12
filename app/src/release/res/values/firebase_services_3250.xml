@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Firebase PrecalDNP (proyecto: precaldnp), aplicacion de produccion com.dg.precaldnp.
+  Valores derivados del google-services.json descargado desde Firebase el 12/11/2026.
+
+  Mapeo oficial equivalente al XML que genera com.google.gms.google-services:
+  https://firebase.google.com/docs/android/google-services-plugin-and-file
+
+  IMPORTANTE: recurso SOLO release.
+  Debug tiene applicationIdSuffix ".uitest" y NO esta registrado como app Android
+  en Firebase; no usar la appId de produccion para la APK de pruebas.
+  Al registrar com.dg.precaldnp.uitest agregar configuracion propia en
+  src/debug/res/values, sin modificar este archivo.
+
+  No hay token de cuenta de servicio ni credenciales de administrador.
+  Esto habilita Firebase Analytics en release, NO crea Firestore ni cuotas remotas.
+-->
+<resources>
+    <string name="google_app_id" translatable="false">1:94033472028:android:ca2d46a6f8b1904d604dd9</string>
+    <string name="gcm_defaultSenderId" translatable="false">94033472028</string>
+    <string name="google_api_key" translatable="false">AIzaSyB2MKM2B3h3iV9vQDWitTHVdN9FqtLtObY</string>
+    <string name="google_crash_reporting_api_key" translatable="false">AIzaSyB2MKM2B3h3iV9vQDWitTHVdN9FqtLtObY</string>
+    <string name="project_id" translatable="false">precaldnp</string>
+    <string name="google_storage_bucket" translatable="false">precaldnp.firebasestorage.app</string>
+</resources>
