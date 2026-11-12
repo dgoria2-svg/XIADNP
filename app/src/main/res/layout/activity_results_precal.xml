@@ -13,7 +13,8 @@
     <FrameLayout
         android:id="@+id/framePreview"
         android:layout_width="0dp"
-        android:layout_height="300dp"
+        android:layout_height="0dp"
+        app:layout_constraintHeight_percent="0.29"
         android:background="@android:color/black"
         app:layout_constraintTop_toTopOf="parent"
         app:layout_constraintStart_toStartOf="parent"
@@ -334,6 +335,7 @@
 
             <EditText
                 android:id="@+id/etOrderNumber"
+                android:imeOptions="actionDone"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:autofillHints="1234"
