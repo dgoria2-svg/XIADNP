@@ -6,6 +6,7 @@ import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import com.dg.precaldnp.analytics.PrecalAnalytics3250
+import com.dg.precaldnp.monetization.PrecalTrialUsage3250
 import android.os.Environment
 import android.text.Editable
 import android.text.TextWatcher
@@ -230,6 +231,14 @@ class ResultsPrecalActivity : ComponentActivity() {
 
                         // 3) Métricas visibles derivadas del mismo R.
                         updateMetricsUI()
+                        // Resultado válido: un uso por evidencia física, aun si se reabre o se rota.
+                        val trial3250 = PrecalTrialUsage3250.registerVisibleResult3250(
+                            this, PrecalTrialUsage3250.Type3250.PRECAL,
+                            shapeTrace?.imageUri?.toString()
+                        )
+                        if (trial3250.status3250 == PrecalTrialUsage3250.Status3250.COUNTED) {
+                            PrecalAnalytics3250.event3250(this, "uso_precal_registrado", "restantes", trial3250.remaining3250.toString())
+                        }
                         PrecalAnalytics3250.event3250(this, "precal_resultado_visible")
                         // 4) Auditoría física original BASE 4 / BASE 8.
                         runPhysicalPhotoProjectionAudit3250()

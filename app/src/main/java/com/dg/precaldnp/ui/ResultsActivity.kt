@@ -6,6 +6,7 @@ import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import com.dg.precaldnp.analytics.PrecalAnalytics3250
+import com.dg.precaldnp.monetization.PrecalTrialUsage3250
 import android.util.Log
 import android.view.View
 import android.widget.Button
@@ -171,12 +172,22 @@ class ResultsActivity : ComponentActivity() {
         )
 
         // 6) UI
-        if (result != null) PrecalAnalytics3250.event3250(this, "dnp_resultado_visible")
         bindUi(
             imgUri = imgUriForView,
             rawExtra = rawExtra,
             dbgExtra = dbgExtra
         )
+
+        if (result != null) {
+            val trial3250 = PrecalTrialUsage3250.registerVisibleResult3250(
+                this, PrecalTrialUsage3250.Type3250.DNP,
+                intent.getStringExtra(KEY_IMAGE_URI)
+            )
+            if (trial3250.status3250 == PrecalTrialUsage3250.Status3250.COUNTED) {
+                PrecalAnalytics3250.event3250(this, "uso_dnp_registrado", "restantes", trial3250.remaining3250.toString())
+            }
+            PrecalAnalytics3250.event3250(this, "dnp_resultado_visible")
+        }
 
         btnAdjust3250.isEnabled =
             manualSessionPath3250?.let { File(it).isFile } == true
