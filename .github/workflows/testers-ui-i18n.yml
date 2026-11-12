@@ -10,6 +10,12 @@ on:
     branches:
       - release/congelado-produccion-20261110
 
+# Keep only the latest validation of this branch, avoiding parallel APK
+# compilations for intermediate commits during PDF/OMA integration.
+concurrency:
+  group: testers-ui-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   testers-ui:
     runs-on: ubuntu-latest
