@@ -109,4 +109,5 @@ class LaboratoryOrderExporter3250Test {
         assertTrue(oma3250.contains("CYL=-0.75;\r\n"))
         assertTrue(oma3250.contains("AX=95;\r\n"))
         assertFalse(oma3250.contains("SPH=-2.25;0.00"))
+    }
 }
