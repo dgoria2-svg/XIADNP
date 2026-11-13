@@ -9,6 +9,7 @@ import android.widget.TextView
 import androidx.activity.ComponentActivity
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import com.dg.precaldnp.R
+import com.dg.precaldnp.analytics.PrecalAnalytics3250
 import com.dg.precaldnp.util.PrefsTerms
 
 class WelcomeActivity : ComponentActivity() {
@@ -24,6 +25,7 @@ class WelcomeActivity : ComponentActivity() {
         }
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_welcome)
+        PrecalAnalytics3250.track3250(this, "inicio_abierto", "inicio", "abierto")
         UiInsets3250.applySystemBarsPadding3250(findViewById(R.id.rootWelcome))
 
         val tvTitle = findViewById<TextView>(R.id.tvTitle)
@@ -40,20 +42,24 @@ class WelcomeActivity : ComponentActivity() {
         btnRight.text = getString(R.string.common_continue)
 
         btnPlans3250.setOnClickListener {
+            PrecalAnalytics3250.track3250(this, "inicio_planes_tocado", "inicio", "iniciado")
             startActivity(Intent(this, PlansActivity3250::class.java))
         }
 
         // Ver instrucciones (el usuario acepta ahí)
         btnLeft.setOnClickListener {
+            PrecalAnalytics3250.track3250(this, "inicio_ayuda_tocada", "inicio", "iniciado")
             startActivity(Intent(this, InstructionsActivity::class.java))
         }
 
         // Continuar: sólo avanza si ya aceptó; si no, lo lleva a Instrucciones
         btnRight.setOnClickListener {
             if (PrefsTerms.isAccepted(this)) {
+                PrecalAnalytics3250.track3250(this, "inicio_precal_tocado", "inicio", "iniciado")
                 startActivity(Intent(this, StillCaptureActivity::class.java))
                 finish()
             } else {
+                PrecalAnalytics3250.track3250(this, "inicio_aceptacion_pendiente", "inicio", "bloqueado")
                 // Sin cerrar Welcome, abrimos Instrucciones para que acepte
                 startActivity(Intent(this, InstructionsActivity::class.java))
             }
