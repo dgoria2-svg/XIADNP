@@ -82,6 +82,22 @@ class ContourEvolutionSpline3250Test {
         assertEquals(altered3250, result3250.points3250)
     }
 
+    @Test fun preservesGenuineSharpBoxCorners3250() {
+        val side3250 = 200
+        val rectangle3250 = (0 until side3250).map { i3250 ->
+            SignedEdgeGeometry3250.Point3250(i3250 * 2.0, 0.0)
+        } + (0 until side3250).map { i3250 ->
+            SignedEdgeGeometry3250.Point3250(400.0, i3250 * 2.0)
+        } + (0 until side3250).map { i3250 ->
+            SignedEdgeGeometry3250.Point3250(400.0 - i3250 * 2.0, 400.0)
+        } + (0 until side3250).map { i3250 ->
+            SignedEdgeGeometry3250.Point3250(0.0, 400.0 - i3250 * 2.0)
+        }
+        val result3250 = ContourEvolutionSpline3250.correct3250(rectangle3250, pxmm3250)
+        assertEquals("no_excursions", result3250.reason3250)
+        assertEquals(rectangle3250, result3250.points3250)
+    }
+
     @Test fun refusesInvalidScale3250() {
         val points3250 = ellipse3250()
         val result3250 = ContourEvolutionSpline3250.correct3250(points3250, 0.0)
