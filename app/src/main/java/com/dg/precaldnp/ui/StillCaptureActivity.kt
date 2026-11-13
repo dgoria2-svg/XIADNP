@@ -953,7 +953,13 @@ class StillCaptureActivity : ComponentActivity() {
             pxPerMm = pxPerMm,
             cameraId = cameraId,
             zoom = zoomRatio,
-            refCircle = ref
+            refCircle = ref,
+            params = PrecalDemolensTracer3250.Params(
+                // Disponible unicamente en la variante DEBUG instalada en paralelo.
+                // Release calcula el candidato y conserva el FIL original.
+                enableContourEvolution3250 =
+                    (applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE) != 0
+            )
         ) ?: run {
             exportFailedRectified3250("trace_null")
             return runOnUi {
