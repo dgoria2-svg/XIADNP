@@ -50,15 +50,19 @@ object PrecalAnalytics3250 {
         detail3250: String? = null,
         durationMs3250: Long? = null
     ) {
-        require(event3250.matches(Regex("[a-z][a-z0-9_]{0,39}")))
-        require(module3250 in setOf("inicio", "precal", "dnp", "laboratorio", "planes", "billing"))
-        require(status3250 in setOf("abierto", "iniciado", "ok", "fallo", "parcial", "sin_ofertas", "bloqueado", "cerrado"))
-        require(detail3250 == null || detail3250 in setOf(
-            "manual", "automatico", "fil_off", "front_on", "geometria",
-            "escala", "sin_traza", "traza_invalida", "paquete",
-            "fil", "pdf_oma", "sin_backend", "sin_ofertas", "servicio_play",
-            "sin_resultado", "sin_archivo", "selector", "producto"
-        ))
+        val valid3250 = event3250.matches(Regex("[a-z][a-z0-9_]{0,39}")) &&
+            module3250 in setOf("inicio", "precal", "dnp", "laboratorio", "planes", "billing") &&
+            status3250 in setOf("abierto", "iniciado", "ok", "fallo", "parcial", "sin_ofertas", "bloqueado", "cerrado") &&
+            (detail3250 == null || detail3250 in setOf(
+                "manual", "automatico", "fil_off", "front_on", "geometria",
+                "escala", "sin_traza", "traza_invalida", "paquete",
+                "fil", "pdf_oma", "sin_backend", "sin_ofertas", "servicio_play",
+                "sin_resultado", "sin_archivo", "selector", "producto"
+            ))
+        if (!valid3250) {
+            Log.e(TAG, "instrumentacion_invalida evento=" + event3250 + " modulo=" + module3250)
+            return // No interrumpir una captura por un defecto de telemetria.
+        }
         val params3250 = Bundle().apply {
             putString("modulo", module3250)
             putString("estado", status3250)
@@ -66,6 +70,23 @@ object PrecalAnalytics3250 {
             durationMs3250?.takeIf { it >= 0L }?.let { putLong("duracion_ms", it.coerceAtMost(3_600_000L)) }
         }
         send3250(context3250, event3250, params3250)
+    }
+
+    /**
+     * Evidencia local de BillingClient, JAMAS cobro validado ni acceso.
+     * El servidor Google Play Developer API debe confirmar pago y titularidad.
+     */
+    fun localSubscriptionState3250(context3250: Context, product3250: String, state3250: String) {
+        if (product3250 !in setOf("precaldnp_precal", "precaldnp_completo") ||
+            state3250 !in setOf("comprado_sin_verificar", "pendiente_sin_verificar")
+        ) {
+            Log.e(TAG, "billing_estado_local_invalido")
+            return
+        }
+        send3250(context3250, "billing_estado_local", Bundle().apply {
+            putString("producto", product3250)
+            putString("estado", state3250)
+        })
     }
 
     /** Permite separar la variante local .uitest de la pista Play. */
