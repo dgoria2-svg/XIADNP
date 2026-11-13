@@ -3,12 +3,10 @@ package com.dg.precaldnp.billing
 import android.app.Activity
 import android.content.Context
 import com.dg.precaldnp.R
-import com.android.billingclient.api.AcknowledgePurchaseParams
 import com.android.billingclient.api.BillingClient
 import com.android.billingclient.api.BillingClient.BillingResponseCode
 import com.android.billingclient.api.BillingClient.ProductType
 import com.android.billingclient.api.BillingClientStateListener
-import com.android.billingclient.api.BillingFlowParams
 import com.android.billingclient.api.BillingResult
 import com.android.billingclient.api.PendingPurchasesParams
 import com.android.billingclient.api.ProductDetails
@@ -197,70 +195,19 @@ class PlayBilling3250(
         }
     }
 
+    /**
+     * Intencionalmente deshabilitado hasta que un backend autenticado verifique
+     * cada purchaseToken con Google Play y gestione ACK/restauracion/RTDN.
+     * No puede iniciarse un cargo sin posibilidad de resolverlo con seguridad.
+     */
+    @Suppress("UNUSED_PARAMETER")
     fun launchSubscription3250(
         activity3250: Activity,
         offerToken3250: String
-    ): BillingResult {
-        val details3250 =
-            productDetails3250
-                ?: return BillingResult
-                    .newBuilder()
-                    .setResponseCode(
-                        BillingResponseCode.ITEM_UNAVAILABLE
-                    )
-                    .setDebugMessage(
-                        appContext3250.getString(R.string.billing_product_pending)
-                    )
-                    .build()
-
-        val offerExists3250 =
-            details3250
-                .subscriptionOfferDetails
-                .orEmpty()
-                .any {
-                    it.offerToken ==
-                        offerToken3250
-                }
-
-        if (!offerExists3250) {
-            return BillingResult
-                .newBuilder()
-                .setResponseCode(
-                    BillingResponseCode.DEVELOPER_ERROR
-                )
-                .setDebugMessage(
-                    appContext3250.getString(R.string.billing_offer_invalid)
-                )
-                .build()
-        }
-
-        val productParams3250 =
-            BillingFlowParams
-                .ProductDetailsParams
-                .newBuilder()
-                .setProductDetails(
-                    details3250
-                )
-                .setOfferToken(
-                    offerToken3250
-                )
-                .build()
-
-        val flowParams3250 =
-            BillingFlowParams
-                .newBuilder()
-                .setProductDetailsParamsList(
-                    listOf(
-                        productParams3250
-                    )
-                )
-                .build()
-
-        return billingClient3250.launchBillingFlow(
-            activity3250,
-            flowParams3250
-        )
-    }
+    ): BillingResult = BillingResult.newBuilder()
+        .setResponseCode(BillingResponseCode.DEVELOPER_ERROR)
+        .setDebugMessage("billing_backend_verification_required")
+        .build()
 
     fun restorePurchases3250() {
         val params3250 =
@@ -323,72 +270,21 @@ class PlayBilling3250(
         }
     }
 
-    private fun processPurchases3250(
-        purchases3250: List<Purchase>
-    ) {
-        var entitled3250 =
-            false
-
-        for (
-            purchase3250 in
-            purchases3250
-        ) {
-            val isOurProduct3250 =
-                purchase3250.products.contains(
-                    subscriptionProductId3250
-                )
-
-            if (!isOurProduct3250) {
-                continue
-            }
-
-            if (
-                purchase3250.purchaseState ==
-                Purchase.PurchaseState.PURCHASED
-            ) {
-                entitled3250 =
-                    true
-
-                if (
-                    !purchase3250.isAcknowledged
-                ) {
-                    acknowledge3250(
-                        purchase3250
-                    )
-                }
-            }
-        }
-
-        listener3250.onEntitlementChanged3250(
-            entitled3250
-        )
-    }
-
-    private fun acknowledge3250(
-        purchase3250: Purchase
-    ) {
-        val params3250 =
-            AcknowledgePurchaseParams
-                .newBuilder()
-                .setPurchaseToken(
-                    purchase3250.purchaseToken
-                )
-                .build()
-
-        billingClient3250.acknowledgePurchase(
-            params3250
-        ) {
-                result3250 ->
-
-            if (
-                result3250.responseCode !=
-                BillingResponseCode.OK
-            ) {
-                listener3250.onBillingMessage3250(
-                    result3250.responseCode,
-                    appContext3250.getString(R.string.billing_error_generic)
-                )
-            }
+    /**
+     * QueryPurchases / onPurchasesUpdated son evidencias locales, NO autoridad
+     * comercial. Incluso PURCHASED puede revocarse y no acredita titularidad.
+     * Nunca ACK local, ni entitlement=true, antes de validacion externa segura.
+     */
+    private fun processPurchases3250(purchases3250: List<Purchase>) {
+        listener3250.onEntitlementChanged3250(false)
+        if (purchases3250.any {
+                it.products.contains(subscriptionProductId3250) &&
+                    it.purchaseState == Purchase.PurchaseState.PURCHASED
+            }) {
+            listener3250.onBillingMessage3250(
+                BillingResponseCode.SERVICE_UNAVAILABLE,
+                "billing_backend_verification_required"
+            )
         }
     }
 
