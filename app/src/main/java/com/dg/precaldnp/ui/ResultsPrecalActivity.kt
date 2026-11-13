@@ -232,6 +232,7 @@ class ResultsPrecalActivity : ComponentActivity() {
 
                         // 3) Métricas visibles derivadas del mismo R.
                         updateMetricsUI()
+                        PrecalAnalytics3250.track3250(this, "precal_resultado_visible", "precal", "ok")
                         // 4) Auditoría física original BASE 4 / BASE 8.
                         runPhysicalPhotoProjectionAudit3250()
                     } finally {
@@ -288,9 +289,11 @@ class ResultsPrecalActivity : ComponentActivity() {
             PrecalAnalytics3250.event3250(this, "precal_guardar_intento")
             val uri = saveFilToDocuments(orderNum, stLocal)
             if (uri != null) {
+                PrecalAnalytics3250.track3250(this, "precal_fil_guardado", "precal", "ok", "fil")
                 lastFilUri = uri
                 Toast.makeText(this, getString(R.string.results_toast_saved_ok), Toast.LENGTH_LONG).show()
             } else {
+                PrecalAnalytics3250.track3250(this, "precal_fil_guardado", "precal", "fallo", "fil")
                 Toast.makeText(this, getString(R.string.results_toast_saved_error), Toast.LENGTH_LONG).show()
             }
         }
@@ -1680,6 +1683,7 @@ class ResultsPrecalActivity : ComponentActivity() {
 
     private fun shareFil(orderNum: String, st: ShapeTraceResult) {
         val text = buildFilContent(orderNum, st) ?: run {
+            PrecalAnalytics3250.track3250(this, "precal_compartir_fallo", "precal", "fallo", "sin_archivo")
             Toast.makeText(this, getString(R.string.results_toast_saved_error), Toast.LENGTH_LONG).show()
             return
         }
@@ -1689,6 +1693,7 @@ class ResultsPrecalActivity : ComponentActivity() {
         try {
             FileOutputStream(file).use { it.write(text.toByteArray(Charsets.UTF_8)) }
         } catch (_: Throwable) {
+            PrecalAnalytics3250.track3250(this, "precal_compartir_fallo", "precal", "fallo", "sin_archivo")
             Toast.makeText(this, getString(R.string.results_toast_saved_error), Toast.LENGTH_LONG).show()
             return
         }
@@ -1699,6 +1704,8 @@ class ResultsPrecalActivity : ComponentActivity() {
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         }
         startActivity(Intent.createChooser(send, getString(R.string.results_trace_share_title)))
+        // Apertura del selector, NO prueba de entrega efectiva al destinatario.
+        PrecalAnalytics3250.track3250(this, "precal_compartir_selector", "precal", "abierto", "selector")
     }
     private fun uiBaseFromEstimated3250(
         estimatedBase3250: Double
