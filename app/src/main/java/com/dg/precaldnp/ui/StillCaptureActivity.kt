@@ -2,6 +2,8 @@
 
 package com.dg.precaldnp.ui
 
+import com.dg.precaldnp.analytics.PrecalAnalytics3250
+
 import android.Manifest
 import android.content.Intent
 import android.content.pm.ApplicationInfo
@@ -221,6 +223,7 @@ class StillCaptureActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_still_capture)
+        PrecalAnalytics3250.track3250(this, "precal_pantalla_captura", "precal", "abierto")
 
         UiInsets3250.applySystemBarsPadding3250(
             findViewById(R.id.root)
@@ -640,6 +643,8 @@ class StillCaptureActivity : ComponentActivity() {
         if (captureBusy3250 || isFinishing || isDestroyed) return
         val capture = imageCapture ?: return
         captureBusy3250 = true
+        PrecalAnalytics3250.track3250(this, "precal_captura_iniciada", "precal", "iniciado",
+            if (trigger3250.startsWith("MANUAL")) "manual" else "automatico")
         captureTrigger3250 = trigger3250
         autoArmed3250 = false
         cancelAutoShot3250()
@@ -724,6 +729,7 @@ class StillCaptureActivity : ComponentActivity() {
         onSelected3250: (PrecalBurst3250.Selected3250?) -> Unit
     ) {
         val archiveBurst3250 = false
+        PrecalAnalytics3250.track3250(this, "precal_grupo_captura", "precal", "iniciado", group3250)
         PrecalBurst3250.run3250(
             ctx3250 = this,
             imageCapture3250 = capture,
@@ -789,6 +795,7 @@ class StillCaptureActivity : ComponentActivity() {
                 "captured=${result3250.capturedCount3250} selected=${selected3250?.index3250 ?: -1} " +
                 "flashMode=${capture.flashMode}")
             if (selected3250 == null) {
+                PrecalAnalytics3250.track3250(this, "precal_grupo_fallido", "precal", "fallo", group3250)
                 if(group3250=="front_on") {
                     Log.w(TAG,"PRECAL_FIL_INDEPENDENT3250 frontValid=false filSource=FIL_OFF " +
                         "frontFallback=false action=PROCESS_VALID_FIL_FACE_UNAVAILABLE")
@@ -800,6 +807,7 @@ class StillCaptureActivity : ComponentActivity() {
                 Toast.makeText(this, getString(R.string.errors_capture), Toast.LENGTH_LONG).show()
                 return@run3250
             }
+            PrecalAnalytics3250.track3250(this, "precal_grupo_valido", "precal", "ok", group3250)
             onSelected3250(selected3250)
         }
     }
@@ -874,6 +882,7 @@ class StillCaptureActivity : ComponentActivity() {
 
         if (!templateGeometry.ok || rectifiedBmp == null) {
             Log.w(TAG, "TemplateGeometryRectifier3250 rechazado: ${templateGeometry.reason}")
+            PrecalAnalytics3250.track3250(this, "precal_medicion_fallida", "precal", "fallo", "geometria")
             deleteCacheFile3250(uri)
 
             return runOnUi {
@@ -917,6 +926,7 @@ class StillCaptureActivity : ComponentActivity() {
         )
 
         if (!pxPerMm.isFinite() || pxPerMm <= 0f) {
+            PrecalAnalytics3250.track3250(this, "precal_medicion_fallida", "precal", "fallo", "escala")
             deleteCacheFile3250(uri)
             deleteCacheFile3250(rectifiedUri)
 
@@ -961,6 +971,7 @@ class StillCaptureActivity : ComponentActivity() {
                 enableContourEvolution3250 = true
             )
         ) ?: run {
+            PrecalAnalytics3250.track3250(this, "precal_medicion_fallida", "precal", "fallo", "sin_traza")
             exportFailedRectified3250("trace_null")
             return runOnUi {
                 deleteCacheFile3250(uri)
@@ -981,6 +992,7 @@ class StillCaptureActivity : ComponentActivity() {
 
 // ===== V6: rechazar resultado inválido =====
         if (!metrics.valid) {
+            PrecalAnalytics3250.track3250(this, "precal_medicion_fallida", "precal", "fallo", "traza_invalida")
 
             val messageRes3250 =
                 if (metrics.reasonIfInvalid == "lighting_error") {
@@ -1011,6 +1023,10 @@ class StillCaptureActivity : ComponentActivity() {
             }
         }
 
+        PrecalAnalytics3250.track3250(
+            this, "precal_medicion_ok", "precal", "ok", "fil",
+            android.os.SystemClock.elapsedRealtime() - traceStart3250
+        )
         val outlinePx =
             metrics.outlineBuf.map { (x, y) ->
                 android.graphics.PointF(x, y)
