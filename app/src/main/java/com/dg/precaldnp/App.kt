@@ -18,6 +18,7 @@ class App : Application() {
             .getOrNull()
         Log.i("PRECAL_FIREBASE3250",
             "initConfigured=${firebase3250 != null} package=$packageName")
+        PrecalAnalytics3250.setChannel3250(this)
         PrecalAnalytics3250.installScreenCounter3250(this)
         Log.i("App", "Precaldnp init")
         // Carga nativa de OpenCV (AAR 4.11+)
