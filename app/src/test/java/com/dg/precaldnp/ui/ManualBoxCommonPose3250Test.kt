@@ -26,7 +26,11 @@ class ManualBoxCommonPose3250Test {
  val gray=ByteArray(roi.width()*roi.height()){(it%251).toByte()}
  fun eye(side:String,l:Float)=checkNotNull(ManualBoxSession3250.prepareEye3250(
   side,roi,gray,gray,poly(l),PointF(l+90,140f),4f,600,350))
- val od=eye("OD",60f);val oi=eye("OI",360f)
+ val odBase=eye("OD",60f);val oiBase=eye("OI",360f)
+ // The diagram requires an independently persisted FLAT Precal FIL.
+ // Do not make the production renderer fall back to the pose-adjusted polygon.
+ val od=if(case=="diagram")odBase.copy(visibleFlatFilGlobal3250=poly(60f))else odBase
+ val oi=if(case=="diagram")oiBase.copy(visibleFlatFilGlobal3250=poly(360f))else oiBase
  val s=ManualBoxSession3250.Session3250(600,350,45f,PointF(300f,0f),PointF(300f,350f),
   true,true,"native",od,oi,metricFrame3250=WorkMaskMetricFrame3250(listOf(.25,0.0,0.0,0.0,.25,0.0)),bridgeScaleFactor3250=1.027f)
  val initial=MeasurementResult("","",45.0,40.0,60.0,60.0,60.0,37.5,37.5,22.5,22.5,18.0,vertexCalculatedOdMm3250=14.0,vertexCalculatedOiMm3250=15.0)
