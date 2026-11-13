@@ -1,0 +1,25 @@
+name: Integracion DNPxIA - base limpia y compilacion
+on:
+  push:
+    branches:
+      - integration/precaldnp-clean-base-20261113
+  pull_request:
+    branches:
+      - integration/precaldnp-clean-base-20261113
+jobs:
+  clean-pipeline:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Proteger el pipeline limpio
+        run: python3 scripts/check_clean_pipeline_20261113.py
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Compilar depuracion
+        run: ./gradlew :app:assembleDebug --no-daemon --stacktrace
+      - name: Pruebas de unidad
+        run: ./gradlew :app:testDebugUnitTest --no-daemon
