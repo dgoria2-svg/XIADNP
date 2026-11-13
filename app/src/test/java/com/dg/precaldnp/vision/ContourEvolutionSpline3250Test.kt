@@ -133,6 +133,65 @@ class ContourEvolutionSpline3250Test {
         }
     }
 
+    @Test fun repairsMeasuredLowAngleRadialPlateau3250() {
+        // 23 radios medidos del FIL 5 (6), indices 628..650.
+        // El resto es un perfil matematico sano: SOLO fixture de JUnit.
+        // Ninguna de estas cifras ni esta forma se cargan en produccion.
+        val measuredHund3250 = intArrayOf(
+            2145, 2147, 2149, 2151, 2154, 2155, 2156, 2157,
+            2157, 2155, 2155, 2154, 2156, 2160, 2166, 2175,
+            2183, 2189, 2192, 2194, 2197, 2198, 2201
+        )
+        val radiiMm3250 = DoubleArray(n3250) { index3250 ->
+            23.0 + 3.5 * cos(2.0 * PI * index3250 / n3250 - 0.68)
+        }
+        measuredHund3250.forEachIndexed { offset3250, radiusHund3250 ->
+            radiiMm3250[628 + offset3250] = radiusHund3250 / 100.0
+        }
+        val measuredPoints3250 = (0 until n3250).map { i3250 ->
+            val a3250 = 2.0 * PI * i3250 / n3250
+            SignedEdgeGeometry3250.Point3250(
+                pxmm3250 * radiiMm3250[i3250] * cos(a3250),
+                pxmm3250 * radiiMm3250[i3250] * sin(a3250)
+            )
+        }
+        val result3250 = ContourEvolutionSpline3250.correct3250(
+            measuredPoints3250, pxmm3250,
+            SignedEdgeGeometry3250.Point3250(0.0, 0.0)
+        )
+        assertEquals("corrected", result3250.reason3250)
+        assertEquals(800, result3250.points3250.size)
+        assertTrue("muesca radial no detectada", result3250.runs3250.any { run3250 ->
+            val first3250 = run3250.firstAnchor3250
+            val last3250 = run3250.lastAnchor3250
+            if (first3250 < last3250) 639 in (first3250 + 1) until last3250
+            else 639 > first3250 || 639 < last3250
+        })
+        val before3250 = measuredPoints3250[639]
+        val after3250 = result3250.points3250[639]
+        assertTrue("radio anomalo intacto",
+            kotlin.math.hypot(after3250.x3250 - before3250.x3250,
+                after3250.y3250 - before3250.y3250) / pxmm3250 > 0.10)
+        assertEquals(measuredPoints3250[120], result3250.points3250[120])
+        assertEquals(measuredPoints3250[740], result3250.points3250[740])
+    }
+
+    @Test fun preservesSmoothRadialProfileWithoutTemplate3250() {
+        val pts3250 = (0 until n3250).map { i3250 ->
+            val a3250 = 2.0 * PI * i3250 / n3250
+            val r3250 = 23.0 + 3.5 * cos(a3250 - 0.68)
+            SignedEdgeGeometry3250.Point3250(
+                pxmm3250 * r3250 * cos(a3250),
+                pxmm3250 * r3250 * sin(a3250)
+            )
+        }
+        val result3250 = ContourEvolutionSpline3250.correct3250(
+            pts3250, pxmm3250, SignedEdgeGeometry3250.Point3250(0.0, 0.0)
+        )
+        assertEquals("no_excursions", result3250.reason3250)
+        assertEquals(pts3250, result3250.points3250)
+    }
+
     @Test fun refusesInvalidScale3250() {
         val points3250 = ellipse3250()
         val result3250 = ContourEvolutionSpline3250.correct3250(points3250, 0.0)
