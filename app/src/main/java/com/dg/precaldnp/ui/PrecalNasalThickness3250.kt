@@ -186,7 +186,19 @@ internal object PrecalNasalThickness3250 {
             // actual BLACK pixels. Short dark gaps between reflections are
             // included in the wall instead of truncating it prematurely.
             val failedCandidates3250=ArrayList<Pair3250>()
-            for(j3250 in runs3250.indices) {
+            // La primera cara nasal observada junto al FIL es la unica
+            // candidata a inicio del espesor. Las reflexiones blancas
+            // interiores pueden EXTENDER la pared hasta el ultimo blanco,
+            // pero no reemplazar su origen para inventar una pared mas fina.
+            val firstNasalAnchor3250 = runs3250.indices.firstOrNull { j3250 ->
+                val r3250 = runs3250[j3250]
+                val off3250 = sign3250*(r3250.firstX3250-filX3250)/ppm3250
+                val previous3250 = if(j3250>0) runs3250[j3250-1].lastStep3250 else -1
+                abs(off3250)<=INNER_ANCHOR_TOL_MM3250 &&
+                    r3250.firstStep3250>=(.4f*ppm3250).roundToInt() &&
+                    r3250.firstStep3250-previous3250-1>=(.4f*ppm3250).roundToInt()
+            }
+            for(j3250 in listOfNotNull(firstNasalAnchor3250)) {
                 val innerRun3250=runs3250[j3250]
                 val inner3250=innerRun3250.firstX3250
                 val innerOff3250=sign3250*(inner3250-filX3250)/ppm3250
@@ -343,9 +355,10 @@ internal object PrecalNasalThickness3250 {
                     (requiredMm3250/ROW_STEP_MM3250*.75f).roundToInt()
             lengthOk3250 && track3250.maxParallelChangeMm3250<=1.05f
         }
-        // The selection rule is the THINNEST congruent observed pair.
-        // More support is only a tie-breaker, never a license to pick a
-        // thicker rim/bridge/plate instead of the nasal material.
+        // The first observed nasal white impact anchors the INNER face.
+        // The candidate curve uses the LAST sufficiently verified white
+        // impact as OUTER face, so intermediate reflections cannot invent
+        // a second narrower wall. The existing Y-coherence gate stays intact.
         val best3250=sufficient3250.minWithOrNull(
             compareBy<Track3250>{it.widthMm3250}
                 .thenByDescending{it.spanMm3250}
