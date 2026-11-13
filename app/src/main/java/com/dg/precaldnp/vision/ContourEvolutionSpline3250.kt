@@ -185,13 +185,17 @@ internal object ContourEvolutionSpline3250 {
             val indices3250 = (1 until c3250.span3250).map {
                 (c3250.start3250 + it) % n3250
             }
-            if (indices3250.any { occupied3250[it] }) continue
+            // Evitar que una reconstrucción use como flanco otra ya intervenida.
+            val neighborhood3250 = (-SUPPORT3250..c3250.span3250 + SUPPORT3250).map {
+                ((c3250.start3250 + it) % n3250 + n3250) % n3250
+            }
+            if (neighborhood3250.any { occupied3250[it] }) continue
             for (i3250 in indices3250.indices) {
                 val target3250 = indices3250[i3250]
                 val p3250 = c3250.replacement3250[i3250]
                 output3250[target3250] = SignedEdgeGeometry3250.Point3250(p3250.x, p3250.y)
-                occupied3250[target3250] = true
             }
+            for (index3250 in neighborhood3250) occupied3250[index3250] = true
             changed3250 += indices3250.size
             selected3250 += Run3250(
                 c3250.start3250,
