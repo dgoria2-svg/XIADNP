@@ -35,6 +35,49 @@ object PrecalAnalytics3250 {
         })
     }
 
+    /**
+     * Embudo comercial y operativo con valores de baja cardinalidad.
+     * No se aceptan IDs de personas, archivos, pedidos, imagenes ni tokens.
+     * Los nombres de evento son estaticos en los puntos de invocacion.
+     * Un evento de compra solo puede nacer de una validacion del servidor,
+     * que TODAVIA no existe; por eso esta API no anuncia compras.
+     */
+    fun track3250(
+        context3250: Context,
+        event3250: String,
+        module3250: String,
+        status3250: String,
+        detail3250: String? = null,
+        durationMs3250: Long? = null
+    ) {
+        require(event3250.matches(Regex("[a-z][a-z0-9_]{0,39}")))
+        require(module3250 in setOf("inicio", "precal", "dnp", "laboratorio", "planes", "billing"))
+        require(status3250 in setOf("abierto", "iniciado", "ok", "fallo", "parcial", "sin_ofertas", "bloqueado", "cerrado"))
+        require(detail3250 == null || detail3250 in setOf(
+            "manual", "automatico", "fil_off", "front_on", "geometria",
+            "escala", "sin_traza", "traza_invalida", "paquete",
+            "fil", "pdf_oma", "sin_backend", "sin_ofertas", "servicio_play",
+            "sin_resultado", "sin_archivo", "selector", "producto"
+        ))
+        val params3250 = Bundle().apply {
+            putString("modulo", module3250)
+            putString("estado", status3250)
+            detail3250?.let { putString("detalle", it) }
+            durationMs3250?.takeIf { it >= 0L }?.let { putLong("duracion_ms", it.coerceAtMost(3_600_000L)) }
+        }
+        send3250(context3250, event3250, params3250)
+    }
+
+    /** Permite separar la variante local .uitest de la pista Play. */
+    fun setChannel3250(context3250: Context) {
+        val channel3250 = if (context3250.packageName.endsWith(".uitest")) "debug_local" else "play"
+        if (FirebaseApp.getApps(context3250.applicationContext).isEmpty()) return
+        runCatching {
+            FirebaseAnalytics.getInstance(context3250.applicationContext)
+                .setUserProperty("canal_app", channel3250)
+        }.onFailure { Log.e(TAG, "No se pudo configurar canal_app", it) }
+    }
+
     fun event3250(context3250: Context, event3250: String, field3250: String? = null, value3250: String? = null) {
         require(event3250.matches(Regex("[a-z][a-z0-9_]{0,39}"))) {
             "Nombre de evento inválido: " + event3250
@@ -43,7 +86,11 @@ object PrecalAnalytics3250 {
         if (field3250 != null && value3250 != null) {
             params3250.putString(field3250, value3250.take(90))
         }
-        Log.i(TAG, "evento=" + event3250 + " " + (field3250 ?: ""))
+        send3250(context3250, event3250, params3250)
+    }
+
+    private fun send3250(context3250: Context, event3250: String, params3250: Bundle) {
+        Log.i(TAG, "evento=" + event3250 + " campos=" + params3250.keySet().sorted().joinToString(","))
         val configured3250 = runCatching {
             FirebaseApp.getApps(context3250.applicationContext).isNotEmpty()
         }.getOrDefault(false)
