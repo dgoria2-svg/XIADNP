@@ -1,6 +1,7 @@
 package com.dg.precaldnp.ui
 
 import android.os.Bundle
+import android.os.SystemClock
 import android.util.Log
 import android.widget.Button
 import android.widget.TextView
@@ -27,10 +28,13 @@ class PlansActivity3250 : ComponentActivity() {
     private lateinit var billingClient3250: BillingClient
     private lateinit var trial3250: TextView
     private lateinit var status3250: TextView
+    private var openedAtMs3250: Long = 0L
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_plans_3250)
+        openedAtMs3250 = SystemClock.elapsedRealtime()
+        PrecalAnalytics3250.track3250(this, "planes_vistos", "planes", "abierto")
         UiInsets3250.applySystemBarsPadding3250(findViewById(R.id.rootPlans3250))
         trial3250 = findViewById(R.id.tvTrial3250)
         status3250 = findViewById(R.id.tvPlayStatus3250)
@@ -51,6 +55,8 @@ class PlansActivity3250 : ComponentActivity() {
                     this, "plan_seleccionado", "plan",
                     selected3250.first + "_" + selected3250.second
                 )
+                // Seleccionar un plan NO inicia un cobro.
+                PrecalAnalytics3250.track3250(this, "pago_no_disponible", "billing", "bloqueado", "sin_backend")
                 Toast.makeText(this, R.string.plans_not_purchasable, Toast.LENGTH_LONG).show()
             }
         }
@@ -78,6 +84,7 @@ class PlansActivity3250 : ComponentActivity() {
     }
 
     private fun connectToPlay3250() {
+        PrecalAnalytics3250.track3250(this, "planes_consulta_iniciada", "planes", "iniciado", "producto")
         billingClient3250 = BillingClient.newBuilder(this)
             .setListener { _, _ -> Unit } // No hay compras iniciadas desde esta pantalla.
             .enablePendingPurchases(
@@ -153,6 +160,15 @@ class PlansActivity3250 : ComponentActivity() {
                 PrecalAnalytics3250.event3250(
                     this, "planes_play_consultados", "ofertas", prices3250.size.toString()
                 )
+                val priceStatus3250 = when (prices3250.size) {
+                    4 -> "ok"
+                    0 -> "sin_ofertas"
+                    else -> "parcial"
+                }
+                PrecalAnalytics3250.track3250(
+                    this, "planes_consulta_resultado", "planes", priceStatus3250,
+                    if (prices3250.isEmpty()) "sin_ofertas" else "producto"
+                )
                 Log.i("PLANS_PLAY3250", "basePlansLoaded=" + prices3250.size +
                     "/4 products=" + productResult3250.productDetailsList.size)
             }
@@ -160,6 +176,9 @@ class PlansActivity3250 : ComponentActivity() {
     }
 
     private fun showPlayFailure3250(code3250: Int) {
+        PrecalAnalytics3250.track3250(this, "planes_consulta_error", "planes", "fallo", "servicio_play")
+        // Codigo numerico de Billing, sin token de compra ni datos personales.
+        PrecalAnalytics3250.event3250(this, "planes_codigo_error", "codigo", code3250.toString())
         Log.w("PLANS_PLAY3250", "Google Play service status=" + code3250)
         runOnUiThread {
             if (!isFinishing && !isDestroyed) {
@@ -169,6 +188,10 @@ class PlansActivity3250 : ComponentActivity() {
     }
 
     override fun onDestroy() {
+        if (openedAtMs3250 != 0L) {
+            PrecalAnalytics3250.track3250(this, "planes_cerrados", "planes", "cerrado", null,
+                SystemClock.elapsedRealtime() - openedAtMs3250)
+        }
         if (::billingClient3250.isInitialized) billingClient3250.endConnection()
         super.onDestroy()
     }
