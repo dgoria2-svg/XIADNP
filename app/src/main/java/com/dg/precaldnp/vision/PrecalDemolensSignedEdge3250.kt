@@ -56,6 +56,7 @@ object PrecalDemolensSignedEdge3250 {
         // La banda real la define entrada/salida de la corrida binaria.
         val workBandMm3250: Double = maxBridgeMm3250,
         val refineHalfWidthMm3250: Double = 0.0,
+        val enableContourEvolution3250: Boolean = false,
 
         val minBoxMm3250: Double = 18.0,
         val maxBoxMm3250: Double = 90.0,
@@ -325,12 +326,35 @@ object PrecalDemolensSignedEdge3250 {
         }
 
         /*
-         * Desde acá el flujo vuelve a ser el original:
+         * Experimento aislado: detectar excursiones con salida+retorno sobre
+         * tangente XY, y reconstruir sólo los rayos internos del tramo.
+         * Sin certeza conserva literalmente el contorno observado.
+         * La validación de reflejos se realizó ANTES sobre evidencia RAW.
+         */
+        val evolution3250 = ContourEvolutionSpline3250.correct3250(refined3250, pxPerMm3250)
+        val outlineForOma3250 = if (params3250.enableContourEvolution3250) {
+            evolution3250.points3250
+        } else {
+            // Se observa y registra el candidato, pero en release JAMAS
+            // se modifica la autoridad optica del FIL sin validacion clinica.
+            refined3250
+        }
+        Log.i(
+            TAG_REF_3250,
+            "CONTOUR_EVOLUTION3250 enabled=${params3250.enableContourEvolution3250} status=${evolution3250.reason3250} " +
+                "repaired=${evolution3250.runs3250.size} " +
+                "runs=${evolution3250.runs3250.joinToString(";") {
+                    "${it.firstAnchor3250}-${it.lastAnchor3250}@${"%.3f".format(it.peakDeviationMm3250)}mm"
+                }}"
+        )
+
+        /*
+         * Mantener el circuito oficial posterior sin recalibrar px/mm:
          * boxing center -> OMA -> HBOX/VBOX.
          */
-        val center3250 = SignedEdgeGeometry3250.boxingCenter(refined3250)
+        val center3250 = SignedEdgeGeometry3250.boxingCenter(outlineForOma3250)
 
-        if (!SignedEdgeGeometry3250.pointInPolygon(center3250, refined3250)) {
+        if (!SignedEdgeGeometry3250.pointInPolygon(center3250, outlineForOma3250)) {
             prepared3250.release3250()
             return failure3250(
                 "invalid_boxing_center",
@@ -340,7 +364,7 @@ object PrecalDemolensSignedEdge3250 {
         }
 
         val rawRadii3250 = SignedEdgeGeometry3250.toOmaRadii(
-            refined3250,
+            outlineForOma3250,
             center3250,
             params3250.omaCount3250
         )
