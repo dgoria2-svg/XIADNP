@@ -38,6 +38,9 @@ def main():
     require("missing_flat_fil_for_1to1_pdf" in lab,
             "lab PDF is permitted to invent a missing physical FIL")
     require("pdf_oma_job_mismatch" in lab, "PDF vs OMA job consistency removed")
+    require("invalid_flat_fil_for_1to1_pdf" in pdf and
+            "missing_flat_fil_bridge_for_1to1_pdf" in pdf,
+            "PDF silently accepts missing or invalid FIL geometry")
     d = firebase("debug")
     p = firebase("release")
     require(d != p, "debug and release Firebase must have distinct app IDs")
@@ -51,6 +54,10 @@ def main():
     plans = text("app/src/main/java/com/dg/precaldnp/ui/PlansActivity3250.kt")
     require("queryProductDetailsAsync" in plans, "Play price query missing")
     require("launchBillingFlow" not in plans, "unverified purchase flow reactivated")
+    helper = text("app/src/main/java/com/dg/precaldnp/billing/PlayBilling3250.kt")
+    require("launchBillingFlow" not in helper and
+            "acknowledgePurchase" not in helper,
+            "local Billing helper may charge or ACK without server authorization")
     print("OK: short pipeline, PDF 1:1, OMA coherence, Firebase variants, billing gate, spline debug")
     return 0
 
