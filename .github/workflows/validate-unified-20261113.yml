@@ -1,0 +1,47 @@
+name: XIADNP - unificada limpia FIL PDF Firebase Billing
+on:
+  push:
+    branches:
+      - integration/precaldnp-unificada-limpia-20261113
+  pull_request:
+    branches:
+      - integration/precaldnp-unificada-limpia-20261113
+concurrency:
+  group: unified-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  build-and-regression:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Proteger pipeline corto
+        run: python3 scripts/check_clean_pipeline_20261113.py
+      - name: Revisar contrato PDF Firebase Billing y spline
+        run: python3 scripts/check_unified_release_contract_20261113.py
+      - name: Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Gradle
+        uses: gradle/actions/setup-gradle@v4
+      - name: Compilar APK debug y release sin firma
+        run: ./gradlew :app:assembleDebug :app:assembleRelease --no-daemon --stacktrace
+      - name: Pruebas focalizadas FIL PDF y OMA
+        run: >
+          ./gradlew :app:testDebugUnitTest
+          --tests "com.dg.precaldnp.vision.ContourEvolutionSpline3250Test"
+          --tests "com.dg.precaldnp.vision.FilPdfGeometry3250Test"
+          --tests "com.dg.precaldnp.ui.share.LaboratoryOrderExporter3250Test"
+          --no-daemon --stacktrace
+      - name: Regresiones generales
+        run: ./gradlew :app:testDebugUnitTest --no-daemon --stacktrace
+      - name: Guardar APK experimental solo si todo paso
+        if: success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: PrecalDNP-unificada-debug-no-publicar
+          path: app/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
