@@ -38,6 +38,16 @@ jobs:
           --no-daemon --stacktrace
       - name: Regresiones generales
         run: ./gradlew :app:testDebugUnitTest --no-daemon --stacktrace
+      - name: Guardar informes de pruebas aun si fallan
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: XIADNP-informe-regresiones
+          path: |
+            app/build/reports/tests/testDebugUnitTest/
+            app/build/test-results/testDebugUnitTest/
+          if-no-files-found: warn
+          retention-days: 7
       - name: Guardar APK experimental solo si todo paso
         if: success()
         uses: actions/upload-artifact@v4
