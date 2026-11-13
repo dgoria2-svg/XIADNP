@@ -46,11 +46,13 @@ def main():
     require(d != p, "debug and release Firebase must have distinct app IDs")
     still = text("app/src/main/java/com/dg/precaldnp/ui/StillCaptureActivity.kt")
     params = text("app/src/main/java/com/dg/precaldnp/vision/PrecalDemolensSignedEdge3250.kt")
-    require("ApplicationInfo.FLAG_DEBUGGABLE" in still and
-            "enableContourEvolution3250" in still,
-            "spline is not gated to debug")
+    require("enableContourEvolution3250 = true" in still,
+            "first-capture FIL spline was not enabled for both APK variants")
     require("enableContourEvolution3250: Boolean = false" in params,
-            "spline release default must remain off")
+            "spline must retain explicit opt-in for noncapture tracing calls")
+    require("CONTOUR_EVOLUTION3250" in params and
+            "outlineForOma3250" in params,
+            "spline audit or OMA output wiring missing")
     plans = text("app/src/main/java/com/dg/precaldnp/ui/PlansActivity3250.kt")
     require("queryProductDetailsAsync" in plans, "Play price query missing")
     require("launchBillingFlow" not in plans, "unverified purchase flow reactivated")
