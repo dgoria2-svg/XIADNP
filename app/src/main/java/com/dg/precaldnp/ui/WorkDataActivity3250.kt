@@ -1,5 +1,7 @@
 package com.dg.precaldnp.ui
 
+import com.dg.precaldnp.analytics.PrecalAnalytics3250
+
 import android.content.Intent
 import android.content.ClipData
 import android.net.Uri
@@ -98,6 +100,7 @@ class WorkDataActivity3250 : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        PrecalAnalytics3250.track3250(this, "laboratorio_abierto", "laboratorio", "abierto")
         val final3250 = if (Build.VERSION.SDK_INT >= 33)
             intent.getParcelableExtra(EXTRA_MEASUREMENT_3250,MeasurementResult::class.java)
         else {
@@ -470,10 +473,12 @@ class WorkDataActivity3250 : ComponentActivity() {
             )
         }.getOrNull()
         if(files3250==null) {
+            PrecalAnalytics3250.track3250(this, "laboratorio_paquete_error", "laboratorio", "fallo", "pdf_oma")
             Toast.makeText(this,R.string.lab_export_error,Toast.LENGTH_LONG).show()
             return
         }
         persistCurrentGeneralSelections3250()
+        PrecalAnalytics3250.track3250(this, "laboratorio_paquete_creado", "laboratorio", "ok", "pdf_oma")
         val (omaFile3250,pdfFile3250)=files3250
         runCatching {
             val omaUri3250=FileProvider.getUriForFile(this,
@@ -493,7 +498,9 @@ class WorkDataActivity3250 : ComponentActivity() {
             }
             startActivity(Intent.createChooser(share3250,
                 getString(R.string.lab_share_oma_pdf)))
+            PrecalAnalytics3250.track3250(this, "laboratorio_compartir_selector", "laboratorio", "abierto", "selector")
         }.onFailure {
+            PrecalAnalytics3250.track3250(this, "laboratorio_compartir_error", "laboratorio", "fallo", "selector")
             Toast.makeText(this,R.string.lab_export_error,Toast.LENGTH_LONG).show()
         }
     }
