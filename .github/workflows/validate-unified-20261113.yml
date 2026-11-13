@@ -36,6 +36,14 @@ jobs:
           --tests "com.dg.precaldnp.vision.FilPdfGeometry3250Test"
           --tests "com.dg.precaldnp.ui.share.LaboratoryOrderExporter3250Test"
           --no-daemon --stacktrace
+      - name: Guardar APK debug SOLO ENSAYOS luego de pruebas focalizadas
+        if: success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: PrecalDNP-EXPERIMENTAL-spline-no-publicar
+          path: app/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
+          retention-days: 5
       - name: Regresiones generales
         run: ./gradlew :app:testDebugUnitTest --no-daemon --stacktrace
       - name: Guardar informes de pruebas aun si fallan
@@ -48,10 +56,3 @@ jobs:
             app/build/test-results/testDebugUnitTest/
           if-no-files-found: warn
           retention-days: 7
-      - name: Guardar APK experimental solo si todo paso
-        if: success()
-        uses: actions/upload-artifact@v4
-        with:
-          name: PrecalDNP-unificada-debug-no-publicar
-          path: app/build/outputs/apk/debug/*.apk
-          if-no-files-found: error
