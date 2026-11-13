@@ -331,7 +331,9 @@ object PrecalDemolensSignedEdge3250 {
          * Sin certeza conserva literalmente el contorno observado.
          * La validación de reflejos se realizó ANTES sobre evidencia RAW.
          */
-        val evolution3250 = ContourEvolutionSpline3250.correct3250(refined3250, pxPerMm3250)
+        val evolution3250 = ContourEvolutionSpline3250.correct3250(
+            refined3250, pxPerMm3250, knownCenter3250
+        )
         val outlineForOma3250 = if (params3250.enableContourEvolution3250) {
             evolution3250.points3250
         } else {
