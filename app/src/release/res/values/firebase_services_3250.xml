@@ -7,10 +7,10 @@
   https://firebase.google.com/docs/android/google-services-plugin-and-file
 
   IMPORTANTE: recurso SOLO release.
-  Debug tiene applicationIdSuffix ".uitest" y NO esta registrado como app Android
-  en Firebase; no usar la appId de produccion para la APK de pruebas.
-  Al registrar com.dg.precaldnp.uitest agregar configuracion propia en
-  src/debug/res/values, sin modificar este archivo.
+  Debug tiene applicationIdSuffix ".uitest" y su propio google_app_id
+  en src/debug/res/values/firebase_services_3250.xml.
+  Ambos paquetes se registran por separado en el proyecto precaldnp.
+  Nunca usar la appId de produccion para la APK de pruebas.
 
   No hay token de cuenta de servicio ni credenciales de administrador.
   Esto habilita Firebase Analytics en release, NO crea Firestore ni cuotas remotas.
