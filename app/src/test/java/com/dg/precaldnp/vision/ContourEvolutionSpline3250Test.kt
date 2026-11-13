@@ -98,6 +98,41 @@ class ContourEvolutionSpline3250Test {
         assertEquals(rectangle3250, result3250.points3250)
     }
 
+    @Test fun reconstructsAllThreeTesterScaleExcursions3250() {
+        val original3250 = ellipse3250()
+        // Amplitudes y sectores extraidos del analisis vectorial de los tres
+        // PDF de testers, sobre contornos sinteticos sin datos personales.
+        val cases3250 = listOf(
+            Triple("2", 586, 0.715),
+            Triple("123", 163, 0.311),
+            Triple("100", 36, 0.394)
+        )
+        for ((job3250, index3250, amplitude3250) in cases3250) {
+            val damaged3250 = excursion3250(original3250, index3250, amplitude3250)
+            val corrected3250 = ContourEvolutionSpline3250.correct3250(damaged3250, pxmm3250)
+            assertEquals("FIL " + job3250, "corrected", corrected3250.reason3250)
+            assertEquals(n3250, corrected3250.points3250.size)
+            val before3250 = original3250[index3250]
+            val after3250 = corrected3250.points3250[index3250]
+            assertTrue(
+                "FIL " + job3250 + " salto no corregido",
+                kotlin.math.hypot(
+                    before3250.x3250 - after3250.x3250,
+                    before3250.y3250 - after3250.y3250
+                ) / pxmm3250 < 0.20
+            )
+            assertTrue(corrected3250.runs3250.any { run3250 ->
+                val first3250 = run3250.firstAnchor3250
+                val last3250 = run3250.lastAnchor3250
+                if (first3250 <= last3250) {
+                    index3250 > first3250 && index3250 < last3250
+                } else {
+                    index3250 > first3250 || index3250 < last3250
+                }
+            })
+        }
+    }
+
     @Test fun refusesInvalidScale3250() {
         val points3250 = ellipse3250()
         val result3250 = ContourEvolutionSpline3250.correct3250(points3250, 0.0)
