@@ -1,5 +1,7 @@
 package com.dg.precaldnp.ui
 
+import com.dg.precaldnp.analytics.PrecalAnalytics3250
+
 import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -176,6 +178,7 @@ class DnpFaceCaptureActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_dnp_face_capture)
+        PrecalAnalytics3250.track3250(this, "dnp_pantalla_captura", "dnp", "abierto")
         UiInsets3250.applySystemBarsPadding3250(findViewById(R.id.rootDnp))
 
         previewView = findViewById(R.id.previewView)
@@ -1226,6 +1229,8 @@ class DnpFaceCaptureActivity : ComponentActivity() {
         )
 
         busyCapture3250 = true
+        val dnpCaptureStartMs3250 = android.os.SystemClock.elapsedRealtime()
+        PrecalAnalytics3250.track3250(this, "dnp_captura_iniciada", "dnp", "iniciado")
         showProcessing(true)
 
         Toast.makeText(this, getString(R.string.capture_dnp_capturing_best_frames), Toast.LENGTH_SHORT).show()
@@ -1345,6 +1350,8 @@ class DnpFaceCaptureActivity : ComponentActivity() {
 
                     val out = res.bestOut
                     if (out == null) {
+                        PrecalAnalytics3250.track3250(this, "dnp_medicion_fallida", "dnp", "fallo", "sin_resultado",
+                            android.os.SystemClock.elapsedRealtime() - dnpCaptureStartMs3250)
                         autoFailedNeedsExit3250 = true
                         autoCaptureArmed3250 = false
                         autoInBandSamples3250 = 0
@@ -1426,6 +1433,8 @@ class DnpFaceCaptureActivity : ComponentActivity() {
                         )
                     }
 
+                    PrecalAnalytics3250.track3250(this, "dnp_medicion_ok", "dnp", "ok", null,
+                        android.os.SystemClock.elapsedRealtime() - dnpCaptureStartMs3250)
                     startActivity(intent)
                     finish()
                 }
