@@ -15,7 +15,8 @@ def main() -> int:
     content = PATH.read_bytes()
     actual_sha = sha1(f"blob {len(content)}".encode("ascii") + bytes([0]) + content).hexdigest()
     # Explicit Git blob header avoids invoking Git or depending on checkout state.
-    lines = len(content.splitlines())
+    # Incluir la linea vacia final, igual que el conteo de GitHub para esta version.
+    lines = len(content.split(bytes([10])))
     if actual_sha != EXPECTED_GIT_BLOB_SHA or lines != EXPECTED_LINES:
         print(f"ERROR: pipeline facial limpio alterado: SHA={actual_sha} LINEAS={lines}")
         print(f"Esperado: SHA={EXPECTED_GIT_BLOB_SHA} LINEAS={EXPECTED_LINES}")
