@@ -955,10 +955,10 @@ class StillCaptureActivity : ComponentActivity() {
             zoom = zoomRatio,
             refCircle = ref,
             params = PrecalDemolensTracer3250.Params(
-                // Disponible unicamente en la variante DEBUG instalada en paralelo.
-                // Release calcula el candidato y conserva el FIL original.
-                enableContourEvolution3250 =
-                    (applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE) != 0
+                // Correccion local del FIL de primera captura: misma geometria
+                // en DEBUG y RELEASE de esta rama candidata. No afecta FACE.
+                // La reparacion queda documentada por CONTOUR_EVOLUTION3250.
+                enableContourEvolution3250 = true
             )
         ) ?: run {
             exportFailedRectified3250("trace_null")
