@@ -28,6 +28,7 @@
     <string name="capture_hint">Centralize a lente dentro do círculo do guia e toque para capturar.</string>
     <string name="capture_cd_capture_photo">Capturar foto para traçar a lente</string>
     <string name="capture_processing">Processando traçado…</string>
+    <string name="capture_scanning_frame">Escaneando a armação…</string>
     <string name="capture_no_ref_guide">O guia de 100 mm não foi detectado.</string>
     <string name="capture_trace_failed">Não foi possível traçar a lente.</string>
     <string name="capture_face_hint">Posicione o telefone a cerca de 60 cm do rosto do paciente, olhando para a frente. Quando o contorno ficar turquesa, a foto é tirada automaticamente.</string>

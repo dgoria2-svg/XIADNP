@@ -1,0 +1,42 @@
+name: Validate Precal Sobel official circle (experimental)
+
+on:
+  push:
+    branches:
+      - experiment/precal-circle-sobel-audit-20261111
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  precal-sobel-authority-build-and-regressions:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - name: Checkout experiment
+        uses: actions/checkout@v5
+      - name: Java 17
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Gradle
+        uses: gradle/actions/setup-gradle@v4
+      - name: Compile and assemble debug APK
+        run: |
+          sed -i '/^org\.gradle\.java\.home=/d' gradle.properties
+          chmod +x gradlew
+          ./gradlew :app:compileDebugKotlin :app:assembleDebug --stacktrace
+      - name: Run Precal and WorkMatch focused regressions
+        run: |
+          ./gradlew :app:testDebugUnitTest \
+            --tests 'com.dg.precaldnp.ui.WorkMaskFilPhotoCoordinates3250Test' \
+            --tests 'com.dg.precaldnp.ui.WorkMaskMetricFrame3250Test' \
+            --tests 'com.dg.precaldnp.ui.WorkMaskMetricDiagramR03250Test' \
+            --tests 'com.dg.precaldnp.ui.WorkMaskRoiInput3250Test' \
+            --tests 'com.dg.precaldnp.ui.WorkMaskVertexEstimate3250Test' \
+            --tests 'com.dg.precaldnp.ui.ManualBoxVisualGuide3250Test' \
+            --tests 'com.dg.precaldnp.ui.PupilSearchRoi3250Test' \
+            --tests 'com.dg.precaldnp.vision.PrecalFilRefinement3250Test' \
+            --stacktrace

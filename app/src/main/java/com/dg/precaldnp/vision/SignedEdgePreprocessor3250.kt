@@ -7,7 +7,6 @@ import org.opencv.core.Point
 import org.opencv.core.Scalar
 import org.opencv.core.Size
 import org.opencv.imgproc.Imgproc
-import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.roundToInt
 
@@ -254,7 +253,7 @@ object SignedEdgePreprocessor3250 {
         if (values3250.isEmpty()) return RobustStats3250(10.0, 2.0, 40.0)
         values3250.sort()
         val median3250 = percentileSorted3250(values3250, 0.50)
-        val deviations3250 = values3250.mapTo(ArrayList(values3250.size)) { abs(it - median3250) }
+        val deviations3250 = values3250.mapTo(ArrayList(values3250.size)) { kotlin.math.abs(it - median3250) }
         deviations3250.sort()
         return RobustStats3250(
             median3250 = median3250,

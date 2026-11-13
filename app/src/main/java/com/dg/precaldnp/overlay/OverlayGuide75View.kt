@@ -22,13 +22,11 @@ class OverlayGuide75View @JvmOverloads constructor(
 ) : View(ctx, attrs) {
 
     companion object {
-        /** Cu├ínto puede alejarse el centro detectado del objetivo, sobre el lado menor de la vista. */
+        /** Cuánto puede alejarse el centro detectado del objetivo, sobre el lado menor de la vista. */
         private const val CENTER_TOLERANCE3250 = 0.06
 
-        /** Cu├ínto puede diferir el radio detectado del objetivo, en proporci├│n. Es la distancia a la hoja. */
-        // Igual que Jugoprex: coincidencia entre radios con tolerancia del 12 %.
+        /** Cuánto puede diferir el radio detectado del objetivo, en proporción. Es la distancia a la hoja. */
         private const val RADIUS_TOLERANCE3250 = 0.12
-
     }
 
     private var targetCxPx3250 = 0f
@@ -52,7 +50,7 @@ class OverlayGuide75View @JvmOverloads constructor(
     private val brand3250 = ContextCompat.getColor(context, R.color.md_secondary)
     private val white3250 = 0xFFFFFFFF.toInt()
 
-    /** Borde oscuro debajo de cada trazo: la gu├¡a tiene que verse sobre la hoja blanca y sobre cualquier fondo. */
+    /** Borde oscuro debajo de cada trazo: la guía tiene que verse sobre la hoja blanca y sobre cualquier fondo. */
     private val haloPaint3250 =
         Paint(Paint.ANTI_ALIAS_FLAG).apply {
             style = Paint.Style.STROKE
@@ -109,8 +107,7 @@ class OverlayGuide75View @JvmOverloads constructor(
         val t3250 = if (shooting3250) 1f else alignProgress3250
 
         if (hasTarget3250) {
-            // Anillo punteado/solido y halo propios de jugoprex.
-            // Buscando: anillo blanco punteado ("and├í ac├í"). Alineado: se vuelve s├│lido y del color de la marca.
+            // Buscando: anillo blanco punteado ("andá acá"). Alineado: se vuelve sólido y del color de la marca.
             targetPaint3250.color = ColorUtils.blendARGB(white3250, brand3250, t3250)
             targetPaint3250.pathEffect = if (t3250 < 0.5f) targetDash3250 else null
             haloPaint3250.strokeWidth = targetPaint3250.strokeWidth + dp3250(2f)
@@ -166,7 +163,7 @@ class OverlayGuide75View @JvmOverloads constructor(
 
     private var alignTarget3250 = 0f
 
-    /** Se llama en cada frame del an├ílisis: s├│lo arranca una animaci├│n cuando cambia el destino. */
+    /** Se llama en cada frame del análisis: sólo arranca una animación cuando cambia el destino. */
     private fun animateAlign3250(ready3250: Boolean) {
         val target3250 = if (ready3250) 1f else 0f
         if (target3250 != alignTarget3250) {
@@ -191,10 +188,6 @@ class OverlayGuide75View @JvmOverloads constructor(
         bufH3250 = bufferH
     }
 
-    /**
-     * Coordenadas reales de PreviewView: no aplicar una segunda regla FIT_CENTER.
-     * Las transforma CameraX desde el sensor antes de invocar esta funcion.
-     */
     fun clearTargetCircle3250() {
         hasTarget3250 = false
         hasDetected3250 = false
@@ -317,14 +310,14 @@ class OverlayGuide75View @JvmOverloads constructor(
                         targetRPx3250
             ) / targetRPx3250
 
-        // Tolerancias de encuadre, no de medici├│n: esto s├│lo habilita el obturador. La
-        // calibraci├│n real se calcula despu├®s sobre la foto en alta resoluci├│n
-        // (RefCalibrator75 + TemplateGeometryRectifier3250), que adem├ís rectifica la
-        // perspectiva, as├¡ que un encuadre aproximado no degrada el trazado.
+        // Tolerancias de encuadre, no de medición: esto sólo habilita el obturador. La
+        // calibración real se calcula después sobre la foto en alta resolución
+        // (RefCalibrator75 + TemplateGeometryRectifier3250), que además rectifica la
+        // perspectiva, así que un encuadre aproximado no degrada el trazado.
         //
-        // Los valores originales (2 % y 3 %) exig├¡an pulso de tr├¡pode: el t├®rmino del radio
-        // obliga a acertar la distancia a la hoja con un ┬▒3 %, que a mano es lo m├ís dif├¡cil.
-        // Por eso el radio se afloja bastante m├ís que el centrado.
+        // Los valores originales (2 % y 3 %) exigían pulso de trípode: el término del radio
+        // obliga a acertar la distancia a la hoja con un ±3 %, que a mano es lo más difícil.
+        // Por eso el radio se afloja bastante más que el centrado.
         ready3250 =
             relativePosition3250 < CENTER_TOLERANCE3250 &&
                     relativeRadius3250 < RADIUS_TOLERANCE3250

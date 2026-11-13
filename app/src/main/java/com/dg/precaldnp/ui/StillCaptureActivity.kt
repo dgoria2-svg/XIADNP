@@ -96,7 +96,7 @@ class StillCaptureActivity : ComponentActivity() {
         // Solo gobierna el disparo automático; la guía y su geometría son las existentes.
         // Jugoprex reference: 2 ready / 2 lost frames. Tracking already
         // requires 3 coherent Hough detections before any ready reaches here.
-        private const val AUTO_SHOT_DELAY_MS3250 = 450L
+        private const val AUTO_SHOT_DELAY_MS3250 = 1000L
         private const val AUTO_READY_FRAMES3250 = 2
         private const val AUTO_READY_MAX_AGE_MS3250 = 1500L
         private const val AUTO_CONFIRM_RECHECK_MS3250 = 150L
@@ -112,10 +112,22 @@ class StillCaptureActivity : ComponentActivity() {
     // ====== Overlay de espera (solo “cartelito” mientras procesa) ======
     private lateinit var processingOverlay: FrameLayout
     private lateinit var processingText: TextView
+    private lateinit var processingSub3250: TextView
+    private var cameraProvider3250: ProcessCameraProvider? = null
 
     private var imageCapture: ImageCapture? = null
     private var camera: Camera? = null
     private var captureRotationDegrees3250: Int = 0
+    // CameraX libera resolutionInfo al hacer unbindAll() tras la rafaga.
+    // Guardar la geometria JPEG real MIENTRAS el ImageCapture aun esta enlazado.
+    // Nunca suponer un recorte/rotacion predeterminados.
+    private data class CaptureStreamGeometry3250(
+        val widthPx3250: Int,
+        val heightPx3250: Int,
+        val cropRect3250: Rect,
+        val rotationDegrees3250: Int
+    )
+    private var capturedStreamGeometry3250: CaptureStreamGeometry3250? = null
     private var captureReady3250 = false
     @Volatile private var captureBusy3250 = false
     private var autoArmed3250 = true
@@ -192,20 +204,64 @@ class StillCaptureActivity : ComponentActivity() {
 
     // Project the printed 100 mm circle using real camera intrinsics.
     // Screen fitting is NOT a distance measurement.
-    private fun nominalReferenceRadiusBuffer3250(w3250:Int,h3250:Int):Float? {
-        val c3250=cameraGeometryCapture3250 ?: return null
-        if(!c3250.validIntrinsics3250 || w3250<=0 || h3250<=0)return null
-        val sw3250=c3250.activeArray3250?.width()
-            ?:c3250.pixelArrayWidthPx3250?:return null
-        val sh3250=c3250.activeArray3250?.height()
-            ?:c3250.pixelArrayHeightPx3250?:return null
-        if(sw3250<=0||sh3250<=0)return null
-        val fx3250=c3250.fxPx3250*w3250/sw3250
-        val fy3250=c3250.fyPx3250*h3250/sh3250
-        val r3250=(fx3250+fy3250)*.5*50.0/TARGET_CAPTURE_DISTANCE_MM3250
-        return r3250.takeIf {it.isFinite()&&it>0.0}?.toFloat()
-    }
+    private fun nominalReferenceRadiusBuffer3250(
+        bufferW3250: Int,
+        bufferH3250: Int
+    ): Float? {
 
+        val cam3250 =
+            cameraGeometryCapture3250
+                ?: return null
+
+        if (!cam3250.validIntrinsics3250) {
+            return null
+        }
+
+        val sensorW3250 =
+            cam3250.activeArray3250?.width()
+                ?: cam3250.pixelArrayWidthPx3250
+                ?: return null
+
+        val sensorH3250 =
+            cam3250.activeArray3250?.height()
+                ?: cam3250.pixelArrayHeightPx3250
+                ?: return null
+
+        if (
+            sensorW3250 <= 0 ||
+            sensorH3250 <= 0 ||
+            bufferW3250 <= 0 ||
+            bufferH3250 <= 0
+        ) {
+            return null
+        }
+
+        val streamScale3250 =
+            max(
+                bufferW3250.toDouble() / sensorW3250.toDouble(),
+                bufferH3250.toDouble() / sensorH3250.toDouble()
+            )
+
+        val focalBufPx3250 =
+            (
+                    cam3250.fxPx3250 +
+                            cam3250.fyPx3250
+                    ) * 0.5 * streamScale3250
+
+        val targetRadiusPx3250 =
+            focalBufPx3250 *
+                    50.0 /
+                    TARGET_CAPTURE_DISTANCE_MM3250
+
+        if (
+            !targetRadiusPx3250.isFinite() ||
+            targetRadiusPx3250 <= 0.0
+        ) {
+            return null
+        }
+
+        return targetRadiusPx3250.toFloat()
+    }
     private val exec: Executor by lazy { ContextCompat.getMainExecutor(this) }
     private val bgExec = Executors.newSingleThreadExecutor()
 
@@ -234,10 +290,10 @@ class StillCaptureActivity : ComponentActivity() {
         Log.i(TAG, "PRECAL_GUIDE_POLICY3250 revision=20261104_PHYSICAL_RADIUS_400MM_FRONT_FLASH_ON_V4 " +
             "nominalMm=$TARGET_CAPTURE_DISTANCE_MM3250 " +
             "roiHough=true autoshot=true manualFilOff=true manualFrontOn=true " +
-            "photoGeometryGate=REQUIRED filOffShots=1 frontOnShots=3 flashFront=ON_REQUIRED")
+            "photoGeometryGate=REQUIRED filOffShots=5 frontOnShots=3 flashFront=ON_REQUIRED")
 
         captureReady3250 = false
-        btnCapturar.isEnabled = true
+        btnCapturar.isEnabled = false
 
         btnCapturar.setOnClickListener {
             // Manual is ALWAYS available in both stages. Guide is advisory.
@@ -250,6 +306,7 @@ class StillCaptureActivity : ComponentActivity() {
             } else takePhoto3250("MANUAL_UNGATED_BY_GUIDE")
         }
 
+        findViewById<ImageButton>(R.id.btnBack).setOnClickListener { finish() }
         overlay.bringToFront()
 
         setupProcessingOverlay()
@@ -267,8 +324,31 @@ class StillCaptureActivity : ComponentActivity() {
         bgExec.shutdownNow()
     }
 
+    /** Jugoprex: cerrar Preview/Analysis despues de guardar las tomas. */
+    private fun stopCamera3250() {
+        cancelAutoShot3250()
+        camera?.cameraInfo?.zoomState?.removeObservers(this)
+        cameraProvider3250?.unbindAll()
+        camera = null
+    }
+
+    private fun restartCamera3250() {
+        if (isFinishing || isDestroyed) return
+        captureReady3250 = false
+        readyFrames3250 = 0
+        lostFrames3250 = 0
+        readyConfirmedAfterArm3250 = false
+        captureBusy3250 = false
+        autoArmed3250 = true
+        overlay.setShooting3250(false)
+        overlay.clearDetectedCircle3250()
+        btnCapturar.isEnabled = pendingFilForFront3250 != null
+        startCamera()
+    }
+
     private fun cancelAutoShot3250() {
         tvHint.removeCallbacks(autoShotRunnable3250)
+        if (::overlay.isInitialized) overlay.cancelCountdown3250()
     }
 
     private fun handleGuideReady3250(rawReady3250: Boolean) {
@@ -309,8 +389,9 @@ class StillCaptureActivity : ComponentActivity() {
                 readyConfirmedAfterArm3250 = false
                 tvHint.text = if (pendingFilForFront3250 != null)
                     getString(R.string.capture_precal_front_aligned_auto) else
-                    getString(R.string.capture_precal_alignment_stable_auto)
+                    getString(R.string.capture_auto_hint)
                 tvHint.postDelayed(autoShotRunnable3250, AUTO_SHOT_DELAY_MS3250)
+                overlay.startCountdown3250(AUTO_SHOT_DELAY_MS3250)
             } else if (!stable3250) {
                 // Un nuevo autodisparo exige perder y recuperar la alineación.
                 autoArmedAt3250 = 0L
@@ -321,14 +402,17 @@ class StillCaptureActivity : ComponentActivity() {
 
         if (!captureBusy3250 && !(captureReady3250 && autoArmed3250)) {
             tvHint.text = if (captureReady3250) {
-                getString(R.string.capture_precal_circle_ready_manual)
+                if (pendingFilForFront3250 != null)
+                    getString(R.string.capture_precal_circle_ready_manual)
+                else getString(R.string.capture_ready_hint)
             } else {
                 if (pendingFilForFront3250 != null)
                     getString(R.string.capture_precal_front_align_or_manual)
-                else getString(R.string.capture_precal_frame_sheet_free)
+                else getString(R.string.capture_align_hint)
             }
         }
-        btnCapturar.isEnabled = !captureBusy3250 && imageCapture != null
+        btnCapturar.isEnabled = !captureBusy3250 && imageCapture != null &&
+            (captureReady3250 || pendingFilForFront3250 != null)
     }
 
     private fun setupProcessingOverlay() {
@@ -339,58 +423,73 @@ class StillCaptureActivity : ComponentActivity() {
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.MATCH_PARENT
             )
-            setBackgroundColor(0xAA000000.toInt()) // negro semi-transparente
+            setBackgroundColor(ContextCompat.getColor(context, R.color.md_background))
             visibility = View.GONE
             isClickable = true // bloquea taps mientras procesa
             isFocusable = true
         }
 
-        val density = resources.displayMetrics.density
-        val pad = (20f * density).toInt()
-
-        val card = LinearLayout(this).apply {
+        val pad = V6Style3250.dp3250(this, 32f)
+        val content = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER
+            gravity = Gravity.CENTER_HORIZONTAL
             setPadding(pad, pad, pad, pad)
-            // gris muy oscuro semi opaco
-            setBackgroundColor(0xCC111111.toInt())
         }
 
-        val pb = ProgressBar(this).apply {
+        content.addView(ProgressBar(this).apply {
             isIndeterminate = true
-        }
+            indeterminateTintList = android.content.res.ColorStateList.valueOf(
+                ContextCompat.getColor(context, R.color.md_primary)
+            )
+        }, LinearLayout.LayoutParams(V6Style3250.dp3250(this, 48f), V6Style3250.dp3250(this, 48f)))
 
-        processingText = TextView(this).apply {
-            text = getString(R.string.capture_processing)
-            setTextColor(0xFFFFFFFF.toInt())
-            textSize = 16f
+        processingText = V6Style3250.title3250(this, getString(R.string.capture_processing)).apply {
             gravity = Gravity.CENTER
-            setPadding(0, (10f * density).toInt(), 0, 0)
         }
+        content.addView(processingText, LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.WRAP_CONTENT,
+            LinearLayout.LayoutParams.WRAP_CONTENT
+        ).apply { topMargin = V6Style3250.dp3250(this@StillCaptureActivity, 24f) })
 
-        card.addView(pb)
-        card.addView(processingText)
+        processingSub3250 = V6Style3250.body3250(this, "").apply { gravity = Gravity.CENTER }
+        content.addView(processingSub3250, LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.WRAP_CONTENT,
+            LinearLayout.LayoutParams.WRAP_CONTENT
+        ).apply { topMargin = V6Style3250.dp3250(this@StillCaptureActivity, 8f) })
 
-        val lp = FrameLayout.LayoutParams(
-            FrameLayout.LayoutParams.WRAP_CONTENT,
+        processingOverlay.addView(content, FrameLayout.LayoutParams(
+            FrameLayout.LayoutParams.MATCH_PARENT,
             FrameLayout.LayoutParams.WRAP_CONTENT
-        ).apply { gravity = Gravity.CENTER }
-
-        processingOverlay.addView(card, lp)
+        ).apply { gravity = Gravity.CENTER })
         root.addView(processingOverlay)
         processingOverlay.bringToFront()
+        UiInsets3250.applySystemBarsPadding3250(processingOverlay)
     }
 
-    private fun showProcessing(show: Boolean, message: String = getString(R.string.capture_processing)) {
+    private fun showProcessing(
+        show: Boolean,
+        message: String = getString(R.string.capture_processing),
+        detail3250: String = ""
+    ) {
         runOnUiThread {
+
             captureBusy3250 = show
+            if (!show) overlay.setShooting3250(false)
             processingText.text = message
-            processingOverlay.visibility = if (show) View.VISIBLE else View.GONE
+            processingSub3250.text = detail3250
+            processingSub3250.visibility = if (detail3250.isEmpty()) View.GONE else View.VISIBLE
+
+            processingOverlay.visibility =
+                if (show) {
+                    View.VISIBLE
+                } else {
+                    View.GONE
+                }
+
             btnCapturar.isEnabled =
-                !show && imageCapture != null
+                !show && imageCapture != null && (captureReady3250 || pendingFilForFront3250 != null)
         }
     }
-
     private fun checkPermissionAndStart() {
         if (ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA)
             == PackageManager.PERMISSION_GRANTED
@@ -406,45 +505,33 @@ class StillCaptureActivity : ComponentActivity() {
         val providerFuture = ProcessCameraProvider.getInstance(this)
         providerFuture.addListener({
             val cameraProvider = providerFuture.get()
+            cameraProvider3250 = cameraProvider
             cameraProvider.unbindAll()
 
-            // El Samsung eligio Preview/Analysis 1088x1088 pese a solicitar
-            // Size(1280,960) y Size(640,480), mientras la foto es 4032x3024.
-            // Por eso en pantalla solo se veia el circulo DemoLens aunque la
-            // fotografia incluia el frontal completo (coverage=1.0).
-            //
-            // Pedimos 4:3 estrictamente para PREVIEW y ANALYSIS.
-            // No cambiamos la configuracion de ImageCapture ni su JPEG original.
-            // Si un dispositivo no soporta el conjunto, volvemos al camino viejo.
-            val rotation3250 =
-                previewView.display?.rotation ?: Surface.ROTATION_0
-            val aspect43Strict3250 =
-                AspectRatioStrategy(
-                    AspectRatio.RATIO_4_3,
-                    AspectRatioStrategy.FALLBACK_RULE_NONE
+            // SOLO visualizacion: preview 4:3, vertical en pantalla (no cuadrado).
+            // ImageAnalysis, ImageCapture, el FIL y la segunda captura NO cambian.
+            val rotation3250 = previewView.display?.rotation ?: Surface.ROTATION_0
+            val preview = Preview.Builder()
+                .setTargetRotation(rotation3250)
+                .setResolutionSelector(
+                    ResolutionSelector.Builder()
+                        .setAspectRatioStrategy(
+                            AspectRatioStrategy(
+                                AspectRatio.RATIO_4_3,
+                                AspectRatioStrategy.FALLBACK_RULE_NONE
+                            )
+                        )
+                        .setResolutionStrategy(
+                            ResolutionStrategy(
+                                Size(1280, 960),
+                                ResolutionStrategy.FALLBACK_RULE_CLOSEST_LOWER_THEN_HIGHER
+                            )
+                        )
+                        .build()
                 )
-            val previewSelector3250 =
-                ResolutionSelector.Builder()
-                    .setAspectRatioStrategy(aspect43Strict3250)
-                    .setResolutionStrategy(
-                        ResolutionStrategy(
-                            Size(1280, 960),
-                            ResolutionStrategy.FALLBACK_RULE_CLOSEST_LOWER_THEN_HIGHER
-                        )
-                    )
-                    .build()
-            val analysisSelector3250 =
-                ResolutionSelector.Builder()
-                    .setAspectRatioStrategy(aspect43Strict3250)
-                    .setResolutionStrategy(
-                        ResolutionStrategy(
-                            Size(640, 480),
-                            ResolutionStrategy.FALLBACK_RULE_CLOSEST_LOWER_THEN_HIGHER
-                        )
-                    )
-                    .build()
+                .build()
+                .also { it.surfaceProvider = previewView.surfaceProvider }
 
-            // Capture settings unchanged except flash switching between the two groups.
             imageCapture = ImageCapture.Builder()
                 .setTargetRotation(rotation3250)
                 .setFlashMode(ImageCapture.FLASH_MODE_OFF)
@@ -452,134 +539,47 @@ class StillCaptureActivity : ComponentActivity() {
                 .setJpegQuality(100)
                 .build()
 
-            // La guia solo informa: el disparo manual sigue siempre liberado.
-            btnCapturar.isEnabled = true
-
-            val guideAnalyzer3250 =
-                Guide75Analyzer(
-                    overlay = overlay,
-                    previewView = previewView,
-                    referenceRadiusBuffer3250 = {w3250,h3250->
-                        nominalReferenceRadiusBuffer3250(w3250,h3250)
-                    },
-                    shouldAnalyze3250 = { !captureBusy3250 }
-                ) { ready3250 ->
-                    handleGuideReady3250(ready3250)
+            val analysis = ImageAnalysis.Builder()
+                .setTargetRotation(rotation3250)
+                .setTargetResolution(Size(640, 480))
+                .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
+                .build()
+                .apply {
+                    setAnalyzer(bgExec, Guide75Analyzer(
+                        overlay = overlay,
+                        targetRadiusProvider3250 = { w3250, h3250 ->
+                            nominalReferenceRadiusBuffer3250(w3250, h3250)
+                        },
+                        shouldAnalyze3250 = { !captureBusy3250 }
+                    ) { ready3250 -> handleGuideReady3250(ready3250) })
                 }
 
-            fun buildPreview3250(strict433250: Boolean): Preview {
-                val builder3250 = Preview.Builder()
-                    .setTargetRotation(rotation3250)
-                if (strict433250) {
-                    builder3250.setResolutionSelector(previewSelector3250)
-                } else {
-                    builder3250.setTargetResolution(Size(1280, 960))
-                }
-                return builder3250.build().also {
-                    it.surfaceProvider = previewView.surfaceProvider
-                }
-            }
-
-            fun buildAnalysis3250(strict433250: Boolean): ImageAnalysis {
-                val builder3250 = ImageAnalysis.Builder()
-                    .setTargetRotation(rotation3250)
-                    .setBackpressureStrategy(
-                        ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST
-                    )
-                if (strict433250) {
-                    builder3250.setResolutionSelector(analysisSelector3250)
-                } else {
-                    builder3250.setTargetResolution(Size(640, 480))
-                }
-                return builder3250.build().apply {
-                    setAnalyzer(bgExec, guideAnalyzer3250)
-                }
-            }
-
-            // PRECAL: el A4 guiado en PreviewView debe coincidir con el campo
-            // real de ImageCapture. CameraX aplica el MISMO recorte a los 3 use cases.
-            // No seguir con recortes implícitos diferentes para Preview/Still.
-            if (previewView.width <= 0 || previewView.height <= 0) {
-                Log.w(TAG, "PRECAL_SHARED_VIEWPORT3250 waitingForPreviewLayout=true")
-                previewView.post { startCamera() }
-                return@addListener
-            }
-            val sharedViewPort3250 = checkNotNull(previewView.viewPort) {
-                "PRECAL_SHARED_VIEWPORT3250 missing PreviewView viewport - no capture without shared field"
-            }
-            fun bindSharedCamera3250(preview3250: Preview, analysis3250: ImageAnalysis): Camera {
-                val group3250 = UseCaseGroup.Builder()
-                    .setViewPort(sharedViewPort3250)
-                    .addUseCase(preview3250)
-                    .addUseCase(checkNotNull(imageCapture))
-                    .addUseCase(analysis3250)
-                    .build()
-                return cameraProvider.bindToLifecycle(
-                    this, CameraSelector.DEFAULT_BACK_CAMERA, group3250
-                )
-            }
-            Log.i(TAG, "PRECAL_SHARED_VIEWPORT3250 active=true " +
-                "view=${previewView.width}x${previewView.height} " +
-                "source=PreviewView.viewPort shared=PREVIEW_ANALYSIS_IMAGE_CAPTURE")
-
-            var preview = buildPreview3250(true)
-            var analysis = buildAnalysis3250(true)
-            val previewMode3250 =
-                try {
-                    camera = bindSharedCamera3250(preview, analysis)
-                    "STRICT_4_3"
-                } catch (strictFailure3250: IllegalArgumentException) {
-                    Log.w(
-                        TAG,
-                        "PRECAL_PREVIEW_FALLBACK3250 strict43=false " +
-                                "reason=${strictFailure3250.message} " +
-                                "policy=RESTORE_PRIOR_STREAM_SELECTION"
-                    )
-                    cameraProvider.unbindAll()
-                    preview = buildPreview3250(false)
-                    analysis = buildAnalysis3250(false)
-                    camera = bindSharedCamera3250(preview, analysis)
-                    "LEGACY_AUTO_FALLBACK"
-                }
-
-            val previewInfo3250 = preview.resolutionInfo
-            val analysisInfo3250 = analysis.resolutionInfo
-            val previewSize3250 = previewInfo3250?.resolution
-            val analysisSize3250 = analysisInfo3250?.resolution
-            val captureSize3250 = imageCapture?.resolutionInfo?.resolution
-            fun isFourThree3250(size3250: Size?): Boolean {
-                if (size3250 == null) return false
-                val longer3250 = max(size3250.width, size3250.height)
-                val shorter3250 = min(size3250.width, size3250.height)
-                if (shorter3250 <= 0) return false
-                return kotlin.math.abs(
-                    longer3250.toFloat() / shorter3250.toFloat() - 4f / 3f
-                ) < 0.025f
-            }
-            Log.d(
-                TAG,
-                "PRECAL_PREVIEW_STREAM_MATCH3250 mode=$previewMode3250 " +
-                        "preview=$previewSize3250 preview43=${isFourThree3250(previewSize3250)} " +
-                        "analysis=$analysisSize3250 analysis43=${isFourThree3250(analysisSize3250)} " +
-                        "capture=$captureSize3250 capture43=${isFourThree3250(captureSize3250)} " +
-                        "view=${previewView.width}x${previewView.height} " +
-                        "imageCaptureBuilderUnchanged=true"
+            camera = cameraProvider.bindToLifecycle(
+                this, CameraSelector.DEFAULT_BACK_CAMERA,
+                preview, checkNotNull(imageCapture), analysis
             )
-            Log.d(
-                TAG,
-                "PRECAL_CAMERA_FIELD3250 " +
-                        "previewSize=${previewInfo3250?.resolution} " +
-                        "previewCrop=${previewInfo3250?.cropRect} " +
-                        "analysisSize=${analysisInfo3250?.resolution} " +
-                        "analysisCrop=${analysisInfo3250?.cropRect} " +
-                        "viewSize=${previewView.width}x${previewView.height} " +
-                        "capturePreviewSharedViewPort=true " +
-                        "fieldIsSharedAcrossUseCases=true"
-            )
+            Log.i(TAG, "PRECAL_JUGOPREX_CAMERA3250 " +
+                "preview=${preview.resolutionInfo?.resolution} " +
+                "analysis=${analysis.resolutionInfo?.resolution} " +
+                "capture=${imageCapture?.resolutionInfo?.resolution} " +
+                "viewPort=false guide=JUGOPREX")
             val captureResolutionInfo3250 =
                 imageCapture?.resolutionInfo
+            capturedStreamGeometry3250 = captureResolutionInfo3250?.let { info3250 ->
+                CaptureStreamGeometry3250(
+                    widthPx3250 = info3250.resolution.width,
+                    heightPx3250 = info3250.resolution.height,
+                    cropRect3250 = Rect(info3250.cropRect),
+                    rotationDegrees3250 = info3250.rotationDegrees
+                )
+            }
             captureRotationDegrees3250 =
                 captureResolutionInfo3250?.rotationDegrees ?: 0
+            Log.i(TAG, "PRECAL_PHOTO_GEOMETRY_SNAPSHOT3250 " +
+                "valid=${capturedStreamGeometry3250 != null} " +
+                "stream=${capturedStreamGeometry3250?.widthPx3250}x${capturedStreamGeometry3250?.heightPx3250} " +
+                "crop=${capturedStreamGeometry3250?.cropRect3250} " +
+                "rotation=${capturedStreamGeometry3250?.rotationDegrees3250}")
 
             Log.d(
                 TAG,
@@ -626,10 +626,12 @@ class StillCaptureActivity : ComponentActivity() {
         if (captureBusy3250 || isFinishing || isDestroyed) return
         val capture = imageCapture ?: return
         captureBusy3250 = true
+        btnCapturar.isEnabled = false
         captureTrigger3250 = trigger3250
         autoArmed3250 = false
         cancelAutoShot3250()
-        showProcessing(true, getString(R.string.capture_processing))
+        overlay.setShooting3250(true)
+        tvHint.setText(R.string.capture_shooting_hint)
 
         // Do not chain the flash-on burst to the flash-off burst: the phone may
         // have moved. Each exposure requires a fresh guide-stability decision.
@@ -655,6 +657,8 @@ class StillCaptureActivity : ComponentActivity() {
         autoArmed3250 = true
         showProcessing(false)
         tvHint.text = getString(R.string.capture_precal_fil_retained_front)
+        // La toma frontal empieza con una nueva camara/guía despues de procesar FIL.
+        restartCamera3250()
         Log.i(TAG, "PRECAL_DUAL_BURST3250 transition=WAIT_FRONT_GUIDE reason=$reason3250 " +
             "filRetained=${pendingFilForFront3250 != null} readyReset=true")
     }
@@ -671,10 +675,12 @@ class StillCaptureActivity : ComponentActivity() {
         Log.i(TAG, "PRECAL_DUAL_BURST3250 frontRequested manual=$manual3250 " +
             "guideReady=$captureReady3250 validity=INDEPENDENT_PHOTO_GEOMETRY_REQUIRED")
         captureBusy3250 = true
+        btnCapturar.isEnabled = false
         captureTrigger3250 = trigger3250
         autoArmed3250 = false
         cancelAutoShot3250()
-        showProcessing(true, getString(R.string.capture_processing))
+        overlay.setShooting3250(true)
+        tvHint.setText(R.string.capture_shooting_hint)
         Log.i(TAG, "PRECAL_DUAL_BURST3250 transition=" +
             (if(manual3250) "FRONT_ON_MANUAL" else "FRONT_ON_AFTER_GUIDE") +
             " trigger=$trigger3250 filRetained=true " +
@@ -717,8 +723,8 @@ class StillCaptureActivity : ComponentActivity() {
             bgExecutor3250 = bgExec,
 
             cfg3250 = PrecalBurst3250.Config3250(
-                maxShots3250 = if(group3250=="fil_off")1 else 3,
-                delayMs3250 = 0L, // no programmed wait
+                maxShots3250 = if(group3250=="fil_off")5 else 3,
+                delayMs3250 = if(group3250=="fil_off")180L else 0L, // FIL: misma rafaga de Jugoprex; frontal independiente
                 maxDecodeDim3250 = 2800,
                 archiveBurst3250 = archiveBurst3250,
                 captureGroup3250 = group3250
@@ -729,19 +735,33 @@ class StillCaptureActivity : ComponentActivity() {
             onShotsTaken3250 = {
                 runOnUiThread {
                     if (!isDestroyed && !isFinishing) {
-                        showProcessing(true, getString(R.string.capture_processing))
+                        stopCamera3250()
+                        val processingTitle3250 = when (group3250) {
+                            "fil_off" -> R.string.capture_processing
+                            "front_on" -> R.string.capture_scanning_frame
+                            else -> error("PRECAL_UNKNOWN_CAPTURE_GROUP3250:$group3250")
+                        }
+                        showProcessing(true, getString(processingTitle3250))
                         processingOverlay.bringToFront()
                     }
                 }
             },
 
             poseErrorProvider3250 = { geometry3250 ->
-
-                solvePhotoPose3250(
-                    templateGeometry3250 = geometry3250
-                )
-                    ?.reprojectionErrorPx3250
-                    ?.takeIf { it.isFinite() }
+                val auditPose3250 = JSONObject()
+                val poseAttempt3250 = runCatching {
+                    solvePhotoPose3250(geometry3250, auditPose3250)
+                }
+                val pose3250 = poseAttempt3250.getOrNull()
+                if (pose3250 == null) {
+                    Log.w(TAG, "PRECAL_PHOTO_POSE_REJECT3250 " +
+                        "group=$group3250 " +
+                        "status=${auditPose3250.optString("solver_status", "unknown")} " +
+                        "exception=${poseAttempt3250.exceptionOrNull()?.message ?: "none"} " +
+                        "streamSnapshot=${capturedStreamGeometry3250 != null} " +
+                        "markerCount=${geometry3250.markerCentersOriginal.size}")
+                }
+                pose3250?.reprojectionErrorPx3250?.takeIf { it.isFinite() }
             },
 
             poseEvaluationProvider3250 = if (archiveBurst3250) {
@@ -783,6 +803,7 @@ class StillCaptureActivity : ComponentActivity() {
                 }
                 showProcessing(false)
                 capture.flashMode = ImageCapture.FLASH_MODE_OFF
+                restartCamera3250()
                 Toast.makeText(this, getString(R.string.errors_capture), Toast.LENGTH_LONG).show()
                 return@run3250
             }
@@ -1713,20 +1734,20 @@ class StillCaptureActivity : ComponentActivity() {
                 ?: cam3250.pixelArrayHeightPx3250
                 ?: run { recordStatus3250("sensor_height_unavailable"); return null }
 
-        val resolution3250=imageCapture?.resolutionInfo
-            ?: run {recordStatus3250("full_photo_resolution_missing");return null}
+        val resolution3250=capturedStreamGeometry3250
+            ?: run {recordStatus3250("full_photo_resolution_snapshot_missing");return null}
         val active3250=cam3250.activeArray3250
             ?: run {recordStatus3250("full_photo_active_array_missing");return null}
         if(abs(zoomRatio-1f)>1e-4f||abs(cam3250.skewPx3250)>1e-6) {
             recordStatus3250("full_photo_zoom_or_skew_unsupported");return null
         }
-        val crop3250=resolution3250.cropRect
+        val crop3250=resolution3250.cropRect3250
         val decodedK3250=com.dg.precaldnp.vision.FullPhotoScale3250.decoded3250(
             sensorW3250,sensorH3250,cam3250.fxPx3250,cam3250.fyPx3250,
             cam3250.cxPx3250-active3250.left,cam3250.cyPx3250-active3250.top,
-            resolution3250.resolution.width,resolution3250.resolution.height,
+            resolution3250.widthPx3250,resolution3250.heightPx3250,
             crop3250.left,crop3250.top,crop3250.right,crop3250.bottom,
-            resolution3250.rotationDegrees,decodedW3250,decodedH3250)
+            resolution3250.rotationDegrees3250,decodedW3250,decodedH3250)
         val fxDecoded3250=decodedK3250.fx3250
         val fyDecoded3250=decodedK3250.fy3250
         val cxDecoded3250=decodedK3250.cx3250
@@ -2282,37 +2303,17 @@ class StillCaptureActivity : ComponentActivity() {
  */
 private class Guide75Analyzer(
     private val overlay: OverlayGuide75View,
-    private val previewView: PreviewView,
-    private val referenceRadiusBuffer3250: (Int,Int)->Float?,
+    private val targetRadiusProvider3250: (Int, Int) -> Float?,
     private val shouldAnalyze3250: () -> Boolean,
     private val onReady3250: (Boolean) -> Unit
 ) : ImageAnalysis.Analyzer {
-
     private var bufW3250 = 0
     private var bufH3250 = 0
-    private val tracker3250 = LiveGuideCircleChoice3250.Tracker3250()
-    private var rejectionLogCounter3250 = 0
-    private data class Search3250(val circle:LiveGuideCircleChoice3250.Circle3250,val w:Int,val h:Int,val at:Long)
-    @Volatile private var search3250:Search3250?=null
-
-    private fun mapBufferPointsToPreview3250(
-        bufferToSensor3250: Matrix,
-        points3250: FloatArray
-    ): FloatArray? {
-        // Llamar SOLO desde overlay.post (hilo UI).
-        val sensorToView3250 = previewView.sensorToViewTransform ?: return null
-        val bufferToView3250 = Matrix(bufferToSensor3250)
-        bufferToView3250.postConcat(sensorToView3250)
-        val out3250 = points3250.copyOf()
-        bufferToView3250.mapPoints(out3250)
-        return out3250.takeIf { array3250 -> array3250.all { it.isFinite() } }
-    }
 
     override fun analyze(
         image: ImageProxy
     ) {
-        if(!shouldAnalyze3250()) {
-            tracker3250.reset3250("CAPTURE_BUSY")
+        if (!shouldAnalyze3250()) {
             image.close()
             return
         }
@@ -2321,12 +2322,10 @@ private class Guide75Analyzer(
         var work3250: Mat? = null
         var highlights3250: Mat? = null
         var circles3250: Mat? = null
-        var houghRoi3250: Mat? = null
 
         try {
 
             if (image.format != ImageFormat.YUV_420_888) {
-                tracker3250.reset3250("UNSUPPORTED_FRAME")
                 overlay.post {
                     overlay.clearDetectedCircle3250()
                     onReady3250(false)
@@ -2336,116 +2335,25 @@ private class Guide75Analyzer(
 
             val w3250 = image.width
             val h3250 = image.height
-            // CameraX entrega frecuentemente YUV en coordenadas del SENSOR.
-            // PreviewView rota la imagen; el overlay debe usar la misma orientacion.
-            val rotation3250 = ((image.imageInfo.rotationDegrees % 360) + 360) % 360
-            val orientedW3250 = if (rotation3250 == 90 || rotation3250 == 270) h3250 else w3250
-            val orientedH3250 = if (rotation3250 == 90 || rotation3250 == 270) w3250 else h3250
 
-            if (bufW3250 != orientedW3250 || bufH3250 != orientedH3250) {
-                bufW3250 = orientedW3250
-                bufH3250 = orientedH3250
-                Log.d("Precal/StillBlend", "PRECAL_GUIDE_ORIENTATION3250 " +
-                        "raw=${w3250}x${h3250} rotation=$rotation3250 " +
-                        "oriented=${orientedW3250}x${orientedH3250}")
-            }
+            if (
+                bufW3250 != w3250 ||
+                bufH3250 != h3250
+            ) {
+                bufW3250 = w3250
+                bufH3250 = h3250
 
-            // Transformacion exacta ImageAnalysis(buffer) -> sensor -> PreviewView.
-            // No confundir orientacion, recorte ni FIT_CENTER de Preview/Analysis.
-            val bufferToSensor3250 = Matrix()
-            if (!image.imageInfo.sensorToBufferTransformMatrix.invert(bufferToSensor3250)) {
-                tracker3250.reset3250("INVALID_SENSOR_TRANSFORM")
                 overlay.post {
-                    overlay.clearTargetCircle3250()
-                    onReady3250(false)
-                }
-                return
-            }
-            overlay.post {
-                val mappedCorners3250 = mapBufferPointsToPreview3250(
-                    bufferToSensor3250,
-                    floatArrayOf(
-                        0f, 0f, w3250.toFloat(), 0f,
-                        w3250.toFloat(), h3250.toFloat(), 0f, h3250.toFloat()
+                    overlay.setBufferSize(
+                        w3250,
+                        h3250
                     )
-                )
-                if (mappedCorners3250 == null) {
-                    overlay.clearTargetCircle3250()
-                    onReady3250(false)
-                } else {
-                    val left3250 = mappedCorners3250.filterIndexed { i, _ -> i % 2 == 0 }.minOrNull()
-                        ?.coerceAtLeast(0f) ?: 0f
-                    val right3250 = mappedCorners3250.filterIndexed { i, _ -> i % 2 == 0 }.maxOrNull()
-                        ?.coerceAtMost(previewView.width.toFloat()) ?: 0f
-                    val top3250 = mappedCorners3250.filterIndexed { i, _ -> i % 2 == 1 }.minOrNull()
-                        ?.coerceAtLeast(0f) ?: 0f
-                    val bottom3250 = mappedCorners3250.filterIndexed { i, _ -> i % 2 == 1 }.maxOrNull()
-                        ?.coerceAtMost(previewView.height.toFloat()) ?: 0f
-                    val areaW3250 = right3250 - left3250
-                    val areaH3250 = bottom3250 - top3250
-                    if (areaW3250 > 10f && areaH3250 > 10f) {
-                        // Radius comes from physical intrinsics, not an arbitrary
-                        // A4-to-screen fit. The view determines position only.
-                        val nominalRBuf3250=referenceRadiusBuffer3250(w3250,h3250)
-                        if(nominalRBuf3250==null) {
-                            search3250=null
-                            overlay.clearTargetCircle3250()
-                            onReady3250(false)
-                            return@post
-                        }
-                        val projected3250=mapBufferPointsToPreview3250(bufferToSensor3250,
-                            floatArrayOf(
-                                w3250*.5f,h3250*.5f,
-                                w3250*.5f+nominalRBuf3250,h3250*.5f,
-                                w3250*.5f,h3250*.5f+nominalRBuf3250
-                            ))
-                        if(projected3250==null) {
-                            search3250=null
-                            overlay.clearTargetCircle3250()
-                            onReady3250(false)
-                            return@post
-                        }
-                        val rView3250=(hypot(projected3250[2]-projected3250[0],
-                            projected3250[3]-projected3250[1])+
-                            hypot(projected3250[4]-projected3250[0],
-                            projected3250[5]-projected3250[1]))*.5f
-                        val mmToView3250=rView3250/50f
-                        val guideX3250 = (left3250 + right3250) * .5f
-                        val guideY3250 = (top3250 + bottom3250) * .5f +
-                            (TemplateGeometryRectifier3250.CIRCLE_CENTER_Y_MM.toFloat() - 165f) * mmToView3250
-                        overlay.setTargetCircleInView3250(
-                            guideX3250, guideY3250, 50f * mmToView3250)
-                        val sensorToView3250=previewView.sensorToViewTransform
-                        val viewToBuffer3250=Matrix()
-                        val bufferToView3250=Matrix(bufferToSensor3250)
-                        if(sensorToView3250!=null)bufferToView3250.postConcat(sensorToView3250)
-                        if(sensorToView3250!=null&&bufferToView3250.invert(viewToBuffer3250)) {
-                            val points3250=floatArrayOf(guideX3250,guideY3250,
-                                guideX3250+50f*mmToView3250,guideY3250,
-                                guideX3250,guideY3250+50f*mmToView3250)
-                            viewToBuffer3250.mapPoints(points3250)
-                            val radius3250=(hypot(points3250[2]-points3250[0],points3250[3]-points3250[1])+
-                                hypot(points3250[4]-points3250[0],points3250[5]-points3250[1]))*.5f
-                            search3250=Search3250(LiveGuideCircleChoice3250.Circle3250(points3250[0],points3250[1],radius3250),
-                                w3250,h3250,SystemClock.uptimeMillis())
-                        }else search3250=null
-                    } else {
-                        overlay.clearTargetCircle3250()
-                        onReady3250(false)
-                    }
                 }
             }
 
-            val search=search3250?.takeIf {it.w==w3250&&it.h==h3250&&SystemClock.uptimeMillis()-it.at<=1500L}
-            if(search==null) {
-                tracker3250.reset3250("NO_CURRENT_SEARCH_PRIOR")
-                overlay.post {overlay.clearDetectedCircle3250();onReady3250(false)}
-                return
-            }
             matGray3250 = image.toGrayMat()
 
             if (matGray3250.empty()) {
-                tracker3250.reset3250("EMPTY_GRAY_FRAME")
                 overlay.post {
                     overlay.clearDetectedCircle3250()
                     onReady3250(false)
@@ -2480,7 +2388,9 @@ private class Guide75Analyzer(
                     )
                 )
             } else {
-                matGray3250.copyTo(work3250)
+                matGray3250.copyTo(
+                    work3250
+                )
             }
 
             Imgproc.equalizeHist(
@@ -2535,45 +2445,27 @@ private class Guide75Analyzer(
                     work3250.cols()
                 )
 
-            // Search ONLY around the printed 100 mm circle's expected field.
-            // Running Hough over the complete A4 + frame/bridge finds unrelated
-            // arcs and produces hundreds of rejected candidates (Nov 4 log).
-            // The ROI is an acceleration/prior, NEVER a substitute for the
-            // high-resolution geometric calibration of the captured JPEG.
-            val expectedWorkRadius3250 = search.circle.radius3250 * scale3250
-            val minR3250 = max(2,
-                (LiveGuideCircleChoice3250.MIN_RADIUS_RATIO3250 * expectedWorkRadius3250).toInt())
-            val maxR3250 = max(minR3250 + 1,
-                (LiveGuideCircleChoice3250.MAX_RADIUS_RATIO3250 * expectedWorkRadius3250).toInt())
-            val roiHalf3250 = max(64, (expectedWorkRadius3250 * 2.5f).toInt())
-            val xc3250 = (search.circle.x3250 * scale3250).toInt()
-            val yc3250 = (search.circle.y3250 * scale3250).toInt()
-            val roiLeft3250 = (xc3250 - roiHalf3250).coerceIn(0, work3250.cols() - 1)
-            val roiTop3250 = (yc3250 - roiHalf3250).coerceIn(0, work3250.rows() - 1)
-            val roiRight3250 = (xc3250 + roiHalf3250).coerceIn(
-                roiLeft3250 + 1, work3250.cols())
-            val roiBottom3250 = (yc3250 + roiHalf3250).coerceIn(
-                roiTop3250 + 1, work3250.rows())
-            houghRoi3250 = work3250.submat(org.opencv.core.Rect(
-                roiLeft3250, roiTop3250,
-                roiRight3250 - roiLeft3250, roiBottom3250 - roiTop3250
-            ))
+            val minR3250 =
+                (0.18 * minDim3250).toInt()
+
+            val maxR3250 =
+                (0.48 * minDim3250).toInt()
 
             circles3250 = Mat()
+
             Imgproc.HoughCircles(
-                houghRoi3250,
+                work3250,
                 circles3250,
                 Imgproc.HOUGH_GRADIENT,
                 1.2,
-                max(12.0, expectedWorkRadius3250 * .45),
+                minDim3250 * 0.6,
                 160.0,
-                28.0,
+                32.0,
                 minR3250,
                 maxR3250
             )
 
             if (circles3250.empty()) {
-                tracker3250.reset3250("HOUGH_NO_CIRCLES")
                 overlay.post {
                     overlay.clearDetectedCircle3250()
                     onReady3250(false)
@@ -2581,43 +2473,11 @@ private class Guide75Analyzer(
                 return
             }
 
-            val candidates3250=(0 until circles3250.cols()).mapNotNull { index3250 ->
-                circles3250.get(0,index3250)?.takeIf {it.size>=3}?.let {
-                    LiveGuideCircleChoice3250.Circle3250(
-                        ((it[0] + roiLeft3250) / scale3250).toFloat(),
-                        ((it[1] + roiTop3250) / scale3250).toFloat(),
-                        (it[2] / scale3250).toFloat()
-                    )
-                }
-            }
-            val chosen3250=tracker3250.track3250(
-                candidates3250,search.circle,w3250,h3250,SystemClock.uptimeMillis()
-            )
-            if (chosen3250 == null) {
-                rejectionLogCounter3250++
-                if (rejectionLogCounter3250 % 15 == 0 ||
-                    tracker3250.state3250 == "JUMP_REJECTED_REACQUIRE") {
-                    val nearest3250 = candidates3250.minByOrNull { it3250 ->
-                        hypot(it3250.x3250 - search.circle.x3250,
-                            it3250.y3250 - search.circle.y3250)
-                    }
-                    val distanceR3250 = nearest3250?.let { it3250 ->
-                        hypot(it3250.x3250 - search.circle.x3250,
-                            it3250.y3250 - search.circle.y3250) / search.circle.radius3250
-                    }
-                    val radiusRatio3250 = nearest3250?.radius3250
-                        ?.div(search.circle.radius3250)
-                    Log.d("Precal/StillBlend", "LIVE_GUIDE_TRACK3250 state=${tracker3250.state3250} " +
-                        "consistentFrames=${tracker3250.consistentFrames3250} " +
-                        "candidates=${candidates3250.size} accepted=false " +
-                        "expectedR=${search.circle.radius3250} " +
-                        "nearestCenterR=$distanceR3250 nearestRadiusRatio=$radiusRatio3250 " +
-                        "roi=${roiRight3250-roiLeft3250}x${roiBottom3250-roiTop3250}")
-                }
-            } else {
-                rejectionLogCounter3250 = 0
-            }
-            val circle3250=chosen3250?.let {doubleArrayOf(it.x3250*scale3250,it.y3250*scale3250,it.radius3250*scale3250)}
+            val circle3250 =
+                circles3250.get(
+                    0,
+                    0
+                )
 
             if (
                 circle3250 == null ||
@@ -2649,11 +2509,7 @@ private class Guide75Analyzer(
                 circle3250[2].toFloat() *
                         invScale3250
 
-            // Limit the 2 per-frame format-heavy diagnostics from the original
-            // path. Readiness transitions and every reacquisition remain logged.
-            val sampledGuideLog3250=tracker3250.consistentFrames3250==3 ||
-                tracker3250.consistentFrames3250%20==0
-            if(sampledGuideLog3250) Log.d(
+            Log.d(
                 "Precal/StillBlend",
                 "LIVE_GUIDE3250 " +
                         "cx=%.2f ".format(
@@ -2667,51 +2523,42 @@ private class Guide75Analyzer(
                         "r=%.2f".format(
                             Locale.US,
                             rBuf3250
-                        ) +
-                        " state=${tracker3250.state3250} " +
-                        "consistentFrames=${tracker3250.consistentFrames3250} " +
-                        "estimatedWorkingDistanceMm=${TARGET_CAPTURE_DISTANCE_MM3250*search.circle.radius3250/rBuf3250} " +
-                        "distanceSource=INTRINSICS_AND_HOUGH_APPROX"
+                        )
             )
 
             overlay.post {
-                val pts3250 = mapBufferPointsToPreview3250(
-                    bufferToSensor3250,
-                    floatArrayOf(
-                        cxBuf3250, cyBuf3250,
-                        cxBuf3250 + rBuf3250, cyBuf3250,
-                        cxBuf3250, cyBuf3250 + rBuf3250
+
+                val targetRBuf3250 =
+                    targetRadiusProvider3250(
+                        w3250,
+                        h3250
                     )
-                )
-                if (pts3250 == null) {
+
+                if (targetRBuf3250 == null) {
                     overlay.clearDetectedCircle3250()
                     onReady3250(false)
-                } else {
-                    val mappedCx3250 = pts3250[0]
-                    val mappedCy3250 = pts3250[1]
-                    val rx3250 = hypot(
-                        (pts3250[2] - mappedCx3250).toDouble(),
-                        (pts3250[3] - mappedCy3250).toDouble()
-                    ).toFloat()
-                    val ry3250 = hypot(
-                        (pts3250[4] - mappedCx3250).toDouble(),
-                        (pts3250[5] - mappedCy3250).toDouble()
-                    ).toFloat()
-                    val radiusView3250 = (rx3250 + ry3250) * .5f
-                    val ready3250 = overlay.setDetectedCircleInView3250(
-                        mappedCx3250, mappedCy3250, radiusView3250
-                    )
-                    if(sampledGuideLog3250) Log.d("Precal/StillBlend", "PRECAL_GUIDE_SENSOR_TO_VIEW3250 " +
-                        "analysis=${w3250}x${h3250} rotation=$rotation3250 " +
-                        "buffer=(${cxBuf3250},${cyBuf3250}) " +
-                        "view=(${mappedCx3250},${mappedCy3250}) " +
-                        "radiusView=$radiusView3250 transform=CAMERAX_SENSOR authority=ADVISORY")
-                    onReady3250(ready3250)
+                    return@post
                 }
+
+                overlay.setTargetCircleFromBuffer3250(
+                    cxBuf3250 = w3250 * 0.5f,
+                    cyBuf3250 = h3250 * 0.5f,
+                    rBuf3250 = targetRBuf3250
+                )
+
+                val ready3250 =
+                    overlay.setDetectedCircleFromBuffer3250(
+                        cxBuf3250,
+                        cyBuf3250,
+                        rBuf3250
+                    )
+
+                onReady3250(
+                    ready3250
+                )
             }
 
         } catch (t3250: Throwable) {
-            tracker3250.reset3250("ANALYZER_EXCEPTION")
 
             Log.w(
                 "Precal/StillBlend",
@@ -2726,7 +2573,6 @@ private class Guide75Analyzer(
         } finally {
 
             circles3250?.release()
-            houghRoi3250?.release()
             highlights3250?.release()
             work3250?.release()
             matGray3250?.release()
@@ -2735,6 +2581,7 @@ private class Guide75Analyzer(
         }
     }
 }
+
 /**
  * Conversión de ImageProxy (YUV_420_888) a Mat en gris respetando rowStride.
  */

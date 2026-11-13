@@ -15,6 +15,7 @@ import androidx.camera.core.ImageCapture
 import androidx.camera.core.ImageCaptureException
 import com.dg.precaldnp.vision.LightingQuality3250
 import com.dg.precaldnp.vision.TemplateGeometryRectifier3250
+import com.dg.precaldnp.vision.PrecalJugoprexTemplateRectifier3250
 import com.dg.precaldnp.vision.TemplateGeometryResult3250
 import org.json.JSONArray
 import org.json.JSONObject
@@ -346,8 +347,13 @@ object PrecalBurst3250 {
                         val geometry3250 =
                             try {
 
-                                TemplateGeometryRectifier3250
-                                    .rectify(bmp3250)
+                                // FIL: identidad con Jugoprex. FRONT: rectificador DNP original.
+                                // La seleccion ocurre por grupo; sin tocar preview ni segunda captura.
+                                if (cfg3250.captureGroup3250 == "fil_off") {
+                                    PrecalJugoprexTemplateRectifier3250.rectify(bmp3250)
+                                } else {
+                                    TemplateGeometryRectifier3250.rectify(bmp3250)
+                                }
 
                             } catch (error3250: Exception) {
                                 auditRow3250?.put("status", "rectification_exception")
