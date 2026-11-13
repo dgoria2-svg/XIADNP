@@ -22,7 +22,7 @@ android {
         minSdk = 29
         targetSdk = 36 // Google Play: obligatorio desde 31/08/2026. Solo metadata Android.
         versionCode = 2
-        versionName = "1.0.2"
+        versionName = "1.0.1"
         vectorDrawables { useSupportLibrary = true }
     }
 
