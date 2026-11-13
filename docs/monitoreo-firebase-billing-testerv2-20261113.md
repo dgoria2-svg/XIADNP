@@ -3,7 +3,7 @@ Fecha: 2026-11-13
 
 ## Alcance y conservación
 - BASE INMUTABLE: rama `testerv2` y respaldo `backup/testerv2-v1.0.1-code2-20261113`, versionCode 2 / versionName 1.0.1.
-- Instrumentación aislada: `feature/testerv2-firebase-billing-funnel-20261113`.
+- Instrumentación aislada: `feature/testerv2-firebase-billing-funnel-20261113`, candidata versionCode 3 / versionName 1.0.2; no está publicada.
 - No modificar algoritmos FIL, EdgeMap, Radial+XY, DNP, calibración, PDF ni OMA para obtener métricas.
 - Los nombres de evento no contienen documentos, fotos, pacientes, recetas, valores DNP, coordenadas, JOB, números de trabajo, correos, tokens ni nombres de personas.
 - NO iniciar compras, ACK ni conceder entitlement con estados de BillingClient. El checkout se mantiene bloqueado.
@@ -79,7 +79,7 @@ Analytics > Definiciones personalizadas:
 Esta rama está en fase de instrumentación. Antes de generar un nuevo AAB:
 - Ejecutar `:app:testDebugUnitTest`, `:app:assembleDebug` y verificar DebugView.
 - Revisar Data Safety/consentimiento, ofertas Play reales y otros permisos.
-- Cambiar `versionCode` al siguiente código libre **solo una vez** para una nueva publicación, sin tocar el respaldo `testerv2`.
+- La numeración candidata ya es **versionCode 3 / versionName 1.0.2**, sin tocar el respaldo `testerv2` code 2. Antes de subir, comprobar que el código 3 aún no exista en Play Console.
 - No usar GitHub Actions por falta de créditos. No atribuir conversiones monetarias antes de existir verificación de servidor.
 
 ## Fuentes oficiales
