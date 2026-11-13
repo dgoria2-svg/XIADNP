@@ -18,7 +18,8 @@ object PrecalDemolensTracer3250 {
     data class Params(
         val searchRadiusMm3250: Double = 45.0,
         val maxBridgeMm3250: Double = 3.0,
-        val refineHalfWidthMm3250: Double = 0.8
+        val refineHalfWidthMm3250: Double = 0.8,
+        val enableContourEvolution3250: Boolean = false
     )
 
     fun trace(
@@ -84,7 +85,8 @@ object PrecalDemolensTracer3250 {
             params3250 = PrecalDemolensSignedEdge3250.Params3250(
                 searchRadiusMm3250 = params.searchRadiusMm3250,
                 maxBridgeMm3250 = params.maxBridgeMm3250,
-                refineHalfWidthMm3250 = params.refineHalfWidthMm3250
+                refineHalfWidthMm3250 = params.refineHalfWidthMm3250,
+                enableContourEvolution3250 = params.enableContourEvolution3250
             )
         )
         gray3250.release()
