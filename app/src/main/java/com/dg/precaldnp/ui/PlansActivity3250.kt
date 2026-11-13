@@ -12,6 +12,8 @@ import com.android.billingclient.api.BillingClientStateListener
 import com.android.billingclient.api.BillingResult
 import com.android.billingclient.api.PendingPurchasesParams
 import com.android.billingclient.api.ProductDetails
+import com.android.billingclient.api.Purchase
+import com.android.billingclient.api.QueryPurchasesParams
 import com.android.billingclient.api.QueryProductDetailsParams
 import com.dg.precaldnp.R
 import com.dg.precaldnp.analytics.PrecalAnalytics3250
@@ -97,6 +99,7 @@ class PlansActivity3250 : ComponentActivity() {
             override fun onBillingSetupFinished(result3250: BillingResult) {
                 if (result3250.responseCode == BillingClient.BillingResponseCode.OK) {
                     queryPlans3250()
+                    queryLocalSubscriptions3250()
                 } else {
                     showPlayFailure3250(result3250.responseCode)
                 }
@@ -106,6 +109,43 @@ class PlansActivity3250 : ComponentActivity() {
                 showPlayFailure3250(BillingClient.BillingResponseCode.SERVICE_DISCONNECTED)
             }
         })
+    }
+
+    /**
+     * Prueba de compra visible en este dispositivo, NO un pago confirmado.
+     * Solo registra producto y estado; nunca purchaseToken, pedido o persona.
+     * No modifica permisos de acceso ni reconoce (ACK) compras.
+     */
+    private fun queryLocalSubscriptions3250() {
+        val params3250 = QueryPurchasesParams.newBuilder()
+            .setProductType(BillingClient.ProductType.SUBS)
+            .build()
+        billingClient3250.queryPurchasesAsync(params3250) { result3250, purchases3250 ->
+            if (result3250.responseCode != BillingClient.BillingResponseCode.OK) {
+                PrecalAnalytics3250.track3250(this, "billing_restauracion_error", "billing", "fallo", "servicio_play")
+                return@queryPurchasesAsync
+            }
+            val eligible3250 = setOf(
+                PlansCatalog3250.PRECAL_PRODUCT_3250,
+                PlansCatalog3250.COMPLETE_PRODUCT_3250
+            )
+            var localCount3250 = 0
+            for (purchase3250 in purchases3250) {
+                val state3250 = when (purchase3250.purchaseState) {
+                    Purchase.PurchaseState.PURCHASED -> "comprado_sin_verificar"
+                    Purchase.PurchaseState.PENDING -> "pendiente_sin_verificar"
+                    else -> null
+                } ?: continue
+                for (productId3250 in purchase3250.products) {
+                    if (productId3250 !in eligible3250) continue
+                    localCount3250++
+                    PrecalAnalytics3250.localSubscriptionState3250(this, productId3250, state3250)
+                }
+            }
+            PrecalAnalytics3250.event3250(
+                this, "billing_restauracion_consultada", "productos_locales", localCount3250.toString()
+            )
+        }
     }
 
     private fun queryPlans3250() {
