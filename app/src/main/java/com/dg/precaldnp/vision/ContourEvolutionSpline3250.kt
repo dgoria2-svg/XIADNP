@@ -29,6 +29,9 @@ internal object ContourEvolutionSpline3250 {
     private const val TURN_RAD3250 = 22.0 * PI / 180.0
     private const val FLANK_TURN_RAD3250 = 18.0 * PI / 180.0
     private const val MAX_FLANK_ANGLE_RAD3250 = 35.0 * PI / 180.0
+    private const val MIN_RADIAL_EXCURSION_MM3250 = 0.12
+    private const val MIN_RADIAL_SWING_MM3250 = 0.07
+    private const val MAX_RADIAL_FLANK_SLOPE_CHANGE_MM3250 = 0.06
 
     data class Run3250(
         val firstAnchor3250: Int,
@@ -58,12 +61,47 @@ internal object ContourEvolutionSpline3250 {
 
     fun correct3250(
         input3250: List<SignedEdgeGeometry3250.Point3250>,
-        pxPerMm3250: Double
+        pxPerMm3250: Double,
+        referenceCenterPx3250: SignedEdgeGeometry3250.Point3250? = null
     ): Result3250 {
         val n3250 = input3250.size
         if (n3250 < 80 || !pxPerMm3250.isFinite() || pxPerMm3250 <= 0.0 ||
             input3250.any { !it.x3250.isFinite() || !it.y3250.isFinite() }
         ) return Result3250(input3250, emptyList(), "invalid_input")
+
+        // Centro de calibración de la captura, no un FIL-modelo precargado.
+        // En tests antiguos, el centro del BOX mantiene compatibilidad.
+        val radialOrigin3250 = referenceCenterPx3250 ?:
+            SignedEdgeGeometry3250.Point3250(
+                (input3250.minOf { it.x3250 } + input3250.maxOf { it.x3250 }) * 0.5,
+                (input3250.minOf { it.y3250 } + input3250.maxOf { it.y3250 }) * 0.5
+            )
+        val originalRadiiMm3250 = DoubleArray(n3250) { i3250 ->
+            val p3250 = input3250[i3250]
+            hypot(p3250.x3250 - radialOrigin3250.x3250,
+                p3250.y3250 - radialOrigin3250.y3250) / pxPerMm3250
+        }
+        fun radiusAt3250(i3250: Int) =
+            originalRadiiMm3250[((i3250 % n3250) + n3250) % n3250]
+        fun radialSlope3250(from3250: Int, to3250: Int): Double {
+            var total3250 = 0.0
+            for (i3250 in from3250 until to3250) {
+                total3250 += radiusAt3250(i3250 + 1) - radiusAt3250(i3250)
+            }
+            return total3250 / (to3250 - from3250)
+        }
+        fun flankNoiseMm3250(start3250: Int, end3250: Int): Double {
+            val local3250 = ArrayList<Double>(10)
+            for (i3250 in start3250 - 5 until start3250) {
+                local3250 += abs(radiusAt3250(i3250 + 1) -
+                    2.0 * radiusAt3250(i3250) + radiusAt3250(i3250 - 1))
+            }
+            for (i3250 in end3250 + 1 until end3250 + 6) {
+                local3250 += abs(radiusAt3250(i3250 + 1) -
+                    2.0 * radiusAt3250(i3250) + radiusAt3250(i3250 - 1))
+            }
+            return local3250.sorted()[local3250.size / 2]
+        }
 
         fun at3250(i: Int): V3250 {
             val p3250 = input3250[((i % n3250) + n3250) % n3250]
@@ -133,12 +171,17 @@ internal object ContourEvolutionSpline3250 {
                     if (turn3250 > TURN_RAD3250) abruptLeft3250 = true
                     if (turn3250 < -TURN_RAD3250) abruptRight3250 = true
                 }
-                if (!abruptLeft3250 || !abruptRight3250) continue
+                // Un salto radial puede ser pequeño en ángulo XY.
+                // La aceptación se decide con ambas evidencias abajo.
 
                 val replacement3250 = ArrayList<V3250>(span3250 - 1)
                 var peak3250 = 0.0
                 var positive3250 = 0
                 var negative3250 = 0
+                var peakRadialMm3250 = 0.0
+                var peakRadialStep3250 = 0
+                var radialPositive3250 = 0
+                var radialNegative3250 = 0
                 var invalid3250 = false
                 val m03250 = v03250 * span3250.toDouble()
                 val m13250 = v13250 * span3250.toDouble()
@@ -157,17 +200,77 @@ internal object ContourEvolutionSpline3250 {
                     if (tang3250.norm() <= 1e-10 ||
                         tang3250.dot(chord3250) < 0.45 * tang3250.norm() * chordLength3250
                     ) { invalid3250 = true; break }
+                    val ray3250 = fit3250 - V3250(
+                        radialOrigin3250.x3250, radialOrigin3250.y3250
+                    )
+                    if (ray3250.norm() <= 1e-8) { invalid3250 = true; break }
+                    val radialDeltaMm3250 =
+                        delta3250.dot(ray3250) / (ray3250.norm() * pxPerMm3250)
+                    if (radialDeltaMm3250 >= 0.04) radialPositive3250++
+                    if (radialDeltaMm3250 <= -0.04) radialNegative3250++
+                    if (abs(radialDeltaMm3250) > peakRadialMm3250) {
+                        peakRadialMm3250 = abs(radialDeltaMm3250)
+                        peakRadialStep3250 = step3250
+                    }
                     val signed3250 = tang3250.cross(delta3250) / tang3250.norm()
                     if (signed3250 >= 0.12 * pxPerMm3250) positive3250++
                     if (signed3250 <= -0.12 * pxPerMm3250) negative3250++
                     peak3250 = max(peak3250, abs(signed3250))
                     replacement3250 += fit3250
                 }
-                if (invalid3250 || peak3250 < MIN_EXCURSION_MM3250 * pxPerMm3250 ||
-                    positive3250 + negative3250 < 1 ||
-                    min(positive3250, negative3250) > (positive3250 + negative3250) * 0.20
-                ) continue
-                candidates3250 += Candidate3250(start3250, span3250, peak3250, replacement3250)
+                if (invalid3250) continue
+
+                val xyEvidence3250 =
+                    peak3250 >= MIN_EXCURSION_MM3250 * pxPerMm3250 &&
+                    abruptLeft3250 && abruptRight3250 &&
+                    positive3250 + negative3250 > 0 &&
+                    min(positive3250, negative3250) <=
+                        (positive3250 + negative3250) * 0.20
+
+                // Segunda vía: un radio se aparta de su tendencia LOCAL y
+                // retorna. No necesita un giro XY >22 grados (el FIL real
+                // mostró una muesca suave sin ese giro).
+                val slopeBefore3250 =
+                    radialSlope3250(start3250 - SUPPORT3250 + 1, start3250)
+                val slopeAfter3250 =
+                    radialSlope3250(end3250, end3250 + SUPPORT3250 - 1)
+                val trendSlope3250 = (slopeBefore3250 + slopeAfter3250) * 0.5
+                var minSlope3250 = Double.POSITIVE_INFINITY
+                var maxSlope3250 = Double.NEGATIVE_INFINITY
+                for (i3250 in start3250 until end3250) {
+                    val diff3250 = radiusAt3250(i3250 + 1) - radiusAt3250(i3250)
+                    minSlope3250 = min(minSlope3250, diff3250)
+                    maxSlope3250 = max(maxSlope3250, diff3250)
+                }
+                val reverseSlope3250 = when {
+                    trendSlope3250 > 0.005 -> minSlope3250 < -0.007
+                    trendSlope3250 < -0.005 -> maxSlope3250 > 0.007
+                    else -> max(abs(minSlope3250 - trendSlope3250),
+                        abs(maxSlope3250 - trendSlope3250)) > 0.075
+                }
+                val radialCount3250 = radialPositive3250 + radialNegative3250
+                val radialThresholdMm3250 = max(
+                    MIN_RADIAL_EXCURSION_MM3250,
+                    min(0.35, 6.0 * flankNoiseMm3250(start3250, end3250))
+                )
+                val radialEvidence3250 =
+                    peakRadialMm3250 >= radialThresholdMm3250 &&
+                    peak3250 >= 0.10 * pxPerMm3250 &&
+                    peakRadialMm3250 * pxPerMm3250 >= 0.80 * peak3250 &&
+                    peakRadialStep3250 >= 2 && peakRadialStep3250 <= span3250 - 2 &&
+                    radialCount3250 > 0 &&
+                    min(radialPositive3250, radialNegative3250) <=
+                        radialCount3250 * 0.20 &&
+                    abs(slopeBefore3250 - slopeAfter3250) <=
+                        MAX_RADIAL_FLANK_SLOPE_CHANGE_MM3250 &&
+                    maxSlope3250 - minSlope3250 >= MIN_RADIAL_SWING_MM3250 &&
+                    reverseSlope3250
+                if (!xyEvidence3250 && !radialEvidence3250) continue
+                candidates3250 += Candidate3250(
+                    start3250, span3250,
+                    max(peak3250, peakRadialMm3250 * pxPerMm3250),
+                    replacement3250
+                )
             }
         }
         if (candidates3250.isEmpty()) return Result3250(input3250, emptyList(), "no_excursions")
