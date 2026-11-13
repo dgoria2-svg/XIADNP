@@ -712,23 +712,15 @@ object DnpPdfExporter3250 {
         labelPaint3250.textAlign =
             Paint.Align.LEFT
 
-        val contours3250 =
-            flatFilText3250
-                ?.takeIf {
-                    it.isNotBlank()
-                }
-                ?.let { text3250 ->
-
-                    runCatching {
-
-                        FilContourBuilder3250
-                            .buildOdOiFromFilTextAsIs3250(
-                                text3250
-                            )
-
-                    }.getOrNull()
-                }
-                ?: return
+        // La pagina NO debe declarar escala 1:1 si falta o falla el FIL.
+        // Se aborta explicitamente la exportacion en vez de dibujar un PDF
+        // opticamente incompleto con tarjetas de medidas aparentemente validas.
+        val sourceFlatFil3250 = requireNotNull(
+            flatFilText3250?.takeIf { it.isNotBlank() }
+        ) { "missing_flat_fil_for_1to1_pdf" }
+        val contours3250 = runCatching {
+            FilContourBuilder3250.buildOdOiFromFilTextAsIs3250(sourceFlatFil3250)
+        }.getOrElse { throw IllegalArgumentException("invalid_flat_fil_for_1to1_pdf", it) }
 
         val od3250 =
             contours3250.od
@@ -739,7 +731,8 @@ object DnpPdfExporter3250 {
         // Exact optical X spacing from the FLAT Precal capture.
         // FACE raw gap belongs to the compensated matching plane only.
         val filGeometryGapMm3250 = result3250.puenteFilPlanoMm3250
-            .takeIf { it.isFinite() && it >= 0.0 } ?: return
+            .takeIf { it.isFinite() && it >= 0.0 }
+            ?: error("missing_flat_fil_bridge_for_1to1_pdf")
         // The printed bridge dimension is nominal physical frame gap.
         // Keep the FIL placement and its geometry entirely unchanged.
         val bridgeDisplayMm3250 = result3250.puenteNominalMm3250
