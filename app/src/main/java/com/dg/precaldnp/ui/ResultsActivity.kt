@@ -85,6 +85,7 @@ class ResultsActivity : ComponentActivity() {
             val updatedUri3250 = parseUriForView(uriText3250)
             if (updatedUri3250 == null) return@registerForActivityResult
             result = corrected3250
+            PrecalAnalytics3250.track3250(this, "dnp_ajuste_aplicado", "dnp", "ok")
             data3250.getStringExtra(ManualBoxActivity3250.EXTRA_FINAL_SESSION_3250)?.let {
                 manualSessionPath3250=it
             }
@@ -279,6 +280,7 @@ class ResultsActivity : ComponentActivity() {
                 pdfFile3250 == null ||
                 omaFile3250 == null
             ) {
+                PrecalAnalytics3250.track3250(this, "dnp_paquete_error", "dnp", "fallo", "pdf_oma")
                 runCatching { pdfFile3250?.delete() }
                 runCatching { omaFile3250?.delete() }
 
@@ -291,6 +293,7 @@ class ResultsActivity : ComponentActivity() {
                 return@setOnClickListener
             }
 
+            PrecalAnalytics3250.track3250(this, "dnp_paquete_creado", "dnp", "ok", "pdf_oma")
             cleanupOnExit3250 +=
                 listOf(
                     pdfFile3250.absolutePath,
@@ -361,6 +364,7 @@ class ResultsActivity : ComponentActivity() {
                 }
 
             PrecalAnalytics3250.event3250(this, "compartir_abierto", "tipo", "dnp_pdf_oma")
+            PrecalAnalytics3250.track3250(this, "dnp_compartir_selector", "dnp", "abierto", "selector")
             startActivity(
                 Intent.createChooser(
                     shareIntent3250,
