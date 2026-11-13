@@ -64,13 +64,21 @@ nombre de paciente, número de trabajo ni datos de pago:
 `compartir_abierto` significa selector de Android abierto; **no** entrega confirmada.
 Las métricas permitirán conocer pasos de abandono antes de medir efectividad publicitaria.
 
-**Pendiente real:** Firebase todavía no está configurado para `com.dg.precaldnp`.
-No copiar `google-services.json` de Precal Demolens; es otro paquete Firebase.
-Hasta configurarlo, los eventos se registran de forma explícita solo en Logcat:
-`PRECAL_ANALYTICS3250` y `TRIAL_USAGE3250`.
-Cuando exista configuración propia de Firebase se podrá comprobar DebugView,
-retención y conversiones reales. Documentar tratamiento de datos y consentimiento
-cuando corresponda antes de publicar.
+**Estado actualizado (13/11/2026):** existen recursos Firebase separados
+para produccion `com.dg.precaldnp` y debug `com.dg.precaldnp.uitest`,
+ambos bajo el proyecto propio `precaldnp`. `App.onCreate()` intenta
+`FirebaseApp.initializeApp` antes de registrar los eventos y expone
+`PRECAL_FIREBASE3250 initConfigured` en Logcat. La documentacion
+oficial permite generar manualmente recursos equivalentes a google-services
+cuando no se aplica su plugin Gradle.
+
+**NO validado aun:** recepcion de eventos en Firebase DebugView de cada
+paquete, correspondencia correcta con el flujo del usuario, retencion,
+consentimiento / Data Safety. `initConfigured=true` no demuestra que un
+evento haya llegado a Firebase.
+Sin Firebase configurado, los eventos quedan registrados en
+`PRECAL_ANALYTICS3250` de Logcat y no deben marcarse como enviados.
+La instalacion de este SDK no activa cobros, Firestore ni cuotas remotas.
 
 ## Productos previstos en Google Play Console
 
@@ -108,3 +116,13 @@ con esos nombres o adaptar `PlansCatalog3250` a los IDs existentes verificados.
 6. No habilitar checkout o bloqueo hasta disponer de usuario autenticado,
    cuota atómica en servidor y validación de tokens / cambios de plan
    con la Google Play Developer API. 
+
+## Candidata unificada (sin habilitar cobros)
+
+- Rama: `integration/precaldnp-unificada-limpia-20261113`.
+- Pipeline facial: 1.321 lineas, codigo limpio identificado por SHA de blob.
+- PDF / OMA: exportador conserva FIL 1:1 y usa separacion original y puentes nominal / fisico independientes; pedido de laboratorio usa el mismo snapshot final.
+- Corrector FIL: `ContourEvolutionSpline3250` se aplica solo en **debug**; release hace auditoria de candidata sin modificar la geometria.
+- Billing: `PlansActivity3250` consulta `ProductDetails`, pero el checkout y el paywall siguen deshabilitados. No confundir pantalla de planes con suscripcion funcional.
+- Autoridad pendiente: usuario/identidad, cuota persistente, Google Play Developer API `purchases.subscriptionsv2.get`, verificacion de token unico, ACK desde backend y RTDN. No almacenar tokens ni credenciales de servicio dentro de Android.
+- CI: un `BUILD SUCCESSFUL` de compilacion NO certifica la exactitud optica, la recepcion de eventos, ni los cobros. Las regresiones previas reportaron 14 fallos de 204 tests; no habilitar release hasta clasificarlos y cerrarlos.
