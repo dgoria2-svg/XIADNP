@@ -30,3 +30,26 @@
 -keep class com.google.mediapipe.proto.** { *; }
 -keep class * extends com.google.protobuf.GeneratedMessageLite { *; }
 -keep class com.google.common.flogger.** { *; }
+
+# SIGABRT real 2026-11-16 19:32:23 tras inicializacion correcta de
+# FaceLandmarker IMAGE y VIDEO: JNI PacketCreator.nativeCreateProto no encuentra
+# String typeName en ProtoUtil$SerializedMessage (NoSuchFieldError).
+# Fuente OFICIAL MediaPipe: mediapipe/java/com/google/mediapipe/framework/proguard.pgcfg
+# https://github.com/google-ai-edge/mediapipe/blob/master/mediapipe/java/com/google/mediapipe/framework/proguard.pgcfg
+# C++ accede por nombre a campos/metodos Java; R8 no detecta esos accesos.
+# Mantener contrato JNI de framework; no tocar pipeline ni desactivar R8.
+-keep public interface com.google.mediapipe.framework.* {
+    public *;
+}
+-keep public class com.google.mediapipe.framework.Packet {
+    public static *** create(***);
+    public long getNativeHandle();
+    public void release();
+}
+-keep public class com.google.mediapipe.framework.PacketCreator {
+    *** releaseWithSyncToken(...);
+}
+-keep public class com.google.mediapipe.framework.MediaPipeException {
+    <init>(int, byte[]);
+}
+-keep class com.google.mediapipe.framework.ProtoUtil$SerializedMessage { *; }
