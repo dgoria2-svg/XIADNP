@@ -19,3 +19,14 @@
 # dependencias oficiales deben conservarse mediante reglas del SDK / AAR.
 # Si faltan clases, analizar missing_rules.txt y el fallo concreto antes
 # de anadir una regla especifica.
+
+# MediaPipe Tasks 0.10.26 / Protobuf Lite: R8 elimina o renombra campos
+# consultados por reflexion durante FaceLandmarker.createFromOptions().
+# Evidencia fisica 2026-11-16 17:21:10:
+# "Field platform_ for t6.b0 not found" al abrir la medicion DNP.
+# Reglas recomendadas por Google MediaPipe issue #5514 y Protobuf java/lite.md.
+# Mantener miembros de mensajes generados, sin impedir la ofuscacion de
+# todo el motor optico ni introducir -dontwarn generales.
+-keep class com.google.mediapipe.proto.** { *; }
+-keep class * extends com.google.protobuf.GeneratedMessageLite { *; }
+-keep class com.google.common.flogger.** { *; }
