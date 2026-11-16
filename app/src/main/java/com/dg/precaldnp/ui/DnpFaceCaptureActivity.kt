@@ -376,7 +376,13 @@ class DnpFaceCaptureActivity : ComponentActivity() {
         )
         irisEngine3250 = try {
             IrisDnpLandmarker3250(this)
-        } catch (_: Throwable) {
+        } catch (t3250: Throwable) {
+            // Motor principal de medicion, sin fallback silencioso.
+            // Antes se ignoraba la excepcion: bajo R8 se perdia el error
+            // "Field platform_ ... not found" y la UI quedaba sin medicion.
+            Log.e(TAG, "DNP_IRIS_ENGINE_INIT_FAILED3250 fallback=false", t3250)
+            Toast.makeText(this, getString(R.string.errors_dnp_measure_failed),
+                Toast.LENGTH_LONG).show()
             null
         }
 
