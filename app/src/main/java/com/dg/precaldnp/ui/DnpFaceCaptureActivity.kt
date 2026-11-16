@@ -375,7 +375,9 @@ class DnpFaceCaptureActivity : ComponentActivity() {
                     "V=${"%.2f".format(filOdMm3250.vboxFromPts)}"
         )
         irisEngine3250 = try {
-            IrisDnpLandmarker3250(this)
+            IrisDnpLandmarker3250(this).also {
+                Log.i(TAG, "DNP_IRIS_ENGINE_INIT3250 status=OK mode=IMAGE")
+            }
         } catch (t3250: Throwable) {
             // Motor principal de medicion, sin fallback silencioso.
             // Antes se ignoraba la excepcion: bajo R8 se perdia el error
@@ -390,13 +392,11 @@ class DnpFaceCaptureActivity : ComponentActivity() {
             IrisDnpLandmarker3250(
                 context = this,
                 runningMode3250 = RunningMode.VIDEO
-            )
+            ).also {
+                Log.i(TAG, "DNP_IRIS_ENGINE_INIT3250 status=OK mode=VIDEO")
+            }
         } catch (t3250: Throwable) {
-            Log.w(
-                TAG,
-                "DISTANCE_PROBE3250 preview_landmarker_init_failed=" +
-                        "${t3250.javaClass.simpleName}:${t3250.message}"
-            )
+            Log.e(TAG, "DISTANCE_PROBE3250 preview_landmarker_init_failed fallback=false", t3250)
             null
         }
 
