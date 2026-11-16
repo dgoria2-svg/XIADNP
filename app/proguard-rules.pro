@@ -1,21 +1,11 @@
-# Add project specific ProGuard rules here.
-# You can control the set of applied configuration files using the
-# proguardFiles setting in build.gradle.
+# Precal DNP — R8 experimental (solo experiment/release-r8-v102-20261116)
+# Sin reglas globales como -keep class com.dg.precaldnp.** { *; }:
+# esas reglas impedirian optimizar y ocultarian problemas de uso dinamico.
 #
-# For more details, see
-#   http://developer.android.com/guide/developing/tools/proguard.html
+# Incluir posiciones en stack traces; conservar mapping.txt por cada AAB.
+-keepattributes SourceFile,LineNumberTable
 
-# If your project uses WebView with JS, uncomment the following
-# and specify the fully qualified class name to the JavaScript interface
-# class:
-#-keepclassmembers class fqcn.of.javascript.interface.for.webview {
-#   public *;
-#}
-
-# Uncomment this to preserve the line number information for
-# debugging stack traces.
-#-keepattributes SourceFile,LineNumberTable
-
-# If you keep the line number information, uncomment this to
-# hide the original source file name.
-#-renamesourcefileattribute SourceFile
+# Las Activity declaradas en Manifest, las APIs del SDK y los JNI de
+# dependencias oficiales deben conservarse mediante reglas del SDK / AAR.
+# Si faltan clases, analizar missing_rules.txt y el fallo concreto antes
+# de anadir una regla especifica.
