@@ -28,6 +28,16 @@ Fecha: 2026-11-16. No publicar sin recorrido físico y verificaciones siguientes
 - **Estado: CORRECCIÓN PENDIENTE DE PRUEBA EN TELÉFONO. NO subir este AAB ni mezclar rama experimental.**
 - Referencia Android AOSP: https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-13.0.0_r78/core/java/android/os/Parcel.java
 
+## Segundo incidente R8 — 2026-11-16 17:21:10: DNP abre pero NO mide
+- Log físico `Texto pegado(20261116-202309).txt`: Precal `SED/FIL ok=1 n=800 H=52.36 V=42.31`. DNP abre, acepta FIL original y cámara CameraX lista. La primera falla de `Parcelable` YA NO se reproduce.
+- **Causa comprobada**: `DISTANCE_PROBE3250 preview_landmarker_init_failed=RuntimeException:Field platform_ for t6.b0 not found` a las 17:21:10.293. MediaPipe Tasks FaceLandmarker no puede construir su grafo y la medición queda inoperante.
+- `DnpFaceCaptureActivity.kt` tenía `catch (_: Throwable) { null }` para el landmarker principal (modo IMAGE); el error quedaba oculto. Se conserva flujo pero ahora se emite stack trace `DNP_IRIS_ENGINE_INIT_FAILED3250` y Toast usando string existente; las inicializaciones exitosas IMAGE y VIDEO también quedan registradas.
+- R8 ofusca miembros internos de clases generadas por `protobuf-javalite`, que se leen por reflexión; es exactamente la firma documentada por los autores.
+- Reglas **oficiales** agregadas: `-keep class com.google.mediapipe.proto.** { *; }`, `-keep class * extends com.google.protobuf.GeneratedMessageLite { *; }`, `-keep class com.google.common.flogger.** { *; }`.
+- Fuente MediaPipe issue #5514 https://github.com/google-ai-edge/mediapipe/issues/5514#issuecomment-2206685775
+- Fuente Protobuf Lite https://android.googlesource.com/platform/external/protobuf/+/master/java/lite.md
+- **Estado: pendiente compilar e instalar r8Qa y verificar `DNP_IRIS_ENGINE_INIT3250 status=OK mode=IMAGE`, `mode=VIDEO`, estimación de distancia y medición real. No publicar.**
+
 ## Primera compilación, solo en PC Windows
 1. Mantener copias del estado anterior antes de cambiar rama; **no ejecutar `git restore` sobre cambios no examinados**.
 2. `git status`; `git fetch origin`; `git switch experiment/release-r8-v102-20261116`; `git pull --ff-only origin experiment/release-r8-v102-20261116`.
