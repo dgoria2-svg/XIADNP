@@ -38,6 +38,14 @@ Fecha: 2026-11-16. No publicar sin recorrido físico y verificaciones siguientes
 - Fuente Protobuf Lite https://android.googlesource.com/platform/external/protobuf/+/master/java/lite.md
 - **Estado: pendiente compilar e instalar r8Qa y verificar `DNP_IRIS_ENGINE_INIT3250 status=OK mode=IMAGE`, `mode=VIDEO`, estimación de distancia y medición real. No publicar.**
 
+## Tercer incidente R8 — 2026-11-16 19:32:23: crash nativo JNI en VIDEO
+- Fuentes: `Texto pegado(20261116-223301).txt` y `DNP-R8-fallo.txt` de la prueba física. Precal genera FIL y `DnpFaceCaptureActivity` abre con éxito.
+- **Ambos motores MediaPipe arrancan**: `DNP_IRIS_ENGINE_INIT3250 status=OK mode=IMAGE` a las 19:32:22.533; `status=OK mode=VIDEO` a las 19:32:22.601. El `Field platform_` anterior dejó de reproducirse.
+- 19:32:23.274 `NoSuchFieldError: no "Ljava/lang/String;" field "typeName" in class "Lcom/google/mediapipe/framework/ProtoUtil$SerializedMessage;"` desde `PacketCreator.nativeCreateProto` / análisis VIDEO, seguido de `SIGABRT`. Causa: contrato JNI espera campo Java por nombre y R8 lo elimina/ofusca.
+- **Fix quirúrgico**: añadir literalmente las cinco reglas oficiales del archivo `mediapipe/java/com/google/mediapipe/framework/proguard.pgcfg`, especialmente `-keep class com.google.mediapipe.framework.ProtoUtil$SerializedMessage { *; }`. Fuente: https://github.com/google-ai-edge/mediapipe/blob/master/mediapipe/java/com/google/mediapipe/framework/proguard.pgcfg
+- No se cambió código óptico, MediaPipe API, captura, métricas, FIL, ni Firebase. El AAB de Google Play y la prueba cerrada no fueron modificados por esta rama experimental.
+- **Estado: pendiente de compilar `assembleR8Qa` e instalar en teléfono.** Esperar `status=OK` de ambos landmarker, ausencia de `SIGABRT`, distancia y resultado de medición real; después inspeccionar métricas de DEX con `android analyze` del AAB. No subir a Play antes de validar.
+
 ## Primera compilación, solo en PC Windows
 1. Mantener copias del estado anterior antes de cambiar rama; **no ejecutar `git restore` sobre cambios no examinados**.
 2. `git status`; `git fetch origin`; `git switch experiment/release-r8-v102-20261116`; `git pull --ff-only origin experiment/release-r8-v102-20261116`.
