@@ -1,0 +1,53 @@
+# Precal DNP — auditoría de publicación R8, versión candidata 1.0.2 (code 3)
+Fecha: 2026-11-16. No publicar sin recorrido físico y verificaciones siguientes.
+
+## Ramas y seguridad
+- `testerv2` = respaldo óptico code 2 / 1.0.1. NO TOCAR.
+- `feature/testerv2-firebase-billing-funnel-20261113` = candidata Firebase/Billing code 3 / 1.0.2. R8 desactivado; NO TOCAR mientras se ensaya.
+- `experiment/release-r8-v102-20261116` = única rama con minificación R8, recursos reducidos, símbolos nativos y compilación QA firmada con debug.
+- El APK `r8Qa` usa `com.dg.precaldnp.uitest` y FIRBASE DEBUG de esa aplicación (solo telemetría; **no** se puede validar precios de Play con él).
+- No ejecutar GitHub Actions, no hacer `git add -A`, no subir claves ni AAB de prueba al repositorio.
+
+## Resultado de auditoría del código inicial
+- AGP 9.0.1, Gradle 9.1, target 36, min 29, OpenCV 4.13.0, MediaPipe Tasks 0.10.26, ML Kit face detection 16.1.7, Billing 9.1.0 y Firebase BoM 35.1.0.
+- `release.isMinifyEnabled=false`, sin reducción de recursos; `app/proguard-rules.pro` era prácticamente vacío.
+- `app/src/main/assets/face_landmarker.task` (~3.76 MB) y `RadiusBias.dat` deben sobrevivir al empaquetado.
+- Recursos XML `haarcascade_* ` y PDF A4 deben sobrevivir al empaquetado; no reemplazar modelos ni imágenes.
+- Firma release no está definida en Gradle; no introducir certificados en Git. Seguir usando la clave original con Android Studio al generar el AAB firmado.
+- `gradle.properties` incluye `android.r8.strictFullModeForKeepRules=false`; no cambiar esa propiedad simultáneamente con la adopción inicial de R8.
+- `PrecalAnalytics3250` usaba `activity.javaClass.simpleName`; con R8 esos nombres cambian. En esta rama se sustituyeron por etiquetas de pantalla fijas.
+- Precal + DNP + OMA + PDF + Firebase + Billing: sin modificar cálculos ni lógica comercial.
+
+## Primera compilación, solo en PC Windows
+1. Mantener copias del estado anterior antes de cambiar rama; **no ejecutar `git restore` sobre cambios no examinados**.
+2. `git status`; `git fetch origin`; `git switch experiment/release-r8-v102-20261116`; `git pull --ff-only origin experiment/release-r8-v102-20261116`.
+3. `.\gradlew.bat :app:assembleR8Qa :app:assembleRelease :app:bundleRelease --stacktrace`
+4. Si falla R8, revisar el error / `missing_rules.txt`. No agregar `-dontwarn` global ni `-keep class ** { *; }` por intuición.
+5. Si compila, comprobar que existan `app/build/outputs/mapping/release/mapping.txt` y el `app/build/outputs/bundle/release/app-release.aab` (este AAB puede estar **sin firmar**, NO subir).
+6. Comprobar si el empaquetado indica que no pudo extraer símbolos de dependencias nativas ya depuradas. No afirmar que los símbolos están completos sin confirmación.
+
+## Instalación QA — aplicación distinta de Google Play
+```powershell
+& "$env:LOCALAPPDATA\Android\Sdk\platform-tools\adb.exe" install -r "app\build\outputs\apk\r8Qa\app-r8Qa.apk"
+```
+- El APK QA se firma con la **clave debug** y usa `com.dg.precaldnp.uitest`, no sustituye la instalación de `com.dg.precaldnp` desde Google Play.
+- Al compartir identificador y clave debug con la variante debug local, puede actualizar su instalación y conservar sus datos.
+- Verificar startup, autorización de cámara, captura FIL flash apagado, frontal con flash, geometría, corrección de excursiones, resultado FIL, guardado FIL, compartir, rostro DNP, medición, BOX, PDF/OMA y Firebase.
+- Repetir las pruebas físicas contra el respaldo code 2. Si cambia el valor FIL o falla abrir un recurso, abortar adopción R8.
+- Las cuatro pruebas unitarias heredadas no se consideran aprobadas por compilar R8; requieren auditoría independiente.
+
+## Comprobaciones necesarias antes de Play
+- Android 16 target 36: navegación edge-to-edge, insets, cámaras, pantalla completa y orientación en tamaños de pantalla diversos.
+- AAB con bibliotecas `.so` de OpenCV y MediaPipe: verificar compatibilidad 16 KB **incluyendo alineación ELF**, no solo empaquetado ZIP. Usar Android Studio APK Analyzer / avisos de Play y `bundletool` si está disponible. AGP 9.0.1 soluciona parte del empaquetado, pero no arregla una biblioteca nativa precompilada incompatible.
+- Guardar mapeo R8 `mapping.txt` **por versión exacta** y comprobar que Play Console lo adjunte al subir el AAB firmado; los AAB modernos suelen incorporar el archivo automáticamente.
+- Guardar símbolos nativos de ese AAB si existen. Nunca versionar claves, rutas de keystore o contraseñas.
+- Revisar Data Safety y política de privacidad por los eventos de Firebase (incluso analytics seudónimo).
+- Revisar prueba de 4 precios y compra con cuenta tester de licencia desde **`com.dg.precaldnp` distribuida en Play**, no desde `.uitest`.
+- La compra sigue deshabilitada hasta que exista backend verificando Google Play purchaseToken + titularidad + RTDN/ACK; ningún evento `billing_estado_local` equivale a ingreso.
+
+## Documentación oficial
+- https://developer.android.com/topic/performance/app-optimization/adopt-optimizations-incrementally
+- https://developer.android.com/topic/performance/app-optimization/keep-rules-overview
+- https://developer.android.com/build/include-native-symbols
+- https://developer.android.com/guide/practices/page-sizes
+- https://support.google.com/googleplay/android-developer/answer/9848633
