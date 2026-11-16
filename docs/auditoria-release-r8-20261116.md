@@ -18,6 +18,16 @@ Fecha: 2026-11-16. No publicar sin recorrido físico y verificaciones siguientes
 - `PrecalAnalytics3250` usaba `activity.javaClass.simpleName`; con R8 esos nombres cambian. En esta rama se sustituyeron por etiquetas de pantalla fijas.
 - Precal + DNP + OMA + PDF + Firebase + Billing: sin modificar cálculos ni lógica comercial.
 
+## Incidente real R8 — 2026-11-16, DNP no abría
+- Build experimental `r8Qa`: `:app:assembleR8Qa :app:assembleRelease :app:bundleRelease` terminó **BUILD SUCCESSFUL**, con mapping `r8Qa` y release. **Compilar no validó funcionamiento.**
+- Prueba física: cámara Precal operó, salida `SED/FIL ok=1 n=800 H=52.47 V=42.48`, ResultsPrecal abrió, intento DNP registrado a las 17:00:37.921.
+- A las **17:00:38.004**: `FATAL EXCEPTION: main` -> `java.lang.NullPointerException` `Class.isInterface()` (sobre clase nula) desde `java.lang.Class.isAssignableFrom` -> `android.os.Parcel.readParcelableCreatorInternal` -> `DnpFaceCaptureActivity.onCreate(DnpFaceCaptureActivity.kt:299)`.
+- El codigo lee `Intent.getParcelableExtra(EXTRA_SHAPE_TRACE, ShapeTraceResult::class.java)`. El `ShapeTraceResult` implementa `Parcelable` con `companion object CREATOR : Parcelable.Creator<ShapeTraceResult>`.
+- Diagnóstico específico: el camino de CREATOR en caché de Android 13 realiza `creator.getClass().getEnclosingClass()` y requiere que el resultado no sea null. El comportamiento es consistente con R8 eliminando o modificando metadata de la clase anidada CREATOR. El registro por sí mismo prueba la falla de deserialización; la hipótesis exacta de metadata requiere recompilar y re-probar.
+- Cambio aislado: reglas `-keepattributes InnerClasses,EnclosingMethod` y `-keep class` para `ShapeTraceResult` / `ShapeTraceResult$CREATOR`. No se tocó lógica FIL/DNP.
+- **Estado: CORRECCIÓN PENDIENTE DE PRUEBA EN TELÉFONO. NO subir este AAB ni mezclar rama experimental.**
+- Referencia Android AOSP: https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-13.0.0_r78/core/java/android/os/Parcel.java
+
 ## Primera compilación, solo en PC Windows
 1. Mantener copias del estado anterior antes de cambiar rama; **no ejecutar `git restore` sobre cambios no examinados**.
 2. `git status`; `git fetch origin`; `git switch experiment/release-r8-v102-20261116`; `git pull --ff-only origin experiment/release-r8-v102-20261116`.
