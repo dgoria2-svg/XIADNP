@@ -28,7 +28,12 @@ android {
 
     buildTypes {
         release {
-            isMinifyEnabled = false
+            // R8 experimental: no incorporar a testerv2 ni al lanzamiento sin
+            // compilar RELEASE, instalar el binario y repetir el recorrido completo.
+            isMinifyEnabled = true
+            isShrinkResources = true
+            // Datos para diagnosticar crashes en bibliotecas nativas, si estan disponibles.
+            ndk.debugSymbolLevel = "SYMBOL_TABLE"
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
