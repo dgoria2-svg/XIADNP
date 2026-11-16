@@ -7,6 +7,16 @@ import android.os.Bundle
 import android.util.Log
 import com.google.firebase.FirebaseApp
 import com.google.firebase.analytics.FirebaseAnalytics
+import com.dg.precaldnp.ui.WelcomeActivity
+import com.dg.precaldnp.ui.InstructionsActivity
+import com.dg.precaldnp.ui.StillCaptureActivity
+import com.dg.precaldnp.ui.ResultsPrecalActivity
+import com.dg.precaldnp.ui.DnpFaceCaptureActivity
+import com.dg.precaldnp.ui.ResultsActivity
+import com.dg.precaldnp.ui.ManualBoxActivity3250
+import com.dg.precaldnp.ui.WorkDataActivity3250
+import com.dg.precaldnp.ui.LaboratoriesActivity3250
+import com.dg.precaldnp.ui.PlansActivity3250
 
 /**
  * Embudo sin datos personales: no transmitir imágenes, recetas, DNP, FIL,
@@ -17,16 +27,34 @@ object PrecalAnalytics3250 {
     private const val TAG = "PRECAL_ANALYTICS3250"
     private var missingFirebaseWarned3250 = false
 
+    /**
+     * Etiquetas estables frente a ofuscacion R8.
+     * Nunca usar javaClass.simpleName como dimension comercial en release.
+     */
+    private fun screenName3250(activity3250: Activity): String = when (activity3250) {
+        is WelcomeActivity -> "inicio"
+        is InstructionsActivity -> "instrucciones"
+        is StillCaptureActivity -> "captura_precal"
+        is ResultsPrecalActivity -> "resultado_precal"
+        is DnpFaceCaptureActivity -> "captura_dnp"
+        is ResultsActivity -> "resultado_dnp"
+        is ManualBoxActivity3250 -> "ajuste_manual"
+        is WorkDataActivity3250 -> "pedido_laboratorio"
+        is LaboratoriesActivity3250 -> "laboratorios"
+        is PlansActivity3250 -> "planes"
+        else -> "otra"
+    }
+
     fun installScreenCounter3250(app3250: Application) {
         app3250.registerActivityLifecycleCallbacks(object : Application.ActivityLifecycleCallbacks {
             override fun onActivityCreated(activity: Activity, savedInstanceState: Bundle?) {
                 if (savedInstanceState == null) {
-                    event3250(activity, "pantalla_abierta", "pantalla", activity.javaClass.simpleName)
+                    event3250(activity, "pantalla_abierta", "pantalla", screenName3250(activity))
                 }
             }
             override fun onActivityStarted(activity: Activity) = Unit
             override fun onActivityResumed(activity: Activity) {
-                event3250(activity, "pantalla_vista", "pantalla", activity.javaClass.simpleName)
+                event3250(activity, "pantalla_vista", "pantalla", screenName3250(activity))
             }
             override fun onActivityPaused(activity: Activity) = Unit
             override fun onActivityStopped(activity: Activity) = Unit
