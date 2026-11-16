@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- R8 resource-shrinking: FirebaseApp options are read by resource name.
+     Keep these six configuration strings in debug/release so that the
+     package-specific Firebase initialization does not silently disappear. -->
+<resources xmlns:tools="http://schemas.android.com/tools"
+    tools:keep="@string/google_app_id,@string/gcm_defaultSenderId,@string/google_api_key,@string/google_crash_reporting_api_key,@string/project_id,@string/google_storage_bucket" />
