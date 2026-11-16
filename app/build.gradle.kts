@@ -47,6 +47,25 @@ android {
             isDebuggable = true
             isPseudoLocalesEnabled = true
         }
+        create("r8Qa") {
+            // Binario RELEASE optimizado, firmado exclusivamente con la
+            // clave DEBUG local y con identificador distinto al publicado.
+            // Permite comprobar optica + Firebase sin pisar Play.
+            initWith(getByName("release"))
+            signingConfig = signingConfigs.getByName("debug")
+            applicationIdSuffix = ".uitest"
+            versionNameSuffix = "-R8-QA"
+            isDebuggable = false
+            matchingFallbacks += listOf("release", "debug")
+        }
+    }
+
+    // La variante QA usa el mismo registro Firebase que la app debug
+    // com.dg.precaldnp.uitest, nunca las credenciales publicas release.
+    sourceSets {
+        getByName("r8Qa") {
+            res.srcDir("src/debug/res")
+        }
     }
 
     compileOptions {
