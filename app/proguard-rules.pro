@@ -15,6 +15,20 @@
 -keep class com.dg.precaldnp.model.ShapeTraceResult { *; }
 -keep class com.dg.precaldnp.model.ShapeTraceResult$CREATOR { *; }
 
+# CRASH REAL 2026-11-17 10:36:17 al abrir ManualBoxActivity3250 desde
+# ResultsActivity: Intent.getParcelableExtra(EXTRA_ORIGINAL_RESULT_3250,
+# MeasurementResult::class.java) -> Parcel.readParcelableCreatorInternal
+# NPE getEnclosingClass()==null, provocado por optimizacion de CREATOR R8.
+# MeasurementResult es @Parcelize: Kotlin genera una clase Creator anidada.
+# Evitar renombrado/merge/inlining de la clase y de su creador.
+# PrecalMetrics tambien es @Parcelize y circula entre Activities: proteger
+# su creador de la misma forma ANTES de la siguiente transicion.
+# Son los tres Parcelable del modelo; NO proteger todo com.dg.precaldnp.
+-keep class com.dg.precaldnp.model.MeasurementResult { *; }
+-keep class com.dg.precaldnp.model.MeasurementResult$* { *; }
+-keep class com.dg.precaldnp.model.PrecalMetrics { *; }
+-keep class com.dg.precaldnp.model.PrecalMetrics$* { *; }
+
 # Las Activity declaradas en Manifest, las APIs del SDK y los JNI de
 # dependencias oficiales deben conservarse mediante reglas del SDK / AAR.
 # Si faltan clases, analizar missing_rules.txt y el fallo concreto antes
