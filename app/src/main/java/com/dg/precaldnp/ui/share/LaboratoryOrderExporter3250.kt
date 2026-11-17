@@ -61,8 +61,10 @@ object LaboratoryOrderExporter3250 {
             }
         }
         val lines3250=base3250.lineSequence().filter {it.isNotEmpty()}.toMutableList()
-        val insertion3250=lines3250.indexOfFirst {it=="STATUS=0"}
-        require(insertion3250>=0) { "status_missing" }
+        // A standalone REQ=FIL file must not contain STATUS (DCS 3.14 7.5.5).
+        // Insert order records immediately after JOB, without changing the trace.
+        val insertion3250=lines3250.indexOfFirst {it.startsWith("JOB=")}
+        require(insertion3250>=0) { "job_missing" }
         lines3250.addAll(insertion3250+1,records3250)
         val final3250=lines3250.joinToString("\r\n",postfix="\r\n")
         for(key3250 in listOf("BRGSIZ=","DBL=","IPD=","OCHT=")) {
