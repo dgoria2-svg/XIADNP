@@ -97,6 +97,9 @@ object DnpOmaExporter3250 {
             "missing_radius_data"
         }
 
+        // Normalize only the outgoing DCS ASCII angles; source FIL/R remain unchanged.
+        val dcsTracingLines3250 = normalizeDcsAngles3250(tracingLines3250)
+
         val hbox3250 =
             prefer3250(
                 result3250.filHboxMm3250,
@@ -150,9 +153,8 @@ object DnpOmaExporter3250 {
         return buildString {
             appendLine("REQ=FIL")
             appendLine("JOB=\"${orderId3250}\"")
-            appendLine("STATUS=0")
 
-            tracingLines3250
+            dcsTracingLines3250
                 .forEach(::appendLine)
 
             appendMetric3250(
@@ -197,6 +199,74 @@ object DnpOmaExporter3250 {
             )
 
             appendLine("FDSRC=1")
+        }
+    }
+
+    /**
+     * DCS 3.14, section 5.4.3: ASCII U-angle values are integer hundredths
+     * of one degree, with an implied decimal point (0..35999).
+     * The photographed Precal FIL may carry decimal degrees instead.
+     * This is an EXPORT-ONLY representation change: never modify R or FIL.
+     */
+    private fun normalizeDcsAngles3250(lines3250: List<String>): List<String> {
+        val headers3250 = lines3250.filter {
+            it.startsWith("TRCFMT=", ignoreCase = true)
+        }
+        require(headers3250.size == 1) { "oma_single_trace_required" }
+        val fields3250 = headers3250.single().substringAfter('=').split(';')
+        if (fields3250.size < 3 || fields3250[0] != "1" ||
+            !fields3250[2].equals("U", ignoreCase = true)) {
+            return lines3250
+        }
+
+        val sourceAngles3250 = lines3250.filter {
+            it.startsWith("A=", ignoreCase = true)
+        }
+        require(sourceAngles3250.isNotEmpty()) { "oma_uneven_angles_missing" }
+        val raw3250 = sourceAngles3250.flatMap { line3250 ->
+            line3250.substringAfter('=').split(';').filter { it.isNotBlank() }
+        }
+        val count3250 = fields3250[1].toIntOrNull()
+        require(count3250 != null && count3250 > 0 &&
+            raw3250.size == count3250) { "oma_uneven_angle_count_mismatch" }
+
+        // A decimal point anywhere identifies this input as degrees.
+        // Already encoded integer centidegrees remain exactly unchanged.
+        val decimalDegrees3250 = raw3250.any { '.' in it }
+        val centidegrees3250 = raw3250.map { token3250 ->
+            val angle3250 = if (decimalDegrees3250) {
+                try {
+                    java.math.BigDecimal(token3250.trim())
+                        .movePointRight(2).intValueExact()
+                } catch (error3250: NumberFormatException) {
+                    throw IllegalArgumentException("oma_invalid_source_angle", error3250)
+                } catch (error3250: ArithmeticException) {
+                    throw IllegalArgumentException("oma_angle_more_than_two_decimals", error3250)
+                }
+            } else {
+                token3250.trim().toIntOrNull()
+                    ?: throw IllegalArgumentException("oma_invalid_dcs_angle")
+            }
+            require(angle3250 in 0..35999) { "oma_angle_out_of_range" }
+            angle3250
+        }
+        require(centidegrees3250.zipWithNext().all { (a3250, b3250) ->
+            b3250 > a3250
+        }) { "oma_uneven_angles_not_increasing" }
+
+        var index3250 = 0
+        return lines3250.map { line3250 ->
+            if (!line3250.startsWith("A=", ignoreCase = true)) {
+                line3250
+            } else {
+                val n3250 = line3250.substringAfter('=').split(';')
+                    .count { it.isNotBlank() }
+                val normalized3250 = "A=" + centidegrees3250
+                    .subList(index3250, index3250 + n3250).joinToString(";")
+                index3250 += n3250
+                require(normalized3250.length <= 80) { "oma_angle_line_too_long" }
+                normalized3250
+            }
         }
     }
 
