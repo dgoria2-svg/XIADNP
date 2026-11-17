@@ -471,6 +471,8 @@ class WorkDataActivity3250 : ComponentActivity() {
                 intent.getStringExtra(EXTRA_FLAT_FIL_3250),
                 intent.getStringExtra(EXTRA_IMAGE_URI_3250)?.let(Uri::parse)
             )
+        }.onFailure {
+            Log.e("LAB_EXPORT3250", "export_failed order=$order3250 fallback=false", it)
         }.getOrNull()
         if(files3250==null) {
             PrecalAnalytics3250.track3250(this, "laboratorio_paquete_error", "laboratorio", "fallo", "pdf_oma")
