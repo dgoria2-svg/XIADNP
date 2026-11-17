@@ -46,13 +46,36 @@ Fecha: 2026-11-16. No publicar sin recorrido físico y verificaciones siguientes
 - No se cambió código óptico, MediaPipe API, captura, métricas, FIL, ni Firebase. El AAB de Google Play y la prueba cerrada no fueron modificados por esta rama experimental.
 - **Estado: pendiente de compilar `assembleR8Qa` e instalar en teléfono.** Esperar `status=OK` de ambos landmarker, ausencia de `SIGABRT`, distancia y resultado de medición real; después inspeccionar métricas de DEX con `android analyze` del AAB. No subir a Play antes de validar.
 
-## Incidente cuarto R8 — 2026-11-17 09:38: ajuste manual BOX vuelve a Resultados Precal
-- Usuario confirma: medición facial DNP COMPLETA, `ResultsActivity` muestra resultados; al tocar `Ajuste del BOX`, vuelve inesperadamente a `ResultsPrecalActivity`. **NO** clasificar como fallo de detección de pupilas o cálculo DNP.
-- Inspección de rutas: `ResultsActivity.kt` líneas 196–214 verifica snapshot existente, emite `box_ajuste_abierto` y lanza `ManualBoxActivity3250` con `EXTRA_SESSION_3250` (ruta archivo) y `EXTRA_ORIGINAL_RESULT_3250` (`MeasurementResult` Parcelable). El código no ordena navegar a Resultados Precal.
-- `ManualBoxActivity3250.kt` líneas 94–111 descomprime la sesión con `ManualBoxSession3250.load(snapshot)` y lee `getParcelableExtra(...,MeasurementResult::class.java)`. Un error de `Parcelable`, lectura GZIP o un `onCreate` que termine requiere traza de la pulsación concreta para discriminarse.
-- El registro aportado `Texto pegado(20261117-123817).txt`, 134 líneas, cubre 09:37:50–09:37:56 únicamente `ResultsPrecalActivity` tras el retorno; **no** contiene evento de ajuste ni excepción. NO permite diagnosticar la causa concreta. El anterior `SIGABRT` de MediaPipe no explica por sí solo este síntoma.
-- No aplicar reglas ProGuard hipotéticas ni cambios del BOX hasta registrar `logcat` del toque. Para capturar, limpiar `adb logcat -c` desde pantalla de resultados DNP, tocar `Ajuste del BOX` y extraer `adb logcat -d -b main -b system -b crash -v threadtime`.
-- Estado: **BLOQUEANTE PARA ACEPTAR R8**; DNP resultado exitoso reportado, ajuste BOX no funcional, pendiente stack trace. No mezclar rama en Play ni alterar pruebas cerradas.
+## Cuarto incidente R8 — 2026-11-17 10:36:17: BOX falla por Parcelable; causa confirmada
+- Evidencia: `DNP-R8-BOX.txt` registrado tras pulsar el botón desde Resultados DNP.
+- 10:36:17.520 `PRECAL_ANALYTICS3250 evento=box_ajuste_abierto`; 10:36:17.522 `START ... ManualBoxActivity3250`.
+- 10:36:17.592 **FATAL EXCEPTION main**: `NullPointerException Class.isInterface() on a null object` -> `Class.isAssignableFrom` -> `Parcel.readParcelableCreatorInternal` -> `Intent.getParcelableExtra` -> `ManualBoxActivity3250.onCreate`.
+- La transferencia es `ResultsActivity -> ManualBoxActivity3250` con `EXTRA_ORIGINAL_RESULT_3250: MeasurementResult` (Kotlin `@Parcelize`). El `Creator` anidado perdió contrato de clase contenedora con R8. NO es fallo de GZIP, cálculo BOX, FIL, OpenCV ni MediaPipe.
+- Tras el crash Android mata proceso y vuelve a la Activity previa `ResultsPrecalActivity`; no existe navegación explícita de BOX a Precal.
+- **Fix en rama experiment**: `-keep class com.dg.precaldnp.model.MeasurementResult { *; }`, `-keep class com.dg.precaldnp.model.MeasurementResult$* { *; }`; igualmente `PrecalMetrics` y `PrecalMetrics$*` por ser `@Parcelize`. Se preservan `InnerClasses,EnclosingMethod` y el `ShapeTraceResult$CREATOR` ya protegido.
+- Estado: fix y tests incorporados, **PENDIENTE compilar/ejecutar en teléfono** y verificar que editor abre y aplica mediciones, que PDF/OMA incluyen el resultado corregido y no se producen nuevos crash.
+
+## Auditoría de TODOS los usos de Parcelable y circuito de salida — 2026-11-17
+- Revisadas **190 fuentes Kotlin** en `app/src/main/java` de esta rama (incluidos UI, modelos, facepipeline, vision, share y red). Solo **tres tipos propios** implementan `Parcelable`: `ShapeTraceResult`, `PrecalMetrics`, `MeasurementResult`. Se auditaron sus clases `CREATOR` explícitas o generadas por Kotlin Parcelize.
+- `StillCaptureActivity -> ResultsPrecalActivity`: `ShapeTraceResult` y `PrecalMetrics` via `Intent.putExtra` / `getParcelableExtra`. `PhotoProjectionGeometry3250` y `PrecalFrontalPrior3250` via `Serializable` (contratos DIFERENTES, no Parcelable).
+- `ResultsPrecalActivity -> DnpFaceCaptureActivity`: `ShapeTraceResult` via `Parcelable`; `android.net.Uri` para FIL/imagen (tipo de plataforma, R8 no lo ofusca).
+- `DnpFaceCaptureActivity -> ResultsActivity`: `MeasurementResult` via `Parcelable`; `ResultsActivity.onSaveInstanceState` también lo guarda para pantalla y base automática.
+- `ResultsActivity -> ManualBoxActivity3250 -> ResultsActivity`: `MeasurementResult` (original y devuelto) via `Parcelable` con `StartActivityForResult`. Archivo GZIP/JSON de sesión BOX por `String` path. Resultado confirmado actualiza `result`, imagen, métricas; la fuente FIL se conserva original.
+- `ResultsActivity -> WorkDataActivity3250`: `MeasurementResult` **actual vigente** via `Parcelable`, incluso después de aplicar BOX. `WorkDataActivity3250` rellena su formulario desde ese resultado.
+- `ResultsActivity -> DnpPdfExporter3250/DnpOmaExporter3250`: **llamadas normales a funciones**, ambas reciben el mismo `result` actual, no Parcelable. OMA conserva `TRCFMT/R/A` del FIL fuente; usa DNP, alturas y puente físico verificado. PDF recibe `MeasurementResult` e imagen y FIL plano.
+- `WorkDataActivity3250 -> LaboratoryOrderExporter3250`: llamada normal; `finalResult3250` construye un único resultado corregido por los campos manuales del pedido y alimenta OMA y PDF. Puente nominal/físico se valida explícitamente; no se inventan valores de ojo ausente.
+- Para compartir PDF/OMA con otras apps: `Intent.ACTION_SEND_MULTIPLE`, `Intent.EXTRA_STREAM` lleva dos objetos **`android.net.Uri`** (`Parcelable` del sistema) proporcionados por `FileProvider`. El contenido PDF/OMA no usa Parcelable.
+- Además hay clases `Serializable` independientes (`PrecalFrontalPrior3250`, `PhotoProjectionGeometry3250`, y estado de escala en `FullPhotoScale3250`); son una ruta Java distinta que no justifica una regla CREATOR. Evitar ampliaciones generales de keep sin fallo reproducido.
+- **Test nuevo** `ParcelableCircuit3250Test.kt` (Robolectric API 33): marshalling `Parcel` real de los 3 tipos, recorridos Intent de Resultados/BOX/Laboratorio, `Bundle` de estado, ambos `Uri` de compartir PDF/OMA; verifica DNP/alturas corregidas y registros OMA `IPD/OCHT/DBL/BRGSIZ/R`.
+- Los tests JVM/Robolectric **NO ejecutan el APK R8 optimizado**. Las pruebas en dispositivo son la autoridad final; compilar no equivale a validar.
+
+## Prueba final de aceptación obligatoria (teléfono R8-QA)
+1. `Precal -> Resultado FIL`: contorno 800 puntos, dimensiones/foto y fuente originales correctos.
+2. `Medición DNP -> Resultados`: MediaPipe IMAGE/VIDEO inicia sin error, medición real y valores visibles.
+3. `Ajuste del BOX`: pantalla abre SIN crash; mueve una barra y confirma; aplicar vuelve a Resultados DNP con valores corregidos.
+4. `Compartir` desde Resultados DNP: se crean y se abren **ambos** archivos PDF/OMA del mismo JOB numérico; PDF y OMA reflejan valores corregidos; FIL R/A permanece intacto.
+5. `Laboratorio`: abrir desde Resultados ya corregidos; verificar precarga; completar los campos exigidos del pedido y compartir ambos archivos; revisar JOB/puente/DNP/alturas/receta y monocular si corresponde.
+6. Repetir segundo ciclo y comprobar que `FATAL EXCEPTION`, `SIGABRT` y `NoSuchFieldError` estén ausentes; conservar log, mapping R8 y archivos PDF/OMA de referencia. **No publicar si falla un paso.**
 
 ## Primera compilación, solo en PC Windows
 1. Mantener copias del estado anterior antes de cambiar rama; **no ejecutar `git restore` sobre cambios no examinados**.
