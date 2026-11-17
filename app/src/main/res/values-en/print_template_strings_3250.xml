@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="print_first_welcome" formatted="false">Prepare your A4 template</string>
+    <string name="print_first_title" formatted="false">Before taking measurements, you need the printed calibration sheet.</string>
+    <string name="print_first_card_title" formatted="false">A4 capture sheet · 100 mm reference</string>
+    <string name="print_first_hint" formatted="false">Use this Precal sheet to photograph the lens and frame. Print directly from your phone or share the PDF with a computer or printer.</string>
+    <string name="print_first_print_note" formatted="false">Print at actual size, 100% scale, without fitting to page. Use a ruler to confirm the reference measures exactly 100 mm.</string>
+    <string name="print_first_print" formatted="false">Print A4 sheet</string>
+    <string name="print_first_share" formatted="false">Share PDF for printing</string>
+    <string name="print_first_ready" formatted="false">I already have the printed sheet</string>
+    <string name="print_first_print_error" formatted="false">Could not open the printing service.</string>
+    <string name="print_first_prepare_error" formatted="false">Could not prepare the PDF.</string>
+    <string name="print_first_share_error" formatted="false">No app is available to share the PDF.</string>
+</resources>

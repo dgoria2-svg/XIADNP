@@ -49,6 +49,12 @@
             android:exported="false"
             android:screenOrientation="portrait" />
 
+        <!-- Preparación de la plantilla A4, antes de instrucciones (primer uso). -->
+        <activity
+            android:name="com.dg.precaldnp.ui.PrintTemplateActivity3250"
+            android:exported="false"
+            android:screenOrientation="portrait" />
+
         <!-- Captura integrada: círculo 75 → .FIL -->
         <activity
             android:name="com.dg.precaldnp.ui.StillCaptureActivity"

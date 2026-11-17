@@ -11,11 +11,14 @@ import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import com.dg.precaldnp.R
 import com.dg.precaldnp.analytics.PrecalAnalytics3250
 import com.dg.precaldnp.util.PrefsTerms
+import com.dg.precaldnp.util.PrefsPrintTemplate3250
 
 class WelcomeActivity : ComponentActivity() {
 
-    private companion object {
+    companion object {
         private const val SPLASH_MIN_DURATION_MS_3250 = 1400L
+        // Allows Back from the optional A4 setup without a redirect loop.
+        const val EXTRA_SKIP_PRINT_ONBOARDING3250 = "skip_print_onboarding_3250"
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -24,6 +27,16 @@ class WelcomeActivity : ComponentActivity() {
             SystemClock.elapsedRealtime() - splashStartMs3250 < SPLASH_MIN_DURATION_MS_3250
         }
         super.onCreate(savedInstanceState)
+        // Same first-use A4 prerequisite as PrecalDemolens-jugoprex.
+        // Preserve the existing terms, plans and capture navigation.
+        if (savedInstanceState == null &&
+            !intent.getBooleanExtra(EXTRA_SKIP_PRINT_ONBOARDING3250, false) &&
+            PrefsPrintTemplate3250.shouldShowOnStartup(this)
+        ) {
+            startActivity(Intent(this, PrintTemplateActivity3250::class.java))
+            finish()
+            return
+        }
         setContentView(R.layout.activity_welcome)
         PrecalAnalytics3250.track3250(this, "inicio_abierto", "inicio", "abierto")
         UiInsets3250.applySystemBarsPadding3250(findViewById(R.id.rootWelcome))

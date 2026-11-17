@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="print_first_welcome" formatted="false">Prepará tu plantilla A4</string>
+    <string name="print_first_title" formatted="false">Para realizar la captura, primero necesitás la guía impresa.</string>
+    <string name="print_first_card_title" formatted="false">Guía de captura A4 · referencia de 100 mm</string>
+    <string name="print_first_hint" formatted="false">Usá la misma plantilla de Precal para fotografiar la lente y el armazón. Podés imprimirla directamente desde el teléfono o compartir el PDF con una computadora o impresora.</string>
+    <string name="print_first_print_note" formatted="false">Imprimí a tamaño real, escala 100 %, sin ajustar a la página. Verificá con una regla que la referencia mida exactamente 100 mm.</string>
+    <string name="print_first_print" formatted="false">Imprimir guía A4</string>
+    <string name="print_first_share" formatted="false">Compartir PDF para imprimir</string>
+    <string name="print_first_ready" formatted="false">Ya tengo la guía impresa</string>
+    <string name="print_first_print_error" formatted="false">No se pudo abrir el sistema de impresión.</string>
+    <string name="print_first_prepare_error" formatted="false">No se pudo preparar el archivo PDF.</string>
+    <string name="print_first_share_error" formatted="false">No hay una aplicación disponible para compartir el PDF.</string>
+</resources>

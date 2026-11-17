@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="print_first_welcome" formatted="false">Prepare sua folha A4</string>
+    <string name="print_first_title" formatted="false">Antes de medir, você precisa da folha de calibração impressa.</string>
+    <string name="print_first_card_title" formatted="false">Folha A4 de captura · referência de 100 mm</string>
+    <string name="print_first_hint" formatted="false">Use esta folha Precal para fotografar a lente e a armação. Imprima pelo celular ou compartilhe o PDF com um computador ou impressora.</string>
+    <string name="print_first_print_note" formatted="false">Imprima em tamanho real, escala de 100%, sem ajustar à página. Verifique com uma régua se a referência mede exatamente 100 mm.</string>
+    <string name="print_first_print" formatted="false">Imprimir folha A4</string>
+    <string name="print_first_share" formatted="false">Compartilhar PDF para imprimir</string>
+    <string name="print_first_ready" formatted="false">Já tenho a folha impressa</string>
+    <string name="print_first_print_error" formatted="false">Não foi possível abrir o serviço de impressão.</string>
+    <string name="print_first_prepare_error" formatted="false">Não foi possível preparar o PDF.</string>
+    <string name="print_first_share_error" formatted="false">Não há aplicativo disponível para compartilhar o PDF.</string>
+</resources>

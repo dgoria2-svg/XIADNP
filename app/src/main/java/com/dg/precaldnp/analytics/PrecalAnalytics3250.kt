@@ -9,6 +9,7 @@ import com.google.firebase.FirebaseApp
 import com.google.firebase.analytics.FirebaseAnalytics
 import com.dg.precaldnp.ui.WelcomeActivity
 import com.dg.precaldnp.ui.InstructionsActivity
+import com.dg.precaldnp.ui.PrintTemplateActivity3250
 import com.dg.precaldnp.ui.StillCaptureActivity
 import com.dg.precaldnp.ui.ResultsPrecalActivity
 import com.dg.precaldnp.ui.DnpFaceCaptureActivity
@@ -34,6 +35,7 @@ object PrecalAnalytics3250 {
     private fun screenName3250(activity3250: Activity): String = when (activity3250) {
         is WelcomeActivity -> "inicio"
         is InstructionsActivity -> "instrucciones"
+        is PrintTemplateActivity3250 -> "plantilla_a4"
         is StillCaptureActivity -> "captura_precal"
         is ResultsPrecalActivity -> "resultado_precal"
         is DnpFaceCaptureActivity -> "captura_dnp"
