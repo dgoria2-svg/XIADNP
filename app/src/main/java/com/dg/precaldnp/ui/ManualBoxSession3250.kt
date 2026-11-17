@@ -372,6 +372,25 @@ object ManualBoxSession3250 {
         return Composition3250(frame,mapped(s.od),mapped(s.oi),rms)
     }
 
+    /**
+     * Bridge display anchors from the CURRENT placed FIL, after any BOX nasal
+     * edit. Identical geometry is used by manual metric recomputation and by
+     * the photo/PDF composite. The physical Precal bridge remains unchanged.
+     */
+    internal fun nasalContactsFromPlaced3250(
+        odPlaced3250:List<PointF>,oiPlaced3250:List<PointF>
+    ):List<PointF> {
+        require(odPlaced3250.size>=16 && oiPlaced3250.size>=16 &&
+            (odPlaced3250+oiPlaced3250).all { it.x.isFinite() && it.y.isFinite() }) {
+            "MANUAL_BRIDGE_PLACED_FIL_INVALID"
+        }
+        val leftRight3250=listOf(odPlaced3250,oiPlaced3250)
+            .sortedBy { fil3250 -> fil3250.map { it.x.toDouble() }.average() }
+        val leftNasal3250=leftRight3250[0].maxBy { it.x }
+        val rightNasal3250=leftRight3250[1].minBy { it.x }
+        return listOf(leftNasal3250,rightNasal3250)
+    }
+
     fun recompute(s:Session3250,initial:MeasurementResult):MeasurementResult? {
         if(!s.od.adjusted&&!s.oi.adjusted&&s.metricFrame3250==null)return null
         for(e in listOf(s.od,s.oi).filter {it.adjusted}) {
@@ -390,12 +409,9 @@ object ManualBoxSession3250 {
             // One metric frame determines DNP, heights and raw FIL spacing.
             // Displayed bridge comes from Precal when this capture has the
             // nasal-wall estimate (or explicit uncorrected Precal reference).
-            val sortedFils3250=listOf(composition.od3250,composition.oi3250)
-                .sortedBy { fil3250 -> fil3250.map { it.x.toDouble() }.average() }
-            val nasalLeft3250=sortedFils3250[0].maxByOrNull { it.x }
-            val nasalRight3250=sortedFils3250[1].minByOrNull { it.x }
-            val adjustedBridgeContacts3250=if(nasalLeft3250!=null&&nasalRight3250!=null)
-                listOf(nasalLeft3250,nasalRight3250) else emptyList()
+            val adjustedBridgeContacts3250=nasalContactsFromPlaced3250(
+                composition.od3250,composition.oi3250
+            )
             val m=frame.metrics3250(composition.od3250,composition.oi3250,s.od.pupil,s.oi.pupil,s.odReal,s.oiReal,
                 s.midA,s.midB,s.pupilSource,adjustedBridgeContacts3250,
                 "MANUAL_EXPERIMENTAL_COMMON_POSE","MANUAL_BOX_COMMON_POSE_RECALIBRATED").copy(

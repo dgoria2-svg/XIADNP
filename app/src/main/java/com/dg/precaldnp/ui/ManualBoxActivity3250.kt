@@ -477,6 +477,11 @@ class ManualBoxActivity3250 : ComponentActivity() {
             val composition3250=ManualBoxSession3250.composition3250(s3250)
             val od3250=composition3250?.od3250?:placed3250(s3250.od)
             val oi3250=composition3250?.oi3250?:placed3250(s3250.oi)
+            // Use the SAME post-BOX nasal contacts already used for metrics.
+            // The original session contacts belong to the automatic pose.
+            val manualBridgeContacts3250=ManualBoxSession3250.nasalContactsFromPlaced3250(
+                od3250,oi3250
+            )
             val mid3250=DnpFacePipeline3250.Midline3250(
                 s3250.midA,s3250.midB,"MANUAL_FROZEN",false
             )
@@ -507,7 +512,7 @@ class ManualBoxActivity3250 : ComponentActivity() {
             )
             val metrics3250=composition3250?.frame3250?.metrics3250(
                 od3250,oi3250,s3250.od.pupil,s3250.oi.pupil,s3250.odReal,s3250.oiReal,
-                s3250.midA,s3250.midB,s3250.pupilSource,s3250.bridgeContactsGlobal3250,
+                s3250.midA,s3250.midB,s3250.pupilSource,manualBridgeContacts3250,
                 "MANUAL_EXPERIMENTAL_COMMON_POSE","MANUAL_BOX_COMMON_POSE_RECALIBRATED"
             ) ?: run {
                 val rawMetrics3250=DnpFaceMetrics3250.computeMetricsFromDimensions3250(
@@ -523,9 +528,11 @@ class ManualBoxActivity3250 : ComponentActivity() {
             }
             DnpResultsRoiRenderer3250.renderAndSaveFinalRois3250(
                 ctx=this,stillBmp=bitmap3250,pm=pm3250,fit=fit3250,
-                metrics=metrics3250,orderId3250="manual",
+                // Only the PHOTO bridge dimension uses the authorized fixed
+                // Precal value; its placement follows the edited nasal FIL.
+                metrics=metrics3250.copy(bridgeMm=corrected3250.puenteMm),orderId3250="manual",
                 metricFrame3250=composition3250?.frame3250,
-                bridgeContactsGlobal3250=s3250.bridgeContactsGlobal3250
+                bridgeContactsGlobal3250=manualBridgeContacts3250
             )
         } finally {
             bitmap3250.recycle()
