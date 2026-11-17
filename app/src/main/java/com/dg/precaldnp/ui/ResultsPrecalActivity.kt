@@ -747,11 +747,16 @@ class ResultsPrecalActivity : ComponentActivity() {
                 )
             }
 
+        // Keep the captured lens on its selected side. The internal /
+        // exported FIL remains canonical OD (handled by buildFilContent);
+        // this selector only assigns the two DISPLAY contours correctly.
         val odPtsMm3250: List<PointF> =
-            capturedPtsMm3250
+            if (capturedLensSide3250 == CapturedLensSide3250.OD)
+                capturedPtsMm3250 else mirroredPtsMm3250
 
         val oiPtsMm3250: List<PointF> =
-            mirroredPtsMm3250
+            if (capturedLensSide3250 == CapturedLensSide3250.OI)
+                capturedPtsMm3250 else mirroredPtsMm3250
 
         compareView.setLensTraces3250(
             odPtsMm3250 = odPtsMm3250,
