@@ -68,6 +68,9 @@ Fecha: 2026-11-16. No publicar sin recorrido físico y verificaciones siguientes
 - Además hay clases `Serializable` independientes (`PrecalFrontalPrior3250`, `PhotoProjectionGeometry3250`, y estado de escala en `FullPhotoScale3250`); son una ruta Java distinta que no justifica una regla CREATOR. Evitar ampliaciones generales de keep sin fallo reproducido.
 - **Test nuevo** `ParcelableCircuit3250Test.kt` (Robolectric API 33): marshalling `Parcel` real de los 3 tipos, recorridos Intent de Resultados/BOX/Laboratorio, `Bundle` de estado, ambos `Uri` de compartir PDF/OMA; verifica DNP/alturas corregidas y registros OMA `IPD/OCHT/DBL/BRGSIZ/R`.
 - Los tests JVM/Robolectric **NO ejecutan el APK R8 optimizado**. Las pruebas en dispositivo son la autoridad final; compilar no equivale a validar.
+- Android confirma que el `CREATOR` debe mantener su relación de clase anidada con el `Parcelable` (`Class.getEnclosingClass()`); no basta conservar solo el campo `CREATOR`. Fuentes: https://developer.android.com/reference/android/os/Parcel y https://developer.android.com/topic/performance/app-optimization/keep-rule-examples
+- **Diagnóstico de exportación sin errores ocultos**: `DnpOmaExporter3250.create3250` registra `DNP_OMA_EXPORT3250 create_failed` con stack trace; `WorkDataActivity3250` registra `LAB_EXPORT3250 export_failed` si falla el paquete. No cambian validaciones ni salidas.
+
 
 ## Prueba final de aceptación obligatoria (teléfono R8-QA)
 1. `Precal -> Resultado FIL`: contorno 800 puntos, dimensiones/foto y fuente originales correctos.
