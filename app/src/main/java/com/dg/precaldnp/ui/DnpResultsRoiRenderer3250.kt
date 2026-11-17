@@ -296,20 +296,24 @@ object DnpResultsRoiRenderer3250 {
         // Usa la misma función que V10OutputSelection y el BOX manual.
         fun drawHeight(p: PointF?, bottomY: Float?, tile: Tile3250) {
             if (p == null) return
-            val metricBottom3250=metricFrame3250?.bottom3250(tile.placed.orEmpty(),p)
-            val pupilXBottom3250 = metricBottom3250?.y ?:
+            // Photo overlay: height is drawn on the GLOBAL IMAGE vertical
+            // through the actual pupil. Its lower end intersects the FIL at
+            // this same X; never use a rotated metric-frame X for the drawing.
+            // Numeric metrics, WorkMatch pose and FIL geometry are unchanged.
+            val verticalBottomY3250 =
                 DnpFilVerticalHeight3250.lowerYAtPupilX3250(tile.placed, p)
+            val metricBottom3250 = metricFrame3250?.bottom3250(tile.placed.orEmpty(), p)
             Log.d(TAG, "RENDER_ALT_CONTRACT3250[${tile.label}] " +
-                "metricBottomY=$bottomY renderBottomY=$pupilXBottom3250 " +
-                "deltaPx=${if (bottomY != null && pupilXBottom3250 != null) pupilXBottom3250-bottomY else Float.NaN} " +
-                "pupilX=${p.x} pupilY=${p.y} globalCoordinates=true")
-            if (pupilXBottom3250 == null) return
+                "metricBottomY=$bottomY metricFrameBottomY=${metricBottom3250?.y} " +
+                "imageVerticalBottomY=$verticalBottomY3250 " +
+                "deltaVsMetricPx=${if (bottomY != null && verticalBottomY3250 != null) verticalBottomY3250-bottomY else Float.NaN} " +
+                "pupilX=${p.x} pupilY=${p.y} imageVertical=true")
+            if (verticalBottomY3250 == null) return
             val x = mapX(p.x, tile)
             val y0 = mapY(p.y, tile)
-            val y1 = mapY(pupilXBottom3250, tile)
-            val bottomX3250=metricBottom3250?.let {mapX(it.x,tile)}?:x
-            c.drawLine(x, y0, bottomX3250, y1, paintOrange)
-            c.drawLine(bottomX3250 - 16f, y1, bottomX3250 + 16f, y1, paintOrange)
+            val y1 = mapY(verticalBottomY3250, tile)
+            c.drawLine(x, y0, x, y1, paintOrange)
+            c.drawLine(x - 16f, y1, x + 16f, y1, paintOrange)
         }
         if(metrics.heightOdMm.isFinite()) drawHeight(tileOd.pupil, tileOd.rimBottomY, tileOd)
         if(metrics.heightOiMm.isFinite()) drawHeight(tileOi.pupil, tileOi.rimBottomY, tileOi)
