@@ -81,7 +81,7 @@ object LaboratoryOrderExporter3250 {
         val omaText3250=buildOma3250(result3250,work3250,order3250,sourceFil3250)
         val corrected3250=finalResult3250(result3250,work3250)
         val folder3250=File(ctx3250.cacheDir,"laboratory_order_3250").apply {mkdirs()}
-        val oma3250=File(folder3250,order3250+".oma")
+        val oma3250=File(folder3250,order3250+".OMA")
         try {
             oma3250.writeText(omaText3250,Charsets.US_ASCII)
             val pdf3250=DnpPdfExporter3250.create3250(
