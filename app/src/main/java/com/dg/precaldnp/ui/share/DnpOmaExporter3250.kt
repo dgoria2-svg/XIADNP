@@ -1,6 +1,7 @@
 package com.dg.precaldnp.ui.share
 
 import android.content.Context
+import android.util.Log
 import com.dg.precaldnp.model.MeasurementResult
 import java.io.File
 import java.util.Locale
@@ -43,7 +44,9 @@ object DnpOmaExporter3250 {
 
             file3250
 
-        } catch (_: Throwable) {
+        } catch (t3250: Throwable) {
+            // Never hide the reason why the final OMA could not be generated.
+            Log.e("DNP_OMA_EXPORT3250", "create_failed order=$safeOrder3250 fallback=false", t3250)
             runCatching { file3250.delete() }
             null
         }
