@@ -46,6 +46,14 @@ Fecha: 2026-11-16. No publicar sin recorrido físico y verificaciones siguientes
 - No se cambió código óptico, MediaPipe API, captura, métricas, FIL, ni Firebase. El AAB de Google Play y la prueba cerrada no fueron modificados por esta rama experimental.
 - **Estado: pendiente de compilar `assembleR8Qa` e instalar en teléfono.** Esperar `status=OK` de ambos landmarker, ausencia de `SIGABRT`, distancia y resultado de medición real; después inspeccionar métricas de DEX con `android analyze` del AAB. No subir a Play antes de validar.
 
+## Incidente cuarto R8 — 2026-11-17 09:38: ajuste manual BOX vuelve a Resultados Precal
+- Usuario confirma: medición facial DNP COMPLETA, `ResultsActivity` muestra resultados; al tocar `Ajuste del BOX`, vuelve inesperadamente a `ResultsPrecalActivity`. **NO** clasificar como fallo de detección de pupilas o cálculo DNP.
+- Inspección de rutas: `ResultsActivity.kt` líneas 196–214 verifica snapshot existente, emite `box_ajuste_abierto` y lanza `ManualBoxActivity3250` con `EXTRA_SESSION_3250` (ruta archivo) y `EXTRA_ORIGINAL_RESULT_3250` (`MeasurementResult` Parcelable). El código no ordena navegar a Resultados Precal.
+- `ManualBoxActivity3250.kt` líneas 94–111 descomprime la sesión con `ManualBoxSession3250.load(snapshot)` y lee `getParcelableExtra(...,MeasurementResult::class.java)`. Un error de `Parcelable`, lectura GZIP o un `onCreate` que termine requiere traza de la pulsación concreta para discriminarse.
+- El registro aportado `Texto pegado(20261117-123817).txt`, 134 líneas, cubre 09:37:50–09:37:56 únicamente `ResultsPrecalActivity` tras el retorno; **no** contiene evento de ajuste ni excepción. NO permite diagnosticar la causa concreta. El anterior `SIGABRT` de MediaPipe no explica por sí solo este síntoma.
+- No aplicar reglas ProGuard hipotéticas ni cambios del BOX hasta registrar `logcat` del toque. Para capturar, limpiar `adb logcat -c` desde pantalla de resultados DNP, tocar `Ajuste del BOX` y extraer `adb logcat -d -b main -b system -b crash -v threadtime`.
+- Estado: **BLOQUEANTE PARA ACEPTAR R8**; DNP resultado exitoso reportado, ajuste BOX no funcional, pendiente stack trace. No mezclar rama en Play ni alterar pruebas cerradas.
+
 ## Primera compilación, solo en PC Windows
 1. Mantener copias del estado anterior antes de cambiar rama; **no ejecutar `git restore` sobre cambios no examinados**.
 2. `git status`; `git fetch origin`; `git switch experiment/release-r8-v102-20261116`; `git pull --ff-only origin experiment/release-r8-v102-20261116`.
