@@ -27,7 +27,7 @@ object DnpOmaExporter3250 {
             }
 
         // One machine-ready filename, no RAW / DNP / estimation suffixes.
-        val file3250 = File(dir3250, "${safeOrder3250}.oma")
+        val file3250 = File(dir3250, "${safeOrder3250}.OMA")
 
         return try {
             val oma3250 =
