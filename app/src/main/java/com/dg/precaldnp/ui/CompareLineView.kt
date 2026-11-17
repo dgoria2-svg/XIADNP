@@ -175,10 +175,16 @@ class CompareLineView @JvmOverloads constructor(
 
         if (shapeW3250 <= 0f || shapeH3250 <= 0f) return
 
+        // Keep visible FIL contours below the floating captured-lens selector.
+        // Display coordinates only: do not change measured or exported FIL.
+        val usableTop3250 = paddingTop.toFloat().coerceIn(0f, viewH3250 * 0.5f)
+        val usableH3250 = viewH3250 - usableTop3250 - paddingBottom
+        if (usableH3250 <= 2f * margin3250) return
+
         val scale3250 =
             0.9f * min(
                 (halfW3250 - 2f * margin3250) / shapeW3250,
-                (viewH3250 - 2f * margin3250) / shapeH3250
+                (usableH3250 - 2f * margin3250) / shapeH3250
             )
 
         val odScreenCenterX3250 =
@@ -188,7 +194,7 @@ class CompareLineView @JvmOverloads constructor(
             halfW3250 + halfW3250 / 2f
 
         val screenCenterY3250 =
-            viewH3250 / 2f
+            usableTop3250 + usableH3250 / 2f
 
         drawLens3250(
             canvas3250 = canvas,
