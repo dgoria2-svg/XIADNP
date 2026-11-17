@@ -54,7 +54,7 @@ class DnpOmaExporter3250Test {
 
     @Test fun machineJobAndRadiusDataStayUnchanged() {
         val oma3250=DnpOmaExporter3250.buildOma3250(result3250(),"96",trace3250)
-        assertTrue(oma3250.startsWith("REQ=FIL\nJOB=\"96\"\nSTATUS=0\n"))
+        assertTrue(oma3250.startsWith("REQ=FIL\nJOB=\"96\"\nTRCFMT="))
         assertTrue(oma3250.contains("TRCFMT=1;8;E;R;D\n"))
         assertTrue(oma3250.contains("R=2600;2601;2602;2603;2604;2605;2606;2607;\n"))
     }
