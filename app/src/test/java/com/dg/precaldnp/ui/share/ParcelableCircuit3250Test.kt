@@ -2,6 +2,8 @@ package com.dg.precaldnp.ui.share
 
 import android.content.Intent
 import android.graphics.PointF
+import android.net.Uri
+import android.os.Bundle
 import android.os.Parcel
 import android.os.Parcelable
 import com.dg.precaldnp.model.MeasurementResult
@@ -103,6 +105,49 @@ class ParcelableCircuit3250Test {
         assertTrue(oma3250.contains("BRGSIZ=18"))
         assertTrue(oma3250.contains("DBL=16.8"))
         assertTrue(oma3250.contains("R=2600;2601;2602;2603;2604;2605;2606;2607;"))
+    }
+
+    @Test fun savedResultsStateAndPdfOmaShareUrisPreserveTheirParcelable3250() {
+        val saved3250 = Bundle().apply {
+            putParcelable("state_result", measured3250())
+            putParcelable("state_auto_base_3250", measured3250())
+        }
+        val stateParcel3250 = Parcel.obtain()
+        try {
+            stateParcel3250.writeBundle(saved3250)
+            stateParcel3250.setDataPosition(0)
+            val restored3250 = requireNotNull(
+                stateParcel3250.readBundle(MeasurementResult::class.java.classLoader)
+            )
+            val result3250 = requireNotNull(
+                restored3250.getParcelable("state_result", MeasurementResult::class.java)
+            )
+            assertEquals(30.2, result3250.dnpOdMm, 0.0001)
+        } finally {
+            stateParcel3250.recycle()
+        }
+
+        // PDF and OMA travel as framework Uri Parcelables in ACTION_SEND_MULTIPLE;
+        // the files themselves are built before this step, not serialized here.
+        val fileUris3250 = arrayListOf(
+            Uri.parse("content://com.dg.precaldnp.uitest.fileprovider/pdf/96.pdf"),
+            Uri.parse("content://com.dg.precaldnp.uitest.fileprovider/oma/96.oma")
+        )
+        val outgoing3250 = Intent(Intent.ACTION_SEND_MULTIPLE).apply {
+            putParcelableArrayListExtra(Intent.EXTRA_STREAM, fileUris3250)
+        }
+        val parcel3250 = Parcel.obtain()
+        try {
+            outgoing3250.writeToParcel(parcel3250, 0)
+            parcel3250.setDataPosition(0)
+            val incoming3250 = Intent.CREATOR.createFromParcel(parcel3250)
+            val restoredUris3250 = requireNotNull(
+                incoming3250.getParcelableArrayListExtra(Intent.EXTRA_STREAM, Uri::class.java)
+            )
+            assertEquals(fileUris3250, restoredUris3250)
+        } finally {
+            parcel3250.recycle()
+        }
     }
 
     @Test fun shapeTraceAndPrecalMetricsSurvivePrecalToDnp3250() {
