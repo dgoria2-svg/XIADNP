@@ -132,6 +132,18 @@ try {
                 }
             }
             $aab = Get-Item -LiteralPath $aabPath
+            if ($builtThisRun -and $blockers.Count -eq 0) {
+                # A successful but UNSIGNED Gradle build is still valid evidence
+                # for compilation, unit tests, lint and R8. Store that separately
+                # so Android Studio can sign the same release candidate later.
+                New-Item -Path $reportDir -ItemType Directory -Force | Out-Null
+                $commit | Set-Content -LiteralPath $candidateMarker -Encoding UTF8
+                Note "PASS: Tests + lint + R8 AAB compiled for this commit; signing still required"
+            }
+            if ($InspectOnly -and (Test-Path -LiteralPath $candidateMarker -PathType Leaf) -and
+                $aab.LastWriteTimeUtc -le (Get-Item -LiteralPath $candidateMarker).LastWriteTimeUtc) {
+                Block "Selected AAB predates successful build gate; sign a NEW release bundle after the validated build"
+            }
             Note ("AAB: " + $aab.FullName)
             Note ("AAB bytes: " + $aab.Length)
             Note ("AAB SHA256: " + (Get-FileHash -LiteralPath $aabPath -Algorithm SHA256).Hash)
@@ -161,7 +173,12 @@ try {
                 # Jarsigner may return exit 0 for UNSIGNED jars. Require
                 # affirmative 'jar verified.' and exit 0. The upload key
                 # identity must also be checked independently in Play Console.
-                $verifyText = (& $jarsigner.FullName -verify $aabPath 2>&1 | Out-String)
+                $jarsignerPath = if ($jarsigner -is [System.IO.FileInfo]) {
+                    $jarsigner.FullName
+                } else {
+                    $jarsigner.Source
+                }
+                $verifyText = (& $jarsignerPath -verify $aabPath 2>&1 | Out-String)
                 $verifyExit = $LASTEXITCODE
                 if ($verifyExit -eq 0 -and $verifyText -match 'jar verified\.') {
                     Note "PASS: AAB signed-archive integrity (upload key identity still requires Play Console)"
@@ -169,11 +186,7 @@ try {
                     Block "AAB not verified as signed (not suitable for Play upload); use registered upload keystore in Android Studio"
                 }
             }
-            if ($builtThisRun -and $blockers.Count -eq 0) {
-                New-Item -Path $reportDir -ItemType Directory -Force | Out-Null
-                $commit | Set-Content -LiteralPath $candidateMarker -Encoding UTF8
-                Note "PASS: Full gate marker stored for current commit"
-            }
+
         }
     } else {
         Note "SKIP: AAB inspection; prior Gradle/configuration blockers. Never trust a stale release bundle."
