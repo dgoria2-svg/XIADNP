@@ -3,7 +3,7 @@
 
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 import org.jetbrains.kotlin.gradle.tasks.KotlinCompile
-import org.gradle.api.tasks.Copy
+import org.gradle.api.tasks.Sync
 import org.gradle.api.tasks.testing.Test
 
 plugins {
@@ -92,19 +92,31 @@ tasks.withType<KotlinCompile>().configureEach {
 }
 
 
-// Robolectric SDK 29 (pinned tests), 33 (Parcelable handoffs) and
-// 34 (Robolectric 4.13 default for unpinned tests targeting Android 36).
-// Resolve their preinstrumented Android frameworks with Gradle's configured
-// Maven repositories. Robolectric's own MavenArtifactFetcher bypasses that
-// configuration and has failed on the Windows JVM certificate chain.
-// Do not disable TLS validation, skip tests or change production Parcelables.
-val robolectricSdkJars3250 = configurations.create("robolectricSdkJars3250") {
-    isCanBeConsumed = false
-    isCanBeResolved = true
-    isTransitive = false
+// Robolectric 4.13 requires instrumented SDKs for API 29, 33 and 34.
+// IMPORTANT: each version must be resolved using its OWN Gradle configuration.
+// A single configuration resolves the same module to only one selected version,
+// leaving the other Robolectric SDK jars missing even when dependencies are listed.
+val robolectricSdkVersions3250 = listOf(
+    "10-robolectric-5803371-i6", // API 29
+    "13-robolectric-9030017-i6", // API 33 - ParcelableCircuit3250Test
+    "14-robolectric-10818077-i6" // API 34 - unpinned Robolectric tests
+)
+val robolectricSdkConfigurations3250 = robolectricSdkVersions3250.mapIndexed { index3250, version3250 ->
+    configurations.create("robolectricSdkJar${index3250}3250") {
+        isCanBeConsumed = false
+        isCanBeResolved = true
+        isTransitive = false
+    }.also { configuration3250 ->
+        dependencies.add(
+            configuration3250.name,
+            "org.robolectric:android-all-instrumented:$version3250"
+        )
+    }
 }
-val prefetchRobolectricSdkJars3250 by tasks.registering(Copy::class) {
-    from(robolectricSdkJars3250)
+// Sync removes any stale i4 artifacts, but only inside this dedicated build
+// output. Do not modify Gradle's shared cache or the production application.
+val prefetchRobolectricSdkJars3250 by tasks.registering(Sync::class) {
+    from(robolectricSdkConfigurations3250)
     into(layout.buildDirectory.dir("robolectric-sdk-jars-3250"))
 }
 tasks.withType<Test>().configureEach {
@@ -116,9 +128,6 @@ tasks.withType<Test>().configureEach {
 }
 
 dependencies {
-    add("robolectricSdkJars3250", "org.robolectric:android-all-instrumented:10-robolectric-5803371-i6")
-    add("robolectricSdkJars3250", "org.robolectric:android-all-instrumented:13-robolectric-9030017-i6")
-    add("robolectricSdkJars3250", "org.robolectric:android-all-instrumented:14-robolectric-10818077-i6")
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.robolectric:robolectric:4.13")
     implementation("com.android.billingclient:billing-ktx:9.1.0")
