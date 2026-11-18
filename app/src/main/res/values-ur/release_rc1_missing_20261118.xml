@@ -1,0 +1,110 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="lab_open_button">لیبارٹری کا آرڈر مکمل کریں</string>
+    <string name="lab_share_oma_pdf">OMA اور PDF شیئر کریں</string>
+    <string name="lab_bridge_nominal">درج کردہ فریم برج</string>
+    <string name="lab_ocht">بصری اونچائی</string>
+    <string name="lab_seg_height">سیگمنٹ کی اونچائی</string>
+    <string name="lab_optional_hint">—</string>
+    <string name="lab_auto_prefill_note">ہر آنکھ کا PD اور بصری اونچائی آخری پیمائش سے خود بخود درج ہوتے ہیں اور انہیں دستی طور پر درست کیا جا سکتا ہے۔ SEGHT الگ سیگمنٹ اونچائی ہے۔</string>
+    <string name="lab_manual_needed_note">غیر تصدیق شدہ یا غیر دستیاب پیمائشیں خالی رہیں گی۔ ضرورت ہو تو آرڈر بنانے سے پہلے خود درج کریں۔</string>
+    <string name="lab_export_error">آرڈر نہیں بن سکا۔ قدریں، حقیقی برج اور FIL کی شکل چیک کریں۔</string>
+    <string name="lab_measure_invalid">ہر آنکھ کا PD اور اونچائیاں درست مثبت اعداد ہونے چاہییں۔</string>
+    <string name="lab_lab_order_title">لیبارٹری کا آرڈر</string>
+    <string name="lab_lab_order_subtitle">نسخہ، پیمائشیں اور کام کی تفصیل</string>
+    <string name="lab_oma_appendix_title">تکنیکی ضمیمہ: مکمل OMA فائل</string>
+    <string name="lab_oma_appendix_note">اس آرڈر کے لیے تیار کردہ OMA فائل کا مکمل متن۔</string>
+    <string name="lab_eye_unavailable">پیمائش دستیاب نہیں</string>
+    <string name="lab_dnp">ہر آنکھ کا PD</string>
+    <string name="lab_pdf_photo">چہرے کی تصویر</string>
+    <string name="lab_pdf_fil_preview">FIL — خاکہ (اصل پیمانے پر نہیں)</string>
+    <string name="lab_pdf_vertex_abbr">ورٹیکس فاصلہ دائیں/بائیں</string>
+    <string name="lab_pdf_diam">قابلِ استعمال قطر</string>
+    <string name="lab_pdf_eye">آنکھ</string>
+    <string name="lab_pdf_subtitle">پیمائش اور لیبارٹری آرڈر</string>
+    <string name="lab_pdf_rx_title">لیبارٹری کے لیے نسخہ اور پیمائشیں</string>
+    <string name="lab_pdf_footer">Precal DNP · پیمائش اور آپٹیکل لیبارٹری آرڈر کی رپورٹ</string>
+    <string name="lab_pdf_job">کام</string>
+    <string name="print_first_welcome" formatted="false">A4 ٹیمپلیٹ تیار کریں</string>
+    <string name="print_first_title" formatted="false">تصویر لینے سے پہلے کیلیبریشن شیٹ پرنٹ کریں۔</string>
+    <string name="print_first_card_title" formatted="false">A4 کیپچر شیٹ · 100 ملی میٹر حوالہ</string>
+    <string name="print_first_hint" formatted="false">لینس اور فریم کی تصویر کے لیے وہی Precal شیٹ استعمال کریں۔ فون سے پرنٹ کریں یا PDF کمپیوٹر یا پرنٹر کو شیئر کریں۔</string>
+    <string name="print_first_print_note" formatted="false">صفحے کے مطابق سائز بدلے بغیر اصل سائز اور 100 % اسکیل پر پرنٹ کریں۔ رولر سے دیکھیں کہ حوالہ بالکل 100 ملی میٹر ہے۔</string>
+    <string name="print_first_print" formatted="false">A4 شیٹ پرنٹ کریں</string>
+    <string name="print_first_share" formatted="false">پرنٹنگ کے لیے PDF شیئر کریں</string>
+    <string name="print_first_ready" formatted="false">میرے پاس پرنٹ شدہ شیٹ ہے</string>
+    <string name="print_first_print_error" formatted="false">پرنٹنگ سروس نہیں کھل سکی۔</string>
+    <string name="print_first_prepare_error" formatted="false">PDF تیار نہیں ہو سکا۔</string>
+    <string name="print_first_share_error" formatted="false">PDF شیئر کرنے کے لیے ایپ دستیاب نہیں۔</string>
+    <string name="plans_play_loading">Google Play سے قیمتیں حاصل کی جا رہی ہیں…</string>
+    <string name="plans_play_unavailable">دستیاب نہیں</string>
+    <string name="plans_play_partial">Google Play نے صرف چند منصوبے واپس کیے؛ باقی دستیاب نہیں۔</string>
+    <string name="plans_play_error">Google Play سے قیمتیں حاصل نہیں ہو سکیں۔</string>
+    <string name="v6_my_laboratories">میری لیبارٹریاں</string>
+    <string name="v6_labs_help">ہر لیبارٹری کو اس کے دیے گئے کسٹمر کوڈ کے ساتھ محفوظ کریں۔ کام شیئر کرتے وقت یہ کوڈ OMA فائل میں شامل ہوتا ہے۔</string>
+    <string name="v6_add_lab">+ لیبارٹری شامل کریں</string>
+    <string name="v6_no_labs">ابھی کوئی لیبارٹری شامل نہیں کی۔</string>
+    <string name="v6_no_labs_work">ابھی کوئی لیبارٹری درج نہیں۔ اپنے کسٹمر کوڈ کے ساتھ کام بھیجنے کے لیے ایک شامل کریں۔</string>
+    <string name="v6_customer_fmt">کسٹمر %1$s</string>
+    <string name="v6_edit">ترمیم کریں</string>
+    <string name="v6_delete_lab_title">لیبارٹری حذف کریں</string>
+    <string name="v6_delete_lab_message">کیا %1$s کو حذف کریں؟</string>
+    <string name="v6_delete">حذف کریں</string>
+    <string name="v6_cancel">منسوخ کریں</string>
+    <string name="v6_lab_name_hint">لیبارٹری کا نام</string>
+    <string name="v6_client_code_hint">میرا کسٹمر کوڈ</string>
+    <string name="v6_add_lab_title">لیبارٹری شامل کریں</string>
+    <string name="v6_edit_lab_title">لیبارٹری میں ترمیم کریں</string>
+    <string name="v6_save">محفوظ کریں</string>
+    <string name="v6_name_required">نام درج کریں</string>
+    <string name="v6_duplicate_lab">یہ لیبارٹری پہلے سے موجود ہے</string>
+    <string name="v6_work_title">کام کی تفصیلات مکمل کریں</string>
+    <string name="v6_laboratories">لیبارٹریاں</string>
+    <string name="v6_job_label">کام</string>
+    <string name="v6_vision_label">نظر</string>
+    <string name="v6_frame_label">فریم</string>
+    <string name="v6_bridge_label">برج (ملی میٹر)</string>
+    <string name="v6_bridge_hint">16.1</string>
+    <string name="v6_bridge_required">فریم کے برج کی پیمائش درج کریں (ملی میٹر)</string>
+    <string name="v6_bridge_invalid">برج 10 سے 30 ملی میٹر کے درمیان ہونا چاہیے۔</string>
+    <string name="v6_scroll_to_share">شیئر کرنے سے پہلے تمام معلومات دیکھیں</string>
+    <string name="v6_sphere">SPH</string>
+    <string name="v6_cylinder">CYL</string>
+    <string name="v6_axis">محور</string>
+    <string name="v6_prism">پرزم</string>
+    <string name="v6_base">بیس</string>
+    <string name="v6_add">ADD</string>
+    <string name="v6_ipd">PD</string>
+    <string name="v6_seg_height">اونچائی</string>
+    <string name="v6_lens_hint">لینس / نوٹ (مثلاً Blue Cut Stock)</string>
+    <string name="v6_share_oma">OMA شیئر کریں</string>
+    <string name="v6_no_shape">کام کی شکل نہیں ملی</string>
+    <string name="v6_clear">صاف کریں</string>
+    <string name="v6_share_subject">Precal DNP - کام %1$s</string>
+    <string name="v6_share_chooser">OMA شیئر کریں</string>
+    <string name="v6_oma_error">OMA فائل نہیں بن سکی</string>
+    <string name="v6_base_invalid">بیس 0 سے 359° کے درمیان ہونا چاہیے</string>
+    <string name="v6_axis_invalid">محور 0 سے 180° کے درمیان ہونا چاہیے</string>
+    <string name="v6_od">OD</string>
+    <string name="v6_oi">OS</string>
+    <string name="v6_job_lenses_only">صرف لینس</string>
+    <string name="v6_job_with_frame">فریم کے ساتھ</string>
+    <string name="v6_vision_single">سنگل وژن</string>
+    <string name="v6_vision_bifocal">بائی فوکل</string>
+    <string name="v6_vision_multifocal">ملٹی فوکل</string>
+    <string name="v6_vision_occupational">کام کے لیے</string>
+    <string name="v6_frame_full_rim">مکمل رم</string>
+    <string name="v6_frame_grooved">گروو والا</string>
+    <string name="v6_frame_drilled">ڈرل شدہ</string>
+    <string name="v6_frame_safety">حفاظتی</string>
+    <string name="v6_complete_work_data_button">کام کی تفصیلات مکمل کریں</string>
+    <string name="v6_open_work_error">کام کی معلومات نہیں کھل سکیں</string>
+    <string name="v6_order_first">پہلے آرڈر نمبر درج کریں</string>
+    <string name="v6_prepare_shape_error">کام کی آخری شکل تیار نہیں ہو سکی</string>
+    <string name="v6_section_laboratory">لیبارٹری</string>
+    <string name="v6_section_prescription">نسخہ</string>
+    <string name="v6_lens_label">لینس / نوٹ</string>
+    <string name="v6_lab_name_example">مثلاً: سنٹرل آپٹکس</string>
+    <string name="v6_client_code_help">وہ نمبر جس سے لیبارٹری آپ کی شناخت کرتی ہے۔ معلوم نہ ہو تو 0 رکھیں۔</string>
+    <string name="v6_order_label">آرڈر</string>
+</resources>
