@@ -116,9 +116,9 @@ tasks.withType<Test>().configureEach {
 }
 
 dependencies {
-    add("robolectricSdkJars3250", "org.robolectric:android-all-instrumented:10-robolectric-5803371-i4")
-    add("robolectricSdkJars3250", "org.robolectric:android-all-instrumented:13-robolectric-9030017-i4")
-    add("robolectricSdkJars3250", "org.robolectric:android-all-instrumented:14-robolectric-10818077-i4")
+    add("robolectricSdkJars3250", "org.robolectric:android-all-instrumented:10-robolectric-5803371-i6")
+    add("robolectricSdkJars3250", "org.robolectric:android-all-instrumented:13-robolectric-9030017-i6")
+    add("robolectricSdkJars3250", "org.robolectric:android-all-instrumented:14-robolectric-10818077-i6")
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.robolectric:robolectric:4.13")
     implementation("com.android.billingclient:billing-ktx:9.1.0")
