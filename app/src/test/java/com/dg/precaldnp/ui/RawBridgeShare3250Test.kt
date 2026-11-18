@@ -19,21 +19,22 @@ class RawBridgeShare3250Test {
         puenteOmaFisicoMm3250 = if (raw.isFinite()) 16.0 else Double.NaN,
         bridgeSource3250 = "XY_MIRROR_ESTIMATE", metricZFactor3250 = 1.05)
 
-    private val fil = "TRCFMT=1;4;U;R;F\nR=1000;1000;1000;1000\n"
+    // Uneven-angular DCS tracings MUST include A= for each radius; otherwise\n    // the production exporter correctly rejects the file instead of inventing angles.\n    private val fil = "TRCFMT=1;4;U;R;F\nR=1000;1000;1000;1000\nA=0;9000;18000;27000\n"
 
     @Test fun omaNameIsExactlyNumericJobAndRawFilMetadataIsPreserved() {
         val file = requireNotNull(DnpOmaExporter3250.create3250(
             RuntimeEnvironment.getApplication(), result(), "5", fil))
         try {
             val lines = file.readLines()
-            assertEquals("5.oma", file.name)
+            assertEquals("5.OMA", file.name)
             assertFalse(file.name.contains("RAW", ignoreCase = true))
             assertEquals("JOB=\"5\"", lines.single { it.startsWith("JOB=") })
             // DBL remains the source FIL geometry, never a re-scaled picture.
-            assertEquals("DBL=16.00", lines.single { it.startsWith("DBL=") })
+            assertEquals("DBL=16.0", lines.single { it.startsWith("DBL=") })
             assertEquals("IPD=32.00;", lines.single { it.startsWith("IPD=") })
             assertTrue(lines.contains("TRCFMT=1;4;U;R;F"))
             assertTrue(lines.contains("R=1000;1000;1000;1000"))
+            assertTrue(lines.contains("A=0;9000;18000;27000"))
         } finally { file.delete() }
     }
 
@@ -48,9 +49,15 @@ class RawBridgeShare3250Test {
         val file = requireNotNull(DnpOmaExporter3250.create3250(
             RuntimeEnvironment.getApplication(), result(), "0005", fil))
         try {
-            assertEquals("0005.oma", file.name)
+            assertEquals("0005.OMA", file.name)
             assertTrue(file.readLines().contains("JOB=\"0005\""))
         } finally { file.delete() }
+    }
+
+    @Test fun unevenAngleFilWithoutAnglesIsRejectedInsteadOfFabricated() {
+        val malformed = "TRCFMT=1;4;U;R;F\nR=1000;1000;1000;1000\n"
+        assertNull(DnpOmaExporter3250.create3250(
+            RuntimeEnvironment.getApplication(), result(), "5", malformed))
     }
 
     @Test fun rejectsNonNumericJobInsteadOfInventingFileName() {
