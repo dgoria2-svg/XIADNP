@@ -1,0 +1,55 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="lab_open_button">Compléter la commande au laboratoire</string>
+    <string name="lab_share_oma_pdf">Partager OMA + PDF</string>
+    <string name="lab_bridge_nominal">Pont déclaré</string>
+    <string name="lab_ocht">Hauteur optique</string>
+    <string name="lab_seg_height">Hauteur du segment</string>
+    <string name="lab_optional_hint">—</string>
+    <string name="lab_auto_prefill_note">La DNP et la hauteur optique proviennent de la mesure finale et peuvent être corrigées. SEGHT est une hauteur de segment indépendante.</string>
+    <string name="lab_manual_needed_note">Les mesures non validées ou indisponibles restent vides. Renseignez-les au besoin avant de créer la commande.</string>
+    <string name="lab_export_error">Impossible de créer la commande. Vérifiez les valeurs, le pont physique et le tracé FIL.</string>
+    <string name="lab_measure_invalid">La DNP et les hauteurs doivent être des nombres positifs valides.</string>
+    <string name="lab_lab_order_title">Commande au laboratoire</string>
+    <string name="lab_lab_order_subtitle">Ordonnance, mesures et détails du travail</string>
+    <string name="lab_oma_appendix_title">Annexe technique : fichier OMA complet</string>
+    <string name="lab_oma_appendix_note">Transcription complète du fichier OMA généré pour cette commande.</string>
+    <string name="lab_eye_unavailable">Aucune mesure</string>
+    <string name="lab_dnp">DNP</string>
+    <string name="lab_pdf_photo">Photo du visage</string>
+    <string name="lab_pdf_fil_preview">FIL – vue schématique (hors échelle)</string>
+    <string name="lab_pdf_vertex_abbr">Distance au sommet OD/OG</string>
+    <string name="lab_pdf_diam">Diamètre utile</string>
+    <string name="lab_pdf_eye">Œil</string>
+    <string name="lab_pdf_subtitle">Mesures et commande au laboratoire</string>
+    <string name="lab_pdf_rx_title">ORDONNANCE ET MESURES POUR LE LABORATOIRE</string>
+    <string name="lab_pdf_footer">Precal DNP · Rapport de mesures et commande optique</string>
+    <string name="lab_pdf_job">TRAVAIL</string>
+    <string name="print_first_welcome" formatted="false">Préparez votre modèle A4</string>
+    <string name="print_first_title" formatted="false">Avant la capture, imprimez la feuille de calibration.</string>
+    <string name="print_first_card_title" formatted="false">Feuille de capture A4 · repère de 100 mm</string>
+    <string name="print_first_hint" formatted="false">Utilisez la même feuille Precal pour photographier le verre et la monture. Imprimez-la depuis le téléphone ou partagez le PDF avec un ordinateur ou une imprimante.</string>
+    <string name="print_first_print_note" formatted="false">Imprimez à taille réelle, à 100 %, sans ajuster à la page. Vérifiez à la règle que le repère mesure exactement 100 mm.</string>
+    <string name="print_first_print" formatted="false">Imprimer la feuille A4</string>
+    <string name="print_first_share" formatted="false">Partager le PDF pour impression</string>
+    <string name="print_first_ready" formatted="false">Ma feuille est déjà imprimée</string>
+    <string name="print_first_print_error" formatted="false">Impossible de lancer le service d’impression.</string>
+    <string name="print_first_prepare_error" formatted="false">Impossible de préparer le PDF.</string>
+    <string name="print_first_share_error" formatted="false">Aucune application disponible pour partager le PDF.</string>
+    <string name="plans_play_loading">Chargement des prix Google Play…</string>
+    <string name="plans_play_unavailable">Indisponible</string>
+    <string name="plans_play_partial">Google Play a renvoyé certains forfaits ; les autres sont indisponibles.</string>
+    <string name="plans_play_error">Impossible de récupérer les prix depuis Google Play.</string>
+    <string name="v6_no_labs_work">Aucun laboratoire enregistré. Ajoutez-en un pour envoyer le travail avec votre code client.</string>
+    <string name="v6_bridge_label">Pont (mm)</string>
+    <string name="v6_bridge_hint">16.1</string>
+    <string name="v6_bridge_required">Saisissez le pont de la monture (mm)</string>
+    <string name="v6_bridge_invalid">Le pont doit mesurer entre 10 et 30 mm.</string>
+    <string name="v6_scroll_to_share">Vérifiez toutes les données avant de partager</string>
+    <string name="v6_section_laboratory">Laboratoire</string>
+    <string name="v6_section_prescription">Ordonnance</string>
+    <string name="v6_lens_label">Verre / remarque</string>
+    <string name="v6_lab_name_example">Ex. Optique Centrale</string>
+    <string name="v6_client_code_help">Le numéro avec lequel ce laboratoire vous identifie. Si vous ne le connaissez pas, saisissez 0.</string>
+    <string name="v6_order_label">Commande</string>
+</resources>
