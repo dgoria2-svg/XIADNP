@@ -7,7 +7,7 @@ $ErrorActionPreference = "Stop"
 Set-StrictMode -Version Latest
 $root = (Resolve-Path (Join-Path $PSScriptRoot "..")).Path
 $reportDir = Join-Path $root "app\build\reports\production-candidate"
-$reportPath = Join-Path $reportDir "XIADNP_PLAY_INTERNAL_GATE.txt"
+$reportPath = Join-Path $reportDir $(if ($InspectOnly) { "XIADNP_PLAY_AAB_SIGNATURE_INSPECTION.txt" } else { "XIADNP_PLAY_INTERNAL_GATE.txt" })
 $notes = New-Object System.Collections.Generic.List[string]
 $blockers = New-Object System.Collections.Generic.List[string]
 function Note([string]$line) {
@@ -126,7 +126,10 @@ try {
     Note "EXTERNAL VERIFICATION REQUIRED: upload key certificate and versionCode accepted by Play Console."
     Note "EXTERNAL VERIFICATION REQUIRED: testers install from Play; end-to-end Precal -> Face -> BOX -> Results -> PDF+OMA."
     Note "EXTERNAL VERIFICATION REQUIRED: compare PDF geometry and OMA BRGSIZ/DBL against measured frame."
-    if ($blockers.Count -eq 0) {
+    if ($blockers.Count -eq 0 -and $InspectOnly) {
+        Note "RESULT: SIGNED AAB INSPECTION PASS ONLY; no unit tests or lint were run in this invocation."
+        Note "Do NOT infer full production readiness from InspectOnly."
+    } elseif ($blockers.Count -eq 0) {
         Note "RESULT: LOCAL PASS. This DOES NOT constitute Google Play, Firebase delivery or real-device approval."
     } else {
         Note ("RESULT: BLOCKED - " + $blockers.Count + " local gate item(s). Do NOT upload as approved.")
