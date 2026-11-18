@@ -55,4 +55,16 @@
     <string name="v6_open_work_error">Não foi possível abrir os dados do trabalho</string>
     <string name="v6_order_first">Digite primeiro um número de ordem</string>
     <string name="v6_prepare_shape_error">Não foi possível preparar a forma final do trabalho</string>
+    <string name="v6_no_labs_work">Você ainda não cadastrou um laboratório. Adicione um para enviar o trabalho com seu código de cliente.</string>
+    <string name="v6_bridge_label">Ponte (mm)</string>
+    <string name="v6_bridge_hint">16.1</string>
+    <string name="v6_bridge_required">Informe a ponte da armação (mm)</string>
+    <string name="v6_bridge_invalid">A ponte deve medir entre 10 e 30 mm</string>
+    <string name="v6_scroll_to_share">Revise todos os dados antes de compartilhar</string>
+    <string name="v6_section_laboratory">Laboratório</string>
+    <string name="v6_section_prescription">Receita</string>
+    <string name="v6_lens_label">Lente / observação</string>
+    <string name="v6_lab_name_example">Ex.: Ótica Central</string>
+    <string name="v6_client_code_help">O número que este laboratório usa para identificar você. Se não souber, deixe 0.</string>
+    <string name="v6_order_label">Pedido</string>
 </resources>
