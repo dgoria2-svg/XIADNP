@@ -127,7 +127,12 @@ object PrecalGuidedEvidenceRenderer3250 {
         }
         try {
             val canvas3250=Canvas(overlay3250)
-            val line3250=Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            // Pixel-provenance audit: draw exact MAGENTA at the FIT boundary.
+            // Antialiasing mixed MAGENTA with the underlying CYAN (0xFF40BFFF),
+            // making nominal color labels misleading. This is DISPLAY ONLY;
+            // no mask, radial candidate, FIL geometry or metric is modified.
+            val line3250=Paint().apply {
+                isAntiAlias=false
                 color=Color.MAGENTA;style=Paint.Style.FILL
             }
             val fit3250=frame.fitMaskU83250
