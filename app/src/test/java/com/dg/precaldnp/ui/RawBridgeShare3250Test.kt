@@ -19,7 +19,9 @@ class RawBridgeShare3250Test {
         puenteOmaFisicoMm3250 = if (raw.isFinite()) 16.0 else Double.NaN,
         bridgeSource3250 = "XY_MIRROR_ESTIMATE", metricZFactor3250 = 1.05)
 
-    // Uneven-angular DCS tracings MUST include A= for each radius; otherwise\n    // the production exporter correctly rejects the file instead of inventing angles.\n    private val fil = "TRCFMT=1;4;U;R;F\nR=1000;1000;1000;1000\nA=0;9000;18000;27000\n"
+    // Uneven-angular DCS tracings MUST include A= for each radius; otherwise
+    // the production exporter correctly rejects the file instead of inventing angles.
+    private val fil = "TRCFMT=1;4;U;R;F\nR=1000;1000;1000;1000\nA=0;9000;18000;27000\n"
 
     @Test fun omaNameIsExactlyNumericJobAndRawFilMetadataIsPreserved() {
         val file = requireNotNull(DnpOmaExporter3250.create3250(
