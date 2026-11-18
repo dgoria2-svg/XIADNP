@@ -13,12 +13,12 @@
     <string name="welcome_view_instructions">Duba umarni</string>
     <string name="instructions_title">Yadda ake amfani da Precal DNP</string>
     <string name="instructions_subtitle">Takaitaccen jagora: firam da auna fuska</string>
-    <string name="instructions_step1">Buga jagorar A4 a 100 % sannan ka duba layin 100 mm.</string>
+    <string name="instructions_step1" formatted="false">Buga jagorar A4 a 100 % sannan ka duba layin 100 mm.</string>
     <string name="instructions_step2">Yi launi a gefen Demolens. Sanya ta a da’ira, firam kuma a murabba’in dogo.</string>
     <string name="instructions_step3">Daidaita fararen da’irori. Idan sun koma shuɗi mai haske, hoton farko zai ɗauku kai tsaye ba tare da flash ba.</string>
     <string name="instructions_step4">Sake daidaita da’irorin domin hoto na biyu ta atomatik, tare da flash.</string>
     <string name="instructions_step5">Duba ma’aunin da ke allon.</string>
-    <string name="instructions_body">Buga jagorar A4 a 100 % sannan ka duba layin 100 mm. Yi launi a gefen Demolens. Sanya ta a da’ira, firam kuma a murabba’in dogo. Daidaita fararen da’irori. Idan sun koma shuɗi mai haske, hoton farko zai ɗauku kai tsaye ba tare da flash ba. Sake daidaita da’irorin domin hoto na biyu ta atomatik, tare da flash. Duba ma’aunin da ke allon. Shigar da lambar aiki. Ɗauki hoton fuskar mara lafiya da firam a yadda ake sakawa. Duba BOX kuma gyara idan ya dace. Cika bayanan oda idan ana so. Raba fayilolin OMA da PDF.</string>
+    <string name="instructions_body" formatted="false">Buga jagorar A4 a 100 % sannan ka duba layin 100 mm. Yi launi a gefen Demolens. Sanya ta a da’ira, firam kuma a murabba’in dogo. Daidaita fararen da’irori. Idan sun koma shuɗi mai haske, hoton farko zai ɗauku kai tsaye ba tare da flash ba. Sake daidaita da’irorin domin hoto na biyu ta atomatik, tare da flash. Duba ma’aunin da ke allon. Shigar da lambar aiki. Ɗauki hoton fuskar mara lafiya da firam a yadda ake sakawa. Duba BOX kuma gyara idan ya dace. Cika bayanan oda idan ana so. Raba fayilolin OMA da PDF.</string>
     <string name="instructions_download_pdf">Jagorar Duba/Bugawa</string>
     <string name="instructions_share_pdf">Raba jagorar</string>
     <string name="instructions_accept">Karɓa</string>
