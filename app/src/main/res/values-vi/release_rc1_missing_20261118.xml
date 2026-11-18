@@ -1,0 +1,55 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="lab_open_button">Hoàn tất đơn đặt hàng phòng kính</string>
+    <string name="lab_share_oma_pdf">Chia sẻ OMA + PDF</string>
+    <string name="lab_bridge_nominal">Cầu kính đã khai báo</string>
+    <string name="lab_ocht">Chiều cao quang học</string>
+    <string name="lab_seg_height">Chiều cao phân đoạn</string>
+    <string name="lab_optional_hint">—</string>
+    <string name="lab_auto_prefill_note">PD từng mắt và chiều cao quang học được điền từ kết quả đo cuối cùng và có thể sửa thủ công. SEGHT là chiều cao phân đoạn riêng.</string>
+    <string name="lab_manual_needed_note">Các phép đo chưa xác thực hoặc không có sẽ để trống. Hãy nhập thủ công nếu cần trước khi tạo đơn.</string>
+    <string name="lab_export_error">Không thể tạo đơn. Kiểm tra giá trị, cầu kính thực tế và hình dạng FIL.</string>
+    <string name="lab_measure_invalid">PD từng mắt và chiều cao phải là số dương hợp lệ.</string>
+    <string name="lab_lab_order_title">Đơn hàng phòng kính</string>
+    <string name="lab_lab_order_subtitle">Đơn kính, số đo và thông tin công việc</string>
+    <string name="lab_oma_appendix_title">Phụ lục kỹ thuật: tệp OMA đầy đủ</string>
+    <string name="lab_oma_appendix_note">Toàn bộ nội dung tệp OMA được tạo cho đơn hàng này.</string>
+    <string name="lab_eye_unavailable">Chưa có số đo</string>
+    <string name="lab_dnp">PD từng mắt</string>
+    <string name="lab_pdf_photo">Ảnh khuôn mặt</string>
+    <string name="lab_pdf_fil_preview">FIL – hình minh họa sơ đồ (không đúng tỷ lệ)</string>
+    <string name="lab_pdf_vertex_abbr">Khoảng cách đỉnh phải/trái</string>
+    <string name="lab_pdf_diam">Đường kính sử dụng</string>
+    <string name="lab_pdf_eye">Mắt</string>
+    <string name="lab_pdf_subtitle">Số đo và đơn hàng phòng kính</string>
+    <string name="lab_pdf_rx_title">ĐƠN KÍNH VÀ SỐ ĐO CHO PHÒNG KÍNH</string>
+    <string name="lab_pdf_footer">Precal DNP · Báo cáo đo và đặt hàng phòng kính</string>
+    <string name="lab_pdf_job">MÃ VIỆC</string>
+    <string name="print_first_welcome" formatted="false">Chuẩn bị mẫu A4</string>
+    <string name="print_first_title" formatted="false">Trước khi chụp, cần in tờ hiệu chuẩn.</string>
+    <string name="print_first_card_title" formatted="false">Tờ chụp A4 · mốc tham chiếu 100 mm</string>
+    <string name="print_first_hint" formatted="false">Dùng cùng tờ Precal để chụp tròng kính và gọng. In trực tiếp từ điện thoại hoặc chia sẻ PDF với máy tính hay máy in.</string>
+    <string name="print_first_print_note" formatted="false">In đúng kích thước, tỷ lệ 100 %, không co giãn vừa trang. Dùng thước kiểm tra mốc tham chiếu chính xác 100 mm.</string>
+    <string name="print_first_print" formatted="false">In tờ A4</string>
+    <string name="print_first_share" formatted="false">Chia sẻ PDF để in</string>
+    <string name="print_first_ready" formatted="false">Tôi đã in tờ mẫu</string>
+    <string name="print_first_print_error" formatted="false">Không thể mở dịch vụ in.</string>
+    <string name="print_first_prepare_error" formatted="false">Không thể chuẩn bị PDF.</string>
+    <string name="print_first_share_error" formatted="false">Không có ứng dụng để chia sẻ PDF.</string>
+    <string name="plans_play_loading">Đang tải giá từ Google Play…</string>
+    <string name="plans_play_unavailable">Không khả dụng</string>
+    <string name="plans_play_partial">Google Play chỉ trả về một số gói; các gói khác không khả dụng.</string>
+    <string name="plans_play_error">Không thể tải giá từ Google Play.</string>
+    <string name="v6_no_labs_work">Bạn chưa thêm phòng kính nào. Hãy thêm để gửi đơn kèm mã khách hàng.</string>
+    <string name="v6_bridge_label">Cầu kính (mm)</string>
+    <string name="v6_bridge_hint">16.1</string>
+    <string name="v6_bridge_required">Nhập kích thước cầu gọng kính (mm)</string>
+    <string name="v6_bridge_invalid">Cầu kính phải từ 10 đến 30 mm.</string>
+    <string name="v6_scroll_to_share">Kiểm tra toàn bộ thông tin trước khi chia sẻ</string>
+    <string name="v6_section_laboratory">Phòng kính</string>
+    <string name="v6_section_prescription">Đơn kính</string>
+    <string name="v6_lens_label">Tròng kính / ghi chú</string>
+    <string name="v6_lab_name_example">Ví dụ: Kính mắt Trung Tâm</string>
+    <string name="v6_client_code_help">Mã mà phòng kính dùng để nhận diện bạn. Nếu không biết, hãy để 0.</string>
+    <string name="v6_order_label">Đơn hàng</string>
+</resources>
