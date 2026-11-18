@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Traducciones originales en español: lab_strings.xml -->
+<string name="lab_open_button">Completar pedido para laboratorio</string>
+    <string name="lab_share_oma_pdf">Compartir OMA + PDF</string>
+    <string name="lab_bridge_nominal">Puente declarado</string>
+    <string name="lab_ocht">Altura óptica</string>
+    <string name="lab_seg_height">Alt. segmento</string>
+    <string name="lab_optional_hint">—</string>
+    <string name="lab_auto_prefill_note">DNP y altura óptica se precargan desde la medición final. Podés corregirlas manualmente. SEGHT es una altura de segmento independiente y se completa solo cuando corresponde.</string>
+    <string name="lab_manual_needed_note">Hay mediciones no autorizadas o no disponibles: esos campos quedan vacíos. Si corresponde, ingresalos manualmente antes de generar el pedido.</string>
+    <string name="lab_export_error">No se pudo generar el pedido. Revisá los valores, el puente físico y la forma FIL.</string>
+    <string name="lab_measure_invalid">DNP y alturas deben ser números válidos mayores que cero.</string>
+    <string name="lab_lab_order_title">Pedido a laboratorio</string>
+    <string name="lab_lab_order_subtitle">Receta, mediciones y datos del trabajo</string>
+    <string name="lab_oma_appendix_title">Anexo técnico: archivo OMA completo</string>
+    <string name="lab_oma_appendix_note">Transcripción completa del OMA generado para este mismo pedido.</string>
+    <string name="lab_eye_unavailable">Sin medida</string>
+    <string name="lab_dnp">DNP</string>
+    <string name="lab_pdf_photo">Captura facial</string>
+    <string name="lab_pdf_fil_preview">FIL - Vista esquemática (no a escala)</string>
+    <string name="lab_pdf_vertex_abbr">Vértice OD/OI</string>
+    <string name="lab_pdf_diam">Diám. útil</string>
+    <string name="lab_pdf_eye">Ojo</string>
+    <string name="lab_pdf_subtitle">Medición y pedido al laboratorio</string>
+    <string name="lab_pdf_rx_title">RECETA Y MEDIDAS PARA LABORATORIO</string>
+    <string name="lab_pdf_footer">Precal DNP · Informe de medición y pedido óptico</string>
+    <string name="lab_pdf_job">TRABAJO</string>
+    <!-- Traducciones originales en español: print_template_strings_3250.xml -->
+<string name="print_first_welcome" formatted="false">Prepará tu plantilla A4</string>
+    <string name="print_first_title" formatted="false">Para realizar la captura, primero necesitás la guía impresa.</string>
+    <string name="print_first_card_title" formatted="false">Guía de captura A4 · referencia de 100 mm</string>
+    <string name="print_first_hint" formatted="false">Usá la misma plantilla de Precal para fotografiar la lente y el armazón. Podés imprimirla directamente desde el teléfono o compartir el PDF con una computadora o impresora.</string>
+    <string name="print_first_print_note" formatted="false">Imprimí a tamaño real, escala 100 %, sin ajustar a la página. Verificá con una regla que la referencia mida exactamente 100 mm.</string>
+    <string name="print_first_print" formatted="false">Imprimir guía A4</string>
+    <string name="print_first_share" formatted="false">Compartir PDF para imprimir</string>
+    <string name="print_first_ready" formatted="false">Ya tengo la guía impresa</string>
+    <string name="print_first_print_error" formatted="false">No se pudo abrir el sistema de impresión.</string>
+    <string name="print_first_prepare_error" formatted="false">No se pudo preparar el archivo PDF.</string>
+    <string name="print_first_share_error" formatted="false">No hay una aplicación disponible para compartir el PDF.</string>
+</resources>
