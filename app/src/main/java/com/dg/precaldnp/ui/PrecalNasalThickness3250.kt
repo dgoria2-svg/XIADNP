@@ -23,6 +23,16 @@ import kotlin.math.roundToInt
  */
 internal object PrecalNasalThickness3250 {
     const val GROOVE_FRACTION3250 = 0.5f
+    const val MAX_NASAL_INSERTION_PER_SIDE_MM3250 = 0.6f
+
+    // Measured thickness is not the insertion allowance: the groove may
+    // enter at most 0.6 mm per nasal rim. An unmeasured wall uses that same
+    // conservative MAX allowance, explicitly marked as DEFAULT, not measured.
+    internal fun insertionMm3250(thicknessMm3250: Float): Float =
+        if (thicknessMm3250.isFinite() && thicknessMm3250 > 0f)
+            min(thicknessMm3250 * GROOVE_FRACTION3250,
+                MAX_NASAL_INSERTION_PER_SIDE_MM3250)
+        else MAX_NASAL_INSERTION_PER_SIDE_MM3250
 
     data class Point3250(val x3250: Float, val y3250: Float)
     data class Side3250(
@@ -398,44 +408,23 @@ internal object PrecalNasalThickness3250 {
             leftFil3250,true,leftCrossX3250,precalBridgeMm3250)
         val right3250=measureSide3250(raw3250,width3250,height3250,ppm3250,
             rightFil3250,false,rightCrossX3250,precalBridgeMm3250)
-        // A symmetric frame permits a one-sided ESTIMATE when the opposite
-        // nasal ridge is occluded/ambiguous. This is not a second measurement.
-        // Keep both-side disagreement explicit: a 10 px vs 90 px wall is never
-        // silently averaged, and an invalid side is never marked "observed".
-        val lValid3250=left3250.accepted3250
-        val rValid3250=right3250.accepted3250
-        val both3250=lValid3250 && rValid3250
-        val l3250=left3250.thicknessMm3250
-        val r3250=right3250.thicknessMm3250
-        val coherent3250=if(both3250) {
-            val largest3250=max(l3250,r3250)
-            val diff3250=abs(l3250-r3250)
-            diff3250<=0.40f && diff3250<=largest3250*0.35f
-        } else false
-        val correction3250=when {
-            both3250 && coherent3250 ->
-                (l3250+r3250)*GROOVE_FRACTION3250
-            both3250 -> Float.NaN // measured disagreement, never override it
-            lValid3250 -> l3250*(2f*GROOVE_FRACTION3250)
-            rValid3250 -> r3250*(2f*GROOVE_FRACTION3250)
-            else -> Float.NaN
-        }
-        val corrected3250=(precalBridgeMm3250-correction3250).takeIf {
-            it.isFinite() && it>0f
-        } ?: Float.NaN
+        // Independent per-side insertion; do NOT mirror a measured wall to
+        // the other eye, and do NOT mistake a default for an observation.
+        // A real wall below 1.2 mm can justify less than 0.6 mm. Otherwise
+        // insertion is capped at 0.6 mm; missing thickness defaults to 0.6.
+        val leftObserved3250=left3250.accepted3250
+        val rightObserved3250=right3250.accepted3250
+        val leftInsertion3250=insertionMm3250(left3250.thicknessMm3250)
+        val rightInsertion3250=insertionMm3250(right3250.thicknessMm3250)
+        val correction3250=leftInsertion3250+rightInsertion3250
+        val corrected3250=(precalBridgeMm3250-correction3250)
+            .takeIf { it.isFinite() && it>0f } ?: Float.NaN
         val status3250=when {
-            both3250 && !coherent3250 -> "BILATERAL_THICKNESS_DISAGREEMENT"
-            corrected3250.isFinite() && both3250 ->
-                "ESTIMATED_HALF_VISIBLE_NASAL_WALL_BILATERAL"
-            corrected3250.isFinite() && lValid3250 ->
-                "ESTIMATED_SYMMETRIC_FROM_LEFT_ONLY"
-            corrected3250.isFinite() && rValid3250 ->
-                "ESTIMATED_SYMMETRIC_FROM_RIGHT_ONLY"
-            both3250 -> "NON_POSITIVE_CORRECTED_BRIDGE"
-            !lValid3250 && !rValid3250 ->
-                "NO_VERIFIED_NASAL_THICKNESS_LEFT_"+left3250.reason3250+
-                "_RIGHT_"+right3250.reason3250
-            else -> "NON_POSITIVE_CORRECTED_BRIDGE"
+            !corrected3250.isFinite() -> "NON_POSITIVE_BRIDGE_AFTER_NASAL_INSERTION"
+            leftObserved3250 && rightObserved3250 -> "NASAL_INSERTION_BOTH_MEASURED_CAP_0_6_PER_SIDE"
+            leftObserved3250 -> "NASAL_INSERTION_LEFT_MEASURED_RIGHT_DEFAULT_0_6"
+            rightObserved3250 -> "NASAL_INSERTION_LEFT_DEFAULT_0_6_RIGHT_MEASURED"
+            else -> "NASAL_INSERTION_BOTH_DEFAULT_0_6"
         }
         return Estimate3250(left3250,right3250,precalBridgeMm3250,
             corrected3250,correction3250,status3250)
