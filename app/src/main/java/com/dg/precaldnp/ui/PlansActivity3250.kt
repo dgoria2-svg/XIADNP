@@ -50,6 +50,14 @@ class PlansActivity3250 : ComponentActivity() {
         buttons3250[PlansCatalog3250.COMPLETE_PRODUCT_3250 to PlansCatalog3250.ANNUAL_BASE_3250] =
             findViewById(R.id.btnCompleteAnnual3250)
 
+        // Never display USD reference amounts as if Google Play confirmed them.
+        // A valid response provides prices in the buyer's Play currency.
+        buttons3250.values.forEach { button3250 ->
+            button3250.isEnabled = false
+            button3250.setText(R.string.plans_play_loading)
+        }
+        status3250.setText(R.string.plans_play_loading)
+
         buttons3250.forEach { (selected3250, button3250) ->
             button3250.setOnClickListener {
                 // La pantalla es consulta de oferta: no iniciar compra sin backend seguro.
@@ -168,34 +176,53 @@ class PlansActivity3250 : ComponentActivity() {
                 return@queryProductDetailsAsync
             }
 
+            // Store the genuine recurring paid price returned by Play. Prefer
+            // the bare base plan; if Play only returns an eligible promotional
+            // offer, retain its final paid phase rather than inventing a price.
             val prices3250 = mutableMapOf<Pair<String, String>, String>()
+            val nativeBase3250 = mutableSetOf<Pair<String, String>>()
             val basePlans3250 = setOf(
                 PlansCatalog3250.MONTHLY_BASE_3250, PlansCatalog3250.ANNUAL_BASE_3250
             )
             for (product3250: ProductDetails in productResult3250.productDetailsList) {
+                if (product3250.productId !in setOf(
+                        PlansCatalog3250.PRECAL_PRODUCT_3250,
+                        PlansCatalog3250.COMPLETE_PRODUCT_3250
+                    )) continue
                 for (offer3250 in product3250.subscriptionOfferDetails.orEmpty()) {
-                    if (offer3250.offerId != null || offer3250.basePlanId !in basePlans3250) {
-                        continue
+                    if (offer3250.basePlanId !in basePlans3250) continue
+                    val paid3250 = offer3250.pricingPhases.pricingPhaseList
+                        .lastOrNull { it.priceAmountMicros > 0L } ?: continue
+                    val key3250 = product3250.productId to offer3250.basePlanId
+                    if (offer3250.offerId == null) {
+                        prices3250[key3250] = paid3250.formattedPrice
+                        nativeBase3250.add(key3250)
+                    } else if (key3250 !in prices3250) {
+                        prices3250[key3250] = paid3250.formattedPrice
                     }
-                    val paid3250 = offer3250.pricingPhases.pricingPhaseList.lastOrNull()
-                        ?: continue
-                    if (paid3250.priceAmountMicros <= 0L) continue
-                    prices3250[product3250.productId to offer3250.basePlanId] =
-                        paid3250.formattedPrice
                 }
             }
             runOnUiThread {
                 if (isFinishing || isDestroyed) return@runOnUiThread
-                for ((key3250, price3250) in prices3250) {
-                    buttons3250[key3250]?.text = getString(
-                        if (key3250.second == PlansCatalog3250.MONTHLY_BASE_3250)
-                            R.string.plans_month_price_fmt else R.string.plans_year_price_fmt,
-                        price3250
-                    )
+                for ((key3250, button3250) in buttons3250) {
+                    val price3250 = prices3250[key3250]
+                    button3250.isEnabled = price3250 != null
+                    button3250.text = if (price3250 == null) {
+                        getString(R.string.plans_play_unavailable)
+                    } else {
+                        getString(
+                            if (key3250.second == PlansCatalog3250.MONTHLY_BASE_3250)
+                                R.string.plans_month_price_fmt else R.string.plans_year_price_fmt,
+                            price3250
+                        )
+                    }
                 }
                 status3250.setText(
-                    if (prices3250.size == 4) R.string.plans_play_prices_loaded
-                    else R.string.plans_play_missing
+                    when (prices3250.size) {
+                        4 -> R.string.plans_play_prices_loaded
+                        0 -> R.string.plans_play_missing
+                        else -> R.string.plans_play_partial
+                    }
                 )
                 PrecalAnalytics3250.event3250(
                     this, "planes_play_consultados", "ofertas", prices3250.size.toString()
@@ -222,7 +249,11 @@ class PlansActivity3250 : ComponentActivity() {
         Log.w("PLANS_PLAY3250", "Google Play service status=" + code3250)
         runOnUiThread {
             if (!isFinishing && !isDestroyed) {
-                status3250.setText(R.string.plans_play_missing)
+                for (button3250 in buttons3250.values) {
+                    button3250.isEnabled = false
+                    button3250.setText(R.string.plans_play_unavailable)
+                }
+                status3250.setText(R.string.plans_play_error)
             }
         }
     }
