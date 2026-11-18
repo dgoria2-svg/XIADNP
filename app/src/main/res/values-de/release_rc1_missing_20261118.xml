@@ -1,0 +1,55 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="lab_open_button">Laborauftrag ausfüllen</string>
+    <string name="lab_share_oma_pdf">OMA + PDF teilen</string>
+    <string name="lab_bridge_nominal">Angegebene Stegbreite</string>
+    <string name="lab_ocht">Optische Höhe</string>
+    <string name="lab_seg_height">Segmenthöhe</string>
+    <string name="lab_optional_hint">—</string>
+    <string name="lab_auto_prefill_note">DNP und optische Höhe werden aus der endgültigen Messung übernommen und können manuell korrigiert werden. SEGHT ist eine separate Segmenthöhe.</string>
+    <string name="lab_manual_needed_note">Nicht bestätigte oder fehlende Messwerte bleiben leer. Tragen Sie diese bei Bedarf vor dem Erstellen des Auftrags ein.</string>
+    <string name="lab_export_error">Auftrag konnte nicht erstellt werden. Werte, physischen Steg und FIL-Form prüfen.</string>
+    <string name="lab_measure_invalid">DNP und Höhen müssen gültige positive Zahlen sein.</string>
+    <string name="lab_lab_order_title">Laborauftrag</string>
+    <string name="lab_lab_order_subtitle">Rezept, Messwerte und Auftragsdaten</string>
+    <string name="lab_oma_appendix_title">Technischer Anhang: vollständige OMA-Datei</string>
+    <string name="lab_oma_appendix_note">Vollständige Abschrift der für diesen Auftrag erzeugten OMA-Datei.</string>
+    <string name="lab_eye_unavailable">Keine Messung</string>
+    <string name="lab_dnp">DNP</string>
+    <string name="lab_pdf_photo">Gesichtsaufnahme</string>
+    <string name="lab_pdf_fil_preview">FIL – schematische Ansicht (nicht maßstabsgetreu)</string>
+    <string name="lab_pdf_vertex_abbr">Hornhautscheitel R/L</string>
+    <string name="lab_pdf_diam">Nutzbarer Durchmesser</string>
+    <string name="lab_pdf_eye">Auge</string>
+    <string name="lab_pdf_subtitle">Messung und Laborauftrag</string>
+    <string name="lab_pdf_rx_title">BRILLENREZEPT UND LABORMESSWERTE</string>
+    <string name="lab_pdf_footer">Precal DNP · Messbericht und Optiklaborauftrag</string>
+    <string name="lab_pdf_job">AUFTRAG</string>
+    <string name="print_first_welcome" formatted="false">A4-Vorlage vorbereiten</string>
+    <string name="print_first_title" formatted="false">Vor der Aufnahme benötigen Sie die gedruckte Kalibriervorlage.</string>
+    <string name="print_first_card_title" formatted="false">A4-Aufnahmevorlage · 100-mm-Referenz</string>
+    <string name="print_first_hint" formatted="false">Verwenden Sie dieselbe Precal-Vorlage für Glas und Fassung. Drucken Sie sie direkt vom Telefon aus oder teilen Sie das PDF mit einem Computer oder Drucker.</string>
+    <string name="print_first_print_note" formatted="false">In Originalgröße bei 100 % ohne Seitenanpassung drucken. Prüfen Sie mit einem Lineal, dass die Referenz genau 100 mm beträgt.</string>
+    <string name="print_first_print" formatted="false">A4-Vorlage drucken</string>
+    <string name="print_first_share" formatted="false">Druck-PDF teilen</string>
+    <string name="print_first_ready" formatted="false">Ich habe die Vorlage bereits ausgedruckt</string>
+    <string name="print_first_print_error" formatted="false">Druckdienst konnte nicht geöffnet werden.</string>
+    <string name="print_first_prepare_error" formatted="false">PDF konnte nicht vorbereitet werden.</string>
+    <string name="print_first_share_error" formatted="false">Keine App zum Teilen des PDF verfügbar.</string>
+    <string name="plans_play_loading">Google Play-Preise werden abgerufen…</string>
+    <string name="plans_play_unavailable">Nicht verfügbar</string>
+    <string name="plans_play_partial">Google Play hat nur einige Tarife zurückgegeben; die übrigen sind nicht verfügbar.</string>
+    <string name="plans_play_error">Preise konnten nicht von Google Play geladen werden.</string>
+    <string name="v6_no_labs_work">Es wurden noch keine Labore angelegt. Fügen Sie eines hinzu, um den Auftrag mit Ihrem Kundencode zu senden.</string>
+    <string name="v6_bridge_label">Steg (mm)</string>
+    <string name="v6_bridge_hint">16.1</string>
+    <string name="v6_bridge_required">Stegbreite der Fassung eingeben (mm)</string>
+    <string name="v6_bridge_invalid">Der Steg muss zwischen 10 und 30 mm liegen.</string>
+    <string name="v6_scroll_to_share">Vor dem Teilen alle Daten bis zum Ende prüfen</string>
+    <string name="v6_section_laboratory">Labor</string>
+    <string name="v6_section_prescription">Rezept</string>
+    <string name="v6_lens_label">Brillenglas / Bemerkung</string>
+    <string name="v6_lab_name_example">Z. B. Optik Zentrum</string>
+    <string name="v6_client_code_help">Die Kennung, unter der dieses Labor Sie führt. Falls unbekannt, 0 eintragen.</string>
+    <string name="v6_order_label">Auftragsnummer</string>
+</resources>
