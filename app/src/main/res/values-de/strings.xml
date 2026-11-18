@@ -13,12 +13,12 @@
     <string name="welcome_view_instructions">Siehe Anleitung</string>
     <string name="instructions_title">Precal DNP verwenden</string>
     <string name="instructions_subtitle">Kurzanleitung: Fassung und Gesichtsmessung</string>
-    <string name="instructions_step1">Drucken Sie die A4-Vorlage mit 100 % aus und prüfen Sie die 100-mm-Linie.</string>
+    <string name="instructions_step1" formatted="false">Drucken Sie die A4-Vorlage mit 100 % aus und prüfen Sie die 100-mm-Linie.</string>
     <string name="instructions_step2">Färben Sie den Umriss der Demolens. Legen Sie sie in den Kreis und die Fassung in das Rechteck.</string>
     <string name="instructions_step3">Richten Sie die weißen Kreise aus. Sobald sie türkis sind, wird das erste Foto ohne Blitz automatisch aufgenommen.</string>
     <string name="instructions_step4">Richten Sie die Kreise erneut aus. Das zweite Foto erfolgt automatisch mit Blitz.</string>
     <string name="instructions_step5">Prüfen Sie die Messwerte auf dem Bildschirm.</string>
-    <string name="instructions_body">Drucken Sie die A4-Vorlage mit 100 % aus und prüfen Sie die 100-mm-Linie. Färben Sie den Umriss der Demolens. Legen Sie sie in den Kreis und die Fassung in das Rechteck. Richten Sie die weißen Kreise aus. Sobald sie türkis sind, wird das erste Foto ohne Blitz automatisch aufgenommen. Richten Sie die Kreise erneut aus. Das zweite Foto erfolgt automatisch mit Blitz. Prüfen Sie die Messwerte auf dem Bildschirm. Vergeben Sie eine Auftragsnummer. Fotografieren Sie das Gesicht des Patienten mit der Fassung in Trageposition. Prüfen Sie die BOX und korrigieren Sie sie bei Bedarf. Auftragsdaten sind optional. Teilen Sie die OMA- und PDF-Dateien.</string>
+    <string name="instructions_body" formatted="false">Drucken Sie die A4-Vorlage mit 100 % aus und prüfen Sie die 100-mm-Linie. Färben Sie den Umriss der Demolens. Legen Sie sie in den Kreis und die Fassung in das Rechteck. Richten Sie die weißen Kreise aus. Sobald sie türkis sind, wird das erste Foto ohne Blitz automatisch aufgenommen. Richten Sie die Kreise erneut aus. Das zweite Foto erfolgt automatisch mit Blitz. Prüfen Sie die Messwerte auf dem Bildschirm. Vergeben Sie eine Auftragsnummer. Fotografieren Sie das Gesicht des Patienten mit der Fassung in Trageposition. Prüfen Sie die BOX und korrigieren Sie sie bei Bedarf. Auftragsdaten sind optional. Teilen Sie die OMA- und PDF-Dateien.</string>
     <string name="instructions_download_pdf">Anleitung ansehen/ausdrucken</string>
     <string name="instructions_share_pdf">Leitfaden teilen</string>
     <string name="instructions_accept">Akzeptieren</string>
