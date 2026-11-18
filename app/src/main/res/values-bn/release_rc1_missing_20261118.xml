@@ -1,0 +1,110 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="lab_open_button">ল্যাবের অর্ডার সম্পূর্ণ করুন</string>
+    <string name="lab_share_oma_pdf">OMA ও PDF শেয়ার করুন</string>
+    <string name="lab_bridge_nominal">ঘোষিত ব্রিজের মাপ</string>
+    <string name="lab_ocht">অপটিক্যাল উচ্চতা</string>
+    <string name="lab_seg_height">সেগমেন্টের উচ্চতা</string>
+    <string name="lab_optional_hint">—</string>
+    <string name="lab_auto_prefill_note">প্রতি চোখের PD ও অপটিক্যাল উচ্চতা চূড়ান্ত পরিমাপ থেকে স্বয়ংক্রিয়ভাবে পূরণ হয় এবং হাতে সংশোধন করা যায়। SEGHT আলাদা সেগমেন্ট উচ্চতা।</string>
+    <string name="lab_manual_needed_note">যাচাই না করা বা অনুপলব্ধ পরিমাপ ফাঁকা থাকবে। প্রয়োজনে অর্ডার তৈরির আগে নিজে লিখুন।</string>
+    <string name="lab_export_error">অর্ডার তৈরি করা যায়নি। মান, প্রকৃত ব্রিজ ও FIL আকৃতি পরীক্ষা করুন।</string>
+    <string name="lab_measure_invalid">প্রতি চোখের PD ও উচ্চতা বৈধ ধনাত্মক সংখ্যা হতে হবে।</string>
+    <string name="lab_lab_order_title">ল্যাবের অর্ডার</string>
+    <string name="lab_lab_order_subtitle">প্রেসক্রিপশন, পরিমাপ ও কাজের বিবরণ</string>
+    <string name="lab_oma_appendix_title">প্রযুক্তিগত সংযোজন: সম্পূর্ণ OMA ফাইল</string>
+    <string name="lab_oma_appendix_note">এই অর্ডারের জন্য তৈরি OMA ফাইলের সম্পূর্ণ পাঠ্য।</string>
+    <string name="lab_eye_unavailable">পরিমাপ নেই</string>
+    <string name="lab_dnp">প্রতি চোখের PD</string>
+    <string name="lab_pdf_photo">মুখের ছবি</string>
+    <string name="lab_pdf_fil_preview">FIL — পরিকল্পিত চিত্র (সঠিক স্কেলে নয়)</string>
+    <string name="lab_pdf_vertex_abbr">ভার্টেক্স দূরত্ব ডান/বাম</string>
+    <string name="lab_pdf_diam">ব্যবহারযোগ্য ব্যাস</string>
+    <string name="lab_pdf_eye">চোখ</string>
+    <string name="lab_pdf_subtitle">পরিমাপ ও ল্যাবের অর্ডার</string>
+    <string name="lab_pdf_rx_title">ল্যাবের প্রেসক্রিপশন ও পরিমাপ</string>
+    <string name="lab_pdf_footer">Precal DNP · পরিমাপ প্রতিবেদন ও অপটিক্যাল ল্যাব অর্ডার</string>
+    <string name="lab_pdf_job">কাজ</string>
+    <string name="print_first_welcome" formatted="false">A4 টেমপ্লেট প্রস্তুত করুন</string>
+    <string name="print_first_title" formatted="false">ছবি তোলার আগে ক্যালিব্রেশন শিট মুদ্রণ করুন।</string>
+    <string name="print_first_card_title" formatted="false">A4 ক্যাপচার শিট · ১০০ মিমি রেফারেন্স</string>
+    <string name="print_first_hint" formatted="false">লেন্স ও ফ্রেমের ছবি তুলতে একই Precal শিট ব্যবহার করুন। ফোন থেকে মুদ্রণ করুন অথবা PDF কম্পিউটার বা প্রিন্টারে পাঠান।</string>
+    <string name="print_first_print_note" formatted="false">পাতার সঙ্গে ফিট না করে আসল আকারে 100 % স্কেলে মুদ্রণ করুন। রুলার দিয়ে যাচাই করুন যে রেফারেন্স ঠিক ১০০ মিমি।</string>
+    <string name="print_first_print" formatted="false">A4 শিট মুদ্রণ করুন</string>
+    <string name="print_first_share" formatted="false">মুদ্রণের জন্য PDF শেয়ার করুন</string>
+    <string name="print_first_ready" formatted="false">আমার শিট মুদ্রিত আছে</string>
+    <string name="print_first_print_error" formatted="false">মুদ্রণ পরিষেবা খোলা যায়নি।</string>
+    <string name="print_first_prepare_error" formatted="false">PDF প্রস্তুত করা যায়নি।</string>
+    <string name="print_first_share_error" formatted="false">PDF শেয়ার করার অ্যাপ নেই।</string>
+    <string name="plans_play_loading">Google Play থেকে দাম আনা হচ্ছে…</string>
+    <string name="plans_play_unavailable">উপলব্ধ নয়</string>
+    <string name="plans_play_partial">Google Play শুধু কয়েকটি প্ল্যান দিয়েছে; বাকি প্ল্যান উপলব্ধ নয়।</string>
+    <string name="plans_play_error">Google Play থেকে দাম আনা যায়নি।</string>
+    <string name="v6_my_laboratories">আমার ল্যাবগুলো</string>
+    <string name="v6_labs_help">প্রতিটি ল্যাবের সঙ্গে দেওয়া গ্রাহক কোড সংরক্ষণ করুন। কাজ শেয়ার করলে কোডটি OMA ফাইলে যায়।</string>
+    <string name="v6_add_lab">+ ল্যাব যোগ করুন</string>
+    <string name="v6_no_labs">এখনও কোনো ল্যাব যোগ করেননি।</string>
+    <string name="v6_no_labs_work">এখনও ল্যাব যোগ করা হয়নি। গ্রাহক কোড দিয়ে কাজ পাঠাতে একটি যোগ করুন।</string>
+    <string name="v6_customer_fmt">গ্রাহক %1$s</string>
+    <string name="v6_edit">সম্পাদনা করুন</string>
+    <string name="v6_delete_lab_title">ল্যাব মুছুন</string>
+    <string name="v6_delete_lab_message">%1$s মুছবেন?</string>
+    <string name="v6_delete">মুছুন</string>
+    <string name="v6_cancel">বাতিল</string>
+    <string name="v6_lab_name_hint">ল্যাবের নাম</string>
+    <string name="v6_client_code_hint">আমার গ্রাহক কোড</string>
+    <string name="v6_add_lab_title">ল্যাব যোগ করুন</string>
+    <string name="v6_edit_lab_title">ল্যাব সম্পাদনা করুন</string>
+    <string name="v6_save">সংরক্ষণ করুন</string>
+    <string name="v6_name_required">নাম লিখুন</string>
+    <string name="v6_duplicate_lab">এই ল্যাবটি ইতিমধ্যে আছে</string>
+    <string name="v6_work_title">কাজের তথ্য সম্পূর্ণ করুন</string>
+    <string name="v6_laboratories">ল্যাবসমূহ</string>
+    <string name="v6_job_label">কাজ</string>
+    <string name="v6_vision_label">দৃষ্টি</string>
+    <string name="v6_frame_label">ফ্রেম</string>
+    <string name="v6_bridge_label">ব্রিজ (মিমি)</string>
+    <string name="v6_bridge_hint">16.1</string>
+    <string name="v6_bridge_required">ফ্রেমের ব্রিজের মাপ লিখুন (মিমি)</string>
+    <string name="v6_bridge_invalid">ব্রিজ ১০ থেকে ৩০ মিমির মধ্যে হতে হবে।</string>
+    <string name="v6_scroll_to_share">শেয়ার করার আগে সব তথ্য পরীক্ষা করুন</string>
+    <string name="v6_sphere">SPH</string>
+    <string name="v6_cylinder">CYL</string>
+    <string name="v6_axis">অক্ষ</string>
+    <string name="v6_prism">প্রিজম</string>
+    <string name="v6_base">বেস</string>
+    <string name="v6_add">ADD</string>
+    <string name="v6_ipd">PD</string>
+    <string name="v6_seg_height">উচ্চতা</string>
+    <string name="v6_lens_hint">লেন্স / মন্তব্য (যেমন Blue Cut Stock)</string>
+    <string name="v6_share_oma">OMA শেয়ার করুন</string>
+    <string name="v6_no_shape">কাজের আকৃতি পাওয়া যায়নি</string>
+    <string name="v6_clear">মুছুন</string>
+    <string name="v6_share_subject">Precal DNP - কাজ %1$s</string>
+    <string name="v6_share_chooser">OMA শেয়ার করুন</string>
+    <string name="v6_oma_error">OMA ফাইল তৈরি করা যায়নি</string>
+    <string name="v6_base_invalid">বেস ০ থেকে ৩৫৯° এর মধ্যে হতে হবে</string>
+    <string name="v6_axis_invalid">অক্ষ ০ থেকে ১৮০° এর মধ্যে হতে হবে</string>
+    <string name="v6_od">OD</string>
+    <string name="v6_oi">OS</string>
+    <string name="v6_job_lenses_only">শুধু লেন্স</string>
+    <string name="v6_job_with_frame">ফ্রেমসহ</string>
+    <string name="v6_vision_single">একক দৃষ্টি</string>
+    <string name="v6_vision_bifocal">বাইফোকাল</string>
+    <string name="v6_vision_multifocal">মাল্টিফোকাল</string>
+    <string name="v6_vision_occupational">কাজের জন্য</string>
+    <string name="v6_frame_full_rim">সম্পূর্ণ রিম</string>
+    <string name="v6_frame_grooved">খাঁজযুক্ত</string>
+    <string name="v6_frame_drilled">ছিদ্র করা</string>
+    <string name="v6_frame_safety">নিরাপত্তা</string>
+    <string name="v6_complete_work_data_button">কাজের তথ্য সম্পূর্ণ করুন</string>
+    <string name="v6_open_work_error">কাজের তথ্য খোলা যায়নি</string>
+    <string name="v6_order_first">আগে অর্ডার নম্বর লিখুন</string>
+    <string name="v6_prepare_shape_error">কাজের চূড়ান্ত আকৃতি প্রস্তুত করা যায়নি</string>
+    <string name="v6_section_laboratory">ল্যাব</string>
+    <string name="v6_section_prescription">প্রেসক্রিপশন</string>
+    <string name="v6_lens_label">লেন্স / মন্তব্য</string>
+    <string name="v6_lab_name_example">যেমন: সেন্ট্রাল অপটিক্স</string>
+    <string name="v6_client_code_help">এই ল্যাব যে নম্বর দিয়ে আপনাকে শনাক্ত করে। না জানলে 0 রাখুন।</string>
+    <string name="v6_order_label">অর্ডার</string>
+</resources>
