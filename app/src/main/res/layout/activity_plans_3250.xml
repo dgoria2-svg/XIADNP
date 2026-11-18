@@ -66,7 +66,7 @@
                         android:layout_weight="1"
                         android:background="@drawable/btn_outline"
                         android:textColor="?attr/colorPrimary"
-                        android:text="@string/plans_precal_month_ref"
+                        android:text="@string/plans_play_loading"
                         android:textSize="12.5sp" />
 
                     <Button
@@ -78,7 +78,7 @@
                         android:layout_marginStart="8dp"
                         android:background="@drawable/btn_outline"
                         android:textColor="?attr/colorPrimary"
-                        android:text="@string/plans_precal_year_ref"
+                        android:text="@string/plans_play_loading"
                         android:textSize="12.5sp" />
                 </LinearLayout>
             </LinearLayout>
@@ -112,7 +112,7 @@
                         android:layout_weight="1"
                         android:background="@drawable/btn_outline"
                         android:textColor="?attr/colorPrimary"
-                        android:text="@string/plans_full_month_ref"
+                        android:text="@string/plans_play_loading"
                         android:textSize="12.5sp" />
 
                     <Button
@@ -124,7 +124,7 @@
                         android:layout_marginStart="8dp"
                         android:background="@drawable/btn_outline"
                         android:textColor="?attr/colorPrimary"
-                        android:text="@string/plans_full_year_ref"
+                        android:text="@string/plans_play_loading"
                         android:textSize="12.5sp" />
                 </LinearLayout>
             </LinearLayout>
@@ -134,25 +134,10 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="14dp"
-                android:text="@string/plans_play_missing"
+                android:text="@string/plans_play_loading"
                 android:textAppearance="@style/TextAppearance.MedirDNP.Label"
                 android:textSize="12sp" />
 
-            <TextView
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="7dp"
-                android:text="@string/plans_price_note"
-                android:textAppearance="@style/TextAppearance.MedirDNP.Body"
-                android:textSize="12sp" />
-
-            <TextView
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="7dp"
-                android:text="@string/plans_not_purchasable"
-                android:textAppearance="@style/TextAppearance.MedirDNP.Label"
-                android:textSize="12sp" />
         </LinearLayout>
     </ScrollView>
 
