@@ -1,0 +1,110 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="lab_open_button">Kamilisha oda ya maabara</string>
+    <string name="lab_share_oma_pdf">Shiriki OMA + PDF</string>
+    <string name="lab_bridge_nominal">Daraja la fremu lililoainishwa</string>
+    <string name="lab_ocht">Urefu wa macho</string>
+    <string name="lab_seg_height">Urefu wa sehemu</string>
+    <string name="lab_optional_hint">—</string>
+    <string name="lab_auto_prefill_note">PD ya kila jicho na urefu wa macho hujazwa kutoka kipimo cha mwisho na vinaweza kusahihishwa. SEGHT ni urefu tofauti wa sehemu.</string>
+    <string name="lab_manual_needed_note">Vipimo visivyothibitishwa au visivyopatikana vitaachwa wazi. Ingiza mwenyewe inapohitajika kabla ya kuunda oda.</string>
+    <string name="lab_export_error">Imeshindikana kuunda oda. Kagua thamani, daraja halisi na umbo la FIL.</string>
+    <string name="lab_measure_invalid">PD ya kila jicho na urefu lazima viwe nambari halali zilizo juu ya sifuri.</string>
+    <string name="lab_lab_order_title">Oda ya maabara</string>
+    <string name="lab_lab_order_subtitle">Dawa ya miwani, vipimo na maelezo ya kazi</string>
+    <string name="lab_oma_appendix_title">Kiambatisho cha kiufundi: faili kamili la OMA</string>
+    <string name="lab_oma_appendix_note">Maandishi yote ya faili la OMA lililoundwa kwa oda hii.</string>
+    <string name="lab_eye_unavailable">Hakuna kipimo</string>
+    <string name="lab_dnp">PD ya kila jicho</string>
+    <string name="lab_pdf_photo">Picha ya uso</string>
+    <string name="lab_pdf_fil_preview">FIL – mchoro wa mfano (si kwa kipimo halisi)</string>
+    <string name="lab_pdf_vertex_abbr">Umbali wa verteksi kulia/kushoto</string>
+    <string name="lab_pdf_diam">Kipenyo kinachotumika</string>
+    <string name="lab_pdf_eye">Jicho</string>
+    <string name="lab_pdf_subtitle">Vipimo na oda ya maabara</string>
+    <string name="lab_pdf_rx_title">DAWA NA VIPIMO VYA MAABARA</string>
+    <string name="lab_pdf_footer">Precal DNP · Ripoti ya vipimo na oda ya maabara ya macho</string>
+    <string name="lab_pdf_job">KAZI</string>
+    <string name="print_first_welcome" formatted="false">Andaa kiolezo cha A4</string>
+    <string name="print_first_title" formatted="false">Kabla ya kupiga picha, chapisha karatasi ya kalibresheni.</string>
+    <string name="print_first_card_title" formatted="false">Karatasi ya picha A4 · rejea ya mm 100</string>
+    <string name="print_first_hint" formatted="false">Tumia karatasi ileile ya Precal kupiga picha ya lenzi na fremu. Chapisha kutoka simu au shiriki PDF kwa kompyuta au printa.</string>
+    <string name="print_first_print_note" formatted="false">Chapisha katika ukubwa halisi kwa kiwango cha 100 %, bila kutosheleza ukurasa. Hakikisha kwa rula kuwa rejea ina mm 100 kamili.</string>
+    <string name="print_first_print" formatted="false">Chapisha karatasi ya A4</string>
+    <string name="print_first_share" formatted="false">Shiriki PDF kwa uchapishaji</string>
+    <string name="print_first_ready" formatted="false">Tayari nina karatasi iliyochapishwa</string>
+    <string name="print_first_print_error" formatted="false">Huduma ya uchapishaji haikuweza kufunguliwa.</string>
+    <string name="print_first_prepare_error" formatted="false">PDF haikuweza kutayarishwa.</string>
+    <string name="print_first_share_error" formatted="false">Hakuna programu ya kushiriki PDF.</string>
+    <string name="plans_play_loading">Inapata bei kutoka Google Play…</string>
+    <string name="plans_play_unavailable">Haipatikani</string>
+    <string name="plans_play_partial">Google Play imerudisha baadhi ya mipango tu; mingine haipatikani.</string>
+    <string name="plans_play_error">Imeshindikana kupata bei kutoka Google Play.</string>
+    <string name="v6_my_laboratories">Maabara zangu</string>
+    <string name="v6_labs_help">Hifadhi kila maabara pamoja na msimbo wa mteja uliopangiwa. Msimbo huo hupelekwa kwenye faili la OMA unaposhiriki kazi.</string>
+    <string name="v6_add_lab">+ Ongeza maabara</string>
+    <string name="v6_no_labs">Bado hujaongeza maabara.</string>
+    <string name="v6_no_labs_work">Bado hakuna maabara. Ongeza moja ili kutuma kazi na msimbo wako wa mteja.</string>
+    <string name="v6_customer_fmt">Mteja %1$s</string>
+    <string name="v6_edit">Hariri</string>
+    <string name="v6_delete_lab_title">Futa maabara</string>
+    <string name="v6_delete_lab_message">Ufute %1$s?</string>
+    <string name="v6_delete">Futa</string>
+    <string name="v6_cancel">Ghairi</string>
+    <string name="v6_lab_name_hint">Jina la maabara</string>
+    <string name="v6_client_code_hint">Msimbo wangu wa mteja</string>
+    <string name="v6_add_lab_title">Ongeza maabara</string>
+    <string name="v6_edit_lab_title">Hariri maabara</string>
+    <string name="v6_save">Hifadhi</string>
+    <string name="v6_name_required">Weka jina</string>
+    <string name="v6_duplicate_lab">Maabara hii tayari ipo</string>
+    <string name="v6_work_title">Kamilisha maelezo ya kazi</string>
+    <string name="v6_laboratories">Maabara</string>
+    <string name="v6_job_label">Kazi</string>
+    <string name="v6_vision_label">Maono</string>
+    <string name="v6_frame_label">Fremu</string>
+    <string name="v6_bridge_label">Daraja (mm)</string>
+    <string name="v6_bridge_hint">16.1</string>
+    <string name="v6_bridge_required">Weka kipimo cha daraja la fremu (mm)</string>
+    <string name="v6_bridge_invalid">Daraja lazima liwe kati ya mm 10 na 30.</string>
+    <string name="v6_scroll_to_share">Kagua taarifa zote kabla ya kushiriki</string>
+    <string name="v6_sphere">SPH</string>
+    <string name="v6_cylinder">CYL</string>
+    <string name="v6_axis">MHIMILI</string>
+    <string name="v6_prism">PRISMA</string>
+    <string name="v6_base">MSINGI</string>
+    <string name="v6_add">ADD</string>
+    <string name="v6_ipd">PD</string>
+    <string name="v6_seg_height">UREFU</string>
+    <string name="v6_lens_hint">Lenzi / maelezo (mf. Blue Cut Stock)</string>
+    <string name="v6_share_oma">Shiriki OMA</string>
+    <string name="v6_no_shape">Umbo la kazi halikupatikana</string>
+    <string name="v6_clear">Futa maingizo</string>
+    <string name="v6_share_subject">Precal DNP - Kazi %1$s</string>
+    <string name="v6_share_chooser">Shiriki OMA</string>
+    <string name="v6_oma_error">Faili la OMA halikuweza kutengenezwa</string>
+    <string name="v6_base_invalid">Msingi lazima uwe kati ya 0 na 359°</string>
+    <string name="v6_axis_invalid">Mhimili lazima uwe kati ya 0 na 180°</string>
+    <string name="v6_od">OD</string>
+    <string name="v6_oi">OS</string>
+    <string name="v6_job_lenses_only">Lenzi pekee</string>
+    <string name="v6_job_with_frame">Na fremu</string>
+    <string name="v6_vision_single">Lenzi ya kuona mbali au karibu</string>
+    <string name="v6_vision_bifocal">Bifokal</string>
+    <string name="v6_vision_multifocal">Multifokal</string>
+    <string name="v6_vision_occupational">Ya kazi</string>
+    <string name="v6_frame_full_rim">Fremu kamili</string>
+    <string name="v6_frame_grooved">Yenye mfereji</string>
+    <string name="v6_frame_drilled">Iliyotobolewa</string>
+    <string name="v6_frame_safety">Ya usalama</string>
+    <string name="v6_complete_work_data_button">Kamilisha maelezo ya kazi</string>
+    <string name="v6_open_work_error">Haikuwezekana kufungua data ya kazi</string>
+    <string name="v6_order_first">Weka nambari ya oda kwanza</string>
+    <string name="v6_prepare_shape_error">Haikuwezekana kuandaa umbo la mwisho la kazi</string>
+    <string name="v6_section_laboratory">Maabara</string>
+    <string name="v6_section_prescription">Dawa ya miwani</string>
+    <string name="v6_lens_label">Lenzi / maelezo</string>
+    <string name="v6_lab_name_example">Mfano: Optiki ya Kati</string>
+    <string name="v6_client_code_help">Nambari ambayo maabara hutumia kukutambua. Usipoijua, acha 0.</string>
+    <string name="v6_order_label">Oda</string>
+</resources>
