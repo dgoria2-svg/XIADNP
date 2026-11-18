@@ -362,7 +362,7 @@
     <string name="plans_play_error">No se pudieron recuperar los precios de Google Play.</string>
     <string name="plans_play_prices_loaded">Precios oficiales consultados en Google Play.</string>
     <string name="plans_price_note">USD de referencia; Google Play aplica moneda e impuestos locales.</string>
-    <string name="plans_not_purchasable">Compras deshabilitadas hasta validar suscripciones en servidor.</string>
+    <string name="plans_not_purchasable">Contratación todavía no disponible en esta versión.</string>
     <string name="plans_month_price_fmt">%1$s / mes</string>
     <string name="plans_year_price_fmt">%1$s / año</string>
 </resources>
