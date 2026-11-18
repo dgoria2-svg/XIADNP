@@ -1,5 +1,3 @@
-@file:Suppress("OVERRIDE_DEPRECATION")
-
 package com.dg.precaldnp.ui
 
 import android.content.ActivityNotFoundException
@@ -10,6 +8,7 @@ import com.dg.precaldnp.analytics.PrecalAnalytics3250
 import android.widget.Button
 import android.widget.Toast
 import androidx.activity.ComponentActivity
+import androidx.activity.OnBackPressedCallback
 import androidx.core.content.FileProvider
 import com.dg.precaldnp.R
 import com.dg.precaldnp.util.PrefsTerms
@@ -28,6 +27,15 @@ class InstructionsActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_instructions)
         UiInsets3250.applySystemBarsPadding3250(findViewById(R.id.rootInstructions))
+
+        // Android 16 predictive back: a physical/system back is equivalent
+        // to pressing "Volver", without accepting terms.
+        onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
+            override fun handleOnBackPressed() {
+                PrefsTerms.setAccepted(this@InstructionsActivity, false)
+                goToWelcome()
+            }
+        })
 
         // IDs tal cual tu XML
         val btnDownloadPdf: Button = findViewById(R.id.btnDownloadPdf)
@@ -58,14 +66,6 @@ class InstructionsActivity : ComponentActivity() {
             PrefsTerms.setAccepted(this, true)
             goToWelcome()
         }
-    }
-
-    // Si tocan back físico, mismo comportamiento que "Volver"
-    @Suppress("DEPRECATION")
-    override fun onBackPressed() {
-        super.onBackPressed()
-        PrefsTerms.setAccepted(this, false)
-        goToWelcome()
     }
 
     private fun goToWelcome() {
