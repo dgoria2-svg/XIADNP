@@ -1,0 +1,55 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="lab_open_button">प्रयोगशाला ऑर्डर पूरा करें</string>
+    <string name="lab_share_oma_pdf">OMA और PDF साझा करें</string>
+    <string name="lab_bridge_nominal">दर्ज किया गया ब्रिज आकार</string>
+    <string name="lab_ocht">ऑप्टिकल ऊँचाई</string>
+    <string name="lab_seg_height">सेगमेंट की ऊँचाई</string>
+    <string name="lab_optional_hint">—</string>
+    <string name="lab_auto_prefill_note">प्रत्येक आँख की PD और ऑप्टिकल ऊँचाई अंतिम माप से अपने आप भरी जाती हैं और इन्हें बदला जा सकता है। SEGHT अलग सेगमेंट ऊँचाई है।</string>
+    <string name="lab_manual_needed_note">अपुष्ट या अनुपलब्ध माप खाली रहते हैं। ज़रूरत पड़ने पर ऑर्डर बनाने से पहले इन्हें भरें।</string>
+    <string name="lab_export_error">ऑर्डर नहीं बन सका। मान, वास्तविक ब्रिज और FIL आकृति जाँचें।</string>
+    <string name="lab_measure_invalid">प्रत्येक आँख की PD और ऊँचाई मान्य धनात्मक संख्याएँ होनी चाहिए।</string>
+    <string name="lab_lab_order_title">प्रयोगशाला ऑर्डर</string>
+    <string name="lab_lab_order_subtitle">नुस्खा, माप और कार्य विवरण</string>
+    <string name="lab_oma_appendix_title">तकनीकी परिशिष्ट: पूरी OMA फ़ाइल</string>
+    <string name="lab_oma_appendix_note">इस ऑर्डर के लिए बनी OMA फ़ाइल की पूरी सामग्री।</string>
+    <string name="lab_eye_unavailable">माप उपलब्ध नहीं</string>
+    <string name="lab_dnp">प्रत्येक आँख की PD</string>
+    <string name="lab_pdf_photo">चेहरे की फ़ोटो</string>
+    <string name="lab_pdf_fil_preview">FIL — योजनाबद्ध दृश्य (सही पैमाने पर नहीं)</string>
+    <string name="lab_pdf_vertex_abbr">वर्टेक्स दूरी दायाँ/बायाँ</string>
+    <string name="lab_pdf_diam">उपयोगी व्यास</string>
+    <string name="lab_pdf_eye">आँख</string>
+    <string name="lab_pdf_subtitle">माप और प्रयोगशाला ऑर्डर</string>
+    <string name="lab_pdf_rx_title">प्रयोगशाला के लिए नुस्खा और माप</string>
+    <string name="lab_pdf_footer">Precal DNP · माप रिपोर्ट और ऑप्टिकल प्रयोगशाला ऑर्डर</string>
+    <string name="lab_pdf_job">कार्य संख्या</string>
+    <string name="print_first_welcome" formatted="false">A4 टेम्पलेट तैयार करें</string>
+    <string name="print_first_title" formatted="false">फ़ोटो लेने से पहले कैलिब्रेशन शीट प्रिंट करें।</string>
+    <string name="print_first_card_title" formatted="false">A4 कैप्चर शीट · 100 मिमी संदर्भ</string>
+    <string name="print_first_hint" formatted="false">लेंस और फ्रेम की फ़ोटो लेने के लिए वही Precal शीट इस्तेमाल करें। फ़ोन से प्रिंट करें या PDF कंप्यूटर अथवा प्रिंटर पर भेजें।</string>
+    <string name="print_first_print_note" formatted="false">बिना पेज के अनुसार छोटा-बड़ा किए वास्तविक आकार में 100 % स्केल पर प्रिंट करें। रूलर से जाँचें कि संदर्भ ठीक 100 मिमी है।</string>
+    <string name="print_first_print" formatted="false">A4 शीट प्रिंट करें</string>
+    <string name="print_first_share" formatted="false">प्रिंट करने के लिए PDF साझा करें</string>
+    <string name="print_first_ready" formatted="false">मेरे पास प्रिंट की हुई शीट है</string>
+    <string name="print_first_print_error" formatted="false">प्रिंटिंग सेवा नहीं खुल सकी।</string>
+    <string name="print_first_prepare_error" formatted="false">PDF तैयार नहीं हो सका।</string>
+    <string name="print_first_share_error" formatted="false">PDF साझा करने वाला ऐप उपलब्ध नहीं है।</string>
+    <string name="plans_play_loading">Google Play से कीमतें प्राप्त की जा रही हैं…</string>
+    <string name="plans_play_unavailable">उपलब्ध नहीं</string>
+    <string name="plans_play_partial">Google Play ने कुछ प्लान ही लौटाए; बाकी उपलब्ध नहीं हैं।</string>
+    <string name="plans_play_error">Google Play से कीमतें नहीं मिल सकीं।</string>
+    <string name="v6_no_labs_work">आपने अभी कोई प्रयोगशाला नहीं जोड़ी है। अपने ग्राहक कोड के साथ कार्य भेजने के लिए एक प्रयोगशाला जोड़ें।</string>
+    <string name="v6_bridge_label">ब्रिज (मिमी)</string>
+    <string name="v6_bridge_hint">16.1</string>
+    <string name="v6_bridge_required">फ्रेम का ब्रिज आकार दर्ज करें (मिमी)</string>
+    <string name="v6_bridge_invalid">ब्रिज का आकार 10 से 30 मिमी के बीच होना चाहिए।</string>
+    <string name="v6_scroll_to_share">साझा करने से पहले सारा डेटा जाँचें</string>
+    <string name="v6_section_laboratory">प्रयोगशाला</string>
+    <string name="v6_section_prescription">नुस्खा</string>
+    <string name="v6_lens_label">लेंस / टिप्पणी</string>
+    <string name="v6_lab_name_example">उदाहरण: सेंट्रल ऑप्टिकल</string>
+    <string name="v6_client_code_help">जिस नंबर से प्रयोगशाला आपको पहचानती है। पता न हो तो 0 छोड़ दें।</string>
+    <string name="v6_order_label">ऑर्डर</string>
+</resources>
