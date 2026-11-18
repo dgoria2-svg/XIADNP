@@ -20,7 +20,10 @@ object PrecalGuidedEvidenceRenderer3250 {
         odPupilGlobal3250:PointF,oiPupilGlobal3250:PointF,
         odPupilReal3250:Boolean,oiPupilReal3250:Boolean,
         hboxMm3250:Float,faceScaleOd3250:Float,faceScaleOi3250:Float) {
-        if(eyes.isEmpty())return
+        // Diagnostic provenance panels were retired. Keep the method's legacy
+        // signature for source compatibility, but do not allocate arrays,
+        // bitmaps, draw annotations or persist JSON/PNG in any build.
+        return
         val w=frame.width3250;val h=frame.height3250;val n=w*h
         val origins=ByteArray(n);val rejected=ByteArray(n);val priorOnly=frame.fitMaskU83250.copyOf()
         val polysPixels=IntArray(n){Color.BLACK}
