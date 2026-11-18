@@ -87,41 +87,96 @@ try {
     Note "PRODUCTION BLOCKER (business): Play purchaseToken verification, ACK, restore, renewal, revocation, quotas and RTDN are not integrated."
     Note "EXTERNAL VERIFICATION REQUIRED: check all four plan prices and currency when installed via Play internal track."
 
-    if (-not $InspectOnly -and -not $trackedChanges) {
-        Gradle "Full unit test suite" @(":app:testDebugUnitTest")
-        Gradle "R8 production lint" @(":app:lintRelease")
-        Gradle "Release AAB assembly (MAY BE UNSIGNED)" @(":app:bundleRelease")
+    # STOP ON FIRST FAILED BUILD STEP. An older app-release.aab may still be on
+    # disk, but must NEVER be reported as a product of a failed compilation.
+    $builtThisRun = $false
+    $candidateMarker = Join-Path $reportDir "XIADNP_LAST_SUCCESSFUL_BUILD_COMMIT.txt"
+    if (-not $InspectOnly) {
+        if ($blockers.Count -eq 0) {
+            Gradle "Full unit test suite" @(":app:testDebugUnitTest")
+        }
+        if ($blockers.Count -eq 0) {
+            Gradle "R8 production lint" @(":app:lintRelease")
+        }
+        if ($blockers.Count -eq 0) {
+            Gradle "Release AAB assembly (MAY BE UNSIGNED)" @(":app:bundleRelease")
+            $builtThisRun = $blockers.Count -eq 0
+        }
     } else {
-        Note "STEP: No builds executed (InspectOnly or tracked changes)."
+        Note "STEP: Inspect an Android Studio signed AAB; no Gradle tests or build executed."
     }
 
-    $aabPath = Join-Path $root "app\build\outputs\bundle\release\app-release.aab"
-    if (Test-Path -LiteralPath $aabPath -PathType Leaf) {
-        $aab = Get-Item -LiteralPath $aabPath
-        Note ("AAB: " + $aab.FullName)
-        Note ("AAB bytes: " + $aab.Length)
-        Note ("AAB SHA256: " + (Get-FileHash -LiteralPath $aabPath -Algorithm SHA256).Hash)
-        $jarsigner = Get-Command "jarsigner.exe" -ErrorAction SilentlyContinue
-        if ($null -eq $jarsigner) { $jarsigner = Get-Command "jarsigner" -ErrorAction SilentlyContinue }
-        if ($null -eq $jarsigner) {
-            Block "jarsigner not found; cannot verify AAB upload signature"
+    if ($blockers.Count -eq 0) {
+        $buildAab = Join-Path $root "app\build\outputs\bundle\release\app-release.aab"
+        $studioSignedAab = Join-Path $root "app\release\app-release.aab"
+        # The normal Gradle build writes into build/outputs; Android Studio
+        # commonly exports an explicitly signed bundle under app/release.
+        # Never inspect any other file inside app/release (it may contain keys).
+        $aabPath = if ($InspectOnly -and (Test-Path -LiteralPath $studioSignedAab -PathType Leaf)) {
+            $studioSignedAab
         } else {
-            # Upload certificates are normally self-signed: jarsigner -strict can
-            # reject an otherwise correctly signed bundle on certificate-chain
-            # warnings alone. Verify the archive's signed entry integrity here;
-            # Play Console separately validates the registered upload identity.
-            $verifyText = (& $jarsigner.Source -verify $aabPath 2>&1 | Out-String)
-            $verifyExit = $LASTEXITCODE
-            # Caution: jarsigner exits 0 for an UNSIGNED archive too!
-            # Require the positive "jar verified." message and exit 0.
-            if ($verifyExit -eq 0 -and $verifyText -match 'jar verified\.') {
-                Note "PASS: AAB JAR signature integrity verified (Play upload certificate not independently confirmed)"
+            $buildAab
+        }
+        if (-not (Test-Path -LiteralPath $aabPath -PathType Leaf)) {
+            Block "Release AAB missing from the expected output path"
+        } else {
+            if ($InspectOnly) {
+                # Do not claim an old AAB has been validated just because a
+                # prior build produced it. The full gate MUST have completed
+                # successfully on this same commit before signing inspection.
+                $validatedCommit = if (Test-Path -LiteralPath $candidateMarker -PathType Leaf) {
+                    (Get-Content -LiteralPath $candidateMarker -Raw).Trim()
+                } else { "" }
+                if ($validatedCommit -ne $commit) {
+                    Block "Signed AAB inspection requires prior PASS of full local gate on exact current commit"
+                }
+            }
+            $aab = Get-Item -LiteralPath $aabPath
+            Note ("AAB: " + $aab.FullName)
+            Note ("AAB bytes: " + $aab.Length)
+            Note ("AAB SHA256: " + (Get-FileHash -LiteralPath $aabPath -Algorithm SHA256).Hash)
+
+            $jarsigner = Get-Command "jarsigner.exe" -ErrorAction SilentlyContinue
+            if ($null -eq $jarsigner) { $jarsigner = Get-Command "jarsigner" -ErrorAction SilentlyContinue }
+            if ($null -eq $jarsigner) {
+                $jdkCandidates = @()
+                if ($env:JAVA_HOME) {
+                    $jdkCandidates += (Join-Path $env:JAVA_HOME "bin\jarsigner.exe")
+                }
+                $jdkCandidates += "C:\Program Files\Android\Android Studio\jbr\bin\jarsigner.exe"
+                $java = Get-Command "java.exe" -ErrorAction SilentlyContinue
+                if ($null -ne $java -and $java.Source) {
+                    $jdkCandidates += (Join-Path (Split-Path -Parent $java.Source) "jarsigner.exe")
+                }
+                foreach ($candidate in $jdkCandidates) {
+                    if (Test-Path -LiteralPath $candidate -PathType Leaf) {
+                        $jarsigner = Get-Item -LiteralPath $candidate
+                        break
+                    }
+                }
+            }
+            if ($null -eq $jarsigner) {
+                Block "jarsigner not located in PATH, JAVA_HOME or Android Studio JBR; signature cannot be verified"
             } else {
-                Block "AAB unsigned or verification failed; generate a SIGNED Android App Bundle with the registered Play upload key"
+                # Jarsigner may return exit 0 for UNSIGNED jars. Require
+                # affirmative 'jar verified.' and exit 0. The upload key
+                # identity must also be checked independently in Play Console.
+                $verifyText = (& $jarsigner.FullName -verify $aabPath 2>&1 | Out-String)
+                $verifyExit = $LASTEXITCODE
+                if ($verifyExit -eq 0 -and $verifyText -match 'jar verified\.') {
+                    Note "PASS: AAB signed-archive integrity (upload key identity still requires Play Console)"
+                } else {
+                    Block "AAB not verified as signed (not suitable for Play upload); use registered upload keystore in Android Studio"
+                }
+            }
+            if ($builtThisRun -and $blockers.Count -eq 0) {
+                New-Item -Path $reportDir -ItemType Directory -Force | Out-Null
+                $commit | Set-Content -LiteralPath $candidateMarker -Encoding UTF8
+                Note "PASS: Full gate marker stored for current commit"
             }
         }
     } else {
-        Block "Release AAB not found"
+        Note "SKIP: AAB inspection; prior Gradle/configuration blockers. Never trust a stale release bundle."
     }
     Note "EXTERNAL VERIFICATION REQUIRED: upload key certificate and versionCode accepted by Play Console."
     Note "EXTERNAL VERIFICATION REQUIRED: testers install from Play; end-to-end Precal -> Face -> BOX -> Results -> PDF+OMA."
@@ -130,7 +185,7 @@ try {
         Note "RESULT: SIGNED AAB INSPECTION PASS ONLY; no unit tests or lint were run in this invocation."
         Note "Do NOT infer full production readiness from InspectOnly."
     } elseif ($blockers.Count -eq 0) {
-        Note "RESULT: LOCAL PASS. This DOES NOT constitute Google Play, Firebase delivery or real-device approval."
+        Note "RESULT: LOCAL PASS on candidate commit. This DOES NOT constitute Google Play, Firebase delivery or real-device approval."
     } else {
         Note ("RESULT: BLOCKED - " + $blockers.Count + " local gate item(s). Do NOT upload as approved.")
     }
