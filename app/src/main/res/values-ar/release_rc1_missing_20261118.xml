@@ -1,0 +1,55 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="lab_open_button">إكمال طلب المختبر</string>
+    <string name="lab_share_oma_pdf">مشاركة OMA وPDF</string>
+    <string name="lab_bridge_nominal">عرض الجسر المُعلن</string>
+    <string name="lab_ocht">الارتفاع البصري</string>
+    <string name="lab_seg_height">ارتفاع الجزء</string>
+    <string name="lab_optional_hint">—</string>
+    <string name="lab_auto_prefill_note">تُملأ المسافة الحدقية لكل عين والارتفاع البصري من القياس النهائي ويمكن تعديلهما يدوياً. أما SEGHT فهو ارتفاع جزء مستقل.</string>
+    <string name="lab_manual_needed_note">تبقى القياسات غير المؤكدة أو غير المتاحة فارغة. أدخلها يدوياً عند الحاجة قبل إنشاء الطلب.</string>
+    <string name="lab_export_error">تعذّر إنشاء الطلب. تحقق من القيم والجسر الفعلي وشكل FIL.</string>
+    <string name="lab_measure_invalid">يجب أن تكون المسافة الحدقية والارتفاعات أرقاماً موجبة وصحيحة.</string>
+    <string name="lab_lab_order_title">طلب المختبر</string>
+    <string name="lab_lab_order_subtitle">الوصفة والقياسات وبيانات العمل</string>
+    <string name="lab_oma_appendix_title">ملحق تقني: ملف OMA الكامل</string>
+    <string name="lab_oma_appendix_note">النص الكامل لملف OMA الذي أُنشئ لهذا الطلب.</string>
+    <string name="lab_eye_unavailable">لا يوجد قياس</string>
+    <string name="lab_dnp">المسافة الحدقية لكل عين</string>
+    <string name="lab_pdf_photo">صورة الوجه</string>
+    <string name="lab_pdf_fil_preview">FIL — رسم توضيحي غير مطابق للمقياس</string>
+    <string name="lab_pdf_vertex_abbr">المسافة الرأسية يمين/يسار</string>
+    <string name="lab_pdf_diam">القطر المفيد</string>
+    <string name="lab_pdf_eye">العين</string>
+    <string name="lab_pdf_subtitle">القياسات وطلب المختبر</string>
+    <string name="lab_pdf_rx_title">الوصفة وقياسات المختبر</string>
+    <string name="lab_pdf_footer">Precal DNP · تقرير القياسات وطلب المختبر البصري</string>
+    <string name="lab_pdf_job">رقم العمل</string>
+    <string name="print_first_welcome" formatted="false">جهّز قالب A4</string>
+    <string name="print_first_title" formatted="false">يلزم طباعة ورقة المعايرة قبل التصوير.</string>
+    <string name="print_first_card_title" formatted="false">ورقة تصوير A4 · مرجع 100 مم</string>
+    <string name="print_first_hint" formatted="false">استخدم ورقة Precal نفسها لتصوير العدسة والإطار. يمكنك طباعتها من الهاتف أو مشاركة ملف PDF مع الحاسوب أو الطابعة.</string>
+    <string name="print_first_print_note" formatted="false">اطبع بالحجم الحقيقي وبنسبة 100 % دون الملاءمة مع الصفحة. تحقق بمسطرة أن طول المرجع يساوي 100 مم تماماً.</string>
+    <string name="print_first_print" formatted="false">طباعة ورقة A4</string>
+    <string name="print_first_share" formatted="false">مشاركة PDF للطباعة</string>
+    <string name="print_first_ready" formatted="false">لدي الورقة المطبوعة</string>
+    <string name="print_first_print_error" formatted="false">تعذّر فتح خدمة الطباعة.</string>
+    <string name="print_first_prepare_error" formatted="false">تعذّر إعداد ملف PDF.</string>
+    <string name="print_first_share_error" formatted="false">لا يوجد تطبيق لمشاركة PDF.</string>
+    <string name="plans_play_loading">جارٍ جلب الأسعار من Google Play…</string>
+    <string name="plans_play_unavailable">غير متاح</string>
+    <string name="plans_play_partial">أعاد Google Play بعض الخطط فقط؛ بقية الخطط غير متاحة.</string>
+    <string name="plans_play_error">تعذّر جلب الأسعار من Google Play.</string>
+    <string name="v6_no_labs_work">لم تُضف أي مختبر بعد. أضف مختبراً لإرسال العمل باستخدام رمز العميل.</string>
+    <string name="v6_bridge_label">عرض الجسر (مم)</string>
+    <string name="v6_bridge_hint">16.1</string>
+    <string name="v6_bridge_required">أدخل عرض جسر الإطار (مم)</string>
+    <string name="v6_bridge_invalid">يجب أن يتراوح عرض الجسر بين 10 و30 مم.</string>
+    <string name="v6_scroll_to_share">راجع جميع البيانات قبل المشاركة</string>
+    <string name="v6_section_laboratory">المختبر</string>
+    <string name="v6_section_prescription">الوصفة</string>
+    <string name="v6_lens_label">العدسة / ملاحظة</string>
+    <string name="v6_lab_name_example">مثلاً: بصريات المركز</string>
+    <string name="v6_client_code_help">الرقم الذي يستخدمه المختبر لتعريفك. إذا لم تعرفه، اتركه 0.</string>
+    <string name="v6_order_label">الطلب</string>
+</resources>
