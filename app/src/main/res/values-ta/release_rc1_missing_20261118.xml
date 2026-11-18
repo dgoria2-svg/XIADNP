@@ -1,0 +1,110 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="lab_open_button">ஆய்வக ஆர்டரை நிறைவு செய்</string>
+    <string name="lab_share_oma_pdf">OMA மற்றும் PDF பகிர்</string>
+    <string name="lab_bridge_nominal">பதிவுசெய்த பாலம் அளவு</string>
+    <string name="lab_ocht">ஒளியியல் உயரம்</string>
+    <string name="lab_seg_height">பகுதி உயரம்</string>
+    <string name="lab_optional_hint">—</string>
+    <string name="lab_auto_prefill_note">ஒவ்வொரு கண்ணின் PD மற்றும் ஒளியியல் உயரம் இறுதி அளவீட்டிலிருந்து நிரப்பப்படும்; கைமுறையாகத் திருத்தலாம். SEGHT தனியான பகுதி உயரமாகும்.</string>
+    <string name="lab_manual_needed_note">உறுதிசெய்யப்படாத அல்லது கிடைக்காத அளவீடுகள் காலியாக விடப்படும். தேவைப்பட்டால் ஆர்டர் உருவாக்கும் முன் நிரப்பவும்.</string>
+    <string name="lab_export_error">ஆர்டரை உருவாக்க முடியவில்லை. மதிப்புகள், உண்மையான பாலம் மற்றும் FIL வடிவத்தைச் சரிபார்க்கவும்.</string>
+    <string name="lab_measure_invalid">ஒவ்வொரு கண்ணின் PD மற்றும் உயரங்கள் செல்லுபடியான நேர்ம எண்களாக இருக்க வேண்டும்.</string>
+    <string name="lab_lab_order_title">ஆய்வக ஆர்டர்</string>
+    <string name="lab_lab_order_subtitle">மருந்துச் சீட்டு, அளவுகள் மற்றும் வேலை விவரங்கள்</string>
+    <string name="lab_oma_appendix_title">தொழில்நுட்ப இணைப்பு: முழு OMA கோப்பு</string>
+    <string name="lab_oma_appendix_note">இந்த ஆர்டருக்காக உருவாக்கப்பட்ட OMA கோப்பின் முழு உள்ளடக்கம்.</string>
+    <string name="lab_eye_unavailable">அளவீடு இல்லை</string>
+    <string name="lab_dnp">ஒவ்வொரு கண்ணின் PD</string>
+    <string name="lab_pdf_photo">முகப் படம்</string>
+    <string name="lab_pdf_fil_preview">FIL — விளக்க வரைபடம் (உண்மை அளவில் இல்லை)</string>
+    <string name="lab_pdf_vertex_abbr">உச்சித் தூரம் வலது/இடது</string>
+    <string name="lab_pdf_diam">பயனுள்ள விட்டம்</string>
+    <string name="lab_pdf_eye">கண்</string>
+    <string name="lab_pdf_subtitle">அளவீடு மற்றும் ஆய்வக ஆர்டர்</string>
+    <string name="lab_pdf_rx_title">ஆய்வகத்திற்கான மருந்துச் சீட்டு மற்றும் அளவுகள்</string>
+    <string name="lab_pdf_footer">Precal DNP · அளவீட்டு அறிக்கை மற்றும் ஒளியியல் ஆய்வக ஆர்டர்</string>
+    <string name="lab_pdf_job">வேலை</string>
+    <string name="print_first_welcome" formatted="false">A4 மாதிரியைத் தயாரிக்கவும்</string>
+    <string name="print_first_title" formatted="false">படம் எடுப்பதற்கு முன் அளவுத்திருத்தத் தாளை அச்சிடவும்.</string>
+    <string name="print_first_card_title" formatted="false">A4 படம் எடுக்கும் தாள் · 100 மிமீ குறிப்பு</string>
+    <string name="print_first_hint" formatted="false">லென்ஸ் மற்றும் சட்டத்தின் படங்களுக்கு அதே Precal தாளைப் பயன்படுத்தவும். தொலைபேசியில் அச்சிடலாம் அல்லது PDF-ஐ கணினி அல்லது அச்சுப்பொறிக்கு அனுப்பலாம்.</string>
+    <string name="print_first_print_note" formatted="false">பக்கத்துக்கு ஏற்ப மாற்றாமல் அசல் அளவில் 100 % அளவுகோலில் அச்சிடவும். குறிப்பு துல்லியமாக 100 மிமீ என்பதை அளவுகோலால் சரிபார்க்கவும்.</string>
+    <string name="print_first_print" formatted="false">A4 தாளை அச்சிடு</string>
+    <string name="print_first_share" formatted="false">அச்சிட PDF பகிர்</string>
+    <string name="print_first_ready" formatted="false">தாள் ஏற்கனவே அச்சிடப்பட்டுள்ளது</string>
+    <string name="print_first_print_error" formatted="false">அச்சிடும் சேவையைத் திறக்க முடியவில்லை.</string>
+    <string name="print_first_prepare_error" formatted="false">PDF-ஐத் தயாரிக்க முடியவில்லை.</string>
+    <string name="print_first_share_error" formatted="false">PDF பகிரும் செயலி இல்லை.</string>
+    <string name="plans_play_loading">Google Play-இலிருந்து விலைகள் பெறப்படுகின்றன…</string>
+    <string name="plans_play_unavailable">கிடைக்கவில்லை</string>
+    <string name="plans_play_partial">Google Play சில திட்டங்களை மட்டுமே வழங்கியுள்ளது; மற்றவை கிடைக்கவில்லை.</string>
+    <string name="plans_play_error">Google Play-இலிருந்து விலைகளைப் பெற முடியவில்லை.</string>
+    <string name="v6_my_laboratories">எனது ஆய்வகங்கள்</string>
+    <string name="v6_labs_help">ஒவ்வொரு ஆய்வகத்தையும் அது வழங்கிய வாடிக்கையாளர் குறியீட்டுடன் சேமிக்கவும். வேலை பகிரும்போது அந்தக் குறியீடு OMA கோப்பில் சேர்க்கப்படும்.</string>
+    <string name="v6_add_lab">+ ஆய்வகத்தைச் சேர்</string>
+    <string name="v6_no_labs">இன்னும் ஆய்வகம் எதுவும் சேர்க்கப்படவில்லை.</string>
+    <string name="v6_no_labs_work">இன்னும் ஆய்வகம் சேர்க்கப்படவில்லை. உங்கள் வாடிக்கையாளர் குறியீட்டுடன் வேலை அனுப்ப ஒன்றைச் சேர்க்கவும்.</string>
+    <string name="v6_customer_fmt">வாடிக்கையாளர் %1$s</string>
+    <string name="v6_edit">திருத்து</string>
+    <string name="v6_delete_lab_title">ஆய்வகத்தை நீக்கு</string>
+    <string name="v6_delete_lab_message">%1$s-ஐ நீக்கவா?</string>
+    <string name="v6_delete">நீக்கு</string>
+    <string name="v6_cancel">ரத்துசெய்</string>
+    <string name="v6_lab_name_hint">ஆய்வகத்தின் பெயர்</string>
+    <string name="v6_client_code_hint">எனது வாடிக்கையாளர் குறியீடு</string>
+    <string name="v6_add_lab_title">ஆய்வகத்தைச் சேர்</string>
+    <string name="v6_edit_lab_title">ஆய்வகத்தைத் திருத்து</string>
+    <string name="v6_save">சேமி</string>
+    <string name="v6_name_required">பெயரை உள்ளிடவும்</string>
+    <string name="v6_duplicate_lab">இந்த ஆய்வகம் ஏற்கனவே உள்ளது</string>
+    <string name="v6_work_title">வேலை விவரங்களை நிறைவு செய்</string>
+    <string name="v6_laboratories">ஆய்வகங்கள்</string>
+    <string name="v6_job_label">வேலை</string>
+    <string name="v6_vision_label">பார்வை</string>
+    <string name="v6_frame_label">சட்டம்</string>
+    <string name="v6_bridge_label">பாலம் (மிமீ)</string>
+    <string name="v6_bridge_hint">16.1</string>
+    <string name="v6_bridge_required">சட்டத்தின் பாலம் அளவை உள்ளிடவும் (மிமீ)</string>
+    <string name="v6_bridge_invalid">பாலம் 10 முதல் 30 மிமீ வரை இருக்க வேண்டும்.</string>
+    <string name="v6_scroll_to_share">பகிர்வதற்கு முன் அனைத்து விவரங்களையும் சரிபார்க்கவும்</string>
+    <string name="v6_sphere">SPH</string>
+    <string name="v6_cylinder">CYL</string>
+    <string name="v6_axis">அச்சு</string>
+    <string name="v6_prism">பிரிசம்</string>
+    <string name="v6_base">அடித்தளம்</string>
+    <string name="v6_add">ADD</string>
+    <string name="v6_ipd">PD</string>
+    <string name="v6_seg_height">உயரம்</string>
+    <string name="v6_lens_hint">லென்ஸ் / குறிப்பு (எ.கா. Blue Cut Stock)</string>
+    <string name="v6_share_oma">OMA பகிர்</string>
+    <string name="v6_no_shape">வேலையின் வடிவம் கிடைக்கவில்லை</string>
+    <string name="v6_clear">அழி</string>
+    <string name="v6_share_subject">Precal DNP - வேலை %1$s</string>
+    <string name="v6_share_chooser">OMA பகிர்</string>
+    <string name="v6_oma_error">OMA கோப்பை உருவாக்க முடியவில்லை</string>
+    <string name="v6_base_invalid">அடித்தளம் 0 முதல் 359° வரை இருக்க வேண்டும்</string>
+    <string name="v6_axis_invalid">அச்சு 0 முதல் 180° வரை இருக்க வேண்டும்</string>
+    <string name="v6_od">OD</string>
+    <string name="v6_oi">OS</string>
+    <string name="v6_job_lenses_only">லென்ஸ் மட்டும்</string>
+    <string name="v6_job_with_frame">சட்டத்துடன்</string>
+    <string name="v6_vision_single">ஒற்றைப் பார்வை</string>
+    <string name="v6_vision_bifocal">இரட்டைப் பார்வை</string>
+    <string name="v6_vision_multifocal">பல்பார்வை</string>
+    <string name="v6_vision_occupational">பணிக்கானது</string>
+    <string name="v6_frame_full_rim">முழு விளிம்பு</string>
+    <string name="v6_frame_grooved">பள்ளமுள்ள</string>
+    <string name="v6_frame_drilled">துளையிடப்பட்ட</string>
+    <string name="v6_frame_safety">பாதுகாப்பு</string>
+    <string name="v6_complete_work_data_button">வேலை விவரங்களை நிறைவு செய்</string>
+    <string name="v6_open_work_error">வேலைத் தகவலைத் திறக்க முடியவில்லை</string>
+    <string name="v6_order_first">முதலில் ஆர்டர் எண்ணை உள்ளிடவும்</string>
+    <string name="v6_prepare_shape_error">வேலையின் இறுதி வடிவத்தைத் தயாரிக்க முடியவில்லை</string>
+    <string name="v6_section_laboratory">ஆய்வகம்</string>
+    <string name="v6_section_prescription">மருந்துச் சீட்டு</string>
+    <string name="v6_lens_label">லென்ஸ் / குறிப்பு</string>
+    <string name="v6_lab_name_example">எ.கா. சென்ட்ரல் ஆப்டிக்ஸ்</string>
+    <string name="v6_client_code_help">இந்த ஆய்வகம் உங்களை அடையாளம் காணப் பயன்படுத்தும் எண். தெரியாவிட்டால் 0 என விடவும்.</string>
+    <string name="v6_order_label">ஆர்டர்</string>
+</resources>
