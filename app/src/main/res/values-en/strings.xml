@@ -13,7 +13,7 @@
     <string name="welcome_view_instructions">View instructions</string>
     <string name="instructions_title">How to use Precal DNP</string>
     <string name="instructions_subtitle">Quick guide: frame and facial measurements</string>
-    <string name="instructions_step1">Print the A4 guide at 100 % and check the 100 mm line.</string>
+    <string name="instructions_step1" formatted="false">Print the A4 guide at 100 % and check the 100 mm line.</string>
     <string name="instructions_step2">Color the Demolens outline. Place it in the circle and the frame in the rectangle.</string>
     <string name="instructions_step3">Align the white circles. When they turn cyan, the first photo is taken automatically without flash.</string>
     <string name="instructions_step4">Realign the circles for the second automatic capture, with flash.</string>
