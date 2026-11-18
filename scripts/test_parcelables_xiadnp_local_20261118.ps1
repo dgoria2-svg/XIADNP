@@ -81,16 +81,21 @@ try {
     WriteGate "Failures: $failures"
     WriteGate "Errors: $errors"
     WriteGate "Skipped: $skipped"
-    foreach ($case in $testSuite.testcase) {
-        $name = [string]$case.name
-        $status = if ($null -ne $case.failure) { "FAIL" }
-            elseif ($null -ne $case.error) { "ERROR" }
-            elseif ($null -ne $case.skipped) { "SKIPPED" }
+    # StrictMode: accessing absent XML attributes as .failure/.error/.skipped
+    # throws on successful testcases. Query optional child nodes explicitly.
+    foreach ($case in $testSuite.SelectNodes("testcase")) {
+        $name = $case.GetAttribute("name")
+        $failureNode = $case.SelectSingleNode("failure")
+        $errorNode = $case.SelectSingleNode("error")
+        $skippedNode = $case.SelectSingleNode("skipped")
+        $status = if ($null -ne $failureNode) { "FAIL" }
+            elseif ($null -ne $errorNode) { "ERROR" }
+            elseif ($null -ne $skippedNode) { "SKIPPED" }
             else { "PASS" }
         WriteGate "  $status - $name"
         if ($status -eq "FAIL" -or $status -eq "ERROR") {
-            $detail = if ($status -eq "FAIL") { [string]$case.failure.message }
-                else { [string]$case.error.message }
+            $node = if ($status -eq "FAIL") { $failureNode } else { $errorNode }
+            $detail = $node.GetAttribute("message")
             WriteGate ("    " + $detail)
         }
     }
