@@ -374,7 +374,11 @@
     <string name="plans_precal_year_ref">US$ 48 / año (−20 %)</string>
     <string name="plans_full_month_ref">US$ 15 / mes</string>
     <string name="plans_full_year_ref">US$ 90 / año (−50 %)</string>
-    <string name="plans_play_missing">Productos sin configurar en Google Play.</string>
+    <string name="plans_play_missing">Google Play no devolvió planes para esta instalación.</string>
+    <string name="plans_play_loading">Consultando precios en Google Play…</string>
+    <string name="plans_play_unavailable">No disponible</string>
+    <string name="plans_play_partial">Google Play devolvió algunos planes; los demás no están disponibles.</string>
+    <string name="plans_play_error">No se pudieron recuperar los precios de Google Play.</string>
     <string name="plans_play_prices_loaded">Precios oficiales consultados en Google Play.</string>
     <string name="plans_price_note">USD de referencia; Google Play aplica moneda e impuestos locales.</string>
     <string name="plans_not_purchasable">Compras deshabilitadas hasta validar suscripciones en servidor.</string>
