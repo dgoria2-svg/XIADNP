@@ -42,6 +42,8 @@ import kotlin.math.roundToInt
  */
 object PrecalRigidRadialAudit3250 {
     private const val TAG = "PRECAL_Z03_POSE3250"
+    // Retired diagnostics: no image/JSON/CSV write or shadow pose comparison.
+    private const val DIAGNOSTIC_EXPORTS_ENABLED3250 = false
     private const val HEADER3250 = 142
     private const val HALF_BAND_MM3250 = 0.3f
 
@@ -57,7 +59,7 @@ object PrecalRigidRadialAudit3250 {
         irisOdDiameterPx3250: Float? = null,
         irisOiDiameterPx3250: Float? = null,
         onRegistered3250: (PrecalGuidedEvidence3250.Frame3250) -> Unit = {},
-        saveDiagnosticImages3250: Boolean = true,
+        saveDiagnosticImages3250: Boolean = false,
         saveRadialDiagnostics3250: Boolean = false
     ) {
         require(w > 0 && h > 0 && binary.size == w * h)
@@ -197,7 +199,7 @@ object PrecalRigidRadialAudit3250 {
 
 
         // Passive replay; never changes matched, accepted, tracingAfter or registered frame.
-        if (saveRadialDiagnostics3250 && (ctx.applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0) {
+        if (DIAGNOSTIC_EXPORTS_ENABLED3250 && saveRadialDiagnostics3250 && (ctx.applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0) {
             runCatching {
                 val pupilOdLocal3250=Point3250(od.x3250-roi.left,od.y3250-roi.top)
                 val pupilOiLocal3250=Point3250(oi.x3250-roi.left,oi.y3250-roi.top)
@@ -260,7 +262,7 @@ object PrecalRigidRadialAudit3250 {
         // SHADOW PRECAL PER-EYE: mantiene el FIL fisico, el RGB y la salida oficial intactos.
         // GUESS*Z*irisRatio escala los radios desde cada cruz, NO la separacion pupilar.
         // Cada ojo busca Tx/Ty/roll por separado contra su propia evidencia Face.
-        if (saveDiagnosticImages3250) runCatching {
+        if (DIAGNOSTIC_EXPORTS_ENABLED3250 && saveDiagnosticImages3250) runCatching {
             val dOd3250 = irisOdDiameterPx3250
             val dOi3250 = irisOiDiameterPx3250
             if (dOd3250 == null || dOi3250 == null ||
@@ -369,7 +371,7 @@ object PrecalRigidRadialAudit3250 {
             }
         }.onFailure { Log.w(TAG,"PRECAL_DUAL_IRIS3250 failed=${it.message} activeUnchanged=true",it) }
 
-        if (!saveDiagnosticImages3250) return
+        if (!DIAGNOSTIC_EXPORTS_ENABLED3250 || !saveDiagnosticImages3250) return
 
         // Three INDEPENDENT metric hypotheses, each with its own bilateral
         // Tx/Ty/roll search over the SAME 800 source rays and face white pixels.
@@ -526,6 +528,7 @@ object PrecalRigidRadialAudit3250 {
     }
 
     internal fun savePanel(ctx: Context, body: Bitmap, name: String, lines: List<String>) {
+        if (!DIAGNOSTIC_EXPORTS_ENABLED3250) return
         val output = Bitmap.createBitmap(body.width,body.height+HEADER3250,
             Bitmap.Config.ARGB_8888)
         try {
@@ -541,6 +544,7 @@ object PrecalRigidRadialAudit3250 {
     }
 
     internal fun savePng(ctx: Context, bitmap: Bitmap, name: String) {
+        if (!DIAGNOSTIC_EXPORTS_ENABLED3250) return
         val values = ContentValues().apply {
             put(MediaStore.Images.Media.DISPLAY_NAME,name)
             put(MediaStore.Images.Media.MIME_TYPE,"image/png")
@@ -562,6 +566,7 @@ object PrecalRigidRadialAudit3250 {
     }
 
     internal fun saveJson(ctx: Context, name: String, text: String, mime: String = "application/json") {
+        if (!DIAGNOSTIC_EXPORTS_ENABLED3250) return
         if (Build.VERSION.SDK_INT<29) {
             val dir=File(ctx.getExternalFilesDir(Environment.DIRECTORY_DOCUMENTS),"medirDNP")
             dir.mkdirs()
