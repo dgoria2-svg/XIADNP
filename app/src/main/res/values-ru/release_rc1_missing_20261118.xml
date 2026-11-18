@@ -1,0 +1,55 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="lab_open_button">Заполнить заказ в лабораторию</string>
+    <string name="lab_share_oma_pdf">Отправить OMA и PDF</string>
+    <string name="lab_bridge_nominal">Указанная ширина переносицы</string>
+    <string name="lab_ocht">Оптическая высота</string>
+    <string name="lab_seg_height">Высота сегмента</string>
+    <string name="lab_optional_hint">—</string>
+    <string name="lab_auto_prefill_note">Монокулярное МРЦ и оптическая высота подставляются из итогового измерения и могут быть исправлены вручную. SEGHT — отдельная высота сегмента.</string>
+    <string name="lab_manual_needed_note">Непроверенные или недоступные измерения остаются пустыми. При необходимости введите их до создания заказа.</string>
+    <string name="lab_export_error">Не удалось создать заказ. Проверьте значения, физическую ширину переносицы и контур FIL.</string>
+    <string name="lab_measure_invalid">МРЦ и высоты должны быть положительными числами.</string>
+    <string name="lab_lab_order_title">Заказ в лабораторию</string>
+    <string name="lab_lab_order_subtitle">Рецепт, измерения и данные заказа</string>
+    <string name="lab_oma_appendix_title">Техническое приложение: полный файл OMA</string>
+    <string name="lab_oma_appendix_note">Полное содержимое файла OMA, сформированного для этого заказа.</string>
+    <string name="lab_eye_unavailable">Нет измерения</string>
+    <string name="lab_dnp">МРЦ</string>
+    <string name="lab_pdf_photo">Снимок лица</string>
+    <string name="lab_pdf_fil_preview">FIL — схематичный вид (не в масштабе)</string>
+    <string name="lab_pdf_vertex_abbr">Вершинное расстояние П/Л</string>
+    <string name="lab_pdf_diam">Полезный диаметр</string>
+    <string name="lab_pdf_eye">Глаз</string>
+    <string name="lab_pdf_subtitle">Измерения и заказ в лабораторию</string>
+    <string name="lab_pdf_rx_title">РЕЦЕПТ И ИЗМЕРЕНИЯ ДЛЯ ЛАБОРАТОРИИ</string>
+    <string name="lab_pdf_footer">Precal DNP · Отчёт об измерениях и заказе</string>
+    <string name="lab_pdf_job">ЗАКАЗ</string>
+    <string name="print_first_welcome" formatted="false">Подготовьте шаблон A4</string>
+    <string name="print_first_title" formatted="false">Перед съёмкой распечатайте калибровочный лист.</string>
+    <string name="print_first_card_title" formatted="false">Лист для съёмки A4 · эталон 100 мм</string>
+    <string name="print_first_hint" formatted="false">Используйте лист Precal для фотографирования линзы и оправы. Распечатайте его с телефона или отправьте PDF на компьютер либо принтер.</string>
+    <string name="print_first_print_note" formatted="false">Печатайте в реальном размере, масштаб 100 %, без подгонки под страницу. Проверьте линейкой, что эталон имеет длину ровно 100 мм.</string>
+    <string name="print_first_print" formatted="false">Распечатать лист A4</string>
+    <string name="print_first_share" formatted="false">Отправить PDF для печати</string>
+    <string name="print_first_ready" formatted="false">Лист уже распечатан</string>
+    <string name="print_first_print_error" formatted="false">Не удалось открыть службу печати.</string>
+    <string name="print_first_prepare_error" formatted="false">Не удалось подготовить PDF.</string>
+    <string name="print_first_share_error" formatted="false">Нет приложения для отправки PDF.</string>
+    <string name="plans_play_loading">Загрузка цен из Google Play…</string>
+    <string name="plans_play_unavailable">Недоступно</string>
+    <string name="plans_play_partial">Google Play вернул не все тарифы; остальные недоступны.</string>
+    <string name="plans_play_error">Не удалось получить цены из Google Play.</string>
+    <string name="v6_no_labs_work">Вы ещё не добавили лабораторию. Добавьте её, чтобы отправить заказ с вашим кодом клиента.</string>
+    <string name="v6_bridge_label">Переносица (мм)</string>
+    <string name="v6_bridge_hint">16.1</string>
+    <string name="v6_bridge_required">Введите ширину переносицы оправы (мм)</string>
+    <string name="v6_bridge_invalid">Ширина переносицы должна быть от 10 до 30 мм.</string>
+    <string name="v6_scroll_to_share">Перед отправкой проверьте все данные</string>
+    <string name="v6_section_laboratory">Лаборатория</string>
+    <string name="v6_section_prescription">Рецепт</string>
+    <string name="v6_lens_label">Линза / примечание</string>
+    <string name="v6_lab_name_example">Например, Оптика Центр</string>
+    <string name="v6_client_code_help">Код, по которому лаборатория определяет вас как клиента. Если неизвестен, оставьте 0.</string>
+    <string name="v6_order_label">Номер заказа</string>
+</resources>
