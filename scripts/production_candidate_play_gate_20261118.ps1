@@ -110,9 +110,15 @@ try {
             # reject an otherwise correctly signed bundle on certificate-chain
             # warnings alone. Verify the archive's signed entry integrity here;
             # Play Console separately validates the registered upload identity.
-            & $jarsigner.Source -verify $aabPath 2>&1 | Out-Null
-            if ($LASTEXITCODE -eq 0) { Note "PASS: AAB JAR signature integrity verified (Play upload certificate not independently confirmed)" }
-            else { Block "AAB is NOT confirmed signed; create SIGNED Android App Bundle using the registered Play upload key" }
+            $verifyText = (& $jarsigner.Source -verify $aabPath 2>&1 | Out-String)
+            $verifyExit = $LASTEXITCODE
+            # Caution: jarsigner exits 0 for an UNSIGNED archive too!
+            # Require the positive "jar verified." message and exit 0.
+            if ($verifyExit -eq 0 -and $verifyText -match 'jar verified\.') {
+                Note "PASS: AAB JAR signature integrity verified (Play upload certificate not independently confirmed)"
+            } else {
+                Block "AAB unsigned or verification failed; generate a SIGNED Android App Bundle with the registered Play upload key"
+            }
         }
     } else {
         Block "Release AAB not found"
