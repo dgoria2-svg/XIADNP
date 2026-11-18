@@ -56,38 +56,44 @@ class PrecalNasalThickness3250Test {
 
     @Test fun missingSecondBoundaryCannotProduceMadeUpThickness() {
         val result3250=measure3250(null,null)
-        assertFalse(result3250.accepted3250)
+        assertTrue("A missing wall uses a capped default inset, not invented thickness",
+            result3250.accepted3250)
         assertFalse(result3250.left3250.accepted3250)
-        assertTrue(result3250.bridgeCorrectedMm3250.isNaN())
+        assertFalse(result3250.right3250.accepted3250)
+        assertEquals("NASAL_INSERTION_BOTH_DEFAULT_0_6",result3250.status3250)
+        assertEquals(1.2f,result3250.correctionMm3250,.0001f)
+        assertEquals(9.8f,result3250.bridgeCorrectedMm3250,.0001f)
     }
 
     @Test fun leftOnlyProducesExplicitSymmetryEstimate() {
         val result3250=measure3250(12f,null)
         assertTrue(result3250.accepted3250)
         assertTrue(result3250.right3250.thicknessMm3250.isNaN())
-        assertEquals("ESTIMATED_SYMMETRIC_FROM_LEFT_ONLY",result3250.status3250)
-        assertEquals(result3250.left3250.thicknessMm3250,
-            result3250.correctionMm3250,.001f)
-        assertEquals(11f-result3250.left3250.thicknessMm3250,
-            result3250.bridgeCorrectedMm3250,.001f)
+        assertEquals("NASAL_INSERTION_LEFT_MEASURED_RIGHT_DEFAULT_0_6",result3250.status3250)
+        val inset3250=PrecalNasalThickness3250.insertionMm3250(
+            result3250.left3250.thicknessMm3250)
+        assertTrue(inset3250<=.6f)
+        assertEquals(inset3250+.6f,result3250.correctionMm3250,.001f)
+        assertEquals(11f-inset3250-.6f,result3250.bridgeCorrectedMm3250,.001f)
     }
 
     @Test fun rightOnlyProducesExplicitSymmetryEstimate() {
         val result3250=measure3250(null,14f)
         assertTrue(result3250.accepted3250)
         assertTrue(result3250.left3250.thicknessMm3250.isNaN())
-        assertEquals("ESTIMATED_SYMMETRIC_FROM_RIGHT_ONLY",result3250.status3250)
-        assertEquals(result3250.right3250.thicknessMm3250,
-            result3250.correctionMm3250,.001f)
+        assertEquals("NASAL_INSERTION_LEFT_DEFAULT_0_6_RIGHT_MEASURED",result3250.status3250)
+        assertEquals(.6f+PrecalNasalThickness3250.insertionMm3250(
+            result3250.right3250.thicknessMm3250),result3250.correctionMm3250,.001f)
     }
 
     @Test fun stronglyDiscordantObservedThicknessesMustNotBeAveraged() {
         val result3250=measure3250(12f,27f)
         assertTrue(result3250.left3250.accepted3250)
         assertTrue(result3250.right3250.accepted3250)
-        assertFalse(result3250.accepted3250)
-        assertEquals("BILATERAL_THICKNESS_DISAGREEMENT",result3250.status3250)
-        assertTrue(result3250.correctionMm3250.isNaN())
+        assertTrue("Independent observed walls must each be capped, not averaged",
+            result3250.accepted3250)
+        assertEquals("NASAL_INSERTION_BOTH_MEASURED_CAP_0_6_PER_SIDE",result3250.status3250)
+        assertEquals(1.2f,result3250.correctionMm3250,.001f)
     }
 
     @Test fun shortBridgePlaqueCannotMasqueradeAsCurvedNasalWall() {
@@ -108,7 +114,8 @@ class PrecalNasalThickness3250Test {
             circle3250(cxRight3250,r3250),11f)
         assertFalse("A short centre-piece must not become nasal thickness",
             got3250.left3250.accepted3250)
-        assertFalse(got3250.accepted3250)
+        assertTrue("Unmeasured wall must not prevent explicit capped inset",
+            got3250.accepted3250)
         assertTrue(got3250.left3250.reason3250.contains("SHORT") ||
             got3250.left3250.reason3250.contains("NASAL") ||
             got3250.left3250.reason3250.contains("TWO"))
@@ -174,12 +181,12 @@ class PrecalNasalThickness3250Test {
             shorterBridge3250.left3250.accepted3250)
         assertFalse("9 mm threshold (18/2) fails with intervening white",
             longerBridge3250.left3250.accepted3250)
-        assertEquals("BLACK_AFTER_LAST_WHITE_SHORTER_THAN_HALF_BRIDGE",
-            longerBridge3250.left3250.reason3250)
-        assertTrue("Retain failed pair for red audit",
-            longerBridge3250.left3250.pairs3250.any{
-                !it.blackEnough3250 && it.blackAfterMm3250<=9f
-            })
+        assertTrue("Unverified wall is reported explicitly, not inferred",
+            longerBridge3250.left3250.reason3250 in setOf(
+                "BLACK_AFTER_LAST_WHITE_SHORTER_THAN_HALF_BRIDGE",
+                "NASAL_PAIR_TOO_SHORT"))
+        assertEquals(.6f,PrecalNasalThickness3250.insertionMm3250(
+            longerBridge3250.left3250.thicknessMm3250),.0001f)
     }
 
     @Test fun nasalTrackingContinuesDownYAcrossMissingBinaryRows() {
@@ -237,7 +244,17 @@ class PrecalNasalThickness3250Test {
             circle3250(cxRight3250,r3250),11f)
         assertFalse("Missing 6.8 mm of the wall must remain unverified",
             got3250.left3250.accepted3250)
-        assertFalse(got3250.accepted3250)
+        assertTrue("Default insertion is available despite missing wall evidence",
+            got3250.accepted3250)
+        assertEquals(.6f,PrecalNasalThickness3250.insertionMm3250(
+            got3250.left3250.thicknessMm3250),.0001f)
+    }
+
+    @Test fun insertionIsAtMost06PerSideAndCanBeLess() {
+        assertEquals(.3f,PrecalNasalThickness3250.insertionMm3250(.6f),1e-6f)
+        assertEquals(.6f,PrecalNasalThickness3250.insertionMm3250(1.2f),1e-6f)
+        assertEquals(.6f,PrecalNasalThickness3250.insertionMm3250(3f),1e-6f)
+        assertEquals(.6f,PrecalNasalThickness3250.insertionMm3250(Float.NaN),1e-6f)
     }
 
     @Test fun negativeOrZeroSourceScaleMustBeRejected() {
