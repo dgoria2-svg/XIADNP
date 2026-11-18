@@ -7,8 +7,10 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
+import org.robolectric.annotation.Config
 
 @RunWith(RobolectricTestRunner::class)
+@Config(sdk = [29]) // API 29 is XIADNP minSdk: never test with legacy Android 21.
 class PrecalTrialUsage3250Test {
     private val ctx3250: Context get() = RuntimeEnvironment.getApplication()
 
