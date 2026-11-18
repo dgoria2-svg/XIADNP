@@ -3,6 +3,8 @@
 
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 import org.jetbrains.kotlin.gradle.tasks.KotlinCompile
+import org.gradle.api.tasks.Copy
+import org.gradle.api.tasks.testing.Test
 
 plugins {
     alias(libs.plugins.android.application)
@@ -90,7 +92,31 @@ tasks.withType<KotlinCompile>().configureEach {
 }
 
 
+// Robolectric SDK 29 (other existing tests) and SDK 33 (Parcelable handoffs).
+// Resolve their preinstrumented Android frameworks with Gradle's configured
+// Maven repositories. Robolectric's own MavenArtifactFetcher bypasses that
+// configuration and has failed on the Windows JVM certificate chain.
+// Do not disable TLS validation, skip tests or change production Parcelables.
+val robolectricSdkJars3250 = configurations.create("robolectricSdkJars3250") {
+    isCanBeConsumed = false
+    isCanBeResolved = true
+    isTransitive = false
+}
+val prefetchRobolectricSdkJars3250 by tasks.registering(Copy::class) {
+    from(robolectricSdkJars3250)
+    into(layout.buildDirectory.dir("robolectric-sdk-jars-3250"))
+}
+tasks.withType<Test>().configureEach {
+    dependsOn(prefetchRobolectricSdkJars3250)
+    systemProperty(
+        "robolectric.dependency.dir",
+        layout.buildDirectory.dir("robolectric-sdk-jars-3250").get().asFile.absolutePath
+    )
+}
+
 dependencies {
+    add("robolectricSdkJars3250", "org.robolectric:android-all-instrumented:10-robolectric-5803371-i4")
+    add("robolectricSdkJars3250", "org.robolectric:android-all-instrumented:13-robolectric-9030017-i4")
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.robolectric:robolectric:4.13")
     implementation("com.android.billingclient:billing-ktx:9.1.0")
