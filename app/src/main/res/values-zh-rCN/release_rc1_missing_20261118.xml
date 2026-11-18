@@ -1,0 +1,55 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="lab_open_button">填写加工实验室订单</string>
+    <string name="lab_share_oma_pdf">分享 OMA 和 PDF</string>
+    <string name="lab_bridge_nominal">标称鼻梁宽度</string>
+    <string name="lab_ocht">光学高度</string>
+    <string name="lab_seg_height">视段高度</string>
+    <string name="lab_optional_hint">—</string>
+    <string name="lab_auto_prefill_note">单眼瞳距和光学高度由最终测量结果自动填入，也可手动修改。SEGHT 是独立的视段高度。</string>
+    <string name="lab_manual_needed_note">未经确认或无法获得的测量值将留空。创建订单前可按需手动输入。</string>
+    <string name="lab_export_error">无法创建订单。请检查数值、镜架实际鼻梁尺寸和 FIL 轮廓。</string>
+    <string name="lab_measure_invalid">单眼瞳距和高度必须是有效的正数。</string>
+    <string name="lab_lab_order_title">加工实验室订单</string>
+    <string name="lab_lab_order_subtitle">处方、测量值和订单信息</string>
+    <string name="lab_oma_appendix_title">技术附录：完整 OMA 文件</string>
+    <string name="lab_oma_appendix_note">本订单生成的 OMA 文件完整内容。</string>
+    <string name="lab_eye_unavailable">无测量值</string>
+    <string name="lab_dnp">单眼瞳距</string>
+    <string name="lab_pdf_photo">人脸照片</string>
+    <string name="lab_pdf_fil_preview">FIL—示意图（非实际比例）</string>
+    <string name="lab_pdf_vertex_abbr">顶点距离 右/左</string>
+    <string name="lab_pdf_diam">有效直径</string>
+    <string name="lab_pdf_eye">眼睛</string>
+    <string name="lab_pdf_subtitle">测量和加工订单</string>
+    <string name="lab_pdf_rx_title">处方与加工测量数据</string>
+    <string name="lab_pdf_footer">Precal DNP · 测量报告及加工订单</string>
+    <string name="lab_pdf_job">工单</string>
+    <string name="print_first_welcome" formatted="false">准备 A4 模板</string>
+    <string name="print_first_title" formatted="false">拍摄前需要打印校准纸。</string>
+    <string name="print_first_card_title" formatted="false">A4 拍摄参考纸 · 100 毫米基准</string>
+    <string name="print_first_hint" formatted="false">使用同一张 Precal 参考纸拍摄镜片和镜架。可直接通过手机打印，或将 PDF 分享到电脑或打印机。</string>
+    <string name="print_first_print_note" formatted="false">按原始尺寸以 100 % 比例打印，不要缩放适配页面。用尺子确认参考线恰好为 100 毫米。</string>
+    <string name="print_first_print" formatted="false">打印 A4 参考纸</string>
+    <string name="print_first_share" formatted="false">分享 PDF 以供打印</string>
+    <string name="print_first_ready" formatted="false">我已经打印参考纸</string>
+    <string name="print_first_print_error" formatted="false">无法打开打印服务。</string>
+    <string name="print_first_prepare_error" formatted="false">无法准备 PDF 文件。</string>
+    <string name="print_first_share_error" formatted="false">没有可用于分享 PDF 的应用。</string>
+    <string name="plans_play_loading">正在从 Google Play 获取价格…</string>
+    <string name="plans_play_unavailable">不可用</string>
+    <string name="plans_play_partial">Google Play 仅返回部分套餐，其余套餐不可用。</string>
+    <string name="plans_play_error">无法从 Google Play 获取价格。</string>
+    <string name="v6_no_labs_work">尚未添加加工实验室。添加实验室后可使用客户编号发送订单。</string>
+    <string name="v6_bridge_label">鼻梁宽度（毫米）</string>
+    <string name="v6_bridge_hint">16.1</string>
+    <string name="v6_bridge_required">请输入镜架鼻梁宽度（毫米）</string>
+    <string name="v6_bridge_invalid">鼻梁宽度必须在 10 至 30 毫米之间。</string>
+    <string name="v6_scroll_to_share">分享前请检查全部数据</string>
+    <string name="v6_section_laboratory">加工实验室</string>
+    <string name="v6_section_prescription">处方</string>
+    <string name="v6_lens_label">镜片 / 备注</string>
+    <string name="v6_lab_name_example">例如：中央眼镜店</string>
+    <string name="v6_client_code_help">实验室用于识别您的客户编号。如不知道，请填写 0。</string>
+    <string name="v6_order_label">订单</string>
+</resources>
