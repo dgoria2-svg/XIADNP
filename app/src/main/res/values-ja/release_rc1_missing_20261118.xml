@@ -1,0 +1,55 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="lab_open_button">加工所への注文を入力</string>
+    <string name="lab_share_oma_pdf">OMA と PDF を共有</string>
+    <string name="lab_bridge_nominal">申告したブリッジ幅</string>
+    <string name="lab_ocht">光学中心の高さ</string>
+    <string name="lab_seg_height">セグメント高さ</string>
+    <string name="lab_optional_hint">—</string>
+    <string name="lab_auto_prefill_note">単眼瞳孔距離と光学中心の高さは最終測定値から自動入力され、手動で修正できます。SEGHT は独立したセグメント高さです。</string>
+    <string name="lab_manual_needed_note">未確認または取得できない測定値は空欄になります。必要に応じて注文前に入力してください。</string>
+    <string name="lab_export_error">注文を作成できません。測定値、実際のブリッジ幅、FIL 形状を確認してください。</string>
+    <string name="lab_measure_invalid">単眼瞳孔距離と高さには有効な正の数値を指定してください。</string>
+    <string name="lab_lab_order_title">加工所への注文</string>
+    <string name="lab_lab_order_subtitle">処方、測定値、注文情報</string>
+    <string name="lab_oma_appendix_title">技術付録：OMA ファイル全文</string>
+    <string name="lab_oma_appendix_note">この注文で生成した OMA ファイルの全内容。</string>
+    <string name="lab_eye_unavailable">測定値なし</string>
+    <string name="lab_dnp">単眼瞳孔距離</string>
+    <string name="lab_pdf_photo">顔の撮影画像</string>
+    <string name="lab_pdf_fil_preview">FIL ― 概略図（実寸ではありません）</string>
+    <string name="lab_pdf_vertex_abbr">頂点間距離 右/左</string>
+    <string name="lab_pdf_diam">有効径</string>
+    <string name="lab_pdf_eye">目</string>
+    <string name="lab_pdf_subtitle">測定と加工所への注文</string>
+    <string name="lab_pdf_rx_title">処方と加工用測定値</string>
+    <string name="lab_pdf_footer">Precal DNP · 測定報告書と加工注文</string>
+    <string name="lab_pdf_job">注文番号</string>
+    <string name="print_first_welcome" formatted="false">A4 テンプレートの準備</string>
+    <string name="print_first_title" formatted="false">撮影前に校正用シートを印刷してください。</string>
+    <string name="print_first_card_title" formatted="false">A4 撮影シート · 100 mm 基準</string>
+    <string name="print_first_hint" formatted="false">同じ Precal シートを使ってレンズとフレームを撮影してください。スマートフォンから印刷するか、PDF をパソコンやプリンターに共有できます。</string>
+    <string name="print_first_print_note" formatted="false">ページに合わせて拡大縮小せず、原寸の 100 % で印刷してください。基準線が正確に 100 mm であることを定規で確認してください。</string>
+    <string name="print_first_print" formatted="false">A4 シートを印刷</string>
+    <string name="print_first_share" formatted="false">印刷用 PDF を共有</string>
+    <string name="print_first_ready" formatted="false">シートは印刷済みです</string>
+    <string name="print_first_print_error" formatted="false">印刷サービスを開けませんでした。</string>
+    <string name="print_first_prepare_error" formatted="false">PDF を準備できませんでした。</string>
+    <string name="print_first_share_error" formatted="false">PDF を共有できるアプリがありません。</string>
+    <string name="plans_play_loading">Google Play から価格を取得中…</string>
+    <string name="plans_play_unavailable">利用できません</string>
+    <string name="plans_play_partial">Google Play から一部のプランのみ取得できました。ほかのプランは利用できません。</string>
+    <string name="plans_play_error">Google Play から価格を取得できませんでした。</string>
+    <string name="v6_no_labs_work">加工所がまだ登録されていません。顧客コードを添えて注文を送るには追加してください。</string>
+    <string name="v6_bridge_label">ブリッジ幅（mm）</string>
+    <string name="v6_bridge_hint">16.1</string>
+    <string name="v6_bridge_required">フレームのブリッジ幅を入力（mm）</string>
+    <string name="v6_bridge_invalid">ブリッジ幅は 10～30 mm の範囲で入力してください。</string>
+    <string name="v6_scroll_to_share">共有する前に最後まで情報を確認してください</string>
+    <string name="v6_section_laboratory">加工所</string>
+    <string name="v6_section_prescription">処方</string>
+    <string name="v6_lens_label">レンズ / 備考</string>
+    <string name="v6_lab_name_example">例：中央眼鏡店</string>
+    <string name="v6_client_code_help">加工所があなたを識別するための顧客番号です。不明な場合は 0 にしてください。</string>
+    <string name="v6_order_label">注文</string>
+</resources>
