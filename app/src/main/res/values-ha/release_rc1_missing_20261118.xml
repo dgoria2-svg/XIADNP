@@ -1,0 +1,110 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="lab_open_button">Kammala odar dakin gwaje-gwajen tabarau</string>
+    <string name="lab_share_oma_pdf">Raba OMA da PDF</string>
+    <string name="lab_bridge_nominal">Gadar firam da aka bayyana</string>
+    <string name="lab_ocht">Tsayin gani</string>
+    <string name="lab_seg_height">Tsayin sashe</string>
+    <string name="lab_optional_hint">—</string>
+    <string name="lab_auto_prefill_note">Ana cika PD na kowane ido da tsayin gani daga ma\'aunin ƙarshe, kuma za a iya gyara su da hannu. SEGHT tsayin sashe ne dabam.</string>
+    <string name="lab_manual_needed_note">Ma\'aunan da ba a tabbatar ba ko ba su samuwa za su kasance a sarari. Shigar da su da hannu idan ya cancanta kafin ƙirƙirar oda.</string>
+    <string name="lab_export_error">Ba a iya ƙirƙirar oda ba. Duba ƙimomi, gadar firam ta zahiri da siffar FIL.</string>
+    <string name="lab_measure_invalid">PD na kowane ido da tsayi dole su zama ingantattun lambobi fiye da sifili.</string>
+    <string name="lab_lab_order_title">Odar dakin tabarau</string>
+    <string name="lab_lab_order_subtitle">Takardar likita, ma\'aunai da bayanan aiki</string>
+    <string name="lab_oma_appendix_title">Rataye na fasaha: cikakken fayil OMA</string>
+    <string name="lab_oma_appendix_note">Cikakken rubutun fayil OMA da aka ƙirƙira don wannan oda.</string>
+    <string name="lab_eye_unavailable">Babu ma\'auni</string>
+    <string name="lab_dnp">PD na kowane ido</string>
+    <string name="lab_pdf_photo">Hoton fuska</string>
+    <string name="lab_pdf_fil_preview">FIL — zane na misali (ba a ainihin ma\'auni ba)</string>
+    <string name="lab_pdf_vertex_abbr">Nisan vertex dama/hagu</string>
+    <string name="lab_pdf_diam">Faɗin diamita mai amfani</string>
+    <string name="lab_pdf_eye">Ido</string>
+    <string name="lab_pdf_subtitle">Ma\'aunai da odar dakin tabarau</string>
+    <string name="lab_pdf_rx_title">TAKARDAR LIKITA DA MA\'AUNAN DAKIN TABARAU</string>
+    <string name="lab_pdf_footer">Precal DNP · Rahoton ma\'aunai da odar aikin tabarau</string>
+    <string name="lab_pdf_job">AIKI</string>
+    <string name="print_first_welcome" formatted="false">Shirya samfuri A4</string>
+    <string name="print_first_title" formatted="false">Kafin ɗaukar hoto, a buga takardar daidaitawa.</string>
+    <string name="print_first_card_title" formatted="false">Takardar hoto A4 · ma\'auni na mm 100</string>
+    <string name="print_first_hint" formatted="false">Yi amfani da takardar Precal ɗaya domin ɗaukar hoton gilashi da firam. Buga ta daga waya ko raba PDF zuwa kwamfuta ko firinta.</string>
+    <string name="print_first_print_note" formatted="false">Buga da ainihin girma a ma\'aunin 100 %, ba tare da daidaita zuwa shafi ba. Tabbatar da mai mulki cewa alamar tana da mm 100 daidai.</string>
+    <string name="print_first_print" formatted="false">Buga takardar A4</string>
+    <string name="print_first_share" formatted="false">Raba PDF don bugawa</string>
+    <string name="print_first_ready" formatted="false">Na riga na buga takardar</string>
+    <string name="print_first_print_error" formatted="false">Ba a iya buɗe sabis ɗin bugawa ba.</string>
+    <string name="print_first_prepare_error" formatted="false">Ba a iya shirya PDF ba.</string>
+    <string name="print_first_share_error" formatted="false">Babu manhajar da za ta raba PDF.</string>
+    <string name="plans_play_loading">Ana ɗauko farashi daga Google Play…</string>
+    <string name="plans_play_unavailable">Babu shi</string>
+    <string name="plans_play_partial">Google Play ya dawo da wasu tsare-tsare kawai; sauran ba su samuwa.</string>
+    <string name="plans_play_error">Ba a iya ɗauko farashi daga Google Play ba.</string>
+    <string name="v6_my_laboratories">Dakunan tabarau na</string>
+    <string name="v6_labs_help">Ajiye kowanne dakin tabarau da lambar abokin ciniki da aka ba ka. Ana haɗa wannan lamba cikin fayil OMA yayin raba aiki.</string>
+    <string name="v6_add_lab">+ Ƙara dakin tabarau</string>
+    <string name="v6_no_labs">Ba ka ƙara dakin tabarau ba tukuna.</string>
+    <string name="v6_no_labs_work">Har yanzu babu dakin tabarau. Ƙara ɗaya domin aika aiki da lambar abokin cinikinka.</string>
+    <string name="v6_customer_fmt">Abokin ciniki %1$s</string>
+    <string name="v6_edit">Gyara</string>
+    <string name="v6_delete_lab_title">Share dakin tabarau</string>
+    <string name="v6_delete_lab_message">A share %1$s?</string>
+    <string name="v6_delete">Share</string>
+    <string name="v6_cancel">Soke</string>
+    <string name="v6_lab_name_hint">Sunan dakin tabarau</string>
+    <string name="v6_client_code_hint">Lambar abokin cinikina</string>
+    <string name="v6_add_lab_title">Ƙara dakin tabarau</string>
+    <string name="v6_edit_lab_title">Gyara dakin tabarau</string>
+    <string name="v6_save">Ajiye</string>
+    <string name="v6_name_required">Shigar da suna</string>
+    <string name="v6_duplicate_lab">Wannan dakin tabarau ya riga ya wanzu</string>
+    <string name="v6_work_title">Kammala bayanan aiki</string>
+    <string name="v6_laboratories">Dakunan tabarau</string>
+    <string name="v6_job_label">Aiki</string>
+    <string name="v6_vision_label">Gani</string>
+    <string name="v6_frame_label">Firam</string>
+    <string name="v6_bridge_label">Gada (mm)</string>
+    <string name="v6_bridge_hint">16.1</string>
+    <string name="v6_bridge_required">Shigar da ma\'aunin gadar firam (mm)</string>
+    <string name="v6_bridge_invalid">Gada dole ta kasance tsakanin mm 10 da 30.</string>
+    <string name="v6_scroll_to_share">Duba dukan bayanai kafin raba su</string>
+    <string name="v6_sphere">SPH</string>
+    <string name="v6_cylinder">CYL</string>
+    <string name="v6_axis">GATARI</string>
+    <string name="v6_prism">PRISMA</string>
+    <string name="v6_base">TUSHE</string>
+    <string name="v6_add">ADD</string>
+    <string name="v6_ipd">PD</string>
+    <string name="v6_seg_height">TSAWO</string>
+    <string name="v6_lens_hint">Gilashi / bayanin kula (misali Blue Cut Stock)</string>
+    <string name="v6_share_oma">Raba OMA</string>
+    <string name="v6_no_shape">Ba a sami siffar aikin ba</string>
+    <string name="v6_clear">Share bayanai</string>
+    <string name="v6_share_subject">Precal DNP - Aiki %1$s</string>
+    <string name="v6_share_chooser">Raba OMA</string>
+    <string name="v6_oma_error">Ba a iya ƙirƙirar fayil OMA ba</string>
+    <string name="v6_base_invalid">Tushe dole ya kasance tsakanin 0 da 359°</string>
+    <string name="v6_axis_invalid">Gatari dole ya kasance tsakanin 0 da 180°</string>
+    <string name="v6_od">OD</string>
+    <string name="v6_oi">OS</string>
+    <string name="v6_job_lenses_only">Gilashi kawai</string>
+    <string name="v6_job_with_frame">Tare da firam</string>
+    <string name="v6_vision_single">Gani guda</string>
+    <string name="v6_vision_bifocal">Bifocal</string>
+    <string name="v6_vision_multifocal">Multifocal</string>
+    <string name="v6_vision_occupational">Na aiki</string>
+    <string name="v6_frame_full_rim">Cikakken rim</string>
+    <string name="v6_frame_grooved">Mai tsagi</string>
+    <string name="v6_frame_drilled">Mai ramuka</string>
+    <string name="v6_frame_safety">Na kariya</string>
+    <string name="v6_complete_work_data_button">Kammala bayanan aiki</string>
+    <string name="v6_open_work_error">Ba a iya buɗe bayanan aikin ba</string>
+    <string name="v6_order_first">Shigar da lambar oda da farko</string>
+    <string name="v6_prepare_shape_error">Ba a iya shirya siffar ƙarshe ta aikin ba</string>
+    <string name="v6_section_laboratory">Dakin tabarau</string>
+    <string name="v6_section_prescription">Takardar likita</string>
+    <string name="v6_lens_label">Gilashi / bayanin kula</string>
+    <string name="v6_lab_name_example">Misali: Cibiyar Tabarau</string>
+    <string name="v6_client_code_help">Lambar da dakin tabarau ke amfani da ita wajen gane ka. Idan ba ka sani ba, bar 0.</string>
+    <string name="v6_order_label">Oda</string>
+</resources>
