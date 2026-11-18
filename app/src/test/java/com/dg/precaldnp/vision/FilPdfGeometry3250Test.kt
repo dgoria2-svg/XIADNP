@@ -5,6 +5,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.abs
@@ -14,6 +15,7 @@ import kotlin.math.abs
  * la medida, la ordenacion de vertices ni la forma de la primera captura FIL.
  */
 @RunWith(RobolectricTestRunner::class)
+@Config(sdk = [29]) // Geometry must be verified on an Android level supported by XIADNP.
 class FilPdfGeometry3250Test {
     @Test fun mirrorsWithoutScalingOrRotatingOriginalFil3250() {
         val radii3250 = DoubleArray(800) { i3250 ->
