@@ -1,0 +1,68 @@
+name: Precal DNP - testers release gate (no Play publication)
+
+on:
+  push:
+    branches:
+      - release-gate/precaldnp-testers-20261117
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: precaldnp-gate-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verify-testers:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Checkout release-gate candidate
+        uses: actions/checkout@v4
+
+      - name: JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Configure Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Normalize local Windows Gradle settings
+        run: |
+          sed -i '/^org\.gradle\.java\.home=/d' gradle.properties
+          chmod +x gradlew
+
+      - name: Debug build and ALL unit tests
+        run: ./gradlew :app:assembleDebug :app:testDebugUnitTest --no-daemon --stacktrace
+
+      - name: R8 QA optimized APK
+        run: ./gradlew :app:assembleR8Qa --no-daemon --stacktrace
+
+      - name: R8 QA lint
+        run: ./gradlew :app:lintR8Qa --no-daemon --stacktrace
+
+      - name: Publish test-only APK and R8 mapping
+        if: success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: XIADNP-TESTERS-R8-QA-NO-PUBLICAR
+          path: |
+            app/build/outputs/apk/r8Qa/*.apk
+            app/build/outputs/mapping/r8Qa/mapping.txt
+          if-no-files-found: warn
+          retention-days: 5
+
+      - name: Preserve test and lint reports on failure
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: XIADNP-TESTERS-GATE-REPORTS
+          path: |
+            app/build/reports/tests/testDebugUnitTest/
+            app/build/test-results/testDebugUnitTest/
+            app/build/reports/lint-results-r8Qa.*
+          if-no-files-found: warn
+          retention-days: 5
