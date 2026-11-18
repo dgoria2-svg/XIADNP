@@ -19,13 +19,17 @@ try {
     $sha = & git rev-parse HEAD
     WriteGate "Branch: $ref"
     WriteGate "Commit: $sha"
+    if ($sha -eq "26f86cabecb1f32e5a8538e57e0fe4982b3721ab") {
+        throw "Old commit with a single Gradle SDK resolution. Run git pull before testing."
+    }
+    WriteGate "Gate revision: 20261118-B - isolated SDK preflight and test-only rerun"
     WriteGate "Target: SDK 33 Robolectric; actual Parcel, Intent and Bundle roundtrips"
     WriteGate "Test class: com.dg.precaldnp.ui.share.ParcelableCircuit3250Test"
 
     # Prefetch the three distinct Android frameworks FIRST. Fail immediately
     # if Gradle selected only one version or any SDK jar is missing.
     WriteGate "STEP: Fetch Robolectric SDK 29, 33 and 34 into isolated local directory"
-    & (Join-Path $root "gradlew.bat") ":app:prefetchRobolectricSdkJars3250" "--no-daemon" "--stacktrace" "--console=plain"
+    & (Join-Path $root "gradlew.bat") ":app:prefetchRobolectricSdkJars3250" "--no-daemon" "--no-configuration-cache" "--stacktrace" "--console=plain"
     if ($LASTEXITCODE -ne 0) {
         throw "Could not resolve Robolectric SDK jars through Gradle."
     }
@@ -46,9 +50,19 @@ try {
         WriteGate "SDK OK: $name"
     }
 
-    & (Join-Path $root "gradlew.bat") ":app:testDebugUnitTest" "--tests" "com.dg.precaldnp.ui.share.ParcelableCircuit3250Test" "--rerun-tasks" "--no-daemon" "--stacktrace" "--console=plain"
+    # --rerun only re-executes the selected Test task. --rerun-tasks also
+    # re-executes its Sync/download dependencies, which obscures the source
+    # of a missing Robolectric JAR and rebuilds the whole Android project.
+    WriteGate "STEP: Run three Parcelable tests without forcing SDK prefetch to rerun"
+    & (Join-Path $root "gradlew.bat") ":app:testDebugUnitTest" "--rerun" "--tests" "com.dg.precaldnp.ui.share.ParcelableCircuit3250Test" "--no-daemon" "--no-configuration-cache" "--stacktrace" "--console=plain"
     $exitCode = $LASTEXITCODE
     WriteGate "Gradle exit: $exitCode"
+    # Evidence of whether jars were removed/replaced between the preflight
+    # and the actual Robolectric JVM run.
+    foreach ($name in $expectedJars) {
+        $jar = Join-Path $sdkDir $name
+        WriteGate ("Post-test SDK " + $(if (Test-Path -LiteralPath $jar -PathType Leaf) { "PRESENT: " } else { "MISSING: " }) + $name)
+    }
 
     $xmlPath = Join-Path $root "app\build\test-results\testDebugUnitTest\TEST-com.dg.precaldnp.ui.share.ParcelableCircuit3250Test.xml"
     if (-not (Test-Path $xmlPath)) {
