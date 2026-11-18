@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<lint>
+    <!--
+      INTERNAL GOOGLE PLAY RC ONLY: 20-language localization is still incomplete.
+      Android falls back to res/values strings for missing keys, so this is not a
+      runtime crash. Keep EVERY incident visible in lint-results-release.txt,
+      but do not block real-device internal testing on untranslated UI copy.
+      This severity adjustment MUST be removed when full translations are
+      complete, before the public 20-language rollout.
+      Never suppress geometry, permissions, Billing, navigation or format errors.
+    -->
+    <issue id="MissingTranslation" severity="warning" />
+</lint>
