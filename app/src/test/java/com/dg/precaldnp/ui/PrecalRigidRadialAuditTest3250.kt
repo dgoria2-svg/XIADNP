@@ -70,49 +70,20 @@ class PrecalRigidRadialAuditTest3250 {
         return "files=${provider.files.keys}; z03Log=$logs3250"
     }
 
-    @Test fun savesExactlyThreeIndependentlyFittedPrecalPoseComparisons() {
-        var authoritative3250:PrecalGuidedEvidence3250.Frame3250?=null
-        runAudit(exportComparison3250=true) { authoritative3250=it }
-        val names=listOf("PRECAL_COMPARE_GUESS_","PRECAL_COMPARE_GUESS_Z_",
-            "PRECAL_COMPARE_GUESS_Z_FIL_")
-        for(prefix in names) {
-            // Prefixes are nested: GUESS_ also prefixes GUESS_Z_.
-            // Match a numeric capture timestamp immediately after each name.
-            val filePattern3250=Regex("^" + Regex.escape(prefix) + "[0-9]+\\.png$")
-            val matches=provider.files.entries.filter{filePattern3250.matches(it.key)}
-            assertEquals("Exactly one picture for $prefix; ${z03TestContext3250()}",
-                1,matches.size)
-            val bitmap=BitmapFactory.decodeFile(matches.single().value.absolutePath)
-            assertNotNull(bitmap)
-            assertTrue(bitmap.width>100)
-            assertTrue(bitmap.height>142)
-            bitmap.recycle()
-        }
-        assertEquals("Only three candidate PNGs; no previous bulky diagnostics",3,
-            provider.files.keys.count{it.endsWith(".png")})
-        val compareLogs3250=ShadowLog.getLogsForTag("PRECAL_Z03_POSE3250")
-            .map{it.msg}.filter{it.startsWith("PRECAL_POSE_COMPARE3250")}
-        assertEquals("Each hypothesis must run its own bilateral fit",3,compareLogs3250.size)
-        assertTrue(compareLogs3250.any{
-            it.contains("variant=GUESS_Z_FIL") &&
-            it.contains("filY=0.989") && it.contains("activeForPolylines=false")
-        })
-        assertTrue(compareLogs3250.any{
-            it.contains("variant=GUESS_Z ") && it.contains("activeForPolylines=true")
-        })
-        // Running the two extra comparisons must have ZERO influence over
-        // the official Z-only mask that feeds white/cyan polylines.
-        var withoutComparison3250:PrecalGuidedEvidence3250.Frame3250?=null
-        runAudit { withoutComparison3250=it }
-        val a3250=checkNotNull(authoritative3250)
-        val b3250=checkNotNull(withoutComparison3250)
-        assertArrayEquals("Same full tracing mask whether comparisons run or not",
-            b3250.fitMaskU83250,a3250.fitMaskU83250)
-        assertEquals(b3250.pose3250.lockedPxmm3250,
-            a3250.pose3250.lockedPxmm3250,1e-5f)
-        assertEquals(b3250.pose3250.txPx3250,a3250.pose3250.txPx3250,1e-5f)
-        assertEquals(b3250.pose3250.tyPx3250,a3250.pose3250.tyPx3250,1e-5f)
-        assertEquals(b3250.pose3250.rotationDeg3250,a3250.pose3250.rotationDeg3250,1e-5f)
+    @Test fun retiredComparisonFlagDoesNotExportImagesOrChangeRegisteredMask() {
+        var enabled:PrecalGuidedEvidence3250.Frame3250?=null
+        runAudit(exportComparison3250=true) { enabled=it }
+        assertTrue("Retired diagnostics must produce no gallery files",provider.files.isEmpty())
+        var disabled:PrecalGuidedEvidence3250.Frame3250?=null
+        runAudit(exportComparison3250=false) { disabled=it }
+        val a=checkNotNull(enabled)
+        val b=checkNotNull(disabled)
+        assertArrayEquals("No change to projected mask",b.fitMaskU83250,a.fitMaskU83250)
+        assertEquals(b.pose3250.lockedPxmm3250,a.pose3250.lockedPxmm3250,1e-5f)
+        assertEquals(b.pose3250.txPx3250,a.pose3250.txPx3250,1e-5f)
+        assertEquals(b.pose3250.tyPx3250,a.pose3250.tyPx3250,1e-5f)
+        assertEquals(b.pose3250.rotationDeg3250,a.pose3250.rotationDeg3250,1e-5f)
+        assertTrue("No JSON, CSV or PNG",provider.files.isEmpty())
     }
 
     @Test fun rejectsEmpty03GuideButKeepsFullProjectedTracingMask() {
@@ -143,100 +114,68 @@ class PrecalRigidRadialAuditTest3250 {
             result.pose3250.lockedPxmm3250,1e-3f)
     }
 
-    @Test fun exportsFinalPolylinePointsAndTheirEvidenceProvenanceWithoutOldBinaryPng() {
-        val w=41;val h=31;val direct=ByteArray(w*h);val nms=ByteArray(w*h);val mask=ByteArray(w*h)
-        for(x in 4..36){val i=10*w+x;mask[i]=1;nms[i]=45;if(x<=10||x>=30){direct[i]=1;nms[i]=100}}
-        val result=PrecalGuidedEvidence3250.prepare3250(w,h,direct,nms,FloatArray(w*h){90f},mask)
+    @Test fun polylineProvenanceStaysInMemoryWithoutDiagnosticExport() {
+        val w=41;val h=31
+        val direct=ByteArray(w*h);val nms=ByteArray(w*h);val mask=ByteArray(w*h)
+        for(x in 4..36){
+            val i=10*w+x;mask[i]=1;nms[i]=45
+            if(x<=10||x>=30){direct[i]=1;nms[i]=100}
+        }
+        val result=PrecalGuidedEvidence3250.prepare3250(
+            w,h,direct,nms,FloatArray(w*h){90f},mask)
         val pose=PrecalGuidedEvidence3250.Pose3250(0f,0f,0f,4.5f)
         val points=(4..36).map{PointF(it.toFloat(),10f)}
-        val poly=EdgeMapPolylineDebug3250.Polyline3250(points,points.map{PointF(it.x+100,it.y+200)},0.0,32.0,
+        val poly=EdgeMapPolylineDebug3250.Polyline3250(
+            points,points.map{PointF(it.x+100,it.y+200)},0.0,32.0,
             org.opencv.core.Rect(4,10,33,1),33)
         val polys=PrecalGuidedPolyline3250.annotate3250(listOf(poly),result,pose)
+        assertEquals(1,polys.size)
+        assertEquals(PrecalGuidedEvidence3250.Origin3250.RECOVERED,
+            result.point3250(20,10).origin3250)
         PrecalGuidedEvidenceRenderer3250.save3250(RuntimeEnvironment.getApplication(),
             PrecalGuidedEvidence3250.Frame3250(w,h,100,200,mask,pose,true,false),
             listOf(PrecalGuidedEvidenceRenderer3250.Eye3250("OD",100,200,result,polys)),
-            odPupilGlobal3250=PointF(120f,210f), oiPupilGlobal3250=PointF(240f,210f),
-            odPupilReal3250=true, oiPupilReal3250=false,
-            hboxMm3250=9.1f, faceScaleOd3250=4.5f, faceScaleOi3250=4.5f)
-        for(prefix in listOf("PRECAL_GUIDED_EVIDENCE_","PRECAL_GUIDED_POLYS_FIL_PUPILS_"))
-            assertTrue("Current diagnostic PNG missing: $prefix",
-                provider.files.keys.any{it.startsWith(prefix)})
-        assertFalse("Removed redundant binary PNG must not be resurrected",
-            provider.files.keys.any{it.startsWith("PRECAL_GUIDED_BINARY_")})
-        assertEquals("Two current PNG panels only",2,
-            provider.files.keys.count{it.endsWith(".png")})
-        // The actual frame mask is still available in memory; its data
-        // must remain independent of which PNG panels are saved.
+            odPupilGlobal3250=PointF(120f,210f),oiPupilGlobal3250=PointF(240f,210f),
+            odPupilReal3250=true,oiPupilReal3250=false,
+            hboxMm3250=9.1f,faceScaleOd3250=4.5f,faceScaleOi3250=4.5f)
+        assertTrue("Renderer must have zero persistent diagnostic output",provider.files.isEmpty())
         assertEquals(1,mask[10*w+20].toInt())
-        val json=JSONObject(provider.files.entries.single{it.key.startsWith("PRECAL_GUIDED_AUDIT_")}.value.readText())
-        val eye=json.getJSONArray("eyes").getJSONObject(0)
-        val row=eye.getJSONArray("polylines").getJSONObject(0).getJSONArray("points").getJSONObject(16)
-        assertEquals("RECOVERED",row.getString("origin"))
-        assertEquals(45,row.getInt("imageScore"))
-        assertEquals(120.0,row.getDouble("xGlobal"),0.0)
-        assertEquals(210.0,row.getDouble("yGlobal"),0.0)
     }
 
-    @Test fun exportsProjectedBandPixelsAsCyanWithExplicitRadialProvenance() {
+    @Test fun projectedBandKeepsItsNumericProvenanceWithoutSavingColoredPanels() {
         val w=41;val h=31;val direct=ByteArray(w*h);val mask=ByteArray(w*h)
         for(x in 4..36)mask[10*w+x]=1
         for(x in 4..10)direct[10*w+x]=1
-        val image=PrecalGuidedEvidence3250.prepare3250(w,h,direct,ByteArray(w*h),FloatArray(w*h){90f},mask)
+        val image=PrecalGuidedEvidence3250.prepare3250(
+            w,h,direct,ByteArray(w*h),FloatArray(w*h){90f},mask)
         val pose=PrecalGuidedEvidence3250.Pose3250(0f,0f,0f,4.5f)
         val frame=PrecalGuidedEvidence3250.Frame3250(w,h,100,200,mask,pose,true,false)
-        val result=PrecalGuidedEvidence3250.selectionBand3250(frame,
+        val selected=PrecalGuidedEvidence3250.selectionBand3250(frame,
             listOf(PrecalGuidedEvidence3250.PlacedResult3250(100,200,image)))
+        assertEquals(PrecalGuidedEvidence3250.Origin3250.PROJECTED_PRECAL,
+            selected.point3250(20,10).origin3250)
         val points=(13..36).map{PointF(it.toFloat(),10f)}
-        val poly=EdgeMapPolylineDebug3250.Polyline3250(points,points.map{PointF(it.x+100,it.y+200)},0.0,46.0,
+        val poly=EdgeMapPolylineDebug3250.Polyline3250(
+            points,points.map{PointF(it.x+100,it.y+200)},0.0,46.0,
             org.opencv.core.Rect(13,10,24,1),24)
-        val polys=PrecalGuidedPolyline3250.annotate3250(listOf(poly),result,pose)
-        PrecalGuidedEvidenceRenderer3250.save3250(RuntimeEnvironment.getApplication(),frame,
-            listOf(PrecalGuidedEvidenceRenderer3250.Eye3250("OD",100,200,result,polys)),
-            odPupilGlobal3250=PointF(120f,210f), oiPupilGlobal3250=PointF(240f,210f),
-            odPupilReal3250=true, oiPupilReal3250=false,
-            hboxMm3250=9.1f, faceScaleOd3250=4.5f, faceScaleOi3250=4.5f)
-        // All three pixels come from the same real PROJECTED_PRECAL row.
-        // Final POLYS adds magenta on the mask boundary, then YELLOW at
-        // the real pupil (20,10). Test each intended layer at an unoccluded
-        // location rather than requiring magenta UNDER the yellow pupil.
-        data class Pixel3250(val prefix3250:String,val x3250:Int,
-            val color3250:Int,val layer3250:String)
-        val actual3250=listOf(
-            Pixel3250("PRECAL_GUIDED_EVIDENCE_",20,Color.CYAN,"projected band"),
-            Pixel3250("PRECAL_GUIDED_POLYS_FIL_PUPILS_",36,Color.MAGENTA,
-                "registered mask boundary"),
-            Pixel3250("PRECAL_GUIDED_POLYS_FIL_PUPILS_",20,Color.YELLOW,
-                "observed pupil")
-        )
-        for(check3250 in actual3250) {
-            val bitmap=BitmapFactory.decodeFile(
-                provider.files.entries.single{
-                    it.key.startsWith(check3250.prefix3250)
-                }.value.absolutePath)
-            try {
-                val yOnPanel3250=bitmap.height-h+10
-                assertEquals("Unexpected ${check3250.layer3250}",
-                    check3250.color3250,
-                    bitmap.getPixel(check3250.x3250,yOnPanel3250))
-            } finally{bitmap.recycle()}
-        }
-        assertFalse("Redundant binary PNG was retired; provenance lives in JSON",
-            provider.files.keys.any{it.startsWith("PRECAL_GUIDED_BINARY_")})
+        val polys=PrecalGuidedPolyline3250.annotate3250(listOf(poly),selected,pose)
+        PrecalGuidedEvidenceRenderer3250.save3250(RuntimeEnvironment.getApplication(),
+            frame,listOf(PrecalGuidedEvidenceRenderer3250.Eye3250(
+                "OD",100,200,selected,polys)),
+            odPupilGlobal3250=PointF(120f,210f),oiPupilGlobal3250=PointF(240f,210f),
+            odPupilReal3250=true,oiPupilReal3250=false,
+            hboxMm3250=9.1f,faceScaleOd3250=4.5f,faceScaleOi3250=4.5f)
         assertEquals(1,frame.fitMaskU83250[10*w+20].toInt())
-        val json=JSONObject(provider.files.entries.single{it.key.startsWith("PRECAL_GUIDED_AUDIT_")}.value.readText())
-        assertTrue(json.getBoolean("estimatedPriorPixelsFeedRadial"))
-        val row=json.getJSONArray("eyes").getJSONObject(0).getJSONArray("polylines").getJSONObject(0).getJSONArray("points").getJSONObject(0)
-        assertEquals("PROJECTED_PRECAL",row.getString("origin"))
+        assertTrue("No obsolete provenance PNG/JSON",provider.files.isEmpty())
     }
 
-    @Test fun noJsonAuditsAreExportedOrRequired() {
+    @Test fun disabledDiagnosticExportCannotBeReenabledByLegacyFlag() {
         provider.rejectAuditJson=true
+        provider.rejectPng=true
         var frame:PrecalGuidedEvidence3250.Frame3250?=null
         runAudit(exportComparison3250=true) { frame=it }
         assertNotNull(frame)
-        assertEquals("Exactly three comparison images; ${z03TestContext3250()}",
-            3,provider.files.keys.count{it.startsWith("PRECAL_COMPARE_")})
-        assertFalse(provider.files.keys.any{it.endsWith(".json")})
+        assertTrue("Legacy flag must not generate PNG or JSON",provider.files.isEmpty())
     }
 
     private fun runAudit(emptyPoseMask:Boolean=false,
