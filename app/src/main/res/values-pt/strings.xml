@@ -13,7 +13,7 @@
     <string name="welcome_view_instructions">Ver instruções</string>
     <string name="instructions_title">Como usar o Precal DNP</string>
     <string name="instructions_subtitle">Guia rápido: armação e medição facial</string>
-    <string name="instructions_step1">Imprima a guia A4 a 100 % e confira a linha de 100 mm.</string>
+    <string name="instructions_step1" formatted="false">Imprima a guia A4 a 100 % e confira a linha de 100 mm.</string>
     <string name="instructions_step2">Pinte o contorno da Demolens. Coloque-a no círculo e a armação no retângulo.</string>
     <string name="instructions_step3">Alinhe os círculos brancos. Quando ficarem azul-claros, a primeira foto será capturada automaticamente sem flash.</string>
     <string name="instructions_step4">Alinhe os círculos novamente para a segunda captura automática, com flash.</string>
