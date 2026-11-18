@@ -60,4 +60,11 @@
     <string name="v6_open_work_error">The job data could not be opened</string>
     <string name="v6_order_first">Enter an order number first</string>
     <string name="v6_prepare_shape_error">The final job shape could not be prepared</string>
+    <string name="v6_no_labs_work">You have not added a laboratory yet. Add one to send the job with your customer code.</string>
+    <string name="v6_section_laboratory">Laboratory</string>
+    <string name="v6_section_prescription">Prescription</string>
+    <string name="v6_lens_label">Lens / notes</string>
+    <string name="v6_lab_name_example">E.g. Central Optical</string>
+    <string name="v6_client_code_help">The number this laboratory uses to identify you. If unknown, leave it as 0.</string>
+    <string name="v6_order_label">Order</string>
 </resources>
