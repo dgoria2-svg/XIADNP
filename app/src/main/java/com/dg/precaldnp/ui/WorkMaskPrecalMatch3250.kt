@@ -10,8 +10,6 @@ import android.os.SystemClock
 import android.util.Log
 import com.dg.precaldnp.model.PrecalFrontalPrior3250
 import com.dg.precaldnp.vision.FilContourBuilder3250
-import org.json.JSONArray
-import org.json.JSONObject
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.atan2
@@ -56,7 +54,6 @@ internal object WorkMaskPrecalMatch3250 {
         require(pm.odOkReal||pm.oiOkReal) { "WORKMATCH_NO_REAL_PUPIL" }
         require(prior.pxPerMm3250.isFinite()&&prior.pxPerMm3250>0&&prior.template3250.size>=32)
         require(prior.bridgeGapMm3250.isFinite()&&prior.bridgeGapMm3250>0) { "WORKMATCH_NO_PRECAL_BRIDGE_REFERENCE" }
-        val roiRgbUri:String?=null // RGB photo not exported in geometry-only workmatch diagnostics
         val work=OpenCvWorkMaskAudit3250.buildOnRoi3250(inputRoi,pm.pupilOdForRoi,pm.pupilOiForRoi)
         Log.i(TAG,"phase=WORKMASK elapsedMs=${work.elapsedMs3250} roi=${work.roi3250} " +
             "roiSource=${searchRoi3250.scaleSource3250} croppedBeforeProcessing=true")
@@ -194,25 +191,14 @@ internal object WorkMaskPrecalMatch3250 {
             browVeto3250=bandSelection3250.browMask3250
         )
         val finalBridgeX3250=pose.map(sourceBridgeCenter).x
-        val selectedLeftHalf3250=bandSelection3250.binary3250.indices.count { i3250 ->
-            bandSelection3250.binary3250[i3250].toInt()!=0&&
-                i3250%evidence.roi3250.width()<finalBridgeX3250
-        }
-        val selectedRightHalf3250=bandSelection3250.selected3250-selectedLeftHalf3250
-        Log.i(TAG,"phase=RGB_FIL_BAND_BILATERAL selectedLeft=$selectedLeftHalf3250 "+
-            "selectedRight=$selectedRightHalf3250 "+
+        Log.i(TAG,"phase=RGB_FIL_BAND_BILATERAL selectedTotal=${bandSelection3250.selected3250} "+
             "selectedNasal=${bandSelection3250.nasalSelected3250} "+
-            "source=ORIGINAL_RGB_WITH_BAND_AND_ANATOMY_VETO "+
             "v8v9v10Executed=false legacyCosExecuted=false")
-
         // Required metric/FIL mappings retained from the working WorkMatch
         // path. These are NOT part of the deleted V8/V9/V10 shadow audit.
         val sourceFils=template.fils
         fun local(p:PointF)=inputRoi.local3250(p)
         fun global(p:PointF)=inputRoi.global3250(p)
-        fun num(v:Float):Any=if(v.isFinite())v.toDouble() else JSONObject.NULL
-        fun num(v:Double):Any=if(v.isFinite())v else JSONObject.NULL
-        fun xy(p:PointF?)=if(p==null)JSONObject.NULL else JSONArray(listOf(num(p.x),num(p.y)))
         val sourceLeft=if(template.centers[0].x<template.centers[1].x)0 else 1
         val sourceRight=1-sourceLeft
 
@@ -302,14 +288,11 @@ internal object WorkMaskPrecalMatch3250 {
         val odSourceIndex=if(abs(pose.map(template.centers[0]).x-local(pm.pupilOdForRoi).x)<
             abs(pose.map(template.centers[1]).x-local(pm.pupilOdForRoi).x))0 else 1
         val oiSourceIndex=1-odSourceIndex
-        val placementAudit=JSONArray()
         for(index in sourceFils.indices) {
             val side=if(index==odSourceIndex)"OD" else "OI"
             val originalAngle=Math.toDegrees((if(index==0)prior.left3250 else prior.right3250).angleRad3250.toDouble())
             Log.i(TAG,"phase=FIL_POSE side=$side sourceIndex=$index priorAngleDeg=$originalAngle " +
                 "source=PRECAL_PLACEMENT transform=COMMON_RGB_POSE perEyeRotation=false")
-            placementAudit.put(JSONObject().put("eye",side).put("sourceIndex",index)
-                .put("priorAngleDeg",originalAngle).put("localRotationApplied",false))
         }
         // Pupil containment is an actual acceptance gate and stays intact.
         // DNP/height/PN/diameter are computed once by frame.metrics3250 below,
@@ -447,219 +430,8 @@ internal object WorkMaskPrecalMatch3250 {
         val annotated=checkNotNull(resultCrop) {
             "WORKMATCH_RESULTS_ROI_IMAGE_UNAVAILABLE"
         }
-        val audit=JSONObject().put("status",if(metricAccepted)(if(applyCorrection)"BRIDGE_CALIBRATED_EXPERIMENTAL" else "POSE_EXPERIMENTAL") else "REJECTED")
-            .put("reason",finalReason).put("source","WORKMASK_RGB_PRECAL")
-            .put("roiXYWH",JSONArray(listOf(r.left,r.top,r.width(),r.height())))
-            .put("roiSource",searchRoi3250.scaleSource3250).put("croppedBeforeProcessing",true)
-            .put("roiNominalWidthMm",180).put("roiNominalHeightMm",80)
-            .put("roiAbovePupilFraction",.35).put("roiBelowPupilFraction",.65)
-            .put("roiPxPerMm",num(searchRoi3250.guess3250))
-            .put("roiScaleSource","PUPIL_SPAN_DIV_65_SEARCH_CROP_ONLY")
-            .put("roiScaleEstimated",true).put("roiFilDimensionsUsed",false)
-            .put("roiAdditionalWidthScale",1.0).put("roiClippedToImage",searchRoi3250.clipped3250)
-            .put("roiRequestedBoundsLTRB",JSONArray(listOf(searchRoi3250.requestedLeft3250,
-                searchRoi3250.requestedTop3250,searchRoi3250.requestedRight3250,searchRoi3250.requestedBottom3250)))
-            .put("roiPupilSeedsSource",if(pm.hadBothReal)"REAL_PUPILS" else "MONOCULAR_MIRRORED_SEARCH_ONLY")
-            .put("sharedRgbCrop",true).put("comparisonCropCount",1).put("workMaskOwnRoiCalculated",false)
-            .put("roiPixelScaleX",1.0).put("roiPixelScaleY",1.0).put("imageResized",false)
-            .put("rgbP99Magnitude",num(evidence.rgbP99Magnitude3250)).put("rgbStrongThreshold",num(evidence.threshold3250)).put("rgbWeakThreshold",40)
-            .put("rgbNormalizationRegion","SHARED_BILATERAL_CROP").put("roiRgbUri",roiRgbUri?:JSONObject.NULL)
-            .put("precalSourceUri",prior.fitBinaryUri3250).put("precalPxPerMm",num(ppm))
-            .put("sourceToRoiAffine2x3",JSONArray(pose.matrix())).put("inverseUsedForMetrics",true)
-            .put("scaleX",num(pose.sx)).put("scaleY",num(pose.sy)).put("rotationDeg",num(pose.degrees))
-            .put("anisotropicSelected",anisoApplied3250).put("globalMirror",pose.mirror)
-            .put("anisotropyApplied",anisoApplied3250).put("anisotropyDecision",bridgeDecision).put("anisotropyFactorXApplied",num(poseFactorX3250))
-            .put("anisotropyFactorYApplied",num(poseFactorY3250))
-            .put("anisotropyDiagnosticOnly",false)
-            .put("initialPoseScaleFixed",false)
-            .put("sourceScaleSeed","PUPIL_SPAN_DIV_65_SEARCH_SEED_ONLY")
-            .put("rgbScaleOptimizedFromOriginalEvidence",true)
-            .put("metricScaleLockedTo65Mm",false)
-            .put("pupilSpanRawPx",num(observedPupilSpanPx3250))
-            .put("seedBy65Pxmm",num(seedFacePpm3250))
-            .put("rgbOptimizedPxmmX",num(rgbOptimizedPpmX3250))
-            .put("rgbOptimizedPxmmY",num(rgbOptimizedPpmY3250))
-            .put("pupilSpanDivOptimizedScaleMm",num(optimizedDnpSpanMm3250))
-            .put("fallbackUsed",false)
-            .put("poseBeforeAnisotropySourceToRoiAffine2x3",JSONArray(rawPose.matrix()))
-            .put("baseRgbScoreBefore",num(baselineRecheck3250.coincidenceScore))
-            .put("baseRgbScoreAfter",num(fit.coincidenceScore))
-            .put("baseRgbCoverageBefore",num(baselineRecheck3250.coverage))
-            .put("baseRgbCoverageAfter",num(fit.coverage))
-            .put("baseRgbMatchedBefore",baselineRecheck3250.matchedCount)
-            .put("baseRgbMatchedAfter",fit.matchedCount)
-            .put("anisoSource","RGB_OPTIMIZER_PER_CAPTURE")
-            .put("anisotropyProbeFactorX",num(anisoProbe.sx/rawPose.sx))
-            .put("anisotropyProbeFactorY",num(anisoProbe.sy/rawPose.sy))
-            .put("anisotropyProbeRatioYoverX",num(anisoProbe.sy/anisoProbe.sx))
-            .put("anisotropyProbeSourceToRoi2x3",JSONArray(anisoProbe.matrix()))
-            .put("fullPhotoPrecalWidth",fullPhoto3250.precal3250.width3250)
-            .put("fullPhotoPrecalHeight",fullPhoto3250.precal3250.height3250)
-            .put("fullPhotoFaceWidth",fullPhoto3250.face3250.width3250)
-            .put("fullPhotoFaceHeight",fullPhoto3250.face3250.height3250)
-            .put("fullPhotoPrecalFx",num(fullPhoto3250.precal3250.fx3250))
-            .put("fullPhotoPrecalFy",num(fullPhoto3250.precal3250.fy3250))
-            .put("fullPhotoFaceFx",num(fullPhoto3250.face3250.fx3250))
-            .put("fullPhotoFaceFy",num(fullPhoto3250.face3250.fy3250))
-            .put("fullPhotoFaceCameraSource",fullPhoto3250.face3250.source3250)
-            .put("fullPhotoFaceTimestamp",fullPhoto3250.face3250.timestamp3250)
-            .put("fullPhotoPrecalDepthMm",num(fullPhoto3250.precalDepthMm3250))
-            .put("fullPhotoFaceIrisDepthEstimateMm",num(fullPhoto3250.faceDepthMm3250))
-            .put("fullPhotoRawRatioX",num(fullPhoto3250.rawPhotoRatioX3250))
-            .put("fullPhotoRawRatioY",num(fullPhoto3250.rawPhotoRatioY3250))
-            .put("fullPhotoFacePxmmX",num(fullPhoto3250.facePxmmX3250))
-            .put("fullPhotoFacePxmmY",num(fullPhoto3250.facePxmmY3250))
-            .put("fullPhotoIsotropicBaselinePxmm",num(fullPhoto3250.facePxmm3250))
-            .put("fullPhotoFaceFieldWidthMm",num(fullPhoto3250.faceWidthMm3250))
-            .put("fullPhotoFaceFieldHeightMm",num(fullPhoto3250.faceHeightMm3250))
-            .put("physicalFrameDepthMeasured",false).put("independentCalibration",false)
-            .put("precalFilPlacements",placementAudit).put("perEyeFilRotationEnabled",false)
-            .put("filPoseSource","PRECAL_PLACEMENTS_COMMON_RGB_TRANSFORM")
-            .put("filSourceCenters",JSONArray(template.centers.map {JSONArray(listOf(it.x,it.y))}))
-            .put("filSourcePlacementPreserved",true).put("commonScaleBridgeCorrected",applyCorrection).put("bridgeUsesCommonFrontPoseOnly",true)
-            .put("metricScaleSource","RGB_FREE_FIT_COMMON_PRECAL_FIL_POSE").put("facePlanePxPerMmX",num(pxmmX))
-            .put("facePlanePxPerMmY",num(pxmmY)).put("metricInversePreservesBothAxes",true)
-            .put("irisCenterMetricSource","NATIVE_CENTRAL_LANDMARK_468_473")
-            .put("irisCenterAlternativeAudit","NOT_COMPUTED_CLEANUP")
-            .put("filCorrectionXAppliedOnce",num(template.correctionX)).put("filCorrectionYAppliedOnce",num(template.correctionY))
-            .put("matchObjective","PRECAL_TO_RGB_PARTIAL_SUPPORT").put("workMaskRole","POST_RGB_SEARCH_PRIOR_NOT_HARD_GATE")
-            .put("seedAnchorSource","PRECAL_BRIDGE_TO_ROI_MIDLINE")
-            .put("seedPrecalBridgeCenter",xy(sourceBridgeCenter)).put("seedTargetRoi",xy(targetAnchor))
-            .put("seedScaleSource","PUPIL_SPAN_DIV_65_SEARCH_INITIALIZATION_ONLY")
-            .put("seedScale",num(initialScale)).put("seedScaleEstimated",true)
-            .put("seedSourceToRoiAffine2x3",JSONArray(fit.seedPose.matrix()))
-            .put("workMaskBoundsUsedForSeed",false).put("gatedRgbBoundsUsedForSeed",false)
-            .put("maskIoUUsed",false).put("maskContourUsed",false).put("workMaskHeightUsedForScale",false)
-            .put("rgbCoincidenceScore",num(fit.coincidenceScore)).put("isotropicCoincidenceScore",num(fit.isotropicScore))
-            .put("anisotropicCoincidenceScore",num(fit.anisotropicScore)).put("matchRadiusPx",num(fit.matchRadiusPx))
-            .put("matchedPrecalSamples",fit.matchedCount).put("totalPrecalSamples",fit.sampleCount)
-            .put("matchedPrecalSampleIndices",JSONArray(fit.matchedSamples.indices.filter {fit.matchedSamples[it]}))
-            .put("rgbCoverage",num(fit.coverage)).put("rgbSectorCoverage",JSONArray(fit.sectors))
-            .put("supportedSectorsPerEye",JSONArray(fit.supportedSectors)).put("matchedMeanErrorMm",num(fit.meanErrorMm))
-            .put("rgbThreshold",num(evidence.threshold3250)).put("rgbEdgePixels",evidence.edgeCount3250)
-            .put("rgbBinaryConstruction","ORIGINAL_DI_ZENZO_HYSTERESIS_FIL_BAND_3MM")
-            .put("filBandRadiusMm",3.0)
-            .put("filBandPoseSource","FINAL_COMMON_RGB_POSE")
-            .put("filBandSourceRgbEdgePixels",bandSelection3250.sourceEdges3250)
-            .put("filBandSourceWithinCorridors",bandSelection3250.sourceInsideCorridor3250)
-            .put("filBandSelectedRealRgbPixels",bandSelection3250.selected3250)
-            .put("filBandSelectedLeftHalf",selectedLeftHalf3250)
-            .put("filBandSelectedRightHalf",selectedRightHalf3250)
-            .put("filBandSelectedNasal",bandSelection3250.nasalSelected3250)
-            .put("filBandSelectedNasalVerticalOnly",bandSelection3250.nasalVerticalOnlySelected3250)
-            .put("nasalPatchHalfHeightMm",10.0)
-            .put("nasalPatchEndMarginMm",2.0)
-            .put("nasalSupportMode","NASAL_LINE_3MM_OR_VERTICAL_2D_PATCH")
-            .put("filBandEyeVetoRemoved",bandSelection3250.eyeRejected3250)
-            .put("filBandBrowSoftRemoved",bandSelection3250.browRejected3250)
-            .put("filBandEyePolygons",bandSelection3250.eyesPolys3250)
-            .put("filBandBrowPolygons",bandSelection3250.browsPolys3250)
-            .put("filBandInsideWorkMask",bandSelection3250.insideWorkMask3250)
-            .put("filBandOutsideWorkMask",bandSelection3250.outsideWorkMask3250)
-            .put("filBandSyntheticPixels",0)
-            .put("filBandMaskUsedAsGate",false)
-            .put("filBandBrowNearFilProtectionMm",.75)
-            .put("filSource","FRONTAL_PRECAL_CAPTURE")
-            .put("faceSource","FACE_RGB_CAPTURE")
-            .put("globalRgbBinaryOrMerged",false)
-            .put("workMaskUsedAsHardGate",false)
-            .put("guidedCurveMetricAuthority",false)
-            .put("legacyCosTrackerOnlyForAudit",false)
-            .put("legacyCosAuditExecutionCostPresent",false)
-            .put("filBandRgbSourceImmutable",true)
-            .put("v8V9V10Executed",false)
-            .put("v8V9V10MetricAuthority",false)
-            .put("guidedEvidenceFromRgbOnly",true)
-            .put("bridgeReferenceStillFromPrecal",true)
-            .put("bridgeIdentityVerified",false)
-            .put("bridgeReferenceMm",num(prior.bridgeGapMm3250))
-            .put("bridgeFromPlacedFilMm",num(bridge))
-            .put("bridgeFromPlacedFilPx",num(bridgePlacedPx3250))
-            .put("bridgeSourceMetric","FIL_NASAL_EXTREMA_POSE_INVERSE")
-            .put("bridgeIndependentValidation",false)
-            .put("bridgePoseScaleCancelsDuringInverse",true)
-            .put("bridgeDeltaMm",num(bridgeDelta))
-            .put("bridgeToleranceMm",JSONObject.NULL)
-            .put("bridgeCalibrationUsed",applyCorrection)
-            .put("bridgeBeforeCorrectionMm",JSONObject.NULL).put("bridgeScaleFactor",num(bridgeScale))
-            .put("bridgeCandidateScaleFactor",JSONObject.NULL).put("bridgeCorrectionDecision",bridgeDecision)
-            .put("bridgeCandidateAvailable",false)
-            .put("bridgeCandidateRgbCoverage",JSONObject.NULL)
-            .put("bridgeCandidateRgbScore",JSONObject.NULL)
-            .put("bridgeCandidateRgbSupported",false)
-            .put("bridgeCandidateAudit","NOT_COMPUTED_DISABLED")
-            .put("independentRgbBridgeContactsVerified",false)
-            .put("diagnosticRgbNearestLookupRadiusPx",JSONObject.NULL)
-            .put("bridgeExpectedRawSourceLeftRoi",xy(rawPose.map(leftNasal)))
-            .put("bridgeExpectedRawSourceRightRoi",xy(rawPose.map(rightNasal)))
-            .put("bridgeExpectedFinalSourceLeftRoi",xy(pose.map(leftNasal)))
-            .put("bridgeExpectedFinalSourceRightRoi",xy(pose.map(rightNasal)))
-            .put("bridgePlacedFilLeftRoi",xy(pose.map(leftFilContact3250)))
-            .put("bridgePlacedFilRightRoi",xy(pose.map(rightFilContact3250)))
-            .put("rawSourceToRoiAffine2x3",JSONArray(rawPose.matrix()))
-            .put("rawRgbCoverage",num(rawFit.coverage)).put("rawRgbReason",rawFit.reason)
-            .put("rawRgbCoincidenceScore",num(rawFit.coincidenceScore)).put("rawRgbSectorCoverage",JSONArray(rawFit.sectors))
-            .put("rawSupportedSectorsPerEye",JSONArray(rawFit.supportedSectors))
-            .put("rawMatchedCount",rawFit.matchedCount).put("rawMatchedErrorMm",num(rawFit.meanErrorMm))
-            .put("rawMatchedSampleIndices",JSONArray(rawFit.matchedSamples.indices.filter {rawFit.matchedSamples[it]}))
-            .put("independentBridgeValidation",false).put("globalPhotoToMmAffine2x3",JSONArray(frame.globalToMm3250))
-            .put("vertexCalculatedOdMm",num(vertex.odMm3250)).put("vertexCalculatedOiMm",num(vertex.oiMm3250))
-            .put("vertexCalculationSource",vertex.source3250).put("physicalVertexMeasured",false)
-            .put("manualSnapshotReady",manualSnapshot!=null).put("resultsCropUri",resultCrop?:JSONObject.NULL)
-            .put("bridgeSourceDefinition",displayBridgeSource3250)
-            .put("bridgeDefinition","PRECAL_OBSERVED_INNER_RIM_GAP_MINUS_HALF_OF_EACH_VISIBLE_NASAL_WALL_WHEN_SUPPORTED")
-            .put("bridgeRawFilSourceDefinition","PLACED_FIL_NASAL_EXTREMA_FROM_PRECAL_TEMPLATE")
-            .put("bridgeRawFilSameInverseAsDnpHeight",true)
-            .put("rgbMatchAccepted",fit.accepted)
-            .put("rgbFitValidated",fit.accepted)
-            .put("rgbUnvalidatedMetricsAreExperimental",!fit.accepted&&metricAccepted)
-            .put("experimentalMetricsAvailable",metricAccepted)
-            .put("sourceFilBridgeMm",num(sourceBridge))
-            .put("precalBridgeRawMm",num(prior.bridgeGapMm3250))
-            .put("precalBridgeCorrectedMm",correctedBridge3250?.let(::num)?:JSONObject.NULL)
-            .put("precalBridgeDisplayedMm",num(displayBridge3250))
-            .put("precalBridgeCorrectionApplied",correctedBridge3250!=null)
-            .put("precalNasalCorrectionStatus",nasalThickness3250?.status3250 ?: "SOURCE_UNAVAILABLE")
-            .put("precalNasalSymmetryAssumed",displayBridgeSource3250=="PRECAL_NASAL_SYMMETRY_ESTIMATE_ONE_SIDE")
-            .put("precalNasalMeasuredSide",when(nasalThickness3250?.status3250) {
-                "ESTIMATED_SYMMETRIC_FROM_LEFT_ONLY" -> "LEFT_ONLY"
-                "ESTIMATED_SYMMETRIC_FROM_RIGHT_ONLY" -> "RIGHT_ONLY"
-                "ESTIMATED_HALF_VISIBLE_NASAL_WALL_BILATERAL" -> "BOTH"
-                else -> "NONE"
-            })
-            .put("precalNasalLeftThicknessMm",nasalThickness3250?.left3250?.thicknessMm3250?.let(::num)?:JSONObject.NULL)
-            .put("precalNasalRightThicknessMm",nasalThickness3250?.right3250?.thicknessMm3250?.let(::num)?:JSONObject.NULL)
-            .put("precalNasalLeftSupportRows",nasalThickness3250?.left3250?.supportRows3250 ?: 0)
-            .put("precalNasalRightSupportRows",nasalThickness3250?.right3250?.supportRows3250 ?: 0)
-            .put("precalNasalLeftTestedRows",nasalThickness3250?.left3250?.testedRows3250 ?: 0)
-            .put("precalNasalRightTestedRows",nasalThickness3250?.right3250?.testedRows3250 ?: 0)
-            .put("precalNasalLeftInnerOffsetMm",nasalThickness3250?.left3250?.innerOffsetMm3250?.let(::num)?:JSONObject.NULL)
-            .put("precalNasalRightInnerOffsetMm",nasalThickness3250?.right3250?.innerOffsetMm3250?.let(::num)?:JSONObject.NULL)
-            .put("precalNasalLeftOuterOffsetMm",nasalThickness3250?.left3250?.outerOffsetMm3250?.let(::num)?:JSONObject.NULL)
-            .put("precalNasalRightOuterOffsetMm",nasalThickness3250?.right3250?.outerOffsetMm3250?.let(::num)?:JSONObject.NULL)
-            .put("precalNasalLeftReason",nasalThickness3250?.left3250?.reason3250 ?: "SOURCE_UNAVAILABLE")
-            .put("precalNasalRightReason",nasalThickness3250?.right3250?.reason3250 ?: "SOURCE_UNAVAILABLE")
-            .put("precalNasalCorrectionMm",nasalThickness3250?.correctionMm3250?.let(::num)?:JSONObject.NULL)
-            .put("precalNasalHalfWallFraction",PrecalNasalThickness3250.GROOVE_FRACTION3250.toDouble())
-            .put("bridgeDisplayedSource",displayBridgeSource3250)
-            .put("precalNasalHypothesisClinicalValidation",false)
-            .put("bridgeObservedSourceLeftRoi",JSONObject.NULL)
-            .put("bridgeObservedSourceRightRoi",JSONObject.NULL)
-            .put("sourceObservedBridgeMm",num(sourceObservedBridge))
-            .put("precalObservedBridgeSourceLeft",xy(leftNasal)).put("precalObservedBridgeSourceRight",xy(rightNasal))
-            .put("dnpOdMm",num(metrics.dnpOdMm)).put("dnpOiMm",num(metrics.dnpOiMm))
-            .put("heightOdMm",num(metrics.heightOdMm)).put("heightOiMm",num(metrics.heightOiMm))
-            .put("candidateMetrics",JSONObject().put("source","PRIMARY_WORKMASK_METRIC_FRAME")
-                .put("duplicatedCalculationRemoved",true)
-                .put("pupilOdInside",odInside3250).put("pupilOiInside",oiInside3250))
-            .put("metricCoordinates","DNP_HEIGHT_FROM_FINAL_RGB_POSE__BRIDGE_FROM_ORIGINAL_PRECAL_WITH_OPTIONAL_NASAL_WALL_ESTIMATE")
-            .put("diagnosticImageLayout","NONE_CLEANUP_PRODUCTION")
-            .put("combinedMatchImageSaved",false)
-            .put("diagnosticImageSuffixes",JSONArray())
-            .put("resultAnnotatedSuffix","RESULTS_FINAL_ROI")
-            .put("clinicalValidation",false).put("oldPathsExecuted",false).put("tinyExecuted",false)
-            .put("elapsedMs",SystemClock.elapsedRealtime()-start)
-        PrecalRigidRadialAudit3250.saveJson(ctx,"${prefix}_AUDIT.json",audit.toString(2))
+        // Normal execution deliberately writes NO workmatch JSON/CSV/PNG.
+        // Keep only the selected final ROI image and manual BOX session.
         Log.i(TAG,"phase=RESULT accepted=$metricAccepted reason=$finalReason elapsedMs=${SystemClock.elapsedRealtime()-start} annotated=$annotated")
         return Result3250(metrics,annotated,metricAccepted,finalReason,manualSnapshot,
             vertex.odMm3250,vertex.oiMm3250)
