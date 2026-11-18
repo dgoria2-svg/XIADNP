@@ -22,6 +22,30 @@ try {
     WriteGate "Target: SDK 33 Robolectric; actual Parcel, Intent and Bundle roundtrips"
     WriteGate "Test class: com.dg.precaldnp.ui.share.ParcelableCircuit3250Test"
 
+    # Prefetch the three distinct Android frameworks FIRST. Fail immediately
+    # if Gradle selected only one version or any SDK jar is missing.
+    WriteGate "STEP: Fetch Robolectric SDK 29, 33 and 34 into isolated local directory"
+    & (Join-Path $root "gradlew.bat") ":app:prefetchRobolectricSdkJars3250" "--no-daemon" "--stacktrace" "--console=plain"
+    if ($LASTEXITCODE -ne 0) {
+        throw "Could not resolve Robolectric SDK jars through Gradle."
+    }
+    $sdkDir = Join-Path $root "app\build\robolectric-sdk-jars-3250"
+    $expectedJars = @(
+        "android-all-instrumented-10-robolectric-5803371-i6.jar",
+        "android-all-instrumented-13-robolectric-9030017-i6.jar",
+        "android-all-instrumented-14-robolectric-10818077-i6.jar"
+    )
+    foreach ($name in $expectedJars) {
+        $jar = Join-Path $sdkDir $name
+        if (-not (Test-Path -LiteralPath $jar -PathType Leaf)) {
+            $actual = @(Get-ChildItem -LiteralPath $sdkDir -File -ErrorAction SilentlyContinue |
+                Select-Object -ExpandProperty Name)
+            WriteGate ("SDK files present: " + ($actual -join ", "))
+            throw "Robolectric SDK JAR missing: $jar"
+        }
+        WriteGate "SDK OK: $name"
+    }
+
     & (Join-Path $root "gradlew.bat") ":app:testDebugUnitTest" "--tests" "com.dg.precaldnp.ui.share.ParcelableCircuit3250Test" "--rerun-tasks" "--no-daemon" "--stacktrace" "--console=plain"
     $exitCode = $LASTEXITCODE
     WriteGate "Gradle exit: $exitCode"
