@@ -17,8 +17,6 @@ import org.opencv.core.CvType
 import org.opencv.core.Mat
 import org.opencv.imgproc.Imgproc
 import java.io.File
-import org.json.JSONArray
-import org.json.JSONObject
 import kotlin.math.cos
 import kotlin.math.sin
 import kotlin.math.roundToInt
@@ -320,121 +318,13 @@ object PrecalFrontalPriorCapture3250 {
         val frameExcludedUri3250=saveBinary3250(frameExcluded3250,"front_frame_excluded")
         val excludedUri3250=saveBinary3250(veto3250.excluded3250,"front_excluded")
         val cleanedUri3250=saveBinary3250(crop3250,"front_cross_veto")
-        fun point3250(p:Point3250?)=p?.let{JSONArray().put(it.x3250.toDouble()).put(it.y3250.toDouble())}?:JSONObject.NULL
-        val middle3250=Point3250((crosses3250[0].x3250+crosses3250[1].x3250)/2,
-            (crosses3250[0].y3250+crosses3250[1].y3250)/2)
-        val sourceAudit3250=JSONObject().put("version","CROSS65_BILATERAL_V1").put("diagnosticOnly",true)
-            .put("coordinateSpace","NORMALIZED_FIL_FRAME_PX")
-            .put("normalizationRollRad",normalization3250.rollRad3250.toDouble())
-            .put("normalizedWidth",normalization3250.width3250).put("normalizedHeight",normalization3250.height3250)
-            .put("bridgeCenter",point3250(bridgeCenter3250)).put("bridgeGapMm",bridge3250.boxingGapMm3250.toDouble())
-            .put("normalizedToSourceBasis",JSONArray().also { basis ->
-                listOf(Point3250(0f,0f),Point3250(1f,0f),Point3250(0f,1f)).forEach{
-                    basis.put(point3250(normalization3250.inverse3250(it)))} })
-            .put("referencePxPerMm",referencePpm3250.toDouble()).put("officialTracePxPerMm",trace3250.pxPerMm.toDouble()).put("nominalCrossDistanceMm",65)
-            .put("crosses",JSONArray().put(point3250(normalization3250.map3250(crosses3250[0])))
-                .put(point3250(normalization3250.map3250(crosses3250[1]))))
-            .put("rawUri",rawUri3250).put("excludedUri",excludedUri3250).put("frameExcludedUri",frameExcludedUri3250)
-            .put("physicalFrameMm",JSONArray().put(15).put(190).put(195).put(270))
-            .put("physicalFrameSizeMm",JSONArray().put(180).put(80))
-            .put("frameStrokeVetoPx",frameHaloPx3250)
-            .put("crossVetoUri",cleanedUri3250)
-            .put("frontUri",sourceUri3250)
-            .put("poseFitUri",poseFitUri3250)
-            .put("poseFitHalfWidthMm",poseBandMm3250.toDouble())
-            .put("poseFitPixels",poseNz3250)
-            .put("tracingPixels",tracingNz3250)
-            .put("poseFitProjectedToFace",false)
-            .put("normalizationOrigin",point3250(bridgeCenter3250))
-            .put("selection","FIL-guided closed-chain radial candidates; 1.2mm selection window; missing rays remain null")
-        fun tracePairs3250(side3250:PrecalNasalThickness3250.Side3250?):JSONArray =
-            JSONArray().also {list3250->
-                side3250?.pairs3250?.forEach {p3250->
-                    list3250.put(JSONObject()
-                        .put("yPx",p3250.yPx3250.toDouble())
-                        .put("filX",p3250.filXPx3250.toDouble())
-                        .put("innerX",p3250.innerXPx3250.toDouble())
-                        .put("outerX",p3250.outerXPx3250.toDouble())
-                        .put("widthMm",p3250.widthMm3250.toDouble())
-                        .put("blackAfterLastWhiteMm",p3250.blackAfterMm3250.toDouble())
-                        .put("blackOverHalfBridge",p3250.blackEnough3250)
-                    )
-                }
-            }
-        sourceAudit3250.put("nasalThickness",JSONObject()
-            .put("coordinateSpace","NORMALIZED_FIL_FRAME_PX")
-            .put("trackingPolicy","COMPLETE_WHITE_WALL_LAST_PIXEL_THEN_BLACK_GREATER_THAN_HALF_BRIDGE_WITH_CURVED_Y_TRACKS")
-            .put("minTerminalBlackMmExclusive",bridge3250.boxingGapMm3250*.5f)
-            .put("leftActualPairs",tracePairs3250(measuredNasalDebug3250?.left3250))
-            .put("rightActualPairs",tracePairs3250(measuredNasalDebug3250?.right3250))
-            .put("computedAt","PRECAL_FRONT_PRIOR")
-            .put("source","ORIGINAL_NORMALIZED_FRONT_RAW_BINARY")
-            .put("leftThicknessMm",nasalMeasurement3250?.left3250?.thicknessMm3250?.takeIf{it.isFinite()}?.toDouble() ?: JSONObject.NULL)
-            .put("rightThicknessMm",nasalMeasurement3250?.right3250?.thicknessMm3250?.takeIf{it.isFinite()}?.toDouble() ?: JSONObject.NULL)
-            .put("leftSupport",nasalMeasurement3250?.left3250?.supportRows3250 ?: 0)
-            .put("rightSupport",nasalMeasurement3250?.right3250?.supportRows3250 ?: 0)
-            .put("leftReason",nasalMeasurement3250?.left3250?.reason3250 ?: "NOT_MEASURED")
-            .put("rightReason",nasalMeasurement3250?.right3250?.reason3250 ?: "NOT_MEASURED")
-            .put("correctionMm",nasalMeasurement3250?.correctionMm3250?.takeIf{it.isFinite()}?.toDouble() ?: JSONObject.NULL)
-            .put("correctedBridgeMm",nasalMeasurement3250?.bridgeCorrectedMm3250?.takeIf{it.isFinite()}?.toDouble() ?: JSONObject.NULL)
-            .put("status",nasalMeasurement3250?.status3250 ?: "MEASUREMENT_EXCEPTION"))
-        // Distinct, nullable physical evidence. Never populate missing sides
-        // from symmetry and never apply the proposal to the optical FIL.
-        fun jsonMm3250(v3250:Float?):Any=
-            v3250?.takeIf{it.isFinite()}?.toDouble()?:JSONObject.NULL
-        fun physicalRows3250(rows3250:List<PrecalPhysicalBridge3250.WallRow3250>?)=
-            JSONArray().also{array3250->
-                rows3250?.forEach{p3250->
-                    array3250.put(JSONObject()
-                        .put("yPx",p3250.yPx3250)
-                        .put("innerX",p3250.innerXPx3250)
-                        .put("outerX",p3250.outerXPx3250)
-                        .put("thicknessMm",p3250.thicknessMm3250.toDouble()))
-                }
-            }
-        sourceAudit3250.put("physicalNasalBridge",JSONObject()
-            .put("authority","OBSERVED_BINARY_FOR_COMPARISON_ONLY")
-            .put("source","ORIGINAL_NORMALIZED_FRONT_RAW_BINARY")
-            .put("filUsage","NASAL_X_ORIGIN_ONLY")
-            .put("filYUsed",false)
-            .put("wholeCropY",true)
-            .put("opticalFilBridgeMm",bridge3250.boxingGapMm3250.toDouble())
-            .put("minInternalWallsMm",jsonMm3250(physical3250?.minInternalWallsMm3250))
-            .put("minInternalAtYPx",physical3250?.minInternalAtYPx3250?:-1)
-            .put("minNasalFreeMm",jsonMm3250(physical3250?.minNasalFreeMm3250))
-            .put("minNasalAtYPx",physical3250?.minNasalAtYPx3250?:-1)
-            .put("filMinusInternalMm",jsonMm3250(physical3250?.filMinusInternalMm3250))
-            .put("leftWallMm",jsonMm3250(physical3250?.left3250?.thicknessMm3250))
-            .put("rightWallMm",jsonMm3250(physical3250?.right3250?.thicknessMm3250))
-            .put("leftCorrectionMm",jsonMm3250(physical3250?.left3250?.correctionMm3250))
-            .put("rightCorrectionMm",jsonMm3250(physical3250?.right3250?.correctionMm3250))
-            .put("correctionCapPerSideMm",0.6)
-            .put("proposedTotalCorrectionMm",jsonMm3250(physical3250?.proposedCorrectionMm3250))
-            .put("physicalOmaBridgeMm",jsonMm3250(physical3250?.physicalOmaBridgeMm3250))
-            .put("leftSupportRows",physical3250?.left3250?.supportRows3250?:0)
-            .put("rightSupportRows",physical3250?.right3250?.supportRows3250?:0)
-            .put("leftReason",physical3250?.left3250?.reason3250?:"NOT_MEASURED")
-            .put("rightReason",physical3250?.right3250?.reason3250?:"NOT_MEASURED")
-            .put("leftObservedWalls",physicalRows3250(physical3250?.left3250?.observed3250))
-            .put("rightObservedWalls",physicalRows3250(physical3250?.right3250?.observed3250))
-            .put("status",physical3250?.status3250?:"MEASUREMENT_EXCEPTION")
-            .put("applied",false))
-        sourceAudit3250.put("radial",JSONArray().also { eyes -> radial3250.forEach { rays ->
-            eyes.put(JSONArray().also { rows ->rays.forEach { ray ->rows.put(JSONObject().put("ray",ray.ray3250)
-                .put("candidates",JSONArray().also{candidates->ray.candidates3250.forEach{
-                    candidates.put(point3250(normalization3250.map3250(it)))}})
-                .put("selected",point3250(ray.selected3250?.let(normalization3250::map3250)))
-                .put("normalizedMm",ray.selected3250?.let {
-                    val p3250=normalization3250.map3250(it)
-                    point3250(Point3250((p3250.x3250-bridgeCenter3250.x3250)/referencePpm3250,
-                        (p3250.y3250-bridgeCenter3250.y3250)/referencePpm3250))}?:JSONObject.NULL)) } })
-        } })
-        val auditFile3250=File(folder3250,"front_radial_$stamp3250.json").apply{writeText(sourceAudit3250.toString())}
+        // No front_radial diagnostic JSON. Keep geometry and cached binaries
+        // required by the published Precal-to-Face handoff.
         val prior3250=PrecalFrontalPrior3250(cleanedUri3250,normalization3250.width3250,normalization3250.height3250,referencePpm3250,
             template3250,normalization3250.fit3250(left3250),normalization3250.fit3250(right3250),
             crossLeft3250=normalization3250.map3250(crosses3250[0]),crossRight3250=normalization3250.map3250(crosses3250[1]),
             radialLeft3250=normalizedRadials3250[0],radialRight3250=normalizedRadials3250[1],
-            rawBinaryUri3250=rawUri3250,excludedUri3250=excludedUri3250,sourceAuditUri3250=uri3250(auditFile3250),
+            rawBinaryUri3250=rawUri3250,excludedUri3250=excludedUri3250,sourceAuditUri3250=null,
             fitBinaryUri3250=sourceUri3250,referenceVersion3250="CROSS65_BILATERAL_V1",
             poseFitBinaryUri3250=poseFitUri3250,normalizedFilAxes3250=true,
             normalizationRollRad3250=normalization3250.rollRad3250,bridgeCenter3250=bridgeCenter3250,
