@@ -99,9 +99,9 @@ try {
             Gradle "R8 production lint" @(":app:lintRelease")
         }
         if ($blockers.Count -eq 0) {
-            $lintReport = Join-Path $root "app\\build\\intermediates\\lint_intermediate_text_report\\release\\lintReportRelease\\lint-results-release.txt"
+            $lintReport = Join-Path $root "app\build\intermediates\lint_intermediate_text_report\release\lintReportRelease\lint-results-release.txt"
             if (Test-Path -LiteralPath $lintReport -PathType Leaf) {
-                $localeIssues = @(Select-String -LiteralPath $lintReport -Pattern '\\[MissingTranslation\\]' -AllMatches)
+                $localeIssues = @(Select-String -LiteralPath $lintReport -Pattern '\[MissingTranslation\]' -AllMatches)
                 if ($localeIssues.Count -gt 0) {
                     Note ("LOCALIZATION INCOMPLETE: " + $localeIssues.Count + " untranslated UI keys remain as visible Lint warnings.")
                     Note "INTERNAL PLAY TEST ONLY: native-language coverage must be finished before the 20-language public release."
