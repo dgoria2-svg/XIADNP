@@ -87,6 +87,13 @@ try {
     Note "PRODUCTION BLOCKER (business): Play purchaseToken verification, ACK, restore, renewal, revocation, quotas and RTDN are not integrated."
     Note "EXTERNAL VERIFICATION REQUIRED: check all four plan prices and currency when installed via Play internal track."
 
+    Note "STEP: strict 20-language production localization audit"
+    & powershell.exe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $root 'scripts\verify_production_localizations_20261118.ps1')
+    if ($LASTEXITCODE -ne 0) {
+        Block "Required translated resources or format placeholders incomplete"
+    } else {
+        Note "PASS: Production localization, all 20 languages"
+    }
     # STOP ON FIRST FAILED BUILD STEP. An older app-release.aab may still be on
     # disk, but must NEVER be reported as a product of a failed compilation.
     $builtThisRun = $false
