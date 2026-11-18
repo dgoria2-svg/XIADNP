@@ -11,4 +11,7 @@
     <string name="v6_lab_name_example">Ej. Óptica Central</string>
     <string name="v6_client_code_help">El número con el que ese laboratorio te identifica. Si no lo sabés, dejalo en 0.</string>
     <string name="v6_order_label">Orden</string>
+    <string name="v6_open_work_error">No se pudieron abrir los datos del trabajo</string>
+    <string name="v6_order_first">Ingresá primero un número de orden</string>
+    <string name="v6_prepare_shape_error">No se pudo preparar la forma final del trabajo</string>
 </resources>
