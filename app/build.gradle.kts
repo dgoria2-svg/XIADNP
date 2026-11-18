@@ -92,7 +92,8 @@ tasks.withType<KotlinCompile>().configureEach {
 }
 
 
-// Robolectric SDK 29 (other existing tests) and SDK 33 (Parcelable handoffs).
+// Robolectric SDK 29 (pinned tests), 33 (Parcelable handoffs) and
+// 34 (Robolectric 4.13 default for unpinned tests targeting Android 36).
 // Resolve their preinstrumented Android frameworks with Gradle's configured
 // Maven repositories. Robolectric's own MavenArtifactFetcher bypasses that
 // configuration and has failed on the Windows JVM certificate chain.
@@ -117,6 +118,7 @@ tasks.withType<Test>().configureEach {
 dependencies {
     add("robolectricSdkJars3250", "org.robolectric:android-all-instrumented:10-robolectric-5803371-i4")
     add("robolectricSdkJars3250", "org.robolectric:android-all-instrumented:13-robolectric-9030017-i4")
+    add("robolectricSdkJars3250", "org.robolectric:android-all-instrumented:14-robolectric-10818077-i4")
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.robolectric:robolectric:4.13")
     implementation("com.android.billingclient:billing-ktx:9.1.0")
