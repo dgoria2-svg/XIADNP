@@ -224,16 +224,25 @@ internal object WorkMaskPrecalMatch3250 {
             Log.w(TAG,"phase=PRECAL_NASAL_THICKNESS source=PRECAL_PRIOR "+
                 "status=MISSING_PRECAL_MEASUREMENT noRemeasureInFace=true "+
                 "display=EXPLICIT_UNCORRECTED_PRECAL")
+        // Measured only once during Precal. Default INSET (not thickness) is
+        // explicit and per side: 0.6 mm where a wall was not measured.
         val correctedBridge3250=nasalThickness3250?.bridgeCorrectedMm3250
-            ?.takeIf {it.isFinite() && it>0f}
-        val displayBridge3250=correctedBridge3250?.toDouble()?:prior.bridgeGapMm3250.toDouble()
+            ?.takeIf { it.isFinite() && it>0f }
+        val defaultInset3250=PrecalNasalThickness3250.MAX_NASAL_INSERTION_PER_SIDE_MM3250
+        val displayBridge3250=(correctedBridge3250
+            ?: (prior.bridgeGapMm3250 - 2f*defaultInset3250)
+                .takeIf { nasalThickness3250==null && it.isFinite() && it>0f }
+            ?: error("PRECAL_NASAL_INSERTION_INVALID_BRIDGE")).toDouble()
         val displayBridgeSource3250=when {
-            correctedBridge3250==null -> "PRECAL_UNCORRECTED_NASAL_WALL_NOT_VERIFIED"
-            nasalThickness3250?.status3250?.startsWith("ESTIMATED_SYMMETRIC_")==true ->
-                "PRECAL_NASAL_SYMMETRY_ESTIMATE_ONE_SIDE"
-            else -> "PRECAL_NASAL_HALF_WALL_ESTIMATE_UNVALIDATED"
+            nasalThickness3250==null -> "PRECAL_NASAL_INSERTION_BOTH_DEFAULT_MISSING_MEASUREMENT"
+            nasalThickness3250.status3250=="NASAL_INSERTION_BOTH_DEFAULT_0_6" ->
+                "PRECAL_NASAL_INSERTION_BOTH_DEFAULT_0_6"
+            nasalThickness3250.status3250.contains("DEFAULT") ->
+                "PRECAL_NASAL_INSERTION_ONE_SIDE_DEFAULT_0_6"
+            else -> "PRECAL_NASAL_INSERTION_BOTH_MEASURED_CAP_0_6"
         }
         Log.i(TAG,"phase=PRECAL_NASAL_THICKNESS source=ORIGINAL_PRECAL_BINARY "+
+            "insertionCapPerSideMm=$defaultInset3250 explicitDefault=true "+
             "precalPxmm=${prior.pxPerMm3250} "+
             "leftMm=${nasalThickness3250?.left3250?.thicknessMm3250} "+
             "rightMm=${nasalThickness3250?.right3250?.thicknessMm3250} "+
