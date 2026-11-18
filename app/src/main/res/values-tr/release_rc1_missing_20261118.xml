@@ -1,0 +1,55 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="lab_open_button">Laboratuvar siparişini tamamla</string>
+    <string name="lab_share_oma_pdf">OMA + PDF paylaş</string>
+    <string name="lab_bridge_nominal">Bildirilen köprü ölçüsü</string>
+    <string name="lab_ocht">Optik yükseklik</string>
+    <string name="lab_seg_height">Segment yüksekliği</string>
+    <string name="lab_optional_hint">—</string>
+    <string name="lab_auto_prefill_note">Monoküler PD ve optik yükseklik son ölçümden otomatik doldurulur; elle düzeltilebilir. SEGHT ayrı bir segment yüksekliğidir.</string>
+    <string name="lab_manual_needed_note">Doğrulanmamış veya bulunamayan ölçüler boş bırakılır. Gerekirse sipariş oluşturmadan önce girin.</string>
+    <string name="lab_export_error">Sipariş oluşturulamadı. Değerleri, fiziksel köprüyü ve FIL şeklini kontrol edin.</string>
+    <string name="lab_measure_invalid">Monoküler PD ve yükseklikler geçerli pozitif sayılar olmalıdır.</string>
+    <string name="lab_lab_order_title">Laboratuvar siparişi</string>
+    <string name="lab_lab_order_subtitle">Reçete, ölçüler ve iş bilgileri</string>
+    <string name="lab_oma_appendix_title">Teknik ek: tam OMA dosyası</string>
+    <string name="lab_oma_appendix_note">Bu sipariş için oluşturulan OMA dosyasının eksiksiz dökümü.</string>
+    <string name="lab_eye_unavailable">Ölçüm yok</string>
+    <string name="lab_dnp">Monoküler PD</string>
+    <string name="lab_pdf_photo">Yüz fotoğrafı</string>
+    <string name="lab_pdf_fil_preview">FIL – şematik görünüm (ölçekli değil)</string>
+    <string name="lab_pdf_vertex_abbr">Tepe mesafesi Sağ/Sol</string>
+    <string name="lab_pdf_diam">Kullanılabilir çap</string>
+    <string name="lab_pdf_eye">Göz</string>
+    <string name="lab_pdf_subtitle">Ölçüm ve laboratuvar siparişi</string>
+    <string name="lab_pdf_rx_title">REÇETE VE LABORATUVAR ÖLÇÜMLERİ</string>
+    <string name="lab_pdf_footer">Precal DNP · Ölçüm ve optik laboratuvar siparişi raporu</string>
+    <string name="lab_pdf_job">İŞ</string>
+    <string name="print_first_welcome" formatted="false">A4 şablonunu hazırlayın</string>
+    <string name="print_first_title" formatted="false">Çekimden önce basılı kalibrasyon sayfası gereklidir.</string>
+    <string name="print_first_card_title" formatted="false">A4 çekim sayfası · 100 mm referans</string>
+    <string name="print_first_hint" formatted="false">Cam ve çerçeve fotoğrafı için aynı Precal sayfasını kullanın. Telefondan yazdırın veya PDF dosyasını bilgisayara ya da yazıcıya gönderin.</string>
+    <string name="print_first_print_note" formatted="false">Sayfaya sığdırmadan gerçek boyutta, %100 ölçekte yazdırın. Referansın tam 100 mm olduğunu cetvelle kontrol edin.</string>
+    <string name="print_first_print" formatted="false">A4 sayfasını yazdır</string>
+    <string name="print_first_share" formatted="false">PDF yazdırma dosyasını paylaş</string>
+    <string name="print_first_ready" formatted="false">Basılı sayfam hazır</string>
+    <string name="print_first_print_error" formatted="false">Yazdırma servisi açılamadı.</string>
+    <string name="print_first_prepare_error" formatted="false">PDF hazırlanamadı.</string>
+    <string name="print_first_share_error" formatted="false">PDF paylaşmak için uygun uygulama yok.</string>
+    <string name="plans_play_loading">Google Play fiyatları alınıyor…</string>
+    <string name="plans_play_unavailable">Kullanılamıyor</string>
+    <string name="plans_play_partial">Google Play bazı planları döndürdü; diğerleri kullanılamıyor.</string>
+    <string name="plans_play_error">Google Play fiyatları alınamadı.</string>
+    <string name="v6_no_labs_work">Henüz laboratuvar eklemediniz. Müşteri kodunuzla işi göndermek için bir laboratuvar ekleyin.</string>
+    <string name="v6_bridge_label">Köprü (mm)</string>
+    <string name="v6_bridge_hint">16.1</string>
+    <string name="v6_bridge_required">Çerçevenin köprü ölçüsünü girin (mm)</string>
+    <string name="v6_bridge_invalid">Köprü 10 ile 30 mm arasında olmalıdır.</string>
+    <string name="v6_scroll_to_share">Paylaşmadan önce tüm bilgileri gözden geçirin</string>
+    <string name="v6_section_laboratory">Laboratuvar</string>
+    <string name="v6_section_prescription">Reçete</string>
+    <string name="v6_lens_label">Cam / açıklama</string>
+    <string name="v6_lab_name_example">Örn. Merkez Optik</string>
+    <string name="v6_client_code_help">Bu laboratuvarın sizi tanımlamak için kullandığı numara. Bilmiyorsanız 0 bırakın.</string>
+    <string name="v6_order_label">Sipariş</string>
+</resources>
