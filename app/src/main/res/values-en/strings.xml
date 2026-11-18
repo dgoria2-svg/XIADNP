@@ -362,7 +362,7 @@
     <string name="plans_play_error">Could not retrieve prices from Google Play.</string>
     <string name="plans_play_prices_loaded">Official prices retrieved from Google Play.</string>
     <string name="plans_price_note">USD reference only; Google Play applies local currency and taxes.</string>
-    <string name="plans_not_purchasable">Purchases disabled until subscriptions can be verified on our server.</string>
+    <string name="plans_not_purchasable">Subscriptions are not yet available in this version.</string>
     <string name="plans_month_price_fmt">%1$s / month</string>
     <string name="plans_year_price_fmt">%1$s / year</string>
 </resources>
