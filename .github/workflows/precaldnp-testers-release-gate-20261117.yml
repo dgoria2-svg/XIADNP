@@ -1,9 +1,9 @@
 name: Precal DNP - testers release gate (no Play publication)
 
 on:
-  push:
-    branches:
-      - release-gate/precaldnp-testers-20261117
+  # Manual CI trigger remains available when GitHub assigns runners.
+  # Do not auto-run on each commit while this private repository's CI
+  # environment is failing before a runner or any Gradle step is started.
   workflow_dispatch:
 
 permissions:
