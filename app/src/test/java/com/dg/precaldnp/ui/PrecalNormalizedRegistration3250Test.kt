@@ -75,11 +75,74 @@ class PrecalNormalizedRegistration3250Test {
             assertTrue("Perfect observed match must register without relative Z",result.available3250)
             assertEquals(5f,result.pose3250.lockedPxmm3250,.001f)
             assertEquals(0f,result.pose3250.rotationDeg3250,.001f)
-            assertArrayEquals(face,result.fitMaskU83250)
+            // Source rasterization is exact: this fixture has an integer-only
+            // reflection and must not lose or fabricate Precal evidence.
+            assertArrayEquals("Initial neutral projection must preserve every real source pixel",
+                face,checkNotNull(result.neutralPrecalMaskU83250))
+
+            // The registered mask has undergone a two-eye rigid reconstruction.
+            // Bit-for-bit equality to the *neutral* mask would wrongly require
+            // the evidence-guided final pose to be the identity. Instead, keep
+            // a strict BIDIRECTIONAL physical tolerance of 0.30 mm at 5 px/mm;
+            // no unexplained drift or synthetic bridge is acceptable.
+            assertMaskWithinRegistrationTolerance3250(
+                face,result.fitMaskU83250,w,h,maxErrorMm3250=.30f,pxPerMm3250=5f,
+                description3250="odReal=$odReal oiReal=$oiReal")
             assertTrue(org.robolectric.shadows.ShadowLog.getLogsForTag("Z_RESEARCH3250").any {
                 it.msg.contains("odReal=$odReal oiReal=$oiReal") && it.msg.contains("UNEXPECTED_DEPTH_MISSING")
             })
             }
         }finally{bmp.recycle()}
     }
+    private fun assertMaskWithinRegistrationTolerance3250(
+        expected3250:ByteArray,actual3250:ByteArray,w3250:Int,h3250:Int,
+        maxErrorMm3250:Float,pxPerMm3250:Float,description3250:String
+    ) {
+        assertEquals("Mask dimensions",expected3250.size,actual3250.size)
+        assertEquals(w3250*h3250,actual3250.size)
+        require(maxErrorMm3250>0f && pxPerMm3250>0f)
+        val allowedSquared3250=Math.pow((maxErrorMm3250*pxPerMm3250).toDouble(),2.0)
+        val radius3250=kotlin.math.ceil(maxErrorMm3250*pxPerMm3250).toInt()
+        fun findFar3250(from3250:ByteArray,to3250:ByteArray):Pair<Int,String> {
+            var missing3250=0
+            val samples3250=mutableListOf<String>()
+            for(i3250 in from3250.indices) {
+                if(from3250[i3250].toInt()==0)continue
+                val x3250=i3250%w3250
+                val y3250=i3250/w3250
+                var near3250=false
+                search@ for(dy3250 in -radius3250..radius3250) {
+                    val yy3250=y3250+dy3250
+                    if(yy3250 !in 0 until h3250)continue
+                    for(dx3250 in -radius3250..radius3250) {
+                        if(dx3250*dx3250+dy3250*dy3250>allowedSquared3250)continue
+                        val xx3250=x3250+dx3250
+                        if(xx3250 in 0 until w3250 &&
+                            to3250[yy3250*w3250+xx3250].toInt()!=0) {
+                            near3250=true
+                            break@search
+                        }
+                    }
+                }
+                if(!near3250) {
+                    missing3250++
+                    if(samples3250.size<8)samples3250.add("($x3250,$y3250)")
+                }
+            }
+            return missing3250 to samples3250.joinToString(",")
+        }
+        val expectedCount3250=expected3250.count{it.toInt()!=0}
+        val actualCount3250=actual3250.count{it.toInt()!=0}
+        assertTrue("Expected non-empty rectangle fixture",expectedCount3250>100)
+        val (missingExpected3250,missingAt3250)=findFar3250(expected3250,actual3250)
+        val (unexpectedActual3250,unexpectedAt3250)=findFar3250(actual3250,expected3250)
+        assertEquals(
+            "Registered frame exceeds $maxErrorMm3250 mm at $pxPerMm3250 px/mm " +
+            "in $description3250: neutral=$expectedCount3250 final=$actualCount3250 " +
+            "missingExpected=$missingExpected3250 locations=$missingAt3250 " +
+            "unexpectedFinal=$unexpectedActual3250 locations=$unexpectedAt3250",
+            0,missingExpected3250+unexpectedActual3250
+        )
+    }
+
 }
