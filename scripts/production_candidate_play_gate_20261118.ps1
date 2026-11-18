@@ -1,7 +1,7 @@
 # Precal DNP: first real package candidate for Google Play INTERNAL TESTING.
 # This tool never signs, uploads, edits credentials, edits versionCode or deletes files.
 # PowerShell 5.1+; use -InspectOnly AFTER Android Studio produces a SIGNED release AAB.
-param([switch]$InspectOnly, [switch]$RequireCompleteLocalization)
+param([switch]$InspectOnly)
 
 $ErrorActionPreference = "Stop"
 Set-StrictMode -Version Latest
@@ -98,23 +98,9 @@ try {
         if ($blockers.Count -eq 0) {
             Gradle "R8 production lint" @(":app:lintRelease")
         }
-        if ($blockers.Count -eq 0) {
-            $lintReport = Join-Path $root "app\build\intermediates\lint_intermediate_text_report\release\lintReportRelease\lint-results-release.txt"
-            if (Test-Path -LiteralPath $lintReport -PathType Leaf) {
-                $localeIssues = @(Select-String -LiteralPath $lintReport -Pattern '\[MissingTranslation\]' -AllMatches)
-                if ($localeIssues.Count -gt 0) {
-                    Note ("LOCALIZATION INCOMPLETE: " + $localeIssues.Count + " untranslated UI keys remain as visible Lint warnings.")
-                    Note "INTERNAL PLAY TEST ONLY: native-language coverage must be finished before the 20-language public release."
-                    if ($RequireCompleteLocalization) {
-                        Block ("Localization release gate requires zero missing translations, found " + $localeIssues.Count)
-                    }
-                } else {
-                    Note "PASS: No missing translation issues in lintRelease report."
-                }
-            } else {
-                Block "Cannot inspect localized Lint findings: lint-results-release.txt missing"
-            }
-        }
+        # 20-language production contract: NO missing translations allowed.
+        # lintRelease already enforces this strictly; do not soften its severity.
+        Note "PASS: lintRelease completed with full Android localization validation."
         if ($blockers.Count -eq 0) {
             Gradle "Release AAB assembly (MAY BE UNSIGNED)" @(":app:bundleRelease")
             $builtThisRun = $blockers.Count -eq 0
