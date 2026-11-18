@@ -13,7 +13,7 @@
     <string name="welcome_view_instructions">Voir les instructions</string>
     <string name="instructions_title">Comment utiliser Precal DNP</string>
     <string name="instructions_subtitle">Guide rapide : monture et mesures faciales</string>
-    <string name="instructions_step1">Imprimez le guide A4 à 100 % et vérifiez le trait de 100 mm.</string>
+    <string name="instructions_step1" formatted="false">Imprimez le guide A4 à 100 % et vérifiez le trait de 100 mm.</string>
     <string name="instructions_step2">Coloriez le contour de la Demolens. Placez-la dans le cercle et la monture dans le rectangle.</string>
     <string name="instructions_step3">Alignez les cercles blancs. Quand ils deviennent cyan, la première photo est prise automatiquement sans flash.</string>
     <string name="instructions_step4">Réalignez les cercles pour la deuxième prise automatique, avec flash.</string>
