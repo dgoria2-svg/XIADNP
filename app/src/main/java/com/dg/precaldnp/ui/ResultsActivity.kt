@@ -40,6 +40,7 @@ class ResultsActivity : ComponentActivity() {
         const val EXTRA_DEBUG_URI_3250 = "EXTRA_DEBUG_URI_3250"
 
         const val EXTRA_MANUAL_BOX_SESSION_3250 = "EXTRA_MANUAL_BOX_SESSION_3250"
+        const val EXTRA_MATCHNET_BINARIES_PATH_3250 = "EXTRA_MATCHNET_BINARIES_PATH_3250"
         private const val STATE_AUTO_BASE_3250 = "STATE_AUTO_BASE_3250"
         private const val STATE_MANUAL_SESSION_3250 = "state_manual_session_3250"
 
@@ -115,6 +116,18 @@ class ResultsActivity : ComponentActivity() {
         btnNext = findViewById(R.id.btnNext)
         btnAdjust3250 = findViewById(R.id.btnAdjustBox3250)
         btnLab3250 = findViewById(R.id.btnLaboratoryOrder3250)
+        val matchnetPath3250 = intent.getStringExtra(EXTRA_MATCHNET_BINARIES_PATH_3250)
+        val btnExportMatchnet3250 = findViewById<Button>(R.id.btnExportFaceBinaryTraining3250)
+        btnExportMatchnet3250.isEnabled = !matchnetPath3250.isNullOrBlank()
+        btnExportMatchnet3250.setOnClickListener {
+            val path3250 = matchnetPath3250 ?: return@setOnClickListener
+            try {
+                FaceBinaryTrainingExport3250.share3250(this, path3250)
+            } catch (t3250: Exception) {
+                Log.e(TAG, "MATCHNET_EXPORT_SHARE3250 failed=true", t3250)
+                Toast.makeText(this, "No se pudo compartir el ZIP: ${t3250.message}", Toast.LENGTH_LONG).show()
+            }
+        }
         manualSessionPath3250 = savedInstanceState?.getString(STATE_MANUAL_SESSION_3250)
             ?:intent.getStringExtra(EXTRA_MANUAL_BOX_SESSION_3250)
 
