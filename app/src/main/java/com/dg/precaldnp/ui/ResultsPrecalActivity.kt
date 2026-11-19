@@ -309,6 +309,21 @@ class ResultsPrecalActivity : ComponentActivity() {
             shareFil(orderNum, stLocal)
         }
 
+        findViewById<Button>(R.id.btnExportPrecalTraining3250).setOnClickListener {
+            val prior3250 = frontalPrior3250
+            if (prior3250 == null) {
+                Toast.makeText(this, "No hay binarios Precal disponibles. Repetir Precal.", Toast.LENGTH_LONG).show()
+            } else {
+                try {
+                    PrecalTrainingBinaryExport3250.share3250(this, prior3250)
+                    Log.i(TAG, "PRECAL_TRAINING_EXPORT3250 chooser_opened=true source=EXISTING_BINARIES autoUpload=false")
+                } catch (t3250: Exception) {
+                    Log.e(TAG, "PRECAL_TRAINING_EXPORT3250 failed=true", t3250)
+                    Toast.makeText(this, "No se pudo preparar el ZIP de binarios: ${t3250.message}", Toast.LENGTH_LONG).show()
+                }
+            }
+        }
+
         btnBack.setOnClickListener { confirmDiscardAndGoToWelcome3250() }
         onBackPressedDispatcher.addCallback(this) { confirmDiscardAndGoToWelcome3250() }
         btnDnp.setOnClickListener {
