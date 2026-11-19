@@ -25,7 +25,8 @@ internal object WorkMaskPrecalMatch3250 {
     private const val TAG="WORKMATCH3250"
     data class Result3250(val metrics3250:DnpMetrics3250,val annotated3250:String,
         val accepted3250:Boolean,val reason3250:String,val manualSnapshot3250:String? = null,
-        val vertexCalculatedOdMm3250:Double=Double.NaN,val vertexCalculatedOiMm3250:Double=Double.NaN)
+        val vertexCalculatedOdMm3250:Double=Double.NaN,val vertexCalculatedOiMm3250:Double=Double.NaN,
+        val trainingExportPath3250:String?=null)
     private data class Template3250(val samples:List<WorkMaskPrecalGeometry3250.Sample3250>,
         val fils:List<List<PointF>>,val centers:List<PointF>,
         val correctionX:Float,val correctionY:Float,val bridgeLeft:PointF,val bridgeRight:PointF)
@@ -64,6 +65,15 @@ internal object WorkMaskPrecalMatch3250 {
         Log.i(TAG,"phase=RGB elapsedMs=${SystemClock.elapsedRealtime()-rgbStart} edges=${baseEvidence3250.edgeCount3250} " +
             "roiSource=${searchRoi3250.scaleSource3250} p99=${baseEvidence3250.rgbP99Magnitude3250} edgeSeedThreshold=${baseEvidence3250.threshold3250} " +
             "normalizationOnSharedCrop=true imageResized=false")
+        // Snapshot SOLO EXPERIMENTAL: exporta exactamente los buffers que consume WorkMatch.
+        // Fallar al exportar NO invalida la medición, pero el fallo queda explícito en Logcat.
+        val trainingExportPath3250 = runCatching {
+            FaceBinaryTrainingExport3250.create3250(
+                ctx, prior, baseEvidence3250, work, photo.width, photo.height
+            )
+        }.onFailure {
+            Log.e(TAG, "MATCHNET_FACE_EXPORT3250 saved=false reason=${it.message}", it)
+        }.getOrNull()
         // MATCH and METRICS use the UNCOMPENSATED flat optical FIL only.
         val template=template3250(prior,flatVisibleFil3250)
         Log.i(TAG,"phase=MATCH_INPUT_AUTHORITY source=FLAT_UNCOMPENSATED " +
@@ -434,7 +444,7 @@ internal object WorkMaskPrecalMatch3250 {
         // Keep only the selected final ROI image and manual BOX session.
         Log.i(TAG,"phase=RESULT accepted=$metricAccepted reason=$finalReason elapsedMs=${SystemClock.elapsedRealtime()-start} annotated=$annotated")
         return Result3250(metrics,annotated,metricAccepted,finalReason,manualSnapshot,
-            vertex.odMm3250,vertex.oiMm3250)
+            vertex.odMm3250,vertex.oiMm3250,trainingExportPath3250)
     }
 
     /**
