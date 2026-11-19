@@ -352,6 +352,18 @@
                 android:textColor="?attr/colorOnSurface"
                 android:textSize="15sp" />
 
+            <!-- Solo experimento: compartir archivos binarios Precal ya generados. -->
+            <Button
+                android:id="@+id/btnExportPrecalTraining3250"
+                style="@style/Widget.MedirDNP.Button"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:minHeight="48dp"
+                android:layout_marginTop="12dp"
+                android:text="Exportar binarios Precal (ZIP)"
+                android:background="@drawable/btn_outline"
+                android:textColor="?attr/colorPrimary" />
+
             <!-- Siguiente paso: medir DNP en la cara -->
             <Button
                 android:id="@+id/btnDnp"
