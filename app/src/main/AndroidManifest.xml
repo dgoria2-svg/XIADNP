@@ -8,6 +8,11 @@
         android:name="android.permission.WRITE_EXTERNAL_STORAGE"
         android:maxSdkVersion="28" />
 
+    <!-- La orientacion vertical no es requisito de hardware para instalar. -->
+    <uses-feature
+        android:name="android.hardware.screen.portrait"
+        android:required="false" />
+
     <!-- Cámara no obligatoria para instalar -->
     <uses-feature
         android:name="android.hardware.camera.any"
