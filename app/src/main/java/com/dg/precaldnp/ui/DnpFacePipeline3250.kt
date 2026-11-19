@@ -72,6 +72,7 @@ object DnpFacePipeline3250 {
         val metricZFactor3250: Double = 1.0,
         val depthReadout3250: com.dg.precaldnp.vision.PrecalDepthReadout3250.Result3250 =
             com.dg.precaldnp.vision.PrecalDepthReadout3250.Result3250(),
+        val trainingExportPath3250: String? = null,
         val zResearchCapture3250: String = "",
         val zResearchMetrics3250: String = ""
     )
@@ -312,6 +313,7 @@ object DnpFacePipeline3250 {
                 metrics = result3250.metrics3250,
                 finalAnnotatedUriStr3250 = result3250.annotated3250,
                 manualBoxSnapshotPath3250 = result3250.manualSnapshot3250,
+                trainingExportPath3250 = result3250.trainingExportPath3250,
                 depthReadout3250 = com.dg.precaldnp.vision.PrecalDepthReadout3250.Result3250(
                     vertexCalculatedOdMm3250 = result3250.vertexCalculatedOdMm3250,
                     vertexCalculatedOiMm3250 = result3250.vertexCalculatedOiMm3250,
