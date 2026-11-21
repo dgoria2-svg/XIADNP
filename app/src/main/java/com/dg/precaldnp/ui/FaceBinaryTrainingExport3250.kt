@@ -2,6 +2,7 @@ package com.dg.precaldnp.ui
 
 import android.content.Context
 import android.graphics.Bitmap
+import android.graphics.PointF
 import android.net.Uri
 import android.util.Log
 import androidx.core.content.FileProvider
@@ -28,7 +29,9 @@ internal object FaceBinaryTrainingExport3250 {
         work: OpenCvWorkMaskAudit3250.Work3250,
         fullWidth: Int,
         fullHeight: Int,
-        pupils: DnpFacePipeline3250.PupilsMidPack3250
+        pupils: DnpFacePipeline3250.PupilsMidPack3250,
+        precalBridgeMidpointPx: PointF,
+        faceMidlineRoiAtBridgeRowPx: PointF
     ): String {
         val roi = evidence.roi3250
         val width = roi.width()
@@ -38,6 +41,14 @@ internal object FaceBinaryTrainingExport3250 {
                 work.raw3250.size == width * height &&
                 work.mask3250.size == width * height &&
                 work.roi3250 == roi) { "FACE_BINARY_EXPORT_ROI_MISMATCH" }
+        require(precalBridgeMidpointPx.x.isFinite() && precalBridgeMidpointPx.y.isFinite() &&
+                faceMidlineRoiAtBridgeRowPx.x.isFinite() && faceMidlineRoiAtBridgeRowPx.y.isFinite() &&
+                precalBridgeMidpointPx.x in 0f..prior.width3250.toFloat() &&
+                precalBridgeMidpointPx.y in 0f..prior.height3250.toFloat() &&
+                faceMidlineRoiAtBridgeRowPx.x in 0f..width.toFloat() &&
+                faceMidlineRoiAtBridgeRowPx.y in 0f..height.toFloat()) {
+            "MATCHNET_INVALID_REAL_BRIDGE_MIDLINE_ANCHOR"
+        }
         require(prior.binaryUri3250.isNotBlank()) { "PRECAL_BINARY_MISSING" }
 
         val dir = File(ctx.cacheDir, "matchnet_face_export").apply { check(isDirectory || mkdirs()) }
@@ -75,7 +86,7 @@ internal object FaceBinaryTrainingExport3250 {
                 copyPrecal(zip, "precal_front_band.png", prior.fitBinaryUri3250)
                 copyPrecal(zip, "precal_pose_fit.png", prior.poseFitBinaryUri3250)
                 val metadata = JSONObject()
-                    .put("schema", "DNPXIA_MATCHNET_REAL_V1")
+                    .put("schema", "DNPXIA_MATCHNET_REAL_V2")
                     .put("face_binary_source", "WorkMaskRgbEvidence3250.edges3250")
                     .put("face_processing", "RGB_SCHARR_NMS_HYSTERESIS_85_40")
                     .put("face_binary_interpolated", false)
@@ -92,6 +103,18 @@ internal object FaceBinaryTrainingExport3250 {
                     .put("precal_reference_version", prior.referenceVersion3250)
                     .put("precal_normalization_roll_rad", prior.normalizationRollRad3250.toDouble())
                     .put("precal_bridge_gap_mm", prior.bridgeGapMm3250.toDouble())
+                    // Same landmarks and bridge contacts already used by WorkMask SEED.
+                    // They are NOT canvas centres and cannot be replaced by ROI width/2.
+                    .put("precal_bridge_midpoint_px", JSONArray()
+                        .put(precalBridgeMidpointPx.x.toDouble())
+                        .put(precalBridgeMidpointPx.y.toDouble()))
+                    .put("face_midline_roi_at_bridge_row_px", JSONArray()
+                        .put(faceMidlineRoiAtBridgeRowPx.x.toDouble())
+                        .put(faceMidlineRoiAtBridgeRowPx.y.toDouble()))
+                    .put("face_midline_global_at_bridge_row_px", JSONArray()
+                        .put((faceMidlineRoiAtBridgeRowPx.x + roi.left).toDouble())
+                        .put((faceMidlineRoiAtBridgeRowPx.y + roi.top).toDouble()))
+                    .put("match_anchor_contract", "PRECAL_BRIDGE_MIDPOINT_TO_FACE_MIDLINE_AT_BRIDGE_ROW")
                     // Observed landmarks are required to derive DNP from independent Face scale.
                     // Search seeds may be mirrored; never report them as real measured pupils.
                     .put("pupils_both_real", pupils.hadBothReal)
