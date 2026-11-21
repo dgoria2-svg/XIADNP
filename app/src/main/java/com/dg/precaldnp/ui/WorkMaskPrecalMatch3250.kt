@@ -65,15 +65,6 @@ internal object WorkMaskPrecalMatch3250 {
         Log.i(TAG,"phase=RGB elapsedMs=${SystemClock.elapsedRealtime()-rgbStart} edges=${baseEvidence3250.edgeCount3250} " +
             "roiSource=${searchRoi3250.scaleSource3250} p99=${baseEvidence3250.rgbP99Magnitude3250} edgeSeedThreshold=${baseEvidence3250.threshold3250} " +
             "normalizationOnSharedCrop=true imageResized=false")
-        // Snapshot SOLO EXPERIMENTAL: exporta exactamente los buffers que consume WorkMatch.
-        // Fallar al exportar NO invalida la medición, pero el fallo queda explícito en Logcat.
-        val trainingExportPath3250 = runCatching {
-            FaceBinaryTrainingExport3250.create3250(
-                ctx, prior, baseEvidence3250, work, photo.width, photo.height, pm
-            )
-        }.onFailure {
-            Log.e(TAG, "MATCHNET_FACE_EXPORT3250 saved=false reason=${it.message}", it)
-        }.getOrNull()
         // MATCH and METRICS use the UNCOMPENSATED flat optical FIL only.
         val template=template3250(prior,flatVisibleFil3250)
         Log.i(TAG,"phase=MATCH_INPUT_AUTHORITY source=FLAT_UNCOMPENSATED " +
@@ -91,6 +82,16 @@ internal object WorkMaskPrecalMatch3250 {
             (template.bridgeLeft.y+template.bridgeRight.y)*.5f)
         val bridgeRow=pm.bridgeRowYpxGlobalForRoi
         val targetAnchor=PointF(pm.midline3250.xAt(bridgeRow,photo.width)-r.left,bridgeRow-r.top)
+        // MatchNet ZIP must preserve the PHYSICAL anchors, not image-canvas centres.
+        // Export after the same bridge and midline used by the runtime seed are known.
+        val trainingExportPath3250 = runCatching {
+            FaceBinaryTrainingExport3250.create3250(
+                ctx, prior, baseEvidence3250, work, photo.width, photo.height,
+                pm, sourceBridgeCenter, targetAnchor
+            )
+        }.onFailure {
+            Log.e(TAG, "MATCHNET_FACE_EXPORT3250 saved=false reason=${it.message}", it)
+        }.getOrNull()
         // Prior has already been rectified/normalized; its source px/mm must
         // be composed separately from the raw full-photo ratio, exactly once.
         require(searchRoi3250.scaleSource3250==PupilSearchRoi3250.POLICY3250) {
