@@ -69,7 +69,7 @@ internal object WorkMaskPrecalMatch3250 {
         // Fallar al exportar NO invalida la medición, pero el fallo queda explícito en Logcat.
         val trainingExportPath3250 = runCatching {
             FaceBinaryTrainingExport3250.create3250(
-                ctx, prior, baseEvidence3250, work, photo.width, photo.height
+                ctx, prior, baseEvidence3250, work, photo.width, photo.height, pm
             )
         }.onFailure {
             Log.e(TAG, "MATCHNET_FACE_EXPORT3250 saved=false reason=${it.message}", it)
