@@ -27,7 +27,8 @@ internal object FaceBinaryTrainingExport3250 {
         evidence: WorkMaskRgbEvidence3250.Evidence3250,
         work: OpenCvWorkMaskAudit3250.Work3250,
         fullWidth: Int,
-        fullHeight: Int
+        fullHeight: Int,
+        pupils: DnpFacePipeline3250.PupilsMidPack3250
     ): String {
         val roi = evidence.roi3250
         val width = roi.width()
@@ -91,6 +92,18 @@ internal object FaceBinaryTrainingExport3250 {
                     .put("precal_reference_version", prior.referenceVersion3250)
                     .put("precal_normalization_roll_rad", prior.normalizationRollRad3250.toDouble())
                     .put("precal_bridge_gap_mm", prior.bridgeGapMm3250.toDouble())
+                    // Observed landmarks are required to derive DNP from independent Face scale.
+                    // Search seeds may be mirrored; never report them as real measured pupils.
+                    .put("pupils_both_real", pupils.hadBothReal)
+                    .put("pupil_od_real", if (pupils.odOkReal &&
+                        pupils.pupilOdDet.x.isFinite() && pupils.pupilOdDet.y.isFinite())
+                        JSONArray().put(pupils.pupilOdDet.x.toDouble()).put(pupils.pupilOdDet.y.toDouble())
+                        else JSONObject.NULL)
+                    .put("pupil_oi_real", if (pupils.oiOkReal &&
+                        pupils.pupilOiDet.x.isFinite() && pupils.pupilOiDet.y.isFinite())
+                        JSONArray().put(pupils.pupilOiDet.x.toDouble()).put(pupils.pupilOiDet.y.toDouble())
+                        else JSONObject.NULL)
+                    .put("pupil_coordinates", "FULL_FACE_PHOTO_GLOBAL_PIXELS; subtract face_roi_global_xyxy origin for ROI")
                     .put("precal_template_coordinates", "CENTER_RELATIVE_PRECAL_NORMALIZED_PIXEL")
                     .put("precal_template_points", JSONArray().apply {
                         prior.template3250.forEach { point ->
