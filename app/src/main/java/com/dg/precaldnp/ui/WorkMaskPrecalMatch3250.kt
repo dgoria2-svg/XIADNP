@@ -448,13 +448,6 @@ internal object WorkMaskPrecalMatch3250 {
     }
 
     /**
-     * The optical FLAT FIL is the unique matching and metric source.
-     * Bridge and photographic Y compensation are NOT applied here.
-     * Optical Y-UP is converted once to Android bitmap Y-DOWN.
-     * The Y photographic delta is reserved for manual BOX line display.
-     */
-
-    /**
      * Immediate Logcat-only replica of the frozen Precal / variable Face trial.
      * Precal/FIL geometry never changes. Face's candidate scale is inherited from
      * the RGB isotropic fit; bridge-to-midline fixes X; only vertical position moves.
@@ -536,6 +529,12 @@ internal object WorkMaskPrecalMatch3250 {
             "independentDnpValidated=false doesNotChangeOfficialPose=true")
     }
 
+    /**
+     * The optical FLAT FIL is the unique matching and metric source.
+     * Bridge and photographic Y compensation are NOT applied here.
+     * Optical Y-UP is converted once to Android bitmap Y-DOWN.
+     * The Y photographic delta is reserved for manual BOX line display.
+     */
     private fun template3250(
         prior:PrecalFrontalPrior3250,
         fil:FilContourBuilder3250.ContourMm3250
