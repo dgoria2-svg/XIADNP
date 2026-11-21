@@ -82,16 +82,9 @@ internal object WorkMaskPrecalMatch3250 {
             (template.bridgeLeft.y+template.bridgeRight.y)*.5f)
         val bridgeRow=pm.bridgeRowYpxGlobalForRoi
         val targetAnchor=PointF(pm.midline3250.xAt(bridgeRow,photo.width)-r.left,bridgeRow-r.top)
-        // MatchNet ZIP must preserve the PHYSICAL anchors, not image-canvas centres.
-        // Export after the same bridge and midline used by the runtime seed are known.
-        val trainingExportPath3250 = runCatching {
-            FaceBinaryTrainingExport3250.create3250(
-                ctx, prior, baseEvidence3250, work, photo.width, photo.height,
-                pm, sourceBridgeCenter, targetAnchor
-            )
-        }.onFailure {
-            Log.e(TAG, "MATCHNET_FACE_EXPORT3250 saved=false reason=${it.message}", it)
-        }.getOrNull()
+        // Live experiment: only immediate Logcat evidence. No invisible ZIP/JSON export.
+        // The manual export component remains intact for future explicit use.
+        val trainingExportPath3250: String? = null
         // Prior has already been rectified/normalized; its source px/mm must
         // be composed separately from the raw full-photo ratio, exactly once.
         require(searchRoi3250.scaleSource3250==PupilSearchRoi3250.POLICY3250) {
@@ -109,6 +102,12 @@ internal object WorkMaskPrecalMatch3250 {
             sourceBridgeCenter,targetAnchor,initialScale,
             fixedScale3250=false,autoChooseAnisotropy3250=false)
         val baseRgbFitElapsedMs3250=SystemClock.elapsedRealtime()-fitStart
+        // Independent audit. Does NOT replace the existing metric pose.
+        // The ONLY free parameter in this audit is Y; X is fixed to Face midline.
+        logYOnlyMatchAudit3250(
+            baseEvidence3250, template.samples, rawFit, prior.pxPerMm3250,
+            sourceBridgeCenter, targetAnchor, roll
+        )
         // rawFit is the free-scale ISOTROPIC optimizer winner.
         // Anisotropy remains a separate RGB-evidence-gated proposal.
         val rawPose=rawFit.pose;val ppm=prior.pxPerMm3250
@@ -454,6 +453,89 @@ internal object WorkMaskPrecalMatch3250 {
      * Optical Y-UP is converted once to Android bitmap Y-DOWN.
      * The Y photographic delta is reserved for manual BOX line display.
      */
+
+    /**
+     * Immediate Logcat-only replica of the frozen Precal / variable Face trial.
+     * Precal/FIL geometry never changes. Face's candidate scale is inherited from
+     * the RGB isotropic fit; bridge-to-midline fixes X; only vertical position moves.
+     * This is a diagnostic audit, not a second pose or metric authority.
+     */
+    private fun logYOnlyMatchAudit3250(
+        evidence: WorkMaskRgbEvidence3250.Evidence3250,
+        samples: List<WorkMaskPrecalGeometry3250.Sample3250>,
+        scaleFit: WorkMaskPrecalGeometry3250.Fit3250,
+        precalPxmm: Float,
+        precalBridge: PointF,
+        faceMidline: PointF,
+        rollDeg: Float
+    ) {
+        val auditTag = "MATCHNET_LIVE3250"
+        val scale = scaleFit.pose.sx
+        if (!scale.isFinite() || scale <= 0f) {
+            Log.e(auditTag, "stage=ERROR reason=INVALID_FACE_SCALE")
+            return
+        }
+        val poseBefore = scaleFit.pose.copy(
+            cx = precalBridge.x, cy = precalBridge.y,
+            tx = faceMidline.x, ty = faceMidline.y,
+            sx = scale, sy = scale,
+            degrees = rollDeg, mirror = false
+        )
+        val before = WorkMaskPrecalGeometry3250.recheck3250(
+            evidence, samples, scaleFit, poseBefore, precalPxmm
+        )
+        Log.i(auditTag,
+            "stage=ANCHORS precalBridgePx=(${precalBridge.x},${precalBridge.y}) " +
+            "faceMidlineRoiPx=(${faceMidline.x},${faceMidline.y}) " +
+            "xLocked=true xSource=FACE_MIDLINE scaleFixed=true " +
+            "rotationFixed=true noIndependentEyeFit=true noJson=true")
+        Log.i(auditTag,
+            "stage=BEFORE_Y faceScalePxmm=${precalPxmm*scale} " +
+            "faceToPrecalFactor=${1f/scale} rotDeg=${poseBefore.degrees} " +
+            "xRoi=${poseBefore.tx} yRoi=${poseBefore.ty} " +
+            "score=${before.coincidenceScore} coverage=${before.coverage} " +
+            "matches=${before.matchedCount}/${before.sampleCount}")
+
+        val range = min(80f, evidence.roi3250.height() * .22f)
+        // Wide sweep, then sub-pixel refinement. Each trial changes ONLY ty.
+        var best = before
+        val coarseSteps = (range / .5f).toInt()
+        for (i in -coarseSteps..coarseSteps) {
+            val candidate = WorkMaskPrecalGeometry3250.recheck3250(
+                evidence, samples, scaleFit,
+                poseBefore.copy(ty = faceMidline.y + i * .5f), precalPxmm
+            )
+            if (candidate.coincidenceScore.isFinite() &&
+                candidate.coincidenceScore > best.coincidenceScore) best = candidate
+        }
+        val coarseY = best.pose.ty
+        for (i in -5..5) {
+            val y = coarseY + i * .1f
+            if (abs(y-faceMidline.y) > range) continue
+            val candidate = WorkMaskPrecalGeometry3250.recheck3250(
+                evidence, samples, scaleFit, poseBefore.copy(ty = y), precalPxmm
+            )
+            if (candidate.coincidenceScore.isFinite() &&
+                candidate.coincidenceScore > best.coincidenceScore) best = candidate
+        }
+        val boundary = abs(best.pose.ty-faceMidline.y) >= range-.5f
+        val valid = !boundary && best.accepted && best.coincidenceScore.isFinite()
+        Log.i(auditTag,
+            "stage=AFTER_Y xRoi=${best.pose.tx} yRoi=${best.pose.ty} " +
+            "deltaYFacePx=${best.pose.ty-poseBefore.ty} " +
+            "deltaYPrecalPx=${(best.pose.ty-poseBefore.ty)/scale} " +
+            "scaleSame=true rotationSame=true score=${best.coincidenceScore} " +
+            "coverage=${best.coverage} matches=${best.matchedCount}/${best.sampleCount}")
+        Log.i(auditTag,
+            "stage=SECTORS before=${before.sectors} after=${best.sectors} " +
+            "supportedEyes=${best.supportedSectors} " +
+            "radiusFacePx=${best.matchRadiusPx}")
+        Log.i(auditTag,
+            "stage=Y_ONLY_DECISION accepted=$valid " +
+            "reason=${if (boundary) "Y_AT_SEARCH_BOUNDARY" else best.reason} " +
+            "independentDnpValidated=false doesNotChangeOfficialPose=true")
+    }
+
     private fun template3250(
         prior:PrecalFrontalPrior3250,
         fil:FilContourBuilder3250.ContourMm3250
