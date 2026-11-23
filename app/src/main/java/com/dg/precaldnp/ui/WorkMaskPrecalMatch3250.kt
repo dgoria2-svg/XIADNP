@@ -26,7 +26,8 @@ internal object WorkMaskPrecalMatch3250 {
     data class Result3250(val metrics3250:DnpMetrics3250,val annotated3250:String,
         val accepted3250:Boolean,val reason3250:String,val manualSnapshot3250:String? = null,
         val vertexCalculatedOdMm3250:Double=Double.NaN,val vertexCalculatedOiMm3250:Double=Double.NaN,
-        val trainingExportPath3250:String?=null)
+        val trainingExportPath3250:String?=null,
+        val matchDebugPath3250:String?=null)
     private data class Template3250(val samples:List<WorkMaskPrecalGeometry3250.Sample3250>,
         val fils:List<List<PointF>>,val centers:List<PointF>,
         val correctionX:Float,val correctionY:Float,val bridgeLeft:PointF,val bridgeRight:PointF)
@@ -104,10 +105,21 @@ internal object WorkMaskPrecalMatch3250 {
         val baseRgbFitElapsedMs3250=SystemClock.elapsedRealtime()-fitStart
         // Independent audit. Does NOT replace the existing metric pose.
         // The ONLY free parameter in this audit is Y; X is fixed to Face midline.
-        logYOnlyMatchAudit3250(
+        val yOnlyPreview3250 = logYOnlyMatchAudit3250(
             baseEvidence3250, template.samples, rawFit, prior.pxPerMm3250,
             sourceBridgeCenter, targetAnchor, roll
         )
+        // Visible in ResultsActivity immediately; not a separate user export.
+        // Failure of a diagnostic image never changes the measurement path.
+        val matchDebugPath3250 = yOnlyPreview3250?.let { (beforeY, afterY) ->
+            runCatching {
+                MatchNetLiveDebugRenderer3250.render3250(
+                    ctx, baseEvidence3250, template.fils, beforeY, afterY, sourceBridgeCenter
+                )
+            }.onFailure {
+                Log.e("MATCHNET_LIVE3250", "stage=PREVIEW_FAILED reason=" + it.message, it)
+            }.getOrNull()
+        }
         // rawFit is the free-scale ISOTROPIC optimizer winner.
         // Anisotropy remains a separate RGB-evidence-gated proposal.
         val rawPose=rawFit.pose;val ppm=prior.pxPerMm3250
@@ -444,7 +456,7 @@ internal object WorkMaskPrecalMatch3250 {
         // Keep only the selected final ROI image and manual BOX session.
         Log.i(TAG,"phase=RESULT accepted=$metricAccepted reason=$finalReason elapsedMs=${SystemClock.elapsedRealtime()-start} annotated=$annotated")
         return Result3250(metrics,annotated,metricAccepted,finalReason,manualSnapshot,
-            vertex.odMm3250,vertex.oiMm3250,trainingExportPath3250)
+            vertex.odMm3250,vertex.oiMm3250,trainingExportPath3250,matchDebugPath3250)
     }
 
     /**
@@ -461,12 +473,12 @@ internal object WorkMaskPrecalMatch3250 {
         precalBridge: PointF,
         faceMidline: PointF,
         rollDeg: Float
-    ) {
+    ): Pair<WorkMaskPrecalGeometry3250.Fit3250, WorkMaskPrecalGeometry3250.Fit3250>? {
         val auditTag = "MATCHNET_LIVE3250"
         val scale = scaleFit.pose.sx
         if (!scale.isFinite() || scale <= 0f) {
             Log.e(auditTag, "stage=ERROR reason=INVALID_FACE_SCALE")
-            return
+            return null
         }
         val poseBefore = scaleFit.pose.copy(
             cx = precalBridge.x, cy = precalBridge.y,
@@ -527,6 +539,7 @@ internal object WorkMaskPrecalMatch3250 {
             "stage=Y_ONLY_DECISION accepted=$valid " +
             "reason=${if (boundary) "Y_AT_SEARCH_BOUNDARY" else best.reason} " +
             "independentDnpValidated=false doesNotChangeOfficialPose=true")
+        return before to best
     }
 
     /**
