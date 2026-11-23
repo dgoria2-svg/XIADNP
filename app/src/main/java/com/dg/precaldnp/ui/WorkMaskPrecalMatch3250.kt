@@ -116,6 +116,10 @@ internal object WorkMaskPrecalMatch3250 {
                 MatchNetLiveDebugRenderer3250.render3250(
                     ctx, baseEvidence3250, template.fils, beforeY, afterY, sourceBridgeCenter
                 )
+            }.onSuccess {
+                Log.i("MATCHNET_LIVE3250",
+                    "stage=PREVIEW_READY screen=RESULTS path=" + it +
+                    " precalFixed=true faceScaled=true beforeAfter=true")
             }.onFailure {
                 Log.e("MATCHNET_LIVE3250", "stage=PREVIEW_FAILED reason=" + it.message, it)
             }.getOrNull()
