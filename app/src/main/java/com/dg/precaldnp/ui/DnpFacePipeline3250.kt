@@ -309,7 +309,7 @@ object DnpFacePipeline3250 {
                 filOdMm,activeSearchRoi3250,fullPhoto3250
             )
             return MeasureOut3250(
-                originalUriStr = savedUri.toString(), dbgPath3250 = null,
+                originalUriStr = savedUri.toString(), dbgPath3250 = result3250.matchDebugPath3250,
                 metrics = result3250.metrics3250,
                 finalAnnotatedUriStr3250 = result3250.annotated3250,
                 manualBoxSnapshotPath3250 = result3250.manualSnapshot3250,
