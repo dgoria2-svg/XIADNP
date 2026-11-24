@@ -849,7 +849,7 @@ class StillCaptureActivity : ComponentActivity() {
                 PrecalAnalytics3250.track3250(this, "precal_grupo_fallido", "precal", "fallo", group3250)
                 if(group3250=="front_on") {
                     Log.w(TAG,"PRECAL_FIL_INDEPENDENT3250 frontValid=false filSource=FIL_OFF " +
-                        "frontFallback=false action=PROCESS_VALID_FIL_FACE_UNAVAILABLE")
+                        "frontFallback=false action=WAIT_USER_RETRY_FRONT_KEEP_FIL")
                     onSelected3250(null)
                     return@run3250
                 }
@@ -1089,6 +1089,7 @@ class StillCaptureActivity : ComponentActivity() {
         )
 
         // Frame evidence comes ONLY from flash-on group, never FIL capture.
+        val frontPriorStart3250 = SystemClock.elapsedRealtime()
         val frontalPrior3250 = frontSelected3250?.let { front3250 ->
             val pose3250=solvePhotoPose3250(front3250.geometry3250)
             val geometry3250=buildPhotoProjectionGeometry3250(front3250.geometry3250,pose3250,shapeTrace)
@@ -1098,7 +1099,8 @@ class StillCaptureActivity : ComponentActivity() {
                 ?.copy(fullPhotoGeometry3250=geometry3250)
         }
         Log.i(TAG, "PRECAL_DUAL_BURST3250 frontPriorValid=${frontalPrior3250 != null} " +
-            "filFlash=OFF frontFlash=ON")
+            "filFlash=OFF frontFlash=ON " +
+            "frontPriorElapsedMs=${SystemClock.elapsedRealtime() - frontPriorStart3250}")
         deleteCacheFile3250(frontSelected3250?.uri3250)
         if (rectifiedUri != null) {
             deleteCacheFile3250(uri)
