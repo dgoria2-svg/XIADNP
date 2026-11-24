@@ -804,7 +804,11 @@ class StillCaptureActivity : ComponentActivity() {
                 }
                 showProcessing(false)
                 capture.flashMode = ImageCapture.FLASH_MODE_OFF
-                Toast.makeText(this, getString(R.string.errors_capture), Toast.LENGTH_LONG).show()
+                val message3250 = if (result3250.capturedCount3250 == 0)
+                    R.string.capture_precal_no_photo
+                else
+                    R.string.capture_precal_photo_invalid
+                Toast.makeText(this, getString(message3250), Toast.LENGTH_LONG).show()
                 return@run3250
             }
             PrecalAnalytics3250.track3250(this, "precal_grupo_valido", "precal", "ok", group3250)
