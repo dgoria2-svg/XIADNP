@@ -70,9 +70,9 @@
             android:maxWidth="300dp"
             android:lineSpacingMultiplier="1.3"
             android:textColor="#FFFFFF"
-            android:text="@string/capture_hint"
+            android:text="@string/capture_precal_frame_sheet_free"
             android:textSize="14sp"
-            tools:text="Centrá la lente dentro del círculo de la guía y tocá para capturar." />
+            tools:text="1/2 · Sin flash: encuadrá toda la hoja y el armazón. Alineá el círculo para autodisparo o usá el disparo manual." />
 
         <ImageButton
             android:id="@+id/btnCapturar"

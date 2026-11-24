@@ -234,7 +234,7 @@ class StillCaptureActivity : ComponentActivity() {
         tvHint = findViewById(R.id.tvHint)
         btnCapturar = findViewById(R.id.btnCapturar)
 
-        tvHint.text = getString(R.string.capture_hint)
+        tvHint.text = getString(R.string.capture_precal_frame_sheet_free)
         Log.i(TAG, "PRECAL_GUIDE_POLICY3250 revision=20261104_PHYSICAL_RADIUS_400MM_FRONT_FLASH_ON_V4 " +
             "nominalMm=$TARGET_CAPTURE_DISTANCE_MM3250 " +
             "roiHough=true autoshot=true manualFilOff=true manualFrontOn=true " +
