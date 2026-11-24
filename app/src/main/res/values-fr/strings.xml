@@ -274,7 +274,9 @@
     <string name="capture_precal_alignment_stable_auto">Alignement stable · capture automatique</string>
     <string name="capture_precal_circle_ready_manual">Cercle aligné · vérifiez toute la monture · capture manuelle possible</string>
     <string name="capture_precal_front_align_or_manual">Vue frontale : alignez le cercle ou utilisez la capture manuelle</string>
-    <string name="capture_precal_frame_sheet_free">Cadrez la feuille et la monture dans le cadre vert · capture manuelle</string>
+    <string name="capture_precal_frame_sheet_free">Cadrez la feuille entière et la monture de lunettes · capture manuelle</string>
+    <string name="capture_precal_no_photo">Impossible de prendre la photo. Réessayez.</string>
+    <string name="capture_precal_photo_invalid">Impossible de valider la photo. Cadrez la feuille A4 entière et la monture avec les repères visibles, puis réessayez.</string>
     <string name="capture_precal_fil_retained_front">FIL conservé · face avant : capture manuelle ou automatique</string>
     <string name="capture_precal_front_geometry_invalid">Géométrie frontale invalide. Recadrez et réessayez.</string>
     <string name="results_editable_capture_unavailable">Capture modifiable indisponible</string>

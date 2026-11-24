@@ -299,7 +299,9 @@
     <string name="capture_precal_alignment_stable_auto">Стабильное выравнивание · Автоматический запуск</string>
     <string name="capture_precal_circle_ready_manual">Круг выровнен · Проверьте все кольцо · Свободный бросок</string>
     <string name="capture_precal_front_align_or_manual">Фронтальная съемка: Совместите круг или используйте ручную съемку.</string>
-    <string name="capture_precal_frame_sheet_free">Оформите лист и кольцо в зеленую рамку · бесплатный снимок</string>
+    <string name="capture_precal_frame_sheet_free">Поместите весь лист и оправу очков в кадр · ручная съёмка</string>
+    <string name="capture_precal_no_photo">Не удалось сделать снимок. Попробуйте ещё раз.</string>
+    <string name="capture_precal_photo_invalid">Не удалось проверить снимок. Поместите в кадр весь лист A4 и оправу очков так, чтобы были видны контрольные метки, и повторите попытку.</string>
     <string name="capture_precal_fil_retained_front">FIL сохранен · спереди: ручная или автоматическая съемка</string>
     <string name="capture_precal_front_geometry_invalid">Фронтальный снимок без корректной геометрии. Перекадрирование и повторение.</string>
     <string name="results_editable_capture_unavailable">Редактируемый скриншот недоступен</string>

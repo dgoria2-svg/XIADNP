@@ -294,7 +294,9 @@
     <string name="capture_precal_alignment_stable_auto">Alineación estable · disparo automático</string>
     <string name="capture_precal_circle_ready_manual">Círculo alineado · verificá el aro completo · disparo libre</string>
     <string name="capture_precal_front_align_or_manual">Frontal: alineá el círculo o usá el disparo manual</string>
-    <string name="capture_precal_frame_sheet_free">Encuadrá la hoja y el aro en la caja verde · disparo libre</string>
+    <string name="capture_precal_frame_sheet_free">Encuadrá la hoja completa y el armazón · disparo libre</string>
+    <string name="capture_precal_no_photo">No se pudo tomar la foto. Intentá nuevamente.</string>
+    <string name="capture_precal_photo_invalid">No se pudo validar la foto. Encuadrá la hoja A4 completa y el armazón, con las referencias visibles, e intentá nuevamente.</string>
     <string name="capture_precal_fil_retained_front">FIL conservado · frontal: disparo manual o automático</string>
     <string name="capture_precal_front_geometry_invalid">Frontal sin geometría válida. Reencuadrá y repetí.</string>
     <string name="results_editable_capture_unavailable">Captura editable no disponible</string>

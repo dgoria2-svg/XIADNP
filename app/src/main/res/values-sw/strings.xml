@@ -299,7 +299,9 @@
     <string name="capture_precal_alignment_stable_auto">Mpangilio thabiti · Kichocheo otomatiki</string>
     <string name="capture_precal_circle_ready_manual">Mzunguko ukiwa umepangwa · Angalia mzunguko mzima · Picha ya bure</string>
     <string name="capture_precal_front_align_or_manual">Mbele: Panga duara au tumia upigaji picha kwa mikono</string>
-    <string name="capture_precal_frame_sheet_free">Weka fremu ya jani na kitanzi kwenye kisanduku cha kijani · picha ya bure</string>
+    <string name="capture_precal_frame_sheet_free">Hakikisha karatasi nzima na fremu ya miwani vinaonekana kwenye picha · kupiga picha kwa mkono</string>
+    <string name="capture_precal_no_photo">Haikuwezekana kupiga picha. Jaribu tena.</string>
+    <string name="capture_precal_photo_invalid">Haikuwezekana kuthibitisha picha. Hakikisha karatasi nzima ya A4 na fremu ya miwani vinaonekana pamoja na alama za marejeleo, kisha jaribu tena.</string>
     <string name="capture_precal_fil_retained_front">FIL imehifadhiwa · mbele: upigaji risasi kwa mikono au kiotomatiki</string>
     <string name="capture_precal_front_geometry_invalid">Picha ya mbele bila jiometri halali. Inarudia na kurekodiwa upya.</string>
     <string name="results_editable_capture_unavailable">Picha ya skrini inayoweza kuhaririwa haipatikani</string>

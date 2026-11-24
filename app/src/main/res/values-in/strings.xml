@@ -299,7 +299,9 @@
     <string name="capture_precal_alignment_stable_auto">Penyelarasan stabil · Pemicu otomatis</string>
     <string name="capture_precal_circle_ready_manual">Lingkaran sejajar · Periksa seluruh lingkaran · Tembakan bebas</string>
     <string name="capture_precal_front_align_or_manual">Depan: Sejajarkan lingkaran atau gunakan pemotretan manual</string>
-    <string name="capture_precal_frame_sheet_free">Bingkai daun dan lingkaran di dalam kotak hijau · foto bebas</string>
+    <string name="capture_precal_frame_sheet_free">Pastikan seluruh lembar kertas dan bingkai kacamata masuk dalam gambar · pengambilan manual</string>
+    <string name="capture_precal_no_photo">Foto tidak dapat diambil. Coba lagi.</string>
+    <string name="capture_precal_photo_invalid">Foto tidak dapat divalidasi. Pastikan seluruh lembar A4 dan bingkai kacamata terlihat beserta penanda referensi, lalu coba lagi.</string>
     <string name="capture_precal_fil_retained_front">FIL diawetkan · depan: pemotretan manual atau otomatis</string>
     <string name="capture_precal_front_geometry_invalid">Gambar tampak depan tanpa geometri yang valid. Penataan ulang dan pengulangan.</string>
     <string name="results_editable_capture_unavailable">Screenshot yang dapat diedit tidak tersedia.</string>

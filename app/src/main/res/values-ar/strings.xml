@@ -274,7 +274,9 @@
     <string name="capture_precal_alignment_stable_auto">المحاذاة ثابتة · التقاط تلقائي</string>
     <string name="capture_precal_circle_ready_manual">الدائرة محاذاة · تحقق من الإطار كاملًا · الالتقاط اليدوي متاح</string>
     <string name="capture_precal_front_align_or_manual">الصورة الأمامية: حاذِ الدائرة أو استخدم الالتقاط اليدوي</string>
-    <string name="capture_precal_frame_sheet_free">ضع الورقة والإطار داخل المربع الأخضر · التقاط يدوي</string>
+    <string name="capture_precal_frame_sheet_free">ضع الورقة كاملة وإطار النظارة داخل الصورة · التقاط يدوي</string>
+    <string name="capture_precal_no_photo">تعذر التقاط الصورة. حاول مرة أخرى.</string>
+    <string name="capture_precal_photo_invalid">تعذر التحقق من الصورة. أظهر ورقة A4 كاملة وإطار النظارة مع العلامات المرجعية ثم حاول مرة أخرى.</string>
     <string name="capture_precal_fil_retained_front">تم حفظ FIL · الصورة الأمامية: التقاط يدوي أو تلقائي</string>
     <string name="capture_precal_front_geometry_invalid">هندسة الصورة الأمامية غير صالحة. أعد التأطير وحاول مجددًا.</string>
     <string name="results_editable_capture_unavailable">اللقطة القابلة للتعديل غير متاحة</string>

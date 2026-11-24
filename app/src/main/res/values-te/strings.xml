@@ -299,7 +299,9 @@
     <string name="capture_precal_alignment_stable_auto">స్థిరమైన అమరిక · ఆటోమేటిక్ ట్రిగ్గరింగ్</string>
     <string name="capture_precal_circle_ready_manual">వృత్తం సరిగ్గా అమర్చబడింది · పూర్తి హూప్‌ను తనిఖీ చేయండి · ఫ్రీ షాట్</string>
     <string name="capture_precal_front_align_or_manual">ముందు: వృత్తాన్ని సమలేఖనం చేయండి లేదా మాన్యువల్ షూటింగ్‌ను ఉపయోగించండి</string>
-    <string name="capture_precal_frame_sheet_free">ఆకుపచ్చ పెట్టెలో ఆకును మరియు హూప్‌ను ఫ్రేమ్ చేయండి · ఫ్రీ షాట్</string>
+    <string name="capture_precal_frame_sheet_free">పూర్తి కాగితం మరియు కళ్లద్దాల ఫ్రేమ్ చిత్రంలో కనిపించేలా ఉంచండి · మాన్యువల్ క్యాప్చర్</string>
+    <string name="capture_precal_no_photo">ఫోటో తీయలేకపోయాము. మళ్లీ ప్రయత్నించండి.</string>
+    <string name="capture_precal_photo_invalid">ఫోటోను ధృవీకరించలేకపోయాము. పూర్తి A4 కాగితం, కళ్లద్దాల ఫ్రేమ్ మరియు సూచిక గుర్తులు కనిపించేలా ఉంచి మళ్లీ ప్రయత్నించండి.</string>
     <string name="capture_precal_fil_retained_front">FIL భద్రపరచబడింది · ముందు: మాన్యువల్ లేదా ఆటోమేటిక్ షూటింగ్</string>
     <string name="capture_precal_front_geometry_invalid">సరైన జ్యామితి లేకుండా ముందు నుండి తీసిన షాట్. ఫ్రేమ్‌ను మార్చి, మళ్లీ తీయడం.</string>
     <string name="results_editable_capture_unavailable">సవరించదగిన స్క్రీన్‌షాట్ అందుబాటులో లేదు</string>

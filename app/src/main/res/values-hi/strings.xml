@@ -274,7 +274,9 @@
     <string name="capture_precal_alignment_stable_auto">संरेखण स्थिर · स्वचालित कैप्चर</string>
     <string name="capture_precal_circle_ready_manual">वृत्त संरेखित · पूरा फ्रेम जाँचें · मैनुअल कैप्चर उपलब्ध</string>
     <string name="capture_precal_front_align_or_manual">सामने का दृश्य: वृत्त संरेखित करें या मैनुअल कैप्चर करें</string>
-    <string name="capture_precal_frame_sheet_free">शीट और फ्रेम को हरे बॉक्स में रखें · मैनुअल कैप्चर</string>
+    <string name="capture_precal_frame_sheet_free">पूरी शीट और चश्मे के फ्रेम को तस्वीर में रखें · मैनुअल कैप्चर</string>
+    <string name="capture_precal_no_photo">फ़ोटो नहीं ली जा सकी। फिर से कोशिश करें।</string>
+    <string name="capture_precal_photo_invalid">फ़ोटो का सत्यापन नहीं हो सका। पूरी A4 शीट और चश्मे के फ्रेम को संदर्भ चिह्नों सहित तस्वीर में रखें और फिर से कोशिश करें।</string>
     <string name="capture_precal_fil_retained_front">FIL सुरक्षित · सामने का दृश्य: मैनुअल या स्वचालित कैप्चर</string>
     <string name="capture_precal_front_geometry_invalid">सामने के दृश्य की ज्यामिति अमान्य है। फिर से फ्रेम करें।</string>
     <string name="results_editable_capture_unavailable">संपादन योग्य कैप्चर उपलब्ध नहीं</string>

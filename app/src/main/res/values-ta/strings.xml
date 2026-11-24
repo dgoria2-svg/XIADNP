@@ -299,7 +299,9 @@
     <string name="capture_precal_alignment_stable_auto">நிலையான சீரமைப்பு · தானியங்கி தூண்டுதல்</string>
     <string name="capture_precal_circle_ready_manual">வட்டம் சீரமைக்கப்பட்டது · முழு வளையத்தையும் சரிபார்க்கவும் · ஃப்ரீ ஷாட்</string>
     <string name="capture_precal_front_align_or_manual">முன்பக்கம்: வட்டத்தைச் சீரமைக்கவும் அல்லது கைமுறையாகப் படமெடுக்கவும்.</string>
-    <string name="capture_precal_frame_sheet_free">பச்சை நிறப் பெட்டியில் இலையையும் வளையத்தையும் சட்டமிடுங்கள் · ஃப்ரீ ஷாட்</string>
+    <string name="capture_precal_frame_sheet_free">முழுத் தாளும் கண்ணாடிச் சட்டமும் படத்தில் தெரியுமாறு வைக்கவும் · கைமுறைப் படப்பிடிப்பு</string>
+    <string name="capture_precal_no_photo">படம் எடுக்க முடியவில்லை. மீண்டும் முயலவும்.</string>
+    <string name="capture_precal_photo_invalid">படத்தைச் சரிபார்க்க முடியவில்லை. முழு A4 தாள், கண்ணாடிச் சட்டம் மற்றும் குறிப்பு அடையாளங்கள் தெரியுமாறு வைத்து மீண்டும் முயலவும்.</string>
     <string name="capture_precal_fil_retained_front">FIL பாதுகாக்கப்பட்டது · முன்பக்கம்: கைமுறை அல்லது தானியங்கி படப்பிடிப்பு</string>
     <string name="capture_precal_front_geometry_invalid">சரியான வடிவியல் இல்லாத முன்பக்கக் காட்சி. சட்டமிட்டு மீண்டும் மீண்டும் செய்தல்.</string>
     <string name="results_editable_capture_unavailable">திருத்தக்கூடிய ஸ்கிரீன்ஷாட் கிடைக்கவில்லை</string>

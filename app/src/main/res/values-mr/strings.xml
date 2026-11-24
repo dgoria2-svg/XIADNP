@@ -299,7 +299,9 @@
     <string name="capture_precal_alignment_stable_auto">स्थिर संरेखन · स्वयंचलित ट्रिगरिंग</string>
     <string name="capture_precal_circle_ready_manual">वर्तुळाकार संरेखित · संपूर्ण हूप तपासा · फ्री शॉट</string>
     <string name="capture_precal_front_align_or_manual">समोरून: वर्तुळ जुळवा किंवा मॅन्युअल शूटिंग वापरा</string>
-    <string name="capture_precal_frame_sheet_free">हिरव्या चौकटीत पान आणि कडी फ्रेम करा · फ्री शॉट</string>
+    <string name="capture_precal_frame_sheet_free">संपूर्ण कागद आणि चष्म्याची फ्रेम चित्रात घ्या · मॅन्युअल कॅप्चर</string>
+    <string name="capture_precal_no_photo">फोटो घेता आला नाही. पुन्हा प्रयत्न करा.</string>
+    <string name="capture_precal_photo_invalid">फोटोची पडताळणी करता आली नाही. संपूर्ण A4 कागद, चष्म्याची फ्रेम आणि संदर्भ चिन्हे चित्रात दिसतील याची खात्री करून पुन्हा प्रयत्न करा.</string>
     <string name="capture_precal_fil_retained_front">FIL जतन केलेले · समोर: मॅन्युअल किंवा ऑटोमॅटिक शूटिंग</string>
     <string name="capture_precal_front_geometry_invalid">योग्य भूमिती नसलेला समोरून घेतलेला शॉट. पुनर्रचना आणि पुनरावृत्ती.</string>
     <string name="results_editable_capture_unavailable">संपादन करण्यायोग्य स्क्रीनशॉट उपलब्ध नाही</string>

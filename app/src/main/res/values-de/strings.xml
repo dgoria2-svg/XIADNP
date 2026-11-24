@@ -299,7 +299,9 @@
     <string name="capture_precal_alignment_stable_auto">Stabile Ausrichtung · Automatische Auslösung</string>
     <string name="capture_precal_circle_ready_manual">Kreis ausrichten · Den gesamten Korb überprüfen · Freiwurf</string>
     <string name="capture_precal_front_align_or_manual">Vorderseite: Richten Sie den Kreis aus oder verwenden Sie die manuelle Aufnahme.</string>
-    <string name="capture_precal_frame_sheet_free">Rahmen Sie das Blatt und den Reifen im grünen Kasten ein · Freischuss</string>
+    <string name="capture_precal_frame_sheet_free">Das gesamte Blatt und die Brillenfassung ins Bild nehmen · manuelle Aufnahme</string>
+    <string name="capture_precal_no_photo">Das Foto konnte nicht aufgenommen werden. Bitte erneut versuchen.</string>
+    <string name="capture_precal_photo_invalid">Das Foto konnte nicht validiert werden. Das gesamte A4-Blatt und die Brillenfassung mit sichtbaren Referenzmarkierungen ins Bild nehmen und erneut versuchen.</string>
     <string name="capture_precal_fil_retained_front">FIL erhalten · Vorderseite: manuelle oder automatische Aufnahme</string>
     <string name="capture_precal_front_geometry_invalid">Frontalaufnahme ohne gültige Geometrie. Neu rahmen und wiederholen.</string>
     <string name="results_editable_capture_unavailable">Bearbeitbarer Screenshot nicht verfügbar</string>

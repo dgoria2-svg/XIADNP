@@ -299,7 +299,9 @@
     <string name="capture_precal_alignment_stable_auto">مستحکم سیدھ · خودکار ٹرگرنگ</string>
     <string name="capture_precal_circle_ready_manual">دائرہ منسلک · مکمل ہوپ چیک کریں · مفت شاٹ</string>
     <string name="capture_precal_front_align_or_manual">سامنے: دائرے کو سیدھ میں کریں یا دستی شوٹنگ کا استعمال کریں۔</string>
-    <string name="capture_precal_frame_sheet_free">سبز خانے میں پتی اور ہوپ کو فریم کریں · مفت شاٹ</string>
+    <string name="capture_precal_frame_sheet_free">پورا کاغذ اور عینک کا فریم تصویر میں رکھیں · دستی تصویر کشی</string>
+    <string name="capture_precal_no_photo">تصویر نہیں لی جا سکی۔ دوبارہ کوشش کریں۔</string>
+    <string name="capture_precal_photo_invalid">تصویر کی تصدیق نہیں ہو سکی۔ پورا A4 کاغذ اور عینک کا فریم حوالہ جاتی نشانات سمیت تصویر میں رکھیں اور دوبارہ کوشش کریں۔</string>
     <string name="capture_precal_fil_retained_front">FIL محفوظ · سامنے: دستی یا خودکار شوٹنگ</string>
     <string name="capture_precal_front_geometry_invalid">درست جیومیٹری کے بغیر فرنٹل شاٹ۔ Reframing اور دہرانا۔</string>
     <string name="results_editable_capture_unavailable">قابل تدوین اسکرین شاٹ دستیاب نہیں ہے۔</string>

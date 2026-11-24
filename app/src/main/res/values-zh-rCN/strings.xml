@@ -274,7 +274,9 @@
     <string name="capture_precal_alignment_stable_auto">对齐稳定 · 自动拍摄</string>
     <string name="capture_precal_circle_ready_manual">圆圈已对齐 · 检查整个镜架 · 可手动拍摄</string>
     <string name="capture_precal_front_align_or_manual">正面：对齐圆圈或使用手动拍摄</string>
-    <string name="capture_precal_frame_sheet_free">将纸张和镜架放入绿色框内 · 手动拍摄</string>
+    <string name="capture_precal_frame_sheet_free">请将整张纸和眼镜架纳入画面 · 手动拍摄</string>
+    <string name="capture_precal_no_photo">无法拍摄照片，请重试。</string>
+    <string name="capture_precal_photo_invalid">无法验证照片。请将整张 A4 纸和眼镜架纳入画面，确保参考标记清晰可见，然后重试。</string>
     <string name="capture_precal_fil_retained_front">已保留 FIL · 正面：手动或自动拍摄</string>
     <string name="capture_precal_front_geometry_invalid">正面几何形状无效。请重新取景再试。</string>
     <string name="results_editable_capture_unavailable">无法编辑此拍摄结果</string>

@@ -299,7 +299,9 @@
     <string name="capture_precal_alignment_stable_auto">安定した位置合わせ・自動トリガー</string>
     <string name="capture_precal_circle_ready_manual">円が揃っている · フープ全体をチェック · フリーショット</string>
     <string name="capture_precal_front_align_or_manual">前面：円を合わせるか、手動撮影を使用してください</string>
-    <string name="capture_precal_frame_sheet_free">葉と輪を緑の枠で囲む · フリーショット</string>
+    <string name="capture_precal_frame_sheet_free">用紙全体と眼鏡フレームを画面内に収めてください · 手動撮影</string>
+    <string name="capture_precal_no_photo">撮影できませんでした。もう一度お試しください。</string>
+    <string name="capture_precal_photo_invalid">写真を検証できませんでした。A4用紙全体と眼鏡フレーム、基準マーカーが見えるようにして、もう一度お試しください。</string>
     <string name="capture_precal_fil_retained_front">FIL 保存済み · 前面: 手動または自動撮影</string>
     <string name="capture_precal_front_geometry_invalid">有効なジオメトリを持たない正面からのショット。フレーミングを変えて繰り返す。</string>
     <string name="results_editable_capture_unavailable">編集可能なスクリーンショットは利用できません</string>

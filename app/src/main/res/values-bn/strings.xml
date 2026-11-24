@@ -299,7 +299,9 @@
     <string name="capture_precal_alignment_stable_auto">স্থিতিশীল সারিবদ্ধকরণ · স্বয়ংক্রিয় ট্রিগারিং</string>
     <string name="capture_precal_circle_ready_manual">বৃত্ত বরাবর সাজানো · পুরো হুপটি পরীক্ষা করুন · ফ্রি শট</string>
     <string name="capture_precal_front_align_or_manual">সামনে: বৃত্তটি সারিবদ্ধ করুন অথবা ম্যানুয়াল শুটিং ব্যবহার করুন</string>
-    <string name="capture_precal_frame_sheet_free">সবুজ বাক্সে পাতা ও হুপটি ফ্রেমে বাঁধুন · ফ্রি শট</string>
+    <string name="capture_precal_frame_sheet_free">সম্পূর্ণ কাগজ ও চশমার ফ্রেম ছবিতে রাখুন · ম্যানুয়াল ক্যাপচার</string>
+    <string name="capture_precal_no_photo">ছবি তোলা যায়নি। আবার চেষ্টা করুন।</string>
+    <string name="capture_precal_photo_invalid">ছবিটি যাচাই করা যায়নি। রেফারেন্স চিহ্নসহ সম্পূর্ণ A4 কাগজ ও চশমার ফ্রেম ছবিতে রেখে আবার চেষ্টা করুন।</string>
     <string name="capture_precal_fil_retained_front">FIL সংরক্ষিত · সামনে: ম্যানুয়াল বা স্বয়ংক্রিয় শুটিং</string>
     <string name="capture_precal_front_geometry_invalid">যথাযথ জ্যামিতি ছাড়া সম্মুখ শট। নতুন ফ্রেমে আনা এবং পুনরাবৃত্তি।</string>
     <string name="results_editable_capture_unavailable">সম্পাদনাযোগ্য স্ক্রিনশট উপলব্ধ নয়</string>
