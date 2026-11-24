@@ -1,0 +1,40 @@
+name: MatchNet V5 experimental APK
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - experiment/precal-bin-rgb-template-match-20261119
+    paths:
+      - .github/workflows/matchnet-v5-debug-apk.yml
+
+permissions:
+  contents: read
+
+jobs:
+  assemble-debug-apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - name: Checkout MatchNet experimental branch
+        uses: actions/checkout@v4
+      - name: Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Android SDK tools
+        uses: android-actions/setup-android@v3
+      - name: Gradle
+        uses: gradle/actions/setup-gradle@v4
+      - name: Android debug APK
+        run: |
+          chmod +x ./gradlew
+          ./gradlew :app:assembleDebug --no-daemon --stacktrace
+      - name: Upload installable APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: MatchNet-V5-experimental-debug-apk
+          path: app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 14
