@@ -1,5 +1,6 @@
 package com.dg.precaldnp.ui
 
+import android.content.ContentValues
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Canvas
@@ -8,14 +9,16 @@ import android.graphics.Matrix
 import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.PointF
-import android.net.Uri
-import java.io.File
-import java.io.FileOutputStream
+import android.os.Environment
+import android.provider.MediaStore
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 import kotlin.math.min
 import kotlin.math.roundToInt
 
 /**
- * Debug preview displayed directly in ResultsActivity.
+ * Experimental debug stored at full resolution in phone Gallery via MediaStore.
  * Precal/FIL source vertices remain at their original calibrated coordinates.
  * Only the observed Face binary is inversely transformed into that reference.
  * Strictly visual: never used as a measurement authority.
@@ -129,12 +132,37 @@ internal object MatchNetLiveDebugRenderer3250 {
                 "CELESTE Precal fijo   |   GRIS Face reescalado   |   AMARILLO proximidad <=2px   |   ROJO puente Precal",
                 28f, 565f, fine
             )
-            val folder = File(ctx.cacheDir, "matchnet_live").apply { check(isDirectory || mkdirs()) }
-            val file = File(folder, "matchnet_y_preview.png")
-            FileOutputStream(file).use { stream ->
-                check(out.compress(Bitmap.CompressFormat.PNG, 100, stream))
+            // Public Pictures album, not private cache and not ResultsActivity.
+            // A unique name preserves every capture instead of overwriting it.
+            val name = "MatchNet_" +
+                SimpleDateFormat("yyyyMMdd_HHmmss_SSS", Locale.US).format(Date()) + ".png"
+            val values = ContentValues().apply {
+                put(MediaStore.Images.Media.DISPLAY_NAME, name)
+                put(MediaStore.Images.Media.MIME_TYPE, "image/png")
+                put(MediaStore.Images.Media.RELATIVE_PATH,
+                    Environment.DIRECTORY_PICTURES + "/DNPxIA/MatchNet")
+                put(MediaStore.Images.Media.IS_PENDING, 1)
             }
-            return Uri.fromFile(file).toString()
+            val resolver = ctx.contentResolver
+            val destination = resolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values)
+                ?: error("MATCHNET_MEDIASTORE_INSERT_FAILED")
+            try {
+                resolver.openOutputStream(destination, "w")?.use { stream ->
+                    check(out.compress(Bitmap.CompressFormat.PNG, 100, stream)) {
+                        "MATCHNET_MEDIASTORE_COMPRESS_FAILED"
+                    }
+                } ?: error("MATCHNET_MEDIASTORE_OPEN_FAILED")
+                val published = ContentValues().apply {
+                    put(MediaStore.Images.Media.IS_PENDING, 0)
+                }
+                check(resolver.update(destination, published, null, null) == 1) {
+                    "MATCHNET_MEDIASTORE_PUBLISH_FAILED"
+                }
+                return destination.toString()
+            } catch (error: Exception) {
+                resolver.delete(destination, null, null)
+                throw error
+            }
         } finally {
             observed.recycle()
             out.recycle()
