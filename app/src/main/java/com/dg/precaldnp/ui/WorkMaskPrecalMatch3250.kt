@@ -98,52 +98,46 @@ internal object WorkMaskPrecalMatch3250 {
             "scaleSource=PUPIL_SPAN_DIV_65_GUESS initialScale=$initialScale " +
             "initialIsotropicScaleFixed=false isotropicScaleOptimizedAgainstOriginalRGB=true " +
             "anisotropyOptimizedPerCapture=true fallback=false maskBoundsUsed=false gatedRgbBoundsUsed=false")
+        // FIRST experimental stage: anatomical exclusion and inflation from
+        // a 80%-radius provisional galga BEFORE any RGB pose optimization.
+        // Face ROI coordinates only; this is NOT the metric/Precal scale.
+        val provisionalInflationPose3250=WorkMaskPrecalGeometry3250.Pose3250(
+            cx=sourceBridgeCenter.x,cy=sourceBridgeCenter.y,
+            tx=targetAnchor.x,ty=targetAnchor.y,
+            sx=initialScale,sy=initialScale,degrees=roll,mirror=false
+        )
+        val inflationAudit3250=runCatching {
+            MatchNetInflator3250.inspect3250(
+                baseEvidence3250,
+                iris.eyePolysFineGlobal3250,iris.browPolysFineGlobal3250,
+                template.fils,template.centers,provisionalInflationPose3250
+            )
+        }.onFailure {
+            Log.e("MATCHNET_INFLATOR3250","stage=INFLATOR_FAILED noSilentFallback=true " +
+                "officialDnpUnaffected=true reason=${it.message}",it)
+        }.getOrNull()
+        val matchDebugPath3250=inflationAudit3250?.let { audit ->
+            runCatching {
+                MatchNetInflatorDebugRenderer3250.save3250(ctx,baseEvidence3250,audit)
+            }.onSuccess {
+                Log.i("MATCHNET_INFLATOR3250",
+                    "stage=GALLERY_SAVED uri=$it panels=RAW,ANATOMY,SEED_80,INFLATED " +
+                    "noSyntheticEdges=true prefit=true geometryValidated=false " +
+                    "metricPoseUnchanged=true")
+            }.onFailure {
+                Log.e("MATCHNET_INFLATOR3250","stage=GALLERY_FAILED reason=${it.message}",it)
+            }.getOrNull()
+        }
+        // Official WorkMatch still uses the original RGB input. No diagnostic
+        // may silently replace a production measurement or edit the Precal FIL.
         val fitStart=SystemClock.elapsedRealtime()
         val rawFit=WorkMaskPrecalGeometry3250.fit3250(baseEvidence3250,template.samples,prior.pxPerMm3250,roll,
             sourceBridgeCenter,targetAnchor,initialScale,
             fixedScale3250=false,autoChooseAnisotropy3250=false)
         val baseRgbFitElapsedMs3250=SystemClock.elapsedRealtime()-fitStart
-        // Independent audit. Does NOT replace the existing metric pose.
-        // The ONLY free parameter in this audit is Y; X is fixed to Face midline.
-        val yOnlyPreview3250 = logYOnlyMatchAudit3250(
-            baseEvidence3250, template.samples, rawFit, prior.pxPerMm3250,
-            sourceBridgeCenter, targetAnchor, roll
-        )
-        // Follow global Y matching with bounded, diagnostic relative scale per eye.
-        // Neither this audit nor its renderer changes the DNP/BOX/OMA metric pose.
-        val eyeScaleAudit3250 = yOnlyPreview3250?.let { (_, globalY) ->
-            MatchNetEyeScaleAudit3250.examine3250(
-                baseEvidence3250, template.samples, template.centers, globalY
-            )
-        }
-        eyeScaleAudit3250?.eyes3250?.forEach { eye ->
-            Log.i("MATCHNET_LIVE3250",
-                "stage=EYE_SCALE_AFTER_GLOBAL eyeSourceIndex=${eye.index3250} " +
-                "factor=${eye.factor3250} relativePct=${(eye.factor3250 - 1f) * 100f} " +
-                "coverageBefore=${eye.globalCoverage3250} coverageAfter=${eye.localCoverage3250} " +
-                "matchesBefore=${eye.globalHits3250} matchesAfter=${eye.localHits3250} " +
-                "scoreBefore=${eye.globalScore3250} scoreAfter=${eye.localScore3250} " +
-                "sectorsBefore=${eye.globalSectors3250} sectorsAfter=${eye.localSectors3250} " +
-                "improved=${eye.improved3250} reason=${eye.reason3250} " +
-                "globalPoseUnchanged=true metricsUnchanged=true")
-        }
-        // Gallery: independently retained full-resolution PNG per capture.
-        // Diagnostic-image errors are explicit but do not alter measurements.
-        val matchDebugPath3250 = yOnlyPreview3250?.let { (beforeY, afterY) ->
-            runCatching {
-                MatchNetLiveDebugRenderer3250.render3250(
-                    ctx, baseEvidence3250, template.fils, beforeY, afterY,
-                    sourceBridgeCenter, template.centers, eyeScaleAudit3250
-                )
-            }.onSuccess {
-                Log.i("MATCHNET_LIVE3250",
-                    "stage=GALLERY_SAVED uri=" + it +
-                    " beforeY=true afterGlobalY=true perEyeScaleAudit=true " +
-                    "precalFixed=true dnpUnaffected=true")
-            }.onFailure {
-                Log.e("MATCHNET_LIVE3250", "stage=GALLERY_FAILED reason=" + it.message, it)
-            }.getOrNull()
-        }
+        // Previous Y-only and independent-eye-scale diagnostics are suspended:
+        // they inherited an unvalidated RGB fit and obscured the first stage.
+        // All new diagnostic pixels now come from the 80% inflation path above.
         // rawFit is the free-scale ISOTROPIC optimizer winner.
         // Anisotropy remains a separate RGB-evidence-gated proposal.
         val rawPose=rawFit.pose;val ppm=prior.pxPerMm3250
