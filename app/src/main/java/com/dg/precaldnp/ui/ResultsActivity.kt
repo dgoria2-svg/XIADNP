@@ -59,7 +59,6 @@ class ResultsActivity : ComponentActivity() {
     private lateinit var btnNext: Button
     private lateinit var btnAdjust3250: Button
     private lateinit var btnLab3250: Button
-    private var matchDebugToggle3250: Button? = null
     private var manualSessionPath3250: String? = null
     private var automaticBaseResult3250: MeasurementResult? = null
     private val manualEditLauncher3250 =
@@ -95,7 +94,6 @@ class ResultsActivity : ComponentActivity() {
             updatedUri3250.path?.let { cleanupOnExit3250.add(it) }
             iv.setImageDrawable(null)
             iv.setImageURI(updatedUri3250)
-            matchDebugToggle3250?.visibility = View.GONE
             tvMetrics.text = buildMetricsText(corrected3250, orderId3250)
             bindMetricViews3250(corrected3250, orderId3250)
             btnShare.isEnabled = !sourceFilUri3250.isNullOrBlank()
@@ -157,85 +155,31 @@ class ResultsActivity : ComponentActivity() {
         automaticBaseResult3250 =
             savedInstanceState?.getParcelable(STATE_AUTO_BASE_3250) ?: result
 
-        // 2) Imagen oficial y fuente original, sin previews de comparativos.
+        // The experimental MatchNet image is saved directly to phone Gallery.
+        // ResultsActivity ALWAYS shows the regular clinical photo, never debug.
         val rawExtra = intent.getStringExtra(KEY_IMAGE_URI)
         val dbgExtra = intent.getStringExtra(EXTRA_DEBUG_URI_3250)
         val rawUri = parseUriForView(rawExtra)
-        val dbgUri = parseUriForView(dbgExtra)
-
-        // 3) URIs desde MeasurementResult (ANNOTATED/ORIGINAL)
         val annotatedUri = parseUriForView(result?.annotatedPath)
         val originalUri = parseUriForView(result?.originalPath)
-
-        // 4) Experimental live matching is shown FIRST, not hidden in a file.
-        // The official annotated result is still kept separately for sharing.
-        val liveMatchUri3250 = dbgUri?.takeIf {
-            it.path?.endsWith("/matchnet_live/matchnet_y_preview.png") == true
-        }
-        val imgUriForView: Uri? =
-            liveMatchUri3250 ?: annotatedUri ?: rawUri ?: originalUri ?: dbgUri
-
-        // 5) SHARE: conserva el resultado oficial confirmado.
-        shareUri = annotatedUri ?: rawUri ?: originalUri ?: dbgUri
+        val imgUriForView: Uri? = annotatedUri ?: rawUri ?: originalUri
+        shareUri = annotatedUri ?: rawUri ?: originalUri
 
         Log.d(
             TAG,
             "RESULTS_INPUT3250 " +
-                    "hasResult=${result != null} " +
-                    "annotated=${result?.annotatedPath ?: "null"} " +
-                    "original=${result?.originalPath ?: "null"} " +
-                    "raw=${rawExtra ?: "null"} " +
-                    "view=${imgUriForView ?: "null"}"
+                "hasResult=${result != null} " +
+                "annotated=${result?.annotatedPath ?: "null"} " +
+                "original=${result?.originalPath ?: "null"} " +
+                "raw=${rawExtra ?: "null"} " +
+                "view=${imgUriForView ?: "null"} " +
+                "matchDebugGalleryOnly=true"
         )
-
-        // 6) UI
         bindUi(
             imgUri = imgUriForView,
             rawExtra = rawExtra,
             dbgExtra = dbgExtra
         )
-        if (liveMatchUri3250 != null) {
-            var previewUri3250: Uri = liveMatchUri3250
-            val officialUri3250 = annotatedUri ?: rawUri ?: originalUri
-            val frame3250 = findViewById<android.widget.FrameLayout>(R.id.framePreviewDnp)
-            if (officialUri3250 != null) {
-                val toggle3250 = Button(this).apply {
-                    text = "Ver foto"
-                    textSize = 12f
-                    alpha = .90f
-                }
-                val params3250 = android.widget.FrameLayout.LayoutParams(
-                    android.widget.FrameLayout.LayoutParams.WRAP_CONTENT,
-                    android.widget.FrameLayout.LayoutParams.WRAP_CONTENT,
-                    android.view.Gravity.BOTTOM or android.view.Gravity.END
-                )
-                frame3250.addView(toggle3250, params3250)
-                matchDebugToggle3250 = toggle3250
-                toggle3250.setOnClickListener {
-                    previewUri3250 = if (previewUri3250 == liveMatchUri3250)
-                        officialUri3250 else liveMatchUri3250
-                    iv.setImageDrawable(null)
-                    iv.setImageURI(previewUri3250)
-                    toggle3250.text = if (previewUri3250 == liveMatchUri3250)
-                        "Ver foto" else "Ver match"
-                }
-            }
-            iv.contentDescription = "Matching Precal y Face. Tocar para ampliar"
-            iv.setOnClickListener {
-                val dialog3250 = android.app.Dialog(this)
-                val zoom3250 = ImageView(this).apply {
-                    setBackgroundColor(android.graphics.Color.BLACK)
-                    scaleType = ImageView.ScaleType.FIT_CENTER
-                    setImageURI(previewUri3250)
-                }
-                dialog3250.setContentView(zoom3250)
-                dialog3250.show()
-                dialog3250.window?.setLayout(
-                    android.view.ViewGroup.LayoutParams.MATCH_PARENT,
-                    android.view.ViewGroup.LayoutParams.MATCH_PARENT
-                )
-            }
-        }
 
         if (result != null) {
             val trial3250 = PrecalTrialUsage3250.registerVisibleResult3250(
