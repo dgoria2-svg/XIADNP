@@ -61,8 +61,6 @@ object PrecalDemolensEdgeMap3250 {
 
         val grayU83250 = matToU83250(gray3250)
 
-        val gxMap3250 = FloatArray(n3250)
-        val gyMap3250 = FloatArray(n3250)
         val magMap3250 = FloatArray(n3250)
         val nxMap3250 = FloatArray(n3250)
         val nyMap3250 = FloatArray(n3250)
@@ -102,8 +100,6 @@ object PrecalDemolensEdgeMap3250 {
                         2f * (p21 - p01) +
                         (p22 - p02)
 
-                gxMap3250[i3250] = gx3250
-                gyMap3250[i3250] = gy3250
 
                 val mag3250 = sqrt(gx3250 * gx3250 + gy3250 * gy3250)
                 magMap3250[i3250] = mag3250
