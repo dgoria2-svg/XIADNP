@@ -299,8 +299,11 @@ object PrecalBurst3250 {
 
             bgExecutor3250.execute {
 
-                val candidates3250 =
-                    shots3250.mapNotNull { shot3250 ->
+                // Keep only the current best eligible candidate. Same order and
+                // comparator as maxWithOrNull: equal scores retain the first shot.
+                var best3250: Candidate3250? = null
+                var evaluated3250 = 0
+                shots3250.forEach { shot3250 ->
 
                         val auditRow3250 = if (cfg3250.archiveBurst3250) JSONObject().also {
                             auditRows3250[shot3250.index3250] = it
@@ -334,7 +337,7 @@ object PrecalBurst3250 {
                                         "decode=false"
                             )
 
-                            return@mapNotNull null
+                            return@forEach
                         }
 
                         Log.d(
@@ -536,50 +539,21 @@ object PrecalBurst3250 {
                             ?.put("glare_span_mm", PrecalBurstAudit3250.number3250(candidate3250.glareSpanMm3250))
                             ?.put("dark_clip_fraction", PrecalBurstAudit3250.number3250(candidate3250.darkClipFraction3250))
 
-                        candidate3250
+                        evaluated3250++
+                        val bestSoFar3250 = best3250
+                        if (geometry3250.ok && poseErrorPx3250.isFinite() &&
+                            (bestSoFar3250 == null ||
+                                compareCandidates3250(candidate3250, bestSoFar3250) > 0)) {
+                            bestSoFar3250?.let { releaseGeometry3250(it.geometry3250) }
+                            best3250 = candidate3250
+                        } else {
+                            releaseGeometry3250(geometry3250)
+                        }
                     }
 
-                /*
-                 * IMPORTANTE:
-                 *
-                 * Ya no aceptamos como seleccionable
-                 * una captura que sólo tenga buena geometría 2D.
-                 *
-                 * Para seguir debe tener:
-                 *
-                 * - geometry.ok
-                 * - pose resuelta
-                 *
-                 * Si ninguna de las tomas cumple ambas:
-                 * selected3250 = null.
-                 */
-                val eligibleCandidates3250 =
-                    candidates3250.filter {
-                        it.geometry3250.ok &&
-                                it.poseErrorPx3250.isFinite()
-                    }
-
-                val selected3250 =
-                    eligibleCandidates3250
-                        .maxWithOrNull(
-                            Comparator(
-                                ::compareCandidates3250
-                            )
-                        )
-
-                /*
-                 * Liberamos la geometría de todas
-                 * las candidatas no elegidas.
-                 */
-                candidates3250
-                    .filter {
-                        it !== selected3250
-                    }
-                    .forEach {
-                        releaseGeometry3250(
-                            it.geometry3250
-                        )
-                    }
+                val selected3250 = best3250
+                Log.i(TAG, "PRECAL_BURST_MEMORY3250 evaluated=$evaluated3250 " +
+                    "retained=${if (selected3250 == null) 0 else 1} selection=STREAMING_SAME_COMPARATOR")
 
                 // Geometry snapshots are already in auditRows. Release rejected candidate
                 // bitmaps before generating each expanded binary sequentially.

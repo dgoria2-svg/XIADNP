@@ -924,6 +924,15 @@ object TemplateGeometryRectifier3250 {
             Imgproc.COLOR_RGBA2GRAY
         )
 
+        // PAPER MARKERS: reuse the same binary kernel as Demolens/test-jugoprex.
+        // Feed the original grayscale, before the blur used by darkFillScore3250.
+        // No facial direction maps, anatomical vetoes or bitmap round trip.
+        val markerEdgeStart3250 = android.os.SystemClock.elapsedRealtime()
+        val markerEdges3250 =
+            PrecalDemolensEdgeMap3250.buildFromGrayMat3250(gray)
+        val markerEdgeElapsed3250 =
+            android.os.SystemClock.elapsedRealtime() - markerEdgeStart3250
+
         Imgproc.GaussianBlur(
             gray,
             gray,
@@ -933,43 +942,6 @@ object TemplateGeometryRectifier3250 {
             ),
             0.0
         )
-
-        // ---------------------------------------------------------
-        // MARKERS DESDE EDGEMAP
-        //
-        // Los cuatro markers usan el EdgeMap oficial como fuente
-        // binaria, sin veto anatómico y sin CLAHE.
-        //
-        // El gris se conserva solamente para darkFillScore3250().
-        // ---------------------------------------------------------
-        val markerBitmap3250 =
-            createBitmap(
-                wS,
-                hS
-            )
-
-        Utils.matToBitmap(
-            rgbaS,
-            markerBitmap3250
-        )
-
-        val markerEdgePack3250 =
-            EdgeMapBuilder3250.buildRoiEdgePackFromBitmap3250(
-                ctx3250 = null,
-                stillBmp = markerBitmap3250,
-                roiRectGlobal3250 =
-                    android.graphics.Rect(
-                        0,
-                        0,
-                        wS,
-                        hS
-                    ),
-                debugTag3250 = "PAPER_MARKERS",
-                vetoMaskRoiU83250 = null,
-                softVetoMaskRoiU83250 = null
-            )
-
-        markerBitmap3250.recycle()
 
         val markerEdgeBinary3250 =
             Mat(
@@ -981,15 +953,16 @@ object TemplateGeometryRectifier3250 {
         markerEdgeBinary3250.put(
             0,
             0,
-            markerEdgePack3250.edgePostU83250
+            markerEdges3250
         )
 
         Log.d(
             TAG,
             "PAPER_MARKER_SOURCE3250 " +
-                    "source=EDGEMAP " +
+                    "source=PRECAL_DEMOLENS_EDGEMAP " +
                     "w=$wS h=$hS " +
-                    "edgeNZ=${markerEdgePack3250.nonZeroPost3250}"
+                    "edgeNZ=${Core.countNonZero(markerEdgeBinary3250)} " +
+                    "edgeElapsedMs=$markerEdgeElapsed3250"
         )
 
         val contours =

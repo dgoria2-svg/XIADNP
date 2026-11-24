@@ -121,6 +121,7 @@ class StillCaptureActivity : ComponentActivity() {
     private var captureRotationDegrees3250: Int = 0
     private var captureReady3250 = false
     @Volatile private var captureBusy3250 = false
+    @Volatile private var retryPending3250 = false
     private var autoArmed3250 = true
     private var readyFrames3250 = 0
     private var lostFrames3250 = 0
@@ -133,7 +134,7 @@ class StillCaptureActivity : ComponentActivity() {
     private var pendingFilForFront3250: PrecalBurst3250.Selected3250? = null
     private val autoShotRunnable3250 = object : Runnable {
         override fun run() {
-            if (!captureReady3250 || !autoArmed3250 || captureBusy3250 ||
+            if (!captureReady3250 || !autoArmed3250 || captureBusy3250 || retryPending3250 ||
                 imageCapture == null || isFinishing || isDestroyed) return
             val now3250 = SystemClock.uptimeMillis()
             val age3250 = now3250 - lastReadyAt3250
@@ -234,7 +235,7 @@ class StillCaptureActivity : ComponentActivity() {
         tvHint = findViewById(R.id.tvHint)
         btnCapturar = findViewById(R.id.btnCapturar)
 
-        tvHint.text = getString(R.string.capture_hint)
+        tvHint.text = getString(R.string.capture_precal_frame_sheet_free)
         Log.i(TAG, "PRECAL_GUIDE_POLICY3250 revision=20261104_PHYSICAL_RADIUS_400MM_FRONT_FLASH_ON_V4 " +
             "nominalMm=$TARGET_CAPTURE_DISTANCE_MM3250 " +
             "roiHough=true autoshot=true manualFilOff=true manualFrontOn=true " +
@@ -267,6 +268,8 @@ class StillCaptureActivity : ComponentActivity() {
 
     override fun onDestroy() {
         cancelAutoShot3250()
+        pendingFilForFront3250?.let { releaseSelected3250(it, deleteSource3250 = true) }
+        pendingFilForFront3250 = null
         super.onDestroy()
         bgExec.shutdownNow()
     }
@@ -276,7 +279,7 @@ class StillCaptureActivity : ComponentActivity() {
     }
 
     private fun handleGuideReady3250(rawReady3250: Boolean) {
-        if (isFinishing || isDestroyed || captureBusy3250) return
+        if (isFinishing || isDestroyed || captureBusy3250 || retryPending3250) return
 
         val now3250 = SystemClock.uptimeMillis()
         if (rawReady3250) {
@@ -324,15 +327,17 @@ class StillCaptureActivity : ComponentActivity() {
         }
 
         if (!captureBusy3250 && !(captureReady3250 && autoArmed3250)) {
-            tvHint.text = if (captureReady3250) {
+            val hint3250 = if (captureReady3250) {
                 getString(R.string.capture_precal_circle_ready_manual)
             } else {
                 if (pendingFilForFront3250 != null)
                     getString(R.string.capture_precal_front_align_or_manual)
                 else getString(R.string.capture_precal_frame_sheet_free)
             }
+            if (tvHint.text.toString() != hint3250) tvHint.text = hint3250
         }
-        btnCapturar.isEnabled = !captureBusy3250 && imageCapture != null
+        val enabled3250 = !captureBusy3250 && !retryPending3250 && imageCapture != null
+        if (btnCapturar.isEnabled != enabled3250) btnCapturar.isEnabled = enabled3250
     }
 
     private fun setupProcessingOverlay() {
@@ -404,7 +409,7 @@ class StillCaptureActivity : ComponentActivity() {
             }
             processingOverlay.visibility = if (show) View.VISIBLE else View.GONE
             btnCapturar.isEnabled =
-                !show && imageCapture != null
+                !show && !retryPending3250 && imageCapture != null
         }
     }
 
@@ -479,7 +484,7 @@ class StillCaptureActivity : ComponentActivity() {
                     referenceRadiusBuffer3250 = {w3250,h3250->
                         nominalReferenceRadiusBuffer3250(w3250,h3250)
                     },
-                    shouldAnalyze3250 = { !captureBusy3250 }
+                    shouldAnalyze3250 = { !captureBusy3250 && !retryPending3250 }
                 ) { ready3250 ->
                     handleGuideReady3250(ready3250)
                 }
@@ -640,7 +645,7 @@ class StillCaptureActivity : ComponentActivity() {
         }, exec)
     }
     private fun takePhoto3250(trigger3250: String) {
-        if (captureBusy3250 || isFinishing || isDestroyed) return
+        if (captureBusy3250 || retryPending3250 || isFinishing || isDestroyed) return
         val capture = imageCapture ?: return
         captureBusy3250 = true
         PrecalAnalytics3250.track3250(this, "precal_captura_iniciada", "precal", "iniciado",
@@ -661,8 +666,8 @@ class StillCaptureActivity : ComponentActivity() {
         }
     }
 
-    private fun armIndependentFrontCapture3250(reason3250: String) {
-        // Explicitly clear the previous alignment: no stale ready frames count.
+    private fun resetCaptureGuide3250(arm3250: Boolean) {
+        // Discard readiness from the previous exposure.
         cancelAutoShot3250()
         captureReady3250 = false
         readyFrames3250 = 0
@@ -671,7 +676,44 @@ class StillCaptureActivity : ComponentActivity() {
         lastReadyAt3250 = 0L
         autoArmedAt3250 = 0L
         readyConfirmedAfterArm3250 = false
-        autoArmed3250 = true
+        autoArmed3250 = arm3250
+        overlay.clearDetectedCircle3250()
+    }
+
+    private fun showCaptureRetry3250(messageRes3250: Int, reason3250: String) {
+        if (isFinishing || isDestroyed || retryPending3250) return
+        // The automatic shutter must not re-arm until the user acknowledges the failure.
+        retryPending3250 = true
+        resetCaptureGuide3250(false)
+        showProcessing(false)
+        tvHint.setText(messageRes3250)
+        Log.w(TAG, "PRECAL_CAPTURE_RETRY3250 state=WAIT_USER reason=$reason3250 " +
+            "filRetained=${pendingFilForFront3250 != null}")
+        AppDialog3250.show3250(
+            context3250 = this,
+            title3250 = getString(R.string.capture_fail_unknown_title),
+            message3250 = getString(messageRes3250),
+            positiveText3250 = getString(R.string.capture_fail_retry),
+            negativeText3250 = null,
+            onDismiss3250 = {
+                if (!isFinishing && !isDestroyed) {
+                    resetCaptureGuide3250(true)
+                    tvHint.setText(if (pendingFilForFront3250 != null)
+                        R.string.capture_precal_front_align_or_manual
+                    else R.string.capture_precal_frame_sheet_free)
+                    retryPending3250 = false
+                    btnCapturar.isEnabled = imageCapture != null
+                    Log.i(TAG, "PRECAL_CAPTURE_RETRY3250 state=USER_RETRY reason=$reason3250")
+                }
+            }
+        ) { true }.apply {
+            setCancelable(false)
+            setCanceledOnTouchOutside(false)
+        }
+    }
+
+    private fun armIndependentFrontCapture3250(reason3250: String) {
+        resetCaptureGuide3250(true)
         showProcessing(false)
         tvHint.text = getString(R.string.capture_precal_fil_retained_front)
         Log.i(TAG, "PRECAL_DUAL_BURST3250 transition=WAIT_FRONT_GUIDE reason=$reason3250 " +
@@ -682,7 +724,7 @@ class StillCaptureActivity : ComponentActivity() {
         val filSelected3250 = pendingFilForFront3250 ?: return
         val capture = imageCapture ?: return
         val manual3250 = trigger3250 == "MANUAL_UNGATED_A4_FRONT"
-        if (captureBusy3250 || isFinishing || isDestroyed) return
+        if (captureBusy3250 || retryPending3250 || isFinishing || isDestroyed) return
         if (!manual3250 && !captureReady3250) {
             Log.w(TAG, "PRECAL_DUAL_BURST3250 autoFrontRejected=GUIDE_NOT_READY")
             return
@@ -706,19 +748,24 @@ class StillCaptureActivity : ComponentActivity() {
             capture.flashMode = ImageCapture.FLASH_MODE_OFF
             if (isDestroyed || isFinishing) return@runCaptureGroup3250
             if (frontSelected3250 == null) {
-                // No silent fallback: retain the FIL and re-arm the same guide.
-                armIndependentFrontCapture3250("FRONT_GEOMETRY_REJECTED")
-                Toast.makeText(this, getString(R.string.capture_precal_front_geometry_invalid),
-                    Toast.LENGTH_LONG).show()
+                // Retain the FIL and wait for an explicit retry of the flash-on stage.
+                showCaptureRetry3250(R.string.capture_precal_front_geometry_invalid,
+                    "FRONT_GEOMETRY_REJECTED")
                 return@runCaptureGroup3250
             }
             pendingFilForFront3250 = null
             bgExec.execute {
-                processTemplateGeometry(
-                    uri = filSelected3250.uri3250,
-                    templateGeometry = filSelected3250.geometry3250,
-                    frontSelected3250 = frontSelected3250
-                )
+                try {
+                    processTemplateGeometry(
+                        uri = filSelected3250.uri3250,
+                        templateGeometry = filSelected3250.geometry3250,
+                        frontSelected3250 = frontSelected3250
+                    )
+                } finally {
+                    // Results own a saved URI and scalar/array metadata, not these native objects.
+                    releaseSelected3250(filSelected3250, deleteSource3250 = false)
+                    releaseSelected3250(frontSelected3250, deleteSource3250 = true)
+                }
             }
         }
     }
@@ -791,6 +838,10 @@ class StillCaptureActivity : ComponentActivity() {
 
         ) { result3250 ->
             val selected3250 = result3250.selected3250
+            if (isDestroyed || isFinishing || bgExec.isShutdown) {
+                selected3250?.let { releaseSelected3250(it, deleteSource3250 = true) }
+                return@run3250
+            }
             Log.i(TAG, "PRECAL_DUAL_BURST3250 group=$group3250 " +
                 "captured=${result3250.capturedCount3250} selected=${selected3250?.index3250 ?: -1} " +
                 "flashMode=${capture.flashMode}")
@@ -798,13 +849,16 @@ class StillCaptureActivity : ComponentActivity() {
                 PrecalAnalytics3250.track3250(this, "precal_grupo_fallido", "precal", "fallo", group3250)
                 if(group3250=="front_on") {
                     Log.w(TAG,"PRECAL_FIL_INDEPENDENT3250 frontValid=false filSource=FIL_OFF " +
-                        "frontFallback=false action=PROCESS_VALID_FIL_FACE_UNAVAILABLE")
+                        "frontFallback=false action=WAIT_USER_RETRY_FRONT_KEEP_FIL")
                     onSelected3250(null)
                     return@run3250
                 }
-                showProcessing(false)
                 capture.flashMode = ImageCapture.FLASH_MODE_OFF
-                Toast.makeText(this, getString(R.string.errors_capture), Toast.LENGTH_LONG).show()
+                val message3250 = if (result3250.capturedCount3250 == 0)
+                    R.string.capture_precal_no_photo
+                else
+                    R.string.capture_precal_photo_invalid
+                showCaptureRetry3250(message3250, "FIL_OFF_REJECTED")
                 return@run3250
             }
             PrecalAnalytics3250.track3250(this, "precal_grupo_valido", "precal", "ok", group3250)
@@ -1035,6 +1089,7 @@ class StillCaptureActivity : ComponentActivity() {
         )
 
         // Frame evidence comes ONLY from flash-on group, never FIL capture.
+        val frontPriorStart3250 = SystemClock.elapsedRealtime()
         val frontalPrior3250 = frontSelected3250?.let { front3250 ->
             val pose3250=solvePhotoPose3250(front3250.geometry3250)
             val geometry3250=buildPhotoProjectionGeometry3250(front3250.geometry3250,pose3250,shapeTrace)
@@ -1044,7 +1099,8 @@ class StillCaptureActivity : ComponentActivity() {
                 ?.copy(fullPhotoGeometry3250=geometry3250)
         }
         Log.i(TAG, "PRECAL_DUAL_BURST3250 frontPriorValid=${frontalPrior3250 != null} " +
-            "filFlash=OFF frontFlash=ON")
+            "filFlash=OFF frontFlash=ON " +
+            "frontPriorElapsedMs=${SystemClock.elapsedRealtime() - frontPriorStart3250}")
         deleteCacheFile3250(frontSelected3250?.uri3250)
         if (rectifiedUri != null) {
             deleteCacheFile3250(uri)
@@ -1143,6 +1199,12 @@ class StillCaptureActivity : ComponentActivity() {
             Log.w(TAG, "No se pudo guardar rectificada: ${t.message}")
             null
         }
+    }
+
+    private fun releaseSelected3250(selected3250: PrecalBurst3250.Selected3250, deleteSource3250: Boolean) {
+        selected3250.geometry3250.rectifiedBitmap?.let { if (!it.isRecycled) it.recycle() }
+        selected3250.geometry3250.homography?.release()
+        if (deleteSource3250) deleteCacheFile3250(selected3250.uri3250)
     }
 
     private fun deleteCacheFile3250(uri: Uri?) {
