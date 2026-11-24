@@ -115,11 +115,11 @@ internal object MatchNetInflatorDebugRenderer3250 {
                     } else {
                         for(eye in result.eyes3250) {
                             val points=eye.observedPoints3250
-                            for(i in points.indices) {
-                                val a=points[i] ?:continue
-                                val b=points[(i+1)%points.size] ?:continue
-                                // Connect only neighboring observed RGB hits.
-                                canvas.drawLine(a.x,a.y,b.x,b.y,green)
+                            for(p in points) {
+                                if(p==null)continue
+                                // Mark only the actual sampled RGB edge pixel.
+                                // Never draw a synthetic interpolated segment.
+                                canvas.drawCircle(p.x,p.y,2.0f/s,green)
                             }
                         }
                     }
