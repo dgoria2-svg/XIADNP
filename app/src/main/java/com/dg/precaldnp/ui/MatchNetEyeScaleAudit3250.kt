@@ -2,8 +2,6 @@ package com.dg.precaldnp.ui
 
 import android.graphics.PointF
 import kotlin.math.abs
-import kotlin.math.hypot
-import kotlin.math.min
 
 /**
  * Post-global, experimental relative-size audit.
@@ -63,7 +61,7 @@ internal object MatchNetEyeScaleAudit3250 {
         fun evaluate(index: Int, factor: Float): Evaluation3250 {
             var hits = 0
             var total = 0
-            var score = 0f
+            val groupScores = FloatArray(8)
             val counts = IntArray(8)
             val sectorHits = IntArray(8)
             for (sample in samples) {
@@ -89,13 +87,18 @@ internal object MatchNetEyeScaleAudit3250 {
                 sectorHits[group]++
                 val near = 1f - (d / radius) * (d / radius)
                 val prior = if (evidence.mask3250[at].toInt() != 0) 1f else .75f
-                score += near * near * prior / 8f / counts.size
+                groupScores[group] += near * near * prior
             }
             // Normalize by the actual per-eye total, not by image noise density.
             val sectors = counts.indices.map { group ->
                 if (counts[group] > 0) sectorHits[group].toFloat() / counts[group] else 0f
             }
-            return Evaluation3250(hits, total, score / (total.coerceAtLeast(1)), sectors)
+            val balancedScore = groupScores.indices.sumOf { group ->
+                if (counts[group] > 0)
+                    (groupScores[group] / counts[group]).toDouble()
+                else 0.0
+            }.toFloat() / 8f
+            return Evaluation3250(hits, total, balancedScore, sectors)
         }
 
         val factors = floatArrayOf(.985f, .99f, .995f, 1f, 1.005f, 1.01f, 1.015f)
