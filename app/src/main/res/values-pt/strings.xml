@@ -281,7 +281,9 @@
     <string name="capture_precal_alignment_stable_auto">Alinhamento estável · captura automática</string>
     <string name="capture_precal_circle_ready_manual">Círculo alinhado · verifique toda a armação · captura manual disponível</string>
     <string name="capture_precal_front_align_or_manual">Frontal: alinhe o círculo ou use a captura manual</string>
-    <string name="capture_precal_frame_sheet_free">Enquadre a folha e a armação na caixa verde · captura manual</string>
+    <string name="capture_precal_frame_sheet_free">Enquadre a folha inteira e a armação · captura manual</string>
+    <string name="capture_precal_no_photo">Não foi possível tirar a foto. Tente novamente.</string>
+    <string name="capture_precal_photo_invalid">Não foi possível validar a foto. Enquadre a folha A4 inteira e a armação, com as referências visíveis, e tente novamente.</string>
     <string name="capture_precal_fil_retained_front">FIL preservado · frontal: captura manual ou automática</string>
     <string name="capture_precal_front_geometry_invalid">Geometria frontal inválida. Reenquadre e tente novamente.</string>
     <string name="results_editable_capture_unavailable">Captura editável indisponível</string>
