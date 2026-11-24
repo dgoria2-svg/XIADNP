@@ -109,19 +109,39 @@ internal object WorkMaskPrecalMatch3250 {
             baseEvidence3250, template.samples, rawFit, prior.pxPerMm3250,
             sourceBridgeCenter, targetAnchor, roll
         )
-        // Visible in ResultsActivity immediately; not a separate user export.
-        // Failure of a diagnostic image never changes the measurement path.
+        // Follow global Y matching with bounded, diagnostic relative scale per eye.
+        // Neither this audit nor its renderer changes the DNP/BOX/OMA metric pose.
+        val eyeScaleAudit3250 = yOnlyPreview3250?.let { (_, globalY) ->
+            MatchNetEyeScaleAudit3250.examine3250(
+                baseEvidence3250, template.samples, template.centers, globalY
+            )
+        }
+        eyeScaleAudit3250?.eyes3250?.forEach { eye ->
+            Log.i("MATCHNET_LIVE3250",
+                "stage=EYE_SCALE_AFTER_GLOBAL eyeSourceIndex=${eye.index3250} " +
+                "factor=${eye.factor3250} relativePct=${(eye.factor3250 - 1f) * 100f} " +
+                "coverageBefore=${eye.globalCoverage3250} coverageAfter=${eye.localCoverage3250} " +
+                "matchesBefore=${eye.globalHits3250} matchesAfter=${eye.localHits3250} " +
+                "scoreBefore=${eye.globalScore3250} scoreAfter=${eye.localScore3250} " +
+                "sectorsBefore=${eye.globalSectors3250} sectorsAfter=${eye.localSectors3250} " +
+                "improved=${eye.improved3250} reason=${eye.reason3250} " +
+                "globalPoseUnchanged=true metricsUnchanged=true")
+        }
+        // Gallery: independently retained full-resolution PNG per capture.
+        // Diagnostic-image errors are explicit but do not alter measurements.
         val matchDebugPath3250 = yOnlyPreview3250?.let { (beforeY, afterY) ->
             runCatching {
                 MatchNetLiveDebugRenderer3250.render3250(
-                    ctx, baseEvidence3250, template.fils, beforeY, afterY, sourceBridgeCenter
+                    ctx, baseEvidence3250, template.fils, beforeY, afterY,
+                    sourceBridgeCenter, template.centers, eyeScaleAudit3250
                 )
             }.onSuccess {
                 Log.i("MATCHNET_LIVE3250",
-                    "stage=PREVIEW_READY screen=RESULTS path=" + it +
-                    " precalFixed=true faceScaled=true beforeAfter=true")
+                    "stage=GALLERY_SAVED uri=" + it +
+                    " beforeY=true afterGlobalY=true perEyeScaleAudit=true " +
+                    "precalFixed=true dnpUnaffected=true")
             }.onFailure {
-                Log.e("MATCHNET_LIVE3250", "stage=PREVIEW_FAILED reason=" + it.message, it)
+                Log.e("MATCHNET_LIVE3250", "stage=GALLERY_FAILED reason=" + it.message, it)
             }.getOrNull()
         }
         // rawFit is the free-scale ISOTROPIC optimizer winner.
