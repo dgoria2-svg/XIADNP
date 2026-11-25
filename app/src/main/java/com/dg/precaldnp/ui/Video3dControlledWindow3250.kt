@@ -260,6 +260,60 @@ internal class Video3dControlledWindow3250(private val stage3250: String) {
             }
             return result3250
         }
+        private fun paperBaseline3250(audit3250:JSONArray):JSONObject {
+            val valid3250=ArrayList<Triple<Int,DoubleArray,Double>>()
+            for(i3250 in 0 until audit3250.length()) {
+                val row3250=audit3250.getJSONObject(i3250)
+                val pose3250=row3250.optJSONObject("cameraPose") ?:continue
+                if(!pose3250.optBoolean("metricCameraPoseSolved",false))continue
+                val center3250=pose3250.optJSONArray("cameraCenterPaperMm") ?:continue
+                if(center3250.length()!=3)continue
+                val pos3250=DoubleArray(3) { center3250.getDouble(it) }
+                valid3250.add(Triple(row3250.getInt("frameIndex"),pos3250,
+                    pose3250.optDouble("reprojectionRmsePx",Double.NaN)))
+            }
+            val out3250=JSONObject().put("validA4Cameras",valid3250.size)
+                .put("requestedCameraPoses",audit3250.length())
+                .put("baselineMm",JSONObject.NULL)
+                .put("depthOfRimMm",JSONObject.NULL)
+                .put("metricRimTriangulated",false)
+            if(valid3250.size<2)return out3250.put("status","NO_METRIC_CAMERA_BASELINE")
+            val a3250=valid3250.first().second
+            val b3250=valid3250.last().second
+            val span3250=kotlin.math.sqrt((0..2).sumOf { i3250 ->
+                val d3250=b3250[i3250]-a3250[i3250];d3250*d3250
+            })
+            out3250.put("baselineMm",span3250)
+                .put("status",if(span3250>=10.0)"PARALLAX_BASELINE_POSSIBLE"
+                    else "BASELINE_TOO_SMALL_FOR_DEPTH_TEST")
+                .put("minimumExperimentalBaselineMm",10.0)
+            return out3250
+        }
+        private fun faceLandmarkMotion3250(pose3250:List<Landmark3250>):JSONObject {
+            val out3250=JSONObject().put("observations",pose3250.size)
+                .put("metricDepthMm",JSONObject.NULL)
+                .put("cameraVsHeadMotionSeparated",false)
+            if(pose3250.size<2)return out3250.put("status","INSUFFICIENT_LANDMARK_TIMESTAMPS")
+            val a3250=pose3250.first();val b3250=pose3250.last()
+            val dx3250=(b3250.irisLeftX3250+b3250.irisRightX3250-
+                a3250.irisLeftX3250-a3250.irisRightX3250)/2.0
+            val dy3250=(b3250.irisLeftY3250+b3250.irisRightY3250-
+                a3250.irisLeftY3250-a3250.irisRightY3250)/2.0
+            val faceShift3250=kotlin.math.hypot(dx3250,dy3250)
+            fun delta3250(x3250:Float?,y3250:Float?):Any {
+                if(x3250==null || y3250==null || !x3250.isFinite() || !y3250.isFinite())
+                    return JSONObject.NULL
+                return (y3250-x3250).toDouble()
+            }
+            return out3250.put("status","RELATIVE_FACE_POSE_OBSERVED")
+                .put("irisMidpointImageMotionPx",faceShift3250)
+                .put("deltaYawDeg",delta3250(a3250.yawDeg3250,b3250.yawDeg3250))
+                .put("deltaPitchDeg",delta3250(a3250.pitchDeg3250,b3250.pitchDeg3250))
+                .put("deltaRollDeg",delta3250(a3250.rollDeg3250,b3250.rollDeg3250))
+                .put("deltaIrisLeftNormalizedZ",delta3250(a3250.leftZ3250,b3250.leftZ3250))
+                .put("deltaIrisRightNormalizedZ",delta3250(a3250.rightZ3250,b3250.rightZ3250))
+        }
+
         private fun save3250(ctx3250:Context,s3250:Session3250):String {
             val rows3250=JSONArray()
             for((index3250,frame3250) in s3250.frames3250.withIndex()) {
@@ -288,6 +342,7 @@ internal class Video3dControlledWindow3250(private val stage3250: String) {
             val elapsed3250=s3250.frames3250.lastOrNull()?.uptimeMs3250?.minus(
                 s3250.frames3250.firstOrNull()?.uptimeMs3250 ?: 0L) ?: 0L
             val fps3250=if(elapsed3250>0)1000.0*(s3250.frames3250.size-1)/elapsed3250 else Double.NaN
+            val paperAudit3250=a4Markers3250(s3250)
             val manifest3250=JSONObject().put("type","DNPXIA_VIDEO3D_CONTROLLED_V1")
                 .put("stage",s3250.stage3250)
                 .put("experimentalOnly",true)
@@ -311,7 +366,11 @@ internal class Video3dControlledWindow3250(private val stage3250: String) {
                 .put("frames",rows3250)
                 .put("landmarks",poses3250)
                 .put("imageMotionDiagnostic",pairs3250)
-                .put("a4MarkerAudit",a4Markers3250(s3250))
+                .put("a4MarkerAudit",paperAudit3250)
+                .put("a4BaselineAudit",if(s3250.stage3250=="PRECAL")
+                    paperBaseline3250(paperAudit3250) else JSONObject.NULL)
+                .put("facePoseMotionAudit",if(s3250.stage3250=="FACE")
+                    faceLandmarkMotion3250(s3250.landmarks3250) else JSONObject.NULL)
             val filename3250="VIDEO3D_${s3250.stage3250}_${System.currentTimeMillis()}.zip"
             val values3250=ContentValues().apply {
                 put(MediaStore.MediaColumns.DISPLAY_NAME,filename3250)
