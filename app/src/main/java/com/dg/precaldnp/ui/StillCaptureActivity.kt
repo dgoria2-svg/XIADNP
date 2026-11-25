@@ -126,7 +126,7 @@ class StillCaptureActivity : ComponentActivity() {
     private var precalVideo3dPending3250=false
     private var precalVideo3dReadyForStill3250=false
     private var precalVideo3dEndCallback3250:Runnable?=null
-    private var precalVideo3dPendingExport3250:Video3dControlledWindow3250.Session3250?=null
+    @Volatile private var precalVideo3dPendingExport3250:Video3dControlledWindow3250.Session3250?=null
     @Volatile private var captureBusy3250 = false
     @Volatile private var retryPending3250 = false
     private var autoArmed3250 = true
