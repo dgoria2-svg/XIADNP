@@ -127,6 +127,74 @@ internal class Video3dControlledWindow3250(private val stage3250: String) {
             }
         }
         /**
+         * Known physical A4 marker coordinates: x/y +/-75 mm, z=0.
+         * Camera origin in PAPER millimetres, subject to reliable detection,
+         * accurate K, and reprojection error. No object Z is triangulated here.
+         */
+        private fun solveA4CameraPose3250(
+            marker3250:List<android.graphics.PointF>,
+            k3250:OrientedIntrinsics3250
+        ):JSONObject {
+            val result3250=JSONObject().put("metricCameraPoseSolved",false)
+            if(marker3250.size!=4)return result3250.put("status","NOT_FOUR_A4_MARKERS")
+            val half3250=TemplateGeometryRectifier3250.MARKER_SPAN_MM/2.0
+            val xyz3250=MatOfPoint3f(
+                Point3(-half3250,half3250,0.0),Point3(half3250,half3250,0.0),
+                Point3(half3250,-half3250,0.0),Point3(-half3250,-half3250,0.0))
+            val uv3250=MatOfPoint2f(*marker3250.map {
+                Point(it.x.toDouble(),it.y.toDouble())
+            }.toTypedArray())
+            val camera3250=Mat.eye(3,3,CvType.CV_64F)
+            camera3250.put(0,0,k3250.fx3250)
+            camera3250.put(1,1,k3250.fy3250)
+            camera3250.put(0,2,k3250.cx3250)
+            camera3250.put(1,2,k3250.cy3250)
+            val dist3250=MatOfDouble()
+            val rotation3250=Mat()
+            val translation3250=Mat()
+            val rm3250=Mat()
+            val projected3250=MatOfPoint2f()
+            try {
+                val ok3250=Calib3d.solvePnP(
+                    xyz3250,uv3250,camera3250,dist3250,
+                    rotation3250,translation3250,false,Calib3d.SOLVEPNP_IPPE_SQUARE)
+                if(!ok3250)return result3250.put("status","A4_SOLVEPNP_FAILED")
+                val t3250=DoubleArray(3);translation3250.get(0,0,t3250)
+                Calib3d.Rodrigues(rotation3250,rm3250)
+                val r3250=DoubleArray(9);rm3250.get(0,0,r3250)
+                val cx3250=-(r3250[0]*t3250[0]+r3250[3]*t3250[1]+r3250[6]*t3250[2])
+                val cy3250=-(r3250[1]*t3250[0]+r3250[4]*t3250[1]+r3250[7]*t3250[2])
+                val cz3250=-(r3250[2]*t3250[0]+r3250[5]*t3250[1]+r3250[8]*t3250[2])
+                Calib3d.projectPoints(xyz3250,rotation3250,translation3250,
+                    camera3250,dist3250,projected3250)
+                val repro3250=projected3250.toArray()
+                val observed3250=uv3250.toArray()
+                val error3250=kotlin.math.sqrt(repro3250.indices.sumOf { i3250 ->
+                    val dx3250=repro3250[i3250].x-observed3250[i3250].x
+                    val dy3250=repro3250[i3250].y-observed3250[i3250].y
+                    dx3250*dx3250+dy3250*dy3250
+                }/repro3250.size)
+                result3250.put("metricCameraPoseSolved",error3250.isFinite() && error3250<=2.0)
+                    .put("status",if(error3250.isFinite()&&error3250<=2.0)
+                        "A4_POSE_REPROJECTION_OK" else "A4_POSE_ERROR_TOO_LARGE")
+                    .put("cameraCenterPaperMm",JSONArray()
+                        .put(cx3250).put(cy3250).put(cz3250))
+                    .put("reprojectionRmsePx",error3250)
+                    .put("rotationVector",JSONArray()
+                        .put(rotation3250.get(0,0)[0])
+                        .put(rotation3250.get(1,0)[0])
+                        .put(rotation3250.get(2,0)[0]))
+                return result3250
+            } catch(t3250:Throwable) {
+                return result3250.put("status","A4_PNP_EXCEPTION_${t3250.javaClass.simpleName}")
+            } finally {
+                xyz3250.release();uv3250.release();camera3250.release()
+                dist3250.release();rotation3250.release();translation3250.release()
+                rm3250.release();projected3250.release()
+            }
+        }
+
+        /**
          * Controlled A4 reference audit on only 3 keyframes, OFF camera thread.
          * The frame resolution can be insufficient: report that explicitly.
          * Detection is not yet a 3D calibration or triangulation.
@@ -165,6 +233,17 @@ internal class Video3dControlledWindow3250(private val stage3250: String) {
                             })
                             .put("pxPerMmPaperOnly",if(g3250.ok && g3250.pxPerMmUsed.isFinite())
                                 g3250.pxPerMmUsed else JSONObject.NULL)
+                        if(g3250.ok && f3250.kOriented3250!=null &&
+                            g3250.markerCentersOriginal.size==4) {
+                            val pose3250=solveA4CameraPose3250(
+                                g3250.markerCentersOriginal,f3250.kOriented3250)
+                            record3250.put("cameraPose",pose3250)
+                        } else {
+                            record3250.put("cameraPose",
+                                JSONObject().put("metricCameraPoseSolved",false)
+                                    .put("status",if(!g3250.ok)"A4_MARKERS_MISSING"
+                                        else "A4_CAMERA_INTRINSICS_MISSING"))
+                        }
                     } finally {
                         g3250.homography?.release()
                         g3250.rectifiedBitmap?.recycle()
