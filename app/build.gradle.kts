@@ -161,6 +161,7 @@ dependencies {
 
     implementation(libs.material.v1120)
     implementation(libs.androidx.core.splashscreen)
-    implementation(libs.androidx.remote.creation.compose)
-    implementation(libs.androidx.ui.geometry)
+    // Video3D uses Android Graphics + OpenCV, not Jetpack Compose.
+    // Remove unused Compose dependencies: ui 1.13.0 requires compileSdk 37 / AGP 9.1,
+    // whereas this frozen V5-derived experiment intentionally targets SDK 36.
 }
