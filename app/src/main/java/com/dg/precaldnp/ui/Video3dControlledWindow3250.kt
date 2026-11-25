@@ -1,0 +1,316 @@
+package com.dg.precaldnp.ui
+
+import android.content.ContentValues
+import android.content.Context
+import android.os.Environment
+import android.os.SystemClock
+import android.provider.MediaStore
+import android.util.Log
+import androidx.camera.core.ImageProxy
+import com.dg.precaldnp.vision.FaceDepthAudit3250
+import com.dg.precaldnp.vision.DnpMeasurementResult3250
+import org.json.JSONArray
+import org.json.JSONObject
+import org.opencv.core.CvType
+import org.opencv.core.Mat
+import org.opencv.core.MatOfByte
+import org.opencv.core.MatOfFloat
+import org.opencv.core.MatOfPoint
+import org.opencv.core.MatOfPoint2f
+import org.opencv.core.Point
+import org.opencv.core.Scalar
+import org.opencv.imgproc.Imgproc
+import org.opencv.video.Video
+import java.io.ByteArrayOutputStream
+import java.nio.charset.StandardCharsets
+import java.util.Locale
+import java.util.concurrent.Executors
+import java.util.zip.ZipEntry
+import java.util.zip.ZipOutputStream
+import kotlin.math.abs
+import kotlin.math.min
+import kotlin.math.roundToInt
+
+/**
+ * Dual 1-second 3D acquisition experiment, ISOLATED from DNP decisions.
+ *
+ * PRECAL: grayscale analysis frames with paper A4 as a future metric anchor.
+ * FACE: the same frames plus timestamped, actual MediaPipe observations.
+ * Neither a flat homography nor MediaPipe normalized Z is metric depth.
+ * This audit explicitly does not reconstruct or authorize Z/mm.
+ */
+internal class Video3dControlledWindow3250(private val stage3250: String) {
+    companion object {
+        private const val TAG3250="VIDEO3D_CONTROL3250"
+        private const val DURATION_MS3250=1000L
+        private const val MAX_FRAMES3250=36
+        private val writer3250=Executors.newSingleThreadExecutor { job3250 ->
+            Thread(job3250,"DNPxIA-Video3D-Audit").apply { isDaemon=true }
+        }
+        fun exportAsync3250(ctx3250:Context,session3250:Session3250) {
+            val appCtx3250=ctx3250.applicationContext
+            writer3250.execute {
+                try {
+                    val link3250=save3250(appCtx3250,session3250)
+                    Log.i(TAG3250,"stage=ARCHIVE_SAVED mode=${session3250.stage3250} "+
+                        "uri=$link frames=${session3250.frames3250.size} "+
+                        "landmarkObservations=${session3250.landmarks3250.size} "+
+                        "metricZ=false opticalMetricsChanged=false")
+                } catch(t3250:Throwable) {
+                    Log.e(TAG3250,"stage=ARCHIVE_FAILED mode=${session3250.stage3250} "+
+                        "reason=${t3250.javaClass.simpleName}:${t3250.message}",t3250)
+                }
+            }
+        }
+        private fun median3250(a3250:List<Double>):Double {
+            if(a3250.isEmpty())return Double.NaN
+            val s3250=a3250.sorted()
+            return if(s3250.size%2==1)s3250[s3250.size/2]
+                else (s3250[s3250.size/2-1]+s3250[s3250.size/2])/2
+        }
+        private fun trackMotion3250(a3250:Frame3250,b3250:Frame3250):JSONObject {
+            val out3250=JSONObject().put("firstMs",a3250.uptimeMs3250)
+                .put("lastMs",b3250.uptimeMs3250)
+                .put("metricDepthAuthority",false)
+            if(a3250.width3250!=b3250.width3250 ||
+                a3250.height3250!=b3250.height3250 ||
+                a3250.rotation3250!=b3250.rotation3250) {
+                return out3250.put("status","INCOMPATIBLE_BUFFER_GEOMETRY")
+            }
+            val width3250=a3250.width3250
+            val height3250=a3250.height3250
+            val mA3250=Mat(height3250,width3250,CvType.CV_8UC1)
+            val mB3250=Mat(height3250,width3250,CvType.CV_8UC1)
+            val points3250=MatOfPoint()
+            val initial3250=MatOfPoint2f()
+            val tracked3250=MatOfPoint2f()
+            val status3250=MatOfByte()
+            val error3250=MatOfFloat()
+            try {
+                mA3250.put(0,0,a3250.gray3250)
+                mB3250.put(0,0,b3250.gray3250)
+                Imgproc.goodFeaturesToTrack(mA3250,points3250,250,0.015,9.0)
+                val seeds3250=points3250.toArray()
+                if(seeds3250.size<12)return out3250.put("status","INSUFFICIENT_FEATURES")
+                initial3250.fromArray(*seeds3250)
+                Video.calcOpticalFlowPyrLK(mA3250,mB3250,initial3250,tracked3250,status3250,error3250)
+                val found3250=tracked3250.toArray()
+                val ok3250=status3250.toArray()
+                val displacements3250=ArrayList<Double>()
+                var inside3250=0
+                for(i3250 in seeds3250.indices) {
+                    if(i3250>=ok3250.size || i3250>=found3250.size ||
+                        ok3250[i3250].toInt()==0)continue
+                    val p3250=seeds3250[i3250];val q3250=found3250[i3250]
+                    if(q3250.x<0||q3250.y<0||q3250.x>=width3250||q3250.y>=height3250)continue
+                    val dx3250=q3250.x-p3250.x;val dy3250=q3250.y-p3250.y
+                    displacements3250.add(kotlin.math.hypot(dx3250,dy3250))
+                    inside3250++
+                }
+                out3250.put("trackedFeatures",inside3250)
+                val shift3250=median3250(displacements3250)
+                out3250.put("medianFeatureMotionPx",if(shift3250.isFinite())shift3250 else JSONObject.NULL)
+                out3250.put("status",if(inside3250>=12)"MOTION_OBSERVED_NOT_3D" else "INSUFFICIENT_TRACKS")
+                return out3250
+            } finally {
+                mA3250.release();mB3250.release();points3250.release()
+                initial3250.release();tracked3250.release()
+                status3250.release();error3250.release()
+            }
+        }
+        private fun save3250(ctx3250:Context,s3250:Session3250):String {
+            val rows3250=JSONArray()
+            for((index3250,frame3250) in s3250.frames3250.withIndex()) {
+                rows3250.put(JSONObject()
+                    .put("index",index3250)
+                    .put("uptimeMs",frame3250.uptimeMs3250)
+                    .put("sensorTimeNs",frame3250.sensorNs3250)
+                    .put("width",frame3250.width3250)
+                    .put("height",frame3250.height3250)
+                    .put("rotationDegrees",frame3250.rotation3250)
+                    .put("format","GRAY8_BUFFER_Y_UNROTATED"))
+            }
+            val poses3250=JSONArray()
+            for(p3250 in s3250.landmarks3250)poses3250.put(p3250.toJson3250())
+            val pairs3250=JSONArray()
+            if(s3250.frames3250.size>=2) {
+                val n3250=s3250.frames3250.size
+                pairs3250.put(trackMotion3250(s3250.frames3250.first(),s3250.frames3250[n3250/2]))
+                pairs3250.put(trackMotion3250(s3250.frames3250[n3250/2],s3250.frames3250.last()))
+                pairs3250.put(trackMotion3250(s3250.frames3250.first(),s3250.frames3250.last()))
+            }
+            val frameIntervals3250=s3250.frames3250.zipWithNext { a3250,b3250 ->
+                (b3250.uptimeMs3250-a3250.uptimeMs3250).toDouble()
+            }
+            val elapsed3250=s3250.frames3250.lastOrNull()?.uptimeMs3250?.minus(
+                s3250.frames3250.firstOrNull()?.uptimeMs3250 ?: 0L) ?: 0L
+            val fps3250=if(elapsed3250>0)1000.0*(s3250.frames3250.size-1)/elapsed3250 else Double.NaN
+            val manifest3250=JSONObject().put("type","DNPXIA_VIDEO3D_CONTROLLED_V1")
+                .put("stage",s3250.stage3250)
+                .put("experimentalOnly",true)
+                .put("measurementAuthority",false)
+                .put("metricDepthAvailable",false)
+                .put("metricScaleAvailable",false)
+                .put("estimatedZMm",JSONObject.NULL)
+                .put("targetDurationMs",DURATION_MS3250)
+                .put("requestedFps",30)
+                .put("deliveredFps",if(fps3250.isFinite())fps3250 else JSONObject.NULL)
+                .put("deliveredFrames",s3250.frames3250.size)
+                .put("landmarksCount",s3250.landmarks3250.size)
+                .put("samplingStrategy","ImageAnalysis_KEEP_ONLY_LATEST; copies Y in analyzer; offline processing")
+                .put("precalPlaneReference",if(s3250.stage3250=="PRECAL")"A4_WITH_KNOWN_MARKERS" else JSONObject.NULL)
+                .put("facePoseReference",if(s3250.stage3250=="FACE")"MEDIAPIPE_LANDMARKS_RELATIVE_Z" else JSONObject.NULL)
+                .put("warning","Motion is not automatically parallax. A4 poses or multi-view landmarks must be validated before triangulation. No mm from normalized MediaPipe Z.")
+                .put("firstUptimeMs",s3250.startedAt3250)
+                .put("lastUptimeMs",s3250.endedAt3250)
+                .put("droppedOrInsufficient",s3250.frames3250.size<5)
+                .put("frameIntervalsMsMedian",if(frameIntervals3250.isNotEmpty())median3250(frameIntervals3250) else JSONObject.NULL)
+                .put("frames",rows3250)
+                .put("landmarks",poses3250)
+                .put("imageMotionDiagnostic",pairs3250)
+            val filename3250="VIDEO3D_${s3250.stage3250}_${System.currentTimeMillis()}.zip"
+            val values3250=ContentValues().apply {
+                put(MediaStore.MediaColumns.DISPLAY_NAME,filename3250)
+                put(MediaStore.MediaColumns.MIME_TYPE,"application/zip")
+                put(MediaStore.MediaColumns.RELATIVE_PATH,Environment.DIRECTORY_DOWNLOADS+"/DNPxIA/Video3D")
+                put(MediaStore.MediaColumns.IS_PENDING,1)
+            }
+            val resolver3250=ctx3250.contentResolver
+            val uri3250=resolver3250.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI,values3250)
+                ?:error("VIDEO3D_CANNOT_CREATE_ARCHIVE")
+            try {
+                val stream3250=resolver3250.openOutputStream(uri3250)
+                    ?:error("VIDEO3D_CANNOT_OPEN_ARCHIVE")
+                stream3250.use { output3250 ->
+                    ZipOutputStream(output3250).use { zip3250 ->
+                        val bytes3250=manifest3250.toString(2).toByteArray(StandardCharsets.UTF_8)
+                        zip3250.putNextEntry(ZipEntry("manifest.json"))
+                        zip3250.write(bytes3250);zip3250.closeEntry()
+                        for((i3250,f3250) in s3250.frames3250.withIndex()) {
+                            zip3250.putNextEntry(ZipEntry(String.format(Locale.US,"frames/%02d.pgm",i3250)))
+                            val header3250="P5\n${f3250.width3250} ${f3250.height3250}\n255\n"
+                            zip3250.write(header3250.toByteArray(StandardCharsets.US_ASCII))
+                            zip3250.write(f3250.gray3250)
+                            zip3250.closeEntry()
+                        }
+                    }
+                }
+                val publish3250=ContentValues().apply { put(MediaStore.MediaColumns.IS_PENDING,0) }
+                check(resolver3250.update(uri3250,publish3250,null,null)>0)
+                return uri3250.toString()
+            } catch(t3250:Throwable) {
+                resolver3250.delete(uri3250,null,null)
+                throw t3250
+            }
+        }
+    }
+
+    data class Frame3250(
+        val uptimeMs3250:Long,val sensorNs3250:Long,
+        val width3250:Int,val height3250:Int,val rotation3250:Int,
+        val gray3250:ByteArray
+    )
+    data class Landmark3250(
+        val uptimeMs3250:Long,val irisLeftX3250:Float,val irisLeftY3250:Float,
+        val irisRightX3250:Float,val irisRightY3250:Float,
+        val irisLeftDiameterPx3250:Float?,val irisRightDiameterPx3250:Float?,
+        val yawDeg3250:Float?,val pitchDeg3250:Float?,val rollDeg3250:Float?,
+        val leftZ3250:Float?,val rightZ3250:Float?,
+        val fxPreviewPx3250:Double?,val fyPreviewPx3250:Double?
+    ) {
+        fun toJson3250():JSONObject=JSONObject()
+            .put("uptimeMs",uptimeMs3250)
+            .put("irisLeftPx",JSONArray().put(irisLeftX3250).put(irisLeftY3250))
+            .put("irisRightPx",JSONArray().put(irisRightX3250).put(irisRightY3250))
+            .put("irisLeftDiameterPx",irisLeftDiameterPx3250?.takeIf{it.isFinite()} ?: JSONObject.NULL)
+            .put("irisRightDiameterPx",irisRightDiameterPx3250?.takeIf{it.isFinite()} ?: JSONObject.NULL)
+            .put("yawDeg",yawDeg3250?.takeIf{it.isFinite()} ?: JSONObject.NULL)
+            .put("pitchDeg",pitchDeg3250?.takeIf{it.isFinite()} ?: JSONObject.NULL)
+            .put("rollDeg",rollDeg3250?.takeIf{it.isFinite()} ?: JSONObject.NULL)
+            .put("leftNormalizedZ",leftZ3250?.takeIf{it.isFinite()} ?: JSONObject.NULL)
+            .put("rightNormalizedZ",rightZ3250?.takeIf{it.isFinite()} ?: JSONObject.NULL)
+            .put("fxPreviewPx",fxPreviewPx3250?.takeIf{it.isFinite()} ?: JSONObject.NULL)
+            .put("fyPreviewPx",fyPreviewPx3250?.takeIf{it.isFinite()} ?: JSONObject.NULL)
+            .put("normalizedZIsMetricMm",false)
+    }
+    data class Session3250(
+        val stage3250:String,val startedAt3250:Long,val endedAt3250:Long,
+        val frames3250:List<Frame3250>,val landmarks3250:List<Landmark3250>
+    )
+
+    private val lock3250=Any()
+    private var running3250=false
+    private var started3250=0L
+    private val captured3250=ArrayList<Frame3250>(36)
+    private val measurements3250=ArrayList<Landmark3250>(8)
+
+    fun begin3250():Boolean=synchronized(lock3250) {
+        if(running3250)return@synchronized false
+        captured3250.clear();measurements3250.clear()
+        started3250=SystemClock.uptimeMillis()
+        running3250=true
+        Log.i(TAG3250,"stage=START mode=$stage3250 targetMs=1000 maxFrames=36 "+
+            "source=CameraX_ImageAnalysis metricAuthority=false")
+        true
+    }
+    fun offer3250(image3250:ImageProxy) {
+        if(!running3250)return
+        val now3250=SystemClock.uptimeMillis()
+        synchronized(lock3250) {
+            if(!running3250 || now3250-started3250>DURATION_MS3250 ||
+                captured3250.size>=MAX_FRAMES3250)return
+            if(image3250.format!=android.graphics.ImageFormat.YUV_420_888 ||
+                image3250.planes.isEmpty())return
+            val w3250=image3250.width
+            val h3250=image3250.height
+            val y3250=image3250.planes[0]
+            val buffer3250=y3250.buffer.duplicate()
+            val stride3250=y3250.rowStride
+            val pixelStride3250=y3250.pixelStride
+            if(w3250<=0||h3250<=0||w3250*h3250>2_500_000 ||
+                pixelStride3250<1 || stride3250< w3250)return
+            val data3250=ByteArray(w3250*h3250)
+            val limit3250=buffer3250.limit()
+            for(y in 0 until h3250)for(x in 0 until w3250) {
+                val at3250=y*stride3250+x*pixelStride3250
+                if(at3250>=limit3250)return
+                data3250[y*w3250+x]=buffer3250.get(at3250)
+            }
+            captured3250+=Frame3250(now3250,image3250.imageInfo.timestamp,w3250,h3250,
+                image3250.imageInfo.rotationDegrees,data3250)
+        }
+    }
+    fun faceLandmarks3250(
+        data3250:DnpMeasurementResult3250,now3250:Long,fx3250:Double?,fy3250:Double?
+    ) {
+        synchronized(lock3250) {
+            if(!running3250 || now3250-started3250>DURATION_MS3250)return
+            val z3250=data3250.faceDepthAudit3250
+            measurements3250+=Landmark3250(
+                now3250,data3250.leftIrisCenterPx.x,data3250.leftIrisCenterPx.y,
+                data3250.rightIrisCenterPx.x,data3250.rightIrisCenterPx.y,
+                data3250.leftIrisDiameterPx3250,data3250.rightIrisDiameterPx3250,
+                z3250?.matrixYawDeg3250?.takeIf{z3250.matrixPoseValid3250}
+                    ?:z3250?.yawProxyDeg3250,
+                z3250?.matrixPitchDeg3250?.takeIf{z3250.matrixPoseValid3250}
+                    ?:z3250?.pitchProxyDeg3250,
+                z3250?.matrixRollDeg3250?.takeIf{z3250.matrixPoseValid3250}
+                    ?:z3250?.rollDeg3250,
+                z3250?.visualLeftIrisZ3250,z3250?.visualRightIrisZ3250,
+                fx3250,fy3250
+            )
+        }
+    }
+    fun finish3250():Session3250=synchronized(lock3250) {
+        running3250=false
+        val end3250=SystemClock.uptimeMillis()
+        val result3250=Session3250(stage3250,started3250,end3250,
+            captured3250.toList(),measurements3250.toList())
+        captured3250.clear();measurements3250.clear()
+        Log.i(TAG3250,"stage=STOP mode=$stage3250 elapsedMs=${end3250-started3250} "+
+            "frames=${result3250.frames3250.size} landmarkSamples=${result3250.landmarks3250.size} "+
+            "usable=${result3250.frames3250.size>=5} noSilentFallback=true "+
+            "dnpUnaffected=true")
+        result3250
+    }
+}
