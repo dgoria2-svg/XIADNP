@@ -1,0 +1,546 @@
+package com.dg.precaldnp.ui
+
+import android.graphics.Rect
+import android.util.Log
+import org.json.JSONArray
+import org.json.JSONObject
+import org.opencv.calib3d.Calib3d
+import org.opencv.core.Core
+import org.opencv.core.CvType
+import org.opencv.core.Mat
+import org.opencv.core.MatOfByte
+import org.opencv.core.MatOfDouble
+import org.opencv.core.MatOfPoint
+import org.opencv.core.MatOfPoint2f
+import org.opencv.core.MatOfPoint3f
+import org.opencv.core.Point
+import org.opencv.core.Point3
+import org.opencv.core.Rect as CvRect
+import org.opencv.core.Size
+import org.opencv.imgcodecs.Imgcodecs
+import org.opencv.imgproc.Imgproc
+import org.opencv.video.Video
+import java.util.zip.ZipEntry
+import java.util.zip.ZipOutputStream
+import kotlin.math.abs
+import kotlin.math.atan2
+import kotlin.math.hypot
+import kotlin.math.max
+import kotlin.math.min
+import kotlin.math.roundToInt
+import kotlin.math.sqrt
+
+/**
+ * Real OFFLINE 1s VIDEO3D analysis (never in ImageAnalysis callback).
+ * Per-frame observed Y-luma -> CLAHE / Scharr magnitude+angle / Canny edge.
+ * PRECAL: marker-only PnP, LK correspondences, triangulation in paper mm,
+ *          independent hold-out and paper-plane controls.
+ * FACE: iris-anchored temporal rim correspondence, scale/roll-compensated
+ *       residual. NO claimed metric 3D without known camera/face translation.
+ * No inpainting, synthetic edge, inferred Z fallback or official metric edits.
+ */
+internal object Video3dEvidenceReconstructor3250 {
+    private const val TAG = "VIDEO3D_RECON3250"
+    private const val MM_MARKER_SPAN = 150.0
+    private const val MIN_BASELINE_FOR_METRIC_MM = 8.0
+    private const val MAX_DEPTH_SIGMA_MM = 2.0
+    private const val PIXEL_UNCERTAINTY = .40
+    private data class Marker(val x:Double,val y:Double,val area:Double)
+    private data class Pose(
+        val index:Int,val markerCenters:List<Point>,
+        val center:DoubleArray,val r:DoubleArray,val t:DoubleArray,
+        val k:Video3dControlledWindow3250.OrientedIntrinsics3250,
+        val rmse:Double,val width:Int,val height:Int
+    )
+    private data class Hit(val z:Double,val holdError:Double,val fbError:Double)
+    private data class Track(val a:Point,val b:Point,val hold:Point,val fbError:Double)
+    private fun jsonNumber(v:Double):Any=if(v.isFinite())v else JSONObject.NULL
+    private fun median(a:List<Double>):Double {
+        if(a.isEmpty())return Double.NaN
+        val sorted=a.sorted()
+        return if(sorted.size%2==0)(sorted[sorted.size/2-1]+sorted[sorted.size/2])/2
+            else sorted[sorted.size/2]
+    }
+    private fun mad(a:List<Double>):Double {
+        val m=median(a)
+        return if(m.isFinite())median(a.map{abs(it-m)}) else Double.NaN
+    }
+
+    private fun writePng(zip:ZipOutputStream,name:String,img:Mat) {
+        val out=MatOfByte()
+        try {
+            require(Imgcodecs.imencode(".png",img,out)) {"VIDEO3D_PNG_ENCODING_FAILED"}
+            zip.putNextEntry(ZipEntry(name))
+            zip.write(out.toArray())
+            zip.closeEntry()
+        } finally { out.release() }
+    }
+    private fun oriented(frame:Video3dControlledWindow3250.Frame3250):Mat {
+        val original=Mat(frame.height3250,frame.width3250,CvType.CV_8UC1)
+        original.put(0,0,frame.gray3250)
+        val rotate=((frame.rotation3250%360)+360)%360
+        if(rotate==0)return original
+        val result=Mat()
+        try {
+            Core.rotate(original,result,when(rotate) {
+                90 -> Core.ROTATE_90_CLOCKWISE
+                180 -> Core.ROTATE_180
+                270 -> Core.ROTATE_90_COUNTERCLOCKWISE
+                else -> error("VIDEO3D_UNSUPPORTED_ROTATION_$rotate")
+            })
+            return result
+        } finally { original.release() }
+    }
+    private fun edgeMap(gray:Mat,zip:ZipOutputStream,index:Int):Mat {
+        val equal=Mat();val gx=Mat();val gy=Mat()
+        val mag=Mat();val ang=Mat();val mag8=Mat()
+        val ori8=Mat();val edges=Mat()
+        val clahe=Imgproc.createCLAHE(2.0,Size(8.0,8.0))
+        try {
+            clahe.apply(gray,equal)
+            Imgproc.Scharr(equal,gx,CvType.CV_32F,1,0)
+            Imgproc.Scharr(equal,gy,CvType.CV_32F,0,1)
+            Core.magnitude(gx,gy,mag)
+            Core.phase(gx,gy,ang,true)
+            // Score is derived from actual observations; no geometry is drawn.
+            mag.convertTo(mag8,CvType.CV_8U,1.0/16.0)
+            ang.convertTo(ori8,CvType.CV_8U,255.0/360.0)
+            Imgproc.Canny(equal,edges,40.0,85.0,3,false)
+            val mask=Mat()
+            try {
+                Core.bitwise_and(ori8,ori8,ori8,edges)
+                writePng(zip,"edges/%02d.png".format(index),edges)
+                writePng(zip,"gradient/%02d.png".format(index),mag8)
+                writePng(zip,"orientation/%02d.png".format(index),ori8)
+            } finally { mask.release() }
+            return edges
+        } finally {
+            equal.release();gx.release();gy.release();mag.release()
+            ang.release();mag8.release();ori8.release();clahe.collectGarbage()
+        }
+    }
+
+    /**
+     * Marker-only detector; the paper's 100 mm circle is deliberately NOT a
+     * mandatory criterion for the 3D pose. 4 isolated square corners are
+     * selected by convexity, size, spacing and rectangular arrangement.
+     */
+    private fun detectMarkers(gray:Mat):List<Point> {
+        val binary=Mat();val hierarchy=Mat()
+        val contours=ArrayList<MatOfPoint>()
+        try {
+            Imgproc.threshold(gray,binary,0.0,255.0,
+                Imgproc.THRESH_BINARY_INV or Imgproc.THRESH_OTSU)
+            Imgproc.findContours(binary,contours,hierarchy,
+                Imgproc.RETR_LIST,Imgproc.CHAIN_APPROX_SIMPLE)
+            val candidates=ArrayList<Marker>()
+            for(contour in contours) {
+                val area=Imgproc.contourArea(contour)
+                if(area<100.0)continue
+                val curve=MatOfPoint2f(*contour.toArray())
+                val approx=MatOfPoint2f()
+                try {
+                    val perimeter=Imgproc.arcLength(curve,true)
+                    if(perimeter<32.0)continue
+                    Imgproc.approxPolyDP(curve,approx,.035*perimeter,true)
+                    if(approx.rows()!=4)continue
+                    val approxI=MatOfPoint(*approx.toArray().map {
+                        Point(it.x.roundToInt().toDouble(),it.y.roundToInt().toDouble())
+                    }.toTypedArray())
+                    try {
+                        if(!Imgproc.isContourConvex(approxI))continue
+                        val r=Imgproc.boundingRect(approxI)
+                        if(r.width<16||r.height<16||
+                            r.width>gray.cols()*.17||r.height>gray.rows()*.17)continue
+                        val aspect=r.width.toDouble()/r.height
+                        val density=area/(r.width*r.height)
+                        if(aspect !in .78..1.22 || density !in .55..1.08)continue
+                        val x=r.x+r.width*.5;val y=r.y+r.height*.5
+                        if(candidates.any{hypot(it.x-x,it.y-y)<11.0})continue
+                        candidates.add(Marker(x,y,area))
+                    } finally { approxI.release() }
+                } finally { curve.release();approx.release() }
+            }
+            if(candidates.size !in 4..12)return emptyList()
+            var best:List<Point>?=null
+            var bestScore=Double.NEGATIVE_INFINITY
+            for(i in 0 until candidates.size)for(j in i+1 until candidates.size)
+            for(k in j+1 until candidates.size)for(l in k+1 until candidates.size) {
+                val all=listOf(candidates[i],candidates[j],candidates[k],candidates[l])
+                val mx=median(all.map{it.x});val my=median(all.map{it.y})
+                val tl=all.filter{it.x<mx&&it.y<my}
+                val tr=all.filter{it.x>mx&&it.y<my}
+                val br=all.filter{it.x>mx&&it.y>my}
+                val bl=all.filter{it.x<mx&&it.y>my}
+                if(listOf(tl,tr,br,bl).any{it.size!=1})continue
+                val pts=listOf(tl[0],tr[0],br[0],bl[0])
+                val sides=(0..3).map{q->
+                    val a=pts[q];val b=pts[(q+1)%4]
+                    hypot(a.x-b.x,a.y-b.y)
+                }
+                if((sides.minOrNull()?:0.0)<gray.cols()*.25)continue
+                val spread=(sides.maxOrNull()?:1.0)/(sides.minOrNull()?:1.0)
+                if(spread>1.5)continue
+                val width=(sides[0]+sides[2])/2
+                val height=(sides[1]+sides[3])/2
+                val score=width*height-(spread-1)*10000.0
+                if(score>bestScore) {
+                    bestScore=score
+                    best=pts.map{Point(it.x,it.y)}
+                }
+            }
+            return best ?: emptyList()
+        } finally {
+            contours.forEach{it.release()}
+            binary.release();hierarchy.release()
+        }
+    }
+
+    private fun kMatrix(k:Video3dControlledWindow3250.OrientedIntrinsics3250):Mat {
+        return Mat.eye(3,3,CvType.CV_64F).apply {
+            put(0,0,k.fx3250);put(1,1,k.fy3250)
+            put(0,2,k.cx3250);put(1,2,k.cy3250)
+        }
+    }
+    private fun solvePose(
+        idx:Int,pts:List<Point>,
+        frame:Video3dControlledWindow3250.Frame3250,
+        w:Int,h:Int
+    ):Pose? {
+        val k=frame.kOriented3250 ?:return null
+        if(pts.size!=4)return null
+        val half=MM_MARKER_SPAN/2
+        val world=MatOfPoint3f(
+            Point3(-half,-half,0.0),Point3(half,-half,0.0),
+            Point3(half,half,0.0),Point3(-half,half,0.0))
+        val image=MatOfPoint2f(*pts.toTypedArray())
+        val km=kMatrix(k);val dist=MatOfDouble()
+        val rv=Mat();val tv=Mat();val rm=Mat();val projected=MatOfPoint2f()
+        try {
+            val ok=Calib3d.solvePnP(world,image,km,dist,rv,tv,false,
+                Calib3d.SOLVEPNP_ITERATIVE)
+            if(!ok)return null
+            Calib3d.projectPoints(world,rv,tv,km,dist,projected)
+            val q=projected.toArray()
+            val rmse=sqrt(q.indices.sumOf {i->
+                (q[i].x-pts[i].x)*(q[i].x-pts[i].x)+
+                (q[i].y-pts[i].y)*(q[i].y-pts[i].y)
+            }/4.0)
+            Calib3d.Rodrigues(rv,rm)
+            val r=DoubleArray(9)
+            rm.get(0,0,r)
+            val t=DoubleArray(3)
+            tv.get(0,0,t)
+            val center=DoubleArray(3){a->-(r[a]*t[0]+r[3+a]*t[1]+r[6+a]*t[2])}
+            if(rmse>1.5 || !rmse.isFinite() ||
+                t[2]<100.0 || t[2]>750.0 || center.any{!it.isFinite()})return null
+            return Pose(idx,pts,center,r,t,k,rmse,w,h)
+        } finally {
+            world.release();image.release();km.release();dist.release()
+            rv.release();tv.release();rm.release();projected.release()
+        }
+    }
+    private fun projection(p:Pose):Mat {
+        val r=p.r;val t=p.t;val k=p.k
+        val m=Mat(3,4,CvType.CV_64F)
+        val a=doubleArrayOf(
+            k.fx3250*r[0]+k.cx3250*r[6],k.fx3250*r[1]+k.cx3250*r[7],
+            k.fx3250*r[2]+k.cx3250*r[8],k.fx3250*t[0]+k.cx3250*t[2],
+            k.fy3250*r[3]+k.cy3250*r[6],k.fy3250*r[4]+k.cy3250*r[7],
+            k.fy3250*r[5]+k.cy3250*r[8],k.fy3250*t[1]+k.cy3250*t[2],
+            r[6],r[7],r[8],t[2])
+        m.put(0,0,a)
+        return m
+    }
+    private fun project(p:Pose,xyz:DoubleArray):Point? {
+        val v=p.r;val t=p.t
+        val x=v[0]*xyz[0]+v[1]*xyz[1]+v[2]*xyz[2]+t[0]
+        val y=v[3]*xyz[0]+v[4]*xyz[1]+v[5]*xyz[2]+t[1]
+        val z=v[6]*xyz[0]+v[7]*xyz[1]+v[8]*xyz[2]+t[2]
+        if(z<=0.0)return null
+        return Point(p.k.fx3250*x/z+p.k.cx3250,
+            p.k.fy3250*y/z+p.k.cy3250)
+    }
+    private fun pairBaseline(a:Pose,b:Pose):Double =
+        hypot(b.center[0]-a.center[0],b.center[1]-a.center[1])
+
+    /** Multi-view LK, with actual reverse-flow check and genuine observed edges. */
+    private fun tracks(
+        first:Mat,last:Mat,hold:Mat,edge:Mat,
+        roi:CvRect,limit:Int=300
+    ):List<Track> {
+        val mask=Mat.zeros(first.size(),CvType.CV_8UC1)
+        val candidates=MatOfPoint()
+        val start=MatOfPoint2f();val end=MatOfPoint2f()
+        val reverted=MatOfPoint2f();val holdPoints=MatOfPoint2f()
+        val status=MatOfByte();val err=org.opencv.core.MatOfFloat()
+        val backStatus=MatOfByte();val backErr=org.opencv.core.MatOfFloat()
+        val holdStatus=MatOfByte();val holdErr=org.opencv.core.MatOfFloat()
+        try {
+            // Only source edge pixels inside the selected area are valid seeds.
+            edge.submat(roi).copyTo(mask.submat(roi))
+            Imgproc.goodFeaturesToTrack(first,candidates,limit,.008,4.0,mask)
+            val seeds=candidates.toArray()
+            if(seeds.size<8)return emptyList()
+            start.fromArray(*seeds)
+            Video.calcOpticalFlowPyrLK(first,last,start,end,status,err)
+            Video.calcOpticalFlowPyrLK(last,first,end,reverted,backStatus,backErr)
+            Video.calcOpticalFlowPyrLK(first,hold,start,holdPoints,holdStatus,holdErr)
+            val e=end.toArray();val v=reverted.toArray();val h=holdPoints.toArray()
+            val es=status.toArray();val bs=backStatus.toArray();val hs=holdStatus.toArray()
+            val tracks=ArrayList<Track>()
+            for(i in seeds.indices) {
+                if(i>=e.size||i>=v.size||i>=h.size||i>=es.size||i>=bs.size||i>=hs.size ||
+                    es[i].toInt()==0||bs[i].toInt()==0||hs[i].toInt()==0)continue
+                val a=seeds[i];val b=e[i];val c=v[i];val mid=h[i]
+                val fb=hypot(a.x-c.x,a.y-c.y)
+                if(fb>.8 || b.x<1||b.y<1||b.x>=first.cols()-1||
+                    b.y>=first.rows()-1 || mid.x<1||mid.y<1||
+                    mid.x>=first.cols()-1||mid.y>=first.rows()-1)continue
+                tracks.add(Track(a,b,mid,fb))
+            }
+            return tracks
+        } finally {
+            mask.release();candidates.release();start.release();end.release()
+            reverted.release();holdPoints.release();status.release();err.release()
+            backStatus.release();backErr.release();holdStatus.release();holdErr.release()
+        }
+    }
+    private fun triangle(a:Pose,b:Pose,hold:Pose,tracks:List<Track>):List<Hit> {
+        if(tracks.isEmpty())return emptyList()
+        val pa=projection(a);val pb=projection(b)
+        val ua=MatOfPoint2f(*tracks.map{it.a}.toTypedArray())
+        val ub=MatOfPoint2f(*tracks.map{it.b}.toTypedArray())
+        val homo=Mat()
+        try {
+            Calib3d.triangulatePoints(pa,pb,ua,ub,homo)
+            val out=ArrayList<Hit>()
+            for(i in tracks.indices) {
+                val w=homo.get(3,i)[0]
+                if(!w.isFinite()||abs(w)<1e-12)continue
+                val xyz=DoubleArray(3){j->homo.get(j,i)[0]/w}
+                if(xyz.any{!it.isFinite()}||abs(xyz[2])>60.0)continue
+                val holdPred=project(hold,xyz) ?:continue
+                val error=hypot(holdPred.x-tracks[i].hold.x,
+                    holdPred.y-tracks[i].hold.y)
+                if(error>1.5)continue
+                val currentA=project(a,xyz)?:continue
+                val currentB=project(b,xyz)?:continue
+                if(hypot(currentA.x-tracks[i].a.x,currentA.y-tracks[i].a.y)>1.2||
+                    hypot(currentB.x-tracks[i].b.x,currentB.y-tracks[i].b.y)>1.2)continue
+                out.add(Hit(xyz[2],error,tracks[i].fbError))
+            }
+            return out
+        } finally {pa.release();pb.release();ua.release();ub.release();homo.release()}
+    }
+    private fun estimatePrecal(
+        session:Video3dControlledWindow3250.Session3250,
+        raw:List<Mat>,edge:List<Mat>,
+        poses:List<Pose>
+    ):JSONObject {
+        val out=JSONObject().put("mode","PRECAL_A4_MARKER_ONLY_DEPTH")
+            .put("validCameraPoses",poses.size)
+            .put("sourceFrames",session.frames3250.size)
+            .put("metricAccepted",false)
+        if(poses.size<3)return out.put("status","INSUFFICIENT_CALIBRATED_CAMERA_POSES")
+        var chosenA=poses[0];var chosenB=poses[1];var baseline=0.0
+        for(i in poses.indices)for(j in i+1 until poses.size) {
+            val span=pairBaseline(poses[i],poses[j])
+            if(span>baseline){baseline=span;chosenA=poses[i];chosenB=poses[j]}
+        }
+        val first=chosenA;val last=chosenB
+        val mid=poses.filter{it.index!=first.index&&it.index!=last.index}
+            .minByOrNull{abs(it.index-(first.index+last.index)/2.0)}
+            ?:return out.put("status","NO_HOLD_OUT_POSE")
+        val distance=(abs(first.center[2])+abs(last.center[2]))/2
+        val focal=(first.k.fx3250+last.k.fx3250)/2
+        val sigma=PIXEL_UNCERTAINTY*distance*distance/(focal*max(baseline,1e-8))
+        out.put("keyframeIndices",JSONArray().put(first.index).put(mid.index).put(last.index))
+            .put("transverseCameraBaselineMm",baseline)
+            .put("approximateDepthSigmaMm",jsonNumber(sigma))
+            .put("estimatedDepthErrorModel","0.40px*range^2/(focalPx*transverseBaselineMm)")
+            .put("paperPoseRmsePx",median(listOf(first.rmse,mid.rmse,last.rmse)))
+        // The lower paper section contains the frame, below the four squares.
+        val pts=first.markerCenters
+        val x0=max(0.0,pts.minOf{it.x}-25).roundToInt()
+        val x1=min(first.width.toDouble(),pts.maxOf{it.x}+25).roundToInt()
+        val yBottom=(pts[2].y+pts[3].y)/2
+        val y0=min(first.height-15,max(0,yBottom.roundToInt()+17))
+        val y1=first.height-5
+        if(x1-x0<40||y1-y0<30)return out.put("status","RIM_ROI_NOT_VISIBLE")
+        val center=(x0+x1)/2
+        val regions=listOf(
+            CvRect(x0,y0,max(1,center-x0),y1-y0),
+            CvRect(center,y0,max(1,x1-center),y1-y0))
+        val arrays=ArrayList<JSONArray>()
+        var totalAccepted=0
+        for(i in 0..1) {
+            val t=tracks(raw[first.index],raw[last.index],raw[mid.index],
+                edge[first.index],regions[i],320)
+            val hit=triangle(first,last,mid,t)
+            totalAccepted+=hit.size
+            val samples=hit.map{it.z}
+            arrays.add(JSONArray().apply{for(v in samples)put(v)})
+            out.put(if(i==0)"rimLeft" else "rimRight",JSONObject()
+                .put("featuresTrackedWithReverseCheck",t.size)
+                .put("triangulatedObservedPoints",hit.size)
+                .put("medianZRelativeToPaperMm",jsonNumber(median(samples)))
+                .put("medianAbsoluteDeviationMm",jsonNumber(mad(samples)))
+                .put("holdoutReprojectionMedianPx",jsonNumber(median(hit.map{it.holdError})))
+                .put("individualZCandidateMm",arrays.last()))
+        }
+        // Independent calibration control: features on paper above lower markers.
+        val topY=max(0,(min(pts[0].y,pts[1].y)+30).roundToInt())
+        val bottomY=min(first.height-1,(yBottom-30).roundToInt())
+        val xPaper=max(0,(pts.minOf{it.x}+25).roundToInt())
+        val xPaperEnd=min(first.width,(pts.maxOf{it.x}-25).roundToInt())
+        val controlHits=if(bottomY-topY>30&&xPaperEnd-xPaper>30) {
+            val controlTracks=tracks(raw[first.index],raw[last.index],raw[mid.index],
+                edge[first.index],CvRect(xPaper,topY,xPaperEnd-xPaper,bottomY-topY),320)
+            triangle(first,last,mid,controlTracks)
+        } else emptyList()
+        val paperMedian=median(controlHits.map{it.z})
+        val paperMad=mad(controlHits.map{it.z})
+        out.put("paperControl",JSONObject()
+            .put("triangulatedPoints",controlHits.size)
+            .put("medianZExpectedZeroMm",jsonNumber(paperMedian))
+            .put("medianAbsoluteDeviationMm",jsonNumber(paperMad)))
+        val accepted=baseline>=MIN_BASELINE_FOR_METRIC_MM&&sigma<=MAX_DEPTH_SIGMA_MM&&
+            controlHits.size>=8&&abs(paperMedian)<1.5&&paperMad<1.5&&
+            totalAccepted>=20
+        out.put("metricAccepted",accepted)
+            .put("status",if(accepted)"EXPERIMENTAL_GEOMETRY_PASSED_NEEDS_EXTERNAL_VALIDATION"
+                else "DEPTH_UNRELIABLE_INSUFFICIENT_PARALLAX_OR_CONTROL")
+            .put("opticalMetricAuthority",false)
+            .put("fullFilGeometryReconstructed",false)
+        return out
+    }
+
+    private fun estimateFace(
+        session:Video3dControlledWindow3250.Session3250,
+        raw:List<Mat>,edge:List<Mat>
+    ):JSONObject {
+        val out=JSONObject().put("mode","FACE_IRIS_ANCHORED_TEMPORAL_EVIDENCE")
+            .put("metricAccepted",false)
+            .put("absoluteZMm",JSONObject.NULL)
+            .put("headVersusCameraTranslationKnown",false)
+        val poses=session.landmarks3250.filter {m->
+            // Reject observations prior to first image sensor acquisition.
+            session.frames3250.any{ f->abs(f.sensorNs3250-m.sensorNs3250)<=45_000_000L }
+        }.sortedBy{it.sensorNs3250}
+        out.put("synchronizedLandmarks",poses.size)
+            .put("unmatchedLandmarks",session.landmarks3250.size-poses.size)
+        if(poses.size<2)return out.put("status","INSUFFICIENT_SYNCHRONIZED_FACE_LANDMARKS")
+        fun closestIndex(sensor:Long):Int=session.frames3250.indices.minByOrNull{
+            abs(session.frames3250[it].sensorNs3250-sensor)
+        }?:0
+        val a=poses.first();val b=poses.last()
+        val ia=closestIndex(a.sensorNs3250);val ib=closestIndex(b.sensorNs3250)
+        if(ia==ib)return out.put("status","NO_TEMPORAL_IMAGE_BASELINE")
+        val mid=(ia+ib)/2
+        val first=raw[ia];val last=raw[ib]
+        val x0=max(0.0,min(a.irisLeftX3250,a.irisRightX3250)-55.0).roundToInt()
+        val x1=min(first.cols().toDouble(),
+            max(a.irisLeftX3250,a.irisRightX3250)+55.0).roundToInt()
+        val y0=max(0.0,min(a.irisLeftY3250,a.irisRightY3250)-52.0).roundToInt()
+        val y1=min(first.rows().toDouble(),
+            max(a.irisLeftY3250,a.irisRightY3250)+75.0).roundToInt()
+        if(x1-x0<30||y1-y0<30)return out.put("status","FACE_RIM_ROI_NOT_VISIBLE")
+        val tracked=tracks(first,last,raw[mid],edge[ia],CvRect(x0,y0,x1-x0,y1-y0),450)
+        val cax=(a.irisLeftX3250+a.irisRightX3250)/2.0
+        val cay=(a.irisLeftY3250+a.irisRightY3250)/2.0
+        val cbx=(b.irisLeftX3250+b.irisRightX3250)/2.0
+        val cby=(b.irisLeftY3250+b.irisRightY3250)/2.0
+        val avx=(a.irisRightX3250-a.irisLeftX3250).toDouble()
+        val avy=(a.irisRightY3250-a.irisLeftY3250).toDouble()
+        val bvx=(b.irisRightX3250-b.irisLeftX3250).toDouble()
+        val bvy=(b.irisRightY3250-b.irisLeftY3250).toDouble()
+        val scale=hypot(bvx,bvy)/max(.1,hypot(avx,avy))
+        val rotation=atan2(bvy,bvx)-atan2(avy,avx)
+        val cs=kotlin.math.cos(rotation);val sn=kotlin.math.sin(rotation)
+        val residual=tracked.map{t->
+            val dx=t.a.x-cax;val dy=t.a.y-cay
+            val px=cbx+scale*(cs*dx-sn*dy)
+            val py=cby+scale*(sn*dx+cs*dy)
+            hypot(t.b.x-px,t.b.y-py)
+        }
+        out.put("trackedObservedRimAreaFeatures",tracked.size)
+            .put("irisScaleRatio",jsonNumber(scale))
+            .put("irisRotationDeg",jsonNumber(rotation*180/Math.PI))
+            .put("residualFromFaceRigidTransformMedianPx",jsonNumber(median(residual)))
+            .put("residualFromFaceRigidTransformMadPx",jsonNumber(mad(residual)))
+            .put("status",if(tracked.size>=15)
+                "RIM_TEMPORAL_EVIDENCE_AVAILABLE_NO_METRIC_Z"
+                else "INSUFFICIENT_RIM_CORRESPONDENCES")
+            .put("warning","Iris positions cannot separate head movement from camera translation. No numeric Z from this evidence.")
+        return out
+    }
+
+    /**
+     * Emits actual observed per-frame evidence maps to the ZIP; returns a
+     * rigorous geometric audit with candidate Z or explicit rejection.
+     */
+    fun analyzeAndWrite3250(
+        session:Video3dControlledWindow3250.Session3250,
+        zip:ZipOutputStream
+    ):JSONObject {
+        val report=JSONObject().put("engine","VIDEO3D_OBSERVED_RGB_LUMA_SCHARR_V1")
+            .put("metricAuthority",false).put("reference","NONE")
+            .put("frames",session.frames3250.size)
+        if(session.frames3250.size<3)return report.put("status","INSUFFICIENT_VIDEO_FRAMES")
+        val allGray=ArrayList<Mat>()
+        val allEdges=ArrayList<Mat>()
+        val poses=ArrayList<Pose>()
+        val markerLog=JSONArray()
+        val edgeLog=JSONArray()
+        try {
+            for((i,frame) in session.frames3250.withIndex()) {
+                val img=oriented(frame)
+                allGray.add(img)
+                val edge=edgeMap(img,zip,i)
+                allEdges.add(edge)
+                edgeLog.put(JSONObject().put("frameIndex",i)
+                    .put("observedEdgePixels",Core.countNonZero(edge))
+                    .put("gradientMethod","CLAHE2_SCHARR_XY_NMS_CANNY_40_85")
+                    .put("illumination","TORCH_CONTINUOUS_REQUIRED"))
+                if(session.stage3250=="PRECAL") {
+                    val marks=detectMarkers(img)
+                    val pose=if(marks.size==4)solvePose(i,marks,frame,img.cols(),img.rows())
+                        else null
+                    if(pose!=null)poses.add(pose)
+                    markerLog.put(JSONObject().put("frameIndex",i)
+                        .put("markerCount",marks.size)
+                        .put("metricPose",pose!=null)
+                        .put("cameraPaperMm",if(pose!=null) JSONArray()
+                            .put(pose.center[0]).put(pose.center[1]).put(pose.center[2])
+                            else JSONObject.NULL)
+                        .put("reprojectionRmsePx",if(pose!=null)pose.rmse else JSONObject.NULL))
+                }
+            }
+            report.put("edgeAudit",edgeLog)
+                .put("observedEdgeMapsPerFrame",true)
+                .put("markerPoseAudit",markerLog)
+                .put("reference",if(session.stage3250=="PRECAL")
+                    "FOUR_A4_BLACK_SQUARES_150MM" else "IRIS_LANDMARKS_RELATIVE")
+            val reconstruction=if(session.stage3250=="PRECAL")
+                estimatePrecal(session,allGray,allEdges,poses)
+            else estimateFace(session,allGray,allEdges)
+            report.put("reconstruction",reconstruction)
+                .put("status",reconstruction.optString("status"))
+                .put("wholeFrame3DReconstructed",false)
+            Log.i(TAG,"stage=\${session.stage3250} result=\${reconstruction.optString("status")} "+
+                "edgeMaps=\${allEdges.size} a4Poses=\${poses.size} "+
+                "metricAccepted=\${reconstruction.optBoolean("metricAccepted",false)} "+
+                "officialDnpUnchanged=true")
+            return report
+        } catch(t:Throwable) {
+            Log.e(TAG,"stage=\${session.stage3250} phase=RECON_EXCEPTION cause=\${t.message}",t)
+            return report.put("status","RECON_EXCEPTION_\${t.javaClass.simpleName}")
+                .put("error",t.message ?: "unknown")
+                .put("noSilentFallback",true)
+        } finally {
+            allGray.forEach{it.release()}
+            allEdges.forEach{it.release()}
+        }
+    }
+}
