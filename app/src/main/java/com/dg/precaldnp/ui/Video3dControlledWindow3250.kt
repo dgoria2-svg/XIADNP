@@ -5,7 +5,6 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Color
 import android.graphics.ImageFormat
-import android.graphics.Rect
 import android.graphics.YuvImage
 import android.graphics.Matrix
 import android.os.Environment
@@ -251,7 +250,7 @@ internal class Video3dControlledWindow3250(private val stage3250: String) {
                                 val jpeg3250=ByteArrayOutputStream(50_000)
                                 check(YuvImage(nv213250,ImageFormat.NV21,
                                     f3250.width3250,f3250.height3250,null)
-                                    .compressToJpeg(Rect(0,0,f3250.width3250,f3250.height3250),90,jpeg3250)) {
+                                    .compressToJpeg(android.graphics.Rect(0,0,f3250.width3250,f3250.height3250),90,jpeg3250)) {
                                     "VIDEO3D_JPEG_COLOR_ENCODING_FAILED"
                                 }
                                 zip3250.putNextEntry(ZipEntry(String.format(Locale.US,"rgb/%02d.jpg",i3250)))
