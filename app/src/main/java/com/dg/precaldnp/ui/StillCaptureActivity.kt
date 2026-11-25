@@ -500,7 +500,16 @@ class StillCaptureActivity : ComponentActivity() {
                         nominalReferenceRadiusBuffer3250(w3250,h3250)
                     },
                     shouldAnalyze3250 = { !captureBusy3250 && !retryPending3250 },
-                    onVideoFrame3250 = { image3250 -> precalVideo3dWindow3250.offer3250(image3250) }
+                    onVideoFrame3250 = { image3250 ->
+                        val sensor3250=cameraGeometryCapture3250?.takeIf {
+                            it.validIntrinsics3250 && kotlin.math.abs(it.skewPx3250)<1e-6 &&
+                                kotlin.math.abs(zoomRatio-1f)<1e-4f
+                        }?.let {
+                            Video3dControlledWindow3250.SensorIntrinsics3250(
+                                it.fxPx3250,it.fyPx3250,it.cxPx3250,it.cyPx3250)
+                        }
+                        precalVideo3dWindow3250.offer3250(image3250,sensor3250)
+                    }
                 ) { ready3250 ->
                     handleGuideReady3250(ready3250)
                 }
