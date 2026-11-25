@@ -1257,6 +1257,10 @@ class DnpFaceCaptureActivity : ComponentActivity() {
                 if(!hasCaptureHintForAuto3250()) {
                     Log.w("VIDEO3D_CONTROL3250",
                         "stage=FACE_STILL_SKIPPED reason=LANDMARK_BOX_LOST noFallback=true")
+                    faceVideo3dPendingExport3250?.let { sessionToSave3250 ->
+                        faceVideo3dPendingExport3250=null
+                        Video3dControlledWindow3250.exportAsync3250(this,sessionToSave3250)
+                    }
                     resetAutoCapture3250("video3d_box_lost")
                     return@Runnable
                 }
