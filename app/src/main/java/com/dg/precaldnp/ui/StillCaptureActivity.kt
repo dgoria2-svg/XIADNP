@@ -828,10 +828,16 @@ class StillCaptureActivity : ComponentActivity() {
                 onFailure3250={ reason3250 ->
                     if(precalVideo3dPending3250) {
                         precalVideo3dPending3250=false
+                        precalVideo3dEndCallback3250?.let { tvHint.removeCallbacks(it) }
+                        precalVideo3dEndCallback3250=null
+                        val failed3250=precalVideo3dWindow3250.finish3250()
+                        if(failed3250.frames3250.isNotEmpty()) {
+                            Video3dControlledWindow3250.exportAsync3250(this,failed3250)
+                        }
                         Log.e("VIDEO3D_CONTROL3250",
-                            "stage=PRECAL_LIT_VIDEO_ABORTED reason=$reason3250")
+                            "stage=PRECAL_LIT_VIDEO_ABORTED reason=$reason3250 frames=${failed3250.frames3250.size}")
                         resetCaptureGuide3250(true)
-                        tvHint.text="Video 3D no disponible: linterna falló ($reason3250)"
+                        tvHint.text="Video 3D sin evidencia: linterna falló ($reason3250)"
                     }
                 }
             )
