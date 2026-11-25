@@ -14,14 +14,9 @@ import android.util.Log
 import androidx.camera.core.ImageProxy
 import com.dg.precaldnp.vision.FaceDepthAudit3250
 import com.dg.precaldnp.vision.DnpMeasurementResult3250
-import com.dg.precaldnp.vision.TemplateGeometryRectifier3250
 import org.json.JSONArray
 import org.json.JSONObject
-import org.opencv.calib3d.Calib3d
 import org.opencv.core.CvType
-import org.opencv.core.MatOfDouble
-import org.opencv.core.MatOfPoint3f
-import org.opencv.core.Point3
 import org.opencv.core.Mat
 import org.opencv.core.MatOfByte
 import org.opencv.core.MatOfFloat
@@ -128,169 +123,6 @@ internal class Video3dControlledWindow3250(private val stage3250: String) {
                 status3250.release();error3250.release()
             }
         }
-        /**
-         * Known physical A4 marker coordinates: x/y +/-75 mm, z=0.
-         * Camera origin in PAPER millimetres, subject to reliable detection,
-         * accurate K, and reprojection error. No object Z is triangulated here.
-         */
-        private fun solveA4CameraPose3250(
-            marker3250:List<android.graphics.PointF>,
-            k3250:OrientedIntrinsics3250
-        ):JSONObject {
-            val result3250=JSONObject().put("metricCameraPoseSolved",false)
-            if(marker3250.size!=4)return result3250.put("status","NOT_FOUR_A4_MARKERS")
-            val half3250=TemplateGeometryRectifier3250.MARKER_SPAN_MM/2.0
-            val xyz3250=MatOfPoint3f(
-                Point3(-half3250,half3250,0.0),Point3(half3250,half3250,0.0),
-                Point3(half3250,-half3250,0.0),Point3(-half3250,-half3250,0.0))
-            val uv3250=MatOfPoint2f(*marker3250.map {
-                Point(it.x.toDouble(),it.y.toDouble())
-            }.toTypedArray())
-            val camera3250=Mat.eye(3,3,CvType.CV_64F)
-            camera3250.put(0,0,k3250.fx3250)
-            camera3250.put(1,1,k3250.fy3250)
-            camera3250.put(0,2,k3250.cx3250)
-            camera3250.put(1,2,k3250.cy3250)
-            val dist3250=MatOfDouble()
-            val rotation3250=Mat()
-            val translation3250=Mat()
-            val rm3250=Mat()
-            val projected3250=MatOfPoint2f()
-            try {
-                val ok3250=Calib3d.solvePnP(
-                    xyz3250,uv3250,camera3250,dist3250,
-                    rotation3250,translation3250,false,Calib3d.SOLVEPNP_IPPE_SQUARE)
-                if(!ok3250)return result3250.put("status","A4_SOLVEPNP_FAILED")
-                val t3250=DoubleArray(3);translation3250.get(0,0,t3250)
-                Calib3d.Rodrigues(rotation3250,rm3250)
-                val r3250=DoubleArray(9);rm3250.get(0,0,r3250)
-                val cx3250=-(r3250[0]*t3250[0]+r3250[3]*t3250[1]+r3250[6]*t3250[2])
-                val cy3250=-(r3250[1]*t3250[0]+r3250[4]*t3250[1]+r3250[7]*t3250[2])
-                val cz3250=-(r3250[2]*t3250[0]+r3250[5]*t3250[1]+r3250[8]*t3250[2])
-                Calib3d.projectPoints(xyz3250,rotation3250,translation3250,
-                    camera3250,dist3250,projected3250)
-                val repro3250=projected3250.toArray()
-                val observed3250=uv3250.toArray()
-                val error3250=kotlin.math.sqrt(repro3250.indices.sumOf { i3250 ->
-                    val dx3250=repro3250[i3250].x-observed3250[i3250].x
-                    val dy3250=repro3250[i3250].y-observed3250[i3250].y
-                    dx3250*dx3250+dy3250*dy3250
-                }/repro3250.size)
-                result3250.put("metricCameraPoseSolved",error3250.isFinite() && error3250<=2.0)
-                    .put("status",if(error3250.isFinite()&&error3250<=2.0)
-                        "A4_POSE_REPROJECTION_OK" else "A4_POSE_ERROR_TOO_LARGE")
-                    .put("cameraCenterPaperMm",JSONArray()
-                        .put(cx3250).put(cy3250).put(cz3250))
-                    .put("reprojectionRmsePx",error3250)
-                    .put("rotationVector",JSONArray()
-                        .put(rotation3250.get(0,0)[0])
-                        .put(rotation3250.get(1,0)[0])
-                        .put(rotation3250.get(2,0)[0]))
-                return result3250
-            } catch(t3250:Throwable) {
-                return result3250.put("status","A4_PNP_EXCEPTION_${t3250.javaClass.simpleName}")
-            } finally {
-                xyz3250.release();uv3250.release();camera3250.release()
-                dist3250.release();rotation3250.release();translation3250.release()
-                rm3250.release();projected3250.release()
-            }
-        }
-
-        /**
-         * Controlled A4 reference audit on only 3 keyframes, OFF camera thread.
-         * The frame resolution can be insufficient: report that explicitly.
-         * Detection is not yet a 3D calibration or triangulation.
-         */
-        private fun a4Markers3250(session3250:Session3250):JSONArray {
-            val result3250=JSONArray()
-            if(session3250.stage3250!="PRECAL" || session3250.frames3250.isEmpty())
-                return result3250
-            val count3250=session3250.frames3250.size
-            val samples3250=listOf(0,count3250/2,count3250-1).distinct()
-            for(index3250 in samples3250) {
-                val f3250=session3250.frames3250[index3250]
-                val record3250=JSONObject().put("frameIndex",index3250)
-                    .put("planeReference","PRINTED_A4_150MM_MARKER_SPAN")
-                    .put("metricCameraPoseSolved",false)
-                val argb3250=IntArray(f3250.gray3250.size) { i3250 ->
-                    val y3250=f3250.gray3250[i3250].toInt() and 255
-                    Color.rgb(y3250,y3250,y3250)
-                }
-                val src3250=Bitmap.createBitmap(argb3250,f3250.width3250,
-                    f3250.height3250,Bitmap.Config.ARGB_8888)
-                val rot3250=((f3250.rotation3250%360)+360)%360
-                val oriented3250=if(rot3250==0)src3250 else Bitmap.createBitmap(
-                    src3250,0,0,src3250.width,src3250.height,
-                    Matrix().apply { postRotate(rot3250.toFloat()) },true)
-                try {
-                    val g3250=TemplateGeometryRectifier3250.rectify(oriented3250)
-                    try {
-                        record3250.put("markersDetected",g3250.ok)
-                            .put("status",g3250.reason)
-                            .put("decodedSize",JSONArray().put(oriented3250.width)
-                                .put(oriented3250.height))
-                            .put("markerCentersPx",JSONArray().apply {
-                                for(p3250 in g3250.markerCentersOriginal)
-                                    put(JSONArray().put(p3250.x).put(p3250.y))
-                            })
-                            .put("pxPerMmPaperOnly",if(g3250.ok && g3250.pxPerMmUsed.isFinite())
-                                g3250.pxPerMmUsed else JSONObject.NULL)
-                        if(g3250.ok && f3250.kOriented3250!=null &&
-                            g3250.markerCentersOriginal.size==4) {
-                            val pose3250=solveA4CameraPose3250(
-                                g3250.markerCentersOriginal,f3250.kOriented3250)
-                            record3250.put("cameraPose",pose3250)
-                        } else {
-                            record3250.put("cameraPose",
-                                JSONObject().put("metricCameraPoseSolved",false)
-                                    .put("status",if(!g3250.ok)"A4_MARKERS_MISSING"
-                                        else "A4_CAMERA_INTRINSICS_MISSING"))
-                        }
-                    } finally {
-                        g3250.homography?.release()
-                        g3250.rectifiedBitmap?.recycle()
-                    }
-                } catch(t3250:Throwable) {
-                    record3250.put("markersDetected",false)
-                        .put("status","DETECTOR_FAILED_${t3250.javaClass.simpleName}")
-                        .put("error",t3250.message ?: "unknown")
-                } finally {
-                    if(oriented3250!==src3250)oriented3250.recycle()
-                    src3250.recycle()
-                }
-                result3250.put(record3250)
-            }
-            return result3250
-        }
-        private fun paperBaseline3250(audit3250:JSONArray):JSONObject {
-            val valid3250=ArrayList<Triple<Int,DoubleArray,Double>>()
-            for(i3250 in 0 until audit3250.length()) {
-                val row3250=audit3250.getJSONObject(i3250)
-                val pose3250=row3250.optJSONObject("cameraPose") ?:continue
-                if(!pose3250.optBoolean("metricCameraPoseSolved",false))continue
-                val center3250=pose3250.optJSONArray("cameraCenterPaperMm") ?:continue
-                if(center3250.length()!=3)continue
-                val pos3250=DoubleArray(3) { center3250.getDouble(it) }
-                valid3250.add(Triple(row3250.getInt("frameIndex"),pos3250,
-                    pose3250.optDouble("reprojectionRmsePx",Double.NaN)))
-            }
-            val out3250=JSONObject().put("validA4Cameras",valid3250.size)
-                .put("requestedCameraPoses",audit3250.length())
-                .put("baselineMm",JSONObject.NULL)
-                .put("depthOfRimMm",JSONObject.NULL)
-                .put("metricRimTriangulated",false)
-            if(valid3250.size<2)return out3250.put("status","NO_METRIC_CAMERA_BASELINE")
-            val a3250=valid3250.first().second
-            val b3250=valid3250.last().second
-            val span3250=kotlin.math.sqrt((0..2).sumOf { i3250 ->
-                val d3250=b3250[i3250]-a3250[i3250];d3250*d3250
-            })
-            out3250.put("baselineMm",span3250)
-                .put("status",if(span3250>=10.0)"PARALLAX_BASELINE_POSSIBLE"
-                    else "BASELINE_TOO_SMALL_FOR_DEPTH_TEST")
-                .put("minimumExperimentalBaselineMm",10.0)
-            return out3250
-        }
         private fun faceLandmarkMotion3250(pose3250:List<Landmark3250>):JSONObject {
             val out3250=JSONObject().put("observations",pose3250.size)
                 .put("metricDepthMm",JSONObject.NULL)
@@ -352,9 +184,6 @@ internal class Video3dControlledWindow3250(private val stage3250: String) {
             val elapsed3250=s3250.frames3250.lastOrNull()?.uptimeMs3250?.minus(
                 s3250.frames3250.firstOrNull()?.uptimeMs3250 ?: 0L) ?: 0L
             val fps3250=if(elapsed3250>0)1000.0*(s3250.frames3250.size-1)/elapsed3250 else Double.NaN
-            // The new A4 detector uses only four printed black square markers;
-            // the photo rectifier's 100 mm circle is NOT required for this audit.
-            val paperAudit3250=JSONArray()
             val manifest3250=JSONObject().put("type","DNPXIA_VIDEO3D_CONTROLLED_V1")
                 .put("stage",s3250.stage3250)
                 .put("experimentalOnly",true)
@@ -387,7 +216,6 @@ internal class Video3dControlledWindow3250(private val stage3250: String) {
                 .put("frames",rows3250)
                 .put("landmarks",poses3250)
                 .put("imageMotionDiagnostic",pairs3250)
-                .put("a4MarkerAuditLegacy",paperAudit3250)
                 .put("facePoseMotionAudit",if(s3250.stage3250=="FACE")
                     faceLandmarkMotion3250(s3250.landmarks3250) else JSONObject.NULL)
             val filename3250="VIDEO3D_${s3250.stage3250}_${System.currentTimeMillis()}.zip"
