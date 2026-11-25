@@ -511,7 +511,18 @@ class DnpFaceCaptureActivity : ComponentActivity() {
                 ia.setAnalyzer(analysisExecutor) { imageProxy ->
                     imageProxy.use {
                         // Bounded Y-copy only, before the existing preview analyzer.
-                        faceVideo3dWindow3250.offer3250(imageProxy)
+                        // Optical intrinsics are read from the *same* camera
+                        // that supplied this exact ImageProxy, not a static guess.
+                        val cam3d3250=cameraGeometryDistance3250
+                        val zoom3d3250=camera?.cameraInfo?.zoomState?.value?.zoomRatio
+                        val sensor3d3250=if(cam3d3250?.valid3250==true &&
+                            kotlin.math.abs(cam3d3250.skewSensorPx3250)<1e-6 &&
+                            zoom3d3250!=null&&kotlin.math.abs(zoom3d3250-1f)<1e-4f)
+                            Video3dControlledWindow3250.SensorIntrinsics3250(
+                                cam3d3250.fxSensorPx3250,cam3d3250.fySensorPx3250,
+                                cam3d3250.cxSensorPx3250,cam3d3250.cySensorPx3250)
+                            else null
+                        faceVideo3dWindow3250.offer3250(imageProxy,sensor3d3250)
                         val now = SystemClock.uptimeMillis()
 
                         if (now - lastHintUiTs3250 >= 100L) {
@@ -1019,6 +1030,7 @@ class DnpFaceCaptureActivity : ComponentActivity() {
             // They are timestamped, RELATIVE depth; never converted to mm here.
             faceVideo3dWindow3250.faceLandmarks3250(
                 landmarkResult3250,timestampMs3250,
+                imageProxy3250.imageInfo.timestamp,
                 frameIntrinsics3250.fxPx3250,frameIntrinsics3250.fyPx3250
             )
 
