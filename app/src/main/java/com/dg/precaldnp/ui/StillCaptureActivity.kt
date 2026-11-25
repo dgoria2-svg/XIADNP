@@ -779,6 +779,10 @@ class StillCaptureActivity : ComponentActivity() {
                 if(!manual3250 && !captureReady3250) {
                     Log.w("VIDEO3D_CONTROL3250",
                         "stage=PRECAL_STILL_SKIPPED reason=A4_GUIDE_LOST noFallback=true")
+                    precalVideo3dPendingExport3250?.let { sessionToSave3250 ->
+                        precalVideo3dPendingExport3250=null
+                        Video3dControlledWindow3250.exportAsync3250(this,sessionToSave3250)
+                    }
                     resetCaptureGuide3250(true)
                     return@Runnable
                 }
