@@ -4,6 +4,8 @@ import android.content.ContentValues
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Color
+import android.graphics.ImageFormat
+import android.graphics.YuvImage
 import android.graphics.Matrix
 import android.os.Environment
 import android.os.SystemClock
@@ -331,7 +333,8 @@ internal class Video3dControlledWindow3250(private val stage3250: String) {
                     .put("width",frame3250.width3250)
                     .put("height",frame3250.height3250)
                     .put("rotationDegrees",frame3250.rotation3250)
-                    .put("format","GRAY8_BUFFER_Y_UNROTATED")
+                    .put("format","YUV420_FULL_IF_CHROMA_PRESENT; Y_LOSSLESS")
+                    .put("colorAvailable",frame3250.chromaNv213250!=null)
                     .put("orientedIntrinsics",frame3250.kOriented3250?.toJson3250() ?: JSONObject.NULL))
             }
             val poses3250=JSONArray()
@@ -349,7 +352,9 @@ internal class Video3dControlledWindow3250(private val stage3250: String) {
             val elapsed3250=s3250.frames3250.lastOrNull()?.uptimeMs3250?.minus(
                 s3250.frames3250.firstOrNull()?.uptimeMs3250 ?: 0L) ?: 0L
             val fps3250=if(elapsed3250>0)1000.0*(s3250.frames3250.size-1)/elapsed3250 else Double.NaN
-            val paperAudit3250=a4Markers3250(s3250)
+            // The new A4 detector uses only four printed black square markers;
+            // the photo rectifier's 100 mm circle is NOT required for this audit.
+            val paperAudit3250=JSONArray()
             val manifest3250=JSONObject().put("type","DNPXIA_VIDEO3D_CONTROLLED_V1")
                 .put("stage",s3250.stage3250)
                 .put("experimentalOnly",true)
@@ -364,8 +369,9 @@ internal class Video3dControlledWindow3250(private val stage3250: String) {
                 .put("torchWarmupMs",120)
                 .put("torchOnMaximumMs",1400)
                 .put("flashStillAfterTorchOff",true)
-                .put("imageEvidence","Y_LUMA_RAW; NO_BINARY; NO_RGB_IN_THIS_ARCHIVE")
-                .put("edgeEvidenceComputedPerFrame",false)
+                .put("imageEvidence","LOSSLESS_Y_PLUS_YUV_COLOR_JPEG")
+                .put("edgeEvidenceComputedPerFrame",true)
+                .put("edgeModel","CLAHE_SCHARR_GRADIENT_ORIENTATION_CANNY_40_85")
                 .put("requestedFps",30)
                 .put("deliveredFps",if(fps3250.isFinite())fps3250 else JSONObject.NULL)
                 .put("deliveredFrames",s3250.frames3250.size)
@@ -381,9 +387,7 @@ internal class Video3dControlledWindow3250(private val stage3250: String) {
                 .put("frames",rows3250)
                 .put("landmarks",poses3250)
                 .put("imageMotionDiagnostic",pairs3250)
-                .put("a4MarkerAudit",paperAudit3250)
-                .put("a4BaselineAudit",if(s3250.stage3250=="PRECAL")
-                    paperBaseline3250(paperAudit3250) else JSONObject.NULL)
+                .put("a4MarkerAuditLegacy",paperAudit3250)
                 .put("facePoseMotionAudit",if(s3250.stage3250=="FACE")
                     faceLandmarkMotion3250(s3250.landmarks3250) else JSONObject.NULL)
             val filename3250="VIDEO3D_${s3250.stage3250}_${System.currentTimeMillis()}.zip"
@@ -401,16 +405,38 @@ internal class Video3dControlledWindow3250(private val stage3250: String) {
                     ?:error("VIDEO3D_CANNOT_OPEN_ARCHIVE")
                 stream3250.use { output3250 ->
                     ZipOutputStream(output3250).use { zip3250 ->
-                        val bytes3250=manifest3250.toString(2).toByteArray(StandardCharsets.UTF_8)
-                        zip3250.putNextEntry(ZipEntry("manifest.json"))
-                        zip3250.write(bytes3250);zip3250.closeEntry()
+                        // Raw Y is lossless PGM; original YUV chroma is
+                        // encoded to color JPEG only AFTER acquisition.
                         for((i3250,f3250) in s3250.frames3250.withIndex()) {
                             zip3250.putNextEntry(ZipEntry(String.format(Locale.US,"frames/%02d.pgm",i3250)))
-                            val header3250="P5\n${f3250.width3250} ${f3250.height3250}\n255\n"
+                            val header3250="P5\n"+f3250.width3250.toString()+" "+
+                                f3250.height3250.toString()+"\n255\n"
                             zip3250.write(header3250.toByteArray(StandardCharsets.US_ASCII))
                             zip3250.write(f3250.gray3250)
                             zip3250.closeEntry()
+                            f3250.chromaNv213250?.let { uv3250 ->
+                                val nv213250=ByteArray(f3250.gray3250.size+uv3250.size)
+                                System.arraycopy(f3250.gray3250,0,nv213250,0,f3250.gray3250.size)
+                                System.arraycopy(uv3250,0,nv213250,f3250.gray3250.size,uv3250.size)
+                                val jpeg3250=ByteArrayOutputStream(50_000)
+                                check(YuvImage(nv213250,ImageFormat.NV21,
+                                    f3250.width3250,f3250.height3250,null)
+                                    .compressToJpeg(Rect(0,0,f3250.width3250,f3250.height3250),90,jpeg3250)) {
+                                    "VIDEO3D_JPEG_COLOR_ENCODING_FAILED"
+                                }
+                                zip3250.putNextEntry(ZipEntry(String.format(Locale.US,"rgb/%02d.jpg",i3250)))
+                                zip3250.write(jpeg3250.toByteArray())
+                                zip3250.closeEntry()
+                            }
                         }
+                        // All CPU-heavy image processing is OFF CameraX.
+                        val evidence3250=Video3dEvidenceReconstructor3250
+                            .analyzeAndWrite3250(s3250,zip3250)
+                        manifest3250.put("evidenceReconstruction",evidence3250)
+                        val bytes3250=manifest3250.toString(2).toByteArray(StandardCharsets.UTF_8)
+                        zip3250.putNextEntry(ZipEntry("manifest.json"))
+                        zip3250.write(bytes3250)
+                        zip3250.closeEntry()
                     }
                 }
                 val publish3250=ContentValues().apply { put(MediaStore.MediaColumns.IS_PENDING,0) }
@@ -436,10 +462,12 @@ internal class Video3dControlledWindow3250(private val stage3250: String) {
         val uptimeMs3250:Long,val sensorNs3250:Long,
         val width3250:Int,val height3250:Int,val rotation3250:Int,
         val gray3250:ByteArray,
-        val kOriented3250:OrientedIntrinsics3250?=null
+        val kOriented3250:OrientedIntrinsics3250?=null,
+        val chromaNv213250:ByteArray?=null
     )
     data class Landmark3250(
-        val uptimeMs3250:Long,val irisLeftX3250:Float,val irisLeftY3250:Float,
+        val uptimeMs3250:Long,val sensorNs3250:Long,
+        val irisLeftX3250:Float,val irisLeftY3250:Float,
         val irisRightX3250:Float,val irisRightY3250:Float,
         val irisLeftDiameterPx3250:Float?,val irisRightDiameterPx3250:Float?,
         val yawDeg3250:Float?,val pitchDeg3250:Float?,val rollDeg3250:Float?,
@@ -457,6 +485,7 @@ internal class Video3dControlledWindow3250(private val stage3250: String) {
         }
         fun toJson3250():JSONObject=JSONObject()
             .put("uptimeMs",uptimeMs3250)
+            .put("sensorTimeNs",sensorNs3250)
             .put("irisLeftPx",JSONArray().put(irisLeftX3250).put(irisLeftY3250))
             .put("irisRightPx",JSONArray().put(irisRightX3250).put(irisRightY3250))
             .put("irisLeftDiameterPx",irisLeftDiameterPx3250?.takeIf{it.isFinite()} ?: JSONObject.NULL)
@@ -581,19 +610,42 @@ internal class Video3dControlledWindow3250(private val stage3250: String) {
                     data3250[y*w3250+x]=buffer3250.get(at3250)
                 }
             }
+            // Copy true camera U/V separately. Never manufacture RGB from edges.
+            val chroma3250=if(w3250%2==0&&h3250%2==0&&image3250.planes.size>=3) {
+                val u3250=image3250.planes[1];val v3250=image3250.planes[2]
+                val ub3250=u3250.buffer.duplicate();val vb3250=v3250.buffer.duplicate()
+                val cw3250=w3250/2;val ch3250=h3250/2
+                val uv3250=ByteArray(cw3250*ch3250*2)
+                var valid3250=true
+                for(y in 0 until ch3250) {
+                    if(!valid3250)break
+                    for(x in 0 until cw3250) {
+                        val iu3250=y*u3250.rowStride+x*u3250.pixelStride
+                        val iv3250=y*v3250.rowStride+x*v3250.pixelStride
+                        if(iu3250>=ub3250.limit()||iv3250>=vb3250.limit()) {
+                            valid3250=false;break
+                        }
+                        val at3250=(y*cw3250+x)*2
+                        uv3250[at3250]=vb3250.get(iv3250)
+                        uv3250[at3250+1]=ub3250.get(iu3250)
+                    }
+                }
+                if(valid3250)uv3250 else null
+            } else null
             captured3250+=Frame3250(now3250,image3250.imageInfo.timestamp,w3250,h3250,
                 image3250.imageInfo.rotationDegrees,data3250,
-                cameraK3250(image3250,sensorK3250))
+                cameraK3250(image3250,sensorK3250),chroma3250)
         }
     }
     fun faceLandmarks3250(
-        data3250:DnpMeasurementResult3250,now3250:Long,fx3250:Double?,fy3250:Double?
+        data3250:DnpMeasurementResult3250,now3250:Long,
+        sensorNs3250:Long,fx3250:Double?,fy3250:Double?
     ) {
         synchronized(lock3250) {
             if(!running3250 || now3250-started3250>DURATION_MS3250)return
             val z3250=data3250.faceDepthAudit3250
             measurements3250+=Landmark3250(
-                now3250,data3250.leftIrisCenterPx.x,data3250.leftIrisCenterPx.y,
+                now3250,sensorNs3250,data3250.leftIrisCenterPx.x,data3250.leftIrisCenterPx.y,
                 data3250.rightIrisCenterPx.x,data3250.rightIrisCenterPx.y,
                 data3250.leftIrisDiameterPx3250,data3250.rightIrisDiameterPx3250,
                 z3250?.matrixYawDeg3250?.takeIf{z3250.matrixPoseValid3250}
