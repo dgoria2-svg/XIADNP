@@ -1,6 +1,5 @@
 package com.dg.precaldnp.ui
 
-import android.graphics.Rect
 import android.util.Log
 import org.json.JSONArray
 import org.json.JSONObject
