@@ -467,15 +467,15 @@ internal object Video3dEvidenceReconstructor3250 {
             val py=cby+scale*(sn*dx+cs*dy)
             hypot(t.b.x-px,t.b.y-py)
         }
-        out.put("trackedObservedRimAreaFeatures",tracked.size)
+        out.put("trackedUnclassifiedFaceRoiFeatures",tracked.size)
             .put("irisScaleRatio",jsonNumber(scale))
             .put("irisRotationDeg",jsonNumber(rotation*180/Math.PI))
             .put("residualFromFaceRigidTransformMedianPx",jsonNumber(median(residual)))
             .put("residualFromFaceRigidTransformMadPx",jsonNumber(mad(residual)))
             .put("status",if(tracked.size>=15)
-                "RIM_TEMPORAL_EVIDENCE_AVAILABLE_NO_METRIC_Z"
-                else "INSUFFICIENT_RIM_CORRESPONDENCES")
-            .put("warning","Iris positions cannot separate head movement from camera translation. No numeric Z from this evidence.")
+                "FACE_ROI_TEMPORAL_FEATURES_NOT_RIM_VALIDATED_NO_METRIC_Z"
+                else "INSUFFICIENT_FACE_ROI_CORRESPONDENCES")
+            .put("warning","Face ROI features are NOT confirmed as glasses rim. Iris positions cannot separate head movement from camera translation. No numeric Z.")
         return out
     }
 
