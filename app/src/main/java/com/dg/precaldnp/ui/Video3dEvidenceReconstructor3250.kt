@@ -106,13 +106,10 @@ internal object Video3dEvidenceReconstructor3250 {
             mag.convertTo(mag8,CvType.CV_8U,1.0/16.0)
             ang.convertTo(ori8,CvType.CV_8U,255.0/360.0)
             Imgproc.Canny(equal,edges,40.0,85.0,3,false)
-            val mask=Mat()
-            try {
-                Core.bitwise_and(ori8,ori8,ori8,edges)
-                writePng(zip,"edges/%02d.png".format(index),edges)
-                writePng(zip,"gradient/%02d.png".format(index),mag8)
-                writePng(zip,"orientation/%02d.png".format(index),ori8)
-            } finally { mask.release() }
+            Core.bitwise_and(ori8,ori8,ori8,edges)
+            writePng(zip,"edges/%02d.png".format(index),edges)
+            writePng(zip,"gradient/%02d.png".format(index),mag8)
+            writePng(zip,"orientation/%02d.png".format(index),ori8)
             return edges
         } finally {
             equal.release();gx.release();gy.release();mag.release()
@@ -278,7 +275,14 @@ internal object Video3dEvidenceReconstructor3250 {
         val holdStatus=MatOfByte();val holdErr=org.opencv.core.MatOfFloat()
         try {
             // Only source edge pixels inside the selected area are valid seeds.
-            edge.submat(roi).copyTo(mask.submat(roi))
+            val srcRoi3250=edge.submat(roi)
+            val dstRoi3250=mask.submat(roi)
+            try {
+                srcRoi3250.copyTo(dstRoi3250)
+            } finally {
+                srcRoi3250.release()
+                dstRoi3250.release()
+            }
             Imgproc.goodFeaturesToTrack(first,candidates,limit,.008,4.0,mask)
             val seeds=candidates.toArray()
             if(seeds.size<8)return emptyList()
