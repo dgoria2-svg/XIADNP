@@ -195,6 +195,7 @@ internal class Video3dControlledWindow3250(private val stage3250: String) {
                 .put("illuminationMode","CAMERAX_CONTINUOUS_LED_TORCH")
                 .put("torchRequiredForBothStages",true)
                 .put("torchOnConfirmedBeforeWindow",true)
+                .put("illuminationCompleted",s3250.illuminationCompleted3250)
                 .put("torchWarmupMs",120)
                 .put("torchOnMaximumMs",1400)
                 .put("flashStillAfterTorchOff",true)
@@ -332,7 +333,8 @@ internal class Video3dControlledWindow3250(private val stage3250: String) {
     }
     data class Session3250(
         val stage3250:String,val startedAt3250:Long,val endedAt3250:Long,
-        val frames3250:List<Frame3250>,val landmarks3250:List<Landmark3250>
+        val frames3250:List<Frame3250>,val landmarks3250:List<Landmark3250>,
+        val illuminationCompleted3250:Boolean
     )
 
     private val lock3250=Any()
@@ -487,11 +489,11 @@ internal class Video3dControlledWindow3250(private val stage3250: String) {
             )
         }
     }
-    fun finish3250():Session3250=synchronized(lock3250) {
+    fun finish3250(illuminationCompleted3250:Boolean=true):Session3250=synchronized(lock3250) {
         running3250=false
         val end3250=SystemClock.uptimeMillis()
         val result3250=Session3250(stage3250,started3250,end3250,
-            captured3250.toList(),measurements3250.toList())
+            captured3250.toList(),measurements3250.toList(),illuminationCompleted3250)
         captured3250.clear();measurements3250.clear()
         Log.i(TAG3250,"stage=STOP mode=$stage3250 elapsedMs=${end3250-started3250} "+
             "frames=${result3250.frames3250.size} landmarkSamples=${result3250.landmarks3250.size} "+
