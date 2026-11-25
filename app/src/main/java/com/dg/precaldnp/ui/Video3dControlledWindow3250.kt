@@ -341,13 +341,14 @@ internal class Video3dControlledWindow3250(private val stage3250: String) {
         val w3250=image3250.width.toFloat()
         val h3250=image3250.height.toFloat()
         val rotation3250=((image3250.imageInfo.rotationDegrees%360)+360)%360
+        if(rotation3250 !in listOf(0,90,180,270))return null
         fun oriented3250(x3250:Float,y3250:Float):Pair<Double,Double> =
             when(rotation3250) {
                 0 -> x3250.toDouble() to y3250.toDouble()
                 90 -> (h3250-y3250).toDouble() to x3250.toDouble()
                 180 -> (w3250-x3250).toDouble() to (h3250-y3250).toDouble()
                 270 -> y3250.toDouble() to (w3250-x3250).toDouble()
-                else -> return null
+                else -> x3250.toDouble() to y3250.toDouble()
             }
         val c3250=oriented3250(pts3250[0],pts3250[1])
         val a3250=oriented3250(pts3250[2],pts3250[3])
