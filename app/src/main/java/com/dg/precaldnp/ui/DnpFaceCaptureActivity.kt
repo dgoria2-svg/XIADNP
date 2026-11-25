@@ -426,7 +426,7 @@ class DnpFaceCaptureActivity : ComponentActivity() {
         faceVideo3dEndCallback3250?.let { previewView.removeCallbacks(it) }
         faceVideo3dEndCallback3250=null
         if(faceVideo3dPending3250) {
-            val incomplete3250=faceVideo3dWindow3250.finish3250()
+            val incomplete3250=faceVideo3dWindow3250.finish3250(false)
             Log.w("VIDEO3D_CONTROL3250","stage=FACE_ABORT_ON_STOP frames=${incomplete3250.frames3250.size}")
         }
         faceVideo3dPending3250=false
@@ -1319,7 +1319,7 @@ class DnpFaceCaptureActivity : ComponentActivity() {
                         faceVideo3dPending3250=false
                         faceVideo3dEndCallback3250?.let { previewView.removeCallbacks(it) }
                         faceVideo3dEndCallback3250=null
-                        val failed3250=faceVideo3dWindow3250.finish3250()
+                        val failed3250=faceVideo3dWindow3250.finish3250(false)
                         if(failed3250.frames3250.isNotEmpty()) {
                             Video3dControlledWindow3250.exportAsync3250(this,failed3250)
                         }
