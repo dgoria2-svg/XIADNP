@@ -529,6 +529,11 @@ internal object Video3dEvidenceReconstructor3250 {
             val reconstruction=if(session.stage3250=="PRECAL")
                 estimatePrecal(session,allGray,allEdges,poses)
             else estimateFace(session,allGray,allEdges)
+            if(!session.illuminationCompleted3250) {
+                reconstruction.put("metricAccepted",false)
+                    .put("status","TORCH_ILLUMINATION_INCOMPLETE")
+                    .put("noMetricAuthority",true)
+            }
             report.put("reconstruction",reconstruction)
                 .put("status",reconstruction.optString("status"))
                 .put("wholeFrame3DReconstructed",false)
