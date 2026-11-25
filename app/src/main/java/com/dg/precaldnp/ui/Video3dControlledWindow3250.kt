@@ -305,7 +305,14 @@ internal class Video3dControlledWindow3250(private val stage3250: String) {
                     return JSONObject.NULL
                 return (y3250-x3250).toDouble()
             }
+            val startDistance3250=a3250.irisDepthHypothesisMm3250()
+            val endDistance3250=b3250.irisDepthHypothesisMm3250()
             return out3250.put("status","RELATIVE_FACE_POSE_OBSERVED")
+                .put("irisNominalDepthStartMm",startDistance3250 ?: JSONObject.NULL)
+                .put("irisNominalDepthEndMm",endDistance3250 ?: JSONObject.NULL)
+                .put("irisNominalDepthChangeMm",if(startDistance3250!=null&&endDistance3250!=null)
+                    endDistance3250-startDistance3250 else JSONObject.NULL)
+                .put("irisDepthMetricAuthority",false)
                 .put("irisMidpointImageMotionPx",faceShift3250)
                 .put("deltaYawDeg",delta3250(a3250.yawDeg3250,b3250.yawDeg3250))
                 .put("deltaPitchDeg",delta3250(a3250.pitchDeg3250,b3250.pitchDeg3250))
@@ -431,6 +438,15 @@ internal class Video3dControlledWindow3250(private val stage3250: String) {
         val leftZ3250:Float?,val rightZ3250:Float?,
         val fxPreviewPx3250:Double?,val fyPreviewPx3250:Double?
     ) {
+        /** Nominal 11.7 mm iris is an explicit model assumption, NOT Z truth. */
+        fun irisDepthHypothesisMm3250():Double? {
+            val fx3250=fxPreviewPx3250?.takeIf { it.isFinite() && it>0 } ?:return null
+            val diameters3250=listOfNotNull(
+                irisLeftDiameterPx3250?.takeIf { it.isFinite()&&it>1f }?.toDouble(),
+                irisRightDiameterPx3250?.takeIf { it.isFinite()&&it>1f }?.toDouble())
+            if(diameters3250.isEmpty())return null
+            return fx3250*11.7/(diameters3250.sum()/diameters3250.size)
+        }
         fun toJson3250():JSONObject=JSONObject()
             .put("uptimeMs",uptimeMs3250)
             .put("irisLeftPx",JSONArray().put(irisLeftX3250).put(irisLeftY3250))
@@ -444,6 +460,9 @@ internal class Video3dControlledWindow3250(private val stage3250: String) {
             .put("rightNormalizedZ",rightZ3250?.takeIf{it.isFinite()} ?: JSONObject.NULL)
             .put("fxPreviewPx",fxPreviewPx3250?.takeIf{it.isFinite()} ?: JSONObject.NULL)
             .put("fyPreviewPx",fyPreviewPx3250?.takeIf{it.isFinite()} ?: JSONObject.NULL)
+            .put("irisNominalDiameterMm",11.7)
+            .put("irisCameraDistanceHypothesisMm",irisDepthHypothesisMm3250() ?: JSONObject.NULL)
+            .put("irisHypothesisHasMetricAuthority",false)
             .put("normalizedZIsMetricMm",false)
     }
     data class Session3250(
