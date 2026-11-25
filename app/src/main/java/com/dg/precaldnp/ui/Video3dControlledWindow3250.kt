@@ -61,7 +61,7 @@ internal class Video3dControlledWindow3250(private val stage3250: String) {
                 try {
                     val link3250=save3250(appCtx3250,session3250)
                     Log.i(TAG3250,"stage=ARCHIVE_SAVED mode=${session3250.stage3250} "+
-                        "uri=$link frames=${session3250.frames3250.size} "+
+                        "uri=$link3250 frames=${session3250.frames3250.size} "+
                         "landmarkObservations=${session3250.landmarks3250.size} "+
                         "metricZ=false opticalMetricsChanged=false")
                 } catch(t3250:Throwable) {
