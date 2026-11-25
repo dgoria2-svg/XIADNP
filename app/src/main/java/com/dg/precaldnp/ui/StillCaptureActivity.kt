@@ -120,6 +120,12 @@ class StillCaptureActivity : ComponentActivity() {
     private var camera: Camera? = null
     private var captureRotationDegrees3250: Int = 0
     private var captureReady3250 = false
+    // Controlled PRECAL video: A4 metric plane remains the reference.
+    // No change to the physical FIL, original JPEG, or optical measurement.
+    private val precalVideo3dWindow3250=Video3dControlledWindow3250("PRECAL")
+    private var precalVideo3dPending3250=false
+    private var precalVideo3dReadyForStill3250=false
+    private var precalVideo3dEndCallback3250:Runnable?=null
     @Volatile private var captureBusy3250 = false
     @Volatile private var retryPending3250 = false
     private var autoArmed3250 = true
@@ -262,6 +268,15 @@ class StillCaptureActivity : ComponentActivity() {
         checkPermissionAndStart()
     }
     override fun onPause() {
+        precalVideo3dEndCallback3250?.let { tvHint.removeCallbacks(it) }
+        precalVideo3dEndCallback3250=null
+        if(precalVideo3dPending3250) {
+            val incomplete3250=precalVideo3dWindow3250.finish3250()
+            Log.w("VIDEO3D_CONTROL3250",
+                "stage=PRECAL_ABORT_ON_PAUSE frames=${incomplete3250.frames3250.size}")
+        }
+        precalVideo3dPending3250=false
+        precalVideo3dReadyForStill3250=false
         cancelAutoShot3250()
         super.onPause()
     }
@@ -484,7 +499,8 @@ class StillCaptureActivity : ComponentActivity() {
                     referenceRadiusBuffer3250 = {w3250,h3250->
                         nominalReferenceRadiusBuffer3250(w3250,h3250)
                     },
-                    shouldAnalyze3250 = { !captureBusy3250 && !retryPending3250 }
+                    shouldAnalyze3250 = { !captureBusy3250 && !retryPending3250 },
+                    onVideoFrame3250 = { image3250 -> precalVideo3dWindow3250.offer3250(image3250) }
                 ) { ready3250 ->
                     handleGuideReady3250(ready3250)
                 }
@@ -729,6 +745,36 @@ class StillCaptureActivity : ComponentActivity() {
             Log.w(TAG, "PRECAL_DUAL_BURST3250 autoFrontRejected=GUIDE_NOT_READY")
             return
         }
+        // Acquire 1s of analysis Y before firing the original flash-on burst.
+        // CameraX analyzer continues normally: never process 3D inside analyze().
+        if(precalVideo3dPending3250)return
+        if(!precalVideo3dReadyForStill3250) {
+            precalVideo3dPending3250=true
+            check(precalVideo3dWindow3250.begin3250()) {
+                "VIDEO3D_PRECAL_WINDOW_ALREADY_RUNNING"
+            }
+            tvHint.text="Video 3D Precal: 1 segundo (desplazar teléfono lateralmente)"
+            val done3250=Runnable {
+                precalVideo3dEndCallback3250=null
+                if(!precalVideo3dPending3250)return@Runnable
+                val session3250=precalVideo3dWindow3250.finish3250()
+                precalVideo3dPending3250=false
+                Video3dControlledWindow3250.exportAsync3250(this,session3250)
+                if(isFinishing || isDestroyed || imageCapture==null)return@Runnable
+                if(!manual3250 && !captureReady3250) {
+                    Log.w("VIDEO3D_CONTROL3250",
+                        "stage=PRECAL_STILL_SKIPPED reason=A4_GUIDE_LOST noFallback=true")
+                    resetCaptureGuide3250(true)
+                    return@Runnable
+                }
+                precalVideo3dReadyForStill3250=true
+                captureFrontAfterAlignment3250(trigger3250)
+            }
+            precalVideo3dEndCallback3250=done3250
+            tvHint.postDelayed(done3250,1000L)
+            return
+        }
+        precalVideo3dReadyForStill3250=false
         Log.i(TAG, "PRECAL_DUAL_BURST3250 frontRequested manual=$manual3250 " +
             "guideReady=$captureReady3250 validity=INDEPENDENT_PHOTO_GEOMETRY_REQUIRED")
         captureBusy3250 = true
@@ -2374,6 +2420,7 @@ private class Guide75Analyzer(
     private val previewView: PreviewView,
     private val referenceRadiusBuffer3250: (Int,Int)->Float?,
     private val shouldAnalyze3250: () -> Boolean,
+    private val onVideoFrame3250: (ImageProxy) -> Unit,
     private val onReady3250: (Boolean) -> Unit
 ) : ImageAnalysis.Analyzer {
 
@@ -2413,6 +2460,8 @@ private class Guide75Analyzer(
         var houghRoi3250: Mat? = null
 
         try {
+            // One Y-plane copy only during the 1s capture window.
+            onVideoFrame3250(image)
 
             if (image.format != ImageFormat.YUV_420_888) {
                 tracker3250.reset3250("UNSUPPORTED_FRAME")
