@@ -1305,9 +1305,15 @@ class DnpFaceCaptureActivity : ComponentActivity() {
                 onFailure3250={ reason3250 ->
                     if(faceVideo3dPending3250) {
                         faceVideo3dPending3250=false
+                        faceVideo3dEndCallback3250?.let { previewView.removeCallbacks(it) }
+                        faceVideo3dEndCallback3250=null
+                        val failed3250=faceVideo3dWindow3250.finish3250()
+                        if(failed3250.frames3250.isNotEmpty()) {
+                            Video3dControlledWindow3250.exportAsync3250(this,failed3250)
+                        }
                         Log.e("VIDEO3D_CONTROL3250",
-                            "stage=FACE_LIT_VIDEO_ABORTED reason=$reason3250")
-                        tvInfo.text="Video 3D no disponible: linterna falló ($reason3250)"
+                            "stage=FACE_LIT_VIDEO_ABORTED reason=$reason3250 frames=${failed3250.frames3250.size}")
+                        tvInfo.text="Video 3D sin evidencia: linterna falló ($reason3250)"
                         resetAutoCapture3250("video3d_torch_failed")
                     }
                 }
