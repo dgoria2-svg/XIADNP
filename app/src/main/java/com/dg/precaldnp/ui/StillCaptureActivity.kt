@@ -276,7 +276,7 @@ class StillCaptureActivity : ComponentActivity() {
         precalVideo3dEndCallback3250?.let { tvHint.removeCallbacks(it) }
         precalVideo3dEndCallback3250=null
         if(precalVideo3dPending3250) {
-            val incomplete3250=precalVideo3dWindow3250.finish3250()
+            val incomplete3250=precalVideo3dWindow3250.finish3250(false)
             Log.w("VIDEO3D_CONTROL3250",
                 "stage=PRECAL_ABORT_ON_PAUSE frames=${incomplete3250.frames3250.size}")
         }
@@ -830,7 +830,7 @@ class StillCaptureActivity : ComponentActivity() {
                         precalVideo3dPending3250=false
                         precalVideo3dEndCallback3250?.let { tvHint.removeCallbacks(it) }
                         precalVideo3dEndCallback3250=null
-                        val failed3250=precalVideo3dWindow3250.finish3250()
+                        val failed3250=precalVideo3dWindow3250.finish3250(false)
                         if(failed3250.frames3250.isNotEmpty()) {
                             Video3dControlledWindow3250.exportAsync3250(this,failed3250)
                         }
