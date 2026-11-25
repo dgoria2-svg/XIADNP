@@ -146,6 +146,9 @@ class DnpFaceCaptureActivity : ComponentActivity() {
 
     // Independent 1-second Face video window; no change to FIL/DNP decisions.
     private val faceVideo3dWindow3250 = Video3dControlledWindow3250("FACE")
+    private val faceVideo3dTorch3250 by lazy(LazyThreadSafetyMode.NONE) {
+        Video3dTorchGuard3250("FACE",previewView)
+    }
     private var faceVideo3dPending3250 = false
     private var faceVideo3dReadyForStill3250 = false
     private var faceVideo3dEndCallback3250: Runnable? = null
@@ -419,6 +422,7 @@ class DnpFaceCaptureActivity : ComponentActivity() {
     }
 
     override fun onStop() {
+        faceVideo3dTorch3250.cancel3250("activity_stop")
         faceVideo3dEndCallback3250?.let { previewView.removeCallbacks(it) }
         faceVideo3dEndCallback3250=null
         if(faceVideo3dPending3250) {
@@ -1242,33 +1246,72 @@ class DnpFaceCaptureActivity : ComponentActivity() {
         if (!faceVideo3dReadyForStill3250) {
             if (busyCapture3250 || imageCapture==null || !hasCaptureHintForAuto3250()) return
             faceVideo3dPending3250=true
-            check(faceVideo3dWindow3250.begin3250()) {
-                "VIDEO3D_FACE_WINDOW_ALREADY_RUNNING"
-            }
-            tvInfo.text="Video 3D Face: 1 segundo (mover suavemente el teléfono)"
-            val done3250=Runnable {
-                faceVideo3dEndCallback3250=null
-                if(!faceVideo3dPending3250)return@Runnable
-                val session3250=faceVideo3dWindow3250.finish3250()
-                faceVideo3dPending3250=false
-                // Defer OpenCV/keyframe analysis until the still burst ends.
-                faceVideo3dPendingExport3250=session3250
-                if(isFinishing || isDestroyed || imageCapture==null) return@Runnable
-                if(!hasCaptureHintForAuto3250()) {
-                    Log.w("VIDEO3D_CONTROL3250",
-                        "stage=FACE_STILL_SKIPPED reason=LANDMARK_BOX_LOST noFallback=true")
-                    faceVideo3dPendingExport3250?.let { sessionToSave3250 ->
-                        faceVideo3dPendingExport3250=null
-                        Video3dControlledWindow3250.exportAsync3250(this,sessionToSave3250)
+            tvInfo.text="Video 3D Face: encendiendo linterna"
+            faceVideo3dTorch3250.start3250(
+                cameraInput3250=camera,
+                onReady3250={
+                    if(!faceVideo3dPending3250||isFinishing||isDestroyed) {
+                        faceVideo3dTorch3250.cancel3250("face_not_active")
+                    } else {
+                        check(faceVideo3dWindow3250.begin3250()) {
+                            "VIDEO3D_FACE_WINDOW_ALREADY_RUNNING"
+                        }
+                        tvInfo.text="Video 3D Face: 1 segundo con linterna encendida"
+                        val done3250=Runnable {
+                            faceVideo3dEndCallback3250=null
+                            if(faceVideo3dPending3250) {
+                                val session3250=faceVideo3dWindow3250.finish3250()
+                                faceVideo3dPendingExport3250=session3250
+                                faceVideo3dTorch3250.finish3250(
+                                    onOff3250={
+                                        faceVideo3dPending3250=false
+                                        if(isFinishing||isDestroyed||imageCapture==null) {
+                                            faceVideo3dPendingExport3250?.let {
+                                                faceVideo3dPendingExport3250=null
+                                                Video3dControlledWindow3250.exportAsync3250(this,it)
+                                            }
+                                        } else {
+                                            faceVideo3dReadyForStill3250=true
+                                            if(!hasCaptureHintForAuto3250()) {
+                                                // No second exposure during head drift.
+                                                // Keep the light-acquired evidence and
+                                                // resume the normal auto-capture gate.
+                                                Log.w("VIDEO3D_CONTROL3250",
+                                                    "stage=FACE_WAIT_LANDMARK_GUIDE_AFTER_LIT_VIDEO")
+                                                resetAutoCapture3250("video3d_guide_lost")
+                                            } else {
+                                                startBurstAndMeasure3250()
+                                            }
+                                        }
+                                    },
+                                    onOffFailed3250={ reason3250 ->
+                                        faceVideo3dPending3250=false
+                                        Log.e("VIDEO3D_CONTROL3250",
+                                            "stage=FACE_BURST_BLOCKED torchOffUnconfirmed=$reason3250")
+                                        faceVideo3dPendingExport3250?.let {
+                                            faceVideo3dPendingExport3250=null
+                                            Video3dControlledWindow3250.exportAsync3250(this,it)
+                                        }
+                                        tvInfo.text="Error: no se pudo apagar la linterna del video"
+                                        resetAutoCapture3250("video3d_torch_off_failed")
+                                    }
+                                )
+                            }
+                        }
+                        faceVideo3dEndCallback3250=done3250
+                        previewView.postDelayed(done3250,1000L)
                     }
-                    resetAutoCapture3250("video3d_box_lost")
-                    return@Runnable
+                },
+                onFailure3250={ reason3250 ->
+                    if(faceVideo3dPending3250) {
+                        faceVideo3dPending3250=false
+                        Log.e("VIDEO3D_CONTROL3250",
+                            "stage=FACE_LIT_VIDEO_ABORTED reason=$reason3250")
+                        tvInfo.text="Video 3D no disponible: linterna falló ($reason3250)"
+                        resetAutoCapture3250("video3d_torch_failed")
+                    }
                 }
-                faceVideo3dReadyForStill3250=true
-                startBurstAndMeasure3250()
-            }
-            faceVideo3dEndCallback3250=done3250
-            previewView.postDelayed(done3250,1000L)
+            )
             return
         }
         faceVideo3dReadyForStill3250=false
