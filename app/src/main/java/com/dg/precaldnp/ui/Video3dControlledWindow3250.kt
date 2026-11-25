@@ -15,7 +15,11 @@ import com.dg.precaldnp.vision.DnpMeasurementResult3250
 import com.dg.precaldnp.vision.TemplateGeometryRectifier3250
 import org.json.JSONArray
 import org.json.JSONObject
+import org.opencv.calib3d.Calib3d
 import org.opencv.core.CvType
+import org.opencv.core.MatOfDouble
+import org.opencv.core.MatOfPoint3f
+import org.opencv.core.Point3
 import org.opencv.core.Mat
 import org.opencv.core.MatOfByte
 import org.opencv.core.MatOfFloat
@@ -187,7 +191,8 @@ internal class Video3dControlledWindow3250(private val stage3250: String) {
                     .put("width",frame3250.width3250)
                     .put("height",frame3250.height3250)
                     .put("rotationDegrees",frame3250.rotation3250)
-                    .put("format","GRAY8_BUFFER_Y_UNROTATED"))
+                    .put("format","GRAY8_BUFFER_Y_UNROTATED")
+                    .put("orientedIntrinsics",frame3250.kOriented3250?.toJson3250() ?: JSONObject.NULL))
             }
             val poses3250=JSONArray()
             for(p3250 in s3250.landmarks3250)poses3250.put(p3250.toJson3250())
@@ -265,10 +270,20 @@ internal class Video3dControlledWindow3250(private val stage3250: String) {
         }
     }
 
+    data class SensorIntrinsics3250(
+        val fx3250:Double,val fy3250:Double,val cx3250:Double,val cy3250:Double
+    )
+    data class OrientedIntrinsics3250(
+        val fx3250:Double,val fy3250:Double,val cx3250:Double,val cy3250:Double
+    ) {
+        fun toJson3250():JSONObject=JSONObject()
+            .put("fx",fx3250).put("fy",fy3250).put("cx",cx3250).put("cy",cy3250)
+    }
     data class Frame3250(
         val uptimeMs3250:Long,val sensorNs3250:Long,
         val width3250:Int,val height3250:Int,val rotation3250:Int,
-        val gray3250:ByteArray
+        val gray3250:ByteArray,
+        val kOriented3250:OrientedIntrinsics3250?=null
     )
     data class Landmark3250(
         val uptimeMs3250:Long,val irisLeftX3250:Float,val irisLeftY3250:Float,
@@ -313,7 +328,41 @@ internal class Video3dControlledWindow3250(private val stage3250: String) {
             "source=CameraX_ImageAnalysis metricAuthority=false")
         true
     }
-    fun offer3250(image3250:ImageProxy) {
+    private fun cameraK3250(image3250:ImageProxy,s3250:SensorIntrinsics3250?):OrientedIntrinsics3250? {
+        if(s3250==null || listOf(s3250.fx3250,s3250.fy3250,
+                s3250.cx3250,s3250.cy3250).any{!it.isFinite()} ||
+            s3250.fx3250<=0 || s3250.fy3250<=0) return null
+        val pts3250=floatArrayOf(
+            s3250.cx3250.toFloat(),s3250.cy3250.toFloat(),
+            (s3250.cx3250+s3250.fx3250).toFloat(),s3250.cy3250.toFloat(),
+            s3250.cx3250.toFloat(),(s3250.cy3250+s3250.fy3250).toFloat())
+        image3250.imageInfo.sensorToBufferTransformMatrix.mapPoints(pts3250)
+        if(pts3250.any{!it.isFinite()})return null
+        val w3250=image3250.width.toFloat()
+        val h3250=image3250.height.toFloat()
+        val rotation3250=((image3250.imageInfo.rotationDegrees%360)+360)%360
+        fun oriented3250(x3250:Float,y3250:Float):Pair<Double,Double> =
+            when(rotation3250) {
+                0 -> x3250.toDouble() to y3250.toDouble()
+                90 -> (h3250-y3250).toDouble() to x3250.toDouble()
+                180 -> (w3250-x3250).toDouble() to (h3250-y3250).toDouble()
+                270 -> y3250.toDouble() to (w3250-x3250).toDouble()
+                else -> return null
+            }
+        val c3250=oriented3250(pts3250[0],pts3250[1])
+        val a3250=oriented3250(pts3250[2],pts3250[3])
+        val b3250=oriented3250(pts3250[4],pts3250[5])
+        val fx3250=if(rotation3250==0||rotation3250==180)
+            kotlin.math.hypot(a3250.first-c3250.first,a3250.second-c3250.second)
+            else kotlin.math.hypot(b3250.first-c3250.first,b3250.second-c3250.second)
+        val fy3250=if(rotation3250==0||rotation3250==180)
+            kotlin.math.hypot(b3250.first-c3250.first,b3250.second-c3250.second)
+            else kotlin.math.hypot(a3250.first-c3250.first,a3250.second-c3250.second)
+        if(fx3250<=0 || fy3250<=0 || !fx3250.isFinite() || !fy3250.isFinite())return null
+        return OrientedIntrinsics3250(fx3250,fy3250,c3250.first,c3250.second)
+    }
+
+    fun offer3250(image3250:ImageProxy,sensorK3250:SensorIntrinsics3250?=null) {
         if(!running3250)return
         val now3250=SystemClock.uptimeMillis()
         synchronized(lock3250) {
@@ -337,7 +386,8 @@ internal class Video3dControlledWindow3250(private val stage3250: String) {
                 data3250[y*w3250+x]=buffer3250.get(at3250)
             }
             captured3250+=Frame3250(now3250,image3250.imageInfo.timestamp,w3250,h3250,
-                image3250.imageInfo.rotationDegrees,data3250)
+                image3250.imageInfo.rotationDegrees,data3250,
+                cameraK3250(image3250,sensorK3250))
         }
     }
     fun faceLandmarks3250(
