@@ -498,6 +498,25 @@ internal class Video3dControlledWindow3250(private val stage3250: String) {
             kotlin.math.hypot(b3250.first-c3250.first,b3250.second-c3250.second)
             else kotlin.math.hypot(a3250.first-c3250.first,a3250.second-c3250.second)
         if(fx3250<=0 || fy3250<=0 || !fx3250.isFinite() || !fy3250.isFinite())return null
+        val orientedW3250=if(rotation3250==90||rotation3250==270)h3250.toDouble()
+            else w3250.toDouble()
+        val orientedH3250=if(rotation3250==90||rotation3250==270)w3250.toDouble()
+            else h3250.toDouble()
+        if(c3250.first !in 0.0..orientedW3250 ||
+            c3250.second !in 0.0..orientedH3250)return null
+        // The standard pinhole K requires orthogonal, axis-aligned buffer
+        // axes after rotation; reject unsupported transforms instead of
+        // incorrectly manufacturing a metric pose from their norms.
+        val ax3250=(a3250.first-c3250.first) to (a3250.second-c3250.second)
+        val by3250=(b3250.first-c3250.first) to (b3250.second-c3250.second)
+        val skew3250=kotlin.math.abs(ax3250.first*by3250.first+
+            ax3250.second*by3250.second)/(fx3250*fy3250)
+        val cross3250=if(rotation3250==0||rotation3250==180)
+            kotlin.math.max(kotlin.math.abs(ax3250.second/fx3250),
+                kotlin.math.abs(by3250.first/fy3250))
+            else kotlin.math.max(kotlin.math.abs(ax3250.first/fy3250),
+                kotlin.math.abs(by3250.second/fx3250))
+        if(skew3250>0.002 || cross3250>0.002)return null
         return OrientedIntrinsics3250(fx3250,fy3250,c3250.first,c3250.second)
     }
 
