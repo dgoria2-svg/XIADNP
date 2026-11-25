@@ -2,6 +2,9 @@ package com.dg.precaldnp.ui
 
 import android.content.ContentValues
 import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.Color
+import android.graphics.Matrix
 import android.os.Environment
 import android.os.SystemClock
 import android.provider.MediaStore
@@ -9,6 +12,7 @@ import android.util.Log
 import androidx.camera.core.ImageProxy
 import com.dg.precaldnp.vision.FaceDepthAudit3250
 import com.dg.precaldnp.vision.DnpMeasurementResult3250
+import com.dg.precaldnp.vision.TemplateGeometryRectifier3250
 import org.json.JSONArray
 import org.json.JSONObject
 import org.opencv.core.CvType
@@ -118,6 +122,61 @@ internal class Video3dControlledWindow3250(private val stage3250: String) {
                 status3250.release();error3250.release()
             }
         }
+        /**
+         * Controlled A4 reference audit on only 3 keyframes, OFF camera thread.
+         * The frame resolution can be insufficient: report that explicitly.
+         * Detection is not yet a 3D calibration or triangulation.
+         */
+        private fun a4Markers3250(session3250:Session3250):JSONArray {
+            val result3250=JSONArray()
+            if(session3250.stage3250!="PRECAL" || session3250.frames3250.isEmpty())
+                return result3250
+            val count3250=session3250.frames3250.size
+            val samples3250=listOf(0,count3250/2,count3250-1).distinct()
+            for(index3250 in samples3250) {
+                val f3250=session3250.frames3250[index3250]
+                val record3250=JSONObject().put("frameIndex",index3250)
+                    .put("planeReference","PRINTED_A4_150MM_MARKER_SPAN")
+                    .put("metricCameraPoseSolved",false)
+                val argb3250=IntArray(f3250.gray3250.size) { i3250 ->
+                    val y3250=f3250.gray3250[i3250].toInt() and 255
+                    Color.rgb(y3250,y3250,y3250)
+                }
+                val src3250=Bitmap.createBitmap(argb3250,f3250.width3250,
+                    f3250.height3250,Bitmap.Config.ARGB_8888)
+                val rot3250=((f3250.rotation3250%360)+360)%360
+                val oriented3250=if(rot3250==0)src3250 else Bitmap.createBitmap(
+                    src3250,0,0,src3250.width,src3250.height,
+                    Matrix().apply { postRotate(rot3250.toFloat()) },true)
+                try {
+                    val g3250=TemplateGeometryRectifier3250.rectify(oriented3250)
+                    try {
+                        record3250.put("markersDetected",g3250.ok)
+                            .put("status",g3250.reason)
+                            .put("decodedSize",JSONArray().put(oriented3250.width)
+                                .put(oriented3250.height))
+                            .put("markerCentersPx",JSONArray().apply {
+                                for(p3250 in g3250.markerCentersOriginal)
+                                    put(JSONArray().put(p3250.x).put(p3250.y))
+                            })
+                            .put("pxPerMmPaperOnly",if(g3250.ok && g3250.pxPerMmUsed.isFinite())
+                                g3250.pxPerMmUsed else JSONObject.NULL)
+                    } finally {
+                        g3250.homography?.release()
+                        g3250.rectifiedBitmap?.recycle()
+                    }
+                } catch(t3250:Throwable) {
+                    record3250.put("markersDetected",false)
+                        .put("status","DETECTOR_FAILED_${t3250.javaClass.simpleName}")
+                        .put("error",t3250.message ?: "unknown")
+                } finally {
+                    if(oriented3250!==src3250)oriented3250.recycle()
+                    src3250.recycle()
+                }
+                result3250.put(record3250)
+            }
+            return result3250
+        }
         private fun save3250(ctx3250:Context,s3250:Session3250):String {
             val rows3250=JSONArray()
             for((index3250,frame3250) in s3250.frames3250.withIndex()) {
@@ -168,6 +227,7 @@ internal class Video3dControlledWindow3250(private val stage3250: String) {
                 .put("frames",rows3250)
                 .put("landmarks",poses3250)
                 .put("imageMotionDiagnostic",pairs3250)
+                .put("a4MarkerAudit",a4Markers3250(s3250))
             val filename3250="VIDEO3D_${s3250.stage3250}_${System.currentTimeMillis()}.zip"
             val values3250=ContentValues().apply {
                 put(MediaStore.MediaColumns.DISPLAY_NAME,filename3250)
