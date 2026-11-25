@@ -519,10 +519,21 @@ internal class Video3dControlledWindow3250(private val stage3250: String) {
                 pixelStride3250<1 || stride3250< w3250)return
             val data3250=ByteArray(w3250*h3250)
             val limit3250=buffer3250.limit()
-            for(y in 0 until h3250)for(x in 0 until w3250) {
-                val at3250=y*stride3250+x*pixelStride3250
-                if(at3250>=limit3250)return
-                data3250[y*w3250+x]=buffer3250.get(at3250)
+            // Common YUV layout: bulk-copy one row instead of 307k indexed
+            // ByteBuffer reads per frame. Sensor padding is never included.
+            if(pixelStride3250==1) {
+                for(y in 0 until h3250) {
+                    val from3250=y*stride3250
+                    if(from3250+w3250>limit3250)return
+                    buffer3250.position(from3250)
+                    buffer3250.get(data3250,y*w3250,w3250)
+                }
+            } else {
+                for(y in 0 until h3250)for(x in 0 until w3250) {
+                    val at3250=y*stride3250+x*pixelStride3250
+                    if(at3250>=limit3250)return
+                    data3250[y*w3250+x]=buffer3250.get(at3250)
+                }
             }
             captured3250+=Frame3250(now3250,image3250.imageInfo.timestamp,w3250,h3250,
                 image3250.imageInfo.rotationDegrees,data3250,
