@@ -471,7 +471,7 @@ internal class Video3dControlledWindow3250(private val stage3250: String) {
     )
 
     private val lock3250=Any()
-    private var running3250=false
+    @Volatile private var running3250=false
     private var started3250=0L
     private val captured3250=ArrayList<Frame3250>(36)
     private val measurements3250=ArrayList<Landmark3250>(8)
