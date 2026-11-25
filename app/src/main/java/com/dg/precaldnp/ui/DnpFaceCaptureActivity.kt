@@ -149,7 +149,7 @@ class DnpFaceCaptureActivity : ComponentActivity() {
     private var faceVideo3dPending3250 = false
     private var faceVideo3dReadyForStill3250 = false
     private var faceVideo3dEndCallback3250: Runnable? = null
-    private var faceVideo3dPendingExport3250:Video3dControlledWindow3250.Session3250?=null
+    @Volatile private var faceVideo3dPendingExport3250:Video3dControlledWindow3250.Session3250?=null
 
     @Volatile
     private var busyCapture3250 = false
