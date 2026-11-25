@@ -149,6 +149,7 @@ class DnpFaceCaptureActivity : ComponentActivity() {
     private var faceVideo3dPending3250 = false
     private var faceVideo3dReadyForStill3250 = false
     private var faceVideo3dEndCallback3250: Runnable? = null
+    private var faceVideo3dPendingExport3250:Video3dControlledWindow3250.Session3250?=null
 
     @Volatile
     private var busyCapture3250 = false
@@ -426,6 +427,10 @@ class DnpFaceCaptureActivity : ComponentActivity() {
         }
         faceVideo3dPending3250=false
         faceVideo3dReadyForStill3250=false
+        faceVideo3dPendingExport3250?.let { session3250 ->
+            faceVideo3dPendingExport3250=null
+            Video3dControlledWindow3250.exportAsync3250(this,session3250)
+        }
         super.onStop()
         stopTorchFill3250("activity_stop")
         resetAutoCapture3250("activity_stop")
@@ -1246,7 +1251,8 @@ class DnpFaceCaptureActivity : ComponentActivity() {
                 if(!faceVideo3dPending3250)return@Runnable
                 val session3250=faceVideo3dWindow3250.finish3250()
                 faceVideo3dPending3250=false
-                Video3dControlledWindow3250.exportAsync3250(this,session3250)
+                // Defer OpenCV/keyframe analysis until the still burst ends.
+                faceVideo3dPendingExport3250=session3250
                 if(isFinishing || isDestroyed || imageCapture==null) return@Runnable
                 if(!hasCaptureHintForAuto3250()) {
                     Log.w("VIDEO3D_CONTROL3250",
@@ -1365,6 +1371,10 @@ class DnpFaceCaptureActivity : ComponentActivity() {
 
                 onAcquisitionFinished3250 = {
                     stopTorchFill3250("burst_acquisition_done")
+                    faceVideo3dPendingExport3250?.let { session3250 ->
+                        faceVideo3dPendingExport3250=null
+                        Video3dControlledWindow3250.exportAsync3250(this,session3250)
+                    }
                 },
 
                 cleanupTokens = { out ->
