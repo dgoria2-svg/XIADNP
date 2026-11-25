@@ -245,7 +245,7 @@ internal object Video3dEvidenceReconstructor3250 {
             k.fy3250*r[3]+k.cy3250*r[6],k.fy3250*r[4]+k.cy3250*r[7],
             k.fy3250*r[5]+k.cy3250*r[8],k.fy3250*t[1]+k.cy3250*t[2],
             r[6],r[7],r[8],t[2])
-        m.put(0,0,a)
+        m.put(0,0,*a)
         return m
     }
     private fun project(p:Pose,xyz:DoubleArray):Point? {
