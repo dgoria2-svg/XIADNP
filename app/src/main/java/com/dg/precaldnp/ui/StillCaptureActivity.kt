@@ -126,6 +126,7 @@ class StillCaptureActivity : ComponentActivity() {
     private var precalVideo3dPending3250=false
     private var precalVideo3dReadyForStill3250=false
     private var precalVideo3dEndCallback3250:Runnable?=null
+    private var precalVideo3dPendingExport3250:Video3dControlledWindow3250.Session3250?=null
     @Volatile private var captureBusy3250 = false
     @Volatile private var retryPending3250 = false
     private var autoArmed3250 = true
@@ -277,6 +278,10 @@ class StillCaptureActivity : ComponentActivity() {
         }
         precalVideo3dPending3250=false
         precalVideo3dReadyForStill3250=false
+        precalVideo3dPendingExport3250?.let { session3250 ->
+            precalVideo3dPendingExport3250=null
+            Video3dControlledWindow3250.exportAsync3250(this,session3250)
+        }
         cancelAutoShot3250()
         super.onPause()
     }
@@ -768,7 +773,8 @@ class StillCaptureActivity : ComponentActivity() {
                 if(!precalVideo3dPending3250)return@Runnable
                 val session3250=precalVideo3dWindow3250.finish3250()
                 precalVideo3dPending3250=false
-                Video3dControlledWindow3250.exportAsync3250(this,session3250)
+                // Do not compete with the three high-resolution flash stills.
+                precalVideo3dPendingExport3250=session3250
                 if(isFinishing || isDestroyed || imageCapture==null)return@Runnable
                 if(!manual3250 && !captureReady3250) {
                     Log.w("VIDEO3D_CONTROL3250",
@@ -849,6 +855,12 @@ class StillCaptureActivity : ComponentActivity() {
             // Cuando finaliza la rafaga, sustituir la vista activa
             // por la pantalla de espera mientras se rectifica y traza.
             onShotsTaken3250 = {
+                if(group3250=="front_on") {
+                    precalVideo3dPendingExport3250?.let { session3250 ->
+                        precalVideo3dPendingExport3250=null
+                        Video3dControlledWindow3250.exportAsync3250(this,session3250)
+                    }
+                }
                 runOnUiThread {
                     if (!isDestroyed && !isFinishing) {
                         showProcessing(true, getString(R.string.capture_processing))
