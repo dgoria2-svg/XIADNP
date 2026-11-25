@@ -123,6 +123,9 @@ class StillCaptureActivity : ComponentActivity() {
     // Controlled PRECAL video: A4 metric plane remains the reference.
     // No change to the physical FIL, original JPEG, or optical measurement.
     private val precalVideo3dWindow3250=Video3dControlledWindow3250("PRECAL")
+    private val precalVideo3dTorch3250 by lazy(LazyThreadSafetyMode.NONE) {
+        Video3dTorchGuard3250("PRECAL",tvHint)
+    }
     private var precalVideo3dPending3250=false
     private var precalVideo3dReadyForStill3250=false
     private var precalVideo3dEndCallback3250:Runnable?=null
@@ -269,6 +272,7 @@ class StillCaptureActivity : ComponentActivity() {
         checkPermissionAndStart()
     }
     override fun onPause() {
+        precalVideo3dTorch3250.cancel3250("activity_pause")
         precalVideo3dEndCallback3250?.let { tvHint.removeCallbacks(it) }
         precalVideo3dEndCallback3250=null
         if(precalVideo3dPending3250) {
@@ -759,38 +763,78 @@ class StillCaptureActivity : ComponentActivity() {
             Log.w(TAG, "PRECAL_DUAL_BURST3250 autoFrontRejected=GUIDE_NOT_READY")
             return
         }
-        // Acquire 1s of analysis Y before firing the original flash-on burst.
-        // CameraX analyzer continues normally: never process 3D inside analyze().
+        // Both Video3D stages require real, continuous torch illumination.
+        // Do not start frame acquisition before CameraX has confirmed torch ON.
+        // Release torch (future confirmed OFF) BEFORE FLASH_ON still requests.
         if(precalVideo3dPending3250)return
         if(!precalVideo3dReadyForStill3250) {
             precalVideo3dPending3250=true
-            check(precalVideo3dWindow3250.begin3250()) {
-                "VIDEO3D_PRECAL_WINDOW_ALREADY_RUNNING"
-            }
-            tvHint.text="Video 3D Precal: 1 segundo (desplazar teléfono lateralmente)"
-            val done3250=Runnable {
-                precalVideo3dEndCallback3250=null
-                if(!precalVideo3dPending3250)return@Runnable
-                val session3250=precalVideo3dWindow3250.finish3250()
-                precalVideo3dPending3250=false
-                // Do not compete with the three high-resolution flash stills.
-                precalVideo3dPendingExport3250=session3250
-                if(isFinishing || isDestroyed || imageCapture==null)return@Runnable
-                if(!manual3250 && !captureReady3250) {
-                    Log.w("VIDEO3D_CONTROL3250",
-                        "stage=PRECAL_STILL_SKIPPED reason=A4_GUIDE_LOST noFallback=true")
-                    precalVideo3dPendingExport3250?.let { sessionToSave3250 ->
-                        precalVideo3dPendingExport3250=null
-                        Video3dControlledWindow3250.exportAsync3250(this,sessionToSave3250)
+            tvHint.text="Video 3D Precal: encendiendo linterna"
+            precalVideo3dTorch3250.start3250(
+                cameraInput3250=camera,
+                onReady3250={
+                    if(!precalVideo3dPending3250||isFinishing||isDestroyed) {
+                        precalVideo3dTorch3250.cancel3250("precal_not_active")
+                    } else {
+                        check(precalVideo3dWindow3250.begin3250()) {
+                            "VIDEO3D_PRECAL_WINDOW_ALREADY_RUNNING"
+                        }
+                        tvHint.text="Video 3D Precal: 1 segundo con linterna encendida"
+                        val done3250=Runnable {
+                            precalVideo3dEndCallback3250=null
+                            if(precalVideo3dPending3250) {
+                                val session3250=precalVideo3dWindow3250.finish3250()
+                                precalVideo3dPendingExport3250=session3250
+                                precalVideo3dTorch3250.finish3250(
+                                    onOff3250={
+                                        precalVideo3dPending3250=false
+                                        if(isFinishing||isDestroyed||imageCapture==null) {
+                                            precalVideo3dPendingExport3250?.let {
+                                                precalVideo3dPendingExport3250=null
+                                                Video3dControlledWindow3250.exportAsync3250(this,it)
+                                            }
+                                        } else {
+                                            precalVideo3dReadyForStill3250=true
+                                            if(!manual3250&&!captureReady3250) {
+                                                // Loss of readiness under the torch must not
+                                                // silently validate or lose the FIL. Wait for
+                                                // the regular A4 guide to become ready again.
+                                                Log.w("VIDEO3D_CONTROL3250",
+                                                    "stage=PRECAL_WAIT_NEW_A4_GUIDE_AFTER_LIT_VIDEO")
+                                                resetCaptureGuide3250(true)
+                                            } else {
+                                                captureFrontAfterAlignment3250(trigger3250)
+                                            }
+                                        }
+                                    },
+                                    onOffFailed3250={ reason3250 ->
+                                        precalVideo3dPending3250=false
+                                        Log.e("VIDEO3D_CONTROL3250",
+                                            "stage=PRECAL_FLASH_BLOCKED torchOffUnconfirmed=$reason3250")
+                                        precalVideo3dPendingExport3250?.let {
+                                            precalVideo3dPendingExport3250=null
+                                            Video3dControlledWindow3250.exportAsync3250(this,it)
+                                        }
+                                        resetCaptureGuide3250(true)
+                                        tvHint.text="Error: no se pudo apagar la linterna antes del flash"
+                                    }
+                                )
+                            }
+                        }
+                        precalVideo3dEndCallback3250=done3250
+                        tvHint.postDelayed(done3250,1000L)
                     }
-                    resetCaptureGuide3250(true)
-                    return@Runnable
+                },
+                onFailure3250={ reason3250 ->
+                    if(precalVideo3dPending3250) {
+                        precalVideo3dPending3250=false
+                        Log.e("VIDEO3D_CONTROL3250",
+                            "stage=PRECAL_LIT_VIDEO_ABORTED reason=$reason3250")
+                        resetCaptureGuide3250(true)
+                        tvHint.text="Video 3D no disponible: linterna falló ($reason3250)"
+                    }
                 }
-                precalVideo3dReadyForStill3250=true
-                captureFrontAfterAlignment3250(trigger3250)
-            }
-            precalVideo3dEndCallback3250=done3250
-            tvHint.postDelayed(done3250,1000L)
+            )
             return
         }
         precalVideo3dReadyForStill3250=false
