@@ -532,14 +532,14 @@ internal object Video3dEvidenceReconstructor3250 {
             report.put("reconstruction",reconstruction)
                 .put("status",reconstruction.optString("status"))
                 .put("wholeFrame3DReconstructed",false)
-            Log.i(TAG,"stage=\${session.stage3250} result=\${reconstruction.optString("status")} "+
-                "edgeMaps=\${allEdges.size} a4Poses=\${poses.size} "+
-                "metricAccepted=\${reconstruction.optBoolean("metricAccepted",false)} "+
+            Log.i(TAG,"stage=${session.stage3250} result=${reconstruction.optString("status")} "+
+                "edgeMaps=${allEdges.size} a4Poses=${poses.size} "+
+                "metricAccepted=${reconstruction.optBoolean("metricAccepted",false)} "+
                 "officialDnpUnchanged=true")
             return report
         } catch(t:Throwable) {
-            Log.e(TAG,"stage=\${session.stage3250} phase=RECON_EXCEPTION cause=\${t.message}",t)
-            return report.put("status","RECON_EXCEPTION_\${t.javaClass.simpleName}")
+            Log.e(TAG,"stage=${session.stage3250} phase=RECON_EXCEPTION cause=${t.message}",t)
+            return report.put("status","RECON_EXCEPTION_${t.javaClass.simpleName}")
                 .put("error",t.message ?: "unknown")
                 .put("noSilentFallback",true)
         } finally {
