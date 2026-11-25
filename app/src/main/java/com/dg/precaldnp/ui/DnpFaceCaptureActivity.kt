@@ -144,6 +144,12 @@ class DnpFaceCaptureActivity : ComponentActivity() {
 
     private var frames3250 = 0
 
+    // Independent 1-second Face video window; no change to FIL/DNP decisions.
+    private val faceVideo3dWindow3250 = Video3dControlledWindow3250("FACE")
+    private var faceVideo3dPending3250 = false
+    private var faceVideo3dReadyForStill3250 = false
+    private var faceVideo3dEndCallback3250: Runnable? = null
+
     @Volatile
     private var busyCapture3250 = false
     private var torchFillActive3250 = false
@@ -412,6 +418,14 @@ class DnpFaceCaptureActivity : ComponentActivity() {
     }
 
     override fun onStop() {
+        faceVideo3dEndCallback3250?.let { previewView.removeCallbacks(it) }
+        faceVideo3dEndCallback3250=null
+        if(faceVideo3dPending3250) {
+            val incomplete3250=faceVideo3dWindow3250.finish3250()
+            Log.w("VIDEO3D_CONTROL3250","stage=FACE_ABORT_ON_STOP frames=${incomplete3250.frames3250.size}")
+        }
+        faceVideo3dPending3250=false
+        faceVideo3dReadyForStill3250=false
         super.onStop()
         stopTorchFill3250("activity_stop")
         resetAutoCapture3250("activity_stop")
@@ -487,6 +501,8 @@ class DnpFaceCaptureActivity : ComponentActivity() {
 
                 ia.setAnalyzer(analysisExecutor) { imageProxy ->
                     imageProxy.use {
+                        // Bounded Y-copy only, before the existing preview analyzer.
+                        faceVideo3dWindow3250.offer3250(imageProxy)
                         val now = SystemClock.uptimeMillis()
 
                         if (now - lastHintUiTs3250 >= 100L) {
@@ -990,6 +1006,12 @@ class DnpFaceCaptureActivity : ComponentActivity() {
                     bitmap = uprightNow3250,
                     timestampMs = timestampMs3250
                 ) ?: return
+            // Landmarks are observed only at the normal preview-probe cadence.
+            // They are timestamped, RELATIVE depth; never converted to mm here.
+            faceVideo3dWindow3250.faceLandmarks3250(
+                landmarkResult3250,timestampMs3250,
+                frameIntrinsics3250.fxPx3250,frameIntrinsics3250.fyPx3250
+            )
 
             val estimate3250 =
                 DnpDistanceProbeMath3250.estimateDistance3250(
@@ -1211,6 +1233,35 @@ class DnpFaceCaptureActivity : ComponentActivity() {
     // Burst + Measure
     // ============================================================
     private fun startBurstAndMeasure3250() {
+        if (faceVideo3dPending3250) return
+        if (!faceVideo3dReadyForStill3250) {
+            if (busyCapture3250 || imageCapture==null || !hasCaptureHintForAuto3250()) return
+            faceVideo3dPending3250=true
+            check(faceVideo3dWindow3250.begin3250()) {
+                "VIDEO3D_FACE_WINDOW_ALREADY_RUNNING"
+            }
+            tvInfo.text="Video 3D Face: 1 segundo (mover suavemente el teléfono)"
+            val done3250=Runnable {
+                faceVideo3dEndCallback3250=null
+                if(!faceVideo3dPending3250)return@Runnable
+                val session3250=faceVideo3dWindow3250.finish3250()
+                faceVideo3dPending3250=false
+                Video3dControlledWindow3250.exportAsync3250(this,session3250)
+                if(isFinishing || isDestroyed || imageCapture==null) return@Runnable
+                if(!hasCaptureHintForAuto3250()) {
+                    Log.w("VIDEO3D_CONTROL3250",
+                        "stage=FACE_STILL_SKIPPED reason=LANDMARK_BOX_LOST noFallback=true")
+                    resetAutoCapture3250("video3d_box_lost")
+                    return@Runnable
+                }
+                faceVideo3dReadyForStill3250=true
+                startBurstAndMeasure3250()
+            }
+            faceVideo3dEndCallback3250=done3250
+            previewView.postDelayed(done3250,1000L)
+            return
+        }
+        faceVideo3dReadyForStill3250=false
         val ic = imageCapture ?: return
         if (busyCapture3250) return
 
