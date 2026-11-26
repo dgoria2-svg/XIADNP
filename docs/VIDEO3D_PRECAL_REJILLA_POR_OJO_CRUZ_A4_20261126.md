@@ -8,10 +8,10 @@
 - Los cuatro cuadrados A4 y la cámara solo definen pose, perspectiva y plano Z=0.
 
 ## Defecto identificado y corregido
-El reconstructor anterior, en `estimatePrecal`, buscaba `goodFeaturesToTrack` en dos rectángulos **debajo** de los marcadores cuadrados inferiores. En la fotografía concreta, el armazón está **encima** de esos marcadores y las cruces están dentro de ambos aros. Por eso podía triangular impresiones y bordes de la hoja en lugar del aro.
+El reconstructor anterior, en `estimatePrecal`, buscaba `goodFeaturesToTrack` en dos rectángulos amplios **debajo** de los cuatro marcadores inferiores. La ubicación vertical del armazón **debajo de los marcadores** era correcta, pero esas ROI no estaban restringidas al borde interior y podían triangular rasgos ajenos al aro. El primer intento de rejilla también falló: buscaba las cruces en `v=.87`, **encima de la fila inferior de cuadrados**, cuando las cruces impresas reales están en el recuadro del armazón, **debajo de esa fila**.
 
 ## Nuevo diagnóstico, exclusivamente en VIDEO3D_PRECAL
-1. Se usa la geometría de los 4 marcadores solamente para buscar el vecindario aproximado de cada cruz del papel (`u=.26/.72`, `v=.87`, búsqueda +/-20 px, modelo de plantilla actual).
+1. Se usa la geometría de los 4 marcadores solamente para buscar el vecindario aproximado de cada cruz del papel (`u=.26/.72`, `v=1.47`, búsqueda +/-20 px, modelo de plantilla observado el 26/11/2026).
 2. Se acepta cada cruz **solo si se detectan ambas líneas oscuras ortogonales** sobre los píxeles observados. El candidato previsto no se sustituye silenciosamente si la detección falla.
 3. Desde **cada cruz aceptada** se hacen 18 barridos angulares independientes, de 20° de separación, hasta la **primera transición observada de claro a oscuro** compatible con el borde. Se guarda la ubicación de cada transición; no se importan radios del FIL.
 4. Si al menos 16 de 18 direcciones tienen evidencia, se compone una máscara de proximidad **exclusivamente en esos puntos observados**. La máscara se intersecta con el EdgeMap real del fotograma para acotar los puntos que Lucas–Kanade puede seguir. No se crean candidatos de contorno por interpolación.
