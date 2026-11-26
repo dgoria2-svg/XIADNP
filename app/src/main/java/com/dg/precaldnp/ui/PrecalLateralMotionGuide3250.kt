@@ -80,6 +80,7 @@ internal class PrecalLateralMotionGuide3250 {
         }
         if(obs3250==null) {
             lost3250++
+            consecutivePassed3250=0
             finalReason3250="A4_POSE_OR_LATERAL_HOUGH_MISSING"
             return@synchronized Update3250(null,null,
                 (maxValidX3250/TARGET_LATERAL_MM3250).coerceIn(0.0,1.0).toFloat(),
@@ -110,7 +111,7 @@ internal class PrecalLateralMotionGuide3250 {
             consecutivePassed3250+1 else 0
         reached3250=consecutivePassed3250>=2 && validPairs3250>=4
         finalReason3250=if(reached3250)"GUIDED_BASELINE_CONFIRMED" else reason3250
-        val progress3250=(max(0.0,dx3250)/TARGET_LATERAL_MM3250)
+        val progress3250=(maxValidX3250/TARGET_LATERAL_MM3250)
             .coerceIn(0.0,1.0).toFloat()
         val hint3250=when(reason3250) {
             "ROTATION_NOT_TRANSLATION" -> "No gires el teléfono: desplazalo a la derecha"
@@ -133,8 +134,8 @@ internal class PrecalLateralMotionGuide3250 {
             .put("cameraDeltaZmm",dz3250).put("rotationDeltaDeg",rot3250)
             .put("poseRmsePx",obs3250.poseRmsePx3250).put("valid",valid3250)
             .put("reason",finalReason3250))
-        Log.i(TAG3250,"phase=TRACK dxMm=%.2f dyMm=%.2f dzMm=%.2f rotDeg=%.2f "+
-            "valid=%s success=%s reason=%s".format(java.util.Locale.US,
+        Log.i(TAG3250,("phase=TRACK dxMm=%.2f dyMm=%.2f dzMm=%.2f rotDeg=%.2f "+
+            "valid=%s success=%s reason=%s").format(java.util.Locale.US,
                 dx3250,dy3250,dz3250,rot3250,valid3250,reached3250,finalReason3250))
         result3250
     }
