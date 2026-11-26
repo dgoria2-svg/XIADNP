@@ -447,12 +447,29 @@ object PrecalBurst3250 {
                                     geometry3250.pxPerMmUsed > 0.0
                                 ) {
                                     runCatching {
-                                        LightingQuality3250.measure(
-                                            bitmap3250 = rectified3250,
-                                            centerX3250 = center3250.x.toDouble(),
-                                            centerY3250 = center3250.y.toDouble(),
-                                            pxPerMm3250 = geometry3250.pxPerMmUsed
-                                        )
+                                        if(cfg3250.captureGroup3250=="fil_off") {
+                                            val score3250=com.dg.precaldnp.vision
+                                                .JugoprexFirstCaptureLightingQuality3250.measure(
+                                                    bitmap3250=rectified3250,
+                                                    centerX3250=center3250.x.toDouble(),
+                                                    centerY3250=center3250.y.toDouble(),
+                                                    pxPerMm3250=geometry3250.pxPerMmUsed
+                                                )
+                                            LightingQuality3250.Score3250(
+                                                score3250=score3250.score3250,
+                                                glareFraction3250=score3250.glareFraction3250,
+                                                maxGlareSpanMm3250=score3250.maxGlareSpanMm3250,
+                                                darkClipFraction3250=score3250.darkClipFraction3250,
+                                                contrast3250=score3250.contrast3250
+                                            )
+                                        } else {
+                                            LightingQuality3250.measure(
+                                                bitmap3250=rectified3250,
+                                                centerX3250=center3250.x.toDouble(),
+                                                centerY3250=center3250.y.toDouble(),
+                                                pxPerMm3250=geometry3250.pxPerMmUsed
+                                            )
+                                        }
                                     }.getOrNull()
                                 } else {
                                     null
