@@ -40,10 +40,15 @@ internal object PrecalCrossAnchoredRimGrid3250 {
         fun release3250(){ sourceMask3250?.release() }
     }
 
-    private fun sample3250(gray3250:Mat,x3250:Int,y3250:Int):Double? {
+    private data class Luma3250(
+        val width3250:Int,val height3250:Int,val bytes3250:ByteArray
+    )
+    private fun sample3250(luma3250:Luma3250,x3250:Int,y3250:Int):Double? {
         if(x3250<0 || y3250<0 ||
-            x3250>=gray3250.cols()||y3250>=gray3250.rows())return null
-        return gray3250.get(y3250,x3250)?.firstOrNull()
+            x3250>=luma3250.width3250||y3250>=luma3250.height3250)return null
+        // 8-bit unsigned luma copied once: no repeated OpenCV JNI reads.
+        return (luma3250.bytes3250[
+            y3250*luma3250.width3250+x3250].toInt() and 0xff).toDouble()
     }
 
     private fun bilinear3250(p3250:List<Point>,u3250:Double,v3250:Double):Point {
@@ -57,19 +62,19 @@ internal object PrecalCrossAnchoredRimGrid3250 {
         return Point(x3250,y3250)
     }
 
-    private fun crossScore3250(gray3250:Mat,x3250:Int,y3250:Int):Double {
+    private fun crossScore3250(luma3250:Luma3250,x3250:Int,y3250:Int):Double {
         // Orthogonal black strokes (the two PRINTED crosses).
         // Compare the 23 px vertical/horizontal center segments against
         // neighboring segments 6px to each side.
         var centralV3250=0.0;var neighborV3250=0.0
         var centralH3250=0.0;var neighborH3250=0.0
         for(d3250 in -11..11) {
-            val vc3250=sample3250(gray3250,x3250,y3250+d3250)?:return 0.0
-            val vl3250=sample3250(gray3250,x3250-6,y3250+d3250)?:return 0.0
-            val vr3250=sample3250(gray3250,x3250+6,y3250+d3250)?:return 0.0
-            val hc3250=sample3250(gray3250,x3250+d3250,y3250)?:return 0.0
-            val ht3250=sample3250(gray3250,x3250+d3250,y3250-6)?:return 0.0
-            val hb3250=sample3250(gray3250,x3250+d3250,y3250+6)?:return 0.0
+            val vc3250=sample3250(luma3250,x3250,y3250+d3250)?:return 0.0
+            val vl3250=sample3250(luma3250,x3250-6,y3250+d3250)?:return 0.0
+            val vr3250=sample3250(luma3250,x3250+6,y3250+d3250)?:return 0.0
+            val hc3250=sample3250(luma3250,x3250+d3250,y3250)?:return 0.0
+            val ht3250=sample3250(luma3250,x3250+d3250,y3250-6)?:return 0.0
+            val hb3250=sample3250(luma3250,x3250+d3250,y3250+6)?:return 0.0
             centralV3250+=vc3250
             neighborV3250+=(vl3250+vr3250)*.5
             centralH3250+=hc3250
@@ -79,13 +84,13 @@ internal object PrecalCrossAnchoredRimGrid3250 {
             (neighborH3250-centralH3250)/23.0)
     }
 
-    private fun findCross3250(gray3250:Mat,pred3250:Point):Pair<Point,Double>? {
+    private fun findCross3250(luma3250:Luma3250,pred3250:Point):Pair<Point,Double>? {
         val x3250=pred3250.x.roundToInt()
         val y3250=pred3250.y.roundToInt()
         var bestScore3250=0.0;var best3250:Point?=null
         for(yy3250 in (y3250-20)..(y3250+20)) {
             for(xx3250 in (x3250-20)..(x3250+20)) {
-                val score3250=crossScore3250(gray3250,xx3250,yy3250)
+                val score3250=crossScore3250(luma3250,xx3250,yy3250)
                 if(score3250>bestScore3250) {
                     bestScore3250=score3250
                     best3250=Point(xx3250.toDouble(),yy3250.toDouble())
@@ -99,10 +104,10 @@ internal object PrecalCrossAnchoredRimGrid3250 {
     }
 
     private fun observedRimPoint3250(
-        gray3250:Mat,cross3250:Point,ang3250:Double,maxRadius3250:Int
+        luma3250:Luma3250,cross3250:Point,ang3250:Double,maxRadius3250:Int
     ):Point? {
         val dx3250=cos(ang3250);val dy3250=sin(ang3250)
-        fun sampleR3250(r3250:Int):Double?=sample3250(gray3250,
+        fun sampleR3250(r3250:Int):Double?=sample3250(luma3250,
             (cross3250.x+dx3250*r3250).roundToInt(),
             (cross3250.y+dy3250*r3250).roundToInt())
         for(r3250 in 18..(maxRadius3250-5)) {
@@ -122,6 +127,15 @@ internal object PrecalCrossAnchoredRimGrid3250 {
 
     fun observe3250(gray3250:Mat,markerCenters3250:List<Point>):List<Eye3250> {
         if(markerCenters3250.size!=4)return emptyList()
+        require(gray3250.type()==CvType.CV_8UC1) {
+            "PRECAL_CROSS_GRID_REQUIRES_8BIT_LUMA"
+        }
+        val bytes3250=ByteArray(gray3250.rows()*gray3250.cols())
+        val copied3250=gray3250.get(0,0,bytes3250)
+        require(copied3250==bytes3250.size) {
+            "PRECAL_CROSS_GRID_INCOMPLETE_LUMA_COPY"
+        }
+        val luma3250=Luma3250(gray3250.cols(),gray3250.rows(),bytes3250)
         val span3250=(
             (markerCenters3250[1].x-markerCenters3250[0].x)+
             (markerCenters3250[2].x-markerCenters3250[3].x))*.5
@@ -133,11 +147,11 @@ internal object PrecalCrossAnchoredRimGrid3250 {
         )
         return anchors3250.map{(name3250,u3250)->
             val predicted3250=bilinear3250(markerCenters3250,u3250,.87)
-            val detected3250=findCross3250(gray3250,predicted3250)
+            val detected3250=findCross3250(luma3250,predicted3250)
             val realCross3250=detected3250?.first
             val rim3250=if(realCross3250==null)emptyList() else
                 (0 until 18).mapNotNull{ i3250->
-                    observedRimPoint3250(gray3250,realCross3250,
+                    observedRimPoint3250(luma3250,realCross3250,
                         i3250*Math.PI/9.0,maxRadius3250)
                 }
             val mask3250=if(rim3250.size>=16) {
