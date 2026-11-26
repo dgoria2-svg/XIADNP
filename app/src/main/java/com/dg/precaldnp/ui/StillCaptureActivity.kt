@@ -849,7 +849,7 @@ class StillCaptureActivity : ComponentActivity() {
                             "VIDEO3D_PRECAL_WINDOW_ALREADY_RUNNING"
                         }
                         precalLateralMotion3250.begin3250()
-                        tvHint.text="Precal 3D: mové a la derecha, siguiendo los 2 círculos"
+                        tvHint.text="Precal 3D: mantené el A4 y ambos círculos visibles"
                         val done3250=Runnable {
                             precalVideo3dEndCallback3250=null
                             if(precalVideo3dPending3250) {
