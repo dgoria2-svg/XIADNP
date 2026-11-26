@@ -61,7 +61,13 @@ internal object Video3dEvidenceReconstructor3250 {
     ) {
         val z:Double get()=xyzPaperMm[2]
     }
-    private data class Track(val a:Point,val b:Point,val hold:Point,val fbError:Double)
+    private data class Track(
+        val a:Point,val b:Point,val hold:Point,val fbError:Double,
+        val rimRayIndex3250:Int?=null,
+        val paperPlanarResidualPx3250:Double=Double.NaN,
+        val gradientStrength3250:Double=Double.NaN,
+        val gradientOrientationAgreement3250:Double=Double.NaN
+    )
     private fun jsonNumber(v:Double):Any=if(v.isFinite())v else JSONObject.NULL
     private fun median(a:List<Double>):Double {
         if(a.isEmpty())return Double.NaN
@@ -584,10 +590,21 @@ internal object Video3dEvidenceReconstructor3250 {
             for(i in 0..1) {
                 val eye3250=gridEyes3250.getOrNull(i)
                 val t=if(eye3250?.gridReady3250==true) {
-                    tracks(raw[first.index],raw[last.index],
-                        raw[mid.index],edge[first.index],
-                        checkNotNull(eye3250.sourceRoi3250),320,
-                        checkNotNull(eye3250.sourceMask3250))
+                    PrecalGradientGuidedRimTracking3250.follow3250(
+                        raw[first.index],raw[last.index],raw[mid.index],
+                        first.markerCenters,last.markerCenters,mid.markerCenters,
+                        eye3250.observedBoundary3250,
+                        eye3250.observedRayIndices3250
+                    ).map { observed3250 ->
+                        Track(observed3250.firstPx3250,
+                            observed3250.lastPx3250,
+                            observed3250.holdPx3250,
+                            observed3250.forwardBackwardErrorPx3250,
+                            observed3250.rayIndex3250,
+                            observed3250.paperPlanarPredictionResidualPx3250,
+                            observed3250.minimumGradientMagnitude3250,
+                            observed3250.minimumOrientationAgreement3250)
+                    }
                 } else emptyList()
                 val hit=triangle(first,last,mid,t)
                 totalAccepted+=hit.size
@@ -606,8 +623,18 @@ internal object Video3dEvidenceReconstructor3250 {
                 val eyePointAudits3250=JSONArray()
                 for((trackIndex3250,track3250) in t.withIndex()) {
                     val candidate3250=hitByIndex3250[trackIndex3250]
-                    val id3250=eyePrefix3250+"%02d".format(trackIndex3250+1)
+                    val rimRay3250=track3250.rimRayIndex3250
+                    val id3250=eyePrefix3250+"%02d".format(
+                        (rimRay3250?:trackIndex3250)+1)
                     val xyz3250=candidate3250?.xyzPaperMm
+                    // Ray through ACTUAL photographed rim pixel to the
+                    // paper plane. This is NOT an observed FIL vertex:
+                    // measure perspective shift separately from a future
+                    // FIL-to-rim matching.
+                    val paperRay3250=paperPointFromPixel3250(
+                        first,track3250.a)
+                    val xShift3250=if(xyz3250==null||paperRay3250==null)
+                        Double.NaN else xyz3250[0]-paperRay3250[0]
                     val holdPred3250=xyz3250?.let { project(mid,it) }
                     val absoluteXYZ3250=if(xyz3250==null)JSONObject.NULL
                         else JSONObject()
@@ -628,7 +655,22 @@ internal object Video3dEvidenceReconstructor3250 {
                         .put("pointId",id3250)
                         .put("eyeImageSide",eyeId3250)
                         .put("trackIndex",trackIndex3250)
+                        .put("rimRadialRayIndex",rimRay3250?:JSONObject.NULL)
                         .put("geometryTriangulated",candidate3250!=null)
+                        .put("paperPlanarPredictionResidualPx",
+                            jsonNumber(track3250.paperPlanarResidualPx3250))
+                        .put("scharrMinimumGradientMagnitude",
+                            jsonNumber(track3250.gradientStrength3250))
+                        .put("scharrMinimumOrientationAgreement",
+                            jsonNumber(track3250.gradientOrientationAgreement3250))
+                        .put("observedRayPaperPlaneXmm",jsonNumber(
+                            paperRay3250?.get(0)?:Double.NaN))
+                        .put("observedRayPaperPlaneYmm",jsonNumber(
+                            paperRay3250?.get(1)?:Double.NaN))
+                        .put("observed3dXminusRayOnPaperXmm",
+                            jsonNumber(xShift3250))
+                        .put("observed3dXminusRealFilXmm",JSONObject.NULL)
+                        .put("filCorrespondenceEstablished",false)
                         .put("observedImageCoordinatesPx",observedPixels3250)
                         .put("xyzPaperMm",absoluteXYZ3250)
                         .put("xyzRelativeToPrintedCrossMm",relativeXYZ3250)
@@ -665,6 +707,9 @@ internal object Video3dEvidenceReconstructor3250 {
                     .put("expectedRimRayCount",18)
                     .put("gridReady",eye3250?.gridReady3250==true)
                     .put("featuresTrackedWithReverseCheck",t.size)
+                    .put("trackedSeedSource","18_ACTUALLY_OBSERVED_RADIAL_RIM_EDGES")
+                    .put("initialFlow","A4_FOUR_MARKER_PLANE_HOMOGRAPHY_ONLY")
+                    .put("matchingValidation","LK_REVERSE_AND_SCHARR_MAG_ORIENTATION_3_VIEWS")
                     .put("triangulatedObservedPoints",hit.size)
                     .put("medianZRelativeToPaperMm",jsonNumber(median(samples)))
                     .put("medianAbsoluteDeviationMm",jsonNumber(mad(samples)))
@@ -723,6 +768,8 @@ internal object Video3dEvidenceReconstructor3250 {
                 .put("coordinates","XY_IN_MARKER_PLANE_MM_Z_SIGNED_FROM_PAPER_MM")
                 .put("pointIdScope","SINGLE_CAPTURE_THREE_KEYFRAMES_ONLY")
                 .put("eyeMapping","IMAGE_LEFT_RIGHT_NOT_OD_OI")
+                .put("rimPointIdMeaning","ACTUALLY_OBSERVED_RADIAL_RAY")
+                .put("filPointComparison","NOT_AVAILABLE_NO_FIL_POINT_MATCH")
                 .put("filModified",false)
                 .put("interiorFaceVerified",false)
                 .put("metricAuthority",false)
@@ -733,6 +780,8 @@ internal object Video3dEvidenceReconstructor3250 {
                 .put("pointCorrespondencesCsvPath",csvFile3250)
                 .put("pointOverlayKeyframes",pointImages3250)
                 .put("pointIdScope","SINGLE_CAPTURE_THREE_KEYFRAMES_ONLY")
+                .put("rimPointIdMeaning","18_RADIAL_RAYS_PER_EYE_01_TO_18")
+                .put("observed3dXminusRealFilX","NOT_AVAILABLE_NO_FIL_POINT_MATCH")
                 .put("gridReference","TWO_PHYSICALLY_PRINTED_A4_CROSSES")
                 .put("gridMethod","PER_EYE_INDEPENDENT_18_OBSERVED_INNER_RIM_TRANSITIONS")
                 .put("gridEvidencePng",
