@@ -49,7 +49,8 @@ internal class Video3dControlledWindow3250(private val stage3250: String) {
         private const val TAG3250="VIDEO3D_CONTROL3250"
         private const val DURATION_MS3250=1000L
         private const val MAX_FRAMES3250=36
-        private const val MAX_PRECAL_FRAMES3250=72
+        private const val MAX_PRECAL_FRAMES3250=56
+        private const val PRECAL_SAMPLE_SPACING_MS3250=40L
         private val writer3250=Executors.newSingleThreadExecutor { job3250 ->
             Thread(job3250,"DNPxIA-Video3D-Audit").apply { isDaemon=true }
         }
@@ -219,6 +220,8 @@ internal class Video3dControlledWindow3250(private val stage3250: String) {
                 .put("frameIntervalsMsMedian",if(frameIntervals3250.isNotEmpty())median3250(frameIntervals3250) else JSONObject.NULL)
                 .put("frames",rows3250)
                 .put("landmarks",poses3250)
+                .put("precalMinSampleSpacingMs",if(s3250.stage3250=="PRECAL")
+                    PRECAL_SAMPLE_SPACING_MS3250 else JSONObject.NULL)
                 .put("imageMotionDiagnostic",pairs3250)
                 .put("precalGuidedLateralMotion",s3250.precalGuidanceAudit3250 ?: JSONObject.NULL)
                 .put("facePoseMotionAudit",if(s3250.stage3250=="FACE")
@@ -420,6 +423,11 @@ internal class Video3dControlledWindow3250(private val stage3250: String) {
             if(!running3250 || now3250-started3250>
                 (if(stage3250=="PRECAL")PrecalLateralMotionGuide3250.MAX_WINDOW_MS3250 else DURATION_MS3250) ||
                 captured3250.size >= (if(stage3250=="PRECAL")MAX_PRECAL_FRAMES3250 else MAX_FRAMES3250))return
+            // Cover the ENTIRE 2.2s guided interval without retaining every
+            // 30-60fps YUV frame in memory on low-end Android devices.
+            if(stage3250=="PRECAL" && captured3250.lastOrNull()?.let {
+                    now3250-it.uptimeMs3250<PRECAL_SAMPLE_SPACING_MS3250
+                }==true)return
             if(image3250.format!=android.graphics.ImageFormat.YUV_420_888 ||
                 image3250.planes.isEmpty())return
             val w3250=image3250.width
