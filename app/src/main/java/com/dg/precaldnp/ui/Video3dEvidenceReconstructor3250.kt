@@ -479,7 +479,7 @@ internal object Video3dEvidenceReconstructor3250 {
         val gridEyes3250=PrecalCrossAnchoredRimGrid3250.observe3250(
             raw[first.index],pts)
         val gridOverlay3250=PrecalCrossAnchoredRimGrid3250.overlay3250(
-            raw[first.index],gridEyes3250)
+            raw[first.index],gridEyes3250,pts)
         try {
             writePng(zip3250,
                 "diagnostics/precal_eyes_cross_anchored_rim_grid.png",
