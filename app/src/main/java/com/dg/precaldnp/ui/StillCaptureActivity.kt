@@ -871,14 +871,19 @@ class StillCaptureActivity : ComponentActivity() {
                                             }
                                         } else {
                                             precalVideo3dReadyForStill3250=true
-                                            if(!manual3250&&!captureReady3250) {
-                                                // Loss of readiness under the torch must not
-                                                // silently validate or lose the FIL. Wait for
-                                                // the regular A4 guide to become ready again.
-                                                Log.w("VIDEO3D_CONTROL3250",
-                                                    "stage=PRECAL_WAIT_NEW_A4_GUIDE_AFTER_LIT_VIDEO")
+                                            // The sweep deliberately moves the phone away
+                                            // from its original still-capture alignment.
+                                            // An AUTO still MUST always reacquire the 100mm
+                                            // circle after the LED is confirmed OFF.
+                                            if(!manual3250) {
+                                                Log.i("VIDEO3D_CONTROL3250",
+                                                    "stage=PRECAL_REFRAME_AFTER_GUIDED_SWEEP "+
+                                                    "freshA4GuideRequired=true")
                                                 resetCaptureGuide3250(true)
+                                                tvHint.text="Volvé a centrar el círculo de 100 mm para la foto frontal"
                                             } else {
+                                                // Explicit manual flow retains its original
+                                                // independent full-resolution photo geometry gate.
                                                 captureFrontAfterAlignment3250(trigger3250)
                                             }
                                         }
