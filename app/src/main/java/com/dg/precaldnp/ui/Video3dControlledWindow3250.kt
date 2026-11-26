@@ -49,6 +49,7 @@ internal class Video3dControlledWindow3250(private val stage3250: String) {
         private const val TAG3250="VIDEO3D_CONTROL3250"
         private const val DURATION_MS3250=1000L
         private const val MAX_FRAMES3250=36
+        private const val MAX_PRECAL_FRAMES3250=72
         private val writer3250=Executors.newSingleThreadExecutor { job3250 ->
             Thread(job3250,"DNPxIA-Video3D-Audit").apply { isDaemon=true }
         }
@@ -191,13 +192,14 @@ internal class Video3dControlledWindow3250(private val stage3250: String) {
                 .put("metricDepthAvailable",false)
                 .put("metricScaleAvailable",false)
                 .put("estimatedZMm",JSONObject.NULL)
-                .put("targetDurationMs",DURATION_MS3250)
+                .put("targetDurationMs",if(s3250.stage3250=="PRECAL")
+                    PrecalLateralMotionGuide3250.MAX_WINDOW_MS3250 else DURATION_MS3250)
                 .put("illuminationMode","CAMERAX_CONTINUOUS_LED_TORCH")
                 .put("torchRequiredForBothStages",true)
                 .put("torchOnConfirmedBeforeWindow",true)
                 .put("illuminationCompleted",s3250.illuminationCompleted3250)
                 .put("torchWarmupMs",120)
-                .put("torchRecordingWatchdogMs",1400)
+                .put("torchRecordingWatchdogMs",if(s3250.stage3250=="PRECAL")3400 else 1400)
                 .put("torchOffConfirmationMayExceedWatchdogMs",true)
                 .put("flashStillAfterTorchOff",true)
                 .put("imageEvidence","LOSSLESS_Y_PLUS_YUV_COLOR_JPEG")
@@ -218,6 +220,7 @@ internal class Video3dControlledWindow3250(private val stage3250: String) {
                 .put("frames",rows3250)
                 .put("landmarks",poses3250)
                 .put("imageMotionDiagnostic",pairs3250)
+                .put("precalGuidedLateralMotion",s3250.precalGuidanceAudit3250 ?: JSONObject.NULL)
                 .put("facePoseMotionAudit",if(s3250.stage3250=="FACE")
                     faceLandmarkMotion3250(s3250.landmarks3250) else JSONObject.NULL)
             val filename3250="VIDEO3D_${s3250.stage3250}_${System.currentTimeMillis()}.zip"
@@ -335,13 +338,14 @@ internal class Video3dControlledWindow3250(private val stage3250: String) {
     data class Session3250(
         val stage3250:String,val startedAt3250:Long,val endedAt3250:Long,
         val frames3250:List<Frame3250>,val landmarks3250:List<Landmark3250>,
-        val illuminationCompleted3250:Boolean
+        val illuminationCompleted3250:Boolean,
+        var precalGuidanceAudit3250:JSONObject?=null
     )
 
     private val lock3250=Any()
     @Volatile private var running3250=false
     private var started3250=0L
-    private val captured3250=ArrayList<Frame3250>(36)
+    private val captured3250=ArrayList<Frame3250>(MAX_PRECAL_FRAMES3250)
     private val measurements3250=ArrayList<Landmark3250>(8)
 
     fun begin3250():Boolean=synchronized(lock3250) {
@@ -349,7 +353,9 @@ internal class Video3dControlledWindow3250(private val stage3250: String) {
         captured3250.clear();measurements3250.clear()
         started3250=SystemClock.uptimeMillis()
         running3250=true
-        Log.i(TAG3250,"stage=START mode=$stage3250 targetMs=1000 maxFrames=36 "+
+        Log.i(TAG3250,"stage=START mode=$stage3250 targetMs="+
+            (if(stage3250=="PRECAL")PrecalLateralMotionGuide3250.MAX_WINDOW_MS3250 else DURATION_MS3250)+
+            " maxFrames="+(if(stage3250=="PRECAL")MAX_PRECAL_FRAMES3250 else MAX_FRAMES3250)+" "+
             "source=CameraX_ImageAnalysis metricAuthority=false")
         true
     }
@@ -411,8 +417,9 @@ internal class Video3dControlledWindow3250(private val stage3250: String) {
         if(!running3250)return
         val now3250=SystemClock.uptimeMillis()
         synchronized(lock3250) {
-            if(!running3250 || now3250-started3250>DURATION_MS3250 ||
-                captured3250.size>=MAX_FRAMES3250)return
+            if(!running3250 || now3250-started3250>
+                (if(stage3250=="PRECAL")PrecalLateralMotionGuide3250.MAX_WINDOW_MS3250 else DURATION_MS3250) ||
+                captured3250.size >= (if(stage3250=="PRECAL")MAX_PRECAL_FRAMES3250 else MAX_FRAMES3250))return
             if(image3250.format!=android.graphics.ImageFormat.YUV_420_888 ||
                 image3250.planes.isEmpty())return
             val w3250=image3250.width
@@ -468,6 +475,10 @@ internal class Video3dControlledWindow3250(private val stage3250: String) {
                 cameraK3250(image3250,sensorK3250),chroma3250)
         }
     }
+    fun latestPrecalFrameForGuide3250():Frame3250?=synchronized(lock3250) {
+        if(running3250&&stage3250=="PRECAL")captured3250.lastOrNull() else null
+    }
+
     fun faceLandmarks3250(
         data3250:DnpMeasurementResult3250,now3250:Long,
         sensorNs3250:Long,fx3250:Double?,fy3250:Double?
