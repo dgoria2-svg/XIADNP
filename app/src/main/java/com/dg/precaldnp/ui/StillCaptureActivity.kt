@@ -123,6 +123,7 @@ class StillCaptureActivity : ComponentActivity() {
     // Controlled PRECAL video: A4 metric plane remains the reference.
     // No change to the physical FIL, original JPEG, or optical measurement.
     private val precalVideo3dWindow3250=Video3dControlledWindow3250("PRECAL")
+    private val precalLateralMotion3250=PrecalLateralMotionGuide3250()
     private val precalVideo3dTorch3250 by lazy(LazyThreadSafetyMode.NONE) {
         Video3dTorchGuard3250("PRECAL",tvHint)
     }
@@ -273,13 +274,18 @@ class StillCaptureActivity : ComponentActivity() {
     }
     override fun onPause() {
         precalVideo3dTorch3250.cancel3250("activity_pause")
+        overlay.clearLateralMotionGuide3250()
         precalVideo3dEndCallback3250?.let { tvHint.removeCallbacks(it) }
         precalVideo3dEndCallback3250=null
         if(precalVideo3dPending3250) {
             val incomplete3250=precalVideo3dWindow3250.finish3250(false)
+            incomplete3250.precalGuidanceAudit3250=precalLateralMotion3250.finishAudit3250()
+            if(incomplete3250.frames3250.isNotEmpty())
+                Video3dControlledWindow3250.exportAsync3250(this,incomplete3250)
             Log.w("VIDEO3D_CONTROL3250",
                 "stage=PRECAL_ABORT_ON_PAUSE frames=${incomplete3250.frames3250.size}")
         }
+        precalLateralMotion3250.cancel3250()
         precalVideo3dPending3250=false
         precalVideo3dReadyForStill3250=false
         precalVideo3dPendingExport3250?.let { session3250 ->
@@ -303,6 +309,9 @@ class StillCaptureActivity : ComponentActivity() {
     }
 
     private fun handleGuideReady3250(rawReady3250: Boolean) {
+        // Preserve the existing A4 reference during the guided sweep, without
+        // rearming autoshoot or overwriting the lateral-motion instructions.
+        if(precalVideo3dPending3250)return
         if (isFinishing || isDestroyed || captureBusy3250 || retryPending3250) return
 
         val now3250 = SystemClock.uptimeMillis()
@@ -518,6 +527,13 @@ class StillCaptureActivity : ComponentActivity() {
                                 it.fxPx3250,it.fyPx3250,it.cxPx3250,it.cyPx3250)
                         }
                         precalVideo3dWindow3250.offer3250(image3250,sensor3250)
+                        if(precalVideo3dPending3250) {
+                            precalVideo3dWindow3250.latestPrecalFrameForGuide3250()?.let { frame3250 ->
+                                precalLateralMotion3250.observe3250(frame3250)?.let { state3250 ->
+                                    publishPrecalLateralGuide3250(state3250,image3250)
+                                }
+                            }
+                        }
                     }
                 ) { ready3250 ->
                     handleGuideReady3250(ready3250)
@@ -779,12 +795,19 @@ class StillCaptureActivity : ComponentActivity() {
                         check(precalVideo3dWindow3250.begin3250()) {
                             "VIDEO3D_PRECAL_WINDOW_ALREADY_RUNNING"
                         }
-                        tvHint.text="Video 3D Precal: 1 segundo con linterna encendida"
+                        precalLateralMotion3250.begin3250()
+                        tvHint.text="Precal 3D: mové a la derecha, siguiendo los 2 círculos"
                         val done3250=Runnable {
                             precalVideo3dEndCallback3250=null
                             if(precalVideo3dPending3250) {
                                 val session3250=precalVideo3dWindow3250.finish3250()
+                                val lateralAudit3250=precalLateralMotion3250.finishAudit3250()
+                                session3250.precalGuidanceAudit3250=lateralAudit3250
                                 precalVideo3dPendingExport3250=session3250
+                                overlay.clearLateralMotionGuide3250()
+                                Log.i("VIDEO3D_CONTROL3250","stage=PRECAL_GUIDED_MOTION_DONE "+
+                                    "success="+lateralAudit3250.optBoolean("guidanceCompleted")+
+                                    " maxMm="+lateralAudit3250.optDouble("maximumVerifiedRightTranslationMm"))
                                 precalVideo3dTorch3250.finish3250(
                                     onOff3250={
                                         precalVideo3dPending3250=false
@@ -822,7 +845,7 @@ class StillCaptureActivity : ComponentActivity() {
                             }
                         }
                         precalVideo3dEndCallback3250=done3250
-                        tvHint.postDelayed(done3250,1000L)
+                        tvHint.postDelayed(done3250,PrecalLateralMotionGuide3250.MAX_WINDOW_MS3250)
                     }
                 },
                 onFailure3250={ reason3250 ->
@@ -831,6 +854,8 @@ class StillCaptureActivity : ComponentActivity() {
                         precalVideo3dEndCallback3250?.let { tvHint.removeCallbacks(it) }
                         precalVideo3dEndCallback3250=null
                         val failed3250=precalVideo3dWindow3250.finish3250(false)
+                        failed3250.precalGuidanceAudit3250=precalLateralMotion3250.finishAudit3250()
+                        overlay.clearLateralMotionGuide3250()
                         if(failed3250.frames3250.isNotEmpty()) {
                             Video3dControlledWindow3250.exportAsync3250(this,failed3250)
                         }
