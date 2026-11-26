@@ -3,7 +3,7 @@
 ## Captura
 - Se conserva el disparo fotográfico de alta resolución y su FIL/OMA originales. El video no introduce decisiones métricas en el pipeline de producción.
 - Ambas rutas mantienen linterna LED CONTINUA con encendido confirmado, estabilización de 120 ms y apagado confirmado antes de la foto normal.
-- **Precal solamente:** la ventana experimental pasa a hasta 2.200 ms / 72 fotogramas, o termina antes si la guía verifica el movimiento. Watchdog de grabación de 3.400 ms. **Face no cambia:** sigue en 1.000 ms / 36 fotogramas con watchdog de 1.400 ms.
+- **Precal solamente:** la ventana experimental pasa a hasta 2.200 ms / 56 fotogramas, muestreados con separación mínima de 40 ms, o termina antes si la guía verifica el movimiento. Watchdog de grabación de 3.400 ms. **Face no cambia:** sigue en 1.000 ms / 36 fotogramas con watchdog de 1.400 ms.
 - En Precal la guía requiere una traslación lateral **real** a la derecha de 16 mm, no el movimiento aparente de un círculo: dos círculos concéntricos laterales detectados por Hough + cuatro cuadrados del A4 y `solvePnP` con referencia de 150 mm. El mínimo de 16 mm es solo un objetivo de guía experimental, NO una certificación de Z.
 - La guía rechaza giro de cámara mayor a 4°, desplazamiento vertical mayor a 8 mm o cambio en distancia mayor a 18 mm; exige dos observaciones válidas consecutivas al alcanzar la meta. Si faltan marcadores o ambos círculos, no inventa una pose.
 - Los dos círculos observados se muestran en la vista con un recorrido y un punto de avance. Ese avance utiliza milímetros de traslación PnP respecto al A4, **no píxeles desplazados** ni distancia física entre círculos.
