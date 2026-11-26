@@ -149,7 +149,7 @@ object JugoprexFirstCaptureEdgeMap3250 {
             )
 
             val edgePostU83250 =
-                PrecalDemolensEdgeMap3250.buildFromGrayMat3250(
+                JugoprexFirstCaptureCoreEdgeMap3250.buildFromGrayMat3250(
                     gray3250
                 )
 
