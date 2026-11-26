@@ -31,3 +31,17 @@ El reconstructor anterior, en `estimatePrecal`, buscaba `goodFeaturesToTrack` en
 - El detector asume las posiciones relativas **de esta versión del A4**. Otra plantilla requiere calibración explícita y test; no hay fallback silencioso.
 - La nueva máscara restringe el seguimiento a cada aro, pero no impone identidad física entre fotogramas: sigue siendo necesario verificar continuidad por segmento, oclusión y pertenencia de superficie en la tercera vista.
 - **Sin compilación Android en teléfono en este entorno.** Verificar Gradle y el nuevo archivo PNG/JSON con un ZIP de una captura real antes de aprobar.
+
+## Auditoría numerada XYZ por fotograma (26/11/2026, experimento)
+En el ZIP `VIDEO3D_PRECAL_*.zip`, dentro de `diagnostics/`, se suman:
+
+- `precal_point_correspondences_xyz.csv`: una fila por seguimiento LK, con ID `L01…` y `R01…` (ojo **izquierdo/derecho en la imagen**, sin inferir OD/OI); posición observada en píxeles en los **tres fotogramas** y `paperXmm`, `paperYmm`, `paperZsignedMm`, además de coordenadas X/Y relativas a la cruz impresa correspondiente. Puede abrirse en Excel.
+- `precal_point_correspondences_xyz.json`: los mismos datos, errores de flujo/reproyección, estados geométricos y nombres exactos de los PNG.
+- `precal_points_frame_NN_baseline_A.png`, `precal_points_frame_NN_holdout.png`, `precal_points_frame_NN_baseline_B.png`: los tres fotogramas reales anotados con los **mismos IDs**. Verde: triangulación geométrica candidata; naranja: seguimiento 2D sin triangulación aceptada. En `holdout`, una X roja representa la reproyección de los candidatos tridimensionales.
+- El PNG anterior `precal_eyes_cross_anchored_rim_grid.png` se conserva sin cambios de nombre.
+
+**Trazabilidad:** el código conserva `sourceTrackIndex` al filtrar triangulaciones; por eso una discontinuidad o descarte **no renumera** otros puntos. Las coordenadas `xyzPaperMm` se expresan en el sistema métrico de los cuatro marcadores A4 de 150 mm, con Z firmado respecto al plano del papel; `xyzRelativeToPrintedCrossMm` resta la intersección de la cruz REAL con el papel, calculada por geometría de cámara. **No** aplica espesor del aro, `FIL`, ni calibraciones de Z correctivas.
+
+**Limitación física:** el seguimiento LK y la triangulación no garantizan que el punto pertenezca a la **cara interior física del aro**; `interiorSurfaceVerified=false` incluso si se trianguló. Si se detecta la cruz pero ningún punto geométrico pasa, las imágenes muestran los candidatos 2D en naranja y el CSV mantiene X/Y/Z vacíos para ellos. `metricAccepted=false`, `opticalMetricAuthority=false`. La identidad de ID solo vale dentro de la captura y sus tres fotogramas, no entre ZIPs distintos.
+
+**Pendiente de validación:** compilar en Android/Gradle, ejecutar en el teléfono y verificar los tres PNG, JSON y CSV del siguiente ZIP. El ZIP anterior no cambia retrospectivamente.
