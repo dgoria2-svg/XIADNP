@@ -617,51 +617,54 @@ class StillCaptureActivity : ComponentActivity() {
                 }
             }
 
-            // PRECAL: el A4 guiado en PreviewView debe coincidir con el campo
-            // real de ImageCapture. CameraX aplica el MISMO recorte a los 3 use cases.
-            // No seguir con recortes implícitos diferentes para Preview/Still.
-            if (previewView.width <= 0 || previewView.height <= 0) {
-                Log.w(TAG, "PRECAL_SHARED_VIEWPORT3250 waitingForPreviewLayout=true")
-                previewView.post { startCamera() }
-                return@addListener
-            }
-            val sharedViewPort3250 = checkNotNull(previewView.viewPort) {
-                "PRECAL_SHARED_VIEWPORT3250 missing PreviewView viewport - no capture without shared field"
-            }
-            fun bindSharedCamera3250(preview3250: Preview, analysis3250: ImageAnalysis): Camera {
-                val group3250 = UseCaseGroup.Builder()
-                    .setViewPort(sharedViewPort3250)
-                    .addUseCase(preview3250)
-                    .addUseCase(checkNotNull(imageCapture))
-                    .addUseCase(analysis3250)
-                    .build()
-                return cameraProvider.bindToLifecycle(
-                    this, CameraSelector.DEFAULT_BACK_CAMERA, group3250
-                )
-            }
-            Log.i(TAG, "PRECAL_SHARED_VIEWPORT3250 active=true " +
-                "view=${previewView.width}x${previewView.height} " +
-                "source=PreviewView.viewPort shared=PREVIEW_ANALYSIS_IMAGE_CAPTURE")
-
-            var preview = buildPreview3250(true)
-            var analysis = buildAnalysis3250(true)
-            val previewMode3250 =
-                try {
-                    camera = bindSharedCamera3250(preview, analysis)
-                    "STRICT_4_3"
-                } catch (strictFailure3250: IllegalArgumentException) {
-                    Log.w(
-                        TAG,
-                        "PRECAL_PREVIEW_FALLBACK3250 strict43=false " +
-                                "reason=${strictFailure3250.message} " +
-                                "policy=RESTORE_PRIOR_STREAM_SELECTION"
-                    )
-                    cameraProvider.unbindAll()
-                    preview = buildPreview3250(false)
-                    analysis = buildAnalysis3250(false)
-                    camera = bindSharedCamera3250(preview, analysis)
-                    "LEGACY_AUTO_FALLBACK"
+            // FIL_OFF: direct CameraX bind copied from Demolens test-jugoprex.
+            // No shared ViewPort crop or altered first-photo field-of-view.
+            // FRONT_ON: separate DNPxIA view/framing for A4 and projection.
+            val firstFilPreview3250=pendingFilForFront3250==null
+            var preview=buildPreview3250(!firstFilPreview3250)
+            var analysis=buildAnalysis3250(!firstFilPreview3250)
+            val previewMode3250=if(firstFilPreview3250) {
+                camera=cameraProvider.bindToLifecycle(
+                    this,CameraSelector.DEFAULT_BACK_CAMERA,
+                    preview,checkNotNull(imageCapture),analysis)
+                Log.i(TAG,"PRECAL_PREVIEW_MODE3250 stage=FIL_OFF "+
+                    "mode=JUGOPREX_DIRECT_BIND")
+                "JUGOPREX_DIRECT_4_3"
+            } else {
+                if(previewView.width<=0||previewView.height<=0) {
+                    Log.w(TAG,"PRECAL_FRONT_PREVIEW3250 waitingForLayout=true")
+                    previewView.post { startCamera() }
+                    return@addListener
                 }
+                val sharedViewPort3250=checkNotNull(previewView.viewPort) {
+                    "PRECAL_FRONT_SHARED_VIEWPORT_MISSING"
+                }
+                fun bindSharedCamera3250(pv3250:Preview,ana3250:ImageAnalysis):Camera {
+                    val group3250=UseCaseGroup.Builder()
+                        .setViewPort(sharedViewPort3250)
+                        .addUseCase(pv3250)
+                        .addUseCase(checkNotNull(imageCapture))
+                        .addUseCase(ana3250)
+                        .build()
+                    return cameraProvider.bindToLifecycle(
+                        this,CameraSelector.DEFAULT_BACK_CAMERA,group3250)
+                }
+                val stageMode3250=try {
+                    camera=bindSharedCamera3250(preview,analysis)
+                    "FRONT_STRICT_4_3"
+                } catch(strictFailure3250:IllegalArgumentException) {
+                    Log.w(TAG,"PRECAL_FRONT_PREVIEW3250 strict43=false "+
+                        "reason=${strictFailure3250.message} policy=EXPLICIT_LEGACY_FOV")
+                    cameraProvider.unbindAll()
+                    preview=buildPreview3250(false)
+                    analysis=buildAnalysis3250(false)
+                    camera=bindSharedCamera3250(preview,analysis)
+                    "FRONT_LEGACY_4_3"
+                }
+                Log.i(TAG,"PRECAL_PREVIEW_MODE3250 stage=FRONT_ON "+
+                    "mode=$"+"stageMode3250 source=SHARED_VIEWPORT_4_3")
+                stageMode3250
+            }
 
             val previewInfo3250 = preview.resolutionInfo
             val analysisInfo3250 = analysis.resolutionInfo
@@ -694,8 +697,8 @@ class StillCaptureActivity : ComponentActivity() {
                         "analysisSize=${analysisInfo3250?.resolution} " +
                         "analysisCrop=${analysisInfo3250?.cropRect} " +
                         "viewSize=${previewView.width}x${previewView.height} " +
-                        "capturePreviewSharedViewPort=true " +
-                        "fieldIsSharedAcrossUseCases=true"
+                        "capturePreviewSharedViewPort=${!firstFilPreview3250} " +
+                        "fieldIsSharedAcrossUseCases=${!firstFilPreview3250}"
             )
             val captureResolutionInfo3250 =
                 imageCapture?.resolutionInfo
@@ -708,7 +711,7 @@ class StillCaptureActivity : ComponentActivity() {
                         "resolution=${captureResolutionInfo3250?.resolution} " +
                         "cropRect=${captureResolutionInfo3250?.cropRect} " +
                         "rotationDegrees=${captureResolutionInfo3250?.rotationDegrees} " +
-                        "previewFit=FIT_CENTER guideMode=FULL_A4_NO_DISTANCE_GATE " +
+                        "previewFit=FIT_CENTER guideMode=${if(firstFilPreview3250) "JUGOPREX_A4_100MM" else "DNPXIA_FRONT_A4"} " +
                         "captureCropNotGuaranteedToMatchPreview=true"
             )
 
@@ -812,9 +815,18 @@ class StillCaptureActivity : ComponentActivity() {
     }
 
     private fun armIndependentFrontCapture3250(reason3250: String) {
+        // Reconfigure FRONT only after the five Jugoprex exposures have
+        // selected the FIL source. The original geometry is already retained.
+        val frontParams3250=previewView.layoutParams as androidx.constraintlayout.widget.ConstraintLayout.LayoutParams
+        frontParams3250.dimensionRatio="H,210:297"
+        previewView.layoutParams=frontParams3250
         resetCaptureGuide3250(true)
         showProcessing(false)
         tvHint.text = getString(R.string.capture_precal_fil_retained_front)
+        previewView.post {
+            if(!isFinishing && !isDestroyed && pendingFilForFront3250!=null)
+                startCamera() // rebind FRONT-only preview/FOV/analysis
+        }
         Log.i(TAG, "PRECAL_DUAL_BURST3250 transition=WAIT_FRONT_GUIDE reason=$reason3250 " +
             "filRetained=${pendingFilForFront3250 != null} readyReset=true")
     }
