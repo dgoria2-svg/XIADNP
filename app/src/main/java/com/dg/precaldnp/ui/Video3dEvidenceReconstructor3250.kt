@@ -473,7 +473,7 @@ internal object Video3dEvidenceReconstructor3250 {
             .put("paperPoseRmsePx",median(listOf(first.rmse,mid.rmse,last.rmse)))
         // The printed CROSS in EACH lens opening is the only 2D origin
         // of the independent per-eye correspondence grid. The eyewire is
-        // located ABOVE the two lower A4 markers, not below them.
+        // located BELOW the two lower A4 markers in the template's frame bay.
         // Never derive these centers, masks or heights from FIL / OMA.
         val pts=first.markerCenters
         val gridEyes3250=PrecalCrossAnchoredRimGrid3250.observe3250(
@@ -527,6 +527,10 @@ internal object Video3dEvidenceReconstructor3250 {
                     .put("individualZCandidateMm",zArray3250)
                     .put("interiorSurfaceVerified",false)
                     .put("opticalMetricAuthority",false)
+                Log.i(TAG,"stage=PRECAL_CROSS_GRID eye=$eyeId3250 "+
+                    "crossObserved=${center3250!=null} "+
+                    "rimRayHits=${eye3250?.observedBoundary3250?.size?:0} "+
+                    "tracked=${t.size} triangulated=${hit.size}")
                 eyeAudit3250.put(audit3250)
                 out.put(if(i==0)"rimLeft" else "rimRight",audit3250)
             }
