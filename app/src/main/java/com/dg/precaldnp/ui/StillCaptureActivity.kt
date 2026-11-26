@@ -1213,17 +1213,18 @@ class StillCaptureActivity : ComponentActivity() {
 
         // Capture failures no longer write diagnostic images.
         val traceStart3250 = android.os.SystemClock.elapsedRealtime()
-        val metrics = PrecalDemolensTracer3250.trace(
+        val metrics = com.dg.precaldnp.vision.JugoprexFirstCaptureLensTracer3250.trace(
             bitmap = rectifiedBmp,
             pxPerMm = pxPerMm,
             cameraId = cameraId,
             zoom = zoomRatio,
             refCircle = ref,
-            params = PrecalDemolensTracer3250.Params(
-                // Correccion local del FIL de primera captura: misma geometria
-                // en DEBUG y RELEASE de esta rama candidata. No afecta FACE.
-                // La reparacion queda documentada por CONTOUR_EVOLUTION3250.
-                enableContourEvolution3250 = true
+            params = com.dg.precaldnp.vision.JugoprexFirstCaptureLensTracer3250.Params(
+                // Source test-jugoprex: search=45mm, bridge=3mm,
+                // Sobel local refine=0.8mm. No contour evolution.
+                searchRadiusMm3250 = 45.0,
+                maxBridgeMm3250 = 3.0,
+                refineHalfWidthMm3250 = 0.8
             )
         ) ?: run {
             PrecalAnalytics3250.track3250(this, "precal_medicion_fallida", "precal", "fallo", "sin_traza")
@@ -1239,7 +1240,7 @@ class StillCaptureActivity : ComponentActivity() {
                 finish()
             }
         }
-        Log.i(TAG, "PRECAL_DEMOLENS_BASELINE3250 method=test-jugoprex " +
+        Log.i(TAG, "PRECAL_DEMOLENS_BASELINE3250 method=JUGOPREX_EXACT_BINARY_FIRST_HIT_SOBEL " +
             "elapsedMs=${android.os.SystemClock.elapsedRealtime() - traceStart3250} " +
             "valid=${metrics.valid} " +
             "points=${metrics.outlineBuf.size}")
