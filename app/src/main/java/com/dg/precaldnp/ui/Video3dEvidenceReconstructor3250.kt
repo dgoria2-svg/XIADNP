@@ -192,6 +192,105 @@ internal object Video3dEvidenceReconstructor3250 {
         }
     }
 
+
+    /**
+     * PRECAL-ONLY live observation. Reuses the identical A4 marker / PnP model
+     * as the offline reconstruction; the lateral concentric circles are Hough
+     * controls, NEVER substituted for the four metric squares.
+     */
+    data class PrecalGuideObservation3250(
+        val frameUptimeMs3250:Long,
+        val frameSensorNs3250:Long,
+        val leftCircle3250:Point,
+        val rightCircle3250:Point,
+        val cameraCenterMm3250:DoubleArray,
+        val rotation3250:DoubleArray,
+        val poseRmsePx3250:Double
+    )
+
+    private fun sideCircle3250(
+        image3250:Mat, predicted3250:Point, markerSpanPx3250:Double
+    ):Pair<Point,Double>? {
+        val half3250=kotlin.math.max(30,(markerSpanPx3250*.12).roundToInt())
+        val x03250=kotlin.math.max(0,predicted3250.x.roundToInt()-half3250)
+        val y03250=kotlin.math.max(0,predicted3250.y.roundToInt()-half3250)
+        val x13250=kotlin.math.min(image3250.cols(),predicted3250.x.roundToInt()+half3250)
+        val y13250=kotlin.math.min(image3250.rows(),predicted3250.y.roundToInt()+half3250)
+        if(x13250-x03250<30||y13250-y03250<30)return null
+        val roi3250=image3250.submat(CvRect(x03250,y03250,x13250-x03250,y13250-y03250))
+        val blurred3250=Mat()
+        val circles3250=Mat()
+        try {
+            Imgproc.GaussianBlur(roi3250,blurred3250,Size(7.0,7.0),1.25)
+            val minRadius3250=kotlin.math.max(7,(markerSpanPx3250*.030).roundToInt())
+            val maxRadius3250=kotlin.math.max(minRadius3250+3,(markerSpanPx3250*.085).roundToInt())
+            Imgproc.HoughCircles(blurred3250,circles3250,
+                Imgproc.HOUGH_GRADIENT,1.2,
+                kotlin.math.max(14.0,markerSpanPx3250*.06),
+                90.0,8.0,minRadius3250,maxRadius3250)
+            if(circles3250.empty())return null
+            var selected3250:Pair<Point,Double>?=null
+            var bestDist3250=Double.POSITIVE_INFINITY
+            for(i3250 in 0 until circles3250.cols()) {
+                val c3250=circles3250.get(0,i3250)?:continue
+                if(c3250.size<3)continue
+                val actual3250=Point(c3250[0]+x03250,c3250[1]+y03250)
+                val d3250=hypot(actual3250.x-predicted3250.x,
+                    actual3250.y-predicted3250.y)
+                if(d3250>markerSpanPx3250*.05||
+                    actual3250.x-c3250[2]<2||
+                    actual3250.x+c3250[2]>image3250.cols()-2||
+                    actual3250.y-c3250[2]<2||
+                    actual3250.y+c3250[2]>image3250.rows()-2)continue
+                if(d3250<bestDist3250) {
+                    bestDist3250=d3250
+                    selected3250=actual3250 to c3250[2]
+                }
+            }
+            return selected3250
+        } finally {
+            roi3250.release();blurred3250.release();circles3250.release()
+        }
+    }
+
+    /** Returns null when either real printed circle or a calibrated pose is absent. */
+    fun observePrecalLateralGuide3250(
+        frame3250:Video3dControlledWindow3250.Frame3250
+    ):PrecalGuideObservation3250? {
+        if(frame3250.kOriented3250==null)return null
+        val image3250=oriented(frame3250)
+        try {
+            val marks3250=detectMarkers(image3250)
+            if(marks3250.size!=4)return null
+            val pose3250=solvePose(0,marks3250,frame3250,image3250.cols(),image3250.rows())
+                ?:return null
+            val tl3250=marks3250[0];val tr3250=marks3250[1]
+            val br3250=marks3250[2];val bl3250=marks3250[3]
+            val dx3250=((tr3250.x-tl3250.x)+(br3250.x-bl3250.x))*.5
+            val dy3250=((tr3250.y-tl3250.y)+(br3250.y-bl3250.y))*.5
+            val span3250=(hypot(tr3250.x-tl3250.x,tr3250.y-tl3250.y)+
+                hypot(br3250.x-bl3250.x,br3250.y-bl3250.y))*.5
+            val expectedLeft3250=Point((tl3250.x+bl3250.x)*.5-dx3250*.05,
+                (tl3250.y+bl3250.y)*.5-dy3250*.05)
+            val expectedRight3250=Point((tr3250.x+br3250.x)*.5+dx3250*.05,
+                (tr3250.y+br3250.y)*.5+dy3250*.05)
+            val left3250=sideCircle3250(image3250,expectedLeft3250,span3250)?:return null
+            val right3250=sideCircle3250(image3250,expectedRight3250,span3250)?:return null
+            val circleSep3250=hypot(right3250.first.x-left3250.first.x,
+                right3250.first.y-left3250.first.y)/span3250
+            val radiusRatio3250=kotlin.math.max(left3250.second,right3250.second)/
+                kotlin.math.min(left3250.second,right3250.second)
+            if(circleSep3250 !in 1.02..1.23||radiusRatio3250>2.0||
+                kotlin.math.abs(left3250.first.y-right3250.first.y)>span3250*.08)
+                return null
+            return PrecalGuideObservation3250(
+                frame3250.uptimeMs3250,frame3250.sensorNs3250,
+                left3250.first,right3250.first,
+                pose3250.center.copyOf(),pose3250.r.copyOf(),pose3250.rmse
+            )
+        } finally { image3250.release() }
+    }
+
     private fun kMatrix(k:Video3dControlledWindow3250.OrientedIntrinsics3250):Mat {
         return Mat.eye(3,3,CvType.CV_64F).apply {
             put(0,0,k.fx3250);put(1,1,k.fy3250)
