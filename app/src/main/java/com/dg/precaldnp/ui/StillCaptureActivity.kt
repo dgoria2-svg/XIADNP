@@ -222,9 +222,17 @@ class StillCaptureActivity : ComponentActivity() {
         val sh3250=c3250.activeArray3250?.height()
             ?:c3250.pixelArrayHeightPx3250?:return null
         if(sw3250<=0||sh3250<=0)return null
-        val fx3250=c3250.fxPx3250*w3250/sw3250
-        val fy3250=c3250.fyPx3250*h3250/sh3250
-        val r3250=(fx3250+fy3250)*.5*50.0/TARGET_CAPTURE_DISTANCE_MM3250
+        val r3250=if(pendingFilForFront3250==null) {
+            // Exactly test-jugoprex's reference-circle radius formula.
+            val streamScale3250=max(
+                w3250.toDouble()/sw3250,h3250.toDouble()/sh3250)
+            (c3250.fxPx3250+c3250.fyPx3250)*.5*
+                streamScale3250*50.0/TARGET_CAPTURE_DISTANCE_MM3250
+        } else {
+            val fx3250=c3250.fxPx3250*w3250/sw3250
+            val fy3250=c3250.fyPx3250*h3250/sh3250
+            (fx3250+fy3250)*.5*50.0/TARGET_CAPTURE_DISTANCE_MM3250
+        }
         return r3250.takeIf {it.isFinite()&&it>0.0}?.toFloat()
     }
 
@@ -488,7 +496,8 @@ class StillCaptureActivity : ComponentActivity() {
             }
             processingOverlay.visibility = if (show) View.VISIBLE else View.GONE
             btnCapturar.isEnabled =
-                !show && !retryPending3250 && imageCapture != null
+                !show && !retryPending3250 && imageCapture != null &&
+                (pendingFilForFront3250!=null || captureReady3250)
         }
     }
 
@@ -804,7 +813,8 @@ class StillCaptureActivity : ComponentActivity() {
                         R.string.capture_precal_front_align_or_manual
                     else R.string.capture_precal_frame_sheet_free)
                     retryPending3250 = false
-                    btnCapturar.isEnabled = imageCapture != null
+                    btnCapturar.isEnabled = imageCapture != null &&
+                        (pendingFilForFront3250!=null || captureReady3250)
                     Log.i(TAG, "PRECAL_CAPTURE_RETRY3250 state=USER_RETRY reason=$reason3250")
                 }
             }
