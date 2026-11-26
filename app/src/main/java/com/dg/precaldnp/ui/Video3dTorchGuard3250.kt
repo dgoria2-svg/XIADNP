@@ -45,10 +45,12 @@ internal class Video3dTorchGuard3250(
         camera3250=cam3250
         started3250=SystemClock.uptimeMillis()
         active3250=true
-        // Watchdog independently limits total exposure, including warmup and delays.
+        // PRECAL: guided lateral movement requires 2.2s; Face remains exactly 1s.
+        // This is a recording watchdog, not a guarantee of physical LED off latency.
+        val timeout3250=if(stage3250=="PRECAL")3400L else 1400L
         val watchdog3250=Runnable {
             if(ticket3250!=generation3250||!active3250)return@Runnable
-            Log.e(TAG3250,"stage=$stage3250 phase=WATCHDOG reason=TORCH_MAX_1400_MS")
+            Log.e(TAG3250,"stage=$stage3250 phase=WATCHDOG reason=TORCH_TIMEOUT_${timeout3250}_MS")
             active3250=false
             clearTimers3250()
             generation3250++
@@ -57,7 +59,7 @@ internal class Video3dTorchGuard3250(
             onFailure3250("TORCH_WATCHDOG")
         }
         safety3250=watchdog3250
-        host3250.postDelayed(watchdog3250,1400L)
+        host3250.postDelayed(watchdog3250,timeout3250)
         val future3250=cam3250.cameraControl.enableTorch(true)
         future3250.addListener({
             if(ticket3250!=generation3250 || !active3250)return@addListener
