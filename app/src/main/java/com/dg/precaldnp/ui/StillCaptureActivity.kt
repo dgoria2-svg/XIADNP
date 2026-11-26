@@ -802,7 +802,10 @@ class StillCaptureActivity : ComponentActivity() {
             } else null
         } else null
         tvHint.post {
-            if(!precalVideo3dPending3250 || isFinishing || isDestroyed)return@post
+            // Do not re-display stale guidance after the recorder has stopped,
+            // while CameraX is still confirming that torch is OFF.
+            if(!precalVideo3dPending3250 || precalVideo3dEndCallback3250==null ||
+                isFinishing || isDestroyed)return@post
             tvHint.text=update3250.message3250
             val sensorToView3250=previewView.sensorToViewTransform
             if(sensorPoints3250!=null && sensorToView3250!=null) {
