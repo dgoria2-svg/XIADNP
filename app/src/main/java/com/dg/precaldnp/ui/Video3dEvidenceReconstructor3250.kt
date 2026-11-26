@@ -82,6 +82,52 @@ internal object Video3dEvidenceReconstructor3250 {
     private fun jsonPixel3250(p3250:Point):JSONObject =
         JSONObject().put("xPx",p3250.x).put("yPx",p3250.y)
 
+    private fun writePointCsv3250(
+        zip3250:ZipOutputStream,name3250:String,points3250:JSONArray
+    ) {
+        val csv3250=StringBuilder()
+        csv3250.append(
+            "id,eyeImageSide,triangulated,"+
+            "A_xPx,A_yPx,hold_xPx,hold_yPx,B_xPx,B_yPx,"+
+            "paperXmm,paperYmm,paperZsignedMm,"+
+            "crossRelativeXmm,crossRelativeYmm,crossRelativeZsignedMm,"+
+            "reverseFlowPx,holdoutErrorPx,interiorSurfaceVerified\\n"
+        )
+        fun value3250(o3250:JSONObject?,key3250:String):String {
+            if(o3250==null||o3250.isNull(key3250))return ""
+            return o3250.opt(key3250)?.toString() ?: ""
+        }
+        for(i3250 in 0 until points3250.length()) {
+            val p3250=points3250.getJSONObject(i3250)
+            val views3250=p3250.optJSONObject("observedImageCoordinatesPx")
+            val a3250=views3250?.optJSONObject("baselineA")
+            val h3250=views3250?.optJSONObject("holdout")
+            val b3250=views3250?.optJSONObject("baselineB")
+            val absolute3250=p3250.optJSONObject("xyzPaperMm")
+            val relative3250=p3250.optJSONObject("xyzRelativeToPrintedCrossMm")
+            csv3250.append(listOf(
+                value3250(p3250,"pointId"),
+                value3250(p3250,"eyeImageSide"),
+                value3250(p3250,"geometryTriangulated"),
+                value3250(a3250,"xPx"),value3250(a3250,"yPx"),
+                value3250(h3250,"xPx"),value3250(h3250,"yPx"),
+                value3250(b3250,"xPx"),value3250(b3250,"yPx"),
+                value3250(absolute3250,"xMm"),
+                value3250(absolute3250,"yMm"),
+                value3250(absolute3250,"zMmSignedFromPaper"),
+                value3250(relative3250,"xMmFromPrintedCross"),
+                value3250(relative3250,"yMmFromPrintedCross"),
+                value3250(relative3250,"zMmSignedFromPaper"),
+                value3250(p3250,"reverseFlowErrorPx"),
+                value3250(p3250,"holdoutErrorPx"),
+                value3250(p3250,"interiorSurfaceVerified")
+            ).joinToString(",")).append('\n')
+        }
+        zip3250.putNextEntry(ZipEntry(name3250))
+        zip3250.write(csv3250.toString().toByteArray(Charsets.UTF_8))
+        zip3250.closeEntry()
+    }
+
     private fun writePng(zip:ZipOutputStream,name:String,img:Mat) {
         val out=MatOfByte()
         try {
@@ -669,6 +715,9 @@ internal object Video3dEvidenceReconstructor3250 {
             }
             val xyzFile3250=
                 "diagnostics/precal_point_correspondences_xyz.json"
+            val csvFile3250=
+                "diagnostics/precal_point_correspondences_xyz.csv"
+            writePointCsv3250(zip3250,csvFile3250,allPointAudits3250)
             writeJson(zip3250,xyzFile3250,JSONObject()
                 .put("reference","A4_FOUR_SQUARE_MARKERS_150MM")
                 .put("coordinates","XY_IN_MARKER_PLANE_MM_Z_SIGNED_FROM_PAPER_MM")
@@ -681,6 +730,7 @@ internal object Video3dEvidenceReconstructor3250 {
                 .put("points",allPointAudits3250))
             out.put("perEyeCrossGrid",eyeAudit3250)
                 .put("pointCorrespondencesJsonPath",xyzFile3250)
+                .put("pointCorrespondencesCsvPath",csvFile3250)
                 .put("pointOverlayKeyframes",pointImages3250)
                 .put("pointIdScope","SINGLE_CAPTURE_THREE_KEYFRAMES_ONLY")
                 .put("gridReference","TWO_PHYSICALLY_PRINTED_A4_CROSSES")
