@@ -452,7 +452,8 @@ internal object Video3dEvidenceReconstructor3250 {
     private fun tracks(
         first:Mat,last:Mat,hold:Mat,edge:Mat,
         roi:CvRect,limit:Int=300,
-        observedRimMask3250:Mat?=null
+        observedRimMask3250:Mat?=null,
+        paperMarkerWarps3250:Triple<List<Point>,List<Point>,List<Point>>?=null
     ):List<Track> {
         val mask=Mat.zeros(first.size(),CvType.CV_8UC1)
         val candidates=MatOfPoint()
@@ -483,9 +484,44 @@ internal object Video3dEvidenceReconstructor3250 {
             val seeds=candidates.toArray()
             if(seeds.size<8)return emptyList()
             start.fromArray(*seeds)
-            Video.calcOpticalFlowPyrLK(first,last,start,end,status,err)
-            Video.calcOpticalFlowPyrLK(last,first,end,reverted,backStatus,backErr)
-            Video.calcOpticalFlowPyrLK(first,hold,start,holdPoints,holdStatus,holdErr)
+            if(paperMarkerWarps3250==null) {
+                // Legacy FACE behavior stays byte-for-byte equivalent.
+                Video.calcOpticalFlowPyrLK(first,last,start,end,status,err)
+                Video.calcOpticalFlowPyrLK(last,first,end,reverted,
+                    backStatus,backErr)
+                Video.calcOpticalFlowPyrLK(first,hold,start,holdPoints,
+                    holdStatus,holdErr)
+            } else {
+                val (aMarkers3250,bMarkers3250,hMarkers3250)=paperMarkerWarps3250
+                require(aMarkers3250.size==4&&bMarkers3250.size==4&&
+                    hMarkers3250.size==4) {
+                    "VIDEO3D_PAPER_CONTROL_REQUIRES_FOUR_MARKERS_PER_KEYFRAME"
+                }
+                val am3250=MatOfPoint2f(*aMarkers3250.toTypedArray())
+                val bm3250=MatOfPoint2f(*bMarkers3250.toTypedArray())
+                val hm3250=MatOfPoint2f(*hMarkers3250.toTypedArray())
+                val hb3250=Imgproc.getPerspectiveTransform(am3250,bm3250)
+                val hh3250=Imgproc.getPerspectiveTransform(am3250,hm3250)
+                try {
+                    Core.perspectiveTransform(start,end,hb3250)
+                    Core.perspectiveTransform(start,holdPoints,hh3250)
+                    val criteria3250=org.opencv.core.TermCriteria(
+                        org.opencv.core.TermCriteria.COUNT+
+                            org.opencv.core.TermCriteria.EPS,30,0.01)
+                    val flag3250=Video.OPTFLOW_USE_INITIAL_FLOW
+                    val window3250=Size(21.0,21.0)
+                    Video.calcOpticalFlowPyrLK(first,last,start,end,
+                        status,err,window3250,3,criteria3250,flag3250)
+                    reverted.fromArray(*seeds)
+                    Video.calcOpticalFlowPyrLK(last,first,end,reverted,
+                        backStatus,backErr,window3250,3,criteria3250,flag3250)
+                    Video.calcOpticalFlowPyrLK(first,hold,start,holdPoints,
+                        holdStatus,holdErr,window3250,3,criteria3250,flag3250)
+                } finally {
+                    am3250.release();bm3250.release();hm3250.release()
+                    hb3250.release();hh3250.release()
+                }
+            }
             val e=end.toArray();val v=reverted.toArray();val h=holdPoints.toArray()
             val es=status.toArray();val bs=backStatus.toArray();val hs=holdStatus.toArray()
             val tracks=ArrayList<Track>()
@@ -800,7 +836,12 @@ internal object Video3dEvidenceReconstructor3250 {
         val xPaperEnd=min(first.width,(pts.maxOf{it.x}-25).roundToInt())
         val controlHits=if(bottomY-topY>30&&xPaperEnd-xPaper>30) {
             val controlTracks=tracks(raw[first.index],raw[last.index],raw[mid.index],
-                edge[first.index],CvRect(xPaper,topY,xPaperEnd-xPaper,bottomY-topY),320)
+                edge[first.index],CvRect(xPaper,topY,xPaperEnd-xPaper,bottomY-topY),
+                320,paperMarkerWarps3250=Triple(first.markerCenters,
+                    last.markerCenters,mid.markerCenters))
+            // A physical paper feature must stay on paper: reject
+            // correspondence jumps >9 px from the marker-plane prediction
+            // before triangulation (cross-view LK still uses real pixels).
             triangle(first,last,mid,controlTracks)
         } else emptyList()
         val paperMedian=median(controlHits.map{it.z})
