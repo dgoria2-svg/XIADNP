@@ -37,7 +37,7 @@ internal object JugoprexFirstCaptureGuide3250 {
             val plane3250=image3250.planes[0]
             val buffer3250=plane3250.buffer
             val stride3250=plane3250.rowStride
-            val data3250=ByteArray(buffer.remaining())
+            val data3250=ByteArray(buffer3250.remaining())
             buffer3250.get(data3250)
             buffer3250.rewind()
             var src3250=0
