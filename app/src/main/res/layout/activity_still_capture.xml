@@ -15,7 +15,7 @@
         android:layout_height="0dp"
         app:implementationMode="compatible"
         app:scaleType="fitCenter"
-        app:layout_constraintDimensionRatio="H,210:297"
+        <!-- FIL preview follows Jugoprex: full available height. FRONT sets its own A4 aspect. -->
         app:layout_constraintTop_toTopOf="parent"
         app:layout_constraintBottom_toTopOf="@id/bottomBar"
         app:layout_constraintStart_toStartOf="parent"
