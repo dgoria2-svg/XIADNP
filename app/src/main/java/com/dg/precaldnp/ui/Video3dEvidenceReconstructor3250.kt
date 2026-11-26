@@ -97,6 +97,7 @@ internal object Video3dEvidenceReconstructor3250 {
             "A_xPx,A_yPx,hold_xPx,hold_yPx,B_xPx,B_yPx,"+
             "paperXmm,paperYmm,paperZsignedMm,"+
             "crossRelativeXmm,crossRelativeYmm,crossRelativeZsignedMm,"+
+            "paperRayXmm,3dXminusPaperRayXmm,3dXminusFilXmm,"+
             "reverseFlowPx,holdoutErrorPx,interiorSurfaceVerified\n"
         )
         fun value3250(o3250:JSONObject?,key3250:String):String {
@@ -124,6 +125,9 @@ internal object Video3dEvidenceReconstructor3250 {
                 value3250(relative3250,"xMmFromPrintedCross"),
                 value3250(relative3250,"yMmFromPrintedCross"),
                 value3250(relative3250,"zMmSignedFromPaper"),
+                value3250(p3250,"observedRayPaperPlaneXmm"),
+                value3250(p3250,"observed3dXminusRayOnPaperXmm"),
+                value3250(p3250,"observed3dXminusRealFilXmm"),
                 value3250(p3250,"reverseFlowErrorPx"),
                 value3250(p3250,"holdoutErrorPx"),
                 value3250(p3250,"interiorSurfaceVerified")
