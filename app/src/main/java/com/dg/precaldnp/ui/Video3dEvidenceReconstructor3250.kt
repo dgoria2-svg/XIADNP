@@ -362,7 +362,8 @@ internal object Video3dEvidenceReconstructor3250 {
     /** Multi-view LK, with actual reverse-flow check and genuine observed edges. */
     private fun tracks(
         first:Mat,last:Mat,hold:Mat,edge:Mat,
-        roi:CvRect,limit:Int=300
+        roi:CvRect,limit:Int=300,
+        observedRimMask3250:Mat?=null
     ):List<Track> {
         val mask=Mat.zeros(first.size(),CvType.CV_8UC1)
         val candidates=MatOfPoint()
@@ -380,6 +381,14 @@ internal object Video3dEvidenceReconstructor3250 {
             } finally {
                 srcRoi3250.release()
                 dstRoi3250.release()
+            }
+            if(observedRimMask3250!=null) {
+                // AND with real, per-eye observed rim points; exclude paper,
+                // hinge and unrelated corners outside this independent mask.
+                require(observedRimMask3250.size()==mask.size()) {
+                    "VIDEO3D_PER_EYE_MASK_DIMENSIONS_MISMATCH"
+                }
+                Core.bitwise_and(mask,observedRimMask3250,mask)
             }
             Imgproc.goodFeaturesToTrack(first,candidates,limit,.008,4.0,mask)
             val seeds=candidates.toArray()
@@ -438,7 +447,7 @@ internal object Video3dEvidenceReconstructor3250 {
     private fun estimatePrecal(
         session:Video3dControlledWindow3250.Session3250,
         raw:List<Mat>,edge:List<Mat>,
-        poses:List<Pose>
+        poses:List<Pose>,zip3250:ZipOutputStream
     ):JSONObject {
         val out=JSONObject().put("mode","PRECAL_A4_MARKER_ONLY_DEPTH")
             .put("validCameraPoses",poses.size)
@@ -462,34 +471,73 @@ internal object Video3dEvidenceReconstructor3250 {
             .put("approximateDepthSigmaMm",jsonNumber(sigma))
             .put("estimatedDepthErrorModel","0.40px*range^2/(focalPx*transverseBaselineMm)")
             .put("paperPoseRmsePx",median(listOf(first.rmse,mid.rmse,last.rmse)))
-        // The lower paper section contains the frame, below the four squares.
+        // The printed CROSS in EACH lens opening is the only 2D origin
+        // of the independent per-eye correspondence grid. The eyewire is
+        // located ABOVE the two lower A4 markers, not below them.
+        // Never derive these centers, masks or heights from FIL / OMA.
         val pts=first.markerCenters
-        val x0=max(0.0,pts.minOf{it.x}-25).roundToInt()
-        val x1=min(first.width.toDouble(),pts.maxOf{it.x}+25).roundToInt()
-        val yBottom=(pts[2].y+pts[3].y)/2
-        val y0=min(first.height-15,max(0,yBottom.roundToInt()+17))
-        val y1=first.height-5
-        if(x1-x0<40||y1-y0<30)return out.put("status","RIM_ROI_NOT_VISIBLE")
-        val center=(x0+x1)/2
-        val regions=listOf(
-            CvRect(x0,y0,max(1,center-x0),y1-y0),
-            CvRect(center,y0,max(1,x1-center),y1-y0))
+        val gridEyes3250=PrecalCrossAnchoredRimGrid3250.observe3250(
+            raw[first.index],pts)
+        val gridOverlay3250=PrecalCrossAnchoredRimGrid3250.overlay3250(
+            raw[first.index],gridEyes3250)
+        try {
+            writePng(zip3250,
+                "diagnostics/precal_eyes_cross_anchored_rim_grid.png",
+                gridOverlay3250)
+        } finally { gridOverlay3250.release() }
         val arrays=ArrayList<JSONArray>()
         var totalAccepted=0
-        for(i in 0..1) {
-            val t=tracks(raw[first.index],raw[last.index],raw[mid.index],
-                edge[first.index],regions[i],320)
-            val hit=triangle(first,last,mid,t)
-            totalAccepted+=hit.size
-            val samples=hit.map{it.z}
-            arrays.add(JSONArray().apply{for(v in samples)put(v)})
-            out.put(if(i==0)"rimLeft" else "rimRight",JSONObject()
-                .put("featuresTrackedWithReverseCheck",t.size)
-                .put("triangulatedObservedPoints",hit.size)
-                .put("medianZRelativeToPaperMm",jsonNumber(median(samples)))
-                .put("medianAbsoluteDeviationMm",jsonNumber(mad(samples)))
-                .put("holdoutReprojectionMedianPx",jsonNumber(median(hit.map{it.holdError})))
-                .put("individualZCandidateMm",arrays.last()))
+        val eyeAudit3250=JSONArray()
+        try {
+            for(i in 0..1) {
+                val eye3250=gridEyes3250.getOrNull(i)
+                val t=if(eye3250?.gridReady3250==true) {
+                    tracks(raw[first.index],raw[last.index],
+                        raw[mid.index],edge[first.index],
+                        checkNotNull(eye3250.sourceRoi3250),320,
+                        checkNotNull(eye3250.sourceMask3250))
+                } else emptyList()
+                val hit=triangle(first,last,mid,t)
+                totalAccepted+=hit.size
+                val samples=hit.map{it.z}
+                val zArray3250=JSONArray().apply {
+                    for(v in samples)put(v)
+                }
+                arrays.add(zArray3250)
+                val eyeId3250=if(i==0)"imageLeft" else "imageRight"
+                val center3250=eye3250?.cross3250
+                val audit3250=JSONObject()
+                    .put("eyeImageSide",eyeId3250)
+                    .put("crossObserved",center3250!=null)
+                    .put("crossSource","PRINTED_A4_CENTER_CROSS")
+                    .put("crossXpx",jsonNumber(center3250?.x?:Double.NaN))
+                    .put("crossYpx",jsonNumber(center3250?.y?:Double.NaN))
+                    .put("crossContrast",jsonNumber(
+                        eye3250?.crossContrast3250?:Double.NaN))
+                    .put("observedRimRayHits",
+                        eye3250?.observedBoundary3250?.size?:0)
+                    .put("expectedRimRayCount",18)
+                    .put("gridReady",eye3250?.gridReady3250==true)
+                    .put("featuresTrackedWithReverseCheck",t.size)
+                    .put("triangulatedObservedPoints",hit.size)
+                    .put("medianZRelativeToPaperMm",jsonNumber(median(samples)))
+                    .put("medianAbsoluteDeviationMm",jsonNumber(mad(samples)))
+                    .put("holdoutReprojectionMedianPx",
+                        jsonNumber(median(hit.map{it.holdError})))
+                    .put("individualZCandidateMm",zArray3250)
+                    .put("interiorSurfaceVerified",false)
+                    .put("opticalMetricAuthority",false)
+                eyeAudit3250.put(audit3250)
+                out.put(if(i==0)"rimLeft" else "rimRight",audit3250)
+            }
+            out.put("perEyeCrossGrid",eyeAudit3250)
+                .put("gridReference","TWO_PHYSICALLY_PRINTED_A4_CROSSES")
+                .put("gridMethod","PER_EYE_INDEPENDENT_18_OBSERVED_INNER_RIM_TRANSITIONS")
+                .put("gridEvidencePng",
+                    "diagnostics/precal_eyes_cross_anchored_rim_grid.png")
+                .put("frameWireFace","INSIDE_VIEW_INTENDED_NOT_YET_SURFACE_VERIFIED")
+        } finally {
+            gridEyes3250.forEach{it.release3250()}
         }
         // Independent calibration control: features on paper above lower markers.
         val topY=max(0,(min(pts[0].y,pts[1].y)+30).roundToInt())
@@ -507,12 +555,17 @@ internal object Video3dEvidenceReconstructor3250 {
             .put("triangulatedPoints",controlHits.size)
             .put("medianZExpectedZeroMm",jsonNumber(paperMedian))
             .put("medianAbsoluteDeviationMm",jsonNumber(paperMad)))
-        val accepted=baseline>=MIN_BASELINE_FOR_METRIC_MM&&sigma<=MAX_DEPTH_SIGMA_MM&&
+        val geometryCriteriaMet3250=
+            baseline>=MIN_BASELINE_FOR_METRIC_MM&&sigma<=MAX_DEPTH_SIGMA_MM&&
             controlHits.size>=8&&abs(paperMedian)<1.5&&paperMad<1.5&&
             totalAccepted>=20
-        out.put("metricAccepted",accepted)
-            .put("status",if(accepted)"EXPERIMENTAL_GEOMETRY_PASSED_NEEDS_EXTERNAL_VALIDATION"
-                else "DEPTH_UNRELIABLE_INSUFFICIENT_PARALLAX_OR_CONTROL")
+        // Silhouette location alone does not yet establish the physical
+        // INTERNAL eyewire face. Never authorize Z without that verification.
+        out.put("geometryCriteriaMet",geometryCriteriaMet3250)
+            .put("metricAccepted",false)
+            .put("status",if(geometryCriteriaMet3250)
+                "GRID_GEOMETRY_CANDIDATE_INTERIOR_SURFACE_NOT_VERIFIED"
+                else "CROSS_GRID_DEPTH_UNRELIABLE_OR_INSUFFICIENT_CORRESPONDENCES")
             .put("opticalMetricAuthority",false)
             .put("fullFilGeometryReconstructed",false)
         return out
@@ -625,7 +678,7 @@ internal object Video3dEvidenceReconstructor3250 {
                 .put("reference",if(session.stage3250=="PRECAL")
                     "FOUR_A4_BLACK_SQUARES_150MM" else "IRIS_LANDMARKS_RELATIVE")
             val reconstruction=if(session.stage3250=="PRECAL")
-                estimatePrecal(session,allGray,allEdges,poses)
+                estimatePrecal(session,allGray,allEdges,poses,zip)
             else estimateFace(session,allGray,allEdges)
             if(!session.illuminationCompleted3250) {
                 reconstruction.put("metricAccepted",false)
