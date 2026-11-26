@@ -31,6 +31,7 @@ internal object PrecalCrossAnchoredRimGrid3250 {
         val cross3250:Point?,
         val crossContrast3250:Double,
         val observedBoundary3250:List<Point>,
+        val observedRayIndices3250:List<Int>,
         val sourceMask3250:Mat?,
         val sourceRoi3250:Rect?
     ) {
@@ -152,11 +153,14 @@ internal object PrecalCrossAnchoredRimGrid3250 {
             val predicted3250=bilinear3250(markerCenters3250,u3250,1.47)
             val detected3250=findCross3250(luma3250,predicted3250)
             val realCross3250=detected3250?.first
-            val rim3250=if(realCross3250==null)emptyList() else
-                (0 until 18).mapNotNull{ i3250->
-                    observedRimPoint3250(luma3250,realCross3250,
-                        i3250*Math.PI/9.0,maxRadius3250)
+            val observedIndexed3250=if(realCross3250==null)
+                emptyList<Pair<Int,Point>>() else (0 until 18).mapNotNull {
+                    i3250 -> observedRimPoint3250(luma3250,realCross3250,
+                        i3250*Math.PI/9.0,maxRadius3250)?.let {
+                        i3250 to it
+                    }
                 }
+            val rim3250=observedIndexed3250.map{it.second}
             val mask3250=if(rim3250.size>=16) {
                 // Observed points only: never substitute a synthetic FIL.
                 Mat.zeros(gray3250.size(),CvType.CV_8UC1).also { m3250->
@@ -176,7 +180,7 @@ internal object PrecalCrossAnchoredRimGrid3250 {
                     maxY3250-minY3250+1)
             } else null
             Eye3250(name3250,realCross3250,detected3250?.second?:0.0,
-                rim3250,mask3250,roi3250)
+                rim3250,observedIndexed3250.map{it.first},mask3250,roi3250)
         }
     }
 
