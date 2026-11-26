@@ -770,6 +770,59 @@ class StillCaptureActivity : ComponentActivity() {
             "filRetained=${pendingFilForFront3250 != null} readyReset=true")
     }
 
+    /**
+     * PRECAL only: the two Hough ring endpoints anchor the guide in PreviewView.
+     * Its cursor represents calibrated A4 camera-centre translation, never
+     * raw apparent movement in pixels. Neither FIL nor OMA reads this UI.
+     */
+    private fun publishPrecalLateralGuide3250(
+        update3250:PrecalLateralMotionGuide3250.Update3250,
+        image3250:ImageProxy
+    ) {
+        val left3250=update3250.leftPx3250
+        val right3250=update3250.rightPx3250
+        val sensorPoints3250=if(left3250!=null && right3250!=null) {
+            val rotation3250=((image3250.imageInfo.rotationDegrees%360)+360)%360
+            fun raw3250(x3250:Double,y3250:Double):Pair<Float,Float> =
+                when(rotation3250) {
+                    0 -> x3250.toFloat() to y3250.toFloat()
+                    90 -> y3250.toFloat() to (image3250.height-x3250).toFloat()
+                    180 -> (image3250.width-x3250).toFloat() to
+                        (image3250.height-y3250).toFloat()
+                    270 -> (image3250.width-y3250).toFloat() to x3250.toFloat()
+                    else -> x3250.toFloat() to y3250.toFloat()
+                }
+            val a3250=raw3250(left3250.x,left3250.y)
+            val b3250=raw3250(right3250.x,right3250.y)
+            val points3250=floatArrayOf(a3250.first,a3250.second,b3250.first,b3250.second)
+            val inverse3250=Matrix()
+            if(image3250.imageInfo.sensorToBufferTransformMatrix.invert(inverse3250)) {
+                inverse3250.mapPoints(points3250)
+                points3250.takeIf{ it.all{v3250->v3250.isFinite()} }
+            } else null
+        } else null
+        tvHint.post {
+            if(!precalVideo3dPending3250 || isFinishing || isDestroyed)return@post
+            tvHint.text=update3250.message3250
+            val sensorToView3250=previewView.sensorToViewTransform
+            if(sensorPoints3250!=null && sensorToView3250!=null) {
+                val points3250=sensorPoints3250.copyOf()
+                sensorToView3250.mapPoints(points3250)
+                if(points3250.all{it.isFinite()}) {
+                    overlay.setLateralMotionGuide3250(
+                        points3250[0],points3250[1],points3250[2],points3250[3],
+                        update3250.progress3250,update3250.geometricValid3250)
+                } else overlay.clearLateralMotionGuide3250()
+            } else overlay.clearLateralMotionGuide3250()
+            if(update3250.completed3250) {
+                precalVideo3dEndCallback3250?.let { end3250 ->
+                    tvHint.removeCallbacks(end3250)
+                    end3250.run()
+                }
+            }
+        }
+    }
+
     private fun captureFrontAfterAlignment3250(trigger3250: String) {
         val filSelected3250 = pendingFilForFront3250 ?: return
         val capture = imageCapture ?: return
