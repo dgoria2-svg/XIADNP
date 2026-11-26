@@ -51,7 +51,16 @@ internal object Video3dEvidenceReconstructor3250 {
         val k:Video3dControlledWindow3250.OrientedIntrinsics3250,
         val rmse:Double,val width:Int,val height:Int
     )
-    private data class Hit(val z:Double,val holdError:Double,val fbError:Double)
+    private data class Hit(
+        val sourceTrackIndex:Int,
+        val xyzPaperMm:DoubleArray,
+        val holdError:Double,
+        val fbError:Double,
+        val reprojectionFirstPx:Double,
+        val reprojectionLastPx:Double
+    ) {
+        val z:Double get()=xyzPaperMm[2]
+    }
     private data class Track(val a:Point,val b:Point,val hold:Point,val fbError:Double)
     private fun jsonNumber(v:Double):Any=if(v.isFinite())v else JSONObject.NULL
     private fun median(a:List<Double>):Double {
@@ -64,6 +73,14 @@ internal object Video3dEvidenceReconstructor3250 {
         val m=median(a)
         return if(m.isFinite())median(a.map{abs(it-m)}) else Double.NaN
     }
+
+    private fun writeJson(zip:ZipOutputStream,name:String,value:JSONObject) {
+        zip.putNextEntry(ZipEntry(name))
+        zip.write(value.toString(2).toByteArray(Charsets.UTF_8))
+        zip.closeEntry()
+    }
+    private fun jsonPixel3250(p3250:Point):JSONObject =
+        JSONObject().put("xPx",p3250.x).put("yPx",p3250.y)
 
     private fun writePng(zip:ZipOutputStream,name:String,img:Mat) {
         val out=MatOfByte()
@@ -359,6 +376,26 @@ internal object Video3dEvidenceReconstructor3250 {
     private fun pairBaseline(a:Pose,b:Pose):Double =
         hypot(b.center[0]-a.center[0],b.center[1]-a.center[1])
 
+    /** Ray-plane intersection: observed printed cross on A4 Z=0, no FIL. */
+    private fun paperPointFromPixel3250(p3250:Pose,pixel3250:Point):DoubleArray? {
+        val k3250=p3250.k
+        val nx3250=(pixel3250.x-k3250.cx3250)/k3250.fx3250
+        val ny3250=(pixel3250.y-k3250.cy3250)/k3250.fy3250
+        val r3250=p3250.r;val t3250=p3250.t
+        val a3250=r3250[0]-nx3250*r3250[6]
+        val b3250=r3250[1]-nx3250*r3250[7]
+        val c3250=nx3250*t3250[2]-t3250[0]
+        val d3250=r3250[3]-ny3250*r3250[6]
+        val e3250=r3250[4]-ny3250*r3250[7]
+        val f3250=ny3250*t3250[2]-t3250[1]
+        val determinant3250=a3250*e3250-b3250*d3250
+        if(!determinant3250.isFinite()||abs(determinant3250)<1e-9)return null
+        val x3250=(c3250*e3250-b3250*f3250)/determinant3250
+        val y3250=(a3250*f3250-c3250*d3250)/determinant3250
+        if(!x3250.isFinite()||!y3250.isFinite())return null
+        return doubleArrayOf(x3250,y3250,0.0)
+    }
+
     /** Multi-view LK, with actual reverse-flow check and genuine observed edges. */
     private fun tracks(
         first:Mat,last:Mat,hold:Mat,edge:Mat,
@@ -437,9 +474,15 @@ internal object Video3dEvidenceReconstructor3250 {
                 if(error>1.5)continue
                 val currentA=project(a,xyz)?:continue
                 val currentB=project(b,xyz)?:continue
-                if(hypot(currentA.x-tracks[i].a.x,currentA.y-tracks[i].a.y)>1.2||
-                    hypot(currentB.x-tracks[i].b.x,currentB.y-tracks[i].b.y)>1.2)continue
-                out.add(Hit(xyz[2],error,tracks[i].fbError))
+                val errorA3250=hypot(currentA.x-tracks[i].a.x,
+                    currentA.y-tracks[i].a.y)
+                val errorB3250=hypot(currentB.x-tracks[i].b.x,
+                    currentB.y-tracks[i].b.y)
+                if(errorA3250>1.2||errorB3250>1.2)continue
+                // Preserve the ORIGINAL LK track index; do not renumber
+                // successful hits after rejected candidates.
+                out.add(Hit(i,xyz,error,tracks[i].fbError,
+                    errorA3250,errorB3250))
             }
             return out
         } finally {pa.release();pb.release();ua.release();ub.release();homo.release()}
@@ -488,6 +531,9 @@ internal object Video3dEvidenceReconstructor3250 {
         val arrays=ArrayList<JSONArray>()
         var totalAccepted=0
         val eyeAudit3250=JSONArray()
+        val allPointAudits3250=JSONArray()
+        val allAnnotatedTracks3250=
+            ArrayList<PrecalVideo3dPointOverlay3250.PointTrack3250>()
         try {
             for(i in 0..1) {
                 val eye3250=gridEyes3250.getOrNull(i)
@@ -505,7 +551,61 @@ internal object Video3dEvidenceReconstructor3250 {
                 }
                 arrays.add(zArray3250)
                 val eyeId3250=if(i==0)"imageLeft" else "imageRight"
+                val eyePrefix3250=if(i==0)"L" else "R"
                 val center3250=eye3250?.cross3250
+                val crossPaper3250=center3250?.let {
+                    paperPointFromPixel3250(first,it)
+                }
+                val hitByIndex3250=hit.associateBy { it.sourceTrackIndex }
+                val eyePointAudits3250=JSONArray()
+                for((trackIndex3250,track3250) in t.withIndex()) {
+                    val candidate3250=hitByIndex3250[trackIndex3250]
+                    val id3250=eyePrefix3250+"%02d".format(trackIndex3250+1)
+                    val xyz3250=candidate3250?.xyzPaperMm
+                    val holdPred3250=xyz3250?.let { project(mid,it) }
+                    val absoluteXYZ3250=if(xyz3250==null)JSONObject.NULL
+                        else JSONObject()
+                            .put("xMm",xyz3250[0])
+                            .put("yMm",xyz3250[1])
+                            .put("zMmSignedFromPaper",xyz3250[2])
+                    val relativeXYZ3250=if(xyz3250==null||
+                        crossPaper3250==null)JSONObject.NULL
+                        else JSONObject()
+                            .put("xMmFromPrintedCross",xyz3250[0]-crossPaper3250[0])
+                            .put("yMmFromPrintedCross",xyz3250[1]-crossPaper3250[1])
+                            .put("zMmSignedFromPaper",xyz3250[2])
+                    val observedPixels3250=JSONObject()
+                        .put("baselineA",jsonPixel3250(track3250.a))
+                        .put("holdout",jsonPixel3250(track3250.hold))
+                        .put("baselineB",jsonPixel3250(track3250.b))
+                    val item3250=JSONObject()
+                        .put("pointId",id3250)
+                        .put("eyeImageSide",eyeId3250)
+                        .put("trackIndex",trackIndex3250)
+                        .put("geometryTriangulated",candidate3250!=null)
+                        .put("observedImageCoordinatesPx",observedPixels3250)
+                        .put("xyzPaperMm",absoluteXYZ3250)
+                        .put("xyzRelativeToPrintedCrossMm",relativeXYZ3250)
+                        .put("reverseFlowErrorPx",track3250.fbError)
+                        .put("reprojectionErrorA_Px",
+                            jsonNumber(candidate3250?.reprojectionFirstPx?:Double.NaN))
+                        .put("reprojectionErrorB_Px",
+                            jsonNumber(candidate3250?.reprojectionLastPx?:Double.NaN))
+                        .put("holdoutErrorPx",
+                            jsonNumber(candidate3250?.holdError?:Double.NaN))
+                        .put("holdoutReprojectionPx",if(holdPred3250==null)
+                            JSONObject.NULL else jsonPixel3250(holdPred3250))
+                        .put("interiorSurfaceVerified",false)
+                        .put("opticalMetricAuthority",false)
+                    eyePointAudits3250.put(item3250)
+                    allPointAudits3250.put(item3250)
+                    allAnnotatedTracks3250.add(
+                        PrecalVideo3dPointOverlay3250.PointTrack3250(
+                            id3250,eyeId3250,track3250.a,track3250.hold,
+                            track3250.b,candidate3250!=null,holdPred3250
+                        )
+                    )
+                }
                 val audit3250=JSONObject()
                     .put("eyeImageSide",eyeId3250)
                     .put("crossObserved",center3250!=null)
@@ -525,6 +625,12 @@ internal object Video3dEvidenceReconstructor3250 {
                     .put("holdoutReprojectionMedianPx",
                         jsonNumber(median(hit.map{it.holdError})))
                     .put("individualZCandidateMm",zArray3250)
+                    .put("numberedCorrespondences",eyePointAudits3250)
+                    .put("crossPaperXYZmm",if(crossPaper3250==null)
+                        JSONObject.NULL else JSONObject()
+                            .put("xMm",crossPaper3250[0])
+                            .put("yMm",crossPaper3250[1])
+                            .put("zMm",0.0))
                     .put("interiorSurfaceVerified",false)
                     .put("opticalMetricAuthority",false)
                 Log.i(TAG,"stage=PRECAL_CROSS_GRID eye=$eyeId3250 "+
@@ -534,7 +640,49 @@ internal object Video3dEvidenceReconstructor3250 {
                 eyeAudit3250.put(audit3250)
                 out.put(if(i==0)"rimLeft" else "rimRight",audit3250)
             }
+            val pointImages3250=JSONArray()
+            val keyframes3250=listOf(
+                first to "baseline_A",
+                mid to "holdout",
+                last to "baseline_B"
+            )
+            for((pose3250,role3250) in keyframes3250) {
+                val evidencePath3250=
+                    "diagnostics/precal_points_frame_%02d_%s.png"
+                        .format(pose3250.index,role3250)
+                val background3250=if(role3250=="baseline_A")
+                    PrecalCrossAnchoredRimGrid3250.overlay3250(
+                        raw[pose3250.index],gridEyes3250,pose3250.markerCenters)
+                    else null
+                val annotated3250=try {
+                    PrecalVideo3dPointOverlay3250.render3250(
+                        raw[pose3250.index],pose3250.markerCenters,
+                        allAnnotatedTracks3250,role3250,background3250)
+                } finally { background3250?.release() }
+                try {
+                    writePng(zip3250,evidencePath3250,annotated3250)
+                } finally { annotated3250.release() }
+                pointImages3250.put(JSONObject()
+                    .put("frameIndex",pose3250.index)
+                    .put("role",role3250)
+                    .put("pngPath",evidencePath3250))
+            }
+            val xyzFile3250=
+                "diagnostics/precal_point_correspondences_xyz.json"
+            writeJson(zip3250,xyzFile3250,JSONObject()
+                .put("reference","A4_FOUR_SQUARE_MARKERS_150MM")
+                .put("coordinates","XY_IN_MARKER_PLANE_MM_Z_SIGNED_FROM_PAPER_MM")
+                .put("pointIdScope","SINGLE_CAPTURE_THREE_KEYFRAMES_ONLY")
+                .put("eyeMapping","IMAGE_LEFT_RIGHT_NOT_OD_OI")
+                .put("filModified",false)
+                .put("interiorFaceVerified",false)
+                .put("metricAuthority",false)
+                .put("keyframes",pointImages3250)
+                .put("points",allPointAudits3250))
             out.put("perEyeCrossGrid",eyeAudit3250)
+                .put("pointCorrespondencesJsonPath",xyzFile3250)
+                .put("pointOverlayKeyframes",pointImages3250)
+                .put("pointIdScope","SINGLE_CAPTURE_THREE_KEYFRAMES_ONLY")
                 .put("gridReference","TWO_PHYSICALLY_PRINTED_A4_CROSSES")
                 .put("gridMethod","PER_EYE_INDEPENDENT_18_OBSERVED_INNER_RIM_TRANSITIONS")
                 .put("gridEvidencePng",
