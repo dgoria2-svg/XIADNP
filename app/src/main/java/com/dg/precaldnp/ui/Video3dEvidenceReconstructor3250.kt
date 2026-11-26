@@ -459,6 +459,7 @@ internal object Video3dEvidenceReconstructor3250 {
         val candidates=MatOfPoint()
         val start=MatOfPoint2f();val end=MatOfPoint2f()
         val reverted=MatOfPoint2f();val holdPoints=MatOfPoint2f()
+        val paperPredictedB3250=MatOfPoint2f()
         val status=MatOfByte();val err=org.opencv.core.MatOfFloat()
         val backStatus=MatOfByte();val backErr=org.opencv.core.MatOfFloat()
         val holdStatus=MatOfByte();val holdErr=org.opencv.core.MatOfFloat()
@@ -503,7 +504,8 @@ internal object Video3dEvidenceReconstructor3250 {
                 val hb3250=Imgproc.getPerspectiveTransform(am3250,bm3250)
                 val hh3250=Imgproc.getPerspectiveTransform(am3250,hm3250)
                 try {
-                    Core.perspectiveTransform(start,end,hb3250)
+                    Core.perspectiveTransform(start,paperPredictedB3250,hb3250)
+                    end.fromArray(*paperPredictedB3250.toArray())
                     Core.perspectiveTransform(start,holdPoints,hh3250)
                     val criteria3250=org.opencv.core.TermCriteria(
                         org.opencv.core.TermCriteria.COUNT+
@@ -524,12 +526,18 @@ internal object Video3dEvidenceReconstructor3250 {
             }
             val e=end.toArray();val v=reverted.toArray();val h=holdPoints.toArray()
             val es=status.toArray();val bs=backStatus.toArray();val hs=holdStatus.toArray()
+            val expectedB3250=paperPredictedB3250.toArray()
             val tracks=ArrayList<Track>()
             for(i in seeds.indices) {
                 if(i>=e.size||i>=v.size||i>=h.size||i>=es.size||i>=bs.size||i>=hs.size ||
                     es[i].toInt()==0||bs[i].toInt()==0||hs[i].toInt()==0)continue
                 val a=seeds[i];val b=e[i];val c=v[i];val mid=h[i]
                 val fb=hypot(a.x-c.x,a.y-c.y)
+                if(paperMarkerWarps3250!=null) {
+                    val paperExpected3250=expectedB3250.getOrNull(i)?:continue
+                    if(hypot(b.x-paperExpected3250.x,
+                        b.y-paperExpected3250.y)>9.0)continue
+                }
                 if(fb>.8 || b.x<1||b.y<1||b.x>=first.cols()-1||
                     b.y>=first.rows()-1 || mid.x<1||mid.y<1||
                     mid.x>=first.cols()-1||mid.y>=first.rows()-1)continue
@@ -538,7 +546,8 @@ internal object Video3dEvidenceReconstructor3250 {
             return tracks
         } finally {
             mask.release();candidates.release();start.release();end.release()
-            reverted.release();holdPoints.release();status.release();err.release()
+            reverted.release();holdPoints.release()
+            paperPredictedB3250.release();status.release();err.release()
             backStatus.release();backErr.release();holdStatus.release();holdErr.release()
         }
     }
@@ -834,11 +843,13 @@ internal object Video3dEvidenceReconstructor3250 {
         val bottomY=min(first.height-1,(lowerMarkerRowY3250-30).roundToInt())
         val xPaper=max(0,(pts.minOf{it.x}+25).roundToInt())
         val xPaperEnd=min(first.width,(pts.maxOf{it.x}-25).roundToInt())
+        var paperTrackedCount3250=0
         val controlHits=if(bottomY-topY>30&&xPaperEnd-xPaper>30) {
             val controlTracks=tracks(raw[first.index],raw[last.index],raw[mid.index],
                 edge[first.index],CvRect(xPaper,topY,xPaperEnd-xPaper,bottomY-topY),
                 320,paperMarkerWarps3250=Triple(first.markerCenters,
                     last.markerCenters,mid.markerCenters))
+            paperTrackedCount3250=controlTracks.size
             // A physical paper feature must stay on paper: reject
             // correspondence jumps >9 px from the marker-plane prediction
             // before triangulation (cross-view LK still uses real pixels).
@@ -847,6 +858,8 @@ internal object Video3dEvidenceReconstructor3250 {
         val paperMedian=median(controlHits.map{it.z})
         val paperMad=mad(controlHits.map{it.z})
         out.put("paperControl",JSONObject()
+            .put("featuresTrackedWithMarkerPrediction",paperTrackedCount3250)
+            .put("initialFlow","FOUR_A4_SQUARES_PLANAR_HOMOGRAPHY_ONLY")
             .put("triangulatedPoints",controlHits.size)
             .put("medianZExpectedZeroMm",jsonNumber(paperMedian))
             .put("medianAbsoluteDeviationMm",jsonNumber(paperMad)))
