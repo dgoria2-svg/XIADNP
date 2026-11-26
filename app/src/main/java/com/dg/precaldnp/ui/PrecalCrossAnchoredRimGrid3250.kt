@@ -163,27 +163,83 @@ internal object PrecalCrossAnchoredRimGrid3250 {
         }
     }
 
+    private fun horizontalPolygonCuts3250(
+        rim3250:List<Point>,y3250:Double
+    ):List<Double> {
+        val xs3250=ArrayList<Double>()
+        for(i3250 in rim3250.indices) {
+            val a3250=rim3250[i3250]
+            val b3250=rim3250[(i3250+1)%rim3250.size]
+            if((a3250.y<=y3250 && b3250.y>y3250) ||
+                (b3250.y<=y3250 && a3250.y>y3250)) {
+                val t3250=(y3250-a3250.y)/(b3250.y-a3250.y)
+                xs3250.add(a3250.x+(b3250.x-a3250.x)*t3250)
+            }
+        }
+        return xs3250.sorted()
+    }
+
+    private fun verticalPolygonCuts3250(
+        rim3250:List<Point>,x3250:Double
+    ):List<Double> {
+        val ys3250=ArrayList<Double>()
+        for(i3250 in rim3250.indices) {
+            val a3250=rim3250[i3250]
+            val b3250=rim3250[(i3250+1)%rim3250.size]
+            if((a3250.x<=x3250 && b3250.x>x3250) ||
+                (b3250.x<=x3250 && a3250.x>x3250)) {
+                val t3250=(x3250-a3250.x)/(b3250.x-a3250.x)
+                ys3250.add(a3250.y+(b3250.y-a3250.y)*t3250)
+            }
+        }
+        return ys3250.sorted()
+    }
+
     fun overlay3250(gray3250:Mat,eyes3250:List<Eye3250>):Mat {
         val display3250=Mat()
         Imgproc.cvtColor(gray3250,display3250,Imgproc.COLOR_GRAY2BGR)
         for(eye3250 in eyes3250) {
             val center3250=eye3250.cross3250 ?:continue
-            // Cyan cross = real printed origin. Green = observed rim edge.
+            val rim3250=eye3250.observedBoundary3250
+            // Cyan CROSS = actually detected print, not FIL center.
             Imgproc.drawMarker(display3250,center3250,Scalar(255.0,255.0,0.0),
-                Imgproc.MARKER_CROSS,24,2)
-            for((index3250,pt3250)in eye3250.observedBoundary3250.withIndex()){
-                Imgproc.line(display3250,center3250,pt3250,
-                    Scalar(255.0,110.0,0.0),1)
-                Imgproc.circle(display3250,pt3250,3,
-                    Scalar(0.0,255.0,0.0),-1)
+                Imgproc.MARKER_CROSS,20,2)
+            if(eye3250.gridReady3250) {
+                // Virtual ORTHOGONAL grid from this eye's printed cross.
+                // Drawn only inside the perimeter bounded by observed
+                // radial ray hits; this does not invent measurement points.
+                val left3250=center3250.x-rim3250.minOf{it.x}
+                val right3250=rim3250.maxOf{it.x}-center3250.x
+                val top3250=center3250.y-rim3250.minOf{it.y}
+                val bottom3250=rim3250.maxOf{it.y}-center3250.y
+                for(frac3250 in listOf(-.55,0.0,.55)) {
+                    val x3250=center3250.x+frac3250*
+                        (if(frac3250<0)left3250 else right3250)
+                    val cuts3250=verticalPolygonCuts3250(rim3250,x3250)
+                    if(cuts3250.size>=2)Imgproc.line(display3250,
+                        Point(x3250,cuts3250.first()),
+                        Point(x3250,cuts3250.last()),
+                        Scalar(255.0,110.0,0.0),1)
+                }
+                for(frac3250 in listOf(-.5,.5)) {
+                    val y3250=center3250.y+frac3250*
+                        (if(frac3250<0)top3250 else bottom3250)
+                    val cuts3250=horizontalPolygonCuts3250(rim3250,y3250)
+                    if(cuts3250.size>=2)Imgproc.line(display3250,
+                        Point(cuts3250.first(),y3250),
+                        Point(cuts3250.last(),y3250),
+                        Scalar(255.0,110.0,0.0),1)
+                }
+                // Green dots = actual observed luminance transitions.
+                for(pt3250 in rim3250)
+                    Imgproc.circle(display3250,pt3250,2,
+                        Scalar(0.0,255.0,0.0),-1)
             }
-            val box3250=eye3250.sourceRoi3250
-            if(box3250!=null)Imgproc.rectangle(display3250,box3250,
-                Scalar(0.0,210.0,255.0),1)
             Imgproc.putText(display3250,eye3250.id3250,
-                Point(center3250.x-28,center3250.y+19),
+                Point(center3250.x-26,center3250.y+20),
                 Imgproc.FONT_HERSHEY_SIMPLEX,.35,Scalar(255.0,255.0,0.0),1)
         }
         return display3250
     }
+
 }
