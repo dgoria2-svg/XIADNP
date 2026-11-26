@@ -343,14 +343,28 @@ object PrecalBurst3250 {
                         Log.d(
                             TAG,
                             "PRECAL_BURST_RECTIFY_BEGIN3250 " +
-                                    "index=${shot3250.index3250}"
+                                    "index=${shot3250.index3250} " +
+                                    "group=${cfg3250.captureGroup3250} " +
+                                    "rectifier=" +
+                                    (if(cfg3250.captureGroup3250=="fil_off")
+                                        "JUGOPREX_TEST_BRANCH_EXACT_SINGLE_STILL" else
+                                        "DNPXIA_EXISTING_FRONT")
                         )
 
                         val geometry3250 =
                             try {
 
-                                TemplateGeometryRectifier3250
-                                    .rectify(bmp3250)
+                                // Strictly only the FIRST, SINGLE FIL exposure
+                                // uses the full Jugoprex template/EdgeMap model.
+                                // The later FRONT_ON exposure stays on the existing
+                                // DNPxIA template path; no selection/fallback.
+                                if(cfg3250.captureGroup3250=="fil_off") {
+                                    com.dg.precaldnp.vision.JugoprexFirstCaptureRectifier3250
+                                        .rectify(bmp3250)
+                                } else {
+                                    TemplateGeometryRectifier3250
+                                        .rectify(bmp3250)
+                                }
 
                             } catch (error3250: Exception) {
                                 auditRow3250?.put("status", "rectification_exception")
