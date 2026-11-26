@@ -539,9 +539,12 @@ internal object Video3dEvidenceReconstructor3250 {
         } finally {
             gridEyes3250.forEach{it.release3250()}
         }
-        // Independent calibration control: features on paper above lower markers.
+        // Independent paper-plane calibration control. The lower marker row
+        // (BR/BL) remains the reference even though the old frame ROI was
+        // replaced by two independent cross-anchored eyewire grids.
+        val lowerMarkerRowY3250=(pts[2].y+pts[3].y)*.5
         val topY=max(0,(min(pts[0].y,pts[1].y)+30).roundToInt())
-        val bottomY=min(first.height-1,(yBottom-30).roundToInt())
+        val bottomY=min(first.height-1,(lowerMarkerRowY3250-30).roundToInt())
         val xPaper=max(0,(pts.minOf{it.x}+25).roundToInt())
         val xPaperEnd=min(first.width,(pts.maxOf{it.x}-25).roundToInt())
         val controlHits=if(bottomY-topY>30&&xPaperEnd-xPaper>30) {
