@@ -91,7 +91,7 @@ internal object Video3dEvidenceReconstructor3250 {
             "A_xPx,A_yPx,hold_xPx,hold_yPx,B_xPx,B_yPx,"+
             "paperXmm,paperYmm,paperZsignedMm,"+
             "crossRelativeXmm,crossRelativeYmm,crossRelativeZsignedMm,"+
-            "reverseFlowPx,holdoutErrorPx,interiorSurfaceVerified\\n"
+            "reverseFlowPx,holdoutErrorPx,interiorSurfaceVerified\n"
         )
         fun value3250(o3250:JSONObject?,key3250:String):String {
             if(o3250==null||o3250.isNull(key3250))return ""
