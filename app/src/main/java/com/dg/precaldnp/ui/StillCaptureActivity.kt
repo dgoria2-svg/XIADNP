@@ -147,6 +147,13 @@ class StillCaptureActivity : ComponentActivity() {
         override fun run() {
             if (!captureReady3250 || !autoArmed3250 || captureBusy3250 || retryPending3250 ||
                 imageCapture == null || isFinishing || isDestroyed) return
+            // First FIL shutter: identical to Jugoprex's 1s/2-frame guide,
+            // without the FRONT-only freshness timeout/recheck.
+            if(pendingFilForFront3250==null) {
+                autoArmed3250=false
+                takePhoto3250("AUTO_JUGOPREX_A4")
+                return
+            }
             val now3250 = SystemClock.uptimeMillis()
             val age3250 = now3250 - lastReadyAt3250
             val armedAge3250 = now3250 - autoArmedAt3250
@@ -254,17 +261,17 @@ class StillCaptureActivity : ComponentActivity() {
             "frontOnShots=3 flashFront=ON_REQUIRED model=JUGOPREX")
 
         captureReady3250 = false
-        btnCapturar.isEnabled = true
+        btnCapturar.isEnabled = false
 
         btnCapturar.setOnClickListener {
-            // Manual is ALWAYS available in both stages. Guide is advisory.
-            // Independent full-resolution geometry + photo pose still decide
-            // whether the frontal image can be used; no silent acceptance.
+            // Jugoprex FIRST stage: the operator can shoot only when the
+            // original circle guide is ready. FRONT_ON remains independent.
+            if(pendingFilForFront3250==null && !captureReady3250)return@setOnClickListener
             if (pendingFilForFront3250 != null) {
                 Log.i(TAG, "PRECAL_DUAL_BURST3250 manualFrontRequested=true " +
                     "guideReady=$captureReady3250 photoGeometryGate=REQUIRED")
                 captureFrontAfterAlignment3250("MANUAL_UNGATED_A4_FRONT")
-            } else takePhoto3250("MANUAL_UNGATED_BY_GUIDE")
+            } else takePhoto3250("MANUAL_JUGOPREX_GUIDE_READY")
         }
 
         overlay.bringToFront()
@@ -307,9 +314,16 @@ class StillCaptureActivity : ComponentActivity() {
 
     private fun cancelAutoShot3250() {
         tvHint.removeCallbacks(autoShotRunnable3250)
+        if(pendingFilForFront3250==null)overlay.cancelCountdown3250()
     }
 
     private fun handleGuideReady3250(rawReady3250: Boolean) {
+        // First capture is STRICTLY the 2-frame Jugoprex ready/disarm cycle.
+        // The front preview is a separate later stage with its existing gate.
+        if(pendingFilForFront3250==null) {
+            handleJugoprexFirstGuideReady3250(rawReady3250)
+            return
+        }
         // Preserve the existing A4 reference during the guided sweep, without
         // rearming autoshoot or overwriting the lateral-motion instructions.
         if(precalVideo3dPending3250)return
@@ -372,6 +386,37 @@ class StillCaptureActivity : ComponentActivity() {
         }
         val enabled3250 = !captureBusy3250 && !retryPending3250 && imageCapture != null
         if (btnCapturar.isEnabled != enabled3250) btnCapturar.isEnabled = enabled3250
+    }
+
+    private fun handleJugoprexFirstGuideReady3250(rawReady3250:Boolean) {
+        if(isFinishing || isDestroyed || captureBusy3250 || retryPending3250)return
+        if(rawReady3250) {
+            readyFrames3250++
+            lostFrames3250=0
+        } else {
+            lostFrames3250++
+            readyFrames3250=0
+        }
+        val stable3250=when {
+            !captureReady3250 && readyFrames3250>=2 -> true
+            captureReady3250 && lostFrames3250>=2 -> false
+            else -> captureReady3250
+        }
+        if(stable3250!=captureReady3250) {
+            captureReady3250=stable3250
+            val auto3250=stable3250 && autoArmed3250
+            tvHint.setText(when {
+                auto3250 -> R.string.capture_auto_hint
+                stable3250 -> R.string.capture_ready_hint
+                else -> R.string.capture_align_hint
+            })
+            cancelAutoShot3250()
+            if(auto3250) {
+                tvHint.postDelayed(autoShotRunnable3250,1000L)
+                overlay.startCountdown3250(1000L)
+            } else if(!stable3250)autoArmed3250=true
+        }
+        btnCapturar.isEnabled=captureReady3250 && imageCapture!=null
     }
 
     private fun setupProcessingOverlay() {
@@ -508,8 +553,10 @@ class StillCaptureActivity : ComponentActivity() {
                 .setJpegQuality(100)
                 .build()
 
-            // La guia solo informa: el disparo manual sigue siempre liberado.
-            btnCapturar.isEnabled = true
+            // The FIRST FIL stage follows Jugoprex: shutter enabled only
+            // after the two successive valid-circle frames.
+            // FRONT_ON intentionally has its separate manual policy.
+            btnCapturar.isEnabled = pendingFilForFront3250!=null
 
             val guideAnalyzer3250 =
                 Guide75Analyzer(
@@ -519,6 +566,7 @@ class StillCaptureActivity : ComponentActivity() {
                         nominalReferenceRadiusBuffer3250(w3250,h3250)
                     },
                     shouldAnalyze3250 = { !captureBusy3250 && !retryPending3250 },
+                    isJugoprexFirstStage3250 = { pendingFilForFront3250==null },
                     onVideoFrame3250 = { image3250 ->
                         val sensor3250=cameraGeometryCapture3250?.takeIf {
                             it.validIntrinsics3250 && kotlin.math.abs(it.skewPx3250)<1e-6 &&
@@ -2583,6 +2631,7 @@ private class Guide75Analyzer(
     private val previewView: PreviewView,
     private val referenceRadiusBuffer3250: (Int,Int)->Float?,
     private val shouldAnalyze3250: () -> Boolean,
+    private val isJugoprexFirstStage3250: () -> Boolean,
     private val onVideoFrame3250: (ImageProxy) -> Unit,
     private val onReady3250: (Boolean) -> Unit
 ) : ImageAnalysis.Analyzer {
@@ -2623,8 +2672,51 @@ private class Guide75Analyzer(
         var houghRoi3250: Mat? = null
 
         try {
-            // One Y-plane copy only during the 1s capture window.
+            // Video recording is active only AFTER the accepted first FIL.
             onVideoFrame3250(image)
+            if(isJugoprexFirstStage3250()) {
+                // Faithful test-jugoprex Hough pipeline on the same CameraX Y
+                // pixels; only the sensor-to-preview mapping is delegated
+                // to DNPxIA because its view aspect ratio is different.
+                val observed3250=JugoprexFirstCaptureGuide3250.observe3250(image)
+                val rawToSensor3250=Matrix()
+                val w3250=image.width
+                val h3250=image.height
+                val validMatrix3250=image.imageInfo.sensorToBufferTransformMatrix
+                    .invert(rawToSensor3250)
+                overlay.post {
+                    if(!isJugoprexFirstStage3250())return@post
+                    val radius3250=referenceRadiusBuffer3250(w3250,h3250)
+                    val target3250=if(validMatrix3250 && radius3250!=null)
+                        mapBufferPointsToPreview3250(rawToSensor3250,
+                            floatArrayOf(w3250*.5f,h3250*.5f,
+                                w3250*.5f+radius3250,h3250*.5f))
+                        else null
+                    val circle3250=if(validMatrix3250 && observed3250!=null)
+                        mapBufferPointsToPreview3250(rawToSensor3250,
+                            floatArrayOf(observed3250.x3250,observed3250.y3250,
+                                observed3250.x3250+observed3250.r3250,
+                                observed3250.y3250))
+                        else null
+                    if(target3250==null||circle3250==null) {
+                        overlay.clearDetectedCircle3250()
+                        onReady3250(false)
+                    } else {
+                        val targetR3250=hypot(
+                            (target3250[2]-target3250[0]).toDouble(),
+                            (target3250[3]-target3250[1]).toDouble()).toFloat()
+                        val circleR3250=hypot(
+                            (circle3250[2]-circle3250[0]).toDouble(),
+                            (circle3250[3]-circle3250[1]).toDouble()).toFloat()
+                        overlay.setTargetCircleInView3250(
+                            target3250[0],target3250[1],targetR3250)
+                        val ready3250=overlay.setDetectedCircleInView3250(
+                            circle3250[0],circle3250[1],circleR3250)
+                        onReady3250(ready3250)
+                    }
+                }
+                return
+            }
 
             if (image.format != ImageFormat.YUV_420_888) {
                 tracker3250.reset3250("UNSUPPORTED_FRAME")
