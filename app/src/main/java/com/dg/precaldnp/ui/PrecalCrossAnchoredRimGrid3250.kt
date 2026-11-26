@@ -1,0 +1,189 @@
+package com.dg.precaldnp.ui
+
+import org.opencv.core.Core
+import org.opencv.core.CvType
+import org.opencv.core.Mat
+import org.opencv.core.MatOfPoint
+import org.opencv.core.Point
+import org.opencv.core.Rect
+import org.opencv.core.Scalar
+import org.opencv.imgproc.Imgproc
+import kotlin.math.cos
+import kotlin.math.max
+import kotlin.math.min
+import kotlin.math.roundToInt
+import kotlin.math.sin
+
+/**
+ * Video3D PRECAL only. An INDEPENDENT grid for each physical cross printed
+ * on the A4 behind the two eyewires. Not sourced from FIL/OMA/Face.
+ *
+ * A4 marker geometry is only a coarse search window. The cross center is
+ * accepted ONLY on a detected horizontal+vertical printed stroke pair.
+ * Observed inward-bright to rim-dark transitions create the per-eye
+ * correspondence mask; no interpolated / guessed rim points are introduced.
+ * A silhouette cannot identify the eyewire's physical INNER FACE surface,
+ * so every 3D result stays diagnostic without optical authority.
+ */
+internal object PrecalCrossAnchoredRimGrid3250 {
+    data class Eye3250(
+        val id3250:String,
+        val cross3250:Point?,
+        val crossContrast3250:Double,
+        val observedBoundary3250:List<Point>,
+        val sourceMask3250:Mat?,
+        val sourceRoi3250:Rect?
+    ) {
+        val gridReady3250:Boolean
+            get()=cross3250!=null && sourceMask3250!=null &&
+                sourceRoi3250!=null && observedBoundary3250.size>=16
+        fun release3250(){ sourceMask3250?.release() }
+    }
+
+    private fun sample3250(gray3250:Mat,x3250:Int,y3250:Int):Double? {
+        if(x3250<0 || y3250<0 ||
+            x3250>=gray3250.cols()||y3250>=gray3250.rows())return null
+        return gray3250.get(y3250,x3250)?.firstOrNull()
+    }
+
+    private fun bilinear3250(p3250:List<Point>,u3250:Double,v3250:Double):Point {
+        // PnP marker order: TL, TR, BR, BL.
+        val tl3250=p3250[0];val tr3250=p3250[1]
+        val br3250=p3250[2];val bl3250=p3250[3]
+        val x3250=(1-v3250)*((1-u3250)*tl3250.x+u3250*tr3250.x)+
+            v3250*((1-u3250)*bl3250.x+u3250*br3250.x)
+        val y3250=(1-v3250)*((1-u3250)*tl3250.y+u3250*tr3250.y)+
+            v3250*((1-u3250)*bl3250.y+u3250*br3250.y)
+        return Point(x3250,y3250)
+    }
+
+    private fun crossScore3250(gray3250:Mat,x3250:Int,y3250:Int):Double {
+        // Orthogonal black strokes (the two PRINTED crosses).
+        // Compare the 23 px vertical/horizontal center segments against
+        // neighboring segments 6px to each side.
+        var centralV3250=0.0;var neighborV3250=0.0
+        var centralH3250=0.0;var neighborH3250=0.0
+        for(d3250 in -11..11) {
+            val vc3250=sample3250(gray3250,x3250,y3250+d3250)?:return 0.0
+            val vl3250=sample3250(gray3250,x3250-6,y3250+d3250)?:return 0.0
+            val vr3250=sample3250(gray3250,x3250+6,y3250+d3250)?:return 0.0
+            val hc3250=sample3250(gray3250,x3250+d3250,y3250)?:return 0.0
+            val ht3250=sample3250(gray3250,x3250+d3250,y3250-6)?:return 0.0
+            val hb3250=sample3250(gray3250,x3250+d3250,y3250+6)?:return 0.0
+            centralV3250+=vc3250
+            neighborV3250+=(vl3250+vr3250)*.5
+            centralH3250+=hc3250
+            neighborH3250+=(ht3250+hb3250)*.5
+        }
+        return min((neighborV3250-centralV3250)/23.0,
+            (neighborH3250-centralH3250)/23.0)
+    }
+
+    private fun findCross3250(gray3250:Mat,pred3250:Point):Pair<Point,Double>? {
+        val x3250=pred3250.x.roundToInt()
+        val y3250=pred3250.y.roundToInt()
+        var bestScore3250=0.0;var best3250:Point?=null
+        for(yy3250 in (y3250-20)..(y3250+20)) {
+            for(xx3250 in (x3250-20)..(x3250+20)) {
+                val score3250=crossScore3250(gray3250,xx3250,yy3250)
+                if(score3250>bestScore3250) {
+                    bestScore3250=score3250
+                    best3250=Point(xx3250.toDouble(),yy3250.toDouble())
+                }
+            }
+        }
+        // Explicitly reject, not silently use template coordinate.
+        return best3250?.takeIf { bestScore3250>=25.0 }?.let {
+            it to bestScore3250
+        }
+    }
+
+    private fun observedRimPoint3250(
+        gray3250:Mat,cross3250:Point,ang3250:Double,maxRadius3250:Int
+    ):Point? {
+        val dx3250=cos(ang3250);val dy3250=sin(ang3250)
+        fun sampleR3250(r3250:Int):Double?=sample3250(gray3250,
+            (cross3250.x+dx3250*r3250).roundToInt(),
+            (cross3250.y+dy3250*r3250).roundToInt())
+        for(r3250 in 18..(maxRadius3250-5)) {
+            val inside3250=(r3250-6..r3250-3).mapNotNull{sampleR3250(it)}
+            val outside3250=(r3250+1..r3250+4).mapNotNull{sampleR3250(it)}
+            if(inside3250.size<4||outside3250.size<4)continue
+            val bright3250=inside3250.average()
+            val dark3250=outside3250.average()
+            if(bright3250>140.0 && dark3250<145.0 &&
+                bright3250-dark3250>=30.0) {
+                return Point(cross3250.x+dx3250*r3250,
+                    cross3250.y+dy3250*r3250)
+            }
+        }
+        return null
+    }
+
+    fun observe3250(gray3250:Mat,markerCenters3250:List<Point>):List<Eye3250> {
+        if(markerCenters3250.size!=4)return emptyList()
+        val span3250=(
+            (markerCenters3250[1].x-markerCenters3250[0].x)+
+            (markerCenters3250[2].x-markerCenters3250[3].x))*.5
+        val maxRadius3250=min(112,max(38,(span3250*.43).roundToInt()))
+        // Layout of the TWO printed center crosses in the A4 template.
+        // Used ONLY to find a real printed cross within +/-20 px.
+        val anchors3250=listOf(
+            "imageLeft" to .26, "imageRight" to .72
+        )
+        return anchors3250.map{(name3250,u3250)->
+            val predicted3250=bilinear3250(markerCenters3250,u3250,.87)
+            val detected3250=findCross3250(gray3250,predicted3250)
+            val realCross3250=detected3250?.first
+            val rim3250=if(realCross3250==null)emptyList() else
+                (0 until 18).mapNotNull{ i3250->
+                    observedRimPoint3250(gray3250,realCross3250,
+                        i3250*Math.PI/9.0,maxRadius3250)
+                }
+            val mask3250=if(rim3250.size>=16) {
+                // Observed points only: never substitute a synthetic FIL.
+                Mat.zeros(gray3250.size(),CvType.CV_8UC1).also { m3250->
+                    for(pt3250 in rim3250) {
+                        Imgproc.circle(m3250,pt3250,9,Scalar(255.0),-1)
+                    }
+                }
+            } else null
+            val roi3250=if(mask3250!=null) {
+                val minX3250=max(0,(rim3250.minOf{it.x}-11).roundToInt())
+                val maxX3250=min(gray3250.cols()-1,
+                    (rim3250.maxOf{it.x}+11).roundToInt())
+                val minY3250=max(0,(rim3250.minOf{it.y}-11).roundToInt())
+                val maxY3250=min(gray3250.rows()-1,
+                    (rim3250.maxOf{it.y}+11).roundToInt())
+                Rect(minX3250,minY3250,maxX3250-minX3250+1,
+                    maxY3250-minY3250+1)
+            } else null
+            Eye3250(name3250,realCross3250,detected3250?.second?:0.0,
+                rim3250,mask3250,roi3250)
+        }
+    }
+
+    fun overlay3250(gray3250:Mat,eyes3250:List<Eye3250>):Mat {
+        val display3250=Mat()
+        Imgproc.cvtColor(gray3250,display3250,Imgproc.COLOR_GRAY2BGR)
+        for(eye3250 in eyes3250) {
+            val center3250=eye3250.cross3250 ?:continue
+            // Cyan cross = real printed origin. Green = observed rim edge.
+            Imgproc.drawMarker(display3250,center3250,Scalar(255.0,255.0,0.0),
+                Imgproc.MARKER_CROSS,24,2)
+            for((index3250,pt3250)in eye3250.observedBoundary3250.withIndex()){
+                Imgproc.line(display3250,center3250,pt3250,
+                    Scalar(255.0,110.0,0.0),1)
+                Imgproc.circle(display3250,pt3250,3,
+                    Scalar(0.0,255.0,0.0),-1)
+            }
+            val box3250=eye3250.sourceRoi3250
+            if(box3250!=null)Imgproc.rectangle(display3250,box3250,
+                Scalar(0.0,210.0,255.0),1)
+            Imgproc.putText(display3250,eye3250.id3250,
+                Point(center3250.x-28,center3250.y+19),
+                Imgproc.FONT_HERSHEY_SIMPLEX,.35,Scalar(255.0,255.0,0.0),1)
+        }
+        return display3250
+    }
+}
