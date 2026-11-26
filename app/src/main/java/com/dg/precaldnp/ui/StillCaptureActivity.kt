@@ -127,7 +127,7 @@ class StillCaptureActivity : ComponentActivity() {
     private val precalVideo3dTorch3250 by lazy(LazyThreadSafetyMode.NONE) {
         Video3dTorchGuard3250("PRECAL",tvHint)
     }
-    private var precalVideo3dPending3250=false
+    @Volatile private var precalVideo3dPending3250=false
     private var precalVideo3dReadyForStill3250=false
     private var precalVideo3dEndCallback3250:Runnable?=null
     @Volatile private var precalVideo3dPendingExport3250:Video3dControlledWindow3250.Session3250?=null
