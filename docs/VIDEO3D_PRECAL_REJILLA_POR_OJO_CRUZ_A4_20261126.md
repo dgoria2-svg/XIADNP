@@ -45,3 +45,17 @@ En el ZIP `VIDEO3D_PRECAL_*.zip`, dentro de `diagnostics/`, se suman:
 **Limitación física:** el seguimiento LK y la triangulación no garantizan que el punto pertenezca a la **cara interior física del aro**; `interiorSurfaceVerified=false` incluso si se trianguló. Si se detecta la cruz pero ningún punto geométrico pasa, las imágenes muestran los candidatos 2D en naranja y el CSV mantiene X/Y/Z vacíos para ellos. `metricAccepted=false`, `opticalMetricAuthority=false`. La identidad de ID solo vale dentro de la captura y sus tres fotogramas, no entre ZIPs distintos.
 
 **Pendiente de validación:** compilar en Android/Gradle, ejecutar en el teléfono y verificar los tres PNG, JSON y CSV del siguiente ZIP. El ZIP anterior no cambia retrospectivamente.
+
+## Corrección específica: seguimiento anclado al A4 y gradientes reales (26/11/2026, experimento)
+
+**Hallazgo reproducible en `VIDEO3D_PRECAL_1795732675528.zip`:** en el fotograma inicial, el barrido detecta 18 transiciones reales por aro, pero `goodFeaturesToTrack` elegía pocas esquinas y Lucas–Kanade partía del mismo pixel, aunque la cámara se había desplazado ~31 mm. El seguimiento saltaba a detalles ajenos y el control de papel triangulaba un único punto.
+
+**Ahora** la reconstrucción PRECAL sigue directamente los rayos 0..17 observados. Predice únicamente la *ubicación inicial de búsqueda* de cada borde en las otras dos imágenes mediante la homografía de los cuatro cuadrados A4 detectados en cada fotograma. Lucas–Kanade produce los pixels reales finales, y se requieren: control de flujo inverso <= 0,8 px; residuo respecto del desplazamiento previsto <= 9 px; intensidad Scharr en tres imágenes >= 18 unidades (magnitud/16), y concordancia de orientación de gradiente >= 0,65 (módulo del coseno; no depende del signo de la transición). La geometría 3D exige además reproyección en el fotograma de control.
+
+**La misma inicialización basada en cuatro marcadores se usa para el control independiente del papel**, con gate de desplazamiento <= 9 px. No se utiliza para inventar el movimiento observado, sino para evitar que LK caiga en un borde equivocado. El camino genérico original de Face no se modifica.
+
+**Ensayo offline con fotogramas 03/13/24 de la captura anterior** (OpenCV 4.13 Python; pruebas *previas a los filtros completos de triangulación*): seguimiento de rayos con control de ida/vuelta: aro izquierdo de imagen 5 -> 13, derecho 7 -> 10. En el área plana A4, seguimiento de características de papel 1 -> 28, y 24 de estas quedan a <= 9 px de la predicción del papel. Son conteos de seguimiento 2D; no implican 3D validado, y tampoco predicen los conteos finales del nuevo APK.
+
+**X sin compensación:** cada correspondencia 3D guarda `observedRayPaperPlaneXmm` (intersección del rayo visual de la fotografía con Z=0) y `observed3dXminusRayOnPaperXmm` (diferencia con X del punto 3D). Este valor **no** es aún `X_aro-X_FIL`: el ZIP no contiene correspondencia FIL-a-borde con la misma identidad física; `observed3dXminusRealFilXmm` queda nulo explícitamente. Nunca se corrige el FIL para forzar coincidencia.
+
+**Pendiente indispensable:** compilación Android y ensayo real de los nuevos conteos; identificar la cara interior física y emparejar directamente los nodos FIL con el contorno observado. `metricAccepted=false` hasta superar todos los controles geométricos y ópticos.
