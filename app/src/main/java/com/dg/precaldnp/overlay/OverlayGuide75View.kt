@@ -87,6 +87,51 @@ class OverlayGuide75View @JvmOverloads constructor(
             color = brand3250
         }
 
+    // PRECAL experimental lateral guide, hidden by default in every other screen.
+    private var lateralVisible3250=false
+    private var lateralLeftX3250=0f
+    private var lateralLeftY3250=0f
+    private var lateralRightX3250=0f
+    private var lateralRightY3250=0f
+    private var lateralFraction3250=0f
+    private var lateralPoseOk3250=false
+    private val lateralTrack3250=Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color=0xDD00A5AF.toInt();style=Paint.Style.STROKE
+        strokeWidth=dp3250(2f)
+    }
+    private val lateralProgress3250=Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color=0xFFF59E0B.toInt();style=Paint.Style.STROKE
+        strokeWidth=dp3250(5f);strokeCap=Paint.Cap.ROUND
+    }
+    private val lateralEndpoint3250=Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color=0xFF008E95.toInt();style=Paint.Style.STROKE
+        strokeWidth=dp3250(2.5f)
+    }
+    private val lateralCursor3250=Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color=0xFFF59E0B.toInt();style=Paint.Style.FILL
+    }
+
+    fun setLateralMotionGuide3250(
+        lx3250:Float,ly3250:Float,rx3250:Float,ry3250:Float,
+        fraction3250:Float,poseOk3250:Boolean
+    ) {
+        if(listOf(lx3250,ly3250,rx3250,ry3250,fraction3250).any{!it.isFinite()}) {
+            clearLateralMotionGuide3250()
+            return
+        }
+        lateralLeftX3250=lx3250;lateralLeftY3250=ly3250
+        lateralRightX3250=rx3250;lateralRightY3250=ry3250
+        lateralFraction3250=fraction3250.coerceIn(0f,1f)
+        lateralPoseOk3250=poseOk3250
+        lateralVisible3250=true
+        postInvalidateOnAnimation()
+    }
+
+    fun clearLateralMotionGuide3250() {
+        lateralVisible3250=false
+        postInvalidateOnAnimation()
+    }
+
     private val arcRect3250 = RectF()
 
     /** 0 = buscando, 1 = alineado. Se anima para que el cambio no sea un salto de color. */
@@ -128,6 +173,8 @@ class OverlayGuide75View @JvmOverloads constructor(
             canvas.drawCircle(detectedCxPx3250, detectedCyPx3250, detectedRPx3250, detectedPaint3250)
         }
 
+        drawLateralMotionGuide3250(canvas)
+
         if (hasTarget3250 && (shooting3250 || countdownDurationMs3250 > 0L)) {
             val sweep3250 = if (shooting3250) {
                 1f
@@ -144,6 +191,29 @@ class OverlayGuide75View @JvmOverloads constructor(
             canvas.drawArc(arcRect3250, -90f, 360f * sweep3250, false, arcPaint3250)
             if (!shooting3250 && sweep3250 < 1f) postInvalidateOnAnimation()
         }
+    }
+
+    // The two observed Hough rings anchor the direction of travel.
+    // Cursor position is NOT screen motion: it represents PnP mm / target mm.
+    // No optical or FIL decision reads this overlay.
+    private fun drawLateralMotionGuide3250(canvas3250:Canvas) {
+        if(!lateralVisible3250)return
+        lateralTrack3250.color=if(lateralPoseOk3250)0xCC00A5AF.toInt()
+            else 0xCCF59E0B.toInt()
+        canvas3250.drawLine(lateralLeftX3250,lateralLeftY3250,
+            lateralRightX3250,lateralRightY3250,lateralTrack3250)
+        val x3250=lateralLeftX3250+
+            (lateralRightX3250-lateralLeftX3250)*lateralFraction3250
+        val y3250=lateralLeftY3250+
+            (lateralRightY3250-lateralLeftY3250)*lateralFraction3250
+        canvas3250.drawLine(lateralLeftX3250,lateralLeftY3250,
+            x3250,y3250,lateralProgress3250)
+        val radius3250=dp3250(11f)
+        canvas3250.drawCircle(lateralLeftX3250,lateralLeftY3250,
+            radius3250,lateralEndpoint3250)
+        canvas3250.drawCircle(lateralRightX3250,lateralRightY3250,
+            radius3250,lateralEndpoint3250)
+        canvas3250.drawCircle(x3250,y3250,dp3250(6f),lateralCursor3250)
     }
 
     /** Arranca el arco del autodisparo; se cancela con [cancelCountdown3250]. */
