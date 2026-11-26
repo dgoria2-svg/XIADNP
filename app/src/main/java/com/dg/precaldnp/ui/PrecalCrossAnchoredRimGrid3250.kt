@@ -146,7 +146,10 @@ internal object PrecalCrossAnchoredRimGrid3250 {
             "imageLeft" to .26, "imageRight" to .72
         )
         return anchors3250.map{(name3250,u3250)->
-            val predicted3250=bilinear3250(markerCenters3250,u3250,.87)
+            // Printed 3D crosses lie in the frame bay BELOW the A4
+            // bottom marker row. Normalized v=1.47 from actual 2026-11-26
+            // template image; v=.87 incorrectly searched inside the square.
+            val predicted3250=bilinear3250(markerCenters3250,u3250,1.47)
             val detected3250=findCross3250(luma3250,predicted3250)
             val realCross3250=detected3250?.first
             val rim3250=if(realCross3250==null)emptyList() else
@@ -209,11 +212,47 @@ internal object PrecalCrossAnchoredRimGrid3250 {
         return ys3250.sorted()
     }
 
-    fun overlay3250(gray3250:Mat,eyes3250:List<Eye3250>):Mat {
+    fun overlay3250(
+        gray3250:Mat,eyes3250:List<Eye3250>,
+        markerCenters3250:List<Point>
+    ):Mat {
         val display3250=Mat()
         Imgproc.cvtColor(gray3250,display3250,Imgproc.COLOR_GRAY2BGR)
-        for(eye3250 in eyes3250) {
-            val center3250=eye3250.cross3250 ?:continue
+        // All four ACTUALLY DETECTED metric A4 marker centers are visible,
+        // independently of whether either printed cross is detected.
+        if(markerCenters3250.size==4) {
+            val labels3250=listOf("TL","TR","BR","BL")
+            for(i3250 in 0..3) {
+                val p3250=markerCenters3250[i3250]
+                Imgproc.rectangle(display3250,
+                    Point(p3250.x-11,p3250.y-11),
+                    Point(p3250.x+11,p3250.y+11),
+                    Scalar(0.0,220.0,0.0),2)
+                Imgproc.putText(display3250,labels3250[i3250],
+                    Point(p3250.x+13,p3250.y-10),
+                    Imgproc.FONT_HERSHEY_SIMPLEX,.45,
+                    Scalar(0.0,220.0,0.0),1)
+            }
+        }
+        for((index3250,eye3250) in eyes3250.withIndex()) {
+            if(eye3250.cross3250==null) {
+                // Explicit FAILED SEARCH: red rectangle at the anticipated
+                // cross area; never draw a fake cross as detected.
+                if(markerCenters3250.size==4) {
+                    val u3250=if(index3250==0).26 else .72
+                    val predicted3250=bilinear3250(markerCenters3250,u3250,1.47)
+                    Imgproc.rectangle(display3250,
+                        Point(predicted3250.x-20,predicted3250.y-20),
+                        Point(predicted3250.x+20,predicted3250.y+20),
+                        Scalar(0.0,0.0,255.0),2)
+                    Imgproc.putText(display3250,"CROSS NOT FOUND",
+                        Point(predicted3250.x-48,predicted3250.y-26),
+                        Imgproc.FONT_HERSHEY_SIMPLEX,.35,
+                        Scalar(0.0,0.0,255.0),1)
+                }
+                continue
+            }
+            val center3250=eye3250.cross3250
             val rim3250=eye3250.observedBoundary3250
             // Cyan CROSS = actually detected print, not FIL center.
             Imgproc.drawMarker(display3250,center3250,Scalar(255.0,255.0,0.0),
