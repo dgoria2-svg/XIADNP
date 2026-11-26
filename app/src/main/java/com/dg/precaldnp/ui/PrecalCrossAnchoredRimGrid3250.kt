@@ -252,7 +252,7 @@ internal object PrecalCrossAnchoredRimGrid3250 {
                 }
                 continue
             }
-            val center3250=eye3250.cross3250
+            val center3250=eye3250.cross3250 ?:continue
             val rim3250=eye3250.observedBoundary3250
             // Cyan CROSS = actually detected print, not FIL center.
             Imgproc.drawMarker(display3250,center3250,Scalar(255.0,255.0,0.0),
