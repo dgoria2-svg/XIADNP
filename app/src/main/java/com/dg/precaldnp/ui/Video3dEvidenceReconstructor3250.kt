@@ -615,20 +615,28 @@ internal object Video3dEvidenceReconstructor3250 {
             .put("approximateDepthSigmaMm",jsonNumber(sigma))
             .put("estimatedDepthErrorModel","0.40px*range^2/(focalPx*transverseBaselineMm)")
             .put("paperPoseRmsePx",median(listOf(first.rmse,mid.rmse,last.rmse)))
-        // The printed CROSS in EACH lens opening is the only 2D origin
-        // of the independent per-eye correspondence grid. The eyewire is
-        // located BELOW the two lower A4 markers in the template's frame bay.
-        // Never derive these centers, masks or heights from FIL / OMA.
+        // One evidence source: existing PRECAL FIL-fitted RGB source mask.
+        // The paper crosses have immutable sheet coordinates; the current
+        // camera pose projects this prior into the first video frame.
+        // Actual RGB/Scharr observations (not mask pixels) become LK seeds.
+        val evidenceMask3250=session.precalRgbEvidenceMask3250
+            ?:return out.put("status","NO_PRECAL_RGB_SOURCE_MASK")
         val pts=first.markerCenters
-        val gridEyes3250=PrecalCrossAnchoredRimGrid3250.observe3250(
-            raw[first.index],pts)
-        val gridOverlay3250=PrecalCrossAnchoredRimGrid3250.overlay3250(
-            raw[first.index],gridEyes3250,pts)
+        val gridEyes3250=PrecalVideo3dRgbEvidenceSeeds3250.observe3250(
+            raw[first.index],evidenceMask3250
+        ) {x3250,y3250->
+            project(first,doubleArrayOf(x3250,y3250,0.0))
+        }
+        val gridOverlay3250=PrecalVideo3dRgbEvidenceSeeds3250.overlay3250(
+            raw[first.index],gridEyes3250)
         try {
             writePng(zip3250,
                 "diagnostics/precal_eyes_cross_anchored_rim_grid.png",
                 gridOverlay3250)
         } finally { gridOverlay3250.release() }
+        out.put("evidencePrior","FIL_REGISTERED_FRONT_RGB_SOURCE_MASK")
+            .put("sheetCrossReferenceMm","LEFT_72.5_230_RIGHT_137.5_230")
+            .put("seedMethod","ACTUAL_RGB_CORNERS_WITHIN_A4_PROJECTED_EVIDENCE")
         val arrays=ArrayList<JSONArray>()
         var totalAccepted=0
         val eyeAudit3250=JSONArray()
@@ -796,16 +804,17 @@ internal object Video3dEvidenceReconstructor3250 {
                     .put("crossSource","PRINTED_A4_CENTER_CROSS")
                     .put("crossXpx",jsonNumber(center3250?.x?:Double.NaN))
                     .put("crossYpx",jsonNumber(center3250?.y?:Double.NaN))
-                    .put("crossContrast",jsonNumber(
-                        eye3250?.crossContrast3250?:Double.NaN))
+                     .put("crossContrast",JSONObject.NULL)
+                    .put("sourceMaskPixels",eye3250?.sourcePixels3250?:0)
+                    .put("projectedEvidencePixels",eye3250?.projectedPixels3250?:0)
                     .put("observedRimRayHits",
                         eye3250?.observedBoundary3250?.size?:0)
                     .put("scharrVerifiedSourceRaysForProjectedWidthB",
                         sourceScharrRays3250.size)
-                    .put("expectedRimRayCount",18)
+                    .put("expectedRimRayCount",JSONObject.NULL)
                     .put("gridReady",eye3250?.gridReady3250==true)
                     .put("featuresTrackedWithReverseCheck",t.size)
-                    .put("trackedSeedSource","18_ACTUALLY_OBSERVED_RADIAL_RIM_EDGES")
+                    .put("trackedSeedSource","RGB_FEATURES_IN_EXISTING_PRECAL_MASK")
                     .put("initialFlow","A4_FOUR_MARKER_PLANE_HOMOGRAPHY_ONLY")
                     .put("matchingValidation","LK_REVERSE_AND_SCHARR_MAG_ORIENTATION_3_VIEWS")
                     .put("triangulatedObservedPoints",hit.size)
@@ -823,9 +832,9 @@ internal object Video3dEvidenceReconstructor3250 {
                             .put("zMm",0.0))
                     .put("interiorSurfaceVerified",false)
                     .put("opticalMetricAuthority",false)
-                Log.i(TAG,"stage=PRECAL_CROSS_GRID eye=$eyeId3250 "+
+                Log.i(TAG,"stage=PRECAL_RGB_PRIOR_VIDEO3D eye=$eyeId3250 "+
                     "crossObserved=${center3250!=null} "+
-                    "rimRayHits=${eye3250?.observedBoundary3250?.size?:0} "+
+                    "rgbSeeds=${eye3250?.observedBoundary3250?.size?:0} "+
                     "tracked=${t.size} triangulated=${hit.size}")
                 eyeAudit3250.put(audit3250)
                 out.put(if(i==0)"rimLeft" else "rimRight",audit3250)
@@ -841,8 +850,8 @@ internal object Video3dEvidenceReconstructor3250 {
                     "diagnostics/precal_points_frame_%02d_%s.png"
                         .format(pose3250.index,role3250)
                 val background3250=if(role3250=="baseline_A")
-                    PrecalCrossAnchoredRimGrid3250.overlay3250(
-                        raw[pose3250.index],gridEyes3250,pose3250.markerCenters)
+                    PrecalVideo3dRgbEvidenceSeeds3250.overlay3250(
+                        raw[pose3250.index],gridEyes3250)
                     else null
                 val annotated3250=try {
                     PrecalVideo3dPointOverlay3250.render3250(
@@ -882,7 +891,7 @@ internal object Video3dEvidenceReconstructor3250 {
                 .put("coordinates","XY_IN_MARKER_PLANE_MM_Z_SIGNED_FROM_PAPER_MM")
                 .put("pointIdScope","SINGLE_CAPTURE_THREE_KEYFRAMES_ONLY")
                 .put("eyeMapping","IMAGE_LEFT_RIGHT_NOT_OD_OI")
-                .put("rimPointIdMeaning","ACTUALLY_OBSERVED_RADIAL_RAY")
+                .put("rimPointIdMeaning","ACTUALLY_OBSERVED_MASK_CONSTRAINED_RGB_FEATURE")
                 .put("filPointComparison","NOT_AVAILABLE_NO_FIL_POINT_MATCH")
                 .put("filModified",false)
                 .put("interiorFaceVerified",false)
@@ -897,15 +906,15 @@ internal object Video3dEvidenceReconstructor3250 {
                 .put("pointCorrespondencesCsvPath",csvFile3250)
                 .put("pointOverlayKeyframes",pointImages3250)
                 .put("pointIdScope","SINGLE_CAPTURE_THREE_KEYFRAMES_ONLY")
-                .put("rimPointIdMeaning","18_RADIAL_RAYS_PER_EYE_01_TO_18")
+                .put("rimPointIdMeaning","MASK_CONSTRAINED_RGB_SAMPLES_PER_EYE")
                 .put("observed3dXminusRealFilX","NOT_AVAILABLE_NO_FIL_POINT_MATCH")
-                .put("gridReference","TWO_PHYSICALLY_PRINTED_A4_CROSSES")
+                .put("gridReference","A4_POSE_AND_TWO_FIXED_PHYSICAL_CROSSES")
                 .put("gridMethod","PER_EYE_INDEPENDENT_18_OBSERVED_INNER_RIM_TRANSITIONS")
                 .put("gridEvidencePng",
                     "diagnostics/precal_eyes_cross_anchored_rim_grid.png")
                 .put("frameWireFace","INSIDE_VIEW_INTENDED_NOT_YET_SURFACE_VERIFIED")
         } finally {
-            gridEyes3250.forEach{it.release3250()}
+            // Seed lists own no native resources.
         }
         // Independent paper-plane calibration control. The lower marker row
         // (BR/BL) remains the reference even though the old frame ROI was
