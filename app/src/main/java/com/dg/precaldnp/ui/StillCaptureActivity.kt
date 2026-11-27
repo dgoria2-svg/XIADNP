@@ -1393,10 +1393,29 @@ class StillCaptureActivity : ComponentActivity() {
             imageUri = rectifiedUri ?: uri
         )
 
-        // Exact same original FIL_OFF outline used in Results, before
-        // any optional curve projection or correction. X is never altered.
-        // The entire observed VIDEO3D evidence is already in memory; attach
-        // only this width and now export it with B and C in ONE ZIP.
+        // Frame evidence comes ONLY from flash-on group, never FIL capture.
+        val frontPriorStart3250 = SystemClock.elapsedRealtime()
+        val frontalPrior3250 = frontSelected3250?.let { front3250 ->
+            val pose3250=solvePhotoPose3250(front3250.geometry3250)
+            val geometry3250=buildPhotoProjectionGeometry3250(front3250.geometry3250,pose3250,shapeTrace)
+            Log.i(TAG,"PRECAL_FRONT_FULL_PHOTO3250 valid=${geometry3250?.valid3250==true} " +
+                "source=SELECTED_FRONT_EXPOSURE uri=${front3250.uri3250} fallback=false")
+            PrecalFrontalPriorCapture3250.create3250(
+                this,front3250.uri3250,front3250.geometry3250,shapeTrace,
+                onVideo3dMask3250={mask3250,w3250,h3250,ppm3250,cx3250,cy3250->
+                    precalVideo3dPendingExport3250?.precalRgbEvidenceMask3250=
+                        Video3dControlledWindow3250.PrecalRgbEvidenceMask3250(
+                            mask3250,w3250,h3250,ppm3250,cx3250,cy3250)
+                }
+            )?.copy(fullPhotoGeometry3250=geometry3250)
+        }
+        Log.i(TAG, "PRECAL_DUAL_BURST3250 frontPriorValid=${frontalPrior3250 != null} " +
+            "filFlash=OFF frontFlash=ON " +
+            "frontPriorElapsedMs=${SystemClock.elapsedRealtime() - frontPriorStart3250}")
+        // ONLY NOW may the stored video be reconstructed: the real FIL
+        // has been fitted to the RGB front and its established evidence
+        // mask is registered to the paper crosses. Never export earlier.
+        // FIL remains unchanged; Video3D receives its real RGB evidence mask.
         precalVideo3dPendingExport3250?.let { videoSession3250 ->
             val filWidth3250=if(outlinePx.size>=16&&
                 metrics.pxPerMm.isFinite()&&metrics.pxPerMm>0f) {
@@ -1413,19 +1432,6 @@ class StillCaptureActivity : ComponentActivity() {
             Video3dControlledWindow3250.exportAsync3250(this,videoSession3250)
         }
 
-        // Frame evidence comes ONLY from flash-on group, never FIL capture.
-        val frontPriorStart3250 = SystemClock.elapsedRealtime()
-        val frontalPrior3250 = frontSelected3250?.let { front3250 ->
-            val pose3250=solvePhotoPose3250(front3250.geometry3250)
-            val geometry3250=buildPhotoProjectionGeometry3250(front3250.geometry3250,pose3250,shapeTrace)
-            Log.i(TAG,"PRECAL_FRONT_FULL_PHOTO3250 valid=${geometry3250?.valid3250==true} " +
-                "source=SELECTED_FRONT_EXPOSURE uri=${front3250.uri3250} fallback=false")
-            PrecalFrontalPriorCapture3250.create3250(this,front3250.uri3250,front3250.geometry3250,shapeTrace)
-                ?.copy(fullPhotoGeometry3250=geometry3250)
-        }
-        Log.i(TAG, "PRECAL_DUAL_BURST3250 frontPriorValid=${frontalPrior3250 != null} " +
-            "filFlash=OFF frontFlash=ON " +
-            "frontPriorElapsedMs=${SystemClock.elapsedRealtime() - frontPriorStart3250}")
         deleteCacheFile3250(frontSelected3250?.uri3250)
         if (rectifiedUri != null) {
             deleteCacheFile3250(uri)
