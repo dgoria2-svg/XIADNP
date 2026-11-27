@@ -648,12 +648,32 @@ internal object Video3dEvidenceReconstructor3250 {
             for(i in 0..1) {
                 val eye3250=gridEyes3250.getOrNull(i)
                 val t=if(eye3250?.gridReady3250==true) {
+                    val allowedB3250=
+                        PrecalVideo3dRgbEvidenceSeeds3250.allowedForView3250(
+                            raw[last.index],evidenceMask3250,i
+                        ) {x3250,y3250->
+                            project(last,doubleArrayOf(x3250,y3250,0.0))
+                        }
+                    val allowedH3250=
+                        PrecalVideo3dRgbEvidenceSeeds3250.allowedForView3250(
+                            raw[mid.index],evidenceMask3250,i
+                        ) {x3250,y3250->
+                            project(mid,doubleArrayOf(x3250,y3250,0.0))
+                        }
+                    try {
                     PrecalGradientGuidedRimTracking3250.follow3250(
                         raw[first.index],raw[last.index],raw[mid.index],
                         first.markerCenters,last.markerCenters,mid.markerCenters,
                         eye3250.observedBoundary3250,
                         eye3250.observedRayIndices3250
-                    ).map { observed3250 ->
+                    ).filter { observed3250 ->
+                        // The prior moves WITH the independently solved A4
+                        // pose in each view; do not assume video pixels fixed.
+                        PrecalVideo3dRgbEvidenceSeeds3250.inside3250(
+                            allowedB3250,observed3250.lastPx3250) &&
+                        PrecalVideo3dRgbEvidenceSeeds3250.inside3250(
+                            allowedH3250,observed3250.holdPx3250)
+                    }.map { observed3250 ->
                         Track(observed3250.firstPx3250,
                             observed3250.lastPx3250,
                             observed3250.holdPx3250,
@@ -662,6 +682,9 @@ internal object Video3dEvidenceReconstructor3250 {
                             observed3250.paperPlanarPredictionResidualPx3250,
                             observed3250.minimumGradientMagnitude3250,
                             observed3250.minimumOrientationAgreement3250)
+                    }
+                    } finally {
+                        allowedB3250.release();allowedH3250.release()
                     }
                 } else emptyList()
                 val hit=triangle(first,last,mid,t)
@@ -800,16 +823,16 @@ internal object Video3dEvidenceReconstructor3250 {
                 }
                 val audit3250=JSONObject()
                     .put("eyeImageSide",eyeId3250)
-                    .put("crossObserved",center3250!=null)
-                    .put("crossSource","PRINTED_A4_CENTER_CROSS")
+                    .put("crossObserved",false)
+                    .put("crossSource","PROJECTED_FROM_PRINTED_A4_FIXED_MM_NOT_IMAGE_DETECTION")
                     .put("crossXpx",jsonNumber(center3250?.x?:Double.NaN))
                     .put("crossYpx",jsonNumber(center3250?.y?:Double.NaN))
                      .put("crossContrast",JSONObject.NULL)
                     .put("sourceMaskPixels",eye3250?.sourcePixels3250?:0)
                     .put("projectedEvidencePixels",eye3250?.projectedPixels3250?:0)
-                    .put("observedRimRayHits",
+                    .put("observedRgbSeedsWithinMask",
                         eye3250?.observedBoundary3250?.size?:0)
-                    .put("scharrVerifiedSourceRaysForProjectedWidthB",
+                    .put("scharrVerifiedRgbSeedsForProjectedWidthB",
                         sourceScharrRays3250.size)
                     .put("expectedRimRayCount",JSONObject.NULL)
                     .put("gridReady",eye3250?.gridReady3250==true)
@@ -909,7 +932,7 @@ internal object Video3dEvidenceReconstructor3250 {
                 .put("rimPointIdMeaning","MASK_CONSTRAINED_RGB_SAMPLES_PER_EYE")
                 .put("observed3dXminusRealFilX","NOT_AVAILABLE_NO_FIL_POINT_MATCH")
                 .put("gridReference","A4_POSE_AND_TWO_FIXED_PHYSICAL_CROSSES")
-                .put("gridMethod","PER_EYE_INDEPENDENT_18_OBSERVED_INNER_RIM_TRANSITIONS")
+                .put("gridMethod","A4_REGISTERED_RGB_SOURCE_MASK_ONLY")
                 .put("gridEvidencePng",
                     "diagnostics/precal_eyes_cross_anchored_rim_grid.png")
                 .put("frameWireFace","INSIDE_VIEW_INTENDED_NOT_YET_SURFACE_VERIFIED")
