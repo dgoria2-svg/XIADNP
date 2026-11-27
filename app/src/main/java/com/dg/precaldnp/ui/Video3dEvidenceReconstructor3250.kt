@@ -812,6 +812,14 @@ internal object Video3dEvidenceReconstructor3250 {
                 .put("rightProjectedPriorPx",eyes3250[1].projectedPixels3250))
         }
         out.put("perFrameEvidencePrior",perFramePrior3250)
+        val crossDepth3250=independentCrossDepth3250(
+            first,last,mid,raw)
+        out.put("independentPrintedCrossDepthControl",crossDepth3250)
+        val crossControlFile3250=
+            "diagnostics/precal_printed_cross_depth_control.json"
+        writeJson(zip3250,crossControlFile3250,crossDepth3250)
+        out.put("printedCrossDepthControlPath",crossControlFile3250)
+        val perEyeAccepted3250=ArrayList<List<Hit>>(2)
         val arrays=ArrayList<JSONArray>()
         var totalAccepted=0
         val eyeAudit3250=JSONArray()
@@ -863,6 +871,7 @@ internal object Video3dEvidenceReconstructor3250 {
                     }
                 } else emptyList()
                 val hit=triangle(first,last,mid,t)
+                perEyeAccepted3250.add(hit)
                 totalAccepted+=hit.size
                 val samples=hit.map{it.z}
                 val zArray3250=JSONArray().apply {
@@ -1085,6 +1094,15 @@ internal object Video3dEvidenceReconstructor3250 {
                     .put("role",role3250)
                     .put("pngPath",evidencePath3250))
             }
+            val panorama3250=panoramicAudit3250(
+                perEyeAccepted3250.getOrElse(0){emptyList()},
+                perEyeAccepted3250.getOrElse(1){emptyList()},
+                paperSeparationGateMm3250,crossDepth3250)
+            val panoramaFile3250=
+                "diagnostics/precal_panorama_bridge_apex.json"
+            writeJson(zip3250,panoramaFile3250,panorama3250)
+            out.put("panoramicBridgeApex",panorama3250)
+                .put("panoramicBridgeApexPath",panoramaFile3250)
             val xyzFile3250=
                 "diagnostics/precal_point_correspondences_xyz.json"
             val csvFile3250=
@@ -1109,6 +1127,19 @@ internal object Video3dEvidenceReconstructor3250 {
                 .put("reference","A4_FOUR_SQUARE_MARKERS_150MM")
                 .put("coordinates","XY_IN_MARKER_PLANE_MM_Z_SIGNED_FROM_PAPER_MM")
                 .put("pointIdScope","SINGLE_CAPTURE_THREE_KEYFRAMES_ONLY")
+                .put("crossDepthControl",crossDepth3250)
+                .put("panoramaBridgeApex",panorama3250)
+                .put("faceTransferFrame",JSONObject()
+                    .put("status","A4_COORDINATES_READY_FACE_RIGID_REGISTRATION_PENDING")
+                    .put("xAxis","PAPER_X_RIGHT_MM_FROM_FOUR_SQUARE_CENTER")
+                    .put("yAxis","PAPER_Y_DOWN_MM_FROM_FOUR_SQUARE_CENTER")
+                    .put("zAxis","PAPER_NORMAL_SIGNED_MM_PAPER_ZERO")
+                    .put("paperCrossLeftMm",JSONArray()
+                        .put(-32.5).put(138.195).put(0.0))
+                    .put("paperCrossRightMm",JSONArray()
+                        .put(32.5).put(138.195).put(0.0))
+                    .put("faceTransformationEstimated",false)
+                    .put("doNotApplyZToFaceWithoutRegistration",true))
                 .put("eyeMapping","IMAGE_LEFT_RIGHT_NOT_OD_OI")
                 .put("rimPointIdMeaning","ACTUALLY_OBSERVED_MASK_CONSTRAINED_RGB_FEATURE")
                 .put("filPointComparison","NOT_AVAILABLE_NO_FIL_POINT_MATCH")
