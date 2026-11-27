@@ -226,6 +226,8 @@ internal class Video3dControlledWindow3250(private val stage3250: String) {
                 .put("precalGuidedLateralMotion",s3250.precalGuidanceAudit3250 ?: JSONObject.NULL)
                 .put("precalFilFlatWidthMm",s3250.precalFilFlatWidthMm3250
                     ?.takeIf{it.isFinite()&&it>0.0} ?: JSONObject.NULL)
+                .put("precalEvidencePrior",if(s3250.precalRgbEvidenceMask3250!=null)
+                    "EXACT_PRECAL_FRONT_RGB_SOURCE_MASK_A4_CROSSES" else "UNAVAILABLE_NO_3D")
                 .put("precalFilWidthSource",if(s3250.stage3250=="PRECAL")
                     "VALID_FLASH_OFF_FIL_BBOX_MM_OR_EXPLICITLY_ABSENT"
                     else JSONObject.NULL)
@@ -350,8 +352,24 @@ internal class Video3dControlledWindow3250(private val stage3250: String) {
         var precalGuidanceAudit3250:JSONObject?=null,
         // Attached ONLY when original FIL_OFF trace succeeds after video,
         // before experimental ZIP export. FACE unaffected.
-        @Volatile var precalFilFlatWidthMm3250:Double?=null
+        @Volatile var precalFilFlatWidthMm3250:Double?=null,
+        // Same PRECAL frontal RGB evidence mask, unnormalized A4 frame bay.
+        // Cross LEFT is physically X=72.5 mm, Y=230 mm in sheet coords.
+        @Volatile var precalRgbEvidenceMask3250:PrecalRgbEvidenceMask3250?=null
     )
+    data class PrecalRgbEvidenceMask3250(
+        val pixels3250:ByteArray,
+        val width3250:Int,val height3250:Int,
+        val pxPerMm3250:Float,
+        val leftCrossXpx3250:Float,val leftCrossYpx3250:Float
+    ) {
+        init {
+            require(width3250>0&&height3250>0&&
+                pixels3250.size.toLong()==width3250.toLong()*height3250)
+            require(pxPerMm3250.isFinite()&&pxPerMm3250>0f)
+            require(leftCrossXpx3250.isFinite()&&leftCrossYpx3250.isFinite())
+        }
+    }
 
     private val lock3250=Any()
     @Volatile private var running3250=false
