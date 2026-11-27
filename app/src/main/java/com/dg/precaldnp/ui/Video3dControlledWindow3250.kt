@@ -47,6 +47,13 @@ import kotlin.math.roundToInt
 internal class Video3dControlledWindow3250(private val stage3250: String) {
     companion object {
         private const val TAG3250="VIDEO3D_CONTROL3250"
+        const val PRECAL_RESULTS_PREFS3250="precal_video3d_results_3250"
+        const val PRECAL_RESULTS_KEY_PREFIX3250="panorama_"
+        fun precalResultsToken3250(session3250:Session3250):String? =
+            session3250.frames3250.firstOrNull()?.let {
+                "${it.sensorNs3250}_${it.uptimeMs3250}"
+            }
+
         private const val DURATION_MS3250=1000L
         private const val MAX_FRAMES3250=36
         private const val MAX_PRECAL_FRAMES3250=56
@@ -64,6 +71,16 @@ internal class Video3dControlledWindow3250(private val stage3250: String) {
                         "landmarkObservations=${session3250.landmarks3250.size} "+
                         "metricZ=false opticalMetricsChanged=false")
                 } catch(t3250:Throwable) {
+                    if(session3250.stage3250=="PRECAL") {
+                        precalResultsToken3250(session3250)?.let { token3250 ->
+                            appCtx3250.getSharedPreferences(
+                                PRECAL_RESULTS_PREFS3250,Context.MODE_PRIVATE)
+                                .edit().putString(PRECAL_RESULTS_KEY_PREFIX3250+token3250,
+                                    JSONObject().put("status","ARCHIVE_FAILED")
+                                        .put("reason",t3250.javaClass.simpleName)
+                                        .toString()).apply()
+                        }
+                    }
                     Log.e(TAG3250,"stage=ARCHIVE_FAILED mode=${session3250.stage3250} "+
                         "reason=${t3250.javaClass.simpleName}:${t3250.message}",t3250)
                 }
@@ -306,6 +323,30 @@ internal class Video3dControlledWindow3250(private val stage3250: String) {
                 }
                 val publish3250=ContentValues().apply { put(MediaStore.MediaColumns.IS_PENDING,0) }
                 check(resolver3250.update(uri3250,publish3250,null,null)>0)
+                if(s3250.stage3250=="PRECAL") {
+                    precalResultsToken3250(s3250)?.let { token3250 ->
+                        val reconstruction3250=manifest3250
+                            .optJSONObject("evidenceReconstruction")
+                            ?.optJSONObject("reconstruction")
+                        val panorama3250=reconstruction3250
+                            ?.optJSONObject("panoramicBridgeApex")
+                        val cross3250=reconstruction3250
+                            ?.optJSONObject("independentPrintedCrossDepthControl")
+                        val published3250=JSONObject()
+                            .put("status",reconstruction3250?.optString("status")
+                                ?:"NO_RECONSTRUCTION_RESULT")
+                            .put("panoramicBridgeApex",panorama3250?:JSONObject.NULL)
+                            .put("printedCrossDepthControl",cross3250?:JSONObject.NULL)
+                            .put("archiveUri",uri3250.toString())
+                            .put("experimentalOnly",true)
+                            .put("opticalMetricAuthority",false)
+                        ctx3250.getSharedPreferences(
+                            PRECAL_RESULTS_PREFS3250,Context.MODE_PRIVATE)
+                            .edit().putString(
+                                PRECAL_RESULTS_KEY_PREFIX3250+token3250,
+                                published3250.toString()).apply()
+                    }
+                }
                 return uri3250.toString()
             } catch(t3250:Throwable) {
                 resolver3250.delete(uri3250,null,null)
