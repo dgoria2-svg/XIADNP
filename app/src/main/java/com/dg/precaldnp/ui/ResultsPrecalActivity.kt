@@ -133,7 +133,7 @@ class ResultsPrecalActivity : ComponentActivity() {
         if(precalPanoramicToken3250!=null) {
             tvPrecalPanoramic3250.visibility=View.VISIBLE
             tvPrecalPanoramic3250.text=
-                "Panorámico 3D: calculando…\\nControl Z de las cruces: pendiente"
+                "Panorámico 3D: calculando…\nControl Z de las cruces: pendiente"
         }
         etOrder      = findViewById(R.id.etOrderNumber)
         btnSave      = findViewById(R.id.btnSaveFil)
@@ -869,10 +869,10 @@ class ResultsPrecalActivity : ComponentActivity() {
                 "rightApparentAngleDeg",Double.NaN)?:Double.NaN
             val sides3250=if(left3250.isFinite()&&right3250.isFinite())
                 String.format(Locale.getDefault(),
-                    "\\nIzq. %.2f° · Der. %.2f°",left3250,right3250)
+                    "\nIzq. %.2f° · Der. %.2f°",left3250,right3250)
                 else ""
             tvPrecalPanoramic3250.text=
-                "Panorámico 3D: ${value3250} (experimental)${sides3250}\\n"+
+                "Panorámico 3D: ${value3250} (experimental)${sides3250}\n"+
                 "${control3250} · Sin autoridad FIL/OMA"
         } catch(t3250:Exception) {
             Log.e(TAG,"VIDEO3D_PRECAL_RESULTS3250 bad_audit",t3250)
