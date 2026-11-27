@@ -153,7 +153,7 @@ class OverlayGuide75View @JvmOverloads constructor(
         super.onDraw(canvas)
         val t3250 = if (shooting3250) 1f else alignProgress3250
 
-        if (hasTarget3250) {
+        if (hasTarget3250 && !lateralVisible3250) {
             // Anillo punteado/solido y halo propios de jugoprex.
             // Buscando: anillo blanco punteado ("and├í ac├í"). Alineado: se vuelve s├│lido y del color de la marca.
             targetPaint3250.color = ColorUtils.blendARGB(white3250, brand3250, t3250)
@@ -164,7 +164,7 @@ class OverlayGuide75View @JvmOverloads constructor(
             canvas.drawCircle(targetCxPx3250, targetCyPx3250, targetRPx3250, targetPaint3250)
         }
 
-        if (hasDetected3250 && !shooting3250) {
+        if (hasDetected3250 && !shooting3250 && !lateralVisible3250) {
             detectedPaint3250.color = ColorUtils.blendARGB(white3250, brand3250, t3250)
             detectedPaint3250.strokeWidth = dp3250(3f + t3250)
             haloPaint3250.strokeWidth = detectedPaint3250.strokeWidth + dp3250(2f)
@@ -175,7 +175,7 @@ class OverlayGuide75View @JvmOverloads constructor(
 
         drawLateralMotionGuide3250(canvas)
 
-        if (hasTarget3250 && (shooting3250 || countdownDurationMs3250 > 0L)) {
+        if (hasTarget3250 && !lateralVisible3250 && (shooting3250 || countdownDurationMs3250 > 0L)) {
             val sweep3250 = if (shooting3250) {
                 1f
             } else {
@@ -213,7 +213,14 @@ class OverlayGuide75View @JvmOverloads constructor(
             radius3250,lateralEndpoint3250)
         canvas3250.drawCircle(lateralRightX3250,lateralRightY3250,
             radius3250,lateralEndpoint3250)
-        canvas3250.drawCircle(x3250,y3250,dp3250(6f),lateralCursor3250)
+        // During PRECAL 3D, one circular guide follows the A4-calibrated sweep.
+        // Start exactly at the LEFT Hough circle; never infer movement from pixels.
+        val sweepRadius3250=dp3250(18f)
+        canvas3250.drawCircle(x3250,y3250,sweepRadius3250,haloPaint3250)
+        lateralEndpoint3250.color=if(lateralPoseOk3250)0xFFF59E0B.toInt()
+            else 0xFFEF4444.toInt()
+        canvas3250.drawCircle(x3250,y3250,sweepRadius3250,lateralEndpoint3250)
+        canvas3250.drawCircle(x3250,y3250,dp3250(5f),lateralCursor3250)
     }
 
     /** Arranca el arco del autodisparo; se cancela con [cancelCountdown3250]. */
