@@ -16,8 +16,8 @@ import kotlin.math.max
 internal class PrecalLateralMotionGuide3250 {
     companion object {
         const val TARGET_LATERAL_MM3250=16.0
-        const val MAX_WINDOW_MS3250=2200L
-        private const val SAMPLE_INTERVAL_MS3250=90L
+        const val MAX_WINDOW_MS3250=8000L
+        private const val SAMPLE_INTERVAL_MS3250=120L
         private const val MAX_VERTICAL_MM3250=8.0
         private const val MAX_DEPTH_CHANGE_MM3250=18.0
         private const val MAX_CAMERA_ROT_DEG3250=4.0
@@ -53,7 +53,7 @@ internal class PrecalLateralMotionGuide3250 {
         finalReason3250="WAIT_BOTH_LATERAL_CIRCLES_AND_A4"
         trace3250=JSONArray()
         Log.i(TAG3250,"phase=START stage=PRECAL targetMm=$TARGET_LATERAL_MM3250 "+
-            "windowMs=$MAX_WINDOW_MS3250 source=HOUGH_PAIR_AND_A4_PNP "+
+            "windowMs=$MAX_WINDOW_MS3250 completion=METRIC_BASELINE_OR_TIMEOUT source=HOUGH_PAIR_AND_A4_PNP "+
             "translateNotRotate=true officialFilUnchanged=true")
     }
 
