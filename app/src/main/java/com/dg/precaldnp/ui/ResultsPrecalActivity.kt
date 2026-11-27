@@ -133,7 +133,7 @@ class ResultsPrecalActivity : ComponentActivity() {
         if(precalPanoramicToken3250!=null) {
             tvPrecalPanoramic3250.visibility=View.VISIBLE
             tvPrecalPanoramic3250.text=
-                "Panorámico 3D: calculando…\nControl Z de las cruces: pendiente"
+                "Áng panorámico Z: calculando…"
         }
         etOrder      = findViewById(R.id.etOrderNumber)
         btnSave      = findViewById(R.id.btnSaveFil)
@@ -852,32 +852,16 @@ class ResultsPrecalActivity : ComponentActivity() {
         try {
             val audit3250=org.json.JSONObject(raw3250)
             val panorama3250=audit3250.optJSONObject("panoramicBridgeApex")
-            val cross3250=audit3250.optJSONObject("printedCrossDepthControl")
             val angle3250=panorama3250?.optDouble(
                 "meanApparentAngleDeg",Double.NaN)?:Double.NaN
-            val paperOk3250=cross3250?.optBoolean(
-                "bothCrossesValidated",false)==true
             val value3250=if(angle3250.isFinite())
                 String.format(Locale.getDefault(),"%.2f°",angle3250)
                 else "no estimable"
-            val control3250=if(paperOk3250)
-                "Cruces A4: Z dentro del control experimental"
-                else "Cruces A4: profundidad no validada"
-            val left3250=panorama3250?.optDouble(
-                "leftApparentAngleDeg",Double.NaN)?:Double.NaN
-            val right3250=panorama3250?.optDouble(
-                "rightApparentAngleDeg",Double.NaN)?:Double.NaN
-            val sides3250=if(left3250.isFinite()&&right3250.isFinite())
-                String.format(Locale.getDefault(),
-                    "\nIzq. %.2f° · Der. %.2f°",left3250,right3250)
-                else ""
-            tvPrecalPanoramic3250.text=
-                "Panorámico 3D: ${value3250} (experimental)${sides3250}\n"+
-                "${control3250} · Sin autoridad FIL/OMA"
+            tvPrecalPanoramic3250.text="Áng panorámico Z: ${value3250}"
         } catch(t3250:Exception) {
             Log.e(TAG,"VIDEO3D_PRECAL_RESULTS3250 bad_audit",t3250)
             tvPrecalPanoramic3250.text=
-                "Panorámico 3D: no disponible (diagnóstico inválido)"
+                "Áng panorámico Z: no disponible"
         }
         return true
     }
