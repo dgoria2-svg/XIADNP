@@ -33,84 +33,105 @@ internal object PrecalVideo3dRgbEvidenceSeeds3250 {
         val gridReady3250:Boolean get()=observedBoundary3250.size>=8
     }
 
+    /**
+     * Reproject the same source mask separately for EACH calibrated camera
+     * view. Accepted 2D points may move within the band due to actual Z.
+     */
+    fun allowedForView3250(
+        image3250:Mat,
+        mask3250:Video3dControlledWindow3250.PrecalRgbEvidenceMask3250,
+        side3250:Int,
+        projectA43250:(Double,Double)->Point?
+    ):Mat {
+        require(side3250 in 0..1 && image3250.type()==CvType.CV_8UC1)
+        val w3250=mask3250.width3250
+        val h3250=mask3250.height3250
+        val ppm3250=mask3250.pxPerMm3250.toDouble()
+        fun map3250(x3250:Double,y3250:Double):Point? =
+            projectA43250(
+                72.5+(x3250-mask3250.leftCrossXpx3250)/ppm3250-105.0,
+                230.0+(y3250-mask3250.leftCrossYpx3250)/ppm3250-91.805)
+        val corners3250=listOf(
+            map3250(0.0,0.0),map3250(w3250.toDouble(),0.0),
+            map3250(w3250.toDouble(),h3250.toDouble()),
+            map3250(0.0,h3250.toDouble()))
+        require(corners3250.all{it!=null}) {
+            "VIDEO3D_PRECAL_A4_MASK_PROJECTION_FAILED"
+        }
+        val from3250=MatOfPoint2f(
+            Point(0.0,0.0),Point(w3250.toDouble(),0.0),
+            Point(w3250.toDouble(),h3250.toDouble()),
+            Point(0.0,h3250.toDouble()))
+        val to3250=MatOfPoint2f(*corners3250.filterNotNull().toTypedArray())
+        val hTransform3250=Imgproc.getPerspectiveTransform(from3250,to3250)
+        val split3250=Mat(h3250,w3250,CvType.CV_8UC1)
+        val warped3250=Mat()
+        val allowed3250=Mat()
+        val kernel3250=Imgproc.getStructuringElement(
+            Imgproc.MORPH_ELLIPSE,Size(9.0,9.0))
+        try {
+            val pixels3250=mask3250.pixels3250.copyOf()
+            val divider3250=mask3250.leftCrossXpx3250+
+                (32.5*ppm3250).toFloat()
+            for(i3250 in pixels3250.indices) {
+                val belongs3250=if(side3250==0)
+                    i3250%w3250<divider3250
+                else i3250%w3250>=divider3250
+                if(!belongs3250)pixels3250[i3250]=0
+            }
+            split3250.put(0,0,pixels3250)
+            Imgproc.warpPerspective(split3250,warped3250,hTransform3250,
+                image3250.size(),Imgproc.INTER_NEAREST,
+                Core.BORDER_CONSTANT,Scalar(0.0))
+            // 4px image tolerance does not prescribe zero depth.
+            Imgproc.dilate(warped3250,allowed3250,kernel3250)
+            return allowed3250
+        } catch(t3250:Throwable) {
+            allowed3250.release()
+            throw t3250
+        } finally {
+            from3250.release();to3250.release();hTransform3250.release()
+            split3250.release();warped3250.release();kernel3250.release()
+        }
+    }
+
+    fun inside3250(allowed3250:Mat,p3250:Point):Boolean {
+        val x3250=kotlin.math.round(p3250.x).toInt()
+        val y3250=kotlin.math.round(p3250.y).toInt()
+        return x3250 in 0 until allowed3250.cols() &&
+            y3250 in 0 until allowed3250.rows() &&
+            allowed3250.get(y3250,x3250)[0]>0.0
+    }
+
     fun observe3250(
         image3250:Mat,
         mask3250:Video3dControlledWindow3250.PrecalRgbEvidenceMask3250,
         projectA43250:(Double,Double)->Point?
     ):List<Eye3250> {
-        require(image3250.type()==CvType.CV_8UC1)
-        val width3250=mask3250.width3250
-        val height3250=mask3250.height3250
-        val ppm3250=mask3250.pxPerMm3250.toDouble()
-        val srcCorners3250=MatOfPoint2f(
-            Point(0.0,0.0),Point(width3250.toDouble(),0.0),
-            Point(width3250.toDouble(),height3250.toDouble()),
-            Point(0.0,height3250.toDouble()))
-        fun paperToFrame3250(x3250:Double,y3250:Double):Point? {
-            val worldX3250=72.5+(x3250-mask3250.leftCrossXpx3250)/ppm3250-105.0
-            val worldY3250=230.0+(y3250-mask3250.leftCrossYpx3250)/ppm3250-91.805
-            return projectA43250(worldX3250,worldY3250)
-        }
-        val projectedCorners3250=listOf(
-            paperToFrame3250(0.0,0.0),
-            paperToFrame3250(width3250.toDouble(),0.0),
-            paperToFrame3250(width3250.toDouble(),height3250.toDouble()),
-            paperToFrame3250(0.0,height3250.toDouble()))
-        require(projectedCorners3250.all{it!=null}) {
-            "VIDEO3D_PRECAL_A4_MASK_PROJECTION_FAILED"
-        }
-        val dstCorners3250=MatOfPoint2f(
-            *projectedCorners3250.filterNotNull().toTypedArray())
-        val transform3250=Imgproc.getPerspectiveTransform(
-            srcCorners3250,dstCorners3250)
-        val source3250=Mat(height3250,width3250,CvType.CV_8UC1)
-        val split3250=Mat(height3250,width3250,CvType.CV_8UC1)
-        val warped3250=Mat()
-        val permitted3250=Mat()
-        val candidates3250=MatOfPoint()
-        val kernel3250=Imgproc.getStructuringElement(
-            Imgproc.MORPH_ELLIPSE,Size(9.0,9.0))
-        try {
-            source3250.put(0,0,mask3250.pixels3250)
-            val crossMid3250=mask3250.leftCrossXpx3250+32.5*ppm3250
-            return (0..1).map{side3250->
-                val data3250=mask3250.pixels3250.copyOf()
-                var sourceCount3250=0
-                for(i3250 in data3250.indices) {
-                    val x3250=i3250%width3250
-                    val belongs3250=if(side3250==0)
-                        x3250<crossMid3250 else x3250>=crossMid3250
-                    if(!belongs3250)data3250[i3250]=0
-                    else if(data3250[i3250].toInt()!=0)sourceCount3250++
-                }
-                split3250.put(0,0,data3250)
-                Imgproc.warpPerspective(split3250,warped3250,transform3250,
-                    image3250.size(),Imgproc.INTER_NEAREST,
-                    Core.BORDER_CONSTANT,Scalar(0.0))
-                // Registration tolerance ONLY for search: actual Z is not
-                // projected as zero during acceptance or triangulation.
-                Imgproc.dilate(warped3250,permitted3250,kernel3250)
-                candidates3250.release()
-                val pts3250=if(Core.countNonZero(permitted3250)>0) {
+        return (0..1).map { side3250 ->
+            val allowed3250=allowedForView3250(
+                image3250,mask3250,side3250,projectA43250)
+            val candidates3250=MatOfPoint()
+            try {
+                if(Core.countNonZero(allowed3250)>0) {
                     Imgproc.goodFeaturesToTrack(
-                        image3250,candidates3250,180,0.008,7.0,permitted3250)
-                    candidates3250.toArray().toList()
-                } else emptyList()
+                        image3250,candidates3250,180,0.008,7.0,allowed3250)
+                }
+                val points3250=candidates3250.toArray().toList()
+                val crossX3250=mask3250.leftCrossXpx3250+
+                    if(side3250==0)0f else 65f*mask3250.pxPerMm3250
+                val center3250=projectA43250(
+                    72.5+(crossX3250-mask3250.leftCrossXpx3250)/
+                        mask3250.pxPerMm3250-105.0,
+                    230.0-91.805)
                 Eye3250(
                     if(side3250==0)"imageLeft" else "imageRight",
-                    paperToFrame3250(
-                        mask3250.leftCrossXpx3250+
-                            (if(side3250==0)0.0 else 65.0*ppm3250),
-                        mask3250.leftCrossYpx3250),
-                    pts3250,pts3250.indices.toList(),
-                    sourceCount3250,Core.countNonZero(warped3250))
+                    center3250,points3250,points3250.indices.toList(),
+                    Core.countNonZero(allowed3250),
+                    Core.countNonZero(allowed3250))
+            } finally {
+                allowed3250.release();candidates3250.release()
             }
-        } finally {
-            srcCorners3250.release();dstCorners3250.release()
-            transform3250.release();source3250.release()
-            split3250.release();warped3250.release()
-            permitted3250.release();candidates3250.release()
-            kernel3250.release()
         }
     }
 
