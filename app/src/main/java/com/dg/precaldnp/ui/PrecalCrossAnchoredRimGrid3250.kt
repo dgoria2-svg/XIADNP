@@ -118,6 +118,20 @@ internal object PrecalCrossAnchoredRimGrid3250 {
         }
     }
 
+    /**
+     * Independent measured printed cross, not projected as an observation.
+     * PRECAL Video3D can use this hold-out control without creating any
+     * radial rim search or feeding a cross back into A4 solvePnP.
+     */
+    fun detectPrintedCross3250(gray3250:Mat,prediction3250:Point):Pair<Point,Double>? {
+        require(gray3250.type()==CvType.CV_8UC1)
+        val data3250=ByteArray(gray3250.rows()*gray3250.cols())
+        require(gray3250.get(0,0,data3250)==data3250.size)
+        return findCross3250(
+            Luma3250(gray3250.cols(),gray3250.rows(),data3250),
+            prediction3250)
+    }
+
     private fun observedRimPoint3250(
         luma3250:Luma3250,cross3250:Point,ang3250:Double,maxRadius3250:Int
     ):Point? {
