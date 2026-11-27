@@ -124,11 +124,19 @@ internal object PrecalVideo3dRgbEvidenceSeeds3250 {
                     72.5+(crossX3250-mask3250.leftCrossXpx3250)/
                         mask3250.pxPerMm3250-105.0,
                     230.0-91.805)
+                val sourcePixelCount3250=mask3250.pixels3250.indices.count {i3250->
+                    val x3250=i3250%mask3250.width3250
+                    mask3250.pixels3250[i3250].toInt()!=0 &&
+                        (if(side3250==0)
+                            x3250<mask3250.leftCrossXpx3250+
+                                32.5*mask3250.pxPerMm3250
+                         else x3250>=mask3250.leftCrossXpx3250+
+                                32.5*mask3250.pxPerMm3250)
+                }
                 Eye3250(
                     if(side3250==0)"imageLeft" else "imageRight",
                     center3250,points3250,points3250.indices.toList(),
-                    Core.countNonZero(allowed3250),
-                    Core.countNonZero(allowed3250))
+                    sourcePixelCount3250,Core.countNonZero(allowed3250))
             } finally {
                 allowed3250.release();candidates3250.release()
             }
