@@ -91,6 +91,31 @@ internal object PrecalGradientGuidedRimTracking3250 {
             maximum3250/16.0 to direction3250 else null
     }
 
+    /**
+     * Source-frame magnitude validation for B. Original radial hits are
+     * luminance transitions; keep only those that also have independently
+     * OBSERVED Scharr energy. No synthetic boundary points are added.
+     */
+    fun scharrVerifiedSourceRayIndices3250(
+        first3250:Mat, observed3250:List<Point>,
+        rayIndices3250:List<Int>
+    ):Set<Int> {
+        require(observed3250.size==rayIndices3250.size) {
+            "VIDEO3D_PRECAL_SCHARR_RAY_ID_MISMATCH"
+        }
+        val g3250=gradient3250(first3250)
+        try {
+            return observed3250.indices.mapNotNull { j3250 ->
+                val evidence3250=strongestGradient3250(
+                    g3250,observed3250[j3250])
+                if(evidence3250!=null&&evidence3250.first>=18.0)
+                    rayIndices3250[j3250] else null
+            }.toSet()
+        } finally {
+            g3250.release3250()
+        }
+    }
+
     fun follow3250(
         first3250:Mat,last3250:Mat,hold3250:Mat,
         firstMarkers3250:List<Point>,lastMarkers3250:List<Point>,
