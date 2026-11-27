@@ -548,8 +548,8 @@ class StillCaptureActivity : ComponentActivity() {
                     .setAspectRatioStrategy(aspect43Strict3250)
                     .setResolutionStrategy(
                         ResolutionStrategy(
-                            Size(640, 480),
-                            ResolutionStrategy.FALLBACK_RULE_CLOSEST_LOWER_THEN_HIGHER
+                            Size(1440, 1080),
+                            ResolutionStrategy.FALLBACK_RULE_CLOSEST_HIGHER_THEN_LOWER
                         )
                     )
                     .build()
@@ -619,7 +619,10 @@ class StillCaptureActivity : ComponentActivity() {
                 if (strict433250) {
                     builder3250.setResolutionSelector(analysisSelector3250)
                 } else {
-                    builder3250.setTargetResolution(Size(640, 480))
+                    // Experimental PRECAL 3D: full-HD-height 4:3 analysis for
+                    // RGB/YUV evidence and marker matching. Actual CameraX
+                    // negotiated resolution is logged; still photos unchanged.
+                    builder3250.setTargetResolution(Size(1440, 1080))
                 }
                 return builder3250.build().apply {
                     setAnalyzer(bgExec, guideAnalyzer3250)
