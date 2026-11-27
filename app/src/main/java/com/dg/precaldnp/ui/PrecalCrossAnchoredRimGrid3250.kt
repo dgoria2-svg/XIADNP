@@ -140,7 +140,16 @@ internal object PrecalCrossAnchoredRimGrid3250 {
         val span3250=(
             (markerCenters3250[1].x-markerCenters3250[0].x)+
             (markerCenters3250[2].x-markerCenters3250[3].x))*.5
-        val maxRadius3250=min(112,max(38,(span3250*.43).roundToInt()))
+        // The earlier 112px cap was tuned for ~640x480 analysis. At
+        // 1440x1080 it cuts the radial search before the physical eyewire.
+        // Scale the search budget from the observed A4 marker separation,
+        // not from a nominal video resolution or synthetic FIL contour.
+        val samplingScale3250=(span3250/320.0).coerceIn(0.5,4.0)
+        val maxRadius3250=min(
+            (112.0*samplingScale3250).roundToInt(),
+            max((38.0*samplingScale3250).roundToInt(),
+                (span3250*.43).roundToInt())
+        )
         // Layout of the TWO printed center crosses in the A4 template.
         // Used ONLY to find a real printed cross within +/-20 px.
         val anchors3250=listOf(
