@@ -224,6 +224,11 @@ internal class Video3dControlledWindow3250(private val stage3250: String) {
                     PRECAL_SAMPLE_SPACING_MS3250 else JSONObject.NULL)
                 .put("imageMotionDiagnostic",pairs3250)
                 .put("precalGuidedLateralMotion",s3250.precalGuidanceAudit3250 ?: JSONObject.NULL)
+                .put("precalFilFlatWidthMm",s3250.precalFilFlatWidthMm3250
+                    ?.takeIf{it.isFinite()&&it>0.0} ?: JSONObject.NULL)
+                .put("precalFilWidthSource",if(s3250.stage3250=="PRECAL")
+                    "VALID_FLASH_OFF_FIL_BBOX_MM_OR_EXPLICITLY_ABSENT"
+                    else JSONObject.NULL)
                 .put("facePoseMotionAudit",if(s3250.stage3250=="FACE")
                     faceLandmarkMotion3250(s3250.landmarks3250) else JSONObject.NULL)
             val filename3250="VIDEO3D_${s3250.stage3250}_${System.currentTimeMillis()}.zip"
@@ -342,7 +347,10 @@ internal class Video3dControlledWindow3250(private val stage3250: String) {
         val stage3250:String,val startedAt3250:Long,val endedAt3250:Long,
         val frames3250:List<Frame3250>,val landmarks3250:List<Landmark3250>,
         val illuminationCompleted3250:Boolean,
-        var precalGuidanceAudit3250:JSONObject?=null
+        var precalGuidanceAudit3250:JSONObject?=null,
+        // Attached ONLY when original FIL_OFF trace succeeds after video,
+        // before experimental ZIP export. FACE unaffected.
+        @Volatile var precalFilFlatWidthMm3250:Double?=null
     )
 
     private val lock3250=Any()
