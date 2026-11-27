@@ -4,6 +4,7 @@ import org.opencv.core.Core
 import org.opencv.core.CvType
 import org.opencv.core.Mat
 import org.opencv.core.MatOfPoint
+import org.opencv.core.MatOfPoint2f
 import org.opencv.core.Point
 import org.opencv.core.Rect
 import org.opencv.core.Scalar
@@ -52,15 +53,28 @@ internal object PrecalCrossAnchoredRimGrid3250 {
             y3250*luma3250.width3250+x3250].toInt() and 0xff).toDouble()
     }
 
-    private fun bilinear3250(p3250:List<Point>,u3250:Double,v3250:Double):Point {
-        // PnP marker order: TL, TR, BR, BL.
-        val tl3250=p3250[0];val tr3250=p3250[1]
-        val br3250=p3250[2];val bl3250=p3250[3]
-        val x3250=(1-v3250)*((1-u3250)*tl3250.x+u3250*tr3250.x)+
-            v3250*((1-u3250)*bl3250.x+u3250*br3250.x)
-        val y3250=(1-v3250)*((1-u3250)*tl3250.y+u3250*tr3250.y)+
-            v3250*((1-u3250)*bl3250.y+u3250*br3250.y)
-        return Point(x3250,y3250)
+    /** Project a point on the PRINTED A4 marker plane into the current
+     * camera image. The eyewire bay is beyond the lower marker row (v>1):
+     * bilinear extrapolation is not projectively correct there.
+     * Normalized coordinates are relative to the four SAME physical markers
+     * regardless of analysis resolution, crop or rotation.
+     */
+    private fun projectPaper3250(p3250:List<Point>,u3250:Double,v3250:Double):Point {
+        require(p3250.size==4)
+        val canonical3250=MatOfPoint2f(
+            Point(0.0,0.0),Point(1.0,0.0),
+            Point(1.0,1.0),Point(0.0,1.0))
+        val markers3250=MatOfPoint2f(*p3250.toTypedArray())
+        val query3250=MatOfPoint2f(Point(u3250,v3250))
+        val projected3250=MatOfPoint2f()
+        val h3250=Imgproc.getPerspectiveTransform(canonical3250,markers3250)
+        try {
+            Core.perspectiveTransform(query3250,projected3250,h3250)
+            return projected3250.toArray().single()
+        } finally {
+            canonical3250.release();markers3250.release()
+            query3250.release();projected3250.release();h3250.release()
+        }
     }
 
     private fun crossScore3250(luma3250:Luma3250,x3250:Int,y3250:Int):Double {
@@ -156,10 +170,11 @@ internal object PrecalCrossAnchoredRimGrid3250 {
             "imageLeft" to .26, "imageRight" to .72
         )
         return anchors3250.map{(name3250,u3250)->
-            // Printed 3D crosses lie in the frame bay BELOW the A4
-            // bottom marker row. Normalized v=1.47 from actual 2026-11-26
-            // template image; v=.87 incorrectly searched inside the square.
-            val predicted3250=bilinear3250(markerCenters3250,u3250,1.47)
+            // This location is expressed in A4 marker-plane units, NOT in pixels.
+            // In the 2026-11-27 RGB frame the ink line is centered around
+            // normalized v=1.40. The old bilinear v=1.47 box landed BELOW it.
+            // Homographic projection handles camera perspective beyond v=1.
+            val predicted3250=projectPaper3250(markerCenters3250,u3250,1.40)
             val detected3250=findCross3250(luma3250,predicted3250)
             val realCross3250=detected3250?.first
             val observedIndexed3250=if(realCross3250==null)
