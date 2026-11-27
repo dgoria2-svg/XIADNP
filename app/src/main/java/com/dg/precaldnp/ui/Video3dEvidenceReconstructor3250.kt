@@ -588,6 +588,154 @@ internal object Video3dEvidenceReconstructor3250 {
             return out
         } finally {pa.release();pb.release();ua.release();ub.release();homo.release()}
     }
+    /**
+     * Independent zero-depth control: the two printed crosses are observed
+     * in THREE real luma frames. Only the FOUR SQUARES participate in solvePnP.
+     * Projected coordinates are search guides, never observations.
+     */
+    private fun independentCrossDepth3250(
+        a3250:Pose,b3250:Pose,h3250:Pose,raw3250:List<Mat>
+    ):JSONObject {
+        val checks3250=JSONArray()
+        val accepted3250=ArrayList<Double>()
+        val x3250=doubleArrayOf(-32.5,32.5)
+        for(i3250 in 0..1) {
+            val world3250=doubleArrayOf(x3250[i3250],138.195,0.0)
+            val predictedA3250=project(a3250,world3250)
+            val predictedB3250=project(b3250,world3250)
+            val predictedH3250=project(h3250,world3250)
+            val detectedA3250=predictedA3250?.let {
+                PrecalCrossAnchoredRimGrid3250.detectPrintedCross3250(
+                    raw3250[a3250.index],it)
+            }
+            val detectedB3250=predictedB3250?.let {
+                PrecalCrossAnchoredRimGrid3250.detectPrintedCross3250(
+                    raw3250[b3250.index],it)
+            }
+            val detectedH3250=predictedH3250?.let {
+                PrecalCrossAnchoredRimGrid3250.detectPrintedCross3250(
+                    raw3250[h3250.index],it)
+            }
+            val check3250=JSONObject()
+                .put("side",if(i3250==0)"imageLeft" else "imageRight")
+                .put("physicalCrossXmm",if(i3250==0)72.5 else 137.5)
+                .put("physicalCrossYmm",230.0)
+                .put("expectedPaperZmm",0.0)
+                .put("observedInThreeViews",detectedA3250!=null&&
+                    detectedB3250!=null&&detectedH3250!=null)
+                .put("observedCrossContrastA",
+                    jsonNumber(detectedA3250?.second?:Double.NaN))
+                .put("observedCrossContrastB",
+                    jsonNumber(detectedB3250?.second?:Double.NaN))
+                .put("observedCrossContrastHoldout",
+                    jsonNumber(detectedH3250?.second?:Double.NaN))
+                .put("observedImageA",detectedA3250?.let{jsonPixel3250(it.first)}
+                    ?:JSONObject.NULL)
+                .put("observedImageB",detectedB3250?.let{jsonPixel3250(it.first)}
+                    ?:JSONObject.NULL)
+                .put("observedImageHoldout",
+                    detectedH3250?.let{jsonPixel3250(it.first)}
+                        ?:JSONObject.NULL)
+            if(detectedA3250!=null&&detectedB3250!=null&&detectedH3250!=null) {
+                val t3250=Track(detectedA3250.first,detectedB3250.first,
+                    detectedH3250.first,Double.NaN)
+                val hit3250=triangle(a3250,b3250,h3250,listOf(t3250))
+                    .firstOrNull()
+                if(hit3250!=null) {
+                    val z3250=hit3250.xyzPaperMm[2]
+                    accepted3250.add(z3250)
+                    check3250.put("status","TRIANGULATED_HOLDOUT_VALID")
+                        .put("measuredZmm",z3250)
+                        .put("absolutePlaneErrorMm",abs(z3250))
+                        .put("holdoutReprojectionPx",hit3250.holdError)
+                        .put("xyzPaperMm",JSONArray()
+                            .put(hit3250.xyzPaperMm[0])
+                            .put(hit3250.xyzPaperMm[1])
+                            .put(z3250))
+                } else check3250.put("status",
+                    "REJECT_TRIANGULATION_OR_HOLDOUT_REPROJECTION")
+            } else check3250.put("status",
+                "REJECT_REAL_CROSS_NOT_OBSERVED_IN_ALL_THREE_VIEWS")
+            checks3250.put(check3250)
+        }
+        return JSONObject()
+            .put("source","PRINTED_CROSSES_OBSERVED_INDEPENDENTLY_OF_A4_PNP")
+            .put("poseSource","FOUR_SQUARE_A4_MARKERS_ONLY")
+            .put("expectedPaperZmm",0.0)
+            .put("crosses",checks3250)
+            .put("acceptedCount",accepted3250.size)
+            .put("medianSignedDepthErrorMm",jsonNumber(median(accepted3250)))
+            .put("maximumAbsoluteDepthErrorMm",
+                jsonNumber(accepted3250.map{abs(it)}.maxOrNull()?:Double.NaN))
+            .put("bothCrossesValidated",accepted3250.size==2)
+            .put("validatesRimSurface",false)
+            .put("metricAngleAuthority",false)
+    }
+
+    /**
+     * Three-point geometry: bridge is the central apex, BOTH temporal edges
+     * lean away. Report the AVERAGE of unilateral inclinations, never their
+     * sum. Keep thickness assumptions OUT of the measured angle.
+     */
+    private fun panoramicAudit3250(
+        left3250:List<Hit>,right3250:List<Hit>,
+        gate3250:Double,crosses3250:JSONObject
+    ):JSONObject {
+        fun sector3250(points3250:List<Hit>,
+                       select3250:(Double)->Boolean):List<DoubleArray> =
+            points3250.filter { h3250 ->
+                h3250.z.isFinite()&&gate3250.isFinite()&&
+                h3250.z < -gate3250&&
+                select3250(h3250.xyzPaperMm[0])
+            }.map {it.xyzPaperMm}
+        fun stats3250(points3250:List<DoubleArray>):JSONObject =
+            JSONObject().put("count",points3250.size)
+                .put("medianXmm",jsonNumber(median(points3250.map{it[0]})))
+                .put("medianZmm",jsonNumber(median(points3250.map{it[2]})))
+                .put("madZmm",jsonNumber(mad(points3250.map{it[2]})))
+        val nasalL3250=sector3250(left3250){it in -15.0..0.0}
+        val nasalR3250=sector3250(right3250){it in 0.0..15.0}
+        val temporalL3250=sector3250(left3250){it<=-40.0}
+        val temporalR3250=sector3250(right3250){it>=45.0}
+        val bridge3250=nasalL3250+nasalR3250
+        val bx3250=median(bridge3250.map{it[0]})
+        val bz3250=median(bridge3250.map{it[2]})
+        fun tilt3250(points3250:List<DoubleArray>):Double {
+            if(points3250.size<4||bridge3250.size<8)return Double.NaN
+            val dx3250=abs(median(points3250.map{it[0]})-bx3250)
+            val dz3250=abs(median(points3250.map{it[2]})-bz3250)
+            return if(dx3250>=15.0) Math.toDegrees(
+                kotlin.math.atan2(dz3250,dx3250)) else Double.NaN
+        }
+        val leftAngle3250=tilt3250(temporalL3250)
+        val rightAngle3250=tilt3250(temporalR3250)
+        val angle3250=if(leftAngle3250.isFinite()&&rightAngle3250.isFinite())
+            (leftAngle3250+rightAngle3250)/2.0 else Double.NaN
+        val validated3250=crosses3250.optBoolean("bothCrossesValidated",false)
+        return JSONObject()
+            .put("definition","MEAN_OF_TWO_TEMPORAL_TO_CENTRAL_BRIDGE_INCLINATIONS")
+            .put("coordinateFrame","A4_MARKER_CENTER_XY_AND_PAPER_Z_MM")
+            .put("depthGateMm",jsonNumber(gate3250))
+            .put("bridgeCentral",stats3250(bridge3250))
+            .put("bridgeLeftSupport",stats3250(nasalL3250))
+            .put("bridgeRightSupport",stats3250(nasalR3250))
+            .put("leftTemporal",stats3250(temporalL3250))
+            .put("rightTemporal",stats3250(temporalR3250))
+            .put("leftApparentAngleDeg",jsonNumber(leftAngle3250))
+            .put("rightApparentAngleDeg",jsonNumber(rightAngle3250))
+            .put("meanApparentAngleDeg",jsonNumber(angle3250))
+            .put("nominalBridgeThicknessMm",4.0)
+            .put("nominalTemporalThicknessMm",9.0)
+            .put("nominalThicknessDifferenceMm",5.0)
+            .put("thicknessDifferenceProjectedAlongZKnown",false)
+            .put("angularReference","NO_TRACER_CALIBRATION_ASSUMED")
+            .put("paperCrossesBothValidated",validated3250)
+            .put("geometryReadyForFaceRegistration",
+                validated3250&&angle3250.isFinite())
+            .put("physicalInsideFaceVerified",false)
+            .put("metricAngleAuthority",false)
+    }
+
     private fun estimatePrecal(
         session:Video3dControlledWindow3250.Session3250,
         raw:List<Mat>,edge:List<Mat>,
