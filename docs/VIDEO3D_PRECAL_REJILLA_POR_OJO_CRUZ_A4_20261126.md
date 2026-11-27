@@ -59,3 +59,28 @@ En el ZIP `VIDEO3D_PRECAL_*.zip`, dentro de `diagnostics/`, se suman:
 **X sin compensación:** cada correspondencia 3D guarda `observedRayPaperPlaneXmm` (intersección del rayo visual de la fotografía con Z=0) y `observed3dXminusRayOnPaperXmm` (diferencia con X del punto 3D). Este valor **no** es aún `X_aro-X_FIL`: el ZIP no contiene correspondencia FIL-a-borde con la misma identidad física; `observed3dXminusRealFilXmm` queda nulo explícitamente. Nunca se corrige el FIL para forzar coincidencia.
 
 **Pendiente indispensable:** compilación Android y ensayo real de los nuevos conteos; identificar la cara interior física y emparejar directamente los nodos FIL con el contorno observado. `metricAccepted=false` hasta superar todos los controles geométricos y ópticos.
+
+
+## Implementación operativa A/B/C de X sin compensar (27/11/2026)
+
+**No equiparar puntos del FIL con puntos visibles del aro.** El FIL físico en el plano es mayor; la comparación es entre las **extensiones de X**, no un matching 1:1 de vértices ni una corrección a la medición.
+
+- **A:** ancho del contorno FIL medido originalmente con linterna/flash OFF, calculado sobre su `outlinePx` válido: `(max(x)-min(x))/metrics.pxPerMm`. Se adjunta a la sesión video **antes** de exportar el ZIP, luego de finalizar la captura frontal independiente. No se usa `curveBase=4` ni `FIL_PHOTO_RESULT`; no se altera el FIL ni su OMA.
+- **B:** ancho **aparente observado del aro**, expresado en milímetros del plano A4: las transiciones luminosidad→oscuridad radial se validan con intensidad **Scharr en el fotograma inicial**, cada píxel se intersecta geométricamente con Z=0 usando PnP de cuatro marcadores, y se toma `max(Xpapel)-min(Xpapel)` de todos los rayos disponibles. Se requieren al menos 16/18 y los dos rayos horizontales 0 y 9.
+- **C:** ancho 3D reconstruido en **X horizontal del sistema A4**, entre **los mismos dos rayos que dieron los extremos en B**. Solo se calcula si ambos extremos fueron triangulados y superaron el control de reproyección. Nunca se extrapola un subconjunto al ancho total del aro.
+- **A−B:** diferencia total entre el ancho del FIL y el contorno del aro visible proyectado sobre papel.
+- **C−B:** efecto de perspectiva debido a Z, calculado sobre **los mismos extremos**.
+- **A−C:** diferencia geométrica restante que **puede incluir panorámico, tipo de borde o superficies diferentes**; no se atribuye toda al panorámico.
+- **Gradiente nasal/temporal Z:** calculado como `atan2(heightTemporal-heightNasal, separaciónX)` en sectores extremos cuando hay por lo menos **dos puntos triangulados por sector**; es pendiente local diagnóstica, sin confundir izquierda/derecha de imagen con OD/OI.
+
+Las igualdades son **anchos**, no correspondencias FIL↔aro:
+
+`A−B = (C−B) + (A−C)`
+
+Archivo nuevo en cada ZIP PRECAL: `diagnostics/precal_fil_vs_aro_x_widths.json` y `diagnostics/precal_fil_vs_aro_x_widths.csv`. El manifiesto incorpora `precalFilFlatWidthMm`; cada `rimLeft`/`rimRight` incorpora `filVsAroXWidthComparison`. El Logcat emite `stage=PRECAL_FIL_VS_ARO_X`.
+
+Los puntos triangulados que no incluyen los dos extremos del contorno se informan **solo** en `subsetPerspectiveAudit` con ancho B y C de ese **mismo subconjunto**; no se presentan como ancho completo ni se usan contra A. Si el FIL no se mide, A y sus diferencias quedan nulos; si falta un extremo 3D, C, C−B y A−C quedan nulos explícitamente. Se preservan A−B y todos los controles disponibles. La ausencia de validación de la cara interior mantiene `metricAuthority=false`.
+
+La sesión VIDEO3D se exporta una vez terminado el trazado FIL y obtenido A, en vez de exportarse anticipadamente al tomar la foto frontal. Si no se consigue una foto frontal válida se exporta el vídeo con A ausente, sin inventar ninguna medida.
+
+**Prueba en Android pendiente:** ejecutar `./gradlew :app:testDebugUnitTest :app:assembleDebug` y capturar un nuevo ZIP. Los tests Robolectric añadidos cubren el cierre algebraico A/B/C, ausencia de extremos, ausencia de FIL y no extrapolación del 3D parcial.
