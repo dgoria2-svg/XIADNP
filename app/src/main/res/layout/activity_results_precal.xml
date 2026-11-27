@@ -174,7 +174,7 @@
                 android:layout_marginTop="10dp"
                 android:paddingHorizontal="12dp"
                 android:paddingVertical="10dp"
-                android:background="@color/md_surface_variant"
+                android:background="@color/md_primary_soft"
                 android:textColor="?attr/colorOnSurface"
                 android:textSize="14sp"
                 android:lineSpacingMultiplier="1.2"
