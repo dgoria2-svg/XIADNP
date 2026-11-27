@@ -941,7 +941,20 @@ class StillCaptureActivity : ComponentActivity() {
                                 precalVideo3dTorch3250.finish3250(
                                     onOff3250={
                                         precalVideo3dPending3250=false
-                                        if(isFinishing||isDestroyed||imageCapture==null) {
+                                        if(!lateralAudit3250.optBoolean("guidanceCompleted",false)) {
+                                            // Do not silently present a timed-out sweep as successful.
+                                            precalVideo3dReadyForStill3250=false
+                                            precalVideo3dPendingExport3250?.let {
+                                                precalVideo3dPendingExport3250=null
+                                                Video3dControlledWindow3250.exportAsync3250(this,it)
+                                            }
+                                            resetCaptureGuide3250(true)
+                                            tvHint.text="Barrido 3D incompleto: mové el TELÉFONO a la derecha hasta 16 mm. Reintentá."
+                                            Log.w("VIDEO3D_CONTROL3250",
+                                                "stage=PRECAL_SWEEP_NOT_ACCEPTED reason="+
+                                                    lateralAudit3250.optString("lastReason")+
+                                                    " maxMm="+lateralAudit3250.optDouble("maximumVerifiedRightTranslationMm"))
+                                        } else if(isFinishing||isDestroyed||imageCapture==null) {
                                             precalVideo3dPendingExport3250?.let {
                                                 precalVideo3dPendingExport3250=null
                                                 Video3dControlledWindow3250.exportAsync3250(this,it)
