@@ -667,7 +667,10 @@ internal object Video3dEvidenceReconstructor3250 {
             .put("medianSignedDepthErrorMm",jsonNumber(median(accepted3250)))
             .put("maximumAbsoluteDepthErrorMm",
                 jsonNumber(accepted3250.map{abs(it)}.maxOrNull()?:Double.NaN))
-            .put("bothCrossesValidated",accepted3250.size==2)
+            .put("bothCrossesTriangulated",accepted3250.size==2)
+            .put("absoluteCrossZErrorToleranceMm",1.5)
+            .put("bothCrossesValidated",accepted3250.size==2&&
+                accepted3250.all {abs(it)<=1.5})
             .put("validatesRimSurface",false)
             .put("metricAngleAuthority",false)
     }
@@ -730,8 +733,11 @@ internal object Video3dEvidenceReconstructor3250 {
             .put("thicknessDifferenceProjectedAlongZKnown",false)
             .put("angularReference","NO_TRACER_CALIBRATION_ASSUMED")
             .put("paperCrossesBothValidated",validated3250)
-            .put("geometryReadyForFaceRegistration",
+            .put("a4DepthControlPassed",
+                validated3250)
+            .put("apparentAngleSupportedByCrossControl",
                 validated3250&&angle3250.isFinite())
+            .put("faceRegistrationReady",false)
             .put("physicalInsideFaceVerified",false)
             .put("metricAngleAuthority",false)
     }
