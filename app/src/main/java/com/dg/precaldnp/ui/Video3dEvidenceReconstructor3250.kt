@@ -637,6 +637,25 @@ internal object Video3dEvidenceReconstructor3250 {
         out.put("evidencePrior","FIL_REGISTERED_FRONT_RGB_SOURCE_MASK")
             .put("sheetCrossReferenceMm","LEFT_72.5_230_RIGHT_137.5_230")
             .put("seedMethod","ACTUAL_RGB_CORNERS_WITHIN_A4_PROJECTED_EVIDENCE")
+        // Every calibrated video frame receives its own true A4 projection
+        // of the SAME RGB evidence. Triangulation still uses the validated
+        // A/mid/B triple; this audit exposes coverage across the full sweep.
+        val perFramePrior3250=JSONArray()
+        for(pose3250 in poses.sortedBy{it.index}) {
+            val eyes3250=PrecalVideo3dRgbEvidenceSeeds3250.observe3250(
+                raw[pose3250.index],evidenceMask3250
+            ) {x3250,y3250->
+                project(pose3250,doubleArrayOf(x3250,y3250,0.0))
+            }
+            perFramePrior3250.put(JSONObject()
+                .put("frameIndex",pose3250.index)
+                .put("cameraPoseRmsePx",pose3250.rmse)
+                .put("leftRgbSeeds",eyes3250[0].observedBoundary3250.size)
+                .put("rightRgbSeeds",eyes3250[1].observedBoundary3250.size)
+                .put("leftProjectedPriorPx",eyes3250[0].projectedPixels3250)
+                .put("rightProjectedPriorPx",eyes3250[1].projectedPixels3250))
+        }
+        out.put("perFrameEvidencePrior",perFramePrior3250)
         val arrays=ArrayList<JSONArray>()
         var totalAccepted=0
         val eyeAudit3250=JSONArray()
