@@ -268,7 +268,7 @@ internal object PrecalCrossAnchoredRimGrid3250 {
                 // cross area; never draw a fake cross as detected.
                 if(markerCenters3250.size==4) {
                     val u3250=if(index3250==0).26 else .72
-                    val predicted3250=bilinear3250(markerCenters3250,u3250,1.47)
+                    val predicted3250=projectPaper3250(markerCenters3250,u3250,1.40)
                     Imgproc.rectangle(display3250,
                         Point(predicted3250.x-20,predicted3250.y-20),
                         Point(predicted3250.x+20,predicted3250.y+20),
