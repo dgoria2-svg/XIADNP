@@ -610,6 +610,14 @@ internal object Video3dEvidenceReconstructor3250 {
         val distance=(abs(first.center[2])+abs(last.center[2]))/2
         val focal=(first.k.fx3250+last.k.fx3250)/2
         val sigma=PIXEL_UNCERTAINTY*distance*distance/(focal*max(baseline,1e-8))
+        // First depth-only diagnostic gate. The paper is Z=0, eyewire
+        // protrudes toward camera at negative Z. Do not pretend uncertainty
+        // is per-point measured: sigma is a global geometry error MODEL.
+        val paperSeparationGateMm3250=if(sigma.isFinite()&&sigma>0.0)
+            2.0*sigma else Double.NaN
+        out.put("paperSeparationGateMm",jsonNumber(paperSeparationGateMm3250))
+            .put("paperSeparationRule","Z_LT_NEGATIVE_2X_ESTIMATED_SIGMA")
+            .put("depthGateIsOpticalAuthority",false)
         out.put("keyframeIndices",JSONArray().put(first.index).put(mid.index).put(last.index))
             .put("transverseCameraBaselineMm",baseline)
             .put("approximateDepthSigmaMm",jsonNumber(sigma))
@@ -797,8 +805,21 @@ internal object Video3dEvidenceReconstructor3250 {
                         .put("baselineA",jsonPixel3250(track3250.a))
                         .put("holdout",jsonPixel3250(track3250.hold))
                         .put("baselineB",jsonPixel3250(track3250.b))
+                    val depthState3250=when {
+                        xyz3250==null->"NOT_TRIANGULATED"
+                        xyz3250[2]>=0.0->"REJECT_BEHIND_OR_ON_PAPER"
+                        !paperSeparationGateMm3250.isFinite()->
+                            "UNAVAILABLE_UNCERTAINTY"
+                        xyz3250[2]>=-paperSeparationGateMm3250->
+                            "PAPER_DEPTH_AMBIGUOUS"
+                        else->"DEPTH_SEPARATED_CANDIDATE"
+                    }
                     val item3250=JSONObject()
                         .put("pointId",id3250)
+                        .put("depthPaperSeparationState",depthState3250)
+                        .put("depthPaperGateMm",jsonNumber(paperSeparationGateMm3250))
+                        .put("depthRetainedForNextStage",
+                            depthState3250=="DEPTH_SEPARATED_CANDIDATE")
                         .put("eyeImageSide",eyeId3250)
                         .put("trackIndex",trackIndex3250)
                         .put("rimRadialRayIndex",rimRay3250?:JSONObject.NULL)
@@ -860,6 +881,14 @@ internal object Video3dEvidenceReconstructor3250 {
                     .put("initialFlow","A4_FOUR_MARKER_PLANE_HOMOGRAPHY_ONLY")
                     .put("matchingValidation","LK_REVERSE_AND_SCHARR_MAG_ORIENTATION_3_VIEWS")
                     .put("triangulatedObservedPoints",hit.size)
+                    .put("depthSeparatedCandidates",samples.count {
+                        paperSeparationGateMm3250.isFinite()&&
+                            it < -paperSeparationGateMm3250 })
+                    .put("paperDepthAmbiguous",samples.count {
+                        paperSeparationGateMm3250.isFinite()&&
+                            it<0.0&&it>=-paperSeparationGateMm3250 })
+                    .put("behindOrOnPaperRejected",samples.count {it>=0.0})
+                    .put("depthOnlyFilterDoesNotProveRim",true)
                     .put("medianZRelativeToPaperMm",jsonNumber(median(samples)))
                     .put("medianAbsoluteDeviationMm",jsonNumber(mad(samples)))
                     .put("holdoutReprojectionMedianPx",
