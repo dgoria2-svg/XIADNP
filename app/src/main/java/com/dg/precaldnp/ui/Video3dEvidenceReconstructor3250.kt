@@ -1308,8 +1308,33 @@ internal object Video3dEvidenceReconstructor3250 {
                         .put("cameraPaperMm",if(pose!=null) JSONArray()
                             .put(pose.center[0]).put(pose.center[1]).put(pose.center[2])
                             else JSONObject.NULL)
+                        .put("paperToCameraRotationRowMajor",if(pose!=null)
+                            JSONArray().apply {pose.r.forEach{put(it)}} else JSONObject.NULL)
+                        .put("paperToCameraTranslationMm",if(pose!=null)
+                            JSONArray().apply {pose.t.forEach{put(it)}} else JSONObject.NULL)
+                        .put("orientedCameraIntrinsicsPx",if(pose!=null)
+                            pose.k.toJson3250() else JSONObject.NULL)
+                        .put("orientedFrameWidthPx",if(pose!=null)pose.width else JSONObject.NULL)
+                        .put("orientedFrameHeightPx",if(pose!=null)pose.height else JSONObject.NULL)
                         .put("reprojectionRmsePx",if(pose!=null)pose.rmse else JSONObject.NULL))
                 }
+            }
+            if(session.stage3250=="PRECAL") {
+                val transformPath3250=
+                    "diagnostics/precal_a4_camera_transforms.json"
+                writeJson(zip,transformPath3250,JSONObject()
+                    .put("coordinateSystem","A4_SQUARE_CENTER_ORIGIN_PAPER_MM")
+                    .put("rotationConvention","PAPER_TO_CAMERA_ROW_MAJOR")
+                    .put("imageProjection","K_TIMES_R_X_PLUS_T_PERSPECTIVE")
+                    .put("squareMarkerSpanMm",MM_MARKER_SPAN)
+                    .put("paperCrossLeftXYZ",JSONArray()
+                        .put(-32.5).put(138.195).put(0.0))
+                    .put("paperCrossRightXYZ",JSONArray()
+                        .put(32.5).put(138.195).put(0.0))
+                    .put("posePerFrame",markerLog)
+                    .put("faceRigidTransformation","NOT_YET_ESTIMATED")
+                    .put("changesOfficialFaceOrFil",false))
+                report.put("a4CameraTransformsPath",transformPath3250)
             }
             report.put("edgeAudit",edgeLog)
                 .put("observedEdgeMapsPerFrame",true)
