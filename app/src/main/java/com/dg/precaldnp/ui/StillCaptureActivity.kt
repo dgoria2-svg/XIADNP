@@ -1020,6 +1020,14 @@ class StillCaptureActivity : ComponentActivity() {
             capture.flashMode = ImageCapture.FLASH_MODE_OFF
             if (isDestroyed || isFinishing) return@runCaptureGroup3250
             if (frontSelected3250 == null) {
+                // This experiment has no matching valid front photo. Export
+                // the captured video with A explicitly absent (not invented).
+                precalVideo3dPendingExport3250?.let { pending3250 ->
+                    precalVideo3dPendingExport3250=null
+                    Log.w("VIDEO3D_CONTROL3250",
+                        "stage=PRECAL_ABC_NO_FRONT widthA=UNAVAILABLE")
+                    Video3dControlledWindow3250.exportAsync3250(this,pending3250)
+                }
                 // Retain the FIL and wait for an explicit retry of the flash-on stage.
                 showCaptureRetry3250(R.string.capture_precal_front_geometry_invalid,
                     "FRONT_GEOMETRY_REJECTED")
@@ -1066,11 +1074,13 @@ class StillCaptureActivity : ComponentActivity() {
             // Cuando finaliza la rafaga, sustituir la vista activa
             // por la pantalla de espera mientras se rectifica y traza.
             onShotsTaken3250 = {
-                if(group3250=="front_on") {
-                    precalVideo3dPendingExport3250?.let { session3250 ->
-                        precalVideo3dPendingExport3250=null
-                        Video3dControlledWindow3250.exportAsync3250(this,session3250)
-                    }
+                // Do NOT export before the FIL_OFF shape is measured.
+                // The completed experimental video waits for the actual
+                // FIL width A, then writes the common A/B/C ZIP.
+                if(group3250=="front_on"&&
+                    precalVideo3dPendingExport3250!=null) {
+                    Log.i("VIDEO3D_CONTROL3250",
+                        "stage=PRECAL_ABC_WAITING_FOR_ACTUAL_FIL")
                 }
                 runOnUiThread {
                     if (!isDestroyed && !isFinishing) {
@@ -1366,6 +1376,26 @@ class StillCaptureActivity : ComponentActivity() {
             sharpness = metrics.sharpness,
             imageUri = rectifiedUri ?: uri
         )
+
+        // Exact same original FIL_OFF outline used in Results, before
+        // any optional curve projection or correction. X is never altered.
+        // The entire observed VIDEO3D evidence is already in memory; attach
+        // only this width and now export it with B and C in ONE ZIP.
+        precalVideo3dPendingExport3250?.let { videoSession3250 ->
+            val filWidth3250=if(outlinePx.size>=16&&
+                metrics.pxPerMm.isFinite()&&metrics.pxPerMm>0f) {
+                val bbox3250=outlinePx.maxOf{it.x.toDouble()}-
+                    outlinePx.minOf{it.x.toDouble()}
+                (bbox3250/metrics.pxPerMm.toDouble())
+                    .takeIf{it.isFinite()&&it>0.0}
+            } else null
+            videoSession3250.precalFilFlatWidthMm3250=filWidth3250
+            precalVideo3dPendingExport3250=null
+            Log.i("VIDEO3D_CONTROL3250",
+                "stage=PRECAL_ABC_FIL_ATTACHED flatFilXmm=${filWidth3250?:"UNAVAILABLE"} "+
+                "source=VALID_FIL_OFF_OUTLINE noCompensation=true")
+            Video3dControlledWindow3250.exportAsync3250(this,videoSession3250)
+        }
 
         // Frame evidence comes ONLY from flash-on group, never FIL capture.
         val frontPriorStart3250 = SystemClock.elapsedRealtime()
