@@ -1203,14 +1203,20 @@ internal object Video3dEvidenceReconstructor3250 {
         val geometryCriteriaMet3250=
             baseline>=MIN_BASELINE_FOR_METRIC_MM&&sigma<=MAX_DEPTH_SIGMA_MM&&
             controlHits.size>=8&&abs(paperMedian)<1.5&&paperMad<1.5&&
+            crossDepth3250.optBoolean("bothCrossesValidated",false)&&
             totalAccepted>=20
         // Silhouette location alone does not yet establish the physical
         // INTERNAL eyewire face. Never authorize Z without that verification.
         out.put("geometryCriteriaMet",geometryCriteriaMet3250)
             .put("metricAccepted",false)
-            .put("status",if(geometryCriteriaMet3250)
-                "GRID_GEOMETRY_CANDIDATE_INTERIOR_SURFACE_NOT_VERIFIED"
-                else "CROSS_GRID_DEPTH_UNRELIABLE_OR_INSUFFICIENT_CORRESPONDENCES")
+            .put("status",when {
+                !crossDepth3250.optBoolean("bothCrossesValidated",false)->
+                    "INDEPENDENT_PRINTED_CROSS_DEPTH_CONTROL_FAILED"
+                geometryCriteriaMet3250->
+                    "GRID_GEOMETRY_CANDIDATE_INTERIOR_SURFACE_NOT_VERIFIED"
+                else->
+                    "CROSS_GRID_DEPTH_UNRELIABLE_OR_INSUFFICIENT_CORRESPONDENCES"
+            })
             .put("opticalMetricAuthority",false)
             .put("fullFilGeometryReconstructed",false)
         return out
