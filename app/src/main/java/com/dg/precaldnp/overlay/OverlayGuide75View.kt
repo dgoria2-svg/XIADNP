@@ -216,10 +216,13 @@ class OverlayGuide75View @JvmOverloads constructor(
         // During PRECAL 3D, one circular guide follows the A4-calibrated sweep.
         // Start exactly at the LEFT Hough circle; never infer movement from pixels.
         val sweepRadius3250=dp3250(18f)
+        haloPaint3250.strokeWidth=dp3250(5f)
+        haloPaint3250.pathEffect=null
         canvas3250.drawCircle(x3250,y3250,sweepRadius3250,haloPaint3250)
         lateralEndpoint3250.color=if(lateralPoseOk3250)0xFFF59E0B.toInt()
             else 0xFFEF4444.toInt()
         canvas3250.drawCircle(x3250,y3250,sweepRadius3250,lateralEndpoint3250)
+        lateralEndpoint3250.color=0xFF008E95.toInt()
         canvas3250.drawCircle(x3250,y3250,dp3250(5f),lateralCursor3250)
     }
 
