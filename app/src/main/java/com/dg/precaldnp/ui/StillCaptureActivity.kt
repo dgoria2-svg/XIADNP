@@ -1416,7 +1416,10 @@ class StillCaptureActivity : ComponentActivity() {
         // has been fitted to the RGB front and its established evidence
         // mask is registered to the paper crosses. Never export earlier.
         // FIL remains unchanged; Video3D receives its real RGB evidence mask.
+        var precalVideo3dResultToken3250:String?=null
         precalVideo3dPendingExport3250?.let { videoSession3250 ->
+            precalVideo3dResultToken3250=
+                Video3dControlledWindow3250.precalResultsToken3250(videoSession3250)
             val filWidth3250=if(outlinePx.size>=16&&
                 metrics.pxPerMm.isFinite()&&metrics.pxPerMm>0f) {
                 val bbox3250=outlinePx.maxOf{it.x.toDouble()}-
@@ -1476,6 +1479,11 @@ class StillCaptureActivity : ComponentActivity() {
                         photoProjectionGeometry3250
                     )
             intent.putExtra(com.dg.precaldnp.model.PrecalFrontalPrior3250.EXTRA_3250, frontalPrior3250)
+            precalVideo3dResultToken3250?.let { token3250 ->
+                intent.putExtra(
+                    ResultsPrecalActivity.EXTRA_VIDEO3D_PRECAL_RESULT_TOKEN_3250,
+                    token3250)
+            }
             startActivity(intent)
             finish()
         }
