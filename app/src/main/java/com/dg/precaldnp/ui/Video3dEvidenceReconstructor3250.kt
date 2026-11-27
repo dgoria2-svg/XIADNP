@@ -633,6 +633,7 @@ internal object Video3dEvidenceReconstructor3250 {
         var totalAccepted=0
         val eyeAudit3250=JSONArray()
         val allPointAudits3250=JSONArray()
+        val xWidthAudits3250=JSONArray()
         val allAnnotatedTracks3250=
             ArrayList<PrecalVideo3dPointOverlay3250.PointTrack3250>()
         try {
@@ -669,6 +670,43 @@ internal object Video3dEvidenceReconstructor3250 {
                     paperPointFromPixel3250(first,it)
                 }
                 val hitByIndex3250=hit.associateBy { it.sourceTrackIndex }
+                // B: all ACTUALLY detected rim pixels projected to the
+                // physical A4 paper coordinate plane with FIRST camera pose.
+                // No FIL contour is used in B and no adjustment to X.
+                val observedX3250=eye3250?.observedBoundary3250
+                    ?.mapIndexedNotNull { j3250,px3250 ->
+                        val ray3250=eye3250.observedRayIndices3250
+                            .getOrNull(j3250) ?:return@mapIndexedNotNull null
+                        val plane3250=paperPointFromPixel3250(first,px3250)
+                            ?:return@mapIndexedNotNull null
+                        PrecalFilVsAroX3250.ObservedRay3250(
+                            ray3250,plane3250[0])
+                    } ?:emptyList()
+                // C: physical X from triangulation of those VERY SAME
+                // observed rim-ray endpoints. A partial 3D set is never
+                // substituted for the full observed X span.
+                val reconstructedX3250=hit.mapNotNull { accepted3250 ->
+                    val tracked3250=t.getOrNull(accepted3250.sourceTrackIndex)
+                        ?:return@mapNotNull null
+                    val ray3250=tracked3250.rimRayIndex3250
+                        ?:return@mapNotNull null
+                    val paper3250=paperPointFromPixel3250(first,tracked3250.a)
+                        ?:return@mapNotNull null
+                    PrecalFilVsAroX3250.ReconstructedRay3250(
+                        ray3250,paper3250[0],
+                        accepted3250.xyzPaperMm[0],
+                        accepted3250.xyzPaperMm[2])
+                }
+                val xCompare3250=PrecalFilVsAroX3250.compare3250(
+                    eyeId3250,session.precalFilFlatWidthMm3250,
+                    observedX3250,reconstructedX3250)
+                xWidthAudits3250.put(xCompare3250)
+                Log.i(TAG,"stage=PRECAL_FIL_VS_ARO_X eye=$eyeId3250 "+
+                    "status=${xCompare3250.optString("status")} "+
+                    "A=${xCompare3250.opt("aFilFlatWidthMm")} "+
+                    "B=${xCompare3250.opt("bObservedFlatProjectionWidthMm")} "+
+                    "C=${xCompare3250.opt("cReconstructed3dWidthMm")} "+
+                    "AminusB=${xCompare3250.opt("aMinusB_FilMinusObservedProjectionMm")}")
                 val eyePointAudits3250=JSONArray()
                 for((trackIndex3250,track3250) in t.withIndex()) {
                     val candidate3250=hitByIndex3250[trackIndex3250]
@@ -766,6 +804,7 @@ internal object Video3dEvidenceReconstructor3250 {
                         jsonNumber(median(hit.map{it.holdError})))
                     .put("individualZCandidateMm",zArray3250)
                     .put("numberedCorrespondences",eyePointAudits3250)
+                    .put("filVsAroXWidthComparison",xCompare3250)
                     .put("crossPaperXYZmm",if(crossPaper3250==null)
                         JSONObject.NULL else JSONObject()
                             .put("xMm",crossPaper3250[0])
@@ -812,6 +851,21 @@ internal object Video3dEvidenceReconstructor3250 {
             val csvFile3250=
                 "diagnostics/precal_point_correspondences_xyz.csv"
             writePointCsv3250(zip3250,csvFile3250,allPointAudits3250)
+            val widthJson3250="diagnostics/precal_fil_vs_aro_x_widths.json"
+            val widthCsv3250="diagnostics/precal_fil_vs_aro_x_widths.csv"
+            writeJson(zip3250,widthJson3250,JSONObject()
+                .put("measurement","A_FIL_FLAT_B_OBSERVED_IN_PAPER_PLANE_C_3D_HORIZONTAL")
+                .put("comparisonMethod","BBOX_EXTREMA_NO_VERTEX_MATCHING")
+                .put("filSource","FIL_OFF_ACTUAL_TRACE_NOT_BASE4_MODEL")
+                .put("aReferenceFilSingleTraceWidthMm",jsonNumber(
+                    session.precalFilFlatWidthMm3250?:Double.NaN))
+                .put("bAndCPerEye",xWidthAudits3250)
+                .put("opticalMetricAuthority",false)
+                .put("filModified",false))
+            zip3250.putNextEntry(ZipEntry(widthCsv3250))
+            zip3250.write(PrecalFilVsAroX3250.csv3250(
+                xWidthAudits3250).toByteArray(Charsets.UTF_8))
+            zip3250.closeEntry()
             writeJson(zip3250,xyzFile3250,JSONObject()
                 .put("reference","A4_FOUR_SQUARE_MARKERS_150MM")
                 .put("coordinates","XY_IN_MARKER_PLANE_MM_Z_SIGNED_FROM_PAPER_MM")
@@ -825,6 +879,9 @@ internal object Video3dEvidenceReconstructor3250 {
                 .put("keyframes",pointImages3250)
                 .put("points",allPointAudits3250))
             out.put("perEyeCrossGrid",eyeAudit3250)
+                .put("filVsAroXWidthComparisonPerEye",xWidthAudits3250)
+                .put("filVsAroXWidthJsonPath",widthJson3250)
+                .put("filVsAroXWidthCsvPath",widthCsv3250)
                 .put("pointCorrespondencesJsonPath",xyzFile3250)
                 .put("pointCorrespondencesCsvPath",csvFile3250)
                 .put("pointOverlayKeyframes",pointImages3250)
