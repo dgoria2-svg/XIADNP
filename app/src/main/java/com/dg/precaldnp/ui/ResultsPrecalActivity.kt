@@ -46,6 +46,8 @@ class ResultsPrecalActivity : ComponentActivity() {
     companion object {
         const val EXTRA_SHAPE_TRACE = "extra_shape_trace"
         const val EXTRA_PRECAL_METRICS = "extra_precal_metrics"
+        const val EXTRA_VIDEO3D_PRECAL_RESULT_TOKEN_3250 =
+            "extra_video3d_precal_result_token_3250"
         private const val ROTATION_SLIDER_HALF_RANGE_DEG = 45
 
         private const val STATE_LAST_PNG = "state_last_png"
@@ -78,6 +80,9 @@ class ResultsPrecalActivity : ComponentActivity() {
     private lateinit var rbCapturedLensOi3250: RadioButton
     private lateinit var tvEstimatedCurve3250: TextView
     private lateinit var tvRotateValue: TextView
+    private lateinit var tvPrecalPanoramic3250: TextView
+    private var precalPanoramicToken3250:String?=null
+    private var panoramicPoll3250:Runnable?=null
 
     // Estado
     private var lastPngUri: Uri? = null
@@ -122,6 +127,14 @@ class ResultsPrecalActivity : ComponentActivity() {
         ivPhoto      = findViewById(R.id.ivPhoto)
         traceView    = findViewById(R.id.traceView)
         tvStatus     = findViewById(R.id.tvMetrics)
+        tvPrecalPanoramic3250=findViewById(R.id.tvPrecalPanoramic3250)
+        precalPanoramicToken3250=intent.getStringExtra(
+            EXTRA_VIDEO3D_PRECAL_RESULT_TOKEN_3250)
+        if(precalPanoramicToken3250!=null) {
+            tvPrecalPanoramic3250.visibility=View.VISIBLE
+            tvPrecalPanoramic3250.text=
+                "Panorámico 3D: calculando…\\nControl Z de las cruces: pendiente"
+        }
         etOrder      = findViewById(R.id.etOrderNumber)
         btnSave      = findViewById(R.id.btnSaveFil)
         btnShare     = findViewById(R.id.btnShareFil)
@@ -825,6 +838,68 @@ class ResultsPrecalActivity : ComponentActivity() {
     }
 
     // ============================ Métricas UI (derivadas de R) ============================
+
+    /**
+     * Video3D works after Results has opened. Poll only the matching capture
+     * token, never use the previous burst's angle as a fallback.
+     */
+    private fun refreshPanoramic3250():Boolean {
+        val token3250=precalPanoramicToken3250?:return true
+        val raw3250=getSharedPreferences(
+            Video3dControlledWindow3250.PRECAL_RESULTS_PREFS3250,MODE_PRIVATE)
+            .getString(Video3dControlledWindow3250.PRECAL_RESULTS_KEY_PREFIX3250+
+                token3250,null)?:return false
+        try {
+            val audit3250=org.json.JSONObject(raw3250)
+            val panorama3250=audit3250.optJSONObject("panoramicBridgeApex")
+            val cross3250=audit3250.optJSONObject("printedCrossDepthControl")
+            val angle3250=panorama3250?.optDouble(
+                "meanApparentAngleDeg",Double.NaN)?:Double.NaN
+            val paperOk3250=cross3250?.optBoolean(
+                "bothCrossesValidated",false)==true
+            val value3250=if(angle3250.isFinite())
+                String.format(Locale.getDefault(),"%.2f°",angle3250)
+                else "no estimable"
+            val control3250=if(paperOk3250)
+                "Cruces A4: Z dentro del control experimental"
+                else "Cruces A4: profundidad no validada"
+            val left3250=panorama3250?.optDouble(
+                "leftApparentAngleDeg",Double.NaN)?:Double.NaN
+            val right3250=panorama3250?.optDouble(
+                "rightApparentAngleDeg",Double.NaN)?:Double.NaN
+            val sides3250=if(left3250.isFinite()&&right3250.isFinite())
+                String.format(Locale.getDefault(),
+                    "\\nIzq. %.2f° · Der. %.2f°",left3250,right3250)
+                else ""
+            tvPrecalPanoramic3250.text=
+                "Panorámico 3D: ${value3250} (experimental)${sides3250}\\n"+
+                "${control3250} · Sin autoridad FIL/OMA"
+        } catch(t3250:Exception) {
+            Log.e(TAG,"VIDEO3D_PRECAL_RESULTS3250 bad_audit",t3250)
+            tvPrecalPanoramic3250.text=
+                "Panorámico 3D: no disponible (diagnóstico inválido)"
+        }
+        return true
+    }
+
+    override fun onStart() {
+        super.onStart()
+        if(precalPanoramicToken3250==null)return
+        val poll3250=object:Runnable {
+            override fun run() {
+                if(refreshPanoramic3250())return
+                tvPrecalPanoramic3250.postDelayed(this,1200L)
+            }
+        }
+        panoramicPoll3250=poll3250
+        tvPrecalPanoramic3250.post(poll3250)
+    }
+
+    override fun onStop() {
+        panoramicPoll3250?.let{tvPrecalPanoramic3250.removeCallbacks(it)}
+        panoramicPoll3250=null
+        super.onStop()
+    }
 
     private fun updateMetricsUI() {
         val trace3250 =
