@@ -673,10 +673,19 @@ internal object Video3dEvidenceReconstructor3250 {
                 // B: all ACTUALLY detected rim pixels projected to the
                 // physical A4 paper coordinate plane with FIRST camera pose.
                 // No FIL contour is used in B and no adjustment to X.
+                val sourceScharrRays3250=if(eye3250!=null) {
+                    PrecalGradientGuidedRimTracking3250
+                        .scharrVerifiedSourceRayIndices3250(
+                            raw[first.index],
+                            eye3250.observedBoundary3250,
+                            eye3250.observedRayIndices3250)
+                } else emptySet()
                 val observedX3250=eye3250?.observedBoundary3250
                     ?.mapIndexedNotNull { j3250,px3250 ->
                         val ray3250=eye3250.observedRayIndices3250
                             .getOrNull(j3250) ?:return@mapIndexedNotNull null
+                        if(ray3250 !in sourceScharrRays3250)
+                            return@mapIndexedNotNull null
                         val plane3250=paperPointFromPixel3250(first,px3250)
                             ?:return@mapIndexedNotNull null
                         PrecalFilVsAroX3250.ObservedRay3250(
@@ -791,6 +800,8 @@ internal object Video3dEvidenceReconstructor3250 {
                         eye3250?.crossContrast3250?:Double.NaN))
                     .put("observedRimRayHits",
                         eye3250?.observedBoundary3250?.size?:0)
+                    .put("scharrVerifiedSourceRaysForProjectedWidthB",
+                        sourceScharrRays3250.size)
                     .put("expectedRimRayCount",18)
                     .put("gridReady",eye3250?.gridReady3250==true)
                     .put("featuresTrackedWithReverseCheck",t.size)
