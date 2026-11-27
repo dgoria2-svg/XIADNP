@@ -272,6 +272,28 @@ internal class Video3dControlledWindow3250(private val stage3250: String) {
                                 zip3250.closeEntry()
                             }
                         }
+                        // Raw, unchanged PRECAL frontal RGB source evidence for audit.
+                        s3250.precalRgbEvidenceMask3250?.let { mask3250 ->
+                            zip3250.putNextEntry(ZipEntry(
+                                "diagnostics/precal_existing_rgb_evidence.pgm"))
+                            val header3250="P5\n"+
+                                mask3250.width3250+" "+mask3250.height3250+
+                                "\n255\n"
+                            zip3250.write(header3250.toByteArray(
+                                StandardCharsets.US_ASCII))
+                            zip3250.write(mask3250.pixels3250)
+                            zip3250.closeEntry()
+                            manifest3250.put("precalEvidenceGeometry",JSONObject()
+                                .put("width",mask3250.width3250)
+                                .put("height",mask3250.height3250)
+                                .put("pxPerMm",mask3250.pxPerMm3250.toDouble())
+                                .put("leftCrossPx",JSONArray()
+                                    .put(mask3250.leftCrossXpx3250)
+                                    .put(mask3250.leftCrossYpx3250))
+                                .put("leftCrossPaperMm",JSONArray().put(72.5).put(230.0))
+                                .put("rightCrossPaperMm",JSONArray().put(137.5).put(230.0))
+                                .put("source","PRECAL_FRONT_RGB_MASK_PRE_NORMALIZATION"))
+                        }
                         // All CPU-heavy image processing is OFF CameraX.
                         val evidence3250=Video3dEvidenceReconstructor3250
                             .analyzeAndWrite3250(s3250,zip3250)
