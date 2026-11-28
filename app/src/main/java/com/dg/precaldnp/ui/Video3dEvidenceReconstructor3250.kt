@@ -786,8 +786,8 @@ internal object Video3dEvidenceReconstructor3250 {
         val pts=first.markerCenters
         val gridEyes3250=PrecalVideo3dRgbEvidenceSeeds3250.observe3250(
             raw[first.index],evidenceMask3250
-        ) {x3250,y3250->
-            project(first,doubleArrayOf(x3250,y3250,0.0))
+        ) {x3250,y3250,z3250->
+            project(first,doubleArrayOf(x3250,y3250,z3250))
         }
         val gridOverlay3250=PrecalVideo3dRgbEvidenceSeeds3250.overlay3250(
             raw[first.index],gridEyes3250)
@@ -798,16 +798,17 @@ internal object Video3dEvidenceReconstructor3250 {
         } finally { gridOverlay3250.release() }
         out.put("evidencePrior","FIL_REGISTERED_FRONT_RGB_SOURCE_MASK")
             .put("sheetCrossReferenceMm","LEFT_72.5_230_RIGHT_137.5_230")
-            .put("seedMethod","ACTUAL_RGB_CORNERS_WITHIN_A4_PROJECTED_EVIDENCE")
-        // Every calibrated video frame receives its own true A4 projection
-        // of the SAME RGB evidence. Triangulation still uses the validated
+            .put("seedMethod","ACTUAL_RGB_CORNERS_WITHIN_A4_DEPTH_SWEPT_EVIDENCE")
+            .put("searchPriorZmm","0,-4,-8,-12,-16,-20; A4 crosses remain Z=0; diagnostic only")
+        // Every calibrated frame receives the same A4-anchored RGB prior swept
+        // through Z=0..-20 mm, never an assigned rim depth. Triangulation uses the validated
         // A/mid/B triple; this audit exposes coverage across the full sweep.
         val perFramePrior3250=JSONArray()
         for(pose3250 in poses.sortedBy{it.index}) {
             val eyes3250=PrecalVideo3dRgbEvidenceSeeds3250.observe3250(
                 raw[pose3250.index],evidenceMask3250
-            ) {x3250,y3250->
-                project(pose3250,doubleArrayOf(x3250,y3250,0.0))
+            ) {x3250,y3250,z3250->
+                project(pose3250,doubleArrayOf(x3250,y3250,z3250))
             }
             perFramePrior3250.put(JSONObject()
                 .put("frameIndex",pose3250.index)
@@ -840,14 +841,14 @@ internal object Video3dEvidenceReconstructor3250 {
                     val allowedB3250=
                         PrecalVideo3dRgbEvidenceSeeds3250.allowedForView3250(
                             raw[last.index],evidenceMask3250,i
-                        ) {x3250,y3250->
-                            project(last,doubleArrayOf(x3250,y3250,0.0))
+                        ) {x3250,y3250,z3250->
+                            project(last,doubleArrayOf(x3250,y3250,z3250))
                         }
                     val allowedH3250=
                         PrecalVideo3dRgbEvidenceSeeds3250.allowedForView3250(
                             raw[mid.index],evidenceMask3250,i
-                        ) {x3250,y3250->
-                            project(mid,doubleArrayOf(x3250,y3250,0.0))
+                        ) {x3250,y3250,z3250->
+                            project(mid,doubleArrayOf(x3250,y3250,z3250))
                         }
                     try {
                     PrecalGradientGuidedRimTracking3250.follow3250(
