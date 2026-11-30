@@ -555,6 +555,175 @@ internal object Video3dEvidenceReconstructor3250 {
             backStatus.release();backErr.release();holdStatus.release();holdErr.release()
         }
     }
+
+    /**
+     * Experimental multi-view refinement of the ALREADY triangulated physical
+     * RGB tracks. The A/mid/B estimate remains untouched for comparison.
+     * Every extra observation must come from real forward/backward LK flow,
+     * be near the independent 3D prediction, and pass final reprojection.
+     * Missing views do not create points or receive synthetic observations.
+     */
+    private data class MultiView3250(
+        val refined3250:List<Hit>,
+        val tested3250:Int,
+        val withExtraObservation3250:Int,
+        val viewsByPoint3250:List<Int>,
+        val maxReprojectionPx3250:Double
+    )
+
+    private fun optimizeObservedXYZ3250(
+        initial3250:DoubleArray,
+        observations3250:List<Pair<Pose,Point>>
+    ):DoubleArray? {
+        if(observations3250.size<4)return null
+        val xyz3250=initial3250.copyOf()
+        for(iter3250 in 0 until 8) {
+            val normal3250=Array(3){DoubleArray(4)}
+            for((pose3250,point3250) in observations3250) {
+                val r3250=pose3250.r
+                val t3250=pose3250.t
+                val cx3250=r3250[0]*xyz3250[0]+r3250[1]*xyz3250[1]+r3250[2]*xyz3250[2]+t3250[0]
+                val cy3250=r3250[3]*xyz3250[0]+r3250[4]*xyz3250[1]+r3250[5]*xyz3250[2]+t3250[1]
+                val cz3250=r3250[6]*xyz3250[0]+r3250[7]*xyz3250[1]+r3250[8]*xyz3250[2]+t3250[2]
+                if(cz3250<=1.0||!cz3250.isFinite())return null
+                val predictedX3250=pose3250.k.fx3250*cx3250/cz3250+pose3250.k.cx3250
+                val predictedY3250=pose3250.k.fy3250*cy3250/cz3250+pose3250.k.cy3250
+                val residual3250=doubleArrayOf(point3250.x-predictedX3250,point3250.y-predictedY3250)
+                if(residual3250.any{!it.isFinite()})return null
+                val jac3250=Array(2){DoubleArray(3)}
+                for(j3250 in 0..2) {
+                    jac3250[0][j3250]=pose3250.k.fx3250*
+                        (r3250[j3250]*cz3250-cx3250*r3250[6+j3250])/(cz3250*cz3250)
+                    jac3250[1][j3250]=pose3250.k.fy3250*
+                        (r3250[3+j3250]*cz3250-cy3250*r3250[6+j3250])/(cz3250*cz3250)
+                }
+                for(i3250 in 0..2) {
+                    for(j3250 in 0..2)normal3250[i3250][j3250]+=
+                        jac3250[0][i3250]*jac3250[0][j3250]+
+                        jac3250[1][i3250]*jac3250[1][j3250]
+                    normal3250[i3250][3]+=
+                        jac3250[0][i3250]*residual3250[0]+
+                        jac3250[1][i3250]*residual3250[1]
+                }
+            }
+            // Small damping prevents numerical collapse under near-planar motion.
+            for(i3250 in 0..2)normal3250[i3250][i3250]+=1e-6
+            for(i3250 in 0..2) {
+                val pivot3250=(i3250..2).maxByOrNull {
+                    abs(normal3250[it][i3250])
+                } ?:return null
+                if(abs(normal3250[pivot3250][i3250])<1e-10)return null
+                val swap3250=normal3250[i3250]
+                normal3250[i3250]=normal3250[pivot3250]
+                normal3250[pivot3250]=swap3250
+                val divisor3250=normal3250[i3250][i3250]
+                for(j3250 in i3250..3)normal3250[i3250][j3250]/=divisor3250
+                for(row3250 in 0..2)if(row3250!=i3250) {
+                    val factor3250=normal3250[row3250][i3250]
+                    for(col3250 in i3250..3)
+                        normal3250[row3250][col3250]-=factor3250*normal3250[i3250][col3250]
+                }
+            }
+            val delta3250=DoubleArray(3){normal3250[it][3]}
+            if(delta3250.any{!it.isFinite()})return null
+            for(i3250 in 0..2)xyz3250[i3250]+=delta3250[i3250]
+            if(delta3250.sumOf{it*it}<1e-10)break
+        }
+        return xyz3250.takeIf{it.all{v->v.isFinite()}&&abs(it[2])<60.0}
+    }
+
+    private fun refineMultiview3250(
+        first3250:Pose,mid3250:Pose,last3250:Pose,
+        available3250:List<Pose>,raw3250:List<Mat>,
+        tracks3250:List<Track>,hits3250:List<Hit>
+    ):MultiView3250 {
+        if(hits3250.isEmpty())return MultiView3250(emptyList(),0,0,emptyList(),Double.NaN)
+        val extras3250=available3250.filter {
+            it.index!=first3250.index&&it.index!=mid3250.index&&it.index!=last3250.index
+        }
+        val observations3250=hits3250.map {hit3250->
+            val track3250=tracks3250[hit3250.sourceTrackIndex]
+            mutableListOf(first3250 to track3250.a,
+                mid3250 to track3250.hold,last3250 to track3250.b)
+        }
+        for(extra3250 in extras3250) {
+            val candidates3250=hits3250.map{tracks3250[it.sourceTrackIndex].a}
+            val predicted3250=hits3250.map{project(extra3250,it.xyzPaperMm)}
+            val active3250=predicted3250.indices.filter {j3250->
+                val p3250=predicted3250[j3250]
+                p3250!=null&&p3250.x>=2.0&&p3250.y>=2.0&&
+                    p3250.x<raw3250[extra3250.index].cols()-2&&
+                    p3250.y<raw3250[extra3250.index].rows()-2
+            }
+            if(active3250.isEmpty())continue
+            val src3250=MatOfPoint2f(*active3250.map{candidates3250[it]}.toTypedArray())
+            val dest3250=MatOfPoint2f(*active3250.map{predicted3250[it]!!}.toTypedArray())
+            val reversed3250=MatOfPoint2f()
+            val forwardStatus3250=MatOfByte()
+            val backStatus3250=MatOfByte()
+            val forwardError3250=org.opencv.core.MatOfFloat()
+            val backError3250=org.opencv.core.MatOfFloat()
+            try {
+                val criteria3250=org.opencv.core.TermCriteria(
+                    org.opencv.core.TermCriteria.COUNT+org.opencv.core.TermCriteria.EPS,30,0.01)
+                Video.calcOpticalFlowPyrLK(raw3250[first3250.index],
+                    raw3250[extra3250.index],src3250,dest3250,
+                    forwardStatus3250,forwardError3250,Size(21.0,21.0),3,
+                    criteria3250,Video.OPTFLOW_USE_INITIAL_FLOW)
+                Video.calcOpticalFlowPyrLK(raw3250[extra3250.index],
+                    raw3250[first3250.index],dest3250,reversed3250,
+                    backStatus3250,backError3250)
+                val moved3250=dest3250.toArray()
+                val reverted3250=reversed3250.toArray()
+                val forward3250=forwardStatus3250.toArray()
+                val backward3250=backStatus3250.toArray()
+                for(local3250 in active3250.indices) {
+                    val j3250=active3250[local3250]
+                    if(local3250>=moved3250.size||local3250>=reverted3250.size||
+                        local3250>=forward3250.size||local3250>=backward3250.size||
+                        forward3250[local3250].toInt()==0||
+                        backward3250[local3250].toInt()==0)continue
+                    val observed3250=moved3250[local3250]
+                    val original3250=candidates3250[j3250]
+                    val expected3250=predicted3250[j3250]!!
+                    if(hypot(observed3250.x-expected3250.x,
+                        observed3250.y-expected3250.y)>3.0)continue
+                    if(hypot(reverted3250[local3250].x-original3250.x,
+                        reverted3250[local3250].y-original3250.y)>0.8)continue
+                    observations3250[j3250].add(extra3250 to observed3250)
+                }
+            } finally {
+                src3250.release();dest3250.release();reversed3250.release()
+                forwardStatus3250.release();backStatus3250.release()
+                forwardError3250.release();backError3250.release()
+            }
+        }
+        val refined3250=ArrayList<Hit>()
+        val viewCounts3250=ArrayList<Int>()
+        var maxError3250=Double.NaN
+        var extrasCount3250=0
+        for(j3250 in hits3250.indices) {
+            val obs3250=observations3250[j3250]
+            viewCounts3250.add(obs3250.size)
+            if(obs3250.size<4)continue
+            extrasCount3250++
+            val xyz3250=optimizeObservedXYZ3250(hits3250[j3250].xyzPaperMm,obs3250)
+                ?:continue
+            val errors3250=obs3250.map{(pose3250,pt3250)->
+                project(pose3250,xyz3250)?.let{
+                    hypot(it.x-pt3250.x,it.y-pt3250.y)
+                } ?:Double.POSITIVE_INFINITY
+            }
+            val worst3250=errors3250.maxOrNull()?:continue
+            if(worst3250>1.5||!worst3250.isFinite())continue
+            maxError3250=if(maxError3250.isFinite())max(maxError3250,worst3250)
+                else worst3250
+            refined3250.add(hits3250[j3250].copy(xyzPaperMm=xyz3250))
+        }
+        return MultiView3250(refined3250,hits3250.size,extrasCount3250,
+            viewCounts3250,maxError3250)
+    }
+
     private fun triangle(a:Pose,b:Pose,hold:Pose,tracks:List<Track>):List<Hit> {
         if(tracks.isEmpty())return emptyList()
         val pa=projection(a);val pb=projection(b)
@@ -827,6 +996,8 @@ internal object Video3dEvidenceReconstructor3250 {
         writeJson(zip3250,crossControlFile3250,crossDepth3250)
         out.put("printedCrossDepthControlPath",crossControlFile3250)
         val perEyeAccepted3250=ArrayList<List<Hit>>(2)
+        val perEyeMultiview3250=ArrayList<List<Hit>>(2)
+        val multiViewAudits3250=JSONArray()
         val arrays=ArrayList<JSONArray>()
         var totalAccepted=0
         val eyeAudit3250=JSONArray()
@@ -879,6 +1050,21 @@ internal object Video3dEvidenceReconstructor3250 {
                 } else emptyList()
                 val hit=triangle(first,last,mid,t)
                 perEyeAccepted3250.add(hit)
+                // Independent experimental solution; the established triple is
+                // preserved in official diagnostic fields below.
+                val multi3250=refineMultiview3250(
+                    first,mid,last,poses,raw,t,hit)
+                perEyeMultiview3250.add(multi3250.refined3250)
+                multiViewAudits3250.put(JSONObject()
+                    .put("eyeImageSide",if(i==0)"imageLeft" else "imageRight")
+                    .put("baselineTriangulated",multi3250.tested3250)
+                    .put("pointsWithAdditionalRealView",multi3250.withExtraObservation3250)
+                    .put("refinedPointsPassingAllViews",multi3250.refined3250.size)
+                    .put("numberOfViewsPerPoint",JSONArray().apply{
+                        multi3250.viewsByPoint3250.forEach{put(it)}
+                    })
+                    .put("maximumReprojectionErrorPx",jsonNumber(
+                        multi3250.maxReprojectionPx3250)))
                 totalAccepted+=hit.size
                 val samples=hit.map{it.z}
                 val zArray3250=JSONArray().apply {
@@ -1105,6 +1291,33 @@ internal object Video3dEvidenceReconstructor3250 {
                 perEyeAccepted3250.getOrElse(0){emptyList()},
                 perEyeAccepted3250.getOrElse(1){emptyList()},
                 paperSeparationGateMm3250,crossDepth3250)
+            val multiPanorama3250=panoramicAudit3250(
+                perEyeMultiview3250.getOrElse(0){emptyList()},
+                perEyeMultiview3250.getOrElse(1){emptyList()},
+                paperSeparationGateMm3250,crossDepth3250)
+            val multiStatus3250=if(multiPanorama3250
+                    .optDouble("meanApparentAngleDeg",Double.NaN).isFinite())
+                "MULTIVIEW_ANGLE_COMPUTABLE" else "INSUFFICIENT_MULTIVIEW_SECTORS"
+            val multiReport3250=JSONObject()
+                .put("status",multiStatus3250)
+                .put("method","REAL_LK_EXTRA_VIEWS_PLUS_JOINT_XYZ_REPROJECTION")
+                .put("sourceFrameIndices",JSONArray().apply{
+                    poses.sortedBy{it.index}.forEach{put(it.index)}
+                })
+                .put("baselineAngleUnchanged",true)
+                .put("matchedRimPointIdsAcrossCaptures",false)
+                .put("extraViewsRequireRealForwardBackwardTracking",true)
+                .put("points",multiViewAudits3250)
+                .put("panoramicBridgeApex",multiPanorama3250)
+                .put("metricAuthority",false)
+            val multiFile3250="diagnostics/precal_multiview_joint_xyz.json"
+            writeJson(zip3250,multiFile3250,multiReport3250)
+            out.put("multiviewRefinement",multiReport3250)
+                .put("multiviewRefinementPath",multiFile3250)
+            Log.i(TAG,"stage=PRECAL_MULTIVIEW status=$multiStatus3250 "+
+                "meanAngle=${multiPanorama3250.opt("meanApparentAngleDeg")} "+
+                "left=${perEyeMultiview3250.getOrElse(0){emptyList()}.size} "+
+                "right=${perEyeMultiview3250.getOrElse(1){emptyList()}.size}")
             val panoramaFile3250=
                 "diagnostics/precal_panorama_bridge_apex.json"
             writeJson(zip3250,panoramaFile3250,panorama3250)
