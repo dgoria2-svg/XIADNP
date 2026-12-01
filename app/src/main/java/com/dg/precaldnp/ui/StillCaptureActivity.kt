@@ -128,6 +128,8 @@ class StillCaptureActivity : ComponentActivity() {
         Video3dTorchGuard3250("PRECAL",tvHint)
     }
     @Volatile private var precalVideo3dPending3250=false
+    @Volatile private var precalVideo3dGuideComplete3250=false
+    private val minPrecalVideo3dFrames3250=15
     private var precalVideo3dReadyForStill3250=false
     private var precalVideo3dEndCallback3250:Runnable?=null
     @Volatile private var precalVideo3dPendingExport3250:Video3dControlledWindow3250.Session3250?=null
@@ -587,9 +589,26 @@ class StillCaptureActivity : ComponentActivity() {
                         }
                         precalVideo3dWindow3250.offer3250(image3250,sensor3250)
                         if(precalVideo3dPending3250) {
-                            precalVideo3dWindow3250.latestPrecalFrameForGuide3250()?.let { frame3250 ->
-                                precalLateralMotion3250.observe3250(frame3250)?.let { state3250 ->
-                                    publishPrecalLateralGuide3250(state3250,image3250)
+                            if(!precalVideo3dGuideComplete3250) {
+                                precalVideo3dWindow3250.latestPrecalFrameForGuide3250()?.let { frame3250 ->
+                                    precalLateralMotion3250.observe3250(frame3250)?.let { state3250 ->
+                                        publishPrecalLateralGuide3250(state3250,image3250)
+                                    }
+                                }
+                            }
+                            if(precalVideo3dGuideComplete3250 &&
+                                precalVideo3dWindow3250.capturedPrecalFrameCount3250()>=
+                                    minPrecalVideo3dFrames3250) {
+                                tvHint.post {
+                                    if(precalVideo3dPending3250 &&
+                                        precalVideo3dGuideComplete3250 &&
+                                        precalVideo3dWindow3250.capturedPrecalFrameCount3250()>=
+                                            minPrecalVideo3dFrames3250) {
+                                        precalVideo3dEndCallback3250?.let { end3250->
+                                            tvHint.removeCallbacks(end3250)
+                                            end3250.run()
+                                        }
+                                    }
                                 }
                             }
                         }
@@ -902,7 +921,12 @@ class StillCaptureActivity : ComponentActivity() {
                 }
             } else overlay.clearLateralMotionGuide3250()
             if(update3250.completed3250) {
-                precalVideo3dEndCallback3250?.let { end3250 ->
+                precalVideo3dGuideComplete3250=true
+                val samples3250=precalVideo3dWindow3250.capturedPrecalFrameCount3250()
+                if(samples3250<minPrecalVideo3dFrames3250) {
+                    tvHint.text="Barrido validado. Registrando vistas: "+
+                        "$samples3250/$minPrecalVideo3dFrames3250"
+                } else precalVideo3dEndCallback3250?.let { end3250 ->
                     tvHint.removeCallbacks(end3250)
                     end3250.run()
                 }
@@ -930,6 +954,7 @@ class StillCaptureActivity : ComponentActivity() {
             return
         }
         if(!precalVideo3dReadyForStill3250) {
+            precalVideo3dGuideComplete3250=false
             precalVideo3dPending3250=true
             tvHint.text="Video 3D Precal: encendiendo linterna"
             precalVideo3dTorch3250.start3250(
@@ -950,6 +975,10 @@ class StillCaptureActivity : ComponentActivity() {
                             if(precalVideo3dPending3250) {
                                 val session3250=precalVideo3dWindow3250.finish3250()
                                 val lateralAudit3250=precalLateralMotion3250.finishAudit3250()
+                                lateralAudit3250.put("minStoredFramesRequired",
+                                    minPrecalVideo3dFrames3250)
+                                lateralAudit3250.put("minStoredFramesMet",
+                                    session3250.frames3250.size>=minPrecalVideo3dFrames3250)
                                 session3250.precalGuidanceAudit3250=lateralAudit3250
                                 precalVideo3dPendingExport3250=session3250
                                 overlay.clearLateralMotionGuide3250()
@@ -959,7 +988,8 @@ class StillCaptureActivity : ComponentActivity() {
                                 precalVideo3dTorch3250.finish3250(
                                     onOff3250={
                                         precalVideo3dPending3250=false
-                                        if(!lateralAudit3250.optBoolean("guidanceCompleted",false)) {
+                                        if(!lateralAudit3250.optBoolean("guidanceCompleted",false) ||
+                                            !lateralAudit3250.optBoolean("minStoredFramesMet",false)) {
                                             // Do not silently present a timed-out sweep as successful.
                                             precalVideo3dReadyForStill3250=false
                                             precalVideo3dPendingExport3250?.let {
@@ -967,7 +997,9 @@ class StillCaptureActivity : ComponentActivity() {
                                                 Video3dControlledWindow3250.exportAsync3250(this,it)
                                             }
                                             resetCaptureGuide3250(true)
-                                            tvHint.text="Barrido corto incompleto: desplazá 10 mm hacia un lado sin perder el A4"
+                                            tvHint.text=if(!lateralAudit3250.optBoolean("guidanceCompleted",false))
+                                                "Barrido corto incompleto: desplazá 10 mm sin perder el A4"
+                                                else "Captura incompleta: menos de 15 fotogramas reales"
                                             Log.w("VIDEO3D_CONTROL3250",
                                                 "stage=PRECAL_SWEEP_NOT_ACCEPTED reason="+
                                                     lateralAudit3250.optString("lastReason")+
