@@ -576,6 +576,7 @@ class StillCaptureActivity : ComponentActivity() {
                     },
                     shouldAnalyze3250 = { !captureBusy3250 && !retryPending3250 },
                     isJugoprexFirstStage3250 = { pendingFilForFront3250==null },
+                    isPrecalSweepActive3250 = { precalVideo3dPending3250 },
                     onVideoFrame3250 = { image3250 ->
                         val sensor3250=cameraGeometryCapture3250?.takeIf {
                             it.validIntrinsics3250 && kotlin.math.abs(it.skewPx3250)<1e-6 &&
@@ -855,7 +856,7 @@ class StillCaptureActivity : ComponentActivity() {
     ) {
         val left3250=update3250.leftPx3250
         val right3250=update3250.rightPx3250
-        val sensorPoints3250=if(left3250!=null && right3250!=null) {
+        val sensorPoints3250=if(left3250!=null || right3250!=null) {
             val rotation3250=((image3250.imageInfo.rotationDegrees%360)+360)%360
             fun raw3250(x3250:Double,y3250:Double):Pair<Float,Float> =
                 when(rotation3250) {
@@ -866,13 +867,17 @@ class StillCaptureActivity : ComponentActivity() {
                     270 -> (image3250.width-y3250).toFloat() to x3250.toFloat()
                     else -> x3250.toFloat() to y3250.toFloat()
                 }
-            val a3250=raw3250(left3250.x,left3250.y)
-            val b3250=raw3250(right3250.x,right3250.y)
-            val points3250=floatArrayOf(a3250.first,a3250.second,b3250.first,b3250.second)
+            // A single lateral circle is a valid visual anchor while sweeping.
+            // Represent only the observed anchor; never invent the other one.
+            val a3250=left3250?.let{raw3250(it.x,it.y)}
+            val b3250=right3250?.let{raw3250(it.x,it.y)}
+            val points3250=floatArrayOf(
+                a3250?.first?:Float.NaN,a3250?.second?:Float.NaN,
+                b3250?.first?:Float.NaN,b3250?.second?:Float.NaN)
             val inverse3250=Matrix()
             if(image3250.imageInfo.sensorToBufferTransformMatrix.invert(inverse3250)) {
                 inverse3250.mapPoints(points3250)
-                points3250.takeIf{ it.all{v3250->v3250.isFinite()} }
+                points3250.takeIf{ it.any{v3250->v3250.isFinite()} }
             } else null
         } else null
         tvHint.post {
@@ -889,7 +894,11 @@ class StillCaptureActivity : ComponentActivity() {
                     overlay.setLateralMotionGuide3250(
                         points3250[0],points3250[1],points3250[2],points3250[3],
                         update3250.progress3250,update3250.geometricValid3250)
-                } else overlay.clearLateralMotionGuide3250()
+                } else {
+                    // The text/progress state remains valid with just one circle;
+                    // the two-circle overlay is suppressed rather than fabricated.
+                    overlay.clearLateralMotionGuide3250()
+                }
             } else overlay.clearLateralMotionGuide3250()
             if(update3250.completed3250) {
                 precalVideo3dEndCallback3250?.let { end3250 ->
@@ -913,6 +922,12 @@ class StillCaptureActivity : ComponentActivity() {
         // Do not start frame acquisition before CameraX has confirmed torch ON.
         // Release torch (future confirmed OFF) BEFORE FLASH_ON still requests.
         if(precalVideo3dPending3250)return
+        if(!precalVideo3dReadyForStill3250 && !captureReady3250) {
+            tvHint.text="Alineá primero el círculo central de 100 mm para fijar la distancia"
+            Log.w("VIDEO3D_CONTROL3250",
+                "stage=PRECAL_SWEEP_NOT_STARTED reason=CENTRAL_DISTANCE_NOT_VALIDATED")
+            return
+        }
         if(!precalVideo3dReadyForStill3250) {
             precalVideo3dPending3250=true
             tvHint.text="Video 3D Precal: encendiendo linterna"
@@ -926,7 +941,9 @@ class StillCaptureActivity : ComponentActivity() {
                             "VIDEO3D_PRECAL_WINDOW_ALREADY_RUNNING"
                         }
                         precalLateralMotion3250.begin3250()
-                        tvHint.text="Precal 3D: mantené el A4 y ambos círculos visibles"
+                        overlay.clearTargetCircle3250()
+                        overlay.clearDetectedCircle3250()
+                        tvHint.text="Distancia fijada. Barré a izquierda y derecha guiado por los círculos laterales"
                         val done3250=Runnable {
                             precalVideo3dEndCallback3250=null
                             if(precalVideo3dPending3250) {
@@ -949,7 +966,7 @@ class StillCaptureActivity : ComponentActivity() {
                                                 Video3dControlledWindow3250.exportAsync3250(this,it)
                                             }
                                             resetCaptureGuide3250(true)
-                                            tvHint.text="Barrido 3D incompleto: mové el TELÉFONO a la derecha hasta 16 mm. Reintentá."
+                                            tvHint.text="Barrido incompleto: 18 mm a cada lado desde el centro. Reintentá."
                                             Log.w("VIDEO3D_CONTROL3250",
                                                 "stage=PRECAL_SWEEP_NOT_ACCEPTED reason="+
                                                     lateralAudit3250.optString("lastReason")+
@@ -2714,6 +2731,7 @@ private class Guide75Analyzer(
     private val referenceRadiusBuffer3250: (Int,Int)->Float?,
     private val shouldAnalyze3250: () -> Boolean,
     private val isJugoprexFirstStage3250: () -> Boolean,
+    private val isPrecalSweepActive3250: () -> Boolean,
     private val onVideoFrame3250: (ImageProxy) -> Unit,
     private val onReady3250: (Boolean) -> Unit
 ) : ImageAnalysis.Analyzer {
@@ -2756,6 +2774,10 @@ private class Guide75Analyzer(
         try {
             // Video recording is active only AFTER the accepted first FIL.
             onVideoFrame3250(image)
+            // During 3D sweep the 100mm central circle is NO LONGER
+            // an alignment target. The lateral circles + A4 pose own the
+            // guide. Skip redundant central Hough and overlay updates.
+            if(isPrecalSweepActive3250())return
             if(isJugoprexFirstStage3250()) {
                 // Faithful test-jugoprex Hough pipeline on the same CameraX Y
                 // pixels; only the sensor-to-preview mapping is delegated
