@@ -867,17 +867,18 @@ class StillCaptureActivity : ComponentActivity() {
                     270 -> (image3250.width-y3250).toFloat() to x3250.toFloat()
                     else -> x3250.toFloat() to y3250.toFloat()
                 }
-            // A single lateral circle is a valid visual anchor while sweeping.
-            // Represent only the observed anchor; never invent the other one.
-            val a3250=left3250?.let{raw3250(it.x,it.y)}
-            val b3250=right3250?.let{raw3250(it.x,it.y)}
-            val points3250=floatArrayOf(
-                a3250?.first?:Float.NaN,a3250?.second?:Float.NaN,
-                b3250?.first?:Float.NaN,b3250?.second?:Float.NaN)
+            // Map only circles ACTUALLY observed; no NaN or fabricated endpoint.
+            val observed3250=listOfNotNull(
+                left3250?.let{raw3250(it.x,it.y)},
+                right3250?.let{raw3250(it.x,it.y)})
+            val points3250=FloatArray(observed3250.size*2) {j3250->
+                if(j3250%2==0)observed3250[j3250/2].first
+                else observed3250[j3250/2].second
+            }
             val inverse3250=Matrix()
             if(image3250.imageInfo.sensorToBufferTransformMatrix.invert(inverse3250)) {
                 inverse3250.mapPoints(points3250)
-                points3250.takeIf{ it.any{v3250->v3250.isFinite()} }
+                points3250.takeIf{it.all{v3250->v3250.isFinite()}}
             } else null
         } else null
         tvHint.post {
@@ -890,14 +891,14 @@ class StillCaptureActivity : ComponentActivity() {
             if(sensorPoints3250!=null && sensorToView3250!=null) {
                 val points3250=sensorPoints3250.copyOf()
                 sensorToView3250.mapPoints(points3250)
-                if(points3250.all{it.isFinite()}) {
-                    overlay.setLateralMotionGuide3250(
+                when(points3250.size) {
+                    4 -> overlay.setLateralMotionGuide3250(
                         points3250[0],points3250[1],points3250[2],points3250[3],
                         update3250.progress3250,update3250.geometricValid3250)
-                } else {
-                    // The text/progress state remains valid with just one circle;
-                    // the two-circle overlay is suppressed rather than fabricated.
-                    overlay.clearLateralMotionGuide3250()
+                    2 -> overlay.setSingleLateralCircleGuide3250(
+                        points3250[0],points3250[1],
+                        update3250.progress3250,update3250.geometricValid3250)
+                    else -> overlay.clearLateralMotionGuide3250()
                 }
             } else overlay.clearLateralMotionGuide3250()
             if(update3250.completed3250) {
