@@ -56,8 +56,8 @@ internal class Video3dControlledWindow3250(private val stage3250: String) {
 
         private const val DURATION_MS3250=1000L
         private const val MAX_FRAMES3250=36
-        private const val MAX_PRECAL_FRAMES3250=56
-        private const val PRECAL_SAMPLE_SPACING_MS3250=155L
+        private const val MAX_PRECAL_FRAMES3250=24
+        private const val PRECAL_SAMPLE_SPACING_MS3250=550L
         private val writer3250=Executors.newSingleThreadExecutor { job3250 ->
             Thread(job3250,"DNPxIA-Video3D-Audit").apply { isDaemon=true }
         }
