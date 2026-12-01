@@ -592,7 +592,7 @@ class StillCaptureActivity : ComponentActivity() {
                             if(!precalVideo3dGuideComplete3250) {
                                 precalVideo3dWindow3250.latestPrecalFrameForGuide3250()?.let { frame3250 ->
                                     precalLateralMotion3250.observe3250(frame3250)?.let { state3250 ->
-                                        publishPrecalLateralGuide3250(state3250,image3250)
+                                        publishPrecalLateralGuide3250(state3250,image3250,frame3250)
                                     }
                                 }
                             }
@@ -871,7 +871,8 @@ class StillCaptureActivity : ComponentActivity() {
      */
     private fun publishPrecalLateralGuide3250(
         update3250:PrecalLateralMotionGuide3250.Update3250,
-        image3250:ImageProxy
+        image3250:ImageProxy,
+        sampledFrame3250:Video3dControlledWindow3250.Frame3250
     ) {
         val left3250=update3250.leftPx3250
         val right3250=update3250.rightPx3250
@@ -893,6 +894,16 @@ class StillCaptureActivity : ComponentActivity() {
             val points3250=FloatArray(observed3250.size*2) {j3250->
                 if(j3250%2==0)observed3250[j3250/2].first
                 else observed3250[j3250/2].second
+            }
+            // Guide coordinates belong to the SAVED (possibly reduced)
+            // Video3D frame. CameraX transforms refer to ORIGINAL ImageProxy
+            // pixels. Restore original buffer scale BEFORE sensor->view mapping.
+            // Rotation above has already returned points to buffer orientation.
+            val sx3250=image3250.width.toFloat()/sampledFrame3250.width3250
+            val sy3250=image3250.height.toFloat()/sampledFrame3250.height3250
+            for(i3250 in points3250.indices step 2) {
+                points3250[i3250]*=sx3250
+                points3250[i3250+1]*=sy3250
             }
             val inverse3250=Matrix()
             if(image3250.imageInfo.sensorToBufferTransformMatrix.invert(inverse3250)) {
