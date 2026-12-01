@@ -66,7 +66,8 @@ internal object Video3dEvidenceReconstructor3250 {
         val rimRayIndex3250:Int?=null,
         val paperPlanarResidualPx3250:Double=Double.NaN,
         val gradientStrength3250:Double=Double.NaN,
-        val gradientOrientationAgreement3250:Double=Double.NaN
+        val gradientOrientationAgreement3250:Double=Double.NaN,
+        val sourceHorizontalGridYmm3250:Double?=null
     )
     private fun jsonNumber(v:Double):Any=if(v.isFinite())v else JSONObject.NULL
     private fun median(a:List<Double>):Double {
@@ -1355,10 +1356,11 @@ internal object Video3dEvidenceReconstructor3250 {
             ?:return out.put("status","NO_PRECAL_RGB_SOURCE_MASK")
         val pts=first.markerCenters
         val gridEyes3250=PrecalVideo3dRgbEvidenceSeeds3250.observe3250(
-            raw[first.index],evidenceMask3250
-        ) {x3250,y3250,z3250->
-            project(first,doubleArrayOf(x3250,y3250,z3250))
-        }
+            raw[first.index],evidenceMask3250,
+            {x3250,y3250,z3250->
+                project(first,doubleArrayOf(x3250,y3250,z3250))
+            },selectOnGrid3250=true
+        )
         val gridOverlay3250=PrecalVideo3dRgbEvidenceSeeds3250.overlay3250(
             raw[first.index],gridEyes3250)
         try {
@@ -1368,7 +1370,7 @@ internal object Video3dEvidenceReconstructor3250 {
         } finally { gridOverlay3250.release() }
         out.put("evidencePrior","FIL_REGISTERED_FRONT_RGB_SOURCE_MASK")
             .put("sheetCrossReferenceMm","LEFT_72.5_230_RIGHT_137.5_230")
-            .put("seedMethod","ACTUAL_RGB_CORNERS_WITHIN_A4_DEPTH_SWEPT_EVIDENCE")
+            .put("seedMethod","ACTUAL_RGB_CORNERS_ON_2MM_A4_CROSS_HORIZONTAL_GRID_WITH_Z_SWEPT_SEARCH")
             .put("searchPriorZmm","0,-4,-8,-12,-16,-20; A4 crosses remain Z=0; diagnostic only")
         // Every calibrated frame receives the same A4-anchored RGB prior swept
         // through Z=0..-20 mm, never an assigned rim depth. Triangulation uses the validated
@@ -1443,7 +1445,9 @@ internal object Video3dEvidenceReconstructor3250 {
                             observed3250.rayIndex3250,
                             observed3250.paperPlanarPredictionResidualPx3250,
                             observed3250.minimumGradientMagnitude3250,
-                            observed3250.minimumOrientationAgreement3250)
+                            observed3250.minimumOrientationAgreement3250,
+                            eye3250.horizontalGridRowsMm3250.getOrNull(
+                                observed3250.rayIndex3250))
                     }
                     } finally {
                         allowedB3250.release();allowedH3250.release()
@@ -1574,6 +1578,13 @@ internal object Video3dEvidenceReconstructor3250 {
                         .put("eyeImageSide",eyeId3250)
                         .put("trackIndex",trackIndex3250)
                         .put("rimRadialRayIndex",rimRay3250?:JSONObject.NULL)
+                        .put("sourceHorizontalGridYmm",jsonNumber(
+                            track3250.sourceHorizontalGridYmm3250?:Double.NaN))
+                        .put("gridVsTriangulatedYmm",jsonNumber(
+                            if(xyz3250!=null&&
+                                track3250.sourceHorizontalGridYmm3250!=null)
+                                xyz3250[1]-track3250.sourceHorizontalGridYmm3250
+                            else Double.NaN))
                         .put("geometryTriangulated",candidate3250!=null)
                         .put("paperPlanarPredictionResidualPx",
                             jsonNumber(track3250.paperPlanarResidualPx3250))
@@ -1623,6 +1634,10 @@ internal object Video3dEvidenceReconstructor3250 {
                     .put("projectedEvidencePixels",eye3250?.projectedPixels3250?:0)
                     .put("observedRgbSeedsWithinMask",
                         eye3250?.observedBoundary3250?.size?:0)
+                    .put("gridSelectionEnabled",true)
+                    .put("gridHorizontalSpacingMm",2.0)
+                    .put("gridSelectedObservedRgbSeeds",
+                        eye3250?.horizontalGridRowsMm3250?.count{it!=null}?:0)
                     .put("scharrVerifiedRgbSeedsForProjectedWidthB",
                         sourceScharrRays3250.size)
                     .put("expectedRimRayCount",JSONObject.NULL)
