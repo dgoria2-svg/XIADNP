@@ -1518,12 +1518,12 @@ internal object Video3dEvidenceReconstructor3250 {
         val evidenceMask3250=session.precalRgbEvidenceMask3250
             ?:return out.put("status","NO_PRECAL_RGB_SOURCE_MASK")
         val pts=first.markerCenters
+        // Original RGB source points preserved for baseline comparison.
         val gridEyes3250=PrecalVideo3dRgbEvidenceSeeds3250.observe3250(
-            raw[first.index],evidenceMask3250,
-            {x3250,y3250,z3250->
-                project(first,doubleArrayOf(x3250,y3250,z3250))
-            },selectOnGrid3250=true
-        )
+            raw[first.index],evidenceMask3250
+        ) {x3250,y3250,z3250->
+            project(first,doubleArrayOf(x3250,y3250,z3250))
+        }
         val gridOverlay3250=PrecalVideo3dRgbEvidenceSeeds3250.overlay3250(
             raw[first.index],gridEyes3250)
         try {
@@ -1533,7 +1533,7 @@ internal object Video3dEvidenceReconstructor3250 {
         } finally { gridOverlay3250.release() }
         out.put("evidencePrior","FIL_REGISTERED_FRONT_RGB_SOURCE_MASK")
             .put("sheetCrossReferenceMm","LEFT_72.5_230_RIGHT_137.5_230")
-            .put("seedMethod","ACTUAL_RGB_CORNERS_ON_2MM_A4_CROSS_HORIZONTAL_GRID_WITH_Z_SWEPT_SEARCH")
+            .put("seedMethod","ACTUAL_RGB_CORNERS_WITHIN_A4_DEPTH_SWEPT_EVIDENCE_BASELINE")
             .put("searchPriorZmm","0,-4,-8,-12,-16,-20; A4 crosses remain Z=0; diagnostic only")
         // Every calibrated frame receives the same A4-anchored RGB prior swept
         // through Z=0..-20 mm, never an assigned rim depth. Triangulation uses the validated
@@ -1797,7 +1797,7 @@ internal object Video3dEvidenceReconstructor3250 {
                     .put("projectedEvidencePixels",eye3250?.projectedPixels3250?:0)
                     .put("observedRgbSeedsWithinMask",
                         eye3250?.observedBoundary3250?.size?:0)
-                    .put("gridSelectionEnabled",true)
+                    .put("gridSelectionEnabled",false)
                     .put("gridHorizontalSpacingMm",2.0)
                     .put("gridSelectedObservedRgbSeeds",
                         eye3250?.horizontalGridRowsMm3250?.count{it!=null}?:0)
@@ -1868,8 +1868,109 @@ internal object Video3dEvidenceReconstructor3250 {
             }
             // Dense gridded XYZ evidence preserves all distinct Y and Z for
             // each paper X, instead of mixing frame-rim surfaces by X sector.
+            // Parallel experiment: DO NOT alter the baseline sector angle.
+            // The new grid selects real RGB corners, verifies their LK
+            // correspondence against B and holdout, and triangulates XYZ.
+            val griddedPoints3250=JSONArray()
+            val gridEyesExperimental3250=
+                PrecalVideo3dRgbEvidenceSeeds3250.observe3250(
+                    raw[first.index],evidenceMask3250,
+                    {x3250,y3250,z3250->
+                        project(first,doubleArrayOf(x3250,y3250,z3250))
+                    },selectOnGrid3250=true)
+            val gridSelectionOverlay3250=
+                PrecalVideo3dRgbEvidenceSeeds3250.overlay3250(
+                    raw[first.index],gridEyesExperimental3250)
+            try {
+                writePng(zip3250,
+                    "diagnostics/precal_dense_grid_selected_rgb.png",
+                    gridSelectionOverlay3250)
+            } finally {gridSelectionOverlay3250.release()}
+            for(side3250 in 0..1) {
+                val eye3250=gridEyesExperimental3250[side3250]
+                val eyeName3250=if(side3250==0)
+                    "imageLeft" else "imageRight"
+                val allowedLast3250=
+                    PrecalVideo3dRgbEvidenceSeeds3250.allowedForView3250(
+                        raw[last.index],evidenceMask3250,side3250
+                    ) {x3250,y3250,z3250->
+                        project(last,doubleArrayOf(x3250,y3250,z3250))
+                    }
+                val allowedMid3250=
+                    PrecalVideo3dRgbEvidenceSeeds3250.allowedForView3250(
+                        raw[mid.index],evidenceMask3250,side3250
+                    ) {x3250,y3250,z3250->
+                        project(mid,doubleArrayOf(x3250,y3250,z3250))
+                    }
+                try {
+                    val gridTracks3250=
+                        if(eye3250.gridReady3250)
+                            PrecalGradientGuidedRimTracking3250.follow3250(
+                                raw[first.index],raw[last.index],
+                                raw[mid.index],first.markerCenters,
+                                last.markerCenters,mid.markerCenters,
+                                eye3250.observedBoundary3250,
+                                eye3250.observedRayIndices3250
+                            ).filter{observed3250->
+                                PrecalVideo3dRgbEvidenceSeeds3250.inside3250(
+                                    allowedLast3250,observed3250.lastPx3250)&&
+                                PrecalVideo3dRgbEvidenceSeeds3250.inside3250(
+                                    allowedMid3250,observed3250.holdPx3250)
+                            }.map { observed3250->
+                                Track(observed3250.firstPx3250,
+                                    observed3250.lastPx3250,
+                                    observed3250.holdPx3250,
+                                    observed3250.forwardBackwardErrorPx3250,
+                                    observed3250.rayIndex3250,
+                                    observed3250.paperPlanarPredictionResidualPx3250,
+                                    observed3250.minimumGradientMagnitude3250,
+                                    observed3250.minimumOrientationAgreement3250,
+                                    eye3250.horizontalGridRowsMm3250.getOrNull(
+                                        observed3250.rayIndex3250))
+                            } else emptyList()
+                    val gridHits3250=triangle(
+                        first,last,mid,gridTracks3250)
+                    val byTrack3250=gridHits3250.associateBy{
+                        it.sourceTrackIndex}
+                    for((index3250,track3250) in gridTracks3250.withIndex()) {
+                        val hit3250=byTrack3250[index3250]
+                        val xyz3250=hit3250?.xyzPaperMm
+                        griddedPoints3250.put(JSONObject()
+                            .put("eyeImageSide",eyeName3250)
+                            .put("pointId",(if(side3250==0)"GL" else "GR")+
+                                "%03d".format(index3250+1))
+                            .put("geometryTriangulated",hit3250!=null)
+                            .put("sourceHorizontalGridYmm",jsonNumber(
+                                track3250.sourceHorizontalGridYmm3250
+                                    ?:Double.NaN))
+                            .put("reverseFlowErrorPx",track3250.fbError)
+                            .put("holdoutErrorPx",jsonNumber(
+                                hit3250?.holdError?:Double.NaN))
+                            .put("xyzPaperMm",if(xyz3250!=null)
+                                JSONObject().put("xMm",xyz3250[0])
+                                    .put("yMm",xyz3250[1])
+                                    .put("zMmSignedFromPaper",xyz3250[2])
+                                else JSONObject.NULL)
+                            .put("observedImageCoordinatesPx",JSONObject()
+                                .put("baselineA",jsonPixel3250(track3250.a))
+                                .put("baselineB",jsonPixel3250(track3250.b))
+                                .put("holdout",jsonPixel3250(track3250.hold))))
+                    }
+                } finally {
+                    allowedLast3250.release()
+                    allowedMid3250.release()
+                }
+            }
+            val gridPointFile3250=
+                "diagnostics/precal_dense_horizontal_depth_points.json"
+            writeJson(zip3250,gridPointFile3250,JSONObject()
+                .put("points",griddedPoints3250)
+                .put("source","REAL_RGB_GRID_SELECTED_THREE_VIEW_LK")
+                .put("independentOfBaseline",true)
+                .put("physicalThicknessProven",false))
+            out.put("denseGridPointEvidencePath",gridPointFile3250)
             val depthGrid3250=denseHorizontalDepthGridAudit3250(
-                allPointAudits3250,paperSeparationGateMm3250)
+                griddedPoints3250,paperSeparationGateMm3250)
             val depthGridPath3250=
                 "diagnostics/precal_dense_horizontal_depth_grid.json"
             writeJson(zip3250,depthGridPath3250,depthGrid3250)
