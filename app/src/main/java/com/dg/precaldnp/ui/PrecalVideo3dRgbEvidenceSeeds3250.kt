@@ -284,10 +284,13 @@ internal object PrecalVideo3dRgbEvidenceSeeds3250 {
     }
 
     /**
-     * Explicit visual proof: cyan = horizontal lines in known paper Z=0;
-     * amber = actual source-mask intersections projected at Z=-8 search
-     * hypothesis; green = RGB features that survived the REAL grid selector.
-     * This is diagnostic geometry, not an observed 3D rim surface.
+     * Visual evidence with TWO coordinate systems explicitly distinguished:
+     * CYAN: actual paper Z=0 reference grid, so it may NOT coincide with
+     * eyewire pixels because the frame stands above the paper.
+     * ORANGE: ACTUAL detected RGB candidates on the eyewire, grouped by the
+     * paper-grid row selected during mask-intersection matching. Never draw
+     * a made-up depth projection (formerly Z=-8) as a rim intersection.
+     * GREEN: real source-frame points accepted for LK tracking.
      */
     fun renderVisibleGrid3250(
         gray3250:Mat,
@@ -297,43 +300,58 @@ internal object PrecalVideo3dRgbEvidenceSeeds3250 {
     ):Mat {
         val out3250=Mat()
         Imgproc.cvtColor(gray3250,out3250,Imgproc.COLOR_GRAY2BGR)
+        val cyan3250=Scalar(255.0,235.0,0.0)
+        val amber3250=Scalar(0.0,155.0,255.0)
+        val green3250=Scalar(0.0,255.0,0.0)
         for(side3250 in 0..1) {
-            val intersections3250=maskGridIntersections3250(mask3250,side3250)
-            val byRow3250=intersections3250.groupBy{it.rowPaperMm3250}
-            for((row3250,points3250) in byRow3250) {
-                val ordered3250=points3250.sortedBy{it.xPaperMm3250}
-                // Draw horizontal plane reference from minimum to maximum
-                // mask crossing, rather than extrapolating into empty paper.
-                if(ordered3250.size>=2) {
-                    val l3250=project3250(
-                        ordered3250.first().xPaperMm3250,row3250,0.0)
-                    val r3250=project3250(
-                        ordered3250.last().xPaperMm3250,row3250,0.0)
-                    if(l3250!=null&&r3250!=null)
-                        Imgproc.line(out3250,l3250,r3250,
-                            Scalar(255.0,235.0,0.0),1)
-                }
-                for(hit3250 in points3250) {
-                    project3250(hit3250.xPaperMm3250,
-                        hit3250.rowPaperMm3250,-8.0)?.let{
-                        Imgproc.circle(out3250,it,2,
-                            Scalar(0.0,160.0,255.0),1)
-                    }
-                }
+            val crossings3250=maskGridIntersections3250(mask3250,side3250)
+            // Only show the plane reference where the source mask intersects
+            // that row. This line is a PAPER coordinate, NOT an eyewire edge.
+            for((row3250,points3250) in
+                crossings3250.groupBy{it.rowPaperMm3250}) {
+                val sorted3250=points3250.sortedBy{it.xPaperMm3250}
+                if(sorted3250.size<2)continue
+                val l3250=project3250(
+                    sorted3250.first().xPaperMm3250,row3250,0.0)
+                val r3250=project3250(
+                    sorted3250.last().xPaperMm3250,row3250,0.0)
+                if(l3250!=null&&r3250!=null)
+                    Imgproc.line(out3250,l3250,r3250,cyan3250,1)
             }
-        }
-        for(eye3250 in eyes3250) {
+            val eye3250=eyes3250.getOrNull(side3250)?:continue
+            // These row markers are genuine image observations. For clarity
+            // join only nearby points assigned to the SAME physical grid row;
+            // do not draw through gaps or invent new intersection evidence.
+            val grouped3250=eye3250.observedBoundary3250.indices
+                .mapNotNull{index3250->
+                    eye3250.horizontalGridRowsMm3250.getOrNull(index3250)
+                        ?.let{row3250->
+                            row3250 to eye3250.observedBoundary3250[index3250]
+                        }
+                }.groupBy{it.first}
+            for((_,samples3250) in grouped3250) {
+                val ordered3250=samples3250.map{it.second}
+                    .sortedBy{it.x}
+                for(j3250 in 0 until ordered3250.size-1) {
+                    val a3250=ordered3250[j3250]
+                    val b3250=ordered3250[j3250+1]
+                    if(abs(a3250.x-b3250.x)<=24.0&&
+                        abs(a3250.y-b3250.y)<=8.0)
+                        Imgproc.line(out3250,a3250,b3250,amber3250,1)
+                }
+                for(actual3250 in ordered3250)
+                    Imgproc.circle(out3250,actual3250,4,amber3250,1)
+            }
             eye3250.cross3250?.let{
-                Imgproc.drawMarker(out3250,it,Scalar(255.0,255.0,0.0),
+                Imgproc.drawMarker(out3250,it,cyan3250,
                     Imgproc.MARKER_CROSS,16,2)
             }
-            for(point3250 in eye3250.observedBoundary3250)
-                Imgproc.circle(out3250,point3250,3,
-                    Scalar(0.0,255.0,0.0),1)
+            for(real3250 in eye3250.observedBoundary3250)
+                Imgproc.circle(out3250,real3250,2,green3250,-1)
         }
         Imgproc.putText(out3250,
-            "CYAN=A4 Z0 LINES  ORANGE=MASK CUTS Z-8  GREEN=REAL RGB",
-            Point(12.0,22.0),Imgproc.FONT_HERSHEY_SIMPLEX,.35,
+            "CYAN=PAPER Z0  ORANGE=REAL RGB ON GRID  GREEN=LK SEED",
+            Point(12.0,22.0),Imgproc.FONT_HERSHEY_SIMPLEX,.36,
             Scalar(255.0,255.0,255.0),2)
         return out3250
     }
