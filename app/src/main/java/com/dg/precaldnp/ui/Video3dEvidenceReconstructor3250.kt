@@ -274,8 +274,8 @@ internal object Video3dEvidenceReconstructor3250 {
     data class PrecalGuideObservation3250(
         val frameUptimeMs3250:Long,
         val frameSensorNs3250:Long,
-        val leftCircle3250:Point,
-        val rightCircle3250:Point,
+        val leftCircle3250:Point?,
+        val rightCircle3250:Point?,
         val cameraCenterMm3250:DoubleArray,
         val rotation3250:DoubleArray,
         val poseRmsePx3250:Double
@@ -347,18 +347,24 @@ internal object Video3dEvidenceReconstructor3250 {
                 (tl3250.y+bl3250.y)*.5-dy3250*.05)
             val expectedRight3250=Point((tr3250.x+br3250.x)*.5+dx3250*.05,
                 (tr3250.y+br3250.y)*.5+dy3250*.05)
-            val left3250=sideCircle3250(image3250,expectedLeft3250,span3250)?:return null
-            val right3250=sideCircle3250(image3250,expectedRight3250,span3250)?:return null
-            val circleSep3250=hypot(right3250.first.x-left3250.first.x,
-                right3250.first.y-left3250.first.y)/span3250
-            val radiusRatio3250=kotlin.math.max(left3250.second,right3250.second)/
-                kotlin.math.min(left3250.second,right3250.second)
-            if(circleSep3250 !in 1.02..1.23||radiusRatio3250>2.0||
-                kotlin.math.abs(left3250.first.y-right3250.first.y)>span3250*.08)
-                return null
+            // On a lateral sweep one printed circle can leave the view.
+            // It is an observed visual guide, never a metric pose substitute.
+            // A4 PnP remains mandatory; at least ONE lateral circle is real.
+            val left3250=sideCircle3250(image3250,expectedLeft3250,span3250)
+            val right3250=sideCircle3250(image3250,expectedRight3250,span3250)
+            if(left3250==null&&right3250==null)return null
+            if(left3250!=null&&right3250!=null) {
+                val circleSep3250=hypot(right3250.first.x-left3250.first.x,
+                    right3250.first.y-left3250.first.y)/span3250
+                val radiusRatio3250=kotlin.math.max(left3250.second,right3250.second)/
+                    kotlin.math.min(left3250.second,right3250.second)
+                if(circleSep3250 !in 1.02..1.23||radiusRatio3250>2.0||
+                    kotlin.math.abs(left3250.first.y-right3250.first.y)>span3250*.08)
+                    return null
+            }
             return PrecalGuideObservation3250(
                 frame3250.uptimeMs3250,frame3250.sensorNs3250,
-                left3250.first,right3250.first,
+                left3250?.first,right3250?.first,
                 pose3250.center.copyOf(),pose3250.r.copyOf(),pose3250.rmse
             )
         } finally { image3250.release() }
