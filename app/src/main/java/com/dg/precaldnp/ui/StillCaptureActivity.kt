@@ -944,7 +944,7 @@ class StillCaptureActivity : ComponentActivity() {
                         precalLateralMotion3250.begin3250()
                         overlay.clearTargetCircle3250()
                         overlay.clearDetectedCircle3250()
-                        tvHint.text="Distancia fijada. Barré a izquierda y derecha guiado por los círculos laterales"
+                        tvHint.text="Distancia fijada. Barrido corto hacia un lado, 10 mm; seguí el círculo lateral visible"
                         val done3250=Runnable {
                             precalVideo3dEndCallback3250=null
                             if(precalVideo3dPending3250) {
@@ -967,7 +967,7 @@ class StillCaptureActivity : ComponentActivity() {
                                                 Video3dControlledWindow3250.exportAsync3250(this,it)
                                             }
                                             resetCaptureGuide3250(true)
-                                            tvHint.text="Barrido incompleto: 18 mm a cada lado desde el centro. Reintentá."
+                                            tvHint.text="Barrido corto incompleto: desplazá 10 mm hacia un lado sin perder el A4"
                                             Log.w("VIDEO3D_CONTROL3250",
                                                 "stage=PRECAL_SWEEP_NOT_ACCEPTED reason="+
                                                     lateralAudit3250.optString("lastReason")+
