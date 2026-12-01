@@ -1313,6 +1313,169 @@ internal object Video3dEvidenceReconstructor3250 {
             .put("metricAngleAuthority",false)
     }
 
+
+    /**
+     * ACTUAL 3D point grid. Every sample below comes from the three-frame
+     * triangulation and remains identified by its recorded point ID.
+     * Crosses define A4 X/Y origin and Z=0. No FIL depth, synthetic
+     * surface, forced Z, thickness prior or multiview refinement.
+     *
+     * X and Y cells are 2 mm wide; a column may contain several independent
+     * physical intersections at distinct Y and Z. Do not reduce them to
+     * one Z before reporting the complete distribution.
+     */
+    private fun denseHorizontalDepthGridAudit3250(
+        observations3250:JSONArray,depthGateMm3250:Double
+    ):JSONObject {
+        data class Sample3250(
+            val id:String,val eye:String,val x:Double,
+            val y:Double,val z:Double,val xIndex:Int,val rowIndex:Int,
+            val holdout:Double,val fb:Double,val sourceRow:Double?
+        )
+        val accepted3250=ArrayList<Sample3250>()
+        val rowStep3250=2.0
+        val xStep3250=2.0
+        val paperCrossY3250=138.195
+        var triangulated3250=0
+        for(index3250 in 0 until observations3250.length()) {
+            val point3250=observations3250.optJSONObject(index3250)?:continue
+            if(!point3250.optBoolean("geometryTriangulated",false))continue
+            val xyz3250=point3250.optJSONObject("xyzPaperMm")?:continue
+            val x3250=xyz3250.optDouble("xMm",Double.NaN)
+            val y3250=xyz3250.optDouble("yMm",Double.NaN)
+            val z3250=xyz3250.optDouble("zMmSignedFromPaper",Double.NaN)
+            if(!x3250.isFinite()||!y3250.isFinite()||!z3250.isFinite())
+                continue
+            triangulated3250++
+            // Signed negative depth is toward the camera. Only genuine
+            // observed rim depths on that side of the paper are profiled.
+            if(z3250>=0.0)continue
+            accepted3250.add(Sample3250(
+                point3250.optString("pointId"),
+                point3250.optString("eyeImageSide"),
+                x3250,y3250,z3250,
+                kotlin.math.round(x3250/xStep3250).toInt(),
+                kotlin.math.round((y3250-paperCrossY3250)/rowStep3250).toInt(),
+                point3250.optDouble("holdoutErrorPx",Double.NaN),
+                point3250.optDouble("reverseFlowErrorPx",Double.NaN),
+                point3250.optDouble("sourceHorizontalGridYmm",Double.NaN)
+                    .takeIf{it.isFinite()}
+            ))
+        }
+        fun ids3250(pts3250:List<Sample3250>):JSONArray =
+            JSONArray().apply{pts3250.forEach{put(it.id)}}
+        val cells3250=JSONArray()
+        val groups3250=accepted3250.groupBy{
+            Triple(it.eye,it.xIndex,it.rowIndex)
+        }.toSortedMap(compareBy<Triple<String,Int,Int>>(
+            {it.first},{it.second},{it.third}))
+        var multiDepthCells3250=0
+        for((key3250,points3250) in groups3250) {
+            val top3250=points3250.maxByOrNull{it.z}?:continue
+            val bottom3250=points3250.minByOrNull{it.z}?:continue
+            if(points3250.size>=2)multiDepthCells3250++
+            val spread3250=top3250.z-bottom3250.z
+            cells3250.put(JSONObject()
+                .put("eyeImageSide",key3250.first)
+                .put("gridXmm",key3250.second*xStep3250)
+                .put("gridYmm",paperCrossY3250+key3250.third*rowStep3250)
+                .put("actualObservedPointCount",points3250.size)
+                .put("pointIds",ids3250(points3250))
+                .put("closestToPaperZmm",top3250.z)
+                .put("closestPointId",top3250.id)
+                .put("deepestZmm",bottom3250.z)
+                .put("deepestPointId",bottom3250.id)
+                .put("observedDepthSpanMm",spread3250)
+                .put("candidateTwoDepths",points3250.size>=2&&
+                    spread3250>=0.5&&spread3250<=6.0)
+                .put("physicalThicknessVerified",false))
+        }
+        val columns3250=JSONArray()
+        for((key3250,points3250) in accepted3250.groupBy{
+            it.eye to it.xIndex
+        }.toSortedMap(compareBy<Pair<String,Int>>({it.first},{it.second}))) {
+            val top3250=points3250.maxByOrNull{it.z}?:continue
+            val bottom3250=points3250.minByOrNull{it.z}?:continue
+            columns3250.put(JSONObject()
+                .put("eyeImageSide",key3250.first)
+                .put("gridXmm",key3250.second*xStep3250)
+                .put("samplesAtDifferentGridY",points3250.map{it.rowIndex}
+                    .distinct().size)
+                .put("triangulatedPointCount",points3250.size)
+                .put("closestToPaperZmm",top3250.z)
+                .put("closestToPaperPointId",top3250.id)
+                .put("closestPointGridYmm",
+                    paperCrossY3250+top3250.rowIndex*rowStep3250)
+                .put("deepestZmm",bottom3250.z)
+                .put("deepestPointId",bottom3250.id)
+                .put("fullColumnZRangeMm",top3250.z-bottom3250.z)
+                .put("fullColumnRangeIsThickness",false)
+                .put("allPoints",JSONArray().apply {
+                    points3250.sortedBy{it.y}.forEach {p3250 ->
+                        put(JSONObject()
+                            .put("id",p3250.id)
+                            .put("xMm",p3250.x)
+                            .put("yMm",p3250.y)
+                            .put("zMm",p3250.z)
+                            .put("gridYmm",
+                                paperCrossY3250+p3250.rowIndex*rowStep3250)
+                            .put("sourceSelectedHorizontalLineMm",
+                                jsonNumber(p3250.sourceRow?:Double.NaN))
+                            .put("holdoutReprojectionPx",
+                                jsonNumber(p3250.holdout))
+                            .put("forwardBackwardPx",jsonNumber(p3250.fb))
+                            .put("depthSeparatedFromPaper",depthGateMm3250
+                                .isFinite()&&p3250.z < -depthGateMm3250))
+                    }
+                }))
+        }
+        val rows3250=JSONArray()
+        for((key3250,points3250) in accepted3250.groupBy{
+            it.eye to it.rowIndex
+        }.toSortedMap(compareBy<Pair<String,Int>>({it.first},{it.second}))) {
+            rows3250.put(JSONObject()
+                .put("eyeImageSide",key3250.first)
+                .put("gridYmm",paperCrossY3250+key3250.second*rowStep3250)
+                .put("observedPoints",points3250.size)
+                .put("distinctXColumns",points3250.map{it.xIndex}
+                    .distinct().size)
+                .put("sourcePointIds",ids3250(points3250))
+                .put("xyzByX",JSONArray().apply {
+                    points3250.sortedBy{it.x}.forEach{p3250->
+                        put(JSONObject().put("xMm",p3250.x)
+                            .put("zMm",p3250.z).put("id",p3250.id))
+                    }
+                }))
+        }
+        val nearest3250=accepted3250.maxByOrNull{it.z}
+        return JSONObject()
+            .put("status",if(accepted3250.isNotEmpty())
+                "REAL_XYZ_GRID_OBSERVED" else "NO_VALID_DEPTH_OBSERVATIONS")
+            .put("method","REAL_TRIANGULATED_XYZ_BINNED_ON_A4_CROSS_HORIZONTAL_GRID")
+            .put("paperCrossReferenceYmm",paperCrossY3250)
+            .put("gridXspacingMm",xStep3250)
+            .put("gridHorizontalYspacingMm",rowStep3250)
+            .put("physicalPaperZmm",0.0)
+            .put("totalTriangulatedPoints",triangulated3250)
+            .put("negativeZPhysicalRimCandidates",accepted3250.size)
+            .put("columnsWithRealObservations",columns3250.length())
+            .put("cellsWithTwoOrMoreObservedDepths",multiDepthCells3250)
+            .put("closestObservedRimPointToPaper",
+                nearest3250?.let{JSONObject()
+                    .put("pointId",it.id)
+                    .put("xMm",it.x).put("yMm",it.y).put("zMm",it.z)}
+                    ?:JSONObject.NULL)
+            .put("paperContactProven",false)
+            .put("thicknessProven",false)
+            .put("surfaceIdentityProven",false)
+            .put("crossSectionPhysicalThicknessInferenceAllowed",false)
+            .put("baselineZTiltModified",false)
+            .put("multiviewEnabled",false)
+            .put("cellsAtSameXandY",cells3250)
+            .put("zColumnsAtSameX",columns3250)
+            .put("horizontalRowProfiles",rows3250)
+    }
+
     private fun estimatePrecal(
         session:Video3dControlledWindow3250.Session3250,
         raw:List<Mat>,edge:List<Mat>,
@@ -1703,6 +1866,22 @@ internal object Video3dEvidenceReconstructor3250 {
                     .put("role",role3250)
                     .put("pngPath",evidencePath3250))
             }
+            // Dense gridded XYZ evidence preserves all distinct Y and Z for
+            // each paper X, instead of mixing frame-rim surfaces by X sector.
+            val depthGrid3250=denseHorizontalDepthGridAudit3250(
+                allPointAudits3250,paperSeparationGateMm3250)
+            val depthGridPath3250=
+                "diagnostics/precal_dense_horizontal_depth_grid.json"
+            writeJson(zip3250,depthGridPath3250,depthGrid3250)
+            out.put("denseHorizontalDepthGridPath",depthGridPath3250)
+                .put("denseHorizontalDepthGrid",JSONObject()
+                    .put("status",depthGrid3250.optString("status"))
+                    .put("columnsWithRealObservations",
+                        depthGrid3250.optInt("columnsWithRealObservations"))
+                    .put("cellsWithTwoOrMoreObservedDepths",
+                        depthGrid3250.optInt("cellsWithTwoOrMoreObservedDepths"))
+                    .put("thicknessProven",false)
+                    .put("baselineZTiltModified",false))
             val panorama3250=panoramicAudit3250(
                 perEyeAccepted3250.getOrElse(0){emptyList()},
                 perEyeAccepted3250.getOrElse(1){emptyList()},
