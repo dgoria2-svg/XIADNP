@@ -178,15 +178,74 @@ internal object PrecalVideo3dRgbEvidenceSeeds3250 {
     }
 
 
+
     private const val GRID_ROW_SPACING_MM3250=2.0
     private const val CROSS_PAPER_Y_MM3250=138.195
-    private const val GRID_TO_EDGE_MAX_PX3250=3.5
+    private const val GRID_INTERSECTION_RADIUS_PX3250=3.5
+
+    private data class MaskGridHit3250(
+        val rowPaperMm3250:Double,
+        val xPaperMm3250:Double,
+        val sourcePixel3250:Point
+    )
 
     /**
-     * Select observed camera features near the perspective projection of
-     * physical horizontal A4 lines. The mask limits X and Y boundaries;
-     * the projected grid is swept over candidate Z depths but never assigns
-     * depth to a feature. No synthetic point or FIL shape is triangulated.
+     * The 2-mm horizontal paper grid is actually intersected with the
+     * user-provided RGB mask (not merely with its bounding rectangle).
+     * Every transition into or out of mask evidence is an intersection.
+     * These points are search anchors, NOT synthesized physical edges.
+     */
+    private fun maskGridIntersections3250(
+        mask3250:Video3dControlledWindow3250.PrecalRgbEvidenceMask3250,
+        side3250:Int
+    ):List<MaskGridHit3250> {
+        require(side3250 in 0..1)
+        val ppm3250=mask3250.pxPerMm3250.toDouble()
+        require(ppm3250.isFinite()&&ppm3250>0)
+        val w3250=mask3250.width3250
+        val h3250=mask3250.height3250
+        val split3250=mask3250.leftCrossXpx3250+32.5*ppm3250
+        val hits3250=ArrayList<MaskGridHit3250>()
+        val rowMin3250=kotlin.math.ceil(
+            (0.0-mask3250.leftCrossYpx3250/ppm3250)/
+                GRID_ROW_SPACING_MM3250).toInt()
+        val rowMax3250=floor(
+            ((h3250-1.0-mask3250.leftCrossYpx3250)/ppm3250)/
+                GRID_ROW_SPACING_MM3250).toInt()
+        val fromX3250=if(side3250==0)0
+            else kotlin.math.ceil(split3250).toInt().coerceIn(0,w3250)
+        val toX3250=if(side3250==0)
+            floor(split3250).toInt().coerceIn(0,w3250-1)
+            else w3250-1
+        if(fromX3250>toX3250)return emptyList()
+        for(row3250 in rowMin3250..rowMax3250) {
+            val srcY3250=(mask3250.leftCrossYpx3250+
+                row3250*GRID_ROW_SPACING_MM3250*ppm3250)
+                .roundToInt().coerceIn(0,h3250-1)
+            var prev3250=false
+            for(srcX3250 in fromX3250..(toX3250+1)) {
+                val filled3250=srcX3250<=toX3250&&
+                    (mask3250.pixels3250[srcY3250*w3250+srcX3250]
+                        .toInt() and 255)!=0
+                if(filled3250!=prev3250) {
+                    val px3250=srcX3250.toDouble()
+                    hits3250.add(MaskGridHit3250(
+                        CROSS_PAPER_Y_MM3250+
+                            row3250*GRID_ROW_SPACING_MM3250,
+                        -32.5+(px3250-mask3250.leftCrossXpx3250)/ppm3250,
+                        Point(px3250,srcY3250.toDouble())
+                    ))
+                }
+                prev3250=filled3250
+            }
+        }
+        return hits3250
+    }
+
+    /**
+     * Real RGB feature must be near a projected MASK-GRID INTERSECTION,
+     * tested at multiple depths to allow actual parallax. The Z hypothesis
+     * never becomes a measured Z. Three-frame triangulation remains mandatory.
      */
     private fun pickObservedCornersOnHorizontalGrid3250(
         corners3250:List<Point>,
@@ -194,76 +253,89 @@ internal object PrecalVideo3dRgbEvidenceSeeds3250 {
         side3250:Int,
         project3250:(Double,Double,Double)->Point?
     ):List<Pair<Point,Double?>> {
-        if(corners3250.isEmpty())return emptyList()
-        val ppm3250=mask3250.pxPerMm3250.toDouble()
-        require(ppm3250.isFinite()&&ppm3250>0.0)
-        val maskWidth3250=mask3250.width3250
-        val divider3250=mask3250.leftCrossXpx3250+32.5*ppm3250
-        var minX3250=Int.MAX_VALUE;var maxX3250=-1
-        var minY3250=Int.MAX_VALUE;var maxY3250=-1
-        for(j3250 in mask3250.pixels3250.indices) {
-            if(mask3250.pixels3250[j3250].toInt()==0)continue
-            val x3250=j3250%maskWidth3250
-            if(if(side3250==0)x3250>=divider3250 else x3250<divider3250)
-                continue
-            val y3250=j3250/maskWidth3250
-            if(x3250<minX3250)minX3250=x3250
-            if(x3250>maxX3250)maxX3250=x3250
-            if(y3250<minY3250)minY3250=y3250
-            if(y3250>maxY3250)maxY3250=y3250
-        }
-        if(maxX3250<minX3250||maxY3250<minY3250)
+        val intersections3250=maskGridIntersections3250(mask3250,side3250)
+        if(intersections3250.isEmpty()||corners3250.isEmpty())
             return emptyList()
-        fun physicalX3250(x3250:Double)=
-            -32.5+(x3250-mask3250.leftCrossXpx3250)/ppm3250
-        fun physicalY3250(y3250:Double)=
-            CROSS_PAPER_Y_MM3250+
-                (y3250-mask3250.leftCrossYpx3250)/ppm3250
-        val low3250=physicalY3250(minY3250.toDouble())
-        val high3250=physicalY3250(maxY3250.toDouble())
-        val fromRow3250=floor(
-            (low3250-CROSS_PAPER_Y_MM3250)/GRID_ROW_SPACING_MM3250
-        ).toInt()
-        val toRow3250=kotlin.math.ceil(
-            (high3250-CROSS_PAPER_Y_MM3250)/GRID_ROW_SPACING_MM3250
-        ).toInt()
-        // Each projection is a finite image segment for a fixed physical
-        // paper-Y and one hypothesized Z; true XYZ is found by triangulation.
-        data class Segment3250(val rowMm:Double,val a:Point,val b:Point)
-        val segments3250=ArrayList<Segment3250>()
-        for(row3250 in fromRow3250..toRow3250) {
-            val y3250=CROSS_PAPER_Y_MM3250+row3250*GRID_ROW_SPACING_MM3250
-            for(z3250 in SEARCH_DEPTH_MM3250) {
-                val left3250=project3250(
-                    physicalX3250(minX3250.toDouble()),y3250,z3250)
-                val right3250=project3250(
-                    physicalX3250(maxX3250.toDouble()),y3250,z3250)
-                if(left3250!=null&&right3250!=null)
-                    segments3250.add(Segment3250(y3250,left3250,right3250))
-            }
-        }
-        return corners3250.mapNotNull{observed3250->
-            var nearest3250=Double.POSITIVE_INFINITY
-            var row3250:Double?=null
-            for(line3250 in segments3250) {
-                val dx3250=line3250.b.x-line3250.a.x
-                val dy3250=line3250.b.y-line3250.a.y
-                val len3250=dx3250*dx3250+dy3250*dy3250
-                if(len3250<1e-8)continue
-                val t3250=(((observed3250.x-line3250.a.x)*dx3250+
-                    (observed3250.y-line3250.a.y)*dy3250)/len3250)
-                    .coerceIn(0.0,1.0)
-                val distance3250=hypot(
-                    observed3250.x-line3250.a.x-t3250*dx3250,
-                    observed3250.y-line3250.a.y-t3250*dy3250)
-                if(distance3250<nearest3250) {
-                    nearest3250=distance3250
-                    row3250=line3250.rowMm
+        data class Projected3250(val pixel:Point,val rowMm:Double)
+        val predictions3250=intersections3250.flatMap{hit3250->
+            SEARCH_DEPTH_MM3250.mapNotNull{z3250->
+                project3250(hit3250.xPaperMm3250,
+                    hit3250.rowPaperMm3250,z3250)?.let{
+                    Projected3250(it,hit3250.rowPaperMm3250)
                 }
             }
-            if(nearest3250<=GRID_TO_EDGE_MAX_PX3250&&row3250!=null)
+        }
+        // An actual observed point can be selected once, regardless of
+        // how many depth hypotheses project close to it.
+        return corners3250.mapNotNull{observed3250->
+            var distance3250=Double.POSITIVE_INFINITY
+            var row3250:Double?=null
+            for(pred3250 in predictions3250) {
+                val d3250=hypot(observed3250.x-pred3250.pixel.x,
+                    observed3250.y-pred3250.pixel.y)
+                if(d3250<distance3250) {
+                    distance3250=d3250
+                    row3250=pred3250.rowMm
+                }
+            }
+            if(distance3250<=GRID_INTERSECTION_RADIUS_PX3250&&row3250!=null)
                 observed3250 to row3250 else null
         }
+    }
+
+    /**
+     * Explicit visual proof: cyan = horizontal lines in known paper Z=0;
+     * amber = actual source-mask intersections projected at Z=-8 search
+     * hypothesis; green = RGB features that survived the REAL grid selector.
+     * This is diagnostic geometry, not an observed 3D rim surface.
+     */
+    fun renderVisibleGrid3250(
+        gray3250:Mat,
+        mask3250:Video3dControlledWindow3250.PrecalRgbEvidenceMask3250,
+        eyes3250:List<Eye3250>,
+        project3250:(Double,Double,Double)->Point?
+    ):Mat {
+        val out3250=Mat()
+        Imgproc.cvtColor(gray3250,out3250,Imgproc.COLOR_GRAY2BGR)
+        for(side3250 in 0..1) {
+            val intersections3250=maskGridIntersections3250(mask3250,side3250)
+            val byRow3250=intersections3250.groupBy{it.rowPaperMm3250}
+            for((row3250,points3250) in byRow3250) {
+                val ordered3250=points3250.sortedBy{it.xPaperMm3250}
+                // Draw horizontal plane reference from minimum to maximum
+                // mask crossing, rather than extrapolating into empty paper.
+                if(ordered3250.size>=2) {
+                    val l3250=project3250(
+                        ordered3250.first().xPaperMm3250,row3250,0.0)
+                    val r3250=project3250(
+                        ordered3250.last().xPaperMm3250,row3250,0.0)
+                    if(l3250!=null&&r3250!=null)
+                        Imgproc.line(out3250,l3250,r3250,
+                            Scalar(255.0,235.0,0.0),1)
+                }
+                for(hit3250 in points3250) {
+                    project3250(hit3250.xPaperMm3250,
+                        hit3250.rowPaperMm3250,-8.0)?.let{
+                        Imgproc.circle(out3250,it,2,
+                            Scalar(0.0,160.0,255.0),1)
+                    }
+                }
+            }
+        }
+        for(eye3250 in eyes3250) {
+            eye3250.cross3250?.let{
+                Imgproc.drawMarker(out3250,it,Scalar(255.0,255.0,0.0),
+                    Imgproc.MARKER_CROSS,16,2)
+            }
+            for(point3250 in eye3250.observedBoundary3250)
+                Imgproc.circle(out3250,point3250,3,
+                    Scalar(0.0,255.0,0.0),1)
+        }
+        Imgproc.putText(out3250,
+            "CYAN=A4 Z0 LINES  ORANGE=MASK CUTS Z-8  GREEN=REAL RGB",
+            Point(12.0,22.0),Imgproc.FONT_HERSHEY_SIMPLEX,.35,
+            Scalar(255.0,255.0,255.0),2)
+        return out3250
     }
 
     fun overlay3250(gray3250:Mat,eyes3250:List<Eye3250>):Mat {
