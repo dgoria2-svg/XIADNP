@@ -1931,9 +1931,10 @@ internal object Video3dEvidenceReconstructor3250 {
             val gridEyesExperimental3250=
                 PrecalVideo3dRgbEvidenceSeeds3250.observe3250(
                     raw[first.index],evidenceMask3250,
-                    {x3250,y3250,z3250->
-                        project(first,doubleArrayOf(x3250,y3250,z3250))
-                    },selectOnGrid3250=true)
+                    selectOnGrid3250=true
+                ) {x3250,y3250,z3250->
+                    project(first,doubleArrayOf(x3250,y3250,z3250))
+                }
             val gridSelectionOverlay3250=
                 PrecalVideo3dRgbEvidenceSeeds3250.overlay3250(
                     raw[first.index],gridEyesExperimental3250)
