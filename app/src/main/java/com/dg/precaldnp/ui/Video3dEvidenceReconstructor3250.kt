@@ -380,7 +380,9 @@ internal object Video3dEvidenceReconstructor3250 {
         }
         val sufficient3250=acceptedCount3250>=4&&
             acceptedCount3250*2>=ordered3250.size
-        val publishedPoses3250=if(sufficient3250)adjusted3250 else ordered3250
+        // Cross-tracked poses remain AUDIT ONLY. Do not mix six-point poses
+        // with marker-only poses in the working eyewire reconstruction.
+        val publishedPoses3250=ordered3250
         return CrossTrackResult3250(
             JSONObject()
                 .put("method","SEQUENTIAL_LK_FWD_BACK_PLUS_INDEPENDENT_INK_DETECTION")
@@ -392,7 +394,8 @@ internal object Video3dEvidenceReconstructor3250 {
                 .put("relockEvents",relockCount3250)
                 .put("minAcceptedSixPointFrames",4)
                 .put("minAcceptedFraction",0.5)
-                .put("crossAdjustedPosesUsedForExperimentalRim",sufficient3250)
+                .put("crossAdjustedPosesUsedForExperimentalRim",false)
+                .put("sixPointConsistencyGatePassed",sufficient3250)
                 .put("originalMarkerOnlyPosesPreserved",true)
                 .put("sixPointCrossesDoNotAssumeConstantCameraDepth",true)
                 .put("observations",samples3250)
@@ -1448,10 +1451,10 @@ internal object Video3dEvidenceReconstructor3250 {
                 } else emptyList()
                 val hit=triangle(first,last,mid,t)
                 perEyeAccepted3250.add(hit)
-                // Independent experimental solution; the established triple is
-                // preserved in official diagnostic fields below.
-                val multi3250=refineMultiview3250(
-                    first,mid,last,poses,raw,t,hit)
+                // Multiview was inconclusive. Do not run further LK/XYZ
+                // optimization across extra views or consume its angle.
+                val multi3250=MultiView3250(emptyList(),hit.size,0,
+                    emptyList(),Double.NaN)
                 perEyeMultiview3250.add(multi3250.refined3250)
                 multiViewAudits3250.put(JSONObject()
                     .put("eyeImageSide",if(i==0)"imageLeft" else "imageRight")
@@ -1693,18 +1696,18 @@ internal object Video3dEvidenceReconstructor3250 {
                 perEyeMultiview3250.getOrElse(0){emptyList()},
                 perEyeMultiview3250.getOrElse(1){emptyList()},
                 paperSeparationGateMm3250,crossDepth3250)
-            val multiStatus3250=if(multiPanorama3250
-                    .optDouble("meanApparentAngleDeg",Double.NaN).isFinite())
-                "MULTIVIEW_ANGLE_COMPUTABLE" else "INSUFFICIENT_MULTIVIEW_SECTORS"
+            val multiStatus3250="DISABLED_AFTER_INCONCLUSIVE_TESTS"
             val multiReport3250=JSONObject()
                 .put("status",multiStatus3250)
-                .put("method","REAL_LK_EXTRA_VIEWS_PLUS_JOINT_XYZ_REPROJECTION")
+                .put("method","MULTIVIEW_DISABLED_BASELINE_THREE_KEYFRAME_ONLY")
                 .put("sourceFrameIndices",JSONArray().apply{
                     poses.sortedBy{it.index}.forEach{put(it.index)}
                 })
                 .put("baselineAngleUnchanged",true)
                 .put("matchedRimPointIdsAcrossCaptures",false)
                 .put("extraViewsRequireRealForwardBackwardTracking",true)
+                .put("extraViewTrackingExecuted",false)
+                .put("multiviewUsedForAngle",false)
                 .put("points",multiViewAudits3250)
                 .put("panoramicBridgeApex",multiPanorama3250)
                 .put("metricAuthority",false)
