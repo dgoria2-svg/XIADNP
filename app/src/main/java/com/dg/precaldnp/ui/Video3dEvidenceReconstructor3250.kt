@@ -2028,7 +2028,7 @@ internal object Video3dEvidenceReconstructor3250 {
                 val valid3250=(0 until griddedPoints3250.length()).count{
                     val p3250=griddedPoints3250.optJSONObject(it)
                     p3250?.optString("eyeImageSide")==sideName3250 &&
-                        p3250.optBoolean("geometryTriangulated",false)
+                        p3250?.optBoolean("geometryTriangulated",false)==true
                 }
                 perEyeGridSummary3250.put(JSONObject()
                     .put("eyeImageSide",sideName3250)
