@@ -268,7 +268,7 @@ internal object Video3dEvidenceReconstructor3250 {
 
     /**
      * PRECAL-ONLY live observation. Reuses the identical A4 marker / PnP model
-     * as the offline reconstruction; the lateral concentric circles are Hough
+     * as the offline reconstruction; lateral Hough circles are optional visual
      * controls, NEVER substituted for the four metric squares.
      */
     data class PrecalGuideObservation3250(
@@ -326,7 +326,8 @@ internal object Video3dEvidenceReconstructor3250 {
         }
     }
 
-    /** Returns null when either real printed circle or a calibrated pose is absent. */
+    /** Only the four-square calibrated A4 pose gates physical camera motion.
+     * Side circles are useful visual hints but may leave the camera field. */
     fun observePrecalLateralGuide3250(
         frame3250:Video3dControlledWindow3250.Frame3250
     ):PrecalGuideObservation3250? {
@@ -349,10 +350,10 @@ internal object Video3dEvidenceReconstructor3250 {
                 (tr3250.y+br3250.y)*.5+dy3250*.05)
             // On a lateral sweep one printed circle can leave the view.
             // It is an observed visual guide, never a metric pose substitute.
-            // A4 PnP remains mandatory; at least ONE lateral circle is real.
+            // A4 PnP remains mandatory; side circles are optional.
             val left3250=sideCircle3250(image3250,expectedLeft3250,span3250)
             val right3250=sideCircle3250(image3250,expectedRight3250,span3250)
-            if(left3250==null&&right3250==null)return null
+            // Both side circles may be outside the FOV; retain real A4 PnP.
             if(left3250!=null&&right3250!=null) {
                 val circleSep3250=hypot(right3250.first.x-left3250.first.x,
                     right3250.first.y-left3250.first.y)/span3250
