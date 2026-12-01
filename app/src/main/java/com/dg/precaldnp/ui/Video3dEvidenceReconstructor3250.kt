@@ -215,6 +215,262 @@ internal object Video3dEvidenceReconstructor3250 {
             .put("observations",rows3250)
     }
 
+
+    private data class CrossTrackPose3250(
+        val pose3250:Pose,
+        val points3250:List<Point?>,
+        val trackingValid3250:Boolean
+    )
+    private data class CrossTrackResult3250(
+        val audit3250:JSONObject,
+        val adjusted3250:List<Pose>
+    )
+
+    /**
+     * Track the EXACT printed ink intersections through successive calibrated
+     * video frames. Per-frame independent detections are ONLY validators;
+     * they never silently replace the LK observation used for 6-point PnP.
+     * Marker-only pose stays available as a separately logged baseline.
+     */
+    private fun trackAndCalibrateCrosses3250(
+        cameraPoses3250:List<Pose>,frames3250:List<Mat>
+    ):CrossTrackResult3250 {
+        val ordered3250=cameraPoses3250.sortedBy{it.index}
+        val samples3250=JSONArray()
+        val poseLog3250=JSONArray()
+        val adjusted3250=ArrayList<Pose>(ordered3250.size)
+        val reference3250=listOf(doubleArrayOf(-32.5,138.195,0.0),
+            doubleArrayOf(32.5,138.195,0.0))
+        var lastPose3250:Pose?=null
+        var lastObserved3250:List<Point?>?=null
+        var acceptedCount3250=0
+        var pairedTracked3250=0
+        var relockCount3250=0
+        for(pose3250 in ordered3250) {
+            val detected3250=reference3250.map{ref3250->
+                project(pose3250,ref3250)?.let{pred3250->
+                    PrecalCrossAnchoredRimGrid3250.detectPrintedCross3250(
+                        frames3250[pose3250.index],pred3250)
+                }
+            }
+            val lk3250=ArrayList<Point?>(2)
+            val fb3250=DoubleArray(2){Double.NaN}
+            val previous3250=lastObserved3250
+            val previousPose3250=lastPose3250
+            // Only adjacent stored samples may be followed. A missing pose is
+            // a hard discontinuity (re-detection is logged as RELOCK).
+            val adjacent3250=previousPose3250!=null&&
+                pose3250.index==previousPose3250.index+1
+            for(side3250 in 0..1) {
+                val prior3250=previous3250?.get(side3250)
+                if(!adjacent3250||prior3250==null||previousPose3250==null) {
+                    lk3250.add(null)
+                    continue
+                }
+                val src3250=MatOfPoint2f(prior3250)
+                val forward3250=MatOfPoint2f()
+                val reverse3250=MatOfPoint2f()
+                val forwardStatus3250=MatOfByte()
+                val reverseStatus3250=MatOfByte()
+                val forwardError3250=org.opencv.core.MatOfFloat()
+                val reverseError3250=org.opencv.core.MatOfFloat()
+                try {
+                    Video.calcOpticalFlowPyrLK(
+                        frames3250[previousPose3250.index],
+                        frames3250[pose3250.index],src3250,forward3250,
+                        forwardStatus3250,forwardError3250,Size(21.0,21.0),3)
+                    if(forwardStatus3250.toArray().firstOrNull()?.toInt()!=1) {
+                        lk3250.add(null)
+                        continue
+                    }
+                    Video.calcOpticalFlowPyrLK(
+                        frames3250[pose3250.index],
+                        frames3250[previousPose3250.index],forward3250,
+                        reverse3250,reverseStatus3250,reverseError3250,
+                        Size(21.0,21.0),3)
+                    val current3250=forward3250.toArray().firstOrNull()
+                    val backward3250=reverse3250.toArray().firstOrNull()
+                    if(reverseStatus3250.toArray().firstOrNull()?.toInt()!=1||
+                        current3250==null||backward3250==null) {
+                        lk3250.add(null)
+                        continue
+                    }
+                    fb3250[side3250]=hypot(backward3250.x-prior3250.x,
+                        backward3250.y-prior3250.y)
+                    val inBounds3250=current3250.x>=2.0&&current3250.y>=2.0&&
+                        current3250.x<frames3250[pose3250.index].cols()-2&&
+                        current3250.y<frames3250[pose3250.index].rows()-2
+                    lk3250.add(if(inBounds3250&&fb3250[side3250]<=1.0)
+                        current3250 else null)
+                } finally {
+                    src3250.release();forward3250.release();reverse3250.release()
+                    forwardStatus3250.release();reverseStatus3250.release()
+                    forwardError3250.release();reverseError3250.release()
+                }
+            }
+            val consistent3250=(0..1).map{side3250->
+                val observed3250=lk3250[side3250]
+                val found3250=detected3250[side3250]?.first
+                observed3250!=null&&found3250!=null&&
+                    hypot(observed3250.x-found3250.x,
+                        observed3250.y-found3250.y)<=2.0 &&
+                    project(pose3250,reference3250[side3250])?.let{
+                        hypot(observed3250.x-it.x,observed3250.y-it.y)<=6.0
+                    }==true
+            }
+            if(consistent3250.all{it})pairedTracked3250++
+            val nextObserved3250=(0..1).map{side3250->
+                if(consistent3250[side3250])lk3250[side3250]
+                else detected3250[side3250]?.first
+            }
+            val statuses3250=(0..1).map{side3250->
+                when {
+                    consistent3250[side3250] -> "LK_VERIFIED"
+                    detected3250[side3250]!=null -> "RELOCK_DETECTED_ONLY"
+                    else -> "NOT_OBSERVED"
+                }
+            }
+            relockCount3250+=statuses3250.count{it=="RELOCK_DETECTED_ONLY"}
+            for(side3250 in 0..1) {
+                val found3250=detected3250[side3250]?.first
+                val tracked3250=lk3250[side3250]
+                val projection3250=project(pose3250,reference3250[side3250])
+                val cameraDepth3250=pose3250.r[6]*reference3250[side3250][0]+
+                    pose3250.r[7]*reference3250[side3250][1]+pose3250.t[2]
+                samples3250.put(JSONObject()
+                    .put("frameIndex",pose3250.index)
+                    .put("side",if(side3250==0)"imageLeft" else "imageRight")
+                    .put("status",statuses3250[side3250])
+                    .put("trackedPx",tracked3250?.let{jsonPixel3250(it)}
+                        ?:JSONObject.NULL)
+                    .put("detectedPx",found3250?.let{jsonPixel3250(it)}
+                        ?:JSONObject.NULL)
+                    .put("projectedPx",projection3250?.let{jsonPixel3250(it)}
+                        ?:JSONObject.NULL)
+                    .put("forwardBackwardErrorPx",jsonNumber(fb3250[side3250]))
+                    .put("trackVsDetectionPx",jsonNumber(
+                        if(tracked3250!=null&&found3250!=null)
+                            hypot(tracked3250.x-found3250.x,
+                                tracked3250.y-found3250.y)
+                        else Double.NaN))
+                    .put("cameraAxisDepthMm",cameraDepth3250)
+                    .put("fixedPaperZmm",0.0))
+            }
+            val recalibrated3250=if(consistent3250.all{it})
+                solvePoseWithTrackedCrosses3250(pose3250,
+                    listOf(lk3250[0]!!,lk3250[1]!!),reference3250)
+                else null
+            if(recalibrated3250!=null)acceptedCount3250++
+            adjusted3250.add(recalibrated3250?:pose3250)
+            poseLog3250.put(JSONObject()
+                .put("frameIndex",pose3250.index)
+                .put("bothCrossesTrackedAndValidated",consistent3250.all{it})
+                .put("sixPointPoseAccepted",recalibrated3250!=null)
+                .put("markerOnlyRmsePx",pose3250.rmse)
+                .put("sixPointMarkerRmsePx",jsonNumber(recalibrated3250?.rmse
+                    ?:Double.NaN))
+                .put("markerOnlyCameraMm",JSONArray().apply{
+                    pose3250.center.forEach{put(it)}
+                })
+                .put("sixPointCameraMm",recalibrated3250?.let{
+                    JSONArray().apply{it.center.forEach{v->put(v)}}
+                }?:JSONObject.NULL))
+            lastPose3250=pose3250
+            lastObserved3250=nextObserved3250
+        }
+        val sufficient3250=acceptedCount3250>=4&&
+            acceptedCount3250*2>=ordered3250.size
+        val publishedPoses3250=if(sufficient3250)adjusted3250 else ordered3250
+        return CrossTrackResult3250(
+            JSONObject()
+                .put("method","SEQUENTIAL_LK_FWD_BACK_PLUS_INDEPENDENT_INK_DETECTION")
+                .put("physicalCrossSeparationMm",65.0)
+                .put("physicalCrossPaperZmm",0.0)
+                .put("inputMarkerOnlyPoseCount",ordered3250.size)
+                .put("bothCrossesLKVerifiedFrames",pairedTracked3250)
+                .put("sixPointPoseAcceptedFrames",acceptedCount3250)
+                .put("relockEvents",relockCount3250)
+                .put("minAcceptedSixPointFrames",4)
+                .put("minAcceptedFraction",0.5)
+                .put("crossAdjustedPosesUsedForExperimentalRim",sufficient3250)
+                .put("originalMarkerOnlyPosesPreserved",true)
+                .put("sixPointCrossesDoNotAssumeConstantCameraDepth",true)
+                .put("observations",samples3250)
+                .put("poseComparison",poseLog3250),
+            publishedPoses3250)
+    }
+
+    private fun solvePoseWithTrackedCrosses3250(
+        base3250:Pose,observations3250:List<Point>,
+        crossXYZ3250:List<DoubleArray>
+    ):Pose? {
+        if(observations3250.size!=2||crossXYZ3250.size!=2)return null
+        val span3250=MM_MARKER_SPAN/2
+        val world3250=MatOfPoint3f(
+            Point3(-span3250,-span3250,0.0),
+            Point3(span3250,-span3250,0.0),
+            Point3(span3250,span3250,0.0),
+            Point3(-span3250,span3250,0.0),
+            Point3(*crossXYZ3250[0]),
+            Point3(*crossXYZ3250[1]))
+        val image3250=MatOfPoint2f(
+            *(base3250.markerCenters+observations3250).toTypedArray())
+        val camera3250=kMatrix(base3250.k)
+        val distortion3250=MatOfDouble()
+        val rotation3250=Mat(3,3,CvType.CV_64F)
+        rotation3250.put(0,0,*base3250.r)
+        val rvec3250=Mat()
+        val tvec3250=Mat(3,1,CvType.CV_64F)
+        tvec3250.put(0,0,*base3250.t)
+        val outputR3250=Mat()
+        val projected3250=MatOfPoint2f()
+        try {
+            Calib3d.Rodrigues(rotation3250,rvec3250)
+            val solved3250=Calib3d.solvePnP(world3250,image3250,
+                camera3250,distortion3250,rvec3250,tvec3250,
+                true,Calib3d.SOLVEPNP_ITERATIVE)
+            if(!solved3250)return null
+            Calib3d.projectPoints(world3250,rvec3250,tvec3250,
+                camera3250,distortion3250,projected3250)
+            val observed3250=image3250.toArray()
+            val predicted3250=projected3250.toArray()
+            val markerError3250=sqrt((0..3).sumOf{
+                val deltaX3250=predicted3250[it].x-observed3250[it].x
+                val deltaY3250=predicted3250[it].y-observed3250[it].y
+                deltaX3250*deltaX3250+deltaY3250*deltaY3250
+            }/4.0)
+            val crossError3250=sqrt((4..5).sumOf{
+                val deltaX3250=predicted3250[it].x-observed3250[it].x
+                val deltaY3250=predicted3250[it].y-observed3250[it].y
+                deltaX3250*deltaX3250+deltaY3250*deltaY3250
+            }/2.0)
+            Calib3d.Rodrigues(rvec3250,outputR3250)
+            val r3250=DoubleArray(9)
+            outputR3250.get(0,0,r3250)
+            val t3250=DoubleArray(3)
+            tvec3250.get(0,0,t3250)
+            val center3250=DoubleArray(3){i3250->
+                -(r3250[i3250]*t3250[0]+
+                    r3250[3+i3250]*t3250[1]+r3250[6+i3250]*t3250[2])
+            }
+            val shift3250=sqrt((0..2).sumOf{i3250->
+                val d3250=center3250[i3250]-base3250.center[i3250]
+                d3250*d3250
+            })
+            if(!markerError3250.isFinite()||markerError3250>1.5||
+                !crossError3250.isFinite()||crossError3250>1.5||
+                shift3250>6.0||center3250.any{!it.isFinite()}||
+                t3250[2]<100||t3250[2]>750)return null
+            return base3250.copy(center=center3250,r=r3250,
+                t=t3250,rmse=markerError3250)
+        } finally {
+            world3250.release();image3250.release();camera3250.release()
+            distortion3250.release();rotation3250.release()
+            rvec3250.release();tvec3250.release();outputR3250.release()
+            projected3250.release()
+        }
+    }
+
     private fun writeJson(zip:ZipOutputStream,name:String,value:JSONObject) {
         zip.putNextEntry(ZipEntry(name))
         zip.write(value.toString(2).toByteArray(Charsets.UTF_8))
@@ -1653,6 +1909,7 @@ internal object Video3dEvidenceReconstructor3250 {
         val allGray=ArrayList<Mat>()
         val allEdges=ArrayList<Mat>()
         val poses=ArrayList<Pose>()
+        var crossAdjustedPoses3250:List<Pose>?=null
         val markerLog=JSONArray()
         val edgeLog=JSONArray()
         val (photometric3250,excludedFrames3250)=if(session.stage3250=="PRECAL")
@@ -1701,6 +1958,15 @@ internal object Video3dEvidenceReconstructor3250 {
                 writeJson(zip,crossSeqPath3250,crossSeq3250)
                 report.put("crossSequenceAuditPath",crossSeqPath3250)
                     .put("crossSequenceAudit",crossSeq3250)
+                val realCrossTrack3250=trackAndCalibrateCrosses3250(
+                    poses,allGray)
+                val trackedCrossPath3250=
+                    "diagnostics/precal_cross_real_lk_tracking.json"
+                writeJson(zip,trackedCrossPath3250,
+                    realCrossTrack3250.audit3250)
+                report.put("trackedCrossesPath",trackedCrossPath3250)
+                    .put("trackedCrosses",realCrossTrack3250.audit3250)
+                crossAdjustedPoses3250=realCrossTrack3250.adjusted3250
                 val transformPath3250=
                     "diagnostics/precal_a4_camera_transforms.json"
                 writeJson(zip,transformPath3250,JSONObject()
@@ -1723,7 +1989,8 @@ internal object Video3dEvidenceReconstructor3250 {
                 .put("reference",if(session.stage3250=="PRECAL")
                     "FOUR_A4_BLACK_SQUARES_150MM" else "IRIS_LANDMARKS_RELATIVE")
             val reconstruction=if(session.stage3250=="PRECAL")
-                estimatePrecal(session,allGray,allEdges,poses,zip)
+                estimatePrecal(session,allGray,allEdges,
+                    crossAdjustedPoses3250?:poses,zip)
             else estimateFace(session,allGray,allEdges)
             if(!session.illuminationCompleted3250) {
                 reconstruction.put("metricAccepted",false)
