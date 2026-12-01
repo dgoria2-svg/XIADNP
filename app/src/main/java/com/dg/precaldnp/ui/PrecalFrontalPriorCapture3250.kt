@@ -9,7 +9,7 @@ import androidx.core.content.FileProvider
 import com.dg.precaldnp.model.PrecalFrontalPrior3250
 import com.dg.precaldnp.model.PrecalFrontalPrior3250.Point3250
 import com.dg.precaldnp.model.ShapeTraceResult
-import com.dg.precaldnp.vision.EdgeMapBuilder3250
+import com.dg.precaldnp.vision.JugoprexFirstCaptureCoreEdgeMap3250
 import com.dg.precaldnp.vision.PrecalFrontMatch3250
 import com.dg.precaldnp.vision.PrecalBilateralReference3250
 import com.dg.precaldnp.vision.TemplateGeometryResult3250
@@ -50,8 +50,6 @@ object PrecalFrontalPriorCapture3250 {
                 "frame_incomplete=true reason=at_least_one_lower_frame_corner_outside_original_photo " +
                 "guidance=reframe_entire_A4_inside_preview")
         }
-        val binary3250=EdgeMapBuilder3250.buildPrecalBinaryFromGray3250(work3250.gray3250,
-            work3250.width3250,work3250.height3250,work3250.invalid3250)
         val origin3250=work3250.metadata3250.getJSONArray("origin_in_measurement_rectified_px")
         val tl3250=geometry3250.markerCentersTarget[0]
         val ppmX3250=geometry3250.pxPerMmMarkersX
@@ -64,14 +62,28 @@ object PrecalFrontalPriorCapture3250 {
         val l3250=x3250(15.0);val r3250=x3250(195.0);val t3250=y3250(190.0);val b3250=y3250(270.0)
         val w3250=r3250-l3250;val h3250=b3250-t3250
         require(w3250>100 && h3250>100)
-        val rawCrop3250=ByteArray(w3250*h3250)
+        // Same Sobel 3x3 extractor as the official Jugoprex FIL, but isolated
+        // to the frontal 180x80 mm ROI. Avoid full-frame FloatArray pyramids
+        // under Android's limited Java heap. Do not alter official FIL.
+        val grayCrop3250=ByteArray(w3250*h3250)
         val invalidCrop3250=ByteArray(w3250*h3250)
         for(y3250 in 0 until h3250) {
-            binary3250.copyInto(rawCrop3250,y3250*w3250,
-            (t3250+y3250)*work3250.width3250+l3250,(t3250+y3250)*work3250.width3250+r3250)
+            work3250.gray3250.copyInto(grayCrop3250,y3250*w3250,
+                (t3250+y3250)*work3250.width3250+l3250,
+                (t3250+y3250)*work3250.width3250+r3250)
             work3250.invalid3250.copyInto(invalidCrop3250,y3250*w3250,
-                (t3250+y3250)*work3250.width3250+l3250,(t3250+y3250)*work3250.width3250+r3250)
+                (t3250+y3250)*work3250.width3250+l3250,
+                (t3250+y3250)*work3250.width3250+r3250)
         }
+        val sobelInput3250=Mat(h3250,w3250,CvType.CV_8UC1)
+        val rawCrop3250=try {
+            sobelInput3250.put(0,0,grayCrop3250)
+            JugoprexFirstCaptureCoreEdgeMap3250.buildFromGrayMat3250(sobelInput3250)
+        } finally {sobelInput3250.release()}
+        require(rawCrop3250.size==w3250*h3250)
+        Log.i("PRECAL_FRONT_EDGE_SOURCE3250",
+            "source=JUGOPREX_SOBEL_3X3 roi=${w3250}x${h3250} "+
+            "invalidPreservedForVeto=true officialFilUnchanged=true")
         // Coordinates follow the four paper markers, not the apparent cross through a lens.
         fun cross3250(xMm3250:Float)=Point3250(
             (tl3250.x+(xMm3250-30)*ppmX3250-origin3250.getDouble(0)-l3250).toFloat(),
