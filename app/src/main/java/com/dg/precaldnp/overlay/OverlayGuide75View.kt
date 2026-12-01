@@ -89,6 +89,7 @@ class OverlayGuide75View @JvmOverloads constructor(
 
     // PRECAL experimental lateral guide, hidden by default in every other screen.
     private var lateralVisible3250=false
+    private var lateralSingle3250=false
     private var lateralLeftX3250=0f
     private var lateralLeftY3250=0f
     private var lateralRightX3250=0f
@@ -123,6 +124,24 @@ class OverlayGuide75View @JvmOverloads constructor(
         lateralRightX3250=rx3250;lateralRightY3250=ry3250
         lateralFraction3250=fraction3250.coerceIn(0f,1f)
         lateralPoseOk3250=poseOk3250
+        lateralSingle3250=false
+        lateralVisible3250=true
+        postInvalidateOnAnimation()
+    }
+
+    /** Display the ONE lateral ring really seen in this frame. Do not
+     * fabricate the missing second ring or a two-ring baseline. */
+    fun setSingleLateralCircleGuide3250(
+        x3250:Float,y3250:Float,fraction3250:Float,poseOk3250:Boolean
+    ) {
+        if(listOf(x3250,y3250,fraction3250).any{!it.isFinite()}) {
+            clearLateralMotionGuide3250()
+            return
+        }
+        lateralLeftX3250=x3250;lateralLeftY3250=y3250
+        lateralFraction3250=fraction3250.coerceIn(0f,1f)
+        lateralPoseOk3250=poseOk3250
+        lateralSingle3250=true
         lateralVisible3250=true
         postInvalidateOnAnimation()
     }
@@ -198,6 +217,19 @@ class OverlayGuide75View @JvmOverloads constructor(
     // No optical or FIL decision reads this overlay.
     private fun drawLateralMotionGuide3250(canvas3250:Canvas) {
         if(!lateralVisible3250)return
+        if(lateralSingle3250) {
+            val cx3250=lateralLeftX3250
+            val cy3250=lateralLeftY3250
+            val r3250=dp3250(19f)
+            lateralEndpoint3250.color=if(lateralPoseOk3250)0xFFF59E0B.toInt()
+                else 0xFFEF4444.toInt()
+            canvas3250.drawCircle(cx3250,cy3250,r3250,lateralEndpoint3250)
+            arcRect3250.set(cx3250-r3250,cy3250-r3250,
+                cx3250+r3250,cy3250+r3250)
+            canvas3250.drawArc(arcRect3250,-90f,
+                360f*lateralFraction3250,false,lateralProgress3250)
+            return
+        }
         lateralTrack3250.color=if(lateralPoseOk3250)0xCC00A5AF.toInt()
             else 0xCCF59E0B.toInt()
         canvas3250.drawLine(lateralLeftX3250,lateralLeftY3250,
