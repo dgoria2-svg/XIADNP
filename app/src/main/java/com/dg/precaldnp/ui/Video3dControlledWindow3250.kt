@@ -567,9 +567,56 @@ internal class Video3dControlledWindow3250(private val stage3250: String) {
                 }
                 if(valid3250)uv3250 else null
             } else null
-            captured3250+=Frame3250(now3250,image3250.imageInfo.timestamp,w3250,h3250,
-                image3250.imageInfo.rotationDegrees,data3250,
-                cameraK3250(image3250,sensorK3250),chroma3250)
+            // Isolated Video3D resolution experiment: shrink stored PRECAL
+            // YUV to 75% on each axis. CameraX analysis, still JPEG and FIL
+            // remain untouched. Keep the camera pinhole K in the NEW pixel grid.
+            val reducedW3250=if(stage3250=="PRECAL")((w3250*3/4)/2)*2 else w3250
+            val reducedH3250=if(stage3250=="PRECAL")((h3250*3/4)/2)*2 else h3250
+            if(reducedW3250<=0||reducedH3250<=0)return
+            val shrink3250=reducedW3250!=w3250||reducedH3250!=h3250
+            val outY3250=if(shrink3250)ByteArray(reducedW3250*reducedH3250).also{dst3250->
+                for(yNew3250 in 0 until reducedH3250) {
+                    val yOld3250=(yNew3250.toLong()*h3250/reducedH3250).toInt()
+                    for(xNew3250 in 0 until reducedW3250) {
+                        val xOld3250=(xNew3250.toLong()*w3250/reducedW3250).toInt()
+                        dst3250[yNew3250*reducedW3250+xNew3250]=
+                            data3250[yOld3250*w3250+xOld3250]
+                    }
+                }
+            }else data3250
+            val outChroma3250=if(shrink3250&&chroma3250!=null) {
+                val oldCw3250=w3250/2
+                val oldCh3250=h3250/2
+                val newCw3250=reducedW3250/2
+                val newCh3250=reducedH3250/2
+                ByteArray(newCw3250*newCh3250*2).also{dst3250->
+                    for(yNew3250 in 0 until newCh3250) {
+                        val yOld3250=(yNew3250.toLong()*oldCh3250/newCh3250).toInt()
+                        for(xNew3250 in 0 until newCw3250) {
+                            val xOld3250=(xNew3250.toLong()*oldCw3250/newCw3250).toInt()
+                            val oldAt3250=(yOld3250*oldCw3250+xOld3250)*2
+                            val newAt3250=(yNew3250*newCw3250+xNew3250)*2
+                            dst3250[newAt3250]=chroma3250[oldAt3250]
+                            dst3250[newAt3250+1]=chroma3250[oldAt3250+1]
+                        }
+                    }
+                }
+            }else chroma3250
+            val originalK3250=cameraK3250(image3250,sensorK3250)
+            val newK3250=originalK3250?.let{k3250->
+                val sx3250=reducedW3250.toDouble()/w3250
+                val sy3250=reducedH3250.toDouble()/h3250
+                // Oriented dimensions swap on 90/270 degrees.
+                val swap3250=((image3250.imageInfo.rotationDegrees%180)+180)%180==90
+                val kx3250=if(swap3250)sy3250 else sx3250
+                val ky3250=if(swap3250)sx3250 else sy3250
+                OrientedIntrinsics3250(
+                    k3250.fx3250*kx3250,k3250.fy3250*ky3250,
+                    k3250.cx3250*kx3250,k3250.cy3250*ky3250)
+            }
+            captured3250+=Frame3250(now3250,image3250.imageInfo.timestamp,
+                reducedW3250,reducedH3250,image3250.imageInfo.rotationDegrees,
+                outY3250,newK3250,outChroma3250)
         }
     }
     fun capturedPrecalFrameCount3250():Int=synchronized(lock3250) {
