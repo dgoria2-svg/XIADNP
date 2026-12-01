@@ -80,6 +80,141 @@ internal object Video3dEvidenceReconstructor3250 {
         return if(m.isFinite())median(a.map{abs(it-m)}) else Double.NaN
     }
 
+
+    /**
+     * Reject only a demonstrated startup luminance transient. Compare raw Y
+     * samples in a central ROI; no histogram remapping of metric evidence.
+     * The remaining sequence must be stable before first-frame exclusion.
+     */
+    private fun precalPhotometricAudit3250(
+        frames3250:List<Video3dControlledWindow3250.Frame3250>
+    ):Pair<JSONObject,Set<Int>> {
+        val means3250=frames3250.map {frame3250->
+            val w3250=frame3250.width3250
+            val h3250=frame3250.height3250
+            var sum3250=0L;var count3250=0
+            for(y3250 in h3250/4 until h3250*3/4 step 8)
+                for(x3250 in w3250/4 until w3250*3/4 step 8) {
+                    sum3250+=frame3250.gray3250[y3250*w3250+x3250].toInt() and 0xff
+                    count3250++
+                }
+            if(count3250>0)sum3250.toDouble()/count3250 else Double.NaN
+        }
+        val stable3250=means3250.drop(1).take(4).filter{it.isFinite()}
+        val reference3250=median(stable3250)
+        val spread3250=if(stable3250.isNotEmpty()&&reference3250>0)
+            (stable3250.maxOrNull()!!-stable3250.minOrNull()!!)/reference3250
+            else Double.POSITIVE_INFINITY
+        val transient3250=frames3250.size>=4&&reference3250.isFinite()&&
+            reference3250>0.0&&spread3250<=0.12&&
+            means3250[0]>reference3250*1.20&&
+            means3250[0]-reference3250>20.0
+        val excluded3250=if(transient3250)setOf(0)else emptySet()
+        val audit3250=JSONObject()
+            .put("method","RAW_Y_CENTRAL_HALF_GRID_STEP8")
+            .put("relativeToMedianOfFollowingFrames",true)
+            .put("referenceMeanY",jsonNumber(reference3250))
+            .put("followingRelativeSpread",jsonNumber(spread3250))
+            .put("firstFrameExposureTransient",transient3250)
+            .put("excludedFromPrecal3dPoseAndTracks",JSONArray().apply{
+                excluded3250.forEach{put(it)}
+            })
+            .put("cameraExposureMetadataAvailable",false)
+            .put("torchPowerChangeProven",false)
+            .put("sourceFrameMeanY",JSONArray().apply{
+                means3250.forEachIndexed{i3250,v3250->
+                    put(JSONObject().put("frameIndex",i3250)
+                        .put("meanY",jsonNumber(v3250))
+                        .put("excludedAsStartTransient",i3250 in excluded3250))
+                }
+            })
+        return audit3250 to excluded3250
+    }
+
+    /**
+     * Independent two-cross consistency in EVERY calibrated camera view.
+     * Camera-axis depth is supposed to vary with pose; paper Z is fixed.
+     * Confidence weights describe independent XY plane residuals only.
+     * Never transform the eyewire or force either cross's camera Z to zero.
+     */
+    private fun precalCrossSequenceAudit3250(
+        poses3250:List<Pose>,raw3250:List<Mat>
+    ):JSONObject {
+        val rows3250=JSONArray()
+        val summary3250=JSONArray()
+        for(side3250 in 0..1) {
+            val world3250=doubleArrayOf(
+                if(side3250==0)-32.5 else 32.5,138.195,0.0)
+            val observations3250=ArrayList<DoubleArray>()
+            var baseCameraDepth3250:Double?=null
+            for(pose3250 in poses3250.sortedBy{it.index}) {
+                val expected3250=project(pose3250,world3250)
+                val observed3250=expected3250?.let{
+                    PrecalCrossAnchoredRimGrid3250.detectPrintedCross3250(
+                        raw3250[pose3250.index],it)
+                }
+                val cameraZ3250=pose3250.r[6]*world3250[0]+
+                    pose3250.r[7]*world3250[1]+pose3250.t[2]
+                if(baseCameraDepth3250==null)baseCameraDepth3250=cameraZ3250
+                val paper3250=observed3250?.let{
+                    paperPointFromPixel3250(pose3250,it.first)
+                }
+                val error3250=if(expected3250!=null&&observed3250!=null)
+                    hypot(observed3250.first.x-expected3250.x,
+                        observed3250.first.y-expected3250.y)
+                    else Double.NaN
+                val confidence3250=observed3250?.second?:Double.NaN
+                val weight3250=if(error3250.isFinite()&&confidence3250.isFinite())
+                    (confidence3250.coerceAtLeast(0.0)/
+                        (confidence3250.coerceAtLeast(0.0)+30.0))/
+                        (1.0+(error3250/5.0)*(error3250/5.0))
+                    else 0.0
+                val dx3250=paper3250?.get(0)?.minus(world3250[0])
+                    ?:Double.NaN
+                val dy3250=paper3250?.get(1)?.minus(world3250[1])
+                    ?:Double.NaN
+                if(weight3250>0.0&&dx3250.isFinite()&&dy3250.isFinite())
+                    observations3250.add(doubleArrayOf(dx3250,dy3250,weight3250))
+                rows3250.put(JSONObject()
+                    .put("side",if(side3250==0)"imageLeft" else "imageRight")
+                    .put("frameIndex",pose3250.index)
+                    .put("observed",observed3250!=null)
+                    .put("expectedPaperZmm",0.0)
+                    .put("cameraAxisDepthMm",cameraZ3250)
+                    .put("cameraAxisDepthChangeFromFirstValidMm",
+                        cameraZ3250-baseCameraDepth3250!!)
+                    .put("reprojectionResidualPx",jsonNumber(error3250))
+                    .put("observedCrossContrast",jsonNumber(confidence3250))
+                    .put("confidenceWeight",weight3250)
+                    .put("observedPaperXResidualMm",jsonNumber(dx3250))
+                    .put("observedPaperYResidualMm",jsonNumber(dy3250)))
+            }
+            val totalWeight3250=observations3250.sumOf{it[2]}
+            summary3250.put(JSONObject()
+                .put("side",if(side3250==0)"imageLeft" else "imageRight")
+                .put("observedFrames",observations3250.size)
+                .put("sumConfidenceWeights",totalWeight3250)
+                .put("weightedMeanPlaneXResidualMm",jsonNumber(
+                    if(totalWeight3250>0)
+                        observations3250.sumOf{it[0]*it[2]}/totalWeight3250
+                    else Double.NaN))
+                .put("weightedMeanPlaneYResidualMm",jsonNumber(
+                    if(totalWeight3250>0)
+                        observations3250.sumOf{it[1]*it[2]}/totalWeight3250
+                    else Double.NaN)))
+        }
+        return JSONObject()
+            .put("method","OBSERVED_PRINTED_CROSSES_ALL_VALID_A4_POSES")
+            .put("referenceFrame","FIXED_A4_PAPER_COORDINATES")
+            .put("cameraDepthChangeIsExpected",true)
+            .put("homographyAppliedTo3dRim",false)
+            .put("poseSource","FOUR_A4_MARKERS_ONLY")
+            .put("weightsAreIndependentDiagnostics",true)
+            .put("appliedCorrectionToRimMm",false)
+            .put("perCrossSummary",summary3250)
+            .put("observations",rows3250)
+    }
+
     private fun writeJson(zip:ZipOutputStream,name:String,value:JSONObject) {
         zip.putNextEntry(ZipEntry(name))
         zip.write(value.toString(2).toByteArray(Charsets.UTF_8))
@@ -1520,6 +1655,9 @@ internal object Video3dEvidenceReconstructor3250 {
         val poses=ArrayList<Pose>()
         val markerLog=JSONArray()
         val edgeLog=JSONArray()
+        val (photometric3250,excludedFrames3250)=if(session.stage3250=="PRECAL")
+            precalPhotometricAudit3250(session.frames3250)
+            else JSONObject().put("mode","FACE_UNCHANGED") to emptySet<Int>()
         try {
             for((i,frame) in session.frames3250.withIndex()) {
                 val img=oriented(frame)
@@ -1534,8 +1672,9 @@ internal object Video3dEvidenceReconstructor3250 {
                     val marks=detectMarkers(img)
                     val pose=if(marks.size==4)solvePose(i,marks,frame,img.cols(),img.rows())
                         else null
-                    if(pose!=null)poses.add(pose)
+                    if(pose!=null&&i !in excludedFrames3250)poses.add(pose)
                     markerLog.put(JSONObject().put("frameIndex",i)
+                        .put("excludedAsPhotometricTransient",i in excludedFrames3250)
                         .put("markerCount",marks.size)
                         .put("metricPose",pose!=null)
                         .put("cameraPaperMm",if(pose!=null) JSONArray()
@@ -1553,6 +1692,15 @@ internal object Video3dEvidenceReconstructor3250 {
                 }
             }
             if(session.stage3250=="PRECAL") {
+                val photometricPath3250="diagnostics/precal_photometric_stability.json"
+                writeJson(zip,photometricPath3250,photometric3250)
+                report.put("photometricStabilityPath",photometricPath3250)
+                    .put("photometricStability",photometric3250)
+                val crossSeq3250=precalCrossSequenceAudit3250(poses,allGray)
+                val crossSeqPath3250="diagnostics/precal_cross_sequence_plane_audit.json"
+                writeJson(zip,crossSeqPath3250,crossSeq3250)
+                report.put("crossSequenceAuditPath",crossSeqPath3250)
+                    .put("crossSequenceAudit",crossSeq3250)
                 val transformPath3250=
                     "diagnostics/precal_a4_camera_transforms.json"
                 writeJson(zip,transformPath3250,JSONObject()
