@@ -1936,8 +1936,11 @@ internal object Video3dEvidenceReconstructor3250 {
                     project(first,doubleArrayOf(x3250,y3250,z3250))
                 }
             val gridSelectionOverlay3250=
-                PrecalVideo3dRgbEvidenceSeeds3250.overlay3250(
-                    raw[first.index],gridEyesExperimental3250)
+                PrecalVideo3dRgbEvidenceSeeds3250.renderVisibleGrid3250(
+                    raw[first.index],evidenceMask3250,gridEyesExperimental3250
+                ) {x3250,y3250,z3250->
+                    project(first,doubleArrayOf(x3250,y3250,z3250))
+                }
             try {
                 writePng(zip3250,
                     "diagnostics/precal_dense_grid_selected_rgb.png",
@@ -2038,6 +2041,11 @@ internal object Video3dEvidenceReconstructor3250 {
                     .put("lkTracksPassingThreeViewChecks",tracked3250)
                     .put("triangulatedPointCount",valid3250))
             }
+            out.put("denseGridVisibleProofPath",
+                "diagnostics/precal_dense_grid_selected_rgb.png")
+                .put("gridSelectionDefinition",
+                    "A4_2MM_HORIZONTAL_LINES_REAL_RGB_MASK_INTERSECTIONS")
+                .put("gridSelectionUsesMaskCrossings",true)
             val gridPointFile3250=
                 "diagnostics/precal_dense_horizontal_depth_points.json"
             writeJson(zip3250,gridPointFile3250,JSONObject()
