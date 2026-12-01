@@ -56,8 +56,8 @@ internal class Video3dControlledWindow3250(private val stage3250: String) {
 
         private const val DURATION_MS3250=1000L
         private const val MAX_FRAMES3250=36
-        private const val MAX_PRECAL_FRAMES3250=24
-        private const val PRECAL_SAMPLE_SPACING_MS3250=600L
+        private const val MAX_PRECAL_FRAMES3250=18
+        private const val PRECAL_SAMPLE_SPACING_MS3250=60L
         private val writer3250=Executors.newSingleThreadExecutor { job3250 ->
             Thread(job3250,"DNPxIA-Video3D-Audit").apply { isDaemon=true }
         }
@@ -571,6 +571,9 @@ internal class Video3dControlledWindow3250(private val stage3250: String) {
                 image3250.imageInfo.rotationDegrees,data3250,
                 cameraK3250(image3250,sensorK3250),chroma3250)
         }
+    }
+    fun capturedPrecalFrameCount3250():Int=synchronized(lock3250) {
+        if(stage3250=="PRECAL")captured3250.size else 0
     }
     fun latestPrecalFrameForGuide3250():Frame3250?=synchronized(lock3250) {
         if(running3250&&stage3250=="PRECAL")captured3250.lastOrNull() else null
