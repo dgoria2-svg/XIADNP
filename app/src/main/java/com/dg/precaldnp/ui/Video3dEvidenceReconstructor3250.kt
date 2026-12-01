@@ -1448,6 +1448,60 @@ internal object Video3dEvidenceReconstructor3250 {
                 }))
         }
         val nearest3250=accepted3250.maxByOrNull{it.z}
+        // The possible contact point determines ONE physical horizontal
+        // paper-grid row. Keep the same row for the entire X-Z curve; never
+        // mix top and bottom rim surfaces just to complete the profile.
+        val contactLine3250=nearest3250?.let {origin3250->
+            val onLine3250=accepted3250.filter {
+                it.rowIndex==origin3250.rowIndex
+            }
+            val byX3250=onLine3250.groupBy{it.xIndex}
+                .toSortedMap()
+            val spine3250=byX3250.values.mapNotNull{
+                it.maxByOrNull{p3250->p3250.z}
+            }
+            val center3250=spine3250.filter{abs(it.x)<=15.0}
+            val temporalLeft3250=spine3250.filter{it.x<=-40.0}
+            val temporalRight3250=spine3250.filter{it.x>=45.0}
+            fun possibleAngle3250(end3250:List<Sample3250>):Double {
+                if(center3250.size<2||end3250.size<2)
+                    return Double.NaN
+                val dx3250=abs(median(end3250.map{it.x})-
+                    median(center3250.map{it.x}))
+                val dz3250=abs(median(end3250.map{it.z})-
+                    median(center3250.map{it.z}))
+                return if(dx3250>=15.0)
+                    Math.toDegrees(kotlin.math.atan2(dz3250,dx3250))
+                else Double.NaN
+            }
+            val left3250=possibleAngle3250(temporalLeft3250)
+            val right3250=possibleAngle3250(temporalRight3250)
+            JSONObject()
+                .put("status",if(left3250.isFinite()&&right3250.isFinite())
+                    "SAME_HORIZONTAL_ROW_BOTH_SIDES_AVAILABLE"
+                    else "INSUFFICIENT_SAME_HORIZONTAL_ROW_EVIDENCE")
+                .put("sourceClosestToPaperPointId",origin3250.id)
+                .put("physicalPaperGridYmm",paperCrossY3250+
+                    origin3250.rowIndex*rowStep3250)
+                .put("distinctXColumnsOnSameRow",spine3250.size)
+                .put("bridgeColumnCount",center3250.size)
+                .put("temporalLeftColumnCount",temporalLeft3250.size)
+                .put("temporalRightColumnCount",temporalRight3250.size)
+                .put("leftCandidateAngleDeg",jsonNumber(left3250))
+                .put("rightCandidateAngleDeg",jsonNumber(right3250))
+                .put("meanCandidateAngleDeg",jsonNumber(
+                    if(left3250.isFinite()&&right3250.isFinite())
+                        (left3250+right3250)/2.0 else Double.NaN))
+                .put("measuredPhysicalSurfaceVerified",false)
+                .put("metricAngleAuthority",false)
+                .put("allXYZOnReferenceLine",JSONArray().apply{
+                    onLine3250.sortedBy{it.x}.forEach{p3250->
+                        put(JSONObject().put("pointId",p3250.id)
+                            .put("xMm",p3250.x).put("yMm",p3250.y)
+                            .put("zMm",p3250.z))
+                    }
+                })
+        }
         return JSONObject()
             .put("status",if(accepted3250.isNotEmpty())
                 "REAL_XYZ_GRID_OBSERVED" else "NO_VALID_DEPTH_OBSERVATIONS")
@@ -1466,6 +1520,8 @@ internal object Video3dEvidenceReconstructor3250 {
                     .put("xMm",it.x).put("yMm",it.y).put("zMm",it.z)}
                     ?:JSONObject.NULL)
             .put("paperContactProven",false)
+            .put("paperAlignedCurveThroughClosestObservedPoint",
+                contactLine3250?:JSONObject().put("status","NO_CONTACT_CANDIDATE"))
             .put("thicknessProven",false)
             .put("surfaceIdentityProven",false)
             .put("crossSectionPhysicalThicknessInferenceAllowed",false)
@@ -1961,12 +2017,33 @@ internal object Video3dEvidenceReconstructor3250 {
                     allowedMid3250.release()
                 }
             }
+            val perEyeGridSummary3250=JSONArray()
+            for(side3250 in 0..1) {
+                val eye3250=gridEyesExperimental3250[side3250]
+                val sideName3250=if(side3250==0)"imageLeft" else "imageRight"
+                val tracked3250=(0 until griddedPoints3250.length()).count{
+                    griddedPoints3250.optJSONObject(it)
+                        ?.optString("eyeImageSide")==sideName3250
+                }
+                val valid3250=(0 until griddedPoints3250.length()).count{
+                    val p3250=griddedPoints3250.optJSONObject(it)
+                    p3250?.optString("eyeImageSide")==sideName3250 &&
+                        p3250.optBoolean("geometryTriangulated",false)
+                }
+                perEyeGridSummary3250.put(JSONObject()
+                    .put("eyeImageSide",sideName3250)
+                    .put("gridSelectedRealRgbCorners",
+                        eye3250.observedBoundary3250.size)
+                    .put("lkTracksPassingThreeViewChecks",tracked3250)
+                    .put("triangulatedPointCount",valid3250))
+            }
             val gridPointFile3250=
                 "diagnostics/precal_dense_horizontal_depth_points.json"
             writeJson(zip3250,gridPointFile3250,JSONObject()
                 .put("points",griddedPoints3250)
                 .put("source","REAL_RGB_GRID_SELECTED_THREE_VIEW_LK")
                 .put("independentOfBaseline",true)
+                .put("perEyeSummary",perEyeGridSummary3250)
                 .put("physicalThicknessProven",false))
             out.put("denseGridPointEvidencePath",gridPointFile3250)
             val depthGrid3250=denseHorizontalDepthGridAudit3250(
