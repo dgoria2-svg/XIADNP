@@ -881,10 +881,16 @@ class StillCaptureActivity : ComponentActivity() {
             fun raw3250(x3250:Double,y3250:Double):Pair<Float,Float> =
                 when(rotation3250) {
                     0 -> x3250.toFloat() to y3250.toFloat()
-                    90 -> y3250.toFloat() to (image3250.height-x3250).toFloat()
-                    180 -> (image3250.width-x3250).toFloat() to
-                        (image3250.height-y3250).toFloat()
-                    270 -> (image3250.width-y3250).toFloat() to x3250.toFloat()
+                    // Circle pixels belong to the DOWNSAMPLED oriented frame.
+                    // Undo rotation using its own dimensions, never ImageProxy
+                    // dimensions: that mismatch appears as horizontal displacement
+                    // on the portrait preview at 90/270 degrees.
+                    90 -> y3250.toFloat() to
+                        (sampledFrame3250.height3250-x3250).toFloat()
+                    180 -> (sampledFrame3250.width3250-x3250).toFloat() to
+                        (sampledFrame3250.height3250-y3250).toFloat()
+                    270 -> (sampledFrame3250.width3250-y3250).toFloat() to
+                        x3250.toFloat()
                     else -> x3250.toFloat() to y3250.toFloat()
                 }
             // Map only circles ACTUALLY observed; no NaN or fabricated endpoint.
