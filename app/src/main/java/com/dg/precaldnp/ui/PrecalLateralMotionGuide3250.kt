@@ -10,13 +10,14 @@ import kotlin.math.max
 
 /**
  * PRECAL only. Real camera translation comes from metric A4 solvePnP,
- * NOT from Hough screen motion. Both printed lateral rings must be observed.
+ * NOT from Hough screen motion. Lateral circles are optional visual anchors;
+ * four detected A4 markers remain mandatory for metric translation.
  * Experimental diagnostic; never alters the official FIL/OMA metrics.
  */
 internal class PrecalLateralMotionGuide3250 {
     companion object {
-        const val TARGET_LATERAL_MM3250=18.0
-        const val MAX_WINDOW_MS3250=14000L
+        const val TARGET_LATERAL_MM3250=10.0
+        const val MAX_WINDOW_MS3250=8000L
         private const val SAMPLE_INTERVAL_MS3250=120L
         private const val MAX_VERTICAL_MM3250=8.0
         private const val MAX_DEPTH_CHANGE_MM3250=18.0
@@ -51,10 +52,10 @@ internal class PrecalLateralMotionGuide3250 {
         origin3250=null
         validPairs3250=0;lost3250=0;consecutivePassed3250=0
         reached3250=false;maxValidX3250=0.0;maxLeftMm3250=0.0
-        finalReason3250="WAIT_EITHER_LATERAL_CIRCLE_AND_A4"
+        finalReason3250="WAIT_A4_POSE_OPTIONAL_LATERAL_CIRCLE"
         trace3250=JSONArray()
         Log.i(TAG3250,"phase=START stage=PRECAL targetMm=$TARGET_LATERAL_MM3250 "+
-            "windowMs=$MAX_WINDOW_MS3250 completion=LEFT_AND_RIGHT_METRIC_BASELINE_OR_TIMEOUT source=AT_LEAST_ONE_HOUGH_LATERAL_CIRCLE_AND_A4_PNP "+
+            "windowMs=$MAX_WINDOW_MS3250 completion=EITHER_DIRECTION_SHORT_BASELINE_OR_TIMEOUT source=A4_PNP_OPTIONAL_HOUGH_LATERAL_CIRCLE "+
             "translateNotRotate=true officialFilUnchanged=true")
     }
 
@@ -82,13 +83,12 @@ internal class PrecalLateralMotionGuide3250 {
         if(obs3250==null) {
             lost3250++
             consecutivePassed3250=0
-            finalReason3250="A4_POSE_OR_BOTH_LATERAL_CIRCLES_MISSING"
+            finalReason3250="A4_POSE_MISSING"
             return@synchronized Update3250(null,null,
-                ((maxValidX3250.coerceAtMost(TARGET_LATERAL_MM3250)+
-                    maxLeftMm3250.coerceAtMost(TARGET_LATERAL_MM3250))/
-                    (2.0*TARGET_LATERAL_MM3250)).toFloat(),
+                (kotlin.math.max(maxValidX3250,maxLeftMm3250)/
+                    TARGET_LATERAL_MM3250).coerceIn(0.0,1.0).toFloat(),
                 0.0,0.0,0.0,0.0,false,false,false,finalReason3250,
-                "Precal 3D: mantené 4 cuadrados A4 y al menos un círculo lateral visibles")
+                "Precal 3D: mantené los cuatro cuadrados A4 visibles")
         }
         validPairs3250++
         val base3250=origin3250
@@ -105,32 +105,30 @@ internal class PrecalLateralMotionGuide3250 {
             if(dx3250>maxValidX3250)maxValidX3250=dx3250
             if(-dx3250>maxLeftMm3250)maxLeftMm3250=-dx3250
         }
-        val bothSides3250=maxValidX3250>=TARGET_LATERAL_MM3250 &&
-            maxLeftMm3250>=TARGET_LATERAL_MM3250
+        val oneSide3250=kotlin.math.max(maxValidX3250,maxLeftMm3250)>=TARGET_LATERAL_MM3250
         val reason3250=when {
             !valid3250 && rot3250>MAX_CAMERA_ROT_DEG3250 -> "EXCESSIVE_CAMERA_ROTATION"
             !valid3250 && abs(dy3250)>MAX_VERTICAL_MM3250 -> "VERTICAL_DRIFT"
             !valid3250 -> "DISTANCE_DRIFT"
-            !bothSides3250 -> "COMPLETE_BOTH_LATERAL_SIDES"
-            else -> "BILATERAL_LATERAL_TARGET_MET"
+            !oneSide3250 -> "SHORT_LATERAL_SWEEP_IN_PROGRESS"
+            else -> "SINGLE_SIDE_LATERAL_TARGET_MET"
         }
-        consecutivePassed3250=if(reason3250=="BILATERAL_LATERAL_TARGET_MET")
+        consecutivePassed3250=if(reason3250=="SINGLE_SIDE_LATERAL_TARGET_MET")
             consecutivePassed3250+1 else 0
         reached3250=consecutivePassed3250>=2 && validPairs3250>=4
-        finalReason3250=if(reached3250)"BILATERAL_GUIDED_BASELINE_CONFIRMED" else reason3250
-        val progress3250=((maxValidX3250.coerceAtMost(TARGET_LATERAL_MM3250)+
-            maxLeftMm3250.coerceAtMost(TARGET_LATERAL_MM3250))/
-            (2.0*TARGET_LATERAL_MM3250)).toFloat()
+        finalReason3250=if(reached3250)"SHORT_LATERAL_BASELINE_CONFIRMED" else reason3250
+        val progress3250=(kotlin.math.max(maxValidX3250,maxLeftMm3250)/
+            TARGET_LATERAL_MM3250).coerceIn(0.0,1.0).toFloat()
         val hint3250=when(reason3250) {
             "EXCESSIVE_CAMERA_ROTATION" -> "Reorientá el teléfono hacia el A4; movelo lateralmente"
             "VERTICAL_DRIFT" -> "Barré de lado sin subir ni bajar el teléfono"
             "DISTANCE_DRIFT" -> "Conservá la distancia inicial al A4"
             else -> when {
-                reached3250 -> "Precal 3D: ambos lados verificados"
-                maxLeftMm3250<TARGET_LATERAL_MM3250 ->
-                    "Barré a la izquierda: %.1f / %.0f mm".format(
+                reached3250 -> "Precal 3D: barrido corto verificado"
+                maxLeftMm3250>maxValidX3250 ->
+                    "Seguí a la izquierda: %.1f / %.0f mm".format(
                         java.util.Locale.US,maxLeftMm3250,TARGET_LATERAL_MM3250)
-                else -> "Barré a la derecha: %.1f / %.0f mm".format(
+                else -> "Barrido corto lateral: %.1f / %.0f mm".format(
                     java.util.Locale.US,maxValidX3250,TARGET_LATERAL_MM3250)
             }
         }
@@ -156,11 +154,12 @@ internal class PrecalLateralMotionGuide3250 {
         active3250=false
         JSONObject()
             .put("stage","PRECAL")
-            .put("mode","EITHER_LATERAL_CIRCLE_HOUGH_A4_PNP_BILATERAL_SWEEP")
+            .put("mode","A4_PNP_SHORT_SINGLE_DIRECTION_LATERAL_SWEEP")
+            .put("lateralCirclesMandatory",false)
             .put("initialHeightSource","CENTRAL_100MM_CIRCLE_BEFORE_SWEEP")
             .put("centerCircleRequiredDuringSweep",false)
-            .put("requiredTransverseTranslationMm",2.0*TARGET_LATERAL_MM3250)
-            .put("requiredOffsetEachSideMm",TARGET_LATERAL_MM3250)
+            .put("requiredTransverseTranslationMm",TARGET_LATERAL_MM3250)
+            .put("eitherDirectionAccepted",true)
             .put("maxWindowMs",MAX_WINDOW_MS3250)
             .put("pairedCirclePoseSamples",validPairs3250)
             .put("missingCircleOrPoseSamples",lost3250)
@@ -168,7 +167,7 @@ internal class PrecalLateralMotionGuide3250 {
             .put("maximumVerifiedRightTranslationMm",maxValidX3250)
             .put("maximumVerifiedLeftTranslationMm",maxLeftMm3250)
             .put("lastReason",finalReason3250)
-            .put("qualityGates","abs(dy)<=8mm;abs(dz)<=18mm;rotation<=20deg;both_offsets_18mm;two_consecutive_passing_poses")
+            .put("qualityGates","abs(dy)<=8mm;abs(dz)<=18mm;rotation<=20deg;one_offset_10mm;two_consecutive_passing_poses")
             .put("actualDepthZValidated",false)
             .put("opticalMeasurementAuthority",false)
             .put("observations",trace3250)
