@@ -128,8 +128,8 @@ internal object PrecalVideo3dRgbEvidenceSeeds3250 {
     fun observe3250(
         image3250:Mat,
         mask3250:Video3dControlledWindow3250.PrecalRgbEvidenceMask3250,
-        projectA43250:(Double,Double,Double)->Point?,
-        selectOnGrid3250:Boolean=false
+        selectOnGrid3250:Boolean=false,
+        projectA43250:(Double,Double,Double)->Point?
     ):List<Eye3250> {
         return (0..1).map { side3250 ->
             val allowed3250=allowedForView3250(
