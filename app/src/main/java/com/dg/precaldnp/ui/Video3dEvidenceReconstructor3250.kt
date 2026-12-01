@@ -411,8 +411,8 @@ internal object Video3dEvidenceReconstructor3250 {
             Point3(span3250,-span3250,0.0),
             Point3(span3250,span3250,0.0),
             Point3(-span3250,span3250,0.0),
-            Point3(*crossXYZ3250[0]),
-            Point3(*crossXYZ3250[1]))
+            Point3(crossXYZ3250[0][0],crossXYZ3250[0][1],crossXYZ3250[0][2]),
+            Point3(crossXYZ3250[1][0],crossXYZ3250[1][1],crossXYZ3250[1][2]))
         val image3250=MatOfPoint2f(
             *(base3250.markerCenters+observations3250).toTypedArray())
         val camera3250=kMatrix(base3250.k)
