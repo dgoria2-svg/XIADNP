@@ -1469,10 +1469,11 @@ class StillCaptureActivity : ComponentActivity() {
                 "source=SELECTED_FRONT_EXPOSURE uri=${front3250.uri3250} fallback=false")
             PrecalFrontalPriorCapture3250.create3250(
                 this,front3250.uri3250,front3250.geometry3250,shapeTrace,
-                onVideo3dMask3250={mask3250,w3250,h3250,ppm3250,cx3250,cy3250->
+                onVideo3dMask3250={mask3250,w3250,h3250,ppm3250,cx3250,cy3250,filContours3250->
                     precalVideo3dPendingExport3250?.precalRgbEvidenceMask3250=
                         Video3dControlledWindow3250.PrecalRgbEvidenceMask3250(
-                            mask3250,w3250,h3250,ppm3250,cx3250,cy3250)
+                            mask3250,w3250,h3250,ppm3250,cx3250,cy3250,
+                            filContours3250)
                 }
             )?.copy(fullPhotoGeometry3250=geometry3250)
         }
