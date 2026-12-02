@@ -1911,6 +1911,9 @@ internal object Video3dEvidenceReconstructor3250 {
         val perEyeAccepted3250=ArrayList<List<Hit>>(2)
         val perEyeFilBand3250=ArrayList<List<Hit>>(2)
         val filBandAudits3250=JSONArray()
+        val innerHalfMask3250=observedInnerHalfMask3250(evidenceMask3250)
+        val perEyeInnerHalf3250=ArrayList<List<Hit>>(2)
+        val innerHalfPointAudits3250=JSONArray()
         val perEyeMultiview3250=ArrayList<List<Hit>>(2)
         val multiViewAudits3250=JSONArray()
         val arrays=ArrayList<JSONArray>()
@@ -1967,6 +1970,27 @@ internal object Video3dEvidenceReconstructor3250 {
                 } else emptyList()
                 val hit=triangle(first,last,mid,t)
                 perEyeAccepted3250.add(hit)
+                // New active selector: ray-wise INNER half of observed source
+                // RGB mask. No FIL geometry, no invented edge, no change to
+                // XYZ. Strictly reuse triangulated RGB correspondences.
+                val innerHalfHits3250=hit.filter {h3250->
+                    inObservedInnerHalf3250(evidenceMask3250,innerHalfMask3250,
+                        h3250.xyzPaperMm)
+                }
+                perEyeInnerHalf3250.add(innerHalfHits3250)
+                innerHalfPointAudits3250.put(JSONObject()
+                    .put("side",if(i==0)"imageLeft" else "imageRight")
+                    .put("originalXYZCount",hit.size)
+                    .put("innerHalfXYZCount",innerHalfHits3250.size)
+                    .put("sourceMaskPixelCount",
+                        innerHalfMask3250.countsByEye3250[i])
+                    .put("sourceInnerHalfPixelCount",
+                        innerHalfMask3250.selectedByEye3250[i])
+                    .put("validTwoDegreeSectors",
+                        innerHalfMask3250.validSectorsByEye3250[i])
+                    .put("acceptedSourceTrackIndices",JSONArray().apply {
+                        innerHalfHits3250.forEach{put(it.sourceTrackIndex)}
+                    }))
                 // Do not re-track or re-triangulate: the SAME measured XYZ
                 // points must be compared with and without the physical FIL
                 // exterior band. Both FIL and source RGB mask are in the
@@ -2430,6 +2454,45 @@ internal object Video3dEvidenceReconstructor3250 {
                 perEyeFilBand3250.getOrElse(0){emptyList()},
                 perEyeFilBand3250.getOrElse(1){emptyList()},
                 paperSeparationGateMm3250,crossDepth3250)
+            val innerHalfPanorama3250=panoramicAudit3250(
+                perEyeInnerHalf3250.getOrElse(0){emptyList()},
+                perEyeInnerHalf3250.getOrElse(1){emptyList()},
+                paperSeparationGateMm3250,crossDepth3250)
+            val innerLeftAngle3250=innerHalfPanorama3250.optDouble(
+                "leftApparentAngleDeg",Double.NaN)
+            val innerRightAngle3250=innerHalfPanorama3250.optDouble(
+                "rightApparentAngleDeg",Double.NaN)
+            val innerMeanAngle3250=innerHalfPanorama3250.optDouble(
+                "meanApparentAngleDeg",Double.NaN)
+            val innerHalfAngleValid3250=innerLeftAngle3250.isFinite()&&
+                innerRightAngle3250.isFinite()&&innerMeanAngle3250.isFinite()
+            val innerHalfAngleStatus3250=if(innerHalfAngleValid3250)
+                "EXPERIMENTAL_INNER_HALF_MASK_ANGLE_CANDIDATE"
+                else "INSUFFICIENT_INNER_HALF_MASK_3D_SUPPORT"
+            val innerHalfReport3250=JSONObject()
+                .put("selection","INNER_50_PERCENT_PER_TWO_DEGREE_RADIAL_SECTOR")
+                .put("FIL_USED_FOR_SELECTION",false)
+                .put("source","ACTUAL_FRONT_RGB_MASK_ONLY")
+                .put("crossPaperCoordinatesMm",
+                    JSONArray().put(72.5).put(230.0)
+                        .put(137.5).put(230.0))
+                .put("allRim3dPointsPreserved",true)
+                .put("pointAudit",innerHalfPointAudits3250)
+                .put("activePanorama",innerHalfPanorama3250)
+                .put("status",innerHalfAngleStatus3250)
+                .put("metricAuthority",false)
+            val innerHalfPath3250=
+                "diagnostics/precal_inner_half_mask_panorama.json"
+            writeJson(zip3250,innerHalfPath3250,innerHalfReport3250)
+            val innerHalfImage3250=renderInnerHalfMask3250(
+                evidenceMask3250,innerHalfMask3250,perEyeAccepted3250,
+                perEyeInnerHalf3250)
+            val innerHalfImagePath3250=
+                "diagnostics/precal_inner_half_mask_accepted.png"
+            try {writePng(zip3250,innerHalfImagePath3250,innerHalfImage3250)}
+            finally {innerHalfImage3250.release()}
+            out.put("innerHalfMaskAuditPath",innerHalfPath3250)
+                .put("innerHalfMaskImagePath",innerHalfImagePath3250)
             val filBandAvailable3250=
                 evidenceMask3250.fittedFilContours3250.size==2
             val filBandLeft3250=perEyeFilBand3250.getOrElse(0){emptyList()}
@@ -2560,21 +2623,24 @@ internal object Video3dEvidenceReconstructor3250 {
                 .put("role","AUDIT_ONLY_NOT_ACTIVE_PANORAMA")
                 .put("panorama",panorama3250))
             val activePanorama3250=JSONObject()
-                .put("source","EXPERIMENTAL_FIL_EXTERNAL_0_TO_1MM_AND_RGB_MASK")
-                .put("status",filBandAngleStatus3250)
-                .put("angleCalculated",filBandAngleValid3250)
-                .put("leftAngleDeg",jsonNumber(if(filBandAngleValid3250)
-                    bandLeftAngle3250 else Double.NaN))
-                .put("rightAngleDeg",jsonNumber(if(filBandAngleValid3250)
-                    bandRightAngle3250 else Double.NaN))
-                .put("meanAngleDeg",jsonNumber(if(filBandAngleValid3250)
-                    bandMeanAngle3250 else Double.NaN))
+                .put("source","EXPERIMENTAL_INNER_HALF_RGB_MASK_NO_FIL")
+                .put("status",innerHalfAngleStatus3250)
+                .put("angleCalculated",innerHalfAngleValid3250)
+                .put("leftAngleDeg",jsonNumber(if(innerHalfAngleValid3250)
+                    innerLeftAngle3250 else Double.NaN))
+                .put("rightAngleDeg",jsonNumber(if(innerHalfAngleValid3250)
+                    innerRightAngle3250 else Double.NaN))
+                .put("meanAngleDeg",jsonNumber(if(innerHalfAngleValid3250)
+                    innerMeanAngle3250 else Double.NaN))
                 .put("leftOriginal3dPoints",perEyeAccepted3250[0].size)
                 .put("rightOriginal3dPoints",perEyeAccepted3250[1].size)
-                .put("leftBand3dPoints",filBandLeft3250.size)
-                .put("rightBand3dPoints",filBandRight3250.size)
-                .put("perEyeDepthQualified",filBandPanorama3250)
+                .put("leftSelected3dPoints",
+                    perEyeInnerHalf3250.getOrElse(0){emptyList()}.size)
+                .put("rightSelected3dPoints",
+                    perEyeInnerHalf3250.getOrElse(1){emptyList()}.size)
+                .put("perEyeDepthQualified",innerHalfPanorama3250)
                 .put("legacyBaselineUsedAsFallback",false)
+                .put("FIL_USED_FOR_SELECTION",false)
                 .put("metricAuthority",false)
             writeJson(zip3250,panoramaFile3250,activePanorama3250)
             out.put("panoramicBridgeApex",activePanorama3250)
@@ -2608,6 +2674,7 @@ internal object Video3dEvidenceReconstructor3250 {
                 .put("crossDepthControl",crossDepth3250)
                 .put("panoramaBridgeApex",activePanorama3250)
                 .put("unfilteredPanoramaForComparisonOnly",panorama3250)
+                .put("oldFilOneMmPanoramaForComparisonOnly",filBandPanorama3250)
                 .put("faceTransferFrame",JSONObject()
                     .put("status","A4_COORDINATES_READY_FACE_RIGID_REGISTRATION_PENDING")
                     .put("xAxis","PAPER_X_RIGHT_MM_FROM_FOUR_SQUARE_CENTER")
