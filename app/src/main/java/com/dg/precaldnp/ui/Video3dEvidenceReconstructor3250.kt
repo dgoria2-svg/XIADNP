@@ -1867,8 +1867,26 @@ internal object Video3dEvidenceReconstructor3250 {
                     }
                 } finally {filContour3250?.release()}
                 perEyeFilBand3250.add(filteredHit3250)
+                // Repeated features within one small physical area should
+                // not be mistaken for independent temporal support. Report
+                // 2mm grid occupancy; do NOT delete true observations here.
+                fun cellCounts3250(points3250:List<Hit>)=
+                    points3250.groupingBy{h3250->
+                        val xyz3250=h3250.xyzPaperMm
+                        kotlin.math.floor(xyz3250[0]/2.0).toInt() to
+                            kotlin.math.floor(xyz3250[1]/2.0).toInt()
+                    }.eachCount()
+                val baseCells3250=cellCounts3250(hit)
+                val bandCells3250=cellCounts3250(filteredHit3250)
                 filBandAudits3250.put(JSONObject()
                     .put("eyeImageSide",if(i==0)"imageLeft" else "imageRight")
+                    .put("baselineUniqueSpatialCells2mm",baseCells3250.size)
+                    .put("bandUniqueSpatialCells2mm",bandCells3250.size)
+                    .put("baselineMaxPointsPer2mmCell",
+                        baseCells3250.values.maxOrNull()?:0)
+                    .put("bandMaxPointsPer2mmCell",
+                        bandCells3250.values.maxOrNull()?:0)
+                    .put("spatialCellsOnlyDiagnosticNoAutomaticDedup",true)
                     .put("filContourRegistered",
                         filContourPoints3250!=null&&filContourPoints3250.size>=16)
                     .put("filContourVertexCount",filContourPoints3250?.size?:0)
