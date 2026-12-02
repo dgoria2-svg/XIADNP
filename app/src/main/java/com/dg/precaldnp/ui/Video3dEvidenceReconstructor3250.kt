@@ -1338,6 +1338,80 @@ internal object Video3dEvidenceReconstructor3250 {
             inMask3250&&inBand3250,status3250)
     }
 
+    /**
+     * Source-mask visualization for the experimental band. Filled white
+     * pixels are the ORIGINAL frontal evidence. Cyan is the registered FIL,
+     * green is the approx 1 mm exterior band intersected with that mask.
+     * Actual triangulated accepted/rejected XYZ are marked at their
+     * millimetric XY positions. This PNG never feeds a detector.
+     */
+    private fun renderFilBandAudit3250(
+        mask3250:Video3dControlledWindow3250.PrecalRgbEvidenceMask3250,
+        hits3250:List<List<Hit>>,filtered3250:List<List<Hit>>
+    ):Mat {
+        val src3250=Mat(mask3250.height3250,mask3250.width3250,CvType.CV_8UC1)
+        src3250.put(0,0,mask3250.pixels3250)
+        val out3250=Mat()
+        Imgproc.cvtColor(src3250,out3250,Imgproc.COLOR_GRAY2BGR)
+        val filled3250=Mat.zeros(src3250.size(),CvType.CV_8UC1)
+        val expanded3250=Mat()
+        val exterior3250=Mat()
+        val allowedBand3250=Mat()
+        val r3250=kotlin.math.ceil(mask3250.pxPerMm3250.toDouble())
+            .toInt().coerceAtLeast(1)
+        val kernel3250=Imgproc.getStructuringElement(
+            Imgproc.MORPH_ELLIPSE,
+            Size((r3250*2+1).toDouble(),(r3250*2+1).toDouble()))
+        val polygons3250=ArrayList<MatOfPoint>()
+        try {
+            for(poly3250 in mask3250.fittedFilContours3250) {
+                val contour3250=MatOfPoint(*poly3250.map{p3250->
+                    Point(p3250[0].toDouble(),p3250[1].toDouble())
+                }.toTypedArray())
+                polygons3250.add(contour3250)
+            }
+            if(polygons3250.size==2) {
+                Imgproc.fillPoly(filled3250,polygons3250,
+                    org.opencv.core.Scalar(255.0))
+                Imgproc.dilate(filled3250,expanded3250,kernel3250)
+                Core.subtract(expanded3250,filled3250,exterior3250)
+                Core.bitwise_and(exterior3250,src3250,allowedBand3250)
+                out3250.setTo(org.opencv.core.Scalar(40.0,170.0,40.0),
+                    allowedBand3250)
+                Imgproc.polylines(out3250,polygons3250,true,
+                    org.opencv.core.Scalar(255.0,255.0,0.0),2)
+            }
+            fun sourcePoint3250(xyz3250:DoubleArray):Point {
+                val ppm3250=mask3250.pxPerMm3250.toDouble()
+                return Point(mask3250.leftCrossXpx3250+
+                    (xyz3250[0]+32.5)*ppm3250,
+                    mask3250.leftCrossYpx3250+
+                    (xyz3250[1]-138.195)*ppm3250)
+            }
+            for(side3250 in 0..1) {
+                val acceptedIds3250=filtered3250.getOrNull(side3250)
+                    ?.map{it.sourceTrackIndex}?.toSet()?:emptySet()
+                for(hit3250 in hits3250.getOrElse(side3250){emptyList()}) {
+                    val px3250=sourcePoint3250(hit3250.xyzPaperMm)
+                    val accepted3250=hit3250.sourceTrackIndex in acceptedIds3250
+                    Imgproc.circle(out3250,px3250,4,
+                        if(accepted3250)
+                            org.opencv.core.Scalar(0.0,255.0,0.0)
+                        else org.opencv.core.Scalar(0.0,100.0,255.0),-1)
+                }
+            }
+            Imgproc.putText(out3250,
+                "CYAN=FIL GREEN=1MM_MASK GREEN_DOTS=IN ORANGE_DOTS=OUT",
+                Point(12.0,24.0),Imgproc.FONT_HERSHEY_SIMPLEX,0.45,
+                org.opencv.core.Scalar(255.0,255.0,255.0),2)
+            return out3250
+        } finally {
+            src3250.release();filled3250.release();expanded3250.release()
+            exterior3250.release();allowedBand3250.release()
+            kernel3250.release();polygons3250.forEach{it.release()}
+        }
+    }
+
     private fun panoramicAudit3250(
         left3250:List<Hit>,right3250:List<Hit>,
         gate3250:Double,crosses3250:JSONObject
@@ -2227,6 +2301,13 @@ internal object Video3dEvidenceReconstructor3250 {
             val filBandFile3250=
                 "diagnostics/precal_fil_exterior_1mm_point_audit.json"
             writeJson(zip3250,filBandFile3250,filBandReport3250)
+            val filBandImagePath3250=
+                "diagnostics/precal_fil_exterior_1mm_source_mask.png"
+            val filBandImage3250=renderFilBandAudit3250(
+                evidenceMask3250,perEyeAccepted3250,perEyeFilBand3250)
+            try {writePng(zip3250,filBandImagePath3250,filBandImage3250)}
+            finally {filBandImage3250.release()}
+            out.put("filExteriorOneMmImagePath",filBandImagePath3250)
             out.put("filExteriorOneMmAuditPath",filBandFile3250)
                 .put("filExteriorOneMmAudit",JSONObject()
                     .put("status",filBandReport3250.optString("status"))
