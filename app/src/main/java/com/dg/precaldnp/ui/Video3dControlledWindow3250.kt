@@ -424,13 +424,25 @@ internal class Video3dControlledWindow3250(private val stage3250: String) {
         val pixels3250:ByteArray,
         val width3250:Int,val height3250:Int,
         val pxPerMm3250:Float,
-        val leftCrossXpx3250:Float,val leftCrossYpx3250:Float
+        val leftCrossXpx3250:Float,val leftCrossYpx3250:Float,
+        // Actual FIL_OFF trace registered to the FRONT RGB source mask.
+        // Two closed polygons, image-left then image-right, expressed
+        // in the mask pixel coordinate system. Video3D diagnostic only.
+        val fittedFilContours3250:List<List<FloatArray>> = emptyList()
     ) {
         init {
             require(width3250>0&&height3250>0&&
                 pixels3250.size.toLong()==width3250.toLong()*height3250)
             require(pxPerMm3250.isFinite()&&pxPerMm3250>0f)
             require(leftCrossXpx3250.isFinite()&&leftCrossYpx3250.isFinite())
+            require(fittedFilContours3250.isEmpty() ||
+                (fittedFilContours3250.size==2 &&
+                    fittedFilContours3250.all { contour3250 ->
+                        contour3250.size>=16 &&
+                        contour3250.all{p3250->
+                            p3250.size==2&&p3250.all{it.isFinite()}
+                        }
+                    }))
         }
     }
 
