@@ -300,6 +300,37 @@ internal class Video3dControlledWindow3250(private val stage3250: String) {
                                 StandardCharsets.US_ASCII))
                             zip3250.write(mask3250.pixels3250)
                             zip3250.closeEntry()
+                            // Persist the ACTUAL two registered FIL
+                            // contours so this experiment can be audited
+                            // externally without guessing any 2D registration.
+                            val filGeometry3250=JSONObject()
+                                .put("method","FIL_OFF_SHAPE_FITTED_TO_FRONT_RGB")
+                                .put("coordinateFrame","PRE_NORMALIZED_SOURCE_MASK_PX")
+                                .put("metricAnchor","LEFT_CROSS_72_5_230_MM")
+                                .put("pxPerMm",mask3250.pxPerMm3250.toDouble())
+                                .put("exteriorBandWidthMm",1.0)
+                                .put("contours",JSONArray().apply {
+                                    mask3250.fittedFilContours3250.forEachIndexed{
+                                        side3250,points3250->
+                                        put(JSONObject()
+                                            .put("side",if(side3250==0)
+                                                "imageLeft" else "imageRight")
+                                            .put("verticesPx",JSONArray().apply {
+                                                points3250.forEach{p3250->
+                                                    put(JSONArray()
+                                                        .put(p3250[0])
+                                                        .put(p3250[1]))
+                                                }
+                                            }))
+                                    }
+                                })
+                            zip3250.putNextEntry(ZipEntry(
+                                "diagnostics/precal_registered_fil_on_rgb_mask.json"))
+                            zip3250.write(filGeometry3250.toString(2)
+                                .toByteArray(StandardCharsets.UTF_8))
+                            zip3250.closeEntry()
+                            manifest3250.put("precalRegisteredFilSource",
+                                "diagnostics/precal_registered_fil_on_rgb_mask.json")
                             manifest3250.put("precalEvidenceGeometry",JSONObject()
                                 .put("width",mask3250.width3250)
                                 .put("height",mask3250.height3250)
