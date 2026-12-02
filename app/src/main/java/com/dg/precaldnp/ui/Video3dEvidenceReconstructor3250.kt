@@ -2302,11 +2302,46 @@ internal object Video3dEvidenceReconstructor3250 {
                 paperSeparationGateMm3250,crossDepth3250)
             val filBandAvailable3250=
                 evidenceMask3250.fittedFilContours3250.size==2
+            val filBandLeft3250=perEyeFilBand3250.getOrElse(0){emptyList()}
+            val filBandRight3250=perEyeFilBand3250.getOrElse(1){emptyList()}
+            // This is the ONLY active candidate panorama for the experimental
+            // Video3D path. The legacy unfiltered panorama remains separately
+            // available for comparison, but must NEVER be substituted as an
+            // apparently valid answer when the 1mm rule has low support.
+            val bandLeftAngle3250=
+                filBandPanorama3250.optDouble("leftApparentAngleDeg",Double.NaN)
+            val bandRightAngle3250=
+                filBandPanorama3250.optDouble("rightApparentAngleDeg",Double.NaN)
+            val bandMeanAngle3250=
+                filBandPanorama3250.optDouble("meanApparentAngleDeg",Double.NaN)
+            val filBandAngleValid3250=filBandAvailable3250&&
+                bandLeftAngle3250.isFinite()&&
+                bandRightAngle3250.isFinite()&&
+                bandMeanAngle3250.isFinite()
+            val filBandAngleStatus3250=when {
+                !filBandAvailable3250 -> "REGISTERED_FIL_NOT_AVAILABLE"
+                !paperSeparationGateMm3250.isFinite() ->
+                    "DEPTH_UNCERTAINTY_GATE_INVALID"
+                !filBandAngleValid3250 ->
+                    "INSUFFICIENT_INDEPENDENT_1MM_BAND_POINTS_FOR_BOTH_EYES"
+                else -> "EXPERIMENTAL_1MM_FIL_BAND_ANGLE_CANDIDATE"
+            }
             val filBandReport3250=JSONObject()
                 .put("status",if(filBandAvailable3250)
                     "OBSERVED_POINTS_FILTERED_EXPERIMENTAL"
                     else "MISSING_REGISTERED_FIL_CONTOURS_NO_SILENT_FALLBACK")
                 .put("physicalExteriorBandMm",1.0)
+                .put("activePanoramaInput","ONLY_ORIGINAL_MASK_AND_FIL_EXTERNAL_0_TO_1MM_XYZ")
+                .put("activePanoramaStatus",filBandAngleStatus3250)
+                .put("activePanoramaHasSufficientEvidence",filBandAngleValid3250)
+                .put("activeMeanAngleDeg",jsonNumber(if(filBandAngleValid3250)
+                    bandMeanAngle3250 else Double.NaN))
+                .put("activeLeftAngleDeg",jsonNumber(if(filBandAngleValid3250)
+                    bandLeftAngle3250 else Double.NaN))
+                .put("activeRightAngleDeg",jsonNumber(if(filBandAngleValid3250)
+                    bandRightAngle3250 else Double.NaN))
+                .put("originalUnfilteredPanoramaAuditOnly",true)
+                .put("noFallbackToUnfilteredAngle",true)
                 .put("plane","A4_XY_METRIC_FROM_CROSSES_Z0")
                 .put("reference","ACTUAL_FIL_OFF_TRACE_FITTED_TO_FRONT_RGB_MASK")
                 .put("usesTriangulatedXYZForBandLocation",true)
@@ -2331,8 +2366,11 @@ internal object Video3dEvidenceReconstructor3250 {
                     .put("status",filBandReport3250.optString("status"))
                     .put("baselineMeanAngleDeg",
                         panorama3250.opt("meanApparentAngleDeg"))
+                    .put("activeAngleStatus",filBandAngleStatus3250)
+                    .put("activeBandAngleValid",filBandAngleValid3250)
                     .put("filBandMeanAngleDeg",
-                        filBandPanorama3250.opt("meanApparentAngleDeg"))
+                        jsonNumber(if(filBandAngleValid3250)
+                            bandMeanAngle3250 else Double.NaN))
                     .put("perEye",JSONArray().apply{
                         for(side3250 in 0..1)
                             put(JSONObject()
@@ -2374,9 +2412,36 @@ internal object Video3dEvidenceReconstructor3250 {
                 "right=${perEyeMultiview3250.getOrElse(1){emptyList()}.size}")
             val panoramaFile3250=
                 "diagnostics/precal_panorama_bridge_apex.json"
-            writeJson(zip3250,panoramaFile3250,panorama3250)
-            out.put("panoramicBridgeApex",panorama3250)
+            // Publish ONLY the physically restricted observed rim as the
+            // experimental panoramico calculation. Keep baseline in its OWN
+            // file with explicit audit-only semantics for reproducibility.
+            val baselinePanoramaFile3250=
+                "diagnostics/precal_panorama_bridge_apex_unfiltered_audit.json"
+            writeJson(zip3250,baselinePanoramaFile3250,JSONObject()
+                .put("role","AUDIT_ONLY_NOT_ACTIVE_PANORAMA")
+                .put("panorama",panorama3250))
+            val activePanorama3250=JSONObject()
+                .put("source","EXPERIMENTAL_FIL_EXTERNAL_0_TO_1MM_AND_RGB_MASK")
+                .put("status",filBandAngleStatus3250)
+                .put("angleCalculated",filBandAngleValid3250)
+                .put("leftAngleDeg",jsonNumber(if(filBandAngleValid3250)
+                    bandLeftAngle3250 else Double.NaN))
+                .put("rightAngleDeg",jsonNumber(if(filBandAngleValid3250)
+                    bandRightAngle3250 else Double.NaN))
+                .put("meanAngleDeg",jsonNumber(if(filBandAngleValid3250)
+                    bandMeanAngle3250 else Double.NaN))
+                .put("leftOriginal3dPoints",perEyeAccepted3250[0].size)
+                .put("rightOriginal3dPoints",perEyeAccepted3250[1].size)
+                .put("leftBand3dPoints",filBandLeft3250.size)
+                .put("rightBand3dPoints",filBandRight3250.size)
+                .put("perEyeDepthQualified",filBandPanorama3250)
+                .put("legacyBaselineUsedAsFallback",false)
+                .put("metricAuthority",false)
+            writeJson(zip3250,panoramaFile3250,activePanorama3250)
+            out.put("panoramicBridgeApex",activePanorama3250)
                 .put("panoramicBridgeApexPath",panoramaFile3250)
+                .put("panoramicBridgeApexUnfilteredAuditPath",
+                    baselinePanoramaFile3250)
             val xyzFile3250=
                 "diagnostics/precal_point_correspondences_xyz.json"
             val csvFile3250=
@@ -2402,7 +2467,8 @@ internal object Video3dEvidenceReconstructor3250 {
                 .put("coordinates","XY_IN_MARKER_PLANE_MM_Z_SIGNED_FROM_PAPER_MM")
                 .put("pointIdScope","SINGLE_CAPTURE_THREE_KEYFRAMES_ONLY")
                 .put("crossDepthControl",crossDepth3250)
-                .put("panoramaBridgeApex",panorama3250)
+                .put("panoramaBridgeApex",activePanorama3250)
+                .put("unfilteredPanoramaForComparisonOnly",panorama3250)
                 .put("faceTransferFrame",JSONObject()
                     .put("status","A4_COORDINATES_READY_FACE_RIGID_REGISTRATION_PENDING")
                     .put("xAxis","PAPER_X_RIGHT_MM_FROM_FOUR_SQUARE_CENTER")
