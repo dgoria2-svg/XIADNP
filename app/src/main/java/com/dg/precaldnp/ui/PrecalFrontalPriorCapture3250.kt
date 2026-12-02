@@ -25,7 +25,7 @@ import kotlin.math.roundToInt
 object PrecalFrontalPriorCapture3250 {
     fun create3250(ctx3250: Context, sourceUri3250: Uri, geometry3250: TemplateGeometryResult3250,
         trace3250: ShapeTraceResult,
-        onVideo3dMask3250: ((ByteArray,Int,Int,Float,Float,Float)->Unit)?=null
+        onVideo3dMask3250: ((ByteArray,Int,Int,Float,Float,Float,List<List<FloatArray>>)->Unit)?=null
     ): PrecalFrontalPrior3250? = runCatching {
         require(trace3250.outlinePx.size>=32 && trace3250.pxPerMm.isFinite() && trace3250.pxPerMm>0)
         val source3250=ImageDecoder.decodeBitmap(ImageDecoder.createSource(ctx3250.contentResolver,sourceUri3250)) {
@@ -357,8 +357,17 @@ object PrecalFrontalPriorCapture3250 {
         // the white/cyan RGB match, in the printed A4 cross coordinate system.
         // No new dilation, radial prior, morphology or geometry is generated.
         // Caller stores a private immutable copy only after this prior succeeds.
+        // Keep the exact two fitted FIL contours in the SAME unnormalized
+        // FRONT RGB mask coordinate system. Normalized nasal measurements
+        // above are separate and must not be supplied to Video3D.
+        val filContoursInSourceMask3250=listOf(left3250,right3250).map { fit3250->
+            guide3250(fit3250).map { p3250->
+                floatArrayOf(p3250.x3250,p3250.y3250)
+            }
+        }
         onVideo3dMask3250?.invoke(front3250.copyOf(),w3250,h3250,
-            referencePpm3250,crosses3250[0].x3250,crosses3250[0].y3250)
+            referencePpm3250,crosses3250[0].x3250,crosses3250[0].y3250,
+            filContoursInSourceMask3250)
         Log.d("PRECAL_FRONT_PRIOR3250","saved=true view=INTERNAL size=${w3250}x$h3250 referencePxmm=$referencePpm3250 tracePxmm=${trace3250.pxPerMm} "+
             "leftSupport=${left3250.support3250} rightSupport=${right3250.support3250} "+
             "leftRadial=${prior3250.radialLeft3250.count{it!=null}} rightRadial=${prior3250.radialRight3250.count{it!=null}} "+
