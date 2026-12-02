@@ -257,12 +257,14 @@ internal object PrecalVideo3dRgbEvidenceSeeds3250 {
         if(intersections3250.isEmpty()||corners3250.isEmpty())
             return emptyList()
         data class Projected3250(val pixel:Point,val rowMm:Double)
-        val predictions3250=intersections3250.flatMap{hit3250->
-            SEARCH_DEPTH_MM3250.mapNotNull{z3250->
-                project3250(hit3250.xPaperMm3250,
-                    hit3250.rowPaperMm3250,z3250)?.let{
-                    Projected3250(it,hit3250.rowPaperMm3250)
-                }
+        val predictions3250=ArrayList<Projected3250>()
+        for(hit3250 in intersections3250) {
+            for(z3250 in SEARCH_DEPTH_MM3250) {
+                val pixel3250=project3250(
+                    hit3250.xPaperMm3250,hit3250.rowPaperMm3250,z3250)
+                if(pixel3250!=null)
+                    predictions3250.add(Projected3250(
+                        pixel3250,hit3250.rowPaperMm3250))
             }
         }
         // An actual observed point can be selected once, regardless of
