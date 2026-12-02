@@ -646,7 +646,15 @@ internal object Video3dEvidenceReconstructor3250 {
                         val aspect=r.width.toDouble()/r.height
                         val density=area/(r.width*r.height)
                         if(aspect !in .78..1.22 || density !in .55..1.08)continue
-                        val x=r.x+r.width*.5;val y=r.y+r.height*.5
+                        // Experimental Video3D only: the center of an axis-aligned
+                        // bounding box is quantized and biased for perspective-
+                        // skewed printed squares. Use the observed ink contour
+                        // centroid instead; do not change FIL marker extraction.
+                        val moments3250=Imgproc.moments(contour)
+                        if(moments3250.m00<=0.0)continue
+                        val x=moments3250.m10/moments3250.m00
+                        val y=moments3250.m01/moments3250.m00
+                        if(!x.isFinite()||!y.isFinite())continue
                         if(candidates.any{hypot(it.x-x,it.y-y)<11.0})continue
                         candidates.add(Marker(x,y,area))
                     } finally { approxI.release() }
@@ -2341,7 +2349,10 @@ internal object Video3dEvidenceReconstructor3250 {
                     val pose=if(marks.size==4)solvePose(i,marks,frame,img.cols(),img.rows())
                         else null
                     if(pose!=null&&i !in excludedFrames3250)poses.add(pose)
-                    markerLog.put(JSONObject().put("frameIndex",i)
+                    markerLog.put(JSONObject()
+                        .put("squareCenterMethod","OBSERVED_CONTOUR_MOMENTS_SUBPIXEL")
+                        .put("squareCenterMethodExperimentalVideo3dOnly",true)
+                        .put("frameIndex",i)
                         .put("excludedAsPhotometricTransient",i in excludedFrames3250)
                         .put("markerCount",marks.size)
                         .put("metricPose",pose!=null)
