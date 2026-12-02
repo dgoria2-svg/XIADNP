@@ -224,7 +224,9 @@ internal object Video3dEvidenceReconstructor3250 {
     )
     private data class CrossTrackResult3250(
         val audit3250:JSONObject,
-        val adjusted3250:List<Pose>
+        val adjusted3250:List<Pose>,
+        val sixPointPoses3250:List<Pose>,
+        val useSixPoint3250:Boolean
     )
 
     /**
@@ -245,6 +247,7 @@ internal object Video3dEvidenceReconstructor3250 {
         var lastPose3250:Pose?=null
         var lastObserved3250:List<Point?>?=null
         var acceptedCount3250=0
+        val strictlySixPoint3250=ArrayList<Pose>()
         var pairedTracked3250=0
         var relockCount3250=0
         for(pose3250 in ordered3250) {
@@ -357,15 +360,28 @@ internal object Video3dEvidenceReconstructor3250 {
                     .put("cameraAxisDepthMm",cameraDepth3250)
                     .put("fixedPaperZmm",0.0))
             }
-            val recalibrated3250=if(consistent3250.all{it})
+            // Printed crosses are real independently detected ink centers.
+            // LK can verify them but cannot veto a good independent detection
+            // solely because it latched on a different part of the stroke.
+            // Do NOT use projected positions as observations.
+            val observedPair3250=detected3250.map{it?.first}
+            val recalibrated3250=if(observedPair3250.all{it!=null})
                 solvePoseWithTrackedCrosses3250(pose3250,
-                    listOf(lk3250[0]!!,lk3250[1]!!),reference3250)
+                    listOf(observedPair3250[0]!!,observedPair3250[1]!!),
+                    reference3250)
                 else null
-            if(recalibrated3250!=null)acceptedCount3250++
+            if(recalibrated3250!=null) {
+                acceptedCount3250++
+                strictlySixPoint3250.add(recalibrated3250)
+            }
             adjusted3250.add(recalibrated3250?:pose3250)
             poseLog3250.put(JSONObject()
                 .put("frameIndex",pose3250.index)
                 .put("bothCrossesTrackedAndValidated",consistent3250.all{it})
+                .put("bothCrossesIndependentlyDetected",
+                    observedPair3250.all{it!=null})
+                .put("sixPointObservationSource",
+                    "TWO_REAL_INK_INTERSECTIONS_DETECTED_PER_FRAME")
                 .put("sixPointPoseAccepted",recalibrated3250!=null)
                 .put("markerOnlyRmsePx",pose3250.rmse)
                 .put("sixPointMarkerRmsePx",jsonNumber(recalibrated3250?.rmse
@@ -381,9 +397,11 @@ internal object Video3dEvidenceReconstructor3250 {
         }
         val sufficient3250=acceptedCount3250>=4&&
             acceptedCount3250*2>=ordered3250.size
-        // Cross-tracked poses remain AUDIT ONLY. Do not mix six-point poses
-        // with marker-only poses in the working eyewire reconstruction.
-        val publishedPoses3250=ordered3250
+        // Six-point poses are an independent, coherent set. Never fill its
+        // missing frames with four-point poses. If insufficient, preserve the
+        // full original four-marker reconstruction, explicitly reported.
+        val publishedPoses3250=if(sufficient3250)
+            strictlySixPoint3250 else ordered3250
         return CrossTrackResult3250(
             JSONObject()
                 .put("method","SEQUENTIAL_LK_FWD_BACK_PLUS_INDEPENDENT_INK_DETECTION")
@@ -395,13 +413,16 @@ internal object Video3dEvidenceReconstructor3250 {
                 .put("relockEvents",relockCount3250)
                 .put("minAcceptedSixPointFrames",4)
                 .put("minAcceptedFraction",0.5)
-                .put("crossAdjustedPosesUsedForExperimentalRim",false)
+                .put("crossAdjustedPosesUsedForExperimentalRim",sufficient3250)
+                .put("poseSourceForExperimentalRim",if(sufficient3250)
+                    "SIX_OBSERVED_A4_PAPER_REFERENCES_ONLY"
+                    else "FOUR_MARKERS_SIX_INSUFFICIENT_EXPLICIT")
                 .put("sixPointConsistencyGatePassed",sufficient3250)
                 .put("originalMarkerOnlyPosesPreserved",true)
                 .put("sixPointCrossesDoNotAssumeConstantCameraDepth",true)
                 .put("observations",samples3250)
                 .put("poseComparison",poseLog3250),
-            publishedPoses3250)
+            publishedPoses3250,strictlySixPoint3250,sufficient3250)
     }
 
     private fun solvePoseWithTrackedCrosses3250(
