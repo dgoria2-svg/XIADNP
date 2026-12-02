@@ -1416,82 +1416,103 @@ internal object Video3dEvidenceReconstructor3250 {
         }
     }
 
-    // No FIL involved: for each two-degree direction from the printed
-    // cross, retain the inner half of the ORIGINAL observed RGB evidence
-    // pixels. Each eye uses its own cross as metric anchor. The ray-wise
-    // median radius divides the mask thickness locally, rather than cutting
-    // the image globally into left/right or top/bottom halves.
-    private data class HalfMask3250(
+
+    /**
+     * Original observed white RGB evidence, not FIL and not a synthesized
+     * contour. Keep ONLY its largest 8-connected component, then remove
+     * pixels within 1 physical mm of the OUTER silhouette border.
+     *
+     * IMPORTANT: never erode each white stroke individually: that would
+     * destroy thin but legitimate eyewire evidence. Calculate the safety
+     * distance from the FILLED EXTERNAL silhouette and intersect with the
+     * unchanged connected white pixels. Interior holes remain holes.
+     * Isolated specks and short disconnected lines are excluded explicitly.
+     */
+    private data class OuterSafeMask3250(
         val pixels3250:ByteArray,
-        val countsByEye3250:IntArray,
-        val selectedByEye3250:IntArray,
-        val validSectorsByEye3250:IntArray
+        val connectedPixels3250:Int,
+        val originalPixels3250:Int,
+        val retainedPixels3250:Int,
+        val originalComponentCount3250:Int,
+        val outerMarginPx3250:Double
     )
-    private fun observedInnerHalfMask3250(
+    private fun observedConnectedWhiteMinusOuter1mm3250(
         mask3250:Video3dControlledWindow3250.PrecalRgbEvidenceMask3250
-    ):HalfMask3250 {
+    ):OuterSafeMask3250 {
         val w3250=mask3250.width3250
         val h3250=mask3250.height3250
-        val ppm3250=mask3250.pxPerMm3250.toDouble()
-        val divider3250=mask3250.leftCrossXpx3250+32.5*ppm3250
-        val sectors3250=180
-        val radians3250=2.0*Math.PI/sectors3250
-        val all3250=Array(2){Array(sectors3250){ArrayList<Double>()}}
-        val radial3250=DoubleArray(w3250*h3250)
-        val sectorOf3250=IntArray(w3250*h3250){-1}
-        val eyeOf3250=IntArray(w3250*h3250){-1}
-        val counts3250=IntArray(2)
-        fun sector3250(dx3250:Double,dy3250:Double):Int {
-            val angle3250=(atan2(dy3250,dx3250)+2.0*Math.PI)%
-                (2.0*Math.PI)
-            return kotlin.math.floor(angle3250/radians3250)
-                .toInt().coerceIn(0,sectors3250-1)
-        }
-        for(y3250 in 0 until h3250)for(x3250 in 0 until w3250) {
-            val at3250=y3250*w3250+x3250
-            if((mask3250.pixels3250[at3250].toInt() and 255)==0)continue
-            val eye3250=if(x3250<divider3250)0 else 1
-            val cx3250=mask3250.leftCrossXpx3250+
-                (if(eye3250==0)0.0 else 65.0*ppm3250)
-            val dx3250=x3250-cx3250
-            val dy3250=y3250-mask3250.leftCrossYpx3250
-            val radius3250=hypot(dx3250,dy3250)
-            val bin3250=sector3250(dx3250,dy3250)
-            radial3250[at3250]=radius3250
-            sectorOf3250[at3250]=bin3250
-            eyeOf3250[at3250]=eye3250
-            all3250[eye3250][bin3250].add(radius3250)
-            counts3250[eye3250]++
-        }
-        val maxInner3250=Array(2){DoubleArray(sectors3250){Double.NaN}}
-        val validSectors3250=IntArray(2)
-        for(eye3250 in 0..1)for(bin3250 in 0 until sectors3250) {
-            val radii3250=all3250[eye3250][bin3250]
-            // No interpolation of absent evidence and no reconstructed rim.
-            if(radii3250.size<4)continue
-            radii3250.sort()
-            maxInner3250[eye3250][bin3250]=
-                radii3250[(radii3250.size-1)/2]
-            validSectors3250[eye3250]++
-        }
-        val selected3250=ByteArray(w3250*h3250)
-        val selectedCounts3250=IntArray(2)
-        for(at3250 in selected3250.indices) {
-            val eye3250=eyeOf3250[at3250]
-            if(eye3250<0)continue
-            val cutoff3250=maxInner3250[eye3250][sectorOf3250[at3250]]
-            if(cutoff3250.isFinite()&&radial3250[at3250]<=cutoff3250) {
-                selected3250[at3250]=255.toByte()
-                selectedCounts3250[eye3250]++
+        val raw3250=Mat(h3250,w3250,CvType.CV_8UC1)
+        val labels3250=Mat()
+        val stats3250=Mat()
+        val centroids3250=Mat()
+        val largest3250=Mat()
+        val filled3250=Mat.zeros(h3250,w3250,CvType.CV_8UC1)
+        val distance3250=Mat()
+        val inner3250=Mat()
+        val innerU83250=Mat()
+        val selected3250=Mat()
+        val hierarchy3250=Mat()
+        val contours3250=ArrayList<MatOfPoint>()
+        try {
+            raw3250.put(0,0,mask3250.pixels3250)
+            val components3250=Imgproc.connectedComponentsWithStats(
+                raw3250,labels3250,stats3250,centroids3250,8,CvType.CV_32S)
+            val original3250=Core.countNonZero(raw3250)
+            var largestLabel3250=-1
+            var largestArea3250=0
+            for(label3250 in 1 until components3250) {
+                val area3250=stats3250.get(label3250,
+                    Imgproc.CC_STAT_AREA)?.firstOrNull()?.toInt()?:0
+                if(area3250>largestArea3250) {
+                    largestArea3250=area3250
+                    largestLabel3250=label3250
+                }
             }
+            if(largestLabel3250<0)return OuterSafeMask3250(
+                ByteArray(w3250*h3250),0,original3250,0,
+                components3250-1,mask3250.pxPerMm3250.toDouble())
+            Core.compare(labels3250,
+                org.opencv.core.Scalar(largestLabel3250.toDouble()),
+                largest3250,Core.CMP_EQ)
+            // RETR_EXTERNAL ignores the lens holes only when determining
+            // the OUTER safety envelope. The actual evidence mask is never
+            // filled; AND below keeps all its real holes.
+            Imgproc.findContours(largest3250,contours3250,hierarchy3250,
+                Imgproc.RETR_EXTERNAL,Imgproc.CHAIN_APPROX_SIMPLE)
+            if(contours3250.isEmpty())return OuterSafeMask3250(
+                ByteArray(w3250*h3250),largestArea3250,
+                original3250,0,components3250-1,
+                mask3250.pxPerMm3250.toDouble())
+            val outerIndex3250=contours3250.indices.maxByOrNull{
+                Imgproc.contourArea(contours3250[it])}?:0
+            Imgproc.drawContours(filled3250,contours3250,
+                outerIndex3250,org.opencv.core.Scalar(255.0),-1)
+            Imgproc.distanceTransform(filled3250,distance3250,
+                Imgproc.DIST_L2,Imgproc.DIST_MASK_PRECISE)
+            val mmInPx3250=mask3250.pxPerMm3250.toDouble()
+            Imgproc.threshold(distance3250,inner3250,
+                mmInPx3250,255.0,Imgproc.THRESH_BINARY)
+            inner3250.convertTo(innerU83250,CvType.CV_8UC1)
+            Core.bitwise_and(largest3250,innerU83250,selected3250)
+            val output3250=ByteArray(w3250*h3250)
+            selected3250.get(0,0,output3250)
+            return OuterSafeMask3250(output3250,
+                largestArea3250,original3250,
+                Core.countNonZero(selected3250),
+                components3250-1,mmInPx3250)
+        } finally {
+            raw3250.release();labels3250.release();stats3250.release()
+            centroids3250.release();largest3250.release()
+            filled3250.release();distance3250.release()
+            inner3250.release();innerU83250.release()
+            selected3250.release();hierarchy3250.release()
+            contours3250.forEach{it.release()}
         }
-        return HalfMask3250(selected3250,counts3250,
-            selectedCounts3250,validSectors3250)
     }
 
-    private fun inObservedInnerHalf3250(
+    private fun insideConnectedWhiteMinusOuter1mm3250(
         mask3250:Video3dControlledWindow3250.PrecalRgbEvidenceMask3250,
-        half3250:HalfMask3250,xyz3250:DoubleArray
+        selection3250:OuterSafeMask3250,xyz3250:DoubleArray
     ):Boolean {
         if(xyz3250.size<3||xyz3250.any{!it.isFinite()})return false
         val ppm3250=mask3250.pxPerMm3250.toDouble()
@@ -1501,25 +1522,26 @@ internal object Video3dEvidenceReconstructor3250 {
             (xyz3250[1]-138.195)*ppm3250).toInt()
         return x3250 in 0 until mask3250.width3250 &&
             y3250 in 0 until mask3250.height3250 &&
-            (half3250.pixels3250[y3250*mask3250.width3250+x3250]
+            (selection3250.pixels3250[y3250*mask3250.width3250+x3250]
                 .toInt() and 255)!=0
     }
 
-    private fun renderInnerHalfMask3250(
+    private fun renderConnectedWhiteMinusOuter1mm3250(
         mask3250:Video3dControlledWindow3250.PrecalRgbEvidenceMask3250,
-        half3250:HalfMask3250,original3250:List<List<Hit>>,
+        selection3250:OuterSafeMask3250,
+        original3250:List<List<Hit>>,
         selected3250:List<List<Hit>>
     ):Mat {
         val gray3250=Mat(mask3250.height3250,mask3250.width3250,CvType.CV_8UC1)
         gray3250.put(0,0,mask3250.pixels3250)
         val out3250=Mat()
-        val halfMat3250=Mat(mask3250.height3250,
+        val selectedMat3250=Mat(mask3250.height3250,
             mask3250.width3250,CvType.CV_8UC1)
-        halfMat3250.put(0,0,half3250.pixels3250)
+        selectedMat3250.put(0,0,selection3250.pixels3250)
         try {
             Imgproc.cvtColor(gray3250,out3250,Imgproc.COLOR_GRAY2BGR)
-            out3250.setTo(org.opencv.core.Scalar(45.0,135.0,45.0),
-                halfMat3250)
+            out3250.setTo(org.opencv.core.Scalar(40.0,180.0,40.0),
+                selectedMat3250)
             val ppm3250=mask3250.pxPerMm3250.toDouble()
             for(eye3250 in 0..1) {
                 val admitted3250=selected3250.getOrElse(eye3250){
@@ -1535,11 +1557,13 @@ internal object Video3dEvidenceReconstructor3250 {
                 }
             }
             Imgproc.putText(out3250,
-                "INNER 50 PERCENT OF OBSERVED RGB MASK - NO FIL",
-                Point(12.0,24.0),Imgproc.FONT_HERSHEY_SIMPLEX,.48,
+                "CONTINUOUS WHITE RGB MINUS 1MM OUTER SAFETY - NO FIL",
+                Point(12.0,24.0),Imgproc.FONT_HERSHEY_SIMPLEX,.45,
                 org.opencv.core.Scalar(255.0,255.0,255.0),2)
             return out3250
-        } finally {gray3250.release();halfMat3250.release()}
+        } finally {
+            gray3250.release();selectedMat3250.release()
+        }
     }
 
     private fun panoramicAudit3250(
@@ -1911,9 +1935,9 @@ internal object Video3dEvidenceReconstructor3250 {
         val perEyeAccepted3250=ArrayList<List<Hit>>(2)
         val perEyeFilBand3250=ArrayList<List<Hit>>(2)
         val filBandAudits3250=JSONArray()
-        val innerHalfMask3250=observedInnerHalfMask3250(evidenceMask3250)
-        val perEyeInnerHalf3250=ArrayList<List<Hit>>(2)
-        val innerHalfPointAudits3250=JSONArray()
+        val outerSafeMask3250=observedConnectedWhiteMinusOuter1mm3250(evidenceMask3250)
+        val perEyeOuterSafe3250=ArrayList<List<Hit>>(2)
+        val outerSafePointAudits3250=JSONArray()
         val perEyeMultiview3250=ArrayList<List<Hit>>(2)
         val multiViewAudits3250=JSONArray()
         val arrays=ArrayList<JSONArray>()
@@ -1973,23 +1997,26 @@ internal object Video3dEvidenceReconstructor3250 {
                 // New active selector: ray-wise INNER half of observed source
                 // RGB mask. No FIL geometry, no invented edge, no change to
                 // XYZ. Strictly reuse triangulated RGB correspondences.
-                val innerHalfHits3250=hit.filter {h3250->
-                    inObservedInnerHalf3250(evidenceMask3250,innerHalfMask3250,
+                val outerSafeHits3250=hit.filter {h3250->
+                    insideConnectedWhiteMinusOuter1mm3250(evidenceMask3250,outerSafeMask3250,
                         h3250.xyzPaperMm)
                 }
-                perEyeInnerHalf3250.add(innerHalfHits3250)
-                innerHalfPointAudits3250.put(JSONObject()
+                perEyeOuterSafe3250.add(outerSafeHits3250)
+                outerSafePointAudits3250.put(JSONObject()
                     .put("side",if(i==0)"imageLeft" else "imageRight")
                     .put("originalXYZCount",hit.size)
-                    .put("innerHalfXYZCount",innerHalfHits3250.size)
-                    .put("sourceMaskPixelCount",
-                        innerHalfMask3250.countsByEye3250[i])
-                    .put("sourceInnerHalfPixelCount",
-                        innerHalfMask3250.selectedByEye3250[i])
-                    .put("validTwoDegreeSectors",
-                        innerHalfMask3250.validSectorsByEye3250[i])
+                    .put("innerHalfXYZCount",outerSafeHits3250.size)
+                    .put("sourceMaskTotalWhitePixels",
+                        outerSafeMask3250.originalPixels3250)
+                    .put("largestConnectedWhitePixels",
+                        outerSafeMask3250.connectedPixels3250)
+                    .put("acceptedWhitePixelsAfterOuter1mm",
+                        outerSafeMask3250.retainedPixels3250)
+                    .put("originalConnectedComponentCount",
+                        outerSafeMask3250.originalComponentCount3250)
+                    .put("outerMarginPx",outerSafeMask3250.outerMarginPx3250)
                     .put("acceptedSourceTrackIndices",JSONArray().apply {
-                        innerHalfHits3250.forEach{put(it.sourceTrackIndex)}
+                        outerSafeHits3250.forEach{put(it.sourceTrackIndex)}
                     }))
                 // Do not re-track or re-triangulate: the SAME measured XYZ
                 // points must be compared with and without the physical FIL
@@ -2454,45 +2481,52 @@ internal object Video3dEvidenceReconstructor3250 {
                 perEyeFilBand3250.getOrElse(0){emptyList()},
                 perEyeFilBand3250.getOrElse(1){emptyList()},
                 paperSeparationGateMm3250,crossDepth3250)
-            val innerHalfPanorama3250=panoramicAudit3250(
-                perEyeInnerHalf3250.getOrElse(0){emptyList()},
-                perEyeInnerHalf3250.getOrElse(1){emptyList()},
+            val outerSafePanorama3250=panoramicAudit3250(
+                perEyeOuterSafe3250.getOrElse(0){emptyList()},
+                perEyeOuterSafe3250.getOrElse(1){emptyList()},
                 paperSeparationGateMm3250,crossDepth3250)
-            val innerLeftAngle3250=innerHalfPanorama3250.optDouble(
+            val innerLeftAngle3250=outerSafePanorama3250.optDouble(
                 "leftApparentAngleDeg",Double.NaN)
-            val innerRightAngle3250=innerHalfPanorama3250.optDouble(
+            val innerRightAngle3250=outerSafePanorama3250.optDouble(
                 "rightApparentAngleDeg",Double.NaN)
-            val innerMeanAngle3250=innerHalfPanorama3250.optDouble(
+            val innerMeanAngle3250=outerSafePanorama3250.optDouble(
                 "meanApparentAngleDeg",Double.NaN)
-            val innerHalfAngleValid3250=innerLeftAngle3250.isFinite()&&
+            val outerSafeAngleValid3250=innerLeftAngle3250.isFinite()&&
                 innerRightAngle3250.isFinite()&&innerMeanAngle3250.isFinite()
-            val innerHalfAngleStatus3250=if(innerHalfAngleValid3250)
-                "EXPERIMENTAL_INNER_HALF_MASK_ANGLE_CANDIDATE"
-                else "INSUFFICIENT_INNER_HALF_MASK_3D_SUPPORT"
-            val innerHalfReport3250=JSONObject()
-                .put("selection","INNER_50_PERCENT_PER_TWO_DEGREE_RADIAL_SECTOR")
+            val outerSafeAngleStatus3250=if(outerSafeAngleValid3250)
+                "EXPERIMENTAL_CONNECTED_WHITE_OUTER_1MM_ANGLE_CANDIDATE"
+                else "INSUFFICIENT_CONNECTED_WHITE_OUTER_1MM_3D_SUPPORT"
+            val outerSafeReport3250=JSONObject()
+                .put("selection","LARGEST_CONNECTED_ORIGINAL_WHITE_MINUS_1MM_OUTER_SILHOUETTE")
                 .put("FIL_USED_FOR_SELECTION",false)
-                .put("source","ACTUAL_FRONT_RGB_MASK_ONLY")
+                .put("source","ACTUAL_FRONT_RGB_MASK_CONNECTED_COMPONENT_ONLY")
+                .put("originalWhitePixels",outerSafeMask3250.originalPixels3250)
+                .put("connectedWhitePixels",outerSafeMask3250.connectedPixels3250)
+                .put("retainedWhitePixels",outerSafeMask3250.retainedPixels3250)
+                .put("originalComponentCount",outerSafeMask3250.originalComponentCount3250)
+                .put("marginMm",1.0)
+                .put("marginMeasuredFrom","FILLED_OUTER_SILHOUETTE_NOT_EACH_STROKE")
+                .put("isolatedComponentsExcluded",true)
                 .put("crossPaperCoordinatesMm",
                     JSONArray().put(72.5).put(230.0)
                         .put(137.5).put(230.0))
                 .put("allRim3dPointsPreserved",true)
-                .put("pointAudit",innerHalfPointAudits3250)
-                .put("activePanorama",innerHalfPanorama3250)
-                .put("status",innerHalfAngleStatus3250)
+                .put("pointAudit",outerSafePointAudits3250)
+                .put("activePanorama",outerSafePanorama3250)
+                .put("status",outerSafeAngleStatus3250)
                 .put("metricAuthority",false)
-            val innerHalfPath3250=
-                "diagnostics/precal_inner_half_mask_panorama.json"
-            writeJson(zip3250,innerHalfPath3250,innerHalfReport3250)
-            val innerHalfImage3250=renderInnerHalfMask3250(
-                evidenceMask3250,innerHalfMask3250,perEyeAccepted3250,
-                perEyeInnerHalf3250)
-            val innerHalfImagePath3250=
-                "diagnostics/precal_inner_half_mask_accepted.png"
-            try {writePng(zip3250,innerHalfImagePath3250,innerHalfImage3250)}
-            finally {innerHalfImage3250.release()}
-            out.put("innerHalfMaskAuditPath",innerHalfPath3250)
-                .put("innerHalfMaskImagePath",innerHalfImagePath3250)
+            val outerSafePath3250=
+                "diagnostics/precal_continuous_white_outer_1mm_panorama.json"
+            writeJson(zip3250,outerSafePath3250,outerSafeReport3250)
+            val outerSafeImage3250=renderConnectedWhiteMinusOuter1mm3250(
+                evidenceMask3250,outerSafeMask3250,perEyeAccepted3250,
+                perEyeOuterSafe3250)
+            val outerSafeImagePath3250=
+                "diagnostics/precal_continuous_white_outer_1mm_accepted.png"
+            try {writePng(zip3250,outerSafeImagePath3250,outerSafeImage3250)}
+            finally {outerSafeImage3250.release()}
+            out.put("innerHalfMaskAuditPath",outerSafePath3250)
+                .put("innerHalfMaskImagePath",outerSafeImagePath3250)
             val filBandAvailable3250=
                 evidenceMask3250.fittedFilContours3250.size==2
             val filBandLeft3250=perEyeFilBand3250.getOrElse(0){emptyList()}
@@ -2624,22 +2658,22 @@ internal object Video3dEvidenceReconstructor3250 {
                 .put("role","AUDIT_ONLY_NOT_ACTIVE_PANORAMA")
                 .put("panorama",panorama3250))
             val activePanorama3250=JSONObject()
-                .put("source","EXPERIMENTAL_INNER_HALF_RGB_MASK_NO_FIL")
-                .put("status",innerHalfAngleStatus3250)
-                .put("angleCalculated",innerHalfAngleValid3250)
-                .put("leftAngleDeg",jsonNumber(if(innerHalfAngleValid3250)
+                .put("source","EXPERIMENTAL_CONNECTED_WHITE_OUTER_1MM_NO_FIL")
+                .put("status",outerSafeAngleStatus3250)
+                .put("angleCalculated",outerSafeAngleValid3250)
+                .put("leftAngleDeg",jsonNumber(if(outerSafeAngleValid3250)
                     innerLeftAngle3250 else Double.NaN))
-                .put("rightAngleDeg",jsonNumber(if(innerHalfAngleValid3250)
+                .put("rightAngleDeg",jsonNumber(if(outerSafeAngleValid3250)
                     innerRightAngle3250 else Double.NaN))
-                .put("meanAngleDeg",jsonNumber(if(innerHalfAngleValid3250)
+                .put("meanAngleDeg",jsonNumber(if(outerSafeAngleValid3250)
                     innerMeanAngle3250 else Double.NaN))
                 .put("leftOriginal3dPoints",perEyeAccepted3250[0].size)
                 .put("rightOriginal3dPoints",perEyeAccepted3250[1].size)
                 .put("leftSelected3dPoints",
-                    perEyeInnerHalf3250.getOrElse(0){emptyList()}.size)
+                    perEyeOuterSafe3250.getOrElse(0){emptyList()}.size)
                 .put("rightSelected3dPoints",
-                    perEyeInnerHalf3250.getOrElse(1){emptyList()}.size)
-                .put("perEyeDepthQualified",innerHalfPanorama3250)
+                    perEyeOuterSafe3250.getOrElse(1){emptyList()}.size)
+                .put("perEyeDepthQualified",outerSafePanorama3250)
                 .put("legacyBaselineUsedAsFallback",false)
                 .put("FIL_USED_FOR_SELECTION",false)
                 .put("metricAuthority",false)
