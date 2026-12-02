@@ -1471,9 +1471,10 @@ internal object Video3dEvidenceReconstructor3250 {
             if(largestLabel3250<0)return OuterSafeMask3250(
                 ByteArray(w3250*h3250),0,original3250,0,
                 components3250-1,mask3250.pxPerMm3250.toDouble())
-            Core.compare(labels3250,
+            Core.inRange(labels3250,
                 org.opencv.core.Scalar(largestLabel3250.toDouble()),
-                largest3250,Core.CMP_EQ)
+                org.opencv.core.Scalar(largestLabel3250.toDouble()),
+                largest3250)
             // RETR_EXTERNAL ignores the lens holes only when determining
             // the OUTER safety envelope. The actual evidence mask is never
             // filled; AND below keeps all its real holes.
@@ -2005,7 +2006,7 @@ internal object Video3dEvidenceReconstructor3250 {
                 outerSafePointAudits3250.put(JSONObject()
                     .put("side",if(i==0)"imageLeft" else "imageRight")
                     .put("originalXYZCount",hit.size)
-                    .put("innerHalfXYZCount",outerSafeHits3250.size)
+                    .put("continuousWhiteOuterSafeXYZCount",outerSafeHits3250.size)
                     .put("sourceMaskTotalWhitePixels",
                         outerSafeMask3250.originalPixels3250)
                     .put("largestConnectedWhitePixels",
@@ -2485,14 +2486,14 @@ internal object Video3dEvidenceReconstructor3250 {
                 perEyeOuterSafe3250.getOrElse(0){emptyList()},
                 perEyeOuterSafe3250.getOrElse(1){emptyList()},
                 paperSeparationGateMm3250,crossDepth3250)
-            val innerLeftAngle3250=outerSafePanorama3250.optDouble(
+            val outerLeftAngle3250=outerSafePanorama3250.optDouble(
                 "leftApparentAngleDeg",Double.NaN)
-            val innerRightAngle3250=outerSafePanorama3250.optDouble(
+            val outerRightAngle3250=outerSafePanorama3250.optDouble(
                 "rightApparentAngleDeg",Double.NaN)
-            val innerMeanAngle3250=outerSafePanorama3250.optDouble(
+            val outerMeanAngle3250=outerSafePanorama3250.optDouble(
                 "meanApparentAngleDeg",Double.NaN)
-            val outerSafeAngleValid3250=innerLeftAngle3250.isFinite()&&
-                innerRightAngle3250.isFinite()&&innerMeanAngle3250.isFinite()
+            val outerSafeAngleValid3250=outerLeftAngle3250.isFinite()&&
+                outerRightAngle3250.isFinite()&&outerMeanAngle3250.isFinite()
             val outerSafeAngleStatus3250=if(outerSafeAngleValid3250)
                 "EXPERIMENTAL_CONNECTED_WHITE_OUTER_1MM_ANGLE_CANDIDATE"
                 else "INSUFFICIENT_CONNECTED_WHITE_OUTER_1MM_3D_SUPPORT"
@@ -2525,8 +2526,8 @@ internal object Video3dEvidenceReconstructor3250 {
                 "diagnostics/precal_continuous_white_outer_1mm_accepted.png"
             try {writePng(zip3250,outerSafeImagePath3250,outerSafeImage3250)}
             finally {outerSafeImage3250.release()}
-            out.put("innerHalfMaskAuditPath",outerSafePath3250)
-                .put("innerHalfMaskImagePath",outerSafeImagePath3250)
+            out.put("continuousWhiteOuterSafeAuditPath",outerSafePath3250)
+                .put("continuousWhiteOuterSafeImagePath",outerSafeImagePath3250)
             val filBandAvailable3250=
                 evidenceMask3250.fittedFilContours3250.size==2
             val filBandLeft3250=perEyeFilBand3250.getOrElse(0){emptyList()}
@@ -2662,11 +2663,11 @@ internal object Video3dEvidenceReconstructor3250 {
                 .put("status",outerSafeAngleStatus3250)
                 .put("angleCalculated",outerSafeAngleValid3250)
                 .put("leftAngleDeg",jsonNumber(if(outerSafeAngleValid3250)
-                    innerLeftAngle3250 else Double.NaN))
+                    outerLeftAngle3250 else Double.NaN))
                 .put("rightAngleDeg",jsonNumber(if(outerSafeAngleValid3250)
-                    innerRightAngle3250 else Double.NaN))
+                    outerRightAngle3250 else Double.NaN))
                 .put("meanAngleDeg",jsonNumber(if(outerSafeAngleValid3250)
-                    innerMeanAngle3250 else Double.NaN))
+                    outerMeanAngle3250 else Double.NaN))
                 .put("leftOriginal3dPoints",perEyeAccepted3250[0].size)
                 .put("rightOriginal3dPoints",perEyeAccepted3250[1].size)
                 .put("leftSelected3dPoints",
