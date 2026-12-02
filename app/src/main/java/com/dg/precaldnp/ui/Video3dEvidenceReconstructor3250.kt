@@ -1347,7 +1347,8 @@ internal object Video3dEvidenceReconstructor3250 {
      */
     private fun renderFilBandAudit3250(
         mask3250:Video3dControlledWindow3250.PrecalRgbEvidenceMask3250,
-        hits3250:List<List<Hit>>,filtered3250:List<List<Hit>>
+        hits3250:List<List<Hit>>,filtered3250:List<List<Hit>>,
+        showRejected3250:Boolean=true
     ):Mat {
         val src3250=Mat(mask3250.height3250,mask3250.width3250,CvType.CV_8UC1)
         src3250.put(0,0,mask3250.pixels3250)
@@ -1394,6 +1395,7 @@ internal object Video3dEvidenceReconstructor3250 {
                 for(hit3250 in hits3250.getOrElse(side3250){emptyList()}) {
                     val px3250=sourcePoint3250(hit3250.xyzPaperMm)
                     val accepted3250=hit3250.sourceTrackIndex in acceptedIds3250
+                    if(!accepted3250&&!showRejected3250)continue
                     Imgproc.circle(out3250,px3250,4,
                         if(accepted3250)
                             org.opencv.core.Scalar(0.0,255.0,0.0)
@@ -1401,7 +1403,9 @@ internal object Video3dEvidenceReconstructor3250 {
                 }
             }
             Imgproc.putText(out3250,
-                "CYAN=FIL GREEN=1MM_MASK GREEN_DOTS=IN ORANGE_DOTS=OUT",
+                if(showRejected3250)
+                    "CYAN=FIL GREEN=1MM_MASK GREEN_DOTS=IN ORANGE_DOTS=OUT"
+                else "ONLY ACTUAL ACCEPTED 1MM FIL BAND XYZ POINTS",
                 Point(12.0,24.0),Imgproc.FONT_HERSHEY_SIMPLEX,0.45,
                 org.opencv.core.Scalar(255.0,255.0,255.0),2)
             return out3250
@@ -2361,6 +2365,15 @@ internal object Video3dEvidenceReconstructor3250 {
             try {writePng(zip3250,filBandImagePath3250,filBandImage3250)}
             finally {filBandImage3250.release()}
             out.put("filExteriorOneMmImagePath",filBandImagePath3250)
+            val acceptedOnlyImagePath3250=
+                "diagnostics/precal_fil_exterior_1mm_accepted_only.png"
+            val acceptedOnlyImage3250=renderFilBandAudit3250(
+                evidenceMask3250,perEyeAccepted3250,perEyeFilBand3250,
+                showRejected3250=false)
+            try {writePng(zip3250,acceptedOnlyImagePath3250,
+                acceptedOnlyImage3250)}
+            finally {acceptedOnlyImage3250.release()}
+            out.put("filExteriorOneMmAcceptedOnlyPng",acceptedOnlyImagePath3250)
             out.put("filExteriorOneMmAuditPath",filBandFile3250)
                 .put("filExteriorOneMmAudit",JSONObject()
                     .put("status",filBandReport3250.optString("status"))
