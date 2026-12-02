@@ -408,6 +408,12 @@ internal object Video3dEvidenceReconstructor3250 {
                 .put("physicalCrossSeparationMm",65.0)
                 .put("physicalCrossPaperZmm",0.0)
                 .put("inputMarkerOnlyPoseCount",ordered3250.size)
+                .put("sixPointOnlyPoseIndices",JSONArray().apply{
+                    strictlySixPoint3250.forEach{put(it.index)}
+                })
+                .put("fourPointOriginalPoseIndices",JSONArray().apply{
+                    ordered3250.forEach{put(it.index)}
+                })
                 .put("bothCrossesLKVerifiedFrames",pairedTracked3250)
                 .put("sixPointPoseAcceptedFrames",acceptedCount3250)
                 .put("relockEvents",relockCount3250)
@@ -2372,6 +2378,21 @@ internal object Video3dEvidenceReconstructor3250 {
                 report.put("trackedCrossesPath",trackedCrossPath3250)
                     .put("trackedCrosses",realCrossTrack3250.audit3250)
                 crossAdjustedPoses3250=realCrossTrack3250.adjusted3250
+                report.put("precalVideo3dPoseSelection",JSONObject()
+                    .put("source",if(realCrossTrack3250.useSixPoint3250)
+                        "SIX_MEASURED_PAPER_REFERENCES_XY_Z0"
+                        else "FOUR_MARKERS_SIX_POINT_QUALITY_NOT_MET")
+                    .put("fourPointReferencePoseCount",poses.size)
+                    .put("acceptedSixPointPoseCount",
+                        realCrossTrack3250.sixPointPoses3250.size)
+                    .put("posesUsedForRim3d",
+                        realCrossTrack3250.adjusted3250.size)
+                    .put("mixedFourAndSixPoses",false)
+                    .put("sourcePaperCrossYmm",138.195)
+                    .put("sourcePaperCrossSeparationMm",65.0)
+                    .put("printedCrossZmm",0.0)
+                    .put("cameraIntrinsicsRecalibrated",false)
+                    .put("changesOfficialFilOrFace",false))
                 val transformPath3250=
                     "diagnostics/precal_a4_camera_transforms.json"
                 writeJson(zip,transformPath3250,JSONObject()
@@ -2392,7 +2413,11 @@ internal object Video3dEvidenceReconstructor3250 {
                 .put("observedEdgeMapsPerFrame",true)
                 .put("markerPoseAudit",markerLog)
                 .put("reference",if(session.stage3250=="PRECAL")
-                    "FOUR_A4_BLACK_SQUARES_150MM" else "IRIS_LANDMARKS_RELATIVE")
+                    if(report.optJSONObject("precalVideo3dPoseSelection")
+                        ?.optString("source")=="SIX_MEASURED_PAPER_REFERENCES_XY_Z0")
+                        "SIX_OBSERVED_A4_PAPER_REFERENCES"
+                    else "FOUR_A4_BLACK_SQUARES_150MM"
+                    else "IRIS_LANDMARKS_RELATIVE")
             val reconstruction=if(session.stage3250=="PRECAL")
                 estimatePrecal(session,allGray,allEdges,
                     crossAdjustedPoses3250?:poses,zip)
