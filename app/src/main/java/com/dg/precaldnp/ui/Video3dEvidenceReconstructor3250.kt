@@ -1416,6 +1416,132 @@ internal object Video3dEvidenceReconstructor3250 {
         }
     }
 
+    // No FIL involved: for each two-degree direction from the printed
+    // cross, retain the inner half of the ORIGINAL observed RGB evidence
+    // pixels. Each eye uses its own cross as metric anchor. The ray-wise
+    // median radius divides the mask thickness locally, rather than cutting
+    // the image globally into left/right or top/bottom halves.
+    private data class HalfMask3250(
+        val pixels3250:ByteArray,
+        val countsByEye3250:IntArray,
+        val selectedByEye3250:IntArray,
+        val validSectorsByEye3250:IntArray
+    )
+    private fun observedInnerHalfMask3250(
+        mask3250:Video3dControlledWindow3250.PrecalRgbEvidenceMask3250
+    ):HalfMask3250 {
+        val w3250=mask3250.width3250
+        val h3250=mask3250.height3250
+        val ppm3250=mask3250.pxPerMm3250.toDouble()
+        val divider3250=mask3250.leftCrossXpx3250+32.5*ppm3250
+        val sectors3250=180
+        val radians3250=2.0*Math.PI/sectors3250
+        val all3250=Array(2){Array(sectors3250){ArrayList<Double>()}}
+        val radial3250=DoubleArray(w3250*h3250)
+        val sectorOf3250=IntArray(w3250*h3250){-1}
+        val eyeOf3250=IntArray(w3250*h3250){-1}
+        val counts3250=IntArray(2)
+        fun sector3250(dx3250:Double,dy3250:Double):Int {
+            val angle3250=(atan2(dy3250,dx3250)+2.0*Math.PI)%
+                (2.0*Math.PI)
+            return kotlin.math.floor(angle3250/radians3250)
+                .toInt().coerceIn(0,sectors3250-1)
+        }
+        for(y3250 in 0 until h3250)for(x3250 in 0 until w3250) {
+            val at3250=y3250*w3250+x3250
+            if((mask3250.pixels3250[at3250].toInt() and 255)==0)continue
+            val eye3250=if(x3250<divider3250)0 else 1
+            val cx3250=mask3250.leftCrossXpx3250+
+                (if(eye3250==0)0.0 else 65.0*ppm3250)
+            val dx3250=x3250-cx3250
+            val dy3250=y3250-mask3250.leftCrossYpx3250
+            val radius3250=hypot(dx3250,dy3250)
+            val bin3250=sector3250(dx3250,dy3250)
+            radial3250[at3250]=radius3250
+            sectorOf3250[at3250]=bin3250
+            eyeOf3250[at3250]=eye3250
+            all3250[eye3250][bin3250].add(radius3250)
+            counts3250[eye3250]++
+        }
+        val maxInner3250=Array(2){DoubleArray(sectors3250){Double.NaN}}
+        val validSectors3250=IntArray(2)
+        for(eye3250 in 0..1)for(bin3250 in 0 until sectors3250) {
+            val radii3250=all3250[eye3250][bin3250]
+            // No interpolation of absent evidence and no reconstructed rim.
+            if(radii3250.size<4)continue
+            radii3250.sort()
+            maxInner3250[eye3250][bin3250]=
+                radii3250[(radii3250.size-1)/2]
+            validSectors3250[eye3250]++
+        }
+        val selected3250=ByteArray(w3250*h3250)
+        val selectedCounts3250=IntArray(2)
+        for(at3250 in selected3250.indices) {
+            val eye3250=eyeOf3250[at3250]
+            if(eye3250<0)continue
+            val cutoff3250=maxInner3250[eye3250][sectorOf3250[at3250]]
+            if(cutoff3250.isFinite()&&radial3250[at3250]<=cutoff3250) {
+                selected3250[at3250]=255.toByte()
+                selectedCounts3250[eye3250]++
+            }
+        }
+        return HalfMask3250(selected3250,counts3250,
+            selectedCounts3250,validSectors3250)
+    }
+
+    private fun inObservedInnerHalf3250(
+        mask3250:Video3dControlledWindow3250.PrecalRgbEvidenceMask3250,
+        half3250:HalfMask3250,xyz3250:DoubleArray
+    ):Boolean {
+        if(xyz3250.size<3||xyz3250.any{!it.isFinite()})return false
+        val ppm3250=mask3250.pxPerMm3250.toDouble()
+        val x3250=kotlin.math.round(mask3250.leftCrossXpx3250+
+            (xyz3250[0]+32.5)*ppm3250).toInt()
+        val y3250=kotlin.math.round(mask3250.leftCrossYpx3250+
+            (xyz3250[1]-138.195)*ppm3250).toInt()
+        return x3250 in 0 until mask3250.width3250 &&
+            y3250 in 0 until mask3250.height3250 &&
+            (half3250.pixels3250[y3250*mask3250.width3250+x3250]
+                .toInt() and 255)!=0
+    }
+
+    private fun renderInnerHalfMask3250(
+        mask3250:Video3dControlledWindow3250.PrecalRgbEvidenceMask3250,
+        half3250:HalfMask3250,original3250:List<List<Hit>>,
+        selected3250:List<List<Hit>>
+    ):Mat {
+        val gray3250=Mat(mask3250.height3250,mask3250.width3250,CvType.CV_8UC1)
+        gray3250.put(0,0,mask3250.pixels3250)
+        val out3250=Mat()
+        val halfMat3250=Mat(mask3250.height3250,
+            mask3250.width3250,CvType.CV_8UC1)
+        halfMat3250.put(0,0,half3250.pixels3250)
+        try {
+            Imgproc.cvtColor(gray3250,out3250,Imgproc.COLOR_GRAY2BGR)
+            out3250.setTo(org.opencv.core.Scalar(45.0,135.0,45.0),
+                halfMat3250)
+            val ppm3250=mask3250.pxPerMm3250.toDouble()
+            for(eye3250 in 0..1) {
+                val admitted3250=selected3250.getOrElse(eye3250){
+                    emptyList()}.map{it.sourceTrackIndex}.toSet()
+                for(hit3250 in original3250.getOrElse(eye3250){emptyList()}) {
+                    if(hit3250.sourceTrackIndex !in admitted3250)continue
+                    val px3250=Point(mask3250.leftCrossXpx3250+
+                        (hit3250.xyzPaperMm[0]+32.5)*ppm3250,
+                        mask3250.leftCrossYpx3250+
+                        (hit3250.xyzPaperMm[1]-138.195)*ppm3250)
+                    Imgproc.circle(out3250,px3250,4,
+                        org.opencv.core.Scalar(0.0,255.0,0.0),-1)
+                }
+            }
+            Imgproc.putText(out3250,
+                "INNER 50 PERCENT OF OBSERVED RGB MASK - NO FIL",
+                Point(12.0,24.0),Imgproc.FONT_HERSHEY_SIMPLEX,.48,
+                org.opencv.core.Scalar(255.0,255.0,255.0),2)
+            return out3250
+        } finally {gray3250.release();halfMat3250.release()}
+    }
+
     private fun panoramicAudit3250(
         left3250:List<Hit>,right3250:List<Hit>,
         gate3250:Double,crosses3250:JSONObject
