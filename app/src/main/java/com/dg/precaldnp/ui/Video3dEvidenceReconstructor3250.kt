@@ -1626,22 +1626,21 @@ internal object Video3dEvidenceReconstructor3250 {
     }
 
     /**
-     * Video3D horizontal-X consistency: ONLY real triangulated grid points.
+     * True two-dimensional XY neighborhood on observed, triangulated GRID
+     * points. The horizontal paper grid is ONLY a sampling/search guide.
+     * Neither same-X/Y rows nor left/right bracketing is needed:
+     * (100,10) and (102,11) are neighbors, regardless of row or slope.
      *
-     * Local support is from the SAME eye and similar observed Y, with
-     * measured neighbors to the LEFT and RIGHT in X. Pairwise left/right
-     * interpolation preserves a smoothly bending panoramic frame instead of
-     * expecting constant Z along a horizontal line.
+     * First select physical XY neighbors; THEN compare their observed Z.
+     * Require 3 independent supporting neighbors in at least two distinct
+     * 2-mm XY cells to DECISIVELY reject a depth outlier. An unsupported
+     * candidate is kept in the experimental estimate as UNVERIFIED rather
+     * than silently losing the frame at its temporal endpoint.
      *
-     * No FIL; no 1-mm erosion; no 50% mask; no invented depths. The ORIGINAL
-     * RGB mask already gated the video search in allowedForView3250, swept
-     * through explicit physical Z hypotheses. Projecting final 3D X/Y onto
-     * the FRONT photo at Z=0 is NOT used to veto an observed point.
-     *
-     * REVIEW_UNSUPPORTED points remain in raw evidence but have NO metric
-     * authority. Only positively supported Z-continuity points can enter
-     * the experimental panoramic candidate. The original measurements and
-     * unsupported candidates stay in the complete audit.
+     * Thresholds below are EXPERIMENTAL and written to each capture audit.
+     * A 5-mm isolated jump in otherwise coherent Z is rejected. Separate
+     * physical front/back surfaces with mixed Z are marked indeterminate,
+     * not forcibly collapsed into a false single depth.
      */
     private data class HorizontalXReview3250(
         val accepted3250:List<Hit>,
@@ -1652,18 +1651,16 @@ internal object Video3dEvidenceReconstructor3250 {
     ):HorizontalXReview3250 {
         val examined3250=JSONArray()
         val rows3250=JSONArray()
-        val xyStep3250=2.0
+        val xyRadius3250=8.0
         val yStep3250=3.0
-        val xRadius3250=12.0
-        val decisions3250=ArrayList<Boolean>(hits3250.size)
+        val cellStep3250=2.0
         val xyzList3250=hits3250.map{it.xyzPaperMm}
-        // FIRST cluster observations by measured XY (irrespective of Z).
-        // Different disjoint clusters can represent separate physically
-        // observed portions of the rim. A single global connected component
-        // is NOT required, especially at the temporal hinges.
+        // XY components are descriptive, not acceptance rules. Preserve
+        // disconnected temporal fragments. The local depth check below
+        // does NOT demand a single global or same-row component.
         val componentIds3250=IntArray(hits3250.size){-1}
         val componentSizes3250=ArrayList<Int>()
-        val xyNeighborRadius3250=6.0
+        val linkRadius3250=6.0
         for(seed3250 in hits3250.indices) {
             if(componentIds3250[seed3250]>=0)continue
             val id3250=componentSizes3250.size
@@ -1679,7 +1676,7 @@ internal object Video3dEvidenceReconstructor3250 {
                     if(componentIds3250[j3250]>=0)continue
                     val p3250=xyzList3250[j3250]
                     if(hypot(p3250[0]-current3250[0],
-                            p3250[1]-current3250[1])<=xyNeighborRadius3250) {
+                             p3250[1]-current3250[1])<=linkRadius3250) {
                         componentIds3250[j3250]=id3250
                         queue3250.addLast(j3250)
                     }
@@ -1688,96 +1685,90 @@ internal object Video3dEvidenceReconstructor3250 {
             componentSizes3250.add(count3250)
         }
         val structuralGroups3250=JSONArray()
-        for(group3250 in componentSizes3250.indices) {
-            val member3250=hits3250.indices.filter{
-                componentIds3250[it]==group3250
+        for(id3250 in componentSizes3250.indices) {
+            val indices3250=hits3250.indices.filter{
+                componentIds3250[it]==id3250
             }
-            val points3250=member3250.map{xyzList3250[it]}
+            val points3250=indices3250.map{xyzList3250[it]}
             structuralGroups3250.put(JSONObject()
-                .put("groupId",group3250)
-                .put("count",member3250.size)
-                .put("groupedInXY",member3250.size>=3)
+                .put("groupId",id3250)
+                .put("count",indices3250.size)
                 .put("medianXmm",jsonNumber(median(points3250.map{it[0]})))
                 .put("medianYmm",jsonNumber(median(points3250.map{it[1]})))
                 .put("medianZmm",jsonNumber(median(points3250.map{it[2]})))
-                .put("zMadMm",jsonNumber(mad(points3250.map{it[2]})))
-                .put("trackIndices",JSONArray().apply{
-                    member3250.forEach{put(hits3250[it].sourceTrackIndex)}
+                .put("zMADmm",jsonNumber(mad(points3250.map{it[2]})))
+                .put("sourceTrackIndices",JSONArray().apply{
+                    indices3250.forEach{put(hits3250[it].sourceTrackIndex)}
                 }))
         }
-        // Observed horizontal comparison lines are positioned by real Y
-        // groups, not artificially placed at a user-picked Z or fixed Y.
+        // Historical horizontal lines remain visual diagnostics; they no
+        // longer define whether two measured XYZ points are neighbors.
         val rowGroups3250=hits3250.indices.groupBy{i3250->
             kotlin.math.round(xyzList3250[i3250][1]/yStep3250).toInt()
         }.toSortedMap()
         for((row3250,indices3250) in rowGroups3250) {
-            val values3250=indices3250.map{xyzList3250[it]}
+            val points3250=indices3250.map{xyzList3250[it]}
             rows3250.put(JSONObject()
                 .put("eyeImageSide",eye3250)
                 .put("groupYmm",row3250*yStep3250)
-                .put("actualMedianYmm",jsonNumber(median(values3250.map{it[1]})))
+                .put("actualMedianYmm",jsonNumber(median(points3250.map{it[1]})))
                 .put("observedCount",indices3250.size)
-                .put("observedXminMm",jsonNumber(values3250.minOf{it[0]}))
-                .put("observedXmaxMm",jsonNumber(values3250.maxOf{it[0]}))
+                .put("observedXminMm",jsonNumber(points3250.minOf{it[0]}))
+                .put("observedXmaxMm",jsonNumber(points3250.maxOf{it[0]}))
                 .put("observedZmedianMm",
-                    jsonNumber(median(values3250.map{it[2]})))
-                .put("observedZmadMm",
-                    jsonNumber(mad(values3250.map{it[2]})))
-                .put("pointTrackIndices",JSONArray().apply{
-                    indices3250.forEach{put(hits3250[it].sourceTrackIndex)}
-                }))
+                    jsonNumber(median(points3250.map{it[2]})))
+                .put("observedZmadMm",jsonNumber(mad(points3250.map{it[2]}))))
         }
+        val selected3250=ArrayList<Hit>()
         var rejected3250=0
         var supported3250=0
         var unsupported3250=0
         for((index3250,hit3250) in hits3250.withIndex()) {
             val p3250=hit3250.xyzPaperMm
-            val other3250=xyzList3250.withIndex().filter{
-                it.index!=index3250&&
-                componentIds3250[it.index]==componentIds3250[index3250]&&
-                componentSizes3250[componentIds3250[index3250]]>=3&&
-                kotlin.math.abs(it.value[1]-p3250[1])<=3.0&&
-                kotlin.math.abs(it.value[0]-p3250[0])<=xRadius3250&&
-                kotlin.math.abs(it.value[0]-p3250[0])>=1.0&&
-                it.value[2].isFinite()&&it.value[2]<0.0
-            }.map{it.value}
-            val left3250=other3250.filter{it[0]<p3250[0]-0.5}
-            val right3250=other3250.filter{it[0]>p3250[0]+0.5}
-            val distinctX3250=other3250.map{
-                kotlin.math.round(it[0]/xyStep3250).toInt()
-            }.distinct().size
-            val predictions3250=ArrayList<Double>()
-            // The candidate must be bracketed in X by actual observed
-            // neighbors; extrapolation near the temporal end is forbidden.
-            if(left3250.size>=2&&right3250.size>=2&&
-                distinctX3250>=4&&other3250.size>=5) {
-                for(l3250 in left3250)for(r3250 in right3250) {
-                    val dx3250=r3250[0]-l3250[0]
-                    if(dx3250<2.0)continue
-                    predictions3250.add(l3250[2]+
-                        (p3250[0]-l3250[0])/dx3250*
-                        (r3250[2]-l3250[2]))
-                }
+            val nearest3250=xyzList3250.withIndex().mapNotNull{v3250->
+                if(v3250.index==index3250 ||
+                   !v3250.value[2].isFinite())return@mapNotNull null
+                val d3250=hypot(
+                    v3250.value[0]-p3250[0],v3250.value[1]-p3250[1])
+                if(d3250<0.25||d3250>xyRadius3250)null
+                else Triple(v3250.index,d3250,v3250.value[2])
+            }.sortedBy{it.second}.take(12)
+            // Use independent XY spatial cells: duplicate close-by
+            // reconstructions do not count as corroborating witnesses.
+            val byCell3250=LinkedHashMap<Pair<Int,Int>,Double>()
+            for(n3250 in nearest3250) {
+                val nPoint3250=xyzList3250[n3250.first]
+                val key3250=Pair(
+                    kotlin.math.floor(nPoint3250[0]/cellStep3250).toInt(),
+                    kotlin.math.floor(nPoint3250[1]/cellStep3250).toInt())
+                if(key3250 !in byCell3250)byCell3250[key3250]=n3250.third
             }
-            val localZ3250=median(predictions3250)
-            val localMad3250=mad(predictions3250)
-            // If many real surfaces are mixed, do not force a unique Z.
-            // Record uncertainty rather than deleting real rim thickness.
-            val consistentSupport3250=predictions3250.size>=4&&
-                localMad3250.isFinite()&&localMad3250<=1.2
-            val threshold3250=if(consistentSupport3250)
-                kotlin.math.max(1.0,3.5*1.4826*localMad3250)
+            val localValues3250=byCell3250.values.toList()
+            val localZ3250=median(localValues3250)
+            val localMad3250=mad(localValues3250)
+            // Do not claim a unique surface when the neighborhood may
+            // contain the actual front and back of the eyewire.
+            val decisive3250=nearest3250.size>=3&&
+                byCell3250.size>=2&&localMad3250.isFinite()&&
+                localMad3250<=1.5
+            val threshold3250=if(decisive3250)
+                kotlin.math.max(1.5,3.5*1.4826*localMad3250)
                 else Double.NaN
             val residual3250=if(localZ3250.isFinite())
-                kotlin.math.abs(p3250[2]-localZ3250) else Double.NaN
-            val zOutlier3250=consistentSupport3250&&
-                residual3250.isFinite()&&residual3250>threshold3250
-            if(zOutlier3250)rejected3250++
-            else if(consistentSupport3250)supported3250++
-            else unsupported3250++
-            // UNKNOWN is not ACCEPTED. Require affirmative local Z
-            // support for every point entering a metric candidate.
-            decisions3250.add(consistentSupport3250&&!zOutlier3250)
+                kotlin.math.abs(p3250[2]-localZ3250)
+                else Double.NaN
+            val rejectedPoint3250=decisive3250&&residual3250.isFinite()&&
+                residual3250>threshold3250
+            val status3250=when {
+                rejectedPoint3250->"EXCLUDED_LOCAL_XY_Z_DISCONTINUITY"
+                decisive3250->"SUPPORTED_2D_XY_LOCAL_Z"
+                else->"UNVERIFIED_LOCAL_XY_SUPPORT_RETAINED"
+            }
+            if(rejectedPoint3250)rejected3250++
+            else {
+                selected3250.add(hit3250)
+                if(decisive3250)supported3250++ else unsupported3250++
+            }
             examined3250.put(JSONObject()
                 .put("eyeImageSide",eye3250)
                 .put("sourceTrackIndex",hit3250.sourceTrackIndex)
@@ -1787,51 +1778,45 @@ internal object Video3dEvidenceReconstructor3250 {
                 .put("xyzPaperMm",JSONArray().apply{
                     p3250.forEach{put(jsonNumber(it))}
                 })
-                .put("comparisonYmm",yStep3250*
-                    kotlin.math.round(p3250[1]/yStep3250))
-                .put("neighborLeftCount",left3250.size)
-                .put("neighborRightCount",right3250.size)
-                .put("distinctNeighborXCells2mm",distinctX3250)
-                .put("candidateInterpolations",predictions3250.size)
-                .put("predictedLocalZmm",jsonNumber(localZ3250))
-                .put("predictionMADmm",jsonNumber(localMad3250))
-                .put("outlierThresholdMm",jsonNumber(threshold3250))
-                .put("residualZmm",jsonNumber(residual3250))
-                .put("status",when{
-                    zOutlier3250->"EXCLUDED_Z_INCONSISTENT_WITH_NEIGHBORS"
-                    consistentSupport3250->"SUPPORTED_Z_CONTINUITY"
-                    else->"PENDING_INSUFFICIENT_LOCAL_SUPPORT_NOT_FOR_ANGLE"
+                .put("xyNeighborCountWithin8mm",nearest3250.size)
+                .put("distinctXYCells2mm",byCell3250.size)
+                .put("xyNeighborDistanceMm",JSONArray().apply{
+                    nearest3250.forEach{put(it.second)}
                 })
-                .put("retainedForExperimentalAngle",
-                    consistentSupport3250&&!zOutlier3250))
+                .put("neighborZmm",JSONArray().apply{
+                    nearest3250.forEach{put(it.third)}
+                })
+                .put("medianNeighborZmm",jsonNumber(localZ3250))
+                .put("neighborZmadMm",jsonNumber(localMad3250))
+                .put("zResidualMm",jsonNumber(residual3250))
+                .put("outlierThresholdMm",jsonNumber(threshold3250))
+                .put("status",status3250)
+                .put("retainedForExperimentalAngle",!rejectedPoint3250)
+                .put("positivelySupportedZ",decisive3250&&!rejectedPoint3250))
         }
-        return HorizontalXReview3250(
-            hits3250.filterIndexed{i3250,_->decisions3250[i3250]},
-            JSONObject()
-                .put("eyeImageSide",eye3250)
-                .put("source","REAL_GRID_TRIANGULATED_XYZ")
-                .put("selectionOrder","ORIGINAL_RGB_TEMPORAL_MASK_THEN_XY_GROUPS_THEN_LOCAL_Z")
-                .put("xyGroupLinkRadiusMm",xyNeighborRadius3250)
-                .put("xyStructuralGroups",structuralGroups3250)
-                .put("noGlobalContinuityRequirement",true)
-                .put("localZUsesOnlySameXYGroup",true)
-                .put("localHorizontalRows",rows3250)
-                .put("pointDecisions",examined3250)
-                .put("observedPointCount",hits3250.size)
-                .put("rejectedZOutliers",rejected3250)
-                .put("acceptedForMetricCandidateCount",supported3250)
-                .put("supportedInliers",supported3250)
-                .put("pendingWithoutSufficientNeighbors",unsupported3250)
-                .put("localYRadiusMm",3.0)
-                .put("localXRadiusMm",xRadius3250)
-                .put("minUniqueXCells",4)
-                .put("minLeftRightSupport",2)
-                .put("maximumMADforDecisivePredictionMm",1.2)
-                .put("minimumAbsoluteZDeviationForOutlierMm",1.0)
-                .put("unknownPointsPreservedForAuditOnly",true)
-                .put("unknownPointsNotAuthorizedForMetricAngle",true)
-                .put("physicalThicknessVerified",false)
-        )
+        return HorizontalXReview3250(selected3250,JSONObject()
+            .put("eyeImageSide",eye3250)
+            .put("source","OBSERVED_GRID_TRIANGULATED_XYZ")
+            .put("selectionOrder",
+                "TEMPORAL_RGB_MASK_THEN_REAL_2D_XY_NEIGHBORS_THEN_Z_MEDIAN")
+            .put("xyGroupLinkRadiusMm",linkRadius3250)
+            .put("xyStructuralGroups",structuralGroups3250)
+            .put("localHorizontalRows",rows3250)
+            .put("horizontalRowsAreDiagnosticOnly",true)
+            .put("pointDecisions",examined3250)
+            .put("observedPointCount",hits3250.size)
+            .put("rejectedZOutliers",rejected3250)
+            .put("acceptedForMetricCandidateCount",selected3250.size)
+            .put("supportedInliers",supported3250)
+            .put("pendingWithoutSufficientNeighbors",unsupported3250)
+            .put("localXYEuclideanRadiusMm",xyRadius3250)
+            .put("independentXYCellMm",cellStep3250)
+            .put("minimumNeighborsForDecisiveZ",3)
+            .put("minimumIndependentXYCells",2)
+            .put("maxLocalZmadMm",1.5)
+            .put("minimumIsolatedZJumpForRejectionMm",1.5)
+            .put("unknownPointsRetainedButUnverified",true)
+            .put("physicalThicknessVerified",false))
     }
 
     /**
@@ -1882,9 +1867,9 @@ internal object Video3dEvidenceReconstructor3250 {
                 val xyz3250=p3250.xyzPaperMm
                 val point3250=paperPt3250(xyz3250[0],xyz3250[1])
                 val color3250=when(byTrack3250[p3250.sourceTrackIndex]) {
-                    "SUPPORTED_Z_CONTINUITY"->
+                    "SUPPORTED_2D_XY_LOCAL_Z"->
                         org.opencv.core.Scalar(0.0,255.0,0.0)
-                    "EXCLUDED_Z_INCONSISTENT_WITH_NEIGHBORS"->
+                    "EXCLUDED_LOCAL_XY_Z_DISCONTINUITY"->
                         org.opencv.core.Scalar(0.0,65.0,255.0)
                     else->org.opencv.core.Scalar(255.0,120.0,0.0)
                 }
@@ -1892,7 +1877,7 @@ internal object Video3dEvidenceReconstructor3250 {
             }
         }
         Imgproc.putText(out3250,
-            "WHITE=FULL MASK YELLOW=X ROWS GREEN=SUPPORTED RED=REJECT BLUE=PENDING_NO_ANGLE",
+            "WHITE=RGB MASK YELLOW=Y GUIDE GREEN=XY-Z OK RED=OUTLIER BLUE=UNVERIFIED",
             Point(8.0,24.0),Imgproc.FONT_HERSHEY_SIMPLEX,0.40,
             org.opencv.core.Scalar(240.0,240.0,240.0),1)
         return out3250
