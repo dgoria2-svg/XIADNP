@@ -2605,18 +2605,51 @@ internal object Video3dEvidenceReconstructor3250 {
             // Parallel experiment: DO NOT alter the baseline sector angle.
             // The new grid selects real RGB corners, verifies their LK
             // correspondence against B and holdout, and triangulates XYZ.
+            // Actual RGB-source temporal guard: exclude only outward
+            // side branches relative to the observed lens openings.
+            // No FIL, no arbitrary 1-mm erosion, no change to original
+            // evidence: export both original and reduced masks for review.
+            val temporalAudit3250=
+                PrecalVideo3dRgbEvidenceSeeds3250.temporalRimMaskAudit3250(
+                    evidenceMask3250)
+            val temporalMask3250=temporalAudit3250.mask3250
+            val temporalGuardReady3250=
+                temporalAudit3250.status3250.startsWith(
+                    "TWO_REAL_APERTURES_DETECTED")
+            val temporalMaskPath3250=
+                "diagnostics/precal_temporal_mask_branch_exclusion.png"
+            try {writePng(zip3250,temporalMaskPath3250,
+                temporalAudit3250.image3250)}
+            finally {temporalAudit3250.image3250.release()}
+            val temporalAuditFile3250=
+                "diagnostics/precal_temporal_mask_branch_audit.json"
+            writeJson(zip3250,temporalAuditFile3250,JSONObject()
+                .put("status",temporalAudit3250.status3250)
+                .put("source","ORIGINAL_FRONT_RGB_WHITE_MASK")
+                .put("originalWhitePixels",temporalAudit3250.originalWhite3250)
+                .put("excludedOutwardTemporalPixels",
+                    temporalAudit3250.excludedTemporalWhite3250)
+                .put("identifiedLensApertures",
+                    temporalAudit3250.cavityCount3250)
+                .put("excludedRegion","OUTER_TEMPORAL_FANS_ONLY")
+                .put("physicalEdgeInvented",false)
+                .put("FILUsed",false)
+                .put("note","EXPERIMENTAL_PERIPHERAL_GUARD_REQUIRES_VISUAL_VALIDATION")
+                .put("silentlyAcceptInvalidCavities",false))
+            out.put("temporalMaskAuditPath",temporalAuditFile3250)
+                .put("temporalMaskImagePath",temporalMaskPath3250)
             val griddedPoints3250=JSONArray()
             val perEyeGridMeasured3250=ArrayList<List<Hit>>(2)
             val gridEyesExperimental3250=
                 PrecalVideo3dRgbEvidenceSeeds3250.observe3250(
-                    raw[first.index],evidenceMask3250,
+                    raw[first.index],temporalMask3250,
                     selectOnGrid3250=true
                 ) {x3250,y3250,z3250->
                     project(first,doubleArrayOf(x3250,y3250,z3250))
                 }
             val gridSelectionOverlay3250=
                 PrecalVideo3dRgbEvidenceSeeds3250.renderVisibleGrid3250(
-                    raw[first.index],evidenceMask3250,gridEyesExperimental3250
+                    raw[first.index],temporalMask3250,gridEyesExperimental3250
                 ) {x3250,y3250,z3250->
                     project(first,doubleArrayOf(x3250,y3250,z3250))
                 }
@@ -2631,13 +2664,13 @@ internal object Video3dEvidenceReconstructor3250 {
                     "imageLeft" else "imageRight"
                 val allowedLast3250=
                     PrecalVideo3dRgbEvidenceSeeds3250.allowedForView3250(
-                        raw[last.index],evidenceMask3250,side3250
+                        raw[last.index],temporalMask3250,side3250
                     ) {x3250,y3250,z3250->
                         project(last,doubleArrayOf(x3250,y3250,z3250))
                     }
                 val allowedMid3250=
                     PrecalVideo3dRgbEvidenceSeeds3250.allowedForView3250(
-                        raw[mid.index],evidenceMask3250,side3250
+                        raw[mid.index],temporalMask3250,side3250
                     ) {x3250,y3250,z3250->
                         project(mid,doubleArrayOf(x3250,y3250,z3250))
                     }
@@ -2772,7 +2805,8 @@ internal object Video3dEvidenceReconstructor3250 {
             // An apparent angle is not reliable when all its supports are
             // unreviewed. Insist on at least one decisive local Z comparison
             // on EACH eye, in addition to the existing bridge/temporal gate.
-            val sufficientGridX3250=gridXLeft3250.isFinite()&&
+            val sufficientGridX3250=temporalGuardReady3250&&
+                gridXLeft3250.isFinite()&&
                 gridXRight3250.isFinite()&&gridXMean3250.isFinite()&&
                 gridXReviews3250.all{
                     it.report3250.optInt("supportedInliers")>=1
@@ -2785,7 +2819,11 @@ internal object Video3dEvidenceReconstructor3250 {
             writeJson(zip3250,gridXFile3250,JSONObject()
                 .put("method","HORIZONTAL_X_GROUPING_ROBUST_LOCAL_Z")
                 .put("activeExperiment",true)
-                .put("usesFullObservedMask",true)
+                .put("usesFullObservedMask",false)
+                .put("sourceMaskIsOriginalObservedRGB",true)
+                .put("temporalOutwardBranchMaskGuardApplied",
+                    temporalGuardReady3250)
+                .put("temporalMaskAuditPath",temporalAuditFile3250)
                 .put("onlyPositivelySupportedZPointsUsedForAngle",true)
                 .put("pendingBluePointsExcludedFromAngle",true)
                 .put("FIL_USED_FOR_SELECTION",false)
@@ -3020,6 +3058,7 @@ internal object Video3dEvidenceReconstructor3250 {
                 .put("perEyeDepthQualified",gridXPanorama3250)
                 .put("gridXAuditPath",gridXFile3250)
                 .put("originalWhiteMaskRequiredInSearch",true)
+                .put("temporalMaskGuardStatus",temporalAudit3250.status3250)
                 .put("maskErosionMm",0.0)
                 .put("maskXYReprojectionAtZ0UsedAsVeto",false)
                 .put("legacyBaselineUsedAsFallback",false)
