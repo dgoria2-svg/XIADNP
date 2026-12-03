@@ -1834,7 +1834,7 @@ internal object Video3dEvidenceReconstructor3250 {
             }
         }
         Imgproc.putText(out3250,
-            "WHITE=ORIGINAL MASK YELLOW=X ROWS GREEN=Z OK ORANGE=OUTLIER BLUE=UNKNOWN",
+            "WHITE=FULL MASK YELLOW=X ROWS GREEN=SUPPORTED RED=REJECT BLUE=PENDING_NO_ANGLE",
             Point(8.0,24.0),Imgproc.FONT_HERSHEY_SIMPLEX,0.40,
             org.opencv.core.Scalar(240.0,240.0,240.0),1)
         return out3250
