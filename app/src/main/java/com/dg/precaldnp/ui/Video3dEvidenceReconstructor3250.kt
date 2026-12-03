@@ -1638,9 +1638,10 @@ internal object Video3dEvidenceReconstructor3250 {
      * through explicit physical Z hypotheses. Projecting final 3D X/Y onto
      * the FRONT photo at Z=0 is NOT used to veto an observed point.
      *
-     * REVIEW_UNSUPPORTED points remain included (no silent rejection).
-     * A confirmed isolated Z outlier is excluded ONLY from the experimental
-     * panoramic candidate. Both accepted and excluded points stay in audit.
+     * REVIEW_UNSUPPORTED points remain in raw evidence but have NO metric
+     * authority. Only positively supported Z-continuity points can enter
+     * the experimental panoramic candidate. The original measurements and
+     * unsupported candidates stay in the complete audit.
      */
     private data class HorizontalXReview3250(
         val accepted3250:List<Hit>,
@@ -1724,7 +1725,9 @@ internal object Video3dEvidenceReconstructor3250 {
             if(zOutlier3250)rejected3250++
             else if(consistentSupport3250)supported3250++
             else unsupported3250++
-            decisions3250.add(!zOutlier3250)
+            // UNKNOWN is not ACCEPTED. Require affirmative local Z
+            // support for every point entering a metric candidate.
+            decisions3250.add(consistentSupport3250&&!zOutlier3250)
             examined3250.put(JSONObject()
                 .put("eyeImageSide",eye3250)
                 .put("sourceTrackIndex",hit3250.sourceTrackIndex)
@@ -1744,9 +1747,10 @@ internal object Video3dEvidenceReconstructor3250 {
                 .put("status",when{
                     zOutlier3250->"EXCLUDED_Z_INCONSISTENT_WITH_NEIGHBORS"
                     consistentSupport3250->"SUPPORTED_Z_CONTINUITY"
-                    else->"INCLUDED_INSUFFICIENT_LOCAL_SUPPORT"
+                    else->"PENDING_INSUFFICIENT_LOCAL_SUPPORT_NOT_FOR_ANGLE"
                 })
-                .put("retainedForExperimentalAngle",!zOutlier3250))
+                .put("retainedForExperimentalAngle",
+                    consistentSupport3250&&!zOutlier3250))
         }
         return HorizontalXReview3250(
             hits3250.filterIndexed{i3250,_->decisions3250[i3250]},
@@ -1757,16 +1761,17 @@ internal object Video3dEvidenceReconstructor3250 {
                 .put("pointDecisions",examined3250)
                 .put("observedPointCount",hits3250.size)
                 .put("rejectedZOutliers",rejected3250)
-                .put("retainedPointCount",hits3250.size-rejected3250)
+                .put("acceptedForMetricCandidateCount",supported3250)
                 .put("supportedInliers",supported3250)
-                .put("includedWithoutSufficientNeighbors",unsupported3250)
+                .put("pendingWithoutSufficientNeighbors",unsupported3250)
                 .put("localYRadiusMm",3.0)
                 .put("localXRadiusMm",xRadius3250)
                 .put("minUniqueXCells",4)
                 .put("minLeftRightSupport",2)
                 .put("maximumMADforDecisivePredictionMm",1.2)
                 .put("minimumAbsoluteZDeviationForOutlierMm",1.0)
-                .put("unknownPointsNeverSilentlyRejected",true)
+                .put("unknownPointsPreservedForAuditOnly",true)
+                .put("unknownPointsNotAuthorizedForMetricAngle",true)
                 .put("physicalThicknessVerified",false)
         )
     }
@@ -2781,6 +2786,8 @@ internal object Video3dEvidenceReconstructor3250 {
                 .put("method","HORIZONTAL_X_GROUPING_ROBUST_LOCAL_Z")
                 .put("activeExperiment",true)
                 .put("usesFullObservedMask",true)
+                .put("onlyPositivelySupportedZPointsUsedForAngle",true)
+                .put("pendingBluePointsExcludedFromAngle",true)
                 .put("FIL_USED_FOR_SELECTION",false)
                 .put("maskErosionMm",0.0)
                 .put("maskAlreadyGatesVideoViews",true)
