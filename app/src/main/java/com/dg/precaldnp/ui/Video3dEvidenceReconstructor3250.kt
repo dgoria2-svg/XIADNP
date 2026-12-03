@@ -1885,7 +1885,10 @@ internal object Video3dEvidenceReconstructor3250 {
                 Imgproc.line(out3250,paperPt3250(-90.0,y),paperPt3250(90.0,y),
                     Scalar(0.0,210.0,255.0),if(y==by)2 else 1)
         }
-        for((name,color) in listOf("bridgeCentral" to Scalar(255.0,0.0,255.0),
+        val nasalColor=if(panorama3250.optBoolean("bridgeBilateralCompatible",false))
+            Scalar(255.0,0.0,255.0) else Scalar(0.0,140.0,255.0)
+        for((name,color) in listOf("bridgeLeftNasal" to nasalColor,
+            "bridgeRightNasal" to nasalColor,
             "leftTemporal" to Scalar(0.0,255.0,255.0),"rightTemporal" to Scalar(0.0,255.0,255.0))){
             val g=panorama3250.optJSONObject(name)?:continue
             val pts=g.optJSONArray("points")?:continue
@@ -1895,15 +1898,35 @@ internal object Video3dEvidenceReconstructor3250 {
             }
             val x=g.optDouble("medianXmm",Double.NaN);val y=g.optDouble("medianYmm",Double.NaN)
             if(x.isFinite()&&y.isFinite()){
-                val label=when(name){"bridgeCentral"->"BRIDGE";"leftTemporal"->"TL";else->"TR"}
+                val label=when(name){"bridgeLeftNasal"->"BL";"bridgeRightNasal"->"BR";"leftTemporal"->"TL";else->"TR"}
                 val pt=paperPt3250(x,y)
+                Imgproc.circle(out3250,pt,5,color,-1)
+                val dx=if(name=="bridgeLeftNasal")-135.0 else 5.0
                 Imgproc.putText(out3250,label+" n="+g.optInt("count")+
                     " Z="+String.format(java.util.Locale.US,"%.2f",g.optDouble("medianZmm")),
-                    Point(pt.x+5,pt.y-10),Imgproc.FONT_HERSHEY_SIMPLEX,.48,color,2)
+                    Point(pt.x+dx,pt.y-10),Imgproc.FONT_HERSHEY_SIMPLEX,.48,color,2)
             }
         }
+        val central=panorama3250.optJSONObject("bridgeCentral")
+        val midX=central?.optDouble("medianXmm",Double.NaN)?:Double.NaN
+        val midY=central?.optDouble("medianYmm",Double.NaN)?:Double.NaN
+        if(midX.isFinite()&&midY.isFinite()){
+            val left=panorama3250.getJSONObject("bridgeLeftNasal")
+            val right=panorama3250.getJSONObject("bridgeRightNasal")
+            val lp=paperPt3250(left.getDouble("medianXmm"),left.getDouble("medianYmm"))
+            val rp=paperPt3250(right.getDouble("medianXmm"),right.getDouble("medianYmm"))
+            val mid=paperPt3250(midX,midY)
+            val white=Scalar(255.0,255.0,255.0)
+            Imgproc.line(out3250,lp,rp,Scalar(255.0,0.0,255.0),2)
+            Imgproc.circle(out3250,mid,10,white,2)
+            Imgproc.line(out3250,Point(mid.x-13,mid.y),Point(mid.x+13,mid.y),white,2)
+            Imgproc.line(out3250,Point(mid.x,mid.y-13),Point(mid.x,mid.y+13),white,2)
+            Imgproc.putText(out3250,"MID Z="+String.format(java.util.Locale.US,"%.2f",
+                central!!.optDouble("medianZmm")),Point(mid.x+12,mid.y+27),
+                Imgproc.FONT_HERSHEY_SIMPLEX,.48,white,2)
+        }
         Imgproc.putText(out3250,
-            "CYAN=XY LINKS MAGENTA=BRIDGE YELLOW=Y WINDOW/TEMPORALS GREEN=OK RED=OUTLIER BLUE=PENDING",
+            "CYAN=XY LINKS MAGENTA=NASAL GROUPS WHITE=MIDPOINT ORANGE=REJECTED NASAL YELLOW=WINDOW/TEMPORALS",
             Point(8.0,24.0),Imgproc.FONT_HERSHEY_SIMPLEX,0.40,
             org.opencv.core.Scalar(240.0,240.0,240.0),1)
         return out3250
@@ -1949,9 +1972,32 @@ internal object Video3dEvidenceReconstructor3250 {
                     .put("xMm",it.x).put("yMm",it.y).put("zMm",it.z))
             }})
         val nasal=usable.filter{abs(it.x)<=15.0}
-        val bridge=group(nasal)
-        val bx=median(bridge.map{it.x});val by=median(bridge.map{it.y})
-        val bz=median(bridge.map{it.z})
+        // Each observed nasal side gets one vote, regardless of point density.
+        val nasalLeft=nasal.filter{it.side==0}
+        val nasalRight=nasal.filter{it.side==1}
+        val bridgeLeft=group(nasalLeft)
+        val bridgeRight=group(nasalRight)
+        val blx=median(bridgeLeft.map{it.x});val brx=median(bridgeRight.map{it.x})
+        val bly=median(bridgeLeft.map{it.y});val bry=median(bridgeRight.map{it.y})
+        val blz=median(bridgeLeft.map{it.z});val brz=median(bridgeRight.map{it.z})
+        val bridgeDeltaZ=abs(blz-brz)
+        val maxBridgeDeltaZ=1.5 // experimental bilateral median compatibility, mm
+        val bothBridgeGroups=bridgeLeft.isNotEmpty()&&bridgeRight.isNotEmpty()
+        val bridgeOrdered=bothBridgeGroups&&blx<brx
+        val bridgeCompatible=bridgeOrdered&&bridgeDeltaZ.isFinite()&&bridgeDeltaZ<=maxBridgeDeltaZ
+        val bridge=if(bridgeCompatible)bridgeLeft+bridgeRight else emptyList()
+        // A constructed midpoint, NOT the pooled point median or a measured point.
+        val bx=if(bridgeCompatible)(blx+brx)/2.0 else Double.NaN
+        val by=if(bridgeCompatible)(bly+bry)/2.0 else Double.NaN
+        val bz=if(bridgeCompatible)(blz+brz)/2.0 else Double.NaN
+        val centralStats=stats(bridge)
+            .put("referenceMethod","EQUAL_WEIGHT_MIDPOINT_OF_TWO_NASAL_GROUP_MEDIANS")
+            .put("medianXmm",jsonNumber(bx)).put("medianYmm",jsonNumber(by))
+            .put("medianZmm",jsonNumber(bz))
+            .put("pooledMedianXmm",jsonNumber(median(bridge.map{it.x})))
+            .put("pooledMedianYmm",jsonNumber(median(bridge.map{it.y})))
+            .put("pooledMedianZmm",jsonNumber(median(bridge.map{it.z})))
+            .put("referenceIsObservedPoint",false)
         val corridor=usable.filter{by.isFinite()&&abs(it.y-by)<=halfY}
         val lc=corridor.filter{it.side==0&&it.x<=-40.0}
         val rc=corridor.filter{it.side==1&&it.x>=45.0}
@@ -1964,10 +2010,12 @@ internal object Video3dEvidenceReconstructor3250 {
         }
         val la=angle(l);val ra=angle(r)
         return JSONObject()
-            .put("definition","DENSE_XY_BRIDGE_ANCHOR_THEN_HORIZONTAL_X_WITH_Y_WINDOW")
+            .put("definition","BILATERAL_DENSE_XY_BRIDGE_MIDPOINT_THEN_HORIZONTAL_X_WITH_Y_WINDOW")
             .put("status",when{
                 !gate.isFinite()->"NO_VALID_DEPTH_GATE"
-                bridge.isEmpty()->"NO_COHERENT_DENSE_BRIDGE_GROUP"
+                !bothBridgeGroups->"MISSING_COHERENT_NASAL_GROUP_ON_ONE_OR_BOTH_SIDES"
+                !bridgeOrdered->"NASAL_GROUPS_NOT_SPATIALLY_ORDERED"
+                !bridgeCompatible->"NASAL_GROUP_MEDIAN_Z_INCOMPATIBLE"
                 l.isEmpty()||r.isEmpty()->"INSUFFICIENT_TEMPORAL_GROUP_IN_BRIDGE_Y_WINDOW"
                 !la.isFinite()||!ra.isFinite()->"INSUFFICIENT_X_BASELINE"
                 else->"OBSERVED_BRIDGE_AND_BOTH_TEMPORAL_GROUPS"
@@ -1975,10 +2023,17 @@ internal object Video3dEvidenceReconstructor3250 {
             .put("depthGateMm",jsonNumber(gate))
             .put("retainedXYPoints",all.size).put("depthQualifiedPoints",usable.size)
             .put("bridgeCandidateCount",nasal.size)
+            .put("bridgeLeftCandidateCount",nasalLeft.size)
+            .put("bridgeRightCandidateCount",nasalRight.size)
+            .put("bridgeLeftNasal",stats(bridgeLeft))
+            .put("bridgeRightNasal",stats(bridgeRight))
+            .put("bridgeMedianDeltaZmm",jsonNumber(bridgeDeltaZ))
+            .put("bridgeMaxMedianDeltaZmm",maxBridgeDeltaZ)
+            .put("bridgeBilateralCompatible",bridgeCompatible)
             .put("leftTemporalWindowCandidateCount",lc.size)
             .put("rightTemporalWindowCandidateCount",rc.size)
             .put("groupRadiusMm",radius).put("minimumIndependentXYCells",3)
-            .put("bridgeCentral",stats(bridge)).put("bridgeYmm",jsonNumber(by)).put("yWindowHalfMm",halfY)
+            .put("bridgeCentral",centralStats).put("bridgeYmm",jsonNumber(by)).put("yWindowHalfMm",halfY)
             .put("leftTemporal",stats(l)).put("rightTemporal",stats(r))
             .put("leftApparentAngleDeg",jsonNumber(la)).put("rightApparentAngleDeg",jsonNumber(ra))
             .put("meanApparentAngleDeg",jsonNumber(if(la.isFinite()&&ra.isFinite())(la+ra)/2.0 else Double.NaN))
