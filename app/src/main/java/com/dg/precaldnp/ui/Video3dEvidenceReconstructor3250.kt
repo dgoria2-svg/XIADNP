@@ -2869,9 +2869,13 @@ internal object Video3dEvidenceReconstructor3250 {
                 gridXReviews3250.all{
                     it.report3250.optInt("supportedInliers")>=1
                 }
-            val gridXStatus3250=if(sufficientGridX3250)
-                "EXPERIMENTAL_GRID_X_Z_CONSISTENT_CANDIDATE"
-                else "GRID_X_INSUFFICIENT_INDEPENDENT_Z_SUPPORT"
+            val gridXStatus3250=when {
+                !temporalGuardReady3250 ->
+                    "TEMPORAL_CAVITY_GEOMETRY_NOT_VERIFIED"
+                sufficientGridX3250 ->
+                    "EXPERIMENTAL_GRID_X_Z_CONSISTENT_CANDIDATE"
+                else -> "GRID_X_INSUFFICIENT_INDEPENDENT_Z_SUPPORT"
+            }
             val gridXFile3250=
                 "diagnostics/precal_grid_x_local_z_consistency.json"
             writeJson(zip3250,gridXFile3250,JSONObject()
@@ -2948,8 +2952,10 @@ internal object Video3dEvidenceReconstructor3250 {
                         .put(137.5).put(230.0))
                 .put("allRim3dPointsPreserved",true)
                 .put("pointAudit",outerSafePointAudits3250)
-                .put("activePanorama",outerSafePanorama3250)
+                .put("historicalOuterOneMmPanoramaAuditOnly",
+                    outerSafePanorama3250)
                 .put("status",outerSafeAngleStatus3250)
+                .put("activeExperiment",false)
                 .put("metricAuthority",false)
             val outerSafePath3250=
                 "diagnostics/precal_continuous_white_outer_1mm_panorama.json"
