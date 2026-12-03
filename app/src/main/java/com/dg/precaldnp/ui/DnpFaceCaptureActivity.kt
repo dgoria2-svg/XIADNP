@@ -43,6 +43,7 @@ import com.dg.precaldnp.model.WorkEye3250
 import com.dg.precaldnp.overlay.DnpFilOverlayFrame3250
 import com.dg.precaldnp.vision.BurstFusedEvidence3250
 import com.dg.precaldnp.vision.CameraGeometryDistance3250
+import com.dg.precaldnp.vision.DnpMeasurementResult3250
 import com.dg.precaldnp.vision.DnpDistanceProbeMath3250
 import com.dg.precaldnp.vision.DnpDistanceRollingMedian3250
 import com.dg.precaldnp.vision.FilContourBuilder3250
@@ -77,9 +78,12 @@ class DnpFaceCaptureActivity : ComponentActivity() {
         private const val DNP_BURST_MAX_SHOTS_3250 = 3
         private const val DNP_BURST_COMPARE_K_3250 = 5
 
-        // Mediana de al menos cinco muestras mas dos lecturas recientes
-        // consecutivas en 590..610 mm. Sin autoridad metrica.
-        private const val DNP_AUTO_MIN_CONSECUTIVE_3250 = 2
+        // Time in continuous valid framing, not a blind delay.
+        private const val DNP_AUTO_STABLE_MS_3250 = 2000L
+        private const val DNP_AUTO_MAX_PROBE_GAP_MS_3250 = 650L
+        private const val DNP_AUTO_MAX_YAW_DEG_3250 = 5f
+        private const val DNP_AUTO_MAX_PITCH_DEG_3250 = 12f
+        private const val DNP_AUTO_MAX_ROLL_DEG_3250 = 5f
         // Autodisparo: margen de encuadre, no calibracion ni autoridad metrica.
         private const val DNP_AUTO_MIN_MM_3250 = 580.0
         private const val DNP_AUTO_MAX_MM_3250 = 620.0
@@ -162,7 +166,8 @@ class DnpFaceCaptureActivity : ComponentActivity() {
     // Control de autodisparo: solo hilo principal.
     private var autoCaptureArmed3250 = true
     private var autoFailedNeedsExit3250 = false
-    private var autoInBandSamples3250 = 0
+    private var autoStableSince3250 = -1L
+    private var autoLastAligned3250 = false
     private var autoLastProbeUiMs3250 = 0L
     private var autoPendingStart3250: Runnable? = null
 
@@ -557,6 +562,7 @@ class DnpFaceCaptureActivity : ComponentActivity() {
                                 }
                                 overlay.postInvalidateOnAnimation()
                             } else {
+                                lastShotHint3250 = null
                                 Log.w(
                                     TAG,
                                     "SHOT_HINT_CONTRACT_SKIP3250 reason=overlay_buildShotHint_null"
@@ -975,6 +981,7 @@ class DnpFaceCaptureActivity : ComponentActivity() {
 
         var uprightBitmap3250: Bitmap? =
             null
+        var probePublished3250 = false
 
         try {
 
@@ -1070,15 +1077,20 @@ class DnpFaceCaptureActivity : ComponentActivity() {
                         DnpDistanceProbeMath3250.TARGET_MIN_MM_3250..
                                 DnpDistanceProbeMath3250.TARGET_MAX_MM_3250
 
+            val frameW3250=uprightNow3250.width
+            val frameH3250=uprightNow3250.height
             overlay.post {
                 consumeDistanceForAutoShot3250(
                     rawMm3250 = estimate3250.rawDistanceMm3250,
                     medianMm3250 = medianDistanceMm3250,
                     sampleCount3250 = sampleCount3250,
                     timestampMs3250 = timestampMs3250,
-                    source3250 = cameraGeometry3250.source3250
+                    source3250 = cameraGeometry3250.source3250,
+                    landmark3250=landmarkResult3250, frameWidth3250=frameW3250,
+                    frameHeight3250=frameH3250
                 )
             }
+            probePublished3250=true
 
             Log.d(
                 TAG,
@@ -1109,6 +1121,10 @@ class DnpFaceCaptureActivity : ComponentActivity() {
             )
 
         } finally {
+            if(!probePublished3250) overlay.post {
+                consumeDistanceForAutoShot3250(Double.NaN,Double.NaN,0,
+                    timestampMs3250,cameraGeometry3250.source3250,null,0,0)
+            }
 
             if (
                 uprightBitmap3250 != null &&
@@ -1138,7 +1154,8 @@ class DnpFaceCaptureActivity : ComponentActivity() {
         cancelPendingAutoCapture3250()
         autoCaptureArmed3250 = true
         autoFailedNeedsExit3250 = false
-        autoInBandSamples3250 = 0
+        autoStableSince3250 = -1L
+        autoLastAligned3250 = false
         autoLastProbeUiMs3250 = 0L
         if (::overlay.isInitialized) {
             overlay.setDistanceProbe3250(null, false, 0, null)
@@ -1156,20 +1173,73 @@ class DnpFaceCaptureActivity : ComponentActivity() {
         }
     }
 
-    // Solo main. La indicacion VERDE y el disparo comparten la misma
-    // condicion de distancia y de disponibilidad del encuadre.
+    // Observed irises, not the static centers in the drawn FIL guide.
+    private fun alignedForAuto3250(
+        landmark3250:DnpMeasurementResult3250?, fw3250:Int, fh3250:Int
+    ):Boolean {
+        val snap3250=lastShotHint3250 ?: return false
+        val observed3250=landmark3250 ?: return false
+        val depth3250=observed3250.faceDepthAudit3250 ?: return false
+        if(!depth3250.matrixPoseValid3250 || !depth3250.poseReferencesValid3250 ||
+            !depth3250.matrixYawDeg3250.isFinite() ||
+            !depth3250.matrixPitchDeg3250.isFinite() ||
+            !depth3250.matrixRollDeg3250.isFinite() ||
+            kotlin.math.abs(depth3250.matrixYawDeg3250)>DNP_AUTO_MAX_YAW_DEG_3250 ||
+            kotlin.math.abs(depth3250.matrixPitchDeg3250)>DNP_AUTO_MAX_PITCH_DEG_3250 ||
+            kotlin.math.abs(depth3250.matrixRollDeg3250)>DNP_AUTO_MAX_ROLL_DEG_3250 ||
+            fw3250<=0 || fh3250<=0 || snap3250.previewWidth<=0 || snap3250.previewHeight<=0)
+            return false
+        // Back camera, upright full analysis buffer, PreviewView FILL_CENTER.
+        val scale3250=maxOf(snap3250.previewWidth.toFloat()/fw3250,
+            snap3250.previewHeight.toFloat()/fh3250)
+        val dx3250=(snap3250.previewWidth-fw3250*scale3250)*.5f
+        val dy3250=(snap3250.previewHeight-fh3250*scale3250)*.5f
+        val eyes3250=listOf(observed3250.leftIrisCenterPx,observed3250.rightIrisCenterPx)
+            .sortedBy{it.x}
+        if(eyes3250.any{!it.x.isFinite()||!it.y.isFinite()} ||
+            eyes3250[0].x>=eyes3250[1].x) return false
+        fun inside3250(p:android.graphics.PointF,box:android.graphics.RectF?):Boolean =
+            box!=null && box.contains(p.x*scale3250+dx3250,p.y*scale3250+dy3250)
+        val od3250=snap3250.rightBoxReal3250 &&
+            inside3250(eyes3250[0],snap3250.rightBoxPreview)
+        val oi3250=snap3250.leftBoxReal3250 &&
+            inside3250(eyes3250[1],snap3250.leftBoxPreview)
+        return when(eyePresenceMode3250) {
+            EyePresence3250.BOTH -> od3250 && oi3250
+            EyePresence3250.OD_ONLY -> od3250
+            EyePresence3250.OI_ONLY -> oi3250
+        }
+    }
+
+    private fun autoGateFresh3250():Boolean =
+        autoLastAligned3250 && autoStableSince3250>=0L &&
+            autoLastProbeUiMs3250-autoStableSince3250>=DNP_AUTO_STABLE_MS_3250 &&
+            SystemClock.uptimeMillis()-autoLastProbeUiMs3250 in 0L..DNP_AUTO_MAX_PROBE_GAP_MS_3250 &&
+            hasCaptureHintForAuto3250()
+
+    // Solo main. VERDE y disparo requieren distancia, encuadre y pose continuos.
     private fun consumeDistanceForAutoShot3250(
         rawMm3250: Double,
         medianMm3250: Double,
         sampleCount3250: Int,
         timestampMs3250: Long,
-        source3250: String
+        source3250: String,
+        landmark3250:DnpMeasurementResult3250?,
+        frameWidth3250:Int,
+        frameHeight3250:Int
     ) {
         if (busyCapture3250 || isFinishing || isDestroyed ||
             imageCapture == null || !hasWindowFocus()
-        ) return
-
+        ) {
+            autoStableSince3250=-1L
+            autoLastAligned3250=false
+            cancelPendingAutoCapture3250()
+            if(!busyCapture3250&&!faceVideo3dPending3250&&!autoFailedNeedsExit3250)
+                autoCaptureArmed3250=true
+            return
+        }
         if (timestampMs3250 <= autoLastProbeUiMs3250) return
+        val gap3250=timestampMs3250-autoLastProbeUiMs3250
         autoLastProbeUiMs3250 = timestampMs3250
 
         val minMm3250 = DNP_AUTO_MIN_MM_3250
@@ -1183,28 +1253,37 @@ class DnpFaceCaptureActivity : ComponentActivity() {
                     rawMm3250 in (minMm3250 - 10.0)..(maxMm3250 + 10.0) &&
                     medianMm3250 in minMm3250..maxMm3250
 
-        if (inBand3250) {
-            autoInBandSamples3250++
+        val aligned3250=inBand3250 && hasCaptureHintForAuto3250() &&
+            alignedForAuto3250(landmark3250,frameWidth3250,frameHeight3250)
+        val fresh3250=SystemClock.uptimeMillis()-timestampMs3250 in 0L..DNP_AUTO_MAX_PROBE_GAP_MS_3250
+        if(aligned3250 && fresh3250) {
+            if(autoStableSince3250<0L || gap3250>DNP_AUTO_MAX_PROBE_GAP_MS_3250)
+                autoStableSince3250=timestampMs3250
+            autoLastAligned3250=true
         } else {
-            autoInBandSamples3250 = 0
-            if (autoPendingStart3250 != null) {
+            autoStableSince3250=-1L
+            autoLastAligned3250=false
+        }
+        if(!autoLastAligned3250 || gap3250>DNP_AUTO_MAX_PROBE_GAP_MS_3250) {
+            if(autoPendingStart3250!=null) {
                 cancelPendingAutoCapture3250()
-                autoCaptureArmed3250 = true
-                Log.d(TAG, "DNP_AUTO_CAPTURE_CANCEL3250 reason=distance_out_of_band")
-            }
-            // Tras error se exige salir y volver a ingresar a la banda.
-            if (autoFailedNeedsExit3250) {
-                autoFailedNeedsExit3250 = false
-                autoCaptureArmed3250 = true
-                Log.d(TAG, "DNP_AUTO_CAPTURE_REARM3250 reason=left_band_after_failure")
+                if(!faceVideo3dPending3250) autoCaptureArmed3250=true
+                Log.d(TAG,"DNP_AUTO_CAPTURE_CANCEL3250 reason=alignment_or_probe_gap")
             }
         }
-
-        val ready3250 =
-            inBand3250 &&
-                    autoInBandSamples3250 >= DNP_AUTO_MIN_CONSECUTIVE_3250 &&
-                    hasCaptureHintForAuto3250() &&
-                    !autoFailedNeedsExit3250
+        if(!inBand3250 && autoFailedNeedsExit3250) {
+            autoFailedNeedsExit3250=false
+            autoCaptureArmed3250=true
+            Log.d(TAG,"DNP_AUTO_CAPTURE_REARM3250 reason=left_band_after_failure")
+        }
+        val stableMs3250=if(autoStableSince3250>=0L)
+            timestampMs3250-autoStableSince3250 else 0L
+        val ready3250=autoGateFresh3250() && !autoFailedNeedsExit3250
+        Log.d(TAG,"DNP_AUTO_STABILITY3250 inBand=$inBand3250 aligned=$aligned3250 " +
+            "fresh=$fresh3250 stableMs=$stableMs3250 requiredMs=$DNP_AUTO_STABLE_MS_3250 " +
+            "yaw=${landmark3250?.faceDepthAudit3250?.matrixYawDeg3250} " +
+            "pitch=${landmark3250?.faceDepthAudit3250?.matrixPitchDeg3250} " +
+            "roll=${landmark3250?.faceDepthAudit3250?.matrixRollDeg3250} ready=$ready3250")
 
         overlay.setDistanceProbe3250(
             distanceMm3250 = medianMm3250,
@@ -1216,7 +1295,7 @@ class DnpFaceCaptureActivity : ComponentActivity() {
             minSamples3250 = DNP_AUTO_MIN_SAMPLES_3250
         )
 
-        if (!ready3250 || !autoCaptureArmed3250 ||
+        if (!ready3250 || !autoCaptureArmed3250 || faceVideo3dPending3250 ||
             autoPendingStart3250 != null
         ) return
 
@@ -1225,7 +1304,7 @@ class DnpFaceCaptureActivity : ComponentActivity() {
             TAG,
             "DNP_AUTO_CAPTURE_READY3250 " +
                     "rawMm=$rawMm3250 medianMm=$medianMm3250 " +
-                    "samples=$sampleCount3250 consecutive=$autoInBandSamples3250 " +
+                    "samples=$sampleCount3250 stableMs=$stableMs3250 " +
                     "action=green_then_auto_shot"
         )
 
@@ -1233,17 +1312,15 @@ class DnpFaceCaptureActivity : ComponentActivity() {
         val start3250 = Runnable {
             autoPendingStart3250 = null
             if (busyCapture3250 || isFinishing || isDestroyed ||
-                imageCapture == null || !hasWindowFocus()
+                imageCapture == null || !hasWindowFocus() || !autoGateFresh3250()
             ) {
-                Log.d(TAG, "DNP_AUTO_CAPTURE_CANCEL3250 reason=lifecycle_or_camera")
+                resetAutoCapture3250("lifecycle_camera_or_stability")
                 return@Runnable
             }
-            Log.d(TAG, "DNP_AUTO_CAPTURE_FIRE3250 mode=distance_green")
+            Log.d(TAG, "DNP_AUTO_CAPTURE_FIRE3250 mode=stable_aligned")
             startBurstAndMeasure3250()
-            if (!busyCapture3250) {
-                // Si no pudo empezar, permite un nuevo intento.
-                autoCaptureArmed3250 = true
-                autoInBandSamples3250 = 0
+            if (!busyCapture3250 && !faceVideo3dPending3250) {
+                resetAutoCapture3250("start_not_admitted")
             }
         }
         autoPendingStart3250 = start3250
@@ -1486,7 +1563,8 @@ class DnpFaceCaptureActivity : ComponentActivity() {
                             android.os.SystemClock.elapsedRealtime() - dnpCaptureStartMs3250)
                         autoFailedNeedsExit3250 = true
                         autoCaptureArmed3250 = false
-                        autoInBandSamples3250 = 0
+                        autoStableSince3250 = -1L
+                        autoLastAligned3250 = false
                         overlay.setDistanceProbe3250(null, false, 0, null)
                         Log.w(
                             TAG,
