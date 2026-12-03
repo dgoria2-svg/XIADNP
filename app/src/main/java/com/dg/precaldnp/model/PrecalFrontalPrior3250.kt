@@ -41,7 +41,9 @@ data class PrecalFrontalPrior3250(
     // Official Precal FIL / OMA dimensions are never changed by these references.
     val workmatchRawHboxMm3250: Float = Float.NaN,
     val workmatchRawVboxMm3250: Float = Float.NaN,
-    val workmatchRawPhotoDeltaYMm3250: Float = Float.NaN
+    val workmatchRawPhotoDeltaYMm3250: Float = Float.NaN,
+    // Associates the experimental projected match with this exact Precal video.
+    val workmatchPanoramaToken3250: String? = null
 ) : Serializable {
     data class NasalSide3250(
         val thicknessMm3250: Float,

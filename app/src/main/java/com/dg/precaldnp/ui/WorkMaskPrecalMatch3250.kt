@@ -68,6 +68,9 @@ internal object WorkMaskPrecalMatch3250 {
             "normalizationOnSharedCrop=true imageResized=false")
         // MATCH and METRICS use the UNCOMPENSATED flat optical FIL only.
         val template=template3250(prior,flatVisibleFil3250)
+        // Projection changes ONLY the matching template, never the flat metric FIL.
+        val panoramaAngle3250=panoramaForMatch3250(ctx,prior.workmatchPanoramaToken3250)
+        val matchTemplate3250=projectPanoramaForMatch3250(template,panoramaAngle3250,prior.pxPerMm3250)
         Log.i(TAG,"phase=MATCH_INPUT_AUTHORITY source=FLAT_UNCOMPENSATED " +
             "flatHboxMm=${flatVisibleFil3250.hboxFromPts} flatVboxMm=${flatVisibleFil3250.vboxFromPts} " +
             "compensatedFaceHboxUnusedMm=${fil.hboxFromPts} " +
@@ -110,7 +113,7 @@ internal object WorkMaskPrecalMatch3250 {
             MatchNetInflator3250.inspect3250(
                 baseEvidence3250,
                 iris.eyePolysFineGlobal3250,iris.browPolysFineGlobal3250,
-                template.fils,template.centers,provisionalInflationPose3250
+                matchTemplate3250.fils,matchTemplate3250.centers,provisionalInflationPose3250
             )
         }.onFailure {
             Log.e("MATCHNET_INFLATOR3250","stage=INFLATOR_FAILED noSilentFallback=true " +
@@ -131,7 +134,7 @@ internal object WorkMaskPrecalMatch3250 {
         // Official WorkMatch still uses the original RGB input. No diagnostic
         // may silently replace a production measurement or edit the Precal FIL.
         val fitStart=SystemClock.elapsedRealtime()
-        val rawFit=WorkMaskPrecalGeometry3250.fit3250(baseEvidence3250,template.samples,prior.pxPerMm3250,roll,
+        val rawFit=WorkMaskPrecalGeometry3250.fit3250(baseEvidence3250,matchTemplate3250.samples,prior.pxPerMm3250,roll,
             sourceBridgeCenter,targetAnchor,initialScale,
             fixedScale3250=false,autoChooseAnisotropy3250=false)
         val baseRgbFitElapsedMs3250=SystemClock.elapsedRealtime()-fitStart
@@ -162,12 +165,12 @@ internal object WorkMaskPrecalMatch3250 {
             "WORKMATCH_ANISOTROPY_PROBE_MISSING"
         }
         val baselineRecheck3250=WorkMaskPrecalGeometry3250.recheck3250(
-            baseEvidence3250,template.samples,rawFit,rawPose,ppm)
+            baseEvidence3250,matchTemplate3250.samples,rawFit,rawPose,ppm)
         // Use ONLY the X/Y scales of the RGB optimizer proposal.
         // Translation and rotation remain those of the common base pose.
         val candidatePose3250=rawPose.copy(sx=anisoProbe.sx,sy=anisoProbe.sy)
         val candidateRecheck3250=WorkMaskPrecalGeometry3250.recheck3250(
-            baseEvidence3250,template.samples,rawFit,candidatePose3250,ppm)
+            baseEvidence3250,matchTemplate3250.samples,rawFit,candidatePose3250,ppm)
         val improvesSupport3250=
             WorkMaskPrecalGeometry3250.bridgeCorrectionSupported3250(
                 baselineRecheck3250,candidateRecheck3250) &&
@@ -197,12 +200,13 @@ internal object WorkMaskPrecalMatch3250 {
         // IMPORTANT: calculate the corrected COMMON pose before constructing
         // any FIL-guided evidence. The original RGB binary is immutable.
         val bandSelection3250=WorkMaskRgbFilBand3250.select3250(
-            baseEvidence3250,pose,template.fils,
-            template.bridgeLeft,template.bridgeRight,ppm,
+            baseEvidence3250,pose,matchTemplate3250.fils,
+            matchTemplate3250.bridgeLeft,matchTemplate3250.bridgeRight,ppm,
             iris.eyePolysFineGlobal3250,iris.browPolysFineGlobal3250
         )
         Log.i(TAG,"phase=FIL_BAND_RGB_WORKMATCH_INPUT source=RGB_BINARY_UNGUIDED " +
             "corridorMm=3.0 corridorPhysical=true sourcePose=FINAL_BILATERAL " +
+            "panoramaMatchOnlyDeg=$panoramaAngle3250 " +
             "sourceEdges=${bandSelection3250.sourceEdges3250} " +
             "rgbInsideBand=${bandSelection3250.sourceInsideCorridor3250} " +
             "selected=${bandSelection3250.selected3250} " +
@@ -566,6 +570,58 @@ internal object WorkMaskPrecalMatch3250 {
      * Optical Y-UP is converted once to Android bitmap Y-DOWN.
      * The Y photographic delta is reserved for manual BOX line display.
      */
+    private fun panoramaForMatch3250(ctx:Context,token3250:String?):Double {
+        val raw3250=token3250?.let {
+            ctx.getSharedPreferences(Video3dControlledWindow3250.PRECAL_RESULTS_PREFS3250,
+                Context.MODE_PRIVATE).getString(
+                Video3dControlledWindow3250.PRECAL_RESULTS_KEY_PREFIX3250+it,null)
+        }
+        val panorama3250=raw3250?.let {
+            runCatching { org.json.JSONObject(it).optJSONObject("panoramicBridgeApex") }.getOrNull()
+        }
+        val angle3250=if(panorama3250?.optBoolean("angleCalculated",false)==true &&
+            panorama3250.optString("source")=="EXPERIMENTAL_DENSE_XY_BRIDGE_Y_WINDOW_LOCAL_Z")
+            panorama3250.optDouble("meanAngleDeg",Double.NaN) else Double.NaN
+        val valid3250=angle3250.isFinite() && angle3250>=0.0 && angle3250<90.0
+        Log.i(TAG,"phase=PANORAMA_MATCH_INPUT token=$token3250 "+
+            "angleDeg=$angle3250 status="+(if(valid3250)"MEASURED_SAME_CAPTURE" else
+                "UNAVAILABLE_BASELINE_FLAT_EXPLICIT")+" metricFilUnchanged=true")
+        return if(valid3250)angle3250 else Double.NaN
+    }
+
+    // First isolated test: orthographic yaw, same measured mean for both eyes.
+    // Nasal FIL extrema anchor each eye, preserving the original geometric gap.
+    // All samples retain their original sector IDs; no synthetic observed RGB.
+    private fun projectPanoramaForMatch3250(t:Template3250,angle3250:Double,ppm:Float):Template3250 {
+        if(!angle3250.isFinite())return t
+        val c3250=kotlin.math.cos(Math.toRadians(angle3250)).toFloat()
+        val left3250=if(t.centers[0].x<t.centers[1].x)0 else 1
+        val pivots3250=t.fils.mapIndexed { i,poly->
+            if(i==left3250)poly.maxOf{it.x} else poly.minOf{it.x}
+        }
+        fun project3250(p:PointF,i:Int):PointF {
+            val x=pivots3250[i]
+            return PointF(x+(p.x-x)*c3250,p.y)
+        }
+        val projected3250=t.fils.mapIndexed {i,poly->poly.map{project3250(it,i)}}
+        val samples3250=t.samples.map{s->
+            WorkMaskPrecalGeometry3250.Sample3250(project3250(s.p,s.group/8),s.group)
+        }
+        val gapBefore3250=(t.fils[1-left3250].minOf{it.x}-t.fils[left3250].maxOf{it.x})/ppm
+        val gapAfter3250=(projected3250[1-left3250].minOf{it.x}-projected3250[left3250].maxOf{it.x})/ppm
+        check(kotlin.math.abs(gapBefore3250-gapAfter3250)<0.01f) {"PANORAMA_MATCH_BRIDGE_CHANGED"}
+        for(i in 0..1) {
+            val oldW=(t.fils[i].maxOf{it.x}-t.fils[i].minOf{it.x})/ppm
+            val newW=(projected3250[i].maxOf{it.x}-projected3250[i].minOf{it.x})/ppm
+            Log.i(TAG,"phase=PANORAMA_MATCH_PROJECTION eyeSourceIndex=$i angleDeg=$angle3250 "+
+                "cos=$c3250 flatWidthMm=$oldW projectedWidthMm=$newW "+
+                "bridgeBeforeMm=$gapBefore3250 bridgeAfterMm=$gapAfter3250 "+
+                "yUnchanged=true sectorsUnchanged=true matchOnly=true")
+        }
+        return t.copy(samples=samples3250,fils=projected3250,
+            centers=t.centers.mapIndexed{i,p->project3250(p,i)})
+    }
+
     private fun template3250(
         prior:PrecalFrontalPrior3250,
         fil:FilContourBuilder3250.ContourMm3250

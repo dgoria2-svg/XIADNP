@@ -424,7 +424,8 @@ class ResultsPrecalActivity : ComponentActivity() {
                         filScaleY3250 = filScaleY3250,
                         workmatchRawHboxMm3250 = rawMatchTrace3250.hboxMm.toFloat(),
                         workmatchRawVboxMm3250 = rawMatchTrace3250.vboxMm.toFloat(),
-                        workmatchRawPhotoDeltaYMm3250 = rawMatchPhotoDeltaY3250
+                        workmatchRawPhotoDeltaYMm3250 = rawMatchPhotoDeltaY3250,
+                        workmatchPanoramaToken3250 = precalPanoramicToken3250
                     ))
 
                 // FIL plano conservado exclusivamente para auditoria y radiales OMA.
