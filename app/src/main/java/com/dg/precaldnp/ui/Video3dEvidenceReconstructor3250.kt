@@ -2903,7 +2903,7 @@ internal object Video3dEvidenceReconstructor3250 {
             val gridXImagePath3250=
                 "diagnostics/precal_grid_x_local_z_overlay.png"
             val gridXImage3250=renderGridXLocalZAudit3250(
-                evidenceMask3250,perEyeGridMeasured3250,gridXReviews3250)
+                temporalMask3250,perEyeGridMeasured3250,gridXReviews3250)
             try {writePng(zip3250,gridXImagePath3250,gridXImage3250)}
             finally {gridXImage3250.release()}
             out.put("gridXLocalZConsistencyPath",gridXFile3250)
