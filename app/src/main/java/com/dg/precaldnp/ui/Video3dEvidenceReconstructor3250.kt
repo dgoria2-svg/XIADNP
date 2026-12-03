@@ -511,55 +511,6 @@ internal object Video3dEvidenceReconstructor3250 {
     private fun jsonPixel3250(p3250:Point):JSONObject =
         JSONObject().put("xPx",p3250.x).put("yPx",p3250.y)
 
-    private fun writePointCsv3250(
-        zip3250:ZipOutputStream,name3250:String,points3250:JSONArray
-    ) {
-        val csv3250=StringBuilder()
-        csv3250.append(
-            "id,eyeImageSide,triangulated,"+
-            "A_xPx,A_yPx,hold_xPx,hold_yPx,B_xPx,B_yPx,"+
-            "paperXmm,paperYmm,paperZsignedMm,"+
-            "crossRelativeXmm,crossRelativeYmm,crossRelativeZsignedMm,"+
-            "paperRayXmm,3dXminusPaperRayXmm,3dXminusFilXmm,"+
-            "reverseFlowPx,holdoutErrorPx,interiorSurfaceVerified\n"
-        )
-        fun value3250(o3250:JSONObject?,key3250:String):String {
-            if(o3250==null||o3250.isNull(key3250))return ""
-            return o3250.opt(key3250)?.toString() ?: ""
-        }
-        for(i3250 in 0 until points3250.length()) {
-            val p3250=points3250.getJSONObject(i3250)
-            val views3250=p3250.optJSONObject("observedImageCoordinatesPx")
-            val a3250=views3250?.optJSONObject("baselineA")
-            val h3250=views3250?.optJSONObject("holdout")
-            val b3250=views3250?.optJSONObject("baselineB")
-            val absolute3250=p3250.optJSONObject("xyzPaperMm")
-            val relative3250=p3250.optJSONObject("xyzRelativeToPrintedCrossMm")
-            csv3250.append(listOf(
-                value3250(p3250,"pointId"),
-                value3250(p3250,"eyeImageSide"),
-                value3250(p3250,"geometryTriangulated"),
-                value3250(a3250,"xPx"),value3250(a3250,"yPx"),
-                value3250(h3250,"xPx"),value3250(h3250,"yPx"),
-                value3250(b3250,"xPx"),value3250(b3250,"yPx"),
-                value3250(absolute3250,"xMm"),
-                value3250(absolute3250,"yMm"),
-                value3250(absolute3250,"zMmSignedFromPaper"),
-                value3250(relative3250,"xMmFromPrintedCross"),
-                value3250(relative3250,"yMmFromPrintedCross"),
-                value3250(relative3250,"zMmSignedFromPaper"),
-                value3250(p3250,"observedRayPaperPlaneXmm"),
-                value3250(p3250,"observed3dXminusRayOnPaperXmm"),
-                value3250(p3250,"observed3dXminusRealFilXmm"),
-                value3250(p3250,"reverseFlowErrorPx"),
-                value3250(p3250,"holdoutErrorPx"),
-                value3250(p3250,"interiorSurfaceVerified")
-            ).joinToString(",")).append('\n')
-        }
-        zip3250.putNextEntry(ZipEntry(name3250))
-        zip3250.write(csv3250.toString().toByteArray(Charsets.UTF_8))
-        zip3250.closeEntry()
-    }
 
     private fun writePng(zip:ZipOutputStream,name:String,img:Mat) {
         val out=MatOfByte()
@@ -994,174 +945,6 @@ internal object Video3dEvidenceReconstructor3250 {
         }
     }
 
-    /**
-     * Experimental multi-view refinement of the ALREADY triangulated physical
-     * RGB tracks. The A/mid/B estimate remains untouched for comparison.
-     * Every extra observation must come from real forward/backward LK flow,
-     * be near the independent 3D prediction, and pass final reprojection.
-     * Missing views do not create points or receive synthetic observations.
-     */
-    private data class MultiView3250(
-        val refined3250:List<Hit>,
-        val tested3250:Int,
-        val withExtraObservation3250:Int,
-        val viewsByPoint3250:List<Int>,
-        val maxReprojectionPx3250:Double
-    )
-
-    private fun optimizeObservedXYZ3250(
-        initial3250:DoubleArray,
-        observations3250:List<Pair<Pose,Point>>
-    ):DoubleArray? {
-        if(observations3250.size<4)return null
-        val xyz3250=initial3250.copyOf()
-        for(iter3250 in 0 until 8) {
-            val normal3250=Array(3){DoubleArray(4)}
-            for((pose3250,point3250) in observations3250) {
-                val r3250=pose3250.r
-                val t3250=pose3250.t
-                val cx3250=r3250[0]*xyz3250[0]+r3250[1]*xyz3250[1]+r3250[2]*xyz3250[2]+t3250[0]
-                val cy3250=r3250[3]*xyz3250[0]+r3250[4]*xyz3250[1]+r3250[5]*xyz3250[2]+t3250[1]
-                val cz3250=r3250[6]*xyz3250[0]+r3250[7]*xyz3250[1]+r3250[8]*xyz3250[2]+t3250[2]
-                if(cz3250<=1.0||!cz3250.isFinite())return null
-                val predictedX3250=pose3250.k.fx3250*cx3250/cz3250+pose3250.k.cx3250
-                val predictedY3250=pose3250.k.fy3250*cy3250/cz3250+pose3250.k.cy3250
-                val residual3250=doubleArrayOf(point3250.x-predictedX3250,point3250.y-predictedY3250)
-                if(residual3250.any{!it.isFinite()})return null
-                val jac3250=Array(2){DoubleArray(3)}
-                for(j3250 in 0..2) {
-                    jac3250[0][j3250]=pose3250.k.fx3250*
-                        (r3250[j3250]*cz3250-cx3250*r3250[6+j3250])/(cz3250*cz3250)
-                    jac3250[1][j3250]=pose3250.k.fy3250*
-                        (r3250[3+j3250]*cz3250-cy3250*r3250[6+j3250])/(cz3250*cz3250)
-                }
-                for(i3250 in 0..2) {
-                    for(j3250 in 0..2)normal3250[i3250][j3250]+=
-                        jac3250[0][i3250]*jac3250[0][j3250]+
-                        jac3250[1][i3250]*jac3250[1][j3250]
-                    normal3250[i3250][3]+=
-                        jac3250[0][i3250]*residual3250[0]+
-                        jac3250[1][i3250]*residual3250[1]
-                }
-            }
-            // Small damping prevents numerical collapse under near-planar motion.
-            for(i3250 in 0..2)normal3250[i3250][i3250]+=1e-6
-            for(i3250 in 0..2) {
-                val pivot3250=(i3250..2).maxByOrNull {
-                    abs(normal3250[it][i3250])
-                } ?:return null
-                if(abs(normal3250[pivot3250][i3250])<1e-10)return null
-                val swap3250=normal3250[i3250]
-                normal3250[i3250]=normal3250[pivot3250]
-                normal3250[pivot3250]=swap3250
-                val divisor3250=normal3250[i3250][i3250]
-                for(j3250 in i3250..3)normal3250[i3250][j3250]/=divisor3250
-                for(row3250 in 0..2)if(row3250!=i3250) {
-                    val factor3250=normal3250[row3250][i3250]
-                    for(col3250 in i3250..3)
-                        normal3250[row3250][col3250]-=factor3250*normal3250[i3250][col3250]
-                }
-            }
-            val delta3250=DoubleArray(3){normal3250[it][3]}
-            if(delta3250.any{!it.isFinite()})return null
-            for(i3250 in 0..2)xyz3250[i3250]+=delta3250[i3250]
-            if(delta3250.sumOf{it*it}<1e-10)break
-        }
-        return xyz3250.takeIf{it.all{v->v.isFinite()}&&abs(it[2])<60.0}
-    }
-
-    private fun refineMultiview3250(
-        first3250:Pose,mid3250:Pose,last3250:Pose,
-        available3250:List<Pose>,raw3250:List<Mat>,
-        tracks3250:List<Track>,hits3250:List<Hit>
-    ):MultiView3250 {
-        if(hits3250.isEmpty())return MultiView3250(emptyList(),0,0,emptyList(),Double.NaN)
-        val extras3250=available3250.filter {
-            it.index!=first3250.index&&it.index!=mid3250.index&&it.index!=last3250.index
-        }
-        val observations3250=hits3250.map {hit3250->
-            val track3250=tracks3250[hit3250.sourceTrackIndex]
-            mutableListOf(first3250 to track3250.a,
-                mid3250 to track3250.hold,last3250 to track3250.b)
-        }
-        for(extra3250 in extras3250) {
-            val candidates3250=hits3250.map{tracks3250[it.sourceTrackIndex].a}
-            val predicted3250=hits3250.map{project(extra3250,it.xyzPaperMm)}
-            val active3250=predicted3250.indices.filter {j3250->
-                val p3250=predicted3250[j3250]
-                p3250!=null&&p3250.x>=2.0&&p3250.y>=2.0&&
-                    p3250.x<raw3250[extra3250.index].cols()-2&&
-                    p3250.y<raw3250[extra3250.index].rows()-2
-            }
-            if(active3250.isEmpty())continue
-            val src3250=MatOfPoint2f(*active3250.map{candidates3250[it]}.toTypedArray())
-            val dest3250=MatOfPoint2f(*active3250.map{predicted3250[it]!!}.toTypedArray())
-            val reversed3250=MatOfPoint2f()
-            val forwardStatus3250=MatOfByte()
-            val backStatus3250=MatOfByte()
-            val forwardError3250=org.opencv.core.MatOfFloat()
-            val backError3250=org.opencv.core.MatOfFloat()
-            try {
-                val criteria3250=org.opencv.core.TermCriteria(
-                    org.opencv.core.TermCriteria.COUNT+org.opencv.core.TermCriteria.EPS,30,0.01)
-                Video.calcOpticalFlowPyrLK(raw3250[first3250.index],
-                    raw3250[extra3250.index],src3250,dest3250,
-                    forwardStatus3250,forwardError3250,Size(21.0,21.0),3,
-                    criteria3250,Video.OPTFLOW_USE_INITIAL_FLOW)
-                Video.calcOpticalFlowPyrLK(raw3250[extra3250.index],
-                    raw3250[first3250.index],dest3250,reversed3250,
-                    backStatus3250,backError3250)
-                val moved3250=dest3250.toArray()
-                val reverted3250=reversed3250.toArray()
-                val forward3250=forwardStatus3250.toArray()
-                val backward3250=backStatus3250.toArray()
-                for(local3250 in active3250.indices) {
-                    val j3250=active3250[local3250]
-                    if(local3250>=moved3250.size||local3250>=reverted3250.size||
-                        local3250>=forward3250.size||local3250>=backward3250.size||
-                        forward3250[local3250].toInt()==0||
-                        backward3250[local3250].toInt()==0)continue
-                    val observed3250=moved3250[local3250]
-                    val original3250=candidates3250[j3250]
-                    val expected3250=predicted3250[j3250]!!
-                    if(hypot(observed3250.x-expected3250.x,
-                        observed3250.y-expected3250.y)>3.0)continue
-                    if(hypot(reverted3250[local3250].x-original3250.x,
-                        reverted3250[local3250].y-original3250.y)>0.8)continue
-                    observations3250[j3250].add(extra3250 to observed3250)
-                }
-            } finally {
-                src3250.release();dest3250.release();reversed3250.release()
-                forwardStatus3250.release();backStatus3250.release()
-                forwardError3250.release();backError3250.release()
-            }
-        }
-        val refined3250=ArrayList<Hit>()
-        val viewCounts3250=ArrayList<Int>()
-        var maxError3250=Double.NaN
-        var extrasCount3250=0
-        for(j3250 in hits3250.indices) {
-            val obs3250=observations3250[j3250]
-            viewCounts3250.add(obs3250.size)
-            if(obs3250.size<4)continue
-            extrasCount3250++
-            val xyz3250=optimizeObservedXYZ3250(hits3250[j3250].xyzPaperMm,obs3250)
-                ?:continue
-            val errors3250=obs3250.map{(pose3250,pt3250)->
-                project(pose3250,xyz3250)?.let{
-                    hypot(it.x-pt3250.x,it.y-pt3250.y)
-                } ?:Double.POSITIVE_INFINITY
-            }
-            val worst3250=errors3250.maxOrNull()?:continue
-            if(worst3250>1.5||!worst3250.isFinite())continue
-            maxError3250=if(maxError3250.isFinite())max(maxError3250,worst3250)
-                else worst3250
-            refined3250.add(hits3250[j3250].copy(xyzPaperMm=xyz3250))
-        }
-        return MultiView3250(refined3250,hits3250.size,extrasCount3250,
-            viewCounts3250,maxError3250)
-    }
-
     private fun triangle(a:Pose,b:Pose,hold:Pose,tracks:List<Track>):List<Hit> {
         if(tracks.isEmpty())return emptyList()
         val pa=projection(a);val pb=projection(b)
@@ -1280,350 +1063,6 @@ internal object Video3dEvidenceReconstructor3250 {
                 accepted3250.all {abs(it)<=1.5})
             .put("validatesRimSurface",false)
             .put("metricAngleAuthority",false)
-    }
-
-    /**
-     * Three-point geometry: bridge is the central apex, BOTH temporal edges
-     * lean away. Report the AVERAGE of unilateral inclinations, never their
-     * sum. Keep thickness assumptions OUT of the measured angle.
-     */
-    private data class FilBandCheck3250(
-        val signedDistanceMm3250:Double,
-        val inOriginalMask3250:Boolean,
-        val accepted3250:Boolean,
-        val status3250:String
-    )
-
-    /**
-     * A measured XYZ point is mapped to the SAME metric sheet frame as the
-     * original FRONT RGB mask and its two independently fitted FIL contours.
-     * Negative signed polygon distance is OUTSIDE the FIL aperture.
-     * This is a POST-TRIANGULATION selection diagnostic; it never changes
-     * tracked pixels, the FIL polygon, camera calibration, or measured Z.
-     */
-    private fun filOneMmOutside3250(
-        mask3250:Video3dControlledWindow3250.PrecalRgbEvidenceMask3250,
-        side3250:Int, xyz3250:DoubleArray,
-        contour3250:MatOfPoint2f?
-    ):FilBandCheck3250 {
-        if(contour3250==null)return FilBandCheck3250(
-            Double.NaN,false,false,"NO_REGISTERED_FIL_CONTOUR")
-        if(xyz3250.size<3||xyz3250.any{!it.isFinite()})
-            return FilBandCheck3250(
-                Double.NaN,false,false,"INVALID_TRIANGULATED_XYZ")
-        val ppm3250=mask3250.pxPerMm3250.toDouble()
-        val mx3250=mask3250.leftCrossXpx3250+
-            (xyz3250[0]+32.5)*ppm3250
-        val my3250=mask3250.leftCrossYpx3250+
-            (xyz3250[1]-138.195)*ppm3250
-        val x3250=kotlin.math.round(mx3250).toInt()
-        val y3250=kotlin.math.round(my3250).toInt()
-        val insideImage3250=x3250 in 0 until mask3250.width3250&&
-            y3250 in 0 until mask3250.height3250
-        val inMask3250=insideImage3250&&
-            ((mask3250.pixels3250[y3250*mask3250.width3250+x3250]
-                .toInt() and 255)!=0)
-        val signedMm3250=Imgproc.pointPolygonTest(
-            contour3250,Point(mx3250,my3250),true)/ppm3250
-        // pointPolygonTest is positive INSIDE the FIL aperture and negative
-        // OUTSIDE. Never use abs(): it would admit inside-the-hole points.
-        val inBand3250=signedMm3250>=-1.0&&signedMm3250<=0.0
-        val status3250=when {
-            !insideImage3250 -> "OUTSIDE_SOURCE_FRAME"
-            !inMask3250 -> "NOT_IN_ORIGINAL_RGB_EVIDENCE_MASK"
-            signedMm3250>0.0 -> "INSIDE_FIL_HOLE"
-            signedMm3250< -1.0 -> "BEYOND_ONE_MM_OUTSIDE_FIL"
-            else -> "FIL_EXTERNAL_ZERO_TO_ONE_MM"
-        }
-        return FilBandCheck3250(signedMm3250,inMask3250,
-            inMask3250&&inBand3250,status3250)
-    }
-
-    /**
-     * Source-mask visualization for the experimental band. Filled white
-     * pixels are the ORIGINAL frontal evidence. Cyan is the registered FIL,
-     * green is the approx 1 mm exterior band intersected with that mask.
-     * Actual triangulated accepted/rejected XYZ are marked at their
-     * millimetric XY positions. This PNG never feeds a detector.
-     */
-    private fun renderFilBandAudit3250(
-        mask3250:Video3dControlledWindow3250.PrecalRgbEvidenceMask3250,
-        hits3250:List<List<Hit>>,filtered3250:List<List<Hit>>,
-        showRejected3250:Boolean=true
-    ):Mat {
-        val src3250=Mat(mask3250.height3250,mask3250.width3250,CvType.CV_8UC1)
-        src3250.put(0,0,mask3250.pixels3250)
-        val out3250=Mat()
-        Imgproc.cvtColor(src3250,out3250,Imgproc.COLOR_GRAY2BGR)
-        val filled3250=Mat.zeros(src3250.size(),CvType.CV_8UC1)
-        val expanded3250=Mat()
-        val exterior3250=Mat()
-        val allowedBand3250=Mat()
-        val r3250=kotlin.math.ceil(mask3250.pxPerMm3250.toDouble())
-            .toInt().coerceAtLeast(1)
-        val kernel3250=Imgproc.getStructuringElement(
-            Imgproc.MORPH_ELLIPSE,
-            Size((r3250*2+1).toDouble(),(r3250*2+1).toDouble()))
-        val polygons3250=ArrayList<MatOfPoint>()
-        try {
-            for(poly3250 in mask3250.fittedFilContours3250) {
-                val contour3250=MatOfPoint(*poly3250.map{p3250->
-                    Point(p3250[0].toDouble(),p3250[1].toDouble())
-                }.toTypedArray())
-                polygons3250.add(contour3250)
-            }
-            if(polygons3250.size==2) {
-                Imgproc.fillPoly(filled3250,polygons3250,
-                    org.opencv.core.Scalar(255.0))
-                Imgproc.dilate(filled3250,expanded3250,kernel3250)
-                Core.subtract(expanded3250,filled3250,exterior3250)
-                Core.bitwise_and(exterior3250,src3250,allowedBand3250)
-                out3250.setTo(org.opencv.core.Scalar(40.0,170.0,40.0),
-                    allowedBand3250)
-                Imgproc.polylines(out3250,polygons3250,true,
-                    org.opencv.core.Scalar(255.0,255.0,0.0),2)
-            }
-            fun sourcePoint3250(xyz3250:DoubleArray):Point {
-                val ppm3250=mask3250.pxPerMm3250.toDouble()
-                return Point(mask3250.leftCrossXpx3250+
-                    (xyz3250[0]+32.5)*ppm3250,
-                    mask3250.leftCrossYpx3250+
-                    (xyz3250[1]-138.195)*ppm3250)
-            }
-            for(side3250 in 0..1) {
-                val acceptedIds3250=filtered3250.getOrNull(side3250)
-                    ?.map{it.sourceTrackIndex}?.toSet()?:emptySet()
-                for(hit3250 in hits3250.getOrElse(side3250){emptyList()}) {
-                    val px3250=sourcePoint3250(hit3250.xyzPaperMm)
-                    val accepted3250=hit3250.sourceTrackIndex in acceptedIds3250
-                    if(!accepted3250&&!showRejected3250)continue
-                    Imgproc.circle(out3250,px3250,4,
-                        if(accepted3250)
-                            org.opencv.core.Scalar(0.0,255.0,0.0)
-                        else org.opencv.core.Scalar(0.0,100.0,255.0),-1)
-                }
-            }
-            Imgproc.putText(out3250,
-                if(showRejected3250)
-                    "CYAN=FIL GREEN=1MM_MASK GREEN_DOTS=IN ORANGE_DOTS=OUT"
-                else "ONLY ACTUAL ACCEPTED 1MM FIL BAND XYZ POINTS",
-                Point(12.0,24.0),Imgproc.FONT_HERSHEY_SIMPLEX,0.45,
-                org.opencv.core.Scalar(255.0,255.0,255.0),2)
-            return out3250
-        } finally {
-            src3250.release();filled3250.release();expanded3250.release()
-            exterior3250.release();allowedBand3250.release()
-            kernel3250.release();polygons3250.forEach{it.release()}
-        }
-    }
-
-
-    /**
-     * Original observed white RGB evidence, not FIL and not a synthesized
-     * contour. Keep ONLY its largest 8-connected component, then remove
-     * pixels within 1 physical mm of the OUTER silhouette border.
-     *
-     * IMPORTANT: never erode each white stroke individually: that would
-     * destroy thin but legitimate eyewire evidence. Calculate the safety
-     * distance from the FILLED EXTERNAL silhouette and intersect with the
-     * unchanged connected white pixels. Interior holes remain holes.
-     * Isolated specks and short disconnected lines are excluded explicitly.
-     */
-
-    private data class OuterSafeMask3250(
-        val pixels3250:ByteArray,
-        val connectedPixels3250:Int,
-        val originalPixels3250:Int,
-        val retainedPixels3250:Int,
-        val originalComponentCount3250:Int,
-        val outerMarginPx3250:Double
-    )
-
-    /**
-     * Retain observed white fragments next to the eyewire even when their
-     * temporal strokes are disconnected. Small remote particles are rejected.
-     * Morphological closing is used ONLY to determine an outer silhouette,
-     * NEVER to create accepted white evidence or LK observations.
-     * Subtract 1mm from that exterior silhouette, not from individual lines.
-     * FIL is not consulted.
-     */
-    private fun observedConnectedWhiteMinusOuter1mm3250(
-        mask3250:Video3dControlledWindow3250.PrecalRgbEvidenceMask3250
-    ):OuterSafeMask3250 {
-        val w3250=mask3250.width3250
-        val h3250=mask3250.height3250
-        val ppm3250=mask3250.pxPerMm3250.toDouble()
-        val raw3250=Mat(h3250,w3250,CvType.CV_8UC1)
-        val labels3250=Mat()
-        val stats3250=Mat()
-        val centroids3250=Mat()
-        val main3250=Mat()
-        val nearMain3250=Mat()
-        val keep3250=Mat.zeros(h3250,w3250,CvType.CV_8UC1)
-        val inversed3250=Mat()
-        val distanceToMain3250=Mat()
-        val merged3250=Mat()
-        val filled3250=Mat.zeros(h3250,w3250,CvType.CV_8UC1)
-        val distance3250=Mat()
-        val inner3250=Mat()
-        val innerU83250=Mat()
-        val selected3250=Mat()
-        val hierarchy3250=Mat()
-        val contours3250=ArrayList<MatOfPoint>()
-        val envelopeKernel3250=Imgproc.getStructuringElement(
-            Imgproc.MORPH_ELLIPSE,
-            Size((2*kotlin.math.ceil(ppm3250).toInt()+1).toDouble(),
-                (2*kotlin.math.ceil(ppm3250).toInt()+1).toDouble()))
-        try {
-            raw3250.put(0,0,mask3250.pixels3250)
-            val count3250=Imgproc.connectedComponentsWithStats(
-                raw3250,labels3250,stats3250,centroids3250,8,CvType.CV_32S)
-            val white3250=Core.countNonZero(raw3250)
-            if(count3250<=1)return OuterSafeMask3250(
-                ByteArray(w3250*h3250),0,white3250,0,
-                0,ppm3250)
-            var anchor3250=1
-            var anchorArea3250=0
-            for(label3250 in 1 until count3250) {
-                val area3250=stats3250.get(label3250,
-                    Imgproc.CC_STAT_AREA)!![0].toInt()
-                if(area3250>anchorArea3250) {
-                    anchor3250=label3250
-                    anchorArea3250=area3250
-                }
-            }
-            // The dominant component gives spatial context, NOT an
-            // exclusion rule. Preserve nearby disconnected temporal strokes.
-            Core.inRange(labels3250,
-                org.opencv.core.Scalar(anchor3250.toDouble()),
-                org.opencv.core.Scalar(anchor3250.toDouble()),
-                main3250)
-            Core.bitwise_not(main3250,inversed3250)
-            Imgproc.distanceTransform(inversed3250,distanceToMain3250,
-                Imgproc.DIST_L2,Imgproc.DIST_MASK_PRECISE)
-            val labelsData3250=IntArray(w3250*h3250)
-            labels3250.get(0,0,labelsData3250)
-            val distances3250=FloatArray(w3250*h3250)
-            distanceToMain3250.get(0,0,distances3250)
-            val observed3250=ByteArray(w3250*h3250)
-            raw3250.get(0,0,observed3250)
-            val area3250=IntArray(count3250){id3250->
-                if(id3250==0)0 else stats3250.get(id3250,
-                    Imgproc.CC_STAT_AREA)!![0].toInt()
-            }
-            // A disconnected fragment may still be true temporal rim
-            // evidence. Require spatial proximity to the established eyewire
-            // for small components; do NOT require a global 8-connected path.
-            val componentNear3250=BooleanArray(count3250)
-            componentNear3250[anchor3250]=true
-            for(index3250 in labelsData3250.indices) {
-                val id3250=labelsData3250[index3250]
-                if(id3250>0&&distances3250[index3250]<=3.0*ppm3250)
-                    componentNear3250[id3250]=true
-            }
-            val clean3250=ByteArray(w3250*h3250)
-            for(index3250 in clean3250.indices) {
-                val id3250=labelsData3250[index3250]
-                if(id3250>0&&
-                    (id3250==anchor3250||
-                        (area3250[id3250]>=3&&componentNear3250[id3250])))
-                    clean3250[index3250]=255.toByte()
-            }
-            keep3250.put(0,0,clean3250)
-            // Close only the silhouette estimate across narrow missing
-            // strokes. NEVER use this merged mask as evidence.
-            Imgproc.morphologyEx(keep3250,merged3250,Imgproc.MORPH_CLOSE,
-                envelopeKernel3250)
-            Imgproc.findContours(merged3250,contours3250,hierarchy3250,
-                Imgproc.RETR_EXTERNAL,Imgproc.CHAIN_APPROX_SIMPLE)
-            if(contours3250.isEmpty())return OuterSafeMask3250(
-                ByteArray(w3250*h3250),Core.countNonZero(keep3250),
-                white3250,0,count3250-1,ppm3250)
-            // Multiple outlines may remain near either temporal hinge;
-            // none of their observed white pixels are manufactured.
-            for(i3250 in contours3250.indices)
-                if(Imgproc.contourArea(contours3250[i3250])>=
-                    4.0*ppm3250*ppm3250)
-                    Imgproc.drawContours(filled3250,contours3250,i3250,
-                        org.opencv.core.Scalar(255.0),-1)
-            Imgproc.distanceTransform(filled3250,distance3250,
-                Imgproc.DIST_L2,Imgproc.DIST_MASK_PRECISE)
-            Imgproc.threshold(distance3250,inner3250,
-                ppm3250,255.0,Imgproc.THRESH_BINARY)
-            inner3250.convertTo(innerU83250,CvType.CV_8UC1)
-            Core.bitwise_and(keep3250,innerU83250,selected3250)
-            val output3250=ByteArray(w3250*h3250)
-            selected3250.get(0,0,output3250)
-            return OuterSafeMask3250(output3250,
-                Core.countNonZero(keep3250),white3250,
-                Core.countNonZero(selected3250),count3250-1,ppm3250)
-        } finally {
-            raw3250.release();labels3250.release();stats3250.release()
-            centroids3250.release();main3250.release()
-            nearMain3250.release();keep3250.release()
-            inversed3250.release();distanceToMain3250.release()
-            merged3250.release();filled3250.release()
-            distance3250.release();inner3250.release()
-            innerU83250.release();selected3250.release()
-            hierarchy3250.release();envelopeKernel3250.release()
-            contours3250.forEach{it.release()}
-        }
-    }
-
-    private fun insideConnectedWhiteMinusOuter1mm3250(
-        mask3250:Video3dControlledWindow3250.PrecalRgbEvidenceMask3250,
-        selection3250:OuterSafeMask3250,xyz3250:DoubleArray
-    ):Boolean {
-        if(xyz3250.size<3||xyz3250.any{!it.isFinite()})return false
-        val ppm3250=mask3250.pxPerMm3250.toDouble()
-        val x3250=kotlin.math.round(mask3250.leftCrossXpx3250+
-            (xyz3250[0]+32.5)*ppm3250).toInt()
-        val y3250=kotlin.math.round(mask3250.leftCrossYpx3250+
-            (xyz3250[1]-138.195)*ppm3250).toInt()
-        return x3250 in 0 until mask3250.width3250 &&
-            y3250 in 0 until mask3250.height3250 &&
-            (selection3250.pixels3250[y3250*mask3250.width3250+x3250]
-                .toInt() and 255)!=0
-    }
-
-    private fun renderConnectedWhiteMinusOuter1mm3250(
-        mask3250:Video3dControlledWindow3250.PrecalRgbEvidenceMask3250,
-        selection3250:OuterSafeMask3250,
-        original3250:List<List<Hit>>,
-        selected3250:List<List<Hit>>
-    ):Mat {
-        val gray3250=Mat(mask3250.height3250,mask3250.width3250,CvType.CV_8UC1)
-        gray3250.put(0,0,mask3250.pixels3250)
-        val out3250=Mat()
-        val selectedMat3250=Mat(mask3250.height3250,
-            mask3250.width3250,CvType.CV_8UC1)
-        selectedMat3250.put(0,0,selection3250.pixels3250)
-        try {
-            Imgproc.cvtColor(gray3250,out3250,Imgproc.COLOR_GRAY2BGR)
-            out3250.setTo(org.opencv.core.Scalar(40.0,180.0,40.0),
-                selectedMat3250)
-            val ppm3250=mask3250.pxPerMm3250.toDouble()
-            for(eye3250 in 0..1) {
-                val admitted3250=selected3250.getOrElse(eye3250){
-                    emptyList()}.map{it.sourceTrackIndex}.toSet()
-                for(hit3250 in original3250.getOrElse(eye3250){emptyList()}) {
-                    if(hit3250.sourceTrackIndex !in admitted3250)continue
-                    val px3250=Point(mask3250.leftCrossXpx3250+
-                        (hit3250.xyzPaperMm[0]+32.5)*ppm3250,
-                        mask3250.leftCrossYpx3250+
-                        (hit3250.xyzPaperMm[1]-138.195)*ppm3250)
-                    Imgproc.circle(out3250,px3250,4,
-                        org.opencv.core.Scalar(0.0,255.0,0.0),-1)
-                }
-            }
-            Imgproc.putText(out3250,
-                "CONTINUOUS WHITE RGB MINUS 1MM OUTER SAFETY - NO FIL",
-                Point(12.0,24.0),Imgproc.FONT_HERSHEY_SIMPLEX,.45,
-                org.opencv.core.Scalar(255.0,255.0,255.0),2)
-            return out3250
-        } finally {
-            gray3250.release();selectedMat3250.release()
-        }
     }
 
     /**
@@ -1986,287 +1425,6 @@ internal object Video3dEvidenceReconstructor3250 {
             .put("metricAngleAuthority",false)
     }
 
-    private fun panoramicAudit3250(
-        left3250:List<Hit>,right3250:List<Hit>,
-        gate3250:Double,crosses3250:JSONObject
-    ):JSONObject {
-        fun sector3250(points3250:List<Hit>,
-                       select3250:(Double)->Boolean):List<DoubleArray> =
-            points3250.filter { h3250 ->
-                h3250.z.isFinite()&&gate3250.isFinite()&&
-                h3250.z < -gate3250&&
-                select3250(h3250.xyzPaperMm[0])
-            }.map {it.xyzPaperMm}
-        fun stats3250(points3250:List<DoubleArray>):JSONObject =
-            JSONObject().put("count",points3250.size)
-                .put("medianXmm",jsonNumber(median(points3250.map{it[0]})))
-                .put("medianZmm",jsonNumber(median(points3250.map{it[2]})))
-                .put("madZmm",jsonNumber(mad(points3250.map{it[2]})))
-        val nasalL3250=sector3250(left3250){it in -15.0..0.0}
-        val nasalR3250=sector3250(right3250){it in 0.0..15.0}
-        val temporalL3250=sector3250(left3250){it<=-40.0}
-        val temporalR3250=sector3250(right3250){it>=45.0}
-        val bridge3250=nasalL3250+nasalR3250
-        val bx3250=median(bridge3250.map{it[0]})
-        val bz3250=median(bridge3250.map{it[2]})
-        fun tilt3250(points3250:List<DoubleArray>):Double {
-            if(points3250.size<4||bridge3250.size<8)return Double.NaN
-            val dx3250=abs(median(points3250.map{it[0]})-bx3250)
-            val dz3250=abs(median(points3250.map{it[2]})-bz3250)
-            return if(dx3250>=15.0) Math.toDegrees(
-                kotlin.math.atan2(dz3250,dx3250)) else Double.NaN
-        }
-        val leftAngle3250=tilt3250(temporalL3250)
-        val rightAngle3250=tilt3250(temporalR3250)
-        val angle3250=if(leftAngle3250.isFinite()&&rightAngle3250.isFinite())
-            (leftAngle3250+rightAngle3250)/2.0 else Double.NaN
-        val validated3250=crosses3250.optBoolean("bothCrossesValidated",false)
-        return JSONObject()
-            .put("definition","MEAN_OF_TWO_TEMPORAL_TO_CENTRAL_BRIDGE_INCLINATIONS")
-            .put("coordinateFrame","A4_MARKER_CENTER_XY_AND_PAPER_Z_MM")
-            .put("depthGateMm",jsonNumber(gate3250))
-            .put("bridgeCentral",stats3250(bridge3250))
-            .put("bridgeLeftSupport",stats3250(nasalL3250))
-            .put("bridgeRightSupport",stats3250(nasalR3250))
-            .put("leftTemporal",stats3250(temporalL3250))
-            .put("rightTemporal",stats3250(temporalR3250))
-            .put("leftApparentAngleDeg",jsonNumber(leftAngle3250))
-            .put("rightApparentAngleDeg",jsonNumber(rightAngle3250))
-            .put("meanApparentAngleDeg",jsonNumber(angle3250))
-            .put("nominalBridgeThicknessMm",4.0)
-            .put("nominalTemporalThicknessMm",9.0)
-            .put("nominalThicknessDifferenceMm",5.0)
-            .put("thicknessDifferenceProjectedAlongZKnown",false)
-            .put("angularReference","NO_TRACER_CALIBRATION_ASSUMED")
-            .put("paperCrossesBothValidated",validated3250)
-            .put("a4DepthControlPassed",
-                validated3250)
-            .put("apparentAngleSupportedByCrossControl",
-                validated3250&&angle3250.isFinite())
-            .put("faceRegistrationReady",false)
-            .put("physicalInsideFaceVerified",false)
-            .put("metricAngleAuthority",false)
-    }
-
-
-    /**
-     * ACTUAL 3D point grid. Every sample below comes from the three-frame
-     * triangulation and remains identified by its recorded point ID.
-     * Crosses define A4 X/Y origin and Z=0. No FIL depth, synthetic
-     * surface, forced Z, thickness prior or multiview refinement.
-     *
-     * X and Y cells are 2 mm wide; a column may contain several independent
-     * physical intersections at distinct Y and Z. Do not reduce them to
-     * one Z before reporting the complete distribution.
-     */
-    private fun denseHorizontalDepthGridAudit3250(
-        observations3250:JSONArray,depthGateMm3250:Double
-    ):JSONObject {
-        data class Sample3250(
-            val id:String,val eye:String,val x:Double,
-            val y:Double,val z:Double,val xIndex:Int,val rowIndex:Int,
-            val holdout:Double,val fb:Double,val sourceRow:Double?
-        )
-        val accepted3250=ArrayList<Sample3250>()
-        val rowStep3250=2.0
-        val xStep3250=2.0
-        val paperCrossY3250=138.195
-        var triangulated3250=0
-        for(index3250 in 0 until observations3250.length()) {
-            val point3250=observations3250.optJSONObject(index3250)?:continue
-            if(!point3250.optBoolean("geometryTriangulated",false))continue
-            val xyz3250=point3250.optJSONObject("xyzPaperMm")?:continue
-            val x3250=xyz3250.optDouble("xMm",Double.NaN)
-            val y3250=xyz3250.optDouble("yMm",Double.NaN)
-            val z3250=xyz3250.optDouble("zMmSignedFromPaper",Double.NaN)
-            if(!x3250.isFinite()||!y3250.isFinite()||!z3250.isFinite())
-                continue
-            triangulated3250++
-            // Signed negative depth is toward the camera. Only genuine
-            // observed rim depths on that side of the paper are profiled.
-            if(z3250>=0.0)continue
-            accepted3250.add(Sample3250(
-                point3250.optString("pointId"),
-                point3250.optString("eyeImageSide"),
-                x3250,y3250,z3250,
-                kotlin.math.round(x3250/xStep3250).toInt(),
-                kotlin.math.round((y3250-paperCrossY3250)/rowStep3250).toInt(),
-                point3250.optDouble("holdoutErrorPx",Double.NaN),
-                point3250.optDouble("reverseFlowErrorPx",Double.NaN),
-                point3250.optDouble("sourceHorizontalGridYmm",Double.NaN)
-                    .takeIf{it.isFinite()}
-            ))
-        }
-        fun ids3250(pts3250:List<Sample3250>):JSONArray =
-            JSONArray().apply{pts3250.forEach{put(it.id)}}
-        val cells3250=JSONArray()
-        val groups3250=accepted3250.groupBy{
-            Triple(it.eye,it.xIndex,it.rowIndex)
-        }.toSortedMap(compareBy<Triple<String,Int,Int>>(
-            {it.first},{it.second},{it.third}))
-        var multiDepthCells3250=0
-        for((key3250,points3250) in groups3250) {
-            val top3250=points3250.maxByOrNull{it.z}?:continue
-            val bottom3250=points3250.minByOrNull{it.z}?:continue
-            if(points3250.size>=2)multiDepthCells3250++
-            val spread3250=top3250.z-bottom3250.z
-            cells3250.put(JSONObject()
-                .put("eyeImageSide",key3250.first)
-                .put("gridXmm",key3250.second*xStep3250)
-                .put("gridYmm",paperCrossY3250+key3250.third*rowStep3250)
-                .put("actualObservedPointCount",points3250.size)
-                .put("pointIds",ids3250(points3250))
-                .put("closestToPaperZmm",top3250.z)
-                .put("closestPointId",top3250.id)
-                .put("deepestZmm",bottom3250.z)
-                .put("deepestPointId",bottom3250.id)
-                .put("observedDepthSpanMm",spread3250)
-                .put("candidateTwoDepths",points3250.size>=2&&
-                    spread3250>=0.5&&spread3250<=6.0)
-                .put("physicalThicknessVerified",false))
-        }
-        val columns3250=JSONArray()
-        for((key3250,points3250) in accepted3250.groupBy{
-            it.eye to it.xIndex
-        }.toSortedMap(compareBy<Pair<String,Int>>({it.first},{it.second}))) {
-            val top3250=points3250.maxByOrNull{it.z}?:continue
-            val bottom3250=points3250.minByOrNull{it.z}?:continue
-            columns3250.put(JSONObject()
-                .put("eyeImageSide",key3250.first)
-                .put("gridXmm",key3250.second*xStep3250)
-                .put("samplesAtDifferentGridY",points3250.map{it.rowIndex}
-                    .distinct().size)
-                .put("triangulatedPointCount",points3250.size)
-                .put("closestToPaperZmm",top3250.z)
-                .put("closestToPaperPointId",top3250.id)
-                .put("closestPointGridYmm",
-                    paperCrossY3250+top3250.rowIndex*rowStep3250)
-                .put("deepestZmm",bottom3250.z)
-                .put("deepestPointId",bottom3250.id)
-                .put("fullColumnZRangeMm",top3250.z-bottom3250.z)
-                .put("fullColumnRangeIsThickness",false)
-                .put("allPoints",JSONArray().apply {
-                    points3250.sortedBy{it.y}.forEach {p3250 ->
-                        put(JSONObject()
-                            .put("id",p3250.id)
-                            .put("xMm",p3250.x)
-                            .put("yMm",p3250.y)
-                            .put("zMm",p3250.z)
-                            .put("gridYmm",
-                                paperCrossY3250+p3250.rowIndex*rowStep3250)
-                            .put("sourceSelectedHorizontalLineMm",
-                                jsonNumber(p3250.sourceRow?:Double.NaN))
-                            .put("holdoutReprojectionPx",
-                                jsonNumber(p3250.holdout))
-                            .put("forwardBackwardPx",jsonNumber(p3250.fb))
-                            .put("depthSeparatedFromPaper",depthGateMm3250
-                                .isFinite()&&p3250.z < -depthGateMm3250))
-                    }
-                }))
-        }
-        val rows3250=JSONArray()
-        for((key3250,points3250) in accepted3250.groupBy{
-            it.eye to it.rowIndex
-        }.toSortedMap(compareBy<Pair<String,Int>>({it.first},{it.second}))) {
-            rows3250.put(JSONObject()
-                .put("eyeImageSide",key3250.first)
-                .put("gridYmm",paperCrossY3250+key3250.second*rowStep3250)
-                .put("observedPoints",points3250.size)
-                .put("distinctXColumns",points3250.map{it.xIndex}
-                    .distinct().size)
-                .put("sourcePointIds",ids3250(points3250))
-                .put("xyzByX",JSONArray().apply {
-                    points3250.sortedBy{it.x}.forEach{p3250->
-                        put(JSONObject().put("xMm",p3250.x)
-                            .put("zMm",p3250.z).put("id",p3250.id))
-                    }
-                }))
-        }
-        val nearest3250=accepted3250.maxByOrNull{it.z}
-        // The possible contact point determines ONE physical horizontal
-        // paper-grid row. Keep the same row for the entire X-Z curve; never
-        // mix top and bottom rim surfaces just to complete the profile.
-        val contactLine3250=nearest3250?.let {origin3250->
-            val onLine3250=accepted3250.filter {
-                it.rowIndex==origin3250.rowIndex
-            }
-            val byX3250=onLine3250.groupBy{it.xIndex}
-                .toSortedMap()
-            val spine3250=byX3250.values.mapNotNull{
-                it.maxByOrNull{p3250->p3250.z}
-            }
-            val center3250=spine3250.filter{abs(it.x)<=15.0}
-            val temporalLeft3250=spine3250.filter{it.x<=-40.0}
-            val temporalRight3250=spine3250.filter{it.x>=45.0}
-            fun possibleAngle3250(end3250:List<Sample3250>):Double {
-                if(center3250.size<2||end3250.size<2)
-                    return Double.NaN
-                val dx3250=abs(median(end3250.map{it.x})-
-                    median(center3250.map{it.x}))
-                val dz3250=abs(median(end3250.map{it.z})-
-                    median(center3250.map{it.z}))
-                return if(dx3250>=15.0)
-                    Math.toDegrees(kotlin.math.atan2(dz3250,dx3250))
-                else Double.NaN
-            }
-            val left3250=possibleAngle3250(temporalLeft3250)
-            val right3250=possibleAngle3250(temporalRight3250)
-            JSONObject()
-                .put("status",if(left3250.isFinite()&&right3250.isFinite())
-                    "SAME_HORIZONTAL_ROW_BOTH_SIDES_AVAILABLE"
-                    else "INSUFFICIENT_SAME_HORIZONTAL_ROW_EVIDENCE")
-                .put("sourceClosestToPaperPointId",origin3250.id)
-                .put("physicalPaperGridYmm",paperCrossY3250+
-                    origin3250.rowIndex*rowStep3250)
-                .put("distinctXColumnsOnSameRow",spine3250.size)
-                .put("bridgeColumnCount",center3250.size)
-                .put("temporalLeftColumnCount",temporalLeft3250.size)
-                .put("temporalRightColumnCount",temporalRight3250.size)
-                .put("leftCandidateAngleDeg",jsonNumber(left3250))
-                .put("rightCandidateAngleDeg",jsonNumber(right3250))
-                .put("meanCandidateAngleDeg",jsonNumber(
-                    if(left3250.isFinite()&&right3250.isFinite())
-                        (left3250+right3250)/2.0 else Double.NaN))
-                .put("measuredPhysicalSurfaceVerified",false)
-                .put("metricAngleAuthority",false)
-                .put("allXYZOnReferenceLine",JSONArray().apply{
-                    onLine3250.sortedBy{it.x}.forEach{p3250->
-                        put(JSONObject().put("pointId",p3250.id)
-                            .put("xMm",p3250.x).put("yMm",p3250.y)
-                            .put("zMm",p3250.z))
-                    }
-                })
-        }
-        return JSONObject()
-            .put("status",if(accepted3250.isNotEmpty())
-                "REAL_XYZ_GRID_OBSERVED" else "NO_VALID_DEPTH_OBSERVATIONS")
-            .put("method","REAL_TRIANGULATED_XYZ_BINNED_ON_A4_CROSS_HORIZONTAL_GRID")
-            .put("paperCrossReferenceYmm",paperCrossY3250)
-            .put("gridXspacingMm",xStep3250)
-            .put("gridHorizontalYspacingMm",rowStep3250)
-            .put("physicalPaperZmm",0.0)
-            .put("totalTriangulatedPoints",triangulated3250)
-            .put("negativeZPhysicalRimCandidates",accepted3250.size)
-            .put("columnsWithRealObservations",columns3250.length())
-            .put("cellsWithTwoOrMoreObservedDepths",multiDepthCells3250)
-            .put("closestObservedRimPointToPaper",
-                nearest3250?.let{JSONObject()
-                    .put("pointId",it.id)
-                    .put("xMm",it.x).put("yMm",it.y).put("zMm",it.z)}
-                    ?:JSONObject.NULL)
-            .put("paperContactProven",false)
-            .put("paperAlignedCurveThroughClosestObservedPoint",
-                contactLine3250?:JSONObject().put("status","NO_CONTACT_CANDIDATE"))
-            .put("thicknessProven",false)
-            .put("surfaceIdentityProven",false)
-            .put("crossSectionPhysicalThicknessInferenceAllowed",false)
-            .put("baselineZTiltModified",false)
-            .put("multiviewEnabled",false)
-            .put("cellsAtSameXandY",cells3250)
-            .put("zColumnsAtSameX",columns3250)
-            .put("horizontalRowProfiles",rows3250)
-    }
-
     private fun estimatePrecal(
         session:Video3dControlledWindow3250.Session3250,
         raw:List<Mat>,edge:List<Mat>,
@@ -2374,42 +1532,10 @@ internal object Video3dEvidenceReconstructor3250 {
         val evidenceMask3250=session.precalRgbEvidenceMask3250
             ?:return out.put("status","NO_PRECAL_RGB_SOURCE_MASK")
         val pts=first.markerCenters
-        // Original RGB source points preserved for baseline comparison.
-        val gridEyes3250=PrecalVideo3dRgbEvidenceSeeds3250.observe3250(
-            raw[first.index],evidenceMask3250
-        ) {x3250,y3250,z3250->
-            project(first,doubleArrayOf(x3250,y3250,z3250))
-        }
-        val gridOverlay3250=PrecalVideo3dRgbEvidenceSeeds3250.overlay3250(
-            raw[first.index],gridEyes3250)
-        try {
-            writePng(zip3250,
-                "diagnostics/precal_eyes_cross_anchored_rim_grid.png",
-                gridOverlay3250)
-        } finally { gridOverlay3250.release() }
-        out.put("evidencePrior","FIL_REGISTERED_FRONT_RGB_SOURCE_MASK")
+        out.put("evidencePrior","EXISTING_PRECAL_RGB_SOURCE_MASK")
             .put("sheetCrossReferenceMm","LEFT_72.5_230_RIGHT_137.5_230")
-            .put("seedMethod","ACTUAL_RGB_CORNERS_WITHIN_A4_DEPTH_SWEPT_EVIDENCE_BASELINE")
+            .put("seedMethod","ACTUAL_RGB_CORNERS_WITHIN_A4_DEPTH_SWEPT_EVIDENCE")
             .put("searchPriorZmm","0,-4,-8,-12,-16,-20; A4 crosses remain Z=0; diagnostic only")
-        // Every calibrated frame receives the same A4-anchored RGB prior swept
-        // through Z=0..-20 mm, never an assigned rim depth. Triangulation uses the validated
-        // A/mid/B triple; this audit exposes coverage across the full sweep.
-        val perFramePrior3250=JSONArray()
-        for(pose3250 in poses.sortedBy{it.index}) {
-            val eyes3250=PrecalVideo3dRgbEvidenceSeeds3250.observe3250(
-                raw[pose3250.index],evidenceMask3250
-            ) {x3250,y3250,z3250->
-                project(pose3250,doubleArrayOf(x3250,y3250,z3250))
-            }
-            perFramePrior3250.put(JSONObject()
-                .put("frameIndex",pose3250.index)
-                .put("cameraPoseRmsePx",pose3250.rmse)
-                .put("leftRgbSeeds",eyes3250[0].observedBoundary3250.size)
-                .put("rightRgbSeeds",eyes3250[1].observedBoundary3250.size)
-                .put("leftProjectedPriorPx",eyes3250[0].projectedPixels3250)
-                .put("rightProjectedPriorPx",eyes3250[1].projectedPixels3250))
-        }
-        out.put("perFrameEvidencePrior",perFramePrior3250)
         val crossDepth3250=independentCrossDepth3250(
             first,last,mid,raw)
         out.put("independentPrintedCrossDepthControl",crossDepth3250)
@@ -2417,943 +1543,271 @@ internal object Video3dEvidenceReconstructor3250 {
             "diagnostics/precal_printed_cross_depth_control.json"
         writeJson(zip3250,crossControlFile3250,crossDepth3250)
         out.put("printedCrossDepthControlPath",crossControlFile3250)
-        val perEyeAccepted3250=ArrayList<List<Hit>>(2)
-        val perEyeFilBand3250=ArrayList<List<Hit>>(2)
-        val filBandAudits3250=JSONArray()
-        val outerSafeMask3250=observedConnectedWhiteMinusOuter1mm3250(evidenceMask3250)
-        val perEyeOuterSafe3250=ArrayList<List<Hit>>(2)
-        val outerSafePointAudits3250=JSONArray()
-        val perEyeMultiview3250=ArrayList<List<Hit>>(2)
-        val multiViewAudits3250=JSONArray()
-        val arrays=ArrayList<JSONArray>()
-        var totalAccepted=0
-        val eyeAudit3250=JSONArray()
-        val allPointAudits3250=JSONArray()
-        val xWidthAudits3250=JSONArray()
-        val allAnnotatedTracks3250=
-            ArrayList<PrecalVideo3dPointOverlay3250.PointTrack3250>()
+        val temporalAudit3250=
+            PrecalVideo3dRgbEvidenceSeeds3250.temporalRimMaskAudit3250(
+                evidenceMask3250)
+        val temporalMask3250=temporalAudit3250.mask3250
+        val temporalGuardReady3250=
+            temporalAudit3250.status3250.startsWith(
+                "TWO_REAL_APERTURES_DETECTED")
+        val temporalMaskPath3250=
+            "diagnostics/precal_temporal_mask_branch_exclusion.png"
+        try {writePng(zip3250,temporalMaskPath3250,
+            temporalAudit3250.image3250)}
+        finally {temporalAudit3250.image3250.release()}
+        val temporalAuditFile3250=
+            "diagnostics/precal_temporal_mask_branch_audit.json"
+        writeJson(zip3250,temporalAuditFile3250,JSONObject()
+            .put("status",temporalAudit3250.status3250)
+            .put("source","ORIGINAL_FRONT_RGB_WHITE_MASK")
+            .put("originalWhitePixels",temporalAudit3250.originalWhite3250)
+            .put("excludedOutwardTemporalPixels",
+                temporalAudit3250.excludedTemporalWhite3250)
+            .put("identifiedLensApertures",
+                temporalAudit3250.cavityCount3250)
+            .put("excludedRegion","OUTER_TEMPORAL_FANS_ONLY")
+            .put("physicalEdgeInvented",false)
+            .put("FILUsed",false)
+            .put("note","EXPERIMENTAL_PERIPHERAL_GUARD_REQUIRES_VISUAL_VALIDATION")
+            .put("silentlyAcceptInvalidCavities",false))
+        out.put("temporalMaskAuditPath",temporalAuditFile3250)
+            .put("temporalMaskImagePath",temporalMaskPath3250)
+        val griddedPoints3250=JSONArray()
+        val perEyeGridMeasured3250=ArrayList<List<Hit>>(2)
+        val gridEyesExperimental3250=
+            PrecalVideo3dRgbEvidenceSeeds3250.observe3250(
+                raw[first.index],temporalMask3250,
+                selectOnGrid3250=true
+            ) {x3250,y3250,z3250->
+                project(first,doubleArrayOf(x3250,y3250,z3250))
+            }
+        val gridSelectionOverlay3250=
+            PrecalVideo3dRgbEvidenceSeeds3250.renderVisibleGrid3250(
+                raw[first.index],temporalMask3250,gridEyesExperimental3250
+            ) {x3250,y3250,z3250->
+                project(first,doubleArrayOf(x3250,y3250,z3250))
+            }
         try {
-            for(i in 0..1) {
-                val eye3250=gridEyes3250.getOrNull(i)
-                val t=if(eye3250?.gridReady3250==true) {
-                    val allowedB3250=
-                        PrecalVideo3dRgbEvidenceSeeds3250.allowedForView3250(
-                            raw[last.index],evidenceMask3250,i
-                        ) {x3250,y3250,z3250->
-                            project(last,doubleArrayOf(x3250,y3250,z3250))
-                        }
-                    val allowedH3250=
-                        PrecalVideo3dRgbEvidenceSeeds3250.allowedForView3250(
-                            raw[mid.index],evidenceMask3250,i
-                        ) {x3250,y3250,z3250->
-                            project(mid,doubleArrayOf(x3250,y3250,z3250))
-                        }
-                    try {
-                    PrecalGradientGuidedRimTracking3250.follow3250(
-                        raw[first.index],raw[last.index],raw[mid.index],
-                        first.markerCenters,last.markerCenters,mid.markerCenters,
-                        eye3250.observedBoundary3250,
-                        eye3250.observedRayIndices3250
-                    ).filter { observed3250 ->
-                        // The prior moves WITH the independently solved A4
-                        // pose in each view; do not assume video pixels fixed.
-                        PrecalVideo3dRgbEvidenceSeeds3250.inside3250(
-                            allowedB3250,observed3250.lastPx3250) &&
-                        PrecalVideo3dRgbEvidenceSeeds3250.inside3250(
-                            allowedH3250,observed3250.holdPx3250)
-                    }.map { observed3250 ->
-                        Track(observed3250.firstPx3250,
-                            observed3250.lastPx3250,
-                            observed3250.holdPx3250,
-                            observed3250.forwardBackwardErrorPx3250,
-                            observed3250.rayIndex3250,
-                            observed3250.paperPlanarPredictionResidualPx3250,
-                            observed3250.minimumGradientMagnitude3250,
-                            observed3250.minimumOrientationAgreement3250,
-                            eye3250.horizontalGridRowsMm3250.getOrNull(
-                                observed3250.rayIndex3250))
-                    }
-                    } finally {
-                        allowedB3250.release();allowedH3250.release()
-                    }
-                } else emptyList()
-                val hit=triangle(first,last,mid,t)
-                perEyeAccepted3250.add(hit)
-                // New active selector: ray-wise INNER half of observed source
-                // RGB mask. No FIL geometry, no invented edge, no change to
-                // XYZ. Strictly reuse triangulated RGB correspondences.
-                val outerSafeHits3250=hit.filter {h3250->
-                    insideConnectedWhiteMinusOuter1mm3250(evidenceMask3250,outerSafeMask3250,
-                        h3250.xyzPaperMm)
-                }
-                perEyeOuterSafe3250.add(outerSafeHits3250)
-                outerSafePointAudits3250.put(JSONObject()
-                    .put("side",if(i==0)"imageLeft" else "imageRight")
-                    .put("originalXYZCount",hit.size)
-                    .put("continuousWhiteOuterSafeXYZCount",outerSafeHits3250.size)
-                    .put("sourceMaskTotalWhitePixels",
-                        outerSafeMask3250.originalPixels3250)
-                    .put("largestConnectedWhitePixels",
-                        outerSafeMask3250.connectedPixels3250)
-                    .put("acceptedWhitePixelsAfterOuter1mm",
-                        outerSafeMask3250.retainedPixels3250)
-                    .put("originalConnectedComponentCount",
-                        outerSafeMask3250.originalComponentCount3250)
-                    .put("outerMarginPx",outerSafeMask3250.outerMarginPx3250)
-                    .put("acceptedSourceTrackIndices",JSONArray().apply {
-                        outerSafeHits3250.forEach{put(it.sourceTrackIndex)}
-                    }))
-                // Do not re-track or re-triangulate: the SAME measured XYZ
-                // points must be compared with and without the physical FIL
-                // exterior band. Both FIL and source RGB mask are in the
-                // unnormalized cross-registered source pixel coordinate frame.
-                val filContourPoints3250=evidenceMask3250.fittedFilContours3250
-                    .getOrNull(i)
-                val filContour3250=filContourPoints3250?.takeIf{it.size>=16}
-                    ?.let{pts3250->MatOfPoint2f(*pts3250.map{p3250->
-                        Point(p3250[0].toDouble(),p3250[1].toDouble())
-                    }.toTypedArray())}
-                val filteredHit3250=ArrayList<Hit>()
-                val pointChecks3250=JSONArray()
-                try {
-                    for(h3250 in hit) {
-                        val check3250=filOneMmOutside3250(
-                            evidenceMask3250,i,h3250.xyzPaperMm,filContour3250)
-                        if(check3250.accepted3250)filteredHit3250.add(h3250)
-                        pointChecks3250.put(JSONObject()
-                            .put("sourceTrackIndex",h3250.sourceTrackIndex)
-                            .put("xyzPaperMm",JSONArray().apply{
-                                h3250.xyzPaperMm.forEach{put(jsonNumber(it))}
-                            })
-                            .put("signedDistanceFromFilMm",
-                                jsonNumber(check3250.signedDistanceMm3250))
-                            .put("inOriginalRgbMask",check3250.inOriginalMask3250)
-                            .put("accepted",check3250.accepted3250)
-                            .put("reason",check3250.status3250))
-                    }
-                } finally {filContour3250?.release()}
-                perEyeFilBand3250.add(filteredHit3250)
-                // Repeated features within one small physical area should
-                // not be mistaken for independent temporal support. Report
-                // 2mm grid occupancy; do NOT delete true observations here.
-                fun cellCounts3250(points3250:List<Hit>)=
-                    points3250.groupingBy{h3250->
-                        val xyz3250=h3250.xyzPaperMm
-                        kotlin.math.floor(xyz3250[0]/2.0).toInt() to
-                            kotlin.math.floor(xyz3250[1]/2.0).toInt()
-                    }.eachCount()
-                val baseCells3250=cellCounts3250(hit)
-                val bandCells3250=cellCounts3250(filteredHit3250)
-                filBandAudits3250.put(JSONObject()
-                    .put("eyeImageSide",if(i==0)"imageLeft" else "imageRight")
-                    .put("baselineUniqueSpatialCells2mm",baseCells3250.size)
-                    .put("bandUniqueSpatialCells2mm",bandCells3250.size)
-                    .put("baselineMaxPointsPer2mmCell",
-                        baseCells3250.values.maxOrNull()?:0)
-                    .put("bandMaxPointsPer2mmCell",
-                        bandCells3250.values.maxOrNull()?:0)
-                    .put("spatialCellsOnlyDiagnosticNoAutomaticDedup",true)
-                    .put("filContourRegistered",
-                        filContourPoints3250!=null&&filContourPoints3250.size>=16)
-                    .put("filContourVertexCount",filContourPoints3250?.size?:0)
-                    .put("maskPxPerMm",evidenceMask3250.pxPerMm3250)
-                    .put("candidateXYZCount",hit.size)
-                    .put("acceptedExteriorBandCount",filteredHit3250.size)
-                    .put("rejectedCount",hit.size-filteredHit3250.size)
-                    .put("decisionRule",
-                        "IN_ORIGINAL_RGB_MASK_AND_SIGNED_FIL_MM_IN_MINUS1_TO_ZERO")
-                    .put("points",pointChecks3250))
-                // Multiview was inconclusive. Do not run further LK/XYZ
-                // optimization across extra views or consume its angle.
-                val multi3250=MultiView3250(emptyList(),hit.size,0,
-                    emptyList(),Double.NaN)
-                perEyeMultiview3250.add(multi3250.refined3250)
-                multiViewAudits3250.put(JSONObject()
-                    .put("eyeImageSide",if(i==0)"imageLeft" else "imageRight")
-                    .put("baselineTriangulated",multi3250.tested3250)
-                    .put("pointsWithAdditionalRealView",multi3250.withExtraObservation3250)
-                    .put("refinedPointsPassingAllViews",multi3250.refined3250.size)
-                    .put("numberOfViewsPerPoint",JSONArray().apply{
-                        multi3250.viewsByPoint3250.forEach{put(it)}
-                    })
-                    .put("maximumReprojectionErrorPx",jsonNumber(
-                        multi3250.maxReprojectionPx3250)))
-                totalAccepted+=hit.size
-                val samples=hit.map{it.z}
-                val zArray3250=JSONArray().apply {
-                    for(v in samples)put(v)
-                }
-                arrays.add(zArray3250)
-                val eyeId3250=if(i==0)"imageLeft" else "imageRight"
-                val eyePrefix3250=if(i==0)"L" else "R"
-                val center3250=eye3250?.cross3250
-                val crossPaper3250=center3250?.let {
-                    paperPointFromPixel3250(first,it)
-                }
-                val hitByIndex3250=hit.associateBy { it.sourceTrackIndex }
-                // B: all ACTUALLY detected rim pixels projected to the
-                // physical A4 paper coordinate plane with FIRST camera pose.
-                // No FIL contour is used in B and no adjustment to X.
-                val sourceScharrRays3250=if(eye3250!=null) {
-                    PrecalGradientGuidedRimTracking3250
-                        .scharrVerifiedSourceRayIndices3250(
-                            raw[first.index],
-                            eye3250.observedBoundary3250,
-                            eye3250.observedRayIndices3250)
-                } else emptySet()
-                val observedX3250=eye3250?.observedBoundary3250
-                    ?.mapIndexedNotNull { j3250,px3250 ->
-                        val ray3250=eye3250.observedRayIndices3250
-                            .getOrNull(j3250) ?:return@mapIndexedNotNull null
-                        if(ray3250 !in sourceScharrRays3250)
-                            return@mapIndexedNotNull null
-                        val plane3250=paperPointFromPixel3250(first,px3250)
-                            ?:return@mapIndexedNotNull null
-                        PrecalFilVsAroX3250.ObservedRay3250(
-                            ray3250,plane3250[0])
-                    } ?:emptyList()
-                // C: physical X from triangulation of those VERY SAME
-                // observed rim-ray endpoints. A partial 3D set is never
-                // substituted for the full observed X span.
-                val reconstructedX3250=hit.mapNotNull { accepted3250 ->
-                    val tracked3250=t.getOrNull(accepted3250.sourceTrackIndex)
-                        ?:return@mapNotNull null
-                    val ray3250=tracked3250.rimRayIndex3250
-                        ?:return@mapNotNull null
-                    val paper3250=paperPointFromPixel3250(first,tracked3250.a)
-                        ?:return@mapNotNull null
-                    PrecalFilVsAroX3250.ReconstructedRay3250(
-                        ray3250,paper3250[0],
-                        accepted3250.xyzPaperMm[0],
-                        accepted3250.xyzPaperMm[2])
-                }
-                val xCompare3250=PrecalFilVsAroX3250.compare3250(
-                    eyeId3250,session.precalFilFlatWidthMm3250,
-                    observedX3250,reconstructedX3250)
-                xWidthAudits3250.put(xCompare3250)
-                Log.i(TAG,"stage=PRECAL_FIL_VS_ARO_X eye=$eyeId3250 "+
-                    "status=${xCompare3250.optString("status")} "+
-                    "A=${xCompare3250.opt("aFilFlatWidthMm")} "+
-                    "B=${xCompare3250.opt("bObservedFlatProjectionWidthMm")} "+
-                    "C=${xCompare3250.opt("cReconstructed3dWidthMm")} "+
-                    "AminusB=${xCompare3250.opt("aMinusB_FilMinusObservedProjectionMm")}")
-                val eyePointAudits3250=JSONArray()
-                for((trackIndex3250,track3250) in t.withIndex()) {
-                    val candidate3250=hitByIndex3250[trackIndex3250]
-                    val rimRay3250=track3250.rimRayIndex3250
-                    val id3250=eyePrefix3250+"%02d".format(
-                        (rimRay3250?:trackIndex3250)+1)
-                    val xyz3250=candidate3250?.xyzPaperMm
-                    // Ray through ACTUAL photographed rim pixel to the
-                    // paper plane. This is NOT an observed FIL vertex:
-                    // measure perspective shift separately from a future
-                    // FIL-to-rim matching.
-                    val paperRay3250=paperPointFromPixel3250(
-                        first,track3250.a)
-                    val xShift3250=if(xyz3250==null||paperRay3250==null)
-                        Double.NaN else xyz3250[0]-paperRay3250[0]
-                    val holdPred3250=xyz3250?.let { project(mid,it) }
-                    val absoluteXYZ3250=if(xyz3250==null)JSONObject.NULL
-                        else JSONObject()
-                            .put("xMm",xyz3250[0])
-                            .put("yMm",xyz3250[1])
-                            .put("zMmSignedFromPaper",xyz3250[2])
-                    val relativeXYZ3250=if(xyz3250==null||
-                        crossPaper3250==null)JSONObject.NULL
-                        else JSONObject()
-                            .put("xMmFromPrintedCross",xyz3250[0]-crossPaper3250[0])
-                            .put("yMmFromPrintedCross",xyz3250[1]-crossPaper3250[1])
-                            .put("zMmSignedFromPaper",xyz3250[2])
-                    val observedPixels3250=JSONObject()
-                        .put("baselineA",jsonPixel3250(track3250.a))
-                        .put("holdout",jsonPixel3250(track3250.hold))
-                        .put("baselineB",jsonPixel3250(track3250.b))
-                    val depthState3250=when {
-                        xyz3250==null->"NOT_TRIANGULATED"
-                        xyz3250[2]>=0.0->"REJECT_BEHIND_OR_ON_PAPER"
-                        !paperSeparationGateMm3250.isFinite()->
-                            "UNAVAILABLE_UNCERTAINTY"
-                        xyz3250[2]>=-paperSeparationGateMm3250->
-                            "PAPER_DEPTH_AMBIGUOUS"
-                        else->"DEPTH_SEPARATED_CANDIDATE"
-                    }
-                    val item3250=JSONObject()
-                        .put("pointId",id3250)
-                        .put("depthPaperSeparationState",depthState3250)
-                        .put("depthPaperGateMm",jsonNumber(paperSeparationGateMm3250))
-                        .put("depthRetainedForNextStage",
-                            depthState3250=="DEPTH_SEPARATED_CANDIDATE")
-                        .put("eyeImageSide",eyeId3250)
-                        .put("trackIndex",trackIndex3250)
-                        .put("rimRadialRayIndex",rimRay3250?:JSONObject.NULL)
-                        .put("sourceHorizontalGridYmm",jsonNumber(
-                            track3250.sourceHorizontalGridYmm3250?:Double.NaN))
-                        .put("gridVsTriangulatedYmm",jsonNumber(
-                            if(xyz3250!=null&&
-                                track3250.sourceHorizontalGridYmm3250!=null)
-                                xyz3250[1]-track3250.sourceHorizontalGridYmm3250
-                            else Double.NaN))
-                        .put("geometryTriangulated",candidate3250!=null)
-                        .put("paperPlanarPredictionResidualPx",
-                            jsonNumber(track3250.paperPlanarResidualPx3250))
-                        .put("scharrMinimumGradientMagnitude",
-                            jsonNumber(track3250.gradientStrength3250))
-                        .put("scharrMinimumOrientationAgreement",
-                            jsonNumber(track3250.gradientOrientationAgreement3250))
-                        .put("observedRayPaperPlaneXmm",jsonNumber(
-                            paperRay3250?.get(0)?:Double.NaN))
-                        .put("observedRayPaperPlaneYmm",jsonNumber(
-                            paperRay3250?.get(1)?:Double.NaN))
-                        .put("observed3dXminusRayOnPaperXmm",
-                            jsonNumber(xShift3250))
-                        .put("observed3dXminusRealFilXmm",JSONObject.NULL)
-                        .put("filCorrespondenceEstablished",false)
-                        .put("observedImageCoordinatesPx",observedPixels3250)
-                        .put("xyzPaperMm",absoluteXYZ3250)
-                        .put("xyzRelativeToPrintedCrossMm",relativeXYZ3250)
-                        .put("reverseFlowErrorPx",track3250.fbError)
-                        .put("reprojectionErrorA_Px",
-                            jsonNumber(candidate3250?.reprojectionFirstPx?:Double.NaN))
-                        .put("reprojectionErrorB_Px",
-                            jsonNumber(candidate3250?.reprojectionLastPx?:Double.NaN))
-                        .put("holdoutErrorPx",
-                            jsonNumber(candidate3250?.holdError?:Double.NaN))
-                        .put("holdoutReprojectionPx",if(holdPred3250==null)
-                            JSONObject.NULL else jsonPixel3250(holdPred3250))
-                        .put("interiorSurfaceVerified",false)
-                        .put("opticalMetricAuthority",false)
-                    eyePointAudits3250.put(item3250)
-                    allPointAudits3250.put(item3250)
-                    allAnnotatedTracks3250.add(
-                        PrecalVideo3dPointOverlay3250.PointTrack3250(
-                            id3250,eyeId3250,track3250.a,track3250.hold,
-                            track3250.b,candidate3250!=null,holdPred3250
-                        )
-                    )
-                }
-                val audit3250=JSONObject()
-                    .put("eyeImageSide",eyeId3250)
-                    .put("crossObserved",false)
-                    .put("crossSource","PROJECTED_FROM_PRINTED_A4_FIXED_MM_NOT_IMAGE_DETECTION")
-                    .put("crossXpx",jsonNumber(center3250?.x?:Double.NaN))
-                    .put("crossYpx",jsonNumber(center3250?.y?:Double.NaN))
-                     .put("crossContrast",JSONObject.NULL)
-                    .put("sourceMaskPixels",eye3250?.sourcePixels3250?:0)
-                    .put("projectedEvidencePixels",eye3250?.projectedPixels3250?:0)
-                    .put("observedRgbSeedsWithinMask",
-                        eye3250?.observedBoundary3250?.size?:0)
-                    .put("gridSelectionEnabled",false)
-                    .put("gridHorizontalSpacingMm",2.0)
-                    .put("gridSelectedObservedRgbSeeds",
-                        eye3250?.horizontalGridRowsMm3250?.count{it!=null}?:0)
-                    .put("scharrVerifiedRgbSeedsForProjectedWidthB",
-                        sourceScharrRays3250.size)
-                    .put("expectedRimRayCount",JSONObject.NULL)
-                    .put("gridReady",eye3250?.gridReady3250==true)
-                    .put("featuresTrackedWithReverseCheck",t.size)
-                    .put("trackedSeedSource","RGB_FEATURES_IN_EXISTING_PRECAL_MASK")
-                    .put("initialFlow","A4_FOUR_MARKER_PLANE_HOMOGRAPHY_ONLY")
-                    .put("matchingValidation","LK_REVERSE_AND_SCHARR_MAG_ORIENTATION_3_VIEWS")
-                    .put("triangulatedObservedPoints",hit.size)
-                    .put("depthSeparatedCandidates",samples.count {
-                        paperSeparationGateMm3250.isFinite()&&
-                            it < -paperSeparationGateMm3250 })
-                    .put("paperDepthAmbiguous",samples.count {
-                        paperSeparationGateMm3250.isFinite()&&
-                            it<0.0&&it>=-paperSeparationGateMm3250 })
-                    .put("behindOrOnPaperRejected",samples.count {it>=0.0})
-                    .put("depthOnlyFilterDoesNotProveRim",true)
-                    .put("medianZRelativeToPaperMm",jsonNumber(median(samples)))
-                    .put("medianAbsoluteDeviationMm",jsonNumber(mad(samples)))
-                    .put("holdoutReprojectionMedianPx",
-                        jsonNumber(median(hit.map{it.holdError})))
-                    .put("individualZCandidateMm",zArray3250)
-                    .put("numberedCorrespondences",eyePointAudits3250)
-                    .put("filVsAroXWidthComparison",xCompare3250)
-                    .put("crossPaperXYZmm",if(crossPaper3250==null)
-                        JSONObject.NULL else JSONObject()
-                            .put("xMm",crossPaper3250[0])
-                            .put("yMm",crossPaper3250[1])
-                            .put("zMm",0.0))
-                    .put("interiorSurfaceVerified",false)
-                    .put("opticalMetricAuthority",false)
-                Log.i(TAG,"stage=PRECAL_RGB_PRIOR_VIDEO3D eye=$eyeId3250 "+
-                    "crossObserved=${center3250!=null} "+
-                    "rgbSeeds=${eye3250?.observedBoundary3250?.size?:0} "+
-                    "tracked=${t.size} triangulated=${hit.size}")
-                eyeAudit3250.put(audit3250)
-                out.put(if(i==0)"rimLeft" else "rimRight",audit3250)
-            }
-            val pointImages3250=JSONArray()
-            val keyframes3250=listOf(
-                first to "baseline_A",
-                mid to "holdout",
-                last to "baseline_B"
-            )
-            for((pose3250,role3250) in keyframes3250) {
-                val evidencePath3250=
-                    "diagnostics/precal_points_frame_%02d_%s.png"
-                        .format(pose3250.index,role3250)
-                val background3250=if(role3250=="baseline_A")
-                    PrecalVideo3dRgbEvidenceSeeds3250.overlay3250(
-                        raw[pose3250.index],gridEyes3250)
-                    else null
-                val annotated3250=try {
-                    PrecalVideo3dPointOverlay3250.render3250(
-                        raw[pose3250.index],pose3250.markerCenters,
-                        allAnnotatedTracks3250,role3250,background3250)
-                } finally { background3250?.release() }
-                try {
-                    writePng(zip3250,evidencePath3250,annotated3250)
-                } finally { annotated3250.release() }
-                pointImages3250.put(JSONObject()
-                    .put("frameIndex",pose3250.index)
-                    .put("role",role3250)
-                    .put("pngPath",evidencePath3250))
-            }
-            // Dense gridded XYZ evidence preserves all distinct Y and Z for
-            // each paper X, instead of mixing frame-rim surfaces by X sector.
-            // Parallel experiment: DO NOT alter the baseline sector angle.
-            // The new grid selects real RGB corners, verifies their LK
-            // correspondence against B and holdout, and triangulates XYZ.
-            // Actual RGB-source temporal guard: exclude only outward
-            // side branches relative to the observed lens openings.
-            // No FIL, no arbitrary 1-mm erosion, no change to original
-            // evidence: export both original and reduced masks for review.
-            val temporalAudit3250=
-                PrecalVideo3dRgbEvidenceSeeds3250.temporalRimMaskAudit3250(
-                    evidenceMask3250)
-            val temporalMask3250=temporalAudit3250.mask3250
-            val temporalGuardReady3250=
-                temporalAudit3250.status3250.startsWith(
-                    "TWO_REAL_APERTURES_DETECTED")
-            val temporalMaskPath3250=
-                "diagnostics/precal_temporal_mask_branch_exclusion.png"
-            try {writePng(zip3250,temporalMaskPath3250,
-                temporalAudit3250.image3250)}
-            finally {temporalAudit3250.image3250.release()}
-            val temporalAuditFile3250=
-                "diagnostics/precal_temporal_mask_branch_audit.json"
-            writeJson(zip3250,temporalAuditFile3250,JSONObject()
-                .put("status",temporalAudit3250.status3250)
-                .put("source","ORIGINAL_FRONT_RGB_WHITE_MASK")
-                .put("originalWhitePixels",temporalAudit3250.originalWhite3250)
-                .put("excludedOutwardTemporalPixels",
-                    temporalAudit3250.excludedTemporalWhite3250)
-                .put("identifiedLensApertures",
-                    temporalAudit3250.cavityCount3250)
-                .put("excludedRegion","OUTER_TEMPORAL_FANS_ONLY")
-                .put("physicalEdgeInvented",false)
-                .put("FILUsed",false)
-                .put("note","EXPERIMENTAL_PERIPHERAL_GUARD_REQUIRES_VISUAL_VALIDATION")
-                .put("silentlyAcceptInvalidCavities",false))
-            out.put("temporalMaskAuditPath",temporalAuditFile3250)
-                .put("temporalMaskImagePath",temporalMaskPath3250)
-            val griddedPoints3250=JSONArray()
-            val perEyeGridMeasured3250=ArrayList<List<Hit>>(2)
-            val gridEyesExperimental3250=
-                PrecalVideo3dRgbEvidenceSeeds3250.observe3250(
-                    raw[first.index],temporalMask3250,
-                    selectOnGrid3250=true
+            writePng(zip3250,
+                "diagnostics/precal_dense_grid_selected_rgb.png",
+                gridSelectionOverlay3250)
+        } finally {gridSelectionOverlay3250.release()}
+        for(side3250 in 0..1) {
+            val eye3250=gridEyesExperimental3250[side3250]
+            val eyeName3250=if(side3250==0)
+                "imageLeft" else "imageRight"
+            val allowedLast3250=
+                PrecalVideo3dRgbEvidenceSeeds3250.allowedForView3250(
+                    raw[last.index],temporalMask3250,side3250
                 ) {x3250,y3250,z3250->
-                    project(first,doubleArrayOf(x3250,y3250,z3250))
+                    project(last,doubleArrayOf(x3250,y3250,z3250))
                 }
-            val gridSelectionOverlay3250=
-                PrecalVideo3dRgbEvidenceSeeds3250.renderVisibleGrid3250(
-                    raw[first.index],temporalMask3250,gridEyesExperimental3250
+            val allowedMid3250=
+                PrecalVideo3dRgbEvidenceSeeds3250.allowedForView3250(
+                    raw[mid.index],temporalMask3250,side3250
                 ) {x3250,y3250,z3250->
-                    project(first,doubleArrayOf(x3250,y3250,z3250))
+                    project(mid,doubleArrayOf(x3250,y3250,z3250))
                 }
             try {
-                writePng(zip3250,
-                    "diagnostics/precal_dense_grid_selected_rgb.png",
-                    gridSelectionOverlay3250)
-            } finally {gridSelectionOverlay3250.release()}
-            for(side3250 in 0..1) {
-                val eye3250=gridEyesExperimental3250[side3250]
-                val eyeName3250=if(side3250==0)
-                    "imageLeft" else "imageRight"
-                val allowedLast3250=
-                    PrecalVideo3dRgbEvidenceSeeds3250.allowedForView3250(
-                        raw[last.index],temporalMask3250,side3250
-                    ) {x3250,y3250,z3250->
-                        project(last,doubleArrayOf(x3250,y3250,z3250))
-                    }
-                val allowedMid3250=
-                    PrecalVideo3dRgbEvidenceSeeds3250.allowedForView3250(
-                        raw[mid.index],temporalMask3250,side3250
-                    ) {x3250,y3250,z3250->
-                        project(mid,doubleArrayOf(x3250,y3250,z3250))
-                    }
-                try {
-                    val gridTracks3250=
-                        if(eye3250.gridReady3250)
-                            PrecalGradientGuidedRimTracking3250.follow3250(
-                                raw[first.index],raw[last.index],
-                                raw[mid.index],first.markerCenters,
-                                last.markerCenters,mid.markerCenters,
-                                eye3250.observedBoundary3250,
-                                eye3250.observedRayIndices3250
-                            ).filter{observed3250->
-                                PrecalVideo3dRgbEvidenceSeeds3250.inside3250(
-                                    allowedLast3250,observed3250.lastPx3250)&&
-                                PrecalVideo3dRgbEvidenceSeeds3250.inside3250(
-                                    allowedMid3250,observed3250.holdPx3250)
-                            }.map { observed3250->
-                                Track(observed3250.firstPx3250,
-                                    observed3250.lastPx3250,
-                                    observed3250.holdPx3250,
-                                    observed3250.forwardBackwardErrorPx3250,
-                                    observed3250.rayIndex3250,
-                                    observed3250.paperPlanarPredictionResidualPx3250,
-                                    observed3250.minimumGradientMagnitude3250,
-                                    observed3250.minimumOrientationAgreement3250,
-                                    eye3250.horizontalGridRowsMm3250.getOrNull(
-                                        observed3250.rayIndex3250))
-                            } else emptyList()
-                    val gridHits3250=triangle(
-                        first,last,mid,gridTracks3250)
-                    perEyeGridMeasured3250.add(gridHits3250)
-                    val byTrack3250=gridHits3250.associateBy{
-                        it.sourceTrackIndex}
-                    for((index3250,track3250) in gridTracks3250.withIndex()) {
-                        val hit3250=byTrack3250[index3250]
-                        val xyz3250=hit3250?.xyzPaperMm
-                        griddedPoints3250.put(JSONObject()
-                            .put("eyeImageSide",eyeName3250)
-                            .put("pointId",(if(side3250==0)"GL" else "GR")+
-                                "%03d".format(index3250+1))
-                            .put("geometryTriangulated",hit3250!=null)
-                            .put("sourceHorizontalGridYmm",jsonNumber(
-                                track3250.sourceHorizontalGridYmm3250
-                                    ?:Double.NaN))
-                            .put("reverseFlowErrorPx",track3250.fbError)
-                            .put("holdoutErrorPx",jsonNumber(
-                                hit3250?.holdError?:Double.NaN))
-                            .put("xyzPaperMm",if(xyz3250!=null)
-                                JSONObject().put("xMm",xyz3250[0])
-                                    .put("yMm",xyz3250[1])
-                                    .put("zMmSignedFromPaper",xyz3250[2])
-                                else JSONObject.NULL)
-                            .put("observedImageCoordinatesPx",JSONObject()
-                                .put("baselineA",jsonPixel3250(track3250.a))
-                                .put("baselineB",jsonPixel3250(track3250.b))
-                                .put("holdout",jsonPixel3250(track3250.hold))))
-                    }
-                } finally {
-                    allowedLast3250.release()
-                    allowedMid3250.release()
+                val gridTracks3250=
+                    if(eye3250.gridReady3250)
+                        PrecalGradientGuidedRimTracking3250.follow3250(
+                            raw[first.index],raw[last.index],
+                            raw[mid.index],first.markerCenters,
+                            last.markerCenters,mid.markerCenters,
+                            eye3250.observedBoundary3250,
+                            eye3250.observedRayIndices3250
+                        ).filter{observed3250->
+                            PrecalVideo3dRgbEvidenceSeeds3250.inside3250(
+                                allowedLast3250,observed3250.lastPx3250)&&
+                            PrecalVideo3dRgbEvidenceSeeds3250.inside3250(
+                                allowedMid3250,observed3250.holdPx3250)
+                        }.map { observed3250->
+                            Track(observed3250.firstPx3250,
+                                observed3250.lastPx3250,
+                                observed3250.holdPx3250,
+                                observed3250.forwardBackwardErrorPx3250,
+                                observed3250.rayIndex3250,
+                                observed3250.paperPlanarPredictionResidualPx3250,
+                                observed3250.minimumGradientMagnitude3250,
+                                observed3250.minimumOrientationAgreement3250,
+                                eye3250.horizontalGridRowsMm3250.getOrNull(
+                                    observed3250.rayIndex3250))
+                        } else emptyList()
+                val gridHits3250=triangle(
+                    first,last,mid,gridTracks3250)
+                perEyeGridMeasured3250.add(gridHits3250)
+                val byTrack3250=gridHits3250.associateBy{
+                    it.sourceTrackIndex}
+                for((index3250,track3250) in gridTracks3250.withIndex()) {
+                    val hit3250=byTrack3250[index3250]
+                    val xyz3250=hit3250?.xyzPaperMm
+                    griddedPoints3250.put(JSONObject()
+                        .put("eyeImageSide",eyeName3250)
+                        .put("pointId",(if(side3250==0)"GL" else "GR")+
+                            "%03d".format(index3250+1))
+                        .put("geometryTriangulated",hit3250!=null)
+                        .put("sourceHorizontalGridYmm",jsonNumber(
+                            track3250.sourceHorizontalGridYmm3250
+                                ?:Double.NaN))
+                        .put("reverseFlowErrorPx",track3250.fbError)
+                        .put("holdoutErrorPx",jsonNumber(
+                            hit3250?.holdError?:Double.NaN))
+                        .put("xyzPaperMm",if(xyz3250!=null)
+                            JSONObject().put("xMm",xyz3250[0])
+                                .put("yMm",xyz3250[1])
+                                .put("zMmSignedFromPaper",xyz3250[2])
+                            else JSONObject.NULL)
+                        .put("observedImageCoordinatesPx",JSONObject()
+                            .put("baselineA",jsonPixel3250(track3250.a))
+                            .put("baselineB",jsonPixel3250(track3250.b))
+                            .put("holdout",jsonPixel3250(track3250.hold))))
                 }
+            } finally {
+                allowedLast3250.release()
+                allowedMid3250.release()
             }
-            val perEyeGridSummary3250=JSONArray()
-            for(side3250 in 0..1) {
-                val eye3250=gridEyesExperimental3250[side3250]
-                val sideName3250=if(side3250==0)"imageLeft" else "imageRight"
-                val tracked3250=(0 until griddedPoints3250.length()).count{
-                    griddedPoints3250.optJSONObject(it)
-                        ?.optString("eyeImageSide")==sideName3250
-                }
-                val valid3250=(0 until griddedPoints3250.length()).count{
-                    val p3250=griddedPoints3250.optJSONObject(it)
-                    p3250?.optString("eyeImageSide")==sideName3250 &&
-                        p3250?.optBoolean("geometryTriangulated",false)==true
-                }
-                perEyeGridSummary3250.put(JSONObject()
-                    .put("eyeImageSide",sideName3250)
-                    .put("gridSelectedRealRgbCorners",
-                        eye3250.observedBoundary3250.size)
-                    .put("lkTracksPassingThreeViewChecks",tracked3250)
-                    .put("triangulatedPointCount",valid3250))
-            }
-            out.put("denseGridVisibleProofPath",
-                "diagnostics/precal_dense_grid_selected_rgb.png")
-                .put("gridSelectionDefinition",
-                    "ALL_OBSERVED_RGB_CORNERS_IN_MASK_GRID_ROWS_DIAGNOSTIC_ONLY")
-                .put("gridSelectionUsesMaskCrossings",true)
-            val gridPointFile3250=
-                "diagnostics/precal_dense_horizontal_depth_points.json"
-            writeJson(zip3250,gridPointFile3250,JSONObject()
-                .put("points",griddedPoints3250)
-                .put("source","REAL_RGB_GRID_SELECTED_THREE_VIEW_LK")
-                .put("independentOfBaseline",true)
-                .put("perEyeSummary",perEyeGridSummary3250)
-                .put("physicalThicknessProven",false))
-            out.put("denseGridPointEvidencePath",gridPointFile3250)
-            val depthGrid3250=denseHorizontalDepthGridAudit3250(
-                griddedPoints3250,paperSeparationGateMm3250)
-            val depthGridPath3250=
-                "diagnostics/precal_dense_horizontal_depth_grid.json"
-            writeJson(zip3250,depthGridPath3250,depthGrid3250)
-            out.put("denseHorizontalDepthGridPath",depthGridPath3250)
-                .put("denseHorizontalDepthGrid",JSONObject()
-                    .put("status",depthGrid3250.optString("status"))
-                    .put("columnsWithRealObservations",
-                        depthGrid3250.optInt("columnsWithRealObservations"))
-                    .put("cellsWithTwoOrMoreObservedDepths",
-                        depthGrid3250.optInt("cellsWithTwoOrMoreObservedDepths"))
-                    .put("thicknessProven",false)
-                    .put("baselineZTiltModified",false))
-            // Active Video3D experimental evidence is the actual grid,
-            // exactly as exported in precal_dense_horizontal_depth_points,
-            // NOT the separate radial selection or its post-hoc Z=0
-            // projection onto the frontal paper.
-            val gridXReviews3250=(0..1).map{side3250->
-                horizontalXDepthReview3250(
-                    perEyeGridMeasured3250.getOrElse(side3250){emptyList()},
-                    if(side3250==0)"imageLeft" else "imageRight")
-            }
-            val gridXSelected3250=gridXReviews3250.map{it.accepted3250}
-            val gridXPanorama3250=bridgeWindowPanorama3250(
-                gridXSelected3250.getOrElse(0){emptyList()},
-                gridXSelected3250.getOrElse(1){emptyList()},
-                paperSeparationGateMm3250,crossDepth3250)
-            val gridXLeft3250=gridXPanorama3250.optDouble(
-                "leftApparentAngleDeg",Double.NaN)
-            val gridXRight3250=gridXPanorama3250.optDouble(
-                "rightApparentAngleDeg",Double.NaN)
-            val gridXMean3250=gridXPanorama3250.optDouble(
-                "meanApparentAngleDeg",Double.NaN)
-            // Only three coherent observed XY groups in the common Y window
-            // and the independent printed-cross control can support the candidate.
-            val sufficientGridX3250=temporalGuardReady3250&&
-                gridXLeft3250.isFinite()&&
-                gridXRight3250.isFinite()&&gridXMean3250.isFinite()&&
-                crossDepth3250.optBoolean("bothCrossesValidated",false)
-            val gridXStatus3250=when {
-                !temporalGuardReady3250 ->
-                    "TEMPORAL_CAVITY_GEOMETRY_NOT_VERIFIED"
-                !crossDepth3250.optBoolean("bothCrossesValidated",false) ->
-                    "INDEPENDENT_PRINTED_CROSS_DEPTH_CONTROL_FAILED"
-                sufficientGridX3250 ->
-                    "EXPERIMENTAL_GRID_X_Z_CONSISTENT_CANDIDATE"
-                else -> gridXPanorama3250.optString("status")
-            }
-            val gridXFile3250=
-                "diagnostics/precal_grid_x_local_z_consistency.json"
-            writeJson(zip3250,gridXFile3250,JSONObject()
-                .put("method","DENSE_XY_GROUPS_BRIDGE_ANCHORED_Y_WINDOW_LOCAL_Z")
-                .put("activeExperiment",true)
-                .put("usesFullObservedMask",false)
-                .put("sourceMaskIsOriginalObservedRGB",true)
-                .put("temporalOutwardBranchMaskGuardApplied",
-                    temporalGuardReady3250)
-                .put("temporalMaskAuditPath",temporalAuditFile3250)
-                .put("onlyPositivelySupportedZPointsUsedForAngle",false)
-                .put("unverifiedBluePointsRetainedForGroupReview",true)
-                .put("angleRequiresCoherentLocalGroups",true)
-                .put("zOutliersWithDecisiveXYNeighborsExcluded",true)
-                .put("FIL_USED_FOR_SELECTION",false)
-                .put("maskErosionMm",0.0)
-                .put("maskAlreadyGatesVideoViews",true)
-                .put("sourceGridPoints",
-                    "diagnostics/precal_dense_horizontal_depth_points.json")
-                .put("pointCountsAndDecisions",JSONArray().apply{
-                    gridXReviews3250.forEach{put(it.report3250)}
-                })
-                .put("panoramicCandidate",gridXPanorama3250)
-                .put("status",gridXStatus3250)
-                .put("notCalibratedForMetalThickness",true)
-                .put("metricAuthority",false))
-            val gridXImagePath3250=
-                "diagnostics/precal_grid_x_local_z_overlay.png"
-            val gridXImage3250=renderGridXLocalZAudit3250(
-                temporalMask3250,perEyeGridMeasured3250,gridXReviews3250,gridXPanorama3250)
-            try {writePng(zip3250,gridXImagePath3250,gridXImage3250)}
-            finally {gridXImage3250.release()}
-            out.put("gridXLocalZConsistencyPath",gridXFile3250)
-                .put("gridXLocalZOverlayPath",gridXImagePath3250)
-                .put("gridXLocalZConsistencyStatus",gridXStatus3250)
-            val panorama3250=panoramicAudit3250(
-                perEyeAccepted3250.getOrElse(0){emptyList()},
-                perEyeAccepted3250.getOrElse(1){emptyList()},
-                paperSeparationGateMm3250,crossDepth3250)
-            val filBandPanorama3250=panoramicAudit3250(
-                perEyeFilBand3250.getOrElse(0){emptyList()},
-                perEyeFilBand3250.getOrElse(1){emptyList()},
-                paperSeparationGateMm3250,crossDepth3250)
-            val outerSafePanorama3250=panoramicAudit3250(
-                perEyeOuterSafe3250.getOrElse(0){emptyList()},
-                perEyeOuterSafe3250.getOrElse(1){emptyList()},
-                paperSeparationGateMm3250,crossDepth3250)
-            val outerLeftAngle3250=outerSafePanorama3250.optDouble(
-                "leftApparentAngleDeg",Double.NaN)
-            val outerRightAngle3250=outerSafePanorama3250.optDouble(
-                "rightApparentAngleDeg",Double.NaN)
-            val outerMeanAngle3250=outerSafePanorama3250.optDouble(
-                "meanApparentAngleDeg",Double.NaN)
-            val outerSafeAngleValid3250=outerLeftAngle3250.isFinite()&&
-                outerRightAngle3250.isFinite()&&outerMeanAngle3250.isFinite()
-            val outerSafeAngleStatus3250=if(outerSafeAngleValid3250)
-                "EXPERIMENTAL_CONNECTED_WHITE_OUTER_1MM_ANGLE_CANDIDATE"
-                else "INSUFFICIENT_CONNECTED_WHITE_OUTER_1MM_3D_SUPPORT"
-            val outerSafeReport3250=JSONObject()
-                .put("selection","OBSERVED_WHITE_WITH_NEARBY_DISCONNECTED_TEMPORAL_SEGMENTS_MINUS_1MM_OUTER_SILHOUETTE")
-                .put("FIL_USED_FOR_SELECTION",false)
-                .put("source","ACTUAL_FRONT_RGB_MASK_NO_GLOBAL_CONTINUITY_REQUIREMENT")
-                .put("originalWhitePixels",outerSafeMask3250.originalPixels3250)
-                .put("connectedWhitePixels",outerSafeMask3250.connectedPixels3250)
-                .put("retainedWhitePixels",outerSafeMask3250.retainedPixels3250)
-                .put("originalComponentCount",outerSafeMask3250.originalComponentCount3250)
-                .put("marginMm",1.0)
-                .put("marginMeasuredFrom","FILLED_OUTER_SILHOUETTE_NOT_EACH_STROKE")
-                .put("isolatedComponentsExcluded",true)
-                .put("temporalDisconnectedComponentsAllowed",true)
-                .put("smallFragmentMaximumAnchorDistanceMm",3.0)
-                .put("minDisconnectedComponentAreaPx",3)
-                .put("silhouetteClosingForMarginOnly",true)
-                .put("crossPaperCoordinatesMm",
-                    JSONArray().put(72.5).put(230.0)
-                        .put(137.5).put(230.0))
-                .put("allRim3dPointsPreserved",true)
-                .put("pointAudit",outerSafePointAudits3250)
-                .put("historicalOuterOneMmPanoramaAuditOnly",
-                    outerSafePanorama3250)
-                .put("status",outerSafeAngleStatus3250)
-                .put("activeExperiment",false)
-                .put("metricAuthority",false)
-            val outerSafePath3250=
-                "diagnostics/precal_continuous_white_outer_1mm_panorama.json"
-            writeJson(zip3250,outerSafePath3250,outerSafeReport3250)
-            val outerSafeImage3250=renderConnectedWhiteMinusOuter1mm3250(
-                evidenceMask3250,outerSafeMask3250,perEyeAccepted3250,
-                perEyeOuterSafe3250)
-            val outerSafeImagePath3250=
-                "diagnostics/precal_continuous_white_outer_1mm_accepted.png"
-            try {writePng(zip3250,outerSafeImagePath3250,outerSafeImage3250)}
-            finally {outerSafeImage3250.release()}
-            out.put("continuousWhiteOuterSafeAuditPath",outerSafePath3250)
-                .put("continuousWhiteOuterSafeImagePath",outerSafeImagePath3250)
-            val filBandAvailable3250=
-                evidenceMask3250.fittedFilContours3250.size==2
-            val filBandLeft3250=perEyeFilBand3250.getOrElse(0){emptyList()}
-            val filBandRight3250=perEyeFilBand3250.getOrElse(1){emptyList()}
-            // This is the ONLY active candidate panorama for the experimental
-            // Video3D path. The legacy unfiltered panorama remains separately
-            // available for comparison, but must NEVER be substituted as an
-            // apparently valid answer when the 1mm rule has low support.
-            val bandLeftAngle3250=
-                filBandPanorama3250.optDouble("leftApparentAngleDeg",Double.NaN)
-            val bandRightAngle3250=
-                filBandPanorama3250.optDouble("rightApparentAngleDeg",Double.NaN)
-            val bandMeanAngle3250=
-                filBandPanorama3250.optDouble("meanApparentAngleDeg",Double.NaN)
-            val filBandAngleValid3250=filBandAvailable3250&&
-                bandLeftAngle3250.isFinite()&&
-                bandRightAngle3250.isFinite()&&
-                bandMeanAngle3250.isFinite()
-            val filBandAngleStatus3250=when {
-                !filBandAvailable3250 -> "REGISTERED_FIL_NOT_AVAILABLE"
-                !paperSeparationGateMm3250.isFinite() ->
-                    "DEPTH_UNCERTAINTY_GATE_INVALID"
-                !filBandAngleValid3250 ->
-                    "INSUFFICIENT_INDEPENDENT_1MM_BAND_POINTS_FOR_BOTH_EYES"
-                else -> "EXPERIMENTAL_1MM_FIL_BAND_ANGLE_CANDIDATE"
-            }
-            val filBandReport3250=JSONObject()
-                .put("status",if(filBandAvailable3250)
-                    "OBSERVED_POINTS_FILTERED_EXPERIMENTAL"
-                    else "MISSING_REGISTERED_FIL_CONTOURS_NO_SILENT_FALLBACK")
-                .put("physicalExteriorBandMm",1.0)
-                .put("role","AUDIT_ONLY_NOT_ACTIVE_PANORAMA")
-                .put("oldFilBandPanoramaInput","ORIGINAL_MASK_AND_FIL_EXTERNAL_0_TO_1MM_XYZ")
-                .put("oldFilBandPanoramaStatus",filBandAngleStatus3250)
-                .put("oldFilBandPanoramaHasSufficientEvidence",filBandAngleValid3250)
-                .put("oldFilBandMeanAngleDeg",jsonNumber(if(filBandAngleValid3250)
-                    bandMeanAngle3250 else Double.NaN))
-                .put("oldFilBandLeftAngleDeg",jsonNumber(if(filBandAngleValid3250)
-                    bandLeftAngle3250 else Double.NaN))
-                .put("oldFilBandRightAngleDeg",jsonNumber(if(filBandAngleValid3250)
-                    bandRightAngle3250 else Double.NaN))
-                .put("originalUnfilteredPanoramaAuditOnly",true)
-                .put("noFallbackToUnfilteredAngle",true)
-                .put("plane","A4_XY_METRIC_FROM_CROSSES_Z0")
-                .put("reference","ACTUAL_FIL_OFF_TRACE_FITTED_TO_FRONT_RGB_MASK")
-                .put("usesTriangulatedXYZForBandLocation",true)
-                .put("preservesOriginalMeasurements",true)
-                .put("doesNotInferPointDepth",true)
-                .put("baselinePanorama",panorama3250)
-                .put("filBandPanorama",filBandPanorama3250)
-                .put("perEye",filBandAudits3250)
-                .put("metricAuthority",false)
-            val filBandFile3250=
-                "diagnostics/precal_fil_exterior_1mm_point_audit.json"
-            writeJson(zip3250,filBandFile3250,filBandReport3250)
-            val filBandImagePath3250=
-                "diagnostics/precal_fil_exterior_1mm_source_mask.png"
-            val filBandImage3250=renderFilBandAudit3250(
-                evidenceMask3250,perEyeAccepted3250,perEyeFilBand3250)
-            try {writePng(zip3250,filBandImagePath3250,filBandImage3250)}
-            finally {filBandImage3250.release()}
-            out.put("filExteriorOneMmImagePath",filBandImagePath3250)
-            val acceptedOnlyImagePath3250=
-                "diagnostics/precal_fil_exterior_1mm_accepted_only.png"
-            val acceptedOnlyImage3250=renderFilBandAudit3250(
-                evidenceMask3250,perEyeAccepted3250,perEyeFilBand3250,
-                showRejected3250=false)
-            try {writePng(zip3250,acceptedOnlyImagePath3250,
-                acceptedOnlyImage3250)}
-            finally {acceptedOnlyImage3250.release()}
-            out.put("filExteriorOneMmAcceptedOnlyPng",acceptedOnlyImagePath3250)
-            out.put("filExteriorOneMmAuditPath",filBandFile3250)
-                .put("filExteriorOneMmAudit",JSONObject()
-                    .put("status",filBandReport3250.optString("status"))
-                    .put("baselineMeanAngleDeg",
-                        panorama3250.opt("meanApparentAngleDeg"))
-                    .put("oldFilBandAngleStatus",filBandAngleStatus3250)
-                    .put("oldFilBandAngleValid",filBandAngleValid3250)
-                    .put("filBandMeanAngleDeg",
-                        jsonNumber(if(filBandAngleValid3250)
-                            bandMeanAngle3250 else Double.NaN))
-                    .put("perEye",JSONArray().apply{
-                        for(side3250 in 0..1)
-                            put(JSONObject()
-                                .put("side",if(side3250==0)"imageLeft"
-                                    else "imageRight")
-                                .put("baselineXYZ",
-                                    perEyeAccepted3250.getOrElse(side3250){
-                                        emptyList()}.size)
-                                .put("filBandXYZ",
-                                    perEyeFilBand3250.getOrElse(side3250){
-                                        emptyList()}.size))
-                    }))
-            val multiPanorama3250=panoramicAudit3250(
-                perEyeMultiview3250.getOrElse(0){emptyList()},
-                perEyeMultiview3250.getOrElse(1){emptyList()},
-                paperSeparationGateMm3250,crossDepth3250)
-            val multiStatus3250="DISABLED_AFTER_INCONCLUSIVE_TESTS"
-            val multiReport3250=JSONObject()
-                .put("status",multiStatus3250)
-                .put("method","MULTIVIEW_DISABLED_BASELINE_THREE_KEYFRAME_ONLY")
-                .put("sourceFrameIndices",JSONArray().apply{
-                    poses.sortedBy{it.index}.forEach{put(it.index)}
-                })
-                .put("baselineAngleUnchanged",true)
-                .put("matchedRimPointIdsAcrossCaptures",false)
-                .put("extraViewsRequireRealForwardBackwardTracking",true)
-                .put("extraViewTrackingExecuted",false)
-                .put("multiviewUsedForAngle",false)
-                .put("points",multiViewAudits3250)
-                .put("panoramicBridgeApex",multiPanorama3250)
-                .put("metricAuthority",false)
-            val multiFile3250="diagnostics/precal_multiview_joint_xyz.json"
-            writeJson(zip3250,multiFile3250,multiReport3250)
-            out.put("multiviewRefinement",multiReport3250)
-                .put("multiviewRefinementPath",multiFile3250)
-            Log.i(TAG,"stage=PRECAL_MULTIVIEW status=$multiStatus3250 "+
-                "meanAngle=${multiPanorama3250.opt("meanApparentAngleDeg")} "+
-                "left=${perEyeMultiview3250.getOrElse(0){emptyList()}.size} "+
-                "right=${perEyeMultiview3250.getOrElse(1){emptyList()}.size}")
-            val panoramaFile3250=
-                "diagnostics/precal_panorama_bridge_apex.json"
-            // Publish ONLY the physically restricted observed rim as the
-            // experimental panoramico calculation. Keep baseline in its OWN
-            // file with explicit audit-only semantics for reproducibility.
-            val baselinePanoramaFile3250=
-                "diagnostics/precal_panorama_bridge_apex_unfiltered_audit.json"
-            writeJson(zip3250,baselinePanoramaFile3250,JSONObject()
-                .put("role","AUDIT_ONLY_NOT_ACTIVE_PANORAMA")
-                .put("panorama",panorama3250))
-            val activePanorama3250=JSONObject()
-                .put("source","EXPERIMENTAL_DENSE_XY_BRIDGE_Y_WINDOW_LOCAL_Z")
-                .put("status",gridXStatus3250)
-                .put("angleCalculated",sufficientGridX3250)
-                .put("leftAngleDeg",jsonNumber(if(sufficientGridX3250)
-                    gridXLeft3250 else Double.NaN))
-                .put("rightAngleDeg",jsonNumber(if(sufficientGridX3250)
-                    gridXRight3250 else Double.NaN))
-                .put("meanAngleDeg",jsonNumber(if(sufficientGridX3250)
-                    gridXMean3250 else Double.NaN))
-                .put("leftOriginal3dPoints",perEyeAccepted3250[0].size)
-                .put("rightOriginal3dPoints",perEyeAccepted3250[1].size)
-                .put("leftGridMeasured3dPoints",
-                    perEyeGridMeasured3250.getOrElse(0){emptyList()}.size)
-                .put("rightGridMeasured3dPoints",
-                    perEyeGridMeasured3250.getOrElse(1){emptyList()}.size)
-                .put("leftSelected3dPoints",
-                    gridXSelected3250.getOrElse(0){emptyList()}.size)
-                .put("rightSelected3dPoints",
-                    gridXSelected3250.getOrElse(1){emptyList()}.size)
-                .put("perEyeDepthQualified",gridXPanorama3250)
-                .put("gridXAuditPath",gridXFile3250)
-                .put("originalWhiteMaskRequiredInSearch",true)
-                .put("temporalMaskGuardStatus",temporalAudit3250.status3250)
-                .put("maskErosionMm",0.0)
-                .put("maskXYReprojectionAtZ0UsedAsVeto",false)
-                .put("legacyBaselineUsedAsFallback",false)
-                .put("FIL_USED_FOR_SELECTION",false)
-                .put("metricAuthority",false)
-            writeJson(zip3250,panoramaFile3250,activePanorama3250)
-            out.put("panoramicBridgeApex",activePanorama3250)
-                .put("panoramicBridgeApexPath",panoramaFile3250)
-                .put("panoramicBridgeApexUnfilteredAuditPath",
-                    baselinePanoramaFile3250)
-            val xyzFile3250=
-                "diagnostics/precal_point_correspondences_xyz.json"
-            val csvFile3250=
-                "diagnostics/precal_point_correspondences_xyz.csv"
-            writePointCsv3250(zip3250,csvFile3250,allPointAudits3250)
-            val widthJson3250="diagnostics/precal_fil_vs_aro_x_widths.json"
-            val widthCsv3250="diagnostics/precal_fil_vs_aro_x_widths.csv"
-            writeJson(zip3250,widthJson3250,JSONObject()
-                .put("measurement","A_FIL_FLAT_B_OBSERVED_IN_PAPER_PLANE_C_3D_HORIZONTAL")
-                .put("comparisonMethod","BBOX_EXTREMA_NO_VERTEX_MATCHING")
-                .put("filSource","FIL_OFF_ACTUAL_TRACE_NOT_BASE4_MODEL")
-                .put("aReferenceFilSingleTraceWidthMm",jsonNumber(
-                    session.precalFilFlatWidthMm3250?:Double.NaN))
-                .put("bAndCPerEye",xWidthAudits3250)
-                .put("opticalMetricAuthority",false)
-                .put("filModified",false))
-            zip3250.putNextEntry(ZipEntry(widthCsv3250))
-            zip3250.write(PrecalFilVsAroX3250.csv3250(
-                xWidthAudits3250).toByteArray(Charsets.UTF_8))
-            zip3250.closeEntry()
-            writeJson(zip3250,xyzFile3250,JSONObject()
-                .put("reference","A4_FOUR_SQUARE_MARKERS_150MM")
-                .put("coordinates","XY_IN_MARKER_PLANE_MM_Z_SIGNED_FROM_PAPER_MM")
-                .put("pointIdScope","SINGLE_CAPTURE_THREE_KEYFRAMES_ONLY")
-                .put("crossDepthControl",crossDepth3250)
-                .put("panoramaBridgeApex",activePanorama3250)
-                .put("unfilteredPanoramaForComparisonOnly",panorama3250)
-                .put("oldFilOneMmPanoramaForComparisonOnly",filBandPanorama3250)
-                .put("oldOuterOneMmPanoramaForComparisonOnly",outerSafePanorama3250)
-                .put("gridXLocalZConsistencyAuditPath",gridXFile3250)
-                .put("faceTransferFrame",JSONObject()
-                    .put("status","A4_COORDINATES_READY_FACE_RIGID_REGISTRATION_PENDING")
-                    .put("xAxis","PAPER_X_RIGHT_MM_FROM_FOUR_SQUARE_CENTER")
-                    .put("yAxis","PAPER_Y_DOWN_MM_FROM_FOUR_SQUARE_CENTER")
-                    .put("zAxis","PAPER_NORMAL_SIGNED_MM_PAPER_ZERO")
-                    .put("paperCrossLeftMm",JSONArray()
-                        .put(-32.5).put(138.195).put(0.0))
-                    .put("paperCrossRightMm",JSONArray()
-                        .put(32.5).put(138.195).put(0.0))
-                    .put("faceTransformationEstimated",false)
-                    .put("doNotApplyZToFaceWithoutRegistration",true))
-                .put("eyeMapping","IMAGE_LEFT_RIGHT_NOT_OD_OI")
-                .put("rimPointIdMeaning","ACTUALLY_OBSERVED_MASK_CONSTRAINED_RGB_FEATURE")
-                .put("filPointComparison","NOT_AVAILABLE_NO_FIL_POINT_MATCH")
-                .put("filModified",false)
-                .put("interiorFaceVerified",false)
-                .put("metricAuthority",false)
-                .put("keyframes",pointImages3250)
-                .put("points",allPointAudits3250))
-            out.put("perEyeCrossGrid",eyeAudit3250)
-                .put("filVsAroXWidthComparisonPerEye",xWidthAudits3250)
-                .put("filVsAroXWidthJsonPath",widthJson3250)
-                .put("filVsAroXWidthCsvPath",widthCsv3250)
-                .put("pointCorrespondencesJsonPath",xyzFile3250)
-                .put("pointCorrespondencesCsvPath",csvFile3250)
-                .put("pointOverlayKeyframes",pointImages3250)
-                .put("pointIdScope","SINGLE_CAPTURE_THREE_KEYFRAMES_ONLY")
-                .put("rimPointIdMeaning","MASK_CONSTRAINED_RGB_SAMPLES_PER_EYE")
-                .put("observed3dXminusRealFilX","NOT_AVAILABLE_NO_FIL_POINT_MATCH")
-                .put("gridReference","A4_POSE_AND_TWO_FIXED_PHYSICAL_CROSSES")
-                .put("gridMethod","A4_REGISTERED_RGB_SOURCE_MASK_ONLY")
-                .put("gridEvidencePng",
-                    "diagnostics/precal_eyes_cross_anchored_rim_grid.png")
-                .put("frameWireFace","INSIDE_VIEW_INTENDED_NOT_YET_SURFACE_VERIFIED")
-        } finally {
-            // Seed lists own no native resources.
         }
+        val perEyeGridSummary3250=JSONArray()
+        for(side3250 in 0..1) {
+            val eye3250=gridEyesExperimental3250[side3250]
+            val sideName3250=if(side3250==0)"imageLeft" else "imageRight"
+            val tracked3250=(0 until griddedPoints3250.length()).count{
+                griddedPoints3250.optJSONObject(it)
+                    ?.optString("eyeImageSide")==sideName3250
+            }
+            val valid3250=(0 until griddedPoints3250.length()).count{
+                val p3250=griddedPoints3250.optJSONObject(it)
+                p3250?.optString("eyeImageSide")==sideName3250 &&
+                    p3250?.optBoolean("geometryTriangulated",false)==true
+            }
+            perEyeGridSummary3250.put(JSONObject()
+                .put("eyeImageSide",sideName3250)
+                .put("gridSelectedRealRgbCorners",
+                    eye3250.observedBoundary3250.size)
+                .put("lkTracksPassingThreeViewChecks",tracked3250)
+                .put("triangulatedPointCount",valid3250))
+        }
+        out.put("denseGridVisibleProofPath",
+            "diagnostics/precal_dense_grid_selected_rgb.png")
+            .put("gridSelectionDefinition",
+                "ALL_OBSERVED_RGB_CORNERS_IN_MASK_GRID_ROWS_DIAGNOSTIC_ONLY")
+            .put("gridSelectionUsesMaskCrossings",false)
+            .put("gridRowsAreDiagnosticOnly",true)
+        val gridPointFile3250=
+            "diagnostics/precal_dense_horizontal_depth_points.json"
+        writeJson(zip3250,gridPointFile3250,JSONObject()
+            .put("points",griddedPoints3250)
+            .put("source","REAL_RGB_MASK_THREE_VIEW_LK")
+            .put("activeReconstruction",true)
+            .put("perEyeSummary",perEyeGridSummary3250)
+            .put("physicalThicknessProven",false))
+        out.put("denseGridPointEvidencePath",gridPointFile3250)
+        val gridXReviews3250=(0..1).map{side3250->
+            horizontalXDepthReview3250(
+                perEyeGridMeasured3250.getOrElse(side3250){emptyList()},
+                if(side3250==0)"imageLeft" else "imageRight")
+        }
+        val gridXSelected3250=gridXReviews3250.map{it.accepted3250}
+        val gridXPanorama3250=bridgeWindowPanorama3250(
+            gridXSelected3250.getOrElse(0){emptyList()},
+            gridXSelected3250.getOrElse(1){emptyList()},
+            paperSeparationGateMm3250,crossDepth3250)
+        val gridXLeft3250=gridXPanorama3250.optDouble(
+            "leftApparentAngleDeg",Double.NaN)
+        val gridXRight3250=gridXPanorama3250.optDouble(
+            "rightApparentAngleDeg",Double.NaN)
+        val gridXMean3250=gridXPanorama3250.optDouble(
+            "meanApparentAngleDeg",Double.NaN)
+        // Only three coherent observed XY groups in the common Y window
+        // and the independent printed-cross control can support the candidate.
+        val sufficientGridX3250=temporalGuardReady3250&&
+            gridXLeft3250.isFinite()&&
+            gridXRight3250.isFinite()&&gridXMean3250.isFinite()&&
+            crossDepth3250.optBoolean("bothCrossesValidated",false)
+        val gridXStatus3250=when {
+            !temporalGuardReady3250 ->
+                "TEMPORAL_CAVITY_GEOMETRY_NOT_VERIFIED"
+            !crossDepth3250.optBoolean("bothCrossesValidated",false) ->
+                "INDEPENDENT_PRINTED_CROSS_DEPTH_CONTROL_FAILED"
+            sufficientGridX3250 ->
+                "EXPERIMENTAL_GRID_X_Z_CONSISTENT_CANDIDATE"
+            else -> gridXPanorama3250.optString("status")
+        }
+        val gridXFile3250=
+            "diagnostics/precal_grid_x_local_z_consistency.json"
+        writeJson(zip3250,gridXFile3250,JSONObject()
+            .put("method","DENSE_XY_GROUPS_BRIDGE_ANCHORED_Y_WINDOW_LOCAL_Z")
+            .put("activeExperiment",true)
+            .put("usesFullObservedMask",false)
+            .put("sourceMaskIsOriginalObservedRGB",true)
+            .put("temporalOutwardBranchMaskGuardApplied",
+                temporalGuardReady3250)
+            .put("temporalMaskAuditPath",temporalAuditFile3250)
+            .put("onlyPositivelySupportedZPointsUsedForAngle",false)
+            .put("unverifiedBluePointsRetainedForGroupReview",true)
+            .put("angleRequiresCoherentLocalGroups",true)
+            .put("zOutliersWithDecisiveXYNeighborsExcluded",true)
+            .put("FIL_USED_FOR_SELECTION",false)
+            .put("maskErosionMm",0.0)
+            .put("maskAlreadyGatesVideoViews",true)
+            .put("sourceGridPoints",
+                "diagnostics/precal_dense_horizontal_depth_points.json")
+            .put("pointCountsAndDecisions",JSONArray().apply{
+                gridXReviews3250.forEach{put(it.report3250)}
+            })
+            .put("panoramicCandidate",gridXPanorama3250)
+            .put("status",gridXStatus3250)
+            .put("notCalibratedForMetalThickness",true)
+            .put("metricAuthority",false))
+        val gridXImagePath3250=
+            "diagnostics/precal_grid_x_local_z_overlay.png"
+        val gridXImage3250=renderGridXLocalZAudit3250(
+            temporalMask3250,perEyeGridMeasured3250,gridXReviews3250,gridXPanorama3250)
+        try {writePng(zip3250,gridXImagePath3250,gridXImage3250)}
+        finally {gridXImage3250.release()}
+        out.put("gridXLocalZConsistencyPath",gridXFile3250)
+            .put("gridXLocalZOverlayPath",gridXImagePath3250)
+            .put("gridXLocalZConsistencyStatus",gridXStatus3250)
+        val panoramaFile3250=
+            "diagnostics/precal_panorama_bridge_apex.json"
+        val activePanorama3250=JSONObject()
+            .put("source","EXPERIMENTAL_DENSE_XY_BRIDGE_Y_WINDOW_LOCAL_Z")
+            .put("status",gridXStatus3250)
+            .put("angleCalculated",sufficientGridX3250)
+            .put("leftAngleDeg",jsonNumber(if(sufficientGridX3250)
+                gridXLeft3250 else Double.NaN))
+            .put("rightAngleDeg",jsonNumber(if(sufficientGridX3250)
+                gridXRight3250 else Double.NaN))
+            .put("meanAngleDeg",jsonNumber(if(sufficientGridX3250)
+                gridXMean3250 else Double.NaN))
+            .put("leftGridMeasured3dPoints",
+                perEyeGridMeasured3250.getOrElse(0){emptyList()}.size)
+            .put("rightGridMeasured3dPoints",
+                perEyeGridMeasured3250.getOrElse(1){emptyList()}.size)
+            .put("leftSelected3dPoints",
+                gridXSelected3250.getOrElse(0){emptyList()}.size)
+            .put("rightSelected3dPoints",
+                gridXSelected3250.getOrElse(1){emptyList()}.size)
+            .put("perEyeDepthQualified",gridXPanorama3250)
+            .put("gridXAuditPath",gridXFile3250)
+            .put("originalWhiteMaskRequiredInSearch",true)
+            .put("temporalMaskGuardStatus",temporalAudit3250.status3250)
+            .put("maskErosionMm",0.0)
+            .put("maskXYReprojectionAtZ0UsedAsVeto",false)
+            .put("legacyBaselineUsedAsFallback",false)
+            .put("FIL_USED_FOR_SELECTION",false)
+            .put("metricAuthority",false)
+        writeJson(zip3250,panoramaFile3250,activePanorama3250)
+        out.put("panoramicBridgeApex",activePanorama3250)
+            .put("panoramicBridgeApexPath",panoramaFile3250)
+        // Only the actual active reconstruction participates in the general geometry audit.
+        val totalAccepted=perEyeGridMeasured3250.sumOf{it.size}
+        out.put("activeTriangulatedPoints",totalAccepted)
+            .put("pointCorrespondencesJsonPath",gridPointFile3250)
+            .put("pointIdScope","SINGLE_CAPTURE_THREE_KEYFRAMES_ONLY")
+            .put("gridReference","A4_POSE_AND_TWO_FIXED_PHYSICAL_CROSSES")
+            .put("frameWireFace","INSIDE_VIEW_INTENDED_NOT_YET_SURFACE_VERIFIED")
         // Independent paper-plane calibration control. The lower marker row
         // (BR/BL) remains the reference even though the old frame ROI was
         // replaced by two independent cross-anchored eyewire grids.
