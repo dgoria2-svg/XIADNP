@@ -186,6 +186,14 @@
                     <include
                         android:id="@+id/rowVertex3250"
                         layout="@layout/item_results_eye_row" />
+
+                    <include
+                        android:id="@+id/rowNasalDepth3250"
+                        layout="@layout/item_results_eye_row" />
+
+                    <include
+                        android:id="@+id/rowVertexCorrected3250"
+                        layout="@layout/item_results_eye_row" />
                 </LinearLayout>
 
                 <!-- Armazón -->

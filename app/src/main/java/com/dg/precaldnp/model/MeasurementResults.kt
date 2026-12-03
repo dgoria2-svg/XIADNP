@@ -83,7 +83,10 @@ data class MeasurementResult(
     val puenteOmaFisicoMm3250: Double = Double.NaN,
     // Optical spacing from the ORIGINAL flat Precal FIL only, for PDF
     // placement. Never substitute Z-compensated FACE metric spacing.
-    val puenteFilPlanoMm3250: Double = Double.NaN
+    val puenteFilPlanoMm3250: Double = Double.NaN,
+    // Same-capture Precal paper-relative nasal depth; experimental offset, not physical lens thickness.
+    val nasalDepthOdMm3250: Double = Double.NaN,
+    val nasalDepthOiMm3250: Double = Double.NaN
 ) : Parcelable {
 
     // Alias semántico correcto

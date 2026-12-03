@@ -313,6 +313,8 @@
     <string name="results_diagram_dnp_fmt">DNP %1$s %2$s mm</string>
     <string name="results_diagram_height_fmt">Altura %1$s %2$s mm</string>
     <string name="results_row_vertex_estimated">Dist. vért. (est.)</string>
+    <string name="results_row_nasal_depth_experimental">Z nasal (exp.)</string>
+    <string name="results_row_vertex_corrected_experimental">Z corregida (exp.)</string>
     <string name="results_frame_bridge_estimated">Puente (est.)</string>
     <string name="results_frame_bridge_uncorrected">Puente (sin corr.)</string>
     <string name="results_vertex_unmeasured">no medida (mm)</string>

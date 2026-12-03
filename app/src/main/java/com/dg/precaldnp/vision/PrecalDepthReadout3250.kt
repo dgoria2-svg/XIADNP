@@ -10,7 +10,16 @@ object PrecalDepthReadout3250 {
         val irisBridgeEstimatedMm3250:Double=Double.NaN,val legacyFactor3250:Double=1.0,
         val vertexDistanceMm3250:Double=Double.NaN,
         val vertexCalculatedOdMm3250:Double=Double.NaN,val vertexCalculatedOiMm3250:Double=Double.NaN,
-        val vertexCalculationSource3250:String="UNAVAILABLE")
+        val vertexCalculationSource3250:String="UNAVAILABLE",
+        val nasalDepthOdMm3250:Double=Double.NaN,
+        val nasalDepthOiMm3250:Double=Double.NaN)
+
+    /** Experimental posterior-rim proxy, not a validated corneal vertex distance.
+     * The physical Precal offset is not rescaled with the manual BOX. */
+    fun correctedNasalProxy3250(rawMm:Double,nasalDepthMm:Double):Double =
+        if(rawMm.isFinite() && nasalDepthMm.isFinite() &&
+            nasalDepthMm>0.0 && rawMm>nasalDepthMm) rawMm-nasalDepthMm
+        else Double.NaN
     fun estimate3250(depth:FaceDepthAudit3250?,imageWidth:Int,leftDiameter:Float?,rightDiameter:Float?):Result3250 {
         if(depth?.valid3250!=true)return Result3250()
         val delta=abs(depth.bridgeZ3250.toDouble()-(depth.visualLeftIrisZ3250+depth.visualRightIrisZ3250)/2.0)

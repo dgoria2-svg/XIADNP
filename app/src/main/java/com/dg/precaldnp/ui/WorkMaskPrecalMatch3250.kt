@@ -27,7 +27,8 @@ internal object WorkMaskPrecalMatch3250 {
         val accepted3250:Boolean,val reason3250:String,val manualSnapshot3250:String? = null,
         val vertexCalculatedOdMm3250:Double=Double.NaN,val vertexCalculatedOiMm3250:Double=Double.NaN,
         val trainingExportPath3250:String?=null,
-        val matchDebugPath3250:String?=null)
+        val matchDebugPath3250:String?=null,
+        val nasalDepthOdMm3250:Double=Double.NaN,val nasalDepthOiMm3250:Double=Double.NaN)
     private data class Template3250(val samples:List<WorkMaskPrecalGeometry3250.Sample3250>,
         val fils:List<List<PointF>>,val centers:List<PointF>,
         val correctionX:Float,val correctionY:Float,val bridgeLeft:PointF,val bridgeRight:PointF)
@@ -69,7 +70,8 @@ internal object WorkMaskPrecalMatch3250 {
         // MATCH and METRICS use the UNCOMPENSATED flat optical FIL only.
         val template=template3250(prior,flatVisibleFil3250)
         // Projection changes ONLY the matching template, never the flat metric FIL.
-        val panoramaAngle3250=panoramaForMatch3250(ctx,prior.workmatchPanoramaToken3250)
+        val panoramaRecord3250=readPanorama3250(ctx,prior.workmatchPanoramaToken3250)
+        val panoramaAngle3250=panoramaForMatch3250(panoramaRecord3250,prior.workmatchPanoramaToken3250)
         val matchTemplate3250=projectPanoramaForMatch3250(template,panoramaAngle3250,prior.pxPerMm3250)
         Log.i(TAG,"phase=MATCH_INPUT_AUTHORITY source=FLAT_UNCOMPENSATED " +
             "flatHboxMm=${flatVisibleFil3250.hboxFromPts} flatVboxMm=${flatVisibleFil3250.vboxFromPts} " +
@@ -396,6 +398,23 @@ internal object WorkMaskPrecalMatch3250 {
             frame.pxPerMmX3250,pm.pupilOdForRoi.x<pm.pupilOiForRoi.x,pm.odOkReal,pm.oiOkReal)
         Log.i(TAG,"phase=VERTEX_CALCULATED odMm=${vertex.odMm3250} oiMm=${vertex.oiMm3250} " +
             "source=${vertex.source3250} physicalVertexMeasured=false")
+        // Experimental correction uses same-capture nasal depth relative to the
+        // paper contact plane, not a verified lens thickness or corneal vertex.
+        // The internal Precal view is anatomically reversed versus Face.
+        val nasalDepth3250=nasalDepthForVertex3250(panoramaRecord3250,odSourceIndex,
+            oiSourceIndex,pose.mirror,pm.odOkReal,pm.oiOkReal)
+        val correctedOd3250=com.dg.precaldnp.vision.PrecalDepthReadout3250
+            .correctedNasalProxy3250(vertex.odMm3250,nasalDepth3250.first)
+        val correctedOi3250=com.dg.precaldnp.vision.PrecalDepthReadout3250
+            .correctedNasalProxy3250(vertex.oiMm3250,nasalDepth3250.second)
+        Log.i(TAG,"phase=VERTEX_NASAL_CORRECTION token=${prior.workmatchPanoramaToken3250} " +
+            "odSourceIndex=$odSourceIndex oiSourceIndex=$oiSourceIndex mirror=${pose.mirror} " +
+            "rawOdMm=${vertex.odMm3250} rawOiMm=${vertex.oiMm3250} " +
+            "nasalDepthOdMm=${nasalDepth3250.first} nasalDepthOiMm=${nasalDepth3250.second} " +
+            "correctedOdMm=$correctedOd3250 correctedOiMm=$correctedOi3250 " +
+            "source=PRECAL_BILATERAL_NASAL_MEDIANS_PAPER_Z_EXPERIMENTAL " +
+            "rgbFitValidated=${fit.accepted} anteriorReferenceHypothesis=true " +
+            "physicalVertexMeasured=false metricZFactorUnchanged=true fallback=false")
         // No full-resolution projection audit PNGs. The depth/vertex numbers
         // remain computed and logged above; these overlays never changed them.
         // Redundant iris-center vs mean-of-five audit removed: neither value
@@ -478,7 +497,8 @@ internal object WorkMaskPrecalMatch3250 {
         // Keep only the selected final ROI image and manual BOX session.
         Log.i(TAG,"phase=RESULT accepted=$metricAccepted reason=$finalReason elapsedMs=${SystemClock.elapsedRealtime()-start} annotated=$annotated")
         return Result3250(metrics,annotated,metricAccepted,finalReason,manualSnapshot,
-            vertex.odMm3250,vertex.oiMm3250,trainingExportPath3250,matchDebugPath3250)
+            vertex.odMm3250,vertex.oiMm3250,trainingExportPath3250,matchDebugPath3250,
+            nasalDepth3250.first,nasalDepth3250.second)
     }
 
     /**
@@ -570,15 +590,18 @@ internal object WorkMaskPrecalMatch3250 {
      * Optical Y-UP is converted once to Android bitmap Y-DOWN.
      * The Y photographic delta is reserved for manual BOX line display.
      */
-    private fun panoramaForMatch3250(ctx:Context,token3250:String?):Double {
+    private fun readPanorama3250(ctx:Context,token3250:String?):org.json.JSONObject? {
         val raw3250=token3250?.let {
             ctx.getSharedPreferences(Video3dControlledWindow3250.PRECAL_RESULTS_PREFS3250,
                 Context.MODE_PRIVATE).getString(
                 Video3dControlledWindow3250.PRECAL_RESULTS_KEY_PREFIX3250+it,null)
         }
-        val panorama3250=raw3250?.let {
+        return raw3250?.let {
             runCatching { org.json.JSONObject(it).optJSONObject("panoramicBridgeApex") }.getOrNull()
         }
+    }
+
+    private fun panoramaForMatch3250(panorama3250:org.json.JSONObject?,token3250:String?):Double {
         val angle3250=if(panorama3250?.optBoolean("angleCalculated",false)==true &&
             panorama3250.optString("source")=="EXPERIMENTAL_DENSE_XY_BRIDGE_Y_WINDOW_LOCAL_Z")
             panorama3250.optDouble("meanAngleDeg",Double.NaN) else Double.NaN
@@ -587,6 +610,50 @@ internal object WorkMaskPrecalMatch3250 {
             "angleDeg=$angle3250 status="+(if(valid3250)"MEASURED_SAME_CAPTURE" else
                 "UNAVAILABLE_BASELINE_FLAT_EXPLICIT")+" metricFilUnchanged=true")
         return if(valid3250)angle3250 else Double.NaN
+    }
+
+    private fun nasalDepthForVertex3250(
+        panorama3250:org.json.JSONObject?,odIndex3250:Int,oiIndex3250:Int,
+        mirrored3250:Boolean,odReal3250:Boolean,oiReal3250:Boolean
+    ):Pair<Double,Double> {
+        val unavailable=Double.NaN to Double.NaN
+        // Require the same anatomical association as the original internal
+        // Precal view. If the free RGB fit reverses that association, do not
+        // silently swap an asymmetric correction.
+        if(!mirrored3250 || odIndex3250!=1 || oiIndex3250!=0) {
+            Log.w(TAG,"phase=VERTEX_NASAL_INPUT status=SIDE_ASSOCIATION_UNVERIFIED fallback=false")
+            return unavailable
+        }
+        if(panorama3250==null ||
+            !panorama3250.optBoolean("angleCalculated",false) ||
+            panorama3250.optString("source")!="EXPERIMENTAL_DENSE_XY_BRIDGE_Y_WINDOW_LOCAL_Z") {
+            Log.w(TAG,"phase=VERTEX_NASAL_INPUT status=NO_VALID_SAME_CAPTURE_PANORAMA fallback=false")
+            return unavailable
+        }
+        val q=panorama3250.optJSONObject("perEyeDepthQualified") ?: return unavailable
+        if(q.optString("definition")!="BILATERAL_DENSE_XY_BRIDGE_MIDPOINT_THEN_HORIZONTAL_X_WITH_Y_WINDOW" ||
+            !q.optBoolean("bridgeBilateralCompatible",false) ||
+            !q.optBoolean("paperCrossesBothValidated",false)) {
+            Log.w(TAG,"phase=VERTEX_NASAL_INPUT status=BILATERAL_OR_PAPER_CONTROL_UNAVAILABLE fallback=false")
+            return unavailable
+        }
+        fun depth(name:String,expectedSide:Int):Double {
+            val g=q.optJSONObject(name) ?: return Double.NaN
+            val z=g.optDouble("medianZmm",Double.NaN)
+            val pts=g.optJSONArray("points") ?: return Double.NaN
+            if(g.optInt("count")<3 || g.optInt("independentXYCells")<3 ||
+                pts.length()!=g.optInt("count") ||
+                (0 until pts.length()).any{pts.optJSONObject(it)?.optInt("side",-1)!=expectedSide} ||
+                !z.isFinite() || z>=0.0) return Double.NaN
+            return -z
+        }
+        val l=depth("bridgeLeftNasal",0)
+        val r=depth("bridgeRightNasal",1)
+        if(!l.isFinite()||!r.isFinite()) {
+            Log.w(TAG,"phase=VERTEX_NASAL_INPUT status=INVALID_NASAL_GROUPS fallback=false")
+            return unavailable
+        }
+        return (if(odReal3250)r else Double.NaN) to (if(oiReal3250)l else Double.NaN)
     }
 
     // First isolated test: orthographic yaw, same measured mean for both eyes.

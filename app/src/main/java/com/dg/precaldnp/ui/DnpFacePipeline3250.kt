@@ -318,7 +318,9 @@ object DnpFacePipeline3250 {
                     vertexCalculatedOdMm3250 = result3250.vertexCalculatedOdMm3250,
                     vertexCalculatedOiMm3250 = result3250.vertexCalculatedOiMm3250,
                     vertexCalculationSource3250 = if(result3250.vertexCalculatedOdMm3250.isFinite() ||
-                        result3250.vertexCalculatedOiMm3250.isFinite())WorkMaskVertexEstimate3250.SOURCE3250 else "UNAVAILABLE"
+                        result3250.vertexCalculatedOiMm3250.isFinite())WorkMaskVertexEstimate3250.SOURCE3250 else "UNAVAILABLE",
+                    nasalDepthOdMm3250=result3250.nasalDepthOdMm3250,
+                    nasalDepthOiMm3250=result3250.nasalDepthOiMm3250
                 ),
                 metricZFactor3250 = 1.0,
                 zResearchMetrics3250 = "WORKMATCH accepted=${result3250.accepted3250} reason=${result3250.reason3250}"
@@ -1244,6 +1246,8 @@ object DnpFacePipeline3250 {
             vertexCalculatedOdMm3250 = depthReadout3250.vertexCalculatedOdMm3250,
             vertexCalculatedOiMm3250 = depthReadout3250.vertexCalculatedOiMm3250,
             vertexCalculationSource3250 = depthReadout3250.vertexCalculationSource3250,
+            nasalDepthOdMm3250 = depthReadout3250.nasalDepthOdMm3250,
+            nasalDepthOiMm3250 = depthReadout3250.nasalDepthOiMm3250,
             zResearchCapture3250 = zResearchCapture3250,
             zResearchMetrics3250 = zResearchMetrics3250
         )

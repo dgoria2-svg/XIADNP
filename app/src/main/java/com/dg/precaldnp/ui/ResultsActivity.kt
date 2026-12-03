@@ -602,6 +602,16 @@ class ResultsActivity : ComponentActivity() {
                 getString(R.string.results_row_vertex_estimated)
         }
 
+        // Keep original estimate visible. Derived corrected proxy is recomputed
+        // from the current raw Z after manual BOX recalibration, never subtracted twice.
+        row(R.id.rowNasalDepth3250, R.string.results_row_nasal_depth_experimental,
+            r.nasalDepthOdMm3250,r.nasalDepthOiMm3250)
+        row(R.id.rowVertexCorrected3250, R.string.results_row_vertex_corrected_experimental,
+            com.dg.precaldnp.vision.PrecalDepthReadout3250.correctedNasalProxy3250(
+                r.vertexCalculatedOdMm3250,r.nasalDepthOdMm3250),
+            com.dg.precaldnp.vision.PrecalDepthReadout3250.correctedNasalProxy3250(
+                r.vertexCalculatedOiMm3250,r.nasalDepthOiMm3250))
+
         fun cell(id: Int, label: Int, value: Double, decimals3250: Int = 2) {
             val view = findViewById<View>(id)
             view.findViewById<TextView>(R.id.tvCellLabel).setText(label)
