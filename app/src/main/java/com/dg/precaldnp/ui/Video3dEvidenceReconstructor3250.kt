@@ -2282,6 +2282,71 @@ internal object Video3dEvidenceReconstructor3250 {
             val span=pairBaseline(poses[i],poses[j])
             if(span>baseline){baseline=span;chosenA=poses[i];chosenB=poses[j]}
         }
+        // Prefer an IMU-consistent real visual pair only if baseline stays comparable.
+        val imu3250=session.imu3250
+        fun imuDifference3250(a:Pose,b:Pose):Double {
+            if(session.frames3250[a.index].rotation3250!=session.frames3250[b.index].rotation3250)
+                return Double.NaN
+            val ar=imu3250?.rotation(session.frames3250[a.index].sensorNs3250)?:return Double.NaN
+            val br=imu3250?.rotation(session.frames3250[b.index].sensorNs3250)?:return Double.NaN
+            return abs(Video3dImuCapture3250.relativeAngle(a.r,b.r)-
+                Video3dImuCapture3250.relativeAngle(ar,br))
+        }
+        val originalBaseline3250=baseline
+        val originalA3250=chosenA.index
+        val originalB3250=chosenB.index
+        val originalDelta3250=imuDifference3250(chosenA,chosenB)
+        val pairAudit3250=JSONArray()
+        var alternativeBaseline3250=0.0
+        var alternative3250:Pair<Pose,Pose>?=null
+        for(i in poses.indices)for(j in i+1 until poses.size){
+            val a=poses[i];val b=poses[j]
+            val span=pairBaseline(a,b)
+            val delta=imuDifference3250(a,b)
+            pairAudit3250.put(JSONObject().put("a",a.index).put("b",b.index)
+                .put("baselineMm",jsonNumber(span))
+                .put("visualImuAngleDifferenceDeg",jsonNumber(delta)))
+            if(delta.isFinite()&&delta<=2.0&&span>=MIN_BASELINE_FOR_METRIC_MM&&
+                span>=originalBaseline3250*0.8&&span>alternativeBaseline3250){
+                alternative3250=a to b;alternativeBaseline3250=span
+            }
+        }
+        if(originalDelta3250.isFinite()&&originalDelta3250>2.0){
+            alternative3250?.let{chosenA=it.first;chosenB=it.second;baseline=alternativeBaseline3250}
+        }
+        val imuReport3250=JSONObject()
+            .put("status",when{
+                imu3250?.realtimeCamera!=true->"CAMERA_SENSOR_CLOCK_NOT_VERIFIED"
+                !originalDelta3250.isFinite()->"NO_TIME_MATCHED_GAME_ROTATION"
+                chosenA.index!=originalA3250||chosenB.index!=originalB3250->
+                    "IMU_ASSISTED_ALTERNATIVE_REAL_VISUAL_BASELINE"
+                originalDelta3250>2.0->"IMU_DISAGREEMENT_NO_COMPARABLE_ALTERNATIVE"
+                else->"ORIGINAL_MAX_BASELINE_IMU_CONSISTENT"
+            })
+            .put("originalA",originalA3250).put("originalB",originalB3250)
+            .put("originalBaselineMm",jsonNumber(originalBaseline3250))
+            .put("originalAngleDifferenceDeg",jsonNumber(originalDelta3250))
+            .put("chosenA",chosenA.index).put("chosenB",chosenB.index)
+            .put("chosenAngleDifferenceDeg",jsonNumber(imuDifference3250(chosenA,chosenB)))
+            .put("maximumExperimentalDisagreementDeg",2.0)
+            .put("nearestSensorMaximumOffsetMs",25)
+            .put("poseModifiedByImu",false).put("pairs",pairAudit3250)
+            .put("perFrame",JSONArray().apply {
+                poses.forEach{p->
+                    val ns=session.frames3250[p.index].sensorNs3250
+                    put(JSONObject().put("frame",p.index).put("cameraNs",ns)
+                        .put("accel",imu3250?.nearest(1,ns)?.let{s->
+                            JSONArray().apply{s.values.forEach{put(it.toDouble())}}
+                        }?:JSONObject.NULL)
+                        .put("gyro",imu3250?.nearest(4,ns)?.let{s->
+                            JSONArray().apply{s.values.forEach{put(it.toDouble())}}
+                        }?:JSONObject.NULL)
+                        .put("orientationMatched",imu3250?.rotation(ns)!=null))
+                }
+            })
+        val imuPath3250="diagnostics/precal_imu_pose_comparison.json"
+        writeJson(zip3250,imuPath3250,imuReport3250)
+        out.put("imuPoseAuditPath",imuPath3250).put("imuPoseAudit",imuReport3250)
         val first=chosenA;val last=chosenB
         val mid=poses.filter{it.index!=first.index&&it.index!=last.index}
             .minByOrNull{abs(it.index-(first.index+last.index)/2.0)}
@@ -2948,9 +3013,8 @@ internal object Video3dEvidenceReconstructor3250 {
                 "rightApparentAngleDeg",Double.NaN)
             val gridXMean3250=gridXPanorama3250.optDouble(
                 "meanApparentAngleDeg",Double.NaN)
-            // An apparent angle is not reliable when all its supports are
-            // unreviewed. Insist on at least one decisive local Z comparison
-            // on EACH eye, in addition to the existing bridge/temporal gate.
+            // Only three coherent observed XY groups in the common Y window
+            // and the independent printed-cross control can support the candidate.
             val sufficientGridX3250=temporalGuardReady3250&&
                 gridXLeft3250.isFinite()&&
                 gridXRight3250.isFinite()&&gridXMean3250.isFinite()&&
@@ -2975,7 +3039,8 @@ internal object Video3dEvidenceReconstructor3250 {
                     temporalGuardReady3250)
                 .put("temporalMaskAuditPath",temporalAuditFile3250)
                 .put("onlyPositivelySupportedZPointsUsedForAngle",false)
-                .put("unverifiedBluePointsRetainedForExperimentalAngle",true)
+                .put("unverifiedBluePointsRetainedForGroupReview",true)
+                .put("angleRequiresCoherentLocalGroups",true)
                 .put("zOutliersWithDecisiveXYNeighborsExcluded",true)
                 .put("FIL_USED_FOR_SELECTION",false)
                 .put("maskErosionMm",0.0)

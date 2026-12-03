@@ -951,6 +951,7 @@ class StillCaptureActivity : ComponentActivity() {
         }
     }
 
+    @OptIn(ExperimentalCamera2Interop::class)
     private fun captureFrontAfterAlignment3250(trigger3250: String) {
         val filSelected3250 = pendingFilForFront3250 ?: return
         val capture = imageCapture ?: return
@@ -980,7 +981,11 @@ class StillCaptureActivity : ComponentActivity() {
                     if(!precalVideo3dPending3250||isFinishing||isDestroyed) {
                         precalVideo3dTorch3250.cancel3250("precal_not_active")
                     } else {
-                        check(precalVideo3dWindow3250.begin3250()) {
+                        check(precalVideo3dWindow3250.begin3250(this,
+                             runCatching {
+                                 camera?.let { Camera2CameraInfo.from(it.cameraInfo)
+                                     .getCameraCharacteristic(CameraCharacteristics.SENSOR_INFO_TIMESTAMP_SOURCE) }
+                             }.getOrNull()==CameraCharacteristics.SENSOR_INFO_TIMESTAMP_SOURCE_REALTIME)) {
                             "VIDEO3D_PRECAL_WINDOW_ALREADY_RUNNING"
                         }
                         precalLateralMotion3250.begin3250()

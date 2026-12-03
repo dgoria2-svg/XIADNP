@@ -342,6 +342,13 @@ internal class Video3dControlledWindow3250(private val stage3250: String) {
                                 .put("rightCrossPaperMm",JSONArray().put(137.5).put(230.0))
                                 .put("source","PRECAL_FRONT_RGB_MASK_PRE_NORMALIZATION"))
                         }
+                        s3250.imu3250?.let { imu3250 ->
+                            val path3250="diagnostics/precal_imu_samples.json"
+                            zip3250.putNextEntry(ZipEntry(path3250))
+                            zip3250.write(imu3250.toJson().toString(2).toByteArray(StandardCharsets.UTF_8))
+                            zip3250.closeEntry()
+                            manifest3250.put("imuSamplesPath",path3250)
+                        }
                         // All CPU-heavy image processing is OFF CameraX.
                         val evidence3250=Video3dEvidenceReconstructor3250
                             .analyzeAndWrite3250(s3250,zip3250)
@@ -449,7 +456,8 @@ internal class Video3dControlledWindow3250(private val stage3250: String) {
         @Volatile var precalFilFlatWidthMm3250:Double?=null,
         // Same PRECAL frontal RGB evidence mask, unnormalized A4 frame bay.
         // Cross LEFT is physically X=72.5 mm, Y=230 mm in sheet coords.
-        @Volatile var precalRgbEvidenceMask3250:PrecalRgbEvidenceMask3250?=null
+        @Volatile var precalRgbEvidenceMask3250:PrecalRgbEvidenceMask3250?=null,
+        val imu3250:Video3dImuCapture3250.Snapshot?=null
     )
     data class PrecalRgbEvidenceMask3250(
         val pixels3250:ByteArray,
@@ -483,10 +491,13 @@ internal class Video3dControlledWindow3250(private val stage3250: String) {
     private val captured3250=ArrayList<Frame3250>(MAX_PRECAL_FRAMES3250)
     private val measurements3250=ArrayList<Landmark3250>(8)
 
-    fun begin3250():Boolean=synchronized(lock3250) {
+    private val imuCapture3250=Video3dImuCapture3250()
+    fun begin3250(context3250:Context?=null,realtimeCamera3250:Boolean=false):Boolean=synchronized(lock3250) {
         if(running3250)return@synchronized false
         captured3250.clear();measurements3250.clear()
         started3250=SystemClock.uptimeMillis()
+        if(stage3250=="PRECAL"&&context3250!=null)
+            imuCapture3250.start(context3250,realtimeCamera3250)
         running3250=true
         Log.i(TAG3250,"stage=START mode=$stage3250 targetMs="+
             (if(stage3250=="PRECAL")PrecalLateralMotionGuide3250.MAX_WINDOW_MS3250 else DURATION_MS3250)+
@@ -695,7 +706,8 @@ internal class Video3dControlledWindow3250(private val stage3250: String) {
         running3250=false
         val end3250=SystemClock.uptimeMillis()
         val result3250=Session3250(stage3250,started3250,end3250,
-            captured3250.toList(),measurements3250.toList(),illuminationCompleted3250)
+            captured3250.toList(),measurements3250.toList(),illuminationCompleted3250,
+            imu3250=if(stage3250=="PRECAL")imuCapture3250.stop() else null)
         captured3250.clear();measurements3250.clear()
         Log.i(TAG3250,"stage=STOP mode=$stage3250 elapsedMs=${end3250-started3250} "+
             "frames=${result3250.frames3250.size} landmarkSamples=${result3250.landmarks3250.size} "+
