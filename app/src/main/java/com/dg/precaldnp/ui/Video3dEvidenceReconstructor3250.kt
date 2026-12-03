@@ -1428,6 +1428,7 @@ internal object Video3dEvidenceReconstructor3250 {
      * unchanged connected white pixels. Interior holes remain holes.
      * Isolated specks and short disconnected lines are excluded explicitly.
      */
+
     private data class OuterSafeMask3250(
         val pixels3250:ByteArray,
         val connectedPixels3250:Int,
@@ -1436,16 +1437,31 @@ internal object Video3dEvidenceReconstructor3250 {
         val originalComponentCount3250:Int,
         val outerMarginPx3250:Double
     )
+
+    /**
+     * Retain observed white fragments next to the eyewire even when their
+     * temporal strokes are disconnected. Small remote particles are rejected.
+     * Morphological closing is used ONLY to determine an outer silhouette,
+     * NEVER to create accepted white evidence or LK observations.
+     * Subtract 1mm from that exterior silhouette, not from individual lines.
+     * FIL is not consulted.
+     */
     private fun observedConnectedWhiteMinusOuter1mm3250(
         mask3250:Video3dControlledWindow3250.PrecalRgbEvidenceMask3250
     ):OuterSafeMask3250 {
         val w3250=mask3250.width3250
         val h3250=mask3250.height3250
+        val ppm3250=mask3250.pxPerMm3250.toDouble()
         val raw3250=Mat(h3250,w3250,CvType.CV_8UC1)
         val labels3250=Mat()
         val stats3250=Mat()
         val centroids3250=Mat()
-        val largest3250=Mat()
+        val main3250=Mat()
+        val nearMain3250=Mat()
+        val keep3250=Mat.zeros(h3250,w3250,CvType.CV_8UC1)
+        val inversed3250=Mat()
+        val distanceToMain3250=Mat()
+        val merged3250=Mat()
         val filled3250=Mat.zeros(h3250,w3250,CvType.CV_8UC1)
         val distance3250=Mat()
         val inner3250=Mat()
@@ -1453,60 +1469,102 @@ internal object Video3dEvidenceReconstructor3250 {
         val selected3250=Mat()
         val hierarchy3250=Mat()
         val contours3250=ArrayList<MatOfPoint>()
+        val envelopeKernel3250=Imgproc.getStructuringElement(
+            Imgproc.MORPH_ELLIPSE,
+            Size((2*kotlin.math.ceil(ppm3250).toInt()+1).toDouble(),
+                (2*kotlin.math.ceil(ppm3250).toInt()+1).toDouble()))
         try {
             raw3250.put(0,0,mask3250.pixels3250)
-            val components3250=Imgproc.connectedComponentsWithStats(
+            val count3250=Imgproc.connectedComponentsWithStats(
                 raw3250,labels3250,stats3250,centroids3250,8,CvType.CV_32S)
-            val original3250=Core.countNonZero(raw3250)
-            var largestLabel3250=-1
-            var largestArea3250=0
-            for(label3250 in 1 until components3250) {
+            val white3250=Core.countNonZero(raw3250)
+            if(count3250<=1)return OuterSafeMask3250(
+                ByteArray(w3250*h3250),0,white3250,0,
+                0,ppm3250)
+            var anchor3250=1
+            var anchorArea3250=0
+            for(label3250 in 1 until count3250) {
                 val area3250=stats3250.get(label3250,
-                    Imgproc.CC_STAT_AREA)?.firstOrNull()?.toInt()?:0
-                if(area3250>largestArea3250) {
-                    largestArea3250=area3250
-                    largestLabel3250=label3250
+                    Imgproc.CC_STAT_AREA)!![0].toInt()
+                if(area3250>anchorArea3250) {
+                    anchor3250=label3250
+                    anchorArea3250=area3250
                 }
             }
-            if(largestLabel3250<0)return OuterSafeMask3250(
-                ByteArray(w3250*h3250),0,original3250,0,
-                components3250-1,mask3250.pxPerMm3250.toDouble())
+            // The dominant component gives spatial context, NOT an
+            // exclusion rule. Preserve nearby disconnected temporal strokes.
             Core.inRange(labels3250,
-                org.opencv.core.Scalar(largestLabel3250.toDouble()),
-                org.opencv.core.Scalar(largestLabel3250.toDouble()),
-                largest3250)
-            // RETR_EXTERNAL ignores the lens holes only when determining
-            // the OUTER safety envelope. The actual evidence mask is never
-            // filled; AND below keeps all its real holes.
-            Imgproc.findContours(largest3250,contours3250,hierarchy3250,
+                org.opencv.core.Scalar(anchor3250.toDouble()),
+                org.opencv.core.Scalar(anchor3250.toDouble()),
+                main3250)
+            Core.bitwise_not(main3250,inversed3250)
+            Imgproc.distanceTransform(inversed3250,distanceToMain3250,
+                Imgproc.DIST_L2,Imgproc.DIST_MASK_PRECISE)
+            val labelsData3250=IntArray(w3250*h3250)
+            labels3250.get(0,0,labelsData3250)
+            val distances3250=FloatArray(w3250*h3250)
+            distanceToMain3250.get(0,0,distances3250)
+            val observed3250=ByteArray(w3250*h3250)
+            raw3250.get(0,0,observed3250)
+            val area3250=IntArray(count3250){id3250->
+                if(id3250==0)0 else stats3250.get(id3250,
+                    Imgproc.CC_STAT_AREA)!![0].toInt()
+            }
+            // A disconnected fragment may still be true temporal rim
+            // evidence. Require spatial proximity to the established eyewire
+            // for small components; do NOT require a global 8-connected path.
+            val componentNear3250=BooleanArray(count3250)
+            componentNear3250[anchor3250]=true
+            for(index3250 in labelsData3250.indices) {
+                val id3250=labelsData3250[index3250]
+                if(id3250>0&&distances3250[index3250]<=3.0*ppm3250)
+                    componentNear3250[id3250]=true
+            }
+            val clean3250=ByteArray(w3250*h3250)
+            for(index3250 in clean3250.indices) {
+                val id3250=labelsData3250[index3250]
+                if(id3250>0&&
+                    (id3250==anchor3250||
+                        (area3250[id3250]>=3&&componentNear3250[id3250])))
+                    clean3250[index3250]=255.toByte()
+            }
+            keep3250.put(0,0,clean3250)
+            // Close only the silhouette estimate across narrow missing
+            // strokes. NEVER use this merged mask as evidence.
+            Imgproc.morphologyEx(keep3250,merged3250,Imgproc.MORPH_CLOSE,
+                envelopeKernel3250)
+            Imgproc.findContours(merged3250,contours3250,hierarchy3250,
                 Imgproc.RETR_EXTERNAL,Imgproc.CHAIN_APPROX_SIMPLE)
             if(contours3250.isEmpty())return OuterSafeMask3250(
-                ByteArray(w3250*h3250),largestArea3250,
-                original3250,0,components3250-1,
-                mask3250.pxPerMm3250.toDouble())
-            val outerIndex3250=contours3250.indices.maxByOrNull{
-                Imgproc.contourArea(contours3250[it])}?:0
-            Imgproc.drawContours(filled3250,contours3250,
-                outerIndex3250,org.opencv.core.Scalar(255.0),-1)
+                ByteArray(w3250*h3250),Core.countNonZero(keep3250),
+                white3250,0,count3250-1,ppm3250)
+            // Multiple outlines may remain near either temporal hinge;
+            // none of their observed white pixels are manufactured.
+            for(i3250 in contours3250.indices)
+                if(Imgproc.contourArea(contours3250[i3250])>=
+                    4.0*ppm3250*ppm3250)
+                    Imgproc.drawContours(filled3250,contours3250,i3250,
+                        org.opencv.core.Scalar(255.0),-1)
             Imgproc.distanceTransform(filled3250,distance3250,
                 Imgproc.DIST_L2,Imgproc.DIST_MASK_PRECISE)
-            val mmInPx3250=mask3250.pxPerMm3250.toDouble()
             Imgproc.threshold(distance3250,inner3250,
-                mmInPx3250,255.0,Imgproc.THRESH_BINARY)
+                ppm3250,255.0,Imgproc.THRESH_BINARY)
             inner3250.convertTo(innerU83250,CvType.CV_8UC1)
-            Core.bitwise_and(largest3250,innerU83250,selected3250)
+            Core.bitwise_and(keep3250,innerU83250,selected3250)
             val output3250=ByteArray(w3250*h3250)
             selected3250.get(0,0,output3250)
             return OuterSafeMask3250(output3250,
-                largestArea3250,original3250,
-                Core.countNonZero(selected3250),
-                components3250-1,mmInPx3250)
+                Core.countNonZero(keep3250),white3250,
+                Core.countNonZero(selected3250),count3250-1,ppm3250)
         } finally {
             raw3250.release();labels3250.release();stats3250.release()
-            centroids3250.release();largest3250.release()
-            filled3250.release();distance3250.release()
-            inner3250.release();innerU83250.release()
-            selected3250.release();hierarchy3250.release()
+            centroids3250.release();main3250.release()
+            nearMain3250.release();keep3250.release()
+            inversed3250.release();distanceToMain3250.release()
+            merged3250.release();filled3250.release()
+            distance3250.release();inner3250.release()
+            innerU83250.release();selected3250.release()
+            hierarchy3250.release();envelopeKernel3250.release()
             contours3250.forEach{it.release()}
         }
     }
@@ -2498,9 +2556,9 @@ internal object Video3dEvidenceReconstructor3250 {
                 "EXPERIMENTAL_CONNECTED_WHITE_OUTER_1MM_ANGLE_CANDIDATE"
                 else "INSUFFICIENT_CONNECTED_WHITE_OUTER_1MM_3D_SUPPORT"
             val outerSafeReport3250=JSONObject()
-                .put("selection","LARGEST_CONNECTED_ORIGINAL_WHITE_MINUS_1MM_OUTER_SILHOUETTE")
+                .put("selection","OBSERVED_WHITE_WITH_NEARBY_DISCONNECTED_TEMPORAL_SEGMENTS_MINUS_1MM_OUTER_SILHOUETTE")
                 .put("FIL_USED_FOR_SELECTION",false)
-                .put("source","ACTUAL_FRONT_RGB_MASK_CONNECTED_COMPONENT_ONLY")
+                .put("source","ACTUAL_FRONT_RGB_MASK_NO_GLOBAL_CONTINUITY_REQUIREMENT")
                 .put("originalWhitePixels",outerSafeMask3250.originalPixels3250)
                 .put("connectedWhitePixels",outerSafeMask3250.connectedPixels3250)
                 .put("retainedWhitePixels",outerSafeMask3250.retainedPixels3250)
@@ -2508,6 +2566,10 @@ internal object Video3dEvidenceReconstructor3250 {
                 .put("marginMm",1.0)
                 .put("marginMeasuredFrom","FILLED_OUTER_SILHOUETTE_NOT_EACH_STROKE")
                 .put("isolatedComponentsExcluded",true)
+                .put("temporalDisconnectedComponentsAllowed",true)
+                .put("smallFragmentMaximumAnchorDistanceMm",3.0)
+                .put("minDisconnectedComponentAreaPx",3)
+                .put("silhouetteClosingForMarginOnly",true)
                 .put("crossPaperCoordinatesMm",
                     JSONArray().put(72.5).put(230.0)
                         .put(137.5).put(230.0))
@@ -2659,7 +2721,7 @@ internal object Video3dEvidenceReconstructor3250 {
                 .put("role","AUDIT_ONLY_NOT_ACTIVE_PANORAMA")
                 .put("panorama",panorama3250))
             val activePanorama3250=JSONObject()
-                .put("source","EXPERIMENTAL_CONNECTED_WHITE_OUTER_1MM_NO_FIL")
+                .put("source","EXPERIMENTAL_WHITE_TEMPORAL_DISCONNECTED_OUTER_1MM_NO_FIL")
                 .put("status",outerSafeAngleStatus3250)
                 .put("angleCalculated",outerSafeAngleValid3250)
                 .put("leftAngleDeg",jsonNumber(if(outerSafeAngleValid3250)
