@@ -457,7 +457,8 @@ internal class Video3dControlledWindow3250(private val stage3250: String) {
         // Same PRECAL frontal RGB evidence mask, unnormalized A4 frame bay.
         // Cross LEFT is physically X=72.5 mm, Y=230 mm in sheet coords.
         @Volatile var precalRgbEvidenceMask3250:PrecalRgbEvidenceMask3250?=null,
-        val imu3250:Video3dImuCapture3250.Snapshot?=null
+        val imu3250:Video3dImuCapture3250.Snapshot?=null,
+        @Volatile var faceRimTemplate3250:FaceVideoRimMatch3250.Template3250?=null
     )
     data class PrecalRgbEvidenceMask3250(
         val pixels3250:ByteArray,

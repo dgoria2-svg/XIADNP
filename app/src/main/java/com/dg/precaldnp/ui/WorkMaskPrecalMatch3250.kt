@@ -590,6 +590,19 @@ internal object WorkMaskPrecalMatch3250 {
      * Optical Y-UP is converted once to Android bitmap Y-DOWN.
      * The Y photographic delta is reserved for manual BOX line display.
      */
+    // Same immutable matching geometry used by the commercial still path.
+    // Only used by the experimental FACE ZIP; never changes the still pose.
+    fun faceVideoTemplate3250(ctx:Context,prior:PrecalFrontalPrior3250,
+        flatFil:FilContourBuilder3250.ContourMm3250):FaceVideoRimMatch3250.Template3250? {
+        val angle=panoramaForMatch3250(
+            readPanorama3250(ctx,prior.workmatchPanoramaToken3250),prior.workmatchPanoramaToken3250)
+        if(!angle.isFinite())return null
+        val projected=projectPanoramaForMatch3250(template3250(prior,flatFil),
+            angle,prior.pxPerMm3250)
+        return FaceVideoRimMatch3250.template3250(projected.fils,prior.pxPerMm3250,
+            angle,prior.workmatchPanoramaToken3250)
+    }
+
     private fun readPanorama3250(ctx:Context,token3250:String?):org.json.JSONObject? {
         val raw3250=token3250?.let {
             ctx.getSharedPreferences(Video3dControlledWindow3250.PRECAL_RESULTS_PREFS3250,

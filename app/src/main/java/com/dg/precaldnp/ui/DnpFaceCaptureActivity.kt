@@ -1376,6 +1376,15 @@ class DnpFaceCaptureActivity : ComponentActivity() {
                             faceVideo3dEndCallback3250=null
                             if(faceVideo3dPending3250) {
                                 val session3250=faceVideo3dWindow3250.finish3250()
+                                session3250.faceRimTemplate3250=runCatching {
+                                    frontalPrior3250?.let { prior ->
+                                        WorkMaskPrecalMatch3250.faceVideoTemplate3250(
+                                            this,prior,filOdMm3250)
+                                    }
+                                }.onFailure {
+                                    Log.w("VIDEO3D_CONTROL3250",
+                                        "stage=FACE_RIM_TEMPLATE_UNAVAILABLE reason=${it.message}",it)
+                                }.getOrNull()
                                 faceVideo3dPendingExport3250=session3250
                                 faceVideo3dTorch3250.finish3250(
                                     onOff3250={

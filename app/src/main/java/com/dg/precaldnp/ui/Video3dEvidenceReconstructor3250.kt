@@ -3639,6 +3639,21 @@ internal object Video3dEvidenceReconstructor3250 {
                 estimatePrecal(session,allGray,allEdges,
                     crossAdjustedPoses3250?:poses,zip)
             else estimateFace(session,allGray,allEdges)
+            if(session.stage3250=="FACE") {
+                val rimAudit=runCatching {
+                    FaceVideoRimMatch3250.analyze3250(session,allGray,allEdges) { name,img ->
+                        writePng(zip,name,img)
+                    }
+                }.getOrElse {
+                    Log.e(TAG,"FACE_RIM_2D_AUDIT_FAILED",it)
+                    JSONObject().put("status","FACE_RIM_2D_AUDIT_FAILED")
+                        .put("reason",it.message ?: "unknown").put("metricAuthority",false)
+                }
+                val rimPath="diagnostics/face_rim_2d_correspondences.json"
+                writeJson(zip,rimPath,rimAudit)
+                reconstruction.put("faceRim2dAuditPath",rimPath)
+                    .put("faceRim2dStatus",rimAudit.optString("status"))
+            }
             if(!session.illuminationCompleted3250) {
                 reconstruction.put("metricAccepted",false)
                     .put("status","TORCH_ILLUMINATION_INCOMPLETE")
