@@ -2871,8 +2871,9 @@ internal object Video3dEvidenceReconstructor3250 {
                 .put("temporalOutwardBranchMaskGuardApplied",
                     temporalGuardReady3250)
                 .put("temporalMaskAuditPath",temporalAuditFile3250)
-                .put("onlyPositivelySupportedZPointsUsedForAngle",true)
-                .put("pendingBluePointsExcludedFromAngle",true)
+                .put("onlyPositivelySupportedZPointsUsedForAngle",false)
+                .put("unverifiedBluePointsRetainedForExperimentalAngle",true)
+                .put("zOutliersWithDecisiveXYNeighborsExcluded",true)
                 .put("FIL_USED_FOR_SELECTION",false)
                 .put("maskErosionMm",0.0)
                 .put("maskAlreadyGatesVideoViews",true)
