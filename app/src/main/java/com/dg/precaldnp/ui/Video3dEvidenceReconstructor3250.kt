@@ -1771,6 +1771,70 @@ internal object Video3dEvidenceReconstructor3250 {
         )
     }
 
+    /**
+     * Diagnostic ONLY: observed whole white mask, grouped horizontal
+     * comparison rows, and actual GRID XYZ classified by local Z.
+     * The XY drawn here are PAPER-PLANE locations solely for inspection,
+     * NOT a Z-aware camera projection and NEVER used to veto points.
+     */
+    private fun renderGridXLocalZAudit3250(
+        mask3250:Video3dControlledWindow3250.PrecalRgbEvidenceMask3250,
+        measured3250:List<List<Hit>>,
+        reviews3250:List<HorizontalXReview3250>
+    ):Mat {
+        val src3250=Mat(mask3250.height3250,mask3250.width3250,CvType.CV_8UC1)
+        val out3250=Mat()
+        src3250.put(0,0,mask3250.pixels3250)
+        Imgproc.cvtColor(src3250,out3250,Imgproc.COLOR_GRAY2BGR)
+        src3250.release()
+        val ppm3250=mask3250.pxPerMm3250.toDouble()
+        fun paperPt3250(x3250:Double,y3250:Double)=Point(
+            mask3250.leftCrossXpx3250+(x3250+32.5)*ppm3250,
+            mask3250.leftCrossYpx3250+(y3250-138.195)*ppm3250)
+        for(eye3250 in 0..1) {
+            val audit3250=reviews3250[eye3250].report3250
+            val rows3250=audit3250.optJSONArray("localHorizontalRows")
+                ?:JSONArray()
+            for(r3250 in 0 until rows3250.length()) {
+                val row3250=rows3250.optJSONObject(r3250)?:continue
+                if(row3250.optInt("observedCount")<4)continue
+                val xMin3250=row3250.optDouble("observedXminMm",Double.NaN)
+                val xMax3250=row3250.optDouble("observedXmaxMm",Double.NaN)
+                val y3250=row3250.optDouble("actualMedianYmm",Double.NaN)
+                if(!xMin3250.isFinite()||!xMax3250.isFinite()||
+                    !y3250.isFinite())continue
+                Imgproc.line(out3250,paperPt3250(xMin3250,y3250),
+                    paperPt3250(xMax3250,y3250),
+                    org.opencv.core.Scalar(0.0,210.0,210.0),1)
+            }
+            val decisions3250=audit3250.optJSONArray("pointDecisions")
+                ?:JSONArray()
+            val byTrack3250=HashMap<Int,String>()
+            for(i3250 in 0 until decisions3250.length()) {
+                val item3250=decisions3250.optJSONObject(i3250)?:continue
+                byTrack3250[item3250.optInt("sourceTrackIndex", -1)]=
+                    item3250.optString("status","UNKNOWN")
+            }
+            for(p3250 in measured3250.getOrElse(eye3250){emptyList()}) {
+                val xyz3250=p3250.xyzPaperMm
+                val point3250=paperPt3250(xyz3250[0],xyz3250[1])
+                val color3250=when(byTrack3250[p3250.sourceTrackIndex]) {
+                    "SUPPORTED_Z_CONTINUITY"->
+                        org.opencv.core.Scalar(0.0,255.0,0.0)
+                    "EXCLUDED_Z_INCONSISTENT_WITH_NEIGHBORS"->
+                        org.opencv.core.Scalar(0.0,65.0,255.0)
+                    else->org.opencv.core.Scalar(255.0,120.0,0.0)
+                }
+                Imgproc.circle(out3250,point3250,4,color3250,-1)
+            }
+        }
+        Imgproc.putText(out3250,
+            "WHITE=ORIGINAL MASK YELLOW=X ROWS GREEN=Z OK ORANGE=OUTLIER BLUE=UNKNOWN",
+            Point(8.0,24.0),Imgproc.FONT_HERSHEY_SIMPLEX,0.40,
+            org.opencv.core.Scalar(240.0,240.0,240.0),1)
+        return out3250
+    }
+
     private fun panoramicAudit3250(
         left3250:List<Hit>,right3250:List<Hit>,
         gate3250:Double,crosses3250:JSONObject
@@ -2729,7 +2793,14 @@ internal object Video3dEvidenceReconstructor3250 {
                 .put("status",gridXStatus3250)
                 .put("notCalibratedForMetalThickness",true)
                 .put("metricAuthority",false))
+            val gridXImagePath3250=
+                "diagnostics/precal_grid_x_local_z_overlay.png"
+            val gridXImage3250=renderGridXLocalZAudit3250(
+                evidenceMask3250,perEyeGridMeasured3250,gridXReviews3250)
+            try {writePng(zip3250,gridXImagePath3250,gridXImage3250)}
+            finally {gridXImage3250.release()}
             out.put("gridXLocalZConsistencyPath",gridXFile3250)
+                .put("gridXLocalZOverlayPath",gridXImagePath3250)
                 .put("gridXLocalZConsistencyStatus",gridXStatus3250)
             val panorama3250=panoramicAudit3250(
                 perEyeAccepted3250.getOrElse(0){emptyList()},
