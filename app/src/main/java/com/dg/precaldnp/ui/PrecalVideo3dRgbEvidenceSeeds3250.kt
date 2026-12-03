@@ -216,6 +216,11 @@ internal object PrecalVideo3dRgbEvidenceSeeds3250 {
                                else x3250<half3250)continue
                             val dx3250=x3250-centerX3250
                             val dy3250=y3250-centerY3250
+                            // The annotated patilla/hinge branch emerges
+                            // from the UPPER temporal corner; the lower
+                            // temporal arc belongs to the eyewire and is
+                            // always preserved.
+                            if(dy3250>=0.0)continue
                             val angle3250=kotlin.math.atan2(dy3250,dx3250)
                             val angularOffset3250=if(side3250==0)
                                 kotlin.math.abs(kotlin.math.abs(angle3250)-
