@@ -84,6 +84,8 @@ class DnpFaceCaptureActivity : ComponentActivity() {
         private const val DNP_AUTO_MAX_YAW_DEG_3250 = 5f
         private const val DNP_AUTO_MAX_PITCH_DEG_3250 = 12f
         private const val DNP_AUTO_MAX_ROLL_DEG_3250 = 5f
+        private const val DNP_AUTO_MAX_MIDPOINT_DRIFT_3250 = 0.012f
+        private const val DNP_AUTO_MAX_IRIS_SPAN_CHANGE_3250 = 0.08f
         // Autodisparo: margen de encuadre, no calibracion ni autoridad metrica.
         private const val DNP_AUTO_MIN_MM_3250 = 580.0
         private const val DNP_AUTO_MAX_MM_3250 = 620.0
@@ -168,6 +170,7 @@ class DnpFaceCaptureActivity : ComponentActivity() {
     private var autoFailedNeedsExit3250 = false
     private var autoStableSince3250 = -1L
     private var autoLastAligned3250 = false
+    private var autoAnchor3250: FloatArray? = null
     private var autoLastProbeUiMs3250 = 0L
     private var autoPendingStart3250: Runnable? = null
 
@@ -1156,6 +1159,7 @@ class DnpFaceCaptureActivity : ComponentActivity() {
         autoFailedNeedsExit3250 = false
         autoStableSince3250 = -1L
         autoLastAligned3250 = false
+        autoAnchor3250 = null
         autoLastProbeUiMs3250 = 0L
         if (::overlay.isInitialized) {
             overlay.setDistanceProbe3250(null, false, 0, null)
@@ -1256,13 +1260,35 @@ class DnpFaceCaptureActivity : ComponentActivity() {
         val aligned3250=inBand3250 && hasCaptureHintForAuto3250() &&
             alignedForAuto3250(landmark3250,frameWidth3250,frameHeight3250)
         val fresh3250=SystemClock.uptimeMillis()-timestampMs3250 in 0L..DNP_AUTO_MAX_PROBE_GAP_MS_3250
-        if(aligned3250 && fresh3250) {
-            if(autoStableSince3250<0L || gap3250>DNP_AUTO_MAX_PROBE_GAP_MS_3250)
+        if(aligned3250 && fresh3250 && landmark3250!=null) {
+            val a3250=landmark3250.leftIrisCenterPx
+            val b3250=landmark3250.rightIrisCenterPx
+            val current3250=floatArrayOf(
+                (a3250.x+b3250.x)*.5f/frameWidth3250,
+                (a3250.y+b3250.y)*.5f/frameHeight3250,
+                kotlin.math.abs(a3250.x-b3250.x)/frameWidth3250)
+            val anchor3250=autoAnchor3250
+            val drift3250=if(anchor3250==null) Float.POSITIVE_INFINITY else
+                maxOf(kotlin.math.abs(current3250[0]-anchor3250[0]),
+                    kotlin.math.abs(current3250[1]-anchor3250[1]))
+            val scaleChange3250=if(anchor3250==null || anchor3250[2]<=0f)
+                Float.POSITIVE_INFINITY else kotlin.math.abs(current3250[2]/anchor3250[2]-1f)
+            if(autoStableSince3250<0L || gap3250>DNP_AUTO_MAX_PROBE_GAP_MS_3250 ||
+                drift3250>DNP_AUTO_MAX_MIDPOINT_DRIFT_3250 ||
+                scaleChange3250>DNP_AUTO_MAX_IRIS_SPAN_CHANGE_3250) {
+                if(autoPendingStart3250!=null) {
+                    cancelPendingAutoCapture3250()
+                    if(!faceVideo3dPending3250) autoCaptureArmed3250=true
+                }
                 autoStableSince3250=timestampMs3250
+                autoAnchor3250=current3250
+            }
             autoLastAligned3250=true
+            Log.d(TAG,"DNP_AUTO_MOTION3250 midpointDrift=$drift3250 irisSpanChange=$scaleChange3250")
         } else {
             autoStableSince3250=-1L
             autoLastAligned3250=false
+            autoAnchor3250=null
         }
         if(!autoLastAligned3250 || gap3250>DNP_AUTO_MAX_PROBE_GAP_MS_3250) {
             if(autoPendingStart3250!=null) {
