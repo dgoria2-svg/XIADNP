@@ -2537,6 +2537,7 @@ internal object Video3dEvidenceReconstructor3250 {
             // The new grid selects real RGB corners, verifies their LK
             // correspondence against B and holdout, and triangulates XYZ.
             val griddedPoints3250=JSONArray()
+            val perEyeGridMeasured3250=ArrayList<List<Hit>>(2)
             val gridEyesExperimental3250=
                 PrecalVideo3dRgbEvidenceSeeds3250.observe3250(
                     raw[first.index],evidenceMask3250,
@@ -2599,6 +2600,7 @@ internal object Video3dEvidenceReconstructor3250 {
                             } else emptyList()
                     val gridHits3250=triangle(
                         first,last,mid,gridTracks3250)
+                    perEyeGridMeasured3250.add(gridHits3250)
                     val byTrack3250=gridHits3250.associateBy{
                         it.sourceTrackIndex}
                     for((index3250,track3250) in gridTracks3250.withIndex()) {
@@ -2678,6 +2680,57 @@ internal object Video3dEvidenceReconstructor3250 {
                         depthGrid3250.optInt("cellsWithTwoOrMoreObservedDepths"))
                     .put("thicknessProven",false)
                     .put("baselineZTiltModified",false))
+            // Active Video3D experimental evidence is the actual grid,
+            // exactly as exported in precal_dense_horizontal_depth_points,
+            // NOT the separate radial selection or its post-hoc Z=0
+            // projection onto the frontal paper.
+            val gridXReviews3250=(0..1).map{side3250->
+                horizontalXDepthReview3250(
+                    perEyeGridMeasured3250.getOrElse(side3250){emptyList()},
+                    if(side3250==0)"imageLeft" else "imageRight")
+            }
+            val gridXSelected3250=gridXReviews3250.map{it.accepted3250}
+            val gridXPanorama3250=panoramicAudit3250(
+                gridXSelected3250.getOrElse(0){emptyList()},
+                gridXSelected3250.getOrElse(1){emptyList()},
+                paperSeparationGateMm3250,crossDepth3250)
+            val gridXLeft3250=gridXPanorama3250.optDouble(
+                "leftApparentAngleDeg",Double.NaN)
+            val gridXRight3250=gridXPanorama3250.optDouble(
+                "rightApparentAngleDeg",Double.NaN)
+            val gridXMean3250=gridXPanorama3250.optDouble(
+                "meanApparentAngleDeg",Double.NaN)
+            // An apparent angle is not reliable when all its supports are
+            // unreviewed. Insist on at least one decisive local Z comparison
+            // on EACH eye, in addition to the existing bridge/temporal gate.
+            val sufficientGridX3250=gridXLeft3250.isFinite()&&
+                gridXRight3250.isFinite()&&gridXMean3250.isFinite()&&
+                gridXReviews3250.all{
+                    it.report3250.optInt("supportedInliers")>=1
+                }
+            val gridXStatus3250=if(sufficientGridX3250)
+                "EXPERIMENTAL_GRID_X_Z_CONSISTENT_CANDIDATE"
+                else "GRID_X_INSUFFICIENT_INDEPENDENT_Z_SUPPORT"
+            val gridXFile3250=
+                "diagnostics/precal_grid_x_local_z_consistency.json"
+            writeJson(zip3250,gridXFile3250,JSONObject()
+                .put("method","HORIZONTAL_X_GROUPING_ROBUST_LOCAL_Z")
+                .put("activeExperiment",true)
+                .put("usesFullObservedMask",true)
+                .put("FIL_USED_FOR_SELECTION",false)
+                .put("maskErosionMm",0.0)
+                .put("maskAlreadyGatesVideoViews",true)
+                .put("sourceGridPoints",
+                    "diagnostics/precal_dense_horizontal_depth_points.json")
+                .put("pointCountsAndDecisions",JSONArray().apply{
+                    gridXReviews3250.forEach{put(it.report3250)}
+                })
+                .put("panoramicCandidate",gridXPanorama3250)
+                .put("status",gridXStatus3250)
+                .put("notCalibratedForMetalThickness",true)
+                .put("metricAuthority",false))
+            out.put("gridXLocalZConsistencyPath",gridXFile3250)
+                .put("gridXLocalZConsistencyStatus",gridXStatus3250)
             val panorama3250=panoramicAudit3250(
                 perEyeAccepted3250.getOrElse(0){emptyList()},
                 perEyeAccepted3250.getOrElse(1){emptyList()},
@@ -2867,22 +2920,30 @@ internal object Video3dEvidenceReconstructor3250 {
                 .put("role","AUDIT_ONLY_NOT_ACTIVE_PANORAMA")
                 .put("panorama",panorama3250))
             val activePanorama3250=JSONObject()
-                .put("source","EXPERIMENTAL_WHITE_TEMPORAL_DISCONNECTED_OUTER_1MM_NO_FIL")
-                .put("status",outerSafeAngleStatus3250)
-                .put("angleCalculated",outerSafeAngleValid3250)
-                .put("leftAngleDeg",jsonNumber(if(outerSafeAngleValid3250)
-                    outerLeftAngle3250 else Double.NaN))
-                .put("rightAngleDeg",jsonNumber(if(outerSafeAngleValid3250)
-                    outerRightAngle3250 else Double.NaN))
-                .put("meanAngleDeg",jsonNumber(if(outerSafeAngleValid3250)
-                    outerMeanAngle3250 else Double.NaN))
+                .put("source","EXPERIMENTAL_FULL_RGB_MASK_GRID_X_LOCAL_Z")
+                .put("status",gridXStatus3250)
+                .put("angleCalculated",sufficientGridX3250)
+                .put("leftAngleDeg",jsonNumber(if(sufficientGridX3250)
+                    gridXLeft3250 else Double.NaN))
+                .put("rightAngleDeg",jsonNumber(if(sufficientGridX3250)
+                    gridXRight3250 else Double.NaN))
+                .put("meanAngleDeg",jsonNumber(if(sufficientGridX3250)
+                    gridXMean3250 else Double.NaN))
                 .put("leftOriginal3dPoints",perEyeAccepted3250[0].size)
                 .put("rightOriginal3dPoints",perEyeAccepted3250[1].size)
+                .put("leftGridMeasured3dPoints",
+                    perEyeGridMeasured3250.getOrElse(0){emptyList()}.size)
+                .put("rightGridMeasured3dPoints",
+                    perEyeGridMeasured3250.getOrElse(1){emptyList()}.size)
                 .put("leftSelected3dPoints",
-                    perEyeOuterSafe3250.getOrElse(0){emptyList()}.size)
+                    gridXSelected3250.getOrElse(0){emptyList()}.size)
                 .put("rightSelected3dPoints",
-                    perEyeOuterSafe3250.getOrElse(1){emptyList()}.size)
-                .put("perEyeDepthQualified",outerSafePanorama3250)
+                    gridXSelected3250.getOrElse(1){emptyList()}.size)
+                .put("perEyeDepthQualified",gridXPanorama3250)
+                .put("gridXAuditPath",gridXFile3250)
+                .put("originalWhiteMaskRequiredInSearch",true)
+                .put("maskErosionMm",0.0)
+                .put("maskXYReprojectionAtZ0UsedAsVeto",false)
                 .put("legacyBaselineUsedAsFallback",false)
                 .put("FIL_USED_FOR_SELECTION",false)
                 .put("metricAuthority",false)
@@ -2919,6 +2980,8 @@ internal object Video3dEvidenceReconstructor3250 {
                 .put("panoramaBridgeApex",activePanorama3250)
                 .put("unfilteredPanoramaForComparisonOnly",panorama3250)
                 .put("oldFilOneMmPanoramaForComparisonOnly",filBandPanorama3250)
+                .put("oldOuterOneMmPanoramaForComparisonOnly",outerSafePanorama3250)
+                .put("gridXLocalZConsistencyAuditPath",gridXFile3250)
                 .put("faceTransferFrame",JSONObject()
                     .put("status","A4_COORDINATES_READY_FACE_RIGID_REGISTRATION_PENDING")
                     .put("xAxis","PAPER_X_RIGHT_MM_FROM_FOUR_SQUARE_CENTER")
