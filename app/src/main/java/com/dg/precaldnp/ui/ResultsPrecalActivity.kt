@@ -852,10 +852,14 @@ class ResultsPrecalActivity : ComponentActivity() {
         try {
             val audit3250=org.json.JSONObject(raw3250)
             val panorama3250=audit3250.optJSONObject("panoramicBridgeApex")
-            val angle3250=panorama3250?.optDouble(
-                "meanApparentAngleDeg",Double.NaN)?:Double.NaN
+            // Read only the active Video3D result from this capture.
+            // The published field is meanAngleDeg, not the nested audit's
+            // meanApparentAngleDeg. Never substitute an older angle.
+            val angle3250=if(panorama3250?.optBoolean("angleCalculated",false)==true)
+                panorama3250.optDouble("meanAngleDeg",Double.NaN)
+                else Double.NaN
             val value3250=if(angle3250.isFinite())
-                String.format(Locale.getDefault(),"%.2f°",angle3250)
+                String.format(Locale.US,"%.2f°",angle3250)
                 else "no estimable"
             tvPrecalPanoramic3250.text="Áng panorámico Z: ${value3250}"
         } catch(t3250:Exception) {
