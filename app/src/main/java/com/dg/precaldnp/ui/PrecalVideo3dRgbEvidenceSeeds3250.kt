@@ -308,7 +308,8 @@ internal object PrecalVideo3dRgbEvidenceSeeds3250 {
             try {
                 if(Core.countNonZero(allowed3250)>0) {
                     Imgproc.goodFeaturesToTrack(
-                        image3250,candidates3250,180,0.008,7.0,allowed3250)
+                        image3250,candidates3250,if(selectOnGrid3250)360 else 180,
+                        0.008,if(selectOnGrid3250)3.0 else 7.0,allowed3250)
                 }
                 // Experimental dense grid: every row is PARALLEL to the
                 // 65 mm line between the printed crosses in A4 coordinates.
@@ -317,7 +318,11 @@ internal object PrecalVideo3dRgbEvidenceSeeds3250 {
                 val measured3250=candidates3250.toArray().toList()
                 val assigned3250=if(selectOnGrid3250)
                     pickObservedCornersOnHorizontalGrid3250(
-                        measured3250,mask3250,side3250,projectA43250)
+                         measured3250,mask3250,side3250,projectA43250)
+                         .toMap().let{ rows3250 ->
+                             // Grid rows are labels, not gates. Keep all observed RGB corners.
+                             measured3250.map{it to rows3250[it]}
+                         }
                     else measured3250.map{it to null}
                 val points3250=assigned3250.map{it.first}
                 val horizontalRows3250=assigned3250.map{it.second}
