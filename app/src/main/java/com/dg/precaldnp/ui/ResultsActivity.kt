@@ -596,6 +596,11 @@ class ResultsActivity : ComponentActivity() {
         // Valores estimados por ojo: fuente única; sin texto repetido debajo del armazón.
         row(R.id.rowVertex3250, R.string.results_row_vertex_estimated,
             r.vertexCalculatedOdMm3250, r.vertexCalculatedOiMm3250)
+        findViewById<View>(R.id.rowVertex3250).apply {
+            visibility = View.VISIBLE
+            findViewById<TextView>(R.id.tvRowLabel).text = "Z (mm) · " +
+                getString(R.string.results_row_vertex_estimated)
+        }
 
         fun cell(id: Int, label: Int, value: Double, decimals3250: Int = 2) {
             val view = findViewById<View>(id)

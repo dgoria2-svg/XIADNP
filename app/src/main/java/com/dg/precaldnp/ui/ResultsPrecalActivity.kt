@@ -130,11 +130,12 @@ class ResultsPrecalActivity : ComponentActivity() {
         tvPrecalPanoramic3250=findViewById(R.id.tvPrecalPanoramic3250)
         precalPanoramicToken3250=intent.getStringExtra(
             EXTRA_VIDEO3D_PRECAL_RESULT_TOKEN_3250)
-        if(precalPanoramicToken3250!=null) {
-            tvPrecalPanoramic3250.visibility=View.VISIBLE
-            tvPrecalPanoramic3250.text=
-                "Áng panorámico Z: calculando…"
-        }
+        tvPrecalPanoramic3250.visibility=View.VISIBLE
+        tvPrecalPanoramic3250.text=if(precalPanoramicToken3250!=null)
+            "Áng panorámico Z: calculando…"
+        else "Áng panorámico Z: no disponible"
+        if(precalPanoramicToken3250==null)
+            Log.w(TAG,"VIDEO3D_PRECAL_RESULTS3250 missing_capture_token fallback=false")
         etOrder      = findViewById(R.id.etOrderNumber)
         btnSave      = findViewById(R.id.btnSaveFil)
         btnShare     = findViewById(R.id.btnShareFil)
@@ -862,6 +863,8 @@ class ResultsPrecalActivity : ComponentActivity() {
                 String.format(Locale.US,"%.2f°",angle3250)
                 else "no estimable"
             tvPrecalPanoramic3250.text="Áng panorámico Z: ${value3250}"
+            Log.i(TAG,"VIDEO3D_PRECAL_RESULTS3250 token=$token3250 " +
+                "angle=$angle3250 status=${panorama3250?.optString("status") ?: audit3250.optString("status")} fallback=false")
         } catch(t3250:Exception) {
             Log.e(TAG,"VIDEO3D_PRECAL_RESULTS3250 bad_audit",t3250)
             tvPrecalPanoramic3250.text=
