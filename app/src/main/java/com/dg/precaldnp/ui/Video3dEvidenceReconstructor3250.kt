@@ -1657,6 +1657,54 @@ internal object Video3dEvidenceReconstructor3250 {
         val xRadius3250=12.0
         val decisions3250=ArrayList<Boolean>(hits3250.size)
         val xyzList3250=hits3250.map{it.xyzPaperMm}
+        // FIRST cluster observations by measured XY (irrespective of Z).
+        // Different disjoint clusters can represent separate physically
+        // observed portions of the rim. A single global connected component
+        // is NOT required, especially at the temporal hinges.
+        val componentIds3250=IntArray(hits3250.size){-1}
+        val componentSizes3250=ArrayList<Int>()
+        val xyNeighborRadius3250=6.0
+        for(seed3250 in hits3250.indices) {
+            if(componentIds3250[seed3250]>=0)continue
+            val id3250=componentSizes3250.size
+            val queue3250=ArrayDeque<Int>()
+            queue3250.addLast(seed3250)
+            componentIds3250[seed3250]=id3250
+            var count3250=0
+            while(queue3250.isNotEmpty()) {
+                val index3250=queue3250.removeFirst()
+                count3250++
+                val current3250=xyzList3250[index3250]
+                for(j3250 in xyzList3250.indices) {
+                    if(componentIds3250[j3250]>=0)continue
+                    val p3250=xyzList3250[j3250]
+                    if(hypot(p3250[0]-current3250[0],
+                            p3250[1]-current3250[1])<=xyNeighborRadius3250) {
+                        componentIds3250[j3250]=id3250
+                        queue3250.addLast(j3250)
+                    }
+                }
+            }
+            componentSizes3250.add(count3250)
+        }
+        val structuralGroups3250=JSONArray()
+        for(group3250 in componentSizes3250.indices) {
+            val member3250=hits3250.indices.filter{
+                componentIds3250[it]==group3250
+            }
+            val points3250=member3250.map{xyzList3250[it]}
+            structuralGroups3250.put(JSONObject()
+                .put("groupId",group3250)
+                .put("count",member3250.size)
+                .put("groupedInXY",member3250.size>=3)
+                .put("medianXmm",jsonNumber(median(points3250.map{it[0]})))
+                .put("medianYmm",jsonNumber(median(points3250.map{it[1]})))
+                .put("medianZmm",jsonNumber(median(points3250.map{it[2]})))
+                .put("zMadMm",jsonNumber(mad(points3250.map{it[2]})))
+                .put("trackIndices",JSONArray().apply{
+                    member3250.forEach{put(hits3250[it].sourceTrackIndex)}
+                }))
+        }
         // Observed horizontal comparison lines are positioned by real Y
         // groups, not artificially placed at a user-picked Z or fixed Y.
         val rowGroups3250=hits3250.indices.groupBy{i3250->
@@ -1686,6 +1734,8 @@ internal object Video3dEvidenceReconstructor3250 {
             val p3250=hit3250.xyzPaperMm
             val other3250=xyzList3250.withIndex().filter{
                 it.index!=index3250&&
+                componentIds3250[it.index]==componentIds3250[index3250]&&
+                componentSizes3250[componentIds3250[index3250]]>=3&&
                 kotlin.math.abs(it.value[1]-p3250[1])<=3.0&&
                 kotlin.math.abs(it.value[0]-p3250[0])<=xRadius3250&&
                 kotlin.math.abs(it.value[0]-p3250[0])>=1.0&&
@@ -1731,6 +1781,9 @@ internal object Video3dEvidenceReconstructor3250 {
             examined3250.put(JSONObject()
                 .put("eyeImageSide",eye3250)
                 .put("sourceTrackIndex",hit3250.sourceTrackIndex)
+                .put("xyGroupId",componentIds3250[index3250])
+                .put("xyGroupObservedCount",
+                    componentSizes3250[componentIds3250[index3250]])
                 .put("xyzPaperMm",JSONArray().apply{
                     p3250.forEach{put(jsonNumber(it))}
                 })
@@ -1757,6 +1810,11 @@ internal object Video3dEvidenceReconstructor3250 {
             JSONObject()
                 .put("eyeImageSide",eye3250)
                 .put("source","REAL_GRID_TRIANGULATED_XYZ")
+                .put("selectionOrder","ORIGINAL_RGB_TEMPORAL_MASK_THEN_XY_GROUPS_THEN_LOCAL_Z")
+                .put("xyGroupLinkRadiusMm",xyNeighborRadius3250)
+                .put("xyStructuralGroups",structuralGroups3250)
+                .put("noGlobalContinuityRequirement",true)
+                .put("localZUsesOnlySameXYGroup",true)
                 .put("localHorizontalRows",rows3250)
                 .put("pointDecisions",examined3250)
                 .put("observedPointCount",hits3250.size)
