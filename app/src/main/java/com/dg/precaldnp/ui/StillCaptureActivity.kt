@@ -140,6 +140,7 @@ class StillCaptureActivity : ComponentActivity() {
     private var sweepLastTrack3250=0L
     private var sweepMotion3250=0f
     private var sweepTrackValid3250=false
+    private var sweepReason3250=""
     private val sweepTick3250=object:Runnable {
         override fun run() {
             if(sweepStart3250==0L||!precalVideo3dPending3250||
@@ -203,7 +204,7 @@ class StillCaptureActivity : ComponentActivity() {
         sweepPanel3250.y=preferred.coerceIn(top+8f*d,maxY)
     }
     private fun showSweep3250(){
-        sweepStart3250=0L;sweepLastTrack3250=0L;sweepMotion3250=0f;sweepTrackValid3250=false
+        sweepStart3250=0L;sweepLastTrack3250=0L;sweepMotion3250=0f;sweepTrackValid3250=false;sweepReason3250=""
         btnCapturar.visibility=View.INVISIBLE;sweepPanel3250.visibility=View.VISIBLE
         positionSweep3250()
         sweepPanel3250.bringToFront()
@@ -225,7 +226,11 @@ class StillCaptureActivity : ComponentActivity() {
             sweepLastTrack3250==0L -> "BUSCANDO A4"
             valid&&sweepMotion3250>=1f -> "QUIETO"
             valid -> "DESLIZÁ DE LADO"
-            else -> "RECUPERÁ LA GUÍA"
+            !fresh -> "RECUPERÁ EL A4"
+            sweepReason3250=="VERTICAL_DRIFT" -> "NO SUBAS NI BAJES"
+            sweepReason3250=="DISTANCE_DRIFT" -> "MISMA DISTANCIA"
+            sweepReason3250=="EXCESSIVE_CAMERA_ROTATION" -> "NO GIRES"
+            else -> "RECUPERÁ EL A4"
         }
         val color=when{
             precalVideo3dGuideComplete3250||(valid&&sweepMotion3250>=1f)->0xFF39D9A1.toInt()
@@ -1048,6 +1053,7 @@ class StillCaptureActivity : ComponentActivity() {
             sweepLastTrack3250=SystemClock.uptimeMillis()
             sweepMotion3250=update3250.progress3250
             sweepTrackValid3250=update3250.geometricValid3250
+            sweepReason3250=update3250.reason3250
             tvHint.text=when{
                 update3250.geometricValid3250&&update3250.progress3250>=1f ->
                     "Detené el desplazamiento. Mantené el teléfono quieto para confirmar."
@@ -1184,6 +1190,10 @@ class StillCaptureActivity : ComponentActivity() {
                                                     "freshA4GuideRequired=true")
                                                 resetCaptureGuide3250(true)
                                                 tvHint.text="Barrido completo. Volvé a centrar el círculo de 100 mm para la foto frontal"
+                                                sweepPanel3250.visibility=View.VISIBLE
+                                                sweepStatus3250.text="LISTO · CENTRÁ"
+                                                sweepDetail3250.text="Volvé al círculo central"
+                                                sweepPanel3250.bringToFront()
                                             } else {
                                                 // Explicit manual flow retains its original
                                                 // independent full-resolution photo geometry gate.
@@ -1233,6 +1243,7 @@ class StillCaptureActivity : ComponentActivity() {
             )
             return
         }
+        hideSweep3250()
         precalVideo3dReadyForStill3250=false
         Log.i(TAG, "PRECAL_DUAL_BURST3250 frontRequested manual=$manual3250 " +
             "guideReady=$captureReady3250 validity=INDEPENDENT_PHOTO_GEOMETRY_REQUIRED")
