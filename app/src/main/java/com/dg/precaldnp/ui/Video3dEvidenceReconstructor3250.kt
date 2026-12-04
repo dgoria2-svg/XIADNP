@@ -1910,11 +1910,37 @@ internal object Video3dEvidenceReconstructor3250 {
             }
         }
         val by=panorama3250.optDouble("bridgeYmm",Double.NaN)
-        val halfY=panorama3250.optDouble("yWindowHalfMm",8.0)
+        val halfY=panorama3250.optDouble("yWindowHalfMm",12.0)
         if(by.isFinite()){
             for(y in listOf(by-halfY,by,by+halfY))
                 Imgproc.line(out3250,paperPt3250(-90.0,y),paperPt3250(90.0,y),
                     Scalar(0.0,210.0,255.0),if(y==by)2 else 1)
+        }
+        // Draw the independent lower window using each measured FIL VBOX.
+        val lower=panorama3250.optJSONObject("lowerRimDepthAudit")
+        val lowerColor=Scalar(120.0,255.0,60.0)
+        for(side in 0..1){
+            val g=lower?.optJSONObject(if(side==0)"imageLeft" else "imageRight")?:continue
+            val bottom=g.optDouble("windowBottomYmm",Double.NaN)
+            if(bottom.isFinite()){
+                val x0=if(side==0)-90.0 else 0.0
+                val x1=if(side==0)0.0 else 90.0
+                Imgproc.line(out3250,paperPt3250(x0,bottom),paperPt3250(x1,bottom),lowerColor,2)
+            }
+            val chosen=g.optJSONObject("minimumCoherentGroup")?:continue
+            val pts=chosen.optJSONArray("points")?:JSONArray()
+            for(i in 0 until pts.length()){
+                val p=pts.optJSONObject(i)?:continue
+                Imgproc.circle(out3250,paperPt3250(p.optDouble("xMm"),p.optDouble("yMm")),8,lowerColor,2)
+            }
+            val x=chosen.optDouble("medianXmm",Double.NaN);val y=chosen.optDouble("medianYmm",Double.NaN)
+            val z=chosen.optDouble("medianZmm",Double.NaN)
+            if(x.isFinite()&&y.isFinite()&&z.isFinite()){
+                val pt=paperPt3250(x,y)
+                Imgproc.putText(out3250,"LOW "+(if(side==0)"L" else "R")+" |Z|="+
+                    String.format(java.util.Locale.US,"%.2f",abs(z))+" n="+chosen.optInt("count"),
+                    Point(pt.x-45,pt.y+22),Imgproc.FONT_HERSHEY_SIMPLEX,.48,lowerColor,2)
+            }
         }
         val nasalColor=if(panorama3250.optBoolean("bridgeBilateralCompatible",false))
             Scalar(255.0,0.0,255.0) else Scalar(0.0,140.0,255.0)
@@ -1957,7 +1983,7 @@ internal object Video3dEvidenceReconstructor3250 {
                 Imgproc.FONT_HERSHEY_SIMPLEX,.48,white,2)
         }
         Imgproc.putText(out3250,
-            "CYAN=XY LINKS MAGENTA=NASAL GROUPS WHITE=MIDPOINT ORANGE=REJECTED NASAL YELLOW=WINDOW/TEMPORALS",
+            "CYAN=XY LINKS MAGENTA=NASAL WHITE=MIDPOINT YELLOW=PANORAMA +/-12mm GREEN=LOWER DEPTH",
             Point(8.0,24.0),Imgproc.FONT_HERSHEY_SIMPLEX,0.40,
             org.opencv.core.Scalar(240.0,240.0,240.0),1)
         return out3250
@@ -1965,7 +1991,8 @@ internal object Video3dEvidenceReconstructor3250 {
 
     /** Dense actual XY support at the bridge defines a common Y corridor. */
     private fun bridgeWindowPanorama3250(
-        left:List<Hit>,right:List<Hit>,gate:Double,crosses:JSONObject
+        left:List<Hit>,right:List<Hit>,gate:Double,crosses:JSONObject,
+        sourceMask:Video3dControlledWindow3250.PrecalRgbEvidenceMask3250
     ):JSONObject {
         data class Sample(val side:Int,val hit:Hit){
             val x get()=hit.xyzPaperMm[0]
@@ -1976,15 +2003,17 @@ internal object Video3dEvidenceReconstructor3250 {
         val usable=all.filter{it.x.isFinite()&&it.y.isFinite()&&
             it.z.isFinite()&&gate.isFinite()&&it.z < -gate}
         val radius=8.0
-        val halfY=8.0
+        val halfY=12.0
         fun cells(g:List<Sample>)=g.map{
             kotlin.math.floor(it.x/2.0).toInt() to kotlin.math.floor(it.y/2.0).toInt()
         }.distinct().size
-        fun group(candidates:List<Sample>):List<Sample>{
-            // Spatial density is measured in XY first, not Z or a fixed row.
-            val groups=candidates.map{a->candidates.filter{b->hypot(a.x-b.x,a.y-b.y)<=radius}}
-            val best=groups.maxWithOrNull(compareBy<List<Sample>>({cells(it)},{it.size}))
-                ?:return emptyList()
+        fun neighborhoods(candidates:List<Sample>):List<List<Sample>> =
+            candidates.map{a->candidates.filter{b->hypot(a.x-b.x,a.y-b.y)<=radius}}
+        fun densest(candidates:List<Sample>):List<Sample> =
+            neighborhoods(candidates).maxWithOrNull(compareBy<List<Sample>>({cells(it)},{it.size}))
+                ?:emptyList()
+        fun coherent(best:List<Sample>):List<Sample>{
+            if(best.size<3||cells(best)<3)return emptyList()
             val z=median(best.map{it.z})
             val dispersion=mad(best.map{it.z})
             if(best.size<3||cells(best)<3||!dispersion.isFinite()||dispersion>1.5)
@@ -1992,6 +2021,7 @@ internal object Video3dEvidenceReconstructor3250 {
             val result=best.filter{abs(it.z-z)<=max(1.5,3.5*1.4826*dispersion)}
             return if(result.size>=3&&cells(result)>=3)result else emptyList()
         }
+        fun group(candidates:List<Sample>):List<Sample> = coherent(densest(candidates))
         fun stats(g:List<Sample>)=JSONObject()
             .put("count",g.size).put("independentXYCells",cells(g))
             .put("medianXmm",jsonNumber(median(g.map{it.x})))
@@ -2033,6 +2063,48 @@ internal object Video3dEvidenceReconstructor3250 {
         val lc=corridor.filter{it.side==0&&it.x<=-40.0}
         val rc=corridor.filter{it.side==1&&it.x>=45.0}
         val l=group(lc);val r=group(rc)
+        // Independent lower window: use the registered real FIL height in
+        // source-mask mm, never a constant 40mm or a fitted Z model.
+        // Negative Z points nearer the paper have smaller ABSOLUTE depth.
+        // This is a candidate depth, not yet physical thickness: paper
+        // contact and surface identity must be independently established.
+        fun lowerDepth(side:Int):JSONObject{
+            val contour=sourceMask.fittedFilContours3250.getOrNull(side)
+            val ppm=sourceMask.pxPerMm3250.toDouble()
+            val vbox=if(contour!=null&&contour.isNotEmpty()&&ppm.isFinite()&&ppm>0)
+                (contour.maxOf{it[1]}.toDouble()-contour.minOf{it[1]}.toDouble())/ppm
+                else Double.NaN
+            val height=if(vbox.isFinite())max(0.0,vbox-2*halfY) else Double.NaN
+            val top=if(by.isFinite())by+halfY else Double.NaN
+            val bottom=if(top.isFinite()&&height.isFinite()&&height>0)top+height else Double.NaN
+            val candidates=usable.filter{it.side==side&&bottom.isFinite()&&it.y>top&&it.y<=bottom}
+            val groups=neighborhoods(candidates).map{coherent(it)}.filter{it.isNotEmpty()}
+            val selected=groups.minWithOrNull(compareBy<List<Sample>>(
+                {abs(median(it.map{p->p.z}))},{-cells(it)},{-it.size}))?:emptyList()
+            val z=median(selected.map{it.z})
+            return JSONObject()
+                .put("status",when{
+                    !by.isFinite()->"NO_BILATERAL_BRIDGE_REFERENCE"
+                    !vbox.isFinite()->"NO_REGISTERED_FIL_VBOX"
+                    height<=0.0->"VBOX_NOT_GREATER_THAN_CENTRAL_WINDOW"
+                    !crosses.optBoolean("bothCrossesValidated",false)->"PAPER_CONTROL_NOT_VALIDATED"
+                    selected.isEmpty()->"NO_COHERENT_LOWER_GROUP"
+                    else->"OBSERVED_MINIMUM_COHERENT_ABSOLUTE_DEPTH"
+                })
+                .put("vboxSource","REGISTERED_REAL_FIL_Y_EXTENT_IN_SOURCE_MASK_MM")
+                .put("vboxMm",jsonNumber(vbox)).put("windowHeightMm",jsonNumber(height))
+                .put("windowTopYmm",jsonNumber(top)).put("windowBottomYmm",jsonNumber(bottom))
+                .put("candidateCount",candidates.size)
+                .put("minimumCoherentGroup",stats(selected))
+                .put("minimumCoherentAbsZmm",jsonNumber(if(crosses.optBoolean("bothCrossesValidated",false))abs(z) else Double.NaN))
+                .put("physicalThicknessVerified",false)
+        }
+        val lowerAudit=JSONObject()
+            .put("method","LOWER_WINDOW_VBOX_MINUS_24_MINIMUM_COHERENT_ABS_Z_PER_EYE")
+            .put("depthGateMm",jsonNumber(gate)).put("sameXYAndZCoherenceGates",true)
+            .put("isolatedMinimaAllowed",false).put("usedForPanorama",false)
+            .put("usedForVertexCorrection",false).put("physicalThicknessVerified",false)
+            .put("imageLeft",lowerDepth(0)).put("imageRight",lowerDepth(1))
         fun angle(g:List<Sample>):Double{
             if(bridge.isEmpty()||g.isEmpty())return Double.NaN
             val dx=abs(median(g.map{it.x})-bx)
@@ -2066,6 +2138,9 @@ internal object Video3dEvidenceReconstructor3250 {
             .put("groupRadiusMm",radius).put("minimumIndependentXYCells",3)
             .put("bridgeCentral",centralStats).put("bridgeYmm",jsonNumber(by)).put("yWindowHalfMm",halfY)
             .put("leftTemporal",stats(l)).put("rightTemporal",stats(r))
+            .put("leftTemporalDensestBeforeZGate",stats(densest(lc)))
+            .put("rightTemporalDensestBeforeZGate",stats(densest(rc)))
+            .put("lowerRimDepthAudit",lowerAudit)
             .put("leftApparentAngleDeg",jsonNumber(la)).put("rightApparentAngleDeg",jsonNumber(ra))
             .put("meanApparentAngleDeg",jsonNumber(if(la.isFinite()&&ra.isFinite())(la+ra)/2.0 else Double.NaN))
             .put("paperCrossesBothValidated",crosses.optBoolean("bothCrossesValidated",false))
@@ -3113,7 +3188,7 @@ internal object Video3dEvidenceReconstructor3250 {
             val gridXPanorama3250=bridgeWindowPanorama3250(
                 gridXSelected3250.getOrElse(0){emptyList()},
                 gridXSelected3250.getOrElse(1){emptyList()},
-                paperSeparationGateMm3250,crossDepth3250)
+                paperSeparationGateMm3250,crossDepth3250,evidenceMask3250)
             val gridXLeft3250=gridXPanorama3250.optDouble(
                 "leftApparentAngleDeg",Double.NaN)
             val gridXRight3250=gridXPanorama3250.optDouble(
@@ -3161,6 +3236,9 @@ internal object Video3dEvidenceReconstructor3250 {
                 .put("status",gridXStatus3250)
                 .put("notCalibratedForMetalThickness",true)
                 .put("metricAuthority",false))
+            val lowerDepthPath3250="diagnostics/precal_lower_rim_depth.json"
+            writeJson(zip3250,lowerDepthPath3250,gridXPanorama3250.getJSONObject("lowerRimDepthAudit"))
+            out.put("lowerRimDepthAuditPath",lowerDepthPath3250)
             val gridXImagePath3250=
                 "diagnostics/precal_grid_x_local_z_overlay.png"
             val gridXImage3250=renderGridXLocalZAudit3250(
