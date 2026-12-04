@@ -511,13 +511,16 @@ internal object WorkMaskPrecalMatch3250 {
         // Normal execution deliberately writes NO workmatch JSON/CSV/PNG.
         // Keep only the selected final ROI image and manual BOX session.
         Log.i(TAG,"phase=RESULT accepted=$metricAccepted reason=$finalReason elapsedMs=${SystemClock.elapsedRealtime()-start} annotated=$annotated")
-        val videoAnchor3250=if(metricAccepted&&fit.accepted&&pm.hadBothReal&&
-            panoramaAngle3250.isFinite()) runCatching {
+        // The video anchor must describe the actual winning still geometry.
+        // A flat still match is not a missing anchor; record its geometry
+        // explicitly without changing the accepted photographic pose.
+        val videoAnchor3250=if(metricAccepted&&fit.accepted&&pm.hadBothReal) runCatching {
             FaceVideoPhotoAnchor3250.build(
                 matchTemplate3250.fils.map{poly->poly.map{global(pose.map(it))}},
                 pm.pupilOdDet,pm.pupilOiDet,iris.eyePolysFineGlobal3250,
                 iris.browPolysFineGlobal3250,prior.workmatchPanoramaToken3250,
-                pose.mirror,fit.coverage.toDouble(),fit.supportedSectors)
+                pose.mirror,fit.coverage.toDouble(),fit.supportedSectors,
+                panoramaAngle3250.takeIf{it.isFinite()})
         }.onFailure{Log.w(TAG,"FACE_VIDEO_PHOTO_ANCHOR_UNAVAILABLE",it)}.getOrNull() else null
         return Result3250(metrics,annotated,metricAccepted,finalReason,manualSnapshot,
             vertex.odMm3250,vertex.oiMm3250,trainingExportPath3250,matchDebugPath3250,
@@ -617,23 +620,32 @@ internal object WorkMaskPrecalMatch3250 {
     // Only used by the experimental FACE ZIP; never changes the still pose.
     fun faceVideoTemplate3250(ctx:Context,prior:PrecalFrontalPrior3250,
         flatFil:FilContourBuilder3250.ContourMm3250):FaceVideoRimMatch3250.Template3250? {
-        val angle=panoramaForMatch3250(
-            readPanorama3250(ctx,prior.workmatchPanoramaToken3250),prior.workmatchPanoramaToken3250)
-        if(!angle.isFinite())return null
+        // Video-only experiment uses the new, qualified same-capture
+        // panorama, not the legacy record reserved for still matching.
+        val record=readPanorama3250(ctx,prior.workmatchPanoramaToken3250,
+            "precalExperimentalPanorama")
+        val angle=if(record?.optBoolean("angleCalculated",false)==true &&
+            record.optString("source")=="EXPERIMENTAL_BRIDGE_Y_WINDOW_TEMPORAL_XYZ_CONTINUITY")
+            record.optDouble("meanAngleDeg",Double.NaN) else Double.NaN
+        val valid=angle.isFinite()&&angle>=0.0&&angle<90.0
+        Log.i(TAG,"phase=FACE_VIDEO_PANORAMA_INPUT token=${prior.workmatchPanoramaToken3250} "+
+            "angleDeg=$angle valid=$valid source=PRECAL_XYZ_CONTINUITY stillPoseUnchanged=true fallback=false")
+        if(!valid)return null
         val projected=projectPanoramaForMatch3250(template3250(prior,flatFil),
             angle,prior.pxPerMm3250)
         return FaceVideoRimMatch3250.template3250(projected.fils,prior.pxPerMm3250,
             angle,prior.workmatchPanoramaToken3250)
     }
 
-    private fun readPanorama3250(ctx:Context,token3250:String?):org.json.JSONObject? {
+    private fun readPanorama3250(ctx:Context,token3250:String?,
+        recordKey3250:String="panoramicBridgeApex"):org.json.JSONObject? {
         val raw3250=token3250?.let {
             ctx.getSharedPreferences(Video3dControlledWindow3250.PRECAL_RESULTS_PREFS3250,
                 Context.MODE_PRIVATE).getString(
                 Video3dControlledWindow3250.PRECAL_RESULTS_KEY_PREFIX3250+it,null)
         }
         return raw3250?.let {
-            runCatching { org.json.JSONObject(it).optJSONObject("panoramicBridgeApex") }.getOrNull()
+            runCatching { org.json.JSONObject(it).optJSONObject(recordKey3250) }.getOrNull()
         }
     }
 

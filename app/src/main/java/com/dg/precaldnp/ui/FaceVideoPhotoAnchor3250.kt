@@ -15,7 +15,8 @@ object FaceVideoPhotoAnchor3250 {
     data class V(val x:Double,val y:Double)
     data class Sample(val p:V,val n:V,val source:Int,val sector:Int,val vertex:Int)
     data class Reference(val samples:List<Sample>,val veto:List<List<V>>,
-        val token:String?,val mirror:Boolean,val coverage:Double,val sectors:List<Int>)
+        val token:String?,val mirror:Boolean,val coverage:Double,val sectors:List<Int>,
+        val stillPanoramaDeg:Double?=null)
     private data class Basis(val mid:V,val span:Double,val c:Double,val s:Double) {
         fun normalize(p:V):V {
             val x=p.x-mid.x;val y=p.y-mid.y
@@ -31,7 +32,8 @@ object FaceVideoPhotoAnchor3250 {
         return Basis(V((l.x+r.x)/2,(l.y+r.y)/2),span,dx/span,dy/span)
     }
     fun build(fils:List<List<PointF>>,p1:PointF,p2:PointF,eyes:List<List<PointF>>,
-        brows:List<List<PointF>>,token:String?,mirror:Boolean,coverage:Double,sectors:List<Int>):Reference? {
+        brows:List<List<PointF>>,token:String?,mirror:Boolean,coverage:Double,sectors:List<Int>,
+        stillPanoramaDeg:Double?=null):Reference? {
         if(token==null||coverage<.45||sectors.size!=2||sectors.any{it<6}||fils.size!=2)return null
         val b=basis(V(p1.x.toDouble(),p1.y.toDouble()),V(p2.x.toDouble(),p2.y.toDouble()))?:return null
         fun norm(p:PointF)=b.normalize(V(p.x.toDouble(),p.y.toDouble()))
@@ -55,7 +57,7 @@ object FaceVideoPhotoAnchor3250 {
             }
         }
         val veto=(eyes+brows).filter{it.size>=3&&it.all{p->p.x.isFinite()&&p.y.isFinite()}}.map{it.map(::norm)}
-        return Reference(result,veto,token,mirror,coverage,sectors.toList())
+        return Reference(result,veto,token,mirror,coverage,sectors.toList(),stillPanoramaDeg)
     }
 
     private data class Frame(val index:Int,val basis:Basis,val delta:Long)
@@ -144,6 +146,8 @@ object FaceVideoPhotoAnchor3250 {
         if(!session.illuminationCompleted3250)return out.put("status","INCOMPLETE_ILLUMINATION")
         out.put("precalToken",r.token).put("stillMirror",r.mirror).put("stillCoverage",r.coverage)
             .put("stillSectors",JSONArray(r.sectors)).put("anatomicalVetoPolygons",r.veto.size)
+            .put("stillGeometry",if(r.stillPanoramaDeg!=null)"WINNING_PANORAMA_PROJECTED_FIL" else "WINNING_FLAT_FIL")
+            .put("stillPanoramaDeg",r.stillPanoramaDeg?:JSONObject.NULL)
             .put("anatomicalVetoSource","STILL_LANDMARKS_TRANSFERRED_BY_IRIS_SIMILARITY")
             .put("edgeExtractor","SHARED_STILL_RGB_DIZENZO").put("noIndependentPoseFit",true).put("registration","IRIS_SIMILARITY_NOT_VERIFIED_CAMERA_HOMOGRAPHY")
         val fs=ArrayList<Frame>()
