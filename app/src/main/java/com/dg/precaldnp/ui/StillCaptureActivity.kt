@@ -149,36 +149,67 @@ class StillCaptureActivity : ComponentActivity() {
         }
     }
     private fun setupSweepUi3250(){
-        val parent=btnCapturar.parent as LinearLayout
-        val slot=FrameLayout(this)
-        val index=parent.indexOfChild(btnCapturar)
-        val old=btnCapturar.layoutParams
-        parent.removeView(btnCapturar)
-        parent.addView(slot,index,LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,old.height))
-        slot.addView(btnCapturar,FrameLayout.LayoutParams(old.width,old.height,Gravity.CENTER))
+        val root=findViewById<androidx.constraintlayout.widget.ConstraintLayout>(R.id.root)
+        val density=resources.displayMetrics.density
+        fun dp(v:Int)=(v*density).toInt()
         sweepPanel3250=LinearLayout(this).apply{
-            orientation=LinearLayout.VERTICAL;gravity=Gravity.CENTER;visibility=View.GONE
+            orientation=LinearLayout.VERTICAL
+            gravity=Gravity.CENTER
+            visibility=View.GONE
+            setPadding(dp(12),dp(8),dp(12),dp(8))
+            background=android.graphics.drawable.GradientDrawable().apply{
+                setColor(0xED101820.toInt());cornerRadius=dp(12).toFloat()
+            }
+            elevation=dp(6).toFloat()
+            isClickable=false;isFocusable=false
         }
         fun label(sp:Float)=TextView(this).apply{
-            textSize=sp;gravity=Gravity.CENTER;setTextColor(android.graphics.Color.WHITE)
+            textSize=sp;gravity=Gravity.CENTER
+            setTextColor(android.graphics.Color.WHITE)
+            maxLines=1
         }
-        sweepStatus3250=label(15f);sweepDetail3250=label(12f)
+        sweepStatus3250=label(22f).apply{
+            typeface=android.graphics.Typeface.DEFAULT_BOLD
+        }
+        sweepDetail3250=label(14f)
         sweepBar3250=ProgressBar(this,null,android.R.attr.progressBarStyleHorizontal).apply{
             max=100;isIndeterminate=false
-            progressTintList=android.content.res.ColorStateList.valueOf(0xff39d9a1.toInt())
+            progressTintList=android.content.res.ColorStateList.valueOf(0xFFFFB547.toInt())
+            progressBackgroundTintList=android.content.res.ColorStateList.valueOf(0xFF4B5563.toInt())
             contentDescription="Progreso del barrido"
         }
         sweepPanel3250.addView(sweepStatus3250)
         sweepPanel3250.addView(sweepBar3250,LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT,(12*resources.displayMetrics.density).toInt()))
+            ViewGroup.LayoutParams.MATCH_PARENT,dp(16)).apply{topMargin=dp(4);bottomMargin=dp(4)})
         sweepPanel3250.addView(sweepDetail3250)
-        slot.addView(sweepPanel3250,FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,ViewGroup.LayoutParams.MATCH_PARENT))
+        val lp=androidx.constraintlayout.widget.ConstraintLayout.LayoutParams(0,dp(100)).apply{
+            startToStart=0;endToEnd=0;topToTop=0
+            marginStart=dp(16);marginEnd=dp(16)
+        }
+        root.addView(sweepPanel3250,lp)
+    }
+    // Anchor immediately above the observed rings, or below when space is
+    // insufficient. Leave the panel visible at its last position if tracking is lost.
+    private fun positionSweep3250(markerY:Float?=null){
+        val d=resources.displayMetrics.density
+        val panelH=100f*d
+        val top=overlay.top.toFloat()
+        val maxY=(overlay.bottom-panelH-8f*d).coerceAtLeast(top+8f*d)
+        val ringY=markerY?.takeIf{it.isFinite()}?.let{top+it}
+        val preferred=if(ringY!=null){
+            val above=ringY-28f*d-panelH
+            if(above>=top+8f*d)above else ringY+28f*d
+        }else top+overlay.height*.20f
+        sweepPanel3250.y=preferred.coerceIn(top+8f*d,maxY)
     }
     private fun showSweep3250(){
         sweepStart3250=0L;sweepLastTrack3250=0L;sweepMotion3250=0f;sweepTrackValid3250=false
         btnCapturar.visibility=View.INVISIBLE;sweepPanel3250.visibility=View.VISIBLE
-        sweepBar3250.progress=0;sweepStatus3250.text="PREPARANDO BARRIDO"
-        sweepStatus3250.setTextColor(android.graphics.Color.WHITE)
+        positionSweep3250()
+        sweepPanel3250.bringToFront()
+        sweepBar3250.progress=0;sweepStatus3250.text="ESPERÁ"
+        sweepStatus3250.setTextColor(0xFFFFB547.toInt())
+        sweepBar3250.progressTintList=android.content.res.ColorStateList.valueOf(0xFFFFB547.toInt())
         sweepDetail3250.text="Mantené el teléfono quieto"
     }
     private fun refreshSweep3250(){
@@ -190,15 +221,20 @@ class StillCaptureActivity : ComponentActivity() {
         val fresh=sweepLastTrack3250>0L&&now-sweepLastTrack3250<=1000L
         val valid=fresh&&sweepTrackValid3250
         sweepStatus3250.text=when{
-            precalVideo3dGuideComplete3250 -> "BARRIDO VALIDADO · QUIETO"
-            sweepLastTrack3250==0L -> "GRABANDO · BUSCANDO A4"
-            valid&&sweepMotion3250>=1f -> "GRABANDO · CONFIRMANDO"
-            valid -> "GRABANDO · SEGUIMIENTO OK"
-            else -> "GRABANDO · REVISÁ GUÍA"
+            precalVideo3dGuideComplete3250 -> "QUIETO"
+            sweepLastTrack3250==0L -> "BUSCANDO A4"
+            valid&&sweepMotion3250>=1f -> "QUIETO"
+            valid -> "DESLIZÁ DE LADO"
+            else -> "RECUPERÁ LA GUÍA"
         }
-        sweepStatus3250.setTextColor(android.graphics.Color.parseColor(
-            if(valid||precalVideo3dGuideComplete3250)"#39D9A1" else "#FFD166"))
-        sweepDetail3250.text="Límite %.1f s · %d/%d vistas · %d %%".format(
+        val color=when{
+            precalVideo3dGuideComplete3250||(valid&&sweepMotion3250>=1f)->0xFF39D9A1.toInt()
+            valid->0xFFFFB547.toInt()
+            else->0xFFFF6666.toInt()
+        }
+        sweepStatus3250.setTextColor(color)
+        sweepBar3250.progressTintList=android.content.res.ColorStateList.valueOf(color)
+        sweepDetail3250.text="%.1f s máx. · %d/%d vistas · %d %%".format(
             java.util.Locale.getDefault(),remaining/1000.0,frames,minPrecalVideo3dFrames3250,sweepBar3250.progress)
         if(precalVideo3dGuideComplete3250)tvHint.text="Desplazamiento validado. Mantené el teléfono quieto hasta terminar."
         else if(!fresh)tvHint.text="Mantené visibles los cuatro cuadrados A4. Esperá el seguimiento."
@@ -210,8 +246,9 @@ class StillCaptureActivity : ComponentActivity() {
     }
     private fun finishSweepUi3250(ok:Boolean,frames:Int){
         tvHint.removeCallbacks(sweepTick3250)
-        sweepStatus3250.text=if(ok)"BARRIDO COMPLETO" else "BARRIDO INCOMPLETO"
+        sweepStatus3250.text=if(ok)"LISTO" else "INCOMPLETO"
         sweepStatus3250.setTextColor(android.graphics.Color.parseColor(if(ok)"#39D9A1" else "#FFD166"))
+        sweepBar3250.progressTintList=android.content.res.ColorStateList.valueOf(if(ok)0xFF39D9A1.toInt() else 0xFFFF6666.toInt())
         if(ok)sweepBar3250.progress=100
         sweepDetail3250.text="$frames vistas · finalizando iluminación"
         tvHint.text=if(ok)"Listo. No sigas moviendo el teléfono." else "Barrido incompleto."
@@ -1024,6 +1061,7 @@ class StillCaptureActivity : ComponentActivity() {
             if(sensorPoints3250!=null && sensorToView3250!=null) {
                 val points3250=sensorPoints3250.copyOf()
                 sensorToView3250.mapPoints(points3250)
+                if(points3250.size>=2)positionSweep3250(if(points3250.size>=4)minOf(points3250[1],points3250[3]) else points3250[1])
                 when(points3250.size) {
                     4 -> overlay.setLateralMotionGuide3250(
                         points3250[0],points3250[1],points3250[2],points3250[3],
@@ -1036,6 +1074,7 @@ class StillCaptureActivity : ComponentActivity() {
             } else overlay.clearLateralMotionGuide3250()
             if(update3250.completed3250) {
                 precalVideo3dGuideComplete3250=true
+                refreshSweep3250()
                 val samples3250=precalVideo3dWindow3250.capturedPrecalFrameCount3250()
                 if(samples3250<minPrecalVideo3dFrames3250) {
                     tvHint.text="Barrido validado. Mantené el teléfono quieto. Vistas: "+
