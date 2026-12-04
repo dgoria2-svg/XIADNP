@@ -192,15 +192,17 @@ class StillCaptureActivity : ComponentActivity() {
         sweepStatus3250.text=when{
             precalVideo3dGuideComplete3250 -> "BARRIDO VALIDADO · QUIETO"
             sweepLastTrack3250==0L -> "GRABANDO · BUSCANDO A4"
+            valid&&sweepMotion3250>=1f -> "GRABANDO · CONFIRMANDO"
             valid -> "GRABANDO · SEGUIMIENTO OK"
             else -> "GRABANDO · REVISÁ GUÍA"
         }
         sweepStatus3250.setTextColor(android.graphics.Color.parseColor(
             if(valid||precalVideo3dGuideComplete3250)"#39D9A1" else "#FFD166"))
-        sweepDetail3250.text="%.1f s restantes · %d/%d vistas · %d %%".format(
+        sweepDetail3250.text="Límite %.1f s · %d/%d vistas · %d %%".format(
             java.util.Locale.getDefault(),remaining/1000.0,frames,minPrecalVideo3dFrames3250,sweepBar3250.progress)
         if(precalVideo3dGuideComplete3250)tvHint.text="Desplazamiento validado. Mantené el teléfono quieto hasta terminar."
         else if(!fresh)tvHint.text="Mantené visibles los cuatro cuadrados A4. Esperá el seguimiento."
+        else if(valid&&sweepMotion3250>=1f)tvHint.text="Detené el desplazamiento. Mantené el teléfono quieto para confirmar."
     }
     private fun hideSweep3250(){
         tvHint.removeCallbacks(sweepTick3250);sweepStart3250=0L
@@ -1009,10 +1011,15 @@ class StillCaptureActivity : ComponentActivity() {
             sweepLastTrack3250=SystemClock.uptimeMillis()
             sweepMotion3250=update3250.progress3250
             sweepTrackValid3250=update3250.geometricValid3250
-            tvHint.text=if(update3250.geometricValid3250&&update3250.progress3250<1f)
-                "Deslizá lentamente el teléfono hacia un solo lado, sin girarlo. "+
-                    "%.0f %% del desplazamiento".format(update3250.progress3250*100)
-                else update3250.message3250
+            tvHint.text=when{
+                update3250.geometricValid3250&&update3250.progress3250>=1f ->
+                    "Detené el desplazamiento. Mantené el teléfono quieto para confirmar."
+                update3250.geometricValid3250 ->
+                    "Deslizá lentamente el teléfono hacia un solo lado, sin girarlo. "+
+                        "%.0f %% del desplazamiento".format(update3250.progress3250*100)
+                else -> update3250.message3250
+            }
+            refreshSweep3250()
             val sensorToView3250=previewView.sensorToViewTransform
             if(sensorPoints3250!=null && sensorToView3250!=null) {
                 val points3250=sensorPoints3250.copyOf()
@@ -1137,7 +1144,7 @@ class StillCaptureActivity : ComponentActivity() {
                                                     "stage=PRECAL_REFRAME_AFTER_GUIDED_SWEEP "+
                                                     "freshA4GuideRequired=true")
                                                 resetCaptureGuide3250(true)
-                                                tvHint.text="Volvé a centrar el círculo de 100 mm para la foto frontal"
+                                                tvHint.text="Barrido completo. Volvé a centrar el círculo de 100 mm para la foto frontal"
                                             } else {
                                                 // Explicit manual flow retains its original
                                                 // independent full-resolution photo geometry gate.
