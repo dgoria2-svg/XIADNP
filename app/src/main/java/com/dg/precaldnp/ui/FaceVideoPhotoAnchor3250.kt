@@ -77,8 +77,8 @@ object FaceVideoPhotoAnchor3250 {
         init {
             val eq=Mat();val gx=Mat();val gy=Mat()
             val clahe=Imgproc.createCLAHE(2.0,Size(8.0,8.0))
-            try{clahe.apply(g,eq);Imgproc.Scharr(eq,gx,CvType.CV_32F,1.0,0.0)
-                Imgproc.Scharr(eq,gy,CvType.CV_32F,0.0,1.0);gx.get(0,0,dx);gy.get(0,0,dy)
+            try{clahe.apply(g,eq);Imgproc.Scharr(eq,gx,CvType.CV_32F,1,0)
+                Imgproc.Scharr(eq,gy,CvType.CV_32F,0,1);gx.get(0,0,dx);gy.get(0,0,dy)
             }finally{eq.release();gx.release();gy.release();clahe.collectGarbage()}
         }
         fun pick(s:Sample,f:Frame,ref:Reference,center:V,radius:Double,guide:V,maxGuide:Double):Hit?{
