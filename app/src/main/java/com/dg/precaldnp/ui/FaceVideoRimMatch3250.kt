@@ -55,10 +55,10 @@ internal object FaceVideoRimMatch3250 {
     }
 
     fun analyze3250(session:Video3dControlledWindow3250.Session3250,gray:List<Mat>,
-        edges:List<Mat>,writePng:(String,Mat)->Unit):JSONObject {
+        edges:List<Mat>,angles:List<FloatArray>,writePng:(String,Mat)->Unit):JSONObject {
         val out=JSONObject().put("method","FACE_STATIC_PROJECTED_FIL_16_SECTOR_OBSERVED_EDGE_GRID")
             .put("metricAuthority",false).put("physicalRimIdentityConfirmed",false)
-            .put("movementRequired",false).put("officialMeasurementsChanged",false)
+            .put("edgeExtractor","SHARED_STILL_RGB_DIZENZO").put("movementRequired",false).put("officialMeasurementsChanged",false)
         val t=session.faceRimTemplate3250
             ?:return out.put("status","NO_VALID_SAME_CAPTURE_PRECAL_TEMPLATE")
         if(!session.illuminationCompleted3250)return out.put("status","INCOMPLETE_ILLUMINATION")
@@ -94,18 +94,15 @@ internal object FaceVideoRimMatch3250 {
             val radius=2.0*pixelFactor
             val cell=max(2,(3.0*pixelFactor).roundToInt())
             val w=e.cols();val h=e.rows()
-            val inverted=Mat();val dt=Mat();val equal=Mat();val gx=Mat();val gy=Mat()
-            val clahe=Imgproc.createCLAHE(2.0,Size(8.0,8.0))
+            val inverted=Mat();val dt=Mat()
+            val direction=angles[i]
+            if(direction.size!=w*h||Core.countNonZero(e)==0){inverted.release();dt.release();continue}
             try {
                 Core.bitwise_not(e,inverted)
                 Imgproc.distanceTransform(inverted,dt,Imgproc.DIST_L2,5)
-                clahe.apply(g,equal)
-                Imgproc.Scharr(equal,gx,CvType.CV_32F,1,0)
-                Imgproc.Scharr(equal,gy,CvType.CV_32F,0,1)
-                val distances=FloatArray(w*h);dt.get(0,0,distances)
+                 val distances=FloatArray(w*h);dt.get(0,0,distances)
                 val edge=ByteArray(w*h);e.get(0,0,edge)
-                val gradX=FloatArray(w*h);gx.get(0,0,gradX)
-                val gradY=FloatArray(w*h);gy.get(0,0,gradY)
+ 
                 val rotated=t.samples.map{s->s.copy(x=co*s.x-si*s.y,y=si*s.x+co*s.y,
                     nx=co*s.nx-si*s.ny,ny=si*s.nx+co*s.ny)}
                 fun score(scale:Double,x:Double,y:Double):Double {
@@ -140,9 +137,8 @@ internal object FaceVideoRimMatch3250 {
                             if(edge[idx].toInt()==0)continue
                             val d=hypot(x-p.x,y-p.y)
                             if(d>radius)continue
-                            val mag=hypot(gradX[idx].toDouble(),gradY[idx].toDouble())
-                            if(mag<=1e-6)continue
-                            val alignment=abs((gradX[idx]*s.nx+gradY[idx]*s.ny)/mag)
+                            val rad=Math.toRadians(direction[idx].toDouble())
+                            val alignment=abs(cos(rad)*s.nx+sin(rad)*s.ny)
                             if(alignment<.65)continue
                             val cost=d+.6*(1-alignment)
                             if(candidate==null||cost<candidate.cost)
@@ -203,7 +199,7 @@ internal object FaceVideoRimMatch3250 {
                     .put("sectorIndependentPoints",JSONArray().apply{independent.forEach{put(it)}})
                     .put("overlayPath",path).put("points",points))
                 Log.i("FACE_RIM_2D3250","frame=$i score=${best.score} points=${observed.size} metricAuthority=false")
-            } finally {inverted.release();dt.release();equal.release();gx.release();gy.release();clahe.collectGarbage()}
+            } finally {inverted.release();dt.release()}
         }
         return out.put("frames",reports).put("framesAnalyzed",reports.length())
             .put("status",if(reports.length()>0)"OBSERVED_2D_RIM_CANDIDATES" else "NO_SYNCHRONIZED_VALID_FRAME")

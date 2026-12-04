@@ -295,27 +295,96 @@ internal object PrecalVideo3dRgbEvidenceSeeds3250 {
             allowed3250.get(y3250,x3250)[0]>0.0
     }
 
+    fun nativeSupport3250(image:Mat,globalEdges:Mat,
+        mask:Video3dControlledWindow3250.PrecalRgbEvidenceMask3250,side:Int,
+        localTemporal:Boolean,project:(Double,Double,Double)->Point?):Mat {
+        val allowed=allowedForView3250(image,mask,side,project)
+        val result=Mat();val pts=MatOfPoint()
+        try{
+            Core.bitwise_and(globalEdges,allowed,result)
+            val before=Core.countNonZero(result)
+            if(localTemporal&&Core.countNonZero(allowed)>0){
+                Core.findNonZero(allowed,pts)
+                val bounds=Imgproc.boundingRect(pts)
+                // Outer half of the observed projected eye mask, with 4px context.
+                val split=bounds.x+bounds.width/2
+                val l=if(side==0)bounds.x else split
+                val r=if(side==0)split else bounds.x+bounds.width
+                val x0=maxOf(0,l-4);val x1=minOf(image.cols(),r+4)
+                val y0=maxOf(0,bounds.y-4);val y1=minOf(image.rows(),bounds.y+bounds.height+4)
+                if(x1-x0>=5&&y1-y0>=5&&r>l){
+                    val rect=org.opencv.core.Rect(x0,y0,x1-x0,y1-y0)
+                    val roi=image.submat(rect)
+                    try{
+                        val local=com.dg.precaldnp.vision.JugoprexFirstCaptureCoreEdgeMap3250.buildFromGrayMat3250(roi)
+                        val support=ByteArray(image.rows()*image.cols())
+                        for(y in bounds.y until bounds.y+bounds.height)for(x in l until r){
+                            val i=(y-y0)*rect.width+x-x0
+                            if(local[i].toInt()!=0)support[y*image.cols()+x]=255.toByte()
+                        }
+                        val extra=Mat(image.rows(),image.cols(),CvType.CV_8UC1)
+                        try{extra.put(0,0,support);Core.bitwise_and(extra,allowed,extra);Core.bitwise_or(result,extra,result)}
+                        finally{extra.release()}
+                    }finally{roi.release()}
+                }
+            }
+            android.util.Log.i("PRECAL_NATIVE_EDGE3250","side=$side localTemporal=$localTemporal globalSupport=$before recovered=${Core.countNonZero(result)-before} method=JUGOPREX_SOBEL")
+            return result
+        }catch(t:Throwable){result.release();throw t}
+        finally{allowed.release();pts.release()}
+    }
+
     fun observe3250(
         image3250:Mat,
         mask3250:Video3dControlledWindow3250.PrecalRgbEvidenceMask3250,
         selectOnGrid3250:Boolean=false,
+        nativeEdges3250:Mat?=null,
+        nativePerEye3250:List<Mat>?=null,
         projectA43250:(Double,Double,Double)->Point?
     ):List<Eye3250> {
         return (0..1).map { side3250 ->
             val allowed3250=allowedForView3250(
                 image3250,mask3250,side3250,projectA43250)
             val candidates3250=MatOfPoint()
+            val search=Mat();val kernel=Imgproc.getStructuringElement(Imgproc.MORPH_ELLIPSE,Size(3.0,3.0))
             try {
-                if(Core.countNonZero(allowed3250)>0) {
-                    Imgproc.goodFeaturesToTrack(
-                        image3250,candidates3250,if(selectOnGrid3250)360 else 180,
-                        0.008,if(selectOnGrid3250)3.0 else 7.0,allowed3250)
+                val native=nativePerEye3250?.get(side3250)?:nativeEdges3250
+                if(native!=null){
+                    Imgproc.dilate(native,search,kernel)
+                    Core.bitwise_and(search,allowed3250,search)
+                }else allowed3250.copyTo(search)
+                val measured=ArrayList<Point>()
+                if(Core.countNonZero(search)>0) {
+                    if(selectOnGrid3250){
+                        val cx=projectA43250(if(side3250==0)-32.5 else 32.5,138.195,0.0)
+                        require(cx!=null){"PRECAL_NATIVE_SECTOR_CENTER_UNAVAILABLE"}
+                        val w=search.cols();val h=search.rows()
+                        val input=ByteArray(w*h);search.get(0,0,input)
+                        val sectors=ByteArray(input.size){i->
+                            if(input[i].toInt()==0)(-1).toByte()
+                            else (((kotlin.math.atan2(i/w-cx.y,i%w-cx.x)+Math.PI)/(2*Math.PI))*8).toInt().coerceIn(0,7).toByte()
+                        }
+                        val sectorMask=Mat(h,w,CvType.CV_8UC1)
+                        try{
+                            for(sec in 0 until 8){
+                                sectorMask.put(0,0,ByteArray(input.size){if(sectors[it].toInt()==sec)255.toByte() else 0})
+                                if(Core.countNonZero(sectorMask)==0)continue
+                                Imgproc.goodFeaturesToTrack(image3250,candidates3250,45,.008,3.0,sectorMask)
+                                for(p in candidates3250.toArray()){
+                                    if(measured.none{hypot(it.x-p.x,it.y-p.y)<3.0})measured.add(p)
+                                }
+                            }
+                        }finally{sectorMask.release()}
+                    }else{
+                        Imgproc.goodFeaturesToTrack(image3250,candidates3250,180,.008,7.0,search)
+                        measured.addAll(candidates3250.toArray())
+                    }
                 }
                 // Experimental dense grid: every row is PARALLEL to the
                 // 65 mm line between the printed crosses in A4 coordinates.
                 // Its projections at multiple Z values are SEARCH LINES ONLY.
                 // Actual RGB corners remain the ONLY points eligible for LK.
-                val measured3250=candidates3250.toArray().toList()
+                val measured3250=measured.toList()
                 val assigned3250=if(selectOnGrid3250)
                     pickObservedCornersOnHorizontalGrid3250(
                          measured3250,mask3250,side3250,projectA43250)
@@ -347,7 +416,7 @@ internal object PrecalVideo3dRgbEvidenceSeeds3250 {
                     sourcePixelCount3250,Core.countNonZero(allowed3250),
                     horizontalRows3250)
             } finally {
-                allowed3250.release();candidates3250.release()
+                allowed3250.release();candidates3250.release();search.release();kernel.release()
             }
         }
     }

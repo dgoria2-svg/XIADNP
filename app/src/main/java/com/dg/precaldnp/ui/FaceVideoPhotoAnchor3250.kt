@@ -70,17 +70,10 @@ object FaceVideoPhotoAnchor3250 {
         }
         return yes
     }
-    private class Evidence(g:Mat,e:Mat){
+    private class Evidence(e:Mat,val angles:FloatArray){
         val w=e.cols();val h=e.rows()
         val edge=ByteArray(w*h).also{e.get(0,0,it)}
-        val dx=FloatArray(w*h);val dy=FloatArray(w*h)
-        init {
-            val eq=Mat();val gx=Mat();val gy=Mat()
-            val clahe=Imgproc.createCLAHE(2.0,Size(8.0,8.0))
-            try{clahe.apply(g,eq);Imgproc.Scharr(eq,gx,CvType.CV_32F,1,0)
-                Imgproc.Scharr(eq,gy,CvType.CV_32F,0,1);gx.get(0,0,dx);gy.get(0,0,dy)
-            }finally{eq.release();gx.release();gy.release();clahe.collectGarbage()}
-        }
+        init {require(angles.size==w*h)}
         fun pick(s:Sample,f:Frame,ref:Reference,center:V,radius:Double,guide:V,maxGuide:Double):Hit?{
             val n=f.basis.normal(s.n);var best:Hit?=null;var cost=Double.POSITIVE_INFINITY
             val reach=ceil(radius).toInt()
@@ -91,9 +84,8 @@ object FaceVideoPhotoAnchor3250 {
                     val d=hypot(p.x-center.x,p.y-center.y)
                     if(d>radius||hypot(p.x-guide.x,p.y-guide.y)>maxGuide)continue
                     if(ref.veto.any{inside(f.basis.normalize(p),it)})continue
-                    val mag=hypot(dx[i].toDouble(),dy[i].toDouble())
-                    if(mag<=1e-6)continue
-                    val agree=abs((dx[i]*n.x+dy[i]*n.y)/mag)
+                    val rad=Math.toRadians(angles[i].toDouble())
+                    val agree=abs(cos(rad)*n.x+sin(rad)*n.y)
                     if(agree<.65)continue
                     val v=d+.6*(1-agree)
                     if(v<cost){cost=v;best=Hit(s,p,guide,hypot(p.x-guide.x,p.y-guide.y),agree)}
@@ -144,7 +136,7 @@ object FaceVideoPhotoAnchor3250 {
         return path
     }
     internal fun analyze(session:Video3dControlledWindow3250.Session3250,gray:List<Mat>,
-        edges:List<Mat>,write:(String,Mat)->Unit):JSONObject{
+        edges:List<Mat>,angles:List<FloatArray>,write:(String,Mat)->Unit):JSONObject{
         val out=JSONObject().put("method","WINNING_STILL_IRIS_BASIS_SINGLE_ANCHOR_LK_FB_EDGE")
             .put("metricAuthority",false).put("physicalIdentityConfirmed",false)
             .put("anatomicalSideAuthority",false).put("officialMeasurementsChanged",false)
@@ -153,7 +145,7 @@ object FaceVideoPhotoAnchor3250 {
         out.put("precalToken",r.token).put("stillMirror",r.mirror).put("stillCoverage",r.coverage)
             .put("stillSectors",JSONArray(r.sectors)).put("anatomicalVetoPolygons",r.veto.size)
             .put("anatomicalVetoSource","STILL_LANDMARKS_TRANSFERRED_BY_IRIS_SIMILARITY")
-            .put("noIndependentPoseFit",true).put("registration","IRIS_SIMILARITY_NOT_VERIFIED_CAMERA_HOMOGRAPHY")
+            .put("edgeExtractor","SHARED_STILL_RGB_DIZENZO").put("noIndependentPoseFit",true).put("registration","IRIS_SIMILARITY_NOT_VERIFIED_CAMERA_HOMOGRAPHY")
         val fs=ArrayList<Frame>()
         for(i in session.frames3250.indices){
             val f=session.frames3250[i]
@@ -167,7 +159,7 @@ object FaceVideoPhotoAnchor3250 {
             fs.add(Frame(i,basis,dt))
         }
         val candidates=fs.map{f->
-            val ev=Evidence(gray[f.index],edges[f.index])
+            val ev=Evidence(edges[f.index],angles[f.index])
             val radius=(f.basis.span/46*1.5).coerceIn(1.0,3.0)
             val hs=independent(r.samples.mapNotNull{s->
                 val p=f.basis.map(s.p);ev.pick(s,f,r,p,radius,p,radius)
@@ -189,7 +181,7 @@ object FaceVideoPhotoAnchor3250 {
         for(f in fs){
             val radius=(f.basis.span/46*1.5).coerceIn(1.0,3.0)
             val hs=if(f.index==winner.frame.index)winner.hits else {
-                val ev=Evidence(gray[f.index],edges[f.index])
+                val ev=Evidence(edges[f.index],angles[f.index])
                 val src=MatOfPoint2f(*winner.hits.map{Point(it.xy.x,it.xy.y)}.toTypedArray())
                 val dst=MatOfPoint2f();val back=MatOfPoint2f()
                 val st=MatOfByte();val sb=MatOfByte();val err=MatOfFloat();val eb=MatOfFloat()

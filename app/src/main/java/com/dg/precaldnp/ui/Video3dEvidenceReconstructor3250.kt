@@ -32,7 +32,7 @@ import kotlin.math.sqrt
 
 /**
  * Real OFFLINE 1s VIDEO3D analysis (never in ImageAnalysis callback).
- * Per-frame observed Y-luma -> CLAHE / Scharr magnitude+angle / Canny edge.
+ * Per-frame evidence: PRECAL Jugoprex Sobel; FACE shared still RGB Di Zenzo.
  * PRECAL: marker-only PnP, LK correspondences, triangulation in paper mm,
  *          independent hold-out and paper-plane controls.
  * FACE: iris-anchored temporal rim correspondence, scale/roll-compensated
@@ -586,30 +586,61 @@ internal object Video3dEvidenceReconstructor3250 {
             return result
         } finally { original.release() }
     }
-    private fun edgeMap(gray:Mat,zip:ZipOutputStream,index:Int):Mat {
-        val equal=Mat();val gx=Mat();val gy=Mat()
-        val mag=Mat();val ang=Mat();val mag8=Mat()
-        val ori8=Mat();val edges=Mat()
-        val clahe=Imgproc.createCLAHE(2.0,Size(8.0,8.0))
+    private fun edgeMap(frame:Video3dControlledWindow3250.Frame3250,gray:Mat,
+        stage:String,zip:ZipOutputStream,index:Int):Pair<Mat,FloatArray> {
+        val edges=Mat(gray.rows(),gray.cols(),CvType.CV_8UC1)
+        val mag8=Mat();val ori8=Mat()
         try {
-            clahe.apply(gray,equal)
-            Imgproc.Scharr(equal,gx,CvType.CV_32F,1,0)
-            Imgproc.Scharr(equal,gy,CvType.CV_32F,0,1)
-            Core.magnitude(gx,gy,mag)
-            Core.phase(gx,gy,ang,true)
-            // Score is derived from actual observations; no geometry is drawn.
-            mag.convertTo(mag8,CvType.CV_8U,1.0/16.0)
-            ang.convertTo(ori8,CvType.CV_8U,255.0/360.0)
-            Imgproc.Canny(equal,edges,40.0,85.0,3,false)
+            val angles:FloatArray
+            if(stage=="PRECAL"){
+                edges.put(0,0,com.dg.precaldnp.vision.JugoprexFirstCaptureCoreEdgeMap3250
+                    .buildFromGrayMat3250(gray))
+                val gx=Mat();val gy=Mat();val mag=Mat();val ang=Mat()
+                try {
+                    Imgproc.Sobel(gray,gx,CvType.CV_32F,1,0,3)
+                    Imgproc.Sobel(gray,gy,CvType.CV_32F,0,1,3)
+                    Core.magnitude(gx,gy,mag);Core.phase(gx,gy,ang,true)
+                    mag.convertTo(mag8,CvType.CV_8U,1.0/4.0)
+                    ang.convertTo(ori8,CvType.CV_8U,255.0/360.0)
+                }finally{gx.release();gy.release();mag.release();ang.release()}
+                angles=floatArrayOf()
+            } else {
+                val uv=requireNotNull(frame.chromaNv213250){"FACE_VIDEO_RGB_CHROMA_MISSING"}
+                val w=frame.width3250;val h=frame.height3250
+                require(w%2==0&&h%2==0&&uv.size==w*h/2)
+                val nv=Mat(h+h/2,w,CvType.CV_8UC1);val rgba=Mat();val upright=Mat()
+                var bitmap:android.graphics.Bitmap?=null
+                try{
+                    nv.put(0,0,frame.gray3250+uv)
+                    Imgproc.cvtColor(nv,rgba,Imgproc.COLOR_YUV2RGBA_NV21)
+                    when(((frame.rotation3250%360)+360)%360){
+                        0->rgba.copyTo(upright)
+                        90->Core.rotate(rgba,upright,Core.ROTATE_90_CLOCKWISE)
+                        180->Core.rotate(rgba,upright,Core.ROTATE_180)
+                        270->Core.rotate(rgba,upright,Core.ROTATE_90_COUNTERCLOCKWISE)
+                        else->error("FACE_VIDEO_RGB_ROTATION_INVALID")
+                    }
+                    require(upright.rows()==gray.rows()&&upright.cols()==gray.cols())
+                    val bm=android.graphics.Bitmap.createBitmap(upright.cols(),upright.rows(),
+                        android.graphics.Bitmap.Config.ARGB_8888)
+                    bitmap=bm
+                    org.opencv.android.Utils.matToBitmap(upright,bm)
+                    val evidence=WorkMaskRgbEvidence3250.buildVideo3250(bm)
+                    edges.put(0,0,evidence.edges3250)
+                    angles=evidence.angles3250
+                    mag8.create(gray.rows(),gray.cols(),CvType.CV_8UC1)
+                    ori8.create(gray.rows(),gray.cols(),CvType.CV_8UC1)
+                    mag8.put(0,0,ByteArray(angles.size){evidence.preNmsScore3250[it].roundToInt().coerceIn(0,255).toByte()})
+                    ori8.put(0,0,ByteArray(angles.size){(angles[it]*255.0/180.0).roundToInt().coerceIn(0,255).toByte()})
+                }finally{bitmap?.recycle();nv.release();rgba.release();upright.release()}
+            }
             Core.bitwise_and(ori8,ori8,ori8,edges)
             writePng(zip,"edges/%02d.png".format(index),edges)
             writePng(zip,"gradient/%02d.png".format(index),mag8)
             writePng(zip,"orientation/%02d.png".format(index),ori8)
-            return edges
-        } finally {
-            equal.release();gx.release();gy.release();mag.release()
-            ang.release();mag8.release();ori8.release();clahe.collectGarbage()
-        }
+            return edges to angles
+        }catch(t:Throwable){edges.release();throw t}
+        finally{mag8.release();ori8.release()}
     }
 
     /**
@@ -2431,7 +2462,7 @@ internal object Video3dEvidenceReconstructor3250 {
         val pts=first.markerCenters
         // Original RGB source points preserved for baseline comparison.
         val gridEyes3250=PrecalVideo3dRgbEvidenceSeeds3250.observe3250(
-            raw[first.index],evidenceMask3250
+            raw[first.index],evidenceMask3250,nativeEdges3250=edge[first.index]
         ) {x3250,y3250,z3250->
             project(first,doubleArrayOf(x3250,y3250,z3250))
         }
@@ -2452,7 +2483,7 @@ internal object Video3dEvidenceReconstructor3250 {
         val perFramePrior3250=JSONArray()
         for(pose3250 in poses.sortedBy{it.index}) {
             val eyes3250=PrecalVideo3dRgbEvidenceSeeds3250.observe3250(
-                raw[pose3250.index],evidenceMask3250
+                raw[pose3250.index],evidenceMask3250,nativeEdges3250=edge[pose3250.index]
             ) {x3250,y3250,z3250->
                 project(pose3250,doubleArrayOf(x3250,y3250,z3250))
             }
@@ -2508,7 +2539,8 @@ internal object Video3dEvidenceReconstructor3250 {
                         raw[first.index],raw[last.index],raw[mid.index],
                         first.markerCenters,last.markerCenters,mid.markerCenters,
                         eye3250.observedBoundary3250,
-                        eye3250.observedRayIndices3250
+                        eye3250.observedRayIndices3250,
+                        listOf(edge[first.index],edge[last.index],edge[mid.index])
                     ).filter { observed3250 ->
                         // The prior moves WITH the independently solved A4
                         // pose in each view; do not assume video pixels fixed.
@@ -2649,18 +2681,18 @@ internal object Video3dEvidenceReconstructor3250 {
                 // B: all ACTUALLY detected rim pixels projected to the
                 // physical A4 paper coordinate plane with FIRST camera pose.
                 // No FIL contour is used in B and no adjustment to X.
-                val sourceScharrRays3250=if(eye3250!=null) {
+                val sourceSobelRays3250=if(eye3250!=null) {
                     PrecalGradientGuidedRimTracking3250
-                        .scharrVerifiedSourceRayIndices3250(
+                        .sobelVerifiedSourceRayIndices3250(
                             raw[first.index],
                             eye3250.observedBoundary3250,
-                            eye3250.observedRayIndices3250)
+                            eye3250.observedRayIndices3250,edge[first.index])
                 } else emptySet()
                 val observedX3250=eye3250?.observedBoundary3250
                     ?.mapIndexedNotNull { j3250,px3250 ->
                         val ray3250=eye3250.observedRayIndices3250
                             .getOrNull(j3250) ?:return@mapIndexedNotNull null
-                        if(ray3250 !in sourceScharrRays3250)
+                        if(ray3250 !in sourceSobelRays3250)
                             return@mapIndexedNotNull null
                         val plane3250=paperPointFromPixel3250(first,px3250)
                             ?:return@mapIndexedNotNull null
@@ -2802,13 +2834,13 @@ internal object Video3dEvidenceReconstructor3250 {
                     .put("gridSelectedObservedRgbSeeds",
                         eye3250?.horizontalGridRowsMm3250?.count{it!=null}?:0)
                     .put("scharrVerifiedRgbSeedsForProjectedWidthB",
-                        sourceScharrRays3250.size)
+                        sourceSobelRays3250.size)
                     .put("expectedRimRayCount",JSONObject.NULL)
                     .put("gridReady",eye3250?.gridReady3250==true)
                     .put("featuresTrackedWithReverseCheck",t.size)
                     .put("trackedSeedSource","RGB_FEATURES_IN_EXISTING_PRECAL_MASK")
                     .put("initialFlow","A4_FOUR_MARKER_PLANE_HOMOGRAPHY_ONLY")
-                    .put("matchingValidation","LK_REVERSE_AND_SCHARR_MAG_ORIENTATION_3_VIEWS")
+                    .put("matchingValidation","LK_REVERSE_AND_NATIVE_SOBEL_ORIENTATION_3_VIEWS")
                     .put("triangulatedObservedPoints",hit.size)
                     .put("depthSeparatedCandidates",samples.count {
                         paperSeparationGateMm3250.isFinite()&&
@@ -2906,13 +2938,31 @@ internal object Video3dEvidenceReconstructor3250 {
                 .put("temporalMaskImagePath",temporalMaskPath3250)
             val griddedPoints3250=JSONArray()
             val perEyeGridMeasured3250=ArrayList<List<Hit>>(2)
-            val gridEyesExperimental3250=
+            // Same Sobel extractor locally normalized at each outer temporal half.
+            // Export actual admitted support, never the dilated GFTT search mask.
+            val nativeSupport3250=ArrayList<List<Mat>>()
+            val gridEyesExperimental3250=try{
+                for(view in listOf(first,last,mid)){
+                    val supports=ArrayList<Mat>()
+                    nativeSupport3250.add(supports)
+                    for(side in 0..1){
+                        val support=PrecalVideo3dRgbEvidenceSeeds3250.nativeSupport3250(
+                            raw[view.index],edge[view.index],temporalMask3250,side,true
+                        ){x,y,z->project(view,doubleArrayOf(x,y,z))}
+                        supports.add(support)
+                        writePng(zip3250,"diagnostics/precal_native_sobel_%02d_side%d.png".format(view.index,side),support)
+                    }
+                }
                 PrecalVideo3dRgbEvidenceSeeds3250.observe3250(
                     raw[first.index],temporalMask3250,
-                    selectOnGrid3250=true
-                ) {x3250,y3250,z3250->
-                    project(first,doubleArrayOf(x3250,y3250,z3250))
-                }
+                    selectOnGrid3250=true,nativePerEye3250=nativeSupport3250[0]
+                ){x,y,z->project(first,doubleArrayOf(x,y,z))}
+            }catch(t:Throwable){nativeSupport3250.flatten().forEach{it.release()};throw t}
+            out.put("nativeGridExtractor","JUGOPREX_SOBEL_GLOBAL_PLUS_LOCAL_TEMPORAL")
+                .put("nativeGridSectorQuota",45)
+                .put("nativeGridThreeViewSupportRequired",true)
+                .put("nativeGridLocalNormalization",true)
+            try {
             val gridSelectionOverlay3250=
                 PrecalVideo3dRgbEvidenceSeeds3250.renderVisibleGrid3250(
                     raw[first.index],temporalMask3250,gridEyesExperimental3250
@@ -2948,7 +2998,8 @@ internal object Video3dEvidenceReconstructor3250 {
                                 raw[mid.index],first.markerCenters,
                                 last.markerCenters,mid.markerCenters,
                                 eye3250.observedBoundary3250,
-                                eye3250.observedRayIndices3250
+                                eye3250.observedRayIndices3250,
+                                nativeSupport3250.map{it[side3250]}
                             ).filter{observed3250->
                                 PrecalVideo3dRgbEvidenceSeeds3250.inside3250(
                                     allowedLast3250,observed3250.lastPx3250)&&
@@ -3000,6 +3051,7 @@ internal object Video3dEvidenceReconstructor3250 {
                     allowedMid3250.release()
                 }
             }
+            }finally{nativeSupport3250.flatten().forEach{it.release()}}
             val perEyeGridSummary3250=JSONArray()
             for(side3250 in 0..1) {
                 val eye3250=gridEyesExperimental3250[side3250]
@@ -3023,13 +3075,13 @@ internal object Video3dEvidenceReconstructor3250 {
             out.put("denseGridVisibleProofPath",
                 "diagnostics/precal_dense_grid_selected_rgb.png")
                 .put("gridSelectionDefinition",
-                    "ALL_OBSERVED_RGB_CORNERS_IN_MASK_GRID_ROWS_DIAGNOSTIC_ONLY")
+                    "BALANCED_SECTOR_GFTT_NEAR_NATIVE_SOBEL_IN_PROJECTED_MASK")
                 .put("gridSelectionUsesMaskCrossings",true)
             val gridPointFile3250=
                 "diagnostics/precal_dense_horizontal_depth_points.json"
             writeJson(zip3250,gridPointFile3250,JSONObject()
                 .put("points",griddedPoints3250)
-                .put("source","REAL_RGB_GRID_SELECTED_THREE_VIEW_LK")
+                .put("source","NATIVE_SOBEL_SUPPORTED_GRID_THREE_VIEW_LK")
                 .put("independentOfBaseline",true)
                 .put("perEyeSummary",perEyeGridSummary3250)
                 .put("physicalThicknessProven",false))
@@ -3527,12 +3579,13 @@ internal object Video3dEvidenceReconstructor3250 {
         session:Video3dControlledWindow3250.Session3250,
         zip:ZipOutputStream
     ):JSONObject {
-        val report=JSONObject().put("engine","VIDEO3D_OBSERVED_RGB_LUMA_SCHARR_V1")
+        val report=JSONObject().put("engine","VIDEO3D_STAGE_NATIVE_EXTRACTORS_V2")
             .put("metricAuthority",false).put("reference","NONE")
             .put("frames",session.frames3250.size)
         if(session.frames3250.size<3)return report.put("status","INSUFFICIENT_VIDEO_FRAMES")
         val allGray=ArrayList<Mat>()
         val allEdges=ArrayList<Mat>()
+        val allAngles=ArrayList<FloatArray>()
         val poses=ArrayList<Pose>()
         var crossAdjustedPoses3250:List<Pose>?=null
         val markerLog=JSONArray()
@@ -3544,11 +3597,13 @@ internal object Video3dEvidenceReconstructor3250 {
             for((i,frame) in session.frames3250.withIndex()) {
                 val img=oriented(frame)
                 allGray.add(img)
-                val edge=edgeMap(img,zip,i)
-                allEdges.add(edge)
+                val (edge,angles)=edgeMap(frame,img,session.stage3250,zip,i)
+                allEdges.add(edge);allAngles.add(angles)
                 edgeLog.put(JSONObject().put("frameIndex",i)
                     .put("observedEdgePixels",Core.countNonZero(edge))
-                    .put("gradientMethod","CLAHE2_SCHARR_XY_NMS_CANNY_40_85")
+                    .put("gradientMethod",if(session.stage3250=="PRECAL")"JUGOPREX_SOBEL_3X3_GRAY_ORIGINAL" else "SHARED_STILL_RGB_DIZENZO_NMS_HYSTERESIS_40_85")
+                    .put("normalizationDomain","ORIENTED_VIDEO_FRAME")
+                    .put("orientationEncoding",if(session.stage3250=="PRECAL")"360_DEG" else "180_DEG_AXIAL")
                     .put("illumination","TORCH_CONTINUOUS_REQUIRED"))
                 if(session.stage3250=="PRECAL") {
                     val marks=detectMarkers(img)
@@ -3641,7 +3696,7 @@ internal object Video3dEvidenceReconstructor3250 {
             else estimateFace(session,allGray,allEdges)
             if(session.stage3250=="FACE") {
                 val rimAudit=runCatching {
-                    FaceVideoRimMatch3250.analyze3250(session,allGray,allEdges) { name,img ->
+                    FaceVideoRimMatch3250.analyze3250(session,allGray,allEdges,allAngles) { name,img ->
                         writePng(zip,name,img)
                     }
                 }.getOrElse {
@@ -3654,7 +3709,7 @@ internal object Video3dEvidenceReconstructor3250 {
                 reconstruction.put("faceRim2dAuditPath",rimPath)
                     .put("faceRim2dStatus",rimAudit.optString("status"))
                 val anchored=runCatching {
-                    FaceVideoPhotoAnchor3250.analyze(session,allGray,allEdges) { name,img ->
+                    FaceVideoPhotoAnchor3250.analyze(session,allGray,allEdges,allAngles) { name,img ->
                         writePng(zip,name,img)
                     }
                 }.getOrElse {

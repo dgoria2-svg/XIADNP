@@ -23,7 +23,7 @@ import kotlin.math.min
  *
  * A4 paper-marker homography is ONLY an optical-flow INITIAL GUESS.
  * The final subpixel positions are observed by LK in real images, validated by
- * reverse flow and independently sampled Scharr magnitude/orientation in all
+ * reverse flow and independently sampled Sobel magnitude/orientation in all
  * three keyframes. No homography, FIL shape or inferred pixel creates a rim hit.
  *
  * This does not prove the selected pixel is the physical inside surface.
@@ -47,14 +47,11 @@ internal object PrecalGradientGuidedRimTracking3250 {
     }
 
     private fun gradient3250(gray3250:Mat):Gradient3250 {
-        val eq3250=Mat()
         val gx3250=Mat();val gy3250=Mat()
         val magnitude3250=Mat();val angle3250=Mat()
-        val clahe3250=Imgproc.createCLAHE(2.0,Size(8.0,8.0))
         try {
-            clahe3250.apply(gray3250,eq3250)
-            Imgproc.Scharr(eq3250,gx3250,CvType.CV_32F,1,0)
-            Imgproc.Scharr(eq3250,gy3250,CvType.CV_32F,0,1)
+            Imgproc.Sobel(gray3250,gx3250,CvType.CV_32F,1,0,3)
+            Imgproc.Sobel(gray3250,gy3250,CvType.CV_32F,0,1,3)
             Core.magnitude(gx3250,gy3250,magnitude3250)
             Core.phase(gx3250,gy3250,angle3250,true)
             // Exactly the saved gradient/XX.png scale, but retain 32-bit
@@ -64,13 +61,12 @@ internal object PrecalGradientGuidedRimTracking3250 {
             magnitude3250.release();angle3250.release()
             throw failure3250
         } finally {
-            eq3250.release();gx3250.release();gy3250.release()
-            clahe3250.collectGarbage()
+            gx3250.release();gy3250.release()
         }
     }
 
     private fun strongestGradient3250(
-        g3250:Gradient3250,p3250:Point
+        g3250:Gradient3250,p3250:Point,edge:Mat?=null
     ):Pair<Double,Double>? {
         val cx3250=kotlin.math.round(p3250.x).toInt()
         val cy3250=kotlin.math.round(p3250.y).toInt()
@@ -81,6 +77,7 @@ internal object PrecalGradientGuidedRimTracking3250 {
         var direction3250=Double.NaN
         for(yy3250 in (cy3250-2)..(cy3250+2))
             for(xx3250 in (cx3250-2)..(cx3250+2)) {
+                if(edge!=null&&edge.get(yy3250,xx3250)[0]==0.0)continue
                 val m3250=g3250.magnitude3250.get(yy3250,xx3250)[0]
                 if(m3250>maximum3250) {
                     maximum3250=m3250
@@ -88,17 +85,17 @@ internal object PrecalGradientGuidedRimTracking3250 {
                 }
             }
         return if(maximum3250.isFinite()&&direction3250.isFinite())
-            maximum3250/16.0 to direction3250 else null
+            maximum3250/4.0 to direction3250 else null
     }
 
     /**
      * Source-frame magnitude validation for B. Original radial hits are
      * luminance transitions; keep only those that also have independently
-     * OBSERVED Scharr energy. No synthetic boundary points are added.
+     * OBSERVED Sobel energy. No synthetic boundary points are added.
      */
-    fun scharrVerifiedSourceRayIndices3250(
+    fun sobelVerifiedSourceRayIndices3250(
         first3250:Mat, observed3250:List<Point>,
-        rayIndices3250:List<Int>
+        rayIndices3250:List<Int>,nativeEdge:Mat?=null
     ):Set<Int> {
         require(observed3250.size==rayIndices3250.size) {
             "VIDEO3D_PRECAL_SCHARR_RAY_ID_MISMATCH"
@@ -107,8 +104,8 @@ internal object PrecalGradientGuidedRimTracking3250 {
         try {
             return observed3250.indices.mapNotNull { j3250 ->
                 val evidence3250=strongestGradient3250(
-                    g3250,observed3250[j3250])
-                if(evidence3250!=null&&evidence3250.first>=18.0)
+                    g3250,observed3250[j3250],nativeEdge)
+                if(evidence3250!=null&&(if(nativeEdge!=null)evidence3250.first>0.0 else evidence3250.first>=18.0))
                     rayIndices3250[j3250] else null
             }.toSet()
         } finally {
@@ -120,7 +117,7 @@ internal object PrecalGradientGuidedRimTracking3250 {
         first3250:Mat,last3250:Mat,hold3250:Mat,
         firstMarkers3250:List<Point>,lastMarkers3250:List<Point>,
         holdMarkers3250:List<Point>,
-        radialPoints3250:List<Point>,radialIndices3250:List<Int>
+        radialPoints3250:List<Point>,radialIndices3250:List<Int>,nativeEdges:List<Mat>?=null
     ):List<Observation3250> {
         require(firstMarkers3250.size==4&&lastMarkers3250.size==4&&
             holdMarkers3250.size==4) {
@@ -206,11 +203,11 @@ internal object PrecalGradientGuidedRimTracking3250 {
                 // This is a diagnostic correspondence gate, never Z fallback.
                 if(!planarResidual3250.isFinite()||
                     planarResidual3250>9.0)continue
-                val ga3250=strongestGradient3250(gradA3250,source3250)?:continue
-                val gb3250=strongestGradient3250(gradB3250,p3250)?:continue
-                val gh3250=strongestGradient3250(gradH3250,q3250)?:continue
+                val ga3250=strongestGradient3250(gradA3250,source3250,nativeEdges?.get(0))?:continue
+                val gb3250=strongestGradient3250(gradB3250,p3250,nativeEdges?.get(1))?:continue
+                val gh3250=strongestGradient3250(gradH3250,q3250,nativeEdges?.get(2))?:continue
                 val minStrength3250=min(ga3250.first,min(gb3250.first,gh3250.first))
-                if(minStrength3250<18.0)continue
+                if(minStrength3250<(if(nativeEdges!=null)1e-6 else 18.0))continue
                 val agreementB3250=abs(cos(
                     Math.toRadians(ga3250.second-gb3250.second)))
                 val agreementH3250=abs(cos(

@@ -52,6 +52,18 @@ internal object WorkMaskRgbEvidence3250 {
             "WORKMATCH_RGB_MASK_ROI_MISMATCH"
         }
 
+        return extract3250(crop,roi,work.mask3250,true)
+    }
+
+    // Same extraction implementation, no WorkMask gate and no invented RGB.
+    fun buildVideo3250(crop:Bitmap):Evidence3250 =
+        extract3250(crop,Rect(0,0,crop.width,crop.height),
+            ByteArray(crop.width*crop.height),false)
+
+    private fun extract3250(crop:Bitmap,roi:Rect,mask:ByteArray,
+        requirePhotoSupport:Boolean):Evidence3250 {
+        val w=crop.width;val h=crop.height;val n=w*h
+        require(w>=3&&h>=3&&mask.size==n)
         // Python: Image.open(...).convert("RGB"), then RGB->BGR.
         // Android Bitmap.getPixels gives ARGB; extract B,G,R in that order.
         val argb3250 = IntArray(n)
@@ -190,13 +202,13 @@ internal object WorkMaskRgbEvidence3250 {
 
             val edgeCount = edge3250.count { it.toInt() != 0 }
             val outsideCount = edge3250.indices.count {
-                edge3250[it].toInt() != 0 && work.mask3250[it].toInt() == 0
+                edge3250[it].toInt() != 0 && mask[it].toInt() == 0
             }
             Log.i(TAG3250, "phase=RGB_DIZENZO_NMS_HYSTERESIS " +
                 "p99=$p99 seed=85 grow=40 minComponent=6 orientationCosMin=0.5735764 " +
                 "edgePixels=$edgeCount outsideMaskEdges=$outsideCount " +
                 "acceptedComponents=$acceptedComponents3250 anatomicalVeto=false maskIsHardGate=false")
-            require(edgeCount >= 32) { "WORKMATCH_NO_RGB_EDGES" }
+            if(requirePhotoSupport)require(edgeCount >= 32) { "WORKMATCH_NO_RGB_EDGES" }
 
             val inverse3250 = Mat(h, w, CvType.CV_8UC1)
             val distance3250 = Mat()
@@ -209,7 +221,7 @@ internal object WorkMaskRgbEvidence3250 {
                 distance3250.get(0, 0, field3250)
                 // Empty anatomical veto masks are deliberate for this experiment.
                 return Evidence3250(
-                    roi, work.mask3250, edge3250, field3250, orientations3250,
+                    roi, mask, edge3250, field3250, orientations3250,
                     85f, edgeCount, p99, ByteArray(n), ByteArray(n), score3250
                 )
             } finally {
