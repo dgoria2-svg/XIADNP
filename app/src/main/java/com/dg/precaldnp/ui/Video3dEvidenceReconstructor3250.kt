@@ -2062,7 +2062,54 @@ internal object Video3dEvidenceReconstructor3250 {
         val corridor=usable.filter{by.isFinite()&&abs(it.y-by)<=halfY}
         val lc=corridor.filter{it.side==0&&it.x<=-40.0}
         val rc=corridor.filter{it.side==1&&it.x>=45.0}
-        val l=group(lc);val r=group(rc)
+        // Experimental separation of observed horizontal trajectories.
+        // A pair is linked only when local XYZ continuity is compatible
+        // with horizontal development. Do not reject an entire region for
+        // absolute Z dispersion, and never impose an expected frame angle.
+        val branchLinkMm=3.0
+        val branchSlope=0.75
+        val branchZToleranceMm=0.5
+        fun xSpan(g:List<Sample>):Double=if(g.isEmpty())0.0
+            else g.maxOf{it.x}-g.minOf{it.x}
+        fun branches(candidates:List<Sample>):List<List<Sample>>{
+            val seen=BooleanArray(candidates.size)
+            val result=ArrayList<List<Sample>>()
+            for(i in candidates.indices){
+                if(seen[i])continue
+                val queue=ArrayDeque<Int>()
+                val component=ArrayList<Sample>()
+                seen[i]=true;queue.addLast(i)
+                while(queue.isNotEmpty()){
+                    val p=candidates[queue.removeFirst()]
+                    component.add(p)
+                    for(j in candidates.indices){
+                        if(seen[j])continue
+                        val q=candidates[j]
+                        val xy=hypot(p.x-q.x,p.y-q.y)
+                        if(xy<=branchLinkMm&&abs(p.z-q.z)<=branchSlope*xy+branchZToleranceMm){
+                            seen[j]=true;queue.addLast(j)
+                        }
+                    }
+                }
+                result.add(component)
+            }
+            return result
+        }
+        fun selectBranch(groups:List<List<Sample>>):List<Sample> =
+            groups.filter{it.size>=3&&cells(it)>=3}
+                .maxWithOrNull(compareBy<List<Sample>>({xSpan(it)},{it.size},{cells(it)}))
+                ?:emptyList()
+        val leftBranches=branches(lc);val rightBranches=branches(rc)
+        val l=selectBranch(leftBranches);val r=selectBranch(rightBranches)
+        fun branchReport(groups:List<List<Sample>>,chosen:List<Sample>):JSONArray=
+            JSONArray().apply{
+                groups.forEach{g->
+                    put(stats(g).put("selected",g===chosen)
+                        .put("xSpanMm",xSpan(g))
+                        .put("ySpanMm",g.maxOf{it.y}-g.minOf{it.y})
+                        .put("zSpanMm",g.maxOf{it.z}-g.minOf{it.z}))
+                }
+            }
         // Independent lower window: use the registered real FIL height in
         // source-mask mm, never a constant 40mm or a fitted Z model.
         // Negative Z points nearer the paper have smaller ABSOLUTE depth.
@@ -2113,7 +2160,7 @@ internal object Video3dEvidenceReconstructor3250 {
         }
         val la=angle(l);val ra=angle(r)
         return JSONObject()
-            .put("definition","BILATERAL_DENSE_XY_BRIDGE_MIDPOINT_THEN_HORIZONTAL_X_WITH_Y_WINDOW")
+            .put("definition","BILATERAL_BRIDGE_MIDPOINT_THEN_TEMPORAL_XYZ_CONTINUITY_MAX_X_SPAN")
             .put("status",when{
                 !gate.isFinite()->"NO_VALID_DEPTH_GATE"
                 !bothBridgeGroups->"MISSING_COHERENT_NASAL_GROUP_ON_ONE_OR_BOTH_SIDES"
@@ -2138,6 +2185,15 @@ internal object Video3dEvidenceReconstructor3250 {
             .put("groupRadiusMm",radius).put("minimumIndependentXYCells",3)
             .put("bridgeCentral",centralStats).put("bridgeYmm",jsonNumber(by)).put("yWindowHalfMm",halfY)
             .put("leftTemporal",stats(l)).put("rightTemporal",stats(r))
+            .put("temporalContinuity",JSONObject()
+                .put("method","CONNECTED_OBSERVED_XYZ_MAX_HORIZONTAL_X_SPAN")
+                .put("linkRadiusXYmm",branchLinkMm)
+                .put("maxLocalDzPerXY",branchSlope)
+                .put("depthNoiseAllowanceMm",branchZToleranceMm)
+                .put("minimumIndependentXYCells",3)
+                .put("physicalBranchIdentityVerified",false)
+                .put("imageLeftBranches",branchReport(leftBranches,l))
+                .put("imageRightBranches",branchReport(rightBranches,r)))
             .put("leftTemporalDensestBeforeZGate",stats(densest(lc)))
             .put("rightTemporalDensestBeforeZGate",stats(densest(rc)))
             .put("lowerRimDepthAudit",lowerAudit)
@@ -3213,7 +3269,7 @@ internal object Video3dEvidenceReconstructor3250 {
             val gridXFile3250=
                 "diagnostics/precal_grid_x_local_z_consistency.json"
             writeJson(zip3250,gridXFile3250,JSONObject()
-                .put("method","DENSE_XY_GROUPS_BRIDGE_ANCHORED_Y_WINDOW_LOCAL_Z")
+                .put("method","BRIDGE_ANCHORED_Y_WINDOW_TEMPORAL_XYZ_CONTINUITY")
                 .put("activeExperiment",true)
                 .put("usesFullObservedMask",false)
                 .put("sourceMaskIsOriginalObservedRGB",true)
@@ -3439,7 +3495,7 @@ internal object Video3dEvidenceReconstructor3250 {
                 .put("role","AUDIT_ONLY_NOT_ACTIVE_PANORAMA")
                 .put("panorama",panorama3250))
             val activePanorama3250=JSONObject()
-                .put("source","EXPERIMENTAL_DENSE_XY_BRIDGE_Y_WINDOW_LOCAL_Z")
+                .put("source","EXPERIMENTAL_BRIDGE_Y_WINDOW_TEMPORAL_XYZ_CONTINUITY")
                 .put("status",gridXStatus3250)
                 .put("angleCalculated",sufficientGridX3250)
                 .put("leftAngleDeg",jsonNumber(if(sufficientGridX3250)

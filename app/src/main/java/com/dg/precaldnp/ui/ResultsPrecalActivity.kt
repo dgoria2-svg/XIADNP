@@ -860,10 +860,53 @@ class ResultsPrecalActivity : ComponentActivity() {
             val angle3250=if(panorama3250?.optBoolean("angleCalculated",false)==true)
                 panorama3250.optDouble("meanAngleDeg",Double.NaN)
                 else Double.NaN
-            val value3250=if(angle3250.isFinite())
-                String.format(Locale.US,"%.2f°",angle3250)
-                else "no estimable"
-            tvPrecalPanoramic3250.text="Áng panorámico Z: ${value3250}"
+            val geometry=panorama3250?.optJSONObject("perEyeDepthQualified")
+            val lower=geometry?.optJSONObject("lowerRimDepthAudit")
+            fun value(v:Double,unit:String=" mm"):String =
+                if(v.isFinite())String.format(Locale.US,"%.2f%s",v,unit) else "—"
+            fun z(g:org.json.JSONObject?):Double=g?.optDouble("medianZmm",Double.NaN)?:Double.NaN
+            fun angle(side:String):Double=geometry?.optDouble(side+"ApparentAngleDeg",Double.NaN)?:Double.NaN
+            fun group(name:String)=geometry?.optJSONObject(name)
+            val rows=ArrayList<String>()
+            val leftAngle=angle("left");val rightAngle=angle("right")
+            if(angle3250.isFinite())rows.add("Panorámico: "+value(angle3250,"°")+" (exp.)")
+            else {
+                val candidate=geometry?.optDouble("meanApparentAngleDeg",Double.NaN)?:Double.NaN
+                rows.add(if(candidate.isFinite())"Panorámico candidato: "+value(candidate,"°")+" · no validado"
+                    else "Panorámico bilateral: pendiente")
+            }
+            if(leftAngle.isFinite()||rightAngle.isFinite())
+                rows.add("Ángulo I / D: "+value(leftAngle,"°")+" / "+value(rightAngle,"°"))
+            val bridge=z(group("bridgeCentral"))
+            val nasalL=z(group("bridgeLeftNasal"));val nasalR=z(group("bridgeRightNasal"))
+            if(bridge.isFinite())rows.add("Z puente: "+value(bridge))
+            if(nasalL.isFinite()||nasalR.isFinite())
+                rows.add("Z nasal I / D: "+value(nasalL)+" / "+value(nasalR))
+            fun temporal(side:String):String{
+                val selected=group(side+"Temporal")
+                if(z(selected).isFinite())return value(z(selected))
+                val observed=group(side+"TemporalDensestBeforeZGate")
+                return if(z(observed).isFinite())value(z(observed))+"*" else "—"
+            }
+            val tl=temporal("left");val tr=temporal("right")
+            if(tl!="—"||tr!="—")rows.add("Z temporal I / D: "+tl+" / "+tr)
+            fun inferior(side:String):String{
+                val g=lower?.optJSONObject(side)
+                val validated=g?.optDouble("minimumCoherentAbsZmm",Double.NaN)?:Double.NaN
+                if(validated.isFinite())return value(validated)
+                val raw=z(g?.optJSONObject("minimumCoherentGroup"))
+                return if(raw.isFinite())value(kotlin.math.abs(raw))+"*" else "—"
+            }
+            val il=inferior("imageLeft");val ir=inferior("imageRight")
+            if(il!="—"||ir!="—")rows.add("|Z| inferior I / D: "+il+" / "+ir)
+            if(listOf(tl,tr,il,ir).any{it.endsWith("*")})rows.add("* Observado; control pendiente")
+            if(geometry==null)rows.add("Sin evidencia XYZ disponible")
+            else if(!angle3250.isFinite()){
+                val paper=geometry.optBoolean("paperCrossesBothValidated",false)
+                rows.add(if(!paper)"Control del papel pendiente" else "Selección bilateral pendiente")
+            }
+            rows.add("I / D = lados de imagen · Z respecto del papel")
+            tvPrecalPanoramic3250.text=rows.joinToString("\n")
             Log.i(TAG,"VIDEO3D_PRECAL_RESULTS3250 token=$token3250 " +
                 "angle=$angle3250 status=${panorama3250?.optString("status") ?: audit3250.optString("status")} fallback=false")
         } catch(t3250:Exception) {
