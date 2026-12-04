@@ -132,6 +132,88 @@ class StillCaptureActivity : ComponentActivity() {
     private val minPrecalVideo3dFrames3250=15
     private var precalVideo3dReadyForStill3250=false
     private var precalVideo3dEndCallback3250:Runnable?=null
+    private lateinit var sweepPanel3250:LinearLayout
+    private lateinit var sweepStatus3250:TextView
+    private lateinit var sweepBar3250:ProgressBar
+    private lateinit var sweepDetail3250:TextView
+    private var sweepStart3250=0L
+    private var sweepLastTrack3250=0L
+    private var sweepMotion3250=0f
+    private var sweepTrackValid3250=false
+    private val sweepTick3250=object:Runnable {
+        override fun run() {
+            if(sweepStart3250==0L||!precalVideo3dPending3250||
+                precalVideo3dEndCallback3250==null||isFinishing||isDestroyed)return
+            refreshSweep3250()
+            tvHint.postDelayed(this,200L)
+        }
+    }
+    private fun setupSweepUi3250(){
+        val parent=btnCapturar.parent as LinearLayout
+        val slot=FrameLayout(this)
+        val index=parent.indexOfChild(btnCapturar)
+        val old=btnCapturar.layoutParams
+        parent.removeView(btnCapturar)
+        parent.addView(slot,index,LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,old.height))
+        slot.addView(btnCapturar,FrameLayout.LayoutParams(old.width,old.height,Gravity.CENTER))
+        sweepPanel3250=LinearLayout(this).apply{
+            orientation=LinearLayout.VERTICAL;gravity=Gravity.CENTER;visibility=View.GONE
+        }
+        fun label(sp:Float)=TextView(this).apply{
+            textSize=sp;gravity=Gravity.CENTER;setTextColor(android.graphics.Color.WHITE)
+        }
+        sweepStatus3250=label(15f);sweepDetail3250=label(12f)
+        sweepBar3250=ProgressBar(this,null,android.R.attr.progressBarStyleHorizontal).apply{
+            max=100;isIndeterminate=false
+            progressTintList=android.content.res.ColorStateList.valueOf(0xff39d9a1.toInt())
+            contentDescription="Progreso del barrido"
+        }
+        sweepPanel3250.addView(sweepStatus3250)
+        sweepPanel3250.addView(sweepBar3250,LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT,(12*resources.displayMetrics.density).toInt()))
+        sweepPanel3250.addView(sweepDetail3250)
+        slot.addView(sweepPanel3250,FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,ViewGroup.LayoutParams.MATCH_PARENT))
+    }
+    private fun showSweep3250(){
+        sweepStart3250=0L;sweepLastTrack3250=0L;sweepMotion3250=0f;sweepTrackValid3250=false
+        btnCapturar.visibility=View.INVISIBLE;sweepPanel3250.visibility=View.VISIBLE
+        sweepBar3250.progress=0;sweepStatus3250.text="PREPARANDO BARRIDO"
+        sweepStatus3250.setTextColor(android.graphics.Color.WHITE)
+        sweepDetail3250.text="Mantené el teléfono quieto"
+    }
+    private fun refreshSweep3250(){
+        val now=SystemClock.uptimeMillis()
+        val frames=precalVideo3dWindow3250.capturedPrecalFrameCount3250()
+        val progress=minOf(sweepMotion3250,frames.toFloat()/minPrecalVideo3dFrames3250)
+        sweepBar3250.progress=(100*progress).toInt().coerceIn(0,99)
+        val remaining=(PrecalLateralMotionGuide3250.MAX_WINDOW_MS3250-(now-sweepStart3250)).coerceAtLeast(0L)
+        val fresh=sweepLastTrack3250>0L&&now-sweepLastTrack3250<=1000L
+        val valid=fresh&&sweepTrackValid3250
+        sweepStatus3250.text=when{
+            precalVideo3dGuideComplete3250 -> "BARRIDO VALIDADO · QUIETO"
+            sweepLastTrack3250==0L -> "GRABANDO · BUSCANDO A4"
+            valid -> "GRABANDO · SEGUIMIENTO OK"
+            else -> "GRABANDO · REVISÁ GUÍA"
+        }
+        sweepStatus3250.setTextColor(android.graphics.Color.parseColor(
+            if(valid||precalVideo3dGuideComplete3250)"#39D9A1" else "#FFD166"))
+        sweepDetail3250.text="%.1f s restantes · %d/%d vistas · %d %%".format(
+            java.util.Locale.getDefault(),remaining/1000.0,frames,minPrecalVideo3dFrames3250,sweepBar3250.progress)
+        if(precalVideo3dGuideComplete3250)tvHint.text="Desplazamiento validado. Mantené el teléfono quieto hasta terminar."
+        else if(!fresh)tvHint.text="Mantené visibles los cuatro cuadrados A4. Esperá el seguimiento."
+    }
+    private fun hideSweep3250(){
+        tvHint.removeCallbacks(sweepTick3250);sweepStart3250=0L
+        sweepPanel3250.visibility=View.GONE;btnCapturar.visibility=View.VISIBLE
+    }
+    private fun finishSweepUi3250(ok:Boolean,frames:Int){
+        tvHint.removeCallbacks(sweepTick3250)
+        sweepStatus3250.text=if(ok)"BARRIDO COMPLETO" else "BARRIDO INCOMPLETO"
+        sweepStatus3250.setTextColor(android.graphics.Color.parseColor(if(ok)"#39D9A1" else "#FFD166"))
+        if(ok)sweepBar3250.progress=100
+        sweepDetail3250.text="$frames vistas · finalizando iluminación"
+        tvHint.text=if(ok)"Listo. No sigas moviendo el teléfono." else "Barrido incompleto."
+    }
     @Volatile private var precalVideo3dPendingExport3250:Video3dControlledWindow3250.Session3250?=null
     @Volatile private var captureBusy3250 = false
     @Volatile private var retryPending3250 = false
@@ -262,6 +344,7 @@ class StillCaptureActivity : ComponentActivity() {
         overlay = findViewById(R.id.overlayGuide)
         tvHint = findViewById(R.id.tvHint)
         btnCapturar = findViewById(R.id.btnCapturar)
+        setupSweepUi3250()
 
         tvHint.text = getString(R.string.capture_precal_frame_sheet_free)
         Log.i(TAG, "PRECAL_GUIDE_POLICY3250 revision=20261104_PHYSICAL_RADIUS_400MM_FRONT_FLASH_ON_V4 " +
@@ -291,6 +374,7 @@ class StillCaptureActivity : ComponentActivity() {
         checkPermissionAndStart()
     }
     override fun onPause() {
+        hideSweep3250()
         precalVideo3dTorch3250.cancel3250("activity_pause")
         overlay.clearLateralMotionGuide3250()
         precalVideo3dEndCallback3250?.let { tvHint.removeCallbacks(it) }
@@ -922,7 +1006,13 @@ class StillCaptureActivity : ComponentActivity() {
             // while CameraX is still confirming that torch is OFF.
             if(!precalVideo3dPending3250 || precalVideo3dEndCallback3250==null ||
                 isFinishing || isDestroyed)return@post
-            tvHint.text=update3250.message3250
+            sweepLastTrack3250=SystemClock.uptimeMillis()
+            sweepMotion3250=update3250.progress3250
+            sweepTrackValid3250=update3250.geometricValid3250
+            tvHint.text=if(update3250.geometricValid3250&&update3250.progress3250<1f)
+                "Deslizá lentamente el teléfono hacia un solo lado, sin girarlo. "+
+                    "%.0f %% del desplazamiento".format(update3250.progress3250*100)
+                else update3250.message3250
             val sensorToView3250=previewView.sensorToViewTransform
             if(sensorPoints3250!=null && sensorToView3250!=null) {
                 val points3250=sensorPoints3250.copyOf()
@@ -941,7 +1031,7 @@ class StillCaptureActivity : ComponentActivity() {
                 precalVideo3dGuideComplete3250=true
                 val samples3250=precalVideo3dWindow3250.capturedPrecalFrameCount3250()
                 if(samples3250<minPrecalVideo3dFrames3250) {
-                    tvHint.text="Barrido validado. Registrando vistas: "+
+                    tvHint.text="Barrido validado. Mantené el teléfono quieto. Vistas: "+
                         "$samples3250/$minPrecalVideo3dFrames3250"
                 } else precalVideo3dEndCallback3250?.let { end3250 ->
                     tvHint.removeCallbacks(end3250)
@@ -974,7 +1064,8 @@ class StillCaptureActivity : ComponentActivity() {
         if(!precalVideo3dReadyForStill3250) {
             precalVideo3dGuideComplete3250=false
             precalVideo3dPending3250=true
-            tvHint.text="Video 3D Precal: encendiendo linterna"
+            showSweep3250()
+            tvHint.text="Preparando iluminación. No muevas el teléfono todavía."
             precalVideo3dTorch3250.start3250(
                 cameraInput3250=camera,
                 onReady3250={
@@ -991,7 +1082,8 @@ class StillCaptureActivity : ComponentActivity() {
                         precalLateralMotion3250.begin3250()
                         overlay.clearTargetCircle3250()
                         overlay.clearDetectedCircle3250()
-                        tvHint.text="Distancia fijada. Barrido corto hacia un lado, 10 mm; seguí el círculo lateral visible"
+                        sweepStart3250=SystemClock.uptimeMillis()
+                        tvHint.text="Grabando. Esperá la referencia A4."
                         val done3250=Runnable {
                             precalVideo3dEndCallback3250=null
                             if(precalVideo3dPending3250) {
@@ -1003,12 +1095,15 @@ class StillCaptureActivity : ComponentActivity() {
                                     session3250.frames3250.size>=minPrecalVideo3dFrames3250)
                                 session3250.precalGuidanceAudit3250=lateralAudit3250
                                 precalVideo3dPendingExport3250=session3250
+                                finishSweepUi3250(lateralAudit3250.optBoolean("guidanceCompleted",false)&&
+                                    lateralAudit3250.optBoolean("minStoredFramesMet",false),session3250.frames3250.size)
                                 overlay.clearLateralMotionGuide3250()
                                 Log.i("VIDEO3D_CONTROL3250","stage=PRECAL_GUIDED_MOTION_DONE "+
                                     "success="+lateralAudit3250.optBoolean("guidanceCompleted")+
                                     " maxMm="+lateralAudit3250.optDouble("maximumVerifiedRightTranslationMm"))
                                 precalVideo3dTorch3250.finish3250(
                                     onOff3250={
+                                        hideSweep3250()
                                         precalVideo3dPending3250=false
                                         if(!lateralAudit3250.optBoolean("guidanceCompleted",false) ||
                                             !lateralAudit3250.optBoolean("minStoredFramesMet",false)) {
@@ -1051,6 +1146,7 @@ class StillCaptureActivity : ComponentActivity() {
                                         }
                                     },
                                     onOffFailed3250={ reason3250 ->
+                                        hideSweep3250()
                                         precalVideo3dPending3250=false
                                         Log.e("VIDEO3D_CONTROL3250",
                                             "stage=PRECAL_FLASH_BLOCKED torchOffUnconfirmed=$reason3250")
@@ -1065,10 +1161,13 @@ class StillCaptureActivity : ComponentActivity() {
                             }
                         }
                         precalVideo3dEndCallback3250=done3250
+                        refreshSweep3250()
+                        tvHint.postDelayed(sweepTick3250,200L)
                         tvHint.postDelayed(done3250,PrecalLateralMotionGuide3250.MAX_WINDOW_MS3250)
                     }
                 },
                 onFailure3250={ reason3250 ->
+                    hideSweep3250()
                     if(precalVideo3dPending3250) {
                         precalVideo3dPending3250=false
                         precalVideo3dEndCallback3250?.let { tvHint.removeCallbacks(it) }
