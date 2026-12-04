@@ -3653,6 +3653,19 @@ internal object Video3dEvidenceReconstructor3250 {
                 writeJson(zip,rimPath,rimAudit)
                 reconstruction.put("faceRim2dAuditPath",rimPath)
                     .put("faceRim2dStatus",rimAudit.optString("status"))
+                val anchored=runCatching {
+                    FaceVideoPhotoAnchor3250.analyze(session,allGray,allEdges) { name,img ->
+                        writePng(zip,name,img)
+                    }
+                }.getOrElse {
+                    Log.e(TAG,"FACE_PHOTO_ANCHOR_AUDIT_FAILED",it)
+                    JSONObject().put("status","FACE_PHOTO_ANCHOR_AUDIT_FAILED")
+                        .put("reason",it.message ?: "unknown").put("metricAuthority",false)
+                }
+                val anchorPath="diagnostics/face_rim_photo_anchor.json"
+                writeJson(zip,anchorPath,anchored)
+                reconstruction.put("facePhotoAnchorPath",anchorPath)
+                    .put("facePhotoAnchorStatus",anchored.optString("status"))
             }
             if(!session.illuminationCompleted3250) {
                 reconstruction.put("metricAccepted",false)

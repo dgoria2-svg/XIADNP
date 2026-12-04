@@ -28,7 +28,8 @@ internal object WorkMaskPrecalMatch3250 {
         val vertexCalculatedOdMm3250:Double=Double.NaN,val vertexCalculatedOiMm3250:Double=Double.NaN,
         val trainingExportPath3250:String?=null,
         val matchDebugPath3250:String?=null,
-        val nasalDepthOdMm3250:Double=Double.NaN,val nasalDepthOiMm3250:Double=Double.NaN)
+        val nasalDepthOdMm3250:Double=Double.NaN,val nasalDepthOiMm3250:Double=Double.NaN,
+        val faceVideoPhotoAnchor3250:FaceVideoPhotoAnchor3250.Reference?=null)
     private data class Template3250(val samples:List<WorkMaskPrecalGeometry3250.Sample3250>,
         val fils:List<List<PointF>>,val centers:List<PointF>,
         val correctionX:Float,val correctionY:Float,val bridgeLeft:PointF,val bridgeRight:PointF)
@@ -496,9 +497,17 @@ internal object WorkMaskPrecalMatch3250 {
         // Normal execution deliberately writes NO workmatch JSON/CSV/PNG.
         // Keep only the selected final ROI image and manual BOX session.
         Log.i(TAG,"phase=RESULT accepted=$metricAccepted reason=$finalReason elapsedMs=${SystemClock.elapsedRealtime()-start} annotated=$annotated")
+        val videoAnchor3250=if(metricAccepted&&fit.accepted&&pm.hadBothReal&&
+            panoramaAngle3250.isFinite()) runCatching {
+            FaceVideoPhotoAnchor3250.build(
+                matchTemplate3250.fils.map{poly->poly.map{global(pose.map(it))}},
+                pm.pupilOdDet,pm.pupilOiDet,iris.eyePolysFineGlobal3250,
+                iris.browPolysFineGlobal3250,prior.workmatchPanoramaToken3250,
+                pose.mirror,fit.coverage.toDouble(),fit.supportedSectors)
+        }.onFailure{Log.w(TAG,"FACE_VIDEO_PHOTO_ANCHOR_UNAVAILABLE",it)}.getOrNull() else null
         return Result3250(metrics,annotated,metricAccepted,finalReason,manualSnapshot,
             vertex.odMm3250,vertex.oiMm3250,trainingExportPath3250,matchDebugPath3250,
-            nasalDepth3250.first,nasalDepth3250.second)
+            nasalDepth3250.first,nasalDepth3250.second,videoAnchor3250)
     }
 
     /**

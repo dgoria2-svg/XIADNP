@@ -1548,10 +1548,7 @@ class DnpFaceCaptureActivity : ComponentActivity() {
 
                 onAcquisitionFinished3250 = {
                     stopTorchFill3250("burst_acquisition_done")
-                    faceVideo3dPendingExport3250?.let { session3250 ->
-                        faceVideo3dPendingExport3250=null
-                        Video3dControlledWindow3250.exportAsync3250(this,session3250)
-                    }
+                    // Keep this exact video until the selected still has its final RGB pose.
                 },
 
                 cleanupTokens = { out ->
@@ -1593,6 +1590,11 @@ class DnpFaceCaptureActivity : ComponentActivity() {
                     showProcessing(false)
 
                     val out = res.bestOut
+                    faceVideo3dPendingExport3250?.let { session3250 ->
+                        faceVideo3dPendingExport3250=null
+                        session3250.facePhotoAnchor3250=out?.faceVideoPhotoAnchor3250
+                        Video3dControlledWindow3250.exportAsync3250(this,session3250)
+                    }
                     if (out == null) {
                         PrecalAnalytics3250.track3250(this, "dnp_medicion_fallida", "dnp", "fallo", "sin_resultado",
                             android.os.SystemClock.elapsedRealtime() - dnpCaptureStartMs3250)

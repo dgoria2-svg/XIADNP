@@ -74,7 +74,8 @@ object DnpFacePipeline3250 {
             com.dg.precaldnp.vision.PrecalDepthReadout3250.Result3250(),
         val trainingExportPath3250: String? = null,
         val zResearchCapture3250: String = "",
-        val zResearchMetrics3250: String = ""
+        val zResearchMetrics3250: String = "",
+        val faceVideoPhotoAnchor3250: FaceVideoPhotoAnchor3250.Reference? = null
     )
 
     data class CaptureQuality3250(
@@ -314,6 +315,7 @@ object DnpFacePipeline3250 {
                 finalAnnotatedUriStr3250 = result3250.annotated3250,
                 manualBoxSnapshotPath3250 = result3250.manualSnapshot3250,
                 trainingExportPath3250 = result3250.trainingExportPath3250,
+                faceVideoPhotoAnchor3250 = result3250.faceVideoPhotoAnchor3250,
                 depthReadout3250 = com.dg.precaldnp.vision.PrecalDepthReadout3250.Result3250(
                     vertexCalculatedOdMm3250 = result3250.vertexCalculatedOdMm3250,
                     vertexCalculatedOiMm3250 = result3250.vertexCalculatedOiMm3250,
