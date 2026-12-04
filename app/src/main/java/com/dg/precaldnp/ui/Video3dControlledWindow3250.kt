@@ -373,7 +373,9 @@ internal class Video3dControlledWindow3250(private val stage3250: String) {
                         val published3250=JSONObject()
                             .put("status",reconstruction3250?.optString("status")
                                 ?:"NO_RECONSTRUCTION_RESULT")
-                            .put("panoramicBridgeApex",panorama3250?:JSONObject.NULL)
+                            .put("panoramicBridgeApex",reconstruction3250
+                                ?.optJSONObject("faceTransferPanorama")?:JSONObject.NULL)
+                            .put("precalExperimentalPanorama",panorama3250?:JSONObject.NULL)
                             .put("printedCrossDepthControl",cross3250?:JSONObject.NULL)
                             .put("archiveUri",uri3250.toString())
                             .put("experimentalOnly",true)

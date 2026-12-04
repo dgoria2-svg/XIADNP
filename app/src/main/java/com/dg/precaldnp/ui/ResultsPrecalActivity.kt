@@ -853,7 +853,8 @@ class ResultsPrecalActivity : ComponentActivity() {
                 token3250,null)?:return false
         try {
             val audit3250=org.json.JSONObject(raw3250)
-            val panorama3250=audit3250.optJSONObject("panoramicBridgeApex")
+            val panorama3250=audit3250.optJSONObject("precalExperimentalPanorama")
+                ?:audit3250.optJSONObject("panoramicBridgeApex")
             // Read only the active Video3D result from this capture.
             // The published field is meanAngleDeg, not the nested audit's
             // meanApparentAngleDeg. Never substitute an older angle.
@@ -869,12 +870,12 @@ class ResultsPrecalActivity : ComponentActivity() {
             fun group(name:String)=geometry?.optJSONObject(name)
             val rows=ArrayList<String>()
             val leftAngle=angle("left");val rightAngle=angle("right")
-            if(angle3250.isFinite())rows.add("Panorámico: "+value(angle3250,"°")+" (exp.)")
-            else {
-                val candidate=geometry?.optDouble("meanApparentAngleDeg",Double.NaN)?:Double.NaN
-                rows.add(if(candidate.isFinite())"Panorámico candidato: "+value(candidate,"°")+" · no validado"
-                    else "Panorámico bilateral: pendiente")
-            }
+            val candidate=geometry?.optDouble("meanApparentAngleDeg",Double.NaN)?:Double.NaN
+            val displayAngle=if(angle3250.isFinite())angle3250 else candidate
+            rows.add("Ángulo panorámico Z: "+value(displayAngle,"°"))
+            if(displayAngle.isFinite()&&!angle3250.isFinite())rows.add("Experimental · control pendiente")
+            else if(displayAngle.isFinite())rows.add("Experimental · controles superados")
+            else rows.add("Sin estimación bilateral en esta captura")
             if(leftAngle.isFinite()||rightAngle.isFinite())
                 rows.add("Ángulo I / D: "+value(leftAngle,"°")+" / "+value(rightAngle,"°"))
             val bridge=z(group("bridgeCentral"))

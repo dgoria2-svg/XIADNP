@@ -2159,6 +2159,16 @@ internal object Video3dEvidenceReconstructor3250 {
             return if(dx>=15.0)Math.toDegrees(atan2(dz,dx))else Double.NaN
         }
         val la=angle(l);val ra=angle(r)
+        // Keep the pre-experiment Face transfer independent of the new
+        // Precal-only branch estimator.
+        val legacyL=group(lc);val legacyR=group(rc)
+        val legacyLA=angle(legacyL);val legacyRA=angle(legacyR)
+        val legacy=JSONObject()
+            .put("leftTemporal",stats(legacyL)).put("rightTemporal",stats(legacyR))
+            .put("leftApparentAngleDeg",jsonNumber(legacyLA))
+            .put("rightApparentAngleDeg",jsonNumber(legacyRA))
+            .put("meanApparentAngleDeg",jsonNumber(if(legacyLA.isFinite()&&legacyRA.isFinite())
+                (legacyLA+legacyRA)/2.0 else Double.NaN))
         return JSONObject()
             .put("definition","BILATERAL_BRIDGE_MIDPOINT_THEN_TEMPORAL_XYZ_CONTINUITY_MAX_X_SPAN")
             .put("status",when{
@@ -2197,6 +2207,7 @@ internal object Video3dEvidenceReconstructor3250 {
             .put("leftTemporalDensestBeforeZGate",stats(densest(lc)))
             .put("rightTemporalDensestBeforeZGate",stats(densest(rc)))
             .put("lowerRimDepthAudit",lowerAudit)
+            .put("legacyFaceTemporalSelection",legacy)
             .put("leftApparentAngleDeg",jsonNumber(la)).put("rightApparentAngleDeg",jsonNumber(ra))
             .put("meanApparentAngleDeg",jsonNumber(if(la.isFinite()&&ra.isFinite())(la+ra)/2.0 else Double.NaN))
             .put("paperCrossesBothValidated",crosses.optBoolean("bothCrossesValidated",false))
@@ -3523,6 +3534,38 @@ internal object Video3dEvidenceReconstructor3250 {
                 .put("legacyBaselineUsedAsFallback",false)
                 .put("FIL_USED_FOR_SELECTION",false)
                 .put("metricAuthority",false)
+            // Preserve the previous Face input contract without silently
+            // promoting an unvalidated Precal result to optical authority.
+            val legacySelection=gridXPanorama3250.getJSONObject("legacyFaceTemporalSelection")
+            val legacyGeometry=JSONObject(gridXPanorama3250.toString())
+                .put("definition","BILATERAL_DENSE_XY_BRIDGE_MIDPOINT_THEN_HORIZONTAL_X_WITH_Y_WINDOW")
+            for(key in listOf("leftTemporal","rightTemporal","leftApparentAngleDeg",
+                "rightApparentAngleDeg","meanApparentAngleDeg")){
+                legacyGeometry.put(key,legacySelection.get(key))
+            }
+            legacyGeometry.remove("temporalContinuity")
+            legacyGeometry.remove("legacyFaceTemporalSelection")
+            val legacyLeft=legacySelection.optDouble("leftApparentAngleDeg",Double.NaN)
+            val legacyRight=legacySelection.optDouble("rightApparentAngleDeg",Double.NaN)
+            val legacyMean=legacySelection.optDouble("meanApparentAngleDeg",Double.NaN)
+            val legacyOk=temporalGuardReady3250&&legacyLeft.isFinite()&&legacyRight.isFinite()&&
+                legacyMean.isFinite()&&crossDepth3250.optBoolean("bothCrossesValidated",false)
+            val legacyStatus=when{
+                !temporalGuardReady3250->"TEMPORAL_CAVITY_GEOMETRY_NOT_VERIFIED"
+                !crossDepth3250.optBoolean("bothCrossesValidated",false)->"INDEPENDENT_PRINTED_CROSS_DEPTH_CONTROL_FAILED"
+                legacyOk->"EXPERIMENTAL_GRID_X_Z_CONSISTENT_CANDIDATE"
+                else->"LEGACY_TEMPORAL_GROUP_NOT_ACCEPTED"
+            }
+            legacyGeometry.put("status",legacyStatus)
+            val faceTransfer=JSONObject(activePanorama3250.toString())
+                .put("source","EXPERIMENTAL_DENSE_XY_BRIDGE_Y_WINDOW_LOCAL_Z")
+                .put("status",legacyStatus).put("angleCalculated",legacyOk)
+                .put("leftAngleDeg",jsonNumber(if(legacyOk)legacyLeft else Double.NaN))
+                .put("rightAngleDeg",jsonNumber(if(legacyOk)legacyRight else Double.NaN))
+                .put("meanAngleDeg",jsonNumber(if(legacyOk)legacyMean else Double.NaN))
+                .put("perEyeDepthQualified",legacyGeometry)
+            out.put("faceTransferPanorama",faceTransfer)
+            activePanorama3250.put("newBranchUsedForFace",false)
             writeJson(zip3250,panoramaFile3250,activePanorama3250)
             out.put("panoramicBridgeApex",activePanorama3250)
                 .put("panoramicBridgeApexPath",panoramaFile3250)
