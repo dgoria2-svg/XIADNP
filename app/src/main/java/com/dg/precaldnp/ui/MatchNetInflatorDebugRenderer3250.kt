@@ -24,7 +24,8 @@ internal object MatchNetInflatorDebugRenderer3250 {
     fun save3250(
         ctx: Context,
         original: WorkMaskRgbEvidence3250.Evidence3250,
-        result: MatchNetInflator3250.Result3250
+        result: MatchNetInflator3250.Result3250,
+        poseEvidence:WorkMaskRgbEvidence3250.Evidence3250=original
     ): String {
         val w=original.roi3250.width()
         val h=original.roi3250.height()
@@ -54,7 +55,15 @@ internal object MatchNetInflatorDebugRenderer3250 {
         val raw=Bitmap.createBitmap(rawPixels,w,h,Bitmap.Config.ARGB_8888)
         val marked=Bitmap.createBitmap(cleanedPixels,w,h,Bitmap.Config.ARGB_8888)
         val cleaned=Bitmap.createBitmap(cleanOnlyPixels,w,h,Bitmap.Config.ARGB_8888)
-        val output=Bitmap.createBitmap(3440,590,Bitmap.Config.ARGB_8888)
+        val posePixels=IntArray(n){i->
+            when{
+                poseEvidence.edges3250[i].toInt()!=0->Color.rgb(180,189,204)
+                original.edges3250[i].toInt()!=0->Color.rgb(235,70,125)
+                else->Color.rgb(8,14,24)
+            }
+        }
+        val poseBitmap=Bitmap.createBitmap(posePixels,w,h,Bitmap.Config.ARGB_8888)
+        val output=Bitmap.createBitmap(4294,590,Bitmap.Config.ARGB_8888)
         try {
             val canvas=Canvas(output)
             canvas.drawColor(Color.rgb(8,14,24))
@@ -74,17 +83,19 @@ internal object MatchNetInflatorDebugRenderer3250 {
                 "A · RGB ORIGINAL",
                 "B · SIN OJO / CEJA SUAVE",
                 "C · GALGA INTERIOR 80%",
-                "D · INFLADO / RGB REAL"
+                "D · INFLADO / RGB REAL",
+                "E · RGB ACTIVO PARA MATCH"
             )
             val metrics=listOf(
                 "bordes originales: ${result.originalEdges3250}",
                 "ojo eliminado: ${result.removedEyeEdges3250}  ceja conservada: ${result.browsObserved3250}",
                 "estimacion fotografica; FIL original intacto",
                 "ojo 1: ${result.eyes3250[0].coherentPoints3250}/${result.eyes3250[0].seedPoints3250.size} " +
-                    "ojo 2: ${result.eyes3250[1].coherentPoints3250}/${result.eyes3250[1].seedPoints3250.size}"
+                    "ojo 2: ${result.eyes3250[1].coherentPoints3250}/${result.eyes3250[1].seedPoints3250.size}",
+                "bordes activos: ${poseEvidence.edgeCount3250}  "+if(poseEvidence===original)"RGB original explicitamente" else "sin ojo y ceja"
             )
-            val bitmaps=listOf(raw,marked,cleaned,cleaned)
-            for(panel in 0..3) {
+            val bitmaps=listOf(raw,marked,cleaned,cleaned,poseBitmap)
+            for(panel in 0..4) {
                 val left=14f+854f*panel
                 val panelTop=83f
                 val panelW=838f
@@ -97,7 +108,7 @@ internal object MatchNetInflatorDebugRenderer3250 {
                 val dy=panelTop+(panelH-h*s)/2f
                 canvas.drawBitmap(bitmaps[panel],null,
                     RectF(dx,dy,dx+w*s,dy+h*s),observed)
-                if(panel>=2) {
+                if(panel==2||panel==3) {
                     canvas.save()
                     canvas.translate(dx,dy)
                     canvas.scale(s,s)
@@ -163,6 +174,7 @@ internal object MatchNetInflatorDebugRenderer3250 {
             raw.recycle()
             marked.recycle()
             cleaned.recycle()
+            poseBitmap.recycle()
             output.recycle()
         }
     }

@@ -102,7 +102,7 @@ internal object WorkMaskPrecalMatch3250 {
             "sourceBridge=(${sourceBridgeCenter.x},${sourceBridgeCenter.y}) " +
             "targetRoi=(${targetAnchor.x},${targetAnchor.y}) " +
             "scaleSource=PUPIL_SPAN_DIV_65_GUESS initialScale=$initialScale " +
-            "initialIsotropicScaleFixed=false isotropicScaleOptimizedAgainstOriginalRGB=true " +
+            "initialIsotropicScaleFixed=false isotropicScaleOptimizedAgainstSelectedRGB=true " +
             "anisotropyOptimizedPerCapture=true fallback=false maskBoundsUsed=false gatedRgbBoundsUsed=false")
         // FIRST experimental stage: anatomical exclusion and inflation from
         // a 80%-radius provisional galga BEFORE any RGB pose optimization.
@@ -122,22 +122,36 @@ internal object WorkMaskPrecalMatch3250 {
             Log.e("MATCHNET_INFLATOR3250","stage=INFLATOR_FAILED noSilentFallback=true " +
                 "officialDnpUnaffected=true reason=${it.message}",it)
         }.getOrNull()
+        // Only the pose optimizer and its rechecks consume the new hard
+        // anatomical exclusion. Keep the existing post-fit RGB band intact.
+        val poseEvidence3250=runCatching {
+            MatchNetInflator3250.poseEvidence3250(baseEvidence3250,
+                iris.eyePolysFineGlobal3250,iris.browPolysFineGlobal3250,inflationAudit3250)
+        }.getOrElse {
+            Log.e(TAG,"phase=POSE_ANATOMY_UNAVAILABLE commercialOriginalRgb=true reason=${it.message}",it)
+            baseEvidence3250
+        }
+        Log.i(TAG,"phase=POSE_EVIDENCE source="+
+            (if(poseEvidence3250===baseEvidence3250)"ORIGINAL_RGB_EXPLICIT_ANATOMY_UNAVAILABLE" else "RGB_STILL_EYE_BROW_EXCLUDED")+
+            " activeEdges=${poseEvidence3250.edgeCount3250} rawEdges=${baseEvidence3250.edgeCount3250} "+
+            "sameEvidenceForFitAndRecheck=true noScoreBasedFallback=true")
         val matchDebugPath3250=inflationAudit3250?.let { audit ->
             runCatching {
-                MatchNetInflatorDebugRenderer3250.save3250(ctx,baseEvidence3250,audit)
+                MatchNetInflatorDebugRenderer3250.save3250(ctx,baseEvidence3250,audit,poseEvidence3250)
             }.onSuccess {
                 Log.i("MATCHNET_INFLATOR3250",
-                    "stage=GALLERY_SAVED uri=$it panels=RAW,ANATOMY,SEED_80,INFLATED " +
+                    "stage=GALLERY_SAVED uri=$it panels=RAW,ANATOMY,SEED_80,INFLATED,ACTIVE_POSE_EVIDENCE " +
                     "noSyntheticEdges=true prefit=true geometryValidated=false " +
                     "metricPoseUnchanged=true")
             }.onFailure {
                 Log.e("MATCHNET_INFLATOR3250","stage=GALLERY_FAILED reason=${it.message}",it)
             }.getOrNull()
         }
-        // Official WorkMatch still uses the original RGB input. No diagnostic
-        // may silently replace a production measurement or edit the Precal FIL.
+        // Active controlled experiment: filtered RGB distances drive the
+        // same optimizer. Never change the original FIL or retry on raw RGB
+        // merely because the filtered pose has fewer correspondences.
         val fitStart=SystemClock.elapsedRealtime()
-        val rawFit=WorkMaskPrecalGeometry3250.fit3250(baseEvidence3250,matchTemplate3250.samples,prior.pxPerMm3250,roll,
+        val rawFit=WorkMaskPrecalGeometry3250.fit3250(poseEvidence3250,matchTemplate3250.samples,prior.pxPerMm3250,roll,
             sourceBridgeCenter,targetAnchor,initialScale,
             fixedScale3250=false,autoChooseAnisotropy3250=false)
         val baseRgbFitElapsedMs3250=SystemClock.elapsedRealtime()-fitStart
@@ -168,12 +182,12 @@ internal object WorkMaskPrecalMatch3250 {
             "WORKMATCH_ANISOTROPY_PROBE_MISSING"
         }
         val baselineRecheck3250=WorkMaskPrecalGeometry3250.recheck3250(
-            baseEvidence3250,matchTemplate3250.samples,rawFit,rawPose,ppm)
+            poseEvidence3250,matchTemplate3250.samples,rawFit,rawPose,ppm)
         // Use ONLY the X/Y scales of the RGB optimizer proposal.
         // Translation and rotation remain those of the common base pose.
         val candidatePose3250=rawPose.copy(sx=anisoProbe.sx,sy=anisoProbe.sy)
         val candidateRecheck3250=WorkMaskPrecalGeometry3250.recheck3250(
-            baseEvidence3250,matchTemplate3250.samples,rawFit,candidatePose3250,ppm)
+            poseEvidence3250,matchTemplate3250.samples,rawFit,candidatePose3250,ppm)
         val improvesSupport3250=
             WorkMaskPrecalGeometry3250.bridgeCorrectionSupported3250(
                 baselineRecheck3250,candidateRecheck3250) &&

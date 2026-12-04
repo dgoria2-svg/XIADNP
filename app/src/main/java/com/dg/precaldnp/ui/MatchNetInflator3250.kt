@@ -131,6 +131,60 @@ internal object MatchNetInflator3250 {
             w,h)
     }
 
+    /**
+     * Active pose evidence: use the same still landmarks, exclude actual RGB
+     * pixels inside eye AND brow polygons, then rebuild the distance field.
+     * Keep original evidence untouched for post-fit/manual and diagnostics.
+     * No dilation in this first controlled experiment: overlap with rim may
+     * remove valid evidence, so audit coverage rather than invent edges.
+     */
+    fun poseEvidence3250(
+        source:WorkMaskRgbEvidence3250.Evidence3250,
+        eyes:List<List<PointF>>,brows:List<List<PointF>>,
+        audit:Result3250?
+    ):WorkMaskRgbEvidence3250.Evidence3250 {
+        val roi=source.roi3250
+        val w=roi.width();val h=roi.height();val n=w*h
+        val (eyeMask,eyeCount)=if(audit!=null)
+            audit.eyeMask3250 to audit.validEyePolygons3250 else raster3250(roi,eyes)
+        val (browMask,browCount)=if(audit!=null)
+            audit.browMask3250 to audit.validBrowPolygons3250 else raster3250(roi,brows)
+        require(eyeMask.size==n&&browMask.size==n&&source.edges3250.size==n)
+        val hasEye=eyeMask.any{it.toInt()!=0}
+        val hasBrow=browMask.any{it.toInt()!=0}
+        if(!hasEye&&!hasBrow){
+            Log.w(TAG,"stage=POSE_ANATOMY_UNAVAILABLE reason=NO_VALID_LANDMARK_MASKS commercialOriginalRgb=true")
+            return source
+        }
+        val edges=source.edges3250.copyOf()
+        var removedEye=0;var removedBrow=0
+        for(i in edges.indices){
+            if(edges[i].toInt()==0)continue
+            if(eyeMask[i].toInt()!=0){edges[i]=0;removedEye++}
+            else if(browMask[i].toInt()!=0){edges[i]=0;removedBrow++}
+        }
+        val surviving=source.edgeCount3250-removedEye-removedBrow
+        if(surviving<32){
+            Log.w(TAG,"stage=POSE_ANATOMY_UNAVAILABLE reason=INSUFFICIENT_FILTERED_RGB "+
+                "surviving=$surviving commercialOriginalRgb=true")
+            return source
+        }
+        val input=Mat(h,w,CvType.CV_8UC1);val output=Mat()
+        val distances=FloatArray(n)
+        try{
+            input.put(0,0,ByteArray(n){if(edges[it].toInt()!=0)0 else 255.toByte()})
+            Imgproc.distanceTransform(input,output,Imgproc.DIST_L2,3)
+            output.get(0,0,distances)
+        }finally{input.release();output.release()}
+        Log.i(TAG,"stage=POSE_ANATOMY_ACTIVE source=SAME_STILL_LANDMARKS "+
+            "eyePolygons=$eyeCount browPolygons=$browCount eyeMaskActive=$hasEye browMaskActive=$hasBrow "+
+            "rawEdges=${source.edgeCount3250} removedEye=$removedEye removedBrow=$removedBrow "+
+            "surviving=$surviving hardEye=true hardBrow=true dilationPx=0 distanceFieldRebuilt=true "+
+            "filUnchanged=true originalEvidencePreserved=true")
+        return source.copy(edges3250=edges,distances3250=distances,
+            eyeVeto3250=eyeMask,browVeto3250=browMask,edgeCount3250=surviving)
+    }
+
     private data class Candidate3250(val p:PointF,val ratio:Float,val brow:Boolean)
 
     private fun inflateEye3250(
