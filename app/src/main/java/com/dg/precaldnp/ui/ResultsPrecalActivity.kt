@@ -878,6 +878,19 @@ class ResultsPrecalActivity : ComponentActivity() {
             else rows.add("Sin estimación bilateral en esta captura")
             if(leftAngle.isFinite()||rightAngle.isFinite())
                 rows.add("Ángulo I / D: "+value(leftAngle,"°")+" / "+value(rightAngle,"°"))
+            val lateral=geometry?.optJSONObject("lateralPaperReferenceAudit")
+            val tilt=lateral?.optDouble("crossTiltDeg",Double.NaN)?:Double.NaN
+            val corrected=lateral?.optDouble("correctedMeanAngleDeg",Double.NaN)?:Double.NaN
+            val correctedL=lateral?.optDouble("correctedLeftAngleDeg",Double.NaN)?:Double.NaN
+            val correctedR=lateral?.optDouble("correctedRightAngleDeg",Double.NaN)?:Double.NaN
+            if(tilt.isFinite()){
+                rows.add("Inclinación lateral cruces: "+value(tilt,"°"))
+                if(corrected.isFinite())
+                    rows.add("Panorámico corregido XZ: "+value(corrected,"°")+" (exp.)")
+                if(correctedL.isFinite()||correctedR.isFinite())
+                    rows.add("Corregido I / D: "+value(correctedL,"°")+" / "+value(correctedR,"°"))
+                rows.add("Corrección lateral solo comparativa")
+            }
             val bridge=z(group("bridgeCentral"))
             val nasalL=z(group("bridgeLeftNasal"));val nasalR=z(group("bridgeRightNasal"))
             if(bridge.isFinite())rows.add("Z puente: "+value(bridge))

@@ -1232,7 +1232,8 @@ internal object Video3dEvidenceReconstructor3250 {
      * Projected coordinates are search guides, never observations.
      */
     private fun independentCrossDepth3250(
-        a3250:Pose,b3250:Pose,h3250:Pose,raw3250:List<Mat>
+        a3250:Pose,b3250:Pose,h3250:Pose,raw3250:List<Mat>,
+        crossesUsedInPose3250:Boolean
     ):JSONObject {
         val checks3250=JSONArray()
         val accepted3250=ArrayList<Double>()
@@ -1297,8 +1298,13 @@ internal object Video3dEvidenceReconstructor3250 {
             checks3250.put(check3250)
         }
         return JSONObject()
-            .put("source","PRINTED_CROSSES_OBSERVED_INDEPENDENTLY_OF_A4_PNP")
-            .put("poseSource","FOUR_SQUARE_A4_MARKERS_ONLY")
+            .put("source",if(crossesUsedInPose3250)
+                "PRINTED_CROSS_RESIDUALS_IN_SIX_REFERENCE_POSE"
+                else "PRINTED_CROSSES_OBSERVED_INDEPENDENTLY_OF_A4_PNP")
+            .put("poseSource",if(crossesUsedInPose3250)
+                "SIX_OBSERVED_A4_REFERENCES_INCLUDING_CROSSES" else "FOUR_SQUARE_A4_MARKERS_ONLY")
+            .put("crossesUsedInPose",crossesUsedInPose3250)
+            .put("independentOfPoseFit",!crossesUsedInPose3250)
             .put("expectedPaperZmm",0.0)
             .put("crosses",checks3250)
             .put("acceptedCount",accepted3250.size)
@@ -2159,6 +2165,64 @@ internal object Video3dEvidenceReconstructor3250 {
             return if(dx>=15.0)Math.toDegrees(atan2(dz,dx))else Double.NaN
         }
         val la=angle(l);val ra=angle(r)
+        // Experimental XZ reference rotation, not a full 3D plane fit.
+        // Two crosses define a line; Y tilt is unobservable. Use the same
+        // selected groups, so selection changes cannot masquerade as correction.
+        fun crossXZ(side:String):Pair<Double,Double>?{
+            val rows=crosses.optJSONArray("crosses")?:return null
+            for(i in 0 until rows.length()){
+                val row=rows.optJSONObject(i)?:continue
+                if(row.optString("side")!=side||
+                    row.optString("status")!="TRIANGULATED_HOLDOUT_VALID")continue
+                val xyz=row.optJSONArray("xyzPaperMm")?:continue
+                val x=xyz.optDouble(0,Double.NaN);val z=xyz.optDouble(2,Double.NaN)
+                if(x.isFinite()&&z.isFinite())return x to z
+            }
+            return null
+        }
+        val crossL=crossXZ("imageLeft");val crossR=crossXZ("imageRight")
+        val crossReady=crosses.optBoolean("bothCrossesValidated",false)&&
+            crossL!=null&&crossR!=null&&crossR.first>crossL.first
+        val theta=if(crossReady&&crossL!=null&&crossR!=null)
+            atan2(crossR.second-crossL.second,crossR.first-crossL.first) else Double.NaN
+        val ox=if(crossL!=null&&crossR!=null)(crossL.first+crossR.first)/2 else Double.NaN
+        val oz=if(crossL!=null&&crossR!=null)(crossL.second+crossR.second)/2 else Double.NaN
+        fun rotateXZ(x:Double,z:Double):Pair<Double,Double>{
+            val dx=x-ox;val dz=z-oz
+            return (dx*cos(theta)+dz*sin(theta)) to (-dx*sin(theta)+dz*cos(theta))
+        }
+        val rotatedBridge=rotateXZ(bx,bz)
+        fun rotatedAngle(g:List<Sample>):Double{
+            if(!theta.isFinite()||bridge.isEmpty()||g.isEmpty())return Double.NaN
+            val p=rotateXZ(median(g.map{it.x}),median(g.map{it.z}))
+            val dx=abs(p.first-rotatedBridge.first)
+            val dz=abs(p.second-rotatedBridge.second)
+            return if(dx>=15.0)Math.toDegrees(atan2(dz,dx))else Double.NaN
+        }
+        val correctedL=rotatedAngle(l);val correctedR=rotatedAngle(r)
+        val correctedMean=if(correctedL.isFinite()&&correctedR.isFinite())
+            (correctedL+correctedR)/2 else Double.NaN
+        val lateralAudit=JSONObject()
+            .put("method","RIGID_XZ_ROTATION_ABOUT_OBSERVED_CROSS_MIDPOINT")
+            .put("status",if(!theta.isFinite())"CROSS_REFERENCE_UNAVAILABLE"
+                else if(!correctedMean.isFinite())"BILATERAL_ANGLE_UNAVAILABLE"
+                else "EXPERIMENTAL_LATERAL_REFERENCE_AVAILABLE")
+            .put("crossesIndependentOfPoseFit",crosses.optBoolean("independentOfPoseFit",false))
+            .put("fullPlaneIdentified",false).put("yTiltEstimated",false)
+            .put("usedForActivePanorama",false).put("usedForFace",false)
+            .put("sameOriginalSelectedGroups",true)
+            .put("crossTiltDeg",jsonNumber(Math.toDegrees(theta)))
+            .put("rotationOriginXmm",jsonNumber(ox)).put("rotationOriginZmm",jsonNumber(oz))
+            .put("rawLeftAngleDeg",jsonNumber(la)).put("rawRightAngleDeg",jsonNumber(ra))
+            .put("rawMeanAngleDeg",jsonNumber(if(la.isFinite()&&ra.isFinite())(la+ra)/2 else Double.NaN))
+            .put("rawBilateralDifferenceDeg",jsonNumber(abs(la-ra)))
+            .put("correctedLeftAngleDeg",jsonNumber(correctedL))
+            .put("correctedRightAngleDeg",jsonNumber(correctedR))
+            .put("correctedMeanAngleDeg",jsonNumber(correctedMean))
+            .put("correctedBilateralDifferenceDeg",jsonNumber(abs(correctedL-correctedR)))
+            .put("rawBridgeZmm",jsonNumber(bz))
+            .put("correctedBridgeZmm",jsonNumber(rotatedBridge.second))
+            .put("metricAuthority",false)
         // Keep the pre-experiment Face transfer independent of the new
         // Precal-only branch estimator.
         val legacyL=group(lc);val legacyR=group(rc)
@@ -2208,6 +2272,7 @@ internal object Video3dEvidenceReconstructor3250 {
             .put("rightTemporalDensestBeforeZGate",stats(densest(rc)))
             .put("lowerRimDepthAudit",lowerAudit)
             .put("legacyFaceTemporalSelection",legacy)
+            .put("lateralPaperReferenceAudit",lateralAudit)
             .put("leftApparentAngleDeg",jsonNumber(la)).put("rightApparentAngleDeg",jsonNumber(ra))
             .put("meanApparentAngleDeg",jsonNumber(if(la.isFinite()&&ra.isFinite())(la+ra)/2.0 else Double.NaN))
             .put("paperCrossesBothValidated",crosses.optBoolean("bothCrossesValidated",false))
@@ -2498,9 +2563,11 @@ internal object Video3dEvidenceReconstructor3250 {
     private fun estimatePrecal(
         session:Video3dControlledWindow3250.Session3250,
         raw:List<Mat>,edge:List<Mat>,
-        poses:List<Pose>,zip3250:ZipOutputStream
+        poses:List<Pose>,zip3250:ZipOutputStream,
+        markerOnlyPoses3250:List<Pose>,crossesUsedInPose3250:Boolean
     ):JSONObject {
-        val out=JSONObject().put("mode","PRECAL_A4_MARKER_ONLY_DEPTH")
+        val out=JSONObject().put("mode",if(crossesUsedInPose3250)
+            "PRECAL_A4_SIX_REFERENCE_DEPTH" else "PRECAL_A4_MARKER_ONLY_DEPTH")
             .put("validCameraPoses",poses.size)
             .put("sourceFrames",session.frames3250.size)
             .put("metricAccepted",false)
@@ -2639,8 +2706,23 @@ internal object Video3dEvidenceReconstructor3250 {
         }
         out.put("perFrameEvidencePrior",perFramePrior3250)
         val crossDepth3250=independentCrossDepth3250(
-            first,last,mid,raw)
+            first,last,mid,raw,crossesUsedInPose3250)
+        // Keep the active-pose residual gate unchanged. Separately measure
+        // the same keyframes with four-square poses that did not use crosses.
+        val markerA=markerOnlyPoses3250.firstOrNull{it.index==first.index}
+        val markerB=markerOnlyPoses3250.firstOrNull{it.index==last.index}
+        val markerH=markerOnlyPoses3250.firstOrNull{it.index==mid.index}
+        val independent3250=if(!crossesUsedInPose3250)crossDepth3250
+            else if(markerA!=null&&markerB!=null&&markerH!=null)
+                independentCrossDepth3250(markerA,markerB,markerH,raw,false)
+            else JSONObject().put("status","NO_MATCHING_FOUR_REFERENCE_POSES")
+        val independentPath3250="diagnostics/precal_four_marker_heldout_cross_control.json"
+        writeJson(zip3250,independentPath3250,independent3250)
+        out.put("fourMarkerHeldOutCrossControl",independent3250)
+            .put("fourMarkerHeldOutCrossControlPath",independentPath3250)
+        // Historical key retained for readers; provenance inside is explicit.
         out.put("independentPrintedCrossDepthControl",crossDepth3250)
+            .put("activePoseCrossResidualControl",crossDepth3250)
         val crossControlFile3250=
             "diagnostics/precal_printed_cross_depth_control.json"
         writeJson(zip3250,crossControlFile3250,crossDepth3250)
@@ -3256,6 +3338,9 @@ internal object Video3dEvidenceReconstructor3250 {
                 gridXSelected3250.getOrElse(0){emptyList()},
                 gridXSelected3250.getOrElse(1){emptyList()},
                 paperSeparationGateMm3250,crossDepth3250,evidenceMask3250)
+            val lateralPath3250="diagnostics/precal_paper_lateral_reference_audit.json"
+            writeJson(zip3250,lateralPath3250,gridXPanorama3250.getJSONObject("lateralPaperReferenceAudit"))
+            out.put("paperLateralReferenceAuditPath",lateralPath3250)
             val gridXLeft3250=gridXPanorama3250.optDouble(
                 "leftApparentAngleDeg",Double.NaN)
             val gridXRight3250=gridXPanorama3250.optDouble(
@@ -3544,6 +3629,7 @@ internal object Video3dEvidenceReconstructor3250 {
                 legacyGeometry.put(key,legacySelection.get(key))
             }
             legacyGeometry.remove("temporalContinuity")
+            legacyGeometry.remove("lateralPaperReferenceAudit")
             legacyGeometry.remove("legacyFaceTemporalSelection")
             val legacyLeft=legacySelection.optDouble("leftApparentAngleDeg",Double.NaN)
             val legacyRight=legacySelection.optDouble("rightApparentAngleDeg",Double.NaN)
@@ -3869,7 +3955,9 @@ internal object Video3dEvidenceReconstructor3250 {
                     else "IRIS_LANDMARKS_RELATIVE")
             val reconstruction=if(session.stage3250=="PRECAL")
                 estimatePrecal(session,allGray,allEdges,
-                    crossAdjustedPoses3250?:poses,zip)
+                    crossAdjustedPoses3250?:poses,zip,poses,
+                    report.optJSONObject("precalVideo3dPoseSelection")
+                        ?.optString("source")=="SIX_MEASURED_PAPER_REFERENCES_XY_Z0")
             else estimateFace(session,allGray,allEdges)
             if(session.stage3250=="FACE") {
                 val rimAudit=runCatching {
