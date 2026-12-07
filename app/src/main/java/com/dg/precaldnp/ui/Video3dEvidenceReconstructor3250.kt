@@ -1991,16 +1991,76 @@ internal object Video3dEvidenceReconstructor3250 {
                 Imgproc.FONT_HERSHEY_SIMPLEX,.48,white,2)
         }
         Imgproc.putText(out3250,
-            "CYAN=XY LINKS MAGENTA=NASAL WHITE=MIDPOINT YELLOW=PANORAMA +/-12mm GREEN=LOWER DEPTH",
+            "ORTHOGONAL PAPER XY ONLY / MAGENTA NASAL / YELLOW BRIDGE WINDOW / GREEN LOWER DEPTH",
             Point(8.0,24.0),Imgproc.FONT_HERSHEY_SIMPLEX,0.40,
             org.opencv.core.Scalar(240.0,240.0,240.0),1)
         return out3250
     }
 
+    // Experimental temporal selector: the FIL is only a spatial reference.
+    // XYZ are never transformed for metric calculations. The first selected
+    // video pose is an explicit approximation to the still-photo viewpoint.
+    private fun temporalMaskPoint3250(
+        pose:Pose, mask:Video3dControlledWindow3250.PrecalRgbEvidenceMask3250,
+        xyz:DoubleArray
+    ):Point? {
+        val pixel=project(pose,xyz)?:return null
+        val paper=paperPointFromPixel3250(pose,pixel)?:return null
+        val ppm=mask.pxPerMm3250.toDouble()
+        if(!ppm.isFinite()||ppm<=0.0)return null
+        val x=mask.leftCrossXpx3250+(paper[0]+32.5)*ppm
+        val y=mask.leftCrossYpx3250+(paper[1]-138.195)*ppm
+        return if(x.isFinite()&&y.isFinite())Point(x,y)else null
+    }
+
+    private fun temporalFilOverlay3250(
+        mask:Video3dControlledWindow3250.PrecalRgbEvidenceMask3250,
+        panorama:JSONObject
+    ):Mat {
+        val src=Mat(mask.height3250,mask.width3250,CvType.CV_8UC1)
+        val out=Mat()
+        try {
+            src.put(0,0,mask.pixels3250)
+            Imgproc.cvtColor(src,out,Imgproc.COLOR_GRAY2BGR)
+            for(contour in mask.fittedFilContours3250){
+                val poly=MatOfPoint(*contour.map{Point(it[0].toDouble(),it[1].toDouble())}.toTypedArray())
+                try { Imgproc.polylines(out,listOf(poly),true,Scalar(255.0,255.0,0.0),2) }
+                finally { poly.release() }
+            }
+            val audit=panorama.optJSONObject("temporalFilSelection")
+            for((side,name) in listOf("imageLeft" to "leftTemporal","imageRight" to "rightTemporal")){
+                val rows=audit?.optJSONObject(side)?:continue
+                val ids=panorama.optJSONObject(name)?.optJSONArray("points")?:JSONArray()
+                val selected=(0 until ids.length()).map{ids.optJSONObject(it)?.optInt("sourceTrackIndex",-1)?:-1}.toSet()
+                val x=rows.optDouble("extremeXpx",Double.NaN);val y=rows.optDouble("extremeYpx",Double.NaN)
+                if(x.isFinite()&&y.isFinite())Imgproc.circle(out,Point(x,y),10,Scalar(255.0,255.0,0.0),2)
+                val pts=rows.optJSONArray("pointDecisions")?:JSONArray()
+                for(i in 0 until pts.length()){
+                    val p=pts.optJSONObject(i)?:continue
+                    val px=p.optDouble("maskXpx",Double.NaN);val py=p.optDouble("maskYpx",Double.NaN)
+                    if(!px.isFinite()||!py.isFinite())continue
+                    val accepted=p.optInt("sourceTrackIndex",-1) in selected
+                    val color=when{
+                        accepted->Scalar(0.0,255.0,0.0)
+                        p.optString("status")=="CANDIDATE"->Scalar(0.0,165.0,255.0)
+                        p.optString("status")=="OUTSIDE_TEMPORAL_WINDOW"->Scalar(130.0,130.0,130.0)
+                        else->Scalar(0.0,0.0,255.0)
+                    }
+                    Imgproc.circle(out,Point(px,py),if(accepted)7 else 3,color,if(accepted)2 else -1)
+                }
+            }
+            Imgproc.putText(out,"FIL CYAN / SELECTED GREEN / INCOHERENT ORANGE / REJECTED RED / APPROX VIDEO POSE",
+                Point(8.0,24.0),Imgproc.FONT_HERSHEY_SIMPLEX,.45,Scalar(255.0,255.0,255.0),1)
+            return out
+        }catch(e:Throwable){out.release();throw e}
+        finally{src.release()}
+    }
+
     /** Dense actual XY support at the bridge defines a common Y corridor. */
     private fun bridgeWindowPanorama3250(
         left:List<Hit>,right:List<Hit>,gate:Double,crosses:JSONObject,
-        sourceMask:Video3dControlledWindow3250.PrecalRgbEvidenceMask3250
+        sourceMask:Video3dControlledWindow3250.PrecalRgbEvidenceMask3250,
+        temporalProjectionPose:Pose
     ):JSONObject {
         data class Sample(val side:Int,val hit:Hit){
             val x get()=hit.xyzPaperMm[0]
@@ -2103,12 +2163,94 @@ internal object Video3dEvidenceReconstructor3250 {
             }
             return result
         }
-        fun selectBranch(groups:List<List<Sample>>):List<Sample> =
-            groups.filter{it.size>=3&&cells(it)>=3}
-                .maxWithOrNull(compareBy<List<Sample>>({xSpan(it)},{it.size},{cells(it)}))
-                ?:emptyList()
-        val leftBranches=branches(lc);val rightBranches=branches(rc)
-        val l=selectBranch(leftBranches);val r=selectBranch(rightBranches)
+        // Frozen trial values from the FIL endpoint replay. Not a clinical
+        // calibration, and not fitted to mechanical ZTILT.
+        val temporalHalfYmm=8.0
+        val temporalInwardMm=3.0
+        val filInteriorToleranceMm=1.0
+        val filExteriorToleranceMm=4.5
+        val rgbToleranceMm=0.75
+        val ppm=sourceMask.pxPerMm3250.toDouble()
+        fun nearObservedMask(p:Point):Boolean{
+            if(!ppm.isFinite()||ppm<=0.0)return false
+            val radius=rgbToleranceMm*ppm
+            val cx=p.x.roundToInt();val cy=p.y.roundToInt()
+            val extent=kotlin.math.ceil(radius+1.0).toInt()
+            for(y in max(0,cy-extent)..min(sourceMask.height3250-1,cy+extent)){
+                for(x in max(0,cx-extent)..min(sourceMask.width3250-1,cx+extent)){
+                    if(hypot((x-cx).toDouble(),(y-cy).toDouble())<=radius&&
+                        sourceMask.pixels3250[y*sourceMask.width3250+x].toInt()!=0)return true
+                }
+            }
+            return false
+        }
+        val temporalFilAudit=JSONObject()
+            .put("projection","FIRST_SELECTED_VIDEO_POSE_RAY_TO_PAPER_APPROX_STILL")
+            .put("projectionFrameIndex",temporalProjectionPose.index)
+            .put("exactStillPoseVerified",false)
+            .put("yHalfWindowMm",temporalHalfYmm)
+            .put("inwardWindowMm",temporalInwardMm)
+            .put("filInteriorToleranceMm",filInteriorToleranceMm)
+            .put("filExteriorToleranceMm",filExteriorToleranceMm)
+            .put("originalRgbMaskToleranceMm",rgbToleranceMm)
+            .put("mechanicalZOrZTiltUsed",false)
+        fun filCandidates(side:Int):List<Sample>{
+            val audit=JSONObject();temporalFilAudit.put(if(side==0)"imageLeft" else "imageRight",audit)
+            val contour=sourceMask.fittedFilContours3250.getOrNull(side)
+            if(contour==null||contour.size<16||!ppm.isFinite()||ppm<=0.0){
+                audit.put("status","MISSING_REGISTERED_FIL")
+                return emptyList()
+            }
+            val extreme=if(side==0)contour.minByOrNull{it[0]}!! else contour.maxByOrNull{it[0]}!!
+            val ex=extreme[0].toDouble();val ey=extreme[1].toDouble()
+            audit.put("extremeXpx",ex).put("extremeYpx",ey)
+            val poly=MatOfPoint2f(*contour.map{Point(it[0].toDouble(),it[1].toDouble())}.toTypedArray())
+            val rows=JSONArray()
+            val selected=ArrayList<Sample>()
+            try{
+                for(p in usable.filter{it.side==side}){
+                    val pt=temporalMaskPoint3250(temporalProjectionPose,sourceMask,p.hit.xyzPaperMm)
+                    val dx=if(pt==null)Double.NaN else (if(side==0)ex-pt.x else pt.x-ex)/ppm
+                    val dy=if(pt==null)Double.NaN else (pt.y-ey)/ppm
+                    val offset=if(pt==null)Double.NaN else -Imgproc.pointPolygonTest(poly,pt,true)/ppm
+                    val status=when{
+                        pt==null->"INVALID_PROJECTION"
+                        dx < -temporalInwardMm||abs(dy)>temporalHalfYmm->"OUTSIDE_TEMPORAL_WINDOW"
+                        offset < -filInteriorToleranceMm||offset>filExteriorToleranceMm->"OUTSIDE_FIL_RIM_BAND"
+                        !nearObservedMask(pt)->"NO_OBSERVED_RGB_SUPPORT"
+                        else->"CANDIDATE"
+                    }
+                    if(status=="CANDIDATE")selected.add(p)
+                    rows.put(JSONObject().put("sourceTrackIndex",p.hit.sourceTrackIndex)
+                        .put("maskXpx",jsonNumber(pt?.x?:Double.NaN))
+                        .put("maskYpx",jsonNumber(pt?.y?:Double.NaN))
+                        .put("outwardXFromExtremeMm",jsonNumber(dx))
+                        .put("yFromExtremeMm",jsonNumber(dy))
+                        .put("signedOutsideFilMm",jsonNumber(offset))
+                        .put("status",status))
+                }
+            }finally{poly.release()}
+            audit.put("status","REGISTERED_FIL_ENDPOINT_AVAILABLE")
+                .put("candidateCount",selected.size).put("pointDecisions",rows)
+            return selected
+        }
+        val filLeft=filCandidates(0);val filRight=filCandidates(1)
+        val leftBranches=branches(filLeft);val rightBranches=branches(filRight)
+        // Never search farther inward for a convenient group. If two
+        // independently supported branches compete at the endpoint, fail
+        // explicitly instead of using the widest or the best-looking angle.
+        fun selectEndpoint(groups:List<List<Sample>>,side:String):List<Sample>{
+            val qualified=groups.filter{it.size>=3&&cells(it)>=3}
+            temporalFilAudit.getJSONObject(side)
+                .put("qualifiedGroupCount",qualified.size)
+                .put("selectionStatus",when(qualified.size){
+                    0->"INSUFFICIENT_ENDPOINT_SUPPORT"
+                    1->"SINGLE_COHERENT_ENDPOINT_GROUP"
+                    else->"AMBIGUOUS_ENDPOINT_GROUPS"
+                })
+            return qualified.singleOrNull()?:emptyList()
+        }
+        val l=selectEndpoint(leftBranches,"imageLeft");val r=selectEndpoint(rightBranches,"imageRight")
         fun branchReport(groups:List<List<Sample>>,chosen:List<Sample>):JSONArray=
             JSONArray().apply{
                 groups.forEach{g->
@@ -2230,19 +2372,20 @@ internal object Video3dEvidenceReconstructor3250 {
         val legacyL=group(lc);val legacyR=group(rc)
         val legacyLA=angle(legacyL);val legacyRA=angle(legacyR)
         val legacy=JSONObject()
+            .put("leftWindowCandidateCount",lc.size).put("rightWindowCandidateCount",rc.size)
             .put("leftTemporal",stats(legacyL)).put("rightTemporal",stats(legacyR))
             .put("leftApparentAngleDeg",jsonNumber(legacyLA))
             .put("rightApparentAngleDeg",jsonNumber(legacyRA))
             .put("meanApparentAngleDeg",jsonNumber(if(legacyLA.isFinite()&&legacyRA.isFinite())
                 (legacyLA+legacyRA)/2.0 else Double.NaN))
         return JSONObject()
-            .put("definition","BILATERAL_BRIDGE_MIDPOINT_THEN_TEMPORAL_XYZ_CONTINUITY_MAX_X_SPAN")
+            .put("definition","BILATERAL_BRIDGE_MIDPOINT_THEN_REGISTERED_FIL_ENDPOINT_XYZ_CONTINUITY")
             .put("status",when{
                 !gate.isFinite()->"NO_VALID_DEPTH_GATE"
                 !bothBridgeGroups->"MISSING_COHERENT_NASAL_GROUP_ON_ONE_OR_BOTH_SIDES"
                 !bridgeOrdered->"NASAL_GROUPS_NOT_SPATIALLY_ORDERED"
                 !bridgeCompatible->"NASAL_GROUP_MEDIAN_Z_INCOMPATIBLE"
-                l.isEmpty()||r.isEmpty()->"INSUFFICIENT_TEMPORAL_GROUP_IN_BRIDGE_Y_WINDOW"
+                l.isEmpty()||r.isEmpty()->"INSUFFICIENT_OR_AMBIGUOUS_FIL_ENDPOINT_GROUP"
                 !la.isFinite()||!ra.isFinite()->"INSUFFICIENT_X_BASELINE"
                 else->"OBSERVED_BRIDGE_AND_BOTH_TEMPORAL_GROUPS"
             })
@@ -2256,13 +2399,14 @@ internal object Video3dEvidenceReconstructor3250 {
             .put("bridgeMedianDeltaZmm",jsonNumber(bridgeDeltaZ))
             .put("bridgeMaxMedianDeltaZmm",maxBridgeDeltaZ)
             .put("bridgeBilateralCompatible",bridgeCompatible)
-            .put("leftTemporalWindowCandidateCount",lc.size)
-            .put("rightTemporalWindowCandidateCount",rc.size)
+            .put("leftTemporalWindowCandidateCount",filLeft.size)
+            .put("rightTemporalWindowCandidateCount",filRight.size)
+            .put("temporalFilSelection",temporalFilAudit)
             .put("groupRadiusMm",radius).put("minimumIndependentXYCells",3)
             .put("bridgeCentral",centralStats).put("bridgeYmm",jsonNumber(by)).put("yWindowHalfMm",halfY)
             .put("leftTemporal",stats(l)).put("rightTemporal",stats(r))
             .put("temporalContinuity",JSONObject()
-                .put("method","CONNECTED_OBSERVED_XYZ_MAX_HORIZONTAL_X_SPAN")
+                .put("method","REGISTERED_FIL_ENDPOINT_THEN_CONNECTED_OBSERVED_XYZ")
                 .put("linkRadiusXYmm",branchLinkMm)
                 .put("maxLocalDzPerXY",branchSlope)
                 .put("depthNoiseAllowanceMm",branchZToleranceMm)
@@ -3339,7 +3483,12 @@ internal object Video3dEvidenceReconstructor3250 {
             val gridXPanorama3250=bridgeWindowPanorama3250(
                 gridXSelected3250.getOrElse(0){emptyList()},
                 gridXSelected3250.getOrElse(1){emptyList()},
-                paperSeparationGateMm3250,crossDepth3250,evidenceMask3250)
+                paperSeparationGateMm3250,crossDepth3250,evidenceMask3250,first)
+            val filEndpointOverlayPath3250="diagnostics/precal_fil_temporal_endpoint_overlay.png"
+            val filEndpointOverlay3250=temporalFilOverlay3250(evidenceMask3250,gridXPanorama3250)
+            try{writePng(zip3250,filEndpointOverlayPath3250,filEndpointOverlay3250)}
+            finally{filEndpointOverlay3250.release()}
+            out.put("filTemporalEndpointOverlayPath",filEndpointOverlayPath3250)
             val lateralPath3250="diagnostics/precal_paper_lateral_reference_audit.json"
             writeJson(zip3250,lateralPath3250,gridXPanorama3250.getJSONObject("lateralPaperReferenceAudit"))
             out.put("paperLateralReferenceAuditPath",lateralPath3250)
@@ -3367,7 +3516,8 @@ internal object Video3dEvidenceReconstructor3250 {
             val gridXFile3250=
                 "diagnostics/precal_grid_x_local_z_consistency.json"
             writeJson(zip3250,gridXFile3250,JSONObject()
-                .put("method","BRIDGE_ANCHORED_Y_WINDOW_TEMPORAL_XYZ_CONTINUITY")
+                .put("method","BRIDGE_ANCHORED_REGISTERED_FIL_ENDPOINT_XYZ_CONTINUITY")
+                .put("filTemporalEndpointOverlayPath",filEndpointOverlayPath3250)
                 .put("activeExperiment",true)
                 .put("usesFullObservedMask",false)
                 .put("sourceMaskIsOriginalObservedRGB",true)
@@ -3378,7 +3528,7 @@ internal object Video3dEvidenceReconstructor3250 {
                 .put("unverifiedBluePointsRetainedForGroupReview",true)
                 .put("angleRequiresCoherentLocalGroups",true)
                 .put("zOutliersWithDecisiveXYNeighborsExcluded",true)
-                .put("FIL_USED_FOR_SELECTION",false)
+                .put("FIL_USED_FOR_SELECTION",true)
                 .put("maskErosionMm",0.0)
                 .put("maskAlreadyGatesVideoViews",true)
                 .put("sourceGridPoints",
@@ -3593,7 +3743,7 @@ internal object Video3dEvidenceReconstructor3250 {
                 .put("role","AUDIT_ONLY_NOT_ACTIVE_PANORAMA")
                 .put("panorama",panorama3250))
             val activePanorama3250=JSONObject()
-                .put("source","EXPERIMENTAL_BRIDGE_Y_WINDOW_TEMPORAL_XYZ_CONTINUITY")
+                .put("source","EXPERIMENTAL_BRIDGE_FIL_ENDPOINT_XYZ_CONTINUITY")
                 .put("status",gridXStatus3250)
                 .put("angleCalculated",sufficientGridX3250)
                 .put("leftAngleDeg",jsonNumber(if(sufficientGridX3250)
@@ -3617,9 +3767,10 @@ internal object Video3dEvidenceReconstructor3250 {
                 .put("originalWhiteMaskRequiredInSearch",true)
                 .put("temporalMaskGuardStatus",temporalAudit3250.status3250)
                 .put("maskErosionMm",0.0)
-                .put("maskXYReprojectionAtZ0UsedAsVeto",false)
+                .put("maskXYReprojectionAtZ0UsedAsVeto",true)
+                .put("projectionIsApproximateStillPose",true)
                 .put("legacyBaselineUsedAsFallback",false)
-                .put("FIL_USED_FOR_SELECTION",false)
+                .put("FIL_USED_FOR_SELECTION",true)
                 .put("metricAuthority",false)
             // Preserve the previous Face input contract without silently
             // promoting an unvalidated Precal result to optical authority.
@@ -3631,6 +3782,9 @@ internal object Video3dEvidenceReconstructor3250 {
                 legacyGeometry.put(key,legacySelection.get(key))
             }
             legacyGeometry.remove("temporalContinuity")
+            legacyGeometry.remove("temporalFilSelection")
+            legacyGeometry.put("leftTemporalWindowCandidateCount",gridXPanorama3250.optJSONObject("legacyFaceTemporalSelection")?.optInt("leftWindowCandidateCount")?:0)
+            legacyGeometry.put("rightTemporalWindowCandidateCount",gridXPanorama3250.optJSONObject("legacyFaceTemporalSelection")?.optInt("rightWindowCandidateCount")?:0)
             legacyGeometry.remove("lateralPaperReferenceAudit")
             legacyGeometry.remove("legacyFaceTemporalSelection")
             val legacyLeft=legacySelection.optDouble("leftApparentAngleDeg",Double.NaN)
@@ -3646,6 +3800,9 @@ internal object Video3dEvidenceReconstructor3250 {
             }
             legacyGeometry.put("status",legacyStatus)
             val faceTransfer=JSONObject(activePanorama3250.toString())
+                .put("FIL_USED_FOR_SELECTION",false)
+                .put("maskXYReprojectionAtZ0UsedAsVeto",false)
+                .put("projectionIsApproximateStillPose",false)
                 .put("source","EXPERIMENTAL_DENSE_XY_BRIDGE_Y_WINDOW_LOCAL_Z")
                 .put("status",legacyStatus).put("angleCalculated",legacyOk)
                 .put("leftAngleDeg",jsonNumber(if(legacyOk)legacyLeft else Double.NaN))
