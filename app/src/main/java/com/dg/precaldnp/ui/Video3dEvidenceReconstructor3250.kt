@@ -2032,28 +2032,83 @@ internal object Video3dEvidenceReconstructor3250 {
                 val rows=audit?.optJSONObject(side)?:continue
                 val ids=panorama.optJSONObject(name)?.optJSONArray("points")?:JSONArray()
                 val selected=(0 until ids.length()).map{ids.optJSONObject(it)?.optInt("sourceTrackIndex",-1)?:-1}.toSet()
+                fun idsOf(group:JSONObject?):Set<Int>{
+                    val a=group?.optJSONArray("points")?:JSONArray()
+                    return (0 until a.length()).map{a.optJSONObject(it)?.optInt("sourceTrackIndex",-1)?:-1}.toSet()
+                }
+                val nasal=idsOf(panorama.optJSONObject(if(side=="imageLeft")"bridgeLeftNasal"else "bridgeRightNasal"))
+                val middle=idsOf(panorama.optJSONObject("intermediateZControl")?.optJSONObject(side))
                 val x=rows.optDouble("extremeXpx",Double.NaN);val y=rows.optDouble("extremeYpx",Double.NaN)
-                if(x.isFinite()&&y.isFinite())Imgproc.circle(out,Point(x,y),10,Scalar(255.0,255.0,0.0),2)
+                if(x.isFinite()&&y.isFinite()){
+                    Imgproc.circle(out,Point(x,y),10,Scalar(255.0,255.0,0.0),2)
+                    val ppm=mask.pxPerMm3250.toDouble()
+                    val dx=audit.optDouble("xHalfWindowMm",3.0)*ppm
+                    val dy=audit.optDouble("yHalfWindowMm",8.0)*ppm
+                    Imgproc.rectangle(out,Point(x-dx,y-dy),Point(x+dx,y+dy),Scalar(0.0,255.0,255.0),1)
+                }
                 val pts=rows.optJSONArray("pointDecisions")?:JSONArray()
                 for(i in 0 until pts.length()){
                     val p=pts.optJSONObject(i)?:continue
                     val px=p.optDouble("maskXpx",Double.NaN);val py=p.optDouble("maskYpx",Double.NaN)
                     if(!px.isFinite()||!py.isFinite())continue
-                    val accepted=p.optInt("sourceTrackIndex",-1) in selected
+                    val id=p.optInt("sourceTrackIndex",-1)
+                    val accepted=id in selected
+                    val role=accepted||id in nasal||id in middle
                     val color=when{
                         accepted->Scalar(0.0,255.0,0.0)
+                        id in nasal->Scalar(255.0,0.0,255.0)
+                        id in middle->Scalar(0.0,255.0,255.0)
                         p.optString("status")=="CANDIDATE"->Scalar(0.0,165.0,255.0)
-                        p.optString("status")=="OUTSIDE_TEMPORAL_WINDOW"->Scalar(130.0,130.0,130.0)
-                        else->Scalar(0.0,0.0,255.0)
+                        else->Scalar(100.0,100.0,100.0)
                     }
-                    Imgproc.circle(out,Point(px,py),if(accepted)7 else 3,color,if(accepted)2 else -1)
+                    Imgproc.circle(out,Point(px,py),if(role)7 else 3,color,if(role)2 else -1)
                 }
             }
-            Imgproc.putText(out,"FIL CYAN / SELECTED GREEN / INCOHERENT ORANGE / REJECTED RED / APPROX VIDEO POSE",
+            Imgproc.putText(out,"CYAN FIL / GREEN TEMPORAL / MAGENTA NASAL / YELLOW MID CONTROL / ORANGE UNUSED CANDIDATE / GRAY OTHER",
                 Point(8.0,24.0),Imgproc.FONT_HERSHEY_SIMPLEX,.45,Scalar(255.0,255.0,255.0),1)
             return out
         }catch(e:Throwable){out.release();throw e}
         finally{src.release()}
+    }
+
+    // Draw the actual LK pixel observations, not projected XYZ, in each view.
+    private fun renderSelectedFilRgb3250(
+        raw:Mat, rows:JSONArray, panorama:JSONObject, view:String
+    ):Mat{
+        val out=Mat()
+        try{
+            when(raw.channels()){
+                1->Imgproc.cvtColor(raw,out,Imgproc.COLOR_GRAY2BGR)
+                4->Imgproc.cvtColor(raw,out,Imgproc.COLOR_RGBA2BGR)
+                else->raw.copyTo(out)
+            }
+            val roles=HashMap<String,Scalar>()
+            fun add(side:String,g:JSONObject?,color:Scalar){
+                val pts=g?.optJSONArray("points")?:return
+                for(i in 0 until pts.length()){
+                    val id=pts.optJSONObject(i)?.optInt("sourceTrackIndex",-1)?:-1
+                    if(id>=0)roles[(if(side=="imageLeft")"GL"else "GR")+"%03d".format(id+1)]=color
+                }
+            }
+            for(side in listOf("imageLeft","imageRight")){
+                val left=side=="imageLeft"
+                add(side,panorama.optJSONObject("intermediateZControl")?.optJSONObject(side),Scalar(0.0,255.0,255.0))
+                add(side,panorama.optJSONObject(if(left)"bridgeLeftNasal"else "bridgeRightNasal"),Scalar(255.0,0.0,255.0))
+                add(side,panorama.optJSONObject(if(left)"leftTemporal"else "rightTemporal"),Scalar(0.0,255.0,0.0))
+            }
+            for(i in 0 until rows.length()){
+                val row=rows.optJSONObject(i)?:continue
+                val id=row.optString("pointId")
+                val color=roles[id]?:continue
+                val px=row.optJSONObject("observedImageCoordinatesPx")?.optJSONObject(view)?:continue
+                val x=px.optDouble("xPx",Double.NaN);val y=px.optDouble("yPx",Double.NaN)
+                if(!x.isFinite()||!y.isFinite())continue
+                Imgproc.circle(out,Point(x,y),4,color,2)
+            }
+            Imgproc.putText(out,"OBSERVED LK "+view+" GREEN TEMPORAL / MAGENTA NASAL / YELLOW MID CONTROL",
+                Point(8.0,24.0),Imgproc.FONT_HERSHEY_SIMPLEX,.38,Scalar(0.0,255.0,255.0),1)
+            return out
+        }catch(e:Throwable){out.release();throw e}
     }
 
     /** Dense actual XY support at the bridge defines a common Y corridor. */
@@ -2166,7 +2221,16 @@ internal object Video3dEvidenceReconstructor3250 {
         // Frozen trial values from the FIL endpoint replay. Not a clinical
         // calibration, and not fitted to mechanical ZTILT.
         val temporalHalfYmm=8.0
-        val temporalInwardMm=3.0
+        val temporalXHalfMm=3.0
+        val filAnchorMaxMm=1.5
+        val filAnchorSpacingMm=0.75
+        val minimumFilAnchors=3
+        val middleMinFraction=0.35
+        val middleMaxFraction=0.65
+        val anchorArc=HashMap<Sample,Double>()
+        val anchorDistance=HashMap<Sample,Double>()
+        val endpointXDistance=HashMap<Sample,Double>()
+        val middleCandidates=Array(2){ArrayList<Sample>()}
         val filInteriorToleranceMm=1.0
         val filExteriorToleranceMm=4.5
         val rgbToleranceMm=0.75
@@ -2189,7 +2253,10 @@ internal object Video3dEvidenceReconstructor3250 {
             .put("projectionFrameIndex",temporalProjectionPose.index)
             .put("exactStillPoseVerified",false)
             .put("yHalfWindowMm",temporalHalfYmm)
-            .put("inwardWindowMm",temporalInwardMm)
+            .put("xHalfWindowMm",temporalXHalfMm)
+            .put("filAnchorMaxDistanceMm",filAnchorMaxMm)
+            .put("filAnchorSpacingMm",filAnchorSpacingMm)
+            .put("minimumIndependentFilAnchors",minimumFilAnchors)
             .put("filInteriorToleranceMm",filInteriorToleranceMm)
             .put("filExteriorToleranceMm",filExteriorToleranceMm)
             .put("originalRgbMaskToleranceMm",rgbToleranceMm)
@@ -2204,6 +2271,27 @@ internal object Video3dEvidenceReconstructor3250 {
             val extreme=if(side==0)contour.minByOrNull{it[0]}!! else contour.maxByOrNull{it[0]}!!
             val ex=extreme[0].toDouble();val ey=extreme[1].toDouble()
             audit.put("extremeXpx",ex).put("extremeYpx",ey)
+            val nasalX=(if(side==0)contour.maxOf{it[0]}else contour.minOf{it[0]}).toDouble()
+            val middleY=(contour.minOf{it[1]}.toDouble()+contour.maxOf{it[1]}.toDouble())/2.0
+            val lengths=DoubleArray(contour.size+1)
+            for(i in contour.indices){
+                val a=contour[i];val b=contour[(i+1)%contour.size]
+                lengths[i+1]=lengths[i]+hypot(b[0].toDouble()-a[0],b[1].toDouble()-a[1])/ppm
+            }
+            fun closestArc(pt:Point):Double{
+                var best=Double.POSITIVE_INFINITY;var arc=Double.NaN
+                for(i in contour.indices){
+                    val a=contour[i];val b=contour[(i+1)%contour.size]
+                    val ax=a[0].toDouble();val ay=a[1].toDouble()
+                    val vx=b[0].toDouble()-ax;val vy=b[1].toDouble()-ay
+                    val den=vx*vx+vy*vy
+                    val t=if(den>0.0)(((pt.x-ax)*vx+(pt.y-ay)*vy)/den).coerceIn(0.0,1.0)else 0.0
+                    val d=hypot(pt.x-ax-t*vx,pt.y-ay-t*vy)
+                    if(d<best){best=d;arc=lengths[i]+t*(lengths[i+1]-lengths[i])}
+                }
+                // Independence is evaluated on the circular arc below.
+                return arc
+            }
             val poly=MatOfPoint2f(*contour.map{Point(it[0].toDouble(),it[1].toDouble())}.toTypedArray())
             val rows=JSONArray()
             val selected=ArrayList<Sample>()
@@ -2213,44 +2301,102 @@ internal object Video3dEvidenceReconstructor3250 {
                     val dx=if(pt==null)Double.NaN else (if(side==0)ex-pt.x else pt.x-ex)/ppm
                     val dy=if(pt==null)Double.NaN else (pt.y-ey)/ppm
                     val offset=if(pt==null)Double.NaN else -Imgproc.pointPolygonTest(poly,pt,true)/ppm
+                    val fraction=if(pt!=null&&abs(ex-nasalX)>1e-9)(pt.x-nasalX)/(ex-nasalX)else Double.NaN
+                    val temporal=abs(dx)<=temporalXHalfMm&&abs(dy)<=temporalHalfYmm
+                    val middle=pt!=null&&fraction in middleMinFraction..middleMaxFraction&&pt.y<=middleY
                     val status=when{
                         pt==null->"INVALID_PROJECTION"
-                        dx < -temporalInwardMm||abs(dy)>temporalHalfYmm->"OUTSIDE_TEMPORAL_WINDOW"
+                        !temporal&&!middle->"OUTSIDE_TEMPORAL_WINDOW"
                         offset < -filInteriorToleranceMm||offset>filExteriorToleranceMm->"OUTSIDE_FIL_RIM_BAND"
                         !nearObservedMask(pt)->"NO_OBSERVED_RGB_SUPPORT"
-                        else->"CANDIDATE"
+                        temporal->"CANDIDATE"
+                        else->"INTERMEDIATE_CANDIDATE"
                     }
-                    if(status=="CANDIDATE")selected.add(p)
+                    val arc=if(pt!=null&&(status=="CANDIDATE"||status=="INTERMEDIATE_CANDIDATE"))closestArc(pt)else Double.NaN
+                    if(status=="CANDIDATE"||status=="INTERMEDIATE_CANDIDATE"){
+                        anchorArc[p]=arc;anchorDistance[p]=abs(offset);endpointXDistance[p]=abs(dx)
+                        if(status=="CANDIDATE")selected.add(p)else middleCandidates[side].add(p)
+                    }
                     rows.put(JSONObject().put("sourceTrackIndex",p.hit.sourceTrackIndex)
                         .put("maskXpx",jsonNumber(pt?.x?:Double.NaN))
                         .put("maskYpx",jsonNumber(pt?.y?:Double.NaN))
                         .put("outwardXFromExtremeMm",jsonNumber(dx))
                         .put("yFromExtremeMm",jsonNumber(dy))
                         .put("signedOutsideFilMm",jsonNumber(offset))
+                        .put("filArcMm",jsonNumber(arc))
+                        .put("nasalToTemporalXFraction",jsonNumber(fraction))
                         .put("status",status))
                 }
             }finally{poly.release()}
             audit.put("status","REGISTERED_FIL_ENDPOINT_AVAILABLE")
                 .put("candidateCount",selected.size).put("pointDecisions",rows)
+                .put("filPerimeterMm",lengths.last())
             return selected
         }
         val filLeft=filCandidates(0);val filRight=filCandidates(1)
         val leftBranches=branches(filLeft);val rightBranches=branches(filRight)
-        // Never search farther inward for a convenient group. If two
-        // independently supported branches compete at the endpoint, fail
-        // explicitly instead of using the widest or the best-looking angle.
+        // Independence follows the real FIL arc, not a square XY grid.
+        fun independentAnchors(g:List<Sample>,side:String):Int{
+            val perimeter=temporalFilAudit.getJSONObject(side).optDouble("filPerimeterMm",Double.NaN)
+            val arc=g.filter{(anchorDistance[it]?:Double.POSITIVE_INFINITY)<=filAnchorMaxMm}
+                .mapNotNull{anchorArc[it]?.takeIf{a->a.isFinite()}}.sorted()
+            if(arc.isEmpty()||!perimeter.isFinite()||perimeter<=0.0)return 0
+            // Maximal independent anchors for the circular perimeter.
+            return arc.indices.maxOf{start->
+                val first=arc[start];var last=first;var count=1
+                for(step in 1 until arc.size){
+                    val i=(start+step)%arc.size
+                    val a=arc[i]+if(i<start)perimeter else 0.0
+                    if(a-last>=filAnchorSpacingMm&&first+perimeter-a>=filAnchorSpacingMm){
+                        count++;last=a
+                    }
+                }
+                count
+            }
+        }
+        fun supported(g:List<Sample>,side:String)=g.size>=minimumFilAnchors&&
+            independentAnchors(g,side)>=minimumFilAnchors
         fun selectEndpoint(groups:List<List<Sample>>,side:String):List<Sample>{
-            val qualified=groups.filter{it.size>=3&&cells(it)>=3}
-            temporalFilAudit.getJSONObject(side)
-                .put("qualifiedGroupCount",qualified.size)
+            val qualified=groups.filter{supported(it,side)}
+            val chosen=qualified.singleOrNull()?:emptyList()
+            val audit=temporalFilAudit.getJSONObject(side)
+            audit.put("qualifiedGroupCount",qualified.size)
                 .put("selectionStatus",when(qualified.size){
-                    0->"INSUFFICIENT_ENDPOINT_SUPPORT"
-                    1->"SINGLE_COHERENT_ENDPOINT_GROUP"
-                    else->"AMBIGUOUS_ENDPOINT_GROUPS"
+                    0->"INSUFFICIENT_FIL_ENDPOINT_SUPPORT"
+                    1->"OBSERVED_FIL_ENDPOINT_SUPPORTED"
+                    else->"UNRESOLVED_MULTIPLE_FIL_SUPPORTED_SURFACES"
                 })
-            return qualified.singleOrNull()?:emptyList()
+                .put("endpointGroupEvidence",JSONArray().apply{
+                    groups.forEach{g->put(stats(g)
+                        .put("independentFilAnchors",independentAnchors(g,side))
+                        .put("medianAbsXFromFilExtremeMm",jsonNumber(median(g.map{endpointXDistance[it]?:Double.NaN})))
+                        .put("selected",g===chosen))}
+                })
+            return chosen
         }
         val l=selectEndpoint(leftBranches,"imageLeft");val r=selectEndpoint(rightBranches,"imageRight")
+        // Intermediate upper-rim observations are diagnostic only. Do not
+        // interpolate missing depth, enforce linearity or veto the panorama.
+        fun middleControl(side:Int):JSONObject{
+            val name=if(side==0)"imageLeft"else "imageRight"
+            val candidates=middleCandidates[side]
+            val groups=branches(candidates).filter{supported(it,name)}
+            val chosen=groups.singleOrNull()?:emptyList()
+            return stats(chosen)
+                .put("status",when(groups.size){
+                    0->"INSUFFICIENT_MIDDLE_OBSERVATIONS"
+                    1->"OBSERVED_MIDDLE_Z_CONTROL"
+                    else->"UNRESOLVED_MIDDLE_SURFACES"
+                })
+                .put("candidateCount",candidates.size)
+                .put("independentFilAnchors",independentAnchors(chosen,name))
+                .put("deltaZFromBridgeMm",jsonNumber(median(chosen.map{it.z})-bz))
+                .put("usedForPanorama",false)
+        }
+        val middleAudit=JSONObject().put("method","UPPER_FIL_MID_X_OBSERVED_CONTROL_ONLY")
+            .put("minXFraction",middleMinFraction).put("maxXFraction",middleMaxFraction)
+            .put("usedForPanorama",false).put("linearProgressionAssumed",false)
+            .put("imageLeft",middleControl(0)).put("imageRight",middleControl(1))
         fun branchReport(groups:List<List<Sample>>,chosen:List<Sample>):JSONArray=
             JSONArray().apply{
                 groups.forEach{g->
@@ -2402,15 +2548,16 @@ internal object Video3dEvidenceReconstructor3250 {
             .put("leftTemporalWindowCandidateCount",filLeft.size)
             .put("rightTemporalWindowCandidateCount",filRight.size)
             .put("temporalFilSelection",temporalFilAudit)
+            .put("intermediateZControl",middleAudit)
             .put("groupRadiusMm",radius).put("minimumIndependentXYCells",3)
             .put("bridgeCentral",centralStats).put("bridgeYmm",jsonNumber(by)).put("yWindowHalfMm",halfY)
             .put("leftTemporal",stats(l)).put("rightTemporal",stats(r))
             .put("temporalContinuity",JSONObject()
-                .put("method","REGISTERED_FIL_ENDPOINT_THEN_CONNECTED_OBSERVED_XYZ")
+                .put("method","STRICT_FIL_EXTREME_X_THEN_CONNECTED_XYZ_WITH_INDEPENDENT_FIL_ANCHORS")
                 .put("linkRadiusXYmm",branchLinkMm)
                 .put("maxLocalDzPerXY",branchSlope)
                 .put("depthNoiseAllowanceMm",branchZToleranceMm)
-                .put("minimumIndependentXYCells",3)
+                .put("minimumIndependentFilAnchors",minimumFilAnchors)
                 .put("physicalBranchIdentityVerified",false)
                 .put("imageLeftBranches",branchReport(leftBranches,l))
                 .put("imageRightBranches",branchReport(rightBranches,r)))
@@ -3489,6 +3636,15 @@ internal object Video3dEvidenceReconstructor3250 {
             try{writePng(zip3250,filEndpointOverlayPath3250,filEndpointOverlay3250)}
             finally{filEndpointOverlay3250.release()}
             out.put("filTemporalEndpointOverlayPath",filEndpointOverlayPath3250)
+            val selectedRgbPaths3250=JSONArray()
+            for((view,pose) in listOf("baselineA" to first,"baselineB" to last,"holdout" to mid)){
+                val path3250="diagnostics/precal_fil_temporal_observed_"+view+".png"
+                val image3250=renderSelectedFilRgb3250(raw[pose.index],griddedPoints3250,gridXPanorama3250,view)
+                try{writePng(zip3250,path3250,image3250)}
+                finally{image3250.release()}
+                selectedRgbPaths3250.put(path3250)
+            }
+            out.put("filTemporalObservedRgbPaths",selectedRgbPaths3250)
             val lateralPath3250="diagnostics/precal_paper_lateral_reference_audit.json"
             writeJson(zip3250,lateralPath3250,gridXPanorama3250.getJSONObject("lateralPaperReferenceAudit"))
             out.put("paperLateralReferenceAuditPath",lateralPath3250)
@@ -3498,8 +3654,8 @@ internal object Video3dEvidenceReconstructor3250 {
                 "rightApparentAngleDeg",Double.NaN)
             val gridXMean3250=gridXPanorama3250.optDouble(
                 "meanApparentAngleDeg",Double.NaN)
-            // Only three coherent observed XY groups in the common Y window
-            // and the independent printed-cross control can support the candidate.
+            // Bridge and FIL-anchored temporal evidence plus the independent
+            // printed-cross control support the experimental candidate.
             val sufficientGridX3250=temporalGuardReady3250&&
                 gridXLeft3250.isFinite()&&
                 gridXRight3250.isFinite()&&gridXMean3250.isFinite()&&
@@ -3518,6 +3674,7 @@ internal object Video3dEvidenceReconstructor3250 {
             writeJson(zip3250,gridXFile3250,JSONObject()
                 .put("method","BRIDGE_ANCHORED_REGISTERED_FIL_ENDPOINT_XYZ_CONTINUITY")
                 .put("filTemporalEndpointOverlayPath",filEndpointOverlayPath3250)
+                .put("filTemporalObservedRgbPaths",selectedRgbPaths3250)
                 .put("activeExperiment",true)
                 .put("usesFullObservedMask",false)
                 .put("sourceMaskIsOriginalObservedRGB",true)
@@ -3783,6 +3940,7 @@ internal object Video3dEvidenceReconstructor3250 {
             }
             legacyGeometry.remove("temporalContinuity")
             legacyGeometry.remove("temporalFilSelection")
+            legacyGeometry.remove("intermediateZControl")
             legacyGeometry.put("leftTemporalWindowCandidateCount",gridXPanorama3250.optJSONObject("legacyFaceTemporalSelection")?.optInt("leftWindowCandidateCount")?:0)
             legacyGeometry.put("rightTemporalWindowCandidateCount",gridXPanorama3250.optJSONObject("legacyFaceTemporalSelection")?.optInt("rightWindowCandidateCount")?:0)
             legacyGeometry.remove("lateralPaperReferenceAudit")
