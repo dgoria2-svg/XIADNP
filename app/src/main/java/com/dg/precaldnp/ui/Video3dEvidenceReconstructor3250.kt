@@ -86,9 +86,9 @@ internal object Video3dEvidenceReconstructor3250 {
 
 
     /**
-     * Reject only a demonstrated startup luminance transient. Compare raw Y
-     * samples in a central ROI; no histogram remapping of metric evidence.
-     * The remaining sequence must be stable before first-frame exclusion.
+     * PRECAL frame 00 is startup diagnostic evidence only, regardless of
+     * its brightness. Compare raw Y for audit; photometry cannot override
+     * the unconditional first-frame exclusion. Keep original indices.
      */
     private fun precalPhotometricAudit3250(
         frames3250:List<Video3dControlledWindow3250.Frame3250>
@@ -113,13 +113,15 @@ internal object Video3dEvidenceReconstructor3250 {
             reference3250>0.0&&spread3250<=0.12&&
             means3250[0]>reference3250*1.20&&
             means3250[0]-reference3250>20.0
-        val excluded3250=if(transient3250)setOf(0)else emptySet()
+        val excluded3250=if(frames3250.isNotEmpty())setOf(0)else emptySet()
         val audit3250=JSONObject()
             .put("method","RAW_Y_CENTRAL_HALF_GRID_STEP8")
             .put("relativeToMedianOfFollowingFrames",true)
             .put("referenceMeanY",jsonNumber(reference3250))
             .put("followingRelativeSpread",jsonNumber(spread3250))
             .put("firstFrameExposureTransient",transient3250)
+            .put("firstFramePolicy","PRECAL_FRAME_00_DIAGNOSTIC_ONLY_ALWAYS_EXCLUDED")
+            .put("photometricThresholdControlsEligibility",false)
             .put("excludedFromPrecal3dPoseAndTracks",JSONArray().apply{
                 excluded3250.forEach{put(it)}
             })
@@ -129,7 +131,8 @@ internal object Video3dEvidenceReconstructor3250 {
                 means3250.forEachIndexed{i3250,v3250->
                     put(JSONObject().put("frameIndex",i3250)
                         .put("meanY",jsonNumber(v3250))
-                        .put("excludedAsStartTransient",i3250 in excluded3250))
+                        .put("excludedAsStartTransient",i3250 in excluded3250&&transient3250)
+                        .put("excludedByStartupPolicy",i3250 in excluded3250))
                 }
             })
         return audit3250 to excluded3250
@@ -2864,6 +2867,11 @@ internal object Video3dEvidenceReconstructor3250 {
             .put("validCameraPoses",poses.size)
             .put("sourceFrames",session.frames3250.size)
             .put("metricAccepted",false)
+            .put("frame00Policy","ALWAYS_EXCLUDED_FROM_PRECAL_3D")
+            .put("eligiblePoseFrameIndices",JSONArray().apply{poses.forEach{put(it.index)}})
+        // Fail explicitly if any upstream caller violates the startup rule.
+        if(poses.any{it.index==0}||markerOnlyPoses3250.any{it.index==0})
+            return out.put("status","PRECAL_FRAME_00_POLICY_VIOLATION")
         if(poses.size<3)return out.put("status","INSUFFICIENT_CALIBRATED_CAMERA_POSES")
         var chosenA=poses[0];var chosenB=poses[1];var baseline=0.0
         for(i in poses.indices)for(j in i+1 until poses.size) {
@@ -4194,7 +4202,10 @@ internal object Video3dEvidenceReconstructor3250 {
                         .put("squareCenterMethod","OBSERVED_CONTOUR_MOMENTS_SUBPIXEL")
                         .put("squareCenterMethodExperimentalVideo3dOnly",true)
                         .put("frameIndex",i)
-                        .put("excludedAsPhotometricTransient",i in excludedFrames3250)
+                        .put("excludedAsPhotometricTransient",i in excludedFrames3250&&
+                            photometric3250.optBoolean("firstFrameExposureTransient",false))
+                        .put("excludedByStartupPolicy",i in excludedFrames3250)
+                        .put("eligibleForPrecalPoseAndTracks",pose!=null&&i !in excludedFrames3250)
                         .put("markerCount",marks.size)
                         .put("metricPose",pose!=null)
                         .put("cameraPaperMm",if(pose!=null) JSONArray()
