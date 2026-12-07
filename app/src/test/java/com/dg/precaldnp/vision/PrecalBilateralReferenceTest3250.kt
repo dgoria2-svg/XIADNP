@@ -25,6 +25,32 @@ class PrecalBilateralReferenceTest3250 {
         assertTrue(front[50*w+25].toInt()!=0)
         assertTrue("Original tracing mask retains both physical walls",front[50*w+28].toInt()!=0)
     }
+    @Test fun videoXMarginRecoversOnlyObservedTemporalEvidenceWithoutChangingStillMask() {
+        val w=180;val h=100;val ppm=2f
+        val raw=ByteArray(w*h)
+        val l=Point3250(50f,50f);val r=Point3250(120f,50f)
+        fun rays(c:Point3250)=List(800){j->val t=j*2*PI/800
+            PrecalBilateralReference3250.Ray3250(j,emptyList(),
+                Point3250((c.x3250+25*cos(t)).toFloat(),(c.y3250+20*sin(t)).toFloat()))}
+        for(x in listOf(16,17,19,21,25,145,149,151,153,154))
+            raw[50*w+x]=(-1).toByte()
+        raw[32*w+85]=(-1).toByte()
+        raw[75*w+50]=(-1).toByte()
+        val before=raw.copyOf()
+        val still=PrecalBilateralReference3250.front3250(raw,w,h,l,r,rays(l),rays(r),ppm)
+        val video=PrecalBilateralReference3250.front3250(raw,w,h,l,r,rays(l),rays(r),ppm,
+            xMarginMm3250=PrecalBilateralReference3250.VIDEO_X_MARGIN_MM3250)
+        for(x in listOf(17,19,151,153)){
+            assertEquals(0,still[50*w+x].toInt())
+            assertEquals(255,video[50*w+x].toInt() and 255)
+        }
+        for(x in listOf(16,154))assertEquals(0,video[50*w+x].toInt())
+        assertEquals(0,video[75*w+50].toInt())
+        assertEquals(still[32*w+85],video[32*w+85])
+        assertTrue(still.indices.all{still[it].toInt()==0||video[it]==still[it]})
+        assertTrue(video.indices.all{video[it].toInt()==0||video[it]==raw[it]})
+        assertArrayEquals(before,raw)
+    }
     @Test fun tracingSelectionRestoresOriginalBridgeAndBothRims() {
         val w=160;val h=100;val raw=ByteArray(w*h)
         val a=Point3250(45f,50f);val b=Point3250(110f,50f)

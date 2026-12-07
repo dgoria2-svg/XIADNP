@@ -15,6 +15,7 @@ object PrecalBilateralReference3250 {
      * tracing mask, which keeps its established +/-4mm allowance and bridge.
      */
     const val POSE_FIT_RADIAL_HALF_WIDTH_MM3250=0.3f
+    const val VIDEO_X_MARGIN_MM3250=4f
     const val CROSS_Y_MM3250=230f
     val CROSS_X_MM3250=listOf(72.5f,137.5f)
     data class Veto3250(val binary3250:ByteArray,val excluded3250:ByteArray)
@@ -22,14 +23,17 @@ object PrecalBilateralReference3250 {
     fun front3250(binary:ByteArray,w:Int,h:Int,left:Point3250,right:Point3250,
                   leftRays:List<Ray3250>,rightRays:List<Ray3250>,ppm:Float,
                   halfWidthMm3250:Float=4f,
-                  unrestrictedBridge3250:Boolean=true):ByteArray {
+                  unrestrictedBridge3250:Boolean=true,
+                   xMarginMm3250:Float=2f):ByteArray {
         require(w>0&&h>0&&w.toLong()*h==binary.size.toLong()&&ppm.isFinite()&&ppm>0)
         require(halfWidthMm3250.isFinite()&&halfWidthMm3250>0f)
+        require(xMarginMm3250.isFinite()&&xMarginMm3250>=0f)
         require(leftRays.size==800&&rightRays.size==800)
         val l=leftRays.mapNotNull{it.selected3250};val r=rightRays.mapNotNull{it.selected3250}
         require(l.size>=280&&r.size>=280){"insufficient_source_radial_support"}
         val points=l+r;val mid=(left.x3250+right.x3250)/2
-        val x0=points.minOf{it.x3250}-2*ppm;val x1=points.maxOf{it.x3250}+2*ppm
+        val x0=points.minOf{it.x3250}-xMarginMm3250*ppm
+        val x1=points.maxOf{it.x3250}+xMarginMm3250*ppm
         val y0=points.minOf{it.y3250}-4*ppm;val y1=points.maxOf{it.y3250}+1.5f*ppm
         val radialHalfWidthPx3250=halfWidthMm3250*ppm
         val bridgeL=l.maxOf{it.x3250}-.5f*ppm;val bridgeR=r.minOf{it.x3250}+.5f*ppm

@@ -353,10 +353,9 @@ object PrecalFrontalPriorCapture3250 {
                     p3250.proposedCorrectionMm3250,p3250.physicalOmaBridgeMm3250,
                     p3250.status3250,applied3250=false)
             })
-        // Export the EXACT pre-normalization source-evidence mask used for
-        // the white/cyan RGB match, in the printed A4 cross coordinate system.
-        // No new dilation, radial prior, morphology or geometry is generated.
-        // Caller stores a private immutable copy only after this prior succeeds.
+        // Video-only search: preserve the original photographic mask and
+        // recover observed, vetoed Sobel pixels up to +/-4mm in X.
+        // Same Y limits, radial allowance and bridge. No invented pixels.
         // Keep the exact two fitted FIL contours in the SAME unnormalized
         // FRONT RGB mask coordinate system. Normalized nasal measurements
         // above are separate and must not be supplied to Video3D.
@@ -365,9 +364,21 @@ object PrecalFrontalPriorCapture3250 {
                 floatArrayOf(p3250.x3250,p3250.y3250)
             }
         }
-        onVideo3dMask3250?.invoke(front3250.copyOf(),w3250,h3250,
-            referencePpm3250,crosses3250[0].x3250,crosses3250[0].y3250,
-            filContoursInSourceMask3250)
+        if(onVideo3dMask3250!=null){
+            val videoFront3250=PrecalBilateralReference3250.front3250(
+                crop3250,w3250,h3250,crosses3250[0],crosses3250[1],
+                radial3250[0],radial3250[1],referencePpm3250,
+                xMarginMm3250=PrecalBilateralReference3250.VIDEO_X_MARGIN_MM3250)
+            Log.i("PRECAL_VIDEO_X_MARGIN3250",
+                "stillXMarginMm=2.0 videoXMarginMm=4.0 "+
+                "stillWhite=$tracingNz3250 videoWhite=${videoFront3250.count{it.toInt()!=0}} "+
+                "addedLeft=${videoFront3250.indices.count{videoFront3250[it].toInt()!=0&&front3250[it].toInt()==0&&it%w3250<w3250/2}} "+
+                "addedRight=${videoFront3250.indices.count{videoFront3250[it].toInt()!=0&&front3250[it].toInt()==0&&it%w3250>=w3250/2}} "+
+                "stillMaskUnchanged=true yLimitsUnchanged=true")
+            onVideo3dMask3250.invoke(videoFront3250,w3250,h3250,
+                referencePpm3250,crosses3250[0].x3250,crosses3250[0].y3250,
+                filContoursInSourceMask3250)
+        }
         Log.d("PRECAL_FRONT_PRIOR3250","saved=true view=INTERNAL size=${w3250}x$h3250 referencePxmm=$referencePpm3250 tracePxmm=${trace3250.pxPerMm} "+
             "leftSupport=${left3250.support3250} rightSupport=${right3250.support3250} "+
             "leftRadial=${prior3250.radialLeft3250.count{it!=null}} rightRadial=${prior3250.radialRight3250.count{it!=null}} "+
