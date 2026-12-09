@@ -434,9 +434,18 @@ class StillCaptureActivity : ComponentActivity() {
         precalLateralMotion3250.cancel3250()
         precalVideo3dPending3250=false
         precalVideo3dReadyForStill3250=false
-        precalVideo3dPendingExport3250?.let { session3250 ->
-            precalVideo3dPendingExport3250=null
-            Video3dControlledWindow3250.exportAsync3250(this,session3250)
+        // A completed sweep must wait for the real FIL and front RGB mask.
+        // Temporary backgrounding during FRONT capture/processing is not a
+        // cancellation. processTemplateGeometry retains ownership of the handoff.
+        if(captureBusy3250 && !isFinishing && !isDestroyed) {
+            if(precalVideo3dPendingExport3250!=null)
+                Log.i("VIDEO3D_CONTROL3250",
+                    "stage=PRECAL_PAUSE_KEEP_PENDING reason=FRONT_CAPTURE_OR_PROCESSING_ACTIVE")
+        } else {
+            precalVideo3dPendingExport3250?.let { session3250 ->
+                precalVideo3dPendingExport3250=null
+                Video3dControlledWindow3250.exportAsync3250(this,session3250)
+            }
         }
         cancelAutoShot3250()
         super.onPause()
