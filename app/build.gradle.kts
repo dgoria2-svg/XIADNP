@@ -6,6 +6,10 @@ import java.net.URI
 import java.nio.file.Files
 import java.nio.file.StandardCopyOption
 import java.security.MessageDigest
+import org.gradle.api.DefaultTask
+import org.gradle.api.file.DirectoryProperty
+import org.gradle.api.tasks.OutputDirectory
+import org.gradle.api.tasks.TaskAction
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 import org.jetbrains.kotlin.gradle.tasks.KotlinCompile
 
@@ -174,13 +178,14 @@ dependencies {
 
 /* Experimental model is fetched ONCE at build time, never during capture.
  * Digest checked before publishing; model is not committed to Git. */
-val demolensModelName3250 = "Depth-Anything-V2-Metric-Hypersim-Small-fp32.tflite"
-val demolensAssetDir3250 = layout.buildDirectory.dir("generated/demolensDepthAssets3250")
-val fetchDemolensModel3250 by tasks.registering {
-    val target = demolensAssetDir3250.map { it.file(demolensModelName3250) }
-    outputs.file(target)
-    doLast {
-        val file = target.get().asFile
+abstract class FetchDemolensModel3250 : DefaultTask() {
+    @get:OutputDirectory
+    abstract val outputDirectory: DirectoryProperty
+
+    @TaskAction
+    fun fetch() {
+        val modelName = "Depth-Anything-V2-Metric-Hypersim-Small-fp32.tflite"
+        val file = outputDirectory.file(modelName).get().asFile
         val expected = "c886c9a1ccd7743c8a15a6090b199ab85d33877e19bcc261f1ebf4503f1752e3"
         fun digest(f: File): String {
             val md = MessageDigest.getInstance("SHA-256")
@@ -198,7 +203,7 @@ val fetchDemolensModel3250 by tasks.registering {
             file.parentFile.mkdirs()
             val tmp = File(file.parentFile, file.name + ".part")
             try {
-                val connection = URI("https://huggingface.co/litert-community/Depth-Anything-V2-Metric-Hypersim-Small/resolve/main/" + demolensModelName3250).toURL().openConnection()
+                val connection = URI("https://huggingface.co/litert-community/Depth-Anything-V2-Metric-Hypersim-Small/resolve/main/" + modelName).toURL().openConnection()
                 connection.connectTimeout = 30000
                 connection.readTimeout = 60000
                 connection.getInputStream().use { input -> tmp.outputStream().use { input.copyTo(it) } }
@@ -208,6 +213,12 @@ val fetchDemolensModel3250 by tasks.registering {
         }
     }
 }
-android.sourceSets.getByName("main").assets.srcDir(demolensAssetDir3250)
+val fetchDemolensModel3250 = tasks.register<FetchDemolensModel3250>("fetchDemolensModel3250") {
+    outputDirectory.set(layout.buildDirectory.dir("generated/demolensDepthAssets3250"))
+}
+androidComponents {
+    onVariants(selector().all()) { variant ->
+        variant.sources.assets?.addGeneratedSourceDirectory(fetchDemolensModel3250, FetchDemolensModel3250::outputDirectory)
+    }
+}
 android.androidResources.noCompress += "tflite"
-tasks.named("preBuild").configure { dependsOn(fetchDemolensModel3250) }
