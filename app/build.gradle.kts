@@ -1,6 +1,11 @@
 @file:Suppress("DEPRECATION")
 
 
+import java.io.File
+import java.net.URI
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption
+import java.security.MessageDigest
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 import org.jetbrains.kotlin.gradle.tasks.KotlinCompile
 
@@ -143,7 +148,7 @@ dependencies {
 
     implementation(libs.androidx.constraintlayout)
     implementation("org.opencv:opencv:4.13.0")
-    implementation("com.google.ai.edge.litert:litert:1.4.1")
+    implementation("com.google.ai.edge.litert:litert:1.4.2")
 
     // ...el resto de tus deps
 
@@ -177,8 +182,8 @@ val fetchDemolensModel3250 by tasks.registering {
     doLast {
         val file = target.get().asFile
         val expected = "c886c9a1ccd7743c8a15a6090b199ab85d33877e19bcc261f1ebf4503f1752e3"
-        fun digest(f: java.io.File): String {
-            val md = java.security.MessageDigest.getInstance("SHA-256")
+        fun digest(f: File): String {
+            val md = MessageDigest.getInstance("SHA-256")
             f.inputStream().buffered().use { input ->
                 val buffer = ByteArray(65536)
                 while (true) {
@@ -191,14 +196,14 @@ val fetchDemolensModel3250 by tasks.registering {
         }
         if (!file.isFile || digest(file) != expected) {
             file.parentFile.mkdirs()
-            val tmp = java.io.File(file.parentFile, file.name + ".part")
+            val tmp = File(file.parentFile, file.name + ".part")
             try {
-                val connection = java.net.URI("https://huggingface.co/litert-community/Depth-Anything-V2-Metric-Hypersim-Small/resolve/main/" + demolensModelName3250).toURL().openConnection()
+                val connection = URI("https://huggingface.co/litert-community/Depth-Anything-V2-Metric-Hypersim-Small/resolve/main/" + demolensModelName3250).toURL().openConnection()
                 connection.connectTimeout = 30000
                 connection.readTimeout = 60000
                 connection.getInputStream().use { input -> tmp.outputStream().use { input.copyTo(it) } }
                 check(digest(tmp) == expected) { "Demolens model SHA256 mismatch" }
-                java.nio.file.Files.move(tmp.toPath(), file.toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING)
+                Files.move(tmp.toPath(), file.toPath(), StandardCopyOption.REPLACE_EXISTING)
             } finally { tmp.delete() }
         }
     }
