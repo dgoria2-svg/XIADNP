@@ -659,6 +659,211 @@ object PrecalBurst3250 {
             }
         }
 
+
+        /**
+         * Experimental FIL_OFF only. The selected loose demonstrator lens is the
+         * sole spatial authority. Existing XY selection and production trace stay
+         * unchanged. No frame/bridge/temporal evidence, no nominal curvature.
+         */
+        private fun looseDemolensDepth3250(winner: Candidate3250): JSONObject {
+            val report = JSONObject()
+                .put("method", "FIL_OFF_WINNER_CONTOUR_TWO_VIEW_PLANAR_COMPENSATED_LK")
+                .put("winner_index", winner.shot3250.index3250)
+                .put("authority", false)
+                .put("curve_base_measured", false)
+                .put("paper_z_zero", true)
+                .put("minimum_lateral_baseline_mm", 8.0)
+                .put("maximum_forward_backward_rectified_px", 0.8)
+                .put("maximum_reprojection_raw_px", 0.8)
+            fun stop(reason: String): JSONObject = report.put("status", reason)
+            fun array(row: JSONObject, key: String, size: Int): DoubleArray? {
+                val values = row.optJSONArray(key) ?: return null
+                if (values.length() != size) return null
+                return DoubleArray(size) { values.optDouble(it, Double.NaN) }
+                    .takeIf { it.all { v -> v.isFinite() } }
+            }
+            fun mul(a: DoubleArray, b: DoubleArray): DoubleArray =
+                DoubleArray(9) { i -> (0..2).sumOf { j -> a[i/3*3+j]*b[j*3+i%3] } }
+            fun inv(a: DoubleArray): DoubleArray? {
+                val d=a[0]*(a[4]*a[8]-a[5]*a[7])-a[1]*(a[3]*a[8]-a[5]*a[6])+a[2]*(a[3]*a[7]-a[4]*a[6])
+                if(!d.isFinite() || kotlin.math.abs(d)<1e-12) return null
+                return doubleArrayOf(
+                    a[4]*a[8]-a[5]*a[7], a[2]*a[7]-a[1]*a[8], a[1]*a[5]-a[2]*a[4],
+                    a[5]*a[6]-a[3]*a[8], a[0]*a[8]-a[2]*a[6], a[2]*a[3]-a[0]*a[5],
+                    a[3]*a[7]-a[4]*a[6], a[1]*a[6]-a[0]*a[7], a[0]*a[4]-a[1]*a[3]
+                ).map { it/d }.toDoubleArray()
+            }
+            fun map(h: DoubleArray, p: org.opencv.core.Point): org.opencv.core.Point? {
+                val w=h[6]*p.x+h[7]*p.y+h[8]
+                if(!w.isFinite() || kotlin.math.abs(w)<1e-12) return null
+                val x=(h[0]*p.x+h[1]*p.y+h[2])/w
+                val y=(h[3]*p.x+h[4]*p.y+h[5])/w
+                return if(x.isFinite() && y.isFinite()) org.opencv.core.Point(x,y) else null
+            }
+            data class View(val shot: Shot3250, val p: DoubleArray, val plane: DoubleArray,
+                            val center: DoubleArray, val error: Double)
+            fun view(shot: Shot3250): View? {
+                val row = auditRows3250[shot.index3250]?.optJSONObject("pose") ?: return null
+                if(!row.optBoolean("valid",false)) return null
+                val k=array(row,"camera_matrix_decoded_row_major",9)?:return null
+                val r=array(row,"rotation_row_major",9)?:return null
+                val t=array(row,"translation_mm",3)?:return null
+                val error=row.optDouble("reprojection_error_px",Double.NaN)
+                if(!error.isFinite()) return null
+                val rt=DoubleArray(12){i->if(i%4==3)t[i/4]else r[i/4*3+i%4]}
+                val p=DoubleArray(12){i->(0..2).sumOf{j->k[i/4*3+j]*rt[j*4+i%4]}}
+                val plane=DoubleArray(9){i->p[i/3*4+if(i%3==2)3 else i%3]}
+                val c=DoubleArray(3){i->-(0..2).sumOf{j->r[j*3+i]*t[j]}}
+                return View(shot,p,plane,c,error)
+            }
+            val a=view(winner.shot3250)?:return stop("WINNER_POSE_UNAVAILABLE")
+            val views=shots3250.mapNotNull{view(it)}.filter{it.shot.index3250!=a.shot.index3250}
+            fun baseline(v: View)=kotlin.math.hypot(v.center[0]-a.center[0],v.center[1]-a.center[1])
+            report.put("candidate_views",JSONArray().apply{views.forEach{v->
+                put(JSONObject().put("index",v.shot.index3250)
+                    .put("lateral_baseline_mm",baseline(v)).put("pose_reprojection_px",v.error)
+                    .put("camera_center_mm",PrecalBurstAudit3250.array3250(v.center)))
+            }})
+            val b=views.maxWithOrNull(compareBy<View>({baseline(it)},{-it.error}))
+                ?:return stop("NO_SECOND_CALIBRATED_VIEW")
+            report.put("second_index",b.shot.index3250).put("lateral_baseline_mm",baseline(b))
+            if(baseline(b)<8.0)return stop("INSUFFICIENT_BURST_PARALLAX")
+            val g=winner.geometry3250
+            val rect=g.rectifiedBitmap?:return stop("NO_WINNER_RECTIFIED_BITMAP")
+            val center=g.circleCenterRectified?:return stop("NO_WINNER_CIRCLE")
+            val ppm=g.pxPerMmUsed.toFloat()
+            if(!ppm.isFinite()||ppm<=0)return stop("INVALID_WINNER_SCALE")
+            val radius=(g.circleDiameterPx*.5).toFloat()
+            if(!radius.isFinite()||radius<=0)return stop("INVALID_WINNER_CIRCLE_RADIUS")
+            val ref=com.dg.precaldnp.vision.RefCalibrator75.Ref75(
+                pxPerMm=ppm,cx=center.x,cy=center.y,rPx=radius,thetaPageDeg=0f,
+                barMidX=null,barMidY=null,barLenMm=null,coverageCircle=g.confidence.toFloat(),
+                sharpness=0f,confidence=g.confidence.toFloat(),pxPerMmX=ppm,pxPerMmY=ppm
+            )
+            val trace=com.dg.precaldnp.vision.JugoprexFirstCaptureLensTracer3250.trace(
+                rect,ppm,"experimental_fil_off",1f,ref
+            )?:return stop("NO_WINNER_FIL_TRACE")
+            if(!trace.valid || trace.outlineBuf.size<16)return stop("INVALID_WINNER_FIL_TRACE")
+            val contour=trace.outlineBuf
+            report.put("winner_outline_rectified_px",JSONArray().apply{
+                contour.forEach{(x,y)->put(JSONArray().put(x.toDouble()).put(y.toDouble()))}
+            })
+            val h=g.homography?.takeIf{it.rows()==3&&it.cols()==3}
+                ?.let{m->DoubleArray(9).also{m.get(0,0,it)}}?:return stop("NO_WINNER_HOMOGRAPHY")
+            // Work exclusively inside the printed circle. The second exposure is
+            // aligned by the calibrated paper plane, not by the lens itself.
+            val x0=kotlin.math.max(0,(center.x-radius).toInt())
+            val y0=kotlin.math.max(0,(center.y-radius).toInt())
+            val x1=kotlin.math.min(rect.width,(center.x+radius).toInt())
+            val y1=kotlin.math.min(rect.height,(center.y+radius).toInt())
+            if(x1-x0<32||y1-y0<32)return stop("INVALID_CIRCLE_ROI")
+            val crop=doubleArrayOf(1.0,0.0,-x0.toDouble(),0.0,1.0,-y0.toDouble(),0.0,0.0,1.0)
+            val ha=mul(crop,h)
+            val hb=mul(mul(ha,a.plane),inv(b.plane)?:return stop("INVALID_SECOND_PLANE"))
+            val ia=inv(ha)?:return stop("INVALID_WINNER_WARP")
+            val ib=inv(hb)?:return stop("INVALID_SECOND_WARP")
+            val indices=contour.indices.filter{it%kotlin.math.max(1,contour.size/160)==0}
+                .filter{ i->val (x,y)=contour[i]; x.isFinite()&&y.isFinite()&&
+                    x-x0>=12 && x1-x>=12 && y-y0>=12 && y1-y>=12 &&
+                    kotlin.math.hypot((x-center.x).toDouble(),(y-center.y).toDouble())<radius }
+            if(indices.size<12)return stop("INSUFFICIENT_CONTOUR_SEEDS")
+            val seeds=indices.map{ i->org.opencv.core.Point(
+                contour[i].first.toDouble()-x0,contour[i].second.toDouble()-y0)}
+            report.put("seed_count",seeds.size)
+            val mats=ArrayList<org.opencv.core.Mat>()
+            fun mat():org.opencv.core.Mat=org.opencv.core.Mat().also{mats.add(it)}
+            fun matrix(data:DoubleArray,rows:Int,cols:Int):org.opencv.core.Mat=
+                org.opencv.core.Mat(rows,cols,org.opencv.core.CvType.CV_64F).also{
+                    mats.add(it);it.put(0,0,*data)
+                }
+            fun aligned(v:View,warp:DoubleArray):org.opencv.core.Mat? {
+                val bmp=decodeBitmap3250(v.shot.uri3250,cfg3250.maxDecodeDim3250)?:return null
+                val row=auditRows3250[v.shot.index3250]?.optJSONObject("geometry")
+                val raw=mat()
+                try {
+                    if(row==null || bmp.width!=row.optInt("decoded_width_px") ||
+                        bmp.height!=row.optInt("decoded_height_px"))return null
+                    org.opencv.android.Utils.bitmapToMat(bmp,raw)
+                } finally { bmp.recycle() }
+                val gray=mat()
+                when(raw.channels()){
+                    4->org.opencv.imgproc.Imgproc.cvtColor(raw,gray,org.opencv.imgproc.Imgproc.COLOR_RGBA2GRAY)
+                    3->org.opencv.imgproc.Imgproc.cvtColor(raw,gray,org.opencv.imgproc.Imgproc.COLOR_BGR2GRAY)
+                    1->raw.copyTo(gray)
+                    else->return null
+                }
+                val out=mat()
+                org.opencv.imgproc.Imgproc.warpPerspective(gray,out,matrix(warp,3,3),
+                    org.opencv.core.Size((x1-x0).toDouble(),(y1-y0).toDouble()))
+                return out
+            }
+            fun project(p:DoubleArray,xyz:DoubleArray):org.opencv.core.Point? {
+                val q=DoubleArray(3){i->p[i*4]*xyz[0]+p[i*4+1]*xyz[1]+p[i*4+2]*xyz[2]+p[i*4+3]}
+                return if(q[2]>1e-9 && q.all{it.isFinite()})
+                    org.opencv.core.Point(q[0]/q[2],q[1]/q[2]) else null
+            }
+            fun dist(p:org.opencv.core.Point,q:org.opencv.core.Point)=kotlin.math.hypot(p.x-q.x,p.y-q.y)
+            try {
+                val ga=aligned(a,ha)?:return stop("WINNER_DECODE_ALIGNMENT_FAILED")
+                val gb=aligned(b,hb)?:return stop("SECOND_DECODE_ALIGNMENT_FAILED")
+                val pa=org.opencv.core.MatOfPoint2f(*seeds.toTypedArray()).also{mats.add(it)}
+                val pb=org.opencv.core.MatOfPoint2f().also{mats.add(it)}
+                val back=org.opencv.core.MatOfPoint2f().also{mats.add(it)}
+                val st=org.opencv.core.MatOfByte().also{mats.add(it)}
+                val sb=org.opencv.core.MatOfByte().also{mats.add(it)}
+                val err=org.opencv.core.MatOfFloat().also{mats.add(it)}
+                val eb=org.opencv.core.MatOfFloat().also{mats.add(it)}
+                org.opencv.video.Video.calcOpticalFlowPyrLK(ga,gb,pa,pb,st,err)
+                org.opencv.video.Video.calcOpticalFlowPyrLK(gb,ga,pb,back,sb,eb)
+                val target=pb.toArray();val reverse=back.toArray()
+                val sa=st.toArray();val sr=sb.toArray()
+                val rawA=ArrayList<org.opencv.core.Point>()
+                val rawB=ArrayList<org.opencv.core.Point>()
+                val kept=ArrayList<Int>()
+                val fb=ArrayList<Double>()
+                for(i in seeds.indices){
+                    if(i>=target.size||i>=reverse.size||i>=sa.size||i>=sr.size||
+                        sa[i].toInt()==0||sr[i].toInt()==0)continue
+                    val error=dist(seeds[i],reverse[i])
+                    if(!error.isFinite()||error>0.8)continue
+                    val q=target[i]
+                    if(q.x<12||q.y<12||q.x>=ga.cols()-12||q.y>=ga.rows()-12)continue
+                    val u=map(ia,seeds[i])?:continue
+                    val v=map(ib,q)?:continue
+                    rawA.add(u);rawB.add(v);kept.add(i);fb.add(error)
+                }
+                report.put("tracked_count",kept.size)
+                if(kept.isEmpty())return stop("NO_CONTOUR_CORRESPONDENCES")
+                val ua=org.opencv.core.MatOfPoint2f(*rawA.toTypedArray()).also{mats.add(it)}
+                val ub=org.opencv.core.MatOfPoint2f(*rawB.toTypedArray()).also{mats.add(it)}
+                val xyz4=mat()
+                org.opencv.calib3d.Calib3d.triangulatePoints(matrix(a.p,3,4),matrix(b.p,3,4),ua,ub,xyz4)
+                val rows=JSONArray();val sectors=HashSet<Int>()
+                for(j in kept.indices){
+                    val w=xyz4.get(3,j)[0]
+                    if(!w.isFinite()||kotlin.math.abs(w)<1e-12)continue
+                    val xyz=DoubleArray(3){i->xyz4.get(i,j)[0]/w}
+                    if(xyz.any{!it.isFinite()})continue
+                    val va=project(a.p,xyz)?:continue;val vb=project(b.p,xyz)?:continue
+                    val ea=dist(va,rawA[j]);val e2=dist(vb,rawB[j])
+                    if(ea>0.8||e2>0.8)continue
+                    val i=kept[j];val index=indices[i]
+                    sectors.add(index*8/contour.size)
+                    rows.put(JSONObject().put("fil_outline_index",index)
+                        .put("xyz_paper_mm",PrecalBurstAudit3250.array3250(xyz))
+                        .put("winner_raw_px",JSONArray().put(rawA[j].x).put(rawA[j].y))
+                        .put("second_raw_px",JSONArray().put(rawB[j].x).put(rawB[j].y))
+                        .put("forward_backward_rectified_px",fb[j])
+                        .put("winner_reprojection_px",ea).put("second_reprojection_px",e2)
+                        .put("physical_surface_verified",false))
+                }
+                return report.put("points",rows).put("triangulated_count",rows.length())
+                    .put("occupied_outline_octants",sectors.size)
+                    .put("status",if(rows.length()>0)"OBSERVED_CONTOUR_Z_CANDIDATES_UNVALIDATED"
+                        else "NO_VALID_TRIANGULATIONS")
+            } finally { mats.asReversed().forEach{it.release()} }
+        }
+
         private fun saveArchive3250(selected3250: Candidate3250?, processingError3250: String? = null): String? {
             if (!cfg3250.archiveBurst3250) return null
             return runCatching {
@@ -697,7 +902,14 @@ object PrecalBurst3250 {
                     }
                     frames3250.put(row3250)
                 }
+                val depth3250 = if(cfg3250.captureGroup3250=="fil_off" && selected3250!=null) {
+                    runCatching { looseDemolensDepth3250(selected3250) }.getOrElse {
+                        JSONObject().put("status","DEPTH_EXPERIMENT_ERROR").put("reason",it.message?:it.javaClass.simpleName)
+                            .put("authority",false).put("curve_base_measured",false)
+                    }
+                } else null
                 val manifest3250 = JSONObject()
+                    .put("demolens_depth",depth3250 ?: JSONObject.NULL)
                     .put("schema_version", 2)
                     .put("archive_content", "expanded_rectified_binary_pngs_no_photographs")
                     .put("binary_count", binaryFrames3250.size)
