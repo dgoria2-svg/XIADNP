@@ -1293,7 +1293,8 @@ class StillCaptureActivity : ComponentActivity() {
                         uri = filSelected3250.uri3250,
                         templateGeometry = filSelected3250.geometry3250,
                         frontSelected3250 = frontSelected3250,
-                        filMetrics3250 = filSelected3250.filMetrics3250
+                        filMetrics3250 = filSelected3250.filMetrics3250,
+                        filTraceElapsedMs3250 = filSelected3250.filTraceElapsedMs3250
                     )
                 } finally {
                     // Results own a saved URI and scalar/array metadata, not these native objects.
@@ -1495,7 +1496,8 @@ class StillCaptureActivity : ComponentActivity() {
         uri: Uri,
         templateGeometry: TemplateGeometryResult3250,
         frontSelected3250: PrecalBurst3250.Selected3250?,
-        filMetrics3250: com.dg.precaldnp.model.PrecalMetrics?
+        filMetrics3250: com.dg.precaldnp.model.PrecalMetrics?,
+        filTraceElapsedMs3250: Long?
     ) {
         val rectifiedBmp = templateGeometry.rectifiedBitmap
 
@@ -1568,7 +1570,6 @@ class StillCaptureActivity : ComponentActivity() {
             "congruentPrior=false extraFullEdgeMap=false burstArchive=true reusedWinnerTrace=true")
 
         // Capture failures no longer write diagnostic images.
-        val traceStart3250 = android.os.SystemClock.elapsedRealtime()
         val metrics = filMetrics3250 ?: run {
             PrecalAnalytics3250.track3250(this, "precal_medicion_fallida", "precal", "fallo", "sin_traza")
             return runOnUi {
@@ -1584,7 +1585,7 @@ class StillCaptureActivity : ComponentActivity() {
             }
         }
         Log.i(TAG, "PRECAL_DEMOLENS_BASELINE3250 method=JUGOPREX_EXACT_BINARY_FIRST_HIT_SOBEL " +
-            "elapsedMs=${android.os.SystemClock.elapsedRealtime() - traceStart3250} " +
+            "elapsedMs=$filTraceElapsedMs3250 reusedWinnerTrace=true " +
             "valid=${metrics.valid} " +
             "points=${metrics.outlineBuf.size}")
 
@@ -1622,7 +1623,7 @@ class StillCaptureActivity : ComponentActivity() {
 
         PrecalAnalytics3250.track3250(
             this, "precal_medicion_ok", "precal", "ok", "fil",
-            android.os.SystemClock.elapsedRealtime() - traceStart3250
+            filTraceElapsedMs3250 ?: 0L
         )
         val outlinePx =
             metrics.outlineBuf.map { (x, y) ->
