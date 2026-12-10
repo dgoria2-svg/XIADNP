@@ -143,6 +143,7 @@ dependencies {
 
     implementation(libs.androidx.constraintlayout)
     implementation("org.opencv:opencv:4.13.0")
+    implementation("com.google.ai.edge.litert:litert:1.4.1")
 
     // ...el resto de tus deps
 
@@ -165,3 +166,43 @@ dependencies {
     // Remove unused Compose dependencies: ui 1.13.0 requires compileSdk 37 / AGP 9.1,
     // whereas this frozen V5-derived experiment intentionally targets SDK 36.
 }
+
+/* Experimental model is fetched ONCE at build time, never during capture.
+ * Digest checked before publishing; model is not committed to Git. */
+val demolensModelName3250 = "Depth-Anything-V2-Metric-Hypersim-Small-fp32.tflite"
+val demolensAssetDir3250 = layout.buildDirectory.dir("generated/demolensDepthAssets3250")
+val fetchDemolensModel3250 by tasks.registering {
+    val target = demolensAssetDir3250.map { it.file(demolensModelName3250) }
+    outputs.file(target)
+    doLast {
+        val file = target.get().asFile
+        val expected = "c886c9a1ccd7743c8a15a6090b199ab85d33877e19bcc261f1ebf4503f1752e3"
+        fun digest(f: java.io.File): String {
+            val md = java.security.MessageDigest.getInstance("SHA-256")
+            f.inputStream().buffered().use { input ->
+                val buffer = ByteArray(65536)
+                while (true) {
+                    val n = input.read(buffer)
+                    if (n < 0) break
+                    md.update(buffer, 0, n)
+                }
+            }
+            return md.digest().joinToString("") { "%02x".format(it.toInt() and 255) }
+        }
+        if (!file.isFile || digest(file) != expected) {
+            file.parentFile.mkdirs()
+            val tmp = java.io.File(file.parentFile, file.name + ".part")
+            try {
+                val connection = java.net.URI("https://huggingface.co/litert-community/Depth-Anything-V2-Metric-Hypersim-Small/resolve/main/" + demolensModelName3250).toURL().openConnection()
+                connection.connectTimeout = 30000
+                connection.readTimeout = 60000
+                connection.getInputStream().use { input -> tmp.outputStream().use { input.copyTo(it) } }
+                check(digest(tmp) == expected) { "Demolens model SHA256 mismatch" }
+                java.nio.file.Files.move(tmp.toPath(), file.toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING)
+            } finally { tmp.delete() }
+        }
+    }
+}
+android.sourceSets.getByName("main").assets.srcDir(demolensAssetDir3250)
+android.androidResources.noCompress += "tflite"
+tasks.named("preBuild").configure { dependsOn(fetchDemolensModel3250) }
