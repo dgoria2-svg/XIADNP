@@ -171,13 +171,13 @@ object PrecalDemolensGrid3250 {
         // Heatmap of actual inferred values, same fixed scale for full and cropped maps.
         // No manufactured curve or zeroing of paper residuals.
         val span=max(hi-lo,1e-9)
-        fun heat(v:Double):Int{
-            val t=((v-lo)/span).coerceIn(0.0,1.0)
-            val stops=intArrayOf(Color.rgb(25,38,150),Color.CYAN,Color.GREEN,Color.YELLOW,Color.RED)
-            val p=t*4;val i=floor(p).toInt().coerceAtMost(3);val f=p-i
+        val stops=intArrayOf(Color.rgb(25,38,150),Color.CYAN,Color.GREEN,Color.YELLOW,Color.RED)
+        val lut=IntArray(256){k->
+            val p=k/255.0*4;val i=floor(p).toInt().coerceAtMost(3);val f=p-i
             fun ch(s:Int)=((((stops[i] shr s) and 255)*(1-f)+((stops[i+1] shr s) and 255)*f).roundToInt())
-            return Color.rgb(ch(16),ch(8),ch(0))
+            Color.rgb(ch(16),ch(8),ch(0))
         }
+        fun heat(v:Double)=lut[(((v-lo)/span).coerceIn(0.0,1.0)*255).roundToInt()]
         fun map(onlyLens:Boolean):Bitmap{
             val pixels=IntArray(G*G){k->if(classes[k].toInt()==0||(onlyLens&&classes[k].toInt()!=2))Color.BLACK else heat(z[k].toDouble())}
             val b=Bitmap.createBitmap(G,G,Bitmap.Config.ARGB_8888)
@@ -187,7 +187,19 @@ object PrecalDemolensGrid3250 {
             val x=(best%G).toFloat();val y=(best/G).toFloat()
             val paint=Paint(Paint.ANTI_ALIAS_FLAG).apply{color=Color.WHITE;strokeWidth=2f}
             canvas.drawLine(x-8,y,x+8,y,paint);canvas.drawLine(x,y-8,x,y+8,paint)
-            return b
+            val labeled=Bitmap.createBitmap(G,G+65,Bitmap.Config.ARGB_8888)
+            val lc=Canvas(labeled);lc.drawColor(Color.BLACK);lc.drawBitmap(b,0f,0f,null);b.recycle()
+            for(i in 0 until 256){
+                paint.color=lut[i]
+                lc.drawRect(25f+i*3.72f,G+5f,25f+(i+1)*3.72f,G+23f,paint)
+            }
+            paint.color=Color.WHITE;paint.textSize=21f
+            lc.drawText(String.format(Locale.US,"%.2f mm",lo),25f,G+49f,paint)
+            val maxText=String.format(Locale.US,"%.2f mm",hi)
+            lc.drawText(maxText,G-25f-paint.measureText(maxText),G+49f,paint)
+            val label="Z ESTIMADO / plano papel = 0"
+            lc.drawText(label,(G-paint.measureText(label))/2,G+49f,paint)
+            return labeled
         }
         png("depth_map_circle.png",map(false));png("depth_map_demolens.png",map(true))
         // Paper-projected XY retained, Z estimated. Correct XY along the camera ray
