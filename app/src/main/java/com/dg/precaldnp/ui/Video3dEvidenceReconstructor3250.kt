@@ -3107,25 +3107,6 @@ internal object Video3dEvidenceReconstructor3250 {
             .put("sheetCrossReferenceMm","LEFT_72.5_230_RIGHT_137.5_230")
             .put("seedMethod","ACTUAL_RGB_CORNERS_WITHIN_A4_DEPTH_SWEPT_EVIDENCE_BASELINE")
             .put("searchPriorZmm","0,-4,-8,-12,-16,-20; A4 crosses remain Z=0; diagnostic only")
-        // Every calibrated frame receives the same A4-anchored RGB prior swept
-        // through Z=0..-20 mm, never an assigned rim depth. Triangulation uses the validated
-        // A/mid/B triple; this audit exposes coverage across the full sweep.
-        val perFramePrior3250=JSONArray()
-        for(pose3250 in poses.sortedBy{it.index}) {
-            val eyes3250=PrecalVideo3dRgbEvidenceSeeds3250.observe3250(
-                raw[pose3250.index],evidenceMask3250,nativeEdges3250=edge[pose3250.index]
-            ) {x3250,y3250,z3250->
-                project(pose3250,doubleArrayOf(x3250,y3250,z3250))
-            }
-            perFramePrior3250.put(JSONObject()
-                .put("frameIndex",pose3250.index)
-                .put("cameraPoseRmsePx",pose3250.rmse)
-                .put("leftRgbSeeds",eyes3250[0].observedBoundary3250.size)
-                .put("rightRgbSeeds",eyes3250[1].observedBoundary3250.size)
-                .put("leftProjectedPriorPx",eyes3250[0].projectedPixels3250)
-                .put("rightProjectedPriorPx",eyes3250[1].projectedPixels3250))
-        }
-        out.put("perFrameEvidencePrior",perFramePrior3250)
         val crossDepth3250=independentCrossDepth3250(
             first,last,mid,raw,crossesUsedInPose3250)
         // Keep the active-pose residual gate unchanged. Separately measure
@@ -3149,13 +3130,6 @@ internal object Video3dEvidenceReconstructor3250 {
         writeJson(zip3250,crossControlFile3250,crossDepth3250)
         out.put("printedCrossDepthControlPath",crossControlFile3250)
         val perEyeAccepted3250=ArrayList<List<Hit>>(2)
-        val perEyeFilBand3250=ArrayList<List<Hit>>(2)
-        val filBandAudits3250=JSONArray()
-        val outerSafeMask3250=observedConnectedWhiteMinusOuter1mm3250(evidenceMask3250)
-        val perEyeOuterSafe3250=ArrayList<List<Hit>>(2)
-        val outerSafePointAudits3250=JSONArray()
-        val perEyeMultiview3250=ArrayList<List<Hit>>(2)
-        val multiViewAudits3250=JSONArray()
         val arrays=ArrayList<JSONArray>()
         var totalAccepted=0
         val eyeAudit3250=JSONArray()
@@ -3211,105 +3185,6 @@ internal object Video3dEvidenceReconstructor3250 {
                 } else emptyList()
                 val hit=triangle(first,last,mid,t)
                 perEyeAccepted3250.add(hit)
-                // New active selector: ray-wise INNER half of observed source
-                // RGB mask. No FIL geometry, no invented edge, no change to
-                // XYZ. Strictly reuse triangulated RGB correspondences.
-                val outerSafeHits3250=hit.filter {h3250->
-                    insideConnectedWhiteMinusOuter1mm3250(evidenceMask3250,outerSafeMask3250,
-                        h3250.xyzPaperMm)
-                }
-                perEyeOuterSafe3250.add(outerSafeHits3250)
-                outerSafePointAudits3250.put(JSONObject()
-                    .put("side",if(i==0)"imageLeft" else "imageRight")
-                    .put("originalXYZCount",hit.size)
-                    .put("continuousWhiteOuterSafeXYZCount",outerSafeHits3250.size)
-                    .put("sourceMaskTotalWhitePixels",
-                        outerSafeMask3250.originalPixels3250)
-                    .put("largestConnectedWhitePixels",
-                        outerSafeMask3250.connectedPixels3250)
-                    .put("acceptedWhitePixelsAfterOuter1mm",
-                        outerSafeMask3250.retainedPixels3250)
-                    .put("originalConnectedComponentCount",
-                        outerSafeMask3250.originalComponentCount3250)
-                    .put("outerMarginPx",outerSafeMask3250.outerMarginPx3250)
-                    .put("acceptedSourceTrackIndices",JSONArray().apply {
-                        outerSafeHits3250.forEach{put(it.sourceTrackIndex)}
-                    }))
-                // Do not re-track or re-triangulate: the SAME measured XYZ
-                // points must be compared with and without the physical FIL
-                // exterior band. Both FIL and source RGB mask are in the
-                // unnormalized cross-registered source pixel coordinate frame.
-                val filContourPoints3250=evidenceMask3250.fittedFilContours3250
-                    .getOrNull(i)
-                val filContour3250=filContourPoints3250?.takeIf{it.size>=16}
-                    ?.let{pts3250->MatOfPoint2f(*pts3250.map{p3250->
-                        Point(p3250[0].toDouble(),p3250[1].toDouble())
-                    }.toTypedArray())}
-                val filteredHit3250=ArrayList<Hit>()
-                val pointChecks3250=JSONArray()
-                try {
-                    for(h3250 in hit) {
-                        val check3250=filOneMmOutside3250(
-                            evidenceMask3250,i,h3250.xyzPaperMm,filContour3250)
-                        if(check3250.accepted3250)filteredHit3250.add(h3250)
-                        pointChecks3250.put(JSONObject()
-                            .put("sourceTrackIndex",h3250.sourceTrackIndex)
-                            .put("xyzPaperMm",JSONArray().apply{
-                                h3250.xyzPaperMm.forEach{put(jsonNumber(it))}
-                            })
-                            .put("signedDistanceFromFilMm",
-                                jsonNumber(check3250.signedDistanceMm3250))
-                            .put("inOriginalRgbMask",check3250.inOriginalMask3250)
-                            .put("accepted",check3250.accepted3250)
-                            .put("reason",check3250.status3250))
-                    }
-                } finally {filContour3250?.release()}
-                perEyeFilBand3250.add(filteredHit3250)
-                // Repeated features within one small physical area should
-                // not be mistaken for independent temporal support. Report
-                // 2mm grid occupancy; do NOT delete true observations here.
-                fun cellCounts3250(points3250:List<Hit>)=
-                    points3250.groupingBy{h3250->
-                        val xyz3250=h3250.xyzPaperMm
-                        kotlin.math.floor(xyz3250[0]/2.0).toInt() to
-                            kotlin.math.floor(xyz3250[1]/2.0).toInt()
-                    }.eachCount()
-                val baseCells3250=cellCounts3250(hit)
-                val bandCells3250=cellCounts3250(filteredHit3250)
-                filBandAudits3250.put(JSONObject()
-                    .put("eyeImageSide",if(i==0)"imageLeft" else "imageRight")
-                    .put("baselineUniqueSpatialCells2mm",baseCells3250.size)
-                    .put("bandUniqueSpatialCells2mm",bandCells3250.size)
-                    .put("baselineMaxPointsPer2mmCell",
-                        baseCells3250.values.maxOrNull()?:0)
-                    .put("bandMaxPointsPer2mmCell",
-                        bandCells3250.values.maxOrNull()?:0)
-                    .put("spatialCellsOnlyDiagnosticNoAutomaticDedup",true)
-                    .put("filContourRegistered",
-                        filContourPoints3250!=null&&filContourPoints3250.size>=16)
-                    .put("filContourVertexCount",filContourPoints3250?.size?:0)
-                    .put("maskPxPerMm",evidenceMask3250.pxPerMm3250)
-                    .put("candidateXYZCount",hit.size)
-                    .put("acceptedExteriorBandCount",filteredHit3250.size)
-                    .put("rejectedCount",hit.size-filteredHit3250.size)
-                    .put("decisionRule",
-                        "IN_ORIGINAL_RGB_MASK_AND_SIGNED_FIL_MM_IN_MINUS1_TO_ZERO")
-                    .put("points",pointChecks3250))
-                // Multiview was inconclusive. Do not run further LK/XYZ
-                // optimization across extra views or consume its angle.
-                val multi3250=MultiView3250(emptyList(),hit.size,0,
-                    emptyList(),Double.NaN)
-                perEyeMultiview3250.add(multi3250.refined3250)
-                multiViewAudits3250.put(JSONObject()
-                    .put("eyeImageSide",if(i==0)"imageLeft" else "imageRight")
-                    .put("baselineTriangulated",multi3250.tested3250)
-                    .put("pointsWithAdditionalRealView",multi3250.withExtraObservation3250)
-                    .put("refinedPointsPassingAllViews",multi3250.refined3250.size)
-                    .put("numberOfViewsPerPoint",JSONArray().apply{
-                        multi3250.viewsByPoint3250.forEach{put(it)}
-                    })
-                    .put("maximumReprojectionErrorPx",jsonNumber(
-                        multi3250.maxReprojectionPx3250)))
                 totalAccepted+=hit.size
                 val samples=hit.map{it.z}
                 val zArray3250=JSONArray().apply {
@@ -3827,196 +3702,8 @@ internal object Video3dEvidenceReconstructor3250 {
             out.put("gridXLocalZConsistencyPath",gridXFile3250)
                 .put("gridXLocalZOverlayPath",gridXImagePath3250)
                 .put("gridXLocalZConsistencyStatus",gridXStatus3250)
-            val panorama3250=panoramicAudit3250(
-                perEyeAccepted3250.getOrElse(0){emptyList()},
-                perEyeAccepted3250.getOrElse(1){emptyList()},
-                paperSeparationGateMm3250,crossDepth3250)
-            val filBandPanorama3250=panoramicAudit3250(
-                perEyeFilBand3250.getOrElse(0){emptyList()},
-                perEyeFilBand3250.getOrElse(1){emptyList()},
-                paperSeparationGateMm3250,crossDepth3250)
-            val outerSafePanorama3250=panoramicAudit3250(
-                perEyeOuterSafe3250.getOrElse(0){emptyList()},
-                perEyeOuterSafe3250.getOrElse(1){emptyList()},
-                paperSeparationGateMm3250,crossDepth3250)
-            val outerLeftAngle3250=outerSafePanorama3250.optDouble(
-                "leftApparentAngleDeg",Double.NaN)
-            val outerRightAngle3250=outerSafePanorama3250.optDouble(
-                "rightApparentAngleDeg",Double.NaN)
-            val outerMeanAngle3250=outerSafePanorama3250.optDouble(
-                "meanApparentAngleDeg",Double.NaN)
-            val outerSafeAngleValid3250=outerLeftAngle3250.isFinite()&&
-                outerRightAngle3250.isFinite()&&outerMeanAngle3250.isFinite()
-            val outerSafeAngleStatus3250=if(outerSafeAngleValid3250)
-                "EXPERIMENTAL_CONNECTED_WHITE_OUTER_1MM_ANGLE_CANDIDATE"
-                else "INSUFFICIENT_CONNECTED_WHITE_OUTER_1MM_3D_SUPPORT"
-            val outerSafeReport3250=JSONObject()
-                .put("selection","OBSERVED_WHITE_WITH_NEARBY_DISCONNECTED_TEMPORAL_SEGMENTS_MINUS_1MM_OUTER_SILHOUETTE")
-                .put("FIL_USED_FOR_SELECTION",false)
-                .put("source","ACTUAL_FRONT_RGB_MASK_NO_GLOBAL_CONTINUITY_REQUIREMENT")
-                .put("originalWhitePixels",outerSafeMask3250.originalPixels3250)
-                .put("connectedWhitePixels",outerSafeMask3250.connectedPixels3250)
-                .put("retainedWhitePixels",outerSafeMask3250.retainedPixels3250)
-                .put("originalComponentCount",outerSafeMask3250.originalComponentCount3250)
-                .put("marginMm",1.0)
-                .put("marginMeasuredFrom","FILLED_OUTER_SILHOUETTE_NOT_EACH_STROKE")
-                .put("isolatedComponentsExcluded",true)
-                .put("temporalDisconnectedComponentsAllowed",true)
-                .put("smallFragmentMaximumAnchorDistanceMm",3.0)
-                .put("minDisconnectedComponentAreaPx",3)
-                .put("silhouetteClosingForMarginOnly",true)
-                .put("crossPaperCoordinatesMm",
-                    JSONArray().put(72.5).put(230.0)
-                        .put(137.5).put(230.0))
-                .put("allRim3dPointsPreserved",true)
-                .put("pointAudit",outerSafePointAudits3250)
-                .put("historicalOuterOneMmPanoramaAuditOnly",
-                    outerSafePanorama3250)
-                .put("status",outerSafeAngleStatus3250)
-                .put("activeExperiment",false)
-                .put("metricAuthority",false)
-            val outerSafePath3250=
-                "diagnostics/precal_continuous_white_outer_1mm_panorama.json"
-            writeJson(zip3250,outerSafePath3250,outerSafeReport3250)
-            val outerSafeImage3250=renderConnectedWhiteMinusOuter1mm3250(
-                evidenceMask3250,outerSafeMask3250,perEyeAccepted3250,
-                perEyeOuterSafe3250)
-            val outerSafeImagePath3250=
-                "diagnostics/precal_continuous_white_outer_1mm_accepted.png"
-            try {writePng(zip3250,outerSafeImagePath3250,outerSafeImage3250)}
-            finally {outerSafeImage3250.release()}
-            out.put("continuousWhiteOuterSafeAuditPath",outerSafePath3250)
-                .put("continuousWhiteOuterSafeImagePath",outerSafeImagePath3250)
-            val filBandAvailable3250=
-                evidenceMask3250.fittedFilContours3250.size==2
-            val filBandLeft3250=perEyeFilBand3250.getOrElse(0){emptyList()}
-            val filBandRight3250=perEyeFilBand3250.getOrElse(1){emptyList()}
-            // This is the ONLY active candidate panorama for the experimental
-            // Video3D path. The legacy unfiltered panorama remains separately
-            // available for comparison, but must NEVER be substituted as an
-            // apparently valid answer when the 1mm rule has low support.
-            val bandLeftAngle3250=
-                filBandPanorama3250.optDouble("leftApparentAngleDeg",Double.NaN)
-            val bandRightAngle3250=
-                filBandPanorama3250.optDouble("rightApparentAngleDeg",Double.NaN)
-            val bandMeanAngle3250=
-                filBandPanorama3250.optDouble("meanApparentAngleDeg",Double.NaN)
-            val filBandAngleValid3250=filBandAvailable3250&&
-                bandLeftAngle3250.isFinite()&&
-                bandRightAngle3250.isFinite()&&
-                bandMeanAngle3250.isFinite()
-            val filBandAngleStatus3250=when {
-                !filBandAvailable3250 -> "REGISTERED_FIL_NOT_AVAILABLE"
-                !paperSeparationGateMm3250.isFinite() ->
-                    "DEPTH_UNCERTAINTY_GATE_INVALID"
-                !filBandAngleValid3250 ->
-                    "INSUFFICIENT_INDEPENDENT_1MM_BAND_POINTS_FOR_BOTH_EYES"
-                else -> "EXPERIMENTAL_1MM_FIL_BAND_ANGLE_CANDIDATE"
-            }
-            val filBandReport3250=JSONObject()
-                .put("status",if(filBandAvailable3250)
-                    "OBSERVED_POINTS_FILTERED_EXPERIMENTAL"
-                    else "MISSING_REGISTERED_FIL_CONTOURS_NO_SILENT_FALLBACK")
-                .put("physicalExteriorBandMm",1.0)
-                .put("role","AUDIT_ONLY_NOT_ACTIVE_PANORAMA")
-                .put("oldFilBandPanoramaInput","ORIGINAL_MASK_AND_FIL_EXTERNAL_0_TO_1MM_XYZ")
-                .put("oldFilBandPanoramaStatus",filBandAngleStatus3250)
-                .put("oldFilBandPanoramaHasSufficientEvidence",filBandAngleValid3250)
-                .put("oldFilBandMeanAngleDeg",jsonNumber(if(filBandAngleValid3250)
-                    bandMeanAngle3250 else Double.NaN))
-                .put("oldFilBandLeftAngleDeg",jsonNumber(if(filBandAngleValid3250)
-                    bandLeftAngle3250 else Double.NaN))
-                .put("oldFilBandRightAngleDeg",jsonNumber(if(filBandAngleValid3250)
-                    bandRightAngle3250 else Double.NaN))
-                .put("originalUnfilteredPanoramaAuditOnly",true)
-                .put("noFallbackToUnfilteredAngle",true)
-                .put("plane","A4_XY_METRIC_FROM_CROSSES_Z0")
-                .put("reference","ACTUAL_FIL_OFF_TRACE_FITTED_TO_FRONT_RGB_MASK")
-                .put("usesTriangulatedXYZForBandLocation",true)
-                .put("preservesOriginalMeasurements",true)
-                .put("doesNotInferPointDepth",true)
-                .put("baselinePanorama",panorama3250)
-                .put("filBandPanorama",filBandPanorama3250)
-                .put("perEye",filBandAudits3250)
-                .put("metricAuthority",false)
-            val filBandFile3250=
-                "diagnostics/precal_fil_exterior_1mm_point_audit.json"
-            writeJson(zip3250,filBandFile3250,filBandReport3250)
-            val filBandImagePath3250=
-                "diagnostics/precal_fil_exterior_1mm_source_mask.png"
-            val filBandImage3250=renderFilBandAudit3250(
-                evidenceMask3250,perEyeAccepted3250,perEyeFilBand3250)
-            try {writePng(zip3250,filBandImagePath3250,filBandImage3250)}
-            finally {filBandImage3250.release()}
-            out.put("filExteriorOneMmImagePath",filBandImagePath3250)
-            val acceptedOnlyImagePath3250=
-                "diagnostics/precal_fil_exterior_1mm_accepted_only.png"
-            val acceptedOnlyImage3250=renderFilBandAudit3250(
-                evidenceMask3250,perEyeAccepted3250,perEyeFilBand3250,
-                showRejected3250=false)
-            try {writePng(zip3250,acceptedOnlyImagePath3250,
-                acceptedOnlyImage3250)}
-            finally {acceptedOnlyImage3250.release()}
-            out.put("filExteriorOneMmAcceptedOnlyPng",acceptedOnlyImagePath3250)
-            out.put("filExteriorOneMmAuditPath",filBandFile3250)
-                .put("filExteriorOneMmAudit",JSONObject()
-                    .put("status",filBandReport3250.optString("status"))
-                    .put("baselineMeanAngleDeg",
-                        panorama3250.opt("meanApparentAngleDeg"))
-                    .put("oldFilBandAngleStatus",filBandAngleStatus3250)
-                    .put("oldFilBandAngleValid",filBandAngleValid3250)
-                    .put("filBandMeanAngleDeg",
-                        jsonNumber(if(filBandAngleValid3250)
-                            bandMeanAngle3250 else Double.NaN))
-                    .put("perEye",JSONArray().apply{
-                        for(side3250 in 0..1)
-                            put(JSONObject()
-                                .put("side",if(side3250==0)"imageLeft"
-                                    else "imageRight")
-                                .put("baselineXYZ",
-                                    perEyeAccepted3250.getOrElse(side3250){
-                                        emptyList()}.size)
-                                .put("filBandXYZ",
-                                    perEyeFilBand3250.getOrElse(side3250){
-                                        emptyList()}.size))
-                    }))
-            val multiPanorama3250=panoramicAudit3250(
-                perEyeMultiview3250.getOrElse(0){emptyList()},
-                perEyeMultiview3250.getOrElse(1){emptyList()},
-                paperSeparationGateMm3250,crossDepth3250)
-            val multiStatus3250="DISABLED_AFTER_INCONCLUSIVE_TESTS"
-            val multiReport3250=JSONObject()
-                .put("status",multiStatus3250)
-                .put("method","MULTIVIEW_DISABLED_BASELINE_THREE_KEYFRAME_ONLY")
-                .put("sourceFrameIndices",JSONArray().apply{
-                    poses.sortedBy{it.index}.forEach{put(it.index)}
-                })
-                .put("baselineAngleUnchanged",true)
-                .put("matchedRimPointIdsAcrossCaptures",false)
-                .put("extraViewsRequireRealForwardBackwardTracking",true)
-                .put("extraViewTrackingExecuted",false)
-                .put("multiviewUsedForAngle",false)
-                .put("points",multiViewAudits3250)
-                .put("panoramicBridgeApex",multiPanorama3250)
-                .put("metricAuthority",false)
-            val multiFile3250="diagnostics/precal_multiview_joint_xyz.json"
-            writeJson(zip3250,multiFile3250,multiReport3250)
-            out.put("multiviewRefinement",multiReport3250)
-                .put("multiviewRefinementPath",multiFile3250)
-            Log.i(TAG,"stage=PRECAL_MULTIVIEW status=$multiStatus3250 "+
-                "meanAngle=${multiPanorama3250.opt("meanApparentAngleDeg")} "+
-                "left=${perEyeMultiview3250.getOrElse(0){emptyList()}.size} "+
-                "right=${perEyeMultiview3250.getOrElse(1){emptyList()}.size}")
             val panoramaFile3250=
                 "diagnostics/precal_panorama_bridge_apex.json"
-            // Publish ONLY the physically restricted observed rim as the
-            // experimental panoramico calculation. Keep baseline in its OWN
-            // file with explicit audit-only semantics for reproducibility.
-            val baselinePanoramaFile3250=
-                "diagnostics/precal_panorama_bridge_apex_unfiltered_audit.json"
-            writeJson(zip3250,baselinePanoramaFile3250,JSONObject()
-                .put("role","AUDIT_ONLY_NOT_ACTIVE_PANORAMA")
-                .put("panorama",panorama3250))
             val activePanorama3250=JSONObject()
                 .put("source","EXPERIMENTAL_BRIDGE_FIL_ENDPOINT_XYZ_CONTINUITY")
                 .put("gridPairSelectionPath",gridPairPath3250)
@@ -4107,8 +3794,6 @@ internal object Video3dEvidenceReconstructor3250 {
             writeJson(zip3250,panoramaFile3250,activePanorama3250)
             out.put("panoramicBridgeApex",activePanorama3250)
                 .put("panoramicBridgeApexPath",panoramaFile3250)
-                .put("panoramicBridgeApexUnfilteredAuditPath",
-                    baselinePanoramaFile3250)
             val xyzFile3250=
                 "diagnostics/precal_point_correspondences_xyz.json"
             val csvFile3250=
@@ -4135,9 +3820,6 @@ internal object Video3dEvidenceReconstructor3250 {
                 .put("pointIdScope","SINGLE_CAPTURE_THREE_KEYFRAMES_ONLY")
                 .put("crossDepthControl",crossDepth3250)
                 .put("panoramaBridgeApex",activePanorama3250)
-                .put("unfilteredPanoramaForComparisonOnly",panorama3250)
-                .put("oldFilOneMmPanoramaForComparisonOnly",filBandPanorama3250)
-                .put("oldOuterOneMmPanoramaForComparisonOnly",outerSafePanorama3250)
                 .put("gridXLocalZConsistencyAuditPath",gridXFile3250)
                 .put("faceTransferFrame",JSONObject()
                     .put("status","A4_COORDINATES_READY_FACE_RIGID_REGISTRATION_PENDING")
