@@ -65,11 +65,12 @@ object PrecalBurstAudit3250 {
         context3250: Context,
         sessionId3250: String,
         frames3250: List<PrecalBurstZip3250.Frame3250>,
-        manifest3250: JSONObject
+        manifest3250: JSONObject,
+        extraFiles3250: Map<String, File> = emptyMap()
     ): String? {
         val privateZip3250 = File(File(context3250.filesDir, "precal_burst_audit_3250"), "$sessionId3250.zip")
         return try {
-            PrecalBurstZip3250.write3250(privateZip3250, frames3250, manifest3250.toString(2))
+            PrecalBurstZip3250.write3250(privateZip3250, frames3250, manifest3250.toString(2), extraFiles3250)
             val uri3250 = runCatching { publishDownloads3250(context3250, privateZip3250) }
                 .onFailure { Log.w(TAG3250, "downloads_failed privateCopy=${privateZip3250.absolutePath}", it) }
                 .getOrNull()
