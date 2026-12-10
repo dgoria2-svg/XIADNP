@@ -263,7 +263,7 @@ object PrecalDemolensGrid3250 {
             val pixels=IntArray(G*G){i->if(classes[i].toInt()!=2)Color.BLACK else
                 lut[(((values[i]-lo)/span).coerceIn(0.0,1.0)*255).roundToInt()]}
             val bitmap=Bitmap.createBitmap(G,G,Bitmap.Config.ARGB_8888)
-            bitmap.setPixels(pixels,0,G,0,0,G)
+            bitmap.setPixels(pixels,0,G,0,0,G,G)
             val display=800
             val result=Bitmap.createBitmap(display,display+65,Bitmap.Config.ARGB_8888)
             val canvas=Canvas(result);canvas.drawColor(Color.BLACK)
