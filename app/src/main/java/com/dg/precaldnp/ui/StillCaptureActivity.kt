@@ -1292,7 +1292,8 @@ class StillCaptureActivity : ComponentActivity() {
                     processTemplateGeometry(
                         uri = filSelected3250.uri3250,
                         templateGeometry = filSelected3250.geometry3250,
-                        frontSelected3250 = frontSelected3250
+                        frontSelected3250 = frontSelected3250,
+                        filMetrics3250 = filSelected3250.filMetrics3250
                     )
                 } finally {
                     // Results own a saved URI and scalar/array metadata, not these native objects.
@@ -1311,6 +1312,8 @@ class StillCaptureActivity : ComponentActivity() {
         // Experimental depth of the loose demolens is evaluated before FRONT capture.
         // The five existing FIL_OFF JPEGs and calibrated poses are reused; no extra shots.
         val archiveBurst3250 = group3250 == "fil_off"
+        val filCameraId3250 = cameraId
+        val filZoom3250 = zoomRatio
         PrecalAnalytics3250.track3250(this, "precal_grupo_captura", "precal", "iniciado", group3250)
         PrecalBurst3250.run3250(
             ctx3250 = this,
@@ -1377,6 +1380,24 @@ class StillCaptureActivity : ComponentActivity() {
             } else null,
             archiveSessionMetadata3250 = if (archiveBurst3250) {
                 runCatching { cameraAudit3250().put("target_capture_distance_mm", TARGET_CAPTURE_DISTANCE_MM3250) }.getOrNull()
+            } else null,
+            filTraceProvider3250 = if (group3250 == "fil_off") {
+                { geometry3250 ->
+                    geometry3250.rectifiedBitmap?.let { bitmap3250 ->
+                        com.dg.precaldnp.vision.JugoprexFirstCaptureLensTracer3250.trace(
+                            bitmap = bitmap3250,
+                            pxPerMm = geometry3250.pxPerMmUsed.toFloat(),
+                            cameraId = filCameraId3250,
+                            zoom = filZoom3250,
+                            refCircle = geometry3250.toRef75(),
+                            params = com.dg.precaldnp.vision.JugoprexFirstCaptureLensTracer3250.Params(
+                                searchRadiusMm3250 = 45.0,
+                                maxBridgeMm3250 = 3.0,
+                                refineHalfWidthMm3250 = 0.8
+                            )
+                        )
+                    }
+                }
             } else null
 
         ) { result3250 ->
@@ -1473,7 +1494,8 @@ class StillCaptureActivity : ComponentActivity() {
     private fun processTemplateGeometry(
         uri: Uri,
         templateGeometry: TemplateGeometryResult3250,
-        frontSelected3250: PrecalBurst3250.Selected3250?
+        frontSelected3250: PrecalBurst3250.Selected3250?,
+        filMetrics3250: com.dg.precaldnp.model.PrecalMetrics?
     ) {
         val rectifiedBmp = templateGeometry.rectifiedBitmap
 
@@ -1491,7 +1513,6 @@ class StillCaptureActivity : ComponentActivity() {
         }
 
         val pxPerMm = templateGeometry.pxPerMmUsed.toFloat()
-        val ref = templateGeometry.toRef75()
         val rectifiedUri = saveRectifiedBitmap(rectifiedBmp)
 
         Log.d(
@@ -1544,24 +1565,11 @@ class StillCaptureActivity : ComponentActivity() {
         // radios congruentes como autoridad de entrada al FIL.
         // El trazador usa sus primeros impactos propios sobre la imagen rectificada.
         Log.i(TAG, "PRECAL_CAPTURE_BASELINE3250 flash=OFF decodeMax=2800 " +
-            "congruentPrior=false extraFullEdgeMap=false burstArchive=false")
+            "congruentPrior=false extraFullEdgeMap=false burstArchive=true reusedWinnerTrace=true")
 
         // Capture failures no longer write diagnostic images.
         val traceStart3250 = android.os.SystemClock.elapsedRealtime()
-        val metrics = com.dg.precaldnp.vision.JugoprexFirstCaptureLensTracer3250.trace(
-            bitmap = rectifiedBmp,
-            pxPerMm = pxPerMm,
-            cameraId = cameraId,
-            zoom = zoomRatio,
-            refCircle = ref,
-            params = com.dg.precaldnp.vision.JugoprexFirstCaptureLensTracer3250.Params(
-                // Source test-jugoprex: search=45mm, bridge=3mm,
-                // Sobel local refine=0.8mm. No contour evolution.
-                searchRadiusMm3250 = 45.0,
-                maxBridgeMm3250 = 3.0,
-                refineHalfWidthMm3250 = 0.8
-            )
-        ) ?: run {
+        val metrics = filMetrics3250 ?: run {
             PrecalAnalytics3250.track3250(this, "precal_medicion_fallida", "precal", "fallo", "sin_traza")
             return runOnUi {
                 deleteCacheFile3250(uri)
