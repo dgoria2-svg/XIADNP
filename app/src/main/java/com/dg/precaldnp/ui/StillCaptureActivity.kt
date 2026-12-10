@@ -1308,7 +1308,9 @@ class StillCaptureActivity : ComponentActivity() {
         group3250: String,
         onSelected3250: (PrecalBurst3250.Selected3250?) -> Unit
     ) {
-        val archiveBurst3250 = false
+        // Experimental depth of the loose demolens is evaluated before FRONT capture.
+        // The five existing FIL_OFF JPEGs and calibrated poses are reused; no extra shots.
+        val archiveBurst3250 = group3250 == "fil_off"
         PrecalAnalytics3250.track3250(this, "precal_grupo_captura", "precal", "iniciado", group3250)
         PrecalBurst3250.run3250(
             ctx3250 = this,
