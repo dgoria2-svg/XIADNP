@@ -796,10 +796,30 @@ object PrecalBurst3250 {
                             .put("authority",false).put("curve_base_measured",false)
                     }
                 } else null
+                val extraFiles3250 = linkedMapOf<String, File>()
+                val grid3250 = if(cfg3250.captureGroup3250=="fil_off" && selected3250!=null) {
+                    val shot=selected3250.shot3250
+                    if(shot.file3250.isFile) extraFiles3250["demolens/winner_original.jpg"]=shot.file3250
+                    runCatching {
+                        val rectified=checkNotNull(selected3250.geometry3250.rectifiedBitmap)
+                        val row=checkNotNull(auditRows3250[shot.index3250])
+                        val binary=binaryFrames3250.firstOrNull{it.index3250==shot.index3250}?.binary3250
+                        PrecalDemolensGrid3250.save3250(rectified,checkNotNull(depth3250),
+                            row,binary,checkNotNull(shot.file3250.parentFile),extraFiles3250)
+                    }.getOrElse {
+                        Log.w(TAG,"PRECAL_DEMOLENS_GRID3250 failed",it)
+                        JSONObject().put("status","GRID_EXPORT_FAILED")
+                            .put("reason",it.message?:it.javaClass.simpleName)
+                            .put("authority",false).put("measured_z_count",0)
+                    }
+                } else null
+                grid3250?.put("archive_files",JSONArray().apply{extraFiles3250.keys.forEach{put(it)}})
+                Log.i(TAG,"PRECAL_DEMOLENS_GRID3250 status=${grid3250?.optString("status")} files=${extraFiles3250.size}")
                 val manifest3250 = JSONObject()
+                    .put("demolens_grid",grid3250 ?: JSONObject.NULL)
                     .put("demolens_depth",depth3250 ?: JSONObject.NULL)
-                    .put("schema_version", 2)
-                    .put("archive_content", "expanded_rectified_binary_pngs_no_photographs")
+                    .put("schema_version", 3)
+                    .put("archive_content", "expanded_rectified_binary_pngs_and_optional_fil_winner_diagnostics")
                     .put("binary_count", binaryFrames3250.size)
                     .put("binaries_complete", binaryFrames3250.size == cfg3250.maxShots3250.coerceIn(1, 5) &&
                         shots3250.size == cfg3250.maxShots3250.coerceIn(1, 5))
@@ -822,11 +842,15 @@ object PrecalBurst3250 {
                     .put("camera_at_burst_start", archiveSessionMetadata3250 ?: JSONObject.NULL)
                     .put("capture_errors", captureErrors3250)
                     .put("frames", frames3250)
-                PrecalBurstAudit3250.save3250(ctx3250, sessionId3250, binaryFrames3250, manifest3250)
+                PrecalBurstAudit3250.save3250(ctx3250, sessionId3250, binaryFrames3250, manifest3250, extraFiles3250)
                     .also { archive3250 ->
-                        if (archive3250 != null) binaryFrames3250.forEach {
-                            archivedBinaryIndices3250 += it.index3250
-                            it.binary3250.delete()
+                        if (archive3250 != null) {
+                            binaryFrames3250.forEach {
+                                archivedBinaryIndices3250 += it.index3250
+                                it.binary3250.delete()
+                            }
+                            extraFiles3250.filterKeys { it != "demolens/winner_original.jpg" }
+                                .values.forEach { it.delete() }
                         }
                     }
             }.onFailure {
