@@ -140,8 +140,44 @@ object PrecalDemolensGrid3250 {
         val observed=DoubleArray(800){(ref-edgeDepth[it])*gain}
         val xMin=xs.minOrNull()!!;val xMax=xs.maxOrNull()!!
         val yMin=ys.minOrNull()!!;val yMax=ys.maxOrNull()!!
-        data class Cap(val x:Double,val y:Double,val k:Double,val apex:Double,
-            val offset:Double,val score:Double,val rms:Double)
+        // The FIL mask is the only domain used for the cusp candidate.
+        val maskBitmap=Bitmap.createBitmap(G,G,Bitmap.Config.ARGB_8888)
+        Canvas(maskBitmap).drawPath(path,Paint().apply{color=Color.WHITE;isAntiAlias=false})
+        val mask=IntArray(G*G)
+        maskBitmap.getPixels(mask,0,G,0,0,G,G);maskBitmap.recycle()
+        fun median(v:DoubleArray):Double {
+            check(v.isNotEmpty())
+            val q=v.sortedArray();return (q[(q.size-1)/2]+q[q.size/2])/2
+        }
+        data class Node(val x:Double,val y:Double,val h:Double)
+        val nodes=ArrayList<Node>()
+        for(j in 0 until G)for(i in 0 until G){
+            if(mask[j*G+i]==0)continue
+            val x=(i-CENTER)*STEP;val y=(j-CENTER)*STEP
+            if(hypot(x,y)>RADIUS)continue
+            nodes.add(Node(x,y,height(x,y)))
+        }
+        check(nodes.size>=100){"INSUFFICIENT_FIL_NODES"}
+        val topCount=ceil(nodes.size*0.10).toInt()
+        val topNodes=nodes.sortedByDescending{it.h}.take(topCount)
+        val projectedCuspX=median(DoubleArray(topNodes.size){topNodes[it].x})
+        val projectedCuspY=median(DoubleArray(topNodes.size){topNodes[it].y})
+        fun contains(x:Double,y:Double):Boolean {
+            var inside=false
+            var j=xs.lastIndex
+            for(i in xs.indices){
+                if((ys[i]>y)!=(ys[j]>y) &&
+                    x<(xs[j]-xs[i])*(y-ys[i])/(ys[j]-ys[i])+xs[i])inside=!inside
+                j=i
+            }
+            return inside
+        }
+        check(contains(projectedCuspX,projectedCuspY)){"CUSP_CANDIDATE_OUTSIDE_FIL"}
+        val radial=DoubleArray(800){hypot(xs[it]-projectedCuspX,ys[it]-projectedCuspY)}
+        check(radial.all{it>0}){"CUSP_ON_FIL"}
+        val ux=DoubleArray(800){(xs[it]-projectedCuspX)/radial[it]}
+        val uy=DoubleArray(800){(ys[it]-projectedCuspY)/radial[it]}
+        data class Cap(val x:Double,val y:Double,val k:Double,val apex:Double)
         fun sag(r2:Double,k:Double):Double {
             val d=1-k*k*r2
             return if(d<0)Double.NaN else k*r2/(1+sqrt(d))
@@ -159,71 +195,92 @@ object PrecalDemolensGrid3250 {
             if(disc<0||qb<=0)return Double.NaN
             return -2*qc/(qb+sqrt(disc))
         }
-        fun evaluate(x:Double,y:Double,k:Double):Cap? {
-            if(x !in xMin..xMax||y !in yMin..yMax||k<0)return null
-            val maxR2=xs.indices.maxOf{(xs[it]-x).pow(2)+(ys[it]-y).pow(2)}
-            if(k*k*maxR2>=1)return null
-            // At the farthest contour point, h=0: no whole-rim flattening.
-            val A=sag(maxR2,k)
-            if(!A.isFinite()||A>=c[2])return null
-            val residual=DoubleArray(800)
+        // Anchor the apex on the ray of the interior candidate and place the
+        // farthest contour radius at relative Z=0. Solve the cap geometry
+        // without prescribing any base or sagittal height.
+        fun cap(k:Double):Cap? {
+            var xx=projectedCuspX;var yy=projectedCuspY
+            var h=0.0
+            for(iter in 0 until 16){
+                val r2=xs.indices.maxOf{(xs[it]-xx).pow(2)+(ys[it]-yy).pow(2)}
+                h=sag(r2,k)
+                if(!h.isFinite()||h>=c[2])return null
+                xx=projectedCuspX+(c[0]-projectedCuspX)*h/c[2]
+                yy=projectedCuspY+(c[1]-projectedCuspY)*h/c[2]
+            }
+            val finalA=sag(xs.indices.maxOf{(xs[it]-xx).pow(2)+(ys[it]-yy).pow(2)},k)
+            if(!finalA.isFinite()||abs(finalA-h)>0.00001)return null
+            return Cap(xx,yy,k,h)
+        }
+        fun zAt(x:Double,y:Double,p:Cap)=rayZ(x,y,x-p.x,y-p.y,p.k,p.apex)
+        data class PairZ(val xa:Double,val ya:Double,val xb:Double,val yb:Double,val dz:Double)
+        data class Band(val start:Int,val end:Int,val cap:Cap,val count:Int,val rms:Double,val mad:Double)
+        fun band(start:Int,end:Int):Band? {
+            val pairs=ArrayList<PairZ>(800)
             for(i in xs.indices){
-                val h=rayZ(xs[i],ys[i],xs[i]-x,ys[i]-y,k,A)
-                if(!h.isFinite()||h< -1e-6||h>=c[2])return null
-                residual[i]=h-observed[i]
+                if(radial[i]<=end)continue
+                val xa=xs[i]-start*ux[i];val ya=ys[i]-start*uy[i]
+                val xb=xs[i]-end*ux[i];val yb=ys[i]-end*uy[i]
+                if((start>0&&!contains(xa,ya))||!contains(xb,yb))continue
+                pairs.add(PairZ(xa,ya,xb,yb,height(xb,yb)-height(xa,ya)))
             }
-            // A robust nuisance offset decouples the noisy neural zero from
-            // the geometric zero of the fitted cap. Preserve it in the audit.
-            val sorted=residual.sorted()
-            val off=(sorted[399]+sorted[400])/2
-            var loss=0.0;var ss=0.0
-            val delta=0.5
-            for(v in residual){
-                val e=v-off;val ae=abs(e)
-                loss+=if(ae<=delta)0.5*e*e else delta*(ae-0.5*delta)
-                ss+=e*e
-            }
-            return Cap(x,y,k,A,off,loss/800,sqrt(ss/800))
-        }
-        val midX=(xMin+xMax)/2;val midY=(yMin+yMax)/2
-        val flat=checkNotNull(evaluate(midX,midY,0.0))
-        // Deterministic coarse starts, then coordinate refinement. No fixed
-        // base curve or external measurement is used as an input.
-        var fit=flat
-        val maxSpan=max(xMax-xMin,yMax-yMin)
-        for(ix in -1..1)for(iy in -1..1)for(ik in 0..5){
-            val trial=evaluate(midX+ix*(xMax-xMin)/4,midY+iy*(yMax-yMin)/4,
-                ik/(maxSpan*5))
-            if(trial!=null&&trial.score<fit.score)fit=trial
-        }
-        var dxStep=maxSpan/8;var dyStep=dxStep;var dkStep=1/(maxSpan*8)
-        for(pass in 0 until 90){
-            var improved=false
-            for(axis in 0..2){
-                val old=fit
-                for(sign in listOf(-1,1)){
-                    val trial=evaluate(old.x+(if(axis==0)sign*dxStep else 0.0),
-                        old.y+(if(axis==1)sign*dyStep else 0.0),
-                        old.k+(if(axis==2)sign*dkStep else 0.0))
-                    if(trial!=null&&trial.score+1e-10<fit.score){fit=trial;improved=true}
+            if(pairs.size<640)return null
+            fun residual(p:Cap):DoubleArray? {
+                val e=DoubleArray(pairs.size){i->
+                    val q=pairs[i];zAt(q.xb,q.yb,p)-zAt(q.xa,q.ya,p)-q.dz
                 }
+                return e.takeIf{it.all{v->v.isFinite()}}
             }
-            if(!improved){dxStep*=0.5;dyStep*=0.5;dkStep*=0.5}
-            if(dxStep<0.01&&dkStep<0.000001)break
+            val zero=checkNotNull(cap(0.0))
+            if(median(checkNotNull(residual(zero)))>=0)return null
+            var lo=0.0;var hi=0.8/radial.maxOrNull()!!
+            var upper:Cap?=null
+            // Find a geometrically feasible upper bracket. No prior base.
+            for(iter in 0 until 20){
+                val p=cap(hi)
+                if(p!=null&&residual(p)!=null){upper=p;break}
+                hi*=0.8
+            }
+            if(upper==null)return null
+            if(median(checkNotNull(residual(upper)))<=0)return null
+            for(iter in 0 until 32){
+                val k=(lo+hi)/2
+                val p=cap(k)?:return null
+                val e=residual(p)?:return null
+                if(median(e)<0)lo=k else hi=k
+            }
+            val p=cap((lo+hi)/2)?:return null
+            val e=residual(p)?:return null
+            return Band(start,end,p,pairs.size,sqrt(e.sumOf{it*it}/e.size),
+                median(DoubleArray(e.size){abs(e[it])}))
         }
+        // Explicit experiment: this 3–5 mm band was selected after comparing
+        // captures 19:20 and 19:51. Audit adjacent bands, never use an
+        // alternative band as a silent fallback or claim metric validation.
+        val bands=(0..6).map{band(it,it+2)}
+        val selected=checkNotNull(bands[3]){"RADIAL_BAND_3_5_UNRESOLVED"}
+        val fit=selected.cap
         val curved=fit.k>0.000001
-        val radius=if(curved)1/fit.k else null
+        check(curved){"RADIAL_CURVATURE_UNRESOLVED"}
+        val radius=1/fit.k
         val cuspX=fit.x;val cuspY=fit.y;val cuspZ=fit.apex
-        fun fittedZ(x:Double,y:Double)=rayZ(x,y,x-fit.x,y-fit.y,fit.k,fit.apex)
-        val projectedCuspX=(cuspX-c[0]*cuspZ/c[2])/(1-cuspZ/c[2])
-        val projectedCuspY=(cuspY-c[1]*cuspZ/c[2])/(1-cuspZ/c[2])
-        // The 0.5 mm raster is sampled only within the exact FIL. Outside
-        // values are deliberately not used, not flattened, and not exported
-        // as physical Z. The original full tensor is preserved separately.
-        val maskBitmap=Bitmap.createBitmap(G,G,Bitmap.Config.ARGB_8888)
-        Canvas(maskBitmap).drawPath(path,Paint().apply{color=Color.WHITE;isAntiAlias=false})
-        val mask=IntArray(G*G)
-        maskBitmap.getPixels(mask,0,G,0,0,G,G);maskBitmap.recycle()
+        fun fittedZ(x:Double,y:Double)=zAt(x,y,fit)
+        val edgeResidual=DoubleArray(800){fittedZ(xs[it],ys[it])-observed[it]}
+        check(edgeResidual.all{it.isFinite()}){"SPHERICAL_FIL_INTERSECTION_INVALID"}
+        val fitOffset=median(edgeResidual)
+        val fitRms=sqrt(edgeResidual.sumOf{(it-fitOffset).pow(2)}/800)
+        val bandAudit=JSONArray()
+        for(i in bands.indices){
+            val q=bands[i]
+            bandAudit.put(JSONObject().put("inset_start_mm",i).put("inset_end_mm",i+2)
+                .put("status",if(q!=null)"ESTIMATED" else "UNRESOLVED")
+                .put("pair_count",q?.count?:JSONObject.NULL)
+                .put("radius_mm",q?.let{1/it.cap.k}?:JSONObject.NULL)
+                .put("base_diopters_index_1_530",q?.let{530*it.cap.k}?:JSONObject.NULL)
+                .put("sagitta_d52_mm",q?.let{sag(676.0,it.cap.k).takeIf{v->v.isFinite()}}?:JSONObject.NULL)
+                .put("pair_rms_mm",q?.rms?:JSONObject.NULL)
+                .put("pair_median_abs_error_mm",q?.mad?:JSONObject.NULL))
+        }
         val z=FloatArray(G*G){Float.NaN}
         val sphere=FloatArray(G*G){Float.NaN}
         val classes=ByteArray(G*G)
@@ -240,7 +297,7 @@ object PrecalDemolensGrid3250 {
             check(hz.isFinite()){"SPHERICAL_INTERSECTION_INVALID"}
             z[k]=h.toFloat();sphere[k]=hz.toFloat()
             lo=min(lo,min(h,hz));hi=max(hi,max(h,hz))
-            val e=hz-h-fit.offset;interiorSS+=e*e;interiorCount++
+            val e=hz-h-fitOffset;interiorSS+=e*e;interiorCount++
         }
         check(lensCount>0){"EMPTY_FIL_MASK"}
         fun floats(name:String,values:FloatArray){
@@ -317,24 +374,31 @@ object PrecalDemolensGrid3250 {
         val sagBox=if(curved)sag(diameterX*diameterX/4,fit.k).takeIf{it.isFinite()}else 0.0
         val fitReport=JSONObject()
             .put("status",if(curved)"SPHERICAL_ESTIMATE_EXPERIMENTAL" else "FLAT_OR_CURVATURE_UNRESOLVED")
-            .put("source","800_FIL_NEURAL_DEPTH_ONLY")
+            .put("source","FIL_INTERIOR_TOP10_CUSP_AND_RADIAL_PAIR_DIFFERENCES")
+            .put("cusp_method","MEDIAN_XY_TOP_10_PERCENT_INTERIOR")
+            .put("cusp_projected_xy_mm",JSONArray().put(projectedCuspX).put(projectedCuspY))
+            .put("cusp_top_count",topCount)
+            .put("radial_band_method","EXPERIMENTAL_3_5_MM_SELECTED_FROM_TWO_PRIOR_CAPTURES")
+            .put("radial_band_pair_count",selected.count)
+            .put("radial_band_pair_rms_mm",selected.rms)
+            .put("radial_band_pair_median_abs_error_mm",selected.mad)
+            .put("radial_band_audit",bandAudit)
             .put("zero_method","FARTHEST_COHERENT_FIL_DEPTH_P95_MEDIAN9")
             .put("neural_zero_depth_mm",ref).put("relative_gain_heuristic",gain)
             .put("gain_method","GEOMETRIC_CAMERA_NORMAL_DISTANCE_DIVIDED_BY_FIL_REFERENCE_NEURAL_DEPTH")
             .put("scale_independently_validated",false)
             .put("fit_zero_method","FARTHEST_RADIAL_FIL_POINT_ON_RELATIVE_SURFACE_Z0")
-            .put("neural_offset_to_fit_mm",fit.offset)
-            .put("radius_mm",radius?:JSONObject.NULL)
+            .put("neural_offset_to_fit_mm",fitOffset)
+            .put("radius_mm",radius)
             .put("curvature_inverse_mm",fit.k)
             .put("base_diopters_index_1_530",if(curved)530*fit.k else 0.0)
             .put("sagitta_equivalent_diameter_52_mm",sag52?:JSONObject.NULL)
             .put("sagitta_equivalent_fitted_hbox_mm",sagBox?:JSONObject.NULL)
             .put("fitted_hbox_mm",diameterX)
             .put("cusp_xyz_relative_mm",if(curved)JSONArray().put(cuspX).put(cuspY).put(cuspZ)else JSONObject.NULL)
-            .put("sphere_center_xyz_relative_mm",if(radius!=null)JSONArray().put(cuspX).put(cuspY).put(cuspZ-radius)else JSONObject.NULL)
+            .put("sphere_center_xyz_relative_mm",JSONArray().put(cuspX).put(cuspY).put(cuspZ-radius))
             .put("fil_z_min_mm",fitMin).put("fil_z_max_mm",fitMax)
-            .put("fil_rms_after_offset_mm",fit.rms).put("interior_rms_after_offset_mm",sqrt(interiorSS/interiorCount))
-            .put("robust_loss",fit.score).put("flat_robust_loss",flat.score)
+            .put("fil_rms_after_offset_mm",fitRms).put("interior_rms_after_offset_mm",sqrt(interiorSS/interiorCount))
             .put("center_on_search_boundary",min(min(cuspX-xMin,xMax-cuspX),min(cuspY-yMin,yMax-cuspY))<0.1)
             .put("paper_neural_samples_used",0).put("external_reference_used",false)
         val reportFile=file("spherical_fit.json");reportFile.writeText(fitReport.toString(2));register(reportFile)
@@ -358,6 +422,6 @@ object PrecalDemolensGrid3250 {
             .put("xy_ray_correction_available",true)
             .put("pose_reprojection_px",PrecalBurstAudit3250.number3250(pose?.optDouble("reprojection_error_px")))
             .put("sagitta_measured",false).put("curve_base_measured",false)
-            .put("limitations","Single RGB; FIL-only relative neural depth; heuristic gain; spherical assumption; relative support not absolute paper height; 0.5 mm grid sampling not sensor accuracy")
+            .put("limitations","Single RGB; FIL-only relative neural depth; heuristic gain; experimental 3-5 mm radial band selected from two prior captures; spherical assumption; relative support not absolute paper height; 0.5 mm grid sampling not sensor accuracy")
     }
 }
