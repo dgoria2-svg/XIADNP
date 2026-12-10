@@ -1,210 +1,254 @@
 package com.dg.precaldnp.ui
 
+import android.content.Context
 import android.graphics.Bitmap
-import android.graphics.BitmapFactory
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.Path
-import android.graphics.RectF
+import android.os.SystemClock
 import org.json.JSONArray
 import org.json.JSONObject
+import org.opencv.android.Utils
+import org.opencv.core.Mat
+import org.opencv.core.Size
+import org.opencv.imgproc.Imgproc
+import org.tensorflow.lite.Interpreter
 import java.io.File
+import java.io.FileInputStream
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
+import java.nio.channels.FileChannel
 import java.util.Locale
-import kotlin.math.abs
-import kotlin.math.floor
+import kotlin.math.*
 
-/**
- * Diagnostics only: exact FIL winner, calibrated paper grid and single-image
- * XZ projection hypotheses. Nothing here supplies measured depth or changes FIL.
- */
+/** One metric depth inference, then paper normalization and exact FIL crop.
+ * No invented sagitta, no second view, no fit to a predetermined lens shape.
+ * Neural estimates are experimental, not metrologically certified. */
 object PrecalDemolensGrid3250 {
+    private const val MODEL = "Depth-Anything-V2-Metric-Hypersim-Small-fp32.tflite"
+    private const val N = 518
+    private const val G = 1001
     private const val STEP = 0.1
     private const val RADIUS = 50.0
-    private const val SCALE = 20f // render 0.1 mm as 2 pixels, not sensor resolution
-    private const val SIDE = 2001
+    private val mean = floatArrayOf(.485f,.456f,.406f)
+    private val std = floatArrayOf(.229f,.224f,.225f)
 
-    fun save3250(
-        rectified: Bitmap, depth: JSONObject, winnerRow: JSONObject,
-        binary: File?, directory: File, entries: MutableMap<String, File>
-    ): JSONObject {
-        val report = JSONObject().put("step_mm", STEP).put("radius_mm", RADIUS)
-            .put("authority", false).put("measured_z_count", 0)
-            .put("sagitta_mm", JSONObject.NULL).put("thickness_mm", JSONObject.NULL)
-            .put("xz_hypothesis_z_min_mm",0.0).put("xz_hypothesis_z_max_mm",15.0)
-            .put("xz_hypothesis_only",true)
-        check(depth.optInt("point_count")==800) {"FIL_800_REQUIRED"}
+    fun save3250(context: Context, rectified: Bitmap, depth: JSONObject,
+        winnerRow: JSONObject, directory: File, entries: MutableMap<String,File>): JSONObject {
+        val started=SystemClock.elapsedRealtime()
+        check(depth.optInt("point_count")==800){"FIL_800_REQUIRED"}
         val circle=depth.getJSONArray("circle_center_rectified_px")
         val cx=circle.getDouble(0); val cy=circle.getDouble(1)
         val ppm=depth.getDouble("px_per_mm")
-        check(ppm.isFinite() && ppm>0)
+        check(ppm.isFinite()&&ppm>0)
         val points=depth.getJSONArray("points")
-        val box=depth.getJSONArray("box_center_paper_mm")
-        val cutY=box.getDouble(1)
+        val xs=DoubleArray(800){points.getJSONObject(it).getDouble("paper_x_mm")}
+        val ys=DoubleArray(800){points.getJSONObject(it).getDouble("paper_y_mm")}
+        val path=Path()
+        for(i in xs.indices){
+            val x=(500+xs[i]*10).toFloat();val y=(500+ys[i]*10).toFloat()
+            if(i==0)path.moveTo(x,y)else path.lineTo(x,y)
+        }
+        path.close()
         val prefix="demolens/"
-        fun save(name:String, bmp:Bitmap) {
-            val f=File(directory,name)
-            try {
-                f.outputStream().use { check(bmp.compress(Bitmap.CompressFormat.PNG,100,it)) {"PNG_WRITE_FAILED"} }
-                entries[prefix+name]=f
-            } finally { bmp.recycle() }
+        fun file(name:String)=File(directory,name)
+        fun register(f:File){entries[prefix+f.name]=f}
+        fun png(name:String,b:Bitmap){
+            val f=file(name)
+            try{f.outputStream().use{check(b.compress(Bitmap.CompressFormat.PNG,100,it)){"PNG_FAILED"}};register(f)}
+            finally{b.recycle()}
         }
-        val p=Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
-        fun mapX(x:Double)=(1000+x*SCALE).toFloat()
-        fun mapY(y:Double)=(1000+y*SCALE).toFloat()
-        val lensPath=Path()
-        for(i in 0 until points.length()){
-            val q=points.getJSONObject(i)
-            val x=mapX(q.getDouble("paper_x_mm"));val y=mapY(q.getDouble("paper_y_mm"))
-            if(i==0)lensPath.moveTo(x,y)else lensPath.lineTo(x,y)
+        // Real rectified RGB crop, with 5 mm context around the complete circle.
+        val side=ceil(110*ppm).toInt()
+        val left=floor(cx-side/2.0).toInt(); val top=floor(cy-side/2.0).toInt()
+        check(left>=0&&top>=0&&left+side<=rectified.width&&top+side<=rectified.height){"CIRCLE_CROP_NOT_OBSERVED"}
+        val crop=Bitmap.createBitmap(rectified,left,top,side,side)
+        val modelBitmap=Bitmap.createBitmap(N,N,Bitmap.Config.ARGB_8888)
+        val src=Mat(); val resized=Mat()
+        try{
+            Utils.bitmapToMat(crop,src)
+            Imgproc.resize(src,resized,Size(N.toDouble(),N.toDouble()),0.0,0.0,Imgproc.INTER_CUBIC)
+            Utils.matToBitmap(resized,modelBitmap)
+        }finally{src.release();resized.release()}
+        val colors=IntArray(N*N)
+        modelBitmap.getPixels(colors,0,N,0,0,N,N)
+        modelBitmap.recycle()
+        // Keep the exact input crop in the archive, no artificial black ring.
+        png("winner_rgb_circle.png",crop)
+        val input=ByteBuffer.allocateDirect(3*N*N*4).order(ByteOrder.nativeOrder())
+        for(ch in 0..2)for(c in colors){
+            val v=(c shr ((2-ch)*8)) and 255
+            input.putFloat((v/255f-mean[ch])/std[ch])
         }
-        lensPath.close()
-        val circlePath=Path().apply{addCircle(1000f,1000f,1000f,Path.Direction.CW)}
-        fun circleImage(src:Bitmap, ox:Double, oy:Double, overlay:Boolean):Bitmap {
-            val out=Bitmap.createBitmap(SIDE,SIDE,Bitmap.Config.ARGB_8888)
-            val c=Canvas(out)
-            c.drawColor(Color.BLACK)
-            c.save(); c.clipPath(circlePath)
-            val factor=SCALE/ppm
-            val left=1000.0-(cx-ox)*factor;val top=1000.0-(cy-oy)*factor
-            p.color=Color.WHITE;p.alpha=255
-            c.drawBitmap(src,null,RectF(left.toFloat(),top.toFloat(),
-                (left+src.width*factor).toFloat(),(top+src.height*factor).toFloat()),p)
-            if(overlay){
-                // Exact virtual spacing; major lines make the dense grid readable.
-                for(i in -500..500){
-                    val v=1000f+i*2f
-                    p.color=if(i%10==0)Color.argb(100,80,190,255)else Color.argb(28,80,190,255)
-                    p.strokeWidth=if(i%10==0)1.2f else 0.6f
-                    c.drawLine(v,0f,v,2000f,p);c.drawLine(0f,v,2000f,v,p)
-                }
-                p.color=Color.CYAN;p.style=Paint.Style.STROKE;p.strokeWidth=3f
-                c.drawPath(lensPath,p);p.style=Paint.Style.FILL
-                p.color=Color.YELLOW;p.strokeWidth=2f
-                c.drawLine(0f,mapY(cutY),2000f,mapY(cutY),p)
-                p.color=Color.MAGENTA;c.drawCircle(mapX(box.getDouble(0)),mapY(cutY),6f,p)
-                p.color=Color.CYAN
-                for(i in 0 until points.length()){
-                    val q=points.getJSONObject(i)
-                    c.drawCircle(mapX(q.getDouble("paper_x_mm")),mapY(q.getDouble("paper_y_mm")),1.5f,p)
-                }
+        input.rewind()
+        val output=ByteBuffer.allocateDirect(N*N*4).order(ByteOrder.nativeOrder())
+        val loadStart=SystemClock.elapsedRealtime()
+        val mapped=context.assets.openFd(MODEL).use{fd->
+            FileInputStream(fd.fileDescriptor).use{stream->
+                stream.channel.map(FileChannel.MapMode.READ_ONLY,fd.startOffset,fd.declaredLength)
             }
-            c.restore()
-            p.color=Color.WHITE;p.style=Paint.Style.STROKE;p.strokeWidth=2f
-            c.drawCircle(1000f,1000f,998f,p);p.style=Paint.Style.FILL
-            return out
         }
-        save("winner_rgb_circle.png",circleImage(rectified,0.0,0.0,false))
-        save("winner_rgb_fil_grid.png",circleImage(rectified,0.0,0.0,true))
-        val work=winnerRow.optJSONObject("work_area")
-        if(binary!=null && work!=null){
-            val origin=work.getJSONArray("origin_in_measurement_rectified_px")
-            val bmp=BitmapFactory.decodeFile(binary.absolutePath)
-            if(bmp!=null)try {
-                save("winner_binary_circle.png",circleImage(bmp,origin.getDouble(0),origin.getDouble(1),false))
-                save("winner_binary_fil_grid.png",circleImage(bmp,origin.getDouble(0),origin.getDouble(1),true))
-            }finally{bmp.recycle()}
+        var loadMs=0L
+        var inferMs=0L
+        Interpreter(mapped,Interpreter.Options().setNumThreads(4)).use{interpreter->
+            check(interpreter.getInputTensor(0).shape().contentEquals(intArrayOf(1,3,N,N))){"MODEL_INPUT_SHAPE"}
+            check(interpreter.getOutputTensor(0).shape().contentEquals(intArrayOf(1,N,N))){"MODEL_OUTPUT_SHAPE"}
+            loadMs=SystemClock.elapsedRealtime()-loadStart
+            val inferStart=SystemClock.elapsedRealtime()
+            interpreter.run(input,output)
+            inferMs=SystemClock.elapsedRealtime()-inferStart
         }
-        // Horizontal cut through BOX Y. Intersect actual production polygon.
-        val crossings=ArrayList<Double>()
-        for(i in 0 until points.length()){
-            val a=points.getJSONObject(i);val b=points.getJSONObject((i+1)%points.length())
-            val ay=a.getDouble("paper_y_mm");val by=b.getDouble("paper_y_mm")
-            if((ay>cutY)==(by>cutY))continue
-            val ax=a.getDouble("paper_x_mm");val bx=b.getDouble("paper_x_mm")
-            crossings.add(ax+(cutY-ay)*(bx-ax)/(by-ay))
+        output.rewind()
+        val raw=FloatArray(N*N);output.asFloatBuffer().get(raw)
+        check(raw.all{it.isFinite()&&it>0f}){"MODEL_INVALID_DEPTH"}
+        fun mx(x:Double)=(cx+x*ppm-left+0.5)*N/side-0.5
+        fun my(y:Double)=(cy+y*ppm-top+0.5)*N/side-0.5
+        fun sample(x:Double,y:Double):Double{
+            val u=mx(x).coerceIn(0.0,N-1.0);val v=my(y).coerceIn(0.0,N-1.0)
+            val i=floor(u).toInt().coerceAtMost(N-2); val j=floor(v).toInt().coerceAtMost(N-2)
+            val a=u-i;val b=v-j
+            return ((1-b)*((1-a)*raw[j*N+i]+a*raw[j*N+i+1])+b*((1-a)*raw[(j+1)*N+i]+a*raw[(j+1)*N+i+1]))*1000
         }
-        crossings.sort()
-        fun inside(x:Double)=crossings.count{it<=x}%2==1
-        fun rgbAt(x:Double,y:Double):Int? {
-            val u=cx+x*ppm;val v=cy+y*ppm
-            if(!u.isFinite()||!v.isFinite()||u<0||v<0||u>=rectified.width-1||v>=rectified.height-1)return null
-            // Bilinear interpolation: subpixel sampling, not new optical resolution.
-            val ix=floor(u).toInt();val iy=floor(v).toInt()
-            val a=u-ix;val b=v-iy
-            val c00=rectified.getPixel(ix,iy);val c10=rectified.getPixel(ix+1,iy)
-            val c01=rectified.getPixel(ix,iy+1);val c11=rectified.getPixel(ix+1,iy+1)
-            fun ch(shift:Int):Int {
-                fun v(c:Int)=(c shr shift) and 255
-                return ((1-a)*(1-b)*v(c00)+a*(1-b)*v(c10)+(1-a)*b*v(c01)+a*b*v(c11)).toInt().coerceIn(0,255)
+        // Fit the paper to the neural depth values in a symmetric annulus fully
+        // outside the FIL; no lens values participate in this normalization.
+        val inner=max(35.0,xs.indices.maxOf{hypot(xs[it],ys[it])}+2.0)
+        check(inner<46.0){"INSUFFICIENT_PAPER_ANNULUS"}
+        var sum=0.0;var sx=0.0;var sy=0.0;var x2=0.0;var y2=0.0;var count=0
+        for(j in -47..47)for(i in -47..47){
+            val x=i.toDouble();val y=j.toDouble();val radius=hypot(x,y)
+            if(radius<inner||radius>47.0)continue
+            val d=sample(x,y);sum+=d;sx+=x*d;sy+=y*d;x2+=x*x;y2+=y*y;count++
+        }
+        check(count>100&&x2>0&&y2>0){"PAPER_SAMPLE_COUNT"}
+        val a=sum/count;val bx=sx/x2;val by=sy/y2
+        fun height(x:Double,y:Double)=a+bx*x+by*y-sample(x,y)
+        var ss=0.0
+        for(j in -47..47)for(i in -47..47){
+            val x=i.toDouble();val y=j.toDouble();val radius=hypot(x,y)
+            if(radius in inner..47.0){val h=height(x,y);ss+=h*h}
+        }
+        val paperRms=sqrt(ss/count)
+        // Rasterize exact FIL only AFTER dense model inference.
+        val maskBitmap=Bitmap.createBitmap(G,G,Bitmap.Config.ARGB_8888)
+        Canvas(maskBitmap).drawPath(path,Paint().apply{color=Color.WHITE;isAntiAlias=false})
+        val mask=IntArray(G*G)
+        maskBitmap.getPixels(mask,0,G,0,0,G,G);maskBitmap.recycle()
+        val z=FloatArray(G*G){Float.NaN}
+        val classes=ByteArray(G*G) // 0 outside circle, 1 paper, 2 inside FIL
+        var lensCount=0;var circleCount=0;var lo=Double.POSITIVE_INFINITY;var hi=Double.NEGATIVE_INFINITY
+        var lensLo=Double.POSITIVE_INFINITY;var lensHi=Double.NEGATIVE_INFINITY
+        for(j in 0 until G)for(i in 0 until G){
+            val x=(i-500)*STEP;val y=(j-500)*STEP;val k=j*G+i
+            if((i-500)*(i-500)+(j-500)*(j-500)>250000)continue
+            val h=height(x,y);z[k]=h.toFloat();circleCount++
+            lo=min(lo,h);hi=max(hi,h)
+            if(mask[k]!=0){classes[k]=2;lensCount++;lensLo=min(lensLo,h);lensHi=max(lensHi,h)}
+            else classes[k]=1
+        }
+        check(lensCount>0){"EMPTY_FIL_MASK"}
+        // Candidate maximum uses only an interior point with a coherent 1 mm neighbourhood.
+        var bestScore=Double.NEGATIVE_INFINITY;var best=-1
+        for(j in 10 until G-10 step 5)for(i in 10 until G-10 step 5){
+            val k=j*G+i;if(classes[k].toInt()!=2)continue
+            var score=0.0;var ok=true
+            for(dy in -10..10 step 5)for(dx in -10..10 step 5){
+                val q=(j+dy)*G+i+dx
+                if(classes[q].toInt()!=2)ok=false else score+=z[q]
             }
+            if(ok&&score>bestScore){bestScore=score;best=k}
+        }
+        check(best>=0){"NO_INTERIOR_CUSP_CANDIDATE"}
+        val cuspX=(best%G-500)*STEP;val cuspY=(best/G-500)*STEP;val cuspZ=z[best].toDouble()
+        // Numeric grid: row-major, little-endian Float32, NaN outside circle.
+        fun floats(name:String,values:FloatArray){
+            val f=file(name);val b=ByteBuffer.allocate(values.size*4).order(ByteOrder.LITTLE_ENDIAN)
+            b.asFloatBuffer().put(values);f.writeBytes(b.array());register(f)
+        }
+        floats("depth_model_raw_m_518x518.f32",raw)
+        floats("depth_map_z_mm_1001x1001.f32",z)
+        val maskFile=file("depth_mask_1001x1001.u8");maskFile.writeBytes(classes);register(maskFile)
+        // Heatmap of actual inferred values, same fixed scale for full and cropped maps.
+        // No manufactured curve or zeroing of paper residuals.
+        val span=max(hi-lo,1e-9)
+        fun heat(v:Double):Int{
+            val t=((v-lo)/span).coerceIn(0.0,1.0)
+            val stops=intArrayOf(Color.rgb(25,38,150),Color.CYAN,Color.GREEN,Color.YELLOW,Color.RED)
+            val p=t*4;val i=floor(p).toInt().coerceAtMost(3);val f=p-i
+            fun ch(s:Int)=((((stops[i] shr s) and 255)*(1-f)+((stops[i+1] shr s) and 255)*f).roundToInt())
             return Color.rgb(ch(16),ch(8),ch(0))
         }
-        val csv=File(directory,"winner_xz_profile.csv")
-        csv.bufferedWriter().use{w->
-            w.appendLine("x_paper_projection_mm,y_paper_projection_mm,inside_fil,red,green,blue,z_observed_mm")
-            for(i in -500..500){
-                val x=i*STEP
-                if(x*x+cutY*cutY>RADIUS*RADIUS)continue
-                val rgb=rgbAt(x,cutY)?:continue
-                w.appendLine(String.format(Locale.US,"%.1f,%.6f,%s,%d,%d,%d,",x,cutY,inside(x),
-                    Color.red(rgb),Color.green(rgb),Color.blue(rgb)))
-            }
+        fun map(onlyLens:Boolean):Bitmap{
+            val pixels=IntArray(G*G){k->if(classes[k].toInt()==0||(onlyLens&&classes[k].toInt()!=2))Color.BLACK else heat(z[k].toDouble())}
+            val b=Bitmap.createBitmap(G,G,Bitmap.Config.ARGB_8888)
+            b.setPixels(pixels,0,G,0,0,G,G)
+            val canvas=Canvas(b)
+            canvas.drawPath(path,Paint(Paint.ANTI_ALIAS_FLAG).apply{color=Color.WHITE;style=Paint.Style.STROKE;strokeWidth=2f})
+            val x=(best%G).toFloat();val y=(best/G).toFloat()
+            val paint=Paint(Paint.ANTI_ALIAS_FLAG).apply{color=Color.WHITE;strokeWidth=2f}
+            canvas.drawLine(x-8,y,x+8,y,paint);canvas.drawLine(x,y-8,x,y+8,paint)
+            return b
         }
-        entries[prefix+csv.name]=csv
-        report.put("cut_y_paper_mm",cutY)
-            .put("fil_intersections_x_paper_mm",JSONArray().apply{crossings.forEach{put(it)}})
-            .put("profile_csv",prefix+csv.name)
-        // Project each virtual XZ cell into the *same* rectified photograph.
-        // The camera centre from the existing pose is expressed in the circle
-        // grid using the known 150-mm marker square. No pose-quality assumption.
+        png("depth_map_circle.png",map(false));png("depth_map_demolens.png",map(true))
+        // Paper-projected XY retained, Z estimated. Correct XY along the camera ray
+        // only when the existing pose is available; keep both sets explicitly.
         val pose=winnerRow.optJSONObject("pose")
-        val geom=winnerRow.optJSONObject("geometry")
-        val r=pose?.optJSONArray("rotation_row_major")
-        val t=pose?.optJSONArray("translation_mm")
-        val targets=geom?.optJSONArray("markers_target_px")
-        if(pose?.optBoolean("valid")==true && r?.length()==9 && t?.length()==3 && targets?.length()==4){
+        val r=pose?.optJSONArray("rotation_row_major");val t=pose?.optJSONArray("translation_mm")
+        val targets=winnerRow.optJSONObject("geometry")?.optJSONArray("markers_target_px")
+        val camera=if(pose?.optBoolean("valid")==true&&r!=null&&r.length()==9&&t!=null&&t.length()==3&&targets!=null&&targets.length()==4){
             val center=DoubleArray(3){i->-(0..2).sumOf{j->r.getDouble(j*3+i)*t.getDouble(j)}}
             val tl=targets.getJSONArray(0);val tr=targets.getJSONArray(1);val bl=targets.getJSONArray(3)
-            val mx=(tl.getDouble(0)+tr.getDouble(0))/2.0
-            val my=(tl.getDouble(1)+bl.getDouble(1))/2.0
-            val sx=(tr.getDouble(0)-tl.getDouble(0))/150.0
-            val sy=(bl.getDouble(1)-tl.getDouble(1))/150.0
-            val cameraX=(mx+center[0]*sx-cx)/ppm
-            val cameraY=(my-center[1]*sy-cy)/ppm
-            val cameraZ=abs(center[2])
-            if(cameraX.isFinite()&&cameraY.isFinite()&&cameraZ.isFinite()&&cameraZ>15.0){
-                val w=1001;val h=151;val pixels=IntArray(w*h){Color.BLACK}
-                for(j in 0 until h){
-                    val z=(h-1-j)*STEP;val ratio=cameraZ/(cameraZ-z)
-                    for(i in 0 until w){
-                        val x=(i-500)*STEP
-                        val px=cameraX+(x-cameraX)*ratio
-                        val py=cameraY+(cutY-cameraY)*ratio
-                        if(px*px+py*py>RADIUS*RADIUS)continue
-                        pixels[j*w+i]=rgbAt(px,py)?:Color.BLACK
-                    }
-                }
-                val raw=Bitmap.createBitmap(pixels,w,h,Bitmap.Config.ARGB_8888)
-                val preview=Bitmap.createBitmap(2080,420,Bitmap.Config.ARGB_8888)
-                val cv=Canvas(preview)
-                cv.drawColor(Color.rgb(20,24,29))
-                p.color=Color.WHITE;p.isFilterBitmap=false
-                cv.drawBitmap(raw,null,RectF(40f,34f,2042f,336f),p)
-                p.isFilterBitmap=true
-                save("winner_xz_projection_samples.png",raw)
-                for(i in 0..100){
-                    val x=40f+i*20f;p.color=Color.argb(75,120,200,255);p.strokeWidth=1f
-                    cv.drawLine(x,34f,x,336f,p)
-                }
-                for(i in 0..15){
-                    val y=336f-i*20f;p.color=Color.argb(90,120,200,255)
-                    cv.drawLine(40f,y,2042f,y,p)
-                }
-                p.color=Color.YELLOW;p.strokeWidth=2f;cv.drawLine(40f,336f,2042f,336f,p)
-                p.color=Color.CYAN
-                crossings.forEach{x->cv.drawCircle((40+(x+50)*20).toFloat(),336f,5f,p)}
-                p.color=Color.WHITE;p.textSize=22f
-                cv.drawText("XZ virtual 0.1 mm | RGB proyectado | Z NO MEDIDO",40f,25f,p)
-                cv.drawText("Z=0 papel | celeste: cruces FIL proyectados | X -50 a +50 mm",40f,372f,p)
-                cv.drawText("Z 0 a 15 mm: hipotesis, no mapa de profundidad",40f,401f,p)
-                save("winner_xz_grid.png",preview)
-                report.put("xz_status","PROJECTED_SINGLE_IMAGE_HYPOTHESES_ONLY")
-                    .put("pose_reprojection_px",pose.optDouble("reprojection_error_px").let{PrecalBurstAudit3250.number3250(it)})
-                    .put("camera_center_circle_grid_mm",JSONArray().put(cameraX).put(cameraY).put(cameraZ))
-            }else report.put("xz_status","INVALID_CAMERA_CENTER")
-        }else report.put("xz_status","WINNER_POSE_UNAVAILABLE")
-        return report.put("status","GRID_EXPORTED_Z_NOT_OBSERVED")
-            .put("files",JSONArray().apply{entries.keys.filter{it.startsWith(prefix)}.forEach{put(it)}})
+            val tx=(tl.getDouble(0)+tr.getDouble(0))/2;val ty=(tl.getDouble(1)+bl.getDouble(1))/2
+            val xScale=(tr.getDouble(0)-tl.getDouble(0))/150;val yScale=(bl.getDouble(1)-tl.getDouble(1))/150
+            doubleArrayOf((tx+center[0]*xScale-cx)/ppm,(ty-center[1]*yScale-cy)/ppm,center[2])
+                .takeIf{it.all{v->v.isFinite()}&&it[2]>0}
+        }else null
+        fun xy(x:Double,y:Double,h:Double):Pair<Double,Double>?{
+            val c=camera?:return null
+            if(h>=c[2])return null
+            return (x+(c[0]-x)*h/c[2]) to (y+(c[1]-y)*h/c[2])
+        }
+        val apex=xy(cuspX,cuspY,cuspZ)
+        val fil=file("FIL800_XYZ_estimated.csv")
+        fil.bufferedWriter().use{w->
+            w.appendLine("index,r_original_mm,x_paper_mm,y_paper_mm,z_estimated_mm,x_surface_estimated_mm,y_surface_estimated_mm,r_from_cusp_estimated_mm,drop_from_cusp_mm")
+            for(i in xs.indices){
+                val h=height(xs[i],ys[i]);val p=xy(xs[i],ys[i],h)
+                val radial=if(p!=null&&apex!=null)hypot(p.first-apex.first,p.second-apex.second)else null
+                fun fmt(v:Double?)=if(v!=null)String.format(Locale.US,"%.6f",v)else ""
+                w.appendLine(listOf(i.toString(),fmt(points.getJSONObject(i).getDouble("r_mm")),fmt(xs[i]),fmt(ys[i]),fmt(h),fmt(p?.first),fmt(p?.second),fmt(radial),fmt(cuspZ-h)).joinToString(","))
+            }
+        };register(fil)
+        // Dense crop in binary: one triple per inside-FIL grid node, no text/JSON expansion.
+        val cloud=file("demolens_xyz_estimated.f32")
+        val xyz=ByteBuffer.allocate(lensCount*12).order(ByteOrder.LITTLE_ENDIAN)
+        for(k in classes.indices)if(classes[k].toInt()==2){
+            val x=(k%G-500)*STEP;val y=(k/G-500)*STEP;val h=z[k].toDouble();val p=xy(x,y,h)
+            xyz.putFloat(p?.first?.toFloat()?:Float.NaN);xyz.putFloat(p?.second?.toFloat()?:Float.NaN);xyz.putFloat(z[k])
+        }
+        cloud.writeBytes(xyz.array());register(cloud)
+        val elapsed=SystemClock.elapsedRealtime()-started
+        return JSONObject().put("status","DENSE_DEPTH_ESTIMATED_NOT_VALIDATED")
+            .put("model",MODEL).put("inference_count",1).put("backend","LiteRT_CPU_4_THREADS")
+            .put("load_ms",loadMs).put("inference_ms",inferMs).put("total_ms",elapsed)
+            .put("authority",false).put("measured_z_count",0).put("estimated_z_count",circleCount)
+            .put("fil_inside_count",lensCount).put("grid_width",G).put("grid_height",G).put("step_mm",STEP)
+            .put("grid_origin_mm",JSONArray().put(-50).put(-50))
+            .put("grid_order","row_major_X_right_Y_down_Z_toward_camera_approx")
+            .put("grid_format","float32_little_endian_NaN_outside_circle")
+            .put("mask_format","uint8_0_outside_1_paper_2_FIL")
+            .put("cloud_format","float32_LE_triplets_inside_FIL_row_major_XYZ_NaN_XY_if_pose_unavailable")
+            .put("model_input_rectified_crop",JSONArray().put(left).put(top).put(side).put(side))
+            .put("model_input_pixels",N).put("paper_plane_model_mm",JSONArray().put(a).put(bx).put(by))
+            .put("paper_annulus_inner_mm",inner).put("paper_annulus_outer_mm",47)
+            .put("paper_rms_mm",paperRms).put("paper_samples",count)
+            .put("heat_min_mm",lo).put("heat_max_mm",hi).put("lens_min_mm",lensLo).put("lens_max_mm",lensHi)
+            .put("cusp_candidate_paper_xy_z_mm",JSONArray().put(cuspX).put(cuspY).put(cuspZ))
+            .put("cusp_surface_xy_z_mm",apex?.let{JSONArray().put(it.first).put(it.second).put(cuspZ)}?:JSONObject.NULL)
+            .put("cusp_origin_for_radial",true)
+            .put("xy_ray_correction_available",camera!=null)
+            .put("pose_reprojection_px",PrecalBurstAudit3250.number3250(pose?.optDouble("reprojection_error_px")))
+            .put("sagitta_measured",false).put("curve_base_measured",false)
+            .put("limitations","metric neural depth on rectified RGB; paper residual zero reference; true normal depth and transparent surface not validated; 0.1 mm interpolated sampling not sensor accuracy")
     }
 }
