@@ -803,12 +803,11 @@ object PrecalBurst3250 {
                     runCatching {
                         val rectified=checkNotNull(selected3250.geometry3250.rectifiedBitmap)
                         val row=checkNotNull(auditRows3250[shot.index3250])
-                        val binary=binaryFrames3250.firstOrNull{it.index3250==shot.index3250}?.binary3250
-                        PrecalDemolensGrid3250.save3250(rectified,checkNotNull(depth3250),
-                            row,binary,checkNotNull(shot.file3250.parentFile),extraFiles3250)
+                        PrecalDemolensGrid3250.save3250(ctx3250,rectified,checkNotNull(depth3250),
+                            row,checkNotNull(shot.file3250.parentFile),extraFiles3250)
                     }.getOrElse {
                         Log.w(TAG,"PRECAL_DEMOLENS_GRID3250 failed",it)
-                        JSONObject().put("status","GRID_EXPORT_FAILED")
+                        JSONObject().put("status","DENSE_DEPTH_EXPORT_FAILED")
                             .put("reason",it.message?:it.javaClass.simpleName)
                             .put("authority",false).put("measured_z_count",0)
                     }
@@ -818,7 +817,7 @@ object PrecalBurst3250 {
                 val manifest3250 = JSONObject()
                     .put("demolens_grid",grid3250 ?: JSONObject.NULL)
                     .put("demolens_depth",depth3250 ?: JSONObject.NULL)
-                    .put("schema_version", 3)
+                    .put("schema_version", 4)
                     .put("archive_content", "expanded_rectified_binary_pngs_and_optional_fil_winner_diagnostics")
                     .put("binary_count", binaryFrames3250.size)
                     .put("binaries_complete", binaryFrames3250.size == cfg3250.maxShots3250.coerceIn(1, 5) &&
