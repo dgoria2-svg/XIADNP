@@ -49,7 +49,8 @@ object PrecalBurst3250 {
         val index3250: Int,
         val uri3250: Uri,
         val geometry3250: TemplateGeometryResult3250,
-        val filMetrics3250: PrecalMetrics? = null
+        val filMetrics3250: PrecalMetrics? = null,
+        val filTraceElapsedMs3250: Long? = null
     )
 
     data class Result3250(
@@ -594,13 +595,16 @@ object PrecalBurst3250 {
                 // Geometry snapshots are already in auditRows. Release rejected candidate
                 // bitmaps before generating each expanded binary sequentially.
                 // Trace the FIL winner once, before FRONT; reuse the exact result later.
+                val traceStart3250 = android.os.SystemClock.elapsedRealtime()
                 val filMetrics3250 = if (cfg3250.captureGroup3250 == "fil_off" && selected3250 != null) {
                     runCatching { filTraceProvider3250?.invoke(selected3250.geometry3250) }
                         .onFailure { Log.e(TAG, "PRECAL_FIL_WINNER_TRACE3250 failed", it) }.getOrNull()
                 } else null
+                val filTraceElapsedMs3250 = if(cfg3250.captureGroup3250 == "fil_off" && selected3250 != null)
+                    android.os.SystemClock.elapsedRealtime()-traceStart3250 else null
                 if(cfg3250.captureGroup3250 == "fil_off") Log.i(TAG,
                     "PRECAL_FIL_WINNER_TRACE3250 valid=${filMetrics3250?.valid == true} " +
-                        "points=${filMetrics3250?.radiiMm?.size ?: 0} singleWinner=true")
+                        "points=${filMetrics3250?.radiiMm?.size ?: 0} singleWinner=true elapsedMs=$filTraceElapsedMs3250")
                 val archive3250 = saveArchive3250(selected3250, filMetrics3250 = filMetrics3250)
 
                 selected3250
@@ -660,7 +664,8 @@ object PrecalBurst3250 {
 
                                         geometry3250 =
                                             it.geometry3250,
-                                        filMetrics3250 = filMetrics3250
+                                        filMetrics3250 = filMetrics3250,
+                                        filTraceElapsedMs3250 = filTraceElapsedMs3250
                                     )
                                 },
 
