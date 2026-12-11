@@ -717,6 +717,15 @@ class StillCaptureActivity : ComponentActivity() {
                     shouldAnalyze3250 = { !captureBusy3250 && !retryPending3250 },
                     isJugoprexFirstStage3250 = { pendingFilForFront3250==null },
                     isPrecalSweepActive3250 = { precalVideo3dPending3250 },
+                    onApproachCircle3250 = { image3250, circle3250 ->
+                        if(!captureBusy3250&&!retryPending3250&&pendingFilForFront3250==null){
+                            cameraGeometryCapture3250?.takeIf{it.validIntrinsics3250&&abs(it.skewPx3250)<1e-6&&abs(zoomRatio-1f)<1e-4f}?.let{k->
+                                runCatching{approachBuffer3250.offer3250(image3250,k.fxPx3250,k.fyPx3250,k.cxPx3250,k.cyPx3250,
+                                    circle3250.x3250.toDouble(),circle3250.y3250.toDouble(),circle3250.r3250.toDouble())}
+                                    .onFailure{Log.w(TAG,"PRECAL_APPROACH_BUFFER3250",it)}
+                            }
+                        }
+                    },
                     onVideoFrame3250 = { image3250 ->
                         val sensor3250=cameraGeometryCapture3250?.takeIf {
                             it.validIntrinsics3250 && kotlin.math.abs(it.skewPx3250)<1e-6 &&
@@ -726,13 +735,6 @@ class StillCaptureActivity : ComponentActivity() {
                                 it.fxPx3250,it.fyPx3250,it.cxPx3250,it.cyPx3250)
                         }
                         precalVideo3dWindow3250.offer3250(image3250,sensor3250)
-                         if(pendingFilForFront3250==null&&!captureBusy3250&&!retryPending3250&&
-                             !precalVideo3dPending3250&&sensor3250!=null){
-                             cameraGeometryCapture3250?.let { k ->
-                                 runCatching { approachBuffer3250.offer3250(image3250,k.fxPx3250,k.fyPx3250,k.cxPx3250,k.cyPx3250) }
-                                     .onFailure { Log.w(TAG,"PRECAL_APPROACH_BUFFER3250",it) }
-                             }
-                         }
                         if(precalVideo3dPending3250) {
                             if(!precalVideo3dGuideComplete3250) {
                                 precalVideo3dWindow3250.latestPrecalFrameForGuide3250()?.let { frame3250 ->
@@ -2974,6 +2976,7 @@ private class Guide75Analyzer(
     private val isJugoprexFirstStage3250: () -> Boolean,
     private val isPrecalSweepActive3250: () -> Boolean,
     private val onVideoFrame3250: (ImageProxy) -> Unit,
+    private val onApproachCircle3250: (ImageProxy,JugoprexFirstCaptureGuide3250.Circle3250) -> Unit,
     private val onReady3250: (Boolean) -> Unit
 ) : ImageAnalysis.Analyzer {
 
@@ -3024,6 +3027,7 @@ private class Guide75Analyzer(
                 // pixels; only the sensor-to-preview mapping is delegated
                 // to DNPxIA because its view aspect ratio is different.
                 val observed3250=JugoprexFirstCaptureGuide3250.observe3250(image)
+                if(observed3250!=null)onApproachCircle3250(image,observed3250)
                 val rawToSensor3250=Matrix()
                 val w3250=image.width
                 val h3250=image.height
