@@ -107,7 +107,18 @@ object PrecalBurstParallax3250 {
                 try{
                     Imgproc.matchTemplate(u,t,response,Imgproc.TM_CCOEFF_NORMED)
                     val mm=Core.minMaxLoc(response);val i=mm.maxLoc.x.toInt();val j=mm.maxLoc.y.toInt()
-                    if(mm.maxVal<0.75||i<=0||j<=0||i>=2*search||j>=2*search)continue
+                    if(mm.maxVal<0.85||i<=0||j<=0||i>=2*search||j>=2*search)continue
+                    // Printed straight lines have ambiguous tangential matches.
+                    // Test uniqueness outside the 9x9 peak neighborhood BEFORE
+                    // partitioning train/holdout, independently of the fitted H.
+                    val scores=FloatArray(response.rows()*response.cols())
+                    response.get(0,0,scores)
+                    var second=-1.0
+                    for(yy in 0 until response.rows())for(xx in 0 until response.cols()){
+                        if(abs(xx-i)<=4&&abs(yy-j)<=4)continue
+                        second=max(second,scores[yy*response.cols()+xx].toDouble())
+                    }
+                    if(mm.maxVal-second<0.03)continue
                     fun get(r:Int,c:Int)=response.get(r,c)[0]
                     val dx=parabola(get(j,i-1),get(j,i),get(j,i+1))
                     val dy=parabola(get(j-1,i),get(j,i),get(j+1,i))
@@ -287,6 +298,7 @@ object PrecalBurstParallax3250 {
                     val r=register(smooth,bs,features,origin,ppm)
                     j.put("matches",r.matches).put("train",r.train).put("inliers",r.inliers)
                         .put("train_rms_px",r.rms).put("holdout_count",r.hold)
+                        .put("paper_match_min_corr",0.85).put("paper_match_min_peak_gap",0.03)
                         .put("holdout_median_px",r.holdMedian).put("holdout_p75_px",r.holdP75)
                         .put("registration_winner_to_view",JSONArray(r.h.toList()))
                     val cam=camera(row,r.h,origin,ppm);val delta=cam.center-cw
