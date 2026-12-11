@@ -249,6 +249,8 @@ object PrecalBurstParallax3250 {
         val report=JSONObject().put("authority",false).put("measured_z_count",0)
             .put("method","BURST_PAPER_HOMOGRAPHY_NORMAL_PROFILE_PARALLAX")
             .put("inference_count",0).put("source_binary_count",files.size)
+            .put("source_still_count",files.count{it.index3250<100})
+            .put("source_approach_count",files.count{it.index3250>=100})
             .put("z_axis","PAPER_ZERO_POSITIVE_TOWARD_CAMERA")
         val audit=JSONArray();report.put("views",audit)
         fun save(name:String,body:String){val f=File(directory,name);f.writeText(body);entries["demolens/"+name]=f}
@@ -289,7 +291,9 @@ object PrecalBurstParallax3250 {
             val ag=gray(smooth)
             val views=ArrayList<View>()
             for(f in files.filter{it.index3250!=wi}){
-                val row=rows[f.index3250];val j=JSONObject().put("index",f.index3250);audit.put(j)
+                val row=rows[f.index3250];val isApproach=f.index3250>=100
+                val j=JSONObject().put("index",f.index3250).put("source",if(isApproach)"PRE_SHUTTER_ANALYSIS_Y" else "BURST_JPEG");audit.put(j)
+                if(isApproach&&row!=null)j.put("sensor_timestamp_ns",row.optLong("sensor_timestamp_ns"))
                 val b=Imgcodecs.imread(f.binary3250.absolutePath,Imgcodecs.IMREAD_GRAYSCALE)
                 val bs=Mat();val registered=Mat();val hm=Mat(3,3,CvType.CV_64F)
                 try{
@@ -321,7 +325,13 @@ object PrecalBurstParallax3250 {
                     val ringP75=quant(ring.map{abs(it)},0.75)
                     // Do not zero a lens by subtracting a scalar paper bias:
                     // a biased control rejects the entire view.
-                    val noise=max(0.15,max(r.rms,max(r.holdMedian,ringRms)))
+                    // Rectification upsamples video; subpixel sampling does not create native detail.
+                    val nativeFloor=if(isApproach){
+                        val k=row!!.getJSONObject("pose").getJSONArray("camera_matrix_decoded_row_major")
+                        max(0.35,0.25*ppm*cam.center.z/min(k.getDouble(0),k.getDouble(4)))
+                    }else 0.15
+                    val noise=max(nativeFloor,max(r.rms,max(r.holdMedian,ringRms)))
+                    j.put("native_sampling_noise_floor_px",nativeFloor)
                     j.put("ring_matches",ring.size).put("ring_bias_px",finite(bias))
                         .put("ring_rms_px",finite(ringRms)).put("ring_abs_p75_px",finite(ringP75))
                         .put("normal_noise_px",noise)
@@ -331,6 +341,9 @@ object PrecalBurstParallax3250 {
                 finally{b.release();bs.release();registered.release();hm.release()}
             }
             report.put("registered_other_views",views.size).put("neural_inference_used",false)
+                .put("registered_still_views",views.count{it.index<100})
+                .put("registered_approach_views",views.count{it.index>=100})
+                .put("max_baseline_mm",views.maxOfOrNull{(it.cam-cw).norm()}?:0.0)
             val samples=ArrayList<Sample>(800)
             val observations=StringBuilder("index,view,coefficient_px_per_mm,shift_px,correlation,noise_px\n")
             val csv=StringBuilder("index,paper_x_mm,paper_y_mm,z_candidate_mm,x_surface_mm,y_surface_mm,sigma_z_mm,normalized_rms,support,status\n")
