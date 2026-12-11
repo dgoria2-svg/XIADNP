@@ -263,6 +263,10 @@ class StillCaptureActivity : ComponentActivity() {
     @Volatile private var captureBusy3250 = false
     @Volatile private var retryPending3250 = false
     private var autoArmed3250 = true
+    @Volatile private var firstVideoRecording3250=false
+    private var firstVideoSequence3250=false
+    private var firstVideoTrigger3250="AUTO_JUGOPREX_A4"
+    private var firstVideoLastReadyMs3250=0L
     private var readyFrames3250 = 0
     private var lostFrames3250 = 0
     private var firstReadyAt3250 = 0L
@@ -276,11 +280,31 @@ class StillCaptureActivity : ComponentActivity() {
         override fun run() {
             if (!captureReady3250 || !autoArmed3250 || captureBusy3250 || retryPending3250 ||
                 imageCapture == null || isFinishing || isDestroyed) return
-            // First FIL shutter: identical to Jugoprex's 1s/2-frame guide,
-            // without the FRONT-only freshness timeout/recheck.
+            // First FIL: one second of alignment, then one second of
+            // passive recording, then the existing flash-off still burst.
             if(pendingFilForFront3250==null) {
-                autoArmed3250=false
-                takePhoto3250("AUTO_JUGOPREX_A4")
+                if(!firstVideoSequence3250)return
+                val age=SystemClock.uptimeMillis()-firstVideoLastReadyMs3250
+                if(firstVideoLastReadyMs3250==0L||age>500L){
+                    cancelAutoShot3250()
+                    approachBuffer3250.clear3250()
+                    Log.i(TAG,"PRECAL_FIRST_VIDEO3250 state=RESET reason=STALE_GUIDE")
+                    return
+                }
+                if(!firstVideoRecording3250){
+                    approachBuffer3250.clear3250()
+                    firstVideoRecording3250=true
+                    tvHint.setText(R.string.capture_auto_hint)
+                    overlay.startCountdown3250(1000L)
+                    Log.i(TAG,"PRECAL_FIRST_VIDEO3250 state=RECORDING durationMs=1000")
+                    tvHint.postDelayed(this,1000L)
+                }else{
+                    firstVideoRecording3250=false
+                    firstVideoSequence3250=false
+                    autoArmed3250=false
+                    Log.i(TAG,"PRECAL_FIRST_VIDEO3250 state=RECORDING_COMPLETE next=FIL_OFF_BURST")
+                    takePhoto3250(firstVideoTrigger3250)
+                }
                 return
             }
             val now3250 = SystemClock.uptimeMillis()
@@ -409,7 +433,9 @@ class StillCaptureActivity : ComponentActivity() {
                 Log.i(TAG, "PRECAL_DUAL_BURST3250 manualFrontRequested=true " +
                     "guideReady=$captureReady3250 photoGeometryGate=REQUIRED")
                 captureFrontAfterAlignment3250("MANUAL_UNGATED_A4_FRONT")
-            } else takePhoto3250("MANUAL_JUGOPREX_GUIDE_READY")
+            } else if(firstVideoSequence3250) {
+                firstVideoTrigger3250="MANUAL_JUGOPREX_GUIDE_READY"
+            } else armFirstVideo3250("MANUAL_JUGOPREX_GUIDE_READY")
         }
 
         overlay.bringToFront()
@@ -449,6 +475,11 @@ class StillCaptureActivity : ComponentActivity() {
             }
         }
         cancelAutoShot3250()
+        approachBuffer3250.clear3250()
+        if(pendingFilForFront3250==null&&!captureBusy3250){
+            captureReady3250=false;readyFrames3250=0;lostFrames3250=0
+            autoArmed3250=true;firstVideoLastReadyMs3250=0L
+        }
         super.onPause()
     }
 
@@ -462,6 +493,8 @@ class StillCaptureActivity : ComponentActivity() {
 
     private fun cancelAutoShot3250() {
         tvHint.removeCallbacks(autoShotRunnable3250)
+        firstVideoRecording3250=false
+        firstVideoSequence3250=false
         if(pendingFilForFront3250==null)overlay.cancelCountdown3250()
     }
 
@@ -536,14 +569,35 @@ class StillCaptureActivity : ComponentActivity() {
         if (btnCapturar.isEnabled != enabled3250) btnCapturar.isEnabled = enabled3250
     }
 
+    private fun armFirstVideo3250(trigger:String){
+        if(firstVideoSequence3250||!captureReady3250||readyFrames3250<2||captureBusy3250||retryPending3250)return
+        approachBuffer3250.clear3250()
+        firstVideoTrigger3250=trigger
+        firstVideoSequence3250=true
+        firstVideoRecording3250=false
+        autoArmed3250=true
+        tvHint.setText(R.string.capture_auto_hint)
+        tvHint.postDelayed(autoShotRunnable3250,1000L)
+        overlay.startCountdown3250(1000L)
+        Log.i(TAG,"PRECAL_FIRST_VIDEO3250 state=WAIT_STABLE durationMs=1000")
+    }
+
     private fun handleJugoprexFirstGuideReady3250(rawReady3250:Boolean) {
         if(isFinishing || isDestroyed || captureBusy3250 || retryPending3250)return
         if(rawReady3250) {
             readyFrames3250++
             lostFrames3250=0
+            firstVideoLastReadyMs3250=SystemClock.uptimeMillis()
         } else {
             lostFrames3250++
             readyFrames3250=0
+            firstVideoLastReadyMs3250=0L
+            // Never carry a recording across a lost alignment.
+            if(firstVideoSequence3250){
+                cancelAutoShot3250()
+                approachBuffer3250.clear3250()
+                Log.i(TAG,"PRECAL_FIRST_VIDEO3250 state=RESET reason=GUIDE_LOST")
+            }
         }
         val stable3250=when {
             !captureReady3250 && readyFrames3250>=2 -> true
@@ -559,11 +613,10 @@ class StillCaptureActivity : ComponentActivity() {
                 else -> R.string.capture_align_hint
             })
             cancelAutoShot3250()
-            if(auto3250) {
-                tvHint.postDelayed(autoShotRunnable3250,1000L)
-                overlay.startCountdown3250(1000L)
-            } else if(!stable3250)autoArmed3250=true
+            if(!stable3250)autoArmed3250=true
         }
+        if(rawReady3250&&readyFrames3250>=2&&captureReady3250&&autoArmed3250&&!firstVideoSequence3250)
+            armFirstVideo3250("AUTO_JUGOPREX_A4")
         btnCapturar.isEnabled=captureReady3250 && imageCapture!=null
     }
 
@@ -718,7 +771,7 @@ class StillCaptureActivity : ComponentActivity() {
                     isJugoprexFirstStage3250 = { pendingFilForFront3250==null },
                     isPrecalSweepActive3250 = { precalVideo3dPending3250 },
                     onApproachCircle3250 = { image3250, circle3250 ->
-                        if(!captureBusy3250&&!retryPending3250&&pendingFilForFront3250==null){
+                        if(firstVideoRecording3250&&!captureBusy3250&&!retryPending3250&&pendingFilForFront3250==null){
                             cameraGeometryCapture3250?.takeIf{it.validIntrinsics3250&&abs(it.skewPx3250)<1e-6&&abs(zoomRatio-1f)<1e-4f}?.let{k->
                                 runCatching{approachBuffer3250.offer3250(image3250,k.fxPx3250,k.fyPx3250,k.cxPx3250,k.cyPx3250,
                                     circle3250.x3250.toDouble(),circle3250.y3250.toDouble(),circle3250.r3250.toDouble())}
