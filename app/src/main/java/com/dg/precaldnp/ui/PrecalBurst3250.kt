@@ -801,17 +801,11 @@ object PrecalBurst3250 {
                     val shot=selected3250.shot3250
                     if(shot.file3250.isFile) extraFiles3250["demolens/winner_original.jpg"]=shot.file3250
                     runCatching {
-                        val row=checkNotNull(auditRows3250[shot.index3250])
-                        val original=checkNotNull(decodeBitmap3250(shot.uri3250,cfg3250.maxDecodeDim3250)) {
-                            "DEPTH_WINNER_DECODE_FAILED"
-                        }
-                        try {
-                            PrecalDemolensGrid3250.save3250(ctx3250,original,checkNotNull(depth3250),
-                                row,checkNotNull(shot.file3250.parentFile),extraFiles3250)
-                        } finally { original.recycle() }
+                        PrecalBurstParallax3250.save3250(checkNotNull(depth3250),auditRows3250,
+                            binaryFrames3250,checkNotNull(shot.file3250.parentFile),extraFiles3250)
                     }.getOrElse {
-                        Log.w(TAG,"PRECAL_DEMOLENS_GRID3250 failed",it)
-                        JSONObject().put("status","DENSE_DEPTH_EXPORT_FAILED")
+                        Log.w(TAG,"PRECAL_BURST_PARALLAX3250 failed",it)
+                        JSONObject().put("status","BURST_PARALLAX_EXPORT_FAILED")
                             .put("reason",it.message?:it.javaClass.simpleName)
                             .put("authority",false).put("measured_z_count",0)
                     }
