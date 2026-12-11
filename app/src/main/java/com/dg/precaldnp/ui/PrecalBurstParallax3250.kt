@@ -5,18 +5,18 @@ import org.json.JSONArray
 import org.json.JSONObject
 import org.opencv.calib3d.Calib3d
 import org.opencv.core.*
-import org.opencv.imgcodecs.Imgcodecs
+import com.dg.precaldnp.vision.JugoprexFirstCaptureSignedEdgeTracer3250
+import com.dg.precaldnp.ui.Video3dEvidenceReconstructor3250.Pose
 import org.opencv.imgproc.Imgproc
-import java.io.File
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.util.Locale
 import kotlin.math.*
 
 /**
- * Diagnostic plane-plus-parallax on the existing FIL_OFF burst binaries.
- * Paper registration uses only printed features outside the lens. No LK,
- * flash, additional exposure, neural inference or change to the winner FIL.
+ * Loose lens diagnostic on the single guided PRECAL sweep, after FIL_OFF.
+ * Uses the same calibrated camera poses as the lower rim. Local paper
+ * registration corrects sampling only, never replaces the shared poses.
  * All heights refer to the physical paper; negative candidates are retained.
  */
 object PrecalBurstParallax3250 {
@@ -72,7 +72,7 @@ object PrecalBurstParallax3250 {
     private fun camera(row:JSONObject,registration:DoubleArray,origin:V,ppm:Double):Camera{
         val pose=row.getJSONObject("pose")
         val k=arr(pose.getJSONArray("camera_matrix_decoded_row_major"))
-        val w=arr(row.getJSONObject("work_area").getJSONArray("homography_decoded_to_work_row_major"))
+        val w=arr(row.getJSONObject("geometry").getJSONArray("homography_decoded_to_rectified_row_major"))
         check(k.size==9&&w.size==9&&k[0]>0&&k[4]>0){"INVALID_CAMERA_GEOMETRY"}
         val t=doubleArrayOf(ppm,0.0,origin.x,0.0,ppm,origin.y,0.0,0.0,1.0)
         val a=mul(mul(mul(inv(k),inv(w)),registration),t)
@@ -243,279 +243,346 @@ object PrecalBurstParallax3250 {
         val disc=qb*qb-4*qa*qc
         return if(disc>=0&&qb+sqrt(disc)>0)-2*qc/(qb+sqrt(disc))else Double.NaN
     }
-    fun save3250(depth:JSONObject,rows:Map<Int,JSONObject>,files:List<PrecalBurstZip3250.Frame3250>,
-        directory:File,entries:MutableMap<String,File>,
-        photoDepth:JSONObject?=null,photoRow:JSONObject?=null):JSONObject{
+    // A4 marker span and canvas of the FIL_OFF rectifier. Coordinates use
+    // the marker-square center, with height positive TOWARDS the camera.
+    private const val SIZE=1500
+    private const val MID=750.0
+    private const val PPM=1500.0/174.0
+    private fun center(p:Pose)=V(p.center[0],p.center[1],-p.center[2])
+
+    private fun rectified(p:Pose,gray:Mat):Mat {
+        check(gray.cols()==p.width && gray.rows()==p.height && gray.type()==CvType.CV_8UC1)
+        val r=p.r;val t=p.t;val k=p.k
+        val h=mul(doubleArrayOf(k.fx3250,0.0,k.cx3250,0.0,k.fy3250,k.cy3250,0.0,0.0,1.0),
+            doubleArrayOf(r[0],r[1],t[0],r[3],r[4],t[1],r[6],r[7],t[2]))
+        val planeToCanvas=doubleArrayOf(PPM,0.0,MID,0.0,PPM,MID,0.0,0.0,1.0)
+        val m=Mat(3,3,CvType.CV_64F)
+        val out=Mat()
+        try {
+            m.put(0,0,*mul(planeToCanvas,inv(h)))
+            Imgproc.warpPerspective(gray,out,m,Size(SIZE.toDouble(),SIZE.toDouble()),
+                Imgproc.INTER_LINEAR,Core.BORDER_CONSTANT,Scalar(255.0))
+            return out
+        } catch(e:Throwable) { out.release();throw e }
+        finally {m.release()}
+    }
+
+    // Keep separated positions, not repeated frames from the final pause.
+    private fun separated(poses:List<Pose>,anchor:Pose):List<Pose>{
+        val chosen=arrayListOf(anchor)
+        while(chosen.size<8){
+            fun distance(q:Pose)=chosen.minOf{hypot(it.center[0]-q.center[0],it.center[1]-q.center[1])}
+            val next=poses.maxByOrNull{distance(it)}?:break
+            if(distance(next)<2.0)break
+            chosen.add(next)
+        }
+        return chosen
+    }
+
+    internal fun analyzeSweep3250(session:Video3dControlledWindow3250.Session3250,
+        grayFrames:List<Mat>,poses:List<Pose>,outputs:MutableMap<String,ByteArray>):JSONObject{
         val started=SystemClock.elapsedRealtime()
         val report=JSONObject().put("authority",false).put("measured_z_count",0)
-            .put("method","VIDEO_ONLY_GRAY_PAPER_HOMOGRAPHY_NORMAL_PROFILE_PARALLAX")
-            .put("photo_used_for_z",false)
-            .put("inference_count",0).put("source_binary_count",files.size)
-            .put("source_still_count",files.count{it.index3250<100})
-            .put("source_approach_count",files.count{it.index3250>=100})
+            .put("method","SHARED_PRECAL_SWEEP_GRAY_NORMAL_PROFILE_PARALLAX")
+            .put("photo_used_for_z",false).put("inference_count",0)
+            .put("source_still_count",0).put("source_approach_count",0)
+            .put("source_sweep_count",session.frames3250.size)
+            .put("shared_pose_indices",JSONArray(poses.map{it.index}))
             .put("z_axis","PAPER_ZERO_POSITIVE_TOWARD_CAMERA")
+            .put("rim_to_lens_z_sign",-1).put("paper_xy_origin","MARKER_SQUARE_CENTER")
         val audit=JSONArray();report.put("views",audit)
-        fun save(name:String,body:String){val f=File(directory,name);f.writeText(body);entries["demolens/"+name]=f}
-        fun finish(status:String):JSONObject{
-            report.put("status",status).put("total_ms",SystemClock.elapsedRealtime()-started)
-            save("burst_parallax.json",report.toString(2));return report
-        }
-        if(depth.optInt("point_count")!=800)return finish("FIL_800_REQUIRED")
-        check(files.all{it.index3250>=100}){"VIDEO_ONLY_REQUIRED"}
-        val wi=depth.getInt("winner_index")
-        val wr=rows[wi]?:return finish("WINNER_ROW_MISSING")
-        val wf=files.firstOrNull{it.index3250==wi}?:return finish("WINNER_BINARY_MISSING")
-        val ppm=depth.getDouble("px_per_mm")
-        val c=depth.getJSONArray("circle_center_rectified_px")
-        val off=wr.getJSONObject("work_area").getJSONArray("origin_in_measurement_rectified_px")
-        val origin=V(c.getDouble(0)-off.getDouble(0),c.getDouble(1)-off.getDouble(1))
-        val points=depth.getJSONArray("points")
-        val ps=List(800){val p=points.getJSONObject(it);V(p.getDouble("paper_x_mm"),p.getDouble("paper_y_mm"))}
-        val tangents=ps.indices.map{(ps[(it+4)%800]-ps[(it+796)%800]).unit()}
-        val normals=tangents.map{V(-it.y,it.x)}
-        val maxR=ps.maxOf{it.norm()}
-        val a=Imgcodecs.imread(wf.binary3250.absolutePath,Imgcodecs.IMREAD_GRAYSCALE)
-        val smooth=Mat();val mask=Mat();val corners=MatOfPoint()
-        try{
-            check(!a.empty()){"WINNER_BINARY_READ_FAILED"}
-            val w=a.cols();val h=a.rows()
-            Imgproc.GaussianBlur(a,smooth,Size(5.0,5.0),1.0)
-            mask.create(h,w,CvType.CV_8UC1)
-            val maskBytes=ByteArray(w*h)
-            val paperExclusion=max(38.0,maxR+3)*ppm
-            for(y in 40 until min(h-40,1500))for(x in 40 until w-40)
-                if(hypot(x-origin.x,y-origin.y)>paperExclusion)maskBytes[y*w+x]=255.toByte()
-            mask.put(0,0,maskBytes)
-            Imgproc.goodFeaturesToTrack(smooth,corners,250,0.01,20.0,mask,7,false,0.04)
-            val features=corners.toArray()
-            val cw=camera(wr,eye,origin,ppm).center
-            report.put("winner_camera_xyz_mm",cw.json()).put("winner_index",wi).put("paper_feature_count",features.size)
-            fun gray(m:Mat)=Gray(m.cols(),m.rows(),ByteArray(m.cols()*m.rows()).also{m.get(0,0,it)})
-            val ag=gray(smooth)
-            val views=ArrayList<View>()
-            for(f in files.filter{it.index3250!=wi}){
-                val row=rows[f.index3250];val isApproach=f.index3250>=100
-                val j=JSONObject().put("index",f.index3250).put("source",if(isApproach)"PRE_SHUTTER_ANALYSIS_Y" else "BURST_JPEG");audit.put(j)
-                if(isApproach&&row!=null)j.put("sensor_timestamp_ns",row.optLong("sensor_timestamp_ns"))
-                val b=Imgcodecs.imread(f.binary3250.absolutePath,Imgcodecs.IMREAD_GRAYSCALE)
-                val bs=Mat();val registered=Mat();val hm=Mat(3,3,CvType.CV_64F)
-                try{
-                    check(row!=null&&!b.empty()){"VIEW_UNAVAILABLE"}
-                    Imgproc.GaussianBlur(b,bs,Size(5.0,5.0),1.0)
-                    val r=register(smooth,bs,features,origin,ppm)
-                    j.put("matches",r.matches).put("train",r.train).put("inliers",r.inliers)
-                        .put("train_rms_px",r.rms).put("holdout_count",r.hold)
-                        .put("paper_match_min_corr",0.85).put("paper_match_min_peak_gap",0.03)
-                        .put("holdout_median_px",r.holdMedian).put("holdout_p75_px",r.holdP75)
-                        .put("registration_winner_to_view",JSONArray(r.h.toList()))
-                    val cam=camera(row,r.h,origin,ppm);val delta=cam.center-cw
-                    j.put("camera_xyz_mm",cam.center.json()).put("baseline_xyz_mm",delta.json())
-                        .put("baseline_mm",delta.norm()).put("orthogonality_error",cam.orthogonality)
-                        .put("anisotropy_error",cam.anisotropy)
-                    hm.put(0,0,*inv(r.h))
-                    Imgproc.warpPerspective(b,registered,hm,Size(w.toDouble(),h.toDouble()),Imgproc.INTER_LINEAR)
-                    Imgproc.GaussianBlur(registered,registered,Size(5.0,5.0),1.0)
-                    val bg=gray(registered)
-                    // Independent check on the printed 100 mm ring, using exactly
-                    // the same normal-profile matcher that will measure the lens.
-                    val ring=ArrayList<Double>()
-                    for(k in 0 until 120){
-                        val theta=2*PI*k/120;val n=V(cos(theta),sin(theta));val t=V(-n.y,n.x)
-                        val p=origin+n*(50*ppm)
-                        shift(profile(ag,p,n,t),bg,p,n,t)?.let{ring.add(it.px)}
+        fun save(name:String,body:String){outputs["demolens/"+name]=body.toByteArray(Charsets.UTF_8)}
+        fun finish(status:String)=report.put("status",status)
+            .put("total_ms",SystemClock.elapsedRealtime()-started)
+        if(session.stage3250!="PRECAL")return finish("PRECAL_REQUIRED")
+        val photo=session.precalStaticFil3250 ?: return finish("STATIC_FIL_MISSING")
+        report.put("fil_session_id",photo.sessionId)
+        val photoDepth=photo.depth;val photoRow=photo.row
+        if(photoDepth.optInt("point_count")!=800)return finish("FIL_800_REQUIRED")
+        save("static_fil_xy.json",photoDepth.toString())
+        val guide=session.precalGuidanceAudit3250
+        if(!session.illuminationCompleted3250 || guide==null ||
+            !guide.optBoolean("guidanceCompleted") || !guide.optBoolean("minStoredFramesMet"))
+            return finish("SHARED_SWEEP_INCOMPLETE")
+        if(poses.size<3)return finish("INSUFFICIENT_SHARED_POSES")
+        if(poses.any{it.index<=0 || it.index !in grayFrames.indices ||
+            it.index !in session.frames3250.indices || center(it).z<=50.0} ||
+            poses.map{session.frames3250[it.index].sensorNs3250}.distinct().size!=poses.size)
+            return finish("INVALID_SHARED_POSES")
+        val span=poses.maxOf{a->poses.maxOf{b->hypot(a.center[0]-b.center[0],a.center[1]-b.center[1])}}
+        report.put("max_shared_xy_baseline_mm",span)
+        if(span<8.0)return finish("INSUFFICIENT_SEPARATED_VIEWS")
+        val origin=V(MID,MID);val ppm=PPM
+        val c=JSONArray().put(MID).put(MID)
+        val attempts=JSONArray();report.put("anchor_attempts",attempts)
+        // Prefer an endpoint so that the opposite end provides maximal parallax.
+        val ranked=poses.sortedByDescending{p->poses.sumOf{q->
+            hypot(p.center[0]-q.center[0],p.center[1]-q.center[1])}}
+        for(anchor in ranked.take(3)){
+            val selected=separated(poses,anchor)
+            if(selected.size<3)continue
+            val wi=anchor.index
+            val a=rectified(anchor,grayFrames[wi])
+            val smooth=Mat();val mask=Mat();val corners=MatOfPoint()
+            try{
+                val trace=JugoprexFirstCaptureSignedEdgeTracer3250.trace(a,MID,MID,ppm,
+                    JugoprexFirstCaptureSignedEdgeTracer3250.Params3250(refineHalfWidthMm3250=0.8))
+                attempts.put(JSONObject().put("index",wi).put("ok",trace.ok3250)
+                    .put("reason",trace.reason3250))
+                if(!trace.ok3250 || trace.outlinePx3250.size!=800)continue
+                val ps=trace.outlinePx3250.map{V((it.x3250-MID)/ppm,(it.y3250-MID)/ppm)}
+                if(ps.any{!it.norm().isFinite()||it.norm()>45.5})continue
+                val points=JSONArray()
+                for((i,p)in ps.withIndex())points.put(JSONObject().put("index",i)
+                    .put("paper_x_mm",p.x).put("paper_y_mm",p.y)
+                    .put("rectified_x_px",MID+p.x*ppm).put("rectified_y_px",MID+p.y*ppm))
+                save("video_anchor_fil.json",JSONObject().put("winner_index",wi)
+                    .put("point_count",800).put("points",points).put("px_per_mm",ppm)
+                    .put("marker_center_rectified_px",c).put("source","SHARED_SWEEP_TRACE").toString())
+                val cw=center(anchor)
+                report.put("winner_sensor_timestamp_ns",session.frames3250[wi].sensorNs3250)
+                    .put("selected_frame_indices",JSONArray(selected.map{it.index}))
+                    .put("sampling_scale_px_per_mm",ppm).put("sampling_scale_source","A4_MARKERS_150MM")
+                val tangents=ps.indices.map{(ps[(it+4)%800]-ps[(it+796)%800]).unit()}
+                val normals=tangents.map{V(-it.y,it.x)}
+                val maxR=ps.maxOf{it.norm()}
+                val w=a.cols();val h=a.rows()
+                Imgproc.GaussianBlur(a,smooth,Size(5.0,5.0),1.0)
+                mask.create(h,w,CvType.CV_8UC1)
+                val maskBytes=ByteArray(w*h)
+                val paperExclusion=max(38.0,maxR+3)*ppm
+                for(y in 40 until min(h-40,1500))for(x in 40 until w-40)
+                    if(hypot(x-origin.x,y-origin.y)>paperExclusion)maskBytes[y*w+x]=255.toByte()
+                mask.put(0,0,maskBytes)
+                Imgproc.goodFeaturesToTrack(smooth,corners,250,0.01,20.0,mask,7,false,0.04)
+                val features=corners.toArray()
+                report.put("winner_camera_xyz_mm",cw.json()).put("winner_index",wi).put("paper_feature_count",features.size)
+                fun gray(m:Mat)=Gray(m.cols(),m.rows(),ByteArray(m.cols()*m.rows()).also{m.get(0,0,it)})
+                val ag=gray(smooth)
+                val views=ArrayList<View>()
+                for(f in selected.drop(1)){
+                    val j=JSONObject().put("index",f.index).put("source","PRECAL_SHARED_SWEEP_Y")
+                        .put("sensor_timestamp_ns",session.frames3250[f.index].sensorNs3250)
+                    audit.put(j)
+                    val b=rectified(f,grayFrames[f.index])
+                    val bs=Mat();val registered=Mat();val hm=Mat(3,3,CvType.CV_64F)
+                    try{
+                        check(!b.empty()){"VIEW_UNAVAILABLE"}
+                        Imgproc.GaussianBlur(b,bs,Size(5.0,5.0),1.0)
+                        val r=register(smooth,bs,features,origin,ppm)
+                        j.put("matches",r.matches).put("train",r.train).put("inliers",r.inliers)
+                            .put("train_rms_px",r.rms).put("holdout_count",r.hold)
+                            .put("paper_match_min_corr",0.85).put("paper_match_min_peak_gap",0.03)
+                            .put("holdout_median_px",r.holdMedian).put("holdout_p75_px",r.holdP75)
+                            .put("registration_winner_to_view",JSONArray(r.h.toList()))
+                        val cam=center(f);val delta=cam-cw
+                        j.put("camera_xyz_mm",cam.json()).put("baseline_xyz_mm",delta.json())
+                            .put("baseline_mm",delta.norm()).put("shared_pose_rmse_px",f.rmse)
+                        hm.put(0,0,*inv(r.h))
+                        Imgproc.warpPerspective(b,registered,hm,Size(w.toDouble(),h.toDouble()),Imgproc.INTER_LINEAR)
+                        Imgproc.GaussianBlur(registered,registered,Size(5.0,5.0),1.0)
+                        val bg=gray(registered)
+                        // Independent check on the printed 100 mm ring, using exactly
+                        // the same normal-profile matcher that will measure the lens.
+                        val ring=ArrayList<Double>()
+                        for(k in 0 until 120){
+                            val theta=2*PI*k/120;val n=V(cos(theta),sin(theta));val t=V(-n.y,n.x)
+                            val p=origin+n*(50*ppm)
+                            shift(profile(ag,p,n,t),bg,p,n,t)?.let{ring.add(it.px)}
+                        }
+                        val bias=med(ring);val ringRms=sqrt(ring.sumOf{it*it}/max(1,ring.size))
+                        val ringP75=quant(ring.map{abs(it)},0.75)
+                        // Do not zero a lens by subtracting a scalar paper bias:
+                        // a biased control rejects the entire view.
+                        // Rectification upsamples video; subpixel sampling does not create native detail.
+                        val nativeFloor=max(0.35,0.25*ppm*max(
+                            cam.z/min(f.k.fx3250,f.k.fy3250),
+                            cw.z/min(anchor.k.fx3250,anchor.k.fy3250)))
+                        val noise=max(nativeFloor,max(r.rms,max(r.holdMedian,ringRms)))
+                        j.put("native_sampling_noise_floor_px",nativeFloor)
+                        j.put("ring_matches",ring.size).put("ring_bias_px",finite(bias))
+                            .put("ring_rms_px",finite(ringRms)).put("ring_abs_p75_px",finite(ringP75))
+                            .put("normal_noise_px",noise)
+                        check(r.holdMedian<=0.9&&r.holdP75<=2.0&&ring.size>=60&&abs(bias)<=0.5&&ringP75<=0.9){"PAPER_CONTROL_REJECTED"}
+                        views.add(View(f.index,cam,bg,noise));j.put("status","REGISTERED")
+                    }catch(e:Exception){j.put("status","REJECTED").put("reason",e.message?:e.javaClass.simpleName)}
+                    finally{b.release();bs.release();registered.release();hm.release()}
+                }
+                report.put("registered_other_views",views.size).put("neural_inference_used",false)
+                    .put("registered_still_views",0).put("registered_approach_views",0)
+                    .put("registered_sweep_views",views.size)
+                    .put("max_baseline_mm",views.maxOfOrNull{(it.cam-cw).norm()}?:0.0)
+                if(views.size<2)return finish("INSUFFICIENT_REGISTERED_SWEEP_VIEWS")
+                val samples=ArrayList<Sample>(800)
+                val observations=StringBuilder("index,view,coefficient_px_per_mm,shift_px,correlation,noise_px\n")
+                val csv=StringBuilder("index,paper_x_mm,paper_y_mm,z_candidate_mm,x_surface_mm,y_surface_mm,sigma_z_mm,normalized_rms,support,status\n")
+                fun fmt(v:Double)=if(v.isFinite())String.format(Locale.US,"%.6f",v)else ""
+                for(i in ps.indices){
+                    val p=ps[i];val n=normals[i];val t=tangents[i];val pix=origin+p*ppm
+                    val ref=profile(ag,pix,n,t);val obs=ArrayList<Obs>()
+                    for(view in views){
+                        val cv=view.cam
+                        val coeff=(p-cv+(cw-p)*(cv.z/cw.z)).dot(n)*ppm/cv.z
+                        if(abs(coeff)<0.08)continue
+                        val q=shift(ref,view.gray,pix,n,t)?:continue
+                        obs.add(Obs(view.index,coeff,cv.z,q.px,view.noise,q.corr))
+                        observations.appendLine(listOf(i,view.index,fmt(coeff),fmt(q.px),fmt(q.corr),fmt(view.noise)).joinToString(","))
                     }
-                    val bias=med(ring);val ringRms=sqrt(ring.sumOf{it*it}/max(1,ring.size))
-                    val ringP75=quant(ring.map{abs(it)},0.75)
-                    // Do not zero a lens by subtracting a scalar paper bias:
-                    // a biased control rejects the entire view.
-                    // Rectification upsamples video; subpixel sampling does not create native detail.
-                    val nativeFloor=if(isApproach){
-                        val k=row!!.getJSONObject("pose").getJSONArray("camera_matrix_decoded_row_major")
-                        max(0.35,0.25*ppm*cam.center.z/min(k.getDouble(0),k.getDouble(4)))
-                    }else 0.15
-                    val noise=max(nativeFloor,max(r.rms,max(r.holdMedian,ringRms)))
-                    j.put("native_sampling_noise_floor_px",nativeFloor)
-                    j.put("ring_matches",ring.size).put("ring_bias_px",finite(bias))
-                        .put("ring_rms_px",finite(ringRms)).put("ring_abs_p75_px",finite(ringP75))
-                        .put("normal_noise_px",noise)
-                    check(r.holdMedian<=0.9&&r.holdP75<=2.0&&ring.size>=60&&abs(bias)<=0.5&&ringP75<=0.9){"PAPER_CONTROL_REJECTED"}
-                    views.add(View(f.index3250,cam.center,bg,noise));j.put("status","REGISTERED")
-                }catch(e:Exception){j.put("status","REJECTED").put("reason",e.message?:e.javaClass.simpleName)}
-                finally{b.release();bs.release();registered.release();hm.release()}
-            }
-            report.put("registered_other_views",views.size).put("neural_inference_used",false)
-                .put("registered_still_views",views.count{it.index<100})
-                .put("registered_approach_views",views.count{it.index>=100})
-                .put("max_baseline_mm",views.maxOfOrNull{(it.cam-cw).norm()}?:0.0)
-            val samples=ArrayList<Sample>(800)
-            val observations=StringBuilder("index,view,coefficient_px_per_mm,shift_px,correlation,noise_px\n")
-            val csv=StringBuilder("index,paper_x_mm,paper_y_mm,z_candidate_mm,x_surface_mm,y_surface_mm,sigma_z_mm,normalized_rms,support,status\n")
-            fun fmt(v:Double)=if(v.isFinite())String.format(Locale.US,"%.6f",v)else ""
-            for(i in ps.indices){
-                val p=ps[i];val n=normals[i];val t=tangents[i];val pix=origin+p*ppm
-                val ref=profile(ag,pix,n,t);val obs=ArrayList<Obs>()
-                for(view in views){
-                    val cv=view.cam
-                    val coeff=(p-cv+(cw-p)*(cv.z/cw.z)).dot(n)*ppm/cv.z
-                    if(abs(coeff)<0.08)continue
-                    val q=shift(ref,view.gray,pix,n,t)?:continue
-                    obs.add(Obs(view.index,coeff,cv.z,q.px,view.noise,q.corr))
-                    observations.appendLine(listOf(i,view.index,fmt(coeff),fmt(q.px),fmt(q.corr),fmt(view.noise)).joinToString(","))
+                    val z=estimate(p,cw,obs);samples.add(Sample(i,p,z))
+                    csv.appendLine(listOf(i,fmt(p.x),fmt(p.y),fmt(z.z),fmt(z.xyz?.x?:Double.NaN),
+                        fmt(z.xyz?.y?:Double.NaN),fmt(z.sigma),fmt(z.rms),z.support,z.status).joinToString(","))
                 }
-                val z=estimate(p,cw,obs);samples.add(Sample(i,p,z))
-                csv.appendLine(listOf(i,fmt(p.x),fmt(p.y),fmt(z.z),fmt(z.xyz?.x?:Double.NaN),
-                    fmt(z.xyz?.y?:Double.NaN),fmt(z.sigma),fmt(z.rms),z.support,z.status).joinToString(","))
-            }
-            save("VIDEO_FIL800_XYZ_parallax.csv",csv.toString());save("VIDEO_FIL800_parallax_observations.csv",observations.toString())
-            val candidates=samples.filter{it.h.status=="EXPERIMENTAL_Z_CANDIDATE"}
-            val all=samples.filter{it.h.z.isFinite()}
-            val statusCounts=JSONObject()
-            for((key,value)in samples.groupingBy{it.h.status}.eachCount())statusCounts.put(key,value)
-            report.put("candidate_count",candidates.size).put("solved_signed_count",all.size)
-                .put("status_counts",statusCounts).put("median_sigma_z_mm",finite(med(all.map{it.h.sigma})))
-                .put("candidate_z_median_mm",finite(med(candidates.map{it.h.z})))
-                .put("candidate_z_p05_mm",finite(quant(candidates.map{it.h.z},0.05)))
-                .put("candidate_z_p95_mm",finite(quant(candidates.map{it.h.z},0.95)))
-            // Paper outside FIL is the known reference plane, not a measured
-            // dense cloud. Unknown transparent interior stays NaN unless an
-            // independently supported spherical fit passes holdout checks.
-            fun inside(x:Double,y:Double):Boolean{
-                var inPoly=false;var j=ps.lastIndex
-                for(i in ps.indices){val a0=ps[i];val b0=ps[j]
-                    if((a0.y>y)!=(b0.y>y)&&x<(b0.x-a0.x)*(y-a0.y)/(b0.y-a0.y)+a0.x)inPoly=!inPoly
-                    j=i
-                };return inPoly
-            }
-            val bins=candidates.groupBy{it.index/100}
-            val enough=candidates.size>=400&&bins.size==8&&bins.values.all{it.size>=20}
-            var sphere:Sphere?=null
-            if(enough){
-                val xmin=ps.minOf{it.x};val xmax=ps.maxOf{it.x};val ymin=ps.minOf{it.y};val ymax=ps.maxOf{it.y}
-                // Balance contour sectors and keep a spatially disjoint test subset.
-                val train=candidates.filter{(it.index/50)%2==0}
-                val test=candidates.filter{(it.index/50)%2==1}
-                val s=sphereFit(train,xmin,xmax,ymin,ymax)
-                if(s!=null&&test.size>=120&&s.k>1e-6){
-                    val flat=med(train.map{it.h.z})
-                    val err=test.map{val p=it.h.xyz!!;p.z-s.a+sag((V(p.x,p.y)-s.center).dot(V(p.x,p.y)-s.center),s.k)}
-                    val flatErr=test.map{it.h.z-flat}
-                    val rms=sqrt(err.sumOf{it*it}/err.size)
-                    val fr=sqrt(flatErr.sumOf{it*it}/flatErr.size)
-                    val refit=sphereFit(test,xmin,xmax,ymin,ymax)
-                    val agree=refit!=null&&refit.k>0&&abs(refit.k-s.k)/max(refit.k,s.k)<=0.25
-                    val sg=sag(676.0,s.k)
-                    report.put("sphere_candidate",JSONObject().put("radius_mm",1/s.k)
-                        .put("sagitta_d52_mm",finite(sg)).put("center_xy_mm",s.center.json())
-                        .put("apex_height_mm",s.a).put("holdout_rms_mm",finite(rms))
-                        .put("flat_holdout_rms_mm",fr).put("split_curvature_agrees",agree))
-                    if(rms.isFinite()&&rms<=1.0&&rms<0.75*fr&&agree&&inside(s.center.x,s.center.y)&&s.a>0)
-                        sphere=sphereFit(candidates,xmin,xmax,ymin,ymax)?.takeIf{it.k>0&&inside(it.center.x,it.center.y)}
+                save("VIDEO_FIL800_XYZ_parallax.csv",csv.toString());save("VIDEO_FIL800_parallax_observations.csv",observations.toString())
+                val candidates=samples.filter{it.h.status=="EXPERIMENTAL_Z_CANDIDATE"}
+                val all=samples.filter{it.h.z.isFinite()}
+                val statusCounts=JSONObject()
+                for((key,value)in samples.groupingBy{it.h.status}.eachCount())statusCounts.put(key,value)
+                report.put("candidate_count",candidates.size).put("solved_signed_count",all.size)
+                    .put("status_counts",statusCounts).put("median_sigma_z_mm",finite(med(all.map{it.h.sigma})))
+                    .put("candidate_z_median_mm",finite(med(candidates.map{it.h.z})))
+                    .put("candidate_z_p05_mm",finite(quant(candidates.map{it.h.z},0.05)))
+                    .put("candidate_z_p95_mm",finite(quant(candidates.map{it.h.z},0.95)))
+                // Paper outside FIL is the known reference plane, not a measured
+                // dense cloud. Unknown transparent interior stays NaN unless an
+                // independently supported spherical fit passes holdout checks.
+                fun inside(x:Double,y:Double):Boolean{
+                    var inPoly=false;var j=ps.lastIndex
+                    for(i in ps.indices){val a0=ps[i];val b0=ps[j]
+                        if((a0.y>y)!=(b0.y>y)&&x<(b0.x-a0.x)*(y-a0.y)/(b0.y-a0.y)+a0.x)inPoly=!inPoly
+                        j=i
+                    };return inPoly
                 }
-            }
-            val g=201;val step=0.5
-            val grid=FloatArray(g*g){Float.NaN};val kind=ByteArray(g*g)
-            val surface=sphere
-            for(y in 0 until g)for(x in 0 until g){
-                val p=V((x-100)*step,(y-100)*step);val k=y*g+x
-                if(p.norm()>50)continue
-                if(!inside(p.x,p.y)){grid[k]=0f;kind[k]=1;continue}
-                kind[k]=2
+                val bins=candidates.groupBy{it.index/100}
+                val enough=candidates.size>=400&&bins.size==8&&bins.values.all{it.size>=20}
+                var sphere:Sphere?=null
+                if(enough){
+                    val xmin=ps.minOf{it.x};val xmax=ps.maxOf{it.x};val ymin=ps.minOf{it.y};val ymax=ps.maxOf{it.y}
+                    // Balance contour sectors and keep a spatially disjoint test subset.
+                    val train=candidates.filter{(it.index/50)%2==0}
+                    val test=candidates.filter{(it.index/50)%2==1}
+                    val s=sphereFit(train,xmin,xmax,ymin,ymax)
+                    if(s!=null&&test.size>=120&&s.k>1e-6){
+                        val flat=med(train.map{it.h.z})
+                        val err=test.map{val p=it.h.xyz!!;p.z-s.a+sag((V(p.x,p.y)-s.center).dot(V(p.x,p.y)-s.center),s.k)}
+                        val flatErr=test.map{it.h.z-flat}
+                        val rms=sqrt(err.sumOf{it*it}/err.size)
+                        val fr=sqrt(flatErr.sumOf{it*it}/flatErr.size)
+                        val refit=sphereFit(test,xmin,xmax,ymin,ymax)
+                        val agree=refit!=null&&refit.k>0&&abs(refit.k-s.k)/max(refit.k,s.k)<=0.25
+                        val sg=sag(676.0,s.k)
+                        report.put("sphere_candidate",JSONObject().put("radius_mm",1/s.k)
+                            .put("sagitta_d52_mm",finite(sg)).put("center_xy_mm",s.center.json())
+                            .put("apex_height_mm",s.a).put("holdout_rms_mm",finite(rms))
+                            .put("flat_holdout_rms_mm",fr).put("split_curvature_agrees",agree))
+                        if(rms.isFinite()&&rms<=1.0&&rms<0.75*fr&&agree&&inside(s.center.x,s.center.y)&&s.a>0)
+                            sphere=sphereFit(candidates,xmin,xmax,ymin,ymax)?.takeIf{it.k>0&&inside(it.center.x,it.center.y)}
+                    }
+                }
+                val g=201;val step=0.5
+                val grid=FloatArray(g*g){Float.NaN};val kind=ByteArray(g*g)
+                val surface=sphere
+                for(y in 0 until g)for(x in 0 until g){
+                    val p=V((x-100)*step,(y-100)*step);val k=y*g+x
+                    if(p.norm()>50)continue
+                    if(!inside(p.x,p.y)){grid[k]=0f;kind[k]=1;continue}
+                    kind[k]=2
+                    if(surface!=null){
+                        val z=sphereZ(p,cw,surface)
+                        if(z.isFinite()&&z>=0){grid[k]=z.toFloat();kind[k]=3}
+                    }
+                }
+                val bytes=ByteBuffer.allocate(grid.size*4).order(ByteOrder.LITTLE_ENDIAN)
+                bytes.asFloatBuffer().put(grid)
+                outputs["demolens/burst_circle_z_mm_201x201.f32"]=bytes.array()
+                outputs["demolens/burst_circle_mask_201x201.u8"]=kind
+                report.put("grid_size",g).put("grid_step_mm",step).put("grid_origin_xy_mm",JSONArray().put(-50).put(-50))
+                    .put("grid_mask","0 outside,1 known paper plane,2 unobserved lens,3 inferred spherical model")
+                    .put("grid_inferred_count",kind.count{it.toInt()==3})
+                    .put("candidate_thresholds_experimental",JSONObject().put("max_sigma_z_mm",2.0)
+                        .put("min_normal_sensitivity_px_per_mm",0.08).put("min_independent_views",2))
                 if(surface!=null){
-                    val z=sphereZ(p,cw,surface)
-                    if(z.isFinite()&&z>=0){grid[k]=z.toFloat();kind[k]=3}
+                    report.put("spherical_fit",JSONObject().put("radius_mm",1/surface.k)
+                        .put("base_diopters_index_1_530",530*surface.k)
+                        .put("sagitta_d52_mm",finite(sag(676.0,surface.k)))
+                        .put("cusp_xyz_mm",V(surface.center.x,surface.center.y,surface.a).json()))
                 }
-            }
-            val gridFile=File(directory,"burst_circle_z_mm_201x201.f32")
-            val bytes=ByteBuffer.allocate(grid.size*4).order(ByteOrder.LITTLE_ENDIAN)
-            bytes.asFloatBuffer().put(grid);gridFile.writeBytes(bytes.array());entries["demolens/"+gridFile.name]=gridFile
-            val classFile=File(directory,"burst_circle_mask_201x201.u8")
-            classFile.writeBytes(kind);entries["demolens/"+classFile.name]=classFile
-            report.put("grid_size",g).put("grid_step_mm",step).put("grid_origin_xy_mm",JSONArray().put(-50).put(-50))
-                .put("grid_mask","0 outside,1 known paper plane,2 unobserved lens,3 inferred spherical model")
-                .put("grid_inferred_count",kind.count{it.toInt()==3})
-                .put("candidate_thresholds_experimental",JSONObject().put("max_sigma_z_mm",2.0)
-                    .put("min_normal_sensitivity_px_per_mm",0.08).put("min_independent_views",2))
-            if(surface!=null){
-                report.put("spherical_fit",JSONObject().put("radius_mm",1/surface.k)
-                    .put("base_diopters_index_1_530",530*surface.k)
-                    .put("sagitta_d52_mm",finite(sag(676.0,surface.k)))
-                    .put("cusp_xyz_mm",V(surface.center.x,surface.center.y,surface.a).json()))
-            }
-            // Transfer only AFTER the video solution. The JPEG never enters
-            // registration, height estimation, or the sphere fit. The marker
-            // target canvas is shared, so map the physical video points to the
-            // photo's paper rays, not to equal array indices.
-            if(photoDepth!=null&&photoRow!=null){
-                val transfer=JSONObject()
-                report.put("photo_transfer",transfer)
-                runCatching {
-                    check(photoDepth.optInt("point_count")==800){"PHOTO_FIL_REQUIRED"}
-                    val pg=photoRow.getJSONObject("geometry")
-                    val vg=wr.getJSONObject("geometry")
-                    val pm=pg.getJSONArray("markers_target_px")
-                    val vm=vg.getJSONArray("markers_target_px")
-                    check(pm.length()==4&&vm.length()==4){"COMMON_MARKERS_REQUIRED"}
-                    val markerDelta=(0 until 4).maxOf{i->
-                        val a0=pm.getJSONArray(i);val b0=vm.getJSONArray(i)
-                        hypot(a0.getDouble(0)-b0.getDouble(0),a0.getDouble(1)-b0.getDouble(1))
-                    }
-                    check(markerDelta<=0.1){"COMMON_TARGET_CANVAS_MISMATCH"}
-                    val pc=photoDepth.getJSONArray("circle_center_rectified_px")
-                    val po=photoRow.getJSONObject("work_area").getJSONArray("origin_in_measurement_rectified_px")
-                    val photoPpm=photoDepth.getDouble("px_per_mm")
-                    val centerDelta=hypot(pc.getDouble(0)-c.getDouble(0),pc.getDouble(1)-c.getDouble(1))/ppm
-                    val scaleDelta=abs(photoPpm/ppm-1)
-                    transfer.put("paper_circle_center_difference_mm",centerDelta)
-                        .put("paper_scale_relative_difference",scaleDelta)
-                        .put("marker_target_delta_px",markerDelta)
-                    check(centerDelta<=1.0&&scaleDelta<=0.02){"VIDEO_PHOTO_PAPER_CALIBRATION_MISMATCH"}
-                    val photoOrigin=V(c.getDouble(0)-po.getDouble(0),c.getDouble(1)-po.getDouble(1))
-                    val cp=camera(photoRow,eye,photoOrigin,ppm).center
-                    transfer.put("photo_camera_in_video_coordinates_mm",cp.json())
-                    val pp=photoDepth.getJSONArray("points")
-                    val photoPoints=List(800){i->val q=pp.getJSONObject(i)
-                        V((q.getDouble("rectified_x_px")-c.getDouble(0))/ppm,
-                            (q.getDouble("rectified_y_px")-c.getDouble(1))/ppm)}
-                    data class Projected(val sample:Sample,val q:V)
-                    val projected=candidates.mapNotNull{sample->
-                        val xyz=sample.h.xyz!!
-                        if(xyz.z>=cp.z-1)return@mapNotNull null
-                        Projected(sample,V((cp.z*xyz.x-cp.x*xyz.z)/(cp.z-xyz.z),
-                            (cp.z*xyz.y-cp.y*xyz.z)/(cp.z-xyz.z)))
-                    }
-                    val matched=photoPoints.map{p->
-                        projected.minByOrNull{(it.q-p).norm()}?.takeIf{(it.q-p).norm()<=0.40}
-                    }
-                    val support=matched.count{it!=null}
-                    val distinct=matched.mapNotNull{it?.sample?.index}.toSet().size
-                    val sectorCounts=(0 until 8).map{i->matched.subList(i*100,(i+1)*100).count{it!=null}}
-                    val sphereTransfer=surface!=null&&support>=400&&distinct>=250&&sectorCounts.all{it>=20}
-                    val out=StringBuilder("index,r_original_mm,x_paper_mm,y_paper_mm,z_candidate_mm,video_index,match_mm,sigma_z_mm,z_sphere_mm,x_corrected_mm,y_corrected_mm,status\n")
-                    for(i in photoPoints.indices){
-                        val q=pp.getJSONObject(i);val p=photoPoints[i];val m=matched[i]
-                        val z=m?.sample?.h?.z?:Double.NaN
-                        val hz=if(sphereTransfer)sphereZ(p,cp,surface!!)else Double.NaN
-                        val validHz=hz.isFinite()&&hz>=0&&hz<cp.z
-                        val x=if(validHz)p.x+(cp.x-p.x)*hz/cp.z else Double.NaN
-                        val y=if(validHz)p.y+(cp.y-p.y)*hz/cp.z else Double.NaN
-                        // Map back into the original photo paper-coordinate units.
-                        val xo=(c.getDouble(0)+x*ppm-pc.getDouble(0))/photoPpm
-                        val yo=(c.getDouble(1)+y*ppm-pc.getDouble(1))/photoPpm
-                        val state=if(validHz)"SPHERE_INFERRED" else if(m!=null)"VIDEO_Z_CANDIDATE" else "UNOBSERVED"
-                        out.appendLine(listOf(i,fmt(q.getDouble("r_mm")),fmt(q.getDouble("paper_x_mm")),
-                            fmt(q.getDouble("paper_y_mm")),fmt(z),m?.sample?.index?.toString()?:"",
-                            fmt(if(m!=null)(m.q-p).norm()else Double.NaN),fmt(m?.sample?.h?.sigma?:Double.NaN),
-                            fmt(if(validHz)hz else Double.NaN),fmt(xo),fmt(yo),state).joinToString(","))
-                    }
-                    save("FIL800_XYZ_video_transfer.csv",out.toString())
-                    transfer.put("status",if(sphereTransfer)"SPHERE_TRANSFER_EXPERIMENTAL" else if(support>0)"CANDIDATES_ONLY" else "NO_MATCHED_Z")
-                        .put("matched_photo_points",support).put("distinct_video_points",distinct)
-                        .put("sector_counts",JSONArray(sectorCounts)).put("sphere_transfer",sphereTransfer)
-                        .put("max_match_distance_mm",0.40)
-                }.onFailure{transfer.put("status","TRANSFER_REJECTED").put("reason",it.message?:it.javaClass.simpleName)}
-            }
-            return finish(if(surface!=null)"SPHERE_EXPERIMENTAL_NOT_VALIDATED" else if(candidates.isEmpty())
-                "Z_UNRESOLVED" else "PERIMETER_CANDIDATES_ONLY")
-        }finally{a.release();smooth.release();mask.release();corners.release()}
+                // Transfer only AFTER the video solution. The JPEG never enters
+                // registration, height estimation, or the sphere fit. The marker
+                // target canvas is shared, so map the physical video points to the
+                // photo's paper rays, not to equal array indices.
+                run {
+                    val transfer=JSONObject()
+                    report.put("photo_transfer",transfer)
+                    runCatching {
+                        check(photoDepth.optInt("point_count")==800){"PHOTO_FIL_REQUIRED"}
+                        val pg=photoRow.getJSONObject("geometry")
+                        val pm=pg.getJSONArray("markers_target_px")
+                        val vm=JSONArray()
+                        for((x,y)in listOf(-75 to -75,75 to -75,75 to 75,-75 to 75))
+                            vm.put(JSONArray().put(MID+x*ppm).put(MID+y*ppm))
+                        check(pm.length()==4&&vm.length()==4){"COMMON_MARKERS_REQUIRED"}
+                        val markerDelta=(0 until 4).maxOf{i->
+                            val a0=pm.getJSONArray(i);val b0=vm.getJSONArray(i)
+                            hypot(a0.getDouble(0)-b0.getDouble(0),a0.getDouble(1)-b0.getDouble(1))
+                        }
+                        check(markerDelta<=0.1){"COMMON_TARGET_CANVAS_MISMATCH"}
+                        val pc=photoDepth.getJSONArray("circle_center_rectified_px")
+                        val photoPpm=photoDepth.getDouble("px_per_mm")
+                        val centerDelta=hypot(pc.getDouble(0)-c.getDouble(0),pc.getDouble(1)-c.getDouble(1))/ppm
+                        val scaleDelta=abs(photoPpm/ppm-1)
+                        transfer.put("photo_circle_to_marker_center_mm",centerDelta)
+                            .put("paper_scale_relative_difference",scaleDelta)
+                            .put("marker_target_delta_px",markerDelta)
+                        check(centerDelta<=1.0&&scaleDelta<=0.02){"VIDEO_PHOTO_PAPER_CALIBRATION_MISMATCH"}
+                        val photoOrigin=V(c.getDouble(0),c.getDouble(1))
+                        val cp=camera(photoRow,eye,photoOrigin,ppm).center
+                        transfer.put("photo_camera_in_video_coordinates_mm",cp.json())
+                        val pp=photoDepth.getJSONArray("points")
+                        val photoPoints=List(800){i->val q=pp.getJSONObject(i)
+                            V((q.getDouble("rectified_x_px")-c.getDouble(0))/ppm,
+                                (q.getDouble("rectified_y_px")-c.getDouble(1))/ppm)}
+                        data class Projected(val sample:Sample,val q:V)
+                        val projected=candidates.mapNotNull{sample->
+                            val xyz=sample.h.xyz!!
+                            if(xyz.z>=cp.z-1)return@mapNotNull null
+                            Projected(sample,V((cp.z*xyz.x-cp.x*xyz.z)/(cp.z-xyz.z),
+                                (cp.z*xyz.y-cp.y*xyz.z)/(cp.z-xyz.z)))
+                        }
+                        val matched=photoPoints.map{p->
+                            projected.minByOrNull{(it.q-p).norm()}?.takeIf{(it.q-p).norm()<=0.40}
+                        }
+                        val support=matched.count{it!=null}
+                        val distinct=matched.mapNotNull{it?.sample?.index}.toSet().size
+                        val sectorCounts=(0 until 8).map{i->matched.subList(i*100,(i+1)*100).count{it!=null}}
+                        val sphereTransfer=surface!=null&&support>=400&&distinct>=250&&sectorCounts.all{it>=20}
+                        val out=StringBuilder("index,r_original_mm,x_paper_mm,y_paper_mm,z_candidate_mm,video_index,match_mm,sigma_z_mm,z_sphere_mm,x_corrected_mm,y_corrected_mm,status\n")
+                        for(i in photoPoints.indices){
+                            val q=pp.getJSONObject(i);val p=photoPoints[i];val m=matched[i]
+                            val z=m?.sample?.h?.z?:Double.NaN
+                            val hz=if(sphereTransfer)sphereZ(p,cp,surface!!)else Double.NaN
+                            val validHz=hz.isFinite()&&hz>=0&&hz<cp.z
+                            val x=if(validHz)p.x+(cp.x-p.x)*hz/cp.z else Double.NaN
+                            val y=if(validHz)p.y+(cp.y-p.y)*hz/cp.z else Double.NaN
+                            // Map back into the original photo paper-coordinate units.
+                            val xo=(c.getDouble(0)+x*ppm-pc.getDouble(0))/photoPpm
+                            val yo=(c.getDouble(1)+y*ppm-pc.getDouble(1))/photoPpm
+                            val state=if(validHz)"SPHERE_INFERRED" else if(m!=null)"VIDEO_Z_CANDIDATE" else "UNOBSERVED"
+                            out.appendLine(listOf(i,fmt(q.getDouble("r_mm")),fmt(q.getDouble("paper_x_mm")),
+                                fmt(q.getDouble("paper_y_mm")),fmt(z),m?.sample?.index?.toString()?:"",
+                                fmt(if(m!=null)(m.q-p).norm()else Double.NaN),fmt(m?.sample?.h?.sigma?:Double.NaN),
+                                fmt(if(validHz)hz else Double.NaN),fmt(xo),fmt(yo),state).joinToString(","))
+                        }
+                        save("FIL800_XYZ_video_transfer.csv",out.toString())
+                        transfer.put("status",if(sphereTransfer)"SPHERE_TRANSFER_EXPERIMENTAL" else if(support>0)"CANDIDATES_ONLY" else "NO_MATCHED_Z")
+                            .put("matched_photo_points",support).put("distinct_video_points",distinct)
+                            .put("sector_counts",JSONArray(sectorCounts)).put("sphere_transfer",sphereTransfer)
+                            .put("max_match_distance_mm",0.40)
+                    }.onFailure{transfer.put("status","TRANSFER_REJECTED").put("reason",it.message?:it.javaClass.simpleName)}
+                }
+                return finish(if(surface!=null)"SPHERE_EXPERIMENTAL_NOT_VALIDATED" else if(candidates.isEmpty())
+                    "Z_UNRESOLVED" else "PERIMETER_CANDIDATES_ONLY")
+            }finally{a.release();smooth.release();mask.release();corners.release()}
+        }
+        return finish(if(attempts.length()==0)"INSUFFICIENT_SEPARATED_VIEWS" else "VIDEO_FIL_UNRESOLVED")
     }
 }

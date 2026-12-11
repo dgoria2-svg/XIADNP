@@ -50,8 +50,12 @@ object PrecalBurst3250 {
         val uri3250: Uri,
         val geometry3250: TemplateGeometryResult3250,
         val filMetrics3250: PrecalMetrics? = null,
-        val filTraceElapsedMs3250: Long? = null
+        val filTraceElapsedMs3250: Long? = null,
+        val staticFil3250: StaticFil3250? = null
     )
+
+    // Detached calibration and coordinates only. No bitmap, native Mat or Activity.
+    data class StaticFil3250(val sessionId:String, val depth:JSONObject, val row:JSONObject)
 
     data class Result3250(
         val selected3250: Selected3250?,
@@ -122,7 +126,6 @@ object PrecalBurst3250 {
         archiveSessionMetadata3250: JSONObject? = null,
         onShotsTaken3250: (() -> Unit)? = null,
         filTraceProvider3250: ((TemplateGeometryResult3250) -> PrecalMetrics?)? = null,
-        approachFrames3250: List<PrecalApproachFrames3250.Frame3250> = emptyList(),
 
         onDone3250: (Result3250) -> Unit
     ) {
@@ -138,7 +141,6 @@ object PrecalBurst3250 {
             archiveSessionMetadata3250 = archiveSessionMetadata3250,
             onShotsTaken3250 = onShotsTaken3250,
             filTraceProvider3250 = filTraceProvider3250,
-            approachFrames3250 = approachFrames3250,
             onDone3250 = onDone3250
         ).start3250()
     }
@@ -158,7 +160,6 @@ object PrecalBurst3250 {
         private val archiveSessionMetadata3250: JSONObject?,
         private val onShotsTaken3250: (() -> Unit)?,
         private val filTraceProvider3250: ((TemplateGeometryResult3250) -> PrecalMetrics?)?,
-        private val approachFrames3250: List<PrecalApproachFrames3250.Frame3250>,
 
         private val onDone3250: (Result3250) -> Unit
     ) {
@@ -173,6 +174,7 @@ object PrecalBurst3250 {
         private val sessionId3250 = "PRECAL_BURST_" +
                 SimpleDateFormat("yyyyMMdd_HHmmss_SSS", Locale.US).format(Date(sessionCreatedAtMs3250)) +
                 "_" + UUID.randomUUID().toString().take(8)
+        private var staticFil3250: StaticFil3250? = null
         private val auditRows3250 = LinkedHashMap<Int, JSONObject>()
         private val captureErrors3250 = JSONArray()
         private val archivedBinaryIndices3250 = HashSet<Int>()
@@ -608,7 +610,20 @@ object PrecalBurst3250 {
                 if(cfg3250.captureGroup3250 == "fil_off") Log.i(TAG,
                     "PRECAL_FIL_WINNER_TRACE3250 valid=${filMetrics3250?.valid == true} " +
                         "points=${filMetrics3250?.radiiMm?.size ?: 0} singleWinner=true elapsedMs=$filTraceElapsedMs3250")
-                val archive3250 = saveArchive3250(selected3250, filMetrics3250 = filMetrics3250)
+                // Prepare the FIL independent of writing the optional audit ZIP.
+                val depth3250 = if(cfg3250.captureGroup3250=="fil_off" && selected3250!=null) {
+                    runCatching { looseDemolensDepth3250(selected3250, filMetrics3250) }.getOrElse {
+                        JSONObject().put("status","DEPTH_EXPERIMENT_ERROR").put("reason",it.message?:it.javaClass.simpleName)
+                            .put("authority",false).put("curve_base_measured",false)
+                    }
+                } else null
+                if(selected3250!=null && depth3250?.optInt("point_count")==800){
+                    val row=auditRows3250[selected3250.shot3250.index3250]
+                    if(row!=null)staticFil3250=StaticFil3250(sessionId3250,depth3250,row)
+                }
+                if(cfg3250.captureGroup3250=="fil_off")
+                    Log.i(TAG,"PRECAL_FIL_XY3250 ready=${staticFil3250!=null} depth=DEFERRED_TO_SHARED_SWEEP")
+                val archive3250 = saveArchive3250(selected3250, depth3250 = depth3250)
 
                 selected3250
                     ?.let {
@@ -668,7 +683,8 @@ object PrecalBurst3250 {
                                         geometry3250 =
                                             it.geometry3250,
                                         filMetrics3250 = filMetrics3250,
-                                        filTraceElapsedMs3250 = filTraceElapsedMs3250
+                                        filTraceElapsedMs3250 = filTraceElapsedMs3250,
+                                        staticFil3250 = staticFil3250
                                     )
                                 },
 
@@ -755,7 +771,7 @@ object PrecalBurst3250 {
         }
 
         private fun saveArchive3250(selected3250: Candidate3250?, processingError3250: String? = null,
-                                    filMetrics3250: PrecalMetrics? = null): String? {
+                                    depth3250: JSONObject? = null): String? {
             if (!cfg3250.archiveBurst3250) return null
             return runCatching {
                 val frames3250 = JSONArray()
@@ -793,103 +809,16 @@ object PrecalBurst3250 {
                     }
                     frames3250.put(row3250)
                 }
-                val depth3250 = if(cfg3250.captureGroup3250=="fil_off" && selected3250!=null) {
-                    runCatching { looseDemolensDepth3250(selected3250, filMetrics3250) }.getOrElse {
-                        JSONObject().put("status","DEPTH_EXPERIMENT_ERROR").put("reason",it.message?:it.javaClass.simpleName)
-                            .put("authority",false).put("curve_base_measured",false)
-                    }
-                } else null
                 val extraFiles3250 = linkedMapOf<String, File>()
-                val approachAudit3250 = JSONArray()
-                val grid3250 = if(cfg3250.captureGroup3250=="fil_off" && selected3250!=null) {
+                if (selected3250 != null && depth3250 != null) {
                     val shot=selected3250.shot3250
                     if(shot.file3250.isFile) extraFiles3250["demolens/winner_original.jpg"]=shot.file3250
-                    runCatching {
-                        val dir=checkNotNull(shot.file3250.parentFile)
-                        val videoRows=LinkedHashMap<Int,JSONObject>()
-                        val videoFiles=ArrayList<PrecalBurstZip3250.Frame3250>()
-                        // A real video FIL is needed, never the photo outline as
-                        // the sampling origin of a lower-resolution image.
-                        var videoDepth:JSONObject?=null
-                        val ordered=approachFrames3250.withIndex().sortedByDescending{it.value.guideCircleR}
-                        for((n,frame) in ordered){
-                            val index=100+n
-                            val row=frame.metadata3250().put("index",index)
-                            approachAudit3250.put(row)
-                            runCatching {
-                                val bitmap=frame.bitmap3250()
-                                try {
-                                    val geometry=com.dg.precaldnp.vision.JugoprexFirstCaptureRectifier3250.rectify(bitmap)
-                                    try{
-                                        check(geometry.ok){"APPROACH_GEOMETRY_REJECTED"}
-                                        val audit=PrecalBurstAudit3250.geometry3250(geometry)
-                                        row.put("geometry",audit)
-                                        val work=PrecalBinaryArchive3250.rectify3250(bitmap,audit)
-                                        val file=File(dir,"approach_gray_"+index+".png")
-                                        val mat=org.opencv.core.Mat(work.height3250,work.width3250,org.opencv.core.CvType.CV_8UC1)
-                                        try{
-                                            val pixels=work.gray3250.copyOf()
-                                            for(i in pixels.indices)if(work.invalid3250[i].toInt()!=0)pixels[i]=255.toByte()
-                                            mat.put(0,0,pixels)
-                                            check(org.opencv.imgcodecs.Imgcodecs.imwrite(file.absolutePath,mat)){"APPROACH_GRAY_WRITE_FAILED"}
-                                        }finally{mat.release()}
-                                        val entry="demolens/"+file.name
-                                        extraFiles3250[entry]=file
-                                        row.put("work_area",work.metadata3250)
-                                            .put("gray",entry).put("status","GRAY_READY")
-                                            .put("pose",JSONObject().put("camera_matrix_decoded_row_major",JSONArray(frame.k.toList())))
-                                        videoRows[index]=row
-                                        videoFiles.add(PrecalBurstZip3250.Frame3250(index,file))
-                                        if(videoDepth==null){
-                                            val trace=filTraceProvider3250?.invoke(geometry)
-                                            val circle=geometry.circleCenterRectified
-                                            if(trace!=null&&trace.valid&&trace.outlineBuf.size==800&&circle!=null&&trace.pxPerMm>0){
-                                                val pts=JSONArray()
-                                                for((i,p) in trace.outlineBuf.withIndex()){
-                                                    pts.put(JSONObject().put("index",i)
-                                                        .put("paper_x_mm",(p.first-circle.x).toDouble()/trace.pxPerMm)
-                                                        .put("paper_y_mm",(p.second-circle.y).toDouble()/trace.pxPerMm)
-                                                        .put("rectified_x_px",p.first.toDouble()).put("rectified_y_px",p.second.toDouble()))
-                                                }
-                                                videoDepth=JSONObject().put("winner_index",index).put("point_count",800)
-                                                    .put("px_per_mm",trace.pxPerMm.toDouble())
-                                                    .put("circle_center_rectified_px",JSONArray().put(circle.x.toDouble()).put(circle.y.toDouble()))
-                                                    .put("points",pts).put("source","VIDEO_TRACE_ONLY")
-                                                row.put("video_anchor",true)
-                                            }else row.put("video_anchor_trace","UNRESOLVED")
-                                        }
-                                    }finally{
-                                        geometry.rectifiedBitmap?.recycle()
-                                        geometry.homography?.release()
-                                    }
-                                }finally{bitmap.recycle()}
-                            }.onFailure{row.put("status","REJECTED").put("reason",it.message?:it.javaClass.simpleName)}
-                        }
-                        val vd=videoDepth
-                        if(vd==null){
-                            JSONObject().put("status","VIDEO_FIL_UNRESOLVED").put("authority",false)
-                                .put("inference_count",0).put("video_gray_count",videoFiles.size)
-                        }else{
-                            val vdf=File(dir,"video_anchor_fil.json")
-                            vdf.writeText(vd.toString(2));extraFiles3250["demolens/"+vdf.name]=vdf
-                            PrecalBurstParallax3250.save3250(vd,videoRows,videoFiles,dir,extraFiles3250,
-                                checkNotNull(depth3250),auditRows3250[shot.index3250])
-                        }
-                    }.getOrElse {
-                        Log.w(TAG,"PRECAL_BURST_PARALLAX3250 failed",it)
-                        JSONObject().put("status","BURST_PARALLAX_EXPORT_FAILED")
-                            .put("reason",it.message?:it.javaClass.simpleName)
-                            .put("authority",false).put("measured_z_count",0)
-                    }
-                } else null
-                grid3250?.put("archive_files",JSONArray().apply{extraFiles3250.keys.forEach{put(it)}})
-                Log.i(TAG,"PRECAL_DEMOLENS_GRID3250 status=${grid3250?.optString("status")} files=${extraFiles3250.size}")
+                }
                 val manifest3250 = JSONObject()
-                    .put("demolens_grid",grid3250 ?: JSONObject.NULL)
                     .put("demolens_depth",depth3250 ?: JSONObject.NULL)
-                    .put("approach_frames",approachAudit3250)
-                    .put("approach_buffer_count",approachFrames3250.size)
-                    .put("schema_version", 4)
+                    .put("depth_stage","PRECAL_SHARED_SWEEP")
+                    .put("static_fil_ready",staticFil3250!=null)
+                    .put("schema_version", 5)
                     .put("archive_content", "expanded_rectified_binary_pngs_and_optional_fil_winner_diagnostics")
                     .put("binary_count", binaryFrames3250.size)
                     .put("binaries_complete", binaryFrames3250.size == cfg3250.maxShots3250.coerceIn(1, 5) &&

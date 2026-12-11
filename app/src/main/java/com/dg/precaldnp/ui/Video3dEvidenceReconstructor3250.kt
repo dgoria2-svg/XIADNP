@@ -48,7 +48,7 @@ internal object Video3dEvidenceReconstructor3250 {
     private const val MAX_DEPTH_SIGMA_MM = 2.0
     private const val PIXEL_UNCERTAINTY = .40
     private data class Marker(val x:Double,val y:Double,val area:Double)
-    private data class Pose(
+    internal data class Pose(
         val index:Int,val markerCenters:List<Point>,
         val center:DoubleArray,val r:DoubleArray,val t:DoubleArray,
         val k:Video3dControlledWindow3250.OrientedIntrinsics3250,
@@ -745,7 +745,8 @@ internal object Video3dEvidenceReconstructor3250 {
         val rightCircle3250:Point?,
         val cameraCenterMm3250:DoubleArray,
         val rotation3250:DoubleArray,
-        val poseRmsePx3250:Double
+        val poseRmsePx3250:Double,
+        val bothZonesVisible3250:Boolean
     )
 
     private fun sideCircle3250(
@@ -833,7 +834,8 @@ internal object Video3dEvidenceReconstructor3250 {
             return PrecalGuideObservation3250(
                 frame3250.uptimeMs3250,frame3250.sensorNs3250,
                 left3250?.first,right3250?.first,
-                pose3250.center.copyOf(),pose3250.r.copyOf(),pose3250.rmse
+                pose3250.center.copyOf(),pose3250.r.copyOf(),pose3250.rmse,
+                bothZonesVisible3250(pose3250)
             )
         } finally { image3250.release() }
     }
@@ -903,6 +905,18 @@ internal object Video3dEvidenceReconstructor3250 {
         return Point(p.k.fx3250*x/z+p.k.cx3250,
             p.k.fy3250*y/z+p.k.cy3250)
     }
+    // Coordinates relative to the marker square center (105, 91.805) on the
+    // measured A4. The upper square includes the ring. The lower bay is the
+    // same 15..195 x 190..270 mm area used by PrecalBinaryArchive.
+    internal fun bothZonesVisible3250(p:Pose):Boolean {
+        fun visible(x:Double,y:Double):Boolean {
+            val q=project(p,doubleArrayOf(x,y,0.0)) ?: return false
+            return q.x>=2 && q.y>=2 && q.x<p.width-2 && q.y<p.height-2
+        }
+        return listOf(-52.0,52.0).all{visible(it,-52.0)&&visible(it,52.0)} &&
+            listOf(-90.0,90.0).all{visible(it,98.195)&&visible(it,178.195)}
+    }
+
     private fun pairBaseline(a:Pose,b:Pose):Double =
         hypot(b.center[0]-a.center[0],b.center[1]-a.center[1])
 
@@ -4049,7 +4063,8 @@ internal object Video3dEvidenceReconstructor3250 {
                     realCrossTrack3250.audit3250)
                 report.put("trackedCrossesPath",trackedCrossPath3250)
                     .put("trackedCrosses",realCrossTrack3250.audit3250)
-                crossAdjustedPoses3250=realCrossTrack3250.adjusted3250
+                val sharedPoses=realCrossTrack3250.adjusted3250.filter(::bothZonesVisible3250)
+                crossAdjustedPoses3250=sharedPoses
                 report.put("precalVideo3dPoseSelection",JSONObject()
                     .put("source",if(realCrossTrack3250.useSixPoint3250)
                         "SIX_MEASURED_PAPER_REFERENCES_XY_Z0"
@@ -4058,7 +4073,10 @@ internal object Video3dEvidenceReconstructor3250 {
                     .put("acceptedSixPointPoseCount",
                         realCrossTrack3250.sixPointPoses3250.size)
                     .put("posesUsedForRim3d",
-                        realCrossTrack3250.adjusted3250.size)
+                        sharedPoses.size)
+                    .put("outsideSharedField",JSONArray(realCrossTrack3250.adjusted3250
+                        .filterNot(::bothZonesVisible3250).map{it.index}))
+                    .put("sharedFrameIndices",JSONArray(sharedPoses.map{it.index}))
                     .put("mixedFourAndSixPoses",false)
                     .put("sourcePaperCrossYmm",138.195)
                     .put("sourcePaperCrossSeparationMm",65.0)
@@ -4080,6 +4098,29 @@ internal object Video3dEvidenceReconstructor3250 {
                     .put("faceRigidTransformation","NOT_YET_ESTIMATED")
                     .put("changesOfficialFaceOrFil",false))
                 report.put("a4CameraTransformsPath",transformPath3250)
+                // Independent diagnostics. A missing RGB mask must not suppress the
+                // loose lens, nor can a failed lens fit overwrite the rim result.
+                val outputs=linkedMapOf<String,ByteArray>()
+                val lens=try {
+                    PrecalBurstParallax3250.analyzeSweep3250(session,allGray,sharedPoses,outputs)
+                } catch(e:Exception) {
+                    Log.e(TAG,"PRECAL_SHARED_SWEEP_LENS_FAILED",e)
+                    JSONObject().put("status","SHARED_SWEEP_LENS_ERROR")
+                        .put("reason",e.message?:e.javaClass.simpleName)
+                        .put("authority",false).put("measured_z_count",0)
+                }
+                val lensPath="demolens/burst_parallax.json"
+                lens.put("pose_source",report.getJSONObject("precalVideo3dPoseSelection").getString("source"))
+                    .put("archive_files",JSONArray(outputs.keys.toList()))
+                for((name,bytes) in outputs){
+                    zip.putNextEntry(ZipEntry(name))
+                    try { zip.write(bytes) } finally { zip.closeEntry() }
+                }
+                writeJson(zip,lensPath,lens)
+                report.put("demolens_grid",lens).put("demolensPath",lensPath)
+                Log.i(TAG,"PRECAL_SHARED_SWEEP3250 poses=${sharedPoses.size} "+
+                    "lens=${lens.optString("status")} candidates=${lens.optInt("candidate_count",0)}")
+
             }
             report.put("edgeAudit",edgeLog)
                 .put("observedEdgeMapsPerFrame",true)
@@ -4092,7 +4133,7 @@ internal object Video3dEvidenceReconstructor3250 {
                     else "IRIS_LANDMARKS_RELATIVE")
             val reconstruction=if(session.stage3250=="PRECAL")
                 estimatePrecal(session,allGray,allEdges,
-                    crossAdjustedPoses3250?:poses,zip,poses,
+                    checkNotNull(crossAdjustedPoses3250),zip,poses.filter(::bothZonesVisible3250),
                     report.optJSONObject("precalVideo3dPoseSelection")
                         ?.optString("source")=="SIX_MEASURED_PAPER_REFERENCES_XY_Z0")
             else estimateFace(session,allGray,allEdges)

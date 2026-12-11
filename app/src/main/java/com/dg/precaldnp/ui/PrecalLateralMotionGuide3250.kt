@@ -16,7 +16,7 @@ import kotlin.math.max
  */
 internal class PrecalLateralMotionGuide3250 {
     companion object {
-        const val TARGET_LATERAL_MM3250=10.0
+        const val TARGET_LATERAL_MM3250=20.0
         const val MAX_WINDOW_MS3250=8000L
         private const val SAMPLE_INTERVAL_MS3250=120L
         private const val MAX_VERTICAL_MM3250=8.0
@@ -90,6 +90,13 @@ internal class PrecalLateralMotionGuide3250 {
                 0.0,0.0,0.0,0.0,false,false,false,finalReason3250,
                 "Precal 3D: mantené los cuatro cuadrados A4 visibles")
         }
+        if(!obs3250.bothZonesVisible3250){
+            lost3250++
+            consecutivePassed3250=0
+            finalReason3250="BOTH_ZONES_REQUIRED"
+            return@synchronized Update3250(null,null,0f,0.0,0.0,0.0,0.0,false,false,false,
+                finalReason3250,"Mantené la demolens arriba y el armazón completo abajo, dentro del A4.")
+        }
         validPairs3250++
         val base3250=origin3250
         if(base3250==null)origin3250=obs3250
@@ -105,7 +112,7 @@ internal class PrecalLateralMotionGuide3250 {
             if(dx3250>maxValidX3250)maxValidX3250=dx3250
             if(-dx3250>maxLeftMm3250)maxLeftMm3250=-dx3250
         }
-        val oneSide3250=kotlin.math.max(maxValidX3250,maxLeftMm3250)>=TARGET_LATERAL_MM3250
+        val oneSide3250=abs(dx3250)>=TARGET_LATERAL_MM3250
         val reason3250=when {
             !valid3250 && rot3250>MAX_CAMERA_ROT_DEG3250 -> "EXCESSIVE_CAMERA_ROTATION"
             !valid3250 && abs(dy3250)>MAX_VERTICAL_MM3250 -> "VERTICAL_DRIFT"
@@ -117,7 +124,7 @@ internal class PrecalLateralMotionGuide3250 {
             consecutivePassed3250+1 else 0
         reached3250=consecutivePassed3250>=2 && validPairs3250>=4
         finalReason3250=if(reached3250)"SHORT_LATERAL_BASELINE_CONFIRMED" else reason3250
-        val progress3250=(kotlin.math.max(maxValidX3250,maxLeftMm3250)/
+        val progress3250=(abs(dx3250)/
             TARGET_LATERAL_MM3250).coerceIn(0.0,1.0).toFloat()
         val hint3250=when(reason3250) {
             "EXCESSIVE_CAMERA_ROTATION" -> "Reorientá el teléfono hacia el A4; movelo lateralmente"
@@ -158,16 +165,18 @@ internal class PrecalLateralMotionGuide3250 {
             .put("lateralCirclesMandatory",false)
             .put("initialHeightSource","CENTRAL_100MM_CIRCLE_BEFORE_SWEEP")
             .put("centerCircleRequiredDuringSweep",false)
+            .put("bothProjectedZonesRequired",true)
             .put("requiredTransverseTranslationMm",TARGET_LATERAL_MM3250)
             .put("eitherDirectionAccepted",true)
             .put("maxWindowMs",MAX_WINDOW_MS3250)
             .put("pairedCirclePoseSamples",validPairs3250)
             .put("missingCircleOrPoseSamples",lost3250)
             .put("guidanceCompleted",reached3250)
+            .put("maximumVerifiedLateralTranslationMm",max(maxValidX3250,maxLeftMm3250))
             .put("maximumVerifiedRightTranslationMm",maxValidX3250)
             .put("maximumVerifiedLeftTranslationMm",maxLeftMm3250)
             .put("lastReason",finalReason3250)
-            .put("qualityGates","abs(dy)<=8mm;abs(dz)<=18mm;rotation<=20deg;one_offset_10mm;two_consecutive_passing_poses")
+            .put("qualityGates","abs(dy)<=8mm;abs(dz)<=18mm;rotation<=20deg;one_offset_20mm;two_consecutive_passing_poses")
             .put("actualDepthZValidated",false)
             .put("opticalMeasurementAuthority",false)
             .put("observations",trace3250)

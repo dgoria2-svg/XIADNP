@@ -123,7 +123,6 @@ class StillCaptureActivity : ComponentActivity() {
     // Controlled PRECAL video: A4 metric plane remains the reference.
     // No change to the physical FIL, original JPEG, or optical measurement.
     private val precalVideo3dWindow3250=Video3dControlledWindow3250("PRECAL")
-    private val approachBuffer3250=PrecalApproachFrames3250()
     private val precalLateralMotion3250=PrecalLateralMotionGuide3250()
     private val precalVideo3dTorch3250 by lazy(LazyThreadSafetyMode.NONE) {
         Video3dTorchGuard3250("PRECAL",tvHint)
@@ -228,6 +227,7 @@ class StillCaptureActivity : ComponentActivity() {
             valid&&sweepMotion3250>=1f -> "QUIETO"
             valid -> "DESLIZÁ DE LADO"
             !fresh -> "RECUPERÁ EL A4"
+            sweepReason3250=="BOTH_ZONES_REQUIRED" -> "ENCUADRÁ AMBAS ZONAS"
             sweepReason3250=="VERTICAL_DRIFT" -> "NO SUBAS NI BAJES"
             sweepReason3250=="DISTANCE_DRIFT" -> "MISMA DISTANCIA"
             sweepReason3250=="EXCESSIVE_CAMERA_ROTATION" -> "NO GIRES"
@@ -263,10 +263,9 @@ class StillCaptureActivity : ComponentActivity() {
     @Volatile private var captureBusy3250 = false
     @Volatile private var retryPending3250 = false
     private var autoArmed3250 = true
-    @Volatile private var firstVideoRecording3250=false
-    private var firstVideoSequence3250=false
-    private var firstVideoTrigger3250="AUTO_JUGOPREX_A4"
-    private var firstVideoLastReadyMs3250=0L
+    private var firstFilSequence3250=false
+    private var firstFilTrigger3250="AUTO_JUGOPREX_A4"
+    private var firstFilLastReadyMs3250=0L
     private var readyFrames3250 = 0
     private var lostFrames3250 = 0
     private var firstReadyAt3250 = 0L
@@ -280,31 +279,19 @@ class StillCaptureActivity : ComponentActivity() {
         override fun run() {
             if (!captureReady3250 || !autoArmed3250 || captureBusy3250 || retryPending3250 ||
                 imageCapture == null || isFinishing || isDestroyed) return
-            // First FIL: one second of alignment, then one second of
-            // passive recording, then the existing flash-off still burst.
+            // Static FIL only. The subsequent guided sweep supplies both depth estimates.
             if(pendingFilForFront3250==null) {
-                if(!firstVideoSequence3250)return
-                val age=SystemClock.uptimeMillis()-firstVideoLastReadyMs3250
-                if(firstVideoLastReadyMs3250==0L||age>500L){
+                if(!firstFilSequence3250)return
+                val age=SystemClock.uptimeMillis()-firstFilLastReadyMs3250
+                if(firstFilLastReadyMs3250==0L||age>500L){
                     cancelAutoShot3250()
-                    approachBuffer3250.clear3250()
-                    Log.i(TAG,"PRECAL_FIRST_VIDEO3250 state=RESET reason=STALE_GUIDE")
+                    Log.i(TAG,"PRECAL_FIRST_FIL3250 state=RESET reason=STALE_GUIDE")
                     return
                 }
-                if(!firstVideoRecording3250){
-                    approachBuffer3250.clear3250()
-                    firstVideoRecording3250=true
-                    tvHint.setText(R.string.capture_auto_hint)
-                    overlay.startCountdown3250(1000L)
-                    Log.i(TAG,"PRECAL_FIRST_VIDEO3250 state=RECORDING durationMs=1000")
-                    tvHint.postDelayed(this,1000L)
-                }else{
-                    firstVideoRecording3250=false
-                    firstVideoSequence3250=false
-                    autoArmed3250=false
-                    Log.i(TAG,"PRECAL_FIRST_VIDEO3250 state=RECORDING_COMPLETE next=FIL_OFF_BURST")
-                    takePhoto3250(firstVideoTrigger3250)
-                }
+                firstFilSequence3250=false
+                autoArmed3250=false
+                Log.i(TAG,"PRECAL_FIRST_FIL3250 state=STABLE next=FIL_OFF_BURST")
+                takePhoto3250(firstFilTrigger3250)
                 return
             }
             val now3250 = SystemClock.uptimeMillis()
@@ -416,7 +403,7 @@ class StillCaptureActivity : ComponentActivity() {
         setupSweepUi3250()
 
         tvHint.text = getString(R.string.capture_precal_frame_sheet_free)
-        Log.i(TAG, "PRECAL_GUIDE_POLICY3250 revision=20261104_PHYSICAL_RADIUS_400MM_FRONT_FLASH_ON_V4 " +
+        Log.i(TAG, "PRECAL_GUIDE_POLICY3250 revision=FIL_XY_SHARED_SWEEP_20MM " +
             "nominalMm=$TARGET_CAPTURE_DISTANCE_MM3250 " +
             "roiHough=true autoshot=true manualFilOff=true manualFrontOn=true " +
             "photoGeometryGate=REQUIRED filOffShots=5 filOffDelayMs=180 "+
@@ -433,9 +420,9 @@ class StillCaptureActivity : ComponentActivity() {
                 Log.i(TAG, "PRECAL_DUAL_BURST3250 manualFrontRequested=true " +
                     "guideReady=$captureReady3250 photoGeometryGate=REQUIRED")
                 captureFrontAfterAlignment3250("MANUAL_UNGATED_A4_FRONT")
-            } else if(firstVideoSequence3250) {
-                firstVideoTrigger3250="MANUAL_JUGOPREX_GUIDE_READY"
-            } else armFirstVideo3250("MANUAL_JUGOPREX_GUIDE_READY")
+            } else if(firstFilSequence3250) {
+                firstFilTrigger3250="MANUAL_JUGOPREX_GUIDE_READY"
+            } else armFirstFil3250("MANUAL_JUGOPREX_GUIDE_READY")
         }
 
         overlay.bringToFront()
@@ -475,10 +462,9 @@ class StillCaptureActivity : ComponentActivity() {
             }
         }
         cancelAutoShot3250()
-        approachBuffer3250.clear3250()
         if(pendingFilForFront3250==null&&!captureBusy3250){
             captureReady3250=false;readyFrames3250=0;lostFrames3250=0
-            autoArmed3250=true;firstVideoLastReadyMs3250=0L
+            autoArmed3250=true;firstFilLastReadyMs3250=0L
         }
         super.onPause()
     }
@@ -493,8 +479,7 @@ class StillCaptureActivity : ComponentActivity() {
 
     private fun cancelAutoShot3250() {
         tvHint.removeCallbacks(autoShotRunnable3250)
-        firstVideoRecording3250=false
-        firstVideoSequence3250=false
+        firstFilSequence3250=false
         if(pendingFilForFront3250==null)overlay.cancelCountdown3250()
     }
 
@@ -569,17 +554,15 @@ class StillCaptureActivity : ComponentActivity() {
         if (btnCapturar.isEnabled != enabled3250) btnCapturar.isEnabled = enabled3250
     }
 
-    private fun armFirstVideo3250(trigger:String){
-        if(firstVideoSequence3250||!captureReady3250||readyFrames3250<2||captureBusy3250||retryPending3250)return
-        approachBuffer3250.clear3250()
-        firstVideoTrigger3250=trigger
-        firstVideoSequence3250=true
-        firstVideoRecording3250=false
+    private fun armFirstFil3250(trigger:String){
+        if(firstFilSequence3250||!captureReady3250||readyFrames3250<2||captureBusy3250||retryPending3250)return
+        firstFilTrigger3250=trigger
+        firstFilSequence3250=true
         autoArmed3250=true
         tvHint.setText(R.string.capture_auto_hint)
         tvHint.postDelayed(autoShotRunnable3250,1000L)
         overlay.startCountdown3250(1000L)
-        Log.i(TAG,"PRECAL_FIRST_VIDEO3250 state=WAIT_STABLE durationMs=1000")
+        Log.i(TAG,"PRECAL_FIRST_FIL3250 state=WAIT_STABLE durationMs=1000")
     }
 
     private fun handleJugoprexFirstGuideReady3250(rawReady3250:Boolean) {
@@ -587,16 +570,15 @@ class StillCaptureActivity : ComponentActivity() {
         if(rawReady3250) {
             readyFrames3250++
             lostFrames3250=0
-            firstVideoLastReadyMs3250=SystemClock.uptimeMillis()
+            firstFilLastReadyMs3250=SystemClock.uptimeMillis()
         } else {
             lostFrames3250++
             readyFrames3250=0
-            firstVideoLastReadyMs3250=0L
-            // Never carry a recording across a lost alignment.
-            if(firstVideoSequence3250){
+            firstFilLastReadyMs3250=0L
+            // Restart the stability timer after any lost alignment.
+            if(firstFilSequence3250){
                 cancelAutoShot3250()
-                approachBuffer3250.clear3250()
-                Log.i(TAG,"PRECAL_FIRST_VIDEO3250 state=RESET reason=GUIDE_LOST")
+                Log.i(TAG,"PRECAL_FIRST_FIL3250 state=RESET reason=GUIDE_LOST")
             }
         }
         val stable3250=when {
@@ -615,8 +597,8 @@ class StillCaptureActivity : ComponentActivity() {
             cancelAutoShot3250()
             if(!stable3250)autoArmed3250=true
         }
-        if(rawReady3250&&readyFrames3250>=2&&captureReady3250&&autoArmed3250&&!firstVideoSequence3250)
-            armFirstVideo3250("AUTO_JUGOPREX_A4")
+        if(rawReady3250&&readyFrames3250>=2&&captureReady3250&&autoArmed3250&&!firstFilSequence3250)
+            armFirstFil3250("AUTO_JUGOPREX_A4")
         btnCapturar.isEnabled=captureReady3250 && imageCapture!=null
     }
 
@@ -770,16 +752,8 @@ class StillCaptureActivity : ComponentActivity() {
                     shouldAnalyze3250 = { !captureBusy3250 && !retryPending3250 },
                     isJugoprexFirstStage3250 = { pendingFilForFront3250==null },
                     isPrecalSweepActive3250 = { precalVideo3dPending3250 },
-                    onApproachCircle3250 = { image3250, circle3250 ->
-                        if(firstVideoRecording3250&&!captureBusy3250&&!retryPending3250&&pendingFilForFront3250==null){
-                            cameraGeometryCapture3250?.takeIf{it.validIntrinsics3250&&abs(it.skewPx3250)<1e-6&&abs(zoomRatio-1f)<1e-4f}?.let{k->
-                                runCatching{approachBuffer3250.offer3250(image3250,k.fxPx3250,k.fyPx3250,k.cxPx3250,k.cyPx3250,
-                                    circle3250.x3250.toDouble(),circle3250.y3250.toDouble(),circle3250.r3250.toDouble())}
-                                    .onFailure{Log.w(TAG,"PRECAL_APPROACH_BUFFER3250",it)}
-                            }
-                        }
-                    },
-                    onVideoFrame3250 = { image3250 ->
+                    onVideoFrame3250 = video@{ image3250 ->
+                        if(!precalVideo3dPending3250)return@video
                         val sensor3250=cameraGeometryCapture3250?.takeIf {
                             it.validIntrinsics3250 && kotlin.math.abs(it.skewPx3250)<1e-6 &&
                                 kotlin.math.abs(zoomRatio-1f)<1e-4f
@@ -995,6 +969,13 @@ class StillCaptureActivity : ComponentActivity() {
         runCaptureGroup3250(capture, "fil_off") { filSelected3250 ->
             if (isDestroyed || isFinishing) return@runCaptureGroup3250
             if (filSelected3250 == null) return@runCaptureGroup3250
+            if(filSelected3250.staticFil3250==null) {
+                val message=if(filSelected3250.filMetrics3250?.reasonIfInvalid=="lighting_error")
+                    R.string.capture_lighting_error_3250 else R.string.capture_trace_failed
+                releaseSelected3250(filSelected3250,deleteSource3250=true)
+                showCaptureRetry3250(message,"FIL_800_XY_REQUIRED_BEFORE_SWEEP")
+                return@runCaptureGroup3250
+            }
             pendingFilForFront3250 = filSelected3250
             armIndependentFrontCapture3250("FIL_OFF_SELECTED")
         }
@@ -1130,7 +1111,7 @@ class StillCaptureActivity : ComponentActivity() {
                 update3250.geometricValid3250&&update3250.progress3250>=1f ->
                     "Detené el desplazamiento. Mantené el teléfono quieto para confirmar."
                 update3250.geometricValid3250 ->
-                    "Deslizá lentamente el teléfono hacia un solo lado, sin girarlo. "+
+                    "Deslizá 20 mm hacia un lado sin girar. Mantené visibles la demolens y el armazón. "+
                         "%.0f %% del desplazamiento".format(update3250.progress3250*100)
                 else -> update3250.message3250
             }
@@ -1218,13 +1199,14 @@ class StillCaptureActivity : ComponentActivity() {
                                 lateralAudit3250.put("minStoredFramesMet",
                                     session3250.frames3250.size>=minPrecalVideo3dFrames3250)
                                 session3250.precalGuidanceAudit3250=lateralAudit3250
+                                session3250.precalStaticFil3250=filSelected3250.staticFil3250
                                 precalVideo3dPendingExport3250=session3250
                                 finishSweepUi3250(lateralAudit3250.optBoolean("guidanceCompleted",false)&&
                                     lateralAudit3250.optBoolean("minStoredFramesMet",false),session3250.frames3250.size)
                                 overlay.clearLateralMotionGuide3250()
                                 Log.i("VIDEO3D_CONTROL3250","stage=PRECAL_GUIDED_MOTION_DONE "+
                                     "success="+lateralAudit3250.optBoolean("guidanceCompleted")+
-                                    " maxMm="+lateralAudit3250.optDouble("maximumVerifiedRightTranslationMm"))
+                                    " maxMm="+lateralAudit3250.optDouble("maximumVerifiedLateralTranslationMm"))
                                 precalVideo3dTorch3250.finish3250(
                                     onOff3250={
                                         hideSweep3250()
@@ -1239,12 +1221,12 @@ class StillCaptureActivity : ComponentActivity() {
                                             }
                                             resetCaptureGuide3250(true)
                                             tvHint.text=if(!lateralAudit3250.optBoolean("guidanceCompleted",false))
-                                                "Barrido corto incompleto: desplazá 10 mm sin perder el A4"
+                                                "Barrido incompleto. Deslizá 20 mm con la demolens y el armazón a la vista."
                                                 else "Captura incompleta: menos de 15 fotogramas reales"
                                             Log.w("VIDEO3D_CONTROL3250",
                                                 "stage=PRECAL_SWEEP_NOT_ACCEPTED reason="+
                                                     lateralAudit3250.optString("lastReason")+
-                                                    " maxMm="+lateralAudit3250.optDouble("maximumVerifiedRightTranslationMm"))
+                                                    " maxMm="+lateralAudit3250.optDouble("maximumVerifiedLateralTranslationMm"))
                                         } else if(isFinishing||isDestroyed||imageCapture==null) {
                                             precalVideo3dPendingExport3250?.let {
                                                 precalVideo3dPendingExport3250=null
@@ -1336,15 +1318,11 @@ class StillCaptureActivity : ComponentActivity() {
             capture.flashMode = ImageCapture.FLASH_MODE_OFF
             if (isDestroyed || isFinishing) return@runCaptureGroup3250
             if (frontSelected3250 == null) {
-                // This experiment has no matching valid front photo. Export
-                // the captured video with A explicitly absent (not invented).
-                precalVideo3dPendingExport3250?.let { pending3250 ->
-                    precalVideo3dPendingExport3250=null
-                    Log.w("VIDEO3D_CONTROL3250",
-                        "stage=PRECAL_ABC_NO_FRONT widthA=UNAVAILABLE")
-                    Video3dControlledWindow3250.exportAsync3250(this,pending3250)
-                }
-                // Retain the FIL and wait for an explicit retry of the flash-on stage.
+                // Reacquire the RGB still only. Both depth paths retain the
+                // same accepted sweep until export or interruption.
+                precalVideo3dReadyForStill3250=precalVideo3dPendingExport3250!=null
+                Log.w("VIDEO3D_CONTROL3250",
+                    "stage=FRONT_RETRY sweepRetained=${precalVideo3dReadyForStill3250}")
                 showCaptureRetry3250(R.string.capture_precal_front_geometry_invalid,
                     "FRONT_GEOMETRY_REJECTED")
                 return@runCaptureGroup3250
@@ -1373,8 +1351,7 @@ class StillCaptureActivity : ComponentActivity() {
         group3250: String,
         onSelected3250: (PrecalBurst3250.Selected3250?) -> Unit
     ) {
-        // Experimental depth of the loose demolens is evaluated before FRONT capture.
-        // The five existing FIL_OFF JPEGs and calibrated poses are reused; no extra shots.
+        // Retain only the chosen XY trace and its calibration for the shared sweep.
         val archiveBurst3250 = group3250 == "fil_off"
         val filCameraId3250 = cameraId
         val filZoom3250 = zoomRatio
@@ -1385,7 +1362,6 @@ class StillCaptureActivity : ComponentActivity() {
             callbackExecutor3250 = exec,
             bgExecutor3250 = bgExec,
 
-            approachFrames3250 = if(group3250=="fil_off")approachBuffer3250.take3250() else emptyList(),
             cfg3250 = PrecalBurst3250.Config3250(
                 maxShots3250 = if(group3250=="fil_off")5 else 3,
                 delayMs3250 = if(group3250=="fil_off")180L else 0L,
@@ -3029,7 +3005,6 @@ private class Guide75Analyzer(
     private val isJugoprexFirstStage3250: () -> Boolean,
     private val isPrecalSweepActive3250: () -> Boolean,
     private val onVideoFrame3250: (ImageProxy) -> Unit,
-    private val onApproachCircle3250: (ImageProxy,JugoprexFirstCaptureGuide3250.Circle3250) -> Unit,
     private val onReady3250: (Boolean) -> Unit
 ) : ImageAnalysis.Analyzer {
 
@@ -3080,7 +3055,6 @@ private class Guide75Analyzer(
                 // pixels; only the sensor-to-preview mapping is delegated
                 // to DNPxIA because its view aspect ratio is different.
                 val observed3250=JugoprexFirstCaptureGuide3250.observe3250(image)
-                if(observed3250!=null)onApproachCircle3250(image,observed3250)
                 val rawToSensor3250=Matrix()
                 val w3250=image.width
                 val h3250=image.height

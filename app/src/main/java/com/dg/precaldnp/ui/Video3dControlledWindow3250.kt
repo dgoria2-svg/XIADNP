@@ -461,7 +461,8 @@ internal class Video3dControlledWindow3250(private val stage3250: String) {
         @Volatile var precalRgbEvidenceMask3250:PrecalRgbEvidenceMask3250?=null,
         val imu3250:Video3dImuCapture3250.Snapshot?=null,
         @Volatile var faceRimTemplate3250:FaceVideoRimMatch3250.Template3250?=null,
-        @Volatile var facePhotoAnchor3250:FaceVideoPhotoAnchor3250.Reference?=null
+        @Volatile var facePhotoAnchor3250:FaceVideoPhotoAnchor3250.Reference?=null,
+        @Volatile var precalStaticFil3250:PrecalBurst3250.StaticFil3250?=null
     )
     data class PrecalRgbEvidenceMask3250(
         val pixels3250:ByteArray,
@@ -569,7 +570,7 @@ internal class Video3dControlledWindow3250(private val stage3250: String) {
         synchronized(lock3250) {
             if(!running3250 || now3250-started3250>
                 (if(stage3250=="PRECAL")PrecalLateralMotionGuide3250.MAX_WINDOW_MS3250 else DURATION_MS3250) ||
-                captured3250.size >= (if(stage3250=="PRECAL")MAX_PRECAL_FRAMES3250 else MAX_FRAMES3250))return
+                (stage3250!="PRECAL" && captured3250.size>=MAX_FRAMES3250))return
             // Cover the ENTIRE operator-guided interval without retaining every
             // 30-60fps YUV frame in memory on low-end Android devices.
             if(stage3250=="PRECAL" && captured3250.lastOrNull()?.let {
@@ -671,6 +672,14 @@ internal class Video3dControlledWindow3250(private val stage3250: String) {
                 OrientedIntrinsics3250(
                     k3250.fx3250*kx3250,k3250.fy3250*ky3250,
                     k3250.cx3250*kx3250,k3250.cy3250*ky3250)
+            }
+            // At 200 ms the old cap froze live guidance after 4.6 s of the 8 s window.
+            // Preserve startup, first usable view and both ends of the traversal.
+            if(stage3250=="PRECAL" && captured3250.size>=MAX_PRECAL_FRAMES3250) {
+                val drop=(2 until captured3250.lastIndex).minByOrNull { i ->
+                    captured3250[i+1].uptimeMs3250-captured3250[i-1].uptimeMs3250
+                } ?: return
+                captured3250.removeAt(drop)
             }
             captured3250+=Frame3250(now3250,image3250.imageInfo.timestamp,
                 reducedW3250,reducedH3250,image3250.imageInfo.rotationDegrees,
