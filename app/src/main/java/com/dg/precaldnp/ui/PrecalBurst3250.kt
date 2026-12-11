@@ -122,6 +122,7 @@ object PrecalBurst3250 {
         archiveSessionMetadata3250: JSONObject? = null,
         onShotsTaken3250: (() -> Unit)? = null,
         filTraceProvider3250: ((TemplateGeometryResult3250) -> PrecalMetrics?)? = null,
+        approachFrames3250: List<PrecalApproachFrames3250.Frame3250> = emptyList(),
 
         onDone3250: (Result3250) -> Unit
     ) {
@@ -137,6 +138,7 @@ object PrecalBurst3250 {
             archiveSessionMetadata3250 = archiveSessionMetadata3250,
             onShotsTaken3250 = onShotsTaken3250,
             filTraceProvider3250 = filTraceProvider3250,
+            approachFrames3250 = approachFrames3250,
             onDone3250 = onDone3250
         ).start3250()
     }
@@ -156,6 +158,7 @@ object PrecalBurst3250 {
         private val archiveSessionMetadata3250: JSONObject?,
         private val onShotsTaken3250: (() -> Unit)?,
         private val filTraceProvider3250: ((TemplateGeometryResult3250) -> PrecalMetrics?)?,
+        private val approachFrames3250: List<PrecalApproachFrames3250.Frame3250>,
 
         private val onDone3250: (Result3250) -> Unit
     ) {
@@ -797,12 +800,45 @@ object PrecalBurst3250 {
                     }
                 } else null
                 val extraFiles3250 = linkedMapOf<String, File>()
+                val approachAudit3250 = JSONArray()
                 val grid3250 = if(cfg3250.captureGroup3250=="fil_off" && selected3250!=null) {
                     val shot=selected3250.shot3250
                     if(shot.file3250.isFile) extraFiles3250["demolens/winner_original.jpg"]=shot.file3250
                     runCatching {
-                        PrecalBurstParallax3250.save3250(checkNotNull(depth3250),auditRows3250,
-                            binaryFrames3250,checkNotNull(shot.file3250.parentFile),extraFiles3250)
+                        val dir=checkNotNull(shot.file3250.parentFile)
+                        val combinedRows=LinkedHashMap(auditRows3250)
+                        val combinedFiles=ArrayList(binaryFrames3250)
+                        for((n,frame) in approachFrames3250.withIndex()){
+                            val index=100+n
+                            val row=frame.metadata3250().put("index",index)
+                            approachAudit3250.put(row)
+                            runCatching {
+                                val bitmap=frame.bitmap3250()
+                                try {
+                                    val geometry=com.dg.precaldnp.vision.JugoprexFirstCaptureRectifier3250.rectify(bitmap)
+                                    try{
+                                        check(geometry.ok){"APPROACH_GEOMETRY_REJECTED"}
+                                        val audit=PrecalBurstAudit3250.geometry3250(geometry)
+                                        row.put("geometry",audit)
+                                        val work=PrecalBinaryArchive3250.rectify3250(bitmap,audit)
+                                        val file=File(dir,"approach_"+index+".png")
+                                        PrecalBinaryArchive3250.write3250(work,file)
+                                        val entry="demolens/"+file.name
+                                        extraFiles3250[entry]=file
+                                        row.put("work_area",work.metadata3250)
+                                            .put("binary",entry).put("status","BINARY_READY")
+                                            .put("pose",JSONObject().put("camera_matrix_decoded_row_major",JSONArray(frame.k.toList())))
+                                        combinedRows[index]=row
+                                        combinedFiles.add(PrecalBurstZip3250.Frame3250(index,file))
+                                    }finally{
+                                        geometry.rectifiedBitmap?.recycle()
+                                        geometry.homography?.release()
+                                    }
+                                }finally{bitmap.recycle()}
+                            }.onFailure{row.put("status","REJECTED").put("reason",it.message?:it.javaClass.simpleName)}
+                        }
+                        PrecalBurstParallax3250.save3250(checkNotNull(depth3250),combinedRows,
+                            combinedFiles,dir,extraFiles3250)
                     }.getOrElse {
                         Log.w(TAG,"PRECAL_BURST_PARALLAX3250 failed",it)
                         JSONObject().put("status","BURST_PARALLAX_EXPORT_FAILED")
@@ -815,6 +851,8 @@ object PrecalBurst3250 {
                 val manifest3250 = JSONObject()
                     .put("demolens_grid",grid3250 ?: JSONObject.NULL)
                     .put("demolens_depth",depth3250 ?: JSONObject.NULL)
+                    .put("approach_frames",approachAudit3250)
+                    .put("approach_buffer_count",approachFrames3250.size)
                     .put("schema_version", 4)
                     .put("archive_content", "expanded_rectified_binary_pngs_and_optional_fil_winner_diagnostics")
                     .put("binary_count", binaryFrames3250.size)
