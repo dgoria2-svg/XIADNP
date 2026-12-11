@@ -244,10 +244,12 @@ object PrecalBurstParallax3250 {
         return if(disc>=0&&qb+sqrt(disc)>0)-2*qc/(qb+sqrt(disc))else Double.NaN
     }
     fun save3250(depth:JSONObject,rows:Map<Int,JSONObject>,files:List<PrecalBurstZip3250.Frame3250>,
-        directory:File,entries:MutableMap<String,File>):JSONObject{
+        directory:File,entries:MutableMap<String,File>,
+        photoDepth:JSONObject?=null,photoRow:JSONObject?=null):JSONObject{
         val started=SystemClock.elapsedRealtime()
         val report=JSONObject().put("authority",false).put("measured_z_count",0)
-            .put("method","BURST_PAPER_HOMOGRAPHY_NORMAL_PROFILE_PARALLAX")
+            .put("method","VIDEO_ONLY_GRAY_PAPER_HOMOGRAPHY_NORMAL_PROFILE_PARALLAX")
+            .put("photo_used_for_z",false)
             .put("inference_count",0).put("source_binary_count",files.size)
             .put("source_still_count",files.count{it.index3250<100})
             .put("source_approach_count",files.count{it.index3250>=100})
@@ -259,6 +261,7 @@ object PrecalBurstParallax3250 {
             save("burst_parallax.json",report.toString(2));return report
         }
         if(depth.optInt("point_count")!=800)return finish("FIL_800_REQUIRED")
+        check(files.all{it.index3250>=100}){"VIDEO_ONLY_REQUIRED"}
         val wi=depth.getInt("winner_index")
         val wr=rows[wi]?:return finish("WINNER_ROW_MISSING")
         val wf=files.firstOrNull{it.index3250==wi}?:return finish("WINNER_BINARY_MISSING")
@@ -363,7 +366,7 @@ object PrecalBurstParallax3250 {
                 csv.appendLine(listOf(i,fmt(p.x),fmt(p.y),fmt(z.z),fmt(z.xyz?.x?:Double.NaN),
                     fmt(z.xyz?.y?:Double.NaN),fmt(z.sigma),fmt(z.rms),z.support,z.status).joinToString(","))
             }
-            save("FIL800_XYZ_parallax.csv",csv.toString());save("FIL800_parallax_observations.csv",observations.toString())
+            save("VIDEO_FIL800_XYZ_parallax.csv",csv.toString());save("VIDEO_FIL800_parallax_observations.csv",observations.toString())
             val candidates=samples.filter{it.h.status=="EXPERIMENTAL_Z_CANDIDATE"}
             val all=samples.filter{it.h.z.isFinite()}
             val statusCounts=JSONObject()
@@ -437,6 +440,79 @@ object PrecalBurstParallax3250 {
                     .put("base_diopters_index_1_530",530*surface.k)
                     .put("sagitta_d52_mm",finite(sag(676.0,surface.k)))
                     .put("cusp_xyz_mm",V(surface.center.x,surface.center.y,surface.a).json()))
+            }
+            // Transfer only AFTER the video solution. The JPEG never enters
+            // registration, height estimation, or the sphere fit. The marker
+            // target canvas is shared, so map the physical video points to the
+            // photo's paper rays, not to equal array indices.
+            if(photoDepth!=null&&photoRow!=null){
+                val transfer=JSONObject()
+                report.put("photo_transfer",transfer)
+                runCatching {
+                    check(photoDepth.optInt("point_count")==800){"PHOTO_FIL_REQUIRED"}
+                    val pg=photoRow.getJSONObject("geometry")
+                    val vg=wr.getJSONObject("geometry")
+                    val pm=pg.getJSONArray("markers_target_px")
+                    val vm=vg.getJSONArray("markers_target_px")
+                    check(pm.length()==4&&vm.length()==4){"COMMON_MARKERS_REQUIRED"}
+                    val markerDelta=(0 until 4).maxOf{i->
+                        val a0=pm.getJSONArray(i);val b0=vm.getJSONArray(i)
+                        hypot(a0.getDouble(0)-b0.getDouble(0),a0.getDouble(1)-b0.getDouble(1))
+                    }
+                    check(markerDelta<=0.1){"COMMON_TARGET_CANVAS_MISMATCH"}
+                    val pc=photoDepth.getJSONArray("circle_center_rectified_px")
+                    val po=photoRow.getJSONObject("work_area").getJSONArray("origin_in_measurement_rectified_px")
+                    val photoPpm=photoDepth.getDouble("px_per_mm")
+                    val centerDelta=hypot(pc.getDouble(0)-c.getDouble(0),pc.getDouble(1)-c.getDouble(1))/ppm
+                    val scaleDelta=abs(photoPpm/ppm-1)
+                    transfer.put("paper_circle_center_difference_mm",centerDelta)
+                        .put("paper_scale_relative_difference",scaleDelta)
+                        .put("marker_target_delta_px",markerDelta)
+                    check(centerDelta<=1.0&&scaleDelta<=0.02){"VIDEO_PHOTO_PAPER_CALIBRATION_MISMATCH"}
+                    val photoOrigin=V(c.getDouble(0)-po.getDouble(0),c.getDouble(1)-po.getDouble(1))
+                    val cp=camera(photoRow,eye,photoOrigin,ppm).center
+                    transfer.put("photo_camera_in_video_coordinates_mm",cp.json())
+                    val pp=photoDepth.getJSONArray("points")
+                    val photoPoints=List(800){i->val q=pp.getJSONObject(i)
+                        V((q.getDouble("rectified_x_px")-c.getDouble(0))/ppm,
+                            (q.getDouble("rectified_y_px")-c.getDouble(1))/ppm)}
+                    data class Projected(val sample:Sample,val q:V)
+                    val projected=candidates.mapNotNull{sample->
+                        val xyz=sample.h.xyz!!
+                        if(xyz.z>=cp.z-1)return@mapNotNull null
+                        Projected(sample,V((cp.z*xyz.x-cp.x*xyz.z)/(cp.z-xyz.z),
+                            (cp.z*xyz.y-cp.y*xyz.z)/(cp.z-xyz.z)))
+                    }
+                    val matched=photoPoints.map{p->
+                        projected.minByOrNull{(it.q-p).norm()}?.takeIf{(it.q-p).norm()<=0.40}
+                    }
+                    val support=matched.count{it!=null}
+                    val distinct=matched.mapNotNull{it?.sample?.index}.toSet().size
+                    val sectorCounts=(0 until 8).map{i->matched.subList(i*100,(i+1)*100).count{it!=null}}
+                    val sphereTransfer=surface!=null&&support>=400&&distinct>=250&&sectorCounts.all{it>=20}
+                    val out=StringBuilder("index,r_original_mm,x_paper_mm,y_paper_mm,z_candidate_mm,video_index,match_mm,sigma_z_mm,z_sphere_mm,x_corrected_mm,y_corrected_mm,status\n")
+                    for(i in photoPoints.indices){
+                        val q=pp.getJSONObject(i);val p=photoPoints[i];val m=matched[i]
+                        val z=m?.sample?.h?.z?:Double.NaN
+                        val hz=if(sphereTransfer)sphereZ(p,cp,surface!!)else Double.NaN
+                        val validHz=hz.isFinite()&&hz>=0&&hz<cp.z
+                        val x=if(validHz)p.x+(cp.x-p.x)*hz/cp.z else Double.NaN
+                        val y=if(validHz)p.y+(cp.y-p.y)*hz/cp.z else Double.NaN
+                        // Map back into the original photo paper-coordinate units.
+                        val xo=(c.getDouble(0)+x*ppm-pc.getDouble(0))/photoPpm
+                        val yo=(c.getDouble(1)+y*ppm-pc.getDouble(1))/photoPpm
+                        val state=if(validHz)"SPHERE_INFERRED" else if(m!=null)"VIDEO_Z_CANDIDATE" else "UNOBSERVED"
+                        out.appendLine(listOf(i,fmt(q.getDouble("r_mm")),fmt(q.getDouble("paper_x_mm")),
+                            fmt(q.getDouble("paper_y_mm")),fmt(z),m?.sample?.index?.toString()?:"",
+                            fmt(if(m!=null)(m.q-p).norm()else Double.NaN),fmt(m?.sample?.h?.sigma?:Double.NaN),
+                            fmt(if(validHz)hz else Double.NaN),fmt(xo),fmt(yo),state).joinToString(","))
+                    }
+                    save("FIL800_XYZ_video_transfer.csv",out.toString())
+                    transfer.put("status",if(sphereTransfer)"SPHERE_TRANSFER_EXPERIMENTAL" else if(support>0)"CANDIDATES_ONLY" else "NO_MATCHED_Z")
+                        .put("matched_photo_points",support).put("distinct_video_points",distinct)
+                        .put("sector_counts",JSONArray(sectorCounts)).put("sphere_transfer",sphereTransfer)
+                        .put("max_match_distance_mm",0.40)
+                }.onFailure{transfer.put("status","TRANSFER_REJECTED").put("reason",it.message?:it.javaClass.simpleName)}
             }
             return finish(if(surface!=null)"SPHERE_EXPERIMENTAL_NOT_VALIDATED" else if(candidates.isEmpty())
                 "Z_UNRESOLVED" else "PERIMETER_CANDIDATES_ONLY")
