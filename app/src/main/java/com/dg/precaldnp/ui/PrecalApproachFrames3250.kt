@@ -15,7 +15,8 @@ import kotlin.math.max
  */
 class PrecalApproachFrames3250 {
     data class Frame3250(val timestampNs:Long,val arrivalMs:Long,val width:Int,val height:Int,
-        val gray:ByteArray,val k:DoubleArray,val sourceWidth:Int,val sourceHeight:Int,val rotation:Int) {
+        val gray:ByteArray,val k:DoubleArray,val sourceWidth:Int,val sourceHeight:Int,val rotation:Int,
+        val guideCircleX:Double,val guideCircleY:Double,val guideCircleR:Double) {
         fun bitmap3250():Bitmap {
             val pixels=IntArray(gray.size){i->val v=gray[i].toInt() and 255
                 (0xff shl 24) or (v shl 16) or (v shl 8) or v}
@@ -27,18 +28,20 @@ class PrecalApproachFrames3250 {
             .put("rotation_degrees",rotation).put("decoded_width_px",width).put("decoded_height_px",height)
             .put("camera_matrix_decoded_row_major",JSONArray(k.toList()))
             .put("intrinsics_source","CAMERAX_SENSOR_TO_BUFFER_TRANSFORM")
+            .put("guide_circle_oriented_px",JSONArray().put(guideCircleX).put(guideCircleY).put(guideCircleR))
     }
     private val frames=ArrayDeque<Frame3250>()
     private var lastMs=0L
     @Synchronized fun clear3250(){frames.clear();lastMs=0L}
     @Synchronized fun take3250():List<Frame3250>{
         val now=SystemClock.elapsedRealtime()
-        val result=frames.filter{now-it.arrivalMs in 0L..2500L}
+        val result=frames.filter{now-it.arrivalMs in 0L..8000L}
         clear3250();return result
     }
-    @Synchronized fun offer3250(image:ImageProxy,fx:Double,fy:Double,cx:Double,cy:Double){
+    @Synchronized fun offer3250(image:ImageProxy,fx:Double,fy:Double,cx:Double,cy:Double,
+        circleX:Double,circleY:Double,circleR:Double){
         val now=SystemClock.elapsedRealtime()
-        if(now-lastMs<350L)return
+        if(now-lastMs<250L)return
         val w=image.width;val h=image.height
         if(minOf(w,h)<720||w.toLong()*h>4_000_000L)return
         val rot=image.imageInfo.rotationDegrees
@@ -66,6 +69,13 @@ class PrecalApproachFrames3250 {
         val ow=if(rot==90||rot==270)h else w
         val oh=if(rot==90||rot==270)w else h
         if(c.first !in 0.0..ow.toDouble()||c.second !in 0.0..oh.toDouble())return
+        val guide=orient(circleX,circleY)
+        if(!circleR.isFinite()||circleR<60||guide.first-circleR<4||guide.second-circleR<4||
+            guide.first+circleR>=ow-4||guide.second+circleR>=oh-4)return
+        val previous=frames.lastOrNull()
+        val diverse=previous==null||hypot(guide.first-previous.guideCircleX,guide.second-previous.guideCircleY)>=8||
+            abs(circleR-previous.guideCircleR)>=3
+        if(!diverse&&now-lastMs<900L)return
         val plane=image.planes.firstOrNull()?:return
         val buffer=plane.buffer.duplicate();val base=buffer.position()
         val rs=plane.rowStride;val ps=plane.pixelStride
@@ -84,8 +94,17 @@ class PrecalApproachFrames3250 {
             }
         }
         val k=doubleArrayOf(fX,0.0,c.first,0.0,fY,c.second,0.0,0.0,1.0)
-        frames.addLast(Frame3250(image.imageInfo.timestamp,now,ow,oh,gray,k,w,h,rot))
+        frames.addLast(Frame3250(image.imageInfo.timestamp,now,ow,oh,gray,k,w,h,rot,guide.first,guide.second,circleR))
         lastMs=now
-        while(frames.size>6||now-frames.first().arrivalMs>2500L)frames.removeFirst()
+        while(frames.isNotEmpty()&&now-frames.first().arrivalMs>8000L)frames.removeFirst()
+        // Preserve geometrically distinct views rather than just the most recent.
+        // Keep both ends of the trajectory; evict the most redundant interior.
+        while(frames.size>12){
+            val q=frames.toList()
+            fun dist(a:Frame3250,b:Frame3250)=hypot(hypot(a.guideCircleX-b.guideCircleX,
+                a.guideCircleY-b.guideCircleY),2*(a.guideCircleR-b.guideCircleR))
+            val i=(1 until q.lastIndex).minByOrNull{j->q.indices.filter{it!=j}.minOf{k->dist(q[j],q[k])}}!!
+            frames.removeAt(i)
+        }
     }
 }
