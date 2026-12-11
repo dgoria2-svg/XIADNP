@@ -123,6 +123,7 @@ class StillCaptureActivity : ComponentActivity() {
     // Controlled PRECAL video: A4 metric plane remains the reference.
     // No change to the physical FIL, original JPEG, or optical measurement.
     private val precalVideo3dWindow3250=Video3dControlledWindow3250("PRECAL")
+    private val approachBuffer3250=PrecalApproachFrames3250()
     private val precalLateralMotion3250=PrecalLateralMotionGuide3250()
     private val precalVideo3dTorch3250 by lazy(LazyThreadSafetyMode.NONE) {
         Video3dTorchGuard3250("PRECAL",tvHint)
@@ -725,6 +726,13 @@ class StillCaptureActivity : ComponentActivity() {
                                 it.fxPx3250,it.fyPx3250,it.cxPx3250,it.cyPx3250)
                         }
                         precalVideo3dWindow3250.offer3250(image3250,sensor3250)
+                         if(pendingFilForFront3250==null&&!captureBusy3250&&!retryPending3250&&
+                             !precalVideo3dPending3250&&sensor3250!=null){
+                             cameraGeometryCapture3250?.let { k ->
+                                 runCatching { approachBuffer3250.offer3250(image3250,k.fxPx3250,k.fyPx3250,k.cxPx3250,k.cyPx3250) }
+                                     .onFailure { Log.w(TAG,"PRECAL_APPROACH_BUFFER3250",it) }
+                             }
+                         }
                         if(precalVideo3dPending3250) {
                             if(!precalVideo3dGuideComplete3250) {
                                 precalVideo3dWindow3250.latestPrecalFrameForGuide3250()?.let { frame3250 ->
@@ -1322,6 +1330,7 @@ class StillCaptureActivity : ComponentActivity() {
             callbackExecutor3250 = exec,
             bgExecutor3250 = bgExec,
 
+            approachFrames3250 = if(group3250=="fil_off")approachBuffer3250.take3250() else emptyList(),
             cfg3250 = PrecalBurst3250.Config3250(
                 maxShots3250 = if(group3250=="fil_off")5 else 3,
                 delayMs3250 = if(group3250=="fil_off")180L else 0L,
