@@ -966,7 +966,9 @@ class ResultsPrecalActivity : ComponentActivity() {
             ))
             append("\n")
             val missing3250=getString(R.string.results_value_unverified)
-            val nominalValue3250=physicalBridge3250?.nominalMm3250?.toString()
+            val nominalValue3250=frontalPrior3250?.frame00Bridge3250?.let{
+                String.format(resources.configuration.locales[0],"%.2f (2D)",it.openingMm)
+            }?:physicalBridge3250?.nominalMm3250?.toString()
                 ?:missing3250
             append(getString(R.string.results_line_bridge_nominal_fmt,
                 nominalValue3250))

@@ -191,7 +191,7 @@ internal class Video3dControlledWindow3250(private val stage3250: String) {
             val poses3250=JSONArray()
             for(p3250 in s3250.landmarks3250)poses3250.put(p3250.toJson3250())
             val pairs3250=JSONArray()
-            if(s3250.frames3250.size>=2) {
+            if(s3250.stage3250!="PRECAL" && s3250.frames3250.size>=2) {
                 val n3250=s3250.frames3250.size
                 pairs3250.put(trackMotion3250(s3250.frames3250.first(),s3250.frames3250[n3250/2]))
                 pairs3250.put(trackMotion3250(s3250.frames3250[n3250/2],s3250.frames3250.last()))
@@ -219,10 +219,11 @@ internal class Video3dControlledWindow3250(private val stage3250: String) {
                 .put("torchWarmupMs",120)
                 .put("torchRecordingWatchdogMs",if(s3250.stage3250=="PRECAL")3400 else 1400)
                 .put("torchOffConfirmationMayExceedWatchdogMs",true)
-                .put("flashStillAfterTorchOff",true)
+                .put("flashStillAfterTorchOff",s3250.stage3250!="PRECAL")
+                .put("frame00Front",s3250.precalFrontAudit3250?:JSONObject.NULL)
                 .put("imageEvidence","LOSSLESS_Y_PLUS_YUV_COLOR_JPEG")
                 .put("edgeEvidenceComputedPerFrame",true)
-                .put("edgeModel","CLAHE_SCHARR_GRADIENT_ORIENTATION_CANNY_40_85")
+                .put("edgeModel",if(s3250.stage3250=="PRECAL")"SOBEL_3X3_P998_A4_ONLY" else "CLAHE_SCHARR_GRADIENT_ORIENTATION_CANNY_40_85")
                 .put("requestedFps",30)
                 .put("deliveredFps",if(fps3250.isFinite())fps3250 else JSONObject.NULL)
                 .put("deliveredFrames",s3250.frames3250.size)
@@ -244,7 +245,7 @@ internal class Video3dControlledWindow3250(private val stage3250: String) {
                 .put("precalFilFlatWidthMm",s3250.precalFilFlatWidthMm3250
                     ?.takeIf{it.isFinite()&&it>0.0} ?: JSONObject.NULL)
                 .put("precalEvidencePrior",if(s3250.precalRgbEvidenceMask3250!=null)
-                    "EXACT_PRECAL_FRONT_RGB_SOURCE_MASK_A4_CROSSES" else "UNAVAILABLE_NO_3D")
+                    "PRECAL_FRAME00_RGB_SOURCE_MASK_A4_CROSSES" else "UNAVAILABLE_NO_3D")
                 .put("precalFilWidthSource",if(s3250.stage3250=="PRECAL")
                     "VALID_FLASH_OFF_FIL_BBOX_MM_OR_EXPLICITLY_ABSENT"
                     else JSONObject.NULL)
@@ -304,7 +305,7 @@ internal class Video3dControlledWindow3250(private val stage3250: String) {
                             // contours so this experiment can be audited
                             // externally without guessing any 2D registration.
                             val filGeometry3250=JSONObject()
-                                .put("method","FIL_OFF_SHAPE_FITTED_TO_FRONT_RGB")
+                                .put("method","FIL_OFF_SHAPE_FITTED_TO_FRAME00_RGB")
                                 .put("coordinateFrame","PRE_NORMALIZED_SOURCE_MASK_PX")
                                 .put("metricAnchor","LEFT_CROSS_72_5_230_MM")
                                 .put("pxPerMm",mask3250.pxPerMm3250.toDouble())
@@ -462,7 +463,8 @@ internal class Video3dControlledWindow3250(private val stage3250: String) {
         val imu3250:Video3dImuCapture3250.Snapshot?=null,
         @Volatile var faceRimTemplate3250:FaceVideoRimMatch3250.Template3250?=null,
         @Volatile var facePhotoAnchor3250:FaceVideoPhotoAnchor3250.Reference?=null,
-        @Volatile var precalStaticFil3250:PrecalBurst3250.StaticFil3250?=null
+        @Volatile var precalStaticFil3250:PrecalBurst3250.StaticFil3250?=null,
+        @Volatile var precalFrontAudit3250:JSONObject?=null
     )
     data class PrecalRgbEvidenceMask3250(
         val pixels3250:ByteArray,

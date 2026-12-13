@@ -46,7 +46,7 @@ object JugoprexFirstCaptureCoreEdgeMap3250 {
 
     private const val HIGHLIGHT_THRESHOLD_3250 = 245
 
-    fun buildFromGrayMat3250(gray3250: Mat): ByteArray {
+    fun buildFromGrayMat3250(gray3250: Mat, domain:ByteArray?=null): ByteArray {
         require(gray3250.type() == CvType.CV_8UC1) {
             "JugoprexFirstCaptureCoreEdgeMap3250 espera CV_8UC1, type=${gray3250.type()}"
         }
@@ -59,6 +59,7 @@ object JugoprexFirstCaptureCoreEdgeMap3250 {
             return ByteArray(n3250.coerceAtLeast(0))
         }
 
+        require(domain==null || domain.size==n3250)
         val grayU83250 = matToU83250(gray3250)
 
         val gxMap3250 = FloatArray(n3250)
@@ -81,6 +82,7 @@ object JugoprexFirstCaptureCoreEdgeMap3250 {
             for (x3250 in 1 until w3250 - 1) {
                 val i3250 = off3250 + x3250
 
+                if(domain!=null && domain[i3250].toInt()==0)continue
                 val p00 = grayAt3250(offUp3250 + x3250 - 1)
                 val p01 = grayAt3250(offUp3250 + x3250)
                 val p02 = grayAt3250(offUp3250 + x3250 + 1)

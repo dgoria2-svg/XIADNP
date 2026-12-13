@@ -2,8 +2,8 @@ package com.dg.precaldnp.ui
 
 import android.content.Context
 import android.graphics.Bitmap
-import android.graphics.ImageDecoder
-import android.net.Uri
+import com.dg.precaldnp.vision.PrecalFrame00Bridge3250
+import org.json.JSONObject
 import android.util.Log
 import androidx.core.content.FileProvider
 import com.dg.precaldnp.model.PrecalFrontalPrior3250
@@ -12,7 +12,6 @@ import com.dg.precaldnp.model.ShapeTraceResult
 import com.dg.precaldnp.vision.JugoprexFirstCaptureCoreEdgeMap3250
 import com.dg.precaldnp.vision.PrecalFrontMatch3250
 import com.dg.precaldnp.vision.PrecalBilateralReference3250
-import com.dg.precaldnp.vision.TemplateGeometryResult3250
 import org.opencv.core.CvType
 import org.opencv.core.Mat
 import org.opencv.imgproc.Imgproc
@@ -23,58 +22,17 @@ import kotlin.math.roundToInt
 
 /** Observed front, in the sheet's metric coordinates. No panto/wrap angles are invented here. */
 object PrecalFrontalPriorCapture3250 {
-    fun create3250(ctx3250: Context, sourceUri3250: Uri, geometry3250: TemplateGeometryResult3250,
-        trace3250: ShapeTraceResult,
-        onVideo3dMask3250: ((ByteArray,Int,Int,Float,Float,Float,List<List<FloatArray>>)->Unit)?=null
-    ): PrecalFrontalPrior3250? = runCatching {
+    internal fun fromFrame003250(ctx3250:Context,frame:PrecalVideoFront3250.Front,
+        trace3250:ShapeTraceResult,audit:JSONObject,
+        onVideo3dMask3250:(ByteArray,Int,Int,Float,Float,Float,List<List<FloatArray>>)->Unit
+    ):PrecalFrontalPrior3250 {
         require(trace3250.outlinePx.size>=32 && trace3250.pxPerMm.isFinite() && trace3250.pxPerMm>0)
-        val source3250=ImageDecoder.decodeBitmap(ImageDecoder.createSource(ctx3250.contentResolver,sourceUri3250)) {
-                decoder3250,_,_ ->
-            decoder3250.allocator=ImageDecoder.ALLOCATOR_SOFTWARE
-            decoder3250.setTargetSize(geometry3250.sourceWidthPx3250,geometry3250.sourceHeightPx3250)
-        }
-        val work3250=try {
-            require(source3250.width==geometry3250.sourceWidthPx3250 && source3250.height==geometry3250.sourceHeightPx3250)
-            PrecalBinaryArchive3250.rectify3250(source3250,PrecalBurstAudit3250.geometry3250(geometry3250))
-        } finally { source3250.recycle() }
-        val fullFrame3250 = work3250.metadata3250.optBoolean("frame_box_fully_observed",false)
-        val fraction3250 = work3250.metadata3250.optDouble("observed_fraction",Double.NaN)
-        Log.i("PRECAL_FRAME_COVERAGE3250",
-            "frameBoxFullyObserved=$fullFrame3250 " +
-            "observedFraction=$fraction3250 " +
-            "work=${work3250.width3250}x${work3250.height3250} " +
-            "paperFrameMm=15,190,195,270 " +
-            "auditOnly=true noExtraCaptureGate=true")
-        if (!fullFrame3250) {
-            Log.w("PRECAL_FRAME_COVERAGE3250",
-                "frame_incomplete=true reason=at_least_one_lower_frame_corner_outside_original_photo " +
-                "guidance=reframe_entire_A4_inside_preview")
-        }
-        val origin3250=work3250.metadata3250.getJSONArray("origin_in_measurement_rectified_px")
-        val tl3250=geometry3250.markerCentersTarget[0]
-        val ppmX3250=geometry3250.pxPerMmMarkersX
-        val ppmY3250=geometry3250.pxPerMmMarkersY
-        fun x3250(mm3250: Double)=(tl3250.x+(mm3250-30)*ppmX3250-origin3250.getDouble(0)).roundToInt()
-            .coerceIn(0,work3250.width3250)
-        fun y3250(mm3250: Double)=(tl3250.y+(mm3250-16.805)*ppmY3250-origin3250.getDouble(1)).roundToInt()
-            .coerceIn(0,work3250.height3250)
-        // Preserve the full 180x80mm printed rectangle; veto its ink below, without changing geometry.
-        val l3250=x3250(15.0);val r3250=x3250(195.0);val t3250=y3250(190.0);val b3250=y3250(270.0)
-        val w3250=r3250-l3250;val h3250=b3250-t3250
-        require(w3250>100 && h3250>100)
-        // Same Sobel 3x3 extractor as the official Jugoprex FIL, but isolated
-        // to the frontal 180x80 mm ROI. Avoid full-frame FloatArray pyramids
-        // under Android's limited Java heap. Do not alter official FIL.
-        val grayCrop3250=ByteArray(w3250*h3250)
-        val invalidCrop3250=ByteArray(w3250*h3250)
-        for(y3250 in 0 until h3250) {
-            work3250.gray3250.copyInto(grayCrop3250,y3250*w3250,
-                (t3250+y3250)*work3250.width3250+l3250,
-                (t3250+y3250)*work3250.width3250+r3250)
-            work3250.invalid3250.copyInto(invalidCrop3250,y3250*w3250,
-                (t3250+y3250)*work3250.width3250+l3250,
-                (t3250+y3250)*work3250.width3250+r3250)
-        }
+        val w3250=frame.w;val h3250=frame.h
+        val grayCrop3250=frame.gray
+        audit.put("source","FRAME_00_NV21_RGB").put("frameIndex",0)
+            .put("width",w3250).put("height",h3250).put("ppm",frame.ppm.toDouble())
+            .put("poseErrorPx",frame.pose.rmse).put("area","A4_X15_195_Y190_270_MM")
+            .put("decodedToBay",org.json.JSONArray().apply{frame.decodedToBay.forEach{put(it)}})
         val sobelInput3250=Mat(h3250,w3250,CvType.CV_8UC1)
         val rawCrop3250=try {
             sobelInput3250.put(0,0,grayCrop3250)
@@ -83,11 +41,9 @@ object PrecalFrontalPriorCapture3250 {
         require(rawCrop3250.size==w3250*h3250)
         Log.i("PRECAL_FRONT_EDGE_SOURCE3250",
             "source=JUGOPREX_SOBEL_3X3 roi=${w3250}x${h3250} "+
-            "invalidPreservedForVeto=true officialFilUnchanged=true")
+            "frame00CoverageVerified=true officialFilUnchanged=true")
         // Coordinates follow the four paper markers, not the apparent cross through a lens.
-        fun cross3250(xMm3250:Float)=Point3250(
-            (tl3250.x+(xMm3250-30)*ppmX3250-origin3250.getDouble(0)-l3250).toFloat(),
-            (tl3250.y+(230-16.805)*ppmY3250-origin3250.getDouble(1)-t3250).toFloat())
+        fun cross3250(xMm3250:Float)=Point3250((xMm3250-15f)*frame.ppm,40f*frame.ppm)
         val crosses3250=PrecalBilateralReference3250.CROSS_X_MM3250.map { cross3250(it) }
         require(crosses3250.all { it.x3250 in 0f..(w3250-1f)&&it.y3250 in 0f..(h3250-1f) })
         val referencePpm3250=PrecalBilateralReference3250.referenceScale3250(crosses3250[0],crosses3250[1])
@@ -102,23 +58,19 @@ object PrecalFrontalPriorCapture3250 {
                 frameExcluded3250[y3250*w3250+x3250]=255.toByte()
             }
         }
-        val excludedInput3250=ByteArray(invalidCrop3250.size) { i3250 ->
-            if (invalidCrop3250[i3250].toInt()!=0 || frameExcluded3250[i3250].toInt()!=0)
-                255.toByte() else 0
-        }
         Log.i("PRECAL_FRAME_CROP3250",
             "paperMm=15,190,195,270 physicalSizeMm=180x80 " +
             "cropPx=${w3250}x${h3250} referencePxmm=${referencePpm3250} " +
             "printedFrameVetoPx=${frameHaloPx3250} frameExcludedNZ=${frameExcluded3250.count{it.toInt()!=0}} " +
             "origin=RECTIFIED_MARKER_GEOMETRY scaleUnchanged=true")
-        val veto3250=PrecalBilateralReference3250.veto3250(rawCrop3250,excludedInput3250,
+        val veto3250=PrecalBilateralReference3250.veto3250(rawCrop3250,frameExcluded3250,
             w3250,h3250,crosses3250,referencePpm3250)
         val crop3250=veto3250.binary3250
         val minX3250=trace3250.outlinePx.minOf { it.x };val maxX3250=trace3250.outlinePx.maxOf { it.x }
         val minY3250=trace3250.outlinePx.minOf { it.y };val maxY3250=trace3250.outlinePx.maxOf { it.y }
         val cx3250=(minX3250+maxX3250)*0.5f;val cy3250=(minY3250+maxY3250)*0.5f
         // FIL is traced on flash-OFF rectification; frame is rectified
-        // independently on flash-ON capture. Convert shape pixel offsets to
+        // independently from RGB frame 00. Convert shape pixel offsets to
         // millimeters and then to the frame reference px/mm. Never resize FIL mm.
         val filToFrontScale3250 = referencePpm3250 / trace3250.pxPerMm
         require(filToFrontScale3250.isFinite() && filToFrontScale3250 > 0f)
@@ -192,124 +144,25 @@ object PrecalFrontalPriorCapture3250 {
             "poseOnlyNoBridgeBypass=true rawUnchanged=true")
         val normalization3250=com.dg.precaldnp.vision.PrecalNormalizedFrame3250.build3250(w3250,h3250,left3250,right3250)
         val normalizedRadials3250=radial3250.map{rays->rays.map{it.selected3250?.let(normalization3250::map3250)}}
-        val bridge3250=checkNotNull(com.dg.precaldnp.vision.PrecalWholeFrameSimilarity3250.measureBridge3250(
-            normalizedRadials3250[0],normalizedRadials3250[1],referencePpm3250)){"normalized_bridge_not_observed"}
-        val bridgeCenter3250=Point3250((bridge3250.leftNasal3250.x3250+bridge3250.rightNasal3250.x3250)/2,
-            (bridge3250.leftNasal3250.y3250+bridge3250.rightNasal3250.y3250)/2)
-        Log.i("PRECAL_FIL_AXES3250","normalized=true commonRollRad=${normalization3250.rollRad3250} "+
-            "leftAxisRad=${left3250.angleRad3250-normalization3250.rollRad3250} "+
-            "rightAxisRad=${right3250.angleRad3250-normalization3250.rollRad3250} "+
-            "bridgeGapMm=${bridge3250.boxingGapMm3250} transform=RIGID_COMMON scaleUnchanged=true")
-        // Metric nasal-wall measurement belongs to PRECAL, not FACE. Reuse
-        // the exact binary which will be archived as front_raw (normalization
-        // only rotates/crops the original binary; no RGB or work mask here).
-        val priorFits3250=listOf(
-            normalization3250.fit3250(left3250),
-            normalization3250.fit3250(right3250)
-        )
-        var measuredNasalDebug3250:PrecalNasalThickness3250.Estimate3250?=null
-        var physicalNasalDebug3250:PrecalPhysicalBridge3250.Result3250?=null
-        val nasalMeasurement3250=runCatching {
-            val rawNormalized3250=normalization3250.binary3250(rawCrop3250)
-            require(rawNormalized3250.size==
-                normalization3250.width3250*normalization3250.height3250)
-            val templateCx3250=(template3250.minOf{it.x3250}+
-                template3250.maxOf{it.x3250})*.5f
-            val templateCy3250=(template3250.minOf{it.y3250}+
-                template3250.maxOf{it.y3250})*.5f
-            val filContours3250=priorFits3250.map { fit3250 ->
-                val co3250=cos(fit3250.angleRad3250)
-                val si3250=sin(fit3250.angleRad3250)
-                template3250.map { p3250 ->
-                    val fx3250=(p3250.x3250-templateCx3250)*
-                        (if(fit3250.mirrored3250)-1f else 1f)
-                    val fy3250=p3250.y3250-templateCy3250
-                    PrecalNasalThickness3250.Point3250(
-                        fit3250.center3250.x3250+co3250*fx3250-si3250*fy3250,
-                        fit3250.center3250.y3250+si3250*fx3250+co3250*fy3250
-                    )
-                }
-            }
-            // FIL contributes only projected nasal X, never its Y nor a
-            // prescribed rim position. The physical measurement is audit-only.
-            physicalNasalDebug3250=runCatching {
-                PrecalPhysicalBridge3250.measure3250(
-                    rawNormalized3250,normalization3250.width3250,
-                    normalization3250.height3250,referencePpm3250,
-                    filContours3250[0].maxOf{it.x3250},
-                    filContours3250[1].minOf{it.x3250},
-                    bridge3250.boxingGapMm3250)
-            }.onFailure{t3250->
-                Log.e("PRECAL_PHYSICAL_BRIDGE3250",
-                    "stage=PRECAL failed=true source=ORIGINAL_NORMALIZED_FRONT_RAW_BINARY",t3250)
-            }.getOrNull()
-            val measured3250=PrecalNasalThickness3250.measure3250(
-                rawNormalized3250,normalization3250.width3250,
-                normalization3250.height3250,referencePpm3250,
-                filContours3250[0],filContours3250[1],
-                bridge3250.boxingGapMm3250,
-                normalization3250.map3250(crosses3250[0]).x3250,
-                normalization3250.map3250(crosses3250[1]).x3250
-            )
-            measuredNasalDebug3250=measured3250
-            fun snapshotSide3250(side3250:PrecalNasalThickness3250.Side3250)=
-                PrecalFrontalPrior3250.NasalSide3250(
-                    side3250.thicknessMm3250,side3250.innerOffsetMm3250,
-                    side3250.outerOffsetMm3250,side3250.supportRows3250,
-                    side3250.testedRows3250,side3250.reason3250)
-            PrecalFrontalPrior3250.NasalMeasurement3250(
-                snapshotSide3250(measured3250.left3250),
-                snapshotSide3250(measured3250.right3250),
-                measured3250.bridgePrecalMm3250,
-                measured3250.bridgeCorrectedMm3250,
-                measured3250.correctionMm3250,
-                measured3250.status3250)
-        }.onFailure { error3250 ->
-            Log.e("PRECAL_NASAL_THICKNESS3250",
-                "stage=PRECAL failed=true reason=${error3250.message} "+
-                "faceNotAuthorizedToRemeasure=true",error3250)
-        }.getOrNull()
-        Log.i("PRECAL_NASAL_THICKNESS3250",
-            "stage=PRECAL source=FRONT_RAW_ORIGINAL_NORMALIZED_BINARY "+
-            "referencePxmm=$referencePpm3250 "+
-            "leftMm=${nasalMeasurement3250?.left3250?.thicknessMm3250} "+
-            "rightMm=${nasalMeasurement3250?.right3250?.thicknessMm3250} "+
-            "leftSupport=${nasalMeasurement3250?.left3250?.supportRows3250}/"+
-            "${nasalMeasurement3250?.left3250?.testedRows3250} "+
-            "rightSupport=${nasalMeasurement3250?.right3250?.supportRows3250}/"+
-            "${nasalMeasurement3250?.right3250?.testedRows3250} "+
-            "leftReason=${nasalMeasurement3250?.left3250?.reason3250} "+
-            "rightReason=${nasalMeasurement3250?.right3250?.reason3250} "+
-            "correctionMm=${nasalMeasurement3250?.correctionMm3250} "+
-            "bridgeSourceMm=${bridge3250.boxingGapMm3250} "+
-            "requiredBlackMmStrictlyOver=${bridge3250.boxingGapMm3250*.5f} "+
-            "leftBlackRunMm=${measuredNasalDebug3250?.left3250?.pairs3250?.map{it.blackAfterMm3250}} "+
-            "rightBlackRunMm=${measuredNasalDebug3250?.right3250?.pairs3250?.map{it.blackAfterMm3250}} "+
-            "bridgeEstimatedMm=${nasalMeasurement3250?.bridgeCorrectedMm3250} "+
-            "status=${nasalMeasurement3250?.status3250 ?: "MEASUREMENT_EXCEPTION"} "+
-            "repeatedDuringFace=false filUnchanged=true")
-
-        val physical3250=physicalNasalDebug3250
-        fun physicalMm3250(v3250:Float?):String=
-            v3250?.takeIf{it.isFinite()}?.toString()?:"UNVERIFIED"
-        Log.i("PRECAL_PHYSICAL_BRIDGE3250",
-            "stage=PRECAL source=ORIGINAL_NORMALIZED_FRONT_RAW_BINARY "+
-            "filOnlyX=true filYUsed=false fullCropY=true "+
-            "opticalFilBridgeMm=${bridge3250.boxingGapMm3250} "+
-            "minInternalWallsMm=${physicalMm3250(physical3250?.minInternalWallsMm3250)} "+
-            "minInternalYpx=${physical3250?.minInternalAtYPx3250} "+
-            "minNasalFreeMm=${physicalMm3250(physical3250?.minNasalFreeMm3250)} "+
-            "leftWidthMm=${physicalMm3250(physical3250?.left3250?.thicknessMm3250)} "+
-            "rightWidthMm=${physicalMm3250(physical3250?.right3250?.thicknessMm3250)} "+
-            "leftSupport=${physical3250?.left3250?.supportRows3250} "+
-            "rightSupport=${physical3250?.right3250?.supportRows3250} "+
-            "leftCorrectionMm=${physicalMm3250(physical3250?.left3250?.correctionMm3250)} "+
-            "rightCorrectionMm=${physicalMm3250(physical3250?.right3250?.correctionMm3250)} "+
-            "filMinusInternalMm=${physicalMm3250(physical3250?.filMinusInternalMm3250)} "+
-            "proposedTotalCorrectionMm=${physicalMm3250(physical3250?.proposedCorrectionMm3250)} "+
-            "physicalOmaMm=${physicalMm3250(physical3250?.physicalOmaBridgeMm3250)} "+
-            "status=${physical3250?.status3250?:"MEASUREMENT_UNAVAILABLE"} "+
-            "applied=false filUnchanged=true faceUnchanged=true")
+        // Search on the unrotated RGB-derived bay. Keep the same observed pair
+        // throughout the pipeline. No second radial or binary bridge estimate.
+        val observed=PrecalFrame00Bridge3250.measure(grayCrop3250,w3250,h3250,referencePpm3250,
+            guide3250(left3250).maxOf{it.x3250},guide3250(right3250).minOf{it.x3250})
+        val bridgeCenter3250=observed?.row?.let{row->
+            normalization3250.map3250(Point3250((row.left.opening+row.right.opening)*.5f,row.y.toFloat()))
+        }
+        val bridgeAudit=JSONObject().put("status",if(observed==null)"UNVERIFIED" else "OBSERVED_2D")
+            .put("frameIndex",0).put("coordinates","UNROTATED_A4_BAY_PX")
+            .put("zApplied",false).put("omaApplied",false)
+        observed?.let{m->
+            bridgeAudit.put("rowY",m.row.y).put("supportRows",m.support)
+                .put("leftOpeningX",m.row.left.opening.toDouble()).put("rightOpeningX",m.row.right.opening.toDouble())
+                .put("leftNasalX",m.row.left.nasal.toDouble()).put("rightNasalX",m.row.right.nasal.toDouble())
+                .put("openingMm",m.openingMm.toDouble()).put("freeMm",m.freeMm.toDouble())
+                .put("leftWallMm",m.leftMm.toDouble()).put("rightWallMm",m.rightMm.toDouble())
+        }
+        audit.put("bridge",bridgeAudit)
+        Log.i("PRECAL_FRAME00_BRIDGE","$bridgeAudit")
         val folder3250=File(ctx3250.cacheDir,"precal_front_prior_3250").apply { mkdirs() }
         val stamp3250=System.currentTimeMillis()
         fun uri3250(file:File)=FileProvider.getUriForFile(ctx3250,"${ctx3250.packageName}.fileprovider",file).toString()
@@ -329,7 +182,6 @@ object PrecalFrontalPriorCapture3250 {
         val sourceUri3250=saveBinary3250(front3250,"front")
         val poseFitUri3250=saveBinary3250(poseFit3250,"front_pose_fit_03mm")
         val rawUri3250=saveBinary3250(rawCrop3250,"front_raw")
-        val frameExcludedUri3250=saveBinary3250(frameExcluded3250,"front_frame_excluded")
         val excludedUri3250=saveBinary3250(veto3250.excluded3250,"front_excluded")
         val cleanedUri3250=saveBinary3250(crop3250,"front_cross_veto")
         // No front_radial diagnostic JSON. Keep geometry and cached binaries
@@ -342,17 +194,9 @@ object PrecalFrontalPriorCapture3250 {
             fitBinaryUri3250=sourceUri3250,referenceVersion3250="CROSS65_BILATERAL_V1",
             poseFitBinaryUri3250=poseFitUri3250,normalizedFilAxes3250=true,
             normalizationRollRad3250=normalization3250.rollRad3250,bridgeCenter3250=bridgeCenter3250,
-            bridgeGapMm3250=bridge3250.boxingGapMm3250,
-            nasalMeasurement3250=nasalMeasurement3250,
-            physicalBridge3250=physical3250?.let{p3250->
-                PrecalFrontalPrior3250.PhysicalBridge3250(
-                    p3250.filBridgeMm3250,p3250.minInternalWallsMm3250,
-                    p3250.minNasalFreeMm3250,p3250.filMinusInternalMm3250,
-                    p3250.left3250.thicknessMm3250,p3250.right3250.thicknessMm3250,
-                    p3250.left3250.correctionMm3250,p3250.right3250.correctionMm3250,
-                    p3250.proposedCorrectionMm3250,p3250.physicalOmaBridgeMm3250,
-                    p3250.status3250,applied3250=false)
-            })
+            bridgeGapMm3250=observed?.openingMm?:Float.NaN,
+            frame00Bridge3250=observed?.let{m->PrecalFrontalPrior3250.Frame00Bridge3250(
+                m.openingMm,m.freeMm,m.leftMm,m.rightMm,m.support)})
         // Video-only search: preserve the original photographic mask and
         // recover observed, vetoed Sobel pixels up to +/-4mm in X.
         // Same Y limits, radial allowance and bridge. No invented pixels.
@@ -364,7 +208,7 @@ object PrecalFrontalPriorCapture3250 {
                 floatArrayOf(p3250.x3250,p3250.y3250)
             }
         }
-        if(onVideo3dMask3250!=null){
+        run {
             val videoFront3250=PrecalBilateralReference3250.front3250(
                 crop3250,w3250,h3250,crosses3250[0],crosses3250[1],
                 radial3250[0],radial3250[1],referencePpm3250,
@@ -383,11 +227,6 @@ object PrecalFrontalPriorCapture3250 {
             "leftSupport=${left3250.support3250} rightSupport=${right3250.support3250} "+
             "leftRadial=${prior3250.radialLeft3250.count{it!=null}} rightRadial=${prior3250.radialRight3250.count{it!=null}} "+
             "crossVeto=true reference=CROSS65_BILATERAL_V1 source=$sourceUri3250")
-        // PRECAL_FIL_AXES sigue calculado en prior; se omite solo el PNG de galeria.
-        prior3250
-    }.getOrElse {
-        Log.w("PRECAL_FRONT_PRIOR3250","saved=false reason=${it.message}",it)
-        null
+        return prior3250
     }
 }
-

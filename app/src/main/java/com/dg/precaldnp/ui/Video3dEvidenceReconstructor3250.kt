@@ -1,6 +1,7 @@
 package com.dg.precaldnp.ui
 
 import android.util.Log
+import com.dg.precaldnp.vision.PrecalPaper3250
 import org.json.JSONArray
 import org.json.JSONObject
 import org.opencv.calib3d.Calib3d
@@ -47,7 +48,6 @@ internal object Video3dEvidenceReconstructor3250 {
     private const val MIN_BASELINE_FOR_METRIC_MM = 8.0
     private const val MAX_DEPTH_SIGMA_MM = 2.0
     private const val PIXEL_UNCERTAINTY = .40
-    private data class Marker(val x:Double,val y:Double,val area:Double)
     internal data class Pose(
         val index:Int,val markerCenters:List<Point>,
         val center:DoubleArray,val r:DoubleArray,val t:DoubleArray,
@@ -86,41 +86,30 @@ internal object Video3dEvidenceReconstructor3250 {
 
 
     /**
-     * PRECAL frame 00 is startup diagnostic evidence only, regardless of
+     * PRECAL frame 00 supplies the RGB front only, regardless of
      * its brightness. Compare raw Y for audit; photometry cannot override
      * the unconditional first-frame exclusion. Keep original indices.
      */
     private fun precalPhotometricAudit3250(
-        frames3250:List<Video3dControlledWindow3250.Frame3250>
-    ):Pair<JSONObject,Set<Int>> {
-        val means3250=frames3250.map {frame3250->
-            val w3250=frame3250.width3250
-            val h3250=frame3250.height3250
-            var sum3250=0L;var count3250=0
-            for(y3250 in h3250/4 until h3250*3/4 step 8)
-                for(x3250 in w3250/4 until w3250*3/4 step 8) {
-                    sum3250+=frame3250.gray3250[y3250*w3250+x3250].toInt() and 0xff
-                    count3250++
-                }
-            if(count3250>0)sum3250.toDouble()/count3250 else Double.NaN
-        }
+        means3250:List<Double>
+    ):JSONObject {
         val stable3250=means3250.drop(1).take(4).filter{it.isFinite()}
         val reference3250=median(stable3250)
         val spread3250=if(stable3250.isNotEmpty()&&reference3250>0)
             (stable3250.maxOrNull()!!-stable3250.minOrNull()!!)/reference3250
             else Double.POSITIVE_INFINITY
-        val transient3250=frames3250.size>=4&&reference3250.isFinite()&&
+        val transient3250=means3250.size>=4&&reference3250.isFinite()&&
             reference3250>0.0&&spread3250<=0.12&&
             means3250[0]>reference3250*1.20&&
             means3250[0]-reference3250>20.0
-        val excluded3250=if(frames3250.isNotEmpty())setOf(0)else emptySet()
+        val excluded3250=if(means3250.isNotEmpty())setOf(0)else emptySet()
         val audit3250=JSONObject()
-            .put("method","RAW_Y_CENTRAL_HALF_GRID_STEP8")
+            .put("method","RAW_Y_PRINTED_MARKER_SQUARE")
             .put("relativeToMedianOfFollowingFrames",true)
             .put("referenceMeanY",jsonNumber(reference3250))
             .put("followingRelativeSpread",jsonNumber(spread3250))
             .put("firstFrameExposureTransient",transient3250)
-            .put("firstFramePolicy","PRECAL_FRAME_00_DIAGNOSTIC_ONLY_ALWAYS_EXCLUDED")
+            .put("firstFramePolicy","PRECAL_FRAME_00_RGB_FRONT_ONLY_EXCLUDED_FROM_DEPTH")
             .put("photometricThresholdControlsEligibility",false)
             .put("excludedFromPrecal3dPoseAndTracks",JSONArray().apply{
                 excluded3250.forEach{put(it)}
@@ -135,7 +124,7 @@ internal object Video3dEvidenceReconstructor3250 {
                         .put("excludedByStartupPolicy",i3250 in excluded3250))
                 }
             })
-        return audit3250 to excluded3250
+        return audit3250
     }
 
     /**
@@ -575,7 +564,7 @@ internal object Video3dEvidenceReconstructor3250 {
             zip.closeEntry()
         } finally { out.release() }
     }
-    private fun oriented(frame:Video3dControlledWindow3250.Frame3250):Mat {
+    internal fun oriented(frame:Video3dControlledWindow3250.Frame3250):Mat {
         val original=Mat(frame.height3250,frame.width3250,CvType.CV_8UC1)
         original.put(0,0,frame.gray3250)
         val rotate=((frame.rotation3250%360)+360)%360
@@ -592,14 +581,14 @@ internal object Video3dEvidenceReconstructor3250 {
         } finally { original.release() }
     }
     private fun edgeMap(frame:Video3dControlledWindow3250.Frame3250,gray:Mat,
-        stage:String,zip:ZipOutputStream,index:Int):Pair<Mat,FloatArray> {
+        stage:String,zip:ZipOutputStream,index:Int,domain:ByteArray?):Pair<Mat,FloatArray> {
         val edges=Mat(gray.rows(),gray.cols(),CvType.CV_8UC1)
         val mag8=Mat();val ori8=Mat()
         try {
             val angles:FloatArray
             if(stage=="PRECAL"){
                 edges.put(0,0,com.dg.precaldnp.vision.JugoprexFirstCaptureCoreEdgeMap3250
-                    .buildFromGrayMat3250(gray))
+                    .buildFromGrayMat3250(gray,requireNotNull(domain)))
                 val gx=Mat();val gy=Mat();val mag=Mat();val ang=Mat()
                 try {
                     Imgproc.Sobel(gray,gx,CvType.CV_32F,1,0,3)
@@ -607,6 +596,13 @@ internal object Video3dEvidenceReconstructor3250 {
                     Core.magnitude(gx,gy,mag);Core.phase(gx,gy,ang,true)
                     mag.convertTo(mag8,CvType.CV_8U,1.0/4.0)
                     ang.convertTo(ori8,CvType.CV_8U,255.0/360.0)
+                    val valid=Mat(gray.size(),CvType.CV_8UC1)
+                    try {
+                        valid.put(0,0,requireNotNull(domain))
+                        Core.bitwise_not(valid,valid)
+                        mag8.setTo(Scalar.all(0.0),valid)
+                        ori8.setTo(Scalar.all(0.0),valid)
+                    } finally {valid.release()}
                 }finally{gx.release();gy.release();mag.release();ang.release()}
                 angles=floatArrayOf()
             } else {
@@ -653,85 +649,7 @@ internal object Video3dEvidenceReconstructor3250 {
      * mandatory criterion for the 3D pose. 4 isolated square corners are
      * selected by convexity, size, spacing and rectangular arrangement.
      */
-    private fun detectMarkers(gray:Mat):List<Point> {
-        val binary=Mat();val hierarchy=Mat()
-        val contours=ArrayList<MatOfPoint>()
-        try {
-            Imgproc.threshold(gray,binary,0.0,255.0,
-                Imgproc.THRESH_BINARY_INV or Imgproc.THRESH_OTSU)
-            Imgproc.findContours(binary,contours,hierarchy,
-                Imgproc.RETR_LIST,Imgproc.CHAIN_APPROX_SIMPLE)
-            val candidates=ArrayList<Marker>()
-            for(contour in contours) {
-                val area=Imgproc.contourArea(contour)
-                if(area<100.0)continue
-                val curve=MatOfPoint2f(*contour.toArray())
-                val approx=MatOfPoint2f()
-                try {
-                    val perimeter=Imgproc.arcLength(curve,true)
-                    if(perimeter<32.0)continue
-                    Imgproc.approxPolyDP(curve,approx,.035*perimeter,true)
-                    if(approx.rows()!=4)continue
-                    val approxI=MatOfPoint(*approx.toArray().map {
-                        Point(it.x.roundToInt().toDouble(),it.y.roundToInt().toDouble())
-                    }.toTypedArray())
-                    try {
-                        if(!Imgproc.isContourConvex(approxI))continue
-                        val r=Imgproc.boundingRect(approxI)
-                        if(r.width<16||r.height<16||
-                            r.width>gray.cols()*.17||r.height>gray.rows()*.17)continue
-                        val aspect=r.width.toDouble()/r.height
-                        val density=area/(r.width*r.height)
-                        if(aspect !in .78..1.22 || density !in .55..1.08)continue
-                        // Experimental Video3D only: the center of an axis-aligned
-                        // bounding box is quantized and biased for perspective-
-                        // skewed printed squares. Use the observed ink contour
-                        // centroid instead; do not change FIL marker extraction.
-                        val moments3250=Imgproc.moments(contour)
-                        if(moments3250.m00<=0.0)continue
-                        val x=moments3250.m10/moments3250.m00
-                        val y=moments3250.m01/moments3250.m00
-                        if(!x.isFinite()||!y.isFinite())continue
-                        if(candidates.any{hypot(it.x-x,it.y-y)<11.0})continue
-                        candidates.add(Marker(x,y,area))
-                    } finally { approxI.release() }
-                } finally { curve.release();approx.release() }
-            }
-            if(candidates.size !in 4..12)return emptyList()
-            var best:List<Point>?=null
-            var bestScore=Double.NEGATIVE_INFINITY
-            for(i in 0 until candidates.size)for(j in i+1 until candidates.size)
-            for(k in j+1 until candidates.size)for(l in k+1 until candidates.size) {
-                val all=listOf(candidates[i],candidates[j],candidates[k],candidates[l])
-                val mx=median(all.map{it.x});val my=median(all.map{it.y})
-                val tl=all.filter{it.x<mx&&it.y<my}
-                val tr=all.filter{it.x>mx&&it.y<my}
-                val br=all.filter{it.x>mx&&it.y>my}
-                val bl=all.filter{it.x<mx&&it.y>my}
-                if(listOf(tl,tr,br,bl).any{it.size!=1})continue
-                val pts=listOf(tl[0],tr[0],br[0],bl[0])
-                val sides=(0..3).map{q->
-                    val a=pts[q];val b=pts[(q+1)%4]
-                    hypot(a.x-b.x,a.y-b.y)
-                }
-                if((sides.minOrNull()?:0.0)<gray.cols()*.25)continue
-                val spread=(sides.maxOrNull()?:1.0)/(sides.minOrNull()?:1.0)
-                if(spread>1.5)continue
-                val width=(sides[0]+sides[2])/2
-                val height=(sides[1]+sides[3])/2
-                val score=width*height-(spread-1)*10000.0
-                if(score>bestScore) {
-                    bestScore=score
-                    best=pts.map{Point(it.x,it.y)}
-                }
-            }
-            return best ?: emptyList()
-        } finally {
-            contours.forEach{it.release()}
-            binary.release();hierarchy.release()
-        }
-    }
-
+    private fun detectMarkers(gray:Mat)=PrecalPaper3250.markers(gray)
 
     /**
      * PRECAL-ONLY live observation. Reuses the identical A4 marker / PnP model
@@ -806,6 +724,11 @@ internal object Video3dEvidenceReconstructor3250 {
             if(marks3250.size!=4)return null
             val pose3250=solvePose(0,marks3250,frame3250,image3250.cols(),image3250.rows())
                 ?:return null
+            val mask=PrecalPaper3250.mask(image3250,marks3250)
+            try {
+                Core.bitwise_not(mask,mask)
+                image3250.setTo(Scalar(255.0),mask)
+            } finally { mask.release() }
             val tl3250=marks3250[0];val tr3250=marks3250[1]
             val br3250=marks3250[2];val bl3250=marks3250[3]
             val dx3250=((tr3250.x-tl3250.x)+(br3250.x-bl3250.x))*.5
@@ -846,7 +769,7 @@ internal object Video3dEvidenceReconstructor3250 {
             put(0,2,k.cx3250);put(1,2,k.cy3250)
         }
     }
-    private fun solvePose(
+    internal fun solvePose(
         idx:Int,pts:List<Point>,
         frame:Video3dControlledWindow3250.Frame3250,
         w:Int,h:Int
@@ -4001,32 +3924,42 @@ internal object Video3dEvidenceReconstructor3250 {
         var crossAdjustedPoses3250:List<Pose>?=null
         val markerLog=JSONArray()
         val edgeLog=JSONArray()
-        val (photometric3250,excludedFrames3250)=if(session.stage3250=="PRECAL")
-            precalPhotometricAudit3250(session.frames3250)
-            else JSONObject().put("mode","FACE_UNCHANGED") to emptySet<Int>()
+        val sheetMeans=ArrayList<Double>()
+        val precal=session.stage3250=="PRECAL"
+        val excludedFrames3250=if(precal)setOf(0) else emptySet()
         try {
             for((i,frame) in session.frames3250.withIndex()) {
                 val img=oriented(frame)
                 allGray.add(img)
-                val (edge,angles)=edgeMap(frame,img,session.stage3250,zip,i)
+                val marks=if(precal)detectMarkers(img) else emptyList()
+                val pose=if(marks.size==4)solvePose(i,marks,frame,img.cols(),img.rows()) else null
+                val domain=if(precal){
+                    val validMarks=if(pose!=null)marks else emptyList()
+                    val paper=PrecalPaper3250.mask(img,validMarks)
+                    val square=PrecalPaper3250.mask(img,validMarks,true)
+                    try {
+                        sheetMeans.add(if(pose==null)Double.NaN else Core.mean(img,square).`val`[0])
+                        val interior=PrecalPaper3250.interior(paper)
+                        Core.bitwise_not(paper,paper)
+                        img.setTo(Scalar(255.0),paper)
+                        interior
+                    } finally {paper.release();square.release()}
+                } else null
+                val (edge,angles)=edgeMap(frame,img,session.stage3250,zip,i,domain)
                 allEdges.add(edge);allAngles.add(angles)
                 edgeLog.put(JSONObject().put("frameIndex",i)
                     .put("observedEdgePixels",Core.countNonZero(edge))
                     .put("gradientMethod",if(session.stage3250=="PRECAL")"JUGOPREX_SOBEL_3X3_GRAY_ORIGINAL" else "SHARED_STILL_RGB_DIZENZO_NMS_HYSTERESIS_40_85")
-                    .put("normalizationDomain","ORIENTED_VIDEO_FRAME")
+                    .put("normalizationDomain",if(precal)"INSET_A4_5MM" else "ORIENTED_VIDEO_FRAME")
                     .put("orientationEncoding",if(session.stage3250=="PRECAL")"360_DEG" else "180_DEG_AXIAL")
                     .put("illumination","TORCH_CONTINUOUS_REQUIRED"))
                 if(session.stage3250=="PRECAL") {
-                    val marks=detectMarkers(img)
-                    val pose=if(marks.size==4)solvePose(i,marks,frame,img.cols(),img.rows())
-                        else null
                     if(pose!=null&&i !in excludedFrames3250)poses.add(pose)
                     markerLog.put(JSONObject()
                         .put("squareCenterMethod","OBSERVED_CONTOUR_MOMENTS_SUBPIXEL")
                         .put("squareCenterMethodExperimentalVideo3dOnly",true)
                         .put("frameIndex",i)
-                        .put("excludedAsPhotometricTransient",i in excludedFrames3250&&
-                            photometric3250.optBoolean("firstFrameExposureTransient",false))
+                        .put("excludedAsPhotometricTransient",false)
                         .put("excludedByStartupPolicy",i in excludedFrames3250)
                         .put("eligibleForPrecalPoseAndTracks",pose!=null&&i !in excludedFrames3250)
                         .put("markerCount",marks.size)
@@ -4046,6 +3979,9 @@ internal object Video3dEvidenceReconstructor3250 {
                 }
             }
             if(session.stage3250=="PRECAL") {
+                val photometric3250=precalPhotometricAudit3250(sheetMeans)
+                markerLog.optJSONObject(0)?.put("excludedAsPhotometricTransient",
+                    photometric3250.optBoolean("firstFrameExposureTransient",false))
                 val photometricPath3250="diagnostics/precal_photometric_stability.json"
                 writeJson(zip,photometricPath3250,photometric3250)
                 report.put("photometricStabilityPath",photometricPath3250)

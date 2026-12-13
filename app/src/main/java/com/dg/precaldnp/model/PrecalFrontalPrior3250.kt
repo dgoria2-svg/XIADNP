@@ -32,7 +32,7 @@ data class PrecalFrontalPrior3250(
     // Measured ONCE on the original normalized Precal binary, before FACE.
     // The symmetrical one-side estimate is identified separately in status.
     val nasalMeasurement3250: NasalMeasurement3250? = null,
-    // Geometry belongs to the flash-ON frontal exposure, never the separate FIL exposure.
+    // Geometry belongs to the frame 00 frontal view, never the separate FIL exposure.
     val fullPhotoGeometry3250: PhotoProjectionGeometry3250? = null,
     // Observed PHYSICAL nasal walls, independent of FIL-Y and FACE RGB.
     // Keep the new optional argument LAST so old positional constructors work.
@@ -43,8 +43,12 @@ data class PrecalFrontalPrior3250(
     val workmatchRawVboxMm3250: Float = Float.NaN,
     val workmatchRawPhotoDeltaYMm3250: Float = Float.NaN,
     // Associates the experimental projected match with this exact Precal video.
-    val workmatchPanoramaToken3250: String? = null
+    val workmatchPanoramaToken3250: String? = null,
+    val frame00Bridge3250: Frame00Bridge3250? = null
 ) : Serializable {
+    /** Apparent distances on the A4 plane, without a depth or bevel correction. */
+    data class Frame00Bridge3250(val openingMm:Float,val freeMm:Float,
+        val leftWallMm:Float,val rightWallMm:Float,val support:Int):Serializable
     data class NasalSide3250(
         val thicknessMm3250: Float,
         val innerOffsetMm3250: Float,

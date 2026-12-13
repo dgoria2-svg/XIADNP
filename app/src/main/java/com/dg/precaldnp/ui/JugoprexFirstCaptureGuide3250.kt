@@ -15,7 +15,7 @@ import kotlin.math.min
  * circle detector from PrecalDemolens test-jugoprex,
  * StillCaptureActivity.Guide75Analyzer (lines 2142-2384).
  *
- * Same Y-plane gray, 600px max dimension, equalizeHist, Gaussian 7,
+ * Same Y-plane gray, 600px max dimension, sheet-only equalization, Gaussian 7,
  * 245 highlight close -> white 250, Hough(1.2, 0.6*minDim,
  * 160, 32, 0.18*minDim, 0.48*minDim) and first Hough solution.
  * CameraX sensor-to-PreviewView coordinates are mapped by the activity's
@@ -53,7 +53,7 @@ internal object JugoprexFirstCaptureGuide3250 {
                 Imgproc.resize(gray3250,work3250,
                     Size(gray3250.cols()*scale3250,gray3250.rows()*scale3250))
             } else gray3250.copyTo(work3250)
-            Imgproc.equalizeHist(work3250,work3250)
+            if(!com.dg.precaldnp.vision.PrecalPaper3250.guide(work3250))return null
             Imgproc.GaussianBlur(work3250,work3250,Size(7.0,7.0),0.0)
             Imgproc.threshold(work3250,highlights3250,245.0,255.0,Imgproc.THRESH_BINARY)
             val kernel3250=Mat.ones(3,3,CvType.CV_8U)

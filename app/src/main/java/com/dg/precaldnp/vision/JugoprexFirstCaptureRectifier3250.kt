@@ -27,11 +27,11 @@ import kotlin.math.sin
 import kotlin.math.sqrt
 
 /**
- * Full, source-faithful rectifier for ONLY the first PRECAL FIL still,
+ * Sheet-restricted rectifier for ONLY the first PRECAL FIL still,
  * copied from dgoria2-svg/precaldemolens test-jugoprex.
  * Source blob: eaff44f6d1def75b0490bc64fca4231097269ade.
  * The official DNPxIA TemplateGeometryResult3250 DTO is unchanged.
- * The object name and internal bitmap adapter name are the only adaptations.
+ * Marker normalization is restricted to the interior of the A4.
  * It preserves the 1500px canvas, P99.8 edge, marker selection, circle-100
  * calibration and independent concentric-circle audits of the original.
  * Not a silent fallback: on detection failure the still is rejected.
@@ -133,6 +133,12 @@ object JugoprexFirstCaptureRectifier3250 {
          * Los cuatro lados sirven para elegir un tamaño de canvas estable.
          * NO representan cuatro escalas métricas independientes.
          */
+        val pageMask=PrecalPaper3250.mask(rgbaFull,listOf(markers.tl.centerF,markers.tr.centerF,
+            markers.br.centerF,markers.bl.centerF))
+        try {
+            Core.bitwise_not(pageMask,pageMask)
+            rgbaFull.setTo(Scalar.all(255.0),pageMask)
+        } finally {pageMask.release()}
         val topPx = dist(markers.tl.centerF, markers.tr.centerF)
         val rightPx = dist(markers.tr.centerF, markers.br.centerF)
         val bottomPx = dist(markers.bl.centerF, markers.br.centerF)
@@ -928,44 +934,21 @@ object JugoprexFirstCaptureRectifier3250 {
             0.0
         )
 
-        val markerBitmap3250 =
-            createBitmap(
-                wS,
-                hS
-            )
-
-        Utils.matToBitmap(
-            rgbaS,
-            markerBitmap3250
-        )
-
-        val markerEdgePack3250 =
-            JugoprexFirstCaptureEdgeMap3250.buildRoiEdgePackFromBitmap3250(
-                stillBmp = markerBitmap3250,
-                roiRectGlobal3250 =
-                    android.graphics.Rect(
-                        0,
-                        0,
-                        wS,
-                        hS
-                    ),
-                debugTag3250 = "TEMPLATE_MARKERS"
-            )
-
-        markerBitmap3250.recycle()
-
-        val binInv =
-            Mat(
-                hS,
-                wS,
-                CvType.CV_8UC1
-            )
-
-        binInv.put(
-            0,
-            0,
-            markerEdgePack3250.edgePostU83250
-        )
+        val unblurred=Mat()
+        val binInv=Mat(hS,wS,CvType.CV_8UC1)
+        try {
+            Imgproc.cvtColor(rgbaS,unblurred,Imgproc.COLOR_RGBA2GRAY)
+            val marks=PrecalPaper3250.markers(unblurred)
+            if(marks.size!=4){
+                binInv.release();rgbaS.release();gray.release()
+                return null
+            }
+            val domain=PrecalPaper3250.mask(unblurred,marks,true)
+            try {
+                val bytes=PrecalPaper3250.interior(domain)
+                binInv.put(0,0,JugoprexFirstCaptureCoreEdgeMap3250.buildFromGrayMat3250(unblurred,bytes))
+            } finally {domain.release()}
+        } finally {unblurred.release()}
 
         val contours =
             ArrayList<MatOfPoint>()
@@ -977,7 +960,7 @@ object JugoprexFirstCaptureRectifier3250 {
             binInv,
             contours,
             hierarchy,
-            Imgproc.RETR_EXTERNAL,
+            Imgproc.RETR_TREE,
             Imgproc.CHAIN_APPROX_SIMPLE
         )
 
@@ -1634,7 +1617,7 @@ object JugoprexFirstCaptureRectifier3250 {
         val half3250 =
             (
                     approxSideFullPx3250 *
-                            0.90
+                            0.68
                     )
                 .roundToInt()
                 .coerceAtLeast(
