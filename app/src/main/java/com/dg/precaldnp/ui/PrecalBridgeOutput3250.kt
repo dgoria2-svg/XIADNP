@@ -23,6 +23,23 @@ internal object PrecalBridgeOutput3250 {
         val totalCorrectionMm3250: Double
     )
 
+    // The 00 opening is measured once. Only the nominal size is rounded.
+    // DBL keeps the original bilateral half-wall rule and the original precision.
+    data class Frame00Values(val bridgeSizeMm:Int,val dblMm:Double?)
+
+    fun fromFrame003250(m:PrecalFrontalPrior3250.Frame00Bridge3250):Frame00Values? {
+        if(m.support<=0||!m.openingMm.isFinite()||m.openingMm<=0f)return null
+        val nominal=m.openingMm.roundToInt()
+        val opening=m.openingMm.toDouble()
+        val l=m.leftWallMm.toDouble()
+        val r=m.rightWallMm.toDouble()
+        if(!m.freeMm.isFinite()||m.freeMm<=0f||!l.isFinite()||!r.isFinite()||
+            l<.3||r<.3||abs(opening-m.freeMm-l-r)>.015)
+            return Frame00Values(nominal,null)
+        val dbl=opening-min(l*.5,.6)-min(r*.5,.6)
+        return Frame00Values(nominal,dbl.takeIf{it.isFinite()&&it>0.0})
+    }
+
     fun fromPhysical3250(
         physical3250: PrecalFrontalPrior3250.PhysicalBridge3250?
     ): Values3250? {

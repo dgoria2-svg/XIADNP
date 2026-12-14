@@ -962,8 +962,13 @@ class ResultsPrecalActivity : ComponentActivity() {
             currentFlatFilTrace3250(
                 effectiveCapturedRotationDeg3250()
             ) ?: return
-        val physicalBridge3250=PrecalBridgeOutput3250.fromPhysical3250(
-            frontalPrior3250?.physicalBridge3250)
+        val frame00=frontalPrior3250?.frame00Bridge3250
+        val measured=frame00?.let{PrecalBridgeOutput3250.fromFrame003250(it)}
+        // Use the legacy measurements only on captures without a frame 00 record.
+        val legacy=if(frame00==null)PrecalBridgeOutput3250.fromPhysical3250(
+            frontalPrior3250?.physicalBridge3250) else null
+        val bridgeSize=measured?.bridgeSizeMm?:legacy?.nominalMm3250
+        val dbl=measured?.dblMm?:legacy?.omaMm3250
         tvStatus.text = buildString {
             append(getString(
                 R.string.results_precal_metrics_status_fmt,
@@ -973,18 +978,12 @@ class ResultsPrecalActivity : ComponentActivity() {
             ))
             append("\n")
             val missing3250=getString(R.string.results_value_unverified)
-            val nominalValue3250=frontalPrior3250?.frame00Bridge3250?.let{
-                String.format(resources.configuration.locales[0],"%.2f (2D)",it.openingMm)
-            }?:physicalBridge3250?.nominalMm3250?.toString()
-                ?:missing3250
             append(getString(R.string.results_line_bridge_nominal_fmt,
-                nominalValue3250))
+                bridgeSize?.toString()?:missing3250))
             append("\n")
             append(getString(R.string.results_line_bridge_oma_fmt,
-                physicalBridge3250?.let {
-                    String.format(resources.configuration.locales[0],
-                        "%.1f",it.omaMm3250)
-                } ?: missing3250))
+                dbl?.let {String.format(resources.configuration.locales[0],"%.1f",it)}
+                    ?:missing3250))
         }
         // Solamente después de mostrar métricas reales de un FIL válido.
         if (!metricsCountedThisScreen3250) {

@@ -161,6 +161,13 @@ object PrecalFrontalPriorCapture3250 {
                 .put("openingMm",m.openingMm.toDouble()).put("freeMm",m.freeMm.toDouble())
                 .put("leftWallMm",m.leftMm.toDouble()).put("rightWallMm",m.rightMm.toDouble())
         }
+        val frame00Bridge=observed?.let{m->PrecalFrontalPrior3250.Frame00Bridge3250(
+            m.openingMm,m.freeMm,m.leftMm,m.rightMm,m.support)}
+        frame00Bridge?.let{PrecalBridgeOutput3250.fromFrame003250(it)}?.let{values->
+            bridgeAudit.put("bridgeSizeMm",values.bridgeSizeMm)
+                .put("dblMm",values.dblMm?:JSONObject.NULL)
+                .put("dblStatus",if(values.dblMm!=null)"BILATERAL_HALF_WALL_CAP_0_60" else "UNVERIFIED")
+        }
         audit.put("bridge",bridgeAudit)
         Log.i("PRECAL_FRAME00_BRIDGE","$bridgeAudit")
         val folder3250=File(ctx3250.cacheDir,"precal_front_prior_3250").apply { mkdirs() }
@@ -195,8 +202,7 @@ object PrecalFrontalPriorCapture3250 {
             poseFitBinaryUri3250=poseFitUri3250,normalizedFilAxes3250=true,
             normalizationRollRad3250=normalization3250.rollRad3250,bridgeCenter3250=bridgeCenter3250,
             bridgeGapMm3250=observed?.openingMm?:Float.NaN,
-            frame00Bridge3250=observed?.let{m->PrecalFrontalPrior3250.Frame00Bridge3250(
-                m.openingMm,m.freeMm,m.leftMm,m.rightMm,m.support)})
+            frame00Bridge3250=frame00Bridge)
         // Video-only search: preserve the original photographic mask and
         // recover observed, vetoed Sobel pixels up to +/-4mm in X.
         // Same Y limits, radial allowance and bridge. No invented pixels.
