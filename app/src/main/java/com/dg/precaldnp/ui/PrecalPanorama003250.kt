@@ -359,7 +359,7 @@ internal object PrecalPanorama003250 {
         val lines=ArrayList<String>()
         lines.add("Panorámico 00 · experimental")
         val bridge=result.optJSONObject("bridge00")
-        if(bridge!=null)lines.add("Abertura 00  "+number(bridge,"openingMm")+"  ·  libre  "+number(bridge,"freeMm"))
+        if(bridge!=null)lines.add("Abertura 00  "+number(bridge,"openingMm"))
         val n=result.optJSONArray("views")?.length()?:0
         val source=when(result.optString("poseSource")){
             "SIX_MEASURED_PAPER_REFERENCES_XY_Z0"->"4 cuadrados y 2 cruces"
