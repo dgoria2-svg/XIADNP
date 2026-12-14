@@ -28,9 +28,30 @@ class PrecalFrame00Output3250Test {
         assertEquals(15.2,requireNotNull(v.dblMm),.00001)
     }
 
-    @Test fun missingOrInconsistentWallCannotCreateDbl(){
-        for(m in listOf(observed.copy(leftWallMm=Float.NaN),
-            observed.copy(rightWallMm=.2f),observed.copy(freeMm=10f))){
+    @Test fun unknownWallsUseDefaultInsertionsOnUnrounded00(){
+        val m=Frame00Bridge3250(17.803804f,Float.NaN,Float.NaN,Float.NaN,15)
+        val v=requireNotNull(PrecalBridgeOutput3250.fromFrame003250(m))
+        assertEquals(18,v.bridgeSizeMm)
+        assertEquals(16.603804,requireNotNull(v.dblMm),.00001)
+        assertEquals("NASAL_INSERTION_BOTH_DEFAULT_0_6",v.status)
+        assertEquals(.6,requireNotNull(v.leftCorrectionMm),.000001)
+        assertEquals(.6,requireNotNull(v.rightCorrectionMm),.000001)
+        assertNull(PrecalBridgeOutput3250.fromFrame003250(m.copy(openingMm=1f))?.dblMm)
+    }
+
+    @Test fun eachSideDefaultsIndependentlyWithoutMirroring(){
+        val m=Frame00Bridge3250(14.84f,Float.NaN,.8f,Float.NaN,12)
+        val a=requireNotNull(PrecalBridgeOutput3250.fromFrame003250(m))
+        val b=requireNotNull(PrecalBridgeOutput3250.fromFrame003250(
+            m.copy(leftWallMm=Float.NaN,rightWallMm=1f)))
+        assertEquals(13.84,requireNotNull(a.dblMm),.00001)
+        assertEquals(13.74,requireNotNull(b.dblMm),.00001)
+        assertEquals("NASAL_INSERTION_LEFT_MEASURED_RIGHT_DEFAULT_0_6",a.status)
+        assertEquals("NASAL_INSERTION_LEFT_DEFAULT_0_6_RIGHT_MEASURED",b.status)
+    }
+
+    @Test fun inconsistentMeasurementsCannotCreateDbl(){
+        for(m in listOf(observed.copy(rightWallMm=.2f),observed.copy(freeMm=10f))){
             val v=requireNotNull(PrecalBridgeOutput3250.fromFrame003250(m))
             assertEquals(15,v.bridgeSizeMm)
             assertNull(v.dblMm)

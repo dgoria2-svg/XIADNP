@@ -25,19 +25,37 @@ internal object PrecalBridgeOutput3250 {
 
     // The 00 opening is measured once. Only the nominal size is rounded.
     // DBL keeps the original bilateral half-wall rule and the original precision.
-    data class Frame00Values(val bridgeSizeMm:Int,val dblMm:Double?)
+    data class Frame00Values(
+        val bridgeSizeMm:Int,val dblMm:Double?,
+        val leftCorrectionMm:Double?=null,val rightCorrectionMm:Double?=null,
+        val status:String="UNVERIFIED"
+    )
 
     fun fromFrame003250(m:PrecalFrontalPrior3250.Frame00Bridge3250):Frame00Values? {
         if(m.support<=0||!m.openingMm.isFinite()||m.openingMm<=0f)return null
         val nominal=m.openingMm.roundToInt()
         val opening=m.openingMm.toDouble()
-        val l=m.leftWallMm.toDouble()
-        val r=m.rightWallMm.toDouble()
-        if(!m.freeMm.isFinite()||m.freeMm<=0f||!l.isFinite()||!r.isFinite()||
-            l<.3||r<.3||abs(opening-m.freeMm-l-r)>.015)
+        val l=m.leftWallMm
+        val r=m.rightWallMm
+        // An unknown wall is NaN. Do not silently repair contradictory finite
+        // measurements or treat an insertion estimate as observed thickness.
+        if((!l.isNaN() && (!l.isFinite() || l<.3f)) ||
+            (!r.isNaN() && (!r.isFinite() || r<.3f)) ||
+            (!m.freeMm.isNaN() && (!m.freeMm.isFinite() || m.freeMm<=0f)) ||
+            (l.isFinite() && r.isFinite() &&
+                (!m.freeMm.isFinite() || abs(opening-m.freeMm-l-r)>.015)))
             return Frame00Values(nominal,null)
-        val dbl=opening-min(l*.5,.6)-min(r*.5,.6)
-        return Frame00Values(nominal,dbl.takeIf{it.isFinite()&&it>0.0})
+        val left=min(.6,PrecalNasalThickness3250.insertionMm3250(l).toDouble())
+        val right=min(.6,PrecalNasalThickness3250.insertionMm3250(r).toDouble())
+        val dbl=opening-left-right
+        if(!dbl.isFinite() || dbl<=0.0)return Frame00Values(nominal,null)
+        val status=when{
+            l.isFinite() && r.isFinite()->"BILATERAL_HALF_WALL_CAP_0_60"
+            l.isFinite()->"NASAL_INSERTION_LEFT_MEASURED_RIGHT_DEFAULT_0_6"
+            r.isFinite()->"NASAL_INSERTION_LEFT_DEFAULT_0_6_RIGHT_MEASURED"
+            else->"NASAL_INSERTION_BOTH_DEFAULT_0_6"
+        }
+        return Frame00Values(nominal,dbl,left,right,status)
     }
 
     fun fromPhysical3250(

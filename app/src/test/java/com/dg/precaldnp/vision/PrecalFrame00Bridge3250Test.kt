@@ -58,4 +58,14 @@ class PrecalFrame00Bridge3250Test {
         for(x in 0 until w)data[26*w+x]=180.toByte()
         assertNull(measure(data))
     }
+
+    @Test fun oneBrokenWallDoesNotEraseTheOtherOrCreateAFaceAnchor(){
+        val data=capture(20..40,20..40)
+        for(y in 20..40)for(x in 106..110)data[y*w+x]=35
+        val m=requireNotNull(measure(data))
+        assertFalse(m.wallsVerified)
+        assertEquals(1f,m.leftMm,.001f)
+        assertTrue(m.rightMm.isNaN())
+        assertTrue(m.freeMm.isNaN())
+    }
 }

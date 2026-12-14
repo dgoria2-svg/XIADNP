@@ -4,15 +4,15 @@ import kotlin.math.*
 
 /** Single frontal observation, in the rectified A4 bay before FIL roll.
  * A FIL fit locates the search strip only. Both openings must be on the same
- * observed row. Only the strict four-contact path can provide wall data. */
+ * observed row. Only a strict four-contact band supplies a Face anchor. */
 internal object PrecalFrame00Bridge3250 {
     data class Wall(val opening:Float,val nasal:Float)
     data class Row(val y:Int,val left:Wall,val right:Wall) {
         val gap get()=right.opening-left.opening
         val free get()=right.nasal-left.nasal
     }
-    data class Measurement(val row:Row,val support:Int,val ppm:Float) {
-        val wallsVerified get()=row.free.isFinite()
+    data class Measurement(val row:Row,val support:Int,val ppm:Float,
+        val wallsVerified:Boolean=row.free.isFinite()) {
         val openingMm get()=row.gap/ppm
         val freeMm get()=row.free/ppm
         val leftMm get()=(row.left.nasal-row.left.opening)/ppm
@@ -93,9 +93,31 @@ internal object PrecalFrame00Bridge3250 {
                 val close=ordered.filter{abs(it.gap-lo)<=tolerance}
                 if(close.size<minRows)return@mapNotNull null
                 val pick=close[close.size/2]
-                val observed=if(strict)pick else Row(pick.y,
-                    Wall(pick.left.opening,Float.NaN),Wall(pick.right.opening,Float.NaN))
-                Measurement(observed,close.size,ppm)
+                if(strict)return@mapNotNull Measurement(pick,close.size,ppm)
+                // Keep a single supported wall for DBL even if the opposite
+                // side has reflections. Same picked row, no second measurement.
+                val index=band.indexOf(pick)
+                fun supported(select:(Row)->Wall):Wall {
+                    val chosen=select(pick)
+                    val unknown=Wall(chosen.opening,Float.NaN)
+                    if(!chosen.nasal.isFinite())return unknown
+                    var count=1
+                    for(step in listOf(-1,1)){
+                        var i=index+step
+                        while(i in band.indices){
+                            val row=band[i]
+                            val wall=select(row)
+                            if(!wall.nasal.isFinite() || abs(row.gap-lo)>tolerance ||
+                                abs(wall.nasal-select(band[i-step]).nasal)>tolerance)break
+                            count++
+                            i+=step
+                        }
+                    }
+                    return if(count>=minRows)chosen else unknown
+                }
+                val pair=Row(pick.y,supported{it.left},supported{it.right})
+                // Only the original strict band can anchor Face.
+                Measurement(pair,close.size,ppm,wallsVerified=false)
             }.minByOrNull{it.openingMm}
         return choose(complete,true) ?: choose(inner,false)
     }

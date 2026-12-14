@@ -160,18 +160,27 @@ object PrecalFrontalPriorCapture3250 {
             bridgeAudit.put("rowY",m.row.y).put("supportRows",m.support)
                 .put("leftOpeningX",m.row.left.opening.toDouble()).put("rightOpeningX",m.row.right.opening.toDouble())
                 .put("openingMm",m.openingMm.toDouble())
-                .put("contactMode",if(m.wallsVerified)"FOUR_CONTACTS" else "INNER_PAIR_ONLY")
-            if(m.wallsVerified)bridgeAudit
-                .put("leftNasalX",m.row.left.nasal.toDouble()).put("rightNasalX",m.row.right.nasal.toDouble())
-                .put("freeMm",m.freeMm.toDouble())
-                .put("leftWallMm",m.leftMm.toDouble()).put("rightWallMm",m.rightMm.toDouble())
+                .put("contactMode",when{
+                    m.wallsVerified->"FOUR_CONTACTS"
+                    m.leftMm.isFinite() && m.rightMm.isFinite()->"INDEPENDENT_WALL_SUPPORT"
+                    m.leftMm.isFinite()->"INNER_PAIR_AND_LEFT_WALL"
+                    m.rightMm.isFinite()->"INNER_PAIR_AND_RIGHT_WALL"
+                    else->"INNER_PAIR_ONLY"
+                })
+            if(m.leftMm.isFinite())bridgeAudit.put("leftNasalX",m.row.left.nasal.toDouble())
+                .put("leftWallMm",m.leftMm.toDouble())
+            if(m.rightMm.isFinite())bridgeAudit.put("rightNasalX",m.row.right.nasal.toDouble())
+                .put("rightWallMm",m.rightMm.toDouble())
+            if(m.wallsVerified)bridgeAudit.put("freeMm",m.freeMm.toDouble())
         }
         val frame00Bridge=observed?.let{m->PrecalFrontalPrior3250.Frame00Bridge3250(
             m.openingMm,m.freeMm,m.leftMm,m.rightMm,m.support)}
         frame00Bridge?.let{PrecalBridgeOutput3250.fromFrame003250(it)}?.let{values->
             bridgeAudit.put("bridgeSizeMm",values.bridgeSizeMm)
                 .put("dblMm",values.dblMm?:JSONObject.NULL)
-                .put("dblStatus",if(values.dblMm!=null)"BILATERAL_HALF_WALL_CAP_0_60" else "UNVERIFIED")
+                .put("dblStatus",values.status)
+                .put("leftCorrectionMm",values.leftCorrectionMm?:JSONObject.NULL)
+                .put("rightCorrectionMm",values.rightCorrectionMm?:JSONObject.NULL)
         }
         audit.put("bridge",bridgeAudit)
         Log.i("PRECAL_FRAME00_BRIDGE","$bridgeAudit")

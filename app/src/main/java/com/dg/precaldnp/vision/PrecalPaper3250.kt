@@ -33,19 +33,26 @@ internal object PrecalPaper3250 {
             for(i in contours.indices){
                 val j=links[4*i+2]
                 if(j<0)continue
-                val k=links[4*j+2]
-                if(k<0)continue
                 val c=contours[i]
                 val r=Imgproc.boundingRect(c)
                 if(min(r.width,r.height)<max(10,short/55) ||
                     max(r.width,r.height)>short*.18 || r.width.toDouble()/r.height !in .75..1.33)continue
                 val area=Imgproc.contourArea(c)
                 if(area<.55*r.width*r.height ||
-                    Imgproc.contourArea(contours[j])/area !in .40.. .96 ||
-                    Imgproc.contourArea(contours[k])/area !in .01.. .14)continue
+                    Imgproc.contourArea(contours[j])/area !in .40.. .96)continue
                 val p=center(c)?:continue
-                val q=center(contours[k])?:continue
-                if(hypot(p.x-q.x,p.y-q.y)>.14*sqrt(area))continue
+                // The black centre may follow tiny noise contours in RETR_TREE.
+                // Keep the original area and centroid checks. Require one unique match.
+                var k=links[4*j+2]
+                var valid=0
+                while(k>=0){
+                    if(Imgproc.contourArea(contours[k])/area in .01.. .14){
+                        val q=center(contours[k])
+                        if(q!=null && hypot(p.x-q.x,p.y-q.y)<=.14*sqrt(area))valid++
+                    }
+                    k=links[4*k]
+                }
+                if(valid!=1)continue
                 val curve=MatOfPoint2f(*c.toArray())
                 val poly=MatOfPoint2f()
                 try {
