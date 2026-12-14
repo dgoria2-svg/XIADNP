@@ -3917,6 +3917,7 @@ internal object Video3dEvidenceReconstructor3250 {
             .put("metricAuthority",false).put("reference","NONE")
             .put("frames",session.frames3250.size)
         if(session.frames3250.size<3)return report.put("status","INSUFFICIENT_VIDEO_FRAMES")
+        var frontPose:Pose?=null
         val allGray=ArrayList<Mat>()
         val allEdges=ArrayList<Mat>()
         val allAngles=ArrayList<FloatArray>()
@@ -3954,6 +3955,7 @@ internal object Video3dEvidenceReconstructor3250 {
                     .put("orientationEncoding",if(session.stage3250=="PRECAL")"360_DEG" else "180_DEG_AXIAL")
                     .put("illumination","TORCH_CONTINUOUS_REQUIRED"))
                 if(session.stage3250=="PRECAL") {
+                    if(i==0)frontPose=pose // projection reference only, never a sweep view
                     if(pose!=null&&i !in excludedFrames3250)poses.add(pose)
                     markerLog.put(JSONObject()
                         .put("squareCenterMethod","OBSERVED_CONTOUR_MOMENTS_SUBPIXEL")
@@ -4073,6 +4075,58 @@ internal object Video3dEvidenceReconstructor3250 {
                     report.optJSONObject("precalVideo3dPoseSelection")
                         ?.optString("source")=="SIX_MEASURED_PAPER_REFERENCES_XY_Z0")
             else estimateFace(session,allGray,allEdges)
+            if(precal) {
+                // A separate experiment for Results. Keep the legacy Face handoff
+                // and three-view comparison files isolated from this calculation.
+                val path="diagnostics/precal_panorama_frame00.json"
+                val experiment=try {
+                    if(!session.illuminationCompleted3250)
+                        JSONObject().put("status","TORCH_ILLUMINATION_INCOMPLETE")
+                    else PrecalPanorama003250.evaluate(session.precalFrontAudit3250,
+                        frontPose,allGray,checkNotNull(crossAdjustedPoses3250),
+                        session.precalRgbEvidenceMask3250?.fittedFilContours3250.orEmpty())
+                } catch(e:Exception) {
+                    Log.e(TAG,"PRECAL_PANORAMA_00_FAILED",e)
+                    JSONObject().put("status","FRAME00_ANALYSIS_FAILED")
+                        .put("reason",e.javaClass.simpleName)
+                }
+                val control=reconstruction.optJSONObject("paperControl")
+                val held=reconstruction.optJSONObject("fourMarkerHeldOutCrossControl")
+                val paperOk=control!=null&&control.optInt("triangulatedPoints")>=8&&
+                    abs(control.optDouble("medianZExpectedZeroMm",Double.NaN))<1.5&&
+                    control.optDouble("medianAbsoluteDeviationMm",Double.NaN)<1.5&&
+                    held?.optBoolean("bothCrossesValidated",false)==true
+                experiment.put("metricAuthority",false).put("paperControlPassed",paperOk)
+                    .put("poseSource",report.optJSONObject("precalVideo3dPoseSelection")?.optString("source")
+                        ?: "UNKNOWN").put("changesFaceOrFil",false)
+                    .put("paperControl",control?:JSONObject.NULL).put("heldOutCrossControl",held?:JSONObject.NULL)
+                val front=session.precalFrontAudit3250
+                if(front!=null&&experiment.has("edges")){
+                    val image=try {PrecalPanorama003250.overlay(allGray.first(),front,experiment)}
+                    catch(e:Exception){
+                        experiment.put("overlayError",e.javaClass.simpleName)
+                        null
+                    }
+                    if(image!=null){
+                        val png="diagnostics/precal_panorama_frame00.png"
+                        try{writePng(zip,png,image)}finally{image.release()}
+                        experiment.put("overlayPath",png)
+                    }
+                }
+                writeJson(zip,path,experiment)
+                val summary=JSONObject().put("auditPath",path)
+                for(key in listOf("status","method","metricAuthority","paperControlPassed","poseSource",
+                    "targetYmm","bridge00","bridgeSection","leftAngleDeg","rightAngleDeg","meanAngleDeg",
+                    "leftDeltaZmm","rightDeltaZmm","views"))
+                    if(experiment.has(key))summary.put(key,experiment.get(key))
+                for(key in listOf("nasalLeft","nasalRight","temporalLeft","temporalRight")){
+                    val edge=experiment.optJSONObject("edges")?.optJSONObject(key)?:continue
+                    summary.put(key,JSONObject().put("count",edge.optInt("count"))
+                        .put("section",edge.optJSONObject("section")?:JSONObject.NULL))
+                }
+                reconstruction.put("panoramaFrame00",summary)
+                Log.i(TAG,"PRECAL_PANORAMA_00 "+summary.toString())
+            }
             if(session.stage3250=="FACE") {
                 val rimAudit=runCatching {
                     FaceVideoRimMatch3250.analyze3250(session,allGray,allEdges,allAngles) { name,img ->

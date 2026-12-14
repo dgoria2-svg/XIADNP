@@ -853,6 +853,13 @@ class ResultsPrecalActivity : ComponentActivity() {
                 token3250,null)?:return false
         try {
             val audit3250=org.json.JSONObject(raw3250)
+            // The new experiment has its own model, including explicit failure.
+            // Never substitute the previous cloud estimate for a missing section.
+            if(audit3250.has("panoramaFrame00")){
+                tvPrecalPanoramic3250.text=PrecalPanorama003250.describe(
+                    audit3250.optJSONObject("panoramaFrame00"))
+                return true
+            }
             val panorama3250=audit3250.optJSONObject("precalExperimentalPanorama")
                 ?:audit3250.optJSONObject("panoramicBridgeApex")
             // Read only the active Video3D result from this capture.
