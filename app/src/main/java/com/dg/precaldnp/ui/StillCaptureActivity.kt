@@ -262,9 +262,8 @@ class StillCaptureActivity : ComponentActivity() {
     @Volatile private var captureBusy3250 = false
     @Volatile private var retryPending3250 = false
     private var autoArmed3250 = true
-    private var firstFilSequence3250=false
+    private val firstFilGate3250=FirstFilStability3250()
     private var firstFilTrigger3250="AUTO_JUGOPREX_A4"
-    private var firstFilLastReadyMs3250=0L
     private var readyFrames3250 = 0
     private var lostFrames3250 = 0
     private var firstReadyAt3250 = 0L
@@ -276,23 +275,30 @@ class StillCaptureActivity : ComponentActivity() {
     private var pendingFilForFront3250: PrecalBurst3250.Selected3250? = null
     private val autoShotRunnable3250 = object : Runnable {
         override fun run() {
-            if (!captureReady3250 || !autoArmed3250 || captureBusy3250 || retryPending3250 ||
-                imageCapture == null || isFinishing || isDestroyed) return
-            // Static FIL only. The subsequent guided sweep supplies both depth estimates.
+            if (!autoArmed3250 || captureBusy3250 || retryPending3250 ||
+                isFinishing || isDestroyed) return
             if(pendingFilForFront3250==null) {
-                if(!firstFilSequence3250)return
-                val age=SystemClock.uptimeMillis()-firstFilLastReadyMs3250
-                if(firstFilLastReadyMs3250==0L||age>500L){
-                    cancelAutoShot3250()
-                    Log.i(TAG,"PRECAL_FIRST_FIL3250 state=RESET reason=STALE_GUIDE")
+                // Do not abandon a pending timer when the guide is briefly lost.
+                if (imageCapture == null) {
+                    firstFilGate3250.reset()
+                    resetFirstFilWait3250("NO_CAMERA")
                     return
                 }
-                firstFilSequence3250=false
-                autoArmed3250=false
-                Log.i(TAG,"PRECAL_FIRST_FIL3250 state=STABLE next=FIL_OFF_BURST")
-                takePhoto3250(firstFilTrigger3250)
+                when(firstFilGate3250.poll(SystemClock.uptimeMillis())) {
+                    FirstFilStability3250.Decision.IDLE -> return
+                    FirstFilStability3250.Decision.RESET -> resetFirstFilWait3250("STALE_OR_UNSTABLE")
+                    FirstFilStability3250.Decision.WAIT -> {
+                        tvHint.postDelayed(this,FirstFilStability3250.RECHECK_MS)
+                    }
+                    FirstFilStability3250.Decision.SHOOT -> {
+                        autoArmed3250=false
+                        Log.i(TAG,"PRECAL_FIRST_FIL3250 state=STABLE next=FIL_OFF_BURST")
+                        takePhoto3250(firstFilTrigger3250)
+                    }
+                }
                 return
             }
+            if (!captureReady3250 || imageCapture == null) return
             val now3250 = SystemClock.uptimeMillis()
             val age3250 = now3250 - lastReadyAt3250
             val armedAge3250 = now3250 - autoArmedAt3250
@@ -419,7 +425,7 @@ class StillCaptureActivity : ComponentActivity() {
                 Log.i(TAG, "PRECAL_DUAL_BURST3250 manualSweepRequested=true " +
                     "guideReady=$captureReady3250 photoGeometryGate=REQUIRED")
                 startSweepAfterAlignment3250("MANUAL_ALIGNED_SWEEP")
-            } else if(firstFilSequence3250) {
+            } else if(firstFilGate3250.active) {
                 firstFilTrigger3250="MANUAL_JUGOPREX_GUIDE_READY"
             } else armFirstFil3250("MANUAL_JUGOPREX_GUIDE_READY")
         }
@@ -460,7 +466,7 @@ class StillCaptureActivity : ComponentActivity() {
         cancelAutoShot3250()
         if(pendingFilForFront3250==null&&!captureBusy3250){
             captureReady3250=false;readyFrames3250=0;lostFrames3250=0
-            autoArmed3250=true;firstFilLastReadyMs3250=0L
+            autoArmed3250=true
         }
         super.onPause()
     }
@@ -475,12 +481,12 @@ class StillCaptureActivity : ComponentActivity() {
 
     private fun cancelAutoShot3250() {
         tvHint.removeCallbacks(autoShotRunnable3250)
-        firstFilSequence3250=false
+        firstFilGate3250.reset()
         if(pendingFilForFront3250==null)overlay.cancelCountdown3250()
     }
 
     private fun handleGuideReady3250(rawReady3250: Boolean) {
-        // First capture is STRICTLY the 2-frame Jugoprex ready/disarm cycle.
+        // First FIL has its own countdown and recovery window.
         // The front preview is a separate later stage with its existing gate.
         if(pendingFilForFront3250==null) {
             handleJugoprexFirstGuideReady3250(rawReady3250)
@@ -551,51 +557,44 @@ class StillCaptureActivity : ComponentActivity() {
     }
 
     private fun armFirstFil3250(trigger:String){
-        if(firstFilSequence3250||!captureReady3250||readyFrames3250<2||captureBusy3250||retryPending3250)return
+        if(!captureReady3250||captureBusy3250||retryPending3250||imageCapture==null)return
+        if(!firstFilGate3250.arm(SystemClock.uptimeMillis()))return
         firstFilTrigger3250=trigger
-        firstFilSequence3250=true
         autoArmed3250=true
         tvHint.setText(R.string.capture_auto_hint)
-        tvHint.postDelayed(autoShotRunnable3250,1000L)
-        overlay.startCountdown3250(1000L)
-        Log.i(TAG,"PRECAL_FIRST_FIL3250 state=WAIT_STABLE durationMs=1000")
+        tvHint.postDelayed(autoShotRunnable3250,FirstFilStability3250.WAIT_MS)
+        overlay.startCountdown3250(FirstFilStability3250.WAIT_MS)
+        Log.i(TAG,"PRECAL_FIRST_FIL3250 state=WAIT_STABLE durationMs="+FirstFilStability3250.WAIT_MS)
+    }
+
+    private fun resetFirstFilWait3250(reason:String) {
+        // The gate has already expired. Preserve any first fresh observation.
+        tvHint.removeCallbacks(autoShotRunnable3250)
+        overlay.cancelCountdown3250()
+        captureReady3250=false
+        btnCapturar.isEnabled=false
+        tvHint.setText(R.string.capture_align_hint)
+        Log.i(TAG,"PRECAL_FIRST_FIL3250 state=RESET reason=$reason")
     }
 
     private fun handleJugoprexFirstGuideReady3250(rawReady3250:Boolean) {
         if(isFinishing || isDestroyed || captureBusy3250 || retryPending3250)return
-        if(rawReady3250) {
-            readyFrames3250++
-            lostFrames3250=0
-            firstFilLastReadyMs3250=SystemClock.uptimeMillis()
-        } else {
-            lostFrames3250++
-            readyFrames3250=0
-            firstFilLastReadyMs3250=0L
-            // Restart the stability timer after any lost alignment.
-            if(firstFilSequence3250){
-                cancelAutoShot3250()
-                Log.i(TAG,"PRECAL_FIRST_FIL3250 state=RESET reason=GUIDE_LOST")
-            }
+        // A preview callback queued before onPause must not re-arm the timer.
+        if(!lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED))return
+        if(firstFilGate3250.observe(rawReady3250,SystemClock.uptimeMillis())){
+            resetFirstFilWait3250("GUIDE_TIMEOUT")
         }
-        val stable3250=when {
-            !captureReady3250 && readyFrames3250>=2 -> true
-            captureReady3250 && lostFrames3250>=2 -> false
-            else -> captureReady3250
+        val aligned=firstFilGate3250.aligned
+        val changed=captureReady3250!=aligned
+        captureReady3250=aligned
+        btnCapturar.isEnabled=aligned && imageCapture!=null
+        if(firstFilGate3250.active){
+            if(changed) Log.i(TAG,"PRECAL_FIRST_FIL3250 state="+
+                if(aligned)"GUIDE_RECOVERED" else "WAIT_RECOVERY")
+            return
         }
-        if(stable3250!=captureReady3250) {
-            captureReady3250=stable3250
-            val auto3250=stable3250 && autoArmed3250
-            tvHint.setText(when {
-                auto3250 -> R.string.capture_auto_hint
-                stable3250 -> R.string.capture_ready_hint
-                else -> R.string.capture_align_hint
-            })
-            cancelAutoShot3250()
-            if(!stable3250)autoArmed3250=true
-        }
-        if(rawReady3250&&readyFrames3250>=2&&captureReady3250&&autoArmed3250&&!firstFilSequence3250)
-            armFirstFil3250("AUTO_JUGOPREX_A4")
-        btnCapturar.isEnabled=captureReady3250 && imageCapture!=null
+        if(aligned && autoArmed3250)armFirstFil3250("AUTO_JUGOPREX_A4")
+        else if(changed)tvHint.setText(if(aligned)R.string.capture_ready_hint else R.string.capture_align_hint)
     }
 
     private fun setupProcessingOverlay() {
