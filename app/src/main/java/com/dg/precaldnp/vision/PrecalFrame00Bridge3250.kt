@@ -3,8 +3,8 @@ package com.dg.precaldnp.vision
 import kotlin.math.*
 
 /** Single frontal observation, in the rectified A4 bay before FIL roll.
- * A FIL fit locates the search strip only. All four contacts must be observed
- * on one scan line. No symmetry, wall allowance, Z, or OMA estimate. */
+ * A FIL fit locates the search strip only. Both openings must be on the same
+ * observed row. Only the strict four-contact path can provide wall data. */
 internal object PrecalFrame00Bridge3250 {
     data class Wall(val opening:Float,val nasal:Float)
     data class Row(val y:Int,val left:Wall,val right:Wall) {
@@ -12,6 +12,7 @@ internal object PrecalFrame00Bridge3250 {
         val free get()=right.nasal-left.nasal
     }
     data class Measurement(val row:Row,val support:Int,val ppm:Float) {
+        val wallsVerified get()=row.free.isFinite()
         val openingMm get()=row.gap/ppm
         val freeMm get()=row.free/ppm
         val leftMm get()=(row.left.nasal-row.left.opening)/ppm
@@ -45,30 +46,57 @@ internal object PrecalFrame00Bridge3250 {
             fun crossing(k:Int)=start+step*(k-1+(half-v(k-1))/(v(k)-v(k-1)))
             val x=crossing(a);val z=crossing(b)
             if(abs(z-x)<1f || abs(x-seed)>5*ppm)return null
-            // Reject a broken reflection or another object between this wall and the midline.
-            if((b..n).any{v(it)<half})return null
-            return Wall(x,z)
+            if((b..n).none{v(it)<half})return Wall(x,z)
+            // A second dip after a sustained return to local paper may be a
+            // separate object. Never swallow that gap into a wall estimate.
+            var run=0
+            for(i in b..n){
+                if(v(i)<half && run>=flank)return null
+                run=if(v(i)>=light-16f)run+1 else 0
+            }
+            return Wall(x,Float.NaN)
         }
-        val bands=ArrayList<MutableList<Row>>()
+        val complete=ArrayList<MutableList<Row>>()
+        val inner=ArrayList<MutableList<Row>>()
         val tolerance=max(1.25f,ppm*.45f)
+        fun append(bands:MutableList<MutableList<Row>>,row:Row,checkWalls:Boolean){
+            val prev=bands.lastOrNull()?.lastOrNull()
+            if(prev==null || row.y!=prev.y+1 ||
+                abs(prev.left.opening-row.left.opening)>tolerance ||
+                abs(prev.right.opening-row.right.opening)>tolerance ||
+                (checkWalls && (abs(prev.left.nasal-row.left.nasal)>tolerance ||
+                    abs(prev.right.nasal-row.right.nasal)>tolerance)))
+                bands.add(ArrayList())
+            bands.last().add(row)
+        }
+        fun paperAtCenter(y:Int):Boolean {
+            val radius=max(2,ppm.roundToInt())
+            fun value(x:Int)=gray[y*w+x].toInt() and 255
+            val ends=listOf(leftX.roundToInt()-reach,rightX.roundToInt()+reach)
+            if(ends[0]<0 || ends[1]>=w || middle-radius<0 || middle+radius>=w)return false
+            val central=(middle-radius..middle+radius).map(::value).sorted()
+            val expected=(value(ends[0])+value(ends[1]))*.5
+            return central.last()-central.first()<=32 && abs(central[radius]-expected)<=32
+        }
+        // One scan, two independent support counts. No diagonal matches.
         for(y in 1 until h-1){
             val l=wall(y,leftX,1)?:continue
             val r=wall(y,rightX,-1)?:continue
             val row=Row(y,l,r)
-            if(row.free<ppm || row.gap<=row.free)continue
-            val prev=bands.lastOrNull()?.lastOrNull()
-            if(prev==null || y!=prev.y+1 || abs(prev.left.opening-l.opening)>tolerance ||
-                abs(prev.right.opening-r.opening)>tolerance ||
-                abs(prev.left.nasal-l.nasal)>tolerance || abs(prev.right.nasal-r.nasal)>tolerance)
-                bands.add(ArrayList())
-            bands.last().add(row)
+            if(row.free>=ppm && row.gap>row.free)append(complete,row,true)
+            if(row.gap>ppm && paperAtCenter(y))append(inner,row,false)
         }
-        // Select a supported minimum, then keep a real row, never mix Y levels.
-        return bands.filter{it.size>=minRows}.mapNotNull{band->
-            val ordered=band.sortedBy{it.gap}
-            val lo=ordered[(ordered.size-1)/5].gap
-            val close=band.filter{abs(it.gap-lo)<=tolerance}
-            if(close.size<minRows)null else Measurement(close.sortedBy{it.gap}[close.size/2],close.size,ppm)
-        }.minByOrNull{it.openingMm}
+        fun choose(bands:List<List<Row>>,strict:Boolean):Measurement? =
+            bands.filter{it.size>=minRows}.mapNotNull { band->
+                val ordered=band.sortedBy{it.gap}
+                val lo=ordered[(ordered.size-1)/5].gap
+                val close=ordered.filter{abs(it.gap-lo)<=tolerance}
+                if(close.size<minRows)return@mapNotNull null
+                val pick=close[close.size/2]
+                val observed=if(strict)pick else Row(pick.y,
+                    Wall(pick.left.opening,Float.NaN),Wall(pick.right.opening,Float.NaN))
+                Measurement(observed,close.size,ppm)
+            }.minByOrNull{it.openingMm}
+        return choose(complete,true) ?: choose(inner,false)
     }
 }

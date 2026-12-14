@@ -148,7 +148,9 @@ object PrecalFrontalPriorCapture3250 {
         // throughout the pipeline. No second radial or binary bridge estimate.
         val observed=PrecalFrame00Bridge3250.measure(grayCrop3250,w3250,h3250,referencePpm3250,
             guide3250(left3250).maxOf{it.x3250},guide3250(right3250).minOf{it.x3250})
-        val bridgeCenter3250=observed?.row?.let{row->
+        // A pair alone can provide a nominal size, never a new Face anchor.
+        val verifiedWalls=observed?.takeIf{it.wallsVerified}
+        val bridgeCenter3250=verifiedWalls?.row?.let{row->
             normalization3250.map3250(Point3250((row.left.opening+row.right.opening)*.5f,row.y.toFloat()))
         }
         val bridgeAudit=JSONObject().put("status",if(observed==null)"UNVERIFIED" else "OBSERVED_2D")
@@ -157,8 +159,11 @@ object PrecalFrontalPriorCapture3250 {
         observed?.let{m->
             bridgeAudit.put("rowY",m.row.y).put("supportRows",m.support)
                 .put("leftOpeningX",m.row.left.opening.toDouble()).put("rightOpeningX",m.row.right.opening.toDouble())
+                .put("openingMm",m.openingMm.toDouble())
+                .put("contactMode",if(m.wallsVerified)"FOUR_CONTACTS" else "INNER_PAIR_ONLY")
+            if(m.wallsVerified)bridgeAudit
                 .put("leftNasalX",m.row.left.nasal.toDouble()).put("rightNasalX",m.row.right.nasal.toDouble())
-                .put("openingMm",m.openingMm.toDouble()).put("freeMm",m.freeMm.toDouble())
+                .put("freeMm",m.freeMm.toDouble())
                 .put("leftWallMm",m.leftMm.toDouble()).put("rightWallMm",m.rightMm.toDouble())
         }
         val frame00Bridge=observed?.let{m->PrecalFrontalPrior3250.Frame00Bridge3250(
@@ -201,7 +206,7 @@ object PrecalFrontalPriorCapture3250 {
             fitBinaryUri3250=sourceUri3250,referenceVersion3250="CROSS65_BILATERAL_V1",
             poseFitBinaryUri3250=poseFitUri3250,normalizedFilAxes3250=true,
             normalizationRollRad3250=normalization3250.rollRad3250,bridgeCenter3250=bridgeCenter3250,
-            bridgeGapMm3250=observed?.openingMm?:Float.NaN,
+            bridgeGapMm3250=verifiedWalls?.openingMm?:Float.NaN,
             frame00Bridge3250=frame00Bridge)
         // Video-only search: preserve the original photographic mask and
         // recover observed, vetoed Sobel pixels up to +/-4mm in X.

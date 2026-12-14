@@ -39,4 +39,23 @@ class PrecalFrame00Bridge3250Test {
     @Test fun secondDarkObjectInTheGapInvalidatesWall(){
         assertNull(measure(capture(10..50,10..50,true)))
     }
+
+    @Test fun shortReflectionCanSupportSizeWithoutInventingThickness(){
+        val data=capture(20..40,20..40)
+        for(y in 20..40){
+            for(x in 69..73)data[y*w+x]=35
+            for(x in 106..110)data[y*w+x]=35
+        }
+        val m=requireNotNull(measure(data))
+        assertEquals(13.5f,m.openingMm,.001f)
+        assertFalse(m.wallsVerified)
+        assertTrue(m.leftMm.isNaN() && m.rightMm.isNaN())
+    }
+
+    @Test fun interruptedSupportDoesNotBridgeAcrossAnEmptyRow(){
+        val data=capture(20..32,20..32)
+        for(y in 20..32)data[y*w+69]=35
+        for(x in 0 until w)data[26*w+x]=180.toByte()
+        assertNull(measure(data))
+    }
 }

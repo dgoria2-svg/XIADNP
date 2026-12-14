@@ -2917,7 +2917,8 @@ internal object Video3dEvidenceReconstructor3250 {
         session:Video3dControlledWindow3250.Session3250,
         raw:List<Mat>,edge:List<Mat>,
         poses:List<Pose>,zip3250:ZipOutputStream,
-        markerOnlyPoses3250:List<Pose>,crossesUsedInPose3250:Boolean
+        markerOnlyPoses3250:List<Pose>,crossesUsedInPose3250:Boolean,
+        onGrid:(JSONArray)->Unit
     ):JSONObject {
         val out=JSONObject().put("mode",if(crossesUsedInPose3250)
             "PRECAL_A4_SIX_REFERENCE_DEPTH" else "PRECAL_A4_MARKER_ONLY_DEPTH")
@@ -3537,6 +3538,7 @@ internal object Video3dEvidenceReconstructor3250 {
                 .put("perEyeSummary",perEyeGridSummary3250)
                 .put("physicalThicknessProven",false))
             out.put("denseGridPointEvidencePath",gridPointFile3250)
+            onGrid(griddedPoints3250)
             val depthGrid3250=denseHorizontalDepthGridAudit3250(
                 griddedPoints3250,2.0*gridTrial.sigma)
             val depthGridPath3250=
@@ -4069,11 +4071,12 @@ internal object Video3dEvidenceReconstructor3250 {
                         "SIX_OBSERVED_A4_PAPER_REFERENCES"
                     else "FOUR_A4_BLACK_SQUARES_150MM"
                     else "IRIS_LANDMARKS_RELATIVE")
+            var membershipPoints:JSONArray?=null
             val reconstruction=if(session.stage3250=="PRECAL")
                 estimatePrecal(session,allGray,allEdges,
                     checkNotNull(crossAdjustedPoses3250),zip,poses.filter(::bothZonesVisible3250),
                     report.optJSONObject("precalVideo3dPoseSelection")
-                        ?.optString("source")=="SIX_MEASURED_PAPER_REFERENCES_XY_Z0")
+                        ?.optString("source")=="SIX_MEASURED_PAPER_REFERENCES_XY_Z0"){membershipPoints=it}
             else estimateFace(session,allGray,allEdges)
             if(precal) {
                 // A separate experiment for Results. Keep the legacy Face handoff
@@ -4101,6 +4104,39 @@ internal object Video3dEvidenceReconstructor3250 {
                         ?: "UNKNOWN").put("changesFaceOrFil",false)
                     .put("paperControl",control?:JSONObject.NULL).put("heldOutCrossControl",held?:JSONObject.NULL)
                 val front=session.precalFrontAudit3250
+                val membership=try{
+                    if(!session.illuminationCompleted3250)
+                        JSONObject().put("status","TORCH_ILLUMINATION_INCOMPLETE")
+                    else PrecalFilMembership3250.evaluate(front,frontPose,allGray,
+                        crossAdjustedPoses3250.orEmpty(),
+                        session.precalRgbEvidenceMask3250?.fittedFilContours3250.orEmpty(),
+                        membershipPoints,reconstruction,report.optJSONObject("trackedCrosses"),paperOk)
+                }catch(e:Exception){
+                    Log.e(TAG,"PRECAL_FIL_MEMBERSHIP_FAILED",e)
+                    JSONObject().put("status","MEMBERSHIP_FAILED").put("reason",e.javaClass.simpleName)
+                }
+                membership.put("metricAuthority",false)
+                val membershipPath="diagnostics/precal_fil_membership.json"
+                val views=membership.optJSONArray("frames")
+                val overlays=JSONArray()
+                for(slot in 0 until (views?.length()?:0)){
+                    val index=checkNotNull(views).getInt(slot)
+                    val png="diagnostics/precal_fil_membership_$index.png"
+                    val draw=try{PrecalFilMembership3250.overlay(allGray[index],membership,slot)}
+                    catch(e:Exception){
+                        membership.put("overlayError",e.javaClass.simpleName)
+                        null
+                    }?:continue
+                    try{writePng(zip,png,draw)}finally{draw.release()}
+                    overlays.put(png)
+                }
+                membership.put("overlays",overlays)
+                writeJson(zip,membershipPath,membership)
+                val info=JSONObject().put("auditPath",membershipPath)
+                for(key in listOf("status","uniqueCount","innerCount","outerCount","branchCount",
+                    "barCount","barMedianZmm","barMedianYmm","barIds","temporalStatus","metricAuthority"))
+                    if(membership.has(key))info.put(key,membership.get(key))
+                experiment.put("filMembership",info)
                 if(front!=null&&experiment.has("edges")){
                     val image=try {PrecalPanorama003250.overlay(allGray.first(),front,experiment)}
                     catch(e:Exception){
@@ -4116,7 +4152,7 @@ internal object Video3dEvidenceReconstructor3250 {
                 writeJson(zip,path,experiment)
                 val summary=JSONObject().put("auditPath",path)
                 for(key in listOf("status","method","metricAuthority","paperControlPassed","poseSource",
-                    "targetYmm","bridge00","bridgeSection","leftAngleDeg","rightAngleDeg","meanAngleDeg",
+                    "filMembership","targetYmm","bridge00","bridgeSection","leftAngleDeg","rightAngleDeg","meanAngleDeg",
                     "leftDeltaZmm","rightDeltaZmm","views"))
                     if(experiment.has(key))summary.put(key,experiment.get(key))
                 for(key in listOf("nasalLeft","nasalRight","temporalLeft","temporalRight")){

@@ -21,7 +21,7 @@ internal object PrecalPanorama003250 {
     private const val MIN_VIEWS = 6
     data class XYZ(val x:Double,val y:Double,val z:Double)
     data class Sample(val p:XYZ,val row:Int,val rms:Double,val sigma:Double)
-    private data class UV(val x:Double,val y:Double)
+    internal data class UV(val x:Double,val y:Double)
     private data class Observation(val id:Int,val u:Double,val v:Double,
         val residual:Double,val dz:Double,val dx:Double,val cameraX:Double)
     private data class Fit(val sample:Sample,val shift:Double,
@@ -29,7 +29,7 @@ internal object PrecalPanorama003250 {
 
     // 3x4 projection. The front also includes the actual decoded-to-bay H,
     // so a row of the rectified image is never substituted for a physical Y.
-    private class Camera(val pose:Pose,h:DoubleArray?=null) {
+    internal class Camera(val pose:Pose,h:DoubleArray?=null) {
         private val m=DoubleArray(12)
         init {
             val k=pose.k
@@ -365,11 +365,22 @@ internal object PrecalPanorama003250 {
             else->"referencias A4"
         }
         if(n>0)lines.add("$n vistas · $source")
+        result.optJSONObject("filMembership")?.let{m->
+            if(m.has("innerCount")){
+                lines.add("FIL · ${m.optInt("innerCount")} interiores · ${m.optInt("outerCount")} exteriores · ${m.optInt("branchCount")} en ramas Z")
+                val count=m.optInt("barCount")
+                lines.add(if(count==1)"Borde del puente · 1 punto en tres vistas"
+                    else "Borde del puente · $count puntos en tres vistas")
+                if(m.optString("status")=="BAR_CANDIDATE")
+                    lines.add("Z experimental del borde  "+number(m,"barMedianZmm"))
+                else lines.add("Z del puente sin verificar")
+            }else lines.add("Pertenencia al FIL sin evaluar")
+        }
         val status=result.optString("status")
-        if(result.has("targetYmm"))lines.add("Y común  "+number(result,"targetYmm"))
+        if(result.has("targetYmm"))lines.add("Comparación nasal · Y común  "+number(result,"targetYmm"))
         if(result.has("bridgeSection")){
             fun depth(edge:String)=number(result.optJSONObject(edge)?.optJSONObject("section"),"zMm")
-            lines.add("Z puente  "+number(result.optJSONObject("bridgeSection"),"zMm"))
+            lines.add("Z medio nasal  "+number(result.optJSONObject("bridgeSection"),"zMm"))
             lines.add("Z nasal I / D  "+depth("nasalLeft")+" / "+depth("nasalRight"))
             lines.add("Z temporal I / D  "+depth("temporalLeft")+" / "+depth("temporalRight"))
             lines.add("Ángulo I / D  "+number(result,"leftAngleDeg","°")+" / "+number(result,"rightAngleDeg","°"))
