@@ -21,7 +21,8 @@ internal object FacePoseComparison3250 {
             .put("session",lens?.opt("fil_session_id") ?: JSONObject.NULL)
     }
 
-    fun trials(activeAngle:Double,panorama:JSONObject?,lens:JSONObject?):List<Trial> {
+    fun trials(activeAngle:Double,panorama:JSONObject?,lens:JSONObject?,
+        sweepC:JSONObject=FaceSweepC3250.resolve(panorama)):List<Trial> {
         val q=panorama?.optJSONObject("perEyeDepthQualified")
         val a=q?.optDouble("meanApparentAngleDeg",Double.NaN)
             ?.takeIf { it.isFinite() && it>=0 && it<90 &&
@@ -29,9 +30,10 @@ internal object FacePoseComparison3250 {
                 q.optString("status")=="OBSERVED_BRIDGE_AND_BOTH_TEMPORAL_GROUPS" }
         val b=lens?.optDouble("base",Double.NaN)?.takeIf {it.isFinite() && it>0 &&
             lens.optString("status")=="SPHERE_EXPERIMENTAL_NOT_VALIDATED"}
+        val c=sweepC.optDouble("meanDeg",Double.NaN).takeIf{it.isFinite()}
         val missing=if(a==null)"SIN_ANGULO_DEL_BARRIDO" else null
         return listOf(Trial("A",null,activeAngle.takeIf{it.isFinite()}),
-            Trial("B",4.0,5.1), Trial("C",4.0,a,missing),
+            Trial("B",4.0,5.1), Trial("C",4.0,c,if(c==null)"SIN_ANGULO_DEL_BARRIDO" else null),
             Trial("D",b,a,missing ?: if(b==null)"SIN_BASE_ESFERICA" else null))
     }
 
@@ -71,11 +73,17 @@ internal object FacePoseComparison3250 {
         flat:List<List<PointF>>,active:List<List<PointF>>,centers:List<PointF>,
         samples:List<Geo.Sample3250>,ppm:Float,e:WorkMaskRgbEvidence3250.Evidence3250,
         start:Geo.Fit3250,od:Int,officialAccepted:Boolean,
+        rawOd:Double=Double.NaN,rawOi:Double=Double.NaN,
         metrics:(Geo.Pose3250)->JSONObject):Report {
         val q=panorama?.optJSONObject("perEyeDepthQualified")
         val rows=JSONArray()
         val layers=mutableListOf<Layer>()
-        val out=JSONObject().put("format","FACE_POSE_ABCD_1").put("metricAuthority",false)
+        val sweepC=FaceSweepC3250.resolve(panorama)
+        val out=JSONObject().put("format","FACE_POSE_ABCD_2").put("metricAuthority",false)
+            .put("sweepC",sweepC)
+            .put("minimumSupportAudit",JSONArray(listOf(sweepC,FaceSweepC3250.resolve(panorama,2),
+                FaceSweepC3250.resolve(panorama,3))))
+            .put("vertexC",FaceSweepC3250.vertex(panorama,od,start.pose.mirror,rawOd,rawOi))
             .put("token",token ?: JSONObject.NULL).put("activeAccepted",officialAccepted)
             .put("angleStatus",panorama?.optString("status") ?: "MISSING")
             .put("angleValidated",panorama?.optBoolean("angleCalculated")==true)
@@ -91,7 +99,7 @@ internal object FacePoseComparison3250 {
         }}
         val index=samples.map { ids[it.group/8].getValue(it.p) }
         val left=if(centers[0].x<centers[1].x)0 else 1
-        for(trial in trials(activeAngle,panorama,lens)) {
+        for(trial in trials(activeAngle,panorama,lens,sweepC)) {
             val row=JSONObject().put("id",trial.id).put("angleDeg",trial.angle ?: JSONObject.NULL)
                 .put("base",trial.base ?: JSONObject.NULL)
             rows.put(row)

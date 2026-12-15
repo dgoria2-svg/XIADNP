@@ -30,6 +30,45 @@ internal object FacePoseReview3250 {
     }
     private fun summary(root:JSONObject,row:JSONObject):String=buildString {
         appendLine(row.getString("id")+"   "+label(row))
+        if(row.optString("id")=="C") {
+            val sweep=root.optJSONObject("sweepC")
+            if(sweep!=null) {
+                appendLine(when(sweep.optString("status")){
+                    "FIL_ORIGINAL"->"Selección original del barrido"
+                    "FIL_XYZ_1"->"Prueba con un solo apoyo FIL en al menos un lado"
+                    "FIL_XYZ_2"->"Prueba con dos apoyos FIL en al menos un lado"
+                    "PAPER_CONTROL_FAILED"->"Falta validar las dos cruces del papel."
+                    "BRIDGE_UNAVAILABLE","NO_REFERENCE"->"Falta una referencia válida de puente."
+                    "INSUFFICIENT_OR_AMBIGUOUS_SUPPORT"->"Apoyos insuficientes o grupos en competencia."
+                    else->"Sin evidencia bilateral compatible."
+                })
+                for((key,title) in listOf("imageLeft" to "Izq.","imageRight" to "Der.")){
+                    val g=sweep.optJSONObject(key)
+                    if(g==null){
+                        val rejected=sweep.optJSONArray(key+"Rejected") ?: continue
+                        appendLine(title+" imagen · sin grupo elegido. Grupos disponibles "+rejected.length())
+                        for(j in 0 until min(3,rejected.length())){
+                            val v=rejected.getJSONObject(j)
+                            appendLine("   FIL "+v.optInt("anchors")+" · XYZ "+v.optInt("points")+
+                                " · en ±5 mm "+v.optInt("inY5"))
+                        }
+                        continue
+                    }
+                    appendLine(title+" imagen   "+fmt(g.optDouble("angleDeg"))+"° · FIL "+
+                        g.optInt("anchors")+" · XYZ "+g.optInt("points")+" · en ±5 mm "+g.optInt("inY5"))
+                }
+                if(sweep.has("meanY5Deg"))appendLine("Control en Y ±5 mm   "+fmt(sweep.optDouble("meanY5Deg"))+"°")
+                val vertex=root.optJSONObject("vertexC")
+                if(vertex?.optString("status")=="NASAL_PROXY_ONLY"){
+                    appendLine("Vértice estimado (mm) · Face / ajuste nasal / nasal nivelado en XZ")
+                    for(eye in listOf("OD","OI")){
+                        val v=vertex.optJSONObject(eye) ?: continue
+                        appendLine(eye+"   "+listOf("rawMm","adjustedMm","leveledAdjustedMm")
+                            .joinToString("   /   "){fmt(v.optDouble(it,Double.NaN))})
+                    }
+                }else appendLine("Vértice sin estimación nasal verificable.")
+            }
+        }
         if(row.optString("status")!="DIAGNOSTIC") {
             appendLine(when(row.optString("status")){
                 "SIN_ANGULO_DEL_BARRIDO"->"Falta el ángulo bilateral del barrido."
@@ -143,7 +182,7 @@ internal object FacePoseReview3250 {
         panel.addView(image,-1,-2)
         panel.addView(detail)
         panel.addView(note)
-        show(0)
+        show(if(rows.getJSONObject(2).optString("status")=="DIAGNOSTIC")2 else 0)
         AlertDialog.Builder(ctx).setTitle("Comparar FIL en Face")
             .setView(ScrollView(ctx).apply{addView(panel)})
             .setPositiveButton("Cerrar",null)

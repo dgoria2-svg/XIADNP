@@ -534,7 +534,8 @@ internal object WorkMaskPrecalMatch3250 {
             val lens=readPanorama3250(ctx,token,"faceComparisonLens")
             val review=FacePoseComparison3250.compare(token,panoramic,lens,panoramaAngle3250,
                 template.fils,matchTemplate3250.fils,template.centers,template.samples,ppm,
-                poseEvidence3250,fit,odSourceIndex,metricAccepted) { trial ->
+                poseEvidence3250,fit,odSourceIndex,metricAccepted,
+                vertex.odMm3250,vertex.oiMm3250) { trial ->
                 val trialFrame=WorkMaskMetricFrame3250.fromPose3250(trial,r.left,r.top,ppm)
                 fun mapFil(i:Int)=sourceFils[i].map{global(trial.map(it))}
                 val m=trialFrame.metrics3250(mapFil(odSourceIndex),mapFil(oiSourceIndex),
@@ -544,6 +545,7 @@ internal object WorkMaskPrecalMatch3250 {
                 org.json.JSONObject().put("DNPOD",number(m.dnpOdMm)).put("DNPOI",number(m.dnpOiMm))
                     .put("AlturaOD",number(m.heightOdMm)).put("AlturaOI",number(m.heightOiMm))
             }
+            review.json.put("faceId",stamp)
             FacePoseReview3250.save(ctx,review,poseEvidence3250)
         }.onFailure {Log.w(TAG,"FACE_ABCD_UNAVAILABLE activePoseUnchanged=true",it)}.getOrNull() else null
         return Result3250(metrics,annotated,metricAccepted,finalReason,manualSnapshot,
