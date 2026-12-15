@@ -352,7 +352,8 @@ internal class Video3dControlledWindow3250(private val stage3250: String) {
                         }
                         // All CPU-heavy image processing is OFF CameraX.
                         val evidence3250=Video3dEvidenceReconstructor3250
-                            .analyzeAndWrite3250(s3250,zip3250)
+                            .analyzeAndWrite3250(if(s3250.stage3250=="PRECAL" && FacePoseReview3250.enabled(ctx3250))
+                                s3250.copy(boxDomeDebug3250=true) else s3250,zip3250)
                         manifest3250.put("evidenceReconstruction",evidence3250)
                         val bytes3250=manifest3250.toString(2).toByteArray(StandardCharsets.UTF_8)
                         zip3250.putNextEntry(ZipEntry("manifest.json"))
@@ -384,6 +385,9 @@ internal class Video3dControlledWindow3250(private val stage3250: String) {
                             .put("experimentalOnly",true)
                             .put("opticalMetricAuthority",false)
                         if(FacePoseReview3250.enabled(ctx3250)){
+                            val dome=manifest3250.optJSONObject("evidenceReconstruction")
+                                ?.optJSONObject("demolens_grid")?.optJSONObject("boxDome")
+                            if(dome!=null)published3250.put("boxDome",dome)
                             published3250.put("faceComparisonLens",FacePoseComparison3250.lensSummary(
                                 manifest3250.optJSONObject("evidenceReconstruction")?.optJSONObject("demolens_grid")))
                         }
@@ -470,7 +474,8 @@ internal class Video3dControlledWindow3250(private val stage3250: String) {
         @Volatile var faceRimTemplate3250:FaceVideoRimMatch3250.Template3250?=null,
         @Volatile var facePhotoAnchor3250:FaceVideoPhotoAnchor3250.Reference?=null,
         @Volatile var precalStaticFil3250:PrecalBurst3250.StaticFil3250?=null,
-        @Volatile var precalFrontAudit3250:JSONObject?=null
+        @Volatile var precalFrontAudit3250:JSONObject?=null,
+        val boxDomeDebug3250:Boolean=false
     )
     data class PrecalRgbEvidenceMask3250(
         val pixels3250:ByteArray,

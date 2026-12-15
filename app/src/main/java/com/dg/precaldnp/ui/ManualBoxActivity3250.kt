@@ -56,6 +56,81 @@ class ManualBoxActivity3250 : ComponentActivity() {
     private var selected3250 = "OD"
     private var bar3250 = "NASAL"
     private var running3250 = false
+    private var curveMode=BoxCurve3250.Mode.OFF
+    private val curveButtons=linkedMapOf<BoxCurve3250.Mode,Button>()
+    private var curvePlan:org.json.JSONObject?=null
+    private var curveInfo:TextView?=null
+    private var curvePath:android.graphics.Path?=null
+    private val curvePaint=Paint(Paint.ANTI_ALIAS_FLAG).apply{style=Paint.Style.STROKE}
+
+    private fun selectCurve(mode:BoxCurve3250.Mode){
+        if(running3250)return
+        curveMode=mode
+        // If the PRECAL archive finished after Face, only read this capture's token.
+        if(mode==BoxCurve3250.Mode.DOME || mode==BoxCurve3250.Mode.CENTER)runCatching{
+            val plan=curvePlan ?: return@runCatching
+            if(plan.optDouble("angle",Double.NaN).isFinite() &&
+                (mode==BoxCurve3250.Mode.CENTER || plan.optJSONObject("dome")!=null))return@runCatching
+            val token=plan.opt("token") as? String ?: return@runCatching
+            if(token.isBlank())return@runCatching
+            val raw=getSharedPreferences(Video3dControlledWindow3250.PRECAL_RESULTS_PREFS3250,MODE_PRIVATE)
+                .getString(Video3dControlledWindow3250.PRECAL_RESULTS_KEY_PREFIX3250+token,null)
+                ?:return@runCatching
+            val data=org.json.JSONObject(raw)
+            BoxCurve3250.update(plan,data.optJSONObject("precalExperimentalPanorama"),data.optJSONObject("boxDome"))
+        }.onFailure{android.util.Log.w("BOX_CURVE","Archive unavailable",it)}
+        for((k,b) in curveButtons)styleManualButton3250(b,primary3250=k==mode)
+        updateStatus3250()
+        screen3250.invalidate()
+    }
+
+    private fun curvePreview(e:ManualBoxSession3250.Eye3250,base:WorkMaskMetricFrame3250,
+                             frame:WorkMaskMetricFrame3250):String {
+        val plan=curvePlan
+        val mm=e.officialFilGlobal.map(base::toMm3250)
+        val p=BoxCurve3250.project(mm,plan,e.side,curveMode)
+            ?:return when{
+                plan==null -> "Sin datos de barrido para esta sesión"
+                !plan.optDouble("angle",Double.NaN).isFinite() -> when(plan.optString("sweepStatus")){
+                    "PAPER_CONTROL_FAILED"->"Sin ángulo · faltan las dos cruces validadas"
+                    "NO_SWEEP"->"Barrido pendiente o ausente · volvé a tocar la vista"
+                    "BRIDGE_UNAVAILABLE"->"Sin ángulo · falta la referencia del puente"
+                    else->"Sin ángulo bilateral · revisá el ZIP del barrido"
+                }
+                else -> when(val d=plan.optJSONObject("dome")){
+                    null->"Sin cúpula en esta captura · verificá el ZIP de Precal"
+                    else->when(d.optString("status")){
+                        "NEED_TEN_TRACES"->"Cúpula · "+d.optInt("availablePoses")+" poses, "+d.optInt("views")+" trazados de 10 requeridos"
+                        "INSUFFICIENT_EDGE_SPAN"->"Cúpula · falta cobertura en el borde del FIL"
+                        "APEX_OUTSIDE_LENS"->"Cúpula · vértice fuera de la lente o bajo el papel"
+                        else->"Cúpula sin ajuste válido · revisá el ZIP del barrido"
+                    }
+                }
+            }
+        curvePaint.color=when(curveMode){
+            BoxCurve3250.Mode.FLAT->Color.WHITE
+            BoxCurve3250.Mode.CENTER->0xffffa72f.toInt()
+            else->0xffff62d3.toInt()
+        }
+        curvePath=android.graphics.Path().apply{
+            p.mm.forEachIndexed{i,q->
+                val v=frame.toGlobal3250(q)
+                if(i==0)moveTo(v.x-e.ox,v.y-e.oy) else lineTo(v.x-e.ox,v.y-e.oy)
+            }
+            close()
+        }
+        fun fmt(v:Double)=String.format(java.util.Locale.getDefault(),"%.2f",v)
+        val text="Ancho "+fmt(p.width)+" mm · ΔX vs plano "+fmt(p.maxDx)+" mm"
+        if(curveMode==BoxCurve3250.Mode.FLAT)return "FIL plano · "+fmt(p.width)+" mm"
+        val model=checkNotNull(plan)
+        val angle=fmt(model.getDouble("angle"))+"°"
+        if(curveMode==BoxCurve3250.Mode.CENTER)return "B4 centrada · "+angle+"\n"+text
+        val d=model.getJSONObject("dome")
+        val centered=checkNotNull(BoxCurve3250.project(mm,model,e.side,BoxCurve3250.Mode.CENTER))
+        val diff=mm.indices.maxOf{abs(p.mm[it].x-centered.mm[it].x).toDouble()}
+        return "B4 · Z est. "+fmt(d.getDouble("apexHeightMm"))+" mm · "+angle+" · "+d.optInt("support")+" pts"+
+            "\nAncho "+fmt(p.width)+" mm · ΔX máx. vs C "+fmt(diff)+" mm"
+    }
 
     private fun eye3250() = if(selected3250 == "OD") s3250.od else s3250.oi
     private fun dp3250(value3250:Int) =
@@ -168,6 +243,26 @@ class ManualBoxActivity3250 : ComponentActivity() {
             isVerticalScrollBarEnabled=true
             setBackgroundResource(R.drawable.bg_card)
         }
+        if(FacePoseReview3250.enabled(this)){
+            curvePlan=session.boxTrial3250?.let{runCatching{org.json.JSONObject(it)}.getOrNull()}
+            val modes=LinearLayout(this)
+            for(mode in BoxCurve3250.Mode.values()){
+                val button=makeButton3250(mode.label){selectCurve(mode)}
+                styleManualButton3250(button,primary3250=mode==curveMode)
+                curveButtons[mode]=button
+                modes.addView(button,LinearLayout.LayoutParams(0,-2,1f))
+            }
+            controlsLayout3250.addView(modes)
+            // Keep the canvas scale and viewport fixed when toggling layers.
+            val info=TextView(this).apply{
+                setLines(2)
+                textSize=13f
+                gravity=android.view.Gravity.CENTER
+                setTextColor(uiColor3250(R.color.md_on_surface))
+            }
+            curveInfo=info
+            controlsLayout3250.addView(info,LinearLayout.LayoutParams(-1,-2))
+        }
         val rowBars=LinearLayout(this)
         listOf(
             "SUPERIOR" to R.string.manual_bar_top_short,
@@ -277,6 +372,9 @@ class ManualBoxActivity3250 : ComponentActivity() {
             e3250.confirmed!=null->getString(R.string.manual_status_inconsistent)
             else->getString(R.string.manual_status_pending)
         }
+        curvePath=null
+        curveInfo?.text=if(curveMode==BoxCurve3250.Mode.OFF)"Vista de prueba · las medidas usan el FIL plano"
+            else "Falta la pose del BOX"
         status3250.text=buildString {
             append(getString(R.string.manual_status_header_fmt,e3250.side,barLabel3250(),confirmation3250))
             ManualBoxSession3250.composition3250(s3250)?.let {pose->
@@ -295,6 +393,13 @@ class ManualBoxActivity3250 : ComponentActivity() {
                     pose.frame3250.pxPerMmX3250/base.pxPerMmX3250,
                     pose.frame3250.pxPerMmY3250/base.pxPerMmY3250,
                     pose.frame3250.pxPerMmX3250,pose.frame3250.pxPerMmY3250))
+                if(curveMode!=BoxCurve3250.Mode.OFF){
+                    val summary=runCatching{curvePreview(e3250,base,pose.frame3250)}.getOrElse{
+                        curvePath=null
+                        "Sin proyección válida"
+                    }
+                    curveInfo?.text=summary
+                }
             }
             if(detail!=null)append("\n"+detail)
         }
@@ -615,9 +720,11 @@ class ManualBoxActivity3250 : ComponentActivity() {
                 "LEFT"->c.drawLine(box.l,box.t,box.l,box.b,lineActive)
                 else->c.drawLine(box.r,box.t,box.r,box.b,lineActive)
             }
-            // BOX only. The FIL is retained in Session3250 for recomputation,
-            // export and measurements, but never drawn in manual adjustment.
-            // No pupil dot or hidden FIL preview covers the frame edges.
+            // Diagnostic paint only, independent of the touch bounds and metric contour.
+            curvePath?.let{path->
+                curvePaint.strokeWidth=dp3250(1).coerceAtLeast(1)/sx
+                c.drawPath(path,curvePaint)
+            }
             c.restore()
             c.drawText(getString(R.string.manual_drag_fmt,barLabel3250(),e.side),10f,23f,text)
         }

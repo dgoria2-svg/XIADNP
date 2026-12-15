@@ -464,6 +464,17 @@ internal object WorkMaskPrecalMatch3250 {
             metricReasonOd3250=finalReason,metricReasonOi3250=finalReason,dbgPath3250=null)
         // The frozen WorkMatch pose/metric result is final. No extra Y audit
         // columns, diagnostic bitmaps or drawing work in the active path.
+        val boxPlan=if(FacePoseReview3250.enabled(ctx))runCatching {
+            val token=prior.workmatchPanoramaToken3250
+            val plan=org.json.JSONObject().put("token",token)
+            for(i in template.centers.indices){
+                val p=if(i==0)prior.left3250 else prior.right3250
+                plan.put(if(i==odSourceIndex)"OD" else "OI",BoxCurve3250.eye(template.centers[i],
+                    ppm,if(i==sourceLeft)-1 else 1,p.mirrored3250,p.angleRad3250))
+            }
+            BoxCurve3250.update(plan,readPanorama3250(ctx,token,"precalExperimentalPanorama"),
+                readPanorama3250(ctx,token,"boxDome"))
+        }.onFailure{Log.w(TAG,"BOX_CURVE_PLAN_UNAVAILABLE",it)}.getOrNull() else null
         val manualSnapshot=if(supportedRaw)runCatching {
             val crop=inputRoi.rgb3250
             run {
@@ -496,6 +507,7 @@ internal object WorkMaskPrecalMatch3250 {
                     flatVisibleFil3250.hboxFromPts.toFloat(),pm.midline3250.a,pm.midline3250.b,pm.odOkReal,pm.oiOkReal,
                     pm.pupilPick.src,odEye,oiEye,photoRect.left,photoRect.top,jpeg,frame,bridgeContacts,
                     applyCorrection,bridgeScale,
+                    boxTrial3250=boxPlan?.toString(),
                     precalBridgeDisplayMm3250=displayBridge3250,
                     precalBridgeSource3250=displayBridgeSource3250,
                     precalR0OdRad3250=if(prior.normalizedFilAxes3250)
@@ -546,6 +558,10 @@ internal object WorkMaskPrecalMatch3250 {
                     .put("AlturaOD",number(m.heightOdMm)).put("AlturaOI",number(m.heightOiMm))
             }
             review.json.put("faceId",stamp)
+            if(boxPlan!=null)runCatching{
+                review.json.put("boxProjection",BoxCurve3250.audit(boxPlan,sourceFils,odSourceIndex,
+                    ppm,poseEvidence3250,fit))
+            }.onFailure{Log.w(TAG,"BOX_CURVE_AUDIT_UNAVAILABLE",it)}
             FacePoseReview3250.save(ctx,review,poseEvidence3250)
         }.onFailure {Log.w(TAG,"FACE_ABCD_UNAVAILABLE activePoseUnchanged=true",it)}.getOrNull() else null
         return Result3250(metrics,annotated,metricAccepted,finalReason,manualSnapshot,
