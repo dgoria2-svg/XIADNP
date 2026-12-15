@@ -281,6 +281,16 @@ class ManualBoxActivity3250 : ComponentActivity() {
             append(getString(R.string.manual_status_header_fmt,e3250.side,barLabel3250(),confirmation3250))
             ManualBoxSession3250.composition3250(s3250)?.let {pose->
                 val base=s3250.metricFrame3250!!
+                // Preview the same common transform used by recompute(). No edit is confirmed here.
+                val preview=pose.frame3250.metrics3250(pose.od3250,pose.oi3250,
+                    s3250.od.pupil,s3250.oi.pupil,s3250.odReal,s3250.oiReal,
+                    s3250.midA,s3250.midB,s3250.pupilSource,emptyList(),"PREVIEW","MANUAL_BOX")
+                val od=e3250.side=="OD"
+                val dnp=if(od)preview.dnpOdMm else preview.dnpOiMm
+                val height=if(od)preview.heightOdMm else preview.heightOiMm
+                fun mm(x:Double)=if(x.isFinite())String.format(java.util.Locale.getDefault(),"%.2f mm",x) else "—"
+                append("\n≈ "+getString(R.string.results_row_dnp)+" "+mm(dnp)+
+                    "   ·   "+getString(R.string.results_row_height)+" "+mm(height))
                 append("\n"+getString(R.string.manual_pose_fmt,
                     pose.frame3250.pxPerMmX3250/base.pxPerMmX3250,
                     pose.frame3250.pxPerMmY3250/base.pxPerMmY3250,

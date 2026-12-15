@@ -42,7 +42,7 @@ internal object WorkMaskPrecalMatch3250 {
         fullPhoto3250:com.dg.precaldnp.vision.FullPhotoScale3250.Relation3250):Result3250 =
         WorkMaskRoiInput3250.crop3250(photo,Rect(searchRoi3250.left3250,searchRoi3250.top3250,
             searchRoi3250.right3250,searchRoi3250.bottom3250)).use {inputRoi->
-            runOnRoi3250(ctx,photo,pm,iris,prior,fil,flatVisibleFil3250,
+            runOnRoi3250(ctx,photo,pm,iris,PrecalFaceReference3250.forMatch(prior),fil,flatVisibleFil3250,
                 inputRoi,searchRoi3250,fullPhoto3250)
         }
 
@@ -264,7 +264,8 @@ internal object WorkMaskPrecalMatch3250 {
         // FACE must not reread its binary, recalculate nasal wall thickness or
         // let the RGB/work mask modify physical bridge calibration.
         val nasalThickness3250=prior.nasalMeasurement3250
-        if(nasalThickness3250==null)
+        val measured003250=prior.frame00Bridge3250?.let { PrecalBridgeOutput3250.fromFrame003250(it) }
+        if(measured003250==null && nasalThickness3250==null)
             Log.w(TAG,"phase=PRECAL_NASAL_THICKNESS source=PRECAL_PRIOR "+
                 "status=MISSING_PRECAL_MEASUREMENT noRemeasureInFace=true "+
                 "display=EXPLICIT_UNCORRECTED_PRECAL")
@@ -273,11 +274,15 @@ internal object WorkMaskPrecalMatch3250 {
         val correctedBridge3250=nasalThickness3250?.bridgeCorrectedMm3250
             ?.takeIf { it.isFinite() && it>0f }
         val defaultInset3250=PrecalNasalThickness3250.MAX_NASAL_INSERTION_PER_SIDE_MM3250
-        val displayBridge3250=(correctedBridge3250
+        val displayBridge3250=if(prior.frame00Bridge3250!=null) {
+            // Pose spacing is not a DBL. Preserve the measured/estimated per-side rule.
+            measured003250?.dblMm ?: Double.NaN
+        } else (correctedBridge3250
             ?: (prior.bridgeGapMm3250 - 2f*defaultInset3250)
                 .takeIf { nasalThickness3250==null && it.isFinite() && it>0f }
             ?: error("PRECAL_NASAL_INSERTION_INVALID_BRIDGE")).toDouble()
         val displayBridgeSource3250=when {
+            prior.frame00Bridge3250!=null -> "FRAME00_"+(measured003250?.status ?: "UNVERIFIED")
             nasalThickness3250==null -> "PRECAL_NASAL_INSERTION_BOTH_DEFAULT_MISSING_MEASUREMENT"
             nasalThickness3250.status3250=="NASAL_INSERTION_BOTH_DEFAULT_0_6" ->
                 "PRECAL_NASAL_INSERTION_BOTH_DEFAULT_0_6"
@@ -285,7 +290,10 @@ internal object WorkMaskPrecalMatch3250 {
                 "PRECAL_NASAL_INSERTION_ONE_SIDE_DEFAULT_0_6"
             else -> "PRECAL_NASAL_INSERTION_BOTH_MEASURED_CAP_0_6"
         }
-        Log.i(TAG,"phase=PRECAL_NASAL_THICKNESS source=ORIGINAL_PRECAL_BINARY "+
+        if(measured003250!=null)Log.i(TAG,"phase=PRECAL_NASAL_THICKNESS source=FRAME00 "+
+            "poseRadialGapMm=${prior.bridgeGapMm3250} openingMm=${prior.frame00Bridge3250?.openingMm} "+
+            "displayMm=$displayBridge3250 sourceStatus=$displayBridgeSource3250")
+        else Log.i(TAG,"phase=PRECAL_NASAL_THICKNESS source=ORIGINAL_PRECAL_BINARY "+
             "insertionCapPerSideMm=$defaultInset3250 explicitDefault=true "+
             "precalPxmm=${prior.pxPerMm3250} "+
             "leftMm=${nasalThickness3250?.left3250?.thicknessMm3250} "+
@@ -647,7 +655,7 @@ internal object WorkMaskPrecalMatch3250 {
         Log.i(TAG,"phase=FACE_VIDEO_PANORAMA_INPUT token=${prior.workmatchPanoramaToken3250} "+
             "angleDeg=$angle valid=$valid source=PRECAL_XYZ_CONTINUITY stillPoseUnchanged=true fallback=false")
         if(!valid)return null
-        val projected=projectPanoramaForMatch3250(template3250(prior,flatFil),
+        val projected=projectPanoramaForMatch3250(template3250(PrecalFaceReference3250.forMatch(prior),flatFil),
             angle,prior.pxPerMm3250)
         return FaceVideoRimMatch3250.template3250(projected.fils,prior.pxPerMm3250,
             angle,prior.workmatchPanoramaToken3250)

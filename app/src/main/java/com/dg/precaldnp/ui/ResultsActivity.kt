@@ -198,6 +198,15 @@ class ResultsActivity : ComponentActivity() {
 
         btnAdjust3250.isEnabled =
             manualSessionPath3250?.let { File(it).isFile } == true
+        findViewById<TextView>(R.id.tvAdjustBoxUnavailable).apply {
+            visibility=if(btnAdjust3250.isEnabled)View.GONE else View.VISIBLE
+            setText(R.string.results_adjust_unavailable)
+            val failure=this@ResultsActivity.result?.zResearchMetrics3250.orEmpty().substringAfter("reason=","")
+            if(!btnAdjust3250.isEnabled && FacePoseReview3250.enabled(this@ResultsActivity) && failure.isNotBlank()) {
+                val code=Regex("[A-Z][A-Z0-9_]{4,}").find(failure.removePrefix("WORKMATCH: "))?.value
+                if(code!=null)append("\n"+code)
+            }
+        }
         btnAdjust3250.setOnClickListener {
             PrecalAnalytics3250.event3250(this, "box_ajuste_abierto")
             val base3250 = automaticBaseResult3250

@@ -1620,10 +1620,11 @@ class DnpFaceCaptureActivity : ComponentActivity() {
                     val filEyeSizeMm = officialPrecalDiag3250
                     val diag = officialPrecalDiag3250
 
-                    // These two display values come from ORIGINAL Precal
-                    // physical walls; never substitute FACE or FIL bridge.
-                    val physicalBridgeLabels3250=PrecalBridgeOutput3250.fromPhysical3250(
-                        frontalPrior3250?.physicalBridge3250)
+                    // Use exactly the same 00 bridge labels as Precal. Radials are pose-only.
+                    val frame00=frontalPrior3250?.frame00Bridge3250
+                    val labels00=frame00?.let { PrecalBridgeOutput3250.fromFrame003250(it) }
+                    val physicalBridgeLabels3250=if(frame00==null)PrecalBridgeOutput3250.fromPhysical3250(
+                        frontalPrior3250?.physicalBridge3250) else null
                     val result = DnpFacePipeline3250.metricsToMeasurementResult3250(
                         m = out.metrics,
                         originalUriStr = out.originalUriStr,
@@ -1641,17 +1642,18 @@ class DnpFaceCaptureActivity : ComponentActivity() {
                         zResearchCapture3250 = out.zResearchCapture3250,
                         zResearchMetrics3250 = out.zResearchMetrics3250
                     ).copy(
-                        puenteNominalMm3250=physicalBridgeLabels3250?.nominalMm3250?.toDouble()
+                        puenteNominalMm3250=labels00?.bridgeSizeMm?.toDouble()
+                            ?: physicalBridgeLabels3250?.nominalMm3250?.toDouble()
                             ?: Double.NaN,
-                        puenteOmaFisicoMm3250=physicalBridgeLabels3250?.omaMm3250
+                        puenteOmaFisicoMm3250=labels00?.dblMm ?: physicalBridgeLabels3250?.omaMm3250
                             ?: Double.NaN,
                         puenteFilPlanoMm3250=frontalPrior3250?.bridgeGapMm3250
                             ?.toDouble()?.takeIf{it.isFinite()&&it>0.0}
                             ?: Double.NaN
                     )
                     Log.i(TAG,"PRECAL_BRIDGE_METRICS3250 "+
-                        "nominalMm=${physicalBridgeLabels3250?.nominalMm3250} "+
-                        "omaMm=${physicalBridgeLabels3250?.omaMm3250} "+
+                        "nominalMm=${result.puenteNominalMm3250} source00=${labels00?.status} "+
+                        "omaMm=${result.puenteOmaFisicoMm3250} "+
                         "physicalMinMm=${physicalBridgeLabels3250?.minInternalMm3250} "+
                         "source=PRECAL_OBSERVED_WALLS notFaceBridge=true")
                     val intent = Intent(this, ResultsActivity::class.java).apply {
