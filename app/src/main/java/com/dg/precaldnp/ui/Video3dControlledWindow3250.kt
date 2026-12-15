@@ -383,6 +383,10 @@ internal class Video3dControlledWindow3250(private val stage3250: String) {
                             .put("archiveUri",uri3250.toString())
                             .put("experimentalOnly",true)
                             .put("opticalMetricAuthority",false)
+                        if(FacePoseReview3250.enabled(ctx3250)){
+                            published3250.put("faceComparisonLens",FacePoseComparison3250.lensSummary(
+                                manifest3250.optJSONObject("evidenceReconstruction")?.optJSONObject("demolens_grid")))
+                        }
                         ctx3250.getSharedPreferences(
                             PRECAL_RESULTS_PREFS3250,Context.MODE_PRIVATE)
                             .edit().putString(

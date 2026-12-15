@@ -118,11 +118,15 @@ class ResultsActivity : ComponentActivity() {
         btnLab3250 = findViewById(R.id.btnLaboratoryOrder3250)
         val matchnetPath3250 = intent.getStringExtra(EXTRA_MATCHNET_BINARIES_PATH_3250)
         val btnExportMatchnet3250 = findViewById<Button>(R.id.btnExportFaceBinaryTraining3250)
+        val compare3250=FacePoseReview3250.enabled(this) &&
+            matchnetPath3250?.let{ File(it).name.startsWith("FACE_ABCD_") }==true
+        if(compare3250)btnExportMatchnet3250.text="Comparar FIL en Face · A/B/C/D"
         btnExportMatchnet3250.isEnabled = !matchnetPath3250.isNullOrBlank()
         btnExportMatchnet3250.setOnClickListener {
             val path3250 = matchnetPath3250 ?: return@setOnClickListener
             try {
-                FaceBinaryTrainingExport3250.share3250(this, path3250)
+                if(compare3250)FacePoseReview3250.open(this,path3250)
+                else FaceBinaryTrainingExport3250.share3250(this, path3250)
             } catch (t3250: Exception) {
                 Log.e(TAG, "MATCHNET_EXPORT_SHARE3250 failed=true", t3250)
                 Toast.makeText(this, "No se pudo compartir el ZIP: ${t3250.message}", Toast.LENGTH_LONG).show()

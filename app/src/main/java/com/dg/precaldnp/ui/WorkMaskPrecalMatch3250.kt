@@ -89,9 +89,6 @@ internal object WorkMaskPrecalMatch3250 {
             (template.bridgeLeft.y+template.bridgeRight.y)*.5f)
         val bridgeRow=pm.bridgeRowYpxGlobalForRoi
         val targetAnchor=PointF(pm.midline3250.xAt(bridgeRow,photo.width)-r.left,bridgeRow-r.top)
-        // Live experiment: only immediate Logcat evidence. No invisible ZIP/JSON export.
-        // The manual export component remains intact for future explicit use.
-        val trainingExportPath3250: String? = null
         // Prior has already been rectified/normalized; its source px/mm must
         // be composed separately from the raw full-photo ratio, exactly once.
         require(searchRoi3250.scaleSource3250==PupilSearchRoi3250.POLICY3250) {
@@ -522,6 +519,25 @@ internal object WorkMaskPrecalMatch3250 {
                 pose.mirror,fit.coverage.toDouble(),fit.supportedSectors,
                 panoramaAngle3250.takeIf{it.isFinite()})
         }.onFailure{Log.w(TAG,"FACE_VIDEO_PHOTO_ANCHOR_UNAVAILABLE",it)}.getOrNull() else null
+        // Debug only. Read the same token as A, after the active result and video anchor are final.
+        val trainingExportPath3250=if(FacePoseReview3250.enabled(ctx))runCatching {
+            val token=prior.workmatchPanoramaToken3250
+            val panoramic=readPanorama3250(ctx,token,"precalExperimentalPanorama")
+            val lens=readPanorama3250(ctx,token,"faceComparisonLens")
+            val review=FacePoseComparison3250.compare(token,panoramic,lens,panoramaAngle3250,
+                template.fils,matchTemplate3250.fils,template.centers,template.samples,ppm,
+                poseEvidence3250,fit,odSourceIndex,metricAccepted) { trial ->
+                val trialFrame=WorkMaskMetricFrame3250.fromPose3250(trial,r.left,r.top,ppm)
+                fun mapFil(i:Int)=sourceFils[i].map{global(trial.map(it))}
+                val m=trialFrame.metrics3250(mapFil(odSourceIndex),mapFil(oiSourceIndex),
+                    pm.pupilOdDet,pm.pupilOiDet,pm.odOkReal,pm.oiOkReal,pm.midline3250.a,pm.midline3250.b,
+                    pm.pupilPick.src,emptyList(),"COMPARISON_ONLY","NOT_FOR_OUTPUT")
+                fun number(x:Double):Any=x.takeIf{it.isFinite()} ?: org.json.JSONObject.NULL
+                org.json.JSONObject().put("DNPOD",number(m.dnpOdMm)).put("DNPOI",number(m.dnpOiMm))
+                    .put("AlturaOD",number(m.heightOdMm)).put("AlturaOI",number(m.heightOiMm))
+            }
+            FacePoseReview3250.save(ctx,review,poseEvidence3250)
+        }.onFailure {Log.w(TAG,"FACE_ABCD_UNAVAILABLE activePoseUnchanged=true",it)}.getOrNull() else null
         return Result3250(metrics,annotated,metricAccepted,finalReason,manualSnapshot,
             vertex.odMm3250,vertex.oiMm3250,trainingExportPath3250,matchDebugPath3250,
             nasalDepth3250.first,nasalDepth3250.second,videoAnchor3250)

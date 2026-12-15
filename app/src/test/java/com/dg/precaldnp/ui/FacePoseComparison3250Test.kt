@@ -1,0 +1,96 @@
+package com.dg.precaldnp.ui
+
+import android.graphics.PointF
+import android.graphics.Rect
+import com.dg.precaldnp.ui.FacePoseComparison3250 as Compare
+import com.dg.precaldnp.ui.WorkMaskPrecalGeometry3250 as Geo
+import org.json.JSONObject
+import org.junit.Assert.*
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import kotlin.math.*
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk=[33])
+class FacePoseComparison3250Test {
+    private val q=JSONObject().put("paperCrossesBothValidated",true)
+        .put("bridgeBilateralCompatible",true).put("meanApparentAngleDeg",6.417)
+        .put("status","OBSERVED_BRIDGE_AND_BOTH_TEMPORAL_GROUPS")
+    private val pano=JSONObject().put("angleCalculated",false).put("perEyeDepthQualified",q)
+    private val lens=Compare.lensSummary(JSONObject()
+        .put("status","SPHERE_EXPERIMENTAL_NOT_VALIDATED")
+        .put("spherical_fit",JSONObject().put("base_diopters_index_1_530",3.75)))
+    private val centers=listOf(PointF(70f,60f),PointF(200f,60f))
+    private val flat=centers.map{ c->List(800){ i->
+        val t=i*PI/400
+        PointF(c.x+50*cos(t).toFloat(),c.y+36*sin(t).toFloat())
+    }}
+    @Test fun noSilentSubstitution(){
+        val absent=Compare.trials(Double.NaN,null,null)
+        assertNull(absent[0].angle)
+        assertEquals(5.1,absent[1].angle!!,0.0)
+        assertNotNull(absent[2].unavailable)
+        assertNotNull(absent[3].unavailable)
+        val available=Compare.trials(2.5,pano,null)
+        assertEquals(2.5,available[0].angle!!,0.0)
+        assertEquals(6.417,available[2].angle!!,0.0)
+        assertEquals("SIN_BASE_ESFERICA",available[3].unavailable)
+        assertEquals(3.75,Compare.trials(2.5,pano,lens)[3].base!!,0.0)
+        q.put("paperCrossesBothValidated",false)
+        assertNotNull(Compare.trials(2.5,pano,lens)[3].unavailable)
+    }
+    @Test fun rotationPreservesNasalGapAndVertexOrder(){
+        for(rev in listOf(false,true)){
+            val f=if(rev)flat.reversed() else flat
+            val c=if(rev)centers.reversed() else centers
+            val p=Compare.project(f,c,2f,4.0,6.417)
+            for(i in 0..1) {
+                val nasal=if(c[i].x<c[1-i].x)0 else 400
+                assertEquals(f[i][nasal].x,p[i][nasal].x,.001f)
+                assertTrue(abs(p[i][400-nasal].x-f[i][400-nasal].x)>.1f)
+                assertEquals(f[i].map{it.y},p[i].map{it.y})
+            }
+        }
+    }
+    @Test fun sameAngleDifferentBasesChangeTheLocalContour(){
+        val p=Compare.project(flat,centers,2f,4.0,6.417)
+        val q=Compare.project(flat,centers,2f,8.0,6.417)
+        assertTrue(abs(p[0][200].x-q[0][200].x)>.1f)
+        val zero=Compare.project(flat,centers,2f,4.0,0.0)
+        for(i in flat.indices)for(j in flat[i].indices)
+            assertEquals(flat[i][j].x,zero[i][j].x,.0001f)
+    }
+    @Test fun samePixelsSharedScaleNoMutation(){
+        val samples=flat.flatMapIndexed { i,poly->poly.mapIndexed{j,p->Geo.Sample3250(p,i*8+j/100)} }
+        val pose=Geo.Pose3250(135f,60f,135f,60f,1f,1f,0f,false)
+        val w=270
+        val n=w*120
+        val distances=FloatArray(n){ i->
+            val x=i%w
+            val y=i/w
+            val cx=if(x<135)70 else 200
+            abs(hypot((x-cx)/50f,(y-60)/36f)-1)*40
+        }
+        val copy=distances.clone()
+        val e=WorkMaskRgbEvidence3250.Evidence3250(Rect(0,0,w,120),ByteArray(n){1},
+            ByteArray(n){if(distances[it]<1)1 else 0},distances,FloatArray(n),1f,1)
+        val fit=Geo.Fit3250(pose,1f,1f,List(16){1f},listOf(8,8),0f,true,"RGB_MATCH",false,
+            1,1f,1f,1600,1600,1f,BooleanArray(1600){true},pose)
+        val report=Compare.compare("test",pano,lens,Double.NaN,flat,flat,centers,samples,2f,e,fit,0,true){
+            assertEquals(pose.sx,it.sx,0f)
+            assertEquals(pose.sy,it.sy,0f)
+            assertEquals(pose.mirror,it.mirror)
+            JSONObject()
+        }
+        assertEquals(listOf("A","B","C","D"),report.layers.map{it.id})
+        val rows=report.json.getJSONArray("trials")
+        assertEquals(1.0,rows.getJSONObject(0).getJSONObject("fixed").getDouble("coverage"),1e-5)
+        assertEquals(1600,rows.getJSONObject(3).getJSONObject("local").getInt("samples"))
+        assertArrayEquals(copy,distances,0f)
+        assertEquals(120f,flat[0][0].x,0f)
+        assertTrue(fit.matchedSamples.all{it})
+        assertFalse(report.json.getBoolean("metricAuthority"))
+    }
+}
