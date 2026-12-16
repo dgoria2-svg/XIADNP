@@ -89,18 +89,20 @@ class FacePoseComparison3250Test {
             ByteArray(n){if(distances[it]<1)1 else 0},distances,FloatArray(n),1f,1)
         val fit=Geo.Fit3250(pose,1f,1f,List(16){1f},listOf(8,8),0f,true,"RGB_MATCH",false,
             1,1f,1f,1600,1600,1f,BooleanArray(1600){true},pose)
-        val report=Compare.evaluateC("test",pano,flat,centers,samples,2f,e,fit,0,true){
+        val report=Compare.evaluateC("test",pano,flat,centers,samples,2f,e,fit,0,true,lens=LensBase3250.resolve("test",null,8)){
             assertEquals(pose.sx,it.sx,0f)
             assertEquals(pose.sy,it.sy,0f)
             assertEquals(pose.mirror,it.mirror)
             JSONObject()
         }
+        assertEquals(8.0,report.json.getDouble("base"),0.0)
+        assertEquals("USER_SELECTED",report.json.getString("baseSource"))
         assertEquals(2,report.contours.size)
         assertEquals("C",report.json.getString("model"))
         assertFalse(report.json.has("trials"))
         assertEquals(1600,report.json.getJSONObject("fixed").getInt("samples"))
         assertEquals(1600,report.json.getJSONObject("local").getInt("samples"))
-        val missing=Compare.evaluateC("test",null,flat,centers,samples,2f,e,fit,0,true){JSONObject()}
+        val missing=Compare.evaluateC("test",null,flat,centers,samples,2f,e,fit,0,true,lens=LensBase3250.resolve("test",null,4)){JSONObject()}
         assertEquals("NO_SWEEP",missing.json.getString("status"))
         assertTrue(missing.contours.isEmpty())
         assertTrue(missing.json.has("activeMetrics"))

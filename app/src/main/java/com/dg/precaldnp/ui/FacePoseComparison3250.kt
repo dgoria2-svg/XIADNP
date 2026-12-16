@@ -47,20 +47,23 @@ internal object FacePoseComparison3250 {
         samples:List<Geo.Sample3250>,ppm:Float,e:WorkMaskRgbEvidence3250.Evidence3250,
         start:Geo.Fit3250,od:Int,officialAccepted:Boolean,
         rawOd:Double=Double.NaN,rawOi:Double=Double.NaN,
+        lens:LensBase3250.Decision,
         metrics:(Geo.Pose3250)->JSONObject):Report {
         val sweep=FaceSweepC3250.resolve(panorama)
-        val out=JSONObject().put("format","FACE_C_1").put("metricAuthority",false)
-            .put("model","C").put("base",4.0).put("baseMeasured",false)
+        val out=JSONObject().put("format","FACE_C_2").put("metricAuthority",false)
+            .put("model","C")
             .put("token",token ?: JSONObject.NULL).put("sweepC",sweep)
             .put("vertexC",FaceSweepC3250.vertex(panorama,od,start.pose.mirror,rawOd,rawOi))
             .put("activeAccepted",officialAccepted).put("activePose",detail(start))
             .put("activeMetrics",metrics(start.pose)).put("odSourceIndex",od)
             .put("mirror",start.pose.mirror).put("radiusPx",start.matchRadiusPx.toDouble())
             .put("roiEdges",e.edgeCount3250).put("beforeManualBox",true)
+        lens.write(out)
         val angle=sweep.optDouble("meanDeg",Double.NaN)
         if(token.isNullOrBlank() || !angle.isFinite())
             return Report(out.put("status",if(token.isNullOrBlank())"MISSING_PRECAL_TOKEN" else sweep.optString("status")))
         out.put("angleDeg",angle)
+        val base=lens.used ?: return Report(out.put("status","AWAITING_SELECTION"))
         // The original sampler stores vertex references, including duplicate coordinates.
         val ids=flat.map{poly->java.util.IdentityHashMap<PointF,Int>().apply {
             poly.forEachIndexed { j,p->put(p,j) }
@@ -68,7 +71,7 @@ internal object FacePoseComparison3250 {
         val index=samples.map { ids[it.group/8].getValue(it.p) }
         val left=if(centers[0].x<centers[1].x)0 else 1
         return try {
-            val polys=project(flat,centers,ppm,4.0,angle)
+            val polys=project(flat,centers,ppm,base,angle)
             val sides=JSONObject()
             for(i in polys.indices){
                 val projectedWidth=(polys[i].maxOf{it.x}-polys[i].minOf{it.x})/ppm

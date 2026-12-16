@@ -194,6 +194,15 @@
                     <include
                         android:id="@+id/rowVertexCorrected3250"
                         layout="@layout/item_results_eye_row" />
+
+                    <TextView
+                        android:id="@+id/tvPanoramaC3250"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="10dp"
+                        android:textColor="?attr/colorOnSurface"
+                        android:textSize="14sp"
+                        android:visibility="gone" />
                 </LinearLayout>
 
                 <!-- Armazón -->

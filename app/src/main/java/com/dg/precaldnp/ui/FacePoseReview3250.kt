@@ -10,7 +10,20 @@ import java.util.zip.ZipOutputStream
 import kotlin.math.*
 
 /** In memory only. The burst winner travels with its own Face video session. */
-class FaceCRecord3250(val json:String,val overlay:ByteArray?=null)
+class FaceCRecord3250(
+    val json:String,
+    val overlay:ByteArray?=null,
+    private val deferred:(() -> FaceCRecord3250)?=null
+) {
+    // Single writer serializes PRECAL before FACE. Never block the capture thread.
+    internal fun atArchive():FaceCRecord3250 {
+        val finish=deferred ?: return this
+        return try { finish() } catch(e:Exception) {
+            FaceCRecord3250(JSONObject(json).put("status","REVIEW_FAILED")
+                .put("reason",e.javaClass.simpleName).toString())
+        }
+    }
+}
 
 internal object FacePoseReview3250 {
     fun enabled(ctx:Context)=(ctx.applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE)!=0
@@ -18,12 +31,13 @@ internal object FacePoseReview3250 {
     fun precal(token:String?,manifest:JSONObject,fil:JSONObject?=null):FaceCRecord3250 {
         val evidence=manifest.optJSONObject("evidenceReconstruction")
         val panorama=evidence?.optJSONObject("reconstruction")?.optJSONObject("panoramicBridgeApex")
-        val result=JSONObject().put("format","PRECAL_C_1").put("model","C")
-            .put("base",4.0).put("baseMeasured",false).put("metricAuthority",false)
+        val result=JSONObject().put("format","PRECAL_C_2").put("model","C")
+            .put("metricAuthority",false)
             .put("token",token ?: JSONObject.NULL)
             .put("filSession",evidence?.optJSONObject("demolens_grid")?.opt("fil_session_id") ?: JSONObject.NULL)
             .put("hboxMm",manifest.opt("precalFilFlatWidthMm") ?: JSONObject.NULL)
             .put("bridge00",manifest.optJSONObject("frame00Front")?.opt("bridge") ?: JSONObject.NULL)
+        LensBase3250.resolve(token,LensBase3250.evidence(token,manifest)).write(result)
         val points=fil?.optJSONArray("points")
         if(points!=null && points.length()==800){
             val ys=List(points.length()){points.optJSONObject(it)?.optDouble("box_y_mm",Double.NaN) ?: Double.NaN}
@@ -82,7 +96,8 @@ internal object FacePoseReview3250 {
 
     fun append(zip:ZipOutputStream,manifest:JSONObject,stage:String,record:FaceCRecord3250?){
         val path=if(stage=="PRECAL")"diagnostics/precal_c.json" else "diagnostics/face_c.json"
-        val json=record?.json ?: JSONObject().put("status","NO_STILL_C_REPORT")
+        val ready=record?.atArchive()
+        val json=ready?.json ?: JSONObject().put("status","NO_STILL_C_REPORT")
             .put("model","C").put("metricAuthority",false).toString()
         fun entry(name:String,bytes:ByteArray){
             zip.putNextEntry(ZipEntry(name))
@@ -90,7 +105,7 @@ internal object FacePoseReview3250 {
         }
         entry(path,json.toByteArray(Charsets.UTF_8))
         manifest.put("modelCPath",path)
-        if(stage=="FACE")record?.overlay?.let{
+        if(stage=="FACE")ready?.overlay?.let{
             entry("diagnostics/face_c.png",it)
             manifest.put("modelCOverlayPath","diagnostics/face_c.png")
         }

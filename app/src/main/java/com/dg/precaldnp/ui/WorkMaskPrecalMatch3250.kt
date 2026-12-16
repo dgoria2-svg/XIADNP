@@ -517,24 +517,43 @@ internal object WorkMaskPrecalMatch3250 {
         // Attach only C to the winning capture. Keep Face and BOX metric authority unchanged.
         val recordC=if(FacePoseReview3250.enabled(ctx))runCatching {
             val token=prior.workmatchPanoramaToken3250
-            val panoramic=readPanorama3250(ctx,token,"precalExperimentalPanorama")
-            val review=FacePoseComparison3250.evaluateC(token,panoramic,
-                template.fils,template.centers,template.samples,ppm,
-                poseEvidence3250,fit,odSourceIndex,metricAccepted,
-                vertex.odMm3250,vertex.oiMm3250) { trial ->
-                val trialFrame=WorkMaskMetricFrame3250.fromPose3250(trial,r.left,r.top,ppm)
-                fun mapFil(i:Int)=sourceFils[i].map{global(trial.map(it))}
-                val m=trialFrame.metrics3250(mapFil(odSourceIndex),mapFil(oiSourceIndex),
-                    pm.pupilOdDet,pm.pupilOiDet,pm.odOkReal,pm.oiOkReal,pm.midline3250.a,pm.midline3250.b,
-                    pm.pupilPick.src,emptyList(),"COMPARISON_ONLY","NOT_FOR_OUTPUT")
-                fun number(x:Double):Any=x.takeIf{it.isFinite()} ?: org.json.JSONObject.NULL
-                org.json.JSONObject().put("DNPOD",number(m.dnpOdMm)).put("DNPOI",number(m.dnpOiMm))
-                    .put("AlturaOD",number(m.heightOdMm)).put("AlturaOI",number(m.heightOiMm))
+            val app=ctx.applicationContext
+            val manual=prior.manualBaseC3250
+            val snapshot=prior.lensEvidenceC3250?.let { raw ->
+                runCatching { org.json.JSONObject(raw) }.getOrNull()?.takeIf { it.optString("token")==token }
             }
-            review.json.put("faceId",stamp).put("midlineSource",pm.midline3250.src)
-                .put("midlineEstimated",pm.midline3250.estimated)
-                .put("pxPerMmX",frame.pxPerMmX3250).put("pxPerMmY",frame.pxPerMmY3250)
-            FacePoseReview3250.record(review,poseEvidence3250)
+            fun render():FaceCRecord3250 {
+                val panoramic=readPanorama3250(app,token,"precalExperimentalPanorama")
+                val review=FacePoseComparison3250.evaluateC(token,panoramic,
+                    template.fils,template.centers,template.samples,ppm,
+                    poseEvidence3250,fit,odSourceIndex,metricAccepted,
+                    vertex.odMm3250,vertex.oiMm3250,
+                    LensBase3250.resolve(token,snapshot ?: readPanorama3250(app,token,LensBase3250.KEY),manual)) { trial ->
+                    val trialFrame=WorkMaskMetricFrame3250.fromPose3250(trial,r.left,r.top,ppm)
+                    fun mapFil(i:Int)=sourceFils[i].map {
+                        val point=trial.map(it)
+                        PointF(point.x+r.left,point.y+r.top)
+                    }
+                    val m=trialFrame.metrics3250(mapFil(odSourceIndex),mapFil(oiSourceIndex),
+                        pm.pupilOdDet,pm.pupilOiDet,pm.odOkReal,pm.oiOkReal,pm.midline3250.a,pm.midline3250.b,
+                        pm.pupilPick.src,emptyList(),"COMPARISON_ONLY","NOT_FOR_OUTPUT")
+                    fun number(x:Double):Any=x.takeIf{it.isFinite()} ?: org.json.JSONObject.NULL
+                    org.json.JSONObject().put("DNPOD",number(m.dnpOdMm)).put("DNPOI",number(m.dnpOiMm))
+                        .put("AlturaOD",number(m.heightOdMm)).put("AlturaOI",number(m.heightOiMm))
+                }
+                review.json.put("faceId",stamp).put("midlineSource",pm.midline3250.src)
+                    .put("midlineEstimated",pm.midline3250.estimated)
+                    .put("pxPerMmX",frame.pxPerMmX3250).put("pxPerMmY",frame.pxPerMmY3250)
+                return FacePoseReview3250.record(review,poseEvidence3250)
+            }
+            if(!token.isNullOrBlank() && !app.getSharedPreferences(
+                    Video3dControlledWindow3250.PRECAL_RESULTS_PREFS3250,Context.MODE_PRIVATE)
+                    .contains(Video3dControlledWindow3250.PRECAL_RESULTS_KEY_PREFIX3250+token)) {
+                val pending=org.json.JSONObject().put("model","C").put("metricAuthority",false)
+                    .put("token",token).put("odSourceIndex",odSourceIndex).put("mirror",fit.pose.mirror)
+                    .put("status","PENDING_SWEEP")
+                FaceCRecord3250(pending.toString(),deferred=::render)
+            } else render()
         }.onFailure {Log.w(TAG,"FACE_C_UNAVAILABLE activePoseUnchanged=true",it)}.getOrNull() else null
         return Result3250(metrics,annotated,metricAccepted,finalReason,manualSnapshot,
             vertex.odMm3250,vertex.oiMm3250,recordC,

@@ -346,8 +346,10 @@ class DnpFaceCaptureActivity : ComponentActivity() {
         Log.i("PRECAL_RESULTS_DIMENSIONS3250",
             "source=PRECAL_FINAL_FIL A=$officialPrecalA3250 B=$officialPrecalB3250 " +
             "FED=$officialPrecalDiag3250 CIRC=$officialPrecalCirc3250 transformedByFace=false")
-        filCurveProfile3250 = intent.getStringExtra(EXTRA_FIL_CURVE_PROFILE_3250) ?: "BASE4_DEFAULT"
-        Log.d(TAG, "FIL_CURVE_PROFILE3250 profile=$filCurveProfile3250 source=intent")
+        if (!FacePoseReview3250.enabled(this)) {
+            filCurveProfile3250 = intent.getStringExtra(EXTRA_FIL_CURVE_PROFILE_3250) ?: "BASE4_DEFAULT"
+            Log.d(TAG, "FIL_CURVE_PROFILE3250 profile=$filCurveProfile3250 source=intent")
+        }
 
         // ===== parse FIL
         val filText = DnpFacePipeline3250.readTextFromUri(this, filUri3250) ?: run {
@@ -1660,6 +1662,16 @@ class DnpFaceCaptureActivity : ComponentActivity() {
                     val intent = Intent(this, ResultsActivity::class.java).apply {
                         addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                         putExtra(ResultsActivity.KEY_RESULT, result)
+                        if (FacePoseReview3250.enabled(this@DnpFaceCaptureActivity)) {
+                            putExtra(ResultsActivity.EXTRA_SWEEP_TOKEN, frontalPrior3250?.workmatchPanoramaToken3250)
+                        }
+                        out.faceC3250?.let { record ->
+                            runCatching { org.json.JSONObject(record.json) }.getOrNull()?.let { c ->
+                                if (!c.isNull("token")) putExtra(ResultsActivity.EXTRA_SWEEP_TOKEN, c.getString("token"))
+                                putExtra(ResultsActivity.EXTRA_SWEEP_OD, c.optInt("odSourceIndex", -1))
+                                putExtra(ResultsActivity.EXTRA_SWEEP_MIRROR, c.optBoolean("mirror"))
+                            }
+                        }
                         putExtra(ResultsActivity.KEY_IMAGE_URI, out.originalUriStr)
                         putExtra(ResultsActivity.EXTRA_DEBUG_URI_3250, out.dbgPath3250)
                         putExtra(

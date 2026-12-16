@@ -31,6 +31,9 @@ class ResultsActivity : ComponentActivity() {
     companion object {
         private const val TAG = "ResultsActivity3250"
         const val KEY_RESULT = "key_measurement_result"
+        const val EXTRA_SWEEP_TOKEN = "sweep_token_c"
+        const val EXTRA_SWEEP_OD = "sweep_od_c"
+        const val EXTRA_SWEEP_MIRROR = "sweep_mirror_c"
         private const val STATE_RESULT = "state_result"
 
         // RAW (still original que querÃ©s conservar)
@@ -548,6 +551,51 @@ class ResultsActivity : ComponentActivity() {
         }
     }
 
+    private val sweep3250 by lazy {
+        SweepResult3250(this, intent.getStringExtra(EXTRA_SWEEP_TOKEN)) { showSweep3250() }
+    }
+
+    override fun onStart() {
+        super.onStart()
+        if (FacePoseReview3250.enabled(this)) sweep3250.start()
+    }
+
+    override fun onStop() {
+        if (FacePoseReview3250.enabled(this)) sweep3250.stop()
+        super.onStop()
+    }
+
+    private fun showSweep3250() {
+        val r = automaticBaseResult3250 ?: return
+        val panorama = sweep3250.read()?.optJSONObject("precalExperimentalPanorama")
+        val angle = runCatching { FaceSweepC3250.resolve(panorama).optDouble("meanDeg", Double.NaN) }
+            .getOrDefault(Double.NaN)
+        val vertex = runCatching {
+            FaceSweepC3250.vertex(panorama, intent.getIntExtra(EXTRA_SWEEP_OD, -1),
+                intent.getBooleanExtra(EXTRA_SWEEP_MIRROR, false),
+                r.vertexCalculatedOdMm3250, r.vertexCalculatedOiMm3250)
+        }.getOrNull()
+        val unavailable = getString(R.string.results_bridge_unavailable)
+        val locale = resources.configuration.locales[0]
+        findViewById<TextView>(R.id.tvPanoramaC3250).apply {
+            val value = if (angle.isFinite()) String.format(locale, "%.2f°", angle) else unavailable
+            text = getString(R.string.angle_panorama_c, value)
+            visibility = View.VISIBLE
+        }
+        val row = findViewById<View>(R.id.rowVertex3250)
+        row.findViewById<TextView>(R.id.tvRowLabel).setText(R.string.vertex_estimate_mm_c)
+        fun eye(id: Int, side: String) {
+            val mm = vertex?.optJSONObject(side)?.optDouble("adjustedMm", Double.NaN)
+            row.findViewById<TextView>(id).apply {
+                val valid = mm != null && mm.isFinite() && mm > 0
+                textSize = if (valid) 15f else 11f
+                text = if (valid) String.format(locale, "%.2f", mm) else unavailable
+            }
+        }
+        eye(R.id.tvRowOd, "OD")
+        eye(R.id.tvRowOi, "OI")
+    }
+
     private fun bindMetricViews3250(r: MeasurementResult, orderId: String?) {
         ZResearchLogger3250.logResults3250(r)
         // Draw the SAME source FIL and metric layout as the exported PDF.
@@ -596,6 +644,7 @@ class ResultsActivity : ComponentActivity() {
                 getString(R.string.results_row_vertex_estimated)
         }
 
+        if (FacePoseReview3250.enabled(this)) showSweep3250()
         // Experimental nasal corrections remain in the capture audit.
         findViewById<View>(R.id.rowNasalDepth3250).visibility=View.GONE
         findViewById<View>(R.id.rowVertexCorrected3250).visibility=View.GONE

@@ -1,0 +1,5 @@
+<resources>
+    <string name="choose_frame_c">Select a frame type</string>
+    <string name="angle_panorama_c">Wrap angle · %1$s</string>
+    <string name="vertex_estimate_mm_c">Est. vertex distance (mm)</string>
+</resources>

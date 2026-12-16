@@ -351,6 +351,7 @@ internal class Video3dControlledWindow3250(private val stage3250: String) {
                             manifest3250.put("imuSamplesPath",path3250)
                         }
                         // All CPU-heavy image processing is OFF CameraX.
+                        s3250.freeLensDebug3250=s3250.stage3250=="PRECAL" && FacePoseReview3250.enabled(ctx3250)
                         val evidence3250=Video3dEvidenceReconstructor3250
                             .analyzeAndWrite3250(s3250,zip3250)
                         manifest3250.put("evidenceReconstruction",evidence3250)
@@ -390,6 +391,8 @@ internal class Video3dControlledWindow3250(private val stage3250: String) {
                             .put("archiveUri",uri3250.toString())
                             .put("experimentalOnly",true)
                             .put("opticalMetricAuthority",false)
+                        if(s3250.freeLensDebug3250)published3250.put(LensBase3250.KEY,
+                            LensBase3250.evidence(token3250,manifest3250))
                         ctx3250.getSharedPreferences(
                             PRECAL_RESULTS_PREFS3250,Context.MODE_PRIVATE)
                             .edit().putString(
@@ -474,7 +477,8 @@ internal class Video3dControlledWindow3250(private val stage3250: String) {
         @Volatile var facePhotoAnchor3250:FaceVideoPhotoAnchor3250.Reference?=null,
         @Volatile var precalStaticFil3250:PrecalBurst3250.StaticFil3250?=null,
         @Volatile var precalFrontAudit3250:JSONObject?=null,
-        @Volatile var faceC3250:FaceCRecord3250?=null
+        @Volatile var faceC3250:FaceCRecord3250?=null,
+        var freeLensDebug3250:Boolean=false
     )
     data class PrecalRgbEvidenceMask3250(
         val pixels3250:ByteArray,

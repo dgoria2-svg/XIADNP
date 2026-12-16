@@ -44,7 +44,10 @@ data class PrecalFrontalPrior3250(
     val workmatchRawPhotoDeltaYMm3250: Float = Float.NaN,
     // Associates the experimental projected match with this exact Precal video.
     val workmatchPanoramaToken3250: String? = null,
-    val frame00Bridge3250: Frame00Bridge3250? = null
+    val frame00Bridge3250: Frame00Bridge3250? = null,
+    // Debug only. Send the original decimal measurement independently of the buttons.
+    val manualBaseC3250: Int? = null,
+    val lensEvidenceC3250: String? = null
 ) : Serializable {
     /** Apparent distances on the A4 plane, without a depth or bevel correction. */
     data class Frame00Bridge3250(val openingMm:Float,val freeMm:Float,
@@ -84,5 +87,3 @@ data class PrecalFrontalPrior3250(
         val mirrored3250: Boolean, val support3250: Float) : Serializable
     companion object { const val EXTRA_3250 = "precal_frontal_prior_3250" }
 }
-
-

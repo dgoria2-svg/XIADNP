@@ -1,0 +1,5 @@
+<resources>
+    <string name="choose_frame_c">Elegí el tipo de armazón</string>
+    <string name="angle_panorama_c">Panorámico · %1$s</string>
+    <string name="vertex_estimate_mm_c">Dist. al vértice estimada (mm)</string>
+</resources>
