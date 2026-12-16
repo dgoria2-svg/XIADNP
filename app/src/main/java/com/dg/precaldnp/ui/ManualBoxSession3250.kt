@@ -143,8 +143,7 @@ object ManualBoxSession3250 {
         // Display-only per-eye R0 residual from the normalized Precal plane.
         // Not an additional rotation of the measured/photo/OMA FIL.
         val precalR0OdRad3250: Float = Float.NaN,
-        val precalR0OiRad3250: Float = Float.NaN,
-        val boxTrial3250:String?=null
+        val precalR0OiRad3250: Float = Float.NaN
     )
     data class Fit3250(
         val ok: Boolean, val reason: String, val contour: List<PointF> = emptyList(),
@@ -193,7 +192,6 @@ object ManualBoxSession3250 {
             .put("precalBridgeSource3250",s.precalBridgeSource3250)
             .put("precalR0OdRad3250",s.precalR0OdRad3250.takeIf {it.isFinite()}?.toDouble() ?: JSONObject.NULL)
             .put("precalR0OiRad3250",s.precalR0OiRad3250.takeIf {it.isFinite()}?.toDouble() ?: JSONObject.NULL)
-            .put("boxTrial3250",s.boxTrial3250)
             .put("w",s.imageW).put("h",s.imageH)
             .put("hbox",s.hboxMm.toDouble())
             .put("midA",point(s.midA)).put("midB",point(s.midB))
@@ -255,8 +253,7 @@ object ManualBoxSession3250 {
             precalBridgeDisplayMm3250=j.optDouble("precalBridgeDisplayMm3250",Double.NaN),
             precalBridgeSource3250=j.optString("precalBridgeSource3250","UNAVAILABLE"),
             precalR0OdRad3250=j.optDouble("precalR0OdRad3250",Double.NaN).toFloat(),
-            precalR0OiRad3250=j.optDouble("precalR0OiRad3250",Double.NaN).toFloat(),
-            boxTrial3250=j.opt("boxTrial3250") as? String
+            precalR0OiRad3250=j.optDouble("precalR0OiRad3250",Double.NaN).toFloat()
         ).also {s->listOf(s.od,s.oi).filter {it.adjusted}.forEach {it.confirmed=fit(s,it)}}
     }catch(t:Throwable){Log.e(TAG,"snapshotLoadFailed",t);null}
     }

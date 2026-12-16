@@ -26,8 +26,7 @@ internal object WorkMaskPrecalMatch3250 {
     data class Result3250(val metrics3250:DnpMetrics3250,val annotated3250:String,
         val accepted3250:Boolean,val reason3250:String,val manualSnapshot3250:String? = null,
         val vertexCalculatedOdMm3250:Double=Double.NaN,val vertexCalculatedOiMm3250:Double=Double.NaN,
-        val trainingExportPath3250:String?=null,
-        val matchDebugPath3250:String?=null,
+        val faceC3250:FaceCRecord3250?=null,
         val nasalDepthOdMm3250:Double=Double.NaN,val nasalDepthOiMm3250:Double=Double.NaN,
         val faceVideoPhotoAnchor3250:FaceVideoPhotoAnchor3250.Reference?=null)
     private data class Template3250(val samples:List<WorkMaskPrecalGeometry3250.Sample3250>,
@@ -132,18 +131,6 @@ internal object WorkMaskPrecalMatch3250 {
             (if(poseEvidence3250===baseEvidence3250)"ORIGINAL_RGB_EXPLICIT_ANATOMY_UNAVAILABLE" else "RGB_STILL_EYE_BROW_EXCLUDED")+
             " activeEdges=${poseEvidence3250.edgeCount3250} rawEdges=${baseEvidence3250.edgeCount3250} "+
             "sameEvidenceForFitAndRecheck=true noScoreBasedFallback=true")
-        val matchDebugPath3250=inflationAudit3250?.let { audit ->
-            runCatching {
-                MatchNetInflatorDebugRenderer3250.save3250(ctx,baseEvidence3250,audit,poseEvidence3250)
-            }.onSuccess {
-                Log.i("MATCHNET_INFLATOR3250",
-                    "stage=GALLERY_SAVED uri=$it panels=RAW,ANATOMY,SEED_80,INFLATED,ACTIVE_POSE_EVIDENCE " +
-                    "noSyntheticEdges=true prefit=true geometryValidated=false " +
-                    "metricPoseUnchanged=true")
-            }.onFailure {
-                Log.e("MATCHNET_INFLATOR3250","stage=GALLERY_FAILED reason=${it.message}",it)
-            }.getOrNull()
-        }
         // Active controlled experiment: filtered RGB distances drive the
         // same optimizer. Never change the original FIL or retry on raw RGB
         // merely because the filtered pose has fewer correspondences.
@@ -464,17 +451,6 @@ internal object WorkMaskPrecalMatch3250 {
             metricReasonOd3250=finalReason,metricReasonOi3250=finalReason,dbgPath3250=null)
         // The frozen WorkMatch pose/metric result is final. No extra Y audit
         // columns, diagnostic bitmaps or drawing work in the active path.
-        val boxPlan=if(FacePoseReview3250.enabled(ctx))runCatching {
-            val token=prior.workmatchPanoramaToken3250
-            val plan=org.json.JSONObject().put("token",token)
-            for(i in template.centers.indices){
-                val p=if(i==0)prior.left3250 else prior.right3250
-                plan.put(if(i==odSourceIndex)"OD" else "OI",BoxCurve3250.eye(template.centers[i],
-                    ppm,if(i==sourceLeft)-1 else 1,p.mirrored3250,p.angleRad3250))
-            }
-            BoxCurve3250.update(plan,readPanorama3250(ctx,token,"precalExperimentalPanorama"),
-                readPanorama3250(ctx,token,"boxDome"))
-        }.onFailure{Log.w(TAG,"BOX_CURVE_PLAN_UNAVAILABLE",it)}.getOrNull() else null
         val manualSnapshot=if(supportedRaw)runCatching {
             val crop=inputRoi.rgb3250
             run {
@@ -507,7 +483,6 @@ internal object WorkMaskPrecalMatch3250 {
                     flatVisibleFil3250.hboxFromPts.toFloat(),pm.midline3250.a,pm.midline3250.b,pm.odOkReal,pm.oiOkReal,
                     pm.pupilPick.src,odEye,oiEye,photoRect.left,photoRect.top,jpeg,frame,bridgeContacts,
                     applyCorrection,bridgeScale,
-                    boxTrial3250=boxPlan?.toString(),
                     precalBridgeDisplayMm3250=displayBridge3250,
                     precalBridgeSource3250=displayBridgeSource3250,
                     precalR0OdRad3250=if(prior.normalizedFilAxes3250)
@@ -539,13 +514,12 @@ internal object WorkMaskPrecalMatch3250 {
                 pose.mirror,fit.coverage.toDouble(),fit.supportedSectors,
                 panoramaAngle3250.takeIf{it.isFinite()})
         }.onFailure{Log.w(TAG,"FACE_VIDEO_PHOTO_ANCHOR_UNAVAILABLE",it)}.getOrNull() else null
-        // Debug only. Read the same token as A, after the active result and video anchor are final.
-        val trainingExportPath3250=if(FacePoseReview3250.enabled(ctx))runCatching {
+        // Attach only C to the winning capture. Keep Face and BOX metric authority unchanged.
+        val recordC=if(FacePoseReview3250.enabled(ctx))runCatching {
             val token=prior.workmatchPanoramaToken3250
             val panoramic=readPanorama3250(ctx,token,"precalExperimentalPanorama")
-            val lens=readPanorama3250(ctx,token,"faceComparisonLens")
-            val review=FacePoseComparison3250.compare(token,panoramic,lens,panoramaAngle3250,
-                template.fils,matchTemplate3250.fils,template.centers,template.samples,ppm,
+            val review=FacePoseComparison3250.evaluateC(token,panoramic,
+                template.fils,template.centers,template.samples,ppm,
                 poseEvidence3250,fit,odSourceIndex,metricAccepted,
                 vertex.odMm3250,vertex.oiMm3250) { trial ->
                 val trialFrame=WorkMaskMetricFrame3250.fromPose3250(trial,r.left,r.top,ppm)
@@ -557,15 +531,13 @@ internal object WorkMaskPrecalMatch3250 {
                 org.json.JSONObject().put("DNPOD",number(m.dnpOdMm)).put("DNPOI",number(m.dnpOiMm))
                     .put("AlturaOD",number(m.heightOdMm)).put("AlturaOI",number(m.heightOiMm))
             }
-            review.json.put("faceId",stamp)
-            if(boxPlan!=null)runCatching{
-                review.json.put("boxProjection",BoxCurve3250.audit(boxPlan,sourceFils,odSourceIndex,
-                    ppm,poseEvidence3250,fit))
-            }.onFailure{Log.w(TAG,"BOX_CURVE_AUDIT_UNAVAILABLE",it)}
-            FacePoseReview3250.save(ctx,review,poseEvidence3250)
-        }.onFailure {Log.w(TAG,"FACE_ABCD_UNAVAILABLE activePoseUnchanged=true",it)}.getOrNull() else null
+            review.json.put("faceId",stamp).put("midlineSource",pm.midline3250.src)
+                .put("midlineEstimated",pm.midline3250.estimated)
+                .put("pxPerMmX",frame.pxPerMmX3250).put("pxPerMmY",frame.pxPerMmY3250)
+            FacePoseReview3250.record(review,poseEvidence3250)
+        }.onFailure {Log.w(TAG,"FACE_C_UNAVAILABLE activePoseUnchanged=true",it)}.getOrNull() else null
         return Result3250(metrics,annotated,metricAccepted,finalReason,manualSnapshot,
-            vertex.odMm3250,vertex.oiMm3250,trainingExportPath3250,matchDebugPath3250,
+            vertex.odMm3250,vertex.oiMm3250,recordC,
             nasalDepth3250.first,nasalDepth3250.second,videoAnchor3250)
     }
 

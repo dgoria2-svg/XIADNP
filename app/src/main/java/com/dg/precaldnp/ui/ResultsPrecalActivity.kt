@@ -80,9 +80,9 @@ class ResultsPrecalActivity : ComponentActivity() {
     private lateinit var rbCapturedLensOi3250: RadioButton
     private lateinit var tvEstimatedCurve3250: TextView
     private lateinit var tvRotateValue: TextView
-    private lateinit var tvPrecalPanoramic3250: TextView
+
     private var precalPanoramicToken3250:String?=null
-    private var panoramicPoll3250:Runnable?=null
+
 
     // Estado
     private var lastPngUri: Uri? = null
@@ -127,13 +127,9 @@ class ResultsPrecalActivity : ComponentActivity() {
         ivPhoto      = findViewById(R.id.ivPhoto)
         traceView    = findViewById(R.id.traceView)
         tvStatus     = findViewById(R.id.tvMetrics)
-        tvPrecalPanoramic3250=findViewById(R.id.tvPrecalPanoramic3250)
+
         precalPanoramicToken3250=intent.getStringExtra(
             EXTRA_VIDEO3D_PRECAL_RESULT_TOKEN_3250)
-        tvPrecalPanoramic3250.visibility=View.VISIBLE
-        tvPrecalPanoramic3250.text=if(precalPanoramicToken3250!=null)
-            "Áng panorámico Z: calculando…"
-        else "Áng panorámico Z: no disponible"
         if(precalPanoramicToken3250==null)
             Log.w(TAG,"VIDEO3D_PRECAL_RESULTS3250 missing_capture_token fallback=false")
         etOrder      = findViewById(R.id.etOrderNumber)
@@ -321,21 +317,6 @@ class ResultsPrecalActivity : ComponentActivity() {
             }
             PrecalAnalytics3250.event3250(this, "precal_compartir_intento")
             shareFil(orderNum, stLocal)
-        }
-
-        findViewById<Button>(R.id.btnExportPrecalTraining3250).setOnClickListener {
-            val prior3250 = frontalPrior3250
-            if (prior3250 == null) {
-                Toast.makeText(this, "No hay binarios Precal disponibles. Repetir Precal.", Toast.LENGTH_LONG).show()
-            } else {
-                try {
-                    PrecalTrainingBinaryExport3250.share3250(this, prior3250)
-                    Log.i(TAG, "PRECAL_TRAINING_EXPORT3250 chooser_opened=true source=EXISTING_BINARIES autoUpload=false")
-                } catch (t3250: Exception) {
-                    Log.e(TAG, "PRECAL_TRAINING_EXPORT3250 failed=true", t3250)
-                    Toast.makeText(this, "No se pudo preparar el ZIP de binarios: ${t3250.message}", Toast.LENGTH_LONG).show()
-                }
-            }
         }
 
         btnBack.setOnClickListener { confirmDiscardAndGoToWelcome3250() }
@@ -840,122 +821,6 @@ class ResultsPrecalActivity : ComponentActivity() {
     }
 
     // ============================ Métricas UI (derivadas de R) ============================
-
-    /**
-     * Video3D works after Results has opened. Poll only the matching capture
-     * token, never use the previous burst's angle as a fallback.
-     */
-    private fun refreshPanoramic3250():Boolean {
-        val token3250=precalPanoramicToken3250?:return true
-        val raw3250=getSharedPreferences(
-            Video3dControlledWindow3250.PRECAL_RESULTS_PREFS3250,MODE_PRIVATE)
-            .getString(Video3dControlledWindow3250.PRECAL_RESULTS_KEY_PREFIX3250+
-                token3250,null)?:return false
-        try {
-            val audit3250=org.json.JSONObject(raw3250)
-            // The new experiment has its own model, including explicit failure.
-            // Never substitute the previous cloud estimate for a missing section.
-            if(audit3250.has("panoramaFrame00")){
-                tvPrecalPanoramic3250.text=PrecalPanorama003250.describe(
-                    audit3250.optJSONObject("panoramaFrame00"))
-                return true
-            }
-            val panorama3250=audit3250.optJSONObject("precalExperimentalPanorama")
-                ?:audit3250.optJSONObject("panoramicBridgeApex")
-            // Read only the active Video3D result from this capture.
-            // The published field is meanAngleDeg, not the nested audit's
-            // meanApparentAngleDeg. Never substitute an older angle.
-            val angle3250=if(panorama3250?.optBoolean("angleCalculated",false)==true)
-                panorama3250.optDouble("meanAngleDeg",Double.NaN)
-                else Double.NaN
-            val geometry=panorama3250?.optJSONObject("perEyeDepthQualified")
-            val lower=geometry?.optJSONObject("lowerRimDepthAudit")
-            fun value(v:Double,unit:String=" mm"):String =
-                if(v.isFinite())String.format(Locale.US,"%.2f%s",v,unit) else "—"
-            fun z(g:org.json.JSONObject?):Double=g?.optDouble("medianZmm",Double.NaN)?:Double.NaN
-            fun angle(side:String):Double=geometry?.optDouble(side+"ApparentAngleDeg",Double.NaN)?:Double.NaN
-            fun group(name:String)=geometry?.optJSONObject(name)
-            val rows=ArrayList<String>()
-            val leftAngle=angle("left");val rightAngle=angle("right")
-            val candidate=geometry?.optDouble("meanApparentAngleDeg",Double.NaN)?:Double.NaN
-            val displayAngle=if(angle3250.isFinite())angle3250 else candidate
-            rows.add("Ángulo panorámico Z: "+value(displayAngle,"°"))
-            if(displayAngle.isFinite()&&!angle3250.isFinite())rows.add("Experimental · control pendiente")
-            else if(displayAngle.isFinite())rows.add("Experimental · controles superados")
-            else rows.add("Sin estimación bilateral en esta captura")
-            if(leftAngle.isFinite()||rightAngle.isFinite())
-                rows.add("Ángulo I / D: "+value(leftAngle,"°")+" / "+value(rightAngle,"°"))
-            val lateral=geometry?.optJSONObject("lateralPaperReferenceAudit")
-            val tilt=lateral?.optDouble("crossTiltDeg",Double.NaN)?:Double.NaN
-            val corrected=lateral?.optDouble("correctedMeanAngleDeg",Double.NaN)?:Double.NaN
-            val correctedL=lateral?.optDouble("correctedLeftAngleDeg",Double.NaN)?:Double.NaN
-            val correctedR=lateral?.optDouble("correctedRightAngleDeg",Double.NaN)?:Double.NaN
-            if(tilt.isFinite()){
-                rows.add("Inclinación lateral cruces: "+value(tilt,"°"))
-                if(corrected.isFinite())
-                    rows.add("Panorámico corregido XZ: "+value(corrected,"°")+" (exp.)")
-                if(correctedL.isFinite()||correctedR.isFinite())
-                    rows.add("Corregido I / D: "+value(correctedL,"°")+" / "+value(correctedR,"°"))
-                rows.add("Corrección lateral solo comparativa")
-            }
-            val bridge=z(group("bridgeCentral"))
-            val nasalL=z(group("bridgeLeftNasal"));val nasalR=z(group("bridgeRightNasal"))
-            if(bridge.isFinite())rows.add("Z puente: "+value(bridge))
-            if(nasalL.isFinite()||nasalR.isFinite())
-                rows.add("Z nasal I / D: "+value(nasalL)+" / "+value(nasalR))
-            fun temporal(side:String):String{
-                val selected=group(side+"Temporal")
-                if(z(selected).isFinite())return value(z(selected))
-                val observed=group(side+"TemporalDensestBeforeZGate")
-                return if(z(observed).isFinite())value(z(observed))+"*" else "—"
-            }
-            val tl=temporal("left");val tr=temporal("right")
-            if(tl!="—"||tr!="—")rows.add("Z temporal I / D: "+tl+" / "+tr)
-            fun inferior(side:String):String{
-                val g=lower?.optJSONObject(side)
-                val validated=g?.optDouble("minimumCoherentAbsZmm",Double.NaN)?:Double.NaN
-                if(validated.isFinite())return value(validated)
-                val raw=z(g?.optJSONObject("minimumCoherentGroup"))
-                return if(raw.isFinite())value(kotlin.math.abs(raw))+"*" else "—"
-            }
-            val il=inferior("imageLeft");val ir=inferior("imageRight")
-            if(il!="—"||ir!="—")rows.add("|Z| inferior I / D: "+il+" / "+ir)
-            if(listOf(tl,tr,il,ir).any{it.endsWith("*")})rows.add("* Observado; control pendiente")
-            if(geometry==null)rows.add("Sin evidencia XYZ disponible")
-            else if(!angle3250.isFinite()){
-                val paper=geometry.optBoolean("paperCrossesBothValidated",false)
-                rows.add(if(!paper)"Control del papel pendiente" else "Selección bilateral pendiente")
-            }
-            rows.add("I / D = lados de imagen · Z respecto del papel")
-            tvPrecalPanoramic3250.text=rows.joinToString("\n")
-            Log.i(TAG,"VIDEO3D_PRECAL_RESULTS3250 token=$token3250 " +
-                "angle=$angle3250 status=${panorama3250?.optString("status") ?: audit3250.optString("status")} fallback=false")
-        } catch(t3250:Exception) {
-            Log.e(TAG,"VIDEO3D_PRECAL_RESULTS3250 bad_audit",t3250)
-            tvPrecalPanoramic3250.text=
-                "Áng panorámico Z: no disponible"
-        }
-        return true
-    }
-
-    override fun onStart() {
-        super.onStart()
-        if(precalPanoramicToken3250==null)return
-        val poll3250=object:Runnable {
-            override fun run() {
-                if(refreshPanoramic3250())return
-                tvPrecalPanoramic3250.postDelayed(this,1200L)
-            }
-        }
-        panoramicPoll3250=poll3250
-        tvPrecalPanoramic3250.post(poll3250)
-    }
-
-    override fun onStop() {
-        panoramicPoll3250?.let{tvPrecalPanoramic3250.removeCallbacks(it)}
-        panoramicPoll3250=null
-        super.onStop()
-    }
 
     private fun updateMetricsUI() {
         val trace3250 =

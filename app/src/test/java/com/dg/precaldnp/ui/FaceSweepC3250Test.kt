@@ -41,11 +41,11 @@ class FaceSweepC3250Test {
         assertEquals(Math.toDegrees(kotlin.math.atan2(6.0,60.1)),result.getDouble("meanDeg"),1e-8)
         assertFalse(result.getBoolean("metricAuthority"))
         assertFalse(resolve(2).has("meanDeg"))
-        val trials=FacePoseComparison3250.trials(2.0,pano,null)
-        assertEquals(2.0,trials[0].angle!!,0.0)
-        assertEquals(5.1,trials[1].angle!!,0.0)
-        assertNotNull(trials[2].angle)
-        assertNull(trials[3].angle)
+        val manifest=JSONObject().put("evidenceReconstruction",JSONObject()
+            .put("reconstruction",JSONObject().put("panoramicBridgeApex",pano)))
+        val row=JSONObject(FacePoseReview3250.precal("one-anchor",manifest).json)
+        assertEquals("FIL_XYZ_1",row.getString("status"))
+        assertEquals(result.getDouble("meanDeg"),row.getDouble("angleDeg"),0.0)
         assertEquals(old,pano.toString())
     }
     @Test fun prefersGreaterSupportAndPreservesOriginal(){

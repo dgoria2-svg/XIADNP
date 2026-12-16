@@ -279,37 +279,6 @@ object PrecalBurstParallax3250 {
         return chosen
     }
 
-    // Uses the existing paper-masked frames and six-reference poses. Never replaces
-    // the original registration, even when it reports insufficient views.
-    internal fun boxDome3250(poses:List<Pose>,frames:List<Mat>,outputs:MutableMap<String,ByteArray>):JSONObject {
-        val traces=ArrayList<BoxDome3250.View>()
-        val attempts=JSONArray()
-        if(poses.size>=10)for(p in poses.sortedBy{it.index}){
-            val row=JSONObject().put("index",p.index)
-            attempts.put(row)
-            try {
-                val m=rectified(p,frames[p.index])
-                val t=try{
-                    JugoprexFirstCaptureSignedEdgeTracer3250.trace(m,MID,MID,PPM,
-                        JugoprexFirstCaptureSignedEdgeTracer3250.Params3250(refineHalfWidthMm3250=0.8))
-                }finally{m.release()}
-                row.put("reason",t.reason3250).put("size",t.outlinePx3250.size)
-                if(!t.ok3250 || t.outlinePx3250.size!=800)continue
-                val c=center(p)
-                traces.add(BoxDome3250.View(p.index,c.x,c.y,c.z,
-                    DoubleArray(800){(t.outlinePx3250[it].x3250-MID)/PPM},
-                    DoubleArray(800){(t.outlinePx3250[it].y3250-MID)/PPM}))
-            }catch(e:Exception){row.put("reason",e.javaClass.simpleName)}
-        }
-        val edges=JSONArray()
-        val result=BoxDome3250.fit(traces,edges).put("availablePoses",poses.size).put("attempts",attempts)
-        val audit=JSONObject().put("fit",result)
-            .put("columns","index,xMm,yMm,zTowardCameraMm,sigmaMm,views,splitAZmm,splitBZmm")
-            .put("edges",edges)
-        outputs["demolens/box_dome_base4.json"]=audit.toString().toByteArray(Charsets.UTF_8)
-        return result
-    }
-
     internal fun analyzeSweep3250(session:Video3dControlledWindow3250.Session3250,
         grayFrames:List<Mat>,poses:List<Pose>,outputs:MutableMap<String,ByteArray>):JSONObject{
         val started=SystemClock.elapsedRealtime()
@@ -343,14 +312,6 @@ object PrecalBurstParallax3250 {
         val span=poses.maxOf{a->poses.maxOf{b->hypot(a.center[0]-b.center[0],a.center[1]-b.center[1])}}
         report.put("max_shared_xy_baseline_mm",span)
         if(span<8.0)return finish("INSUFFICIENT_SEPARATED_VIEWS")
-        if(session.boxDomeDebug3250){
-            val start=SystemClock.elapsedRealtime()
-            val debug=try{boxDome3250(poses,grayFrames,outputs)}catch(e:Exception){
-                JSONObject().put("status","DOME_ERROR").put("error",e.javaClass.simpleName)
-            }
-            report.put("boxDome",debug.put("session",photo.sessionId)
-                .put("elapsedMs",SystemClock.elapsedRealtime()-start))
-        }
         val origin=V(MID,MID);val ppm=PPM
         val c=JSONArray().put(MID).put(MID)
         val attempts=JSONArray();report.put("anchor_attempts",attempts)

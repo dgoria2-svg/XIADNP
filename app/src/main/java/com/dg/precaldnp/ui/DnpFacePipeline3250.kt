@@ -72,7 +72,7 @@ object DnpFacePipeline3250 {
         val metricZFactor3250: Double = 1.0,
         val depthReadout3250: com.dg.precaldnp.vision.PrecalDepthReadout3250.Result3250 =
             com.dg.precaldnp.vision.PrecalDepthReadout3250.Result3250(),
-        val trainingExportPath3250: String? = null,
+        val faceC3250: FaceCRecord3250? = null,
         val zResearchCapture3250: String = "",
         val zResearchMetrics3250: String = "",
         val faceVideoPhotoAnchor3250: FaceVideoPhotoAnchor3250.Reference? = null
@@ -310,11 +310,11 @@ object DnpFacePipeline3250 {
                 filOdMm,activeSearchRoi3250,fullPhoto3250
             )
             return MeasureOut3250(
-                originalUriStr = savedUri.toString(), dbgPath3250 = result3250.matchDebugPath3250,
+                originalUriStr = savedUri.toString(), dbgPath3250 = null,
                 metrics = result3250.metrics3250,
                 finalAnnotatedUriStr3250 = result3250.annotated3250,
                 manualBoxSnapshotPath3250 = result3250.manualSnapshot3250,
-                trainingExportPath3250 = result3250.trainingExportPath3250,
+                faceC3250 = result3250.faceC3250,
                 faceVideoPhotoAnchor3250 = result3250.faceVideoPhotoAnchor3250,
                 depthReadout3250 = com.dg.precaldnp.vision.PrecalDepthReadout3250.Result3250(
                     vertexCalculatedOdMm3250 = result3250.vertexCalculatedOdMm3250,

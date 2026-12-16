@@ -40,7 +40,6 @@ class ResultsActivity : ComponentActivity() {
         const val EXTRA_DEBUG_URI_3250 = "EXTRA_DEBUG_URI_3250"
 
         const val EXTRA_MANUAL_BOX_SESSION_3250 = "EXTRA_MANUAL_BOX_SESSION_3250"
-        const val EXTRA_MATCHNET_BINARIES_PATH_3250 = "EXTRA_MATCHNET_BINARIES_PATH_3250"
         private const val STATE_AUTO_BASE_3250 = "STATE_AUTO_BASE_3250"
         private const val STATE_MANUAL_SESSION_3250 = "state_manual_session_3250"
 
@@ -116,22 +115,6 @@ class ResultsActivity : ComponentActivity() {
         btnNext = findViewById(R.id.btnNext)
         btnAdjust3250 = findViewById(R.id.btnAdjustBox3250)
         btnLab3250 = findViewById(R.id.btnLaboratoryOrder3250)
-        val matchnetPath3250 = intent.getStringExtra(EXTRA_MATCHNET_BINARIES_PATH_3250)
-        val btnExportMatchnet3250 = findViewById<Button>(R.id.btnExportFaceBinaryTraining3250)
-        val compare3250=FacePoseReview3250.enabled(this) &&
-            matchnetPath3250?.let{ File(it).name.startsWith("FACE_ABCD_") }==true
-        if(compare3250)btnExportMatchnet3250.text="Comparar FIL en Face · A/B/C/D"
-        btnExportMatchnet3250.isEnabled = !matchnetPath3250.isNullOrBlank()
-        btnExportMatchnet3250.setOnClickListener {
-            val path3250 = matchnetPath3250 ?: return@setOnClickListener
-            try {
-                if(compare3250)FacePoseReview3250.open(this,path3250)
-                else FaceBinaryTrainingExport3250.share3250(this, path3250)
-            } catch (t3250: Exception) {
-                Log.e(TAG, "MATCHNET_EXPORT_SHARE3250 failed=true", t3250)
-                Toast.makeText(this, "No se pudo compartir el ZIP: ${t3250.message}", Toast.LENGTH_LONG).show()
-            }
-        }
         manualSessionPath3250 = savedInstanceState?.getString(STATE_MANUAL_SESSION_3250)
             ?:intent.getStringExtra(EXTRA_MANUAL_BOX_SESSION_3250)
 
@@ -159,8 +142,6 @@ class ResultsActivity : ComponentActivity() {
         automaticBaseResult3250 =
             savedInstanceState?.getParcelable(STATE_AUTO_BASE_3250) ?: result
 
-        // The experimental MatchNet image is saved directly to phone Gallery.
-        // ResultsActivity ALWAYS shows the regular clinical photo, never debug.
         val rawExtra = intent.getStringExtra(KEY_IMAGE_URI)
         val dbgExtra = intent.getStringExtra(EXTRA_DEBUG_URI_3250)
         val rawUri = parseUriForView(rawExtra)
@@ -177,7 +158,7 @@ class ResultsActivity : ComponentActivity() {
                 "original=${result?.originalPath ?: "null"} " +
                 "raw=${rawExtra ?: "null"} " +
                 "view=${imgUriForView ?: "null"} " +
-                "matchDebugGalleryOnly=true"
+                "debugGallery=false"
         )
         bindUi(
             imgUri = imgUriForView,
@@ -615,15 +596,9 @@ class ResultsActivity : ComponentActivity() {
                 getString(R.string.results_row_vertex_estimated)
         }
 
-        // Keep original estimate visible. Derived corrected proxy is recomputed
-        // from the current raw Z after manual BOX recalibration, never subtracted twice.
-        row(R.id.rowNasalDepth3250, R.string.results_row_nasal_depth_experimental,
-            r.nasalDepthOdMm3250,r.nasalDepthOiMm3250)
-        row(R.id.rowVertexCorrected3250, R.string.results_row_vertex_corrected_experimental,
-            com.dg.precaldnp.vision.PrecalDepthReadout3250.correctedNasalProxy3250(
-                r.vertexCalculatedOdMm3250,r.nasalDepthOdMm3250),
-            com.dg.precaldnp.vision.PrecalDepthReadout3250.correctedNasalProxy3250(
-                r.vertexCalculatedOiMm3250,r.nasalDepthOiMm3250))
+        // Experimental nasal corrections remain in the capture audit.
+        findViewById<View>(R.id.rowNasalDepth3250).visibility=View.GONE
+        findViewById<View>(R.id.rowVertexCorrected3250).visibility=View.GONE
 
         fun cell(id: Int, label: Int, value: Double, decimals3250: Int = 2) {
             val view = findViewById<View>(id)

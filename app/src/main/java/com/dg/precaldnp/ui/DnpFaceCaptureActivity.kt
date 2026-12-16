@@ -1593,6 +1593,7 @@ class DnpFaceCaptureActivity : ComponentActivity() {
                     faceVideo3dPendingExport3250?.let { session3250 ->
                         faceVideo3dPendingExport3250=null
                         session3250.facePhotoAnchor3250=out?.faceVideoPhotoAnchor3250
+                        session3250.faceC3250=out?.faceC3250
                         Video3dControlledWindow3250.exportAsync3250(this,session3250)
                     }
                     if (out == null) {
@@ -1661,7 +1662,6 @@ class DnpFaceCaptureActivity : ComponentActivity() {
                         putExtra(ResultsActivity.KEY_RESULT, result)
                         putExtra(ResultsActivity.KEY_IMAGE_URI, out.originalUriStr)
                         putExtra(ResultsActivity.EXTRA_DEBUG_URI_3250, out.dbgPath3250)
-                        putExtra(ResultsActivity.EXTRA_MATCHNET_BINARIES_PATH_3250, out.trainingExportPath3250)
                         putExtra(
                             ResultsActivity.EXTRA_MANUAL_BOX_SESSION_3250,
                             out.manualBoxSnapshotPath3250

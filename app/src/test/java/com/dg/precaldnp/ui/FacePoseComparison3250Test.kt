@@ -19,27 +19,38 @@ class FacePoseComparison3250Test {
         .put("bridgeBilateralCompatible",true).put("meanApparentAngleDeg",6.417)
         .put("status","OBSERVED_BRIDGE_AND_BOTH_TEMPORAL_GROUPS")
     private val pano=JSONObject().put("angleCalculated",false).put("perEyeDepthQualified",q)
-    private val lens=Compare.lensSummary(JSONObject()
-        .put("status","SPHERE_EXPERIMENTAL_NOT_VALIDATED")
-        .put("spherical_fit",JSONObject().put("base_diopters_index_1_530",3.75)))
     private val centers=listOf(PointF(70f,60f),PointF(200f,60f))
     private val flat=centers.map{ c->List(800){ i->
         val t=i*PI/400
         PointF(c.x+50*cos(t).toFloat(),c.y+36*sin(t).toFloat())
     }}
     @Test fun noSilentSubstitution(){
-        val absent=Compare.trials(Double.NaN,null,null)
-        assertNull(absent[0].angle)
-        assertEquals(5.1,absent[1].angle!!,0.0)
-        assertNotNull(absent[2].unavailable)
-        assertNotNull(absent[3].unavailable)
-        val available=Compare.trials(2.5,pano,null)
-        assertEquals(2.5,available[0].angle!!,0.0)
-        assertEquals(6.417,available[2].angle!!,0.0)
-        assertEquals("SIN_BASE_ESFERICA",available[3].unavailable)
-        assertEquals(3.75,Compare.trials(2.5,pano,lens)[3].base!!,0.0)
+        fun capture():JSONObject{
+            val e=JSONObject().put("reconstruction",JSONObject().put("panoramicBridgeApex",pano))
+            val m=JSONObject().put("evidenceReconstruction",e)
+            return JSONObject(FacePoseReview3250.precal("same-sweep",m).json)
+        }
+        assertEquals("same-sweep",capture().getString("token"))
+        assertEquals(6.417,capture().getDouble("angleDeg"),0.0)
+        assertFalse(capture().getBoolean("baseMeasured"))
         q.put("paperCrossesBothValidated",false)
-        assertNotNull(Compare.trials(2.5,pano,lens)[3].unavailable)
+        assertTrue(capture().isNull("angleDeg"))
+        assertEquals("PAPER_CONTROL_FAILED",capture().getString("status"))
+    }
+    @Test fun onlyCInsideExistingZip(){
+        val bytes=java.io.ByteArrayOutputStream()
+        val m=JSONObject()
+        java.util.zip.ZipOutputStream(bytes).use {zip->
+            FacePoseReview3250.append(zip,m,"FACE",FaceCRecord3250("{}",byteArrayOf(7)))
+        }
+        java.util.zip.ZipInputStream(bytes.toByteArray().inputStream()).use{zip->
+            assertEquals("diagnostics/face_c.json",zip.nextEntry.name)
+            assertEquals("{}",zip.readBytes().decodeToString())
+            assertEquals("diagnostics/face_c.png",zip.nextEntry.name)
+            assertArrayEquals(byteArrayOf(7),zip.readBytes())
+            assertNull(zip.nextEntry)
+        }
+        assertEquals("diagnostics/face_c.json",m.getString("modelCPath"))
     }
     @Test fun rotationPreservesNasalGapAndVertexOrder(){
         for(rev in listOf(false,true)){
@@ -78,16 +89,21 @@ class FacePoseComparison3250Test {
             ByteArray(n){if(distances[it]<1)1 else 0},distances,FloatArray(n),1f,1)
         val fit=Geo.Fit3250(pose,1f,1f,List(16){1f},listOf(8,8),0f,true,"RGB_MATCH",false,
             1,1f,1f,1600,1600,1f,BooleanArray(1600){true},pose)
-        val report=Compare.compare("test",pano,lens,Double.NaN,flat,flat,centers,samples,2f,e,fit,0,true){
+        val report=Compare.evaluateC("test",pano,flat,centers,samples,2f,e,fit,0,true){
             assertEquals(pose.sx,it.sx,0f)
             assertEquals(pose.sy,it.sy,0f)
             assertEquals(pose.mirror,it.mirror)
             JSONObject()
         }
-        assertEquals(listOf("A","B","C","D"),report.layers.map{it.id})
-        val rows=report.json.getJSONArray("trials")
-        assertEquals(1.0,rows.getJSONObject(0).getJSONObject("fixed").getDouble("coverage"),1e-5)
-        assertEquals(1600,rows.getJSONObject(3).getJSONObject("local").getInt("samples"))
+        assertEquals(2,report.contours.size)
+        assertEquals("C",report.json.getString("model"))
+        assertFalse(report.json.has("trials"))
+        assertEquals(1600,report.json.getJSONObject("fixed").getInt("samples"))
+        assertEquals(1600,report.json.getJSONObject("local").getInt("samples"))
+        val missing=Compare.evaluateC("test",null,flat,centers,samples,2f,e,fit,0,true){JSONObject()}
+        assertEquals("NO_SWEEP",missing.json.getString("status"))
+        assertTrue(missing.contours.isEmpty())
+        assertTrue(missing.json.has("activeMetrics"))
         assertArrayEquals(copy,distances,0f)
         assertEquals(120f,flat[0][0].x,0f)
         assertTrue(fit.matchedSamples.all{it})
