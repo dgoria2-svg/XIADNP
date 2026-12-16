@@ -29,7 +29,8 @@ internal object WorkMaskPrecalMatch3250 {
         val faceC3250:FaceCRecord3250?=null,
         val nasalDepthOdMm3250:Double=Double.NaN,val nasalDepthOiMm3250:Double=Double.NaN,
         val faceVideoPhotoAnchor3250:FaceVideoPhotoAnchor3250.Reference?=null,
-        val nearBox3250:String?=null,val sweepValues3250:String?=null)
+        val nearBox3250:String?=null,val sweepValues3250:String?=null,
+        val flatFilGapMm3250:Double)
     private data class Template3250(val samples:List<WorkMaskPrecalGeometry3250.Sample3250>,
         val fils:List<List<PointF>>,val centers:List<PointF>,
         val correctionX:Float,val correctionY:Float,val bridgeLeft:PointF,val bridgeRight:PointF)
@@ -583,7 +584,9 @@ internal object WorkMaskPrecalMatch3250 {
         }.toString() else null
         return Result3250(metrics,annotated,metricAccepted,finalReason,manualSnapshot,
             vertex.odMm3250,vertex.oiMm3250,recordC,
-            nasalDepth3250.first,nasalDepth3250.second,videoAnchor3250,nearBox,values)
+            nasalDepth3250.first,nasalDepth3250.second,videoAnchor3250,nearBox,values,
+            // This is the normalized Precal spacing, before projection or Face scaling.
+            flatFilGapMm3250=prior.bridgeGapMm3250.toDouble())
     }
 
     /**

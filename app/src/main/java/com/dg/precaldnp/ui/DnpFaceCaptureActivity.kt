@@ -1724,13 +1724,13 @@ class DnpFaceCaptureActivity : ComponentActivity() {
                             ?: Double.NaN,
                         puenteOmaFisicoMm3250=labels00?.dblMm ?: physicalBridgeLabels3250?.omaMm3250
                             ?: Double.NaN,
-                        puenteFilPlanoMm3250=frontalPrior3250?.bridgeGapMm3250
-                            ?.toDouble()?.takeIf{it.isFinite()&&it>0.0}
+                        // The original activity input predates normalization and can contain NaN.
+                        puenteFilPlanoMm3250=out.flatFilGapMm3250.takeIf{it.isFinite()&&it>0.0}
                             ?: Double.NaN
                     )
                     Log.i(TAG,"PRECAL_BRIDGE_METRICS3250 "+
                         "nominalMm=${result.puenteNominalMm3250} source00=${labels00?.status} "+
-                        "omaMm=${result.puenteOmaFisicoMm3250} "+
+                        "omaMm=${result.puenteOmaFisicoMm3250} flatFilGapMm=${result.puenteFilPlanoMm3250} "+
                         "physicalMinMm=${physicalBridgeLabels3250?.minInternalMm3250} "+
                         "source=PRECAL_OBSERVED_WALLS notFaceBridge=true")
                     val intent = Intent(this, ResultsActivity::class.java).apply {
