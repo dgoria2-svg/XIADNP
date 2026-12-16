@@ -75,7 +75,9 @@ object DnpFacePipeline3250 {
         val faceC3250: FaceCRecord3250? = null,
         val zResearchCapture3250: String = "",
         val zResearchMetrics3250: String = "",
-        val faceVideoPhotoAnchor3250: FaceVideoPhotoAnchor3250.Reference? = null
+        val faceVideoPhotoAnchor3250: FaceVideoPhotoAnchor3250.Reference? = null,
+        val nearBox3250: String? = null,
+        val stillPose3250: com.dg.precaldnp.vision.FaceDepthAudit3250? = null
     )
 
     data class CaptureQuality3250(
@@ -315,6 +317,8 @@ object DnpFacePipeline3250 {
                 finalAnnotatedUriStr3250 = result3250.annotated3250,
                 manualBoxSnapshotPath3250 = result3250.manualSnapshot3250,
                 faceC3250 = result3250.faceC3250,
+                nearBox3250 = result3250.nearBox3250,
+                stillPose3250 = iris.faceDepthAudit3250?.takeIf { it.matrixPoseValid3250 },
                 faceVideoPhotoAnchor3250 = result3250.faceVideoPhotoAnchor3250,
                 depthReadout3250 = com.dg.precaldnp.vision.PrecalDepthReadout3250.Result3250(
                     vertexCalculatedOdMm3250 = result3250.vertexCalculatedOdMm3250,

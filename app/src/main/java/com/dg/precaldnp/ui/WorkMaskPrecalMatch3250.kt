@@ -28,7 +28,8 @@ internal object WorkMaskPrecalMatch3250 {
         val vertexCalculatedOdMm3250:Double=Double.NaN,val vertexCalculatedOiMm3250:Double=Double.NaN,
         val faceC3250:FaceCRecord3250?=null,
         val nasalDepthOdMm3250:Double=Double.NaN,val nasalDepthOiMm3250:Double=Double.NaN,
-        val faceVideoPhotoAnchor3250:FaceVideoPhotoAnchor3250.Reference?=null)
+        val faceVideoPhotoAnchor3250:FaceVideoPhotoAnchor3250.Reference?=null,
+        val nearBox3250:String?=null)
     private data class Template3250(val samples:List<WorkMaskPrecalGeometry3250.Sample3250>,
         val fils:List<List<PointF>>,val centers:List<PointF>,
         val correctionX:Float,val correctionY:Float,val bridgeLeft:PointF,val bridgeRight:PointF)
@@ -555,9 +556,13 @@ internal object WorkMaskPrecalMatch3250 {
                 FaceCRecord3250(pending.toString(),deferred=::render)
             } else render()
         }.onFailure {Log.w(TAG,"FACE_C_UNAVAILABLE activePoseUnchanged=true",it)}.getOrNull() else null
+        val nearBox = if (metricAccepted && FacePoseReview3250.enabled(ctx)) runCatching {
+            NearPair3250.placement(frame,odGlobal,oiGlobal,pm.pupilOdDet,pm.pupilOiDet,
+                pm.odOkReal,pm.oiOkReal).toString()
+        }.getOrNull() else null
         return Result3250(metrics,annotated,metricAccepted,finalReason,manualSnapshot,
             vertex.odMm3250,vertex.oiMm3250,recordC,
-            nasalDepth3250.first,nasalDepth3250.second,videoAnchor3250)
+            nasalDepth3250.first,nasalDepth3250.second,videoAnchor3250,nearBox)
     }
 
     /**

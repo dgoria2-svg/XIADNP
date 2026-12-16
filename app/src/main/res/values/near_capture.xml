@@ -1,0 +1,14 @@
+<resources>
+    <string name="near_start">Medir de cerca (opcional)</string>
+    <string name="near_repeat">Repetir captura de cerca</string>
+    <string name="near_title">Visión de cerca</string>
+    <string name="near_instructions">Conservá el armazón en su posición. Pedile a la persona que mire una palabra fija en un texto a su distancia habitual, debajo de la cámara. Mantené el teléfono a la misma altura y distancia que en la toma de lejos. La captura es automática.</string>
+    <string name="near_open">Abrir cámara</string>
+    <string name="near_camera_hint">Cerca · Mirá la misma palabra sin mover el texto. Mantené la postura natural de lectura.</string>
+    <string name="near_retry">No se pudo comparar la captura. Conservamos los resultados anteriores.</string>
+    <string name="near_box_changed">Cambió el BOX de lejos. Repetí la captura de cerca.</string>
+    <string name="near_changes">Cerca · Cambio aparente respecto de lejos</string>
+    <string name="near_down">Descenso (mm)</string>
+    <string name="near_nasal">Hacia la nariz (mm)</string>
+    <string name="near_head">Inclinación de cabeza hacia abajo · %1$s</string>
+</resources>

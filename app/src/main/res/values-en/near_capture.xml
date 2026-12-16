@@ -1,0 +1,14 @@
+<resources>
+    <string name="near_start">Measure near (optional)</string>
+    <string name="near_repeat">Repeat near capture</string>
+    <string name="near_title">Near vision</string>
+    <string name="near_instructions">Keep the frame in position. Ask the wearer to fixate on one word below the camera at their usual reading distance. Hold the phone at the same height and distance as for the distance shot. Capture is automatic.</string>
+    <string name="near_open">Open camera</string>
+    <string name="near_camera_hint">Near · Look at the same word and keep the text still. Use your natural reading posture.</string>
+    <string name="near_retry">Could not compare this capture. Previous results were kept.</string>
+    <string name="near_box_changed">The distance BOX changed. Repeat the near capture.</string>
+    <string name="near_changes">Near · Apparent change from distance</string>
+    <string name="near_down">Downward (mm)</string>
+    <string name="near_nasal">Nasal shift (mm)</string>
+    <string name="near_head">Downward head tilt · %1$s</string>
+</resources>

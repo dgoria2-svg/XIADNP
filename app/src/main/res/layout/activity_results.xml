@@ -203,6 +203,48 @@
                         android:textColor="?attr/colorOnSurface"
                         android:textSize="14sp"
                         android:visibility="gone" />
+
+                    <LinearLayout
+                        android:id="@+id/nearValues3250"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:orientation="vertical"
+                        android:layout_marginTop="12dp"
+                        android:visibility="gone">
+
+                        <TextView
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:text="@string/near_changes"
+                            android:textAppearance="@style/TextAppearance.MedirDNP.Label" />
+
+                        <include
+                            android:id="@+id/nearDown3250"
+                            layout="@layout/item_results_eye_row" />
+                        <include
+                            android:id="@+id/nearNasal3250"
+                            layout="@layout/item_results_eye_row" />
+
+                        <TextView
+                            android:id="@+id/nearHead3250"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="10dp"
+                            android:textColor="?attr/colorOnSurface"
+                            android:textSize="14sp" />
+                    </LinearLayout>
+
+                    <Button
+                        android:id="@+id/btnNear3250"
+                        style="@style/Widget.MedirDNP.Button"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:minHeight="48dp"
+                        android:layout_marginTop="12dp"
+                        android:background="@drawable/btn_outline"
+                        android:text="@string/near_start"
+                        android:textColor="@color/btn_outline_text"
+                        android:visibility="gone" />
                 </LinearLayout>
 
                 <!-- Armazón -->

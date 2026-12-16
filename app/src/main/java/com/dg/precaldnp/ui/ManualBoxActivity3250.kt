@@ -425,6 +425,14 @@ class ManualBoxActivity3250 : ComponentActivity() {
                         putExtra(EXTRA_FINAL_RESULT_3250,r)
                         putExtra(EXTRA_FINAL_URI_3250,uri)
                         putExtra(EXTRA_FINAL_SESSION_3250,session)
+                        if (FacePoseReview3250.enabled(this@ManualBoxActivity3250)) {
+                            val box = runCatching {
+                                val c = requireNotNull(ManualBoxSession3250.composition3250(s3250))
+                                NearPair3250.placement(c.frame3250,c.od3250,c.oi3250,
+                                    s3250.od.pupil,s3250.oi.pupil,s3250.odReal,s3250.oiReal).toString()
+                            }.getOrNull()
+                            putExtra(NearPair3250.EDIT,box)
+                        }
                     })
                     finish()
                 }.onFailure {
