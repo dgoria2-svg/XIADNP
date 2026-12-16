@@ -39,19 +39,43 @@ class FaceSweepC3250Test {
         assertFalse(FaceSweepC3250.resolve(pano).has("meanDeg"))
     }
 
-    @Test fun threeIndependentContactsAcrossLocalGridGap(){
+    @Test fun usesTwoRealContactsWithoutJoiningTheThird(){
         val contacts=listOf(
             Contact(2,-61.18,125.45,-8.75,70.85,-.65),
             Contact(8,-62.11,126.64,-8.58,72.16,.13),
             Contact(14,-60.71,121.82,-10.56,67.66,-.13),
             Contact(1,-64.70,132.43,-7.71,77.79,2.57))
         fun ids(c:List<Contact>)=FilSweepGeometry3250.select(c,150.0).winner.map{it.id}
-        assertEquals(listOf(14,2,8),ids(contacts))
+        assertEquals(listOf(2,8),ids(contacts))
         assertEquals(ids(contacts),ids(contacts.reversed()))
-        assertTrue(ids(contacts.take(2)).isEmpty())
-        assertTrue(ids(contacts.take(2)+contacts[2].copy(z=-19.0)).isEmpty())
-        assertTrue(ids(contacts.take(2)+contacts[2].copy(arc=40.0)).isEmpty())
-        assertTrue(ids(contacts.take(2)+contacts[2].copy(y=115.0)).isEmpty())
+        assertEquals(listOf(2,8),ids(contacts.take(2)))
+        assertEquals(listOf(2),ids(contacts.take(1)))
+        assertEquals(listOf(8),ids(listOf(contacts[1],contacts[3])))
+        assertTrue(ids(listOf(contacts[3])).isEmpty())
+        assertTrue(ids(listOf(contacts[0],contacts[2])).isEmpty())
+    }
+
+    @Test fun preservesExistingSupportAndRejectsAmbiguity(){
+        val g=List(3){Contact(it,60.0,125.0+it,-10.0,it.toDouble(),.2)}
+        val other=g.map{it.copy(id=it.id+10,z=-19.0)}
+        fun select(c:List<Contact>)=FilSweepGeometry3250.select(c,150.0).winner
+        assertEquals(g,select(g+other.take(2)))
+        assertEquals(g.take(2),select(g.take(2)+other.take(1)))
+        for(n in 1..3)assertTrue(select(g.take(n)+other.take(n)).isEmpty())
+    }
+
+    @Test fun sameBilateralResultContractForOneOrTwo(){
+        for(n in 2 downTo 1){
+            val left=q.getJSONObject("leftTemporal")
+            val observations=left.getJSONArray("points")
+            while(observations.length()>n)observations.remove(observations.length()-1)
+            left.put("count",observations.length())
+            val result=FaceSweepC3250.resolve(pano)
+            assertEquals(5.25,result.getDouble("meanDeg"),0.0)
+            assertEquals(n,result.getJSONObject("imageLeft").getInt("anchors"))
+        }
+        q.getJSONObject("leftTemporal").put("count",0)
+        assertFalse(FaceSweepC3250.resolve(pano).has("meanDeg"))
     }
 
     @Test fun rejectsRepeatedTracksDuplicateArcAndMultipleSurfaces(){
@@ -59,7 +83,7 @@ class FaceSweepC3250Test {
         fun selected(c:List<Contact>)=FilSweepGeometry3250.select(c,150.0).winner
         assertEquals(3,selected(g).size)
         assertTrue(selected(g+g[1]).isEmpty())
-        assertTrue(selected(g.take(2)+g[2].copy(arc=149.8)).isEmpty())
+        assertEquals(2,selected(g.take(2)+g[2].copy(arc=149.8)).size)
         assertTrue(selected(g+g.map{it.copy(id=it.id+10,z=-19.0)}).isEmpty())
     }
 

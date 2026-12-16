@@ -6,10 +6,15 @@ import kotlin.math.*
  * Only RGB-supported observations from the same eye and the same trial enter.
  * There is no bridge-to-temple interpolation or target angle. */
 internal object FilSweepGeometry3250 {
-    const val LINK_MM = 5.0 // same local XY window as horizontalXDepthReview3250
+    const val LINK_MM = 3.0
     const val MAX_OFFSET_MM = 1.5
     const val SPACING_MM = 0.75
-    const val MIN_CONTACTS = 3
+    const val MIN_CONTACTS = 1
+    const val FULL_SUPPORT = 3
+
+    // Prefer existing full support, then a pair, then a single observed anchor.
+    // Do not join separate components, invent contacts or use the resulting angle.
+    fun tier(count:Int)=count.coerceIn(0,FULL_SUPPORT)
     const val SLOPE = 0.75
     const val NOISE_MM = 0.5
 
@@ -77,6 +82,8 @@ internal object FilSweepGeometry3250 {
             val z=median(g.map{it.z})
             median(g.map{abs(it.z-z)})<=1.5
         }
-        return Selection(groups,enough)
+        val bestTier=enough.maxOfOrNull{tier(it.size)} ?: 0
+        // A tie between surfaces at the best tier remains ambiguous.
+        return Selection(groups,enough.filter{tier(it.size)==bestTier})
     }
 }

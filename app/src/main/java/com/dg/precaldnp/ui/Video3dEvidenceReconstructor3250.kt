@@ -2265,6 +2265,8 @@ internal object Video3dEvidenceReconstructor3250 {
             val chosen=groups.getOrNull(selection.components.indexOf(selection.winner)).orEmpty()
             val audit=temporalFilAudit.getJSONObject(side)
             audit.put("qualifiedGroupCount",selection.supported.size)
+                .put("selectedFilAnchors",chosen.size)
+                .put("selectedTrackIndices",JSONArray(chosen.map{it.hit.sourceTrackIndex}))
                 .put("selectionStatus",when(selection.supported.size){
                     0->"INSUFFICIENT_FIL_ENDPOINT_SUPPORT"
                     1->"OBSERVED_FIL_ENDPOINT_SUPPORTED"
@@ -2286,7 +2288,9 @@ internal object Video3dEvidenceReconstructor3250 {
             val name=if(side==0)"imageLeft"else "imageRight"
             val candidates=middleCandidates[side]
             val byId=candidates.associateBy{it.hit.sourceTrackIndex}
-            val groups=contacts(candidates,name).supported.map{g->g.map{byId.getValue(it.id)}}
+            val groups=contacts(candidates,name).supported
+                .filter { it.size>=FilSweepGeometry3250.FULL_SUPPORT }
+                .map{g->g.map{byId.getValue(it.id)}}
             val chosen=groups.singleOrNull()?:emptyList()
             return stats(chosen)
                 .put("status",when(groups.size){
@@ -2842,7 +2846,8 @@ internal object Video3dEvidenceReconstructor3250 {
             sigma.isFinite()&&sigma<=MAX_DEPTH_SIGMA_MM&&imuOk&&
             cross.optBoolean("bothCrossesValidated",false)
         val endpointOk=p.optBoolean("bridgeBilateralCompatible",false)&&
-            l.optInt("count")>=3&&rr.optInt("count")>=3&&
+            l.optInt("count")>=FilSweepGeometry3250.MIN_CONTACTS&&
+            rr.optInt("count")>=FilSweepGeometry3250.MIN_CONTACTS&&
             lx<bx&&rx>bx&&abs(lx-bx)>=15.0&&abs(rx-bx)>=15.0&&dx.isFinite()&&dy.isFinite()
         val qualified=geometryOk&&endpointOk&&dx<=3.0&&dy<=3.0
         val audit=JSONObject().put("frames",JSONArray().put(a.index).put(h.index).put(b.index))
@@ -3380,6 +3385,8 @@ internal object Video3dEvidenceReconstructor3250 {
             }
             val originalGridTrial=trials.first()
             val rank=compareBy<GridPairTrial3250>(
+                {-FilSweepGeometry3250.tier(min(it.panorama.getJSONObject("leftTemporal").optInt("count"),
+                    it.panorama.getJSONObject("rightTemporal").optInt("count")))},
                 {hypot(it.deltaX,it.deltaY)},
                 {-min(it.panorama.getJSONObject("leftTemporal").optInt("count"),
                     it.panorama.getJSONObject("rightTemporal").optInt("count"))},
@@ -3399,7 +3406,8 @@ internal object Video3dEvidenceReconstructor3250 {
                 .put("minimumBaselineMm",MIN_BASELINE_FOR_METRIC_MM)
                 .put("maximumSigmaModelMm",MAX_DEPTH_SIGMA_MM)
                 .put("maximumDeltaAbsXFromBridgeMm",3.0).put("maximumDeltaYmm",3.0)
-                .put("localXYRadiusMm",5.0).put("mechanicalAngleUsed",false)
+                .put("localXYRadiusMm",5.0).put("filContactLinkMm",FilSweepGeometry3250.LINK_MM)
+                .put("mechanicalAngleUsed",false)
                 .put("angleUsedForPairRanking",false).put("frame00Excluded",true)
                 .put("holdoutUsedForModelSelection",true)
                 .put("status",if(gridPairQualified3250)"QUALIFIED_XY_PAIR_SELECTED"else "NO_QUALIFIED_XY_PAIR")
