@@ -18,7 +18,11 @@ class FacePoseComparison3250Test {
     private val q=JSONObject().put("paperCrossesBothValidated",true)
         .put("bridgeBilateralCompatible",true).put("meanApparentAngleDeg",6.417)
         .put("status","OBSERVED_BRIDGE_AND_BOTH_TEMPORAL_GROUPS")
-    private val pano=JSONObject().put("angleCalculated",false).put("perEyeDepthQualified",q)
+    private val pano=JSONObject().put("source",FaceSweepC3250.SOURCE).put("geometryOk",true)
+        .put("angleCalculated",true).put("gridPairQualified",true)
+        .put("meanAngleDeg",6.417).put("leftAngleDeg",6.417).put("rightAngleDeg",6.417)
+        .put("perEyeDepthQualified",q.put("bridgeCentral",JSONObject().put("medianZmm",-3.0))
+            .put("leftTemporal",JSONObject().put("count",4)).put("rightTemporal",JSONObject().put("count",3)))
     private val centers=listOf(PointF(70f,60f),PointF(200f,60f))
     private val flat=centers.map{ c->List(800){ i->
         val t=i*PI/400
@@ -35,7 +39,7 @@ class FacePoseComparison3250Test {
         assertFalse(capture().getBoolean("baseMeasured"))
         q.put("paperCrossesBothValidated",false)
         assertTrue(capture().isNull("angleDeg"))
-        assertEquals("PAPER_CONTROL_FAILED",capture().getString("status"))
+        assertEquals("INVALID_SWEEP_REFERENCE",capture().getString("status"))
     }
     @Test fun onlyCInsideExistingZip(){
         val bytes=java.io.ByteArrayOutputStream()

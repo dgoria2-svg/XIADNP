@@ -1,5 +1,6 @@
 package com.dg.precaldnp.ui
 
+import com.dg.precaldnp.ui.FilSweepGeometry3250.Contact
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.*
@@ -11,85 +12,84 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk=[33])
 class FaceSweepC3250Test {
-    private fun group(side:Int,n:Int,x:Double,z:Double,y:Double=127.0):JSONObject {
+    private fun group(side:Int,x:Double,z:Double):JSONObject {
         val points=JSONArray()
-        for(i in -1..1)points.put(JSONObject().put("side",side).put("sourceTrackIndex",3*side+i+1)
-            .put("xMm",x+i*2).put("yMm",y).put("zMm",z))
-        return JSONObject().put("medianXmm",x).put("medianYmm",y).put("medianZmm",z)
-            .put("independentXYCells",3).put("independentFilAnchors",n).put("selected",n>=3)
-            .put("madZmm",0.0).put("points",points).put("count",3)
+        for(i in -1..1)points.put(JSONObject().put("side",side)
+            .put("xMm",x+i*2).put("yMm",127.0).put("zMm",z))
+        return JSONObject().put("medianXmm",x).put("medianYmm",127.0).put("medianZmm",z)
+            .put("independentXYCells",3).put("points",points).put("count",3)
     }
-    private fun end(g:JSONObject)=JSONObject().put("endpointGroupEvidence",JSONArray().put(g))
-        .put("qualifiedGroupCount",if(g.getBoolean("selected"))1 else 0)
-        .put("selectionStatus",if(g.getBoolean("selected"))"OBSERVED_FIL_ENDPOINT_SUPPORTED"
-            else "INSUFFICIENT_FIL_ENDPOINT_SUPPORT")
-    private val right=group(1,1,60.1,-11.0)
-    private val side=end(right)
     private val q=JSONObject().put("paperCrossesBothValidated",true).put("bridgeBilateralCompatible",true)
-        .put("bridgeCentral",group(0,0,0.0,-5.0))
-        .put("bridgeLeftNasal",group(0,0,-7.0,-6.0)).put("bridgeRightNasal",group(1,0,7.0,-4.0))
-        .put("status","INSUFFICIENT_OR_AMBIGUOUS_FIL_ENDPOINT_GROUP")
-        .put("temporalContinuity",JSONObject().put("method","STRICT_FIL_EXTREME_X_THEN_CONNECTED_XYZ_WITH_INDEPENDENT_FIL_ANCHORS"))
-        .put("temporalFilSelection",JSONObject().put("imageLeft",end(group(0,3,-60.1,-11.0))).put("imageRight",side))
-    private val pano=JSONObject().put("source","EXPERIMENTAL_BRIDGE_FIL_ENDPOINT_XYZ_CONTINUITY")
-        .put("perEyeDepthQualified",q)
-    private fun resolve(n:Int=1)=FaceSweepC3250.resolve(pano,n)
-    @Test fun singleAnchorOnlyEnablesC(){
-        val old=pano.toString()
-        val result=resolve()
-        assertEquals("FIL_XYZ_1",result.getString("status"))
-        assertEquals(Math.toDegrees(kotlin.math.atan2(6.0,60.1)),result.getDouble("meanDeg"),1e-8)
-        assertFalse(result.getBoolean("metricAuthority"))
-        assertFalse(resolve(2).has("meanDeg"))
-        val manifest=JSONObject().put("evidenceReconstruction",JSONObject()
-            .put("reconstruction",JSONObject().put("panoramicBridgeApex",pano)))
-        val row=JSONObject(FacePoseReview3250.precal("one-anchor",manifest).json)
-        assertEquals("FIL_XYZ_1",row.getString("status"))
-        assertEquals(result.getDouble("meanDeg"),row.getDouble("angleDeg"),0.0)
-        assertEquals(old,pano.toString())
+        .put("bridgeCentral",group(0,0.0,-5.0))
+        .put("bridgeLeftNasal",group(0,-7.0,-5.25)).put("bridgeRightNasal",group(1,7.0,-4.0))
+        .put("leftTemporal",group(0,-60.0,-10.0)).put("rightTemporal",group(1,60.0,-11.0))
+    private val pano=JSONObject().put("source",FaceSweepC3250.SOURCE).put("precalView","INTERNAL")
+        .put("perEyeDepthQualified",q).put("geometryOk",true).put("gridPairQualified",true)
+        .put("angleCalculated",true).put("meanAngleDeg",5.25).put("leftAngleDeg",5.0).put("rightAngleDeg",5.5)
+
+    @Test fun readsOnlyPublishedBilateralAngle(){
+        q.put("meanApparentAngleDeg",81.0)
+        assertEquals(5.25,FaceSweepC3250.resolve(pano).getDouble("meanDeg"),0.0)
+        for(k in listOf("gridPairQualified","geometryOk","angleCalculated")){
+            pano.put(k,false)
+            assertFalse(FaceSweepC3250.resolve(pano).has("meanDeg"))
+            pano.put(k,true)
+        }
+        pano.remove("leftAngleDeg")
+        assertFalse(FaceSweepC3250.resolve(pano).has("meanDeg"))
     }
-    @Test fun prefersGreaterSupportAndPreservesOriginal(){
-        side.getJSONArray("endpointGroupEvidence").put(group(1,2,62.1,-10.0))
-        assertEquals("FIL_XYZ_2",resolve().getString("status"))
-        assertFalse(resolve(3).has("meanDeg"))
-        q.put("status","OBSERVED_BRIDGE_AND_BOTH_TEMPORAL_GROUPS").put("meanApparentAngleDeg",6.42)
-        assertEquals(6.42,resolve().getDouble("meanDeg"),0.0)
+
+    @Test fun threeIndependentContactsAcrossLocalGridGap(){
+        val contacts=listOf(
+            Contact(2,-61.18,125.45,-8.75,70.85,-.65),
+            Contact(8,-62.11,126.64,-8.58,72.16,.13),
+            Contact(14,-60.71,121.82,-10.56,67.66,-.13),
+            Contact(1,-64.70,132.43,-7.71,77.79,2.57))
+        fun ids(c:List<Contact>)=FilSweepGeometry3250.select(c,150.0).winner.map{it.id}
+        assertEquals(listOf(14,2,8),ids(contacts))
+        assertEquals(ids(contacts),ids(contacts.reversed()))
+        assertTrue(ids(contacts.take(2)).isEmpty())
+        assertTrue(ids(contacts.take(2)+contacts[2].copy(z=-19.0)).isEmpty())
+        assertTrue(ids(contacts.take(2)+contacts[2].copy(arc=40.0)).isEmpty())
+        assertTrue(ids(contacts.take(2)+contacts[2].copy(y=115.0)).isEmpty())
     }
-    @Test fun rejectsCompetingGroupsAndZeroAnchors(){
-        right.put("independentFilAnchors",0)
-        assertFalse(resolve().has("meanDeg"))
-        right.put("independentFilAnchors",1)
-        side.getJSONArray("endpointGroupEvidence").put(group(1,1,65.1,-10.0))
-        assertFalse(resolve().has("meanDeg"))
+
+    @Test fun rejectsRepeatedTracksDuplicateArcAndMultipleSurfaces(){
+        val g=List(3){Contact(it,60.0,125.0+it,-10.0,it.toDouble(),.2)}
+        fun selected(c:List<Contact>)=FilSweepGeometry3250.select(c,150.0).winner
+        assertEquals(3,selected(g).size)
+        assertTrue(selected(g+g[1]).isEmpty())
+        assertTrue(selected(g.take(2)+g[2].copy(arc=149.8)).isEmpty())
+        assertTrue(selected(g+g.map{it.copy(id=it.id+10,z=-19.0)}).isEmpty())
     }
-    @Test fun rejectsDisconnectedOrIsolatedPoints(){
-        val ps=right.getJSONArray("points")
-        ps.getJSONObject(0).put("zMm",-19.0)
-        assertFalse(resolve().has("meanDeg"))
-        right.put("points",JSONArray().put(ps[1])).put("count",1)
-        assertFalse(resolve().has("meanDeg"))
+
+    @Test fun internalPrecalPreservesAnatomyForEitherRgbOrientation(){
+        for (mirror in listOf(false,true)){
+            val index=if(mirror)1 else 0
+            val v=FaceSweepC3250.vertex(pano,index,mirror,17.0,15.0)
+            assertFalse(v.getBoolean("physicalVertexMeasured"))
+            assertEquals(13.0,v.getJSONObject("OD").getDouble("adjustedMm"),0.0)
+            assertEquals(9.75,v.getJSONObject("OI").getDouble("adjustedMm"),0.0)
+            assertFalse(FaceSweepC3250.vertex(pano,1-index,mirror,17.0,15.0).has("OD"))
+        }
+        assertFalse(FaceSweepC3250.vertex(pano.put("precalView","UNKNOWN"),0,false,17.0,15.0).has("OD"))
     }
-    @Test fun needsPaperBridgeAndHeightSupport(){
+
+    @Test fun independentValidityWithNoSubstitution(){
+        fun v()=FaceSweepC3250.vertex(pano,0,false,17.0,Double.NaN)
+        pano.put("gridPairQualified",false)
+        assertTrue(v().has("OD"))
+        assertFalse(v().has("OI"))
+        assertFalse(FaceSweepC3250.vertex(pano,0,false,3.9,1.0).has("OD"))
         q.put("paperCrossesBothValidated",false)
-        assertFalse(resolve().has("meanDeg"))
+        assertFalse(v().has("OD"))
         q.put("paperCrossesBothValidated",true).put("bridgeBilateralCompatible",false)
-        assertFalse(resolve().has("meanDeg"))
+        assertFalse(v().has("OD"))
         q.put("bridgeBilateralCompatible",true)
-        side.put("endpointGroupEvidence",JSONArray().put(group(1,1,60.1,-11.0,133.0)))
-        assertFalse(resolve().has("meanDeg"))
-    }
-    @Test fun vertexPerEyeFromOriginalDepthOnly(){
-        fun vertex(mirror:Boolean)=FaceSweepC3250.vertex(pano,1,mirror,17.0,15.0)
-        assertFalse(vertex(false).has("OD"))
-        q.put("lateralPaperReferenceAudit",JSONObject().put("method","RIGID_XZ_ROTATION_ABOUT_OBSERVED_CROSS_MIDPOINT")
-            .put("rotationOriginXmm",0.0).put("rotationOriginZmm",-1.0).put("crossTiltDeg",0.0))
-        val v=vertex(true)
-        assertFalse(v.getBoolean("physicalVertexMeasured"))
-        assertEquals(13.0,v.getJSONObject("OD").getDouble("adjustedMm"),1e-6)
-        assertEquals(9.0,v.getJSONObject("OI").getDouble("adjustedMm"),1e-6)
-        assertEquals(10.0,v.getJSONObject("OI").getDouble("leveledAdjustedMm"),1e-6)
-        val partial=FaceSweepC3250.vertex(pano,1,true,Double.NaN,1.0)
-        assertFalse(partial.has("OD"))
-        assertTrue(partial.getJSONObject("OI").isNull("adjustedMm"))
+        q.put("bridgeLeftNasal",group(0,-7.0,-6.0))
+        assertFalse(v().has("OD"))
+        q.put("bridgeLeftNasal",group(0,-7.0,-5.25))
+        q.getJSONObject("bridgeLeftNasal").getJSONArray("points").getJSONObject(0).put("side",1)
+        assertFalse(v().has("OD"))
     }
 }

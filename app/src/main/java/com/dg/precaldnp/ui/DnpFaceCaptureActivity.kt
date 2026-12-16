@@ -1740,13 +1740,7 @@ class DnpFaceCaptureActivity : ComponentActivity() {
                         }
                         if (FacePoseReview3250.enabled(this@DnpFaceCaptureActivity)) {
                             putExtra(ResultsActivity.EXTRA_SWEEP_TOKEN, frontalPrior3250?.workmatchPanoramaToken3250)
-                        }
-                        out.faceC3250?.let { record ->
-                            runCatching { org.json.JSONObject(record.json) }.getOrNull()?.let { c ->
-                                if (!c.isNull("token")) putExtra(ResultsActivity.EXTRA_SWEEP_TOKEN, c.getString("token"))
-                                putExtra(ResultsActivity.EXTRA_SWEEP_OD, c.optInt("odSourceIndex", -1))
-                                putExtra(ResultsActivity.EXTRA_SWEEP_MIRROR, c.optBoolean("mirror"))
-                            }
+                            putExtra(ResultsActivity.EXTRA_SWEEP_VALUES,out.sweepValues3250)
                         }
                         putExtra(ResultsActivity.KEY_IMAGE_URI, out.originalUriStr)
                         putExtra(ResultsActivity.EXTRA_DEBUG_URI_3250, out.dbgPath3250)

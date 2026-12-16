@@ -2129,42 +2129,18 @@ internal object Video3dEvidenceReconstructor3250 {
         // A pair is linked only when local XYZ continuity is compatible
         // with horizontal development. Do not reject an entire region for
         // absolute Z dispersion, and never impose an expected frame angle.
-        val branchLinkMm=3.0
-        val branchSlope=0.75
-        val branchZToleranceMm=0.5
+        val branchLinkMm=FilSweepGeometry3250.LINK_MM
+        val branchSlope=FilSweepGeometry3250.SLOPE
+        val branchZToleranceMm=FilSweepGeometry3250.NOISE_MM
         fun xSpan(g:List<Sample>):Double=if(g.isEmpty())0.0
             else g.maxOf{it.x}-g.minOf{it.x}
-        fun branches(candidates:List<Sample>):List<List<Sample>>{
-            val seen=BooleanArray(candidates.size)
-            val result=ArrayList<List<Sample>>()
-            for(i in candidates.indices){
-                if(seen[i])continue
-                val queue=ArrayDeque<Int>()
-                val component=ArrayList<Sample>()
-                seen[i]=true;queue.addLast(i)
-                while(queue.isNotEmpty()){
-                    val p=candidates[queue.removeFirst()]
-                    component.add(p)
-                    for(j in candidates.indices){
-                        if(seen[j])continue
-                        val q=candidates[j]
-                        val xy=hypot(p.x-q.x,p.y-q.y)
-                        if(xy<=branchLinkMm&&abs(p.z-q.z)<=branchSlope*xy+branchZToleranceMm){
-                            seen[j]=true;queue.addLast(j)
-                        }
-                    }
-                }
-                result.add(component)
-            }
-            return result
-        }
         // Frozen trial values from the FIL endpoint replay. Not a clinical
         // calibration, and not fitted to mechanical ZTILT.
         val temporalHalfYmm=8.0
         val temporalXHalfMm=3.0
-        val filAnchorMaxMm=1.5
-        val filAnchorSpacingMm=0.75
-        val minimumFilAnchors=3
+        val filAnchorMaxMm=FilSweepGeometry3250.MAX_OFFSET_MM
+        val filAnchorSpacingMm=FilSweepGeometry3250.SPACING_MM
+        val minimumFilAnchors=FilSweepGeometry3250.MIN_CONTACTS
         val middleMinFraction=0.35
         val middleMaxFraction=0.65
         val anchorArc=HashMap<Sample,Double>()
@@ -2274,53 +2250,43 @@ internal object Video3dEvidenceReconstructor3250 {
             return selected
         }
         val filLeft=filCandidates(0);val filRight=filCandidates(1)
-        val leftBranches=branches(filLeft);val rightBranches=branches(filRight)
-        // Independence follows the real FIL arc, not a square XY grid.
-        fun independentAnchors(g:List<Sample>,side:String):Int{
+        // Select on the registered physical FIL before computing either angle.
+        fun contacts(g:List<Sample>,side:String):FilSweepGeometry3250.Selection {
             val perimeter=temporalFilAudit.getJSONObject(side).optDouble("filPerimeterMm",Double.NaN)
-            val arc=g.filter{(anchorDistance[it]?:Double.POSITIVE_INFINITY)<=filAnchorMaxMm}
-                .mapNotNull{anchorArc[it]?.takeIf{a->a.isFinite()}}.sorted()
-            if(arc.isEmpty()||!perimeter.isFinite()||perimeter<=0.0)return 0
-            // Maximal independent anchors for the circular perimeter.
-            return arc.indices.maxOf{start->
-                val first=arc[start];var last=first;var count=1
-                for(step in 1 until arc.size){
-                    val i=(start+step)%arc.size
-                    val a=arc[i]+if(i<start)perimeter else 0.0
-                    if(a-last>=filAnchorSpacingMm&&first+perimeter-a>=filAnchorSpacingMm){
-                        count++;last=a
-                    }
-                }
-                count
-            }
+            return FilSweepGeometry3250.select(g.map{p->
+                FilSweepGeometry3250.Contact(p.hit.sourceTrackIndex,p.x,p.y,p.z,
+                    anchorArc.getValue(p),anchorDistance.getValue(p))
+            },perimeter)
         }
-        fun supported(g:List<Sample>,side:String)=g.size>=minimumFilAnchors&&
-            independentAnchors(g,side)>=minimumFilAnchors
-        fun selectEndpoint(groups:List<List<Sample>>,side:String):List<Sample>{
-            val qualified=groups.filter{supported(it,side)}
-            val chosen=qualified.singleOrNull()?:emptyList()
+        fun selectEndpoint(samples:List<Sample>,side:String):Pair<List<List<Sample>>,List<Sample>> {
+            val selection=contacts(samples,side)
+            val byId=samples.associateBy{it.hit.sourceTrackIndex}
+            val groups=selection.components.map{g->g.map{byId.getValue(it.id)}}
+            val chosen=groups.getOrNull(selection.components.indexOf(selection.winner)).orEmpty()
             val audit=temporalFilAudit.getJSONObject(side)
-            audit.put("qualifiedGroupCount",qualified.size)
-                .put("selectionStatus",when(qualified.size){
+            audit.put("qualifiedGroupCount",selection.supported.size)
+                .put("selectionStatus",when(selection.supported.size){
                     0->"INSUFFICIENT_FIL_ENDPOINT_SUPPORT"
                     1->"OBSERVED_FIL_ENDPOINT_SUPPORTED"
                     else->"UNRESOLVED_MULTIPLE_FIL_SUPPORTED_SURFACES"
                 })
                 .put("endpointGroupEvidence",JSONArray().apply{
                     groups.forEach{g->put(stats(g)
-                        .put("independentFilAnchors",independentAnchors(g,side))
-                        .put("medianAbsXFromFilExtremeMm",jsonNumber(median(g.map{endpointXDistance[it]?:Double.NaN})))
+                        .put("independentFilAnchors",g.size)
+                        .put("medianAbsXFromFilExtremeMm",jsonNumber(median(g.map{endpointXDistance.getValue(it)})))
                         .put("selected",g===chosen))}
                 })
-            return chosen
+            return groups to chosen
         }
-        val l=selectEndpoint(leftBranches,"imageLeft");val r=selectEndpoint(rightBranches,"imageRight")
+        val (leftBranches,l)=selectEndpoint(filLeft,"imageLeft")
+        val (rightBranches,r)=selectEndpoint(filRight,"imageRight")
         // Intermediate upper-rim observations are diagnostic only. Do not
         // interpolate missing depth, enforce linearity or veto the panorama.
         fun middleControl(side:Int):JSONObject{
             val name=if(side==0)"imageLeft"else "imageRight"
             val candidates=middleCandidates[side]
-            val groups=branches(candidates).filter{supported(it,name)}
+            val byId=candidates.associateBy{it.hit.sourceTrackIndex}
+            val groups=contacts(candidates,name).supported.map{g->g.map{byId.getValue(it.id)}}
             val chosen=groups.singleOrNull()?:emptyList()
             return stats(chosen)
                 .put("status",when(groups.size){
@@ -2329,7 +2295,7 @@ internal object Video3dEvidenceReconstructor3250 {
                     else->"UNRESOLVED_MIDDLE_SURFACES"
                 })
                 .put("candidateCount",candidates.size)
-                .put("independentFilAnchors",independentAnchors(chosen,name))
+                .put("independentFilAnchors",chosen.size)
                 .put("deltaZFromBridgeMm",jsonNumber(median(chosen.map{it.z})-bz))
                 .put("usedForPanorama",false)
         }
@@ -2453,17 +2419,6 @@ internal object Video3dEvidenceReconstructor3250 {
             .put("rawBridgeZmm",jsonNumber(bz))
             .put("correctedBridgeZmm",jsonNumber(rotatedBridge.second))
             .put("metricAuthority",false)
-        // Keep the pre-experiment Face transfer independent of the new
-        // Precal-only branch estimator.
-        val legacyL=group(lc);val legacyR=group(rc)
-        val legacyLA=angle(legacyL);val legacyRA=angle(legacyR)
-        val legacy=JSONObject()
-            .put("leftWindowCandidateCount",lc.size).put("rightWindowCandidateCount",rc.size)
-            .put("leftTemporal",stats(legacyL)).put("rightTemporal",stats(legacyR))
-            .put("leftApparentAngleDeg",jsonNumber(legacyLA))
-            .put("rightApparentAngleDeg",jsonNumber(legacyRA))
-            .put("meanApparentAngleDeg",jsonNumber(if(legacyLA.isFinite()&&legacyRA.isFinite())
-                (legacyLA+legacyRA)/2.0 else Double.NaN))
         return JSONObject()
             .put("definition","BILATERAL_BRIDGE_MIDPOINT_THEN_REGISTERED_FIL_ENDPOINT_XYZ_CONTINUITY")
             .put("status",when{
@@ -2493,7 +2448,7 @@ internal object Video3dEvidenceReconstructor3250 {
             .put("bridgeCentral",centralStats).put("bridgeYmm",jsonNumber(by)).put("yWindowHalfMm",halfY)
             .put("leftTemporal",stats(l)).put("rightTemporal",stats(r))
             .put("temporalContinuity",JSONObject()
-                .put("method","STRICT_FIL_EXTREME_X_THEN_CONNECTED_XYZ_WITH_INDEPENDENT_FIL_ANCHORS")
+                .put("method","REGISTERED_FIL_ARC_XYZ_INDEPENDENT_CONTACTS")
                 .put("linkRadiusXYmm",branchLinkMm)
                 .put("maxLocalDzPerXY",branchSlope)
                 .put("depthNoiseAllowanceMm",branchZToleranceMm)
@@ -2504,7 +2459,6 @@ internal object Video3dEvidenceReconstructor3250 {
             .put("leftTemporalDensestBeforeZGate",stats(densest(lc)))
             .put("rightTemporalDensestBeforeZGate",stats(densest(rc)))
             .put("lowerRimDepthAudit",lowerAudit)
-            .put("legacyFaceTemporalSelection",legacy)
             .put("lateralPaperReferenceAudit",lateralAudit)
             .put("leftApparentAngleDeg",jsonNumber(la)).put("rightApparentAngleDeg",jsonNumber(ra))
             .put("meanApparentAngleDeg",jsonNumber(if(la.isFinite()&&ra.isFinite())(la+ra)/2.0 else Double.NaN))
@@ -3433,7 +3387,9 @@ internal object Video3dEvidenceReconstructor3250 {
             val qualifiedTrial=trials.filter{it.qualified}.minWithOrNull(rank)
             // Diagnostic-only triple if nothing qualifies. No accepted angle.
             val gridTrial=qualifiedTrial?:trials.filter{it.baseGeometryOk&&it.endpointOk}
-                .minWithOrNull(rank)?:originalGridTrial
+                .minWithOrNull(rank)
+                ?: trials.firstOrNull{it.baseGeometryOk && it.panorama.optBoolean("bridgeBilateralCompatible")}
+                ?: originalGridTrial
             val gridPairQualified3250=qualifiedTrial!=null
             val gridFirst=gridTrial.a;val gridLast=gridTrial.b;val gridMid=gridTrial.h
             val gridPairPath3250="diagnostics/precal_grid_pair_selection.json"
@@ -3644,7 +3600,7 @@ internal object Video3dEvidenceReconstructor3250 {
             val panoramaFile3250=
                 "diagnostics/precal_panorama_bridge_apex.json"
             val activePanorama3250=JSONObject()
-                .put("source","EXPERIMENTAL_BRIDGE_FIL_ENDPOINT_XYZ_CONTINUITY")
+                .put("source",FaceSweepC3250.SOURCE)
                 .put("gridPairSelectionPath",gridPairPath3250)
                 .put("gridPairQualified",gridPairQualified3250)
                 .put("gridKeyframeIndices",gridTrial.audit.getJSONArray("frames"))
@@ -3676,62 +3632,12 @@ internal object Video3dEvidenceReconstructor3250 {
                 .put("legacyBaselineUsedAsFallback",false)
                 .put("FIL_USED_FOR_SELECTION",true)
                 .put("metricAuthority",false)
-            // Preserve the previous Face input contract without silently
-            // promoting an unvalidated Precal result to optical authority.
-            // Preserve original keyframes AND old 8 mm review for Face input.
-            val legacyReviews=(0..1).map{side->horizontalXDepthReview3250(
-                originalGridTrial.grid.hits[side],if(side==0)"imageLeft"else "imageRight",8.0)}
-            val originalLegacyPanorama=bridgeWindowPanorama3250(
-                legacyReviews[0].accepted3250,legacyReviews[1].accepted3250,
-                paperSeparationGateMm3250,crossDepth3250,evidenceMask3250,first)
-            val legacySelection=originalLegacyPanorama.getJSONObject("legacyFaceTemporalSelection")
-            val legacyGeometry=JSONObject(originalLegacyPanorama.toString())
-                .put("definition","BILATERAL_DENSE_XY_BRIDGE_MIDPOINT_THEN_HORIZONTAL_X_WITH_Y_WINDOW")
-            for(key in listOf("leftTemporal","rightTemporal","leftApparentAngleDeg",
-                "rightApparentAngleDeg","meanApparentAngleDeg")){
-                legacyGeometry.put(key,legacySelection.get(key))
-            }
-            legacyGeometry.remove("temporalContinuity")
-            legacyGeometry.remove("temporalFilSelection")
-            legacyGeometry.remove("intermediateZControl")
-            legacyGeometry.put("leftTemporalWindowCandidateCount",legacySelection.optInt("leftWindowCandidateCount"))
-            legacyGeometry.put("rightTemporalWindowCandidateCount",legacySelection.optInt("rightWindowCandidateCount"))
-            legacyGeometry.remove("lateralPaperReferenceAudit")
-            legacyGeometry.remove("legacyFaceTemporalSelection")
-            val legacyLeft=legacySelection.optDouble("leftApparentAngleDeg",Double.NaN)
-            val legacyRight=legacySelection.optDouble("rightApparentAngleDeg",Double.NaN)
-            val legacyMean=legacySelection.optDouble("meanApparentAngleDeg",Double.NaN)
-            val legacyOk=temporalGuardReady3250&&legacyLeft.isFinite()&&legacyRight.isFinite()&&
-                legacyMean.isFinite()&&crossDepth3250.optBoolean("bothCrossesValidated",false)
-            val legacyStatus=when{
-                !temporalGuardReady3250->"TEMPORAL_CAVITY_GEOMETRY_NOT_VERIFIED"
-                !crossDepth3250.optBoolean("bothCrossesValidated",false)->"INDEPENDENT_PRINTED_CROSS_DEPTH_CONTROL_FAILED"
-                legacyOk->"EXPERIMENTAL_GRID_X_Z_CONSISTENT_CANDIDATE"
-                else->"LEGACY_TEMPORAL_GROUP_NOT_ACCEPTED"
-            }
-            legacyGeometry.put("status",legacyStatus)
-            val faceTransfer=JSONObject(activePanorama3250.toString())
-                .put("gridKeyframeIndices",originalGridTrial.audit.getJSONArray("frames"))
-                .put("leftGridMeasured3dPoints",originalGridTrial.grid.hits[0].size)
-                .put("rightGridMeasured3dPoints",originalGridTrial.grid.hits[1].size)
-                .put("leftSelected3dPoints",legacyReviews[0].accepted3250.size)
-                .put("rightSelected3dPoints",legacyReviews[1].accepted3250.size)
-                .put("FIL_USED_FOR_SELECTION",false)
-                .put("maskXYReprojectionAtZ0UsedAsVeto",false)
-                .put("projectionIsApproximateStillPose",false)
-                .put("source","EXPERIMENTAL_DENSE_XY_BRIDGE_Y_WINDOW_LOCAL_Z")
-                .put("status",legacyStatus).put("angleCalculated",legacyOk)
-                .put("leftAngleDeg",jsonNumber(if(legacyOk)legacyLeft else Double.NaN))
-                .put("rightAngleDeg",jsonNumber(if(legacyOk)legacyRight else Double.NaN))
-                .put("meanAngleDeg",jsonNumber(if(legacyOk)legacyMean else Double.NaN))
-                .put("perEyeDepthQualified",legacyGeometry)
-            faceTransfer.remove("gridPairSelectionPath")
-            faceTransfer.remove("gridPairQualified")
-            faceTransfer.remove("gridXAuditPath")
-            out.put("faceTransferPanorama",faceTransfer)
-            activePanorama3250.put("newBranchUsedForFace",false)
+            // The same selected XYZ trial feeds the ZIP, Face and Results.
+            activePanorama3250.put("precalView",FaceSweepC3250.INTERNAL)
+                .put("geometryOk",gridTrial.baseGeometryOk)
+                .put("newBranchUsedForFace",true)
             writeJson(zip3250,panoramaFile3250,activePanorama3250)
-            out.put("panoramicBridgeApex",activePanorama3250)
+            out.put(FaceSweepC3250.KEY,activePanorama3250)
                 .put("panoramicBridgeApexPath",panoramaFile3250)
             val xyzFile3250=
                 "diagnostics/precal_point_correspondences_xyz.json"

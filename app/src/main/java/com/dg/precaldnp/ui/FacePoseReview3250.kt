@@ -30,7 +30,7 @@ internal object FacePoseReview3250 {
 
     fun precal(token:String?,manifest:JSONObject,fil:JSONObject?=null):FaceCRecord3250 {
         val evidence=manifest.optJSONObject("evidenceReconstruction")
-        val panorama=evidence?.optJSONObject("reconstruction")?.optJSONObject("panoramicBridgeApex")
+        val panorama=evidence?.optJSONObject("reconstruction")?.optJSONObject(FaceSweepC3250.KEY)
         val result=JSONObject().put("format","PRECAL_C_2").put("model","C")
             .put("metricAuthority",false)
             .put("token",token ?: JSONObject.NULL)

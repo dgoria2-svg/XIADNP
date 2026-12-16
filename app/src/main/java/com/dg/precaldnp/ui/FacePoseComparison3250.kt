@@ -48,12 +48,13 @@ internal object FacePoseComparison3250 {
         start:Geo.Fit3250,od:Int,officialAccepted:Boolean,
         rawOd:Double=Double.NaN,rawOi:Double=Double.NaN,
         lens:LensBase3250.Decision,
+        resolvedVertex:JSONObject?=null,
         metrics:(Geo.Pose3250)->JSONObject):Report {
         val sweep=FaceSweepC3250.resolve(panorama)
         val out=JSONObject().put("format","FACE_C_2").put("metricAuthority",false)
             .put("model","C")
             .put("token",token ?: JSONObject.NULL).put("sweepC",sweep)
-            .put("vertexC",FaceSweepC3250.vertex(panorama,od,start.pose.mirror,rawOd,rawOi))
+            .put("vertexC",resolvedVertex ?: FaceSweepC3250.vertex(panorama,od,start.pose.mirror,rawOd,rawOi))
             .put("activeAccepted",officialAccepted).put("activePose",detail(start))
             .put("activeMetrics",metrics(start.pose)).put("odSourceIndex",od)
             .put("mirror",start.pose.mirror).put("radiusPx",start.matchRadiusPx.toDouble())

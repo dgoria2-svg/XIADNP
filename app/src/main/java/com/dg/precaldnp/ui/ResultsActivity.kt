@@ -33,9 +33,8 @@ class ResultsActivity : ComponentActivity() {
     companion object {
         private const val TAG = "ResultsActivity3250"
         const val KEY_RESULT = "key_measurement_result"
+        const val EXTRA_SWEEP_VALUES = "sweep_values_c"
         const val EXTRA_SWEEP_TOKEN = "sweep_token_c"
-        const val EXTRA_SWEEP_OD = "sweep_od_c"
-        const val EXTRA_SWEEP_MIRROR = "sweep_mirror_c"
         private const val STATE_RESULT = "state_result"
 
         // RAW (still original que querÃ©s conservar)
@@ -647,14 +646,16 @@ class ResultsActivity : ComponentActivity() {
 
     private fun showSweep3250() {
         val r = automaticBaseResult3250 ?: return
-        val panorama = sweep3250.read()?.optJSONObject("precalExperimentalPanorama")
-        val angle = runCatching { FaceSweepC3250.resolve(panorama).optDouble("meanDeg", Double.NaN) }
-            .getOrDefault(Double.NaN)
-        val vertex = runCatching {
-            FaceSweepC3250.vertex(panorama, intent.getIntExtra(EXTRA_SWEEP_OD, -1),
-                intent.getBooleanExtra(EXTRA_SWEEP_MIRROR, false),
-                r.vertexCalculatedOdMm3250, r.vertexCalculatedOiMm3250)
-        }.getOrNull()
+        // The winning far shot owns this result, including after a near capture.
+        // Only a pending Precal writer requires the token-bound listener.
+        val snapshot = intent.getStringExtra(EXTRA_SWEEP_VALUES)?.let { JSONObject(it) }
+        val panorama = if(snapshot?.has("sweepC")!=true)
+            sweep3250.read()?.optJSONObject(FaceSweepC3250.KEY) else null
+        val sweep = snapshot?.optJSONObject("sweepC") ?: FaceSweepC3250.resolve(panorama)
+        val angle = sweep.optDouble("meanDeg",Double.NaN)
+        val vertex = snapshot?.optJSONObject("vertexC") ?: FaceSweepC3250.vertex(panorama,
+            snapshot?.optInt("odSourceIndex",-1) ?: -1,snapshot?.optBoolean("mirror") ?: false,
+            r.vertexCalculatedOdMm3250,r.vertexCalculatedOiMm3250)
         val unavailable = getString(R.string.results_bridge_unavailable)
         val locale = resources.configuration.locales[0]
         findViewById<TextView>(R.id.tvPanoramaC3250).apply {
@@ -665,7 +666,7 @@ class ResultsActivity : ComponentActivity() {
         val row = findViewById<View>(R.id.rowVertex3250)
         row.findViewById<TextView>(R.id.tvRowLabel).setText(R.string.vertex_estimate_mm_c)
         fun eye(id: Int, side: String) {
-            val mm = vertex?.optJSONObject(side)?.optDouble("adjustedMm", Double.NaN)
+            val mm = vertex.optJSONObject(side)?.optDouble("adjustedMm", Double.NaN)
             row.findViewById<TextView>(id).apply {
                 val valid = mm != null && mm.isFinite() && mm > 0
                 textSize = if (valid) 15f else 11f

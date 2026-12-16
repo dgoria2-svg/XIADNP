@@ -29,7 +29,7 @@ internal object WorkMaskPrecalMatch3250 {
         val faceC3250:FaceCRecord3250?=null,
         val nasalDepthOdMm3250:Double=Double.NaN,val nasalDepthOiMm3250:Double=Double.NaN,
         val faceVideoPhotoAnchor3250:FaceVideoPhotoAnchor3250.Reference?=null,
-        val nearBox3250:String?=null)
+        val nearBox3250:String?=null,val sweepValues3250:String?=null)
     private data class Template3250(val samples:List<WorkMaskPrecalGeometry3250.Sample3250>,
         val fils:List<List<PointF>>,val centers:List<PointF>,
         val correctionX:Float,val correctionY:Float,val bridgeLeft:PointF,val bridgeRight:PointF)
@@ -406,15 +406,13 @@ internal object WorkMaskPrecalMatch3250 {
             frame.pxPerMmX3250,pm.pupilOdForRoi.x<pm.pupilOiForRoi.x,pm.odOkReal,pm.oiOkReal)
         Log.i(TAG,"phase=VERTEX_CALCULATED odMm=${vertex.odMm3250} oiMm=${vertex.oiMm3250} " +
             "source=${vertex.source3250} physicalVertexMeasured=false")
-        // Experimental correction uses same-capture nasal depth relative to the
-        // paper contact plane, not a verified lens thickness or corneal vertex.
-        // The internal Precal view is anatomically reversed versus Face.
-        val nasalDepth3250=nasalDepthForVertex3250(panoramaRecord3250,odSourceIndex,
-            oiSourceIndex,pose.mirror,pm.odOkReal,pm.oiOkReal)
-        val correctedOd3250=com.dg.precaldnp.vision.PrecalDepthReadout3250
-            .correctedNasalProxy3250(vertex.odMm3250,nasalDepth3250.first)
-        val correctedOi3250=com.dg.precaldnp.vision.PrecalDepthReadout3250
-            .correctedNasalProxy3250(vertex.oiMm3250,nasalDepth3250.second)
+        val vertexResult=FaceSweepC3250.vertex(panoramaRecord3250,odSourceIndex,pose.mirror,
+            vertex.odMm3250,vertex.oiMm3250)
+        fun eyeValue(eye:String,key:String)=vertexResult.optJSONObject(eye)?.optDouble(key,Double.NaN) ?: Double.NaN
+        val nasalDepth3250=eyeValue("OD","nasalMm") to eyeValue("OI","nasalMm")
+        val correctedOd3250=eyeValue("OD","adjustedMm")
+        val correctedOi3250=eyeValue("OI","adjustedMm")
+        Log.i(TAG,"phase=VERTEX_NASAL_INPUT status="+vertexResult.optString("status"))
         Log.i(TAG,"phase=VERTEX_NASAL_CORRECTION token=${prior.workmatchPanoramaToken3250} " +
             "odSourceIndex=$odSourceIndex oiSourceIndex=$oiSourceIndex mirror=${pose.mirror} " +
             "rawOdMm=${vertex.odMm3250} rawOiMm=${vertex.oiMm3250} " +
@@ -524,12 +522,13 @@ internal object WorkMaskPrecalMatch3250 {
                 runCatching { org.json.JSONObject(raw) }.getOrNull()?.takeIf { it.optString("token")==token }
             }
             fun render():FaceCRecord3250 {
-                val panoramic=readPanorama3250(app,token,"precalExperimentalPanorama")
+                val panoramic=panoramaRecord3250 ?: readPanorama3250(app,token)
                 val review=FacePoseComparison3250.evaluateC(token,panoramic,
                     template.fils,template.centers,template.samples,ppm,
                     poseEvidence3250,fit,odSourceIndex,metricAccepted,
                     vertex.odMm3250,vertex.oiMm3250,
-                    LensBase3250.resolve(token,snapshot ?: readPanorama3250(app,token,LensBase3250.KEY),manual)) { trial ->
+                    LensBase3250.resolve(token,snapshot ?: readPanorama3250(app,token,LensBase3250.KEY),manual),
+                    resolvedVertex=vertexResult.takeIf{panoramaRecord3250!=null}) { trial ->
                     val trialFrame=WorkMaskMetricFrame3250.fromPose3250(trial,r.left,r.top,ppm)
                     fun mapFil(i:Int)=sourceFils[i].map {
                         val point=trial.map(it)
@@ -560,9 +559,18 @@ internal object WorkMaskPrecalMatch3250 {
             NearPair3250.placement(frame,odGlobal,oiGlobal,pm.pupilOdDet,pm.pupilOiDet,
                 pm.odOkReal,pm.oiOkReal).toString()
         }.getOrNull() else null
+        // Results never depends on generating a comparison overlay or on ZIP success.
+        val values=if(FacePoseReview3250.enabled(ctx)) org.json.JSONObject().apply {
+            put("odSourceIndex",odSourceIndex)
+            put("mirror",pose.mirror)
+            if(panoramaRecord3250!=null){
+                put("sweepC",FaceSweepC3250.resolve(panoramaRecord3250))
+                put("vertexC",vertexResult)
+            }
+        }.toString() else null
         return Result3250(metrics,annotated,metricAccepted,finalReason,manualSnapshot,
             vertex.odMm3250,vertex.oiMm3250,recordC,
-            nasalDepth3250.first,nasalDepth3250.second,videoAnchor3250,nearBox)
+            nasalDepth3250.first,nasalDepth3250.second,videoAnchor3250,nearBox,values)
     }
 
     /**
@@ -658,16 +666,9 @@ internal object WorkMaskPrecalMatch3250 {
     // Only used by the experimental FACE ZIP; never changes the still pose.
     fun faceVideoTemplate3250(ctx:Context,prior:PrecalFrontalPrior3250,
         flatFil:FilContourBuilder3250.ContourMm3250):FaceVideoRimMatch3250.Template3250? {
-        // Video-only experiment uses the new, qualified same-capture
-        // panorama, not the legacy record reserved for still matching.
-        val record=readPanorama3250(ctx,prior.workmatchPanoramaToken3250,
-            "precalExperimentalPanorama")
-        val angle=if(record?.optBoolean("angleCalculated",false)==true &&
-            record.optString("source")=="EXPERIMENTAL_BRIDGE_Y_WINDOW_TEMPORAL_XYZ_CONTINUITY")
-            record.optDouble("meanAngleDeg",Double.NaN) else Double.NaN
-        val valid=angle.isFinite()&&angle>=0.0&&angle<90.0
-        Log.i(TAG,"phase=FACE_VIDEO_PANORAMA_INPUT token=${prior.workmatchPanoramaToken3250} "+
-            "angleDeg=$angle valid=$valid source=PRECAL_XYZ_CONTINUITY stillPoseUnchanged=true fallback=false")
+        val record=readPanorama3250(ctx,prior.workmatchPanoramaToken3250)
+        val angle=panoramaForMatch3250(record,prior.workmatchPanoramaToken3250)
+        val valid=angle.isFinite()
         if(!valid)return null
         val projected=projectPanoramaForMatch3250(template3250(PrecalFaceReference3250.forMatch(prior),flatFil),
             angle,prior.pxPerMm3250)
@@ -676,7 +677,7 @@ internal object WorkMaskPrecalMatch3250 {
     }
 
     private fun readPanorama3250(ctx:Context,token3250:String?,
-        recordKey3250:String="panoramicBridgeApex"):org.json.JSONObject? {
+        recordKey3250:String=FaceSweepC3250.KEY):org.json.JSONObject? {
         val raw3250=token3250?.let {
             ctx.getSharedPreferences(Video3dControlledWindow3250.PRECAL_RESULTS_PREFS3250,
                 Context.MODE_PRIVATE).getString(
@@ -688,58 +689,11 @@ internal object WorkMaskPrecalMatch3250 {
     }
 
     private fun panoramaForMatch3250(panorama3250:org.json.JSONObject?,token3250:String?):Double {
-        val angle3250=if(panorama3250?.optBoolean("angleCalculated",false)==true &&
-            panorama3250.optString("source")=="EXPERIMENTAL_DENSE_XY_BRIDGE_Y_WINDOW_LOCAL_Z")
-            panorama3250.optDouble("meanAngleDeg",Double.NaN) else Double.NaN
-        val valid3250=angle3250.isFinite() && angle3250>=0.0 && angle3250<90.0
-        Log.i(TAG,"phase=PANORAMA_MATCH_INPUT token=$token3250 "+
-            "angleDeg=$angle3250 status="+(if(valid3250)"MEASURED_SAME_CAPTURE" else
-                "UNAVAILABLE_BASELINE_FLAT_EXPLICIT")+" metricFilUnchanged=true")
-        return if(valid3250)angle3250 else Double.NaN
-    }
-
-    private fun nasalDepthForVertex3250(
-        panorama3250:org.json.JSONObject?,odIndex3250:Int,oiIndex3250:Int,
-        mirrored3250:Boolean,odReal3250:Boolean,oiReal3250:Boolean
-    ):Pair<Double,Double> {
-        val unavailable=Double.NaN to Double.NaN
-        // Require the same anatomical association as the original internal
-        // Precal view. If the free RGB fit reverses that association, do not
-        // silently swap an asymmetric correction.
-        if(!mirrored3250 || odIndex3250!=1 || oiIndex3250!=0) {
-            Log.w(TAG,"phase=VERTEX_NASAL_INPUT status=SIDE_ASSOCIATION_UNVERIFIED fallback=false")
-            return unavailable
-        }
-        if(panorama3250==null ||
-            !panorama3250.optBoolean("angleCalculated",false) ||
-            panorama3250.optString("source")!="EXPERIMENTAL_DENSE_XY_BRIDGE_Y_WINDOW_LOCAL_Z") {
-            Log.w(TAG,"phase=VERTEX_NASAL_INPUT status=NO_VALID_SAME_CAPTURE_PANORAMA fallback=false")
-            return unavailable
-        }
-        val q=panorama3250.optJSONObject("perEyeDepthQualified") ?: return unavailable
-        if(q.optString("definition")!="BILATERAL_DENSE_XY_BRIDGE_MIDPOINT_THEN_HORIZONTAL_X_WITH_Y_WINDOW" ||
-            !q.optBoolean("bridgeBilateralCompatible",false) ||
-            !q.optBoolean("paperCrossesBothValidated",false)) {
-            Log.w(TAG,"phase=VERTEX_NASAL_INPUT status=BILATERAL_OR_PAPER_CONTROL_UNAVAILABLE fallback=false")
-            return unavailable
-        }
-        fun depth(name:String,expectedSide:Int):Double {
-            val g=q.optJSONObject(name) ?: return Double.NaN
-            val z=g.optDouble("medianZmm",Double.NaN)
-            val pts=g.optJSONArray("points") ?: return Double.NaN
-            if(g.optInt("count")<3 || g.optInt("independentXYCells")<3 ||
-                pts.length()!=g.optInt("count") ||
-                (0 until pts.length()).any{pts.optJSONObject(it)?.optInt("side",-1)!=expectedSide} ||
-                !z.isFinite() || z>=0.0) return Double.NaN
-            return -z
-        }
-        val l=depth("bridgeLeftNasal",0)
-        val r=depth("bridgeRightNasal",1)
-        if(!l.isFinite()||!r.isFinite()) {
-            Log.w(TAG,"phase=VERTEX_NASAL_INPUT status=INVALID_NASAL_GROUPS fallback=false")
-            return unavailable
-        }
-        return (if(odReal3250)r else Double.NaN) to (if(oiReal3250)l else Double.NaN)
+        val result=FaceSweepC3250.resolve(panorama3250)
+        val angle=result.optDouble("meanDeg",Double.NaN)
+        Log.i(TAG,"phase=PANORAMA_MATCH_INPUT token=$token3250 angleDeg=$angle "+
+            "status="+result.optString("status")+" metricFilUnchanged=true")
+        return angle
     }
 
     // First isolated test: orthographic yaw, same measured mean for both eyes.
