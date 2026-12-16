@@ -482,7 +482,7 @@ object PrecalBurstParallax3250 {
                     .put("candidate_z_p95_mm",finite(quant(candidates.map{it.h.z},0.95)))
                 // Paper outside FIL is the known reference plane, not a measured
                 // dense cloud. Unknown transparent interior stays NaN unless an
-                // independently supported spherical fit passes holdout checks.
+                // accepted spherical model is available.
                 fun inside(x:Double,y:Double):Boolean{
                     var inPoly=false;var j=ps.lastIndex
                     for(i in ps.indices){val a0=ps[i];val b0=ps[j]
@@ -490,10 +490,25 @@ object PrecalBurstParallax3250 {
                         j=i
                     };return inPoly
                 }
-                val bins=candidates.groupBy{it.index/100}
-                val enough=candidates.size>=400&&bins.size==8&&bins.values.all{it.size>=20}
                 var sphere:Sphere?=null
-                if(enough){
+                if(session.freeLensDebug3250){
+                    val measured=candidates.mapNotNull { sample ->
+                        sample.h.xyz?.let { q ->
+                            SweepLensFit3250.Edge(sample.index,q.x,q.y,q.z,sample.h.sigma)
+                        }
+                    }
+                    val global=SweepLensFit3250.evaluate(measured,DoubleArray(ps.size){ps[it].x},
+                        DoubleArray(ps.size){ps[it].y},registeredProfiles=true)
+                    report.put("registeredGlobalFit",global)
+                    if(global.optString("status")==SweepLensFit3250.READY){
+                        val c=V(global.getDouble("centerPaperXmm"),global.getDouble("centerPaperYmm"))
+                        sphere=Sphere(c,1/global.getDouble("radiusMm"),global.getDouble("apexHeightMm"),
+                            global.getDouble("rmsMm"))
+                    }
+                }else if(candidates.size>=400 && candidates.groupBy{it.index/100}.let { bins ->
+                        bins.size==8 && bins.values.all{it.size>=20}
+                    }){
+                    // Existing non-debug reconstruction remains unchanged.
                     val xmin=ps.minOf{it.x};val xmax=ps.maxOf{it.x};val ymin=ps.minOf{it.y};val ymax=ps.maxOf{it.y}
                     // Balance contour sectors and keep a spatially disjoint test subset.
                     val train=candidates.filter{(it.index/50)%2==0}

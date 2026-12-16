@@ -16,22 +16,26 @@ internal object LensBase3250 {
         val lens=manifest.optJSONObject("evidenceReconstruction")?.optJSONObject("demolens_grid")
         val status=lens?.optString("status") ?: "NO_LENS"
         val edge=lens?.optJSONObject("freeEdgeFit")
-        val primary=status=="SPHERE_EXPERIMENTAL_NOT_VALIDATED"
-        val fit=if(primary)lens?.optJSONObject("spherical_fit") else edge
-        val radius=fit?.optDouble(if(primary)"radius_mm" else "radiusMm",Double.NaN) ?: Double.NaN
-        val base=fit?.optDouble(if(primary)"base_diopters_index_1_530" else "candidateBase",Double.NaN) ?: Double.NaN
-        val rms=if(primary)lens?.optJSONObject("sphere_candidate")?.optDouble("holdout_rms_mm",Double.NaN)
-            else edge?.optDouble("holdoutRmsMm",Double.NaN)
-        val count=if(primary)lens?.optInt("candidate_count") else edge?.optInt("support")
+        // Prefer the complete edge reconstruction. Registered profiles are a separate
+        // measured source, never a substitute based on a nominal button value.
+        val registered=lens?.optJSONObject("registeredGlobalFit")
+        val useRegistered=edge?.optString("status")!=SweepLensFit3250.READY &&
+            registered?.optString("status")==SweepLensFit3250.READY
+        val fit=if(useRegistered)registered else edge
+        val radius=fit?.optDouble("radiusMm",Double.NaN) ?: Double.NaN
+        val base=fit?.optDouble("candidateBase",Double.NaN) ?: Double.NaN
+        val rms=fit?.optDouble("rmsMm",Double.NaN) ?: Double.NaN
+        val count=fit?.optInt("support") ?: 0
         val ok=!token.isNullOrBlank() && manifest.optBoolean("illuminationCompleted") &&
-            (primary || edge?.optString("status")==SweepLensFit3250.READY) &&
+            fit?.optString("status")==SweepLensFit3250.READY && fit.optString("fitScope")=="GLOBAL_XYZ" &&
             radius.isFinite() && radius>0 && base.isFinite() && base>0 && abs(radius*base-530)<0.001 &&
-            rms!=null && rms in 0.0..1.0 && (count ?: 0)>0
+            rms in 0.0..1.0 && count>0
         return JSONObject().put("token",token ?: JSONObject.NULL)
             .put("filSession",lens?.opt("fil_session_id") ?: JSONObject.NULL)
             .put("lensStatus",status).put("edgeStatus",edge?.opt("status") ?: JSONObject.NULL)
-            .put("fitMethod",if(primary)"REGISTERED_PROFILES" else if(edge!=null)"FREE_EDGE" else "NONE")
-            .put("xyzSupport",count ?: 0).put("holdoutRmsMm",rms?.takeIf{it.isFinite()} ?: JSONObject.NULL)
+            .put("fitMethod",if(useRegistered)"REGISTERED_PROFILES" else if(edge!=null)"FREE_EDGE" else "NONE")
+            .put("registeredStatus",registered?.opt("status") ?: JSONObject.NULL)
+            .put("xyzSupport",count).put("globalRmsMm",rms.takeIf{it.isFinite()} ?: JSONObject.NULL)
             .put("measuredBase",if(ok)base else JSONObject.NULL)
             .put("measuredRadiusMm",if(ok)radius else JSONObject.NULL)
     }

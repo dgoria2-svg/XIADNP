@@ -12,7 +12,7 @@ internal object SweepLensFit3250 {
     const val READY="EDGE_SPHERE_EXPERIMENTAL"
     data class View(val index:Int,val x:Double,val y:Double,val z:Double,
                     val xs:DoubleArray,val ys:DoubleArray)
-    internal data class Edge(val index:Int,val x:Double,val y:Double,val z:Double,val sigma:Double,val za:Double,val zb:Double)
+    internal data class Edge(val index:Int,val x:Double,val y:Double,val z:Double,val sigma:Double,val za:Double=Double.NaN,val zb:Double=Double.NaN)
     private data class Depth(val z:Double,val offset:Double,val sigma:Double)
     private fun median(v:List<Double>)=v.sorted().let{(it[(it.size-1)/2]+it[it.size/2])/2}
 
@@ -135,20 +135,28 @@ internal object SweepLensFit3250 {
         return fit.takeIf{edges.all{e->it.z(e).isFinite()}}
     }
 
-    internal fun evaluate(edges:List<Edge>,xs:DoubleArray,ys:DoubleArray):JSONObject {
+    /** Use the same complete contour in every fit. The index only identifies a sample.
+     * Registered profiles have no separate view depths, and require 400 measured samples. */
+    internal fun evaluate(edges:List<Edge>,xs:DoubleArray,ys:DoubleArray,
+                          registeredProfiles:Boolean=false):JSONObject {
         val out=JSONObject().put("support",edges.size).put("metricAuthority",false)
+            .put("fitScope","GLOBAL_XYZ").put("viewSplitAvailable",!registeredProfiles)
         fun end(reason:String)=out.put("status",reason)
-        if(edges.size<120 || edges.any{it.index !in 0..799 || !it.sigma.isFinite() || it.sigma<=0} ||
-            edges.map{it.index}.distinct().size!=edges.size ||
-            edges.groupingBy{it.index/100}.eachCount().count{it.value>=3}<6)
+        val minimum=if(registeredProfiles)400 else 120
+        if(edges.size<minimum || edges.any{it.index !in 0..799 || !it.sigma.isFinite() || it.sigma<=0 ||
+                !it.x.isFinite() || !it.y.isFinite() || !it.z.isFinite()} ||
+            edges.map{it.index}.distinct().size!=edges.size)
             return end("INSUFFICIENT_EDGE_SPAN")
         val s=fitSurface(edges) ?: return end("CURVATURE_UNRESOLVED")
         val plane=fitSurface(edges,true) ?: return end("SINGULAR_CONTROL")
         fun rms(model:Surface,data:List<Edge>)=sqrt(data.sumOf{(model.z(it)-it.z).pow(2)}/data.size)
+        val err=rms(s,edges)
+        val flat=rms(plane,edges)
+        if(!err.isFinite() || !flat.isFinite())return end("INVALID_GLOBAL_RMS")
         val full=s.k*530.0
         out.put("candidateBase",full).put("radiusMm",1/s.k).put("apexHeightMm",s.apex)
             .put("centerPaperXmm",s.x).put("centerPaperYmm",s.y)
-            .put("rmsMm",rms(s,edges)).put("planeRmsMm",rms(plane,edges))
+            .put("rmsMm",err).put("planeRmsMm",flat)
         if(xs.size!=800 || ys.size!=800 || s.apex<=0)return end("INVALID_CAP")
         var inside=false
         var j=799
@@ -159,25 +167,23 @@ internal object SweepLensFit3250 {
             j=i
         }
         if(!inside)return end("APEX_OUTSIDE_LENS")
-        // Repeat the free fit on alternating views and on disjoint arcs.
-        val a=fitSurface(edges.map{it.copy(z=it.za)})
-        val b=fitSurface(edges.map{it.copy(z=it.zb)})
-        val (train,test)=edges.partition{it.index/50%2==0}
-        val u=if(train.size>=60)fitSurface(train) else null
-        val v=if(test.size>=60)fitSurface(test) else null
-        fun base(f:Surface?):Any=f?.let{it.k*530} ?: JSONObject.NULL
-        out.put("viewBaseA",base(a)).put("viewBaseB",base(b))
-            .put("arcBaseA",base(u)).put("arcBaseB",base(v))
-        fun agrees(f:Surface?,g:Surface?)=f!=null && g!=null &&
-            abs(f.k-g.k)<=0.25*max(f.k,g.k)
-        if(!agrees(a,b))return end("VIEW_SPLIT_DISAGREEMENT")
-        if(u==null || v==null || !agrees(u,v))return end("ARC_SPLIT_DISAGREEMENT")
-        val control=fitSurface(train,true) ?: return end("SINGULAR_CONTROL")
-        val err=rms(u,test)
-        val flat=rms(control,test)
-        if(!err.isFinite())return end("INVALID_HOLDOUT")
-        out.put("holdoutRmsMm",err).put("planeHoldoutRmsMm",flat)
-        if(err>1.0 || err>=0.75*flat || rms(s,edges)>=rms(plane,edges))return end("WEAK_CURVATURE")
+        // The apex must be surrounded by measured points, not just inside the 2D outline.
+        // A gap of at least half a turn puts all samples in a single closed half-plane.
+        val angles=edges.map{atan2(it.y-s.y,it.x-s.x)}.sorted()
+        val gap=max(angles.first()+2*PI-angles.last(),angles.zipWithNext{a,b->b-a}.max())
+        out.put("maxAngularGapDeg",Math.toDegrees(gap))
+        if(gap>=PI)return end("ONE_SIDED_SUPPORT")
+        if(!registeredProfiles){
+            // Repeat on alternating camera views, keeping ALL supported contour locations.
+            val a=fitSurface(edges.map{it.copy(z=it.za)})
+            val b=fitSurface(edges.map{it.copy(z=it.zb)})
+            fun base(f:Surface?):Any=f?.let{it.k*530} ?: JSONObject.NULL
+            out.put("viewBaseA",base(a)).put("viewBaseB",base(b))
+            if(a==null || b==null || abs(a.k-b.k)>0.25*max(a.k,b.k))
+                return end("VIEW_SPLIT_DISAGREEMENT")
+        }
+        // Global residuals are in-sample, not an independent holdout.
+        if(err>1.0 || err>=flat)return end("WEAK_CURVATURE")
         return end(READY)
     }
 

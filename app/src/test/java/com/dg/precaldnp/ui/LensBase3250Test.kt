@@ -45,7 +45,7 @@ class LensBase3250Test {
         }
     }
 
-    private fun ellipse(base: Double, split: Double = base): JSONObject {
+    private fun ellipse(base: Double, split: Double = base, registered: Boolean = false): JSONObject {
         val xs = DoubleArray(800) { 26*cos(it*PI/400) }
         val ys = DoubleArray(800) { 18*sin(it*PI/400) }
         val points = xs.indices.map { i ->
@@ -55,7 +55,7 @@ class LensBase3250Test {
             }
             SweepLensFit3250.Edge(i,xs[i],ys[i],z(base),0.2,z(base),z(split))
         }
-        return SweepLensFit3250.evaluate(points,xs,ys)
+        return SweepLensFit3250.evaluate(points,xs,ys,registeredProfiles=registered)
     }
 
     private fun evidence(fit: JSONObject, complete: Boolean=true): JSONObject {
@@ -98,19 +98,50 @@ class LensBase3250Test {
 
     @Test fun measuredProfileSurvivesSerializationAndManualChanges() {
         val value = 5.276
-        val grid = JSONObject().put("status","SPHERE_EXPERIMENTAL_NOT_VALIDATED")
-            .put("candidate_count",320)
-            .put("spherical_fit",JSONObject().put("radius_mm",530/value)
-                .put("base_diopters_index_1_530",value))
-            .put("sphere_candidate",JSONObject().put("holdout_rms_mm",0.44))
+        val grid = JSONObject().put("registeredGlobalFit",ellipse(value,registered=true))
         val m = JSONObject().put("illuminationCompleted",true)
             .put("evidenceReconstruction",JSONObject().put("demolens_grid",grid))
         val payload = LensBase3250.evidence("s",m).toString()
         val c = LensBase3250.resolve("s",JSONObject(payload),8)
-        assertEquals(value,c.used!!,0.0)
+        assertEquals(value,c.used!!,1e-6)
         assertEquals(8.0,c.preview!!,0.0)
         assertEquals(4,LensBase3250.profile(c.measured))
         assertNull(LensBase3250.resolve("other",JSONObject(payload)).used)
+    }
+
+    @Test fun freeOutlineIsInvariantToIndexOriginAndDirection() {
+        val xs = DoubleArray(800) { 26*cos(it*PI/400)+1.5*sin(it*PI/200) }
+        val ys = DoubleArray(800) { 18*sin(it*PI/400) }
+        val points = xs.indices.filter { it !in 146..304 && it !in 527..669 }.map { i ->
+            val r = 530.0/4.002
+            val z = 5-r+sqrt(r*r-xs[i]*xs[i]-ys[i]*ys[i])+0.1*sin(i*PI/50)
+            SweepLensFit3250.Edge(i,xs[i],ys[i],z,0.4,z,z)
+        }
+        fun replay(offset: Int, sign: Int): Double {
+            fun source(i:Int) = (sign*(i-offset)+1600)%800
+            val ordered = points.map{it.copy(index=(offset+sign*it.index+800)%800)}.sortedBy{it.index}
+            val result = SweepLensFit3250.evaluate(ordered,DoubleArray(800){xs[source(it)]},
+                DoubleArray(800){ys[source(it)]})
+            assertEquals(SweepLensFit3250.READY,result.getString("status"))
+            assertFalse(result.has("holdoutRmsMm"))
+            return result.getDouble("candidateBase")
+        }
+        val original = replay(0,1)
+        for (offset in listOf(10,25,50,218)) for (sign in listOf(-1,1))
+            assertEquals(original,replay(offset,sign),1e-8)
+        val half = points.filter { it.x > 0 }
+        assertNotEquals(SweepLensFit3250.READY,
+            SweepLensFit3250.evaluate(half,xs,ys).getString("status"))
+    }
+
+    @Test fun fullEdgeIsUsedWhenBothFitsPass() {
+        val grid = JSONObject().put("registeredGlobalFit",ellipse(5.0,registered=true))
+            .put("freeEdgeFit",ellipse(4.002))
+        val m = JSONObject().put("illuminationCompleted",true)
+            .put("evidenceReconstruction",JSONObject().put("demolens_grid",grid))
+        val c = LensBase3250.resolve("s",LensBase3250.evidence("s",m))
+        assertEquals(4,c.selected)
+        assertEquals(4.002,c.used!!,1e-6)
     }
 
     @Test fun contradictoryViewsCannotPreselect() {
