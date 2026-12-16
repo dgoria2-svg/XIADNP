@@ -63,8 +63,15 @@ internal class Video3dControlledWindow3250(private val stage3250: String) {
         }
         fun exportAsync3250(ctx3250:Context,session3250:Session3250) {
             val appCtx3250=ctx3250.applicationContext
+            val diagnostics = FacePoseReview3250.enabled(appCtx3250)
+            // Face results come from the winning still. The Face video is audit-only.
+            if (!diagnostics && session3250.stage3250 != "PRECAL") return
             writer3250.execute {
                 try {
+                    if (!diagnostics) {
+                        measurePrecal3250(appCtx3250, session3250)
+                        return@execute
+                    }
                     val link3250=save3250(appCtx3250,session3250)
                     Log.i(TAG3250,"stage=ARCHIVE_SAVED mode=${session3250.stage3250} "+
                         "uri=$link3250 frames=${session3250.frames3250.size} "+
@@ -76,7 +83,7 @@ internal class Video3dControlledWindow3250(private val stage3250: String) {
                             appCtx3250.getSharedPreferences(
                                 PRECAL_RESULTS_PREFS3250,Context.MODE_PRIVATE)
                                 .edit().putString(PRECAL_RESULTS_KEY_PREFIX3250+token3250,
-                                    JSONObject().put("status","ARCHIVE_FAILED")
+                                    JSONObject().put("status",if (diagnostics) "ARCHIVE_FAILED" else "SWEEP_FAILED")
                                         .put("reason",t3250.javaClass.simpleName)
                                         .toString()).apply()
                         }
@@ -172,6 +179,57 @@ internal class Video3dControlledWindow3250(private val stage3250: String) {
                 .put("deltaRollDeg",delta3250(a3250.rollDeg3250,b3250.rollDeg3250))
                 .put("deltaIrisLeftNormalizedZ",delta3250(a3250.leftZ3250,b3250.leftZ3250))
                 .put("deltaIrisRightNormalizedZ",delta3250(a3250.rightZ3250,b3250.rightZ3250))
+        }
+
+        // The reconstructor writes diagnostic entries as a side effect.
+        // Release consumes the same analysis without storing any ZIP or image.
+        private fun measurePrecal3250(ctx:Context, session:Session3250) {
+            val manifest = JSONObject().put("illuminationCompleted",session.illuminationCompleted3250)
+            val discard = object : java.io.OutputStream() {
+                override fun write(b:Int) = Unit
+                override fun write(b:ByteArray, off:Int, len:Int) = Unit
+            }
+            ZipOutputStream(discard).use { zip ->
+                zip.setLevel(java.util.zip.Deflater.NO_COMPRESSION)
+                analyze3250(session,zip,manifest)
+            }
+            publishSweep3250(ctx,session,manifest,null)
+        }
+
+        private fun analyze3250(session:Session3250, zip:ZipOutputStream, manifest:JSONObject) {
+            session.freeLensDebug3250 = session.stage3250 == "PRECAL"
+            manifest.put("evidenceReconstruction",
+                Video3dEvidenceReconstructor3250.analyzeAndWrite3250(session,zip))
+        }
+
+        private fun publishSweep3250(ctx3250:Context,s3250:Session3250,
+            manifest3250:JSONObject,archiveUri:String?) {
+            precalResultsToken3250(s3250)?.let { token3250 ->
+                val reconstruction3250=manifest3250
+                    .optJSONObject("evidenceReconstruction")
+                    ?.optJSONObject("reconstruction")
+                val panorama3250=reconstruction3250
+                    ?.optJSONObject(FaceSweepC3250.KEY)
+                val cross3250=reconstruction3250
+                    ?.optJSONObject("independentPrintedCrossDepthControl")
+                val published3250=JSONObject()
+                    .put("status",reconstruction3250?.optString("status")
+                        ?:"NO_RECONSTRUCTION_RESULT")
+                    .put(FaceSweepC3250.KEY,panorama3250?:JSONObject.NULL)
+                    .put("panoramaFrame00",reconstruction3250
+                        ?.optJSONObject("panoramaFrame00")?:JSONObject.NULL)
+                    .put("printedCrossDepthControl",cross3250?:JSONObject.NULL)
+                    .put("archiveUri",archiveUri)
+                    .put("experimentalOnly",true)
+                    .put("opticalMetricAuthority",false)
+                if(s3250.freeLensDebug3250)published3250.put(LensBase3250.KEY,
+                    LensBase3250.evidence(token3250,manifest3250))
+                ctx3250.getSharedPreferences(
+                    PRECAL_RESULTS_PREFS3250,Context.MODE_PRIVATE)
+                    .edit().putString(
+                        PRECAL_RESULTS_KEY_PREFIX3250+token3250,
+                        published3250.toString()).apply()
+            }
         }
 
         private fun save3250(ctx3250:Context,s3250:Session3250):String {
@@ -351,10 +409,7 @@ internal class Video3dControlledWindow3250(private val stage3250: String) {
                             manifest3250.put("imuSamplesPath",path3250)
                         }
                         // All CPU-heavy image processing is OFF CameraX.
-                        s3250.freeLensDebug3250=s3250.stage3250=="PRECAL" && FacePoseReview3250.enabled(ctx3250)
-                        val evidence3250=Video3dEvidenceReconstructor3250
-                            .analyzeAndWrite3250(s3250,zip3250)
-                        manifest3250.put("evidenceReconstruction",evidence3250)
+                        analyze3250(s3250,zip3250,manifest3250)
                         if(FacePoseReview3250.enabled(ctx3250)){
                             val record=if(s3250.stage3250=="PRECAL"){
                                 val token=precalResultsToken3250(s3250)
@@ -378,32 +433,7 @@ internal class Video3dControlledWindow3250(private val stage3250: String) {
                 val publish3250=ContentValues().apply { put(MediaStore.MediaColumns.IS_PENDING,0) }
                 check(resolver3250.update(uri3250,publish3250,null,null)>0)
                 if(s3250.stage3250=="PRECAL") {
-                    precalResultsToken3250(s3250)?.let { token3250 ->
-                        val reconstruction3250=manifest3250
-                            .optJSONObject("evidenceReconstruction")
-                            ?.optJSONObject("reconstruction")
-                        val panorama3250=reconstruction3250
-                            ?.optJSONObject(FaceSweepC3250.KEY)
-                        val cross3250=reconstruction3250
-                            ?.optJSONObject("independentPrintedCrossDepthControl")
-                        val published3250=JSONObject()
-                            .put("status",reconstruction3250?.optString("status")
-                                ?:"NO_RECONSTRUCTION_RESULT")
-                            .put(FaceSweepC3250.KEY,panorama3250?:JSONObject.NULL)
-                            .put("panoramaFrame00",reconstruction3250
-                                ?.optJSONObject("panoramaFrame00")?:JSONObject.NULL)
-                            .put("printedCrossDepthControl",cross3250?:JSONObject.NULL)
-                            .put("archiveUri",uri3250.toString())
-                            .put("experimentalOnly",true)
-                            .put("opticalMetricAuthority",false)
-                        if(s3250.freeLensDebug3250)published3250.put(LensBase3250.KEY,
-                            LensBase3250.evidence(token3250,manifest3250))
-                        ctx3250.getSharedPreferences(
-                            PRECAL_RESULTS_PREFS3250,Context.MODE_PRIVATE)
-                            .edit().putString(
-                                PRECAL_RESULTS_KEY_PREFIX3250+token3250,
-                                published3250.toString()).apply()
-                    }
+                    publishSweep3250(ctx3250,s3250,manifest3250,uri3250.toString())
                 }
                 return uri3250.toString()
             } catch(t3250:Throwable) {

@@ -92,11 +92,11 @@ class ResultsPrecalActivity : ComponentActivity() {
 
     override fun onStart() {
         super.onStart()
-        if (FacePoseReview3250.enabled(this)) sweep3250.start()
+        sweep3250.start()
     }
 
     override fun onStop() {
-        if (FacePoseReview3250.enabled(this)) sweep3250.stop()
+        sweep3250.stop()
         super.onStop()
     }
 
@@ -199,11 +199,9 @@ class ResultsPrecalActivity : ComponentActivity() {
                 ?: CapturedLensSide3250.OD
         }
 
-        if (FacePoseReview3250.enabled(this)) {
-            tvEstimatedCurve3250.visibility = View.GONE
-            manualBaseC3250 = savedInstanceState?.getInt("manualBaseC3250")?.takeIf { it == 4 || it == 8 }
-            refreshLens3250()
-        } else updateCurveProfileCards3250()
+        tvEstimatedCurve3250.visibility = View.GONE
+        manualBaseC3250 = savedInstanceState?.getInt("manualBaseC3250")?.takeIf { it == 4 || it == 8 }
+        refreshLens3250()
         syncCapturedLensSelector3250()
 
         // ShapeTrace para preview visual
@@ -356,7 +354,7 @@ class ResultsPrecalActivity : ComponentActivity() {
         btnBack.setOnClickListener { confirmDiscardAndGoToWelcome3250() }
         onBackPressedDispatcher.addCallback(this) { confirmDiscardAndGoToWelcome3250() }
         btnDnp.setOnClickListener {
-            if (FacePoseReview3250.enabled(this) && lensC3250.used == null) {
+            if (lensC3250.used == null) {
                 Toast.makeText(this, R.string.choose_frame_c, Toast.LENGTH_SHORT).show()
                 cardCurveNormal3250.requestRectangleOnScreen(android.graphics.Rect(
                     0, 0, cardCurveNormal3250.width, cardCurveNormal3250.height))
@@ -465,9 +463,6 @@ class ResultsPrecalActivity : ComponentActivity() {
 
                 putExtra(DnpFaceCaptureActivity.EXTRA_ORDER_ID, orderNum)
                 putExtra("EXTRA_FIL_EYESIZE_MM", precalFinalTrace3250.fedMm.toFloat())
-                if (!FacePoseReview3250.enabled(this@ResultsPrecalActivity)) {
-                    putExtra(DnpFaceCaptureActivity.EXTRA_FIL_CURVE_PROFILE_3250, selectedCurveProfile3250.name)
-                }
             }
 
             Log.d(
@@ -571,47 +566,16 @@ class ResultsPrecalActivity : ComponentActivity() {
     }
 
     private fun selectCurveProfile3250(profile3250: FilCurveProfile3250) {
-        if (FacePoseReview3250.enabled(this)) {
-            if (lensC3250.locked) return
-            manualBaseC3250 = if (profile3250 == FilCurveProfile3250.BASE8_WRAP) 8 else 4
-            refreshLens3250()
-            return
-        }
-        if (selectedCurveProfile3250 == profile3250) {
-            updateCurveProfileCards3250()
-            return
-        }
-
-        selectedCurveProfile3250 = profile3250
-        lastFilUri = null
-        curveCorrection3250 = null
-
-        updateCurveProfileCards3250()
-
-        // La corrección física depende de la BASE seleccionada.
-        runPhysicalPhotoProjectionAudit3250()
-
-        // Si no hubo geometría física válida, refrescamos sin corrección.
-        if (curveCorrection3250 == null) {
-            updateMetricsUI()
-        }
-
-        Log.d(
-            TAG,
-            "FIL_CURVE_PROFILE_UI3250 " +
-                    "profile=$selectedCurveProfile3250 " +
-                    "role=PHYSICAL_PROJECTION_UI"
-        )
+        if (lensC3250.locked) return
+        manualBaseC3250 = if (profile3250 == FilCurveProfile3250.BASE8_WRAP) 8 else 4
+        refreshLens3250()
     }
 
     private fun updateCurveProfileCards3250() {
-        val experimental = FacePoseReview3250.enabled(this)
-        val highlight = !experimental || lensC3250.selected != null
-        if (experimental) {
-            for (card in listOf(cardCurveNormal3250, cardCurveWrap3250)) {
-                card.isEnabled = !lensC3250.locked
-                card.alpha = if (card.isEnabled) 1f else 0.45f
-            }
+        val highlight = lensC3250.selected != null
+        for (card in listOf(cardCurveNormal3250, cardCurveWrap3250)) {
+            card.isEnabled = !lensC3250.locked
+            card.alpha = if (card.isEnabled) 1f else 0.45f
         }
         val normalSelected3250 = highlight && selectedCurveProfile3250 == FilCurveProfile3250.BASE4_DEFAULT
         val wrapSelected3250 = highlight && selectedCurveProfile3250 == FilCurveProfile3250.BASE8_WRAP
@@ -1156,7 +1120,7 @@ class ResultsPrecalActivity : ComponentActivity() {
         curveCorrection3250 = null
         btnDnp.isEnabled = false
         // Flat FIL exports remain available independently of the Face projection.
-        if (FacePoseReview3250.enabled(this) && lensC3250.used == null) {
+        if (lensC3250.used == null) {
             btnDnp.isEnabled = frontalPrior3250?.fullPhotoGeometry3250?.valid3250 == true
             return
         }
@@ -1261,12 +1225,7 @@ class ResultsPrecalActivity : ComponentActivity() {
                     )
         )
 
-        val base3250 = if (FacePoseReview3250.enabled(this)) {
-            lensC3250.preview ?: return
-        } else when (selectedCurveProfile3250) {
-                FilCurveProfile3250.BASE4_DEFAULT -> 4.0
-                FilCurveProfile3250.BASE8_WRAP -> 8.0
-            }
+        val base3250 = lensC3250.preview ?: return
 
         val result3250 =
             FilPhotoGeometry3250.projectToPhoto3250(
@@ -1417,7 +1376,6 @@ class ResultsPrecalActivity : ComponentActivity() {
         }
         curveCorrection3250 = correction3250
 
-        if (!FacePoseReview3250.enabled(this)) applyEstimatedCurveUi3250(base3250)
         Log.d(
             TAG,
             "FIL_PHOTO_RESULT3250 " +
@@ -1785,37 +1743,6 @@ class ResultsPrecalActivity : ComponentActivity() {
         startActivity(Intent.createChooser(send, getString(R.string.results_trace_share_title)))
         // Apertura del selector, NO prueba de entrega efectiva al destinatario.
         PrecalAnalytics3250.track3250(this, "precal_compartir_selector", "precal", "abierto", "selector")
-    }
-    private fun uiBaseFromEstimated3250(
-        estimatedBase3250: Double
-    ): Int =
-        if (estimatedBase3250 <= 6.0) 4 else 8
-
-    private fun applyEstimatedCurveUi3250(
-        estimatedBase3250: Double
-    ) {
-        val uiBase3250 =
-            uiBaseFromEstimated3250(estimatedBase3250)
-
-        tvEstimatedCurve3250.text =
-            getString(
-                R.string.results_precal_estimated_curve_fmt,
-                uiBase3250
-            )
-
-        val targetProfile3250 =
-            if (uiBase3250 == 4) {
-                FilCurveProfile3250.BASE4_DEFAULT
-            } else {
-                FilCurveProfile3250.BASE8_WRAP
-            }
-
-        if (selectedCurveProfile3250 != targetProfile3250) {
-            selectedCurveProfile3250 = targetProfile3250
-            lastFilUri = null
-        }
-
-        updateCurveProfileCards3250()
     }
     private fun buildCurveCorrection3250(
         estimatedBase3250: Double,

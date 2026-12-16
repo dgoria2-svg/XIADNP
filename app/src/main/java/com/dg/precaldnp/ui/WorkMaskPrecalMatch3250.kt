@@ -574,14 +574,14 @@ internal object WorkMaskPrecalMatch3250 {
             }.put("anatomy",anatomy).toString()
         }.onFailure { Log.w(TAG,"NEAR_OBSERVATION_UNAVAILABLE",it) }.getOrNull() else null
         // Results never depends on generating a comparison overlay or on ZIP success.
-        val values=if(FacePoseReview3250.enabled(ctx)) org.json.JSONObject().apply {
+        val values=org.json.JSONObject().apply {
             put("odSourceIndex",odSourceIndex)
             put("mirror",pose.mirror)
             if(panoramaRecord3250!=null){
                 put("sweepC",FaceSweepC3250.resolve(panoramaRecord3250))
                 put("vertexC",vertexResult)
             }
-        }.toString() else null
+        }.toString()
         return Result3250(metrics,annotated,metricAccepted,finalReason,manualSnapshot,
             vertex.odMm3250,vertex.oiMm3250,recordC,
             nasalDepth3250.first,nasalDepth3250.second,videoAnchor3250,nearBox,values,

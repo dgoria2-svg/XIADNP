@@ -30,8 +30,8 @@ android {
         applicationId = "com.dg.precaldnp"
         minSdk = 29
         targetSdk = 36 // Google Play: obligatorio desde 31/08/2026. Solo metadata Android.
-        versionCode = 5
-        versionName = "1.0.4"
+        versionCode = 7
+        versionName = "1.0.6"
         vectorDrawables { useSupportLibrary = true }
     }
 
@@ -218,8 +218,10 @@ val fetchDemolensModel3250 = tasks.register<FetchDemolensModel3250>("fetchDemole
 }
 androidComponents {
     // Keep both UI builds at code 6 so testers can switch branches without a downgrade.
-    onVariants(selector().withBuildType("debug")) { variant ->
-        variant.outputs.forEach { output -> output.versionCode.set(6) }
+    listOf("debug", "r8Qa").forEach { uiType ->
+        onVariants(selector().withBuildType(uiType)) { variant ->
+            variant.outputs.forEach { output -> output.versionCode.set(6) }
+        }
     }
 
     onVariants(selector().all()) { variant ->

@@ -636,18 +636,18 @@ class ResultsActivity : ComponentActivity() {
 
     override fun onStart() {
         super.onStart()
-        if (FacePoseReview3250.enabled(this)) sweep3250.start()
+        sweep3250.start()
     }
 
     override fun onStop() {
-        if (FacePoseReview3250.enabled(this)) sweep3250.stop()
+        sweep3250.stop()
         super.onStop()
     }
 
     private fun showSweep3250() {
         val r = automaticBaseResult3250 ?: return
         // The winning far shot owns this result, including after a near capture.
-        // Only a pending Precal writer requires the token-bound listener.
+        // A pending Precal writer publishes the result under this capture token.
         val snapshot = intent.getStringExtra(EXTRA_SWEEP_VALUES)?.let { JSONObject(it) }
         val panorama = if(snapshot?.has("sweepC")!=true)
             sweep3250.read()?.optJSONObject(FaceSweepC3250.KEY) else null
@@ -716,16 +716,8 @@ class ResultsActivity : ComponentActivity() {
         row(R.id.rowDnp, R.string.results_row_dnp, r.dnpOdMm, r.dnpOiMm)
         row(R.id.rowHeight, R.string.results_row_height, r.altOdMm, r.altOiMm)
         row(R.id.rowDiam, R.string.results_row_diam, r.diamUtilOdMm, r.diamUtilOiMm)
-        // Valores estimados por ojo: fuente única; sin texto repetido debajo del armazón.
-        row(R.id.rowVertex3250, R.string.results_row_vertex_estimated,
-            r.vertexCalculatedOdMm3250, r.vertexCalculatedOiMm3250)
-        findViewById<View>(R.id.rowVertex3250).apply {
-            visibility = View.VISIBLE
-            findViewById<TextView>(R.id.tvRowLabel).text = "Z (mm) · " +
-                getString(R.string.results_row_vertex_estimated)
-        }
-
-        if (FacePoseReview3250.enabled(this)) showSweep3250()
+        findViewById<View>(R.id.rowVertex3250).visibility = View.VISIBLE
+        showSweep3250()
         // Experimental nasal corrections remain in the capture audit.
         findViewById<View>(R.id.rowNasalDepth3250).visibility=View.GONE
         findViewById<View>(R.id.rowVertexCorrected3250).visibility=View.GONE
