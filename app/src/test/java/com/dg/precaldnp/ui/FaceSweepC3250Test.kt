@@ -27,6 +27,21 @@ class FaceSweepC3250Test {
         .put("perEyeDepthQualified",q).put("geometryOk",true).put("gridPairQualified",true)
         .put("angleCalculated",true).put("meanAngleDeg",5.25).put("leftAngleDeg",5.0).put("rightAngleDeg",5.5)
 
+    @Test fun missingApertureBlocksOnlyTheAngleWhenNasalEvidenceIsValid(){
+        pano.put("gridPairQualified",false).put("angleCalculated",false)
+            .put("status","TEMPORAL_CAVITY_GEOMETRY_NOT_VERIFIED")
+        assertEquals("TEMPORAL_CAVITY_GEOMETRY_NOT_VERIFIED",FaceSweepC3250.resolve(pano).getString("status"))
+        fun vertex()=FaceSweepC3250.vertex(pano,0,false,16.0,16.0)
+        assertEquals("NASAL_PROXY_ONLY",vertex().getString("status"))
+        for(key in listOf("bridgeBilateralCompatible","paperCrossesBothValidated")){
+            q.put(key,false)
+            assertFalse(vertex().has("OD"))
+            q.put(key,true)
+        }
+        pano.put("geometryOk",false)
+        assertFalse(vertex().has("OI"))
+    }
+
     @Test fun readsOnlyPublishedBilateralAngle(){
         q.put("meanApparentAngleDeg",81.0)
         assertEquals(5.25,FaceSweepC3250.resolve(pano).getDouble("meanDeg"),0.0)

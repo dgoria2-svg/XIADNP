@@ -128,7 +128,8 @@ object DnpFacePipeline3250 {
         val cheekPromptPointsGlobal3250: List<PointF> = emptyList(),
         val irisMean5PointsGlobal3250: List<PointF> = emptyList(),
         val irisCentralPointsGlobal3250: List<PointF> = emptyList(),
-        val irisCentralIndices3250: List<Int> = emptyList()
+        val irisCentralIndices3250: List<Int> = emptyList(),
+        val nearPoints3250: Map<Int, DoubleArray> = emptyMap()
     )
     data class GlobalPupilFrame3250(
         val originGlobal3250: PointF,
@@ -632,7 +633,8 @@ object DnpFacePipeline3250 {
                 cheekPromptPointsGlobal3250 = irisRaw.cheekPromptPointsGlobal3250,
                 irisMean5PointsGlobal3250 = irisRaw.irisMean5PointsGlobal3250,
                 irisCentralPointsGlobal3250 = irisRaw.irisCentralPointsGlobal3250,
-                irisCentralIndices3250 = irisRaw.irisCentralIndices3250
+                irisCentralIndices3250 = irisRaw.irisCentralIndices3250,
+                nearPoints3250 = irisRaw.nearPoints3250
             )
         } else {
             IrisPack3250(

@@ -1,10 +1,11 @@
 package com.dg.precaldnp.ui
 
 import android.graphics.PointF
+import com.dg.precaldnp.vision.NearAnatomy3250
 import org.json.JSONObject
 import kotlin.math.*
 
-/** Debug only. These are apparent translations in the flat FIL frame, not gaze or optical inset. */
+/** Debug only. These are apparent translations in the far head frame, not gaze or optical inset. */
 internal object NearPair3250 {
     const val INPUTS = "near.face.inputs"
     const val FAR = "near.far.reference"
@@ -30,6 +31,7 @@ internal object NearPair3250 {
         val span = left.x - right.x
         require(span.isFinite() && span != 0f && (realOd || realOi))
         val box = JSONObject().put("odDirection", sign(span).toInt())
+            .put("pxPerMmX",frame.pxPerMmX3250).put("pxPerMmY",frame.pxPerMmY3250)
         fun pupil(key: String, point: PointF, origin: PointF, nasal: Float) {
             val p = frame.toMm3250(point)
             box.put(key, JSONObject().put("nasalMm", ((p.x - origin.x) * nasal).toDouble())
@@ -54,7 +56,10 @@ internal object NearPair3250 {
 
     fun sample(pair: String, shot: String, box: JSONObject, yaw: Double, pitch: Double,
                roll: Double, up: DoubleArray?): JSONObject {
-        val row = JSONObject().put("pairId",pair).put("shotId",shot).put("box",box)
+        val row = JSONObject().put("pairId",pair).put("shotId",shot)
+        // Keep the original face when the user later edits the BOX.
+        val control = JSONObject(box.toString())
+        row.put("anatomy",control.remove("anatomy")).put("box",control)
         if (yaw.isFinite() && pitch.isFinite() && roll.isFinite()) {
             row.put("yawCameraDeg",yaw).put("pitchCameraDeg",pitch).put("rollCameraDeg",roll)
             depression(yaw,pitch,up)?.let { row.put("headDownDeg",it) }
@@ -62,28 +67,34 @@ internal object NearPair3250 {
         return row
     }
 
+    fun usableFar(far: JSONObject): Boolean {
+        val box = far.optJSONObject("box") ?: return false
+        return far.has("anatomy") && far.has("yawCameraDeg") && far.has("pitchCameraDeg") &&
+            listOf("pxPerMmX","pxPerMmY").all { box.optDouble(it,Double.NaN).let { v -> v.isFinite() && v > 0 } }
+    }
+
     fun compare(far: JSONObject, near: JSONObject): JSONObject {
         val id = far.getString("pairId")
         require(id.isNotBlank() && id == near.getString("pairId"))
         require(far.getString("shotId") != near.getString("shotId"))
-        val a = far.getJSONObject("box")
-        val b = near.getJSONObject("box")
-        // Ambiguous side reassignment on a second automatic fit is not an eye movement.
-        require(a.getInt("odDirection") == b.getInt("odDirection"))
+        require(usableFar(far)) { "NO_FAR_POSE_OR_SCALE" }
         val data = JSONObject().put("pairId",id).put("far",far).put("near",near)
-            .put("metricAuthority",false).put("reference","FLAT_FIL_BOX_CENTER")
+            .put("metricAuthority",false).put("reference","FAR_NASAL_ORBITAL_SIMILARITY_3D")
             .put("positive","NASAL_DOWN").put("perspectiveCorrected",false)
+        NearAnatomy3250.compare(far,near,data)
+        // Diagnostic discrepancy only. Perspective, frame motion and fit
+        // error can all contribute. Never use this to adjust an eye.
+        val control = JSONObject()
         for (eye in listOf("OD","OI")) {
-            val f = a.optJSONObject(eye)
-            val n = b.optJSONObject(eye)
-            require((f == null) == (n == null))
-            if (f == null || n == null) continue
-            val delta = JSONObject()
+            val f = far.getJSONObject("box").optJSONObject(eye) ?: continue
+            val n = near.getJSONObject("box").optJSONObject(eye) ?: continue
+            val delta = data.optJSONObject(eye) ?: continue
+            val residual = JSONObject()
             for (key in listOf("nasalMm","downMm"))
-                delta.put(key,n.getDouble(key) - f.getDouble(key))
-            data.put(eye,delta)
+                residual.put(key, delta.getDouble(key) - (n.getDouble(key)-f.getDouble(key)))
+            control.put(eye,residual)
         }
-        require(data.has("OD") || data.has("OI"))
+        if (control.length() != 0) data.put("anatomyMinusBoxDelta",control)
         if (near.has("headDownDeg") && far.has("headDownDeg"))
             data.put("headDownDeltaDeg",near.getDouble("headDownDeg") - far.getDouble("headDownDeg"))
         return data

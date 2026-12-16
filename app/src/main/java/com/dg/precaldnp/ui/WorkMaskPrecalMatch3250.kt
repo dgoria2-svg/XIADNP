@@ -555,10 +555,26 @@ internal object WorkMaskPrecalMatch3250 {
                 FaceCRecord3250(pending.toString(),deferred=::render)
             } else render()
         }.onFailure {Log.w(TAG,"FACE_C_UNAVAILABLE activePoseUnchanged=true",it)}.getOrNull() else null
-        val nearBox = if (metricAccepted && FacePoseReview3250.enabled(ctx)) runCatching {
-            NearPair3250.placement(frame,odGlobal,oiGlobal,pm.pupilOdDet,pm.pupilOiDet,
-                pm.odOkReal,pm.oiOkReal).toString()
-        }.getOrNull() else null
+        val nearBox = if (FacePoseReview3250.enabled(ctx)) runCatching {
+            val anatomy = com.dg.precaldnp.vision.NearAnatomy3250.observation(
+                iris.nearPoints3250, pm.pupilOdForRoi.x < pm.pupilOiForRoi.x, pm.odOkReal, pm.oiOkReal)
+            // A cascade detection or the other eye's ROI seed must never
+            // promote an unvalidated MediaPipe iris to a paired observation.
+            fun verifyIris(eye: String, pupil: PointF) {
+                val xyz = anatomy.optJSONArray(eye) ?: return
+                require(xyz.getDouble(0) == pupil.x.toDouble() &&
+                    xyz.getDouble(1) == pupil.y.toDouble()) { "UNVERIFIED_IRIS" }
+            }
+            verifyIris("OD",pm.pupilOdDet)
+            verifyIris("OI",pm.pupilOiDet)
+            // Only the far capture supplies the metric scale. A rejected near FIL
+            // cannot supply a control, but its face can still be registered.
+            val control = if (metricAccepted && fit.accepted) runCatching {
+                NearPair3250.placement(frame,odGlobal,oiGlobal,pm.pupilOdDet,pm.pupilOiDet,
+                    pm.odOkReal,pm.oiOkReal)
+            }.getOrNull() else null
+            (control ?: org.json.JSONObject()).put("anatomy",anatomy).toString()
+        }.onFailure { Log.w(TAG,"NEAR_OBSERVATION_UNAVAILABLE",it) }.getOrNull() else null
         // Results never depends on generating a comparison overlay or on ZIP success.
         val values=if(FacePoseReview3250.enabled(ctx)) org.json.JSONObject().apply {
             put("odSourceIndex",odSourceIndex)

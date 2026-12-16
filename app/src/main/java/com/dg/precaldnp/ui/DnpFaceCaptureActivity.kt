@@ -412,7 +412,7 @@ class DnpFaceCaptureActivity : ComponentActivity() {
                     "V=${"%.2f".format(filOdMm3250.vboxFromPts)}"
         )
         irisEngine3250 = try {
-            IrisDnpLandmarker3250(this).also {
+            IrisDnpLandmarker3250(this, collectNear3250 = FacePoseReview3250.enabled(this)).also {
                 Log.i(TAG, "DNP_IRIS_ENGINE_INIT3250 status=OK mode=IMAGE")
             }
         } catch (t3250: Throwable) {
@@ -1636,9 +1636,10 @@ class DnpFaceCaptureActivity : ComponentActivity() {
                             pose?.matrixRollDeg3250?.toDouble() ?: Double.NaN,
                             selectedUp3250)
                     }.getOrNull() else null
-                    val comparison = if (near3250 && sample != null) runCatching {
+                    val attempt = if (near3250 && sample != null) runCatching {
                         NearPair3250.compare(JSONObject(requireNotNull(this@DnpFaceCaptureActivity.intent.getStringExtra(NearPair3250.FAR))),sample)
-                    }.getOrNull() else null
+                    } else null
+                    val comparison = attempt?.getOrNull()
                     faceVideo3dPendingExport3250?.let { session3250 ->
                         faceVideo3dPendingExport3250=null
                         session3250.facePhotoAnchor3250=out?.faceVideoPhotoAnchor3250
@@ -1647,6 +1648,13 @@ class DnpFaceCaptureActivity : ComponentActivity() {
                             session3250.pairedCapture3250 = JSONObject().put("pairId",pairId3250)
                                 .put("phase",if (near3250) "NEAR" else "FAR")
                                 .put("sample",sample ?: JSONObject.NULL)
+                                .put("status",when {
+                                    sample == null -> "NO_FACE_SAMPLE"
+                                    !near3250 && !NearPair3250.usableFar(sample) -> "NO_FAR_POSE_OR_SCALE"
+                                    !near3250 -> "FAR_READY"
+                                    comparison != null -> "REGISTERED"
+                                    else -> attempt?.exceptionOrNull()?.message ?: "REGISTRATION_FAILED"
+                                })
                                 .put("comparison",comparison ?: JSONObject.NULL).toString()
                         }
                         Video3dControlledWindow3250.exportAsync3250(this,session3250)
@@ -1728,7 +1736,7 @@ class DnpFaceCaptureActivity : ComponentActivity() {
                     val intent = Intent(this, ResultsActivity::class.java).apply {
                         addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                         putExtra(ResultsActivity.KEY_RESULT, result)
-                        if (sample != null && frontalPrior3250 != null) {
+                        if (sample != null && NearPair3250.usableFar(sample) && frontalPrior3250 != null) {
                             // Retain only the inputs of this shot. ShapeTrace is not used by the Face fit.
                             val inputs = Bundle(requireNotNull(this@DnpFaceCaptureActivity.intent.extras)).apply {
                                 remove(EXTRA_SHAPE_TRACE)

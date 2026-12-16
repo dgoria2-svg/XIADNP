@@ -2842,18 +2842,21 @@ internal object Video3dEvidenceReconstructor3250 {
         // Trial gates, not calibrated tolerances. Compare physical paper XY;
         // never use ZTILT, angle agreement or the expected mechanical angle.
         val imuOk=!imuClockVerified||!imuDelta.isFinite()||imuDelta<=2.0
-        val geometryOk=guardReady&&span>=MIN_BASELINE_FOR_METRIC_MM&&
+        // Camera and paper also support the nasal estimate. The aperture
+        // guard only protects temporal contacts from the hinge branch.
+        val geometryOk=span>=MIN_BASELINE_FOR_METRIC_MM&&
             sigma.isFinite()&&sigma<=MAX_DEPTH_SIGMA_MM&&imuOk&&
             cross.optBoolean("bothCrossesValidated",false)
         val endpointOk=p.optBoolean("bridgeBilateralCompatible",false)&&
             l.optInt("count")>=FilSweepGeometry3250.MIN_CONTACTS&&
             rr.optInt("count")>=FilSweepGeometry3250.MIN_CONTACTS&&
             lx<bx&&rx>bx&&abs(lx-bx)>=15.0&&abs(rx-bx)>=15.0&&dx.isFinite()&&dy.isFinite()
-        val qualified=geometryOk&&endpointOk&&dx<=3.0&&dy<=3.0
+        val qualified=geometryOk&&guardReady&&endpointOk&&dx<=3.0&&dy<=3.0
         val audit=JSONObject().put("frames",JSONArray().put(a.index).put(h.index).put(b.index))
             .put("baselineMm",jsonNumber(span)).put("sigmaModelMm",jsonNumber(sigma))
             .put("imuDifferenceDeg",jsonNumber(imuDelta)).put("imuGatePassed",imuOk)
             .put("crossControl",cross).put("geometryOk",geometryOk)
+            .put("temporalGuardReady",guardReady)
             .put("leftSeeds",grid.eyes[0].observedBoundary3250.size)
             .put("rightSeeds",grid.eyes[1].observedBoundary3250.size)
             .put("leftTracks",grid.tracks[0].size).put("rightTracks",grid.tracks[1].size)
@@ -2864,6 +2867,7 @@ internal object Video3dEvidenceReconstructor3250 {
             .put("qualified",qualified)
             .put("status",when{
                 !geometryOk->"PAIR_GEOMETRY_OR_PAPER_CONTROL_FAILED"
+                !guardReady->"TEMPORAL_CAVITY_GEOMETRY_NOT_VERIFIED"
                 !endpointOk->"PAIR_ENDPOINT_SUPPORT_INSUFFICIENT"
                 !qualified->"PAIR_TEMPORAL_XY_NOT_COMPARABLE"
                 else->"PAIR_QUALIFIED"
@@ -3392,8 +3396,8 @@ internal object Video3dEvidenceReconstructor3250 {
                     it.panorama.getJSONObject("rightTemporal").optInt("count"))},
                 {it.sigma},{it.a.index},{it.b.index})
             val qualifiedTrial=trials.filter{it.qualified}.minWithOrNull(rank)
-            // Diagnostic-only triple if nothing qualifies. No accepted angle.
-            val gridTrial=qualifiedTrial?:trials.filter{it.baseGeometryOk&&it.endpointOk}
+            // Without a verified aperture pair, never rank by temporal contacts.
+            val gridTrial=qualifiedTrial?:trials.filter{temporalGuardReady3250&&it.baseGeometryOk&&it.endpointOk}
                 .minWithOrNull(rank)
                 ?: trials.firstOrNull{it.baseGeometryOk && it.panorama.optBoolean("bridgeBilateralCompatible")}
                 ?: originalGridTrial
@@ -3411,7 +3415,8 @@ internal object Video3dEvidenceReconstructor3250 {
                 .put("angleUsedForPairRanking",false).put("frame00Excluded",true)
                 .put("holdoutUsedForModelSelection",true)
                 .put("status",if(gridPairQualified3250)"QUALIFIED_XY_PAIR_SELECTED"else "NO_QUALIFIED_XY_PAIR")
-                .put("selectedDiagnosticOnly",!gridPairQualified3250)
+                .put("selectedDiagnosticOnly",!gridPairQualified3250) // for panorama only
+                .put("selectedGeometryOk",gridTrial.baseGeometryOk)
                 .put("originalFrames",originalGridTrial.audit.getJSONArray("frames"))
                 .put("selectedFrames",gridTrial.audit.getJSONArray("frames"))
                 .put("trials",JSONArray().apply{trials.forEach{t->

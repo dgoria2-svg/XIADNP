@@ -108,7 +108,7 @@ class ResultsActivity : ComponentActivity() {
             if (updatedUri3250 == null) return@registerForActivityResult
             result = corrected3250
             if (farReference3250 != null) {
-                // A manual BOX edit changes the origin of the comparison.
+                // A manual BOX edit updates scale and control. Keep the far face landmarks.
                 farReference3250 = runCatching {
                     val box = JSONObject(requireNotNull(data3250.getStringExtra(NearPair3250.EDIT)))
                     JSONObject(requireNotNull(farReference3250)).put("box",box)
