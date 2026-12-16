@@ -567,13 +567,10 @@ internal object WorkMaskPrecalMatch3250 {
             }
             verifyIris("OD",pm.pupilOdDet)
             verifyIris("OI",pm.pupilOiDet)
-            // Only the far capture supplies the metric scale. A rejected near FIL
-            // cannot supply a control, but its face can still be registered.
-            val control = if (metricAccepted && fit.accepted) runCatching {
+            NearPair3250.captureBox(frame,metricAccepted,fit.accepted,fit.reason) {
                 NearPair3250.placement(frame,odGlobal,oiGlobal,pm.pupilOdDet,pm.pupilOiDet,
                     pm.odOkReal,pm.oiOkReal)
-            }.getOrNull() else null
-            (control ?: org.json.JSONObject()).put("anatomy",anatomy).toString()
+            }.put("anatomy",anatomy).toString()
         }.onFailure { Log.w(TAG,"NEAR_OBSERVATION_UNAVAILABLE",it) }.getOrNull() else null
         // Results never depends on generating a comparison overlay or on ZIP success.
         val values=if(FacePoseReview3250.enabled(ctx)) org.json.JSONObject().apply {

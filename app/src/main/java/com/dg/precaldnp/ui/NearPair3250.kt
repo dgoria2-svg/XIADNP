@@ -16,6 +16,19 @@ internal object NearPair3250 {
     const val MAX_NEAR_PITCH = 35f
     const val PITCH_DRIFT = 2.5f
 
+    private fun metricScale(frame: WorkMaskMetricFrame3250) = JSONObject()
+        .put("pxPerMmX",frame.pxPerMmX3250).put("pxPerMmY",frame.pxPerMmY3250)
+
+    // DNP and near share the accepted far frame. The stricter RGB sector
+    // check controls only the optional BOX discrepancy in the diagnostic ZIP.
+    fun captureBox(frame: WorkMaskMetricFrame3250, metricAccepted: Boolean,
+                   rgbAccepted: Boolean, rgbReason: String, placement: () -> JSONObject): JSONObject {
+        val control = if (metricAccepted && rgbAccepted) runCatching(placement).getOrNull() else null
+        val box = control ?: if (metricAccepted) metricScale(frame) else JSONObject()
+        return box.put("metricAccepted",metricAccepted).put("rgbAccepted",rgbAccepted)
+            .put("rgbReason",rgbReason).put("boxControlAvailable",control != null)
+    }
+
     // Invert the winning FIL placement. Each origin is its own physical BOX center.
     // A change in facial midline, pupil separation or preview scale cannot redefine this origin.
     fun placement(frame: WorkMaskMetricFrame3250, odFil: List<PointF>, oiFil: List<PointF>,
@@ -30,8 +43,7 @@ internal object NearPair3250 {
         val left = center(oiFil)
         val span = left.x - right.x
         require(span.isFinite() && span != 0f && (realOd || realOi))
-        val box = JSONObject().put("odDirection", sign(span).toInt())
-            .put("pxPerMmX",frame.pxPerMmX3250).put("pxPerMmY",frame.pxPerMmY3250)
+        val box = metricScale(frame).put("odDirection", sign(span).toInt())
         fun pupil(key: String, point: PointF, origin: PointF, nasal: Float) {
             val p = frame.toMm3250(point)
             box.put(key, JSONObject().put("nasalMm", ((p.x - origin.x) * nasal).toDouble())

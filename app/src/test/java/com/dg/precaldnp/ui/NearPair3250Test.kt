@@ -61,6 +61,31 @@ class NearPair3250Test {
     private fun sample(shot:String, box:JSONObject, pitch:Double=0.0, gravity:DoubleArray?=up) =
         NearPair3250.sample("same",shot,box,0.0,pitch,0.0,gravity)
 
+    @Test fun acceptedFarScaleSurvivesInsufficientRgbSectors() {
+        var called = false
+        val farBox = NearPair3250.captureBox(a,true,false,"INSUFFICIENT_RGB_SECTORS") {
+            called = true
+            box(a)
+        }
+        assertFalse(called)
+        assertFalse(farBox.getBoolean("boxControlAvailable"))
+        val far = sample("a",farBox.put("anatomy",box(a).getJSONObject("anatomy")))
+        assertTrue(NearPair3250.usableFar(far))
+        val delta = NearPair3250.compare(far,sample("b",box(b,2f,4f)))
+        assertEquals(2.0,delta.getJSONObject("OD").getDouble("nasalMm"),1e-5)
+        assertEquals(4.0,delta.getJSONObject("OD").getDouble("downMm"),1e-5)
+        assertFalse(delta.has("anatomyMinusBoxDelta"))
+    }
+
+    @Test fun requiresAcceptedFarMetricsAndKeepsValidatedBoxControl() {
+        val invalid = NearPair3250.captureBox(a,false,true,"RGB_MATCH") { box(a) }
+        assertFalse(NearPair3250.usableFar(sample("a",invalid.put("anatomy",box(a).getJSONObject("anatomy")))))
+        val valid = NearPair3250.captureBox(a,true,true,"RGB_MATCH") { box(a) }
+        assertTrue(valid.getBoolean("boxControlAvailable"))
+        val delta = NearPair3250.compare(sample("a",valid),sample("b",box(b)))
+        assertTrue(delta.has("anatomyMinusBoxDelta"))
+    }
+
     @Test fun differentPhonePositionAndScaleLeaveBothEyesStill() {
         val delta = NearPair3250.compare(sample("a",box(a)),sample("b",box(b)))
         for (eye in listOf("OD","OI")) for (key in listOf("nasalMm","downMm"))
