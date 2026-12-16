@@ -217,6 +217,11 @@ val fetchDemolensModel3250 = tasks.register<FetchDemolensModel3250>("fetchDemole
     outputDirectory.set(layout.buildDirectory.dir("generated/demolensDepthAssets3250"))
 }
 androidComponents {
+    // Keep both UI builds at code 6 so testers can switch branches without a downgrade.
+    onVariants(selector().withBuildType("debug")) { variant ->
+        variant.outputs.forEach { output -> output.versionCode.set(6) }
+    }
+
     onVariants(selector().all()) { variant ->
         variant.sources.assets?.addGeneratedSourceDirectory(fetchDemolensModel3250, FetchDemolensModel3250::outputDirectory)
     }
