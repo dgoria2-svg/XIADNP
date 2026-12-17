@@ -12,6 +12,60 @@ internal object FilSweepGeometry3250 {
     const val MIN_CONTACTS = 1
     const val FULL_SUPPORT = 3
 
+    const val MAX_PAIR_DELTA_MM = 3.0
+    const val MIN_SPAN_MM = 15.0
+
+    /** Frame 00 is already rectified to the paper, with the same XY handedness
+     * as the 3D hits. Determine roll from the registered FILs alone, before
+     * inspecting any temporal points. Re-box in the rotated axes until both
+     * BOX centers have the same Y, including for asymmetric free shapes. */
+    fun boxRoll(contours: List<List<FloatArray>>): Double {
+        if (contours.size != 2 || contours.any { it.size < 16 }) return Double.NaN
+        var angle = 0.0
+        repeat(12) {
+            val c = cos(angle)
+            val s = sin(angle)
+            fun center(poly: List<FloatArray>): Pair<Double,Double>? {
+                var x0 = Double.POSITIVE_INFINITY
+                var x1 = Double.NEGATIVE_INFINITY
+                var y0 = Double.POSITIVE_INFINITY
+                var y1 = Double.NEGATIVE_INFINITY
+                for (p in poly) {
+                    if (p.size != 2 || !p[0].isFinite() || !p[1].isFinite()) return null
+                    val x = c*p[0]+s*p[1]
+                    val y = c*p[1]-s*p[0]
+                    x0=min(x0,x); x1=max(x1,x)
+                    y0=min(y0,y); y1=max(y1,y)
+                }
+                if (x1<=x0 || y1<=y0) return null
+                return (x0+x1)*0.5 to (y0+y1)*0.5
+            }
+            val l = center(contours[0]) ?: return Double.NaN
+            val r = center(contours[1]) ?: return Double.NaN
+            val dx = r.first-l.first
+            if (dx<=0.0) return Double.NaN
+            val step = atan2(r.second-l.second, dx)
+            angle += step
+            if (abs(step)<1e-7) return angle
+        }
+        return Double.NaN
+    }
+
+    data class Offset(val x:Double, val y:Double, val z:Double) {
+        val angleDeg:Double get() = if (abs(x)>=MIN_SPAN_MM && z.isFinite())
+            Math.toDegrees(atan2(abs(z),abs(x))) else Double.NaN
+    }
+    fun inFrame(roll:Double, dx:Double, dy:Double, dz:Double) =
+        Offset(cos(roll)*dx+sin(roll)*dy, cos(roll)*dy-sin(roll)*dx, dz)
+
+    data class PairGeometry(val left:Offset, val right:Offset) {
+        val deltaX = abs(abs(left.x)-abs(right.x))
+        val deltaY = abs(left.y-right.y)
+        val ordered = left.x <= -MIN_SPAN_MM && right.x >= MIN_SPAN_MM &&
+            deltaX.isFinite() && deltaY.isFinite()
+        val comparable = ordered && deltaX<=MAX_PAIR_DELTA_MM && deltaY<=MAX_PAIR_DELTA_MM
+    }
+
     // Prefer existing full support, then a pair, then a single observed anchor.
     // Do not join separate components, invent contacts or use the resulting angle.
     fun tier(count:Int)=count.coerceIn(0,FULL_SUPPORT)

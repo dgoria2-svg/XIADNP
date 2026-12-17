@@ -2055,8 +2055,8 @@ internal object Video3dEvidenceReconstructor3250 {
     private fun bridgeWindowPanorama3250(
         left:List<Hit>,right:List<Hit>,gate:Double,crosses:JSONObject,
         sourceMask:Video3dControlledWindow3250.PrecalRgbEvidenceMask3250,
-        temporalProjectionPose:Pose
-    ):JSONObject {
+        temporalProjectionPose:Pose, boxRoll:Double
+    ):Pair<JSONObject,FilSweepGeometry3250.PairGeometry> {
         data class Sample(val side:Int,val hit:Hit){
             val x get()=hit.xyzPaperMm[0]
             val y get()=hit.xyzPaperMm[1]
@@ -2358,13 +2358,13 @@ internal object Video3dEvidenceReconstructor3250 {
             .put("isolatedMinimaAllowed",false).put("usedForPanorama",false)
             .put("usedForVertexCorrection",false).put("physicalThicknessVerified",false)
             .put("imageLeft",lowerDepth(0)).put("imageRight",lowerDepth(1))
-        fun angle(g:List<Sample>):Double{
-            if(bridge.isEmpty()||g.isEmpty())return Double.NaN
-            val dx=abs(median(g.map{it.x})-bx)
-            val dz=abs(median(g.map{it.z})-bz)
-            return if(dx>=15.0)Math.toDegrees(atan2(dz,dx))else Double.NaN
-        }
-        val la=angle(l);val ra=angle(r)
+        // Keep every measured point and the bilateral bridge in paper XYZ.
+        // Compare and measure both offsets in one frame, independent of paper roll.
+        fun offset(g:List<Sample>)=FilSweepGeometry3250.inFrame(boxRoll,
+            median(g.map{it.x})-bx,median(g.map{it.y})-by,median(g.map{it.z})-bz)
+        val pairGeometry=FilSweepGeometry3250.PairGeometry(offset(l),offset(r))
+        val la=pairGeometry.left.angleDeg
+        val ra=pairGeometry.right.angleDeg
         // Experimental XZ reference rotation, not a full 3D plane fit.
         // Two crosses define a line; Y tilt is unobservable. Use the same
         // selected groups, so selection changes cannot masquerade as correction.
@@ -2425,12 +2425,15 @@ internal object Video3dEvidenceReconstructor3250 {
             .put("metricAuthority",false)
         return JSONObject()
             .put("definition","BILATERAL_BRIDGE_MIDPOINT_THEN_REGISTERED_FIL_ENDPOINT_XYZ_CONTINUITY")
+            .put("angleAxis","FRAME00_FIL_BOX_CENTERS")
+            .put("boxRollDeg",jsonNumber(Math.toDegrees(boxRoll)))
             .put("status",when{
                 !gate.isFinite()->"NO_VALID_DEPTH_GATE"
                 !bothBridgeGroups->"MISSING_COHERENT_NASAL_GROUP_ON_ONE_OR_BOTH_SIDES"
                 !bridgeOrdered->"NASAL_GROUPS_NOT_SPATIALLY_ORDERED"
                 !bridgeCompatible->"NASAL_GROUP_MEDIAN_Z_INCOMPATIBLE"
                 l.isEmpty()||r.isEmpty()->"INSUFFICIENT_OR_AMBIGUOUS_FIL_ENDPOINT_GROUP"
+                !boxRoll.isFinite()->"MISSING_FIL_BOX_AXIS"
                 !la.isFinite()||!ra.isFinite()->"INSUFFICIENT_X_BASELINE"
                 else->"OBSERVED_BRIDGE_AND_BOTH_TEMPORAL_GROUPS"
             })
@@ -2467,7 +2470,7 @@ internal object Video3dEvidenceReconstructor3250 {
             .put("leftApparentAngleDeg",jsonNumber(la)).put("rightApparentAngleDeg",jsonNumber(ra))
             .put("meanApparentAngleDeg",jsonNumber(if(la.isFinite()&&ra.isFinite())(la+ra)/2.0 else Double.NaN))
             .put("paperCrossesBothValidated",crosses.optBoolean("bothCrossesValidated",false))
-            .put("metricAngleAuthority",false)
+            .put("metricAngleAuthority",false) to pairGeometry
     }
 
     private fun panoramicAudit3250(
@@ -2820,7 +2823,7 @@ internal object Video3dEvidenceReconstructor3250 {
         mask:Video3dControlledWindow3250.PrecalRgbEvidenceMask3250,
         originalMask:Video3dControlledWindow3250.PrecalRgbEvidenceMask3250,
         crossesUsedInPose:Boolean,imuDelta:Double,imuClockVerified:Boolean,
-        guardReady:Boolean
+        guardReady:Boolean,boxRoll:Double
     ):GridPairTrial3250{
         val span=pairBaseline(a,b)
         val distance=(abs(a.center[2])+abs(b.center[2]))/2.0
@@ -2830,16 +2833,16 @@ internal object Video3dEvidenceReconstructor3250 {
         val grid=denseGridTrial3250(a,b,h,raw,edge,mask)
         val reviews=(0..1).map{side->horizontalXDepthReview3250(
             grid.hits[side],if(side==0)"imageLeft"else "imageRight")}
-        val p=bridgeWindowPanorama3250(reviews[0].accepted3250,reviews[1].accepted3250,
-            2.0*sigma,cross,originalMask,a)
+        val (p,geometry)=bridgeWindowPanorama3250(reviews[0].accepted3250,reviews[1].accepted3250,
+            2.0*sigma,cross,originalMask,a,boxRoll)
         val l=p.getJSONObject("leftTemporal");val rr=p.getJSONObject("rightTemporal")
         val bridge=p.getJSONObject("bridgeCentral")
         val bx=bridge.optDouble("medianXmm",Double.NaN)
         val lx=l.optDouble("medianXmm",Double.NaN);val rx=rr.optDouble("medianXmm",Double.NaN)
         val ly=l.optDouble("medianYmm",Double.NaN);val ry=rr.optDouble("medianYmm",Double.NaN)
-        val dx=abs(abs(lx-bx)-abs(rx-bx))
-        val dy=abs(ly-ry)
-        // Trial gates, not calibrated tolerances. Compare physical paper XY;
+        val dx=geometry.deltaX
+        val dy=geometry.deltaY
+        // Trial gates in the FIL frame. The paper coordinates remain in the audit;
         // never use ZTILT, angle agreement or the expected mechanical angle.
         val imuOk=!imuClockVerified||!imuDelta.isFinite()||imuDelta<=2.0
         // Camera and paper also support the nasal estimate. The aperture
@@ -2850,8 +2853,8 @@ internal object Video3dEvidenceReconstructor3250 {
         val endpointOk=p.optBoolean("bridgeBilateralCompatible",false)&&
             l.optInt("count")>=FilSweepGeometry3250.MIN_CONTACTS&&
             rr.optInt("count")>=FilSweepGeometry3250.MIN_CONTACTS&&
-            lx<bx&&rx>bx&&abs(lx-bx)>=15.0&&abs(rx-bx)>=15.0&&dx.isFinite()&&dy.isFinite()
-        val qualified=geometryOk&&guardReady&&endpointOk&&dx<=3.0&&dy<=3.0
+            geometry.ordered
+        val qualified=geometryOk&&guardReady&&endpointOk&&geometry.comparable
         val audit=JSONObject().put("frames",JSONArray().put(a.index).put(h.index).put(b.index))
             .put("baselineMm",jsonNumber(span)).put("sigmaModelMm",jsonNumber(sigma))
             .put("imuDifferenceDeg",jsonNumber(imuDelta)).put("imuGatePassed",imuOk)
@@ -2863,11 +2866,15 @@ internal object Video3dEvidenceReconstructor3250 {
             .put("leftXYZ",grid.hits[0].size).put("rightXYZ",grid.hits[1].size)
             .put("leftTemporal",l).put("rightTemporal",rr)
             .put("bridgeCentral",bridge).put("endpointOk",endpointOk)
+            .put("paperDeltaAbsXFromBridgeMm",jsonNumber(abs(abs(lx-bx)-abs(rx-bx))))
+            .put("paperDeltaYmm",jsonNumber(abs(ly-ry)))
+            .put("boxRollDeg",jsonNumber(Math.toDegrees(boxRoll)))
             .put("deltaAbsXFromBridgeMm",jsonNumber(dx)).put("deltaYmm",jsonNumber(dy))
             .put("qualified",qualified)
             .put("status",when{
                 !geometryOk->"PAIR_GEOMETRY_OR_PAPER_CONTROL_FAILED"
                 !guardReady->"TEMPORAL_CAVITY_GEOMETRY_NOT_VERIFIED"
+                !boxRoll.isFinite()->"MISSING_FIL_BOX_AXIS"
                 !endpointOk->"PAIR_ENDPOINT_SUPPORT_INSUFFICIENT"
                 !qualified->"PAIR_TEMPORAL_XY_NOT_COMPARABLE"
                 else->"PAIR_QUALIFIED"
@@ -3378,6 +3385,7 @@ internal object Video3dEvidenceReconstructor3250 {
                     {-pairBaseline(it.first,it.second)}))
                 if(candidate!=null)trialPairs.add(candidate)
             }
+            val boxRoll=FilSweepGeometry3250.boxRoll(evidenceMask3250.fittedFilContours3250)
             val trials=ArrayList<GridPairTrial3250>()
             for((aa,bb) in trialPairs){
                 val hh=if(aa.index==first.index&&bb.index==last.index)mid
@@ -3385,7 +3393,7 @@ internal object Video3dEvidenceReconstructor3250 {
                         .minByOrNull{abs(it.index-(aa.index+bb.index)/2.0)}?:continue
                 trials.add(gridPairTrial3250(aa,bb,hh,raw,edge,temporalMask3250,evidenceMask3250,
                     crossesUsedInPose3250,imuDifference3250(aa,bb),imu3250?.realtimeCamera==true,
-                    temporalGuardReady3250))
+                    temporalGuardReady3250,boxRoll))
             }
             val originalGridTrial=trials.first()
             val rank=compareBy<GridPairTrial3250>(
@@ -3409,7 +3417,10 @@ internal object Video3dEvidenceReconstructor3250 {
                 .put("trialCount",trials.size).put("maximumTrials",5)
                 .put("minimumBaselineMm",MIN_BASELINE_FOR_METRIC_MM)
                 .put("maximumSigmaModelMm",MAX_DEPTH_SIGMA_MM)
-                .put("maximumDeltaAbsXFromBridgeMm",3.0).put("maximumDeltaYmm",3.0)
+                .put("comparisonAxis","FRAME00_FIL_BOX_CENTERS")
+                .put("boxRollDeg",jsonNumber(Math.toDegrees(boxRoll)))
+                .put("maximumDeltaAbsXFromBridgeMm",FilSweepGeometry3250.MAX_PAIR_DELTA_MM)
+                .put("maximumDeltaYmm",FilSweepGeometry3250.MAX_PAIR_DELTA_MM)
                 .put("localXYRadiusMm",5.0).put("filContactLinkMm",FilSweepGeometry3250.LINK_MM)
                 .put("mechanicalAngleUsed",false)
                 .put("angleUsedForPairRanking",false).put("frame00Excluded",true)

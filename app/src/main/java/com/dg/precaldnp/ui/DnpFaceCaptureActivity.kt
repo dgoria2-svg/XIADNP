@@ -3,7 +3,6 @@ package com.dg.precaldnp.ui
 import com.dg.precaldnp.analytics.PrecalAnalytics3250
 
 import android.Manifest
-import org.json.JSONObject
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
@@ -101,14 +100,6 @@ class DnpFaceCaptureActivity : ComponentActivity() {
     private lateinit var finalFilUri3250: Uri
     private var frontalPrior3250: com.dg.precaldnp.model.PrecalFrontalPrior3250? = null
     private lateinit var orderId3250: String
-    private val near3250 by lazy {
-        FacePoseReview3250.enabled(this) && intent.hasExtra(NearPair3250.FAR)
-    }
-    private val pairId3250 by lazy {
-        intent.getStringExtra(NearPair3250.PAIR) ?: java.util.UUID.randomUUID().toString()
-    }
-    private val gravity3250 = NearGravity3250()
-    private var pitchAnchor3250 = Float.NaN
     private var officialPrecalA3250=Double.NaN
     private var officialPrecalB3250=Double.NaN
     private var officialPrecalDiag3250=Double.NaN
@@ -290,15 +281,6 @@ class DnpFaceCaptureActivity : ComponentActivity() {
                 android.widget.LinearLayout.LayoutParams.MATCH_PARENT,
                 android.widget.LinearLayout.LayoutParams.WRAP_CONTENT))
 
-        if (near3250) {
-            eyePresenceMode3250 = EyePresence3250.valueOf(requireNotNull(intent.getStringExtra(NearPair3250.EYES)))
-            eyeSelectorTitle3250.visibility = View.GONE
-            presenceRow3250.visibility = View.GONE
-            eyeSelectorKey3250.visibility = View.GONE
-            findViewById<TextView>(R.id.tvHintDnp).setText(R.string.near_camera_hint)
-        }
-        if (near3250) findViewById<View>(R.id.btnBackDnp).setOnClickListener { finish() }
-
         previewView.implementationMode = PreviewView.ImplementationMode.COMPATIBLE
 
         layoutProcessing.bringToFront()
@@ -336,7 +318,7 @@ class DnpFaceCaptureActivity : ComponentActivity() {
         }
 
         if (filUri == null || finalFilUri == null || orderId.isNullOrBlank() ||
-            (!near3250 && shapeTrace == null) || (near3250 && frontalPrior3250 == null)) {
+            shapeTrace == null) {
             Toast.makeText(this, getString(R.string.errors_dnp_missing_inputs), Toast.LENGTH_LONG).show()
             finish()
             return
@@ -406,7 +388,7 @@ class DnpFaceCaptureActivity : ComponentActivity() {
                     "V=${"%.2f".format(filOdMm3250.vboxFromPts)}"
         )
         irisEngine3250 = try {
-            IrisDnpLandmarker3250(this, collectNear3250 = FacePoseReview3250.enabled(this)).also {
+            IrisDnpLandmarker3250(this).also {
                 Log.i(TAG, "DNP_IRIS_ENGINE_INIT3250 status=OK mode=IMAGE")
             }
         } catch (t3250: Throwable) {
@@ -443,7 +425,6 @@ class DnpFaceCaptureActivity : ComponentActivity() {
     }
 
     override fun onStop() {
-        gravity3250.stop()
         faceVideo3dTorch3250.cancel3250("activity_stop")
         faceVideo3dEndCallback3250?.let { previewView.removeCallbacks(it) }
         faceVideo3dEndCallback3250=null
@@ -632,17 +613,8 @@ class DnpFaceCaptureActivity : ComponentActivity() {
                     )
 
                 logCamera2ControlAudit3250(camera)
-                if (FacePoseReview3250.enabled(this)) runCatching {
-                    val info = Camera2CameraInfo.from(requireNotNull(camera).cameraInfo)
-                    if (info.getCameraCharacteristic(CameraCharacteristics.SENSOR_INFO_TIMESTAMP_SOURCE) ==
-                        CameraCharacteristics.SENSOR_INFO_TIMESTAMP_SOURCE_REALTIME) {
-                        gravity3250.start(this,rotation)
-                    }
-                }.onFailure { Log.w(TAG,"No synchronized gravity for Face",it) }
-
                 // orden de Z por las dudas post-bind
                 overlay.bringToFront()
-                if (near3250) findViewById<View>(R.id.btnBackDnp).bringToFront()
                 layoutProcessing.bringToFront()
                 showProcessing(false)
 
@@ -1212,7 +1184,7 @@ class DnpFaceCaptureActivity : ComponentActivity() {
             !depth3250.matrixRollDeg3250.isFinite() ||
             kotlin.math.abs(depth3250.matrixYawDeg3250)>DNP_AUTO_MAX_YAW_DEG_3250 ||
             kotlin.math.abs(depth3250.matrixPitchDeg3250)>
-                (if(near3250) NearPair3250.MAX_NEAR_PITCH else DNP_AUTO_MAX_PITCH_DEG_3250) ||
+                DNP_AUTO_MAX_PITCH_DEG_3250 ||
             kotlin.math.abs(depth3250.matrixRollDeg3250)>DNP_AUTO_MAX_ROLL_DEG_3250 ||
             fw3250<=0 || fh3250<=0 || snap3250.previewWidth<=0 || snap3250.previewHeight<=0)
             return false
@@ -1296,10 +1268,7 @@ class DnpFaceCaptureActivity : ComponentActivity() {
                     kotlin.math.abs(current3250[1]-anchor3250[1]))
             val scaleChange3250=if(anchor3250==null || anchor3250[2]<=0f)
                 Float.POSITIVE_INFINITY else kotlin.math.abs(current3250[2]/anchor3250[2]-1f)
-            val pitch = landmark3250.faceDepthAudit3250?.matrixPitchDeg3250 ?: Float.NaN
-            val pitchMoved = near3250 && (!pitchAnchor3250.isFinite() ||
-                kotlin.math.abs(pitch - pitchAnchor3250) > NearPair3250.PITCH_DRIFT)
-            if(pitchMoved || autoStableSince3250<0L || gap3250>DNP_AUTO_MAX_PROBE_GAP_MS_3250 ||
+            if(autoStableSince3250<0L || gap3250>DNP_AUTO_MAX_PROBE_GAP_MS_3250 ||
                 drift3250>DNP_AUTO_MAX_MIDPOINT_DRIFT_3250 ||
                 scaleChange3250>DNP_AUTO_MAX_IRIS_SPAN_CHANGE_3250) {
                 if(autoPendingStart3250!=null) {
@@ -1308,7 +1277,6 @@ class DnpFaceCaptureActivity : ComponentActivity() {
                 }
                 autoStableSince3250=timestampMs3250
                 autoAnchor3250=current3250
-                pitchAnchor3250=pitch
             }
             autoLastAligned3250=true
             Log.d(TAG,"DNP_AUTO_MOTION3250 midpointDrift=$drift3250 irisSpanChange=$scaleChange3250")
@@ -1423,7 +1391,7 @@ class DnpFaceCaptureActivity : ComponentActivity() {
                                             }
                                         } else {
                                             faceVideo3dReadyForStill3250=true
-                                            if(!hasCaptureHintForAuto3250() || (near3250 && !autoGateFresh3250())) {
+                                            if(!hasCaptureHintForAuto3250()) {
                                                 // No second exposure during head drift.
                                                 // Keep the light-acquired evidence and
                                                 // resume the normal auto-capture gate.
@@ -1512,7 +1480,6 @@ class DnpFaceCaptureActivity : ComponentActivity() {
 
         var selectedFullPhoto3250: com.dg.precaldnp.vision.FullPhotoScale3250.Frame3250? = null
 
-        var selectedUp3250: DoubleArray? = null
         startTorchFillForDnpShot3250 {
             DnpBurstOrchestrator3250.run3250(
                 ctx = this,
@@ -1541,7 +1508,6 @@ class DnpFaceCaptureActivity : ComponentActivity() {
                 },
                 onSelectedFullPhoto3250 = {
                     selectedFullPhoto3250 = it
-                    selectedUp3250 = it?.timestamp3250?.let(gravity3250::nearest)
                 },
 
                 measure = { u ->
@@ -1621,50 +1587,11 @@ class DnpFaceCaptureActivity : ComponentActivity() {
                     showProcessing(false)
 
                     val out = res.bestOut
-                    val sample = if (FacePoseReview3250.enabled(this) && out?.nearBox3250 != null) runCatching {
-                        val pose = out.stillPose3250
-                        NearPair3250.sample(pairId3250,java.util.UUID.randomUUID().toString(),
-                            JSONObject(requireNotNull(out.nearBox3250)),
-                            pose?.matrixYawDeg3250?.toDouble() ?: Double.NaN,
-                            pose?.matrixPitchDeg3250?.toDouble() ?: Double.NaN,
-                            pose?.matrixRollDeg3250?.toDouble() ?: Double.NaN,
-                            selectedUp3250)
-                    }.getOrNull() else null
-                    val attempt = if (near3250 && sample != null) runCatching {
-                        NearPair3250.compare(JSONObject(requireNotNull(this@DnpFaceCaptureActivity.intent.getStringExtra(NearPair3250.FAR))),sample)
-                    } else null
-                    val comparison = attempt?.getOrNull()
                     faceVideo3dPendingExport3250?.let { session3250 ->
                         faceVideo3dPendingExport3250=null
                         session3250.facePhotoAnchor3250=out?.faceVideoPhotoAnchor3250
                         session3250.faceC3250=out?.faceC3250
-                        if (FacePoseReview3250.enabled(this)) {
-                            session3250.pairedCapture3250 = JSONObject().put("pairId",pairId3250)
-                                .put("phase",if (near3250) "NEAR" else "FAR")
-                                .put("sample",sample ?: JSONObject.NULL)
-                                .put("status",when {
-                                    sample == null -> "NO_FACE_SAMPLE"
-                                    !near3250 && !NearPair3250.usableFar(sample) -> "NO_FAR_POSE_OR_SCALE"
-                                    !near3250 -> "FAR_READY"
-                                    comparison != null -> "REGISTERED"
-                                    else -> attempt?.exceptionOrNull()?.message ?: "REGISTRATION_FAILED"
-                                })
-                                .put("comparison",comparison ?: JSONObject.NULL).toString()
-                        }
                         Video3dControlledWindow3250.exportAsync3250(this,session3250)
-                    }
-                    if (near3250) {
-                        // No second ResultsActivity, trial registration, order or export.
-                        cleanupNear3250(res.cleanupOnExit)
-                        if (!isFinishing && !isDestroyed) {
-                            if (comparison != null) {
-                                setResult(RESULT_OK,Intent().putExtra(NearPair3250.RESULT,comparison.toString()))
-                            } else {
-                                Toast.makeText(this,R.string.near_retry,Toast.LENGTH_LONG).show()
-                            }
-                            finish()
-                        }
-                        return@runOnUiThread
                     }
                     if (out == null) {
                         PrecalAnalytics3250.track3250(this, "dnp_medicion_fallida", "dnp", "fallo", "sin_resultado",
@@ -1730,16 +1657,6 @@ class DnpFaceCaptureActivity : ComponentActivity() {
                     val intent = Intent(this, ResultsActivity::class.java).apply {
                         addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                         putExtra(ResultsActivity.KEY_RESULT, result)
-                        if (sample != null && NearPair3250.usableFar(sample) && frontalPrior3250 != null) {
-                            // Retain only the inputs of this shot. ShapeTrace is not used by the Face fit.
-                            val inputs = Bundle(requireNotNull(this@DnpFaceCaptureActivity.intent.extras)).apply {
-                                remove(EXTRA_SHAPE_TRACE)
-                                putString(NearPair3250.PAIR,pairId3250)
-                                putString(NearPair3250.EYES,eyePresenceMode3250.name)
-                            }
-                            putExtra(NearPair3250.INPUTS,inputs)
-                            putExtra(NearPair3250.FAR,sample.toString())
-                        }
                         putExtra(ResultsActivity.EXTRA_SWEEP_TOKEN, frontalPrior3250?.workmatchPanoramaToken3250)
                         putExtra(ResultsActivity.EXTRA_SWEEP_VALUES,out.sweepValues3250)
                         putExtra(ResultsActivity.KEY_IMAGE_URI, out.originalUriStr)
@@ -1769,18 +1686,6 @@ class DnpFaceCaptureActivity : ComponentActivity() {
                         android.os.SystemClock.elapsedRealtime() - dnpCaptureStartMs3250)
                     startActivity(intent)
                     finish()
-                }
-            }
-        }
-    }
-
-    private fun cleanupNear3250(tokens: List<String>) {
-        tokens.forEach { token ->
-            runCatching {
-                when {
-                    token.startsWith("content:") -> contentResolver.delete(Uri.parse(token),null,null)
-                    token.startsWith("file:") -> Uri.parse(token).path?.let { java.io.File(it).delete() }
-                    else -> java.io.File(token).delete()
                 }
             }
         }

@@ -12,6 +12,52 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk=[33])
 class FaceSweepC3250Test {
+    private fun contour(cx:Double, roll:Double):List<FloatArray> = List(80) { i ->
+        val a = i * Math.PI / 40
+        val x = cx + 24*kotlin.math.cos(a)
+        val y = 17*kotlin.math.sin(a)
+        floatArrayOf((280+x*kotlin.math.cos(roll)-y*kotlin.math.sin(roll)).toFloat(),
+            (125+x*kotlin.math.sin(roll)+y*kotlin.math.cos(roll)).toFloat())
+    }
+
+    @Test fun sameEndpointsStayComparableWhenFrameTurnsOnPaper(){
+        for(deg in listOf(-7.2,0.0,3.3,8.0)){
+            val phi = Math.toRadians(deg)
+            val roll = FilSweepGeometry3250.boxRoll(listOf(contour(-34.0,phi),contour(34.0,phi)))
+            assertEquals(phi,roll,1e-6)
+            fun observed(x:Double,y:Double) = FilSweepGeometry3250.inFrame(roll,
+                x*kotlin.math.cos(phi)-y*kotlin.math.sin(phi),
+                x*kotlin.math.sin(phi)+y*kotlin.math.cos(phi),-6.0)
+            val pair=FilSweepGeometry3250.PairGeometry(observed(-57.0,-4.0),observed(58.0,-2.0))
+            assertTrue(pair.comparable)
+            assertEquals(1.0,pair.deltaX,1e-4)
+            assertEquals(2.0,pair.deltaY,1e-4)
+            assertEquals(Math.toDegrees(kotlin.math.atan2(6.0,57.0)),pair.left.angleDeg,1e-5)
+            assertFalse(FilSweepGeometry3250.PairGeometry(pair.left,observed(58.0,0.0)).comparable)
+            assertFalse(FilSweepGeometry3250.PairGeometry(pair.left,observed(61.0,-4.0)).comparable)
+        }
+    }
+
+    @Test fun missingOrReversedFrameIsNotAnAxis(){
+        val left=contour(-34.0,0.0)
+        val right=contour(34.0,0.0)
+        for (bad in listOf(listOf(left),listOf(left,left),listOf(right,left))) {
+            val angle=FilSweepGeometry3250.boxRoll(bad)
+            assertTrue(angle.isNaN())
+            assertTrue(FilSweepGeometry3250.inFrame(angle,57.0,0.0,-5.0).angleDeg.isNaN())
+        }
+    }
+
+    @Test fun observedDecemberPairPassesInBoxCoordinates(){
+        val roll=Math.toRadians(-3.1472)
+        val pair=FilSweepGeometry3250.PairGeometry(
+            FilSweepGeometry3250.inFrame(roll,-53.86-3.51,126.61-129.44,-9.92+3.91),
+            FilSweepGeometry3250.inFrame(roll,61.06-3.51,122.67-129.44,-10.82+3.91))
+        assertTrue(pair.comparable)
+        assertEquals(2.38,pair.deltaY,0.02)
+        assertEquals(6.41,(pair.left.angleDeg+pair.right.angleDeg)/2.0,0.02)
+    }
+
     private fun group(side:Int,x:Double,z:Double):JSONObject {
         val points=JSONArray()
         for(i in -1..1)points.put(JSONObject().put("side",side)

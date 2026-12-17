@@ -56,15 +56,13 @@ data class DnpMeasurementResult3250(
     // Mean-5 audit and native centers share the exact same native-index pairing.
     val irisCentralPointsGlobal3250: List<PointF> = emptyList(),
     val irisCentralIndices3250: List<Int> = emptyList(),
-    val irisMean5PointsGlobal3250: List<PointF> = emptyList(),
-    val nearPoints3250: Map<Int, DoubleArray> = emptyMap()
+    val irisMean5PointsGlobal3250: List<PointF> = emptyList()
 )
 
 class IrisDnpLandmarker3250(
     context: Context,
     private val pxPerMm3250: Float? = null,
-    private val runningMode3250: RunningMode = RunningMode.IMAGE,
-    private val collectNear3250: Boolean = false
+    private val runningMode3250: RunningMode = RunningMode.IMAGE
 ) : Closeable {
 
     companion object {
@@ -711,11 +709,6 @@ class IrisDnpLandmarker3250(
 
         return DnpMeasurementResult3250(
             irisMean5PointsGlobal3250 = mean5Points3250,
-            nearPoints3250 = if (collectNear3250 && runningMode3250 == RunningMode.IMAGE)
-                NearAnatomy3250.sampled.associateWith { id ->
-                    val p = landmarks[id]
-                    doubleArrayOf((p.x()*w).toDouble(), (p.y()*h).toDouble(), (p.z()*w).toDouble())
-                } else emptyMap(),
             irisCentralPointsGlobal3250 = centralPoints3250,
             irisCentralIndices3250 = centralIndices3250,
             leftIrisCenterPx = leftIrisPx,

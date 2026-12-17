@@ -29,7 +29,7 @@ internal object WorkMaskPrecalMatch3250 {
         val faceC3250:FaceCRecord3250?=null,
         val nasalDepthOdMm3250:Double=Double.NaN,val nasalDepthOiMm3250:Double=Double.NaN,
         val faceVideoPhotoAnchor3250:FaceVideoPhotoAnchor3250.Reference?=null,
-        val nearBox3250:String?=null,val sweepValues3250:String?=null,
+        val sweepValues3250:String?=null,
         val flatFilGapMm3250:Double)
     private data class Template3250(val samples:List<WorkMaskPrecalGeometry3250.Sample3250>,
         val fils:List<List<PointF>>,val centers:List<PointF>,
@@ -556,23 +556,6 @@ internal object WorkMaskPrecalMatch3250 {
                 FaceCRecord3250(pending.toString(),deferred=::render)
             } else render()
         }.onFailure {Log.w(TAG,"FACE_C_UNAVAILABLE activePoseUnchanged=true",it)}.getOrNull() else null
-        val nearBox = if (FacePoseReview3250.enabled(ctx)) runCatching {
-            val anatomy = com.dg.precaldnp.vision.NearAnatomy3250.observation(
-                iris.nearPoints3250, pm.pupilOdForRoi.x < pm.pupilOiForRoi.x, pm.odOkReal, pm.oiOkReal)
-            // A cascade detection or the other eye's ROI seed must never
-            // promote an unvalidated MediaPipe iris to a paired observation.
-            fun verifyIris(eye: String, pupil: PointF) {
-                val xyz = anatomy.optJSONArray(eye) ?: return
-                require(xyz.getDouble(0) == pupil.x.toDouble() &&
-                    xyz.getDouble(1) == pupil.y.toDouble()) { "UNVERIFIED_IRIS" }
-            }
-            verifyIris("OD",pm.pupilOdDet)
-            verifyIris("OI",pm.pupilOiDet)
-            NearPair3250.captureBox(frame,metricAccepted,fit.accepted,fit.reason) {
-                NearPair3250.placement(frame,odGlobal,oiGlobal,pm.pupilOdDet,pm.pupilOiDet,
-                    pm.odOkReal,pm.oiOkReal)
-            }.put("anatomy",anatomy).toString()
-        }.onFailure { Log.w(TAG,"NEAR_OBSERVATION_UNAVAILABLE",it) }.getOrNull() else null
         // Results never depends on generating a comparison overlay or on ZIP success.
         val values=org.json.JSONObject().apply {
             put("odSourceIndex",odSourceIndex)
@@ -584,7 +567,7 @@ internal object WorkMaskPrecalMatch3250 {
         }.toString()
         return Result3250(metrics,annotated,metricAccepted,finalReason,manualSnapshot,
             vertex.odMm3250,vertex.oiMm3250,recordC,
-            nasalDepth3250.first,nasalDepth3250.second,videoAnchor3250,nearBox,values,
+            nasalDepth3250.first,nasalDepth3250.second,videoAnchor3250,values,
             // This is the normalized Precal spacing, before projection or Face scaling.
             flatFilGapMm3250=prior.bridgeGapMm3250.toDouble())
     }
