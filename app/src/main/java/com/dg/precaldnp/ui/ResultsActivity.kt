@@ -1,6 +1,5 @@
 package com.dg.precaldnp.ui
 
-import android.app.AlertDialog
 import org.json.JSONObject
 import android.content.ClipData
 import android.content.Intent
@@ -64,24 +63,6 @@ class ResultsActivity : ComponentActivity() {
     private lateinit var btnLab3250: Button
     private var manualSessionPath3250: String? = null
     private var automaticBaseResult3250: MeasurementResult? = null
-    private var farReference3250: String? = null
-    private var comparison3250: String? = null
-    private val nearLauncher3250 =
-        registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { response ->
-            if (response.resultCode != RESULT_OK) return@registerForActivityResult
-            val raw = response.data?.getStringExtra(NearPair3250.RESULT) ?: return@registerForActivityResult
-            val valid = runCatching {
-                val far = JSONObject(requireNotNull(farReference3250))
-                val received = JSONObject(raw)
-                require(received.getJSONObject("far").getString("shotId") == far.getString("shotId"))
-                NearPair3250.compare(far,received.getJSONObject("near")).toString()
-            }.getOrNull()
-            if (valid != null) {
-                comparison3250 = valid
-                showNear3250()
-            } else Toast.makeText(this,R.string.near_retry,Toast.LENGTH_LONG).show()
-        }
-
     private val manualEditLauncher3250 =
         registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { response3250 ->
             if (response3250.resultCode != RESULT_OK) return@registerForActivityResult
@@ -107,18 +88,6 @@ class ResultsActivity : ComponentActivity() {
             val updatedUri3250 = parseUriForView(uriText3250)
             if (updatedUri3250 == null) return@registerForActivityResult
             result = corrected3250
-            if (farReference3250 != null) {
-                // A manual BOX edit updates scale and control. Keep the far face landmarks.
-                farReference3250 = runCatching {
-                    val box = JSONObject(requireNotNull(data3250.getStringExtra(NearPair3250.EDIT)))
-                    JSONObject(requireNotNull(farReference3250)).put("box",box)
-                        .put("manualBox",true).toString()
-                }.getOrNull()
-                if (comparison3250 != null)
-                    Toast.makeText(this,R.string.near_box_changed,Toast.LENGTH_LONG).show()
-                comparison3250 = null
-                showNear3250()
-            }
             PrecalAnalytics3250.track3250(this, "dnp_ajuste_aplicado", "dnp", "ok")
             data3250.getStringExtra(ManualBoxActivity3250.EXTRA_FINAL_SESSION_3250)?.let {
                 manualSessionPath3250=it
@@ -199,13 +168,6 @@ class ResultsActivity : ComponentActivity() {
             rawExtra = rawExtra,
             dbgExtra = dbgExtra
         )
-
-        if (FacePoseReview3250.enabled(this) && result != null) {
-            farReference3250 = if (savedInstanceState == null) intent.getStringExtra(NearPair3250.FAR)
-                else savedInstanceState.getString(NearPair3250.FAR)
-            comparison3250 = savedInstanceState?.getString(NearPair3250.RESULT)
-            showNear3250()
-        }
 
         if (result != null) {
             val trial3250 = PrecalTrialUsage3250.registerVisibleResult3250(
@@ -449,8 +411,6 @@ class ResultsActivity : ComponentActivity() {
         result?.let { outState.putParcelable(STATE_RESULT, it) }
         automaticBaseResult3250?.let { outState.putParcelable(STATE_AUTO_BASE_3250, it) }
         outState.putString(STATE_MANUAL_SESSION_3250,manualSessionPath3250)
-        outState.putString(NearPair3250.FAR,farReference3250)
-        outState.putString(NearPair3250.RESULT,comparison3250)
     }
 
     private fun bindUi(imgUri: Uri?, rawExtra: String?, dbgExtra: String?) {
@@ -591,45 +551,6 @@ class ResultsActivity : ComponentActivity() {
         }
     }
 
-    private fun showNear3250() {
-        val action = findViewById<Button>(R.id.btnNear3250)
-        val panel = findViewById<View>(R.id.nearValues3250)
-        val inputs = intent.getBundleExtra(NearPair3250.INPUTS)
-        val reference = farReference3250
-        panel.visibility = View.GONE
-        action.visibility = View.GONE
-        if (reference == null || inputs == null) return
-        action.visibility = View.VISIBLE
-        action.setText(if (comparison3250 == null) R.string.near_start else R.string.near_repeat)
-        action.setOnClickListener {
-            AlertDialog.Builder(this)
-                .setTitle(R.string.near_title)
-                .setMessage(R.string.near_instructions)
-                .setNegativeButton(android.R.string.cancel,null)
-                .setPositiveButton(R.string.near_open) { _, _ ->
-                    nearLauncher3250.launch(Intent(this,DnpFaceCaptureActivity::class.java)
-                        .putExtras(inputs).putExtra(NearPair3250.FAR,reference)
-                        .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION))
-                }.show()
-        }
-        val data = comparison3250?.let { JSONObject(it) } ?: return
-        val locale = resources.configuration.locales[0]
-        fun fmt(number: Double?): String = if (number != null && number.isFinite())
-            String.format(locale,"%+.2f",number) else "—"
-        fun row(id: Int, label: Int, key: String) {
-            val view = findViewById<View>(id)
-            view.findViewById<TextView>(R.id.tvRowLabel).setText(label)
-            view.findViewById<TextView>(R.id.tvRowOd).text = fmt(data.optJSONObject("OD")?.optDouble(key))
-            view.findViewById<TextView>(R.id.tvRowOi).text = fmt(data.optJSONObject("OI")?.optDouble(key))
-        }
-        row(R.id.nearDown3250,R.string.near_down,"downMm")
-        row(R.id.nearNasal3250,R.string.near_nasal,"nasalMm")
-        val tilt = data.optDouble("headDownDeltaDeg",Double.NaN)
-        val value = if (tilt.isFinite()) fmt(tilt) + "°" else getString(R.string.results_bridge_unavailable)
-        findViewById<TextView>(R.id.nearHead3250).text = getString(R.string.near_head,value)
-        panel.visibility = View.VISIBLE
-    }
-
     private val sweep3250 by lazy {
         SweepResult3250(this, intent.getStringExtra(EXTRA_SWEEP_TOKEN)) { showSweep3250() }
     }
@@ -646,7 +567,6 @@ class ResultsActivity : ComponentActivity() {
 
     private fun showSweep3250() {
         val r = automaticBaseResult3250 ?: return
-        // The winning far shot owns this result, including after a near capture.
         // Only a pending Precal writer requires the token-bound listener.
         val snapshot = intent.getStringExtra(EXTRA_SWEEP_VALUES)?.let { JSONObject(it) }
         val panorama = if(snapshot?.has("sweepC")!=true)

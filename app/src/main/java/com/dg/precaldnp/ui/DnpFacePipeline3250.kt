@@ -76,8 +76,6 @@ object DnpFacePipeline3250 {
         val zResearchCapture3250: String = "",
         val zResearchMetrics3250: String = "",
         val faceVideoPhotoAnchor3250: FaceVideoPhotoAnchor3250.Reference? = null,
-        val nearBox3250: String? = null,
-        val stillPose3250: com.dg.precaldnp.vision.FaceDepthAudit3250? = null,
         val sweepValues3250: String? = null,
         val flatFilGapMm3250: Double = Double.NaN
     )
@@ -130,7 +128,6 @@ object DnpFacePipeline3250 {
         val irisMean5PointsGlobal3250: List<PointF> = emptyList(),
         val irisCentralPointsGlobal3250: List<PointF> = emptyList(),
         val irisCentralIndices3250: List<Int> = emptyList(),
-        val nearPoints3250: Map<Int, DoubleArray> = emptyMap()
     )
     data class GlobalPupilFrame3250(
         val originGlobal3250: PointF,
@@ -320,10 +317,8 @@ object DnpFacePipeline3250 {
                 finalAnnotatedUriStr3250 = result3250.annotated3250,
                 manualBoxSnapshotPath3250 = result3250.manualSnapshot3250,
                 faceC3250 = result3250.faceC3250,
-                nearBox3250 = result3250.nearBox3250,
                 sweepValues3250 = result3250.sweepValues3250,
                 flatFilGapMm3250 = result3250.flatFilGapMm3250,
-                stillPose3250 = iris.faceDepthAudit3250?.takeIf { it.matrixPoseValid3250 },
                 faceVideoPhotoAnchor3250 = result3250.faceVideoPhotoAnchor3250,
                 depthReadout3250 = com.dg.precaldnp.vision.PrecalDepthReadout3250.Result3250(
                     vertexCalculatedOdMm3250 = result3250.vertexCalculatedOdMm3250,
@@ -636,7 +631,6 @@ object DnpFacePipeline3250 {
                 irisMean5PointsGlobal3250 = irisRaw.irisMean5PointsGlobal3250,
                 irisCentralPointsGlobal3250 = irisRaw.irisCentralPointsGlobal3250,
                 irisCentralIndices3250 = irisRaw.irisCentralIndices3250,
-                nearPoints3250 = irisRaw.nearPoints3250
             )
         } else {
             IrisPack3250(

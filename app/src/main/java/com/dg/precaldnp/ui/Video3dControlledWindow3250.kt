@@ -361,13 +361,6 @@ internal class Video3dControlledWindow3250(private val stage3250: String) {
                                 FacePoseReview3250.precal(token,manifest3250,s3250.precalStaticFil3250?.depth)
                             }else s3250.faceC3250
                             FacePoseReview3250.append(zip3250,manifest3250,s3250.stage3250,record)
-                            s3250.pairedCapture3250?.let { audit ->
-                                val path="diagnostics/face_pair.json"
-                                zip3250.putNextEntry(ZipEntry(path))
-                                try { zip3250.write(audit.toByteArray(StandardCharsets.UTF_8)) }
-                                finally { zip3250.closeEntry() }
-                                manifest3250.put("facePairPath",path)
-                            }
                         }
                         val bytes3250=manifest3250.toString(2).toByteArray(StandardCharsets.UTF_8)
                         zip3250.putNextEntry(ZipEntry("manifest.json"))
@@ -484,7 +477,6 @@ internal class Video3dControlledWindow3250(private val stage3250: String) {
         @Volatile var precalFrontAudit3250:JSONObject?=null,
         @Volatile var faceC3250:FaceCRecord3250?=null,
         var freeLensDebug3250:Boolean=false,
-        @Volatile var pairedCapture3250:String?=null
     )
     data class PrecalRgbEvidenceMask3250(
         val pixels3250:ByteArray,
