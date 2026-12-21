@@ -224,7 +224,13 @@ class StillCaptureActivity : ComponentActivity() {
             precalVideo3dGuideComplete3250 -> "QUIETO"
             sweepLastTrack3250==0L -> "BUSCANDO A4"
             valid&&sweepMotion3250>=1f -> "QUIETO"
-            valid -> "DESLIZÁ DE LADO"
+            valid -> when(sweepReason3250) {
+                "MOVE_LEFT" -> "← IZQUIERDA"
+                "CENTER_FROM_LEFT" -> "CENTRO →"
+                "CENTER_FROM_RIGHT" -> "← CENTRO"
+                "MOVE_RIGHT" -> "DERECHA →"
+                else -> "QUIETO"
+            }
             !fresh -> "RECUPERÁ EL A4"
             sweepReason3250=="BOTH_ZONES_REQUIRED" -> "ENCUADRÁ AMBAS ZONAS"
             sweepReason3250=="VERTICAL_DRIFT" -> "NO SUBAS NI BAJES"
@@ -408,7 +414,7 @@ class StillCaptureActivity : ComponentActivity() {
         setupSweepUi3250()
 
         tvHint.text = getString(R.string.capture_precal_frame_sheet_free)
-        Log.i(TAG, "PRECAL_GUIDE_POLICY3250 revision=FIL_XY_SHARED_SWEEP_20MM " +
+        Log.i(TAG, "PRECAL_GUIDE_POLICY3250 revision=FIL_XY_SHARED_SWEEP_BILATERAL_25MM " +
             "nominalMm=$TARGET_CAPTURE_DISTANCE_MM3250 " +
             "roiHough=true autoshot=true manualFilOff=true manualSweep=true " +
             "photoGeometryGate=REQUIRED filOffShots=5 filOffDelayMs=180 "+
@@ -760,6 +766,9 @@ class StillCaptureActivity : ComponentActivity() {
                             if(!precalVideo3dGuideComplete3250) {
                                 precalVideo3dWindow3250.latestPrecalFrameForGuide3250()?.let { frame3250 ->
                                     precalLateralMotion3250.observe3250(frame3250)?.let { state3250 ->
+                                        if(state3250.keepFrame3250) {
+                                            precalVideo3dWindow3250.retainWaypoint3250(frame3250.sensorNs3250)
+                                        }
                                         publishPrecalLateralGuide3250(state3250,image3250,frame3250)
                                     }
                                 }
@@ -1028,7 +1037,7 @@ class StillCaptureActivity : ComponentActivity() {
         previewView.layoutParams=frontParams3250
         resetCaptureGuide3250(true)
         showProcessing(false)
-        tvHint.text = "FIL guardado. Centrá la hoja para iniciar el barrido."
+        tvHint.text = "FIL guardado. Centrá la hoja. Luego seguí las flechas hacia la izquierda, el centro y la derecha."
         previewView.post {
             if(!isFinishing && !isDestroyed && pendingFilForFront3250!=null)
                 startCamera() // rebind FRONT-only preview/FOV/analysis
@@ -1099,14 +1108,7 @@ class StillCaptureActivity : ComponentActivity() {
             sweepMotion3250=update3250.progress3250
             sweepTrackValid3250=update3250.geometricValid3250
             sweepReason3250=update3250.reason3250
-            tvHint.text=when{
-                update3250.geometricValid3250&&update3250.progress3250>=1f ->
-                    "Detené el desplazamiento. Mantené el teléfono quieto para confirmar."
-                update3250.geometricValid3250 ->
-                    "Deslizá 20 mm hacia un lado sin girar. Mantené visibles la demolens y el armazón. "+
-                        "%.0f %% del desplazamiento".format(update3250.progress3250*100)
-                else -> update3250.message3250
-            }
+            tvHint.text=update3250.message3250
             refreshSweep3250()
             val sensorToView3250=previewView.sensorToViewTransform
             if(sensorPoints3250!=null && sensorToView3250!=null) {
@@ -1202,7 +1204,7 @@ class StillCaptureActivity : ComponentActivity() {
                                         }
                                         resetCaptureGuide3250(true)
                                         tvHint.text=if(!lateralAudit3250.optBoolean("guidanceCompleted",false))
-                                            "Barrido incompleto. Deslizá 20 mm con la demolens y el armazón a la vista."
+                                            "Barrido incompleto. Repetí izquierda, centro y derecha con ambas zonas visibles."
                                             else "Captura incompleta: menos de 15 fotogramas reales"
                                         Log.w("VIDEO3D_CONTROL3250",
                                             "stage=PRECAL_SWEEP_NOT_ACCEPTED reason="+

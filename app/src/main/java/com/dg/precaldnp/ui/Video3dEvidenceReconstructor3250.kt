@@ -2856,6 +2856,7 @@ internal object Video3dEvidenceReconstructor3250 {
             geometry.ordered
         val qualified=geometryOk&&guardReady&&endpointOk&&geometry.comparable
         val audit=JSONObject().put("frames",JSONArray().put(a.index).put(h.index).put(b.index))
+            .put("cameraXmm",JSONArray().put(a.center[0]).put(h.center[0]).put(b.center[0]))
             .put("baselineMm",jsonNumber(span)).put("sigmaModelMm",jsonNumber(sigma))
             .put("imuDifferenceDeg",jsonNumber(imuDelta)).put("imuGatePassed",imuOk)
             .put("crossControl",cross).put("geometryOk",geometryOk)
@@ -2901,10 +2902,30 @@ internal object Video3dEvidenceReconstructor3250 {
         if(poses.any{it.index==0}||markerOnlyPoses3250.any{it.index==0})
             return out.put("status","PRECAL_FRAME_00_POLICY_VIOLATION")
         if(poses.size<3)return out.put("status","INSUFFICIENT_CALIBRATED_CAMERA_POSES")
-        var chosenA=poses[0];var chosenB=poses[1];var baseline=0.0
-        for(i in poses.indices)for(j in i+1 until poses.size) {
-            val span=pairBaseline(poses[i],poses[j])
-            if(span>baseline){baseline=span;chosenA=poses[i];chosenB=poses[j]}
+        // Only real, guide-approved samples can form the left / center / right triple.
+        val guide=session.precalGuidanceAudit3250
+        val validSensors=mutableSetOf<Long>()
+        val observations=guide?.optJSONArray("observations")
+        if(observations!=null) for(k in 0 until observations.length()) {
+            val row=observations.optJSONObject(k) ?: continue
+            if(row.optBoolean("valid")) validSensors.add(row.optLong("sensorTimeNs"))
+        }
+        val sweepPoses=poses.filter { session.frames3250[it.index].sensorNs3250 in validSensors }
+            .sortedBy { it.index }
+        fun centerFor(left:Pose,right:Pose):Pose? {
+            if(!PrecalBilateralSweep3250.spansCenter(left.center[0],right.center[0]))return null
+            return sweepPoses.filter { it.index>left.index && it.index<right.index &&
+                PrecalBilateralSweep3250.central(it.center[0]) }.minByOrNull { abs(it.center[0]) }
+        }
+        val bilateralPairs=sweepPoses.flatMap { left ->
+            sweepPoses.filter { right -> centerFor(left,right)!=null }.map { right -> left to right }
+        }
+        out.put("bilateralPairCount",bilateralPairs.size)
+        if(bilateralPairs.isEmpty())return out.put("status","NO_VALID_LEFT_CENTER_RIGHT_TRIPLE")
+        var chosenA=bilateralPairs.first().first;var chosenB=bilateralPairs.first().second;var baseline=0.0
+        for((left,right) in bilateralPairs) {
+            val span=pairBaseline(left,right)
+            if(span>baseline){baseline=span;chosenA=left;chosenB=right}
         }
         // Prefer an IMU-consistent real visual pair only if baseline stays comparable.
         val imu3250=session.imu3250
@@ -2923,8 +2944,7 @@ internal object Video3dEvidenceReconstructor3250 {
         val pairAudit3250=JSONArray()
         var alternativeBaseline3250=0.0
         var alternative3250:Pair<Pose,Pose>?=null
-        for(i in poses.indices)for(j in i+1 until poses.size){
-            val a=poses[i];val b=poses[j]
+        for((a,b) in bilateralPairs){
             val span=pairBaseline(a,b)
             val delta=imuDifference3250(a,b)
             pairAudit3250.put(JSONObject().put("a",a.index).put("b",b.index)
@@ -2972,8 +2992,7 @@ internal object Video3dEvidenceReconstructor3250 {
         writeJson(zip3250,imuPath3250,imuReport3250)
         out.put("imuPoseAuditPath",imuPath3250).put("imuPoseAudit",imuReport3250)
         val first=chosenA;val last=chosenB
-        val mid=poses.filter{it.index!=first.index&&it.index!=last.index}
-            .minByOrNull{abs(it.index-(first.index+last.index)/2.0)}
+        val mid=centerFor(first,last)
             ?:return out.put("status","NO_HOLD_OUT_POSE")
         val distance=(abs(first.center[2])+abs(last.center[2]))/2
         val focal=(first.k.fx3250+last.k.fx3250)/2
@@ -3366,31 +3385,19 @@ internal object Video3dEvidenceReconstructor3250 {
                 .put("temporalMaskImagePath",temporalMaskPath3250)
             // Keep the previously chosen triple for baseline / Face. Evaluate
             // at most four additional triples on the same PRECAL capture.
-            val orderedGridPoses=poses.sortedBy{it.index}
             val trialPairs=ArrayList<Pair<Pose,Pose>>()
             trialPairs.add(first to last)
-            val minFrame=orderedGridPoses.first().index
-            val maxFrame=orderedGridPoses.last().index
-            val frameSpan=(maxFrame-minFrame).toDouble()
-            // Approximately 01-08, 01-10, 03-10, 03-12 on a 01..14 sweep.
-            for((from,to) in listOf(0.0 to .54,0.0 to .69,.15 to .69,.15 to .85)){
-                val start=minFrame+from*frameSpan;val end=minFrame+to*frameSpan
-                val possible=orderedGridPoses.flatMap{aa->orderedGridPoses
-                    .filter{bb->bb.index>aa.index+1&&pairBaseline(aa,bb)>=MIN_BASELINE_FOR_METRIC_MM&&
-                        orderedGridPoses.any{hh->hh.index>aa.index&&hh.index<bb.index}}
-                    .map{bb->aa to bb}}
-                    .filter{pair->trialPairs.none{it.first.index==pair.first.index&&it.second.index==pair.second.index}}
-                val candidate=possible.minWithOrNull(compareBy<Pair<Pose,Pose>>(
-                    {abs(it.first.index-start)+abs(it.second.index-end)},
-                    {-pairBaseline(it.first,it.second)}))
-                if(candidate!=null)trialPairs.add(candidate)
-            }
+            // Prefer endpoints nearest -25/+25 mm, independent of capture speed and measured angle.
+            trialPairs.addAll(bilateralPairs.filterNot {
+                it.first.index==first.index && it.second.index==last.index
+            }.sortedBy {
+                abs(it.first.center[0]+PrecalBilateralSweep3250.TARGET)+
+                    abs(it.second.center[0]-PrecalBilateralSweep3250.TARGET)
+            }.take(4))
             val boxRoll=FilSweepGeometry3250.boxRoll(evidenceMask3250.fittedFilContours3250)
             val trials=ArrayList<GridPairTrial3250>()
             for((aa,bb) in trialPairs){
-                val hh=if(aa.index==first.index&&bb.index==last.index)mid
-                    else orderedGridPoses.filter{it.index>aa.index&&it.index<bb.index}
-                        .minByOrNull{abs(it.index-(aa.index+bb.index)/2.0)}?:continue
+                val hh=centerFor(aa,bb) ?: continue
                 trials.add(gridPairTrial3250(aa,bb,hh,raw,edge,temporalMask3250,evidenceMask3250,
                     crossesUsedInPose3250,imuDifference3250(aa,bb),imu3250?.realtimeCamera==true,
                     temporalGuardReady3250,boxRoll))
@@ -3413,7 +3420,9 @@ internal object Video3dEvidenceReconstructor3250 {
             val gridFirst=gridTrial.a;val gridLast=gridTrial.b;val gridMid=gridTrial.h
             val gridPairPath3250="diagnostics/precal_grid_pair_selection.json"
             val gridPairAudit3250=JSONObject()
-                .put("method","BOUNDED_REAL_THREE_VIEW_TRIALS_TEMPORAL_FIL_XY_MATCH")
+                .put("method","BILATERAL_A4_LEFT_CENTER_RIGHT_FIL_XY_MATCH")
+                .put("selectedCameraXmm",JSONArray().put(gridFirst.center[0])
+                    .put(gridMid.center[0]).put(gridLast.center[0]))
                 .put("trialCount",trials.size).put("maximumTrials",5)
                 .put("minimumBaselineMm",MIN_BASELINE_FOR_METRIC_MM)
                 .put("maximumSigmaModelMm",MAX_DEPTH_SIGMA_MM)

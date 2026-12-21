@@ -16,8 +16,8 @@ import kotlin.math.max
  */
 internal class PrecalLateralMotionGuide3250 {
     companion object {
-        const val TARGET_LATERAL_MM3250=20.0
-        const val MAX_WINDOW_MS3250=8000L
+        const val TARGET_LATERAL_MM3250=PrecalBilateralSweep3250.TARGET
+        const val MAX_WINDOW_MS3250=12000L
         private const val SAMPLE_INTERVAL_MS3250=120L
         private const val MAX_VERTICAL_MM3250=8.0
         private const val MAX_DEPTH_CHANGE_MM3250=18.0
@@ -30,7 +30,8 @@ internal class PrecalLateralMotionGuide3250 {
         val dxMm3250:Double,val dyMm3250:Double,val dzMm3250:Double,
         val rotationDeg3250:Double,
         val circlesValid3250:Boolean,val geometricValid3250:Boolean,
-        val completed3250:Boolean,val reason3250:String,val message3250:String
+        val completed3250:Boolean,val reason3250:String,val message3250:String,
+        val keepFrame3250:Boolean=false
     )
     private val lock3250=Any()
     private var active3250=false
@@ -39,7 +40,7 @@ internal class PrecalLateralMotionGuide3250 {
     private var origin3250:Video3dEvidenceReconstructor3250.PrecalGuideObservation3250?=null
     private var validPairs3250=0
     private var lost3250=0
-    private var consecutivePassed3250=0
+    private var sweep=PrecalBilateralSweep3250()
     private var reached3250=false
     private var maxValidX3250=0.0
     private var maxLeftMm3250=0.0
@@ -50,12 +51,12 @@ internal class PrecalLateralMotionGuide3250 {
         active3250=true
         previousTime3250=0L;previousSensor3250=0L
         origin3250=null
-        validPairs3250=0;lost3250=0;consecutivePassed3250=0
+        validPairs3250=0;lost3250=0;sweep=PrecalBilateralSweep3250()
         reached3250=false;maxValidX3250=0.0;maxLeftMm3250=0.0
         finalReason3250="WAIT_A4_POSE_OPTIONAL_LATERAL_CIRCLE"
         trace3250=JSONArray()
         Log.i(TAG3250,"phase=START stage=PRECAL targetMm=$TARGET_LATERAL_MM3250 "+
-            "windowMs=$MAX_WINDOW_MS3250 completion=EITHER_DIRECTION_SHORT_BASELINE_OR_TIMEOUT source=A4_PNP_OPTIONAL_HOUGH_LATERAL_CIRCLE "+
+            "windowMs=$MAX_WINDOW_MS3250 completion=LEFT_CENTER_RIGHT source=A4_PNP_OPTIONAL_HOUGH_LATERAL_CIRCLE "+
             "translateNotRotate=true officialFilUnchanged=true")
     }
 
@@ -82,19 +83,18 @@ internal class PrecalLateralMotionGuide3250 {
         }
         if(obs3250==null) {
             lost3250++
-            consecutivePassed3250=0
+            sweep.lost()
             finalReason3250="A4_POSE_MISSING"
             return@synchronized Update3250(null,null,
-                (kotlin.math.max(maxValidX3250,maxLeftMm3250)/
-                    TARGET_LATERAL_MM3250).coerceIn(0.0,1.0).toFloat(),
+                sweep.progress(),
                 0.0,0.0,0.0,0.0,false,false,false,finalReason3250,
                 "Precal 3D: mantené los cuatro cuadrados A4 visibles")
         }
         if(!obs3250.bothZonesVisible3250){
             lost3250++
-            consecutivePassed3250=0
+            sweep.lost()
             finalReason3250="BOTH_ZONES_REQUIRED"
-            return@synchronized Update3250(null,null,0f,0.0,0.0,0.0,0.0,false,false,false,
+            return@synchronized Update3250(null,null,sweep.progress(),0.0,0.0,0.0,0.0,false,false,false,
                 finalReason3250,"Mantené la demolens arriba y el armazón completo abajo, dentro del A4.")
         }
         validPairs3250++
@@ -105,47 +105,41 @@ internal class PrecalLateralMotionGuide3250 {
         val dy3250=obs3250.cameraCenterMm3250[1]-initial3250.cameraCenterMm3250[1]
         val dz3250=obs3250.cameraCenterMm3250[2]-initial3250.cameraCenterMm3250[2]
         val rot3250=rotationDifference3250(initial3250.rotation3250,obs3250.rotation3250)
-        val valid3250=abs(dy3250)<=MAX_VERTICAL_MM3250 &&
+        val valid3250=obs3250.cameraCenterMm3250[0].isFinite() && abs(dy3250)<=MAX_VERTICAL_MM3250 &&
             abs(dz3250)<=MAX_DEPTH_CHANGE_MM3250 &&
             rot3250<=MAX_CAMERA_ROT_DEG3250
         if(valid3250) {
             if(dx3250>maxValidX3250)maxValidX3250=dx3250
             if(-dx3250>maxLeftMm3250)maxLeftMm3250=-dx3250
         }
-        val oneSide3250=abs(dx3250)>=TARGET_LATERAL_MM3250
-        val reason3250=when {
+        val x=obs3250.cameraCenterMm3250[0]
+        sweep.observe(x,valid3250)
+        reached3250=sweep.done()
+        finalReason3250=when {
             !valid3250 && rot3250>MAX_CAMERA_ROT_DEG3250 -> "EXCESSIVE_CAMERA_ROTATION"
             !valid3250 && abs(dy3250)>MAX_VERTICAL_MM3250 -> "VERTICAL_DRIFT"
             !valid3250 -> "DISTANCE_DRIFT"
-            !oneSide3250 -> "SHORT_LATERAL_SWEEP_IN_PROGRESS"
-            else -> "SINGLE_SIDE_LATERAL_TARGET_MET"
+            else -> sweep.instruction(x)
         }
-        consecutivePassed3250=if(reason3250=="SINGLE_SIDE_LATERAL_TARGET_MET")
-            consecutivePassed3250+1 else 0
-        reached3250=consecutivePassed3250>=2 && validPairs3250>=4
-        finalReason3250=if(reached3250)"SHORT_LATERAL_BASELINE_CONFIRMED" else reason3250
-        val progress3250=(abs(dx3250)/
-            TARGET_LATERAL_MM3250).coerceIn(0.0,1.0).toFloat()
-        val hint3250=when(reason3250) {
-            "EXCESSIVE_CAMERA_ROTATION" -> "Reorientá el teléfono hacia el A4; movelo lateralmente"
-            "VERTICAL_DRIFT" -> "Barré de lado sin subir ni bajar el teléfono"
-            "DISTANCE_DRIFT" -> "Conservá la distancia inicial al A4"
-            else -> when {
-                reached3250 -> "Precal 3D: barrido corto verificado"
-                maxLeftMm3250>maxValidX3250 ->
-                    "Seguí a la izquierda: %.1f / %.0f mm".format(
-                        java.util.Locale.US,maxLeftMm3250,TARGET_LATERAL_MM3250)
-                else -> "Barrido corto lateral: %.1f / %.0f mm".format(
-                    java.util.Locale.US,maxValidX3250,TARGET_LATERAL_MM3250)
-            }
+        val progress3250=sweep.progress()
+        val hint3250=when(finalReason3250) {
+            "EXCESSIVE_CAMERA_ROTATION" -> "Volvé a orientar el teléfono hacia el A4."
+            "VERTICAL_DRIFT" -> "Mové el teléfono sin subir ni bajar."
+            "DISTANCE_DRIFT" -> "Conservá la distancia inicial al A4."
+            "MOVE_LEFT" -> "Deslizá el teléfono a la izquierda sin girarlo."
+            "CENTER_FROM_LEFT" -> "Volvé despacio al centro hacia la derecha."
+            "CENTER_FROM_RIGHT" -> "Pasaste el centro. Volvé despacio hacia la izquierda."
+            "MOVE_RIGHT" -> "Seguí a la derecha manteniendo ambas zonas visibles."
+            else -> "Mantené el teléfono quieto."
         }
         val result3250=Update3250(obs3250.leftCircle3250,obs3250.rightCircle3250,
             progress3250,dx3250,dy3250,dz3250,rot3250,
-            true,valid3250,reached3250,finalReason3250,hint3250)
+            true,valid3250,reached3250,finalReason3250,hint3250,sweep.keepFrame())
         trace3250.put(JSONObject()
             .put("sensorTimeNs",obs3250.frameSensorNs3250)
             .put("leftCirclePx",obs3250.leftCircle3250?.let{JSONArray().put(it.x).put(it.y)}?:JSONObject.NULL)
             .put("rightCirclePx",obs3250.rightCircle3250?.let{JSONArray().put(it.x).put(it.y)}?:JSONObject.NULL)
+            .put("cameraXmm",x).put("waypoint",sweep.keepFrame())
             .put("cameraDeltaXmm",dx3250).put("cameraDeltaYmm",dy3250)
             .put("cameraDeltaZmm",dz3250).put("rotationDeltaDeg",rot3250)
             .put("maxValidLeftMm",maxLeftMm3250).put("maxValidRightMm",maxValidX3250)
@@ -161,13 +155,15 @@ internal class PrecalLateralMotionGuide3250 {
         active3250=false
         JSONObject()
             .put("stage","PRECAL")
-            .put("mode","A4_PNP_SHORT_SINGLE_DIRECTION_LATERAL_SWEEP")
+            .put("mode",PrecalBilateralSweep3250.MODE)
             .put("lateralCirclesMandatory",false)
             .put("initialHeightSource","CENTRAL_100MM_CIRCLE_BEFORE_SWEEP")
             .put("centerCircleRequiredDuringSweep",false)
             .put("bothProjectedZonesRequired",true)
-            .put("requiredTransverseTranslationMm",TARGET_LATERAL_MM3250)
-            .put("eitherDirectionAccepted",true)
+            .put("requiredTransverseTranslationMm",2*TARGET_LATERAL_MM3250)
+            .put("targetPerSideMm",TARGET_LATERAL_MM3250)
+            .put("centerToleranceMm",PrecalBilateralSweep3250.CENTER)
+            .put("eitherDirectionAccepted",false)
             .put("maxWindowMs",MAX_WINDOW_MS3250)
             .put("pairedCirclePoseSamples",validPairs3250)
             .put("missingCircleOrPoseSamples",lost3250)
@@ -176,7 +172,7 @@ internal class PrecalLateralMotionGuide3250 {
             .put("maximumVerifiedRightTranslationMm",maxValidX3250)
             .put("maximumVerifiedLeftTranslationMm",maxLeftMm3250)
             .put("lastReason",finalReason3250)
-            .put("qualityGates","abs(dy)<=8mm;abs(dz)<=18mm;rotation<=20deg;one_offset_20mm;two_consecutive_passing_poses")
+            .put("qualityGates","abs(dy)<=8mm;abs(dz)<=18mm;rotation<=20deg;A4_X_left<=-25_twice;abs(X)<=5;right>=25_twice")
             .put("actualDepthZValidated",false)
             .put("opticalMeasurementAuthority",false)
             .put("observations",trace3250)

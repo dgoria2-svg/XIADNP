@@ -555,12 +555,20 @@ internal class Video3dControlledWindow3250(private val stage3250: String) {
     @Volatile private var running3250=false
     private var started3250=0L
     private val captured3250=ArrayList<Frame3250>(MAX_PRECAL_FRAMES3250)
+    private val waypoints3250=mutableSetOf<Long>()
+
+    fun retainWaypoint3250(sensorNs:Long) {
+        synchronized(lock3250) {
+            if(running3250 && captured3250.any { it.sensorNs3250==sensorNs })
+                waypoints3250.add(sensorNs)
+        }
+    }
     private val measurements3250=ArrayList<Landmark3250>(8)
 
     private val imuCapture3250=Video3dImuCapture3250()
     fun begin3250(context3250:Context?=null,realtimeCamera3250:Boolean=false):Boolean=synchronized(lock3250) {
         if(running3250)return@synchronized false
-        captured3250.clear();measurements3250.clear()
+        captured3250.clear();measurements3250.clear();waypoints3250.clear()
         started3250=SystemClock.uptimeMillis()
         if(stage3250=="PRECAL"&&context3250!=null)
             imuCapture3250.start(context3250,realtimeCamera3250)
@@ -734,10 +742,12 @@ internal class Video3dControlledWindow3250(private val stage3250: String) {
                     k3250.fx3250*kx3250,k3250.fy3250*ky3250,
                     k3250.cx3250*kx3250,k3250.cy3250*ky3250)
             }
-            // At 200 ms the old cap froze live guidance after 4.6 s of the 8 s window.
+            // Keep the bounded buffer live even when the full sweep takes longer than 24 frames.
             // Preserve startup, first usable view and both ends of the traversal.
             if(stage3250=="PRECAL" && captured3250.size>=MAX_PRECAL_FRAMES3250) {
-                val drop=(2 until captured3250.lastIndex).minByOrNull { i ->
+                val drop=(2 until captured3250.lastIndex)
+                    .filterNot { captured3250[it].sensorNs3250 in waypoints3250 }
+                    .minByOrNull { i ->
                     captured3250[i+1].uptimeMs3250-captured3250[i-1].uptimeMs3250
                 } ?: return
                 captured3250.removeAt(drop)
@@ -782,7 +792,7 @@ internal class Video3dControlledWindow3250(private val stage3250: String) {
         val result3250=Session3250(stage3250,started3250,end3250,
             captured3250.toList(),measurements3250.toList(),illuminationCompleted3250,
             imu3250=if(stage3250=="PRECAL")imuCapture3250.stop() else null)
-        captured3250.clear();measurements3250.clear()
+        captured3250.clear();measurements3250.clear();waypoints3250.clear()
         Log.i(TAG3250,"stage=STOP mode=$stage3250 elapsedMs=${end3250-started3250} "+
             "frames=${result3250.frames3250.size} landmarkSamples=${result3250.landmarks3250.size} "+
             "usable=${result3250.frames3250.size>=5} noSilentFallback=true "+
