@@ -4085,6 +4085,28 @@ internal object Video3dEvidenceReconstructor3250 {
                     "barCount","barMedianZmm","barMedianYmm","barIds","temporalStatus","metricAuthority"))
                     if(membership.has(key))info.put(key,membership.get(key))
                 experiment.put("filMembership",info)
+                // Independent 800-index reconstruction. Large per-index data stays in the ZIP.
+                val filSweepPath="diagnostics/precal_fil_3d_reconstruction.json"
+                val filSweep=try {
+                    if(!session.illuminationCompleted3250)
+                        JSONObject().put("status","TORCH_ILLUMINATION_INCOMPLETE")
+                    else PrecalFilSweep3d3250.evaluate(front,frontPose,allGray,allEdges,
+                        crossAdjustedPoses3250.orEmpty(),session.precalRgbEvidenceMask3250,
+                        paperOk,reconstruction.optDouble("gridPaperSeparationGateMm",Double.NaN))
+                } catch(e:Exception) {
+                    Log.e(TAG,"PRECAL_FIL_SWEEP_3D_FAILED",e)
+                    JSONObject().put("status","FIL_SWEEP_FAILED")
+                        .put("reason",e.message?:e.javaClass.simpleName)
+                }
+                writeJson(zip,filSweepPath,filSweep)
+                val filSweepSummary=JSONObject().put("auditPath",filSweepPath)
+                for(key in listOf("status","method","frames","observedRimCount",
+                    "coherentRimCount","minimumCoherentHeightMm","physicalThicknessVerified",
+                    "physicalBridge","bridgeOriginHeightMm","temporalSections","meanAngleDeg",
+                    "summedAngleDeg","paperControlPassed","metricAuthority"))
+                    if(filSweep.has(key))filSweepSummary.put(key,filSweep.get(key))
+                reconstruction.put("filSweep3d",filSweepSummary)
+                experiment.put("filSweep3d",filSweepSummary)
                 if(front!=null&&experiment.has("edges")){
                     val image=try {PrecalPanorama003250.overlay(allGray.first(),front,experiment)}
                     catch(e:Exception){
