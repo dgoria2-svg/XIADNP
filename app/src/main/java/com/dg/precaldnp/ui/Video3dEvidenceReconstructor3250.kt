@@ -1976,7 +1976,7 @@ internal object Video3dEvidenceReconstructor3250 {
                     val a=group?.optJSONArray("points")?:JSONArray()
                     return (0 until a.length()).map{a.optJSONObject(it)?.optInt("sourceTrackIndex",-1)?:-1}.toSet()
                 }
-                val nasal=idsOf(panorama.optJSONObject(if(side=="imageLeft")"bridgeLeftNasal"else "bridgeRightNasal"))
+                val nasal=idsOf(panorama.optJSONObject(if(side=="imageLeft")"bridgeLeftNasal" else "bridgeRightNasal"))
                 val middle=idsOf(panorama.optJSONObject("intermediateZControl")?.optJSONObject(side))
                 val x=rows.optDouble("extremeXpx",Double.NaN);val y=rows.optDouble("extremeYpx",Double.NaN)
                 if(x.isFinite()&&y.isFinite()){
@@ -2027,14 +2027,14 @@ internal object Video3dEvidenceReconstructor3250 {
                 val pts=g?.optJSONArray("points")?:return
                 for(i in 0 until pts.length()){
                     val id=pts.optJSONObject(i)?.optInt("sourceTrackIndex",-1)?:-1
-                    if(id>=0)roles[(if(side=="imageLeft")"GL"else "GR")+"%03d".format(id+1)]=color
+                    if(id>=0)roles[(if(side=="imageLeft")"GL" else "GR")+"%03d".format(id+1)]=color
                 }
             }
             for(side in listOf("imageLeft","imageRight")){
                 val left=side=="imageLeft"
                 add(side,panorama.optJSONObject("intermediateZControl")?.optJSONObject(side),Scalar(0.0,255.0,255.0))
-                add(side,panorama.optJSONObject(if(left)"bridgeLeftNasal"else "bridgeRightNasal"),Scalar(255.0,0.0,255.0))
-                add(side,panorama.optJSONObject(if(left)"leftTemporal"else "rightTemporal"),Scalar(0.0,255.0,0.0))
+                add(side,panorama.optJSONObject(if(left)"bridgeLeftNasal" else "bridgeRightNasal"),Scalar(255.0,0.0,255.0))
+                add(side,panorama.optJSONObject(if(left)"leftTemporal" else "rightTemporal"),Scalar(0.0,255.0,0.0))
             }
             for(i in 0 until rows.length()){
                 val row=rows.optJSONObject(i)?:continue
@@ -2285,7 +2285,7 @@ internal object Video3dEvidenceReconstructor3250 {
         // Intermediate upper-rim observations are diagnostic only. Do not
         // interpolate missing depth, enforce linearity or veto the panorama.
         fun middleControl(side:Int):JSONObject{
-            val name=if(side==0)"imageLeft"else "imageRight"
+            val name=if(side==0)"imageLeft" else "imageRight"
             val candidates=middleCandidates[side]
             val byId=candidates.associateBy{it.hit.sourceTrackIndex}
             val groups=contacts(candidates,name).supported
@@ -2832,7 +2832,7 @@ internal object Video3dEvidenceReconstructor3250 {
         val cross=independentCrossDepth3250(a,b,h,raw,crossesUsedInPose)
         val grid=denseGridTrial3250(a,b,h,raw,edge,mask)
         val reviews=(0..1).map{side->horizontalXDepthReview3250(
-            grid.hits[side],if(side==0)"imageLeft"else "imageRight")}
+            grid.hits[side],if(side==0)"imageLeft" else "imageRight")}
         val (p,geometry)=bridgeWindowPanorama3250(reviews[0].accepted3250,reviews[1].accepted3250,
             2.0*sigma,cross,originalMask,a,boxRoll)
         val l=p.getJSONObject("leftTemporal");val rr=p.getJSONObject("rightTemporal")
@@ -3425,7 +3425,7 @@ internal object Video3dEvidenceReconstructor3250 {
                 .put("mechanicalAngleUsed",false)
                 .put("angleUsedForPairRanking",false).put("frame00Excluded",true)
                 .put("holdoutUsedForModelSelection",true)
-                .put("status",if(gridPairQualified3250)"QUALIFIED_XY_PAIR_SELECTED"else "NO_QUALIFIED_XY_PAIR")
+                .put("status",if(gridPairQualified3250)"QUALIFIED_XY_PAIR_SELECTED" else "NO_QUALIFIED_XY_PAIR")
                 .put("selectedDiagnosticOnly",!gridPairQualified3250) // for panorama only
                 .put("selectedGeometryOk",gridTrial.baseGeometryOk)
                 .put("originalFrames",originalGridTrial.audit.getJSONArray("frames"))
@@ -3462,7 +3462,7 @@ internal object Video3dEvidenceReconstructor3250 {
             try{writePng(zip3250,"diagnostics/precal_dense_grid_selected_rgb.png",gridSelectionOverlay3250)}
             finally{gridSelectionOverlay3250.release()}
             for(side3250 in 0..1){
-                val eyeName3250=if(side3250==0)"imageLeft"else "imageRight"
+                val eyeName3250=if(side3250==0)"imageLeft" else "imageRight"
                 val gridTracks3250=gridTrial.grid.tracks[side3250]
                 val byTrack3250=perEyeGridMeasured3250[side3250].associateBy{it.sourceTrackIndex}
                 for((index3250,track3250) in gridTracks3250.withIndex()){
@@ -3470,7 +3470,7 @@ internal object Video3dEvidenceReconstructor3250 {
                     val xyz3250=hit3250?.xyzPaperMm
                     griddedPoints3250.put(JSONObject()
                         .put("eyeImageSide",eyeName3250)
-                        .put("pointId",(if(side3250==0)"GL"else "GR")+"%03d".format(index3250+1))
+                        .put("pointId",(if(side3250==0)"GL" else "GR")+"%03d".format(index3250+1))
                         .put("geometryTriangulated",hit3250!=null)
                         .put("sourceHorizontalGridYmm",jsonNumber(track3250.sourceHorizontalGridYmm3250?:Double.NaN))
                         .put("reverseFlowErrorPx",track3250.fbError)
