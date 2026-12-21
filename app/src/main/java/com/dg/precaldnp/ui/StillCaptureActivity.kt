@@ -226,8 +226,6 @@ class StillCaptureActivity : ComponentActivity() {
             valid&&sweepMotion3250>=1f -> "QUIETO"
             valid -> when(sweepReason3250) {
                 "MOVE_LEFT" -> "← IZQUIERDA"
-                "CENTER_FROM_LEFT" -> "CENTRO →"
-                "CENTER_FROM_RIGHT" -> "← CENTRO"
                 "MOVE_RIGHT" -> "DERECHA →"
                 else -> "QUIETO"
             }
@@ -249,7 +247,7 @@ class StillCaptureActivity : ComponentActivity() {
             java.util.Locale.getDefault(),remaining/1000.0,frames,minPrecalVideo3dFrames3250,sweepBar3250.progress)
         if(precalVideo3dGuideComplete3250)tvHint.text="Desplazamiento validado. Mantené el teléfono quieto hasta terminar."
         else if(!fresh)tvHint.text="Mantené visibles los cuatro cuadrados A4. Esperá el seguimiento."
-        else if(valid&&sweepMotion3250>=1f)tvHint.text="Detené el desplazamiento. Mantené el teléfono quieto para confirmar."
+        else if(valid&&sweepMotion3250>=1f)tvHint.text="Recorrido completo. Terminando la captura."
     }
     private fun hideSweep3250(){
         tvHint.removeCallbacks(sweepTick3250);sweepStart3250=0L
@@ -766,8 +764,8 @@ class StillCaptureActivity : ComponentActivity() {
                             if(!precalVideo3dGuideComplete3250) {
                                 precalVideo3dWindow3250.latestPrecalFrameForGuide3250()?.let { frame3250 ->
                                     precalLateralMotion3250.observe3250(frame3250)?.let { state3250 ->
-                                        if(state3250.keepFrame3250) {
-                                            precalVideo3dWindow3250.retainWaypoint3250(frame3250.sensorNs3250)
+                                        state3250.waypoint3250?.let { role ->
+                                            precalVideo3dWindow3250.retainWaypoint3250(frame3250.sensorNs3250,role)
                                         }
                                         publishPrecalLateralGuide3250(state3250,image3250,frame3250)
                                     }
@@ -1037,7 +1035,7 @@ class StillCaptureActivity : ComponentActivity() {
         previewView.layoutParams=frontParams3250
         resetCaptureGuide3250(true)
         showProcessing(false)
-        tvHint.text = "FIL guardado. Centrá la hoja. Luego seguí las flechas hacia la izquierda, el centro y la derecha."
+        tvHint.text = "FIL guardado. Centrá la hoja. Luego mové el teléfono a la izquierda y después a la derecha."
         previewView.post {
             if(!isFinishing && !isDestroyed && pendingFilForFront3250!=null)
                 startCamera() // rebind FRONT-only preview/FOV/analysis
@@ -1204,7 +1202,7 @@ class StillCaptureActivity : ComponentActivity() {
                                         }
                                         resetCaptureGuide3250(true)
                                         tvHint.text=if(!lateralAudit3250.optBoolean("guidanceCompleted",false))
-                                            "Barrido incompleto. Repetí izquierda, centro y derecha con ambas zonas visibles."
+                                            "Barrido incompleto. Volvé a barrer hacia la izquierda y luego hacia la derecha."
                                             else "Captura incompleta: menos de 15 fotogramas reales"
                                         Log.w("VIDEO3D_CONTROL3250",
                                             "stage=PRECAL_SWEEP_NOT_ACCEPTED reason="+

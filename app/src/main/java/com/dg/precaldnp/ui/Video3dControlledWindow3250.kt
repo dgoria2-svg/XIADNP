@@ -555,12 +555,12 @@ internal class Video3dControlledWindow3250(private val stage3250: String) {
     @Volatile private var running3250=false
     private var started3250=0L
     private val captured3250=ArrayList<Frame3250>(MAX_PRECAL_FRAMES3250)
-    private val waypoints3250=mutableSetOf<Long>()
+    private val waypoints3250=mutableMapOf<String,Long>()
 
-    fun retainWaypoint3250(sensorNs:Long) {
+    fun retainWaypoint3250(sensorNs:Long,role:String) {
         synchronized(lock3250) {
             if(running3250 && captured3250.any { it.sensorNs3250==sensorNs })
-                waypoints3250.add(sensorNs)
+                waypoints3250[role]=sensorNs
         }
     }
     private val measurements3250=ArrayList<Landmark3250>(8)
@@ -746,7 +746,7 @@ internal class Video3dControlledWindow3250(private val stage3250: String) {
             // Preserve startup, first usable view and both ends of the traversal.
             if(stage3250=="PRECAL" && captured3250.size>=MAX_PRECAL_FRAMES3250) {
                 val drop=(2 until captured3250.lastIndex)
-                    .filterNot { captured3250[it].sensorNs3250 in waypoints3250 }
+                    .filterNot { captured3250[it].sensorNs3250 in waypoints3250.values }
                     .minByOrNull { i ->
                     captured3250[i+1].uptimeMs3250-captured3250[i-1].uptimeMs3250
                 } ?: return

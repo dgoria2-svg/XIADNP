@@ -19,7 +19,7 @@ internal class PrecalLateralMotionGuide3250 {
         const val TARGET_LATERAL_MM3250=PrecalBilateralSweep3250.TARGET
         const val MAX_WINDOW_MS3250=12000L
         private const val SAMPLE_INTERVAL_MS3250=120L
-        private const val MAX_VERTICAL_MM3250=8.0
+        private const val MAX_VERTICAL_MM3250=PrecalBilateralSweep3250.MAX_VERTICAL
         private const val MAX_DEPTH_CHANGE_MM3250=18.0
         private const val MAX_CAMERA_ROT_DEG3250=20.0
         private const val TAG3250="PRECAL_LATERAL_GUIDE3250"
@@ -31,7 +31,7 @@ internal class PrecalLateralMotionGuide3250 {
         val rotationDeg3250:Double,
         val circlesValid3250:Boolean,val geometricValid3250:Boolean,
         val completed3250:Boolean,val reason3250:String,val message3250:String,
-        val keepFrame3250:Boolean=false
+        val waypoint3250:String?=null
     )
     private val lock3250=Any()
     private var active3250=false
@@ -56,7 +56,7 @@ internal class PrecalLateralMotionGuide3250 {
         finalReason3250="WAIT_A4_POSE_OPTIONAL_LATERAL_CIRCLE"
         trace3250=JSONArray()
         Log.i(TAG3250,"phase=START stage=PRECAL targetMm=$TARGET_LATERAL_MM3250 "+
-            "windowMs=$MAX_WINDOW_MS3250 completion=LEFT_CENTER_RIGHT source=A4_PNP_OPTIONAL_HOUGH_LATERAL_CIRCLE "+
+            "windowMs=$MAX_WINDOW_MS3250 completion=RELATIVE_CONTINUOUS_LEFT_RIGHT source=A4_PNP_OPTIONAL_HOUGH_LATERAL_CIRCLE "+
             "translateNotRotate=true officialFilUnchanged=true")
     }
 
@@ -113,13 +113,13 @@ internal class PrecalLateralMotionGuide3250 {
             if(-dx3250>maxLeftMm3250)maxLeftMm3250=-dx3250
         }
         val x=obs3250.cameraCenterMm3250[0]
-        sweep.observe(x,valid3250)
+        sweep.observe(dx3250,valid3250)
         reached3250=sweep.done()
         finalReason3250=when {
             !valid3250 && rot3250>MAX_CAMERA_ROT_DEG3250 -> "EXCESSIVE_CAMERA_ROTATION"
             !valid3250 && abs(dy3250)>MAX_VERTICAL_MM3250 -> "VERTICAL_DRIFT"
             !valid3250 -> "DISTANCE_DRIFT"
-            else -> sweep.instruction(x)
+            else -> sweep.instruction()
         }
         val progress3250=sweep.progress()
         val hint3250=when(finalReason3250) {
@@ -127,19 +127,17 @@ internal class PrecalLateralMotionGuide3250 {
             "VERTICAL_DRIFT" -> "Mové el teléfono sin subir ni bajar."
             "DISTANCE_DRIFT" -> "Conservá la distancia inicial al A4."
             "MOVE_LEFT" -> "Deslizá el teléfono a la izquierda sin girarlo."
-            "CENTER_FROM_LEFT" -> "Volvé despacio al centro hacia la derecha."
-            "CENTER_FROM_RIGHT" -> "Pasaste el centro. Volvé despacio hacia la izquierda."
-            "MOVE_RIGHT" -> "Seguí a la derecha manteniendo ambas zonas visibles."
+            "MOVE_RIGHT" -> "Ahora barré hacia la derecha sin detenerte en el centro."
             else -> "Mantené el teléfono quieto."
         }
         val result3250=Update3250(obs3250.leftCircle3250,obs3250.rightCircle3250,
             progress3250,dx3250,dy3250,dz3250,rot3250,
-            true,valid3250,reached3250,finalReason3250,hint3250,sweep.keepFrame())
+            true,valid3250,reached3250,finalReason3250,hint3250,sweep.waypoint())
         trace3250.put(JSONObject()
             .put("sensorTimeNs",obs3250.frameSensorNs3250)
             .put("leftCirclePx",obs3250.leftCircle3250?.let{JSONArray().put(it.x).put(it.y)}?:JSONObject.NULL)
             .put("rightCirclePx",obs3250.rightCircle3250?.let{JSONArray().put(it.x).put(it.y)}?:JSONObject.NULL)
-            .put("cameraXmm",x).put("waypoint",sweep.keepFrame())
+            .put("cameraXmm",x).put("waypoint",sweep.waypoint()!=null).put("waypointRole",sweep.waypoint() ?: JSONObject.NULL)
             .put("cameraDeltaXmm",dx3250).put("cameraDeltaYmm",dy3250)
             .put("cameraDeltaZmm",dz3250).put("rotationDeltaDeg",rot3250)
             .put("maxValidLeftMm",maxLeftMm3250).put("maxValidRightMm",maxValidX3250)
@@ -162,7 +160,8 @@ internal class PrecalLateralMotionGuide3250 {
             .put("bothProjectedZonesRequired",true)
             .put("requiredTransverseTranslationMm",2*TARGET_LATERAL_MM3250)
             .put("targetPerSideMm",TARGET_LATERAL_MM3250)
-            .put("centerToleranceMm",PrecalBilateralSweep3250.CENTER)
+            .put("initialCameraXmm",origin3250?.cameraCenterMm3250?.get(0) ?: JSONObject.NULL)
+            .put("centerSelection","NEAREST_OBSERVED_BETWEEN_ENDPOINTS")
             .put("eitherDirectionAccepted",false)
             .put("maxWindowMs",MAX_WINDOW_MS3250)
             .put("pairedCirclePoseSamples",validPairs3250)
@@ -172,7 +171,7 @@ internal class PrecalLateralMotionGuide3250 {
             .put("maximumVerifiedRightTranslationMm",maxValidX3250)
             .put("maximumVerifiedLeftTranslationMm",maxLeftMm3250)
             .put("lastReason",finalReason3250)
-            .put("qualityGates","abs(dy)<=8mm;abs(dz)<=18mm;rotation<=20deg;A4_X_left<=-25_twice;abs(X)<=5;right>=25_twice")
+            .put("qualityGates","abs(dy)<=20mm;abs(dz)<=18mm;rotation<=20deg;dx<=-25_then_dx>=25")
             .put("actualDepthZValidated",false)
             .put("opticalMeasurementAuthority",false)
             .put("observations",trace3250)

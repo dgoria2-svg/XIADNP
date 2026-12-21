@@ -1,77 +1,63 @@
 package com.dg.precaldnp.ui;
 
-/** Signed camera X in the A4 coordinate system. Frame 00 is never a depth sample. */
+/** Camera displacement relative to the first valid A4 pose of this sweep. */
 final class PrecalBilateralSweep3250 {
     static final double TARGET = 25.0;
-    static final double CENTER = 5.0;
-    static final String MODE = "A4_CENTER_LEFT_CENTER_RIGHT";
-    private boolean started;
-    private int leg;
-    private int consecutive;
-    private boolean keep;
+    static final double MAX_VERTICAL = 20.0;
+    static final String MODE = "RELATIVE_CONTINUOUS_LEFT_RIGHT";
+    private boolean left;
+    private boolean done;
     private float progress;
+    private double closest = Double.POSITIVE_INFINITY;
+    private String waypoint;
 
-    void lost() {
-        consecutive = 0;
-        keep = false;
-    }
+    void lost() { waypoint = null; }
 
-    void observe(double x, boolean valid) {
-        keep = false;
-        if (!valid || !Double.isFinite(x)) {
-            lost();
+    void observe(double dx, boolean valid) {
+        waypoint = null;
+        if (done || !valid || !Double.isFinite(dx)) return;
+        if (!left) {
+            progress = (float)(Math.min(TARGET, Math.max(0, -dx)) / (3 * TARGET));
+            if (dx <= -TARGET) {
+                left = true;
+                waypoint = "LEFT";
+            }
             return;
         }
-        if (!started) {
-            // Preserve the original frontal capture; wait for a centered starting position.
-            started = Math.abs(x) <= 2 * CENTER;
+        if (dx >= TARGET) {
+            waypoint = "RIGHT";
+            done = true;
+            progress = 1f;
             return;
         }
-        if (leg == 3) return;
-        if (leg == 1) {
-            if (Math.abs(x) <= CENTER) {
-                keep = true;
-                leg = 2;
-            }
-        } else {
-            boolean atEnd = leg == 0 ? x <= -TARGET : x >= TARGET;
-            consecutive = atEnd ? consecutive + 1 : 0;
-            if (consecutive == 2) {
-                keep = true;
-                leg++;
-                consecutive = 0;
-            }
+        // Keep replacing the middle sample as we get closer, without a stop or a center gate.
+        if (Math.abs(dx) < closest) {
+            closest = Math.abs(dx);
+            waypoint = "MIDDLE";
         }
-        double fraction;
-        switch (leg) {
-            case 0: fraction = -x / TARGET; break;
-            case 1: fraction = 1 - Math.abs(x) / TARGET; break;
-            case 2: fraction = x / TARGET; break;
-            default: progress = 1f; return;
-        }
-        progress = (float)((leg + Math.max(0, Math.min(0.96, fraction))) / 3);
+        progress = (float)((2 * TARGET + Math.max(-TARGET, dx)) / (3 * TARGET));
     }
 
-    boolean keepFrame() { return keep; }
-    boolean done() { return leg == 3; }
+    String waypoint() { return waypoint; }
+    boolean done() { return done; }
     float progress() { return progress; }
-
-    String instruction(double x) {
-        if (!started) return x > 0 ? "CENTER_FROM_RIGHT" : "CENTER_FROM_LEFT";
-        if (done()) return "BILATERAL_CONFIRMED";
-        if (consecutive > 0) return leg == 0 ? "HOLD_LEFT" : "HOLD_RIGHT";
-        if (leg == 0) return "MOVE_LEFT";
-        if (leg == 1) return x > CENTER ? "CENTER_FROM_RIGHT" : "CENTER_FROM_LEFT";
-        return "MOVE_RIGHT";
+    String instruction() {
+        if (done) return "BILATERAL_CONFIRMED";
+        return left ? "MOVE_RIGHT" : "MOVE_LEFT";
     }
 
-    // Reconstruction refits the guide's four-marker pose with two printed crosses.
-    // Allow 5 mm drift per endpoint, but never accept two views on the same side.
-    static boolean spansCenter(double left, double right) {
-        return left <= -TARGET + CENTER && right >= TARGET - CENTER;
+    // Allow a 5 mm difference between the live and reconstructed endpoint poses.
+    static boolean spansCenter(double leftDx, double rightDx) {
+        return leftDx <= -TARGET + 5 && rightDx >= TARGET - 5;
     }
 
-    static boolean central(double x) {
-        return Math.abs(x) <= CENTER;
+    static int nearestMiddle(double[] dx, int leftIndex, int rightIndex) {
+        if (leftIndex >= rightIndex || !spansCenter(dx[leftIndex], dx[rightIndex])) return -1;
+        int best = -1;
+        for (int i = leftIndex + 1; i < rightIndex; i++) {
+            if (dx[i] > dx[leftIndex] && dx[i] < dx[rightIndex] &&
+                    (best < 0 || Math.abs(dx[i]) < Math.abs(dx[best]))) best = i;
+        }
+        return best;
     }
 }

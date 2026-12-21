@@ -2912,10 +2912,16 @@ internal object Video3dEvidenceReconstructor3250 {
         }
         val sweepPoses=poses.filter { session.frames3250[it.index].sensorNs3250 in validSensors }
             .sortedBy { it.index }
+        val initialX=guide?.optDouble("initialCameraXmm",Double.NaN) ?: Double.NaN
+        if(!initialX.isFinite())return out.put("status","NO_INITIAL_SWEEP_POSITION")
+        out.put("initialCameraXmm",initialX)
+        val relativeX=DoubleArray(sweepPoses.size) { sweepPoses[it].center[0]-initialX }
+        val slots=sweepPoses.mapIndexed { slot,pose -> pose.index to slot }.toMap()
         fun centerFor(left:Pose,right:Pose):Pose? {
-            if(!PrecalBilateralSweep3250.spansCenter(left.center[0],right.center[0]))return null
-            return sweepPoses.filter { it.index>left.index && it.index<right.index &&
-                PrecalBilateralSweep3250.central(it.center[0]) }.minByOrNull { abs(it.center[0]) }
+            val i=slots[left.index] ?: return null
+            val j=slots[right.index] ?: return null
+            val middle=PrecalBilateralSweep3250.nearestMiddle(relativeX,i,j)
+            return sweepPoses.getOrNull(middle)
         }
         val bilateralPairs=sweepPoses.flatMap { left ->
             sweepPoses.filter { right -> centerFor(left,right)!=null }.map { right -> left to right }
@@ -3391,8 +3397,8 @@ internal object Video3dEvidenceReconstructor3250 {
             trialPairs.addAll(bilateralPairs.filterNot {
                 it.first.index==first.index && it.second.index==last.index
             }.sortedBy {
-                abs(it.first.center[0]+PrecalBilateralSweep3250.TARGET)+
-                    abs(it.second.center[0]-PrecalBilateralSweep3250.TARGET)
+                abs(it.first.center[0]-initialX+PrecalBilateralSweep3250.TARGET)+
+                    abs(it.second.center[0]-initialX-PrecalBilateralSweep3250.TARGET)
             }.take(4))
             val boxRoll=FilSweepGeometry3250.boxRoll(evidenceMask3250.fittedFilContours3250)
             val trials=ArrayList<GridPairTrial3250>()
@@ -3420,7 +3426,10 @@ internal object Video3dEvidenceReconstructor3250 {
             val gridFirst=gridTrial.a;val gridLast=gridTrial.b;val gridMid=gridTrial.h
             val gridPairPath3250="diagnostics/precal_grid_pair_selection.json"
             val gridPairAudit3250=JSONObject()
-                .put("method","BILATERAL_A4_LEFT_CENTER_RIGHT_FIL_XY_MATCH")
+                .put("method","RELATIVE_LEFT_NEAREST_VIEW_RIGHT_FIL_XY_MATCH")
+                .put("initialCameraXmm",initialX)
+                .put("selectedRelativeXmm",JSONArray().put(gridFirst.center[0]-initialX)
+                    .put(gridMid.center[0]-initialX).put(gridLast.center[0]-initialX))
                 .put("selectedCameraXmm",JSONArray().put(gridFirst.center[0])
                     .put(gridMid.center[0]).put(gridLast.center[0]))
                 .put("trialCount",trials.size).put("maximumTrials",5)

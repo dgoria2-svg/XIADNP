@@ -5,64 +5,58 @@ import static org.junit.Assert.*;
 
 public class PrecalBilateralSweep3250Test {
     private static PrecalBilateralSweep3250 runPath(double... values) {
-        PrecalBilateralSweep3250 sweep = new PrecalBilateralSweep3250();
-        for (double x : values) sweep.observe(x, true);
-        return sweep;
-    }
-
-    @Test public void originalUnilateralCaptureCannotComplete() {
-        assertFalse(runPath(6.8,7.2,8.4,11.4,12.4,14.2,19.9,21.1,26.9,30.4,32.2,36.1,39.6,40.3,41.8).done());
-        assertFalse(runPath(0,-25,-28,-26,-25).done());
-        assertFalse(runPath(-25,-26,0,25,26).done());
-    }
-
-    @Test public void requiresObservedCenterAfterLeft() {
-        PrecalBilateralSweep3250 s = runPath(0,-25,-26,-9,9,25,26);
-        assertFalse(s.done());
-        assertEquals("CENTER_FROM_RIGHT",s.instruction(26));
-        s.observe(5,true);
-        assertTrue(s.keepFrame());
-        s.observe(25,true);
-        assertFalse(s.done());
-        s.observe(26,true);
-        assertTrue(s.done());
-    }
-
-    @Test public void lossAndInvalidGeometryBreakConfirmation() {
-        PrecalBilateralSweep3250 s = runPath(0,-25);
-        s.lost();
-        s.observe(-25,true);
-        assertEquals("HOLD_LEFT",s.instruction(-25));
-        s.observe(-26,true);
-        s.observe(0,false);
-        assertEquals("CENTER_FROM_LEFT",s.instruction(-10));
-        s.observe(0,true);
-        s.observe(25,true);
-        s.observe(26,false);
-        s.observe(26,true);
-        assertFalse(s.done());
-        s.observe(26,true);
-        assertTrue(s.done());
-    }
-
-    @Test public void retainsAllThreeWaypoints() {
         PrecalBilateralSweep3250 s = new PrecalBilateralSweep3250();
-        int kept = 0;
-        for (double x : new double[]{7,0,-12,-25,-26,-17,-3,7,19,25,25}) {
-            s.observe(x,true);
-            if (s.keepFrame()) kept++;
-        }
-        assertEquals(3,kept);
-        assertTrue(s.done() && s.progress()==1f);
+        for (double dx : values) s.observe(dx, true);
+        return s;
     }
 
-    @Test public void onlyOppositeSidesAndMeasuredCenterQualify() {
-        assertTrue(PrecalBilateralSweep3250.spansCenter(-25,25));
-        assertTrue(PrecalBilateralSweep3250.spansCenter(-20,20));
-        assertFalse(PrecalBilateralSweep3250.spansCenter(-15,35));
+    @Test public void singleSampleAtEachEndAndNoCenterStop() {
+        PrecalBilateralSweep3250 s = runPath(0, -15, -25);
+        assertEquals("LEFT", s.waypoint());
+        assertEquals("MOVE_RIGHT", s.instruction());
+        s.observe(-11, true);
+        s.observe(8, true);
+        assertEquals("MIDDLE", s.waypoint());
+        s.observe(19, true);
+        assertNull(s.waypoint());
+        s.observe(25, true);
+        assertTrue(s.done() && s.progress() == 1f);
+        assertEquals("RIGHT", s.waypoint());
+    }
+
+    @Test public void shiftedStartAndClosestMeasuredView() {
+        double[] x = {13, 1, -12, 2, 20, 38};
+        double[] dx = new double[x.length];
+        for (int i = 0; i < x.length; i++) dx[i] = x[i] - x[0];
+        assertTrue(runPath(dx).done());
+        assertEquals(4, PrecalBilateralSweep3250.nearestMiddle(dx, 2, 5));
+    }
+
+    @Test public void rejectsOneSidedOrReversedMotion() {
+        assertFalse(runPath(0, 9, 25, 40).done());
+        assertFalse(runPath(0, -25, -43, 0).done());
+        assertFalse(runPath(0, 25, 0, -25).done());
         assertFalse(PrecalBilateralSweep3250.spansCenter(6,41));
-        assertFalse(PrecalBilateralSweep3250.spansCenter(25,-25));
-        assertTrue(PrecalBilateralSweep3250.central(-5));
-        assertFalse(PrecalBilateralSweep3250.central(6));
+    }
+
+    @Test public void ignoreInvalidEndsAndKeepLeftAfterTrackingLoss() {
+        PrecalBilateralSweep3250 s = runPath(0);
+        s.observe(-28,false);
+        assertEquals("MOVE_LEFT",s.instruction());
+        s.observe(-26,true);
+        s.lost();
+        assertNull(s.waypoint());
+        assertEquals("MOVE_RIGHT",s.instruction());
+        s.observe(8,true);
+        s.observe(27,false);
+        assertFalse(s.done());
+        s.observe(26,true);
+        assertTrue(s.done());
+    }
+
+    @Test public void noInventedMiddleOrOutsideView() {
+        assertEquals(-1, PrecalBilateralSweep3250.nearestMiddle(new double[]{-25,25},0,1));
+        assertEquals(-1, PrecalBilateralSweep3250.nearestMiddle(new double[]{-25,-31,26},0,2));
+        assertEquals(2, PrecalBilateralSweep3250.nearestMiddle(new double[]{-25,-10,7,26},0,3));
     }
 }
