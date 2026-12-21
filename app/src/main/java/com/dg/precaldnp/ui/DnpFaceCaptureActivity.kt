@@ -1371,15 +1371,6 @@ class DnpFaceCaptureActivity : ComponentActivity() {
                             faceVideo3dEndCallback3250=null
                             if(faceVideo3dPending3250) {
                                 val session3250=faceVideo3dWindow3250.finish3250()
-                                session3250.faceRimTemplate3250=runCatching {
-                                    frontalPrior3250?.let { prior ->
-                                        WorkMaskPrecalMatch3250.faceVideoTemplate3250(
-                                            this,prior,filOdMm3250)
-                                    }
-                                }.onFailure {
-                                    Log.w("VIDEO3D_CONTROL3250",
-                                        "stage=FACE_RIM_TEMPLATE_UNAVAILABLE reason=${it.message}",it)
-                                }.getOrNull()
                                 faceVideo3dPendingExport3250=session3250
                                 faceVideo3dTorch3250.finish3250(
                                     onOff3250={
@@ -1511,6 +1502,23 @@ class DnpFaceCaptureActivity : ComponentActivity() {
                 },
 
                 measure = { u ->
+                    // The burst has selected and saved the still. Only the measurement worker waits.
+                    val token = frontalPrior3250?.workmatchPanoramaToken3250
+                    if (!token.isNullOrBlank()) {
+                        PrecalSweepGate3250.find(token)?.let { job ->
+                            check(android.os.Looper.myLooper() != android.os.Looper.getMainLooper())
+                            val started = android.os.SystemClock.elapsedRealtime()
+                            Log.i(TAG,"FACE_WAIT_PRECAL3250 token=$token")
+                            while (!job.await(200L)) {
+                                check(!isFinishing && !isDestroyed) { "FACE_CAPTURE_CANCELLED" }
+                                check(android.os.SystemClock.elapsedRealtime() - started < 120_000L) {
+                                    "PRECAL_SWEEP_TIMEOUT token=$token"
+                                }
+                            }
+                            Log.i(TAG,"FACE_RESUME_PRECAL3250 token=$token waitMs=${android.os.SystemClock.elapsedRealtime()-started}")
+                        }
+                    }
+                    check(!isFinishing && !isDestroyed) { "FACE_CAPTURE_CANCELLED" }
                     DnpFacePipeline3250.measureArcFitOnlyCore3250(
                         ctx = this,
                         savedUri = u,
@@ -1582,6 +1590,7 @@ class DnpFaceCaptureActivity : ComponentActivity() {
 
             ) { res ->
                 runOnUiThread {
+                    if (isFinishing || isDestroyed) return@runOnUiThread
                     stopTorchFill3250("burst_done")
                     busyCapture3250 = false
                     showProcessing(false)
@@ -1589,6 +1598,17 @@ class DnpFaceCaptureActivity : ComponentActivity() {
                     val out = res.bestOut
                     faceVideo3dPendingExport3250?.let { session3250 ->
                         faceVideo3dPendingExport3250=null
+                        if (out != null) {
+                            session3250.faceRimTemplate3250=runCatching {
+                                frontalPrior3250?.let { prior ->
+                                    WorkMaskPrecalMatch3250.faceVideoTemplate3250(
+                                        this,prior,filOdMm3250)
+                                }
+                            }.onFailure {
+                                Log.w("VIDEO3D_CONTROL3250",
+                                    "stage=FACE_RIM_TEMPLATE_UNAVAILABLE reason=${it.message}",it)
+                            }.getOrNull()
+                        }
                         session3250.facePhotoAnchor3250=out?.faceVideoPhotoAnchor3250
                         session3250.faceC3250=out?.faceC3250
                         Video3dControlledWindow3250.exportAsync3250(this,session3250)

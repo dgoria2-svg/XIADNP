@@ -66,30 +66,35 @@ internal class Video3dControlledWindow3250(private val stage3250: String) {
             val diagnostics = FacePoseReview3250.enabled(appCtx3250)
             // Face results come from the winning still. The Face video is audit-only.
             if (!diagnostics && session3250.stage3250 != "PRECAL") return
+            // Register synchronously, before ResultsPrecal can launch Face.
+            val token = if (session3250.stage3250 == "PRECAL") precalResultsToken3250(session3250) else null
+            val job = token?.let { PrecalSweepGate3250.begin(it) ?: return }
             writer3250.execute {
                 try {
                     if (!diagnostics) {
                         measurePrecal3250(appCtx3250, session3250)
                         return@execute
                     }
-                    val link3250=save3250(appCtx3250,session3250)
+                    val link3250=save3250(appCtx3250,session3250,job)
                     Log.i(TAG3250,"stage=ARCHIVE_SAVED mode=${session3250.stage3250} "+
                         "uri=$link3250 frames=${session3250.frames3250.size} "+
                         "landmarkObservations=${session3250.landmarks3250.size} "+
                         "metricZ=false opticalMetricsChanged=false")
                 } catch(t3250:Throwable) {
-                    if(session3250.stage3250=="PRECAL") {
-                        precalResultsToken3250(session3250)?.let { token3250 ->
-                            appCtx3250.getSharedPreferences(
-                                PRECAL_RESULTS_PREFS3250,Context.MODE_PRIVATE)
-                                .edit().putString(PRECAL_RESULTS_KEY_PREFIX3250+token3250,
-                                    JSONObject().put("status",if (diagnostics) "ARCHIVE_FAILED" else "SWEEP_FAILED")
-                                        .put("reason",t3250.javaClass.simpleName)
-                                        .toString()).apply()
+                    if (token != null) {
+                        val prefs = appCtx3250.getSharedPreferences(PRECAL_RESULTS_PREFS3250,Context.MODE_PRIVATE)
+                        val key = PRECAL_RESULTS_KEY_PREFIX3250 + token
+                        // A later ZIP failure must never invalidate an already published measurement.
+                        if (!prefs.contains(key)) {
+                            prefs.edit().putString(key, JSONObject()
+                                .put("status",if (diagnostics) "ARCHIVE_FAILED" else "SWEEP_FAILED")
+                                .put("reason",t3250.javaClass.simpleName).toString()).apply()
                         }
                     }
                     Log.e(TAG3250,"stage=ARCHIVE_FAILED mode=${session3250.stage3250} "+
                         "reason=${t3250.javaClass.simpleName}:${t3250.message}",t3250)
+                } finally {
+                    job?.finish()
                 }
             }
         }
@@ -232,7 +237,7 @@ internal class Video3dControlledWindow3250(private val stage3250: String) {
             }
         }
 
-        private fun save3250(ctx3250:Context,s3250:Session3250):String {
+        private fun save3250(ctx3250:Context,s3250:Session3250,job:PrecalSweepGate3250?):String {
             val rows3250=JSONArray()
             for((index3250,frame3250) in s3250.frames3250.withIndex()) {
                 rows3250.put(JSONObject()
@@ -324,6 +329,11 @@ internal class Video3dControlledWindow3250(private val stage3250: String) {
                     ?:error("VIDEO3D_CANNOT_OPEN_ARCHIVE")
                 stream3250.use { output3250 ->
                     ZipOutputStream(output3250).use { zip3250 ->
+                        if (s3250.stage3250 == "PRECAL") {
+                            analyze3250(s3250,zip3250,manifest3250)
+                            publishSweep3250(ctx3250,s3250,manifest3250,null)
+                            job?.finish()
+                        }
                         // Raw Y is lossless PGM; original YUV chroma is
                         // encoded to color JPEG only AFTER acquisition.
                         for((i3250,f3250) in s3250.frames3250.withIndex()) {
@@ -409,7 +419,7 @@ internal class Video3dControlledWindow3250(private val stage3250: String) {
                             manifest3250.put("imuSamplesPath",path3250)
                         }
                         // All CPU-heavy image processing is OFF CameraX.
-                        analyze3250(s3250,zip3250,manifest3250)
+                        if (s3250.stage3250 != "PRECAL") analyze3250(s3250,zip3250,manifest3250)
                         if(FacePoseReview3250.enabled(ctx3250)){
                             val record=if(s3250.stage3250=="PRECAL"){
                                 val token=precalResultsToken3250(s3250)
@@ -426,7 +436,14 @@ internal class Video3dControlledWindow3250(private val stage3250: String) {
                 val publish3250=ContentValues().apply { put(MediaStore.MediaColumns.IS_PENDING,0) }
                 check(resolver3250.update(uri3250,publish3250,null,null)>0)
                 if(s3250.stage3250=="PRECAL") {
-                    publishSweep3250(ctx3250,s3250,manifest3250,uri3250.toString())
+                    precalResultsToken3250(s3250)?.let { token ->
+                        val prefs = ctx3250.getSharedPreferences(PRECAL_RESULTS_PREFS3250,Context.MODE_PRIVATE)
+                        val key = PRECAL_RESULTS_KEY_PREFIX3250 + token
+                        prefs.getString(key,null)?.let { raw ->
+                            val archived = JSONObject(raw).put("archiveUri",uri3250.toString())
+                            prefs.edit().putString(key,archived.toString()).apply()
+                        }
+                    }
                 }
                 return uri3250.toString()
             } catch(t3250:Throwable) {
