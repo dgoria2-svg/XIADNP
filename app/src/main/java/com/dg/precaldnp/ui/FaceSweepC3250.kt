@@ -44,6 +44,73 @@ internal object FaceSweepC3250 {
         return out.put("meanDeg",angle).put("status","FIL_XYZ_BILATERAL")
     }
 
+    // V6 closure trial: the legacy C observation remains available only for audit.
+    // Both eyes must be supported; never substitute the other eye or the legacy angle.
+    fun resolveV6(panorama:JSONObject?):JSONObject {
+        val out=JSONObject().put("experimental",true).put("metricAuthority",false)
+            .put("source","PRECAL_FIL_OPTIMIZER_V6")
+        fun missing(reason:String)=out.put("status",reason)
+        val v=panorama?.optJSONObject("filOptimizerV6") ?: return missing("NO_V6_SWEEP")
+        out.put("optimizerStatus",v.optString("status"))
+            .put("paperControlPassed",v.opt("paperControlPassed") ?: JSONObject.NULL)
+            .put("legacyCMeanDeg",resolve(panorama).opt("meanDeg") ?: JSONObject.NULL)
+        if(v.optString("status")!="BILATERAL_EXPERIMENTAL")return missing("V6_BILATERAL_REQUIRED")
+        val h=v.n("elevation")
+        val bounds=v.optJSONArray("heightBounds") ?: return missing("V6_HEIGHT_BOUNDS_MISSING")
+        val lo=bounds.optDouble(0,Double.NaN)
+        val hi=bounds.optDouble(1,Double.NaN)
+        if(!h.isFinite() || !lo.isFinite() || !hi.isFinite() || lo<0 || h<lo || h>hi)
+            return missing("V6_HEIGHT_INVALID")
+        val sides=v.optJSONArray("sides") ?: return missing("V6_SIDES_MISSING")
+        if(sides.length()!=2)return missing("V6_SIDES_INVALID")
+        val valid=mutableMapOf<String,JSONObject>()
+        for(i in 0 until sides.length()){
+            val s=sides.optJSONObject(i) ?: return missing("V6_SIDE_INVALID")
+            val side=s.optString("side")
+            val a=s.n("angle")
+            val signed=s.n("signedAngle")
+            val b=s.optJSONArray("bounds") ?: return missing("V6_ANGLE_BOUNDS_MISSING")
+            val lower=b.optDouble(0,Double.NaN)
+            val upper=b.optDouble(1,Double.NaN)
+            if(side !in listOf("imageLeft","imageRight") || valid.containsKey(side) ||
+                s.optString("status")!="experimental" || !a.isFinite() || a !in 0.0..30.0 ||
+                !lower.isFinite() || !upper.isFinite() || a<lower || a>upper ||
+                !signed.isFinite() || abs(signed-(if(side=="imageLeft")a else -a))>1e-6 ||
+                s.optInt("nasal")<3 || s.optInt("temporal")<3)
+                return missing("V6_SIDE_INVALID")
+            valid[side]=JSONObject(s.toString()).put("angleDeg",a)
+        }
+        val left=valid["imageLeft"] ?: return missing("V6_LEFT_MISSING")
+        val right=valid["imageRight"] ?: return missing("V6_RIGHT_MISSING")
+        val mean=(left.n("angleDeg")+right.n("angleDeg"))/2
+        if(!v.n("semisuma").isFinite() || abs(mean-v.n("semisuma"))>1e-6)
+            return missing("V6_MEAN_MISMATCH")
+        return out.put("status","V6_BILATERAL_EXPERIMENTAL")
+            .put("imageLeft",left).put("imageRight",right)
+            .put("meanDeg",mean).put("elevationMm",h).put("bridgeHeightMm",hi)
+            .put("heightBounds",bounds).put("heightBoundary",v.opt("heightBoundary") ?: JSONObject.NULL)
+    }
+
+    // Common V6 nasal-plane elevation is a proxy, not a measured corneal vertex.
+    fun vertexV6(panorama:JSONObject?,odIndex:Int,mirror:Boolean,rawOd:Double,rawOi:Double):JSONObject {
+        val out=JSONObject().put("physicalVertexMeasured",false)
+            .put("source","V6_COMMON_FIL_ELEVATION_PROXY")
+        val sweep=resolveV6(panorama)
+        val h=sweep.n("elevationMm")
+        if(!h.isFinite())return out.put("status",sweep.optString("status"))
+        if(odIndex!=(if(mirror)1 else 0))return out.put("status","SIDE_UNVERIFIED")
+        fun eye(key:String,raw:Double){
+            if(!raw.isFinite() || raw<=0)return
+            val mm=PrecalDepthReadout3250.correctedNasalProxy3250(raw,h)
+            if(mm.isFinite())out.put(key,JSONObject().put("rawMm",raw).put("nasalMm",h)
+                .put("adjustedMm",mm))
+        }
+        eye("OD",rawOd)
+        eye("OI",rawOi)
+        return out.put("elevationMm",h).put("status",
+            if(out.has("OD") || out.has("OI"))"V6_NASAL_PROXY_ONLY" else "NO_FACE_DEPTH")
+    }
+
     /** The NASAL groups are measured in the internal view of the physical frame.
      * In that view OD is on the right. A reflected RGB template changes which
      * contour fits OD, never which nasal depth belongs to the wearer. */
