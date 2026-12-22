@@ -4105,7 +4105,7 @@ internal object Video3dEvidenceReconstructor3250 {
                     "physicalBridge","bridgeOriginHeightMm","temporalSections","meanAngleDeg",
                     "summedAngleDeg","paperControlPassed","metricAuthority"))
                     if(filSweep.has(key))filSweepSummary.put(key,filSweep.get(key))
-                // V6 is diagnostic only; never replaces the original sweep or Face metrics.
+                // V6 is the selected input to the experimental Face closure; original C stays in the audit.
                 val v6Path="diagnostics/precal_fil_optimizer_v6.json"
                 val v6=try {
                     PrecalFilOptimizerAdapterV6.evaluate(filSweep)
@@ -4118,6 +4118,10 @@ internal object Video3dEvidenceReconstructor3250 {
                 writeJson(zip,v6Path,v6)
                 val v6Summary=JSONObject(v6.toString()).put("auditPath",v6Path)
                 reconstruction.put("filOptimizerV6",v6Summary)
+                val closure= reconstruction.optJSONObject(FaceSweepC3250.KEY)
+                    ?: JSONObject().put("precalView",FaceSweepC3250.INTERNAL)
+                closure.put("filOptimizerV6",v6Summary)
+                reconstruction.put(FaceSweepC3250.KEY,closure)
                 experiment.put("filOptimizerV6",v6Summary)
                 Log.i(TAG,"PRECAL_FIL_OPTIMIZER_V6 "+v6Summary.toString())
                 reconstruction.put("filSweep3d",filSweepSummary)
