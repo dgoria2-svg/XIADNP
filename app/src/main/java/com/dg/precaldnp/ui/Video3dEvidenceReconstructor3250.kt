@@ -497,7 +497,8 @@ internal object Video3dEvidenceReconstructor3250 {
         }
     }
 
-    private fun writeJson(zip:ZipOutputStream,name:String,value:JSONObject) {
+    private fun writeJson(zip:ZipOutputStream?,name:String,value:JSONObject) {
+        if(zip==null)return
         zip.putNextEntry(ZipEntry(name))
         zip.write(value.toString(2).toByteArray(Charsets.UTF_8))
         zip.closeEntry()
@@ -506,8 +507,9 @@ internal object Video3dEvidenceReconstructor3250 {
         JSONObject().put("xPx",p3250.x).put("yPx",p3250.y)
 
     private fun writePointCsv3250(
-        zip3250:ZipOutputStream,name3250:String,points3250:JSONArray
+        zip3250:ZipOutputStream?,name3250:String,points3250:JSONArray
     ) {
+        if(zip3250==null)return
         val csv3250=StringBuilder()
         csv3250.append(
             "id,eyeImageSide,triangulated,"+
@@ -555,7 +557,8 @@ internal object Video3dEvidenceReconstructor3250 {
         zip3250.closeEntry()
     }
 
-    private fun writePng(zip:ZipOutputStream,name:String,img:Mat) {
+    private fun writePng(zip:ZipOutputStream?,name:String,img:Mat) {
+        if(zip==null)return
         val out=MatOfByte()
         try {
             require(Imgcodecs.imencode(".png",img,out)) {"VIDEO3D_PNG_ENCODING_FAILED"}
@@ -581,7 +584,7 @@ internal object Video3dEvidenceReconstructor3250 {
         } finally { original.release() }
     }
     private fun edgeMap(frame:Video3dControlledWindow3250.Frame3250,gray:Mat,
-        stage:String,zip:ZipOutputStream,index:Int,domain:ByteArray?):Pair<Mat,FloatArray> {
+        stage:String,zip:ZipOutputStream?,index:Int,domain:ByteArray?):Pair<Mat,FloatArray> {
         val edges=Mat(gray.rows(),gray.cols(),CvType.CV_8UC1)
         val mag8=Mat();val ori8=Mat()
         try {
@@ -2887,7 +2890,7 @@ internal object Video3dEvidenceReconstructor3250 {
     private fun estimatePrecal(
         session:Video3dControlledWindow3250.Session3250,
         raw:List<Mat>,edge:List<Mat>,
-        poses:List<Pose>,zip3250:ZipOutputStream,
+        poses:List<Pose>,zip3250:ZipOutputStream?,
         markerOnlyPoses3250:List<Pose>,crossesUsedInPose3250:Boolean,
         onGrid:(JSONArray)->Unit
     ):JSONObject {
@@ -3697,10 +3700,12 @@ internal object Video3dEvidenceReconstructor3250 {
                 .put("bAndCPerEye",xWidthAudits3250)
                 .put("opticalMetricAuthority",false)
                 .put("filModified",false))
-            zip3250.putNextEntry(ZipEntry(widthCsv3250))
-            zip3250.write(PrecalFilVsAroX3250.csv3250(
-                xWidthAudits3250).toByteArray(Charsets.UTF_8))
-            zip3250.closeEntry()
+            if(zip3250!=null){
+                zip3250.putNextEntry(ZipEntry(widthCsv3250))
+                zip3250.write(PrecalFilVsAroX3250.csv3250(
+                    xWidthAudits3250).toByteArray(Charsets.UTF_8))
+                zip3250.closeEntry()
+            }
             writeJson(zip3250,xyzFile3250,JSONObject()
                 .put("reference","A4_FOUR_SQUARE_MARKERS_150MM")
                 .put("coordinates","XY_IN_MARKER_PLANE_MM_Z_SIGNED_FROM_PAPER_MM")
@@ -3861,7 +3866,7 @@ internal object Video3dEvidenceReconstructor3250 {
      */
     fun analyzeAndWrite3250(
         session:Video3dControlledWindow3250.Session3250,
-        zip:ZipOutputStream
+        zip:ZipOutputStream?
     ):JSONObject {
         val report=JSONObject().put("engine","VIDEO3D_STAGE_NATIVE_EXTRACTORS_V2")
             .put("metricAuthority",false).put("reference","NONE")
@@ -4000,7 +4005,7 @@ internal object Video3dEvidenceReconstructor3250 {
                 val lensPath="demolens/burst_parallax.json"
                 lens.put("pose_source",report.getJSONObject("precalVideo3dPoseSelection").getString("source"))
                     .put("archive_files",JSONArray(outputs.keys.toList()))
-                for((name,bytes) in outputs){
+                if(zip!=null)for((name,bytes) in outputs){
                     zip.putNextEntry(ZipEntry(name))
                     try { zip.write(bytes) } finally { zip.closeEntry() }
                 }
