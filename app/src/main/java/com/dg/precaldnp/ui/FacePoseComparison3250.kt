@@ -13,13 +13,14 @@ internal object FacePoseComparison3250 {
     /** Orthographic front view. Local Z grows away from Face camera.
      * Rotate the sagittal profile about Y, then anchor the nasal X extreme.
      * This models a centered sphere and says nothing about the actual bevel. */
-    fun project(src:List<List<PointF>>,centers:List<PointF>,ppm:Float,base:Double,angle:Double):List<List<PointF>> {
+    fun project(src:List<List<PointF>>,centers:List<PointF>,ppm:Float,base:Double,angle:Double,rightAngle:Double=angle):List<List<PointF>> {
         require(ppm.isFinite() && ppm>0 && base.isFinite() && base>0 && angle.isFinite() && angle>=0 && angle<90)
         require(src.size==2 && centers.size==2 && centers[0].x!=centers[1].x)
         val r=530.0/base
-        val t=Math.toRadians(angle)
+        require(rightAngle.isFinite() && rightAngle>=0 && rightAngle<90)
         return src.mapIndexed { i,poly ->
             val c=centers[i]
+            val t=Math.toRadians(if(c.x<centers[1-i].x)angle else rightAngle)
             val side=if(c.x<centers[1-i].x)-1.0 else 1.0
             val u=poly.map { p ->
                 val x=(p.x-c.x)*side/ppm
@@ -50,11 +51,12 @@ internal object FacePoseComparison3250 {
         lens:LensBase3250.Decision,
         resolvedVertex:JSONObject?=null,
         metrics:(Geo.Pose3250)->JSONObject):Report {
-        val sweep=FaceSweepC3250.resolve(panorama)
+        val sweep=FaceSweepC3250.resolveV6(panorama)
         val out=JSONObject().put("format","FACE_C_2").put("metricAuthority",false)
-            .put("model","C")
+            .put("model","V6")
             .put("token",token ?: JSONObject.NULL).put("sweepC",sweep)
-            .put("vertexC",resolvedVertex ?: FaceSweepC3250.vertex(panorama,od,start.pose.mirror,rawOd,rawOi))
+            .put("vertexC",resolvedVertex ?: FaceSweepC3250.vertexV6(panorama,od,start.pose.mirror,rawOd,rawOi))
+            .put("legacyVertexC",FaceSweepC3250.vertex(panorama,od,start.pose.mirror,rawOd,rawOi))
             .put("activeAccepted",officialAccepted).put("activePose",detail(start))
             .put("activeMetrics",metrics(start.pose)).put("odSourceIndex",od)
             .put("mirror",start.pose.mirror).put("radiusPx",start.matchRadiusPx.toDouble())
@@ -72,7 +74,9 @@ internal object FacePoseComparison3250 {
         val index=samples.map { ids[it.group/8].getValue(it.p) }
         val left=if(centers[0].x<centers[1].x)0 else 1
         return try {
-            val polys=project(flat,centers,ppm,base,angle)
+            val polys=project(flat,centers,ppm,base,
+                sweep.getJSONObject("imageLeft").getDouble("angleDeg"),
+                sweep.getJSONObject("imageRight").getDouble("angleDeg"))
             val sides=JSONObject()
             for(i in polys.indices){
                 val projectedWidth=(polys[i].maxOf{it.x}-polys[i].minOf{it.x})/ppm
