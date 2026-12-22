@@ -190,18 +190,12 @@ internal class Video3dControlledWindow3250(private val stage3250: String) {
         // Release consumes the same analysis without storing any ZIP or image.
         private fun measurePrecal3250(ctx:Context, session:Session3250) {
             val manifest = JSONObject().put("illuminationCompleted",session.illuminationCompleted3250)
-            val discard = object : java.io.OutputStream() {
-                override fun write(b:Int) = Unit
-                override fun write(b:ByteArray, off:Int, len:Int) = Unit
-            }
-            ZipOutputStream(discard).use { zip ->
-                zip.setLevel(java.util.zip.Deflater.NO_COMPRESSION)
-                analyze3250(session,zip,manifest)
-            }
+            // Run the same geometry, without constructing or encoding a diagnostic ZIP.
+            analyze3250(session,null,manifest)
             publishSweep3250(ctx,session,manifest,null)
         }
 
-        private fun analyze3250(session:Session3250, zip:ZipOutputStream, manifest:JSONObject) {
+        private fun analyze3250(session:Session3250, zip:ZipOutputStream?, manifest:JSONObject) {
             session.freeLensDebug3250 = session.stage3250 == "PRECAL"
             manifest.put("evidenceReconstruction",
                 Video3dEvidenceReconstructor3250.analyzeAndWrite3250(session,zip))
