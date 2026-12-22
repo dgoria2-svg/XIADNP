@@ -31,7 +31,7 @@ internal object FacePoseReview3250 {
     fun precal(token:String?,manifest:JSONObject,fil:JSONObject?=null):FaceCRecord3250 {
         val evidence=manifest.optJSONObject("evidenceReconstruction")
         val panorama=evidence?.optJSONObject("reconstruction")?.optJSONObject(FaceSweepC3250.KEY)
-        val result=JSONObject().put("format","PRECAL_C_2").put("model","C")
+        val result=JSONObject().put("format","PRECAL_C_2").put("model","V6")
             .put("metricAuthority",false)
             .put("token",token ?: JSONObject.NULL)
             .put("filSession",evidence?.optJSONObject("demolens_grid")?.opt("fil_session_id") ?: JSONObject.NULL)
@@ -44,7 +44,7 @@ internal object FacePoseReview3250 {
             if(ys.all{it.isFinite()})result.put("vboxMm",ys.max()-ys.min())
         }
         try {
-            val sweep=FaceSweepC3250.resolve(panorama)
+            val sweep=FaceSweepC3250.resolveV6(panorama)
             result.put("sweepC",sweep).put("status",sweep.optString("status"))
                 .put("angleDeg",sweep.opt("meanDeg") ?: JSONObject.NULL)
         }catch(ex:Exception){
