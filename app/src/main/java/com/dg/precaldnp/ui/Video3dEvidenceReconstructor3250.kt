@@ -4105,6 +4105,21 @@ internal object Video3dEvidenceReconstructor3250 {
                     "physicalBridge","bridgeOriginHeightMm","temporalSections","meanAngleDeg",
                     "summedAngleDeg","paperControlPassed","metricAuthority"))
                     if(filSweep.has(key))filSweepSummary.put(key,filSweep.get(key))
+                // V6 is diagnostic only; never replaces the original sweep or Face metrics.
+                val v6Path="diagnostics/precal_fil_optimizer_v6.json"
+                val v6=try {
+                    PrecalFilOptimizerAdapterV6.evaluate(filSweep)
+                } catch(e:Exception) {
+                    Log.e(TAG,"PRECAL_FIL_OPTIMIZER_V6_FAILED",e)
+                    JSONObject().put("status","OPTIMIZER_FAILED")
+                        .put("metricAuthority",false)
+                        .put("reason",e.message?:e.javaClass.simpleName)
+                }
+                writeJson(zip,v6Path,v6)
+                val v6Summary=JSONObject(v6.toString()).put("auditPath",v6Path)
+                reconstruction.put("filOptimizerV6",v6Summary)
+                experiment.put("filOptimizerV6",v6Summary)
+                Log.i(TAG,"PRECAL_FIL_OPTIMIZER_V6 "+v6Summary.toString())
                 reconstruction.put("filSweep3d",filSweepSummary)
                 experiment.put("filSweep3d",filSweepSummary)
                 if(front!=null&&experiment.has("edges")){
