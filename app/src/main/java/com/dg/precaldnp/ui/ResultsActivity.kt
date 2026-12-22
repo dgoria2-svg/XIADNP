@@ -571,9 +571,9 @@ class ResultsActivity : ComponentActivity() {
         val snapshot = intent.getStringExtra(EXTRA_SWEEP_VALUES)?.let { JSONObject(it) }
         val panorama = if(snapshot?.has("sweepC")!=true)
             sweep3250.read()?.optJSONObject(FaceSweepC3250.KEY) else null
-        val sweep = snapshot?.optJSONObject("sweepC") ?: FaceSweepC3250.resolve(panorama)
+        val sweep = snapshot?.optJSONObject("sweepC") ?: FaceSweepC3250.resolveV6(panorama)
         val angle = sweep.optDouble("meanDeg",Double.NaN)
-        val vertex = snapshot?.optJSONObject("vertexC") ?: FaceSweepC3250.vertex(panorama,
+        val vertex = snapshot?.optJSONObject("vertexC") ?: FaceSweepC3250.vertexV6(panorama,
             snapshot?.optInt("odSourceIndex",-1) ?: -1,snapshot?.optBoolean("mirror") ?: false,
             r.vertexCalculatedOdMm3250,r.vertexCalculatedOiMm3250)
         val unavailable = getString(R.string.results_bridge_unavailable)
