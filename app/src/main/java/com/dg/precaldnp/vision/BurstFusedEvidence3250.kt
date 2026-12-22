@@ -144,6 +144,12 @@ object BurstFusedEvidence3250 {
                 ?.toList()
                 .orEmpty()
 
+        // Fusion is an audit only; never create gallery images in production.
+        // Remove the session above even when there is no export.
+        if ((ctx3250.applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) == 0) {
+            return null
+        }
+
         if (frames3250.isEmpty()) {
             Log.w(TAG, "BURST_FUSION3250 session=$sessionId3250 frames=0 saved=false")
             return null
