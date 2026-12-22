@@ -178,6 +178,9 @@ object PrecalBurst3250 {
         private val auditRows3250 = LinkedHashMap<Int, JSONObject>()
         private val captureErrors3250 = JSONArray()
         private val archivedBinaryIndices3250 = HashSet<Int>()
+        // Pose/XY snapshots are required by the shared sweep even without exporting ZIPs.
+        private val archiveOutputEnabled3250 = cfg3250.archiveBurst3250 &&
+            FacePoseReview3250.enabled(ctx3250)
 
         private var nextIndex3250 = 0
 
@@ -655,7 +658,7 @@ object PrecalBurst3250 {
                     .asSequence()
                     .filter {
                         it.file3250 != selectedFile3250 &&
-                                (!cfg3250.archiveBurst3250 ||
+                                (!archiveOutputEnabled3250 ||
                                     (archive3250 != null && it.index3250 in archivedBinaryIndices3250))
                     }
                     .forEach { shot3250 ->
@@ -772,7 +775,7 @@ object PrecalBurst3250 {
 
         private fun saveArchive3250(selected3250: Candidate3250?, processingError3250: String? = null,
                                     depth3250: JSONObject? = null): String? {
-            if (!cfg3250.archiveBurst3250) return null
+            if (!archiveOutputEnabled3250) return null
             return runCatching {
                 val frames3250 = JSONArray()
                 val binaryFrames3250 = ArrayList<PrecalBurstZip3250.Frame3250>()
