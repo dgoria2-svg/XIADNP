@@ -73,8 +73,10 @@ internal object WorkMaskPrecalMatch3250 {
         val template=template3250(prior,flatVisibleFil3250)
         // Projection changes ONLY the matching template, never the flat metric FIL.
         val panoramaRecord3250=readPanorama3250(ctx,prior.workmatchPanoramaToken3250)
-        val panoramaAngle3250=panoramaForMatch3250(panoramaRecord3250,prior.workmatchPanoramaToken3250)
-        val matchTemplate3250=projectPanoramaForMatch3250(template,panoramaAngle3250,prior.pxPerMm3250)
+        val sweepV6=panoramaForMatch3250(panoramaRecord3250,prior.workmatchPanoramaToken3250)
+        val panoramaAngle3250=sweepV6.optDouble("meanDeg",Double.NaN)
+        require(panoramaAngle3250.isFinite()) {"V6_SWEEP_UNAVAILABLE: "+sweepV6.optString("status")}
+        val matchTemplate3250=projectPanoramaForMatch3250(template,sweepV6,prior.pxPerMm3250)
         Log.i(TAG,"phase=MATCH_INPUT_AUTHORITY source=FLAT_UNCOMPENSATED " +
             "flatHboxMm=${flatVisibleFil3250.hboxFromPts} flatVboxMm=${flatVisibleFil3250.vboxFromPts} " +
             "compensatedFaceHboxUnusedMm=${fil.hboxFromPts} " +
@@ -407,7 +409,7 @@ internal object WorkMaskPrecalMatch3250 {
             frame.pxPerMmX3250,pm.pupilOdForRoi.x<pm.pupilOiForRoi.x,pm.odOkReal,pm.oiOkReal)
         Log.i(TAG,"phase=VERTEX_CALCULATED odMm=${vertex.odMm3250} oiMm=${vertex.oiMm3250} " +
             "source=${vertex.source3250} physicalVertexMeasured=false")
-        val vertexResult=FaceSweepC3250.vertex(panoramaRecord3250,odSourceIndex,pose.mirror,
+        val vertexResult=FaceSweepC3250.vertexV6(panoramaRecord3250,odSourceIndex,pose.mirror,
             vertex.odMm3250,vertex.oiMm3250)
         fun eyeValue(eye:String,key:String)=vertexResult.optJSONObject(eye)?.optDouble(key,Double.NaN) ?: Double.NaN
         val nasalDepth3250=eyeValue("OD","nasalMm") to eyeValue("OI","nasalMm")
@@ -419,7 +421,7 @@ internal object WorkMaskPrecalMatch3250 {
             "rawOdMm=${vertex.odMm3250} rawOiMm=${vertex.oiMm3250} " +
             "nasalDepthOdMm=${nasalDepth3250.first} nasalDepthOiMm=${nasalDepth3250.second} " +
             "correctedOdMm=$correctedOd3250 correctedOiMm=$correctedOi3250 " +
-            "source=PRECAL_BILATERAL_NASAL_MEDIANS_PAPER_Z_EXPERIMENTAL " +
+            "source=V6_COMMON_FIL_ELEVATION_PROXY " +
             "rgbFitValidated=${fit.accepted} anteriorReferenceHypothesis=true " +
             "physicalVertexMeasured=false metricZFactorUnchanged=true fallback=false")
         // No full-resolution projection audit PNGs. The depth/vertex numbers
@@ -550,7 +552,7 @@ internal object WorkMaskPrecalMatch3250 {
             if(!token.isNullOrBlank() && !app.getSharedPreferences(
                     Video3dControlledWindow3250.PRECAL_RESULTS_PREFS3250,Context.MODE_PRIVATE)
                     .contains(Video3dControlledWindow3250.PRECAL_RESULTS_KEY_PREFIX3250+token)) {
-                val pending=org.json.JSONObject().put("model","C").put("metricAuthority",false)
+                val pending=org.json.JSONObject().put("model","V6").put("metricAuthority",false)
                     .put("token",token).put("odSourceIndex",odSourceIndex).put("mirror",fit.pose.mirror)
                     .put("status","PENDING_SWEEP")
                 FaceCRecord3250(pending.toString(),deferred=::render)
@@ -561,7 +563,7 @@ internal object WorkMaskPrecalMatch3250 {
             put("odSourceIndex",odSourceIndex)
             put("mirror",pose.mirror)
             if(panoramaRecord3250!=null){
-                put("sweepC",FaceSweepC3250.resolve(panoramaRecord3250))
+                put("sweepC",FaceSweepC3250.resolveV6(panoramaRecord3250))
                 put("vertexC",vertexResult)
             }
         }.toString()
@@ -666,11 +668,11 @@ internal object WorkMaskPrecalMatch3250 {
     fun faceVideoTemplate3250(ctx:Context,prior:PrecalFrontalPrior3250,
         flatFil:FilContourBuilder3250.ContourMm3250):FaceVideoRimMatch3250.Template3250? {
         val record=readPanorama3250(ctx,prior.workmatchPanoramaToken3250)
-        val angle=panoramaForMatch3250(record,prior.workmatchPanoramaToken3250)
-        val valid=angle.isFinite()
-        if(!valid)return null
+        val sweep=panoramaForMatch3250(record,prior.workmatchPanoramaToken3250)
+        val angle=sweep.optDouble("meanDeg",Double.NaN)
+        if(!angle.isFinite())return null
         val projected=projectPanoramaForMatch3250(template3250(PrecalFaceReference3250.forMatch(prior),flatFil),
-            angle,prior.pxPerMm3250)
+            sweep,prior.pxPerMm3250)
         return FaceVideoRimMatch3250.template3250(projected.fils,prior.pxPerMm3250,
             angle,prior.workmatchPanoramaToken3250)
     }
@@ -687,27 +689,27 @@ internal object WorkMaskPrecalMatch3250 {
         }
     }
 
-    private fun panoramaForMatch3250(panorama3250:org.json.JSONObject?,token3250:String?):Double {
-        val result=FaceSweepC3250.resolve(panorama3250)
+    private fun panoramaForMatch3250(panorama3250:org.json.JSONObject?,token3250:String?):org.json.JSONObject {
+        val result=FaceSweepC3250.resolveV6(panorama3250)
         val angle=result.optDouble("meanDeg",Double.NaN)
         Log.i(TAG,"phase=PANORAMA_MATCH_INPUT token=$token3250 angleDeg=$angle "+
-            "status="+result.optString("status")+" metricFilUnchanged=true")
-        return angle
+            "status="+result.optString("status")+" metricFilUnchanged=true V6="+result)
+        return result
     }
 
-    // First isolated test: orthographic yaw, same measured mean for both eyes.
+    // V6 closure: orthographic yaw with the measured angle for each physical image side.
     // Nasal FIL extrema anchor each eye, preserving the original geometric gap.
     // All samples retain their original sector IDs; no synthetic observed RGB.
-    private fun projectPanoramaForMatch3250(t:Template3250,angle3250:Double,ppm:Float):Template3250 {
-        if(!angle3250.isFinite())return t
-        val c3250=kotlin.math.cos(Math.toRadians(angle3250)).toFloat()
+    private fun projectPanoramaForMatch3250(t:Template3250,sweep:org.json.JSONObject,ppm:Float):Template3250 {
         val left3250=if(t.centers[0].x<t.centers[1].x)0 else 1
+        val angles3250=List(2){i->sweep.getJSONObject(if(i==left3250)"imageLeft" else "imageRight").getDouble("angleDeg")}
+        val cos3250=angles3250.map{ kotlin.math.cos(Math.toRadians(it)).toFloat() }
         val pivots3250=t.fils.mapIndexed { i,poly->
             if(i==left3250)poly.maxOf{it.x} else poly.minOf{it.x}
         }
         fun project3250(p:PointF,i:Int):PointF {
             val x=pivots3250[i]
-            return PointF(x+(p.x-x)*c3250,p.y)
+            return PointF(x+(p.x-x)*cos3250[i],p.y)
         }
         val projected3250=t.fils.mapIndexed {i,poly->poly.map{project3250(it,i)}}
         val samples3250=t.samples.map{s->
@@ -719,8 +721,8 @@ internal object WorkMaskPrecalMatch3250 {
         for(i in 0..1) {
             val oldW=(t.fils[i].maxOf{it.x}-t.fils[i].minOf{it.x})/ppm
             val newW=(projected3250[i].maxOf{it.x}-projected3250[i].minOf{it.x})/ppm
-            Log.i(TAG,"phase=PANORAMA_MATCH_PROJECTION eyeSourceIndex=$i angleDeg=$angle3250 "+
-                "cos=$c3250 flatWidthMm=$oldW projectedWidthMm=$newW "+
+            Log.i(TAG,"phase=PANORAMA_MATCH_PROJECTION eyeSourceIndex=$i angleDeg=${angles3250[i]} "+
+                "cos=${cos3250[i]} flatWidthMm=$oldW projectedWidthMm=$newW "+
                 "bridgeBeforeMm=$gapBefore3250 bridgeAfterMm=$gapAfter3250 "+
                 "yUnchanged=true sectorsUnchanged=true matchOnly=true")
         }
