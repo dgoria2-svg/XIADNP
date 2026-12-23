@@ -15,7 +15,7 @@ import kotlin.math.*
 internal object PrecalFilSweep3d3250 {
     private const val BAND = 1.0
     private data class Seed(val side:Int,val index:Int,val u:Double,val v:Double,
-        val pixel:Point,val plane:XYZ,val strength:Double)
+        val pixel:Point,val plane:XYZ,val strength:Double,val sourceId:String?=null)
     private data class Obs(val camera:Camera,val pixel:Point,val atZero:XYZ,val dx:Double,val dy:Double)
     private data class Fit(val seed:Seed,val xyz:XYZ,val obs:List<Obs>,val rms:Double,val sigma:Double)
     private fun xyz(p:XYZ)=JSONObject().put("xMm",p.x).put("yMm",p.y).put("zMm",p.z)
@@ -106,14 +106,57 @@ internal object PrecalFilSweep3d3250 {
         return Fit(seed,final.first,good,rms,sigma)
     }
     private fun Fit.json()=PrecalFilSweep3d3250.xyz(xyz).put("rmsPx",rms).put("sigmaMm",sigma)
-        .put("observations",JSONArray(obs.map{JSONObject().put("frame",it.camera.pose.index)
+        .put("source",seed.sourceId ?: "SWEEP_LK").put("observations",JSONArray(obs.map{JSONObject().put("frame",it.camera.pose.index)
             .put("xPx",it.pixel.x).put("yPx",it.pixel.y)}))
+    // Local limit: compare the middle measured Z with the progression
+    // on both sides using the propagated ray uncertainty.
+    private fun evolution(a:Fit,b:Fit,c:Fit,left:Double,right:Double):Double {
+        val w=left/(left+right)
+        val expected=a.xyz.z+(c.xyz.z-a.xyz.z)*w
+        val uncertainty=sqrt(b.sigma.pow(2)+((1-w)*a.sigma).pow(2)+(w*c.sigma).pow(2))
+        return abs(b.xyz.z-expected)/max(1e-9,uncertainty)
+    }
+    private fun bridgePath(left:Fit,right:Fit,candidates:List<Fit>,ppm:Double):List<Fit> {
+        val nodes=listOf(left)+candidates.filter{it.seed.u>left.seed.u&&it.seed.u<right.seed.u}
+            .sortedBy{it.seed.u}+listOf(right)
+        val n=nodes.size
+        if(n<4)return emptyList()
+        val cost=Array(n){DoubleArray(n){Double.POSITIVE_INFINITY}}
+        val parent=Array(n){IntArray(n){-1}}
+        fun step(i:Int,j:Int)=(nodes[j].seed.u-nodes[i].seed.u)/ppm
+        fun valid(i:Int,j:Int):Boolean {
+            val a=nodes[i];val b=nodes[j]
+            return step(i,j) in .35..5.0&&abs(a.xyz.x-b.xyz.x)<=5.0&&abs(a.xyz.y-b.xyz.y)<=5.0
+        }
+        fun penalty(i:Int,j:Int)=(step(i,j)-1.0).pow(2)+nodes[j].sigma.pow(2)*.1
+        for(j in 1 until n-1)if(valid(0,j))cost[0][j]=penalty(0,j)
+        for(j in 1 until n-1)for(i in 0 until j) {
+            if(!cost[i][j].isFinite())continue
+            for(k in j+1 until n) {
+                if(!valid(j,k))continue
+                val residual=evolution(nodes[i],nodes[j],nodes[k],step(i,j),step(j,k))
+                if(residual>2.0)continue
+                val score=cost[i][j]+residual.pow(2)+penalty(j,k)
+                if(score<cost[j][k]){cost[j][k]=score;parent[j][k]=i}
+            }
+        }
+        var j=n-1
+        var i=(1 until j).minByOrNull{cost[it][j]}?:return emptyList()
+        if(!cost[i][j].isFinite())return emptyList()
+        val result=mutableListOf(nodes[j],nodes[i])
+        while(i>0) {
+            val k=parent[i][j]
+            if(k<0)return emptyList()
+            result.add(nodes[k]);j=i;i=k
+        }
+        return result.asReversed().takeIf{it.count{f->f.seed.side==2}>=2}?:emptyList()
+    }
     // The independent original mask and its existing temporal branch guard
     // supply membership. Neither the search band nor a FIL index is evidence.
     fun evaluate(audit:JSONObject?,zero:Pose?,raw:List<Mat>,edges:List<Mat>,
                  poses:List<Pose>,mask:PrecalRgbEvidenceMask3250?,paperOk:Boolean,
-                 depthGate:Double):JSONObject {
-        val out=JSONObject().put("method","FIL_800_SWEEP_OBSERVED_RAYS_V1")
+                 depthGate:Double,membership:JSONObject?=null):JSONObject {
+        val out=JSONObject().put("method","FIL_800_SWEEP_XYZ_CONTINUITY_V2")
             .put("metricAuthority",false).put("changesFaceOrFil",false)
             .put("bandMm",BAND).put("frame00UsedForDepth",false)
             .put("paperControlPassed",paperOk)
@@ -137,6 +180,7 @@ internal object PrecalFilSweep3d3250 {
         val safe=guard.mask3250
         val reference=PrecalFilMembership3250.Plane(raw[0])
         val seeds=ArrayList<Seed>()
+        val frontEdges=EdgeRows(edges[0])
         val contours=mask.fittedFilContours3250
         val rows=contours.mapIndexed{side,poly->
             val area=poly.indices.sumOf{i->
@@ -160,7 +204,7 @@ internal object PrecalFilSweep3d3250 {
                         val q=native.project(p)?.let(::point)?:continue
                         if(!inImage(q,raw[0]))continue
                         val strength=grad(reference,q)
-                        if(strength>=24&&(best==null||strength>best.strength))
+                        if(frontEdges.near(q)&&strength>=24&&(best==null||strength>best.strength))
                             best=Seed(side,index,x,yy,q,p,strength)
                     }
                     best?.let{seeds.add(it);row.put("status","FRONT_EDGE_OBSERVED")
@@ -178,21 +222,23 @@ internal object PrecalFilSweep3d3250 {
         val bridge=audit.optJSONObject("bridge")?.takeIf{it.optString("status")=="OBSERVED_2D"}
         val bridgeU=bridge?.let{(it.getDouble("leftOpeningX")+it.getDouble("rightOpeningX"))/2}
         val bridgeV=bridge?.optDouble("rowY",Double.NaN)
-        if(bridgeU!=null&&bridgeV!=null&&bridgeV.isFinite()) {
-            val guide=front.ray(bridgeU,bridgeV,0.0)
-            val guidePx=guide?.let{native.project(it)}
-            val scale=guide?.let{native.project(it.copy(y=it.y+1))}
-            if(guidePx!=null&&scale!=null) {
+        if(bridge!=null&&bridgeU!=null&&bridgeV!=null&&bridgeV.isFinite()) {
+            val left=bridge.getDouble("leftOpeningX")
+            val right=bridge.getDouble("rightOpeningX")
+            val count=ceil((right-left)/ppm).toInt()
+            if(count in 1..80)for(j in 0..count) {
+                val u=left+(right-left)*j/count
+                val guide=front.ray(u,bridgeV,0.0)?:continue
+                val guidePx=native.project(guide)?:continue
+                val scale=native.project(guide.copy(y=guide.y+1))?:continue
                 val pxPerMm=hypot(scale.x-guidePx.x,scale.y-guidePx.y)
-                for(j in -2..2) {
-                    val x=guidePx.x+j*pxPerMm
-                    val y=reference.bar(x,guidePx.y,pxPerMm)
-                    if(!y.isFinite())continue
-                    val q=Point(x,y)
-                    val p=native.ray(x,y,0.0)?:continue
-                    val uv=front.project(p)?:continue
-                    if(inImage(q,raw[0]))seeds.add(Seed(2,j,uv.x,uv.y,q,p,grad(reference,q)))
-                }
+                val y=reference.bar(guidePx.x,guidePx.y,pxPerMm)
+                if(!y.isFinite())continue
+                val q=Point(guidePx.x,y)
+                val p=native.ray(q.x,q.y,0.0)?:continue
+                val uv=front.project(p)?:continue
+                if(inImage(q,raw[0])&&frontEdges.near(q))
+                    seeds.add(Seed(2,j,uv.x,uv.y,q,p,grad(reference,q)))
             }
         }
         if(seeds.isEmpty())return stop("NO_FRONT_EVIDENCE")
@@ -253,45 +299,103 @@ internal object PrecalFilSweep3d3250 {
             row.put("measured",f.json()).put("normalOffsetMm",offset)
             if(offset !in -.15..1.15||!maskAt(safe,q.x,q.y)){
                 row.put("status","OUTSIDE_OBSERVED_BAND");continue}
-            if(-f.xyz.z<=max(paperGate,2*f.sigma)){
-                row.put("status","PAPER_AMBIGUOUS");continue}
+            // Proximity to Z=0 is uncertainty, not a membership veto.
+            row.put("nearPaperWithinUncertainty",abs(f.xyz.z)<=2*f.sigma)
             row.put("status","OBSERVED_RIM").put("localContinuity",false)
             rim.add(f)
         }
+        // Independently triangulated grid contacts: preserve original XYZ,
+        // regardless of the legacy absolute-Z BAR_EDGE classification.
+        val grid=membership?.optJSONArray("points")
+        val frameIds=membership?.optJSONArray("frames")
+        if(bridge!=null&&bridgeU!=null&&bridgeV!=null&&grid!=null&&frameIds!=null) {
+            for(i in 0 until grid.length()) {
+                val n=grid.optJSONObject(i)?:continue
+                val p=XYZ(n.optDouble("xMm"),n.optDouble("yMm"),n.optDouble("zMm"))
+                if(!p.x.isFinite()||!p.y.isFinite()||!p.z.isFinite())continue
+                val uv=front.project(p)?:continue
+                if(uv.x !in bridge.getDouble("leftOpeningX")..bridge.getDouble("rightOpeningX"))continue
+                val nativeUv=native.project(p)?:continue
+                val q=point(nativeUv)
+                if(!inImage(q,raw[0])||!frontEdges.near(q))continue
+                if(!(n.optDouble("barError00Px")<=1.5))continue
+                val contacts=n.optJSONArray("lowerBarErrorsPx")?:continue
+                if(contacts.length()!=frameIds.length()||(0 until contacts.length()).any{
+                        !(contacts.optDouble(it)<=1.0)})continue
+                val px=n.optJSONArray("observationsPx")?:continue
+                if(px.length()!=frameIds.length())continue
+                val obs=(0 until px.length()).mapNotNull{k->
+                    val pose=poses.firstOrNull{it.index==frameIds.optInt(k)}?:return@mapNotNull null
+                    val xy=px.optJSONArray(k)?:return@mapNotNull null
+                    val pixel=Point(xy.optDouble(0),xy.optDouble(1))
+                    if(!finite(pixel))return@mapNotNull null
+                    observe(Camera(pose),pixel)
+                }
+                if(obs.size<3||obs.size!=frameIds.length())continue
+                val rms=sqrt(obs.map{error(it,p).pow(2)}.average())
+                val sigma=(intersect(obs)?.second?:continue)*max(1.0,rms/.4)
+                if(!rms.isFinite()||rms>1.5||!sigma.isFinite()||sigma>2.0)continue
+                val seed=Seed(2,((uv.x-bridge.getDouble("leftOpeningX"))/ppm).roundToInt(),
+                    uv.x,uv.y,q,p,grad(reference,q),n.optString("pointId"))
+                bridgeFits.add(Fit(seed,p,obs,rms,sigma))
+            }
+        }
         out.put("observedRimCount",rim.size)
+            .put("paperSeparationUsedForMembership",false)
             .put("bridgeCandidates",JSONArray(bridgeFits.map{it.json().put("index",it.seed.index)}))
-        // Find the lowest coherent physical chain across the complete circular
-        // arc. Distinct source pixels prevent counting the same image sample
-        // many times just because the FIL is densely sampled.
         val coherent=ArrayList<Fit>()
         for(side in 0..1) {
             val poly=contours[side]
             val arc=DoubleArray(poly.size+1)
             for(i in poly.indices){val a=poly[i];val b=poly[(i+1)%poly.size]
                 arc[i+1]=arc[i]+hypot((a[0]-b[0]).toDouble(),(a[1]-b[1]).toDouble())/ppm}
+            val length=arc.last()
+            if(length<=0)continue
             val local=rim.filter{it.seed.side==side}
             for(f in local) {
-                val group=local.filter{g->
-                    val d=abs(arc[g.seed.index]-arc[f.seed.index])
-                    val gap=min(d,arc.last()-d)
-                    gap<=3.0&&abs(g.xyz.z-f.xyz.z)<=.8&&
-                        abs(g.xyz.x-f.xyz.x)<=5&&abs(g.xyz.y-f.xyz.y)<=5
-                }.distinctBy{it.seed.pixel.x.roundToInt() to it.seed.pixel.y.roundToInt()}
-                if(group.size>=3&&group.any{hypot(it.xyz.x-f.xyz.x,it.xyz.y-f.xyz.y)>=1.0})
-                    coherent.add(f)
+                fun delta(g:Fit):Double {
+                    val d=arc[g.seed.index]-arc[f.seed.index]
+                    return when{d>length/2->d-length;d< -length/2->d+length;else->d}
+                }
+                val neighbors=local.filter{g->g!==f&&abs(delta(g)) in .5..3.0&&
+                    distance(g.seed.pixel,f.seed.pixel)>=1&&
+                    abs(g.xyz.x-f.xyz.x)<=5&&abs(g.xyz.y-f.xyz.y)<=5}
+                val before=neighbors.filter{delta(it)<0}.maxByOrNull{delta(it)}
+                val after=neighbors.filter{delta(it)>0}.minByOrNull{delta(it)}
+                if(before==null||after==null)continue
+                val residual=evolution(before,f,after,-delta(before),delta(after))
+                rows[side][f.seed.index].put("evolutionResidualSigma",residual)
+                if(residual<=2.0)coherent.add(f)
             }
         }
         for(f in coherent)rows[f.seed.side][f.seed.index].put("localContinuity",true)
         val low=coherent.maxByOrNull{it.xyz.z}
-        val thickness=low?.let{-it.xyz.z}
+        val signedMinimum=low?.let{-it.xyz.z}
+        val thickness=signedMinimum?.coerceAtLeast(0.0)
         out.put("minimumCoherentHeightMm",thickness?:JSONObject.NULL)
+            .put("minimumSignedHeightMm",signedMinimum?:JSONObject.NULL)
             .put("minimumEvidence",low?.let{it.json().put("side",it.seed.side).put("index",it.seed.index)}?:JSONObject.NULL)
             .put("physicalThicknessVerified",false)
-            .put("thicknessDefinition","MINIMUM_COHERENT_RIM_HEIGHT_ASSUMING_CONTACT_WITH_PAPER")
+            .put("thicknessDefinition","COHERENT_RIM_HEIGHT_LOWER_BOUND_NOT_VERIFIED_THICKNESS")
             .put("coherentRimCount",coherent.size)
-        val physicalBridge=bridgeFits.filter{-it.xyz.z>max(paperGate,2*it.sigma)}
-            .minByOrNull{abs(it.seed.index)}
-        if(physicalBridge==null)return stop("BRIDGE_PHYSICAL_EVIDENCE_MISSING")
+        val bridgeSeeds=seeds.filter{it.side==2}.sortedBy{it.u}
+        fun anchor(seed:Seed?,side:Int):Fit? {
+            if(seed==null)return null
+            return coherent.filter{it.seed.side==side&&
+                (if(side==0)it.seed.u<seed.u else it.seed.u>seed.u)&&
+                hypot(it.seed.u-seed.u,it.seed.v-seed.v)<=5*ppm}
+                .minByOrNull{hypot(it.seed.u-seed.u,it.seed.v-seed.v)}
+        }
+        val leftAnchor=anchor(bridgeSeeds.firstOrNull(),0)
+        val rightAnchor=anchor(bridgeSeeds.lastOrNull(),1)
+        val path=if(leftAnchor!=null&&rightAnchor!=null)
+            bridgePath(leftAnchor,rightAnchor,bridgeFits,ppm) else emptyList()
+        out.put("bridgePath",JSONArray(path.map{it.json().put("side",it.seed.side).put("index",it.seed.index)}))
+            .put("bridgeRejectedCandidates",JSONArray(bridgeFits.filter{it !in path}.map{it.json().put("index",it.seed.index)}))
+        val target=bridgeU
+        val physicalBridge=if(target==null) null else path.filter{it.seed.side==2}
+            .minByOrNull{abs(it.seed.u-target)}?.takeIf{abs(it.seed.u-target)<=2.5*ppm}
+        if(physicalBridge==null)return stop("BRIDGE_PHYSICAL_CONTINUITY_MISSING")
         val bp=physicalBridge.xyz
         out.put("physicalBridge",physicalBridge.json())
         if(thickness==null)return stop("MINIMUM_RIM_EVIDENCE_MISSING")
