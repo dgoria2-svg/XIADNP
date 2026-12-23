@@ -3022,7 +3022,6 @@ internal object Video3dEvidenceReconstructor3250 {
         // Actual RGB/Scharr observations (not mask pixels) become LK seeds.
         val evidenceMask3250=session.precalRgbEvidenceMask3250
             ?:return out.put("status","NO_PRECAL_RGB_SOURCE_MASK")
-        val pts=first.markerCenters
         // Original RGB source points preserved for baseline comparison.
         val gridEyes3250=PrecalVideo3dRgbEvidenceSeeds3250.observe3250(
             raw[first.index],evidenceMask3250,nativeEdges3250=edge[first.index]
@@ -3745,37 +3744,96 @@ internal object Video3dEvidenceReconstructor3250 {
         } finally {
             // Seed lists own no native resources.
         }
-        // Independent paper-plane calibration control. The lower marker row
-        // (BR/BL) remains the reference even though the old frame ROI was
-        // replaced by two independent cross-anchored eyewire grids.
-        val lowerMarkerRowY3250=(pts[2].y+pts[3].y)*.5
-        val topY=max(0,(min(pts[0].y,pts[1].y)+30).roundToInt())
-        val bottomY=min(first.height-1,(lowerMarkerRowY3250-30).roundToInt())
-        val xPaper=max(0,(pts.minOf{it.x}+25).roundToInt())
-        val xPaperEnd=min(first.width,(pts.maxOf{it.x}-25).roundToInt())
+        // Only known printed references outside the central demolens and the
+        // lower frame bay are eligible for the independent Z=0 control.
+        // A rectangular ROI between markers also includes the physical lens.
+        // Use the four observed marker centers to register the printed
+        // diameter-100 circle and its scale bar, independently of depth.
+        fun printedPaperMask3250(p:Pose):Mat {
+            val mask=Mat.zeros(raw[p.index].size(),CvType.CV_8UC1)
+            val transform=PrecalPaper3250.transform(p.markerCenters,true)
+            try {
+                fun paint(points:List<Point>,value:Double) {
+                    val source=MatOfPoint2f(*points.toTypedArray())
+                    val projected=MatOfPoint2f()
+                    try {
+                        Core.perspectiveTransform(source,projected,transform)
+                        val poly=MatOfPoint(*projected.toArray().map{
+                            Point(it.x.roundToInt().toDouble(),it.y.roundToInt().toDouble())
+                        }.toTypedArray())
+                        try { Imgproc.fillConvexPoly(mask,poly,Scalar(value)) }
+                        finally { poly.release() }
+                    } finally { source.release();projected.release() }
+                }
+                fun circle(radius:Double)=List(96){i->
+                    val angle=2.0*Math.PI*i/96.0
+                    Point(radius*cos(angle),radius*sin(angle))
+                }
+                // 4 mm search tolerance around the printed 50 mm radius;
+                // the central area is explicitly excluded, regardless of edges.
+                paint(circle(54.0),255.0)
+                paint(circle(46.0),0.0)
+                // Printed 100 mm horizontal ruler below the circle (Y=60 mm).
+                paint(listOf(Point(-54.0,56.0),Point(54.0,56.0),
+                    Point(54.0,64.0),Point(-54.0,64.0)),255.0)
+                return mask
+            } catch(e:Exception) {
+                mask.release()
+                throw e
+            } finally { transform.release() }
+        }
+        fun insidePrintedPaper3250(mask:Mat,p:Point):Boolean {
+            if(!p.x.isFinite()||!p.y.isFinite())return false
+            val x=p.x.roundToInt();val y=p.y.roundToInt()
+            return x in 0 until mask.cols()&&y in 0 until mask.rows()&&
+                (mask.get(y,x)?.getOrNull(0)?:0.0)>0.0
+        }
         var paperTrackedCount3250=0
-        val controlHits=if(bottomY-topY>30&&xPaperEnd-xPaper>30) {
+        var paperTracksInPrintedDomain3250=0
+        val paperMaskA3250=printedPaperMask3250(first)
+        val paperMaskB3250=printedPaperMask3250(last)
+        val paperMaskH3250=printedPaperMask3250(mid)
+        val controlHits=try {
             val controlTracks=tracks(raw[first.index],raw[last.index],raw[mid.index],
-                edge[first.index],CvRect(xPaper,topY,xPaperEnd-xPaper,bottomY-topY),
-                320,paperMarkerWarps3250=Triple(first.markerCenters,
+                edge[first.index],CvRect(0,0,paperMaskA3250.cols(),paperMaskA3250.rows()),
+                320,observedRimMask3250=paperMaskA3250,
+                paperMarkerWarps3250=Triple(first.markerCenters,
                     last.markerCenters,mid.markerCenters))
             paperTrackedCount3250=controlTracks.size
-            // A physical paper feature must stay on paper: reject
-            // correspondence jumps >9 px from the marker-plane prediction
-            // before triangulation (cross-view LK still uses real pixels).
-            triangle(first,last,mid,controlTracks)
-        } else emptyList()
+            val printedTracks3250=controlTracks.filter{
+                insidePrintedPaper3250(paperMaskA3250,it.a)&&
+                insidePrintedPaper3250(paperMaskB3250,it.b)&&
+                insidePrintedPaper3250(paperMaskH3250,it.hold)
+            }
+            paperTracksInPrintedDomain3250=printedTracks3250.size
+            // Triangulate real observations without forcing their Z to zero.
+            triangle(first,last,mid,printedTracks3250)
+        } finally {
+            paperMaskA3250.release();paperMaskB3250.release();paperMaskH3250.release()
+        }
         val paperMedian=median(controlHits.map{it.z})
         val paperMad=mad(controlHits.map{it.z})
+        val paperPlanePassed3250=controlHits.size>=8&&abs(paperMedian)<1.5&&paperMad<1.5
         out.put("paperControl",JSONObject()
+            .put("domain","A4_PRINTED_100MM_CIRCLE_AND_RULER_EXCLUDING_DEMOLENS")
+            .put("circleSearchRadiusMm",JSONArray().put(46.0).put(54.0))
+            .put("rulerSearchYmm",JSONArray().put(56.0).put(64.0))
             .put("featuresTrackedWithMarkerPrediction",paperTrackedCount3250)
+            .put("featuresInsidePrintedDomainAllThreeViews",paperTracksInPrintedDomain3250)
             .put("initialFlow","FOUR_A4_SQUARES_PLANAR_HOMOGRAPHY_ONLY")
             .put("triangulatedPoints",controlHits.size)
             .put("medianZExpectedZeroMm",jsonNumber(paperMedian))
-            .put("medianAbsoluteDeviationMm",jsonNumber(paperMad)))
+            .put("medianAbsoluteDeviationMm",jsonNumber(paperMad))
+            .put("planeControlPassed",paperPlanePassed3250)
+            .put("planeControlStatus",when {
+                controlHits.size<8->"INSUFFICIENT_PRINTED_PAPER_POINTS"
+                !paperMedian.isFinite()||abs(paperMedian)>=1.5->"PAPER_Z_BIAS"
+                !paperMad.isFinite()||paperMad>=1.5->"PAPER_Z_DISPERSION"
+                else->"PAPER_PLANE_PASSED"
+            }))
         val geometryCriteriaMet3250=
             baseline>=MIN_BASELINE_FOR_METRIC_MM&&sigma<=MAX_DEPTH_SIGMA_MM&&
-            controlHits.size>=8&&abs(paperMedian)<1.5&&paperMad<1.5&&
+            paperPlanePassed3250&&
             crossDepth3250.optBoolean("bothCrossesValidated",false)&&
             totalAccepted>=20
         // Silhouette location alone does not yet establish the physical
@@ -4043,9 +4101,7 @@ internal object Video3dEvidenceReconstructor3250 {
                 }
                 val control=reconstruction.optJSONObject("paperControl")
                 val held=reconstruction.optJSONObject("fourMarkerHeldOutCrossControl")
-                val paperOk=control!=null&&control.optInt("triangulatedPoints")>=8&&
-                    abs(control.optDouble("medianZExpectedZeroMm",Double.NaN))<1.5&&
-                    control.optDouble("medianAbsoluteDeviationMm",Double.NaN)<1.5&&
+                val paperOk=control?.optBoolean("planeControlPassed",false)==true&&
                     held?.optBoolean("bothCrossesValidated",false)==true
                 experiment.put("metricAuthority",false).put("paperControlPassed",paperOk)
                     .put("poseSource",report.optJSONObject("precalVideo3dPoseSelection")?.optString("source")
