@@ -4148,7 +4148,7 @@ internal object Video3dEvidenceReconstructor3250 {
                         JSONObject().put("status","TORCH_ILLUMINATION_INCOMPLETE")
                     else PrecalFilSweep3d3250.evaluate(front,frontPose,allGray,allEdges,
                         crossAdjustedPoses3250.orEmpty(),session.precalRgbEvidenceMask3250,
-                        paperOk,reconstruction.optDouble("gridPaperSeparationGateMm",Double.NaN))
+                        paperOk,reconstruction.optDouble("gridPaperSeparationGateMm",Double.NaN),membership)
                 } catch(e:Exception) {
                     Log.e(TAG,"PRECAL_FIL_SWEEP_3D_FAILED",e)
                     JSONObject().put("status","FIL_SWEEP_FAILED")
