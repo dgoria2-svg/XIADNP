@@ -288,14 +288,19 @@ internal object PrecalFilMembership3250 {
                 median(good) else Double.NaN
             val nearBar=center!=null && abs(uv.x-center.x)<=min(6.0,b.getDouble("openingMm")*.35)*ppm &&
                 (uv.y-center.y)/ppm in -10.0..1.5
-            val contacts=if(!nearBar)emptyList() else planes.indices.map{j->
+            // Keep legacy classification separate from the full physical
+            // bridge sector used by the XYZ continuity sweep.
+            val inBridgeSector=b!=null && center!=null &&
+                uv.x in b.getDouble("leftOpeningX")..b.getDouble("rightOpeningX") &&
+                (uv.y-center.y)/ppm in -10.0..1.5
+            val contacts=if(!nearBar && !inBridgeSector)emptyList() else planes.indices.map{j->
                 val g=guides[j]?:return@map Double.NaN
                 val c=centers.map{it[j]}
                 val scale=if(c[0]!=null && c[1]!=null)c[0]!!.distance(c[1]!!)/65 else return@map Double.NaN
                 abs(planes[j].bar(px[j].x,g.y,scale)-px[j].y)
             }
             val frontPixel=native.project(p)
-            val error00=if(nearBar && guide00!=null && frontPixel!=null){
+            val error00=if((nearBar || inBridgeSector) && guide00!=null && frontPixel!=null){
                 val axis=native.project(guide.copy(y=guide.y+1.0))
                 if(axis==null)Double.NaN else
                     abs(frontImage.bar(frontPixel.x,guide00.y,axis.distance(guide00))-frontPixel.y)
