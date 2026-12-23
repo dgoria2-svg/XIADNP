@@ -247,7 +247,7 @@ internal object PrecalFilSweep3d3250 {
         // Reverse flow and real native edges verify the observed pixels.
         for(pose in views) {
                 val camera=Camera(pose)
-                val active=seeds.indices.filter{camera.project(seeds[it].plane)?.let{q->
+                val active=seeds.indices.filter{seeds[it].side!=2 && camera.project(seeds[it].plane)?.let{q->
                     inImage(point(q),raw[pose.index])}==true}
                 if(active.isEmpty())continue
                 val from=MatOfPoint2f(*active.map{seeds[it].pixel}.toTypedArray())
@@ -281,8 +281,8 @@ internal object PrecalFilSweep3d3250 {
         out.put("paperSeparationGateMm",paperGate)
         for(i in seeds.indices) {
             val seed=seeds[i]
+            if(seed.side==2)continue // Bridge Z comes exclusively from the original XYZ grid.
             val f=fit(seed,observations[i],front,ppm)
-            if(seed.side==2){if(f!=null)bridgeFits.add(f);continue}
             val row=rows[seed.side][seed.index]
             row.put("observedFrames",JSONArray(observations[i].map{it.camera.pose.index}))
             if(f==null){row.put("status","NO_CONSISTENT_3D");continue}
@@ -335,13 +335,16 @@ internal object PrecalFilSweep3d3250 {
                 val rms=sqrt(obs.map{error(it,p).pow(2)}.average())
                 val sigma=(intersect(obs)?.second?:continue)*max(1.0,rms/.4)
                 if(!rms.isFinite()||rms>1.5||!sigma.isFinite()||sigma>2.0)continue
+                val id=n.optString("pointId")
+                if(id.isBlank())continue
                 val seed=Seed(2,((uv.x-bridge.getDouble("leftOpeningX"))/ppm).roundToInt(),
-                    uv.x,uv.y,q,p,grad(reference,q),n.optString("pointId"))
+                    uv.x,uv.y,q,p,grad(reference,q),id)
                 bridgeFits.add(Fit(seed,p,obs,rms,sigma))
             }
         }
         out.put("observedRimCount",rim.size)
             .put("paperSeparationUsedForMembership",false)
+            .put("bridgeZSource","ORIGINAL_XYZ_GRID_ONLY")
             .put("bridgeCandidates",JSONArray(bridgeFits.map{it.json().put("index",it.seed.index)}))
         val coherent=ArrayList<Fit>()
         for(side in 0..1) {
