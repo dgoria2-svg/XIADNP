@@ -75,8 +75,7 @@ internal object WorkMaskPrecalMatch3250 {
         val panoramaRecord3250=readPanorama3250(ctx,prior.workmatchPanoramaToken3250)
         val sweepV6=panoramaForMatch3250(panoramaRecord3250,prior.workmatchPanoramaToken3250)
         val panoramaAngle3250=sweepV6.optDouble("meanDeg",Double.NaN)
-        require(panoramaAngle3250.isFinite()) {"V6_SWEEP_UNAVAILABLE: "+sweepV6.optString("status")}
-        val matchTemplate3250=projectPanoramaForMatch3250(template,sweepV6,prior.pxPerMm3250)
+        val matchTemplate3250=if(panoramaAngle3250.isFinite()) projectPanoramaForMatch3250(template,sweepV6,prior.pxPerMm3250) else template
         Log.i(TAG,"phase=MATCH_INPUT_AUTHORITY source=FLAT_UNCOMPENSATED " +
             "flatHboxMm=${flatVisibleFil3250.hboxFromPts} flatVboxMm=${flatVisibleFil3250.vboxFromPts} " +
             "compensatedFaceHboxUnusedMm=${fil.hboxFromPts} " +
@@ -409,7 +408,7 @@ internal object WorkMaskPrecalMatch3250 {
             frame.pxPerMmX3250,pm.pupilOdForRoi.x<pm.pupilOiForRoi.x,pm.odOkReal,pm.oiOkReal)
         Log.i(TAG,"phase=VERTEX_CALCULATED odMm=${vertex.odMm3250} oiMm=${vertex.oiMm3250} " +
             "source=${vertex.source3250} physicalVertexMeasured=false")
-        val vertexResult=FaceSweepC3250.vertexV6(panoramaRecord3250,odSourceIndex,pose.mirror,
+        val vertexResult=FaceSweepC3250.vertexForMeasurement(panoramaRecord3250,odSourceIndex,pose.mirror,
             vertex.odMm3250,vertex.oiMm3250)
         fun eyeValue(eye:String,key:String)=vertexResult.optJSONObject(eye)?.optDouble(key,Double.NaN) ?: Double.NaN
         val nasalDepth3250=eyeValue("OD","nasalMm") to eyeValue("OI","nasalMm")
@@ -563,7 +562,7 @@ internal object WorkMaskPrecalMatch3250 {
             put("odSourceIndex",odSourceIndex)
             put("mirror",pose.mirror)
             if(panoramaRecord3250!=null){
-                put("sweepC",FaceSweepC3250.resolveV6(panoramaRecord3250))
+                put("sweepC",FaceSweepC3250.resolveForMeasurement(panoramaRecord3250))
                 put("vertexC",vertexResult)
             }
         }.toString()
@@ -690,7 +689,7 @@ internal object WorkMaskPrecalMatch3250 {
     }
 
     private fun panoramaForMatch3250(panorama3250:org.json.JSONObject?,token3250:String?):org.json.JSONObject {
-        val result=FaceSweepC3250.resolveV6(panorama3250)
+        val result=FaceSweepC3250.resolveForMeasurement(panorama3250)
         val angle=result.optDouble("meanDeg",Double.NaN)
         Log.i(TAG,"phase=PANORAMA_MATCH_INPUT token=$token3250 angleDeg=$angle "+
             "status="+result.optString("status")+" metricFilUnchanged=true V6="+result)
