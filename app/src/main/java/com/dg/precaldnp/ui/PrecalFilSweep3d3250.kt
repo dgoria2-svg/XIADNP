@@ -378,30 +378,89 @@ internal object PrecalFilSweep3d3250 {
             .put("physicalThicknessVerified",false)
             .put("thicknessDefinition","COHERENT_RIM_HEIGHT_LOWER_BOUND_NOT_VERIFIED_THICKNESS")
             .put("coherentRimCount",coherent.size)
-        // Original grid, ordered in physical X. Reject isolated slope reversals
-        // only when the bypass is smoother than both incident segments.
-        val path=bridgeFits.sortedBy{it.xyz.x}.toMutableList()
-        fun slope(a:Fit,b:Fit)= (b.xyz.z-a.xyz.z)/max(.001,hypot(b.xyz.x-a.xyz.x,b.xyz.y-a.xyz.y))
-        while(path.size>3) {
-            val bad=(1 until path.lastIndex).mapNotNull{i->
-                val a=path[i-1];val b=path[i];val c=path[i+1]
-                val l=slope(a,b);val r=slope(b,c);val bypass=slope(a,c)
-                val jump=abs(l-r)
-                if(l*r<0 && jump>0.8 && abs(bypass)<min(abs(l),abs(r))) i to jump else null
-            }.maxByOrNull{it.second} ?: break
-            path.removeAt(bad.first)
+        // Preserve curved bridges: a reversal alone is not evidence of an outlier.
+        // Work on the observed lower boundary, with contact tolerance derived
+        // from each original grid point's reprojection uncertainty.
+        val contactAudit=JSONArray()
+        val lower=bridgeFits.filter{f->
+            val n=(0 until (grid?.length()?:0)).mapNotNull{grid?.optJSONObject(it)}
+                .firstOrNull{it.optString("pointId")==f.seed.sourceId}
+            val errors=n?.optJSONArray("lowerBarErrorsPx")
+            val tolerance=max(1.0,2*f.rms)
+            val supported=errors!=null && errors.length()==f.obs.size &&
+                (0 until errors.length()).all{errors.optDouble(it,Double.POSITIVE_INFINITY)<=tolerance}
+            contactAudit.put(f.json().put("lowerBoundarySupported",supported).put("contactTolerancePx",tolerance))
+            supported
+        }.sortedBy{it.xyz.x}
+        out.put("bridgeContactAudit",contactAudit)
+        val path=lower.toMutableList()
+        val decisions=JSONArray()
+        fun dist(a:Fit,b:Fit)=hypot(b.xyz.x-a.xyz.x,b.xyz.y-a.xyz.y)
+        fun slope(a:Fit,b:Fit)=(b.xyz.z-a.xyz.z)/max(1e-6,dist(a,b))
+        fun curvature(a:Fit,b:Fit,c:Fit)=2*(slope(b,c)-slope(a,b))/max(1e-6,dist(a,b)+dist(b,c))
+        // Independent local quadratic predictions from both flanks.
+        // No fixed curvature ceiling; reject only if both predictions agree
+        // within propagated depth uncertainty and both contradict the point.
+        fun prediction(a:Fit,b:Fit,c:Fit,x:Double):Pair<Double,Double>? {
+            val p=listOf(a,b,c)
+            val weights=p.indices.map{i->
+                var w=1.0
+                for(j in p.indices)if(i!=j){
+                    val dx=p[i].xyz.x-p[j].xyz.x
+                    if(abs(dx)<1e-6)return null
+                    w*=(x-p[j].xyz.x)/dx
+                }
+                w
+            }
+            return p.indices.sumOf{weights[it]*p[it].xyz.z} to
+                sqrt(p.indices.sumOf{(weights[it]*p[it].sigma).pow(2)})
         }
-        out.put("bridgePath",JSONArray(path.map{it.json()}))
-            .put("bridgeRejectedCandidates",JSONArray(bridgeFits.filter{it !in path}.map{it.json()}))
+        var ambiguous=false
+        while(path.size>=7) {
+            var removed=false
+            for(i in 3..path.lastIndex-3) {
+                val f=path[i]
+                val l=prediction(path[i-3],path[i-2],path[i-1],f.xyz.x)?:continue
+                val r=prediction(path[i+1],path[i+2],path[i+3],f.xyz.x)?:continue
+                val agreement=abs(l.first-r.first)<=2*hypot(l.second,r.second)
+                val dl=f.xyz.z-l.first;val dr=f.xyz.z-r.first
+                val reject=agreement && dl*dr>0 &&
+                    abs(dl)>2*hypot(f.sigma,l.second) && abs(dr)>2*hypot(f.sigma,r.second)
+                decisions.put(JSONObject().put("id",f.seed.sourceId)
+                    .put("leftPredictionZ",l.first).put("rightPredictionZ",r.first)
+                    .put("curvature",curvature(path[i-1],f,path[i+1]))
+                    .put("predictionsAgree",agreement).put("rejected",reject))
+                if(reject){path.removeAt(i);removed=true;break}
+            }
+            if(!removed)break
+        }
+        out.put("bridgeCurvatureAudit",decisions)
+            .put("bridgePath",JSONArray(path.map{it.json()}))
+            .put("bridgeRejectedCandidates",JSONArray(lower.filter{it !in path}.map{it.json()}))
         val target=bridgeU ?: return stop("BRIDGE_PHYSICAL_CONTINUITY_MISSING")
         val left=path.filter{it.seed.u<=target}.maxByOrNull{it.seed.u}
         val right=path.filter{it.seed.u>=target}.minByOrNull{it.seed.u}
         if(left==null||right==null)return stop("BRIDGE_PHYSICAL_CONTINUITY_MISSING")
+        // A central isolated turning point without independent flank support
+        // is ambiguous, not rejected. Let qualified C carry the measurement.
+        for(i in 1 until path.lastIndex) {
+            val f=path[i]
+            if(f.seed.u !in min(left.seed.u,right.seed.u)..max(left.seed.u,right.seed.u))continue
+            val a=path[i-1];val c=path[i+1]
+            if(slope(a,f)*slope(f,c)<0 && evolution(a,f,c,dist(a,f),dist(f,c))>2.0){
+                val checked=(0 until decisions.length()).any{j->
+                    val d=decisions.getJSONObject(j)
+                    d.optString("id")==f.seed.sourceId && d.optBoolean("predictionsAgree")
+                }
+                if(!checked)ambiguous=true
+            }
+        }
+        if(ambiguous)return stop("BRIDGE_CURVATURE_UNRESOLVED")
         val w=if(right===left)0.0 else (target-left.seed.u)/(right.seed.u-left.seed.u)
         val bp=XYZ(left.xyz.x+w*(right.xyz.x-left.xyz.x),left.xyz.y+w*(right.xyz.y-left.xyz.y),left.xyz.z+w*(right.xyz.z-left.xyz.z))
-        out.put("physicalBridge",xyz(bp).put("source","GRID_SLOPE_INTERPOLATION")
+        out.put("physicalBridge",xyz(bp).put("source","GRID_CURVATURE_CHECKED_INTERPOLATION")
             .put("observed",left===right).put("supportIds",JSONArray(listOf(left.seed.sourceId,right.seed.sourceId)))
-            .put("spanMm",hypot(right.xyz.x-left.xyz.x,right.xyz.y-left.xyz.y)))
+            .put("spanMm",dist(left,right)))
         if(thickness==null)return stop("MINIMUM_RIM_EVIDENCE_MISSING")
         val originHeight=-bp.z-thickness
         out.put("bridgeOriginHeightMm",originHeight)
