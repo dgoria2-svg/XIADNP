@@ -91,6 +91,25 @@ internal object FaceSweepC3250 {
             .put("heightBounds",bounds).put("heightBoundary",v.opt("heightBoundary") ?: JSONObject.NULL)
     }
 
+    fun resolveForMeasurement(panorama:JSONObject?):JSONObject {
+        val v6=resolveV6(panorama)
+        val c=resolve(panorama)
+        val selected=when {
+            v6.n("meanDeg").isFinite()->JSONObject(v6.toString()).put("selectedModel","V6")
+            c.n("meanDeg").isFinite()->JSONObject(c.toString()).put("selectedModel","C_FALLBACK")
+            else->JSONObject().put("status","PANORAMA_UNAVAILABLE_FLAT_MATCH").put("selectedModel","FLAT_NO_PANORAMA")
+        }
+        return selected.put("v6Audit",v6).put("cAudit",c)
+    }
+
+    fun vertexForMeasurement(panorama:JSONObject?,odIndex:Int,mirror:Boolean,rawOd:Double,rawOi:Double):JSONObject {
+        return when(resolveForMeasurement(panorama).optString("selectedModel")){
+            "V6"->vertexV6(panorama,odIndex,mirror,rawOd,rawOi)
+            "C_FALLBACK"->vertex(panorama,odIndex,mirror,rawOd,rawOi).put("source","C_FALLBACK")
+            else->JSONObject().put("status","PANORAMA_UNAVAILABLE").put("physicalVertexMeasured",false)
+        }
+    }
+
     // Common V6 nasal-plane elevation is a proxy, not a measured corneal vertex.
     fun vertexV6(panorama:JSONObject?,odIndex:Int,mirror:Boolean,rawOd:Double,rawOi:Double):JSONObject {
         val out=JSONObject().put("physicalVertexMeasured",false)
