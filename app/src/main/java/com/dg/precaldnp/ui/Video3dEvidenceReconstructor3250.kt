@@ -4171,6 +4171,37 @@ internal object Video3dEvidenceReconstructor3250 {
                         .put("metricAuthority",false)
                         .put("reason",e.message?:e.javaClass.simpleName)
                 }
+                // Final experimental compensation, independent of the tracer.
+                val comp=JSONObject().put("method","HALF_CROSS_DZ_OVER_FULL_X_SPAN")
+                    .put("status","UNAVAILABLE").put("experimental",true)
+                val rawMean=v6.optDouble("semisuma",Double.NaN)
+                if(rawMean.isFinite()) comp.put("rawMeanDeg",rawMean)
+                val cc=reconstruction.optJSONObject("activePoseCrossResidualControl")
+                val cr=cc?.optJSONArray("crosses")
+                if(v6.optString("status")=="BILATERAL_EXPERIMENTAL" && cc!=null &&
+                    cc.optBoolean("crossesUsedInPose",false) &&
+                    cc.optBoolean("bothCrossesValidated",false) && cr!=null && cr.length()==2) {
+                    val rows=(0 until cr.length()).mapNotNull{cr.optJSONObject(it)}
+                    val l=rows.singleOrNull{it.optString("side")=="imageLeft"}?.optJSONArray("xyzPaperMm")
+                    val r=rows.singleOrNull{it.optString("side")=="imageRight"}?.optJSONArray("xyzPaperMm")
+                    val lx=l?.optDouble(0,Double.NaN)?:Double.NaN
+                    val rx=r?.optDouble(0,Double.NaN)?:Double.NaN
+                    val lz=l?.optDouble(2,Double.NaN)?:Double.NaN
+                    val rz=r?.optDouble(2,Double.NaN)?:Double.NaN
+                    val dx=rx-lx
+                    val dz=rz-lz
+                    if(dx.isFinite() && dx>0 && dz.isFinite() && rawMean.isFinite()) {
+                        val delta=Math.toDegrees(kotlin.math.atan2(kotlin.math.abs(dz)/2.0,dx))
+                        val corrected=rawMean-delta
+                        comp.put("pivotXmm",(lx+rx)/2.0).put("pivotZmm",(lz+rz)/2.0)
+                            .put("spanXmm",dx).put("signedDeltaZmm",dz)
+                            .put("compensationDeg",delta).put("directionPolicy","EXPERIMENTAL_SUBTRACT_MAGNITUDE")
+                        if(corrected in 0.0..30.0) comp.put("status","APPLIED")
+                            .put("compensatedMeanDeg",corrected)
+                        else comp.put("status","OUT_OF_RANGE")
+                    }
+                }
+                v6.put("finalPaperCompensation",comp)
                 writeJson(zip,v6Path,v6)
                 val v6Summary=JSONObject(v6.toString()).put("auditPath",v6Path)
                 reconstruction.put("filOptimizerV6",v6Summary)

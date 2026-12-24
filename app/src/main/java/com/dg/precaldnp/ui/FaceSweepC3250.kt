@@ -88,6 +88,10 @@ internal object FaceSweepC3250 {
         return out.put("status","V6_BILATERAL_EXPERIMENTAL")
             .put("imageLeft",left).put("imageRight",right)
             .put("meanDeg",mean).put("elevationMm",h).put("bridgeHeightMm",hi)
+            .put("reportedMeanDeg",v.optJSONObject("finalPaperCompensation")
+                ?.takeIf{it.optString("status")=="APPLIED"}
+                ?.n("compensatedMeanDeg")?.takeIf{it.isFinite() && it in 0.0..30.0} ?: mean)
+            .put("finalPaperCompensation",v.optJSONObject("finalPaperCompensation") ?: JSONObject.NULL)
             .put("heightBounds",bounds).put("heightBoundary",v.opt("heightBoundary") ?: JSONObject.NULL)
     }
 
