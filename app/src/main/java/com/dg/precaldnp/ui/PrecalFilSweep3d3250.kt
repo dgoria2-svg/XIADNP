@@ -317,11 +317,8 @@ internal object PrecalFilSweep3d3250 {
                 if(uv.x !in bridge.getDouble("leftOpeningX")..bridge.getDouble("rightOpeningX"))continue
                 val nativeUv=native.project(p)?:continue
                 val q=point(nativeUv)
-                if(!inImage(q,raw[0])||!frontEdges.near(q))continue
-                if(!(n.optDouble("barError00Px")<=1.5))continue
-                val contacts=n.optJSONArray("lowerBarErrorsPx")?:continue
-                if(contacts.length()!=frameIds.length()||(0 until contacts.length()).any{
-                        !(contacts.optDouble(it)<=1.0)})continue
+                if(!inImage(q,raw[0]))continue
+                if((uv.y-bridgeV)/ppm !in -10.0..1.5)continue
                 val px=n.optJSONArray("observationsPx")?:continue
                 if(px.length()!=frameIds.length())continue
                 val obs=(0 until px.length()).mapNotNull{k->
@@ -381,26 +378,30 @@ internal object PrecalFilSweep3d3250 {
             .put("physicalThicknessVerified",false)
             .put("thicknessDefinition","COHERENT_RIM_HEIGHT_LOWER_BOUND_NOT_VERIFIED_THICKNESS")
             .put("coherentRimCount",coherent.size)
-        val bridgeSeeds=seeds.filter{it.side==2}.sortedBy{it.u}
-        fun anchor(seed:Seed?,side:Int):Fit? {
-            if(seed==null)return null
-            return coherent.filter{it.seed.side==side&&
-                (if(side==0)it.seed.u<seed.u else it.seed.u>seed.u)&&
-                hypot(it.seed.u-seed.u,it.seed.v-seed.v)<=5*ppm}
-                .minByOrNull{hypot(it.seed.u-seed.u,it.seed.v-seed.v)}
+        // Original grid, ordered in physical X. Reject isolated slope reversals
+        // only when the bypass is smoother than both incident segments.
+        val path=bridgeFits.sortedBy{it.xyz.x}.toMutableList()
+        fun slope(a:Fit,b:Fit)= (b.xyz.z-a.xyz.z)/max(.001,hypot(b.xyz.x-a.xyz.x,b.xyz.y-a.xyz.y))
+        while(path.size>3) {
+            val bad=(1 until path.lastIndex).mapNotNull{i->
+                val a=path[i-1];val b=path[i];val c=path[i+1]
+                val l=slope(a,b);val r=slope(b,c);val bypass=slope(a,c)
+                val jump=abs(l-r)
+                if(l*r<0 && jump>0.8 && abs(bypass)<min(abs(l),abs(r))) i to jump else null
+            }.maxByOrNull{it.second} ?: break
+            path.removeAt(bad.first)
         }
-        val leftAnchor=anchor(bridgeSeeds.firstOrNull(),0)
-        val rightAnchor=anchor(bridgeSeeds.lastOrNull(),1)
-        val path=if(leftAnchor!=null&&rightAnchor!=null)
-            bridgePath(leftAnchor,rightAnchor,bridgeFits,ppm) else emptyList()
-        out.put("bridgePath",JSONArray(path.map{it.json().put("side",it.seed.side).put("index",it.seed.index)}))
-            .put("bridgeRejectedCandidates",JSONArray(bridgeFits.filter{it !in path}.map{it.json().put("index",it.seed.index)}))
-        val target=bridgeU
-        val physicalBridge=if(target==null) null else path.filter{it.seed.side==2}
-            .minByOrNull{abs(it.seed.u-target)}?.takeIf{abs(it.seed.u-target)<=2.5*ppm}
-        if(physicalBridge==null)return stop("BRIDGE_PHYSICAL_CONTINUITY_MISSING")
-        val bp=physicalBridge.xyz
-        out.put("physicalBridge",physicalBridge.json())
+        out.put("bridgePath",JSONArray(path.map{it.json()}))
+            .put("bridgeRejectedCandidates",JSONArray(bridgeFits.filter{it !in path}.map{it.json()}))
+        val target=bridgeU ?: return stop("BRIDGE_PHYSICAL_CONTINUITY_MISSING")
+        val left=path.filter{it.seed.u<=target}.maxByOrNull{it.seed.u}
+        val right=path.filter{it.seed.u>=target}.minByOrNull{it.seed.u}
+        if(left==null||right==null)return stop("BRIDGE_PHYSICAL_CONTINUITY_MISSING")
+        val w=if(right===left)0.0 else (target-left.seed.u)/(right.seed.u-left.seed.u)
+        val bp=XYZ(left.xyz.x+w*(right.xyz.x-left.xyz.x),left.xyz.y+w*(right.xyz.y-left.xyz.y),left.xyz.z+w*(right.xyz.z-left.xyz.z))
+        out.put("physicalBridge",xyz(bp).put("source","GRID_SLOPE_INTERPOLATION")
+            .put("observed",left===right).put("supportIds",JSONArray(listOf(left.seed.sourceId,right.seed.sourceId)))
+            .put("spanMm",hypot(right.xyz.x-left.xyz.x,right.xyz.y-left.xyz.y)))
         if(thickness==null)return stop("MINIMUM_RIM_EVIDENCE_MISSING")
         val originHeight=-bp.z-thickness
         out.put("bridgeOriginHeightMm",originHeight)
@@ -420,9 +421,9 @@ internal object PrecalFilSweep3d3250 {
             val z=lo.xyz.z+w*(hi.xyz.z-lo.xyz.z)
             val span=abs(x-bp.x)
             if(span<15){section.put("status","SHORT_SPAN");continue}
-            val angle=Math.toDegrees(atan2(-z-originHeight,span))
+            val angle=Math.toDegrees(atan2((-z-thickness)-originHeight,span))
             section.put("status","COMPARATIVE").put("xyz",xyz(XYZ(x,bp.y,z)))
-                .put("spanMm",span).put("deltaZmm",-z-originHeight)
+                .put("spanMm",span).put("deltaZmm",(-z-thickness)-originHeight)
                 .put("angleDeg",angle).put("supportIndices",JSONArray(listOf(lo.seed.index,hi.seed.index)))
             angles.add(angle)
         }
