@@ -5,9 +5,8 @@ import android.util.Log
 import java.security.MessageDigest
 
 /**
- * Registro LOCAL de prueba para ensayos. NO habilita todavía cobros ni bloquea Results.
- * La cuota contractual por usuario debe replicarse y validarse en el servidor autenticado
- * antes de habilitar monetización en producción. No se guardan datos de paciente.
+ * Cuotas locales por funcionalidad. Suscripciones se consultan directamente con Google Play;
+ * el contador y el acceso no se sincronizan entre dispositivos sin un backend.
  */
 object PrecalTrialUsage3250 {
     const val FREE_LIMIT_3250 = 5
@@ -30,6 +29,9 @@ object PrecalTrialUsage3250 {
         val used3250 = ids3250.size.coerceAtMost(FREE_LIMIT_3250)
         return Registration3250(Status3250.DUPLICATE, used3250, FREE_LIMIT_3250 - used3250)
     }
+
+    fun requiresSubscription3250(context3250: Context, type3250: Type3250): Boolean =
+        snapshot3250(context3250, type3250).remaining3250 == 0
 
     @Synchronized
     fun registerVisibleResult3250(

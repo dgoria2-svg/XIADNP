@@ -186,6 +186,14 @@ class ResultsActivity : ComponentActivity() {
             )
             if (trial3250.status3250 == PrecalTrialUsage3250.Status3250.COUNTED) {
                 PrecalAnalytics3250.event3250(this, "uso_dnp_registrado", "restantes", trial3250.remaining3250.toString())
+                if (trial3250.remaining3250 == 0) {
+                    startActivity(
+                        Intent(this, PlansActivity3250::class.java).putExtra(
+                            PlansActivity3250.EXTRA_REQUIRED_TYPE_3250,
+                            PrecalTrialUsage3250.Type3250.DNP.name
+                        )
+                    )
+                }
             }
             PrecalAnalytics3250.event3250(this, "dnp_resultado_visible")
         }

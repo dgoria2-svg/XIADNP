@@ -35,11 +35,13 @@ import androidx.camera.core.resolutionselector.ResolutionSelector
 import androidx.camera.lifecycle.ProcessCameraProvider
 import androidx.camera.view.PreviewView
 import androidx.core.content.ContextCompat
+import com.dg.precaldnp.billing.PlayBilling3250
 import com.dg.precaldnp.R
 import com.dg.precaldnp.model.DnpShotHint3250
 import com.dg.precaldnp.model.EyePresence3250
 import com.dg.precaldnp.model.ShapeTraceResult
 import com.dg.precaldnp.model.WorkEye3250
+import com.dg.precaldnp.monetization.PrecalTrialUsage3250
 import com.dg.precaldnp.overlay.DnpFilOverlayFrame3250
 import com.dg.precaldnp.vision.BurstFusedEvidence3250
 import com.dg.precaldnp.vision.CameraGeometryDistance3250
@@ -100,6 +102,15 @@ class DnpFaceCaptureActivity : ComponentActivity() {
     private var officialPrecalDiag3250=Double.NaN
     private var officialPrecalCirc3250=Double.NaN
     private var filCurveProfile3250: String = "BASE4_DEFAULT"
+    private var captureInitialized3250 = false
+    private var activityStarted3250 = false
+
+    private val plansLauncher3250 = registerForActivityResult(
+        ActivityResultContracts.StartActivityForResult()
+    ) { result3250 ->
+        if (result3250.resultCode == RESULT_OK) initializeCapture3250()
+        else finish()
+    }
 
     // --- FIL
     private lateinit var filOdMm3250: FilContourBuilder3250.ContourMm3250
@@ -177,6 +188,41 @@ class DnpFaceCaptureActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        checkMeasurementAccess3250()
+    }
+
+    private fun checkMeasurementAccess3250() {
+        if (!PrecalTrialUsage3250.requiresSubscription3250(
+                this, PrecalTrialUsage3250.Type3250.DNP
+            )
+        ) {
+            initializeCapture3250()
+            return
+        }
+        PlayBilling3250.checkEntitlement3250(this, PrecalTrialUsage3250.Type3250.DNP) {
+            if (isFinishing || isDestroyed) return@checkEntitlement3250
+            when (it) {
+                true -> initializeCapture3250()
+                false, null -> {
+                    if (it == null) {
+                        Toast.makeText(
+                            this, R.string.billing_error_generic, Toast.LENGTH_LONG
+                        ).show()
+                    }
+                    plansLauncher3250.launch(
+                        Intent(this, PlansActivity3250::class.java).putExtra(
+                            PlansActivity3250.EXTRA_REQUIRED_TYPE_3250,
+                            PrecalTrialUsage3250.Type3250.DNP.name
+                        )
+                    )
+                }
+            }
+        }
+    }
+
+    private fun initializeCapture3250() {
+        if (captureInitialized3250 || isFinishing || isDestroyed) return
+        captureInitialized3250 = true
         setContentView(R.layout.activity_dnp_face_capture)
         PrecalAnalytics3250.track3250(this, "dnp_pantalla_captura", "dnp", "abierto")
         UiInsets3250.applySystemBarsPadding3250(findViewById(R.id.rootDnp))
@@ -404,15 +450,19 @@ class DnpFaceCaptureActivity : ComponentActivity() {
 
         // Captura automatica: el paciente no espera una pulsacion.
         overlay.setDistanceProbe3250(null, false, 0, null)
+        if (activityStarted3250) startCameraIfReady3250()
     }
 
     override fun onStart() {
         super.onStart()
-        if (!hasCameraPermission()) reqCam.launch(Manifest.permission.CAMERA) else startCamera()
+        activityStarted3250 = true
+        if (captureInitialized3250) startCameraIfReady3250()
     }
 
     override fun onStop() {
         super.onStop()
+        activityStarted3250 = false
+        if (!captureInitialized3250) return
         stopTorchFill3250("activity_stop")
         resetAutoCapture3250("activity_stop")
         distanceRollingMedian3250.clear3250()
@@ -421,6 +471,10 @@ class DnpFaceCaptureActivity : ComponentActivity() {
         cameraGeometryDistance3250 = null
         lastShotHint3250 = null
         cameraProvider?.unbindAll()
+    }
+
+    private fun startCameraIfReady3250() {
+        if (!hasCameraPermission()) reqCam.launch(Manifest.permission.CAMERA) else startCamera()
     }
 
     override fun onDestroy() {
@@ -1576,7 +1630,9 @@ class DnpFaceCaptureActivity : ComponentActivity() {
     }
 
     private fun stopTorchFill3250(reason3250: String) {
-        torchFillOffRunnable3250?.let { previewView.removeCallbacks(it) }
+        torchFillOffRunnable3250?.let {
+            if (::previewView.isInitialized) previewView.removeCallbacks(it)
+        }
         torchFillOffRunnable3250 = null
         if (!torchFillActive3250) return
         torchFillActive3250 = false

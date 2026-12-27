@@ -329,7 +329,9 @@
     <string name="billing_product_pending">Subscription information is not available yet</string>
     <string name="billing_offer_invalid">The selected offer is unavailable</string>
     <string name="billing_purchase_canceled">Purchase canceled</string>
+    <string name="billing_purchase_pending">Your purchase is pending approval in Google Play.</string>
     <string name="billing_error_generic">Could not complete the Google Play operation</string>
+    <string name="plans_complete_required">Choose the Complete plan to use DNP measurements.</string>
     <string name="instructions_step_number_1">1</string>
     <string name="instructions_step_number_2">2</string>
     <string name="instructions_step_number_3">3</string>
