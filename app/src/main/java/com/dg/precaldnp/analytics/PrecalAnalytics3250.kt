@@ -69,8 +69,8 @@ object PrecalAnalytics3250 {
      * Embudo comercial y operativo con valores de baja cardinalidad.
      * No se aceptan IDs de personas, archivos, pedidos, imagenes ni tokens.
      * Los nombres de evento son estaticos en los puntos de invocacion.
-     * Un evento de compra solo puede nacer de una validacion del servidor,
-     * que TODAVIA no existe; por eso esta API no anuncia compras.
+     * Los eventos de compra de esta versión reflejan el estado devuelto por
+     * Google Play en el dispositivo; no son verificación de servidor.
      */
     fun track3250(
         context3250: Context,

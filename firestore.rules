@@ -1,0 +1,61 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function ownsAccount(uid) {
+      return request.auth != null && request.auth.uid == uid;
+    }
+
+    function validUsageDocument(data) {
+      return data.keys().hasOnly(['count', 'updatedAt'])
+        && data.count is int
+        && data.count >= 0
+        && data.count <= 5
+        && data.updatedAt == request.time;
+    }
+
+    function counterAdvancesByOne(uid, type) {
+      let path = /databases/$(database)/documents/users/$(uid)/usage/$(type);
+      return existsAfter(path)
+        && (
+          (!exists(path) && getAfter(path).data.count >= 1)
+          || (
+            exists(path)
+            && getAfter(path).data.count == get(path).data.count + 1
+            && get(path).data.count < 5
+          )
+        );
+    }
+
+    match /users/{uid}/usage/{type} {
+      allow get: if ownsAccount(uid)
+        && type in ['PRECAL', 'DNP'];
+      allow list: if false;
+
+      allow create: if ownsAccount(uid)
+        && type in ['PRECAL', 'DNP']
+        && validUsageDocument(request.resource.data);
+
+      allow update: if ownsAccount(uid)
+        && type in ['PRECAL', 'DNP']
+        && validUsageDocument(request.resource.data)
+        && resource.data.count is int
+        && request.resource.data.count == resource.data.count + 1
+        && resource.data.count < 5;
+
+      allow delete: if false;
+    }
+
+    match /users/{uid}/measurementEvents/{eventId} {
+      allow get: if ownsAccount(uid);
+      allow list: if false;
+      allow create: if ownsAccount(uid)
+        && eventId.matches('^[0-9a-f]{64}$')
+        && request.resource.data.keys().hasOnly(['type', 'createdAt'])
+        && request.resource.data.type in ['PRECAL', 'DNP']
+        && request.resource.data.createdAt == request.time
+        && counterAdvancesByOne(uid, request.resource.data.type);
+      allow update, delete: if false;
+    }
+  }
+}

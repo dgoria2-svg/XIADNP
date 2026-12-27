@@ -9,6 +9,14 @@ plugins {
     alias(libs.plugins.kotlin.parcelize)
 }
 
+val localProperties3250 = java.util.Properties().apply {
+    rootProject.file("local.properties").takeIf { it.isFile }?.inputStream()?.use(::load)
+}
+val firebaseWebClientId3250 = providers.gradleProperty("firebaseWebClientId")
+    .orElse(providers.environmentVariable("FIREBASE_WEB_CLIENT_ID"))
+    .orElse(localProperties3250.getProperty("firebaseWebClientId") ?: "")
+    .get()
+
 android {
     namespace = "com.dg.precaldnp"
     compileSdk = rootProject.extra["compileSdkVersion"] as Int
@@ -24,6 +32,7 @@ android {
         versionCode = 6
         versionName = "1.0.5"
         vectorDrawables { useSupportLibrary = true }
+        resValue("string", "default_web_client_id", firebaseWebClientId3250)
     }
 
     buildTypes {
@@ -131,6 +140,11 @@ dependencies {
     implementation("com.android.billingclient:billing-ktx:9.1.0")
     implementation(platform("com.google.firebase:firebase-bom:35.1.0"))
     implementation("com.google.firebase:firebase-analytics")
+    implementation("com.google.firebase:firebase-auth")
+    implementation("com.google.firebase:firebase-firestore")
+    implementation("androidx.credentials:credentials:1.5.0")
+    implementation("androidx.credentials:credentials-play-services-auth:1.5.0")
+    implementation("com.google.android.libraries.identity.googleid:googleid:1.1.1")
     // ⚠️ Importante: NO mezcles "libs.androidx.camera.*" con strings con versión distinta.
     // Elegí uno solo (catálogo o hardcode) y que TODAS las camera-* tengan la MISMA versión.
 

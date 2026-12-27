@@ -4,7 +4,8 @@
   Proyecto: precaldnp; el google-services.json tiene registrados los dos paquetes.
   Se crean recursos equivalentes a los generados por google-services-plugin.
   NO copiar el google_app_id de release: Android separa los dos paquetes.
-  Este archivo habilita inicializacion Firebase Analytics, no cuotas ni cobros.
+  Este archivo configura la app Firebase de debug; Auth y Firestore requieren
+  habilitacion del proveedor Google y reglas desplegadas en Firebase Console.
 -->
 <resources>
     <string name="google_app_id" translatable="false">1:94033472028:android:cd00ce66575fe89d604dd9</string>

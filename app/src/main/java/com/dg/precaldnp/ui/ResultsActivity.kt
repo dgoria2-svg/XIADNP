@@ -18,7 +18,9 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.FileProvider
 import androidx.core.net.toUri
 import com.dg.precaldnp.R
+import com.dg.precaldnp.billing.PlayBilling3250
 import com.dg.precaldnp.model.MeasurementResult
+import com.dg.precaldnp.monetization.FirebaseUsage3250
 import com.dg.precaldnp.ui.share.DnpOmaExporter3250
 import com.dg.precaldnp.ui.share.DnpPdfExporter3250
 import java.io.File
@@ -180,19 +182,40 @@ class ResultsActivity : ComponentActivity() {
         )
 
         if (result != null) {
+            val evidence3250 = intent.getStringExtra(KEY_IMAGE_URI)
             val trial3250 = PrecalTrialUsage3250.registerVisibleResult3250(
                 this, PrecalTrialUsage3250.Type3250.DNP,
-                intent.getStringExtra(KEY_IMAGE_URI)
+                evidence3250
             )
             if (trial3250.status3250 == PrecalTrialUsage3250.Status3250.COUNTED) {
                 PrecalAnalytics3250.event3250(this, "uso_dnp_registrado", "restantes", trial3250.remaining3250.toString())
-                if (trial3250.remaining3250 == 0) {
-                    startActivity(
-                        Intent(this, PlansActivity3250::class.java).putExtra(
-                            PlansActivity3250.EXTRA_REQUIRED_TYPE_3250,
-                            PrecalTrialUsage3250.Type3250.DNP.name
-                        )
-                    )
+            }
+            FirebaseUsage3250.recordUsage3250(
+                PrecalTrialUsage3250.Type3250.DNP,
+                evidence3250
+            ) { usageResult3250 ->
+                if (isFinishing || isDestroyed) return@recordUsage3250
+                usageResult3250.onSuccess { update3250 ->
+                    if (update3250.count3250 >= PrecalTrialUsage3250.FREE_LIMIT_3250) {
+                        PlayBilling3250.checkEntitlement3250(
+                            this, PrecalTrialUsage3250.Type3250.DNP
+                        ) { entitled3250 ->
+                            if (isFinishing || isDestroyed || entitled3250 == true) return@checkEntitlement3250
+                            if (entitled3250 == null) {
+                                Toast.makeText(
+                                    this, R.string.billing_error_generic, Toast.LENGTH_LONG
+                                ).show()
+                            }
+                            startActivity(
+                                Intent(this, PlansActivity3250::class.java).putExtra(
+                                    PlansActivity3250.EXTRA_REQUIRED_TYPE_3250,
+                                    PrecalTrialUsage3250.Type3250.DNP.name
+                                )
+                            )
+                        }
+                    }
+                }.onFailure {
+                    Toast.makeText(this, R.string.billing_error_generic, Toast.LENGTH_LONG).show()
                 }
             }
             PrecalAnalytics3250.event3250(this, "dnp_resultado_visible")

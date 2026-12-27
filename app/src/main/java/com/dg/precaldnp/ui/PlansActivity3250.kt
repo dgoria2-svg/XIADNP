@@ -20,7 +20,9 @@ import com.dg.precaldnp.billing.PlayBilling3250
 import com.dg.precaldnp.R
 import com.dg.precaldnp.analytics.PrecalAnalytics3250
 import com.dg.precaldnp.monetization.PlansCatalog3250
+import com.dg.precaldnp.monetization.FirebaseUsage3250
 import com.dg.precaldnp.monetization.PrecalTrialUsage3250
+import com.google.firebase.auth.FirebaseAuth
 
 /**
  * Consulta de planes y checkout de suscripciones de Google Play.
@@ -98,6 +100,31 @@ class PlansActivity3250 : ComponentActivity() {
         trial3250.text = getString(
             R.string.plans_trial_remaining_fmt, precal3250.remaining3250, dnp3250.remaining3250
         )
+        if (FirebaseAuth.getInstance().currentUser == null) return
+
+        FirebaseUsage3250.readCount3250(
+            PrecalTrialUsage3250.Type3250.PRECAL, precal3250.used3250
+        ) { precalResult3250 ->
+            FirebaseUsage3250.readCount3250(
+                PrecalTrialUsage3250.Type3250.DNP, dnp3250.used3250
+            ) { dnpResult3250 ->
+                if (!isFinishing && !isDestroyed) {
+                    val remotePrecal3250 = precalResult3250.getOrNull()
+                    val remoteDnp3250 = dnpResult3250.getOrNull()
+                    if (remotePrecal3250 != null && remoteDnp3250 != null) {
+                        trial3250.text = getString(
+                            R.string.plans_trial_remaining_fmt,
+                            (PrecalTrialUsage3250.FREE_LIMIT_3250 - remotePrecal3250)
+                                .coerceAtLeast(0),
+                            (PrecalTrialUsage3250.FREE_LIMIT_3250 - remoteDnp3250)
+                                .coerceAtLeast(0)
+                        )
+                    } else {
+                        trial3250.setText(R.string.plans_usage_unavailable)
+                    }
+                }
+            }
+        }
     }
 
     private fun connectToPlay3250() {
@@ -318,7 +345,7 @@ class PlansActivity3250 : ComponentActivity() {
                         runOnUiThread {
                             if (isFinishing || isDestroyed) return@runOnUiThread
                             PrecalAnalytics3250.track3250(
-                                this, "suscripcion_comprada", "billing", "confirmada", "play_store"
+                                this, "suscripcion_compra_local", "billing", "ok", "producto"
                             )
                             setResult(RESULT_OK)
                             finish()

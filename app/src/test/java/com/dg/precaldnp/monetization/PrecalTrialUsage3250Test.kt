@@ -51,12 +51,8 @@ class PrecalTrialUsage3250Test {
         assertEquals(PrecalTrialUsage3250.Status3250.MISSING_EVIDENCE,
             PrecalTrialUsage3250.registerVisibleResult3250(
                 ctx3250, PrecalTrialUsage3250.Type3250.PRECAL, null).status3250)
-        assertEquals(false, PrecalTrialUsage3250.requiresSubscription3250(
-            ctx3250, PrecalTrialUsage3250.Type3250.PRECAL))
         for (i3250 in 1..5) PrecalTrialUsage3250.registerVisibleResult3250(
             ctx3250, PrecalTrialUsage3250.Type3250.PRECAL, "image_" + i3250)
-        assertEquals(true, PrecalTrialUsage3250.requiresSubscription3250(
-            ctx3250, PrecalTrialUsage3250.Type3250.PRECAL))
         val sixth3250 = PrecalTrialUsage3250.registerVisibleResult3250(
             ctx3250, PrecalTrialUsage3250.Type3250.PRECAL, "image_6")
         assertEquals(PrecalTrialUsage3250.Status3250.EXHAUSTED, sixth3250.status3250)

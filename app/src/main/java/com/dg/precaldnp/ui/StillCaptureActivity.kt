@@ -53,7 +53,9 @@ import com.dg.precaldnp.billing.PlayBilling3250
 import com.dg.precaldnp.R
 import com.dg.precaldnp.model.PhotoProjectionGeometry3250
 import com.dg.precaldnp.model.ShapeTraceResult
+import com.dg.precaldnp.monetization.FirebaseUsage3250
 import com.dg.precaldnp.monetization.PrecalTrialUsage3250
+import com.google.firebase.auth.FirebaseAuth
 import com.dg.precaldnp.overlay.OverlayGuide75View
 import com.dg.precaldnp.vision.PrecalDemolensTracer3250
 import com.dg.precaldnp.vision.RefCalibrator75
@@ -224,6 +226,12 @@ class StillCaptureActivity : ComponentActivity() {
     }
 
     private var captureInitialized3250 = false
+    private val accountLauncher3250 = registerForActivityResult(
+        ActivityResultContracts.StartActivityForResult()
+    ) { result3250 ->
+        if (result3250.resultCode == RESULT_OK) checkMeasurementAccess3250()
+        else finish()
+    }
     private val plansLauncher3250 = registerForActivityResult(
         ActivityResultContracts.StartActivityForResult()
     ) { result3250 ->
@@ -237,13 +245,33 @@ class StillCaptureActivity : ComponentActivity() {
     }
 
     private fun checkMeasurementAccess3250() {
-        if (!PrecalTrialUsage3250.requiresSubscription3250(
-                this, PrecalTrialUsage3250.Type3250.PRECAL
-            )
-        ) {
-            initializeCapture3250()
+        if (FirebaseAuth.getInstance().currentUser == null) {
+            accountLauncher3250.launch(Intent(this, GoogleAccountSignInActivity3250::class.java))
             return
         }
+
+        val localCount3250 = PrecalTrialUsage3250.snapshot3250(
+            this, PrecalTrialUsage3250.Type3250.PRECAL
+        ).used3250
+        FirebaseUsage3250.readCount3250(
+            PrecalTrialUsage3250.Type3250.PRECAL,
+            localCount3250
+        ) { usageResult3250 ->
+            if (isFinishing || isDestroyed) return@readCount3250
+            usageResult3250.onSuccess { count3250 ->
+                if (count3250 < PrecalTrialUsage3250.FREE_LIMIT_3250) {
+                    initializeCapture3250()
+                } else {
+                    checkPlayEntitlement3250()
+                }
+            }.onFailure {
+                Toast.makeText(this, R.string.billing_error_generic, Toast.LENGTH_LONG).show()
+                finish()
+            }
+        }
+    }
+
+    private fun checkPlayEntitlement3250() {
         PlayBilling3250.checkEntitlement3250(this, PrecalTrialUsage3250.Type3250.PRECAL) {
             if (isFinishing || isDestroyed) return@checkEntitlement3250
             when (it) {

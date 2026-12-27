@@ -5,8 +5,8 @@ import android.util.Log
 import java.security.MessageDigest
 
 /**
- * Cuotas locales por funcionalidad. Suscripciones se consultan directamente con Google Play;
- * el contador y el acceso no se sincronizan entre dispositivos sin un backend.
+ * Espejo local de evidencias para evitar cobros dobles en esta instalación.
+ * FirebaseUsage3250 mantiene el contador autoritativo por cuenta en Firestore.
  */
 object PrecalTrialUsage3250 {
     const val FREE_LIMIT_3250 = 5
@@ -29,9 +29,6 @@ object PrecalTrialUsage3250 {
         val used3250 = ids3250.size.coerceAtMost(FREE_LIMIT_3250)
         return Registration3250(Status3250.DUPLICATE, used3250, FREE_LIMIT_3250 - used3250)
     }
-
-    fun requiresSubscription3250(context3250: Context, type3250: Type3250): Boolean =
-        snapshot3250(context3250, type3250).remaining3250 == 0
 
     @Synchronized
     fun registerVisibleResult3250(
