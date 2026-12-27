@@ -24,22 +24,23 @@ No usar textos estáticos como autoridad de un cobro.
 
 ## Estado técnico real
 
-- Android: `PlansActivity3250` ahora muestra dos suscripciones y cuatro opciones de
-  precio, consulta `ProductDetails` mediante Google Play Billing 9.1.0 y presenta
-  las cifras reales/locales si los cuatro planes básicos existen; si no, indica
-  explícitamente que no están configurados y muestra solo USD de referencia.
-- `PlayBilling3250` tiene utilidades de compra/restauración/ACK, pero no se usa
-  para contratar todavía. **ATENCIÓN:** el ACK local actual no valida el
-  token contra Google Play Developer API. No se debe conectar como fuente
-  de autoridad comercial hasta sustituirlo por verificación y ACK seguros
-  del lado servidor. No otorgar acceso basándose solo en `PurchaseState`.
-- `WelcomeActivity` tiene botón `Planes y usos`; no hay checkout activo.
-- Prueba: `PrecalTrialUsage3250` registra localmente los dos tipos sin bloquear la medición,
-  con huellas SHA-256 de evidencias de captura y sin datos de paciente. **Solo staging**:
-  se borra si el usuario elimina datos de app / reinstala.
-- Producción: requiere cuenta autenticada, cuota persistente y atómica en servidor,
-  validación de tokens con Google Play Developer API y seguimiento de renovaciones,
-  cancelaciones y cambios de plan. No activar paywall antes de esos requisitos.
+- Google Sign-In con Firebase Auth identifica la cuenta antes de comenzar una
+  medición. Las cuotas 5+5 se consultan y actualizan en Firestore bajo el UID;
+  las reglas impiden que un cliente incremente cada contador por encima de 5.
+- Firestore guarda solo el tipo de medición, el contador y huellas SHA-256 de
+  evidencias. No se envían imágenes, medidas ni datos del paciente.
+- Este flujo usa Firebase Spark: no requiere Cloud Functions ni Blaze. La app
+  falla cerrada si no puede leer la cuota remota.
+- `PlansActivity3250` consulta precios/ofertas reales con Google Play Billing
+  9.1.0 e inicia compras mensuales o anuales. Las suscripciones activas se
+  restauran consultando Google Play y las compras se reconocen desde el cliente.
+- Sin Blaze no hay verificación de `purchaseToken` mediante Google Play
+  Developer API. El acceso de suscripción depende del estado que BillingClient
+  devuelve al dispositivo y es menos resistente a un cliente modificado que
+  una integración con servidor. Al migrar a Blaze, agregar verificación de
+  compras del lado servidor antes de tratarla como autoridad comercial.
+- Firebase Google Sign-In y Firestore deben habilitarse/desplegarse en el
+  proyecto `precaldnp`; ver [`FIREBASE_USAGE_SETUP.md`](FIREBASE_USAGE_SETUP.md).
 - Precal DNP tiene un `applicationId` diferente de Precal Demolens; sus suscripciones
   son independientes. Requiere productos y planes base en Play Console del paquete correcto.
 - Los identificadores de producto y plan base se deben confirmar con Play Console
@@ -101,28 +102,27 @@ con esos nombres o adaptar `PlansCatalog3250` a los IDs existentes verificados.
 ## Pruebas de la pantalla de planes
 
 1. Desde Inicio, abrir `Planes y usos`: aparecen los contadores 5/5 y 5/5
-   en una instalación nueva. Reabrir no los altera.
+   para una cuenta nueva. La cuenta autenticada debe conservar esos valores
+   en reinstalaciones y otros dispositivos.
 2. Llegar a Results Precal válido: resta un Precal. Llegar a Results DNP:
-   resta un DNP. Reabrir el mismo trabajo no resta otro.
-3. Tocar cualquiera de los cuatro importes: se registra el intento
-   `plan_seleccionado` con producto/periodo; muestra explícitamente que
-   comprar aún no está disponible y **no se factura**.
-4. En Google Play internal testing con la app real `com.dg.precaldnp`,
+   resta un DNP. Reabrir el mismo resultado no resta otro.
+3. Al agotar el cupo, se abre Planes antes de permitir otra captura. Verificar
+   que cada suscripción habilita solo las mediciones correspondientes.
+4. Tocar uno de los cuatro precios inicia el checkout de Play. Probar compras,
+   cancelaciones y restauración en Google Play internal testing.
+5. En Google Play internal testing con la app real `com.dg.precaldnp`,
    confirmar que se reciben 4 precios desde las ofertas sin `offerId`
    y con plan base `monthly` / `annual`. La APK de testers
    `com.dg.precaldnp.uitest` puede no encontrar esas suscripciones.
-5. En Firebase con configuración propia de DNP, comprobar
-   `planes_abiertos`, `planes_play_consultados`, `plan_seleccionado`.
-6. No habilitar checkout o bloqueo hasta disponer de usuario autenticado,
-   cuota atómica en servidor y validación de tokens / cambios de plan
-   con la Google Play Developer API. 
+6. En Firebase, comprobar las reglas Firestore y la persistencia de cuotas por UID.
+7. En Analytics, comprobar `planes_abiertos`, `planes_play_consultados` y
+   `plan_seleccionado`; estos eventos no sustituyen la verificación del cobro.
 
-## Candidata unificada (sin habilitar cobros)
+## Candidata unificada (notas históricas de noviembre de 2026)
 
 - Rama: `integration/precaldnp-unificada-limpia-20261113`.
 - Pipeline facial: 1.321 lineas, codigo limpio identificado por SHA de blob.
 - PDF / OMA: exportador conserva FIL 1:1 y usa separacion original y puentes nominal / fisico independientes; pedido de laboratorio usa el mismo snapshot final.
 - Corrector FIL: `ContourEvolutionSpline3250` se aplica solo en **debug**; release hace auditoria de candidata sin modificar la geometria.
-- Billing: `PlansActivity3250` consulta `ProductDetails`, pero el checkout y el paywall siguen deshabilitados. No confundir pantalla de planes con suscripcion funcional.
-- Autoridad pendiente: usuario/identidad, cuota persistente, Google Play Developer API `purchases.subscriptionsv2.get`, verificacion de token unico, ACK desde backend y RTDN. No almacenar tokens ni credenciales de servicio dentro de Android.
+- Estas notas describen el estado anterior a Google Sign-In, Firestore y checkout; no reflejan la implementación propuesta en el PR.
 - CI: un `BUILD SUCCESSFUL` de compilacion NO certifica la exactitud optica, la recepcion de eventos, ni los cobros. Las regresiones previas reportaron 14 fallos de 204 tests; no habilitar release hasta clasificarlos y cerrarlos.

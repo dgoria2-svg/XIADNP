@@ -42,9 +42,14 @@
             </intent-filter>
         </activity>
 
-        <!-- Consulta de planes (sin checkout hasta validar compras en servidor) -->
+        <!-- Planes y checkout de suscripciones de Google Play -->
         <activity
             android:name="com.dg.precaldnp.ui.PlansActivity3250"
+            android:exported="false"
+            android:screenOrientation="portrait" />
+
+        <activity
+            android:name="com.dg.precaldnp.ui.GoogleAccountSignInActivity3250"
             android:exported="false"
             android:screenOrientation="portrait" />
 

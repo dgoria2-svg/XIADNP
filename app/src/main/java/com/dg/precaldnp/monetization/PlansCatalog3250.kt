@@ -1,9 +1,9 @@
 package com.dg.precaldnp.monetization
 
 /**
- * IDs propuestos para crear en la Play Console de com.dg.precaldnp.
+ * IDs de productos y planes base configurados en Play Console para com.dg.precaldnp.
  * NUNCA son la autoridad del precio: la cifra de cobro la devuelve Google Play.
- * La compra permanece inhabilitada hasta validar tokens en backend autenticado.
+ * Las suscripciones activas se consultan en Google Play desde este dispositivo; la prueba es local.
  */
 object PlansCatalog3250 {
     const val PRECAL_PRODUCT_3250 = "precaldnp_precal"

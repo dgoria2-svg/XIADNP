@@ -5,9 +5,8 @@ import android.util.Log
 import java.security.MessageDigest
 
 /**
- * Registro LOCAL de prueba para ensayos. NO habilita todavía cobros ni bloquea Results.
- * La cuota contractual por usuario debe replicarse y validarse en el servidor autenticado
- * antes de habilitar monetización en producción. No se guardan datos de paciente.
+ * Espejo local de evidencias para evitar cobros dobles en esta instalación.
+ * FirebaseUsage3250 mantiene el contador autoritativo por cuenta en Firestore.
  */
 object PrecalTrialUsage3250 {
     const val FREE_LIMIT_3250 = 5
