@@ -217,30 +217,10 @@ internal object PrecalFilSweep3d3250 {
         out.put("eyes",JSONArray(rows.mapIndexed{side,r->JSONObject()
             .put("side",if(side==0)"imageLeft" else "imageRight")
             .put("vertexCount",r.size).put("points",JSONArray(r))}))
-        // Physical bridge: the first image supplies the opening guide only;
-        // sample the actual lower bar boundary independently above that guide.
+        // Dimensional opening supplies the central X reference only.
+        // Physical bridge candidates come from the reconstructed XYZ grid.
         val bridge=audit.optJSONObject("bridge")?.takeIf{it.optString("status")=="OBSERVED_2D"}
         val bridgeU=bridge?.let{(it.getDouble("leftOpeningX")+it.getDouble("rightOpeningX"))/2}
-        val bridgeV=bridge?.optDouble("rowY",Double.NaN)
-        if(bridge!=null&&bridgeU!=null&&bridgeV!=null&&bridgeV.isFinite()) {
-            val left=bridge.getDouble("leftOpeningX")
-            val right=bridge.getDouble("rightOpeningX")
-            val count=ceil((right-left)/ppm).toInt()
-            if(count in 1..80)for(j in 0..count) {
-                val u=left+(right-left)*j/count
-                val guide=front.ray(u,bridgeV,0.0)?:continue
-                val guidePx=native.project(guide)?:continue
-                val scale=native.project(guide.copy(y=guide.y+1))?:continue
-                val pxPerMm=hypot(scale.x-guidePx.x,scale.y-guidePx.y)
-                val y=reference.bar(guidePx.x,guidePx.y,pxPerMm)
-                if(!y.isFinite())continue
-                val q=Point(guidePx.x,y)
-                val p=native.ray(q.x,q.y,0.0)?:continue
-                val uv=front.project(p)?:continue
-                if(inImage(q,raw[0])&&frontEdges.near(q))
-                    seeds.add(Seed(2,j,uv.x,uv.y,q,p,grad(reference,q)))
-            }
-        }
         if(seeds.isEmpty())return stop("NO_FRONT_EVIDENCE")
         val observations=seeds.map{ArrayList<Obs>()}
         // Track in the original oriented gray frames with planar initial flow.
@@ -308,7 +288,7 @@ internal object PrecalFilSweep3d3250 {
         // regardless of the legacy absolute-Z BAR_EDGE classification.
         val grid=membership?.optJSONArray("points")
         val frameIds=membership?.optJSONArray("frames")
-        if(bridge!=null&&bridgeU!=null&&bridgeV!=null&&grid!=null&&frameIds!=null) {
+        if(bridge!=null&&bridgeU!=null&&grid!=null&&frameIds!=null) {
             for(i in 0 until grid.length()) {
                 val n=grid.optJSONObject(i)?:continue
                 val p=XYZ(n.optDouble("xMm"),n.optDouble("yMm"),n.optDouble("zMm"))
@@ -318,7 +298,6 @@ internal object PrecalFilSweep3d3250 {
                 val nativeUv=native.project(p)?:continue
                 val q=point(nativeUv)
                 if(!inImage(q,raw[0]))continue
-                if((uv.y-bridgeV)/ppm !in -10.0..1.5)continue
                 val px=n.optJSONArray("observationsPx")?:continue
                 if(px.length()!=frameIds.length())continue
                 val obs=(0 until px.length()).mapNotNull{k->
@@ -378,21 +357,19 @@ internal object PrecalFilSweep3d3250 {
             .put("physicalThicknessVerified",false)
             .put("thicknessDefinition","COHERENT_RIM_HEIGHT_LOWER_BOUND_NOT_VERIFIED_THICKNESS")
             .put("coherentRimCount",coherent.size)
-        // Preserve curved bridges: a reversal alone is not evidence of an outlier.
-        // Work on the observed lower boundary, with contact tolerance derived
-        // from each original grid point's reprojection uncertainty.
+        // Preserve the original XYZ candidates. Lower projected edge is
+        // diagnostic only; use the existing paper separation evidence for
+        // physical membership, then evaluate spatial continuity.
         val contactAudit=JSONArray()
         val lower=bridgeFits.filter{f->
-            val n=(0 until (grid?.length()?:0)).mapNotNull{grid?.optJSONObject(it)}
-                .firstOrNull{it.optString("pointId")==f.seed.sourceId}
-            val errors=n?.optJSONArray("lowerBarErrorsPx")
-            val tolerance=max(1.0,2*f.rms)
-            val supported=errors!=null && errors.length()==f.obs.size &&
-                (0 until errors.length()).all{errors.optDouble(it,Double.POSITIVE_INFINITY)<=tolerance}
-            contactAudit.put(f.json().put("lowerBoundarySupported",supported).put("contactTolerancePx",tolerance))
+            val supported=paperGate>0.0 && f.xyz.z < -paperGate
+            contactAudit.put(f.json().put("physicalPaperSeparationSupported",supported))
             supported
         }.sortedBy{it.xyz.x}
         out.put("bridgeContactAudit",contactAudit)
+            .put("bridgeLowerBoundaryUsedForMembership",false)
+            .put("bridgeDimensionalYUsedForMembership",false)
+            .put("bridgePaperSeparationUsedForMembership",true)
         val path=lower.toMutableList()
         val decisions=JSONArray()
         fun dist(a:Fit,b:Fit)=hypot(b.xyz.x-a.xyz.x,b.xyz.y-a.xyz.y)
