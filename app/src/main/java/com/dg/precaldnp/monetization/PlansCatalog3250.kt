@@ -8,7 +8,7 @@ package com.dg.precaldnp.monetization
 object PlansCatalog3250 {
     const val COMPLETE_PRODUCT_3250 = "precaldnp_completo"
     const val MONTHLY_BASE_3250 = "monthly"
-    const val ANNUAL_BASE_3250 = "annual"
+    const val ANNUAL_BASE_3250 = "annual-v2"
 
     const val COMPLETE_MONTHLY_USD_3250 = 15
     const val COMPLETE_ANNUAL_USD_3250 = 90
