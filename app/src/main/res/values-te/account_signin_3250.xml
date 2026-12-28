@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="account_signin_explanation">మీ ఖాతాలో వినియోగ పరిమితిని నిల్వ చేయడానికి Googleతో సైన్ ఇన్ చేయండి.</string>
+    <string name="account_signin_button">Googleతో కొనసాగించండి</string>
+    <string name="account_signin_loading">Googleకు కనెక్ట్ అవుతోంది…</string>
+    <string name="account_signin_error">Googleతో సైన్ ఇన్ చేయడం సాధ్యం కాలేదు. మళ్లీ ప్రయత్నించండి.</string>
+    <string name="account_signin_not_configured">Firebase వెబ్ OAuth క్లయింట్ ID కాన్ఫిగర్ చేయబడలేదు.</string>
+    <string name="account_signin_trial">కొత్త ఖాతాలకు 5 PRECAL మరియు 5 DNP కొలతలు ఉచితం. చెల్లింపు కార్డు అవసరం లేదు.</string>
+</resources>

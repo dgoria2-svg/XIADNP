@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="account_signin_explanation">Inicie sessão com o Google para guardar o limite de utilização na sua conta.</string>
+    <string name="account_signin_button">Continuar com o Google</string>
+    <string name="account_signin_loading">A estabelecer ligação ao Google…</string>
+    <string name="account_signin_error">Não foi possível iniciar sessão com o Google. Tente novamente.</string>
+    <string name="account_signin_not_configured">O ID de cliente OAuth Web do Firebase não está configurado.</string>
+    <string name="account_signin_trial">As novas contas incluem 5 medições PRECAL e 5 medições DNP gratuitas, sem cartão de pagamento.</string>
+</resources>

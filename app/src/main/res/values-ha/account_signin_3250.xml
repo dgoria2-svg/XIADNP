@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="account_signin_explanation">Shiga da Google don adana iyakar amfani a asusunka.</string>
+    <string name="account_signin_button">Ci gaba da Google</string>
+    <string name="account_signin_loading">Ana haɗawa da Google…</string>
+    <string name="account_signin_error">An kasa shiga da Google. Sake gwadawa.</string>
+    <string name="account_signin_not_configured">Ba a saita ID na abokin ciniki na OAuth na yanar gizon Firebase ba.</string>
+    <string name="account_signin_trial">Sabbin asusu suna samun ma’aunan PRECAL 5 da na DNP 5 kyauta, ba tare da katin biyan kuɗi ba.</string>
+</resources>

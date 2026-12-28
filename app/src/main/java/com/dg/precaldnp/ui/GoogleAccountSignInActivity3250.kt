@@ -1,9 +1,8 @@
 package com.dg.precaldnp.ui
 
 import android.os.Bundle
-import android.view.Gravity
+import android.view.View
 import android.widget.Button
-import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.activity.ComponentActivity
 import androidx.core.content.ContextCompat
@@ -31,46 +30,23 @@ class GoogleAccountSignInActivity3250 : ComponentActivity() {
             return
         }
 
-        val layout3250 = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER
-            val padding3250 = (24 * resources.displayMetrics.density).toInt()
-            setPadding(padding3250, padding3250, padding3250, padding3250)
-        }
-        status3250 = TextView(this).apply {
-            text = getString(R.string.account_signin_explanation)
-            textSize = 18f
-            gravity = Gravity.CENTER
-        }
-        signInButton3250 = Button(this).apply {
-            setText(R.string.account_signin_button)
-            setOnClickListener { signInWithGoogle3250() }
-        }
-        val cancelButton3250 = Button(this).apply {
-            setText(R.string.common_cancel)
-            setOnClickListener { finish() }
-        }
-        layout3250.addView(
-            status3250,
-            LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT,
-                LinearLayout.LayoutParams.WRAP_CONTENT
-            )
-        )
-        layout3250.addView(signInButton3250)
-        layout3250.addView(cancelButton3250)
-        setContentView(layout3250)
+        setContentView(R.layout.activity_google_account_sign_in_3250)
+        UiInsets3250.applySystemBarsPadding3250(findViewById(R.id.rootGoogleSignIn3250))
+        status3250 = findViewById(R.id.tvGoogleSignInStatus3250)
+        signInButton3250 = findViewById(R.id.btnGoogleSignIn3250)
+        signInButton3250.setOnClickListener { signInWithGoogle3250() }
+        findViewById<Button>(R.id.btnGoogleSignInBack3250).setOnClickListener { finish() }
     }
 
     private fun signInWithGoogle3250() {
         val webClientId3250 = getString(R.string.default_web_client_id)
         if (!webClientId3250.endsWith(".apps.googleusercontent.com")) {
-            status3250.setText(R.string.account_signin_not_configured)
+            showStatus3250(R.string.account_signin_not_configured)
             return
         }
 
         signInButton3250.isEnabled = false
-        status3250.setText(R.string.account_signin_loading)
+        showStatus3250(R.string.account_signin_loading)
         val option3250 = GetGoogleIdOption.Builder()
             .setFilterByAuthorizedAccounts(false)
             .setServerClientId(webClientId3250)
@@ -123,9 +99,14 @@ class GoogleAccountSignInActivity3250 : ComponentActivity() {
         )
     }
 
+    private fun showStatus3250(message3250: Int) {
+        status3250.setText(message3250)
+        status3250.visibility = View.VISIBLE
+    }
+
     private fun showSignInError3250() {
         if (isFinishing || isDestroyed) return
         signInButton3250.isEnabled = true
-        status3250.setText(R.string.account_signin_error)
+        showStatus3250(R.string.account_signin_error)
     }
 }

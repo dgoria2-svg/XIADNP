@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="account_signin_explanation">Đăng nhập bằng Google để lưu giới hạn sử dụng vào tài khoản.</string>
+    <string name="account_signin_button">Tiếp tục với Google</string>
+    <string name="account_signin_loading">Đang kết nối với Google…</string>
+    <string name="account_signin_error">Không thể đăng nhập bằng Google. Vui lòng thử lại.</string>
+    <string name="account_signin_not_configured">Chưa cấu hình mã ứng dụng khách OAuth web của Firebase.</string>
+    <string name="account_signin_trial">Tài khoản mới được 5 lần đo PRECAL và 5 lần đo DNP miễn phí, không cần thẻ thanh toán.</string>
+</resources>

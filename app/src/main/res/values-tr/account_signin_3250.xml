@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="account_signin_explanation">Kullanım sınırınızı hesabınıza kaydetmek için Google ile oturum açın.</string>
+    <string name="account_signin_button">Google ile devam et</string>
+    <string name="account_signin_loading">Google’a bağlanılıyor…</string>
+    <string name="account_signin_error">Google ile oturum açılamadı. Tekrar deneyin.</string>
+    <string name="account_signin_not_configured">Firebase web OAuth istemci kimliği yapılandırılmadı.</string>
+    <string name="account_signin_trial">Yeni hesaplara 5 PRECAL ve 5 DNP ölçümü ücretsiz sunulur. Ödeme kartı gerekmez.</string>
+</resources>

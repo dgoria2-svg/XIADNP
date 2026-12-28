@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="account_signin_explanation">अपने खाते में उपयोग सीमा सहेजने के लिए Google से साइन इन करें।</string>
+    <string name="account_signin_button">Google के साथ जारी रखें</string>
+    <string name="account_signin_loading">Google से कनेक्ट हो रहा है…</string>
+    <string name="account_signin_error">Google से साइन इन नहीं हो सका। फिर कोशिश करें।</string>
+    <string name="account_signin_not_configured">Firebase वेब OAuth क्लाइंट आईडी कॉन्फ़िगर नहीं है।</string>
+    <string name="account_signin_trial">नए खातों में 5 PRECAL और 5 DNP माप मुफ़्त मिलते हैं। भुगतान कार्ड की ज़रूरत नहीं है।</string>
+</resources>

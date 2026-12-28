@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="account_signin_explanation">Войдите через Google, чтобы сохранить лимит использования в своём аккаунте.</string>
+    <string name="account_signin_button">Продолжить с Google</string>
+    <string name="account_signin_loading">Подключение к Google…</string>
+    <string name="account_signin_error">Не удалось войти через Google. Попробуйте снова.</string>
+    <string name="account_signin_not_configured">Идентификатор веб-клиента OAuth Firebase не настроен.</string>
+    <string name="account_signin_trial">Новым аккаунтам доступны 5 бесплатных измерений PRECAL и 5 DNP. Платёжная карта не требуется.</string>
+</resources>

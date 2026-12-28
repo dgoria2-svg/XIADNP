@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="account_signin_explanation">سجّل الدخول باستخدام Google لحفظ رصيد الاستخدام في حسابك.</string>
+    <string name="account_signin_button">المتابعة باستخدام Google</string>
+    <string name="account_signin_loading">جارٍ الاتصال بـ Google…</string>
+    <string name="account_signin_error">تعذّر تسجيل الدخول باستخدام Google. حاول مرة أخرى.</string>
+    <string name="account_signin_not_configured">لم يتم إعداد معرّف عميل OAuth للويب في Firebase.</string>
+    <string name="account_signin_trial">تتضمن الحسابات الجديدة 5 قياسات PRECAL و5 قياسات DNP مجانية، دون الحاجة إلى بطاقة دفع.</string>
+</resources>

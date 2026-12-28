@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="account_signin_explanation">Melde dich mit Google an, um dein Nutzungslimit in deinem Konto zu speichern.</string>
+    <string name="account_signin_button">Mit Google fortfahren</string>
+    <string name="account_signin_loading">Verbindung mit Google wird hergestellt…</string>
+    <string name="account_signin_error">Die Anmeldung mit Google ist fehlgeschlagen. Bitte versuche es erneut.</string>
+    <string name="account_signin_not_configured">Die Firebase-Web-OAuth-Client-ID ist nicht konfiguriert.</string>
+    <string name="account_signin_trial">Neue Konten erhalten 5 kostenlose PRECAL- und 5 kostenlose DNP-Messungen. Keine Zahlungskarte erforderlich.</string>
+</resources>

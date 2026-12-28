@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="account_signin_explanation">Connectez-vous avec Google pour enregistrer votre quota dans votre compte.</string>
+    <string name="account_signin_button">Continuer avec Google</string>
+    <string name="account_signin_loading">Connexion à Google…</string>
+    <string name="account_signin_error">Impossible de se connecter avec Google. Réessayez.</string>
+    <string name="account_signin_not_configured">L’identifiant client OAuth Web de Firebase n’est pas configuré.</string>
+    <string name="account_signin_trial">Les nouveaux comptes incluent 5 mesures PRECAL et 5 mesures DNP gratuites, sans carte de paiement.</string>
+</resources>

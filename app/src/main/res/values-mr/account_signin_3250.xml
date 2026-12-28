@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="account_signin_explanation">तुमच्या खात्यात वापर मर्यादा जतन करण्यासाठी Google ने साइन इन करा.</string>
+    <string name="account_signin_button">Google सह पुढे जा</string>
+    <string name="account_signin_loading">Google शी जोडत आहे…</string>
+    <string name="account_signin_error">Google ने साइन इन करता आले नाही. पुन्हा प्रयत्न करा.</string>
+    <string name="account_signin_not_configured">Firebase वेब OAuth क्लायंट आयडी कॉन्फिगर केलेला नाही.</string>
+    <string name="account_signin_trial">नवीन खात्यांना 5 PRECAL आणि 5 DNP मोजमाप विनामूल्य मिळतात. पेमेंट कार्ड आवश्यक नाही.</string>
+</resources>

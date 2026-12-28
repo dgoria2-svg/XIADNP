@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="account_signin_explanation">Ingia ukitumia Google ili kuhifadhi kikomo cha matumizi kwenye akaunti yako.</string>
+    <string name="account_signin_button">Endelea na Google</string>
+    <string name="account_signin_loading">Inaunganisha na Google…</string>
+    <string name="account_signin_error">Imeshindwa kuingia kwa kutumia Google. Jaribu tena.</string>
+    <string name="account_signin_not_configured">Kitambulisho cha kiteja cha OAuth ya wavuti cha Firebase hakijasanidiwa.</string>
+    <string name="account_signin_trial">Akaunti mpya zinapata vipimo 5 vya PRECAL na 5 vya DNP bila malipo. Kadi ya malipo haihitajiki.</string>
+</resources>

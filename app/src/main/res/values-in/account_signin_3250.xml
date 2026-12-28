@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="account_signin_explanation">Masuk dengan Google untuk menyimpan batas penggunaan di akun Anda.</string>
+    <string name="account_signin_button">Lanjutkan dengan Google</string>
+    <string name="account_signin_loading">Menghubungkan ke Google…</string>
+    <string name="account_signin_error">Tidak dapat masuk dengan Google. Silakan coba lagi.</string>
+    <string name="account_signin_not_configured">ID klien OAuth web Firebase belum dikonfigurasi.</string>
+    <string name="account_signin_trial">Akun baru mendapatkan 5 pengukuran PRECAL dan 5 pengukuran DNP gratis, tanpa kartu pembayaran.</string>
+</resources>

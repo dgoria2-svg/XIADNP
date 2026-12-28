@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="account_signin_explanation">利用回数をアカウントに保存するため、Google でログインしてください。</string>
+    <string name="account_signin_button">Google で続行</string>
+    <string name="account_signin_loading">Google に接続中…</string>
+    <string name="account_signin_error">Google でログインできませんでした。もう一度お試しください。</string>
+    <string name="account_signin_not_configured">Firebase のウェブ OAuth クライアント ID が設定されていません。</string>
+    <string name="account_signin_trial">新規アカウントでは PRECAL と DNP を各5回無料で測定できます。決済カードは不要です。</string>
+</resources>

@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="account_signin_explanation">உங்கள் கணக்கில் பயன்பாட்டு வரம்பைச் சேமிக்க Google மூலம் உள்நுழையவும்.</string>
+    <string name="account_signin_button">Google மூலம் தொடரவும்</string>
+    <string name="account_signin_loading">Google உடன் இணைக்கிறது…</string>
+    <string name="account_signin_error">Google மூலம் உள்நுழைய முடியவில்லை. மீண்டும் முயலவும்.</string>
+    <string name="account_signin_not_configured">Firebase இணைய OAuth கிளையன்ட் ஐடி அமைக்கப்படவில்லை.</string>
+    <string name="account_signin_trial">புதிய கணக்குகளுக்கு 5 PRECAL மற்றும் 5 DNP அளவீடுகள் இலவசம். கட்டண அட்டை தேவையில்லை.</string>
+</resources>
