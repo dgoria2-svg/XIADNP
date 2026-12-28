@@ -85,12 +85,13 @@ internal object FaceSweepC3250 {
         val mean=(left.n("angleDeg")+right.n("angleDeg"))/2
         if(!v.n("semisuma").isFinite() || abs(mean-v.n("semisuma"))>1e-6)
             return missing("V6_MEAN_MISMATCH")
+        val effectiveMean=v.optJSONObject("finalPaperCompensation")
+            ?.takeIf{it.optString("status")=="APPLIED"}
+            ?.n("compensatedMeanDeg")?.takeIf{it.isFinite() && it in 0.0..30.0} ?: mean
         return out.put("status","V6_BILATERAL_EXPERIMENTAL")
             .put("imageLeft",left).put("imageRight",right)
-            .put("meanDeg",mean).put("elevationMm",h).put("bridgeHeightMm",hi)
-            .put("reportedMeanDeg",v.optJSONObject("finalPaperCompensation")
-                ?.takeIf{it.optString("status")=="APPLIED"}
-                ?.n("compensatedMeanDeg")?.takeIf{it.isFinite() && it in 0.0..30.0} ?: mean)
+            .put("rawMeanDeg",mean).put("meanDeg",effectiveMean).put("elevationMm",h).put("bridgeHeightMm",hi)
+            .put("reportedMeanDeg",effectiveMean)
             .put("finalPaperCompensation",v.optJSONObject("finalPaperCompensation") ?: JSONObject.NULL)
             .put("heightBounds",bounds).put("heightBoundary",v.opt("heightBoundary") ?: JSONObject.NULL)
     }
