@@ -88,6 +88,18 @@ internal object FaceSweepC3250 {
         val effectiveMean=v.optJSONObject("finalPaperCompensation")
             ?.takeIf{it.optString("status")=="APPLIED"}
             ?.n("compensatedMeanDeg")?.takeIf{it.isFinite() && it in 0.0..30.0} ?: mean
+        // Apply the same final magnitude correction to the operative eye angles.
+        // Preserve the raw optimizer output and bilateral mean for audit.
+        val delta=mean-effectiveMean
+        val effectiveLeft=(left.n("angleDeg")-delta).coerceIn(0.0,2.0*effectiveMean)
+        val effectiveRight=2.0*effectiveMean-effectiveLeft
+        for ((side,angle) in listOf(left to effectiveLeft,right to effectiveRight)) {
+            side.put("rawAngleDeg",side.n("angleDeg"))
+                .put("rawSignedAngle",side.n("signedAngle"))
+                .put("angleDeg",angle)
+                .put("angle",angle)
+                .put("signedAngle",if(side.optString("side")=="imageLeft")angle else -angle)
+        }
         return out.put("status","V6_BILATERAL_EXPERIMENTAL")
             .put("imageLeft",left).put("imageRight",right)
             .put("rawMeanDeg",mean).put("meanDeg",effectiveMean).put("elevationMm",h).put("bridgeHeightMm",hi)

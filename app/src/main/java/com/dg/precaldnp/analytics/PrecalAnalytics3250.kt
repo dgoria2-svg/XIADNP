@@ -69,8 +69,8 @@ object PrecalAnalytics3250 {
      * Embudo comercial y operativo con valores de baja cardinalidad.
      * No se aceptan IDs de personas, archivos, pedidos, imagenes ni tokens.
      * Los nombres de evento son estaticos en los puntos de invocacion.
-     * Un evento de compra solo puede nacer de una validacion del servidor,
-     * que TODAVIA no existe; por eso esta API no anuncia compras.
+     * Los eventos de compra de esta versión reflejan el estado devuelto por
+     * Google Play en el dispositivo; no son verificación de servidor.
      */
     fun track3250(
         context3250: Context,
@@ -107,7 +107,7 @@ object PrecalAnalytics3250 {
      * El servidor Google Play Developer API debe confirmar pago y titularidad.
      */
     fun localSubscriptionState3250(context3250: Context, product3250: String, state3250: String) {
-        if (product3250 !in setOf("precaldnp_precal", "precaldnp_completo") ||
+        if (product3250 != "precaldnp_completo" ||
             state3250 !in setOf("comprado_sin_verificar", "pendiente_sin_verificar")
         ) {
             Log.e(TAG, "billing_estado_local_invalido")

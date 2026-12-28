@@ -331,7 +331,15 @@
     <string name="billing_product_pending">Información de suscripción todavía no disponible</string>
     <string name="billing_offer_invalid">La oferta seleccionada no está disponible</string>
     <string name="billing_purchase_canceled">Compra cancelada</string>
+    <string name="billing_purchase_pending">La compra está pendiente de aprobación en Google Play.</string>
     <string name="billing_error_generic">No se pudo completar la operación con Google Play</string>
+    <string name="plans_complete_required">Elegí el plan completo para usar ambos módulos.</string>
+    <string name="account_signin_explanation">Iniciá sesión con Google para guardar el límite de uso en tu cuenta.</string>
+    <string name="account_signin_button">Continuar con Google</string>
+    <string name="account_signin_loading">Conectando con Google…</string>
+    <string name="account_signin_error">No se pudo iniciar sesión con Google. Intentá nuevamente.</string>
+    <string name="account_signin_not_configured">Falta configurar el cliente web OAuth de Firebase.</string>
+    <string name="plans_usage_unavailable">No se pudo consultar el uso guardado en tu cuenta.</string>
     <string name="instructions_step_number_1">1</string>
     <string name="instructions_step_number_2">2</string>
     <string name="instructions_step_number_3">3</string>
@@ -352,7 +360,7 @@
     <string name="plans_open">Planes y usos</string>
     <string name="plans_title">Planes Precal DNP</string>
     <string name="plans_trial_remaining_fmt">Usos gratis: Precal %1$d/5 · DNP %2$d/5</string>
-    <string name="plans_trial_placeholder">Usos gratis: Precal 5/5 · DNP 5/5</string>
+    <string name="plans_trial_placeholder">Iniciá sesión para consultar tus usos gratis</string>
     <string name="plans_precal_title">Precal</string>
     <string name="plans_full_title">Precal + Face + laboratorio</string>
     <string name="plans_precal_month_ref">US$ 5 / mes</string>
@@ -369,4 +377,6 @@
     <string name="plans_not_purchasable">Contratación todavía no disponible en esta versión.</string>
     <string name="plans_month_price_fmt">%1$s / mes</string>
     <string name="plans_year_price_fmt">%1$s / año</string>
+    <string name="plans_subscription_active">Suscripción completa activa</string>
+    <string name="billing_usage_retry">Reintentar</string>
 </resources>

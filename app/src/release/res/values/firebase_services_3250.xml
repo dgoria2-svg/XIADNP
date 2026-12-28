@@ -13,7 +13,8 @@
   Nunca usar la appId de produccion para la APK de pruebas.
 
   No hay token de cuenta de servicio ni credenciales de administrador.
-  Esto habilita Firebase Analytics en release, NO crea Firestore ni cuotas remotas.
+  Esto configura Firebase en release; el proveedor Google de Auth y Firestore
+  deben habilitarse por separado en Firebase Console.
 -->
 <resources>
     <string name="google_app_id" translatable="false">1:94033472028:android:ca2d46a6f8b1904d604dd9</string>

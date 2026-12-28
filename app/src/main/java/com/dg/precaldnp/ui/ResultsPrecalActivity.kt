@@ -120,6 +120,7 @@ class ResultsPrecalActivity : ComponentActivity() {
     private var lastFilUri: Uri? = null
     private var shapeTrace: ShapeTraceResult? = null
     private var metricsCountedThisScreen3250 = false
+    private val usageGate3250 = ResultUsageGate3250(this, PrecalTrialUsage3250.Type3250.PRECAL)
     private var precalMetrics: PrecalMetrics? = null
     private var photoProjectionGeometry3250: PhotoProjectionGeometry3250? = null
     private var frontalPrior3250: com.dg.precaldnp.model.PrecalFrontalPrior3250? = null
@@ -873,19 +874,12 @@ class ResultsPrecalActivity : ComponentActivity() {
                 dbl?.let {String.format(resources.configuration.locales[0],"%.1f",it)}
                     ?:missing3250))
         }
-        // Solamente después de mostrar métricas reales de un FIL válido.
+        // A valid trace exists; commit usage before making its metrics accessible.
         if (!metricsCountedThisScreen3250) {
             metricsCountedThisScreen3250 = true
-            val trial3250 = PrecalTrialUsage3250.registerVisibleResult3250(
-                this, PrecalTrialUsage3250.Type3250.PRECAL,
-                shapeTrace?.imageUri?.toString()
-            )
-            if (trial3250.status3250 == PrecalTrialUsage3250.Status3250.COUNTED) {
-                PrecalAnalytics3250.event3250(
-                    this, "uso_precal_registrado", "restantes", trial3250.remaining3250.toString()
-                )
+            usageGate3250.check(findViewById(R.id.rootResultsPrecal), shapeTrace?.imageUri?.toString()) {
+                PrecalAnalytics3250.event3250(this, "precal_resultado_visible")
             }
-            PrecalAnalytics3250.event3250(this, "precal_resultado_visible")
         }
     }
 

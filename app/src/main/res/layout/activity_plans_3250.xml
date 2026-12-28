@@ -41,51 +41,6 @@
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:background="@drawable/bg_card"
-                android:orientation="vertical"
-                android:padding="12dp">
-
-                <TextView
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:text="@string/plans_precal_title"
-                    android:textAppearance="@style/TextAppearance.MedirDNP.Title"
-                    android:textSize="16sp" />
-
-                <LinearLayout
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:orientation="horizontal"
-                    android:layout_marginTop="8dp">
-
-                    <Button
-                        android:id="@+id/btnPrecalMonthly3250"
-                        style="@style/Widget.MedirDNP.Button"
-                        android:layout_width="0dp"
-                        android:layout_height="46dp"
-                        android:layout_weight="1"
-                        android:background="@drawable/btn_outline"
-                        android:textColor="?attr/colorPrimary"
-                        android:text="@string/plans_play_loading"
-                        android:textSize="12.5sp" />
-
-                    <Button
-                        android:id="@+id/btnPrecalAnnual3250"
-                        style="@style/Widget.MedirDNP.Button"
-                        android:layout_width="0dp"
-                        android:layout_height="46dp"
-                        android:layout_weight="1"
-                        android:layout_marginStart="8dp"
-                        android:background="@drawable/btn_outline"
-                        android:textColor="?attr/colorPrimary"
-                        android:text="@string/plans_play_loading"
-                        android:textSize="12.5sp" />
-                </LinearLayout>
-            </LinearLayout>
-
-            <LinearLayout
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
                 android:layout_marginTop="10dp"
                 android:background="@drawable/bg_card"
                 android:orientation="vertical"

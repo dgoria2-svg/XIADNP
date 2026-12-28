@@ -107,6 +107,8 @@ class ResultsActivity : ComponentActivity() {
     private var flatFilUri3250: String? = null
     private var cleanupOnExit3250: MutableList<String> = mutableListOf()
 
+    private val usageGate3250 = ResultUsageGate3250(this, PrecalTrialUsage3250.Type3250.DNP)
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_results)
@@ -170,14 +172,9 @@ class ResultsActivity : ComponentActivity() {
         )
 
         if (result != null) {
-            val trial3250 = PrecalTrialUsage3250.registerVisibleResult3250(
-                this, PrecalTrialUsage3250.Type3250.DNP,
-                intent.getStringExtra(KEY_IMAGE_URI)
-            )
-            if (trial3250.status3250 == PrecalTrialUsage3250.Status3250.COUNTED) {
-                PrecalAnalytics3250.event3250(this, "uso_dnp_registrado", "restantes", trial3250.remaining3250.toString())
+            usageGate3250.check(findViewById(R.id.rootResults), intent.getStringExtra(KEY_IMAGE_URI)) {
+                PrecalAnalytics3250.event3250(this, "dnp_resultado_visible")
             }
-            PrecalAnalytics3250.event3250(this, "dnp_resultado_visible")
         }
 
         btnAdjust3250.isEnabled =
