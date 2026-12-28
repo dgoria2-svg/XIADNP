@@ -6,6 +6,7 @@ import java.net.URI
 import java.nio.file.Files
 import java.nio.file.StandardCopyOption
 import java.security.MessageDigest
+import java.util.Properties
 import org.gradle.api.DefaultTask
 import org.gradle.api.file.DirectoryProperty
 import org.gradle.api.tasks.OutputDirectory
@@ -18,8 +19,8 @@ plugins {
     alias(libs.plugins.kotlin.parcelize)
 }
 
-val localProperties3250 = java.util.Properties().apply {
-    rootProject.file("local.properties").takeIf { it.isFile }?.inputStream()?.use(::load)
+val localProperties3250 = Properties().apply {
+    rootProject.file("local.properties").takeIf { it.isFile }?.inputStream()?.use { input3250 -> load(input3250) }
 }
 val firebaseWebClientId3250 = providers.gradleProperty("firebaseWebClientId")
     .orElse(providers.environmentVariable("FIREBASE_WEB_CLIENT_ID"))
