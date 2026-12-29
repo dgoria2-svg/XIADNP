@@ -355,6 +355,10 @@ class ResultsPrecalActivity : ComponentActivity() {
         btnBack.setOnClickListener { confirmDiscardAndGoToWelcome3250() }
         onBackPressedDispatcher.addCallback(this) { confirmDiscardAndGoToWelcome3250() }
         btnDnp.setOnClickListener {
+            if (curveCorrection3250 == null || !validPrecalBridge3250(frontalPrior3250)) {
+                Toast.makeText(this, R.string.results_precal_face_compensation_missing, Toast.LENGTH_LONG).show()
+                return@setOnClickListener
+            }
             if (lensC3250.used == null) {
                 Toast.makeText(this, R.string.choose_frame_c, Toast.LENGTH_SHORT).show()
                 cardCurveNormal3250.requestRectangleOnScreen(android.graphics.Rect(
@@ -1109,13 +1113,21 @@ class ResultsPrecalActivity : ComponentActivity() {
             .reconstructHundredths3250(r3250)
             .ptsMm
     }
+    private fun validPrecalBridge3250(prior: com.dg.precaldnp.model.PrecalFrontalPrior3250?): Boolean {
+        if (prior?.fullPhotoGeometry3250?.valid3250 != true) return false
+        val frame = prior.frame00Bridge3250
+        val bridge = if (frame != null) PrecalBridgeOutput3250.fromFrame003250(frame)?.dblMm
+            else prior.nasalMeasurement3250?.bridgeCorrectedMm3250?.toDouble()
+        return bridge != null && bridge.isFinite() && bridge > 0.0
+    }
+
     private fun runPhysicalPhotoProjectionAudit3250() {
 
         curveCorrection3250 = null
         btnDnp.isEnabled = false
         // Flat FIL exports remain available independently of the Face projection.
         if (lensC3250.used == null) {
-            btnDnp.isEnabled = frontalPrior3250?.fullPhotoGeometry3250?.valid3250 == true
+            btnDnp.isEnabled = false
             return
         }
         Log.i(TAG, "PRECAL_FIL_Z_AUTHORITY3250 pending=true fallback=false")
@@ -1419,7 +1431,7 @@ class ResultsPrecalActivity : ComponentActivity() {
         )
 
         // Solo permitir Face luego de obtener la correccion fisica Z.
-        btnDnp.isEnabled = curveCorrection3250 != null&&frontalPrior3250?.fullPhotoGeometry3250?.valid3250==true
+        btnDnp.isEnabled = curveCorrection3250 != null && validPrecalBridge3250(frontalPrior3250)
         Log.i(TAG, "PRECAL_FIL_Z_AUTHORITY3250 valid=${curveCorrection3250 != null} fallback=false")
         // La compensacion se calcula despues del primer preview:
         // rehacer el calce visual con el FIL ya corregido por Z.
