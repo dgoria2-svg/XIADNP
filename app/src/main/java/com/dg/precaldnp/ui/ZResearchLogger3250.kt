@@ -67,7 +67,7 @@ internal object ZResearchLogger3250 {
         return line
     }
     fun logResults3250(r: MeasurementResult) {
-        val c=decode3250(r.zResearchCapture3250)
+        val c=r.zResearchCapture3250.takeIf { it.isNotBlank() }?.let { decode3250(it) }
         c?.let {logCapture3250(it,"RESULTS")}
         if(r.zResearchMetrics3250.isNotBlank())Log.i(TAG3250,"phase=RESULTS_REPLAY ${r.zResearchMetrics3250}")
         Log.i(TAG3250,"phase=RESULTS capture=${c?.input3250?.captureId3250?:"UNAVAILABLE"} " +
