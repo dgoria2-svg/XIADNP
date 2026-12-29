@@ -127,6 +127,47 @@ class StillCaptureActivity : ComponentActivity() {
     // Controlled PRECAL video: A4 metric plane remains the reference.
     // No change to the physical FIL, original JPEG, or optical measurement.
     private val precalVideo3dWindow3250=Video3dControlledWindow3250("PRECAL")
+    private data class PrecalLightSample3250(val median:Int,val p90:Int,val clipped:Double,val contrast:Double)
+    @Volatile private var precalLightSample3250:PrecalLightSample3250?=null
+    private var precalLightLastMs3250=0L
+    private fun samplePrecalLight3250(image:ImageProxy) {
+        val now=SystemClock.uptimeMillis()
+        if(now-precalLightLastMs3250<200L)return
+        precalLightLastMs3250=now
+        val plane=image.planes.firstOrNull()?:return
+        val buffer=plane.buffer.duplicate()
+        val base=buffer.position()
+        val hist=IntArray(256)
+        var count=0
+        var clipped=0
+        var edges=0L
+        var pairs=0
+        val step=8
+        for(y in image.height/4 until image.height*3/4 step step) {
+            var previous=-1
+            for(x in image.width/4 until image.width*3/4 step step) {
+                val index=base+y*plane.rowStride+x*plane.pixelStride
+                if(index>=buffer.limit())continue
+                val v=buffer.get(index).toInt() and 255
+                hist[v]++
+                count++
+                if(v>=250)clipped++
+                if(previous>=0){edges+=kotlin.math.abs(v-previous);pairs++}
+                previous=v
+            }
+        }
+        if(count==0)return
+        fun percentile(p:Double):Int {
+            var sum=0
+            for(i in hist.indices){sum+=hist[i];if(sum>=count*p)return i}
+            return 255
+        }
+        val sample=PrecalLightSample3250(percentile(0.5),percentile(0.9),clipped.toDouble()/count,
+            edges.toDouble()/pairs.coerceAtLeast(1))
+        precalLightSample3250=sample
+        Log.i("PRECAL_LIGHT_Q3250","median=${sample.median} p90=${sample.p90} clipped=${sample.clipped} contrast=${sample.contrast}")
+    }
+
     private val precalLateralMotion3250=PrecalLateralMotionGuide3250()
     private val precalVideo3dTorch3250 by lazy(LazyThreadSafetyMode.NONE) {
         Video3dTorchGuard3250("PRECAL",tvHint)
@@ -811,6 +852,7 @@ class StillCaptureActivity : ComponentActivity() {
                     isPrecalSweepActive3250 = { precalVideo3dPending3250 },
                     onVideoFrame3250 = video@{ image3250 ->
                         if(!precalVideo3dPending3250)return@video
+                        runCatching { samplePrecalLight3250(image3250) }
                         val sensor3250=cameraGeometryCapture3250?.takeIf {
                             it.validIntrinsics3250 && kotlin.math.abs(it.skewPx3250)<1e-6 &&
                                 kotlin.math.abs(zoomRatio-1f)<1e-4f
@@ -1221,6 +1263,7 @@ class StillCaptureActivity : ComponentActivity() {
         Log.i(TAG,"PRECAL_SWEEP_START trigger=$trigger3250 front=FRAME_00")
         cancelAutoShot3250()
         precalVideo3dGuideComplete3250=false
+        precalLightSample3250=null
         precalVideo3dPending3250=true
         showSweep3250()
         tvHint.text="Preparando iluminación. No muevas el teléfono todavía."
@@ -1251,6 +1294,11 @@ class StillCaptureActivity : ComponentActivity() {
                                 minPrecalVideo3dFrames3250)
                             lateralAudit3250.put("minStoredFramesMet",
                                 session3250.frames3250.size>=minPrecalVideo3dFrames3250)
+                            precalLightSample3250?.let { light ->
+                                lateralAudit3250.put("photometricLastSample",org.json.JSONObject()
+                                    .put("medianY",light.median).put("p90Y",light.p90)
+                                    .put("clippedFraction",light.clipped).put("sampledContrast",light.contrast))
+                            }
                             session3250.precalGuidanceAudit3250=lateralAudit3250
                             session3250.precalStaticFil3250=filSelected3250.staticFil3250
                             precalVideo3dPendingExport3250=session3250
