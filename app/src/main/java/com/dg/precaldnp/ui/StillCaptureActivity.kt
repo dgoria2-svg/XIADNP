@@ -144,6 +144,9 @@ class StillCaptureActivity : ComponentActivity() {
     private var sweepMotion3250=0f
     private var sweepTrackValid3250=false
     private var sweepReason3250=""
+    private var sweepPositionMm3250=0.0
+    private var sweepTarget3250=0
+    private lateinit var sweepRail3250:View
     private val sweepTick3250=object:Runnable {
         override fun run() {
             if(sweepStart3250==0L||!precalVideo3dPending3250||
@@ -172,7 +175,7 @@ class StillCaptureActivity : ComponentActivity() {
             setTextColor(android.graphics.Color.WHITE)
             maxLines=1
         }
-        sweepStatus3250=label(22f).apply{
+        sweepStatus3250=label(18f).apply{
             typeface=android.graphics.Typeface.DEFAULT_BOLD
         }
         sweepDetail3250=label(14f)
@@ -182,11 +185,37 @@ class StillCaptureActivity : ComponentActivity() {
             progressBackgroundTintList=android.content.res.ColorStateList.valueOf(0xFF4B5563.toInt())
             contentDescription="Progreso del barrido"
         }
+        sweepRail3250=object:View(this){
+            private val paint3250=android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
+            override fun onDraw(canvas:android.graphics.Canvas){
+                super.onDraw(canvas)
+                val d=resources.displayMetrics.density
+                val center=width/2f
+                val span=width*.30f
+                val y=14f*d
+                paint3250.color=0xFF647478.toInt();paint3250.strokeWidth=3f*d
+                canvas.drawLine(center-span,y,center+span,y,paint3250)
+                for(i in -1..1){
+                    val x=center+i*span
+                    paint3250.style=android.graphics.Paint.Style.STROKE
+                    paint3250.strokeWidth=2f*d
+                    paint3250.color=if(i==sweepTarget3250)0xFF5EEAD4.toInt() else 0xFF849398.toInt()
+                    canvas.drawCircle(x,y,8f*d,paint3250)
+                    paint3250.style=android.graphics.Paint.Style.FILL
+                    paint3250.textSize=11f*d;paint3250.textAlign=android.graphics.Paint.Align.CENTER
+                    canvas.drawText(listOf("Izquierda","Centro","Derecha")[i+1],x,36f*d,paint3250)
+                }
+                paint3250.color=if(sweepTrackValid3250)0xFF5EEAD4.toInt() else 0xFF9CA3AF.toInt()
+                val fraction=(sweepPositionMm3250/PrecalLateralMotionGuide3250.TARGET_LATERAL_MM3250).coerceIn(-1.0,1.0).toFloat()
+                canvas.drawCircle(center+span*fraction,y,5f*d,paint3250)
+            }
+        }
         sweepPanel3250.addView(sweepStatus3250)
+        sweepPanel3250.addView(sweepRail3250,LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,dp(42)))
         sweepPanel3250.addView(sweepBar3250,LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT,dp(16)).apply{topMargin=dp(4);bottomMargin=dp(4)})
         sweepPanel3250.addView(sweepDetail3250)
-        val lp=androidx.constraintlayout.widget.ConstraintLayout.LayoutParams(0,dp(100)).apply{
+        val lp=androidx.constraintlayout.widget.ConstraintLayout.LayoutParams(0,dp(144)).apply{
             startToStart=0;endToEnd=0;topToTop=0
             marginStart=dp(16);marginEnd=dp(16)
         }
@@ -196,7 +225,7 @@ class StillCaptureActivity : ComponentActivity() {
     // insufficient. Leave the panel visible at its last position if tracking is lost.
     private fun positionSweep3250(markerY:Float?=null){
         val d=resources.displayMetrics.density
-        val panelH=100f*d
+        val panelH=144f*d
         val top=overlay.top.toFloat()
         val maxY=(overlay.bottom-panelH-8f*d).coerceAtLeast(top+8f*d)
         val ringY=markerY?.takeIf{it.isFinite()}?.let{top+it}
@@ -208,6 +237,7 @@ class StillCaptureActivity : ComponentActivity() {
     }
     private fun showSweep3250(){
         sweepStart3250=0L;sweepLastTrack3250=0L;sweepMotion3250=0f;sweepTrackValid3250=false;sweepReason3250=""
+        sweepPositionMm3250=0.0;sweepTarget3250=0;sweepRail3250.invalidate()
         btnCapturar.visibility=View.INVISIBLE;sweepPanel3250.visibility=View.VISIBLE
         positionSweep3250()
         sweepPanel3250.bringToFront()
@@ -229,8 +259,8 @@ class StillCaptureActivity : ComponentActivity() {
             sweepLastTrack3250==0L -> "BUSCANDO A4"
             valid&&sweepMotion3250>=1f -> "QUIETO"
             valid -> when(sweepReason3250) {
-                "MOVE_LEFT" -> "← IZQUIERDA"
-                "MOVE_RIGHT" -> "DERECHA →"
+                "MOVE_LEFT" -> "← APENAS A LA IZQUIERDA"
+                "MOVE_RIGHT" -> "SUAVE A LA DERECHA →"
                 else -> "QUIETO"
             }
             !fresh -> "RECUPERÁ EL A4"
@@ -242,13 +272,13 @@ class StillCaptureActivity : ComponentActivity() {
         }
         val color=when{
             precalVideo3dGuideComplete3250||(valid&&sweepMotion3250>=1f)->0xFF39D9A1.toInt()
-            valid->0xFFFFB547.toInt()
+            valid->0xFF5EEAD4.toInt()
             else->0xFFFF6666.toInt()
         }
         sweepStatus3250.setTextColor(color)
         sweepBar3250.progressTintList=android.content.res.ColorStateList.valueOf(color)
-        sweepDetail3250.text="%.1f s máx. · %d/%d vistas · %d %%".format(
-            java.util.Locale.getDefault(),remaining/1000.0,frames,minPrecalVideo3dFrames3250,sweepBar3250.progress)
+        sweepDetail3250.text="${sweepBar3250.progress} % · Sin inclinar el teléfono"
+        sweepRail3250.invalidate()
         if(precalVideo3dGuideComplete3250)tvHint.text="Desplazamiento validado. Mantené el teléfono quieto hasta terminar."
         else if(!fresh)tvHint.text="Mantené visibles los cuatro cuadrados A4. Esperá el seguimiento."
         else if(valid&&sweepMotion3250>=1f)tvHint.text="Recorrido completo. Terminando la captura."
@@ -1176,13 +1206,25 @@ class StillCaptureActivity : ComponentActivity() {
             sweepMotion3250=update3250.progress3250
             sweepTrackValid3250=update3250.geometricValid3250
             sweepReason3250=update3250.reason3250
-            tvHint.text=update3250.message3250
+            if(update3250.geometricValid3250){
+                sweepPositionMm3250=update3250.dxMm3250
+                val nextTarget3250=when(update3250.reason3250){"MOVE_LEFT" -> -1; "MOVE_RIGHT" -> 1; else -> sweepTarget3250}
+                if(sweepTarget3250==-1 && nextTarget3250==1 || update3250.completed3250){
+                    sweepRail3250.performHapticFeedback(android.view.HapticFeedbackConstants.VIRTUAL_KEY)
+                }
+                sweepTarget3250=nextTarget3250
+            }
+            tvHint.text=when(update3250.reason3250){
+                "MOVE_LEFT" -> "Deslizá apenas el teléfono hacia la izquierda."
+                "MOVE_RIGHT" -> "Ahora deslizalo suavemente hacia la derecha."
+                else -> update3250.message3250
+            }
             refreshSweep3250()
             val sensorToView3250=previewView.sensorToViewTransform
             if(sensorPoints3250!=null && sensorToView3250!=null) {
                 val points3250=sensorPoints3250.copyOf()
                 sensorToView3250.mapPoints(points3250)
-                if(points3250.size>=2)positionSweep3250(if(points3250.size>=4)minOf(points3250[1],points3250[3]) else points3250[1])
+                // Keep instructions stationary throughout the sweep.
                 when(points3250.size) {
                     4 -> overlay.setLateralMotionGuide3250(
                         points3250[0],points3250[1],points3250[2],points3250[3],
