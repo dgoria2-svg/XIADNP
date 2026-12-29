@@ -706,57 +706,15 @@ class StillCaptureActivity : ComponentActivity() {
 
         processingOverlay = FrameLayout(this).apply {
             layoutParams = ViewGroup.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.MATCH_PARENT
-            )
-            setBackgroundColor(0xAA000000.toInt()) // negro semi-transparente
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
             visibility = View.GONE
-            isClickable = true // bloquea taps mientras procesa
+            isClickable = true
             isFocusable = true
         }
-
-        val density = resources.displayMetrics.density
-        val pad = (20f * density).toInt()
-
-        val card = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER
-            setPadding(pad, pad, pad, pad)
-            // gris muy oscuro semi opaco
-            setBackgroundColor(0xCC111111.toInt())
-        }
-
-        val pb = ProgressBar(this).apply {
-            isIndeterminate = true
-        }
-
-        processingText = TextView(this).apply {
-            text = getString(R.string.capture_processing)
-            setTextColor(0xFFFFFFFF.toInt())
-            textSize = 16f
-            gravity = Gravity.CENTER
-            setPadding(0, (10f * density).toInt(), 0, 0)
-        }
-
-        // Mascota local y liviana: nunca se decodifica en el hilo de visión.
-        val imageSize3250 = (176f * density).toInt()
-        processingMascot3250 = android.widget.ImageView(this).apply {
-            layoutParams = LinearLayout.LayoutParams(imageSize3250, imageSize3250).apply {
-                bottomMargin = (12f * density).toInt()
-            }
-            scaleType = android.widget.ImageView.ScaleType.FIT_CENTER
-            visibility = View.GONE
-        }
-        card.addView(processingMascot3250)
-        card.addView(pb)
-        card.addView(processingText)
-
-        val lp = FrameLayout.LayoutParams(
-            FrameLayout.LayoutParams.WRAP_CONTENT,
-            FrameLayout.LayoutParams.WRAP_CONTENT
-        ).apply { gravity = Gravity.CENTER }
-
-        processingOverlay.addView(card, lp)
+        val waiting3250 = layoutInflater.inflate(R.layout.view_precal_waiting_3250, processingOverlay, false)
+        processingText = waiting3250.findViewById(R.id.tvProcessing)
+        processingMascot3250 = waiting3250.findViewById(R.id.mascotProcessing3250)
+        processingOverlay.addView(waiting3250)
         root.addView(processingOverlay)
         processingOverlay.bringToFront()
     }
@@ -769,6 +727,7 @@ class StillCaptureActivity : ComponentActivity() {
                 MascotWaitingUi3250.chooseForWaiting3250(processingMascot3250)
             }
             processingOverlay.visibility = if (show) View.VISIBLE else View.GONE
+            if (show) processingOverlay.bringToFront()
             btnCapturar.isEnabled =
                 !show && !retryPending3250 && imageCapture != null &&
                 captureReady3250
@@ -1297,6 +1256,10 @@ class StillCaptureActivity : ComponentActivity() {
                             precalVideo3dPendingExport3250=session3250
                             finishSweepUi3250(lateralAudit3250.optBoolean("guidanceCompleted",false)&&
                                 lateralAudit3250.optBoolean("minStoredFramesMet",false),session3250.frames3250.size)
+                            if (lateralAudit3250.optBoolean("guidanceCompleted",false) &&
+                                lateralAudit3250.optBoolean("minStoredFramesMet",false)) {
+                                showProcessing(true, getString(R.string.results_ai_processing))
+                            }
                             overlay.clearLateralMotionGuide3250()
                             Log.i("VIDEO3D_CONTROL3250","stage=PRECAL_GUIDED_MOTION_DONE "+
                                 "success="+lateralAudit3250.optBoolean("guidanceCompleted")+
@@ -1331,11 +1294,14 @@ class StillCaptureActivity : ComponentActivity() {
                                             pendingFilForFront3250===filSelected3250) {
                                             precalVideo3dPendingExport3250=null
                                             consumeSweep3250(filSelected3250,session3250)
+                                        } else {
+                                            showProcessing(false)
                                         }
                                     }
                                 },
                                 onOffFailed3250={ reason3250 ->
                                     hideSweep3250()
+                                    showProcessing(false)
                                     precalVideo3dPending3250=false
                                     Log.e("VIDEO3D_CONTROL3250",
                                         "stage=PRECAL_SWEEP_BLOCKED torchOffUnconfirmed=$reason3250")
@@ -1381,7 +1347,7 @@ class StillCaptureActivity : ComponentActivity() {
         pendingFilForFront3250=null
         autoArmed3250=false
         cancelAutoShot3250()
-        showProcessing(true,getString(R.string.capture_processing))
+        showProcessing(true,getString(R.string.results_ai_processing))
         val cameraInfo=cameraGeometryCapture3250
         bgExec.execute {
             val audit=JSONObject().put("frameIndex",0).put("postSweepStills",0)
@@ -1805,7 +1771,6 @@ class StillCaptureActivity : ComponentActivity() {
 
 
         runOnUi {
-            showProcessing(false)
             val intent =
                 Intent(
                     this,
