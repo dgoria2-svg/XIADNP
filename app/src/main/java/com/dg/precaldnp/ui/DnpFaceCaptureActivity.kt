@@ -260,6 +260,14 @@ class DnpFaceCaptureActivity : ComponentActivity() {
         }
     }
 
+    private fun validPrecalBridge3250(prior: com.dg.precaldnp.model.PrecalFrontalPrior3250?): Boolean {
+        if (prior?.fullPhotoGeometry3250?.valid3250 != true) return false
+        val frame = prior.frame00Bridge3250
+        val bridge = if (frame != null) PrecalBridgeOutput3250.fromFrame003250(frame)?.dblMm
+            else prior.nasalMeasurement3250?.bridgeCorrectedMm3250?.toDouble()
+        return bridge != null && bridge.isFinite() && bridge > 0.0
+    }
+
     private fun initializeCapture3250() {
         if (captureInitialized3250 || isFinishing || isDestroyed) return
         captureInitialized3250 = true
@@ -388,7 +396,7 @@ class DnpFaceCaptureActivity : ComponentActivity() {
         }
 
         if (filUri == null || finalFilUri == null || orderId.isNullOrBlank() ||
-            shapeTrace == null) {
+            shapeTrace == null || !validPrecalBridge3250(frontalPrior3250)) {
             Toast.makeText(this, getString(R.string.errors_dnp_missing_inputs), Toast.LENGTH_LONG).show()
             finish()
             return
