@@ -1,6 +1,7 @@
 package com.dg.precaldnp.ui
 
 import android.os.Bundle
+import android.util.Log
 import android.view.View
 import android.widget.Button
 import android.widget.TextView
@@ -13,7 +14,7 @@ import androidx.credentials.GetCredentialRequest
 import androidx.credentials.GetCredentialResponse
 import androidx.credentials.exceptions.GetCredentialException
 import com.dg.precaldnp.R
-import com.google.android.libraries.identity.googleid.GetGoogleIdOption
+import com.google.android.libraries.identity.googleid.GetSignInWithGoogleOption
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.GoogleAuthProvider
@@ -47,10 +48,7 @@ class GoogleAccountSignInActivity3250 : ComponentActivity() {
 
         signInButton3250.isEnabled = false
         showStatus3250(R.string.account_signin_loading)
-        val option3250 = GetGoogleIdOption.Builder()
-            .setFilterByAuthorizedAccounts(false)
-            .setServerClientId(webClientId3250)
-            .setAutoSelectEnabled(false)
+        val option3250 = GetSignInWithGoogleOption.Builder(webClientId3250)
             .build()
         val request3250 = GetCredentialRequest.Builder()
             .addCredentialOption(option3250)
@@ -73,7 +71,8 @@ class GoogleAccountSignInActivity3250 : ComponentActivity() {
 
                     val googleCredential3250 = try {
                         GoogleIdTokenCredential.createFrom(credential3250.data)
-                    } catch (_: Exception) {
+                    } catch (error3250: Exception) {
+                        Log.w("PrecalGoogleSignIn", "Token parsing failed: ${error3250.javaClass.simpleName}")
                         showSignInError3250()
                         return
                     }
@@ -87,12 +86,14 @@ class GoogleAccountSignInActivity3250 : ComponentActivity() {
                             setResult(RESULT_OK)
                             finish()
                         }
-                        .addOnFailureListener {
+                        .addOnFailureListener { error3250 ->
+                            Log.w("PrecalGoogleSignIn", "Firebase sign-in failed: ${error3250.javaClass.simpleName}, code=${(error3250 as? com.google.firebase.auth.FirebaseAuthException)?.errorCode}")
                             showSignInError3250()
                         }
                 }
 
                 override fun onError(error3250: GetCredentialException) {
+                    Log.w("PrecalGoogleSignIn", "Credential Manager failed: ${error3250.javaClass.simpleName}, type=${error3250.type}")
                     showSignInError3250()
                 }
             }
