@@ -83,8 +83,8 @@ class DnpFaceCaptureActivity : ComponentActivity() {
         private const val DNP_BURST_COMPARE_K_3250 = 5
 
         // Time in continuous valid framing, not a blind delay.
-        private const val DNP_AUTO_STABLE_MS_3250 = 2000L
-        private const val DNP_AUTO_MAX_PROBE_GAP_MS_3250 = 650L
+        private const val DNP_AUTO_STABLE_MS_3250 = 1000L
+        private const val DNP_AUTO_MAX_PROBE_GAP_MS_3250 = 1200L
         private const val DNP_AUTO_MAX_YAW_DEG_3250 = 5f
         private const val DNP_AUTO_MAX_PITCH_DEG_3250 = 12f
         private const val DNP_AUTO_MAX_ROLL_DEG_3250 = 5f
@@ -186,6 +186,7 @@ class DnpFaceCaptureActivity : ComponentActivity() {
     private var autoCaptureArmed3250 = true
     private var autoFailedNeedsExit3250 = false
     private var autoStableSince3250 = -1L
+    private var autoAlignedCount3250 = 0
     private var autoLastAligned3250 = false
     private var autoAnchor3250: FloatArray? = null
     private var autoLastProbeUiMs3250 = 0L
@@ -1231,6 +1232,7 @@ class DnpFaceCaptureActivity : ComponentActivity() {
         autoCaptureArmed3250 = true
         autoFailedNeedsExit3250 = false
         autoStableSince3250 = -1L
+        autoAlignedCount3250 = 0
         autoLastAligned3250 = false
         autoAnchor3250 = null
         autoLastProbeUiMs3250 = 0L
@@ -1290,7 +1292,7 @@ class DnpFaceCaptureActivity : ComponentActivity() {
     }
 
     private fun autoGateFresh3250():Boolean =
-        autoLastAligned3250 && autoStableSince3250>=0L &&
+        autoLastAligned3250 && autoAlignedCount3250>=3 && autoStableSince3250>=0L &&
             autoLastProbeUiMs3250-autoStableSince3250>=DNP_AUTO_STABLE_MS_3250 &&
             SystemClock.uptimeMillis()-autoLastProbeUiMs3250 in 0L..DNP_AUTO_MAX_PROBE_GAP_MS_3250 &&
             hasCaptureHintForAuto3250()
@@ -1309,7 +1311,8 @@ class DnpFaceCaptureActivity : ComponentActivity() {
         if (busyCapture3250 || isFinishing || isDestroyed ||
             imageCapture == null || !hasWindowFocus()
         ) {
-            autoStableSince3250=-1L
+            autoStableSince3250 = -1L
+            autoAlignedCount3250 = 0
             autoLastAligned3250=false
             cancelPendingAutoCapture3250()
             if(!busyCapture3250&&!faceVideo3dPending3250&&!autoFailedNeedsExit3250)
@@ -1356,11 +1359,14 @@ class DnpFaceCaptureActivity : ComponentActivity() {
                 }
                 autoStableSince3250=timestampMs3250
                 autoAnchor3250=current3250
+                autoAlignedCount3250=0
             }
+            autoAlignedCount3250=(autoAlignedCount3250+1).coerceAtMost(3)
             autoLastAligned3250=true
             Log.d(TAG,"DNP_AUTO_MOTION3250 midpointDrift=$drift3250 irisSpanChange=$scaleChange3250")
         } else {
-            autoStableSince3250=-1L
+            autoStableSince3250 = -1L
+            autoAlignedCount3250 = 0
             autoLastAligned3250=false
             autoAnchor3250=null
         }
@@ -1432,7 +1438,7 @@ class DnpFaceCaptureActivity : ComponentActivity() {
     // ============================================================
     private fun startBurstAndMeasure3250() {
         if (faceVideo3dPending3250) return
-        if (!faceVideo3dReadyForStill3250) {
+        if (FacePoseReview3250.enabled(this) && !faceVideo3dReadyForStill3250) {
             if (busyCapture3250 || imageCapture==null || !hasCaptureHintForAuto3250()) return
             faceVideo3dPending3250=true
             tvInfo.text="Video 3D Face: encendiendo linterna"
@@ -1461,7 +1467,7 @@ class DnpFaceCaptureActivity : ComponentActivity() {
                                             }
                                         } else {
                                             faceVideo3dReadyForStill3250=true
-                                            if(!hasCaptureHintForAuto3250()) {
+                                            if(!autoGateFresh3250()) {
                                                 // No second exposure during head drift.
                                                 // Keep the light-acquired evidence and
                                                 // resume the normal auto-capture gate.
@@ -1503,7 +1509,21 @@ class DnpFaceCaptureActivity : ComponentActivity() {
                         Log.e("VIDEO3D_CONTROL3250",
                             "stage=FACE_LIT_VIDEO_ABORTED reason=$reason3250 frames=${failed3250.frames3250.size}")
                         tvInfo.text="Video 3D sin evidencia: linterna falló ($reason3250)"
-                        resetAutoCapture3250("video3d_torch_failed")
+                        faceVideo3dPending3250=true
+                        faceVideo3dTorch3250.finish3250(
+                            onOff3250={
+                                faceVideo3dPending3250=false
+                                if(!isFinishing && !isDestroyed) {
+                                    faceVideo3dReadyForStill3250=true
+                                    resetAutoCapture3250("video3d_failed_off_confirmed")
+                                }
+                            },
+                            onOffFailed3250={ offReason3250 ->
+                                Log.e("VIDEO3D_CONTROL3250","stage=FACE_BURST_BLOCKED torchOffUnconfirmed=$offReason3250")
+                                tvInfo.text="Error: no se pudo confirmar el apagado de la linterna"
+                                // Keep capture blocked until lifecycle cleanup.
+                            }
+                        )
                     }
                 }
             )
@@ -1698,6 +1718,7 @@ class DnpFaceCaptureActivity : ComponentActivity() {
                         autoFailedNeedsExit3250 = true
                         autoCaptureArmed3250 = false
                         autoStableSince3250 = -1L
+                        autoAlignedCount3250 = 0
                         autoLastAligned3250 = false
                         overlay.setDistanceProbe3250(null, false, 0, null)
                         Log.w(
