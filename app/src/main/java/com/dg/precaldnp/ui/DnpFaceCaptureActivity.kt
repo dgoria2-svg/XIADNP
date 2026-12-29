@@ -44,7 +44,6 @@ import com.dg.precaldnp.model.WorkEye3250
 import com.dg.precaldnp.monetization.FirebaseUsage3250
 import com.dg.precaldnp.monetization.PrecalTrialUsage3250
 import com.dg.precaldnp.overlay.DnpFilOverlayFrame3250
-import com.dg.precaldnp.vision.BurstFusedEvidence3250
 import com.dg.precaldnp.vision.CameraGeometryDistance3250
 import com.dg.precaldnp.vision.DnpMeasurementResult3250
 import com.dg.precaldnp.vision.DnpDistanceProbeMath3250
@@ -1480,7 +1479,7 @@ class DnpFaceCaptureActivity : ComponentActivity() {
                                         }
                                     },
                                     onOffFailed3250={ reason3250 ->
-                                        faceVideo3dPending3250=false
+                                        faceVideo3dPending3250=true
                                         Log.e("VIDEO3D_CONTROL3250",
                                             "stage=FACE_BURST_BLOCKED torchOffUnconfirmed=$reason3250")
                                         faceVideo3dPendingExport3250?.let {
@@ -1488,7 +1487,7 @@ class DnpFaceCaptureActivity : ComponentActivity() {
                                             Video3dControlledWindow3250.exportAsync3250(this,it)
                                         }
                                         tvInfo.text="Error: no se pudo apagar la linterna del video"
-                                        resetAutoCapture3250("video3d_torch_off_failed")
+                                        // Block until lifecycle cleanup: OFF is unconfirmed.
                                     }
                                 )
                             }
@@ -1504,11 +1503,16 @@ class DnpFaceCaptureActivity : ComponentActivity() {
                         faceVideo3dEndCallback3250=null
                         val failed3250=faceVideo3dWindow3250.finish3250(false)
                         if(failed3250.frames3250.isNotEmpty()) {
-                            Video3dControlledWindow3250.exportAsync3250(this,failed3250)
+                            faceVideo3dPendingExport3250=failed3250
                         }
                         Log.e("VIDEO3D_CONTROL3250",
                             "stage=FACE_LIT_VIDEO_ABORTED reason=$reason3250 frames=${failed3250.frames3250.size}")
                         tvInfo.text="Video 3D sin evidencia: linterna falló ($reason3250)"
+                        if(reason3250=="TORCH_HARDWARE_UNAVAILABLE") {
+                            faceVideo3dReadyForStill3250=true
+                            resetAutoCapture3250("video3d_no_torch_hardware")
+                            return@start3250
+                        }
                         faceVideo3dPending3250=true
                         faceVideo3dTorch3250.finish3250(
                             onOff3250={
@@ -1673,19 +1677,6 @@ class DnpFaceCaptureActivity : ComponentActivity() {
                     toks
                 },
 
-                onCandidatesProcessed3250 = {
-                    sessionId3250,
-                    winnerRunTag3250 ->
-
-                    BurstFusedEvidence3250
-                        .finalizeAndSave3250(
-                            ctx3250 = this,
-                            sessionId3250 =
-                                sessionId3250,
-                            anchorRunTag3250 =
-                                winnerRunTag3250
-                        )
-                }
 
             ) { res ->
                 runOnUiThread {
