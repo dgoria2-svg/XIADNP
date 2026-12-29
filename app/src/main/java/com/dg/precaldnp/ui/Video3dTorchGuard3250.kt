@@ -31,7 +31,7 @@ internal class Video3dTorchGuard3250(
         warmup3250=null
     }
 
-    /** onReady fires only AFTER CameraX confirms ON plus 120 ms warmup. */
+    /** onReady fires only AFTER CameraX confirms ON plus stage-specific warmup. */
     fun start3250(onReady3250:()->Unit,onFailure3250:(String)->Unit,cameraInput3250:Camera?) {
         cancel3250("restart")
         val cam3250=cameraInput3250
@@ -66,13 +66,34 @@ internal class Video3dTorchGuard3250(
             try {
                 future3250.get()
                 Log.i(TAG3250,"stage=$stage3250 phase=TORCH_ON_CONFIRMED")
-                val warm3250=Runnable {
-                    if(ticket3250!=generation3250 || !active3250)return@Runnable
-                    Log.i(TAG3250,"stage=$stage3250 phase=VIDEO_LIGHT_READY warmupMs=120")
-                    onReady3250()
+                fun warmUp3250() {
+                    if(ticket3250!=generation3250 || !active3250)return
+                    val delay3250=if(stage3250=="PRECAL") 500L else 120L
+                    val warm3250=Runnable {
+                        if(ticket3250!=generation3250 || !active3250)return@Runnable
+                        Log.i(TAG3250,"stage=$stage3250 phase=VIDEO_LIGHT_READY warmupMs=$delay3250")
+                        onReady3250()
+                    }
+                    warmup3250=warm3250
+                    host3250.postDelayed(warm3250,delay3250)
                 }
-                warmup3250=warm3250
-                host3250.postDelayed(warm3250,120L)
+                if(stage3250=="PRECAL" && cam3250.cameraInfo.isTorchStrengthSupported) {
+                    val max3250=cam3250.cameraInfo.maxTorchStrengthLevel
+                    val strength3250=cam3250.cameraControl.setTorchStrengthLevel(max3250)
+                    strength3250.addListener({
+                        if(ticket3250!=generation3250 || !active3250)return@addListener
+                        try {
+                            strength3250.get()
+                            Log.i(TAG3250,"stage=$stage3250 phase=TORCH_STRENGTH_CONFIRMED level=$max3250")
+                        } catch(error3250:Exception) {
+                            Log.w(TAG3250,"stage=$stage3250 phase=TORCH_STRENGTH_FAILED usingDefault=true",error3250)
+                        }
+                        warmUp3250()
+                    },executor3250)
+                } else {
+                    if(stage3250=="PRECAL") Log.i(TAG3250,"stage=$stage3250 phase=TORCH_STRENGTH_UNSUPPORTED usingDefault=true")
+                    warmUp3250()
+                }
             } catch(error3250:Exception) {
                 Log.e(TAG3250,"stage=$stage3250 phase=TORCH_ON_FAILED cause=${error3250.message}",error3250)
                 active3250=false
