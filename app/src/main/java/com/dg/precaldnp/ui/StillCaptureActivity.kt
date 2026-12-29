@@ -1175,7 +1175,11 @@ class StillCaptureActivity : ComponentActivity() {
             sweepLastTrack3250=SystemClock.uptimeMillis()
             sweepMotion3250=update3250.progress3250
             sweepTrackValid3250=update3250.geometricValid3250
+            val previousReason3250 = sweepReason3250
             sweepReason3250=update3250.reason3250
+            if (update3250.geometricValid3250 && ((previousReason3250 == "MOVE_LEFT" && sweepReason3250 == "MOVE_RIGHT") || (update3250.completed3250 && !precalVideo3dGuideComplete3250))) {
+                sweepPanel3250.performHapticFeedback(android.view.HapticFeedbackConstants.VIRTUAL_KEY)
+            }
             tvHint.text=update3250.message3250
             refreshSweep3250()
             val sensorToView3250=previewView.sensorToViewTransform
