@@ -1,0 +1,49 @@
+<LinearLayout
+        xmlns:android="http://schemas.android.com/apk/res/android"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:orientation="vertical"
+        android:gravity="center"
+        android:paddingHorizontal="28dp"
+        android:background="?android:attr/colorBackground"
+        android:visibility="visible"
+        android:clickable="true"
+        android:focusable="true">
+
+        <ImageView
+            android:id="@+id/mascotProcessing3250"
+            android:layout_width="176dp"
+            android:layout_height="176dp"
+            android:layout_marginBottom="18dp"
+            android:scaleType="fitCenter"
+            android:visibility="gone"
+            android:importantForAccessibility="no" />
+
+        <ProgressBar
+            android:id="@+id/progressIa"
+            android:layout_width="48dp"
+            android:layout_height="48dp"
+            android:indeterminate="true"
+            android:indeterminateTint="?attr/colorPrimary" />
+
+        <TextView
+            android:id="@+id/tvProcessing"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="24dp"
+            android:gravity="center"
+            android:text="@string/results_ai_processing"
+            android:textAppearance="@style/TextAppearance.MedirDNP.Title"
+            android:textSize="21sp" />
+
+        <TextView
+            android:id="@+id/tvProcessingStage"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:gravity="center"
+            android:text="@string/results_ai_processing_wait"
+            android:textAppearance="@style/TextAppearance.MedirDNP.Body"
+            android:textColor="@color/md_on_surface_muted"
+            android:textSize="14.5sp" />
+    </LinearLayout>
