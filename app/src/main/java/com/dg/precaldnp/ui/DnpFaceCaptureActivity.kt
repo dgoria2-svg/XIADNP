@@ -1690,9 +1690,6 @@ class DnpFaceCaptureActivity : ComponentActivity() {
                 runOnUiThread {
                     if (isFinishing || isDestroyed) return@runOnUiThread
                     stopTorchFill3250("burst_done")
-                    busyCapture3250 = false
-                    showProcessing(false)
-
                     val out = res.bestOut
                     faceVideo3dPendingExport3250?.let { session3250 ->
                         faceVideo3dPendingExport3250=null
@@ -1712,6 +1709,8 @@ class DnpFaceCaptureActivity : ComponentActivity() {
                         Video3dControlledWindow3250.exportAsync3250(this,session3250)
                     }
                     if (out == null) {
+                        busyCapture3250 = false
+                        showProcessing(false)
                         PrecalAnalytics3250.track3250(this, "dnp_medicion_fallida", "dnp", "fallo", "sin_resultado",
                             android.os.SystemClock.elapsedRealtime() - dnpCaptureStartMs3250)
                         autoFailedNeedsExit3250 = true
