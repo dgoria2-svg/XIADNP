@@ -16,7 +16,7 @@
     <string name="instructions_step1" formatted="false">Imprimez le guide A4 à 100 % et vérifiez le trait de 100 mm.</string>
     <string name="instructions_step2">Coloriez le contour de la Demolens. Placez-la dans le cercle et la monture dans le rectangle.</string>
     <string name="instructions_step3">Alignez les cercles blancs. Quand ils deviennent cyan, la première photo est prise automatiquement sans flash.</string>
-    <string name="instructions_step4">Réalignez les cercles pour la deuxième prise automatique, avec flash.</string>
+    <string name="instructions_step4">Recentrez la feuille et suivez le guide de balayage latéral : à gauche puis à droite.</string>
     <string name="instructions_step5">Vérifiez les mesures affichées.</string>
     <string name="instructions_body" formatted="false">Imprimez le guide A4 à 100% (cercle de 100 mm). Vérifiez que la mesure guide (100 mm) est à l’échelle. Placez la Demolens dans le cercle et prenez la photo. L’application utilisera cette référence pour tracer la forme. Il est très important d’utiliser un éclairage indirect et d’éviter les reflets. Les lumières ou les ombres sur la Demolens empêchent un tracé correct. Vérifiez les informations visibles de la Demolens pour contrôler les mesures et, si nécessaire, corrigez l’orientation horizontale avec le curseur d’axe. Vous pourrez ensuite mesurer la distance nasopupillaire (DNP), la hauteur de montage, le pont et le diamètre utile nécessaires au traitement du verre.</string>
     <string name="instructions_download_pdf">Voir / imprimer le guide</string>
@@ -30,7 +30,7 @@
     <string name="capture_processing">Traitement du tracé…</string>
     <string name="capture_no_ref_guide">Le guide de 100 mm n’a pas été détecté.</string>
     <string name="capture_trace_failed">Impossible de tracer le verre.</string>
-    <string name="capture_face_hint">Tenez le téléphone à environ 60 cm du visage du patient, qui regarde droit devant. Quand le contour devient turquoise, la photo est prise automatiquement.</string>
+    <string name="capture_face_hint">Placez le téléphone à environ 60 cm du visage du patient, qui doit regarder droit devant. La capture démarre automatiquement lorsque l’alignement est correct.</string>
     <string name="capture_face_cd_capture">Capturer la photo du visage</string>
     <string name="capture_face_order_label">Commande : %1$s</string>
     <string name="capture_face_debug_placeholder">Les informations du verre et de l’échelle seront affichées ici (mode debug).</string>
@@ -350,14 +350,14 @@
     <string name="plans_open">Forfaits et utilisations</string>
     <string name="plans_title">Forfaits Precal DNP</string>
     <string name="plans_trial_remaining_fmt">Essais gratuits : Precal %1$d/5 · DNP %2$d/5</string>
-    <string name="plans_trial_placeholder">Essais gratuits : Precal 5/5 · DNP 5/5</string>
+    <string name="plans_trial_placeholder">Connectez-vous pour consulter vos utilisations gratuites</string>
     <string name="plans_precal_title">Precal</string>
     <string name="plans_full_title">Precal + Face + laboratoire</string>
     <string name="plans_precal_month_ref">US$ 5 / mois</string>
     <string name="plans_precal_year_ref">US$ 48 / an (−20 %)</string>
     <string name="plans_full_month_ref">US$ 15 / mois</string>
     <string name="plans_full_year_ref">US$ 90 / an (−50 %)</string>
-    <string name="plans_play_missing">Produits non configurés dans Google Play.</string>
+    <string name="plans_play_missing">Google Play n’a renvoyé aucune offre pour cette installation.</string>
     <string name="plans_play_prices_loaded">Prix officiels reçus de Google Play.</string>
     <string name="plans_price_note">USD indicatifs ; Google Play applique devise et taxes locales.</string>
     <string name="plans_not_purchasable">Achats désactivés jusqu’à vérification des abonnements sur serveur.</string>

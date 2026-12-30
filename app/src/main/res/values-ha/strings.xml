@@ -16,7 +16,7 @@
     <string name="instructions_step1" formatted="false">Buga jagorar A4 a 100 % sannan ka duba layin 100 mm.</string>
     <string name="instructions_step2">Yi launi a gefen Demolens. Sanya ta a da’ira, firam kuma a murabba’in dogo.</string>
     <string name="instructions_step3">Daidaita fararen da’irori. Idan sun koma shuɗi mai haske, hoton farko zai ɗauku kai tsaye ba tare da flash ba.</string>
-    <string name="instructions_step4">Sake daidaita da’irorin domin hoto na biyu ta atomatik, tare da flash.</string>
+    <string name="instructions_step4">Sake sanya takarda a tsakiya kuma bi jagorar dubawa ta gefe: hagu da farko, sannan dama.</string>
     <string name="instructions_step5">Duba ma’aunin da ke allon.</string>
     <string name="instructions_body" formatted="false">Buga jagorar A4 a 100 % sannan ka duba layin 100 mm. Yi launi a gefen Demolens. Sanya ta a da’ira, firam kuma a murabba’in dogo. Daidaita fararen da’irori. Idan sun koma shuɗi mai haske, hoton farko zai ɗauku kai tsaye ba tare da flash ba. Sake daidaita da’irorin domin hoto na biyu ta atomatik, tare da flash. Duba ma’aunin da ke allon. Shigar da lambar aiki. Ɗauki hoton fuskar mara lafiya da firam a yadda ake sakawa. Duba BOX kuma gyara idan ya dace. Cika bayanan oda idan ana so. Raba fayilolin OMA da PDF.</string>
     <string name="instructions_download_pdf">Jagorar Duba/Bugawa</string>
@@ -30,7 +30,7 @@
     <string name="capture_processing">Sarrafa shirin…</string>
     <string name="capture_no_ref_guide">Ba a gano jagorar 100 mm ba.</string>
     <string name="capture_trace_failed">Ba a iya gano ruwan tabarau ba.</string>
-    <string name="capture_face_hint">Sanya wayar a wuri mai nisan santimita 60 daga fuskar majiyyaci, tare da kallon gaba kai tsaye. Idan zanen ya zama launin toka, za a ɗauki hoton ta atomatik.</string>
+    <string name="capture_face_hint">Riƙe waya kusan 60 cm daga fuskar majiyyaci, yana kallon gaba kai tsaye. Ɗaukar hoto yana farawa ta atomatik idan an daidaita.</string>
     <string name="capture_face_cd_capture">Ɗauki hoton fuska</string>
     <string name="capture_face_order_label">Oda: %1$s</string>
     <string name="capture_face_debug_placeholder">A nan za ku ga bayanin ruwan tabarau da sikelin (yanayin gyara kurakurai).</string>
@@ -233,7 +233,7 @@
     <string name="results_adjust_unavailable_hint">Ba a samu a cikin wannan hoton ba: ba a iya gano firam ɗin a idanu biyu ba.</string>
     <string name="results_vertex_unmeasured">babu ma\'auni (mm)</string>
     <string name="results_depth_readout_fmt">Nisan vertex: %1$s\nZ iris–gada: %2$s (kimantawa; iris na yau da kullum 11,7 mm)\nMa\'aunin Z: %3$s (ba shi da raka\'a)</string>
-    <string name="results_bridge_evaluation_fmt">Gadar da ba ta da kyau: %1$s@TERM0@\nHasashen 2Z: %2$s@TERM1@\nAsalin: %3$s</string>
+    <string name="results_bridge_evaluation_fmt">Gadar asali: %1$s mm\nHasashen 2Z: %2$s mm\nAsalin: %3$s</string>
     <string name="results_bridge_mirrored">An kiyasta ta madubi XY · gada kawai</string>
     <string name="results_bridge_observed">Kimantawar V10</string>
     <string name="results_bridge_unavailable">Babu</string>
@@ -342,14 +342,14 @@
     <string name="plans_open">Tsare-tsare da amfani</string>
     <string name="plans_title">Tsare-tsaren Precal DNP</string>
     <string name="plans_trial_remaining_fmt">Amfani kyauta: Precal %1$d/5 · DNP %2$d/5</string>
-    <string name="plans_trial_placeholder">Amfani kyauta: Precal 5/5 · DNP 5/5</string>
+    <string name="plans_trial_placeholder">Shiga don duba amfani kyauta</string>
     <string name="plans_precal_title">Precal</string>
     <string name="plans_full_title">Precal + Face + dakin gwaje-gwaje</string>
     <string name="plans_precal_month_ref">US$ 5 / wata</string>
     <string name="plans_precal_year_ref">US$ 48 / shekara (−20 %)</string>
     <string name="plans_full_month_ref">US$ 15 / wata</string>
     <string name="plans_full_year_ref">US$ 90 / shekara (−50 %)</string>
-    <string name="plans_play_missing">Ba a saita kayayyaki a Google Play ba.</string>
+    <string name="plans_play_missing">Google Play bai dawo da tsare-tsare don wannan shigarwa ba.</string>
     <string name="plans_play_prices_loaded">An samo farashi na hukuma daga Google Play.</string>
     <string name="plans_price_note">USD don misali ne; Google Play yana amfani da kudin gida da haraji.</string>
     <string name="plans_not_purchasable">An dakatar da saye har sai an tantance biyan kuɗi a sabar.</string>

@@ -22,7 +22,7 @@
     <string name="instructions_step1">Imprimí la guía A4 al 100 % y verificá la línea de 100 mm.</string>
     <string name="instructions_step2">Pintá el contorno de la Demolens. Colocala en el círculo y el armazón en el recuadro.</string>
     <string name="instructions_step3">Alineá los círculos blancos. Al ponerse celestes, se autodispara la primera captura sin flash.</string>
-    <string name="instructions_step4">Volvé a alinear los círculos para la segunda captura automática, con flash.</string>
+    <string name="instructions_step4">Volvé a centrar la hoja y seguí la guía del barrido lateral: primero a la izquierda y luego a la derecha.</string>
     <string name="instructions_step5">Verificá la medición en pantalla.</string>
     <string name="instructions_body" formatted="false">Imprima la guía A4 al 100% (círculo 100 mm). Verifique que la medida guía (100 mm) esté en escala. Coloque la Demolens dentro del círculo y tome la foto. La app usará esa referencia para trazar la forma. Es muy importante utilizar iluminación indirecta y evitar reflejos. Luces o sombras sobre la Demolens no permiten su trazado. Verifique la información visible de la Demolens para chequear sus medidas y, si es necesario, corrija la orientación horizontal con el ajuste del eje en la barra deslizable. Luego podrá medir distancia nasopupilar (DNP), altura de montaje, puente y diámetro útil necesarios para procesar la lente.</string>
     <string name="instructions_download_pdf">Ver / imprimir guía</string>
@@ -40,7 +40,7 @@
     <string name="capture_processing">Procesando trazado…</string>
     <string name="capture_no_ref_guide">No se detectó la guía de 100 mm.</string>
     <string name="capture_trace_failed">No se pudo trazar la lente.</string>
-    <string name="capture_face_hint">Ubicá el teléfono a unos 60 cm de la cara del paciente, que mire al frente. Cuando el contorno se pone turquesa, la foto se toma sola.</string>
+    <string name="capture_face_hint">Ubicá el teléfono a unos 60 cm de la cara del paciente, que mire al frente. La captura se inicia automáticamente al lograr la alineación.</string>
     <string name="capture_face_cd_capture">Capturar foto de cara</string>
     <string name="capture_face_order_label">Orden: %1$s</string>
     <string name="capture_face_debug_placeholder">Acá se va a mostrar la información de la lente y la escala (modo debug).</string>

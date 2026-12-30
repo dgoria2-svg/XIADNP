@@ -16,7 +16,7 @@
     <string name="instructions_step1">In mẫu A4 ở tỷ lệ 100 % và kiểm tra vạch 100 mm.</string>
     <string name="instructions_step2">Tô viền Demolens. Đặt vào hình tròn, đặt gọng kính vào hình chữ nhật.</string>
     <string name="instructions_step3">Căn thẳng các vòng tròn trắng. Khi chuyển xanh lam nhạt, ảnh đầu tiên tự chụp không có đèn flash.</string>
-    <string name="instructions_step4">Căn lại các vòng tròn để chụp ảnh thứ hai tự động, có đèn flash.</string>
+    <string name="instructions_step4">Căn giữa lại tờ giấy và làm theo hướng dẫn quét ngang: sang trái trước rồi sang phải.</string>
     <string name="instructions_step5">Kiểm tra số đo trên màn hình.</string>
     <string name="instructions_body">In mẫu A4 ở tỷ lệ 100 % và kiểm tra vạch 100 mm. Tô viền Demolens. Đặt vào hình tròn, đặt gọng kính vào hình chữ nhật. Căn thẳng các vòng tròn trắng. Khi chuyển xanh lam nhạt, ảnh đầu tiên tự chụp không có đèn flash. Căn lại các vòng tròn để chụp ảnh thứ hai tự động, có đèn flash. Kiểm tra số đo trên màn hình. Nhập mã công việc. Chụp khuôn mặt bệnh nhân khi đeo gọng đúng vị trí sử dụng. Kiểm tra BOX và chỉnh nếu cần. Có thể bổ sung thông tin đơn hàng. Chia sẻ tệp OMA và PDF.</string>
     <string name="instructions_download_pdf">Xem/in hướng dẫn</string>
@@ -30,7 +30,7 @@
     <string name="capture_processing">Đang xử lý cốt truyện…</string>
     <string name="capture_no_ref_guide">Không tìm thấy hướng dẫn cho 100 mm.</string>
     <string name="capture_trace_failed">Không thể tìm thấy ống kính đó.</string>
-    <string name="capture_face_hint">Đặt điện thoại cách mặt bệnh nhân khoảng 60 cm, sao cho bệnh nhân nhìn thẳng về phía trước. Khi đường viền chuyển sang màu xanh ngọc, ảnh sẽ được chụp tự động.</string>
+    <string name="capture_face_hint">Đặt điện thoại cách mặt bệnh nhân khoảng 60 cm, yêu cầu bệnh nhân nhìn thẳng. Chụp tự động bắt đầu khi đã căn chỉnh.</string>
     <string name="capture_face_cd_capture">Chụp ảnh khuôn mặt</string>
     <string name="capture_face_order_label">Đơn hàng: %1$s</string>
     <string name="capture_face_debug_placeholder">Tại đây bạn sẽ thấy thông tin về thấu kính và tỷ lệ (chế độ gỡ lỗi).</string>
@@ -342,14 +342,14 @@
     <string name="plans_open">Gói và lượt dùng</string>
     <string name="plans_title">Gói Precal DNP</string>
     <string name="plans_trial_remaining_fmt">Lượt miễn phí: Precal %1$d/5 · DNP %2$d/5</string>
-    <string name="plans_trial_placeholder">Lượt miễn phí: Precal 5/5 · DNP 5/5</string>
+    <string name="plans_trial_placeholder">Đăng nhập để xem số lần sử dụng miễn phí</string>
     <string name="plans_precal_title">Precal</string>
     <string name="plans_full_title">Precal + Face + phòng lab</string>
     <string name="plans_precal_month_ref">US$ 5 / tháng</string>
     <string name="plans_precal_year_ref">US$ 48 / năm (−20 %)</string>
     <string name="plans_full_month_ref">US$ 15 / tháng</string>
     <string name="plans_full_year_ref">US$ 90 / năm (−50 %)</string>
-    <string name="plans_play_missing">Chưa cấu hình sản phẩm trên Google Play.</string>
+    <string name="plans_play_missing">Google Play không trả về gói nào cho bản cài đặt này.</string>
     <string name="plans_play_prices_loaded">Đã lấy giá chính thức từ Google Play.</string>
     <string name="plans_price_note">Giá USD chỉ để tham khảo; Google Play dùng tiền tệ và thuế địa phương.</string>
     <string name="plans_not_purchasable">Chưa mở mua hàng cho đến khi máy chủ xác minh đăng ký.</string>

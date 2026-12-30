@@ -16,7 +16,7 @@
     <string name="instructions_step1">A4 గైడ్‌ను 100 % పరిమాణంలో ముద్రించి 100 mm గీతను తనిఖీ చేయండి.</string>
     <string name="instructions_step2">Demolens అంచును రంగు వేయండి. దాన్ని వృత్తంలో, ఫ్రేమ్‌ను దీర్ఘచతురస్రంలో ఉంచండి.</string>
     <string name="instructions_step3">తెల్ల వృత్తాలను సరిపోల్చండి. అవి లేత నీలంగా మారగానే ఫ్లాష్ లేకుండా మొదటి ఫోటో ఆటోమేటిక్‌గా తీయబడుతుంది.</string>
-    <string name="instructions_step4">ఫ్లాష్‌తో రెండో ఆటోమేటిక్ ఫోటో కోసం వృత్తాలను మళ్లీ సరిపోల్చండి.</string>
+    <string name="instructions_step4">కాగితాన్ని మళ్లీ మధ్యలో ఉంచి పక్కవైపు స్కాన్ మార్గదర్శకాన్ని అనుసరించండి: మొదట ఎడమకు తరువాత కుడికి.</string>
     <string name="instructions_step5">స్క్రీన్‌పై కొలతలను తనిఖీ చేయండి.</string>
     <string name="instructions_body">A4 గైడ్‌ను 100 % పరిమాణంలో ముద్రించి 100 mm గీతను తనిఖీ చేయండి. Demolens అంచును రంగు వేయండి. దాన్ని వృత్తంలో, ఫ్రేమ్‌ను దీర్ఘచతురస్రంలో ఉంచండి. తెల్ల వృత్తాలను సరిపోల్చండి. అవి లేత నీలంగా మారగానే ఫ్లాష్ లేకుండా మొదటి ఫోటో ఆటోమేటిక్‌గా తీయబడుతుంది. ఫ్లాష్‌తో రెండో ఆటోమేటిక్ ఫోటో కోసం వృత్తాలను మళ్లీ సరిపోల్చండి. స్క్రీన్‌పై కొలతలను తనిఖీ చేయండి. పని సంఖ్యను నమోదు చేయండి. సాధారణంగా ఫ్రేమ్ ధరించిన రోగి ముఖాన్ని ఫోటో తీయండి. BOX‌ను తనిఖీ చేసి అవసరమైతే సరిచేయండి. ఆర్డర్ వివరాలు ఐచ్ఛికం. OMA మరియు PDF ఫైళ్లను షేర్ చేయండి.</string>
     <string name="instructions_download_pdf">గైడ్‌ను వీక్షించండి/ముద్రించండి</string>
@@ -30,7 +30,7 @@
     <string name="capture_processing">ప్లాట్‌ను ప్రాసెస్ చేస్తోంది…</string>
     <string name="capture_no_ref_guide">100 mm కొరకు గైడ్ గుర్తించబడలేదు.</string>
     <string name="capture_trace_failed">లెన్స్ ఆచూకీ కనుగొనలేకపోయారు.</string>
-    <string name="capture_face_hint">రోగి నేరుగా ముందుకు చూస్తుండగా, ఫోన్‌ను వారి ముఖానికి సుమారు 60 సెం.మీ. దూరంలో ఉంచండి. అవుట్‌లైన్ టర్కోయిస్ రంగులోకి మారినప్పుడు, ఫోటో ఆటోమేటిక్‌గా తీయబడుతుంది.</string>
+    <string name="capture_face_hint">రోగి ముఖానికి సుమారు 60 cm దూరంలో ఫోన్ ఉంచండి. రోగి నేరుగా ముందుకు చూడాలి. సరిపోలినప్పుడు క్యాప్చర్ స్వయంచాలకంగా మొదలవుతుంది.</string>
     <string name="capture_face_cd_capture">ముఖ ఫోటో తీయండి</string>
     <string name="capture_face_order_label">ఆర్డర్: %1$s</string>
     <string name="capture_face_debug_placeholder">ఇక్కడ మీరు లెన్స్ మరియు స్కేల్ సమాచారాన్ని చూస్తారు (డీబగ్ మోడ్).</string>
@@ -342,14 +342,14 @@
     <string name="plans_open">ప్లాన్‌లు మరియు వినియోగం</string>
     <string name="plans_title">Precal DNP ప్లాన్‌లు</string>
     <string name="plans_trial_remaining_fmt">ఉచిత వినియోగాలు: Precal %1$d/5 · DNP %2$d/5</string>
-    <string name="plans_trial_placeholder">ఉచిత వినియోగాలు: Precal 5/5 · DNP 5/5</string>
+    <string name="plans_trial_placeholder">ఉచిత వినియోగాలను చూడటానికి సైన్ ఇన్ చేయండి</string>
     <string name="plans_precal_title">Precal</string>
     <string name="plans_full_title">Precal + Face + ల్యాబ్</string>
     <string name="plans_precal_month_ref">US$ 5 / నెల</string>
     <string name="plans_precal_year_ref">US$ 48 / సంవత్సరం (−20 %)</string>
     <string name="plans_full_month_ref">US$ 15 / నెల</string>
     <string name="plans_full_year_ref">US$ 90 / సంవత్సరం (−50 %)</string>
-    <string name="plans_play_missing">Google Playలో ఉత్పత్తులు సెట్ చేయలేదు.</string>
+    <string name="plans_play_missing">ఈ ఇన్‌స్టాలేషన్ కోసం Google Play ప్లాన్‌లను అందించలేదు.</string>
     <string name="plans_play_prices_loaded">Google Play అధికారిక ధరలు అందాయి.</string>
     <string name="plans_price_note">USD సూచన కోసం మాత్రమే; Google Play స్థానిక కరెన్సీ, పన్నులు వర్తింపజేస్తుంది.</string>
     <string name="plans_not_purchasable">సర్వర్‌లో సభ్యత్వ నిర్ధారణ వరకు కొనుగోళ్లు నిలిపివేశారు.</string>

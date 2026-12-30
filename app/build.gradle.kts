@@ -39,8 +39,8 @@ android {
         applicationId = "com.dg.precaldnp"
         minSdk = 29
         targetSdk = 36 // Google Play: obligatorio desde 31/08/2026. Solo metadata Android.
-        versionCode = 9
-        versionName = "1.0.9"
+        versionCode = 10
+        versionName = "1.1.0"
         vectorDrawables { useSupportLibrary = true }
         resValue("string", "default_web_client_id", firebaseWebClientId3250)
     }

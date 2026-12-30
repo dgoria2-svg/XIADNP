@@ -16,7 +16,7 @@
     <string name="instructions_step1">اطبع دليل A4 بحجم 100 % وتحقق من خط 100 مم.</string>
     <string name="instructions_step2">لوّن محيط Demolens. ضعها داخل الدائرة والإطار داخل المستطيل.</string>
     <string name="instructions_step3">طابق الدوائر البيضاء. عندما تصبح سماوية، تُلتقط الصورة الأولى تلقائيًا دون فلاش.</string>
-    <string name="instructions_step4">أعد مطابقة الدوائر لالتقاط الصورة الثانية تلقائيًا مع الفلاش.</string>
+    <string name="instructions_step4">وسّط الورقة مجددًا واتبع دليل المسح الجانبي: يسارًا أولًا ثم يمينًا.</string>
     <string name="instructions_step5">تحقق من القياسات على الشاشة.</string>
     <string name="instructions_body" formatted="false">اطبع دليل A4 بنسبة 100% (دائرة 100 مم). تحقق من أن قياس الدليل (100 مم) مطابق للمقياس. ضع Demolens داخل الدائرة والتقط الصورة. سيستخدم التطبيق هذه الإشارة لتتبع الشكل. من المهم جدا استخدام إضاءة غير مباشرة وتجنب الانعكاسات. تمنع الإضاءة أو الظلال على Demolens التتبع الصحيح. تحقق من المعلومات المرئية على Demolens لمراجعة القياسات، وإذا لزم الأمر صحح الاتجاه الأفقي باستخدام منزلق المحور. بعد ذلك يمكنك قياس المسافة الأنفية الحدقية (DNP)، وارتفاع التركيب، والجسر، والقطر المفيد اللازم لمعالجة العدسة.</string>
     <string name="instructions_download_pdf">عرض / طباعة الدليل</string>
@@ -30,7 +30,7 @@
     <string name="capture_processing">جار معالجة التتبع…</string>
     <string name="capture_no_ref_guide">لم يتم اكتشاف دليل 100 مم.</string>
     <string name="capture_trace_failed">تعذر تتبع العدسة.</string>
-    <string name="capture_face_hint">أمسك الهاتف على بُعد 60 سم تقريبًا من وجه المريض وهو ينظر للأمام. عندما يتحول الإطار إلى الفيروزي تُلتقط الصورة تلقائيًا.</string>
+    <string name="capture_face_hint">ضع الهاتف على بعد نحو 60 سم من وجه المريض، وليكن نظره للأمام. يبدأ الالتقاط تلقائيًا عند المحاذاة.</string>
     <string name="capture_face_cd_capture">التقاط صورة الوجه</string>
     <string name="capture_face_order_label">الطلب: %1$s</string>
     <string name="capture_face_debug_placeholder">ستظهر هنا معلومات العدسة والمقياس (وضع debug).</string>
@@ -350,14 +350,14 @@
     <string name="plans_open">الخطط والاستخدامات</string>
     <string name="plans_title">خطط Precal DNP</string>
     <string name="plans_trial_remaining_fmt">الاستخدامات المجانية: Precal %1$d/5 · DNP %2$d/5</string>
-    <string name="plans_trial_placeholder">الاستخدامات المجانية: Precal 5/5 · DNP 5/5</string>
+    <string name="plans_trial_placeholder">سجّل الدخول لعرض الاستخدامات المجانية</string>
     <string name="plans_precal_title">Precal</string>
     <string name="plans_full_title">Precal + Face + المختبر</string>
     <string name="plans_precal_month_ref">US$ 5 / شهر</string>
     <string name="plans_precal_year_ref">US$ 48 / سنة (−20 %)</string>
     <string name="plans_full_month_ref">US$ 15 / شهر</string>
     <string name="plans_full_year_ref">US$ 90 / سنة (−50 %)</string>
-    <string name="plans_play_missing">المنتجات غير مهيأة في Google Play.</string>
+    <string name="plans_play_missing">لم يُرجع Google Play أي خطط لهذا التثبيت.</string>
     <string name="plans_play_prices_loaded">تم جلب الأسعار الرسمية من Google Play.</string>
     <string name="plans_price_note">أسعار USD إرشادية؛ يعتمد Google Play العملة والضرائب المحلية.</string>
     <string name="plans_not_purchasable">الشراء معطل حتى التحقق من الاشتراك عبر الخادم.</string>

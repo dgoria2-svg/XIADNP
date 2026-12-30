@@ -16,7 +16,7 @@
     <string name="instructions_step1">A4 गाइड को 100 % पर प्रिंट करें और 100 mm की रेखा जाँचें।</string>
     <string name="instructions_step2">Demolens की बाहरी रेखा रंगें। उसे गोले में और फ्रेम को आयत में रखें।</string>
     <string name="instructions_step3">सफेद गोलों को मिलाएँ। वे हल्के नीले होते ही बिना फ्लैश पहली फोटो अपने आप खिंचेगी।</string>
-    <string name="instructions_step4">फ्लैश के साथ दूसरी स्वचालित फोटो के लिए गोलों को फिर मिलाएँ।</string>
+    <string name="instructions_step4">शीट को फिर केंद्रित करें और पार्श्व स्कैन गाइड का पालन करें: पहले बाएँ, फिर दाएँ।</string>
     <string name="instructions_step5">स्क्रीन पर माप जाँचें।</string>
     <string name="instructions_body" formatted="false">A4 गाइड को 100% पर प्रिंट करें (100 mm वृत्त)। जांचें कि गाइड माप (100 mm) स्केल पर है। Demolens को वृत्त के अंदर रखें और फोटो लें। ऐप इसी संदर्भ से आकार ट्रेस करेगा। अप्रत्यक्ष रोशनी का उपयोग करना और प्रतिबिंबों से बचना बहुत महत्वपूर्ण है। Demolens पर रोशनी या छाया सही ट्रेसिंग रोकती है। मापों की जांच के लिए Demolens पर दिख रही जानकारी देखें और जरूरत होने पर अक्ष स्लाइडर से क्षैतिज दिशा ठीक करें। इसके बाद आप नासोप्यूपिलरी दूरी (DNP), फिटिंग हाइट, ब्रिज और लेंस प्रोसेस करने के लिए जरूरी उपयोगी व्यास माप सकेंगे।</string>
     <string name="instructions_download_pdf">गाइड देखें / प्रिंट करें</string>
@@ -30,7 +30,7 @@
     <string name="capture_processing">ट्रेस प्रोसेस हो रहा है…</string>
     <string name="capture_no_ref_guide">100 mm गाइड नहीं मिला।</string>
     <string name="capture_trace_failed">लेंस ट्रेस नहीं हो सका।</string>
-    <string name="capture_face_hint">फ़ोन को मरीज के चेहरे से लगभग 60 cm दूर रखें, मरीज सामने देखे। जब आउटलाइन फ़िरोज़ी हो जाए, फोटो अपने आप ली जाएगी।</string>
+    <string name="capture_face_hint">फ़ोन रोगी के चेहरे से लगभग 60 cm दूर रखें। रोगी सीधे सामने देखे। संरेखित होने पर कैप्चर अपने आप शुरू होता है।</string>
     <string name="capture_face_cd_capture">चेहरे की फोटो कैप्चर करें</string>
     <string name="capture_face_order_label">ऑर्डर: %1$s</string>
     <string name="capture_face_debug_placeholder">लेंस और स्केल की जानकारी यहां दिखाई जाएगी (debug mode)।</string>
@@ -350,14 +350,14 @@
     <string name="plans_open">प्लान और उपयोग</string>
     <string name="plans_title">Precal DNP प्लान</string>
     <string name="plans_trial_remaining_fmt">मुफ्त उपयोग: Precal %1$d/5 · DNP %2$d/5</string>
-    <string name="plans_trial_placeholder">मुफ्त उपयोग: Precal 5/5 · DNP 5/5</string>
+    <string name="plans_trial_placeholder">मुफ्त उपयोग देखने के लिए साइन इन करें</string>
     <string name="plans_precal_title">Precal</string>
     <string name="plans_full_title">Precal + Face + लैब</string>
     <string name="plans_precal_month_ref">US$ 5 / माह</string>
     <string name="plans_precal_year_ref">US$ 48 / वर्ष (−20 %)</string>
     <string name="plans_full_month_ref">US$ 15 / माह</string>
     <string name="plans_full_year_ref">US$ 90 / वर्ष (−50 %)</string>
-    <string name="plans_play_missing">Google Play में उत्पाद सेट नहीं हैं।</string>
+    <string name="plans_play_missing">Google Play ने इस इंस्टॉलेशन के लिए कोई प्लान नहीं दिया।</string>
     <string name="plans_play_prices_loaded">Google Play से आधिकारिक कीमतें प्राप्त हुईं।</string>
     <string name="plans_price_note">USD केवल संदर्भ हेतु; Google Play स्थानीय मुद्रा और कर लागू करता है।</string>
     <string name="plans_not_purchasable">सर्वर पर सदस्यता सत्यापन होने तक खरीद बंद है।</string>

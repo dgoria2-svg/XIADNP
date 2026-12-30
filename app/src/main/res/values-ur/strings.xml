@@ -16,7 +16,7 @@
     <string name="instructions_step1">A4 گائیڈ 100 % سائز پر پرنٹ کریں اور 100 mm کی لکیر چیک کریں۔</string>
     <string name="instructions_step2">Demolens کی بیرونی لکیر رنگیں۔ اسے دائرے میں اور فریم کو مستطیل میں رکھیں۔</string>
     <string name="instructions_step3">سفید دائروں کو ملائیں۔ نیلے ہونے پر پہلی تصویر بغیر فلیش خودبخود لی جائے گی۔</string>
-    <string name="instructions_step4">فلیش کے ساتھ دوسری خودکار تصویر کے لیے دائرے دوبارہ ملائیں۔</string>
+    <string name="instructions_step4">کاغذ دوبارہ درمیان میں رکھیں اور اطراف کے اسکین کی ہدایت پر عمل کریں: پہلے بائیں پھر دائیں۔</string>
     <string name="instructions_step5">اسکرین پر پیمائش چیک کریں۔</string>
     <string name="instructions_body">A4 گائیڈ 100 % سائز پر پرنٹ کریں اور 100 mm کی لکیر چیک کریں۔ Demolens کی بیرونی لکیر رنگیں۔ اسے دائرے میں اور فریم کو مستطیل میں رکھیں۔ سفید دائروں کو ملائیں۔ نیلے ہونے پر پہلی تصویر بغیر فلیش خودبخود لی جائے گی۔ فلیش کے ساتھ دوسری خودکار تصویر کے لیے دائرے دوبارہ ملائیں۔ اسکرین پر پیمائش چیک کریں۔ کام کا نمبر درج کریں۔ مریض کے چہرے کی تصویر لیں، فریم معمول کے مطابق پہنا ہوا ہو۔ BOX چیک کریں اور ضرورت پر درست کریں۔ آرڈر کی تفصیل اختیاری ہے۔ OMA اور PDF فائلیں شیئر کریں۔</string>
     <string name="instructions_download_pdf">دیکھیں/پرنٹ گائیڈ</string>
@@ -30,7 +30,7 @@
     <string name="capture_processing">پلاٹ پر کارروائی ہو رہی ہے…</string>
     <string name="capture_no_ref_guide">100 mm کے لیے گائیڈ کا پتہ نہیں چل سکا۔</string>
     <string name="capture_trace_failed">عینک کا پتہ نہیں چل سکا۔</string>
-    <string name="capture_face_hint">فون کو مریض کے چہرے سے تقریباً 60 سینٹی میٹر کے فاصلے پر رکھیں، اس کے ساتھ وہ سیدھے آگے دیکھے۔ جب خاکہ فیروزی ہو جائے گا، تصویر خود بخود لی جائے گی۔</string>
+    <string name="capture_face_hint">فون مریض کے چہرے سے تقریباً 60 cm دور رکھیں۔ مریض سیدھا سامنے دیکھے۔ درست سیدھ پر کیپچر خودکار شروع ہوگا۔</string>
     <string name="capture_face_cd_capture">چہرے کی تصویر کیپچر کریں۔</string>
     <string name="capture_face_order_label">آرڈر: %1$s</string>
     <string name="capture_face_debug_placeholder">یہاں آپ کو لینس اور اسکیل کی معلومات (ڈیبگ موڈ) نظر آئیں گی۔</string>
@@ -342,14 +342,14 @@
     <string name="plans_open">پلان اور استعمال</string>
     <string name="plans_title">Precal DNP پلان</string>
     <string name="plans_trial_remaining_fmt">مفت استعمال: Precal %1$d/5 · DNP %2$d/5</string>
-    <string name="plans_trial_placeholder">مفت استعمال: Precal 5/5 · DNP 5/5</string>
+    <string name="plans_trial_placeholder">مفت استعمال دیکھنے کے لیے سائن ان کریں</string>
     <string name="plans_precal_title">Precal</string>
     <string name="plans_full_title">Precal + Face + لیب</string>
     <string name="plans_precal_month_ref">US$ 5 / ماہ</string>
     <string name="plans_precal_year_ref">US$ 48 / سال (−20 %)</string>
     <string name="plans_full_month_ref">US$ 15 / ماہ</string>
     <string name="plans_full_year_ref">US$ 90 / سال (−50 %)</string>
-    <string name="plans_play_missing">Google Play پر مصنوعات ترتیب نہیں دی گئیں۔</string>
+    <string name="plans_play_missing">Google Play نے اس انسٹالیشن کے لیے کوئی پلان نہیں دیا۔</string>
     <string name="plans_play_prices_loaded">Google Play سے اصل قیمتیں موصول ہو گئیں۔</string>
     <string name="plans_price_note">USD صرف رہنمائی کے لیے؛ Google Play مقامی کرنسی اور ٹیکس لگاتا ہے۔</string>
     <string name="plans_not_purchasable">سرور پر سبسکرپشن کی تصدیق تک خریداری بند ہے۔</string>

@@ -215,6 +215,7 @@ class StillCaptureActivity : ComponentActivity() {
             textSize=sp;gravity=Gravity.CENTER
             setTextColor(android.graphics.Color.WHITE)
             maxLines=1
+            setAutoSizeTextTypeUniformWithConfiguration(10, sp.toInt(), 1, android.util.TypedValue.COMPLEX_UNIT_SP)
         }
         sweepStatus3250=label(18f).apply{
             typeface=android.graphics.Typeface.DEFAULT_BOLD
@@ -224,10 +225,11 @@ class StillCaptureActivity : ComponentActivity() {
             max=100;isIndeterminate=false
             progressTintList=android.content.res.ColorStateList.valueOf(0xFFFFB547.toInt())
             progressBackgroundTintList=android.content.res.ColorStateList.valueOf(0xFF4B5563.toInt())
-            contentDescription="Progreso del barrido"
+            contentDescription=getString(R.string.sweep_progress_cd)
         }
         sweepRail3250=object:View(this){
             private val paint3250=android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
+            private val directionLabels3250 = listOf(getString(R.string.sweep_left), getString(R.string.sweep_center), getString(R.string.sweep_right))
             override fun onDraw(canvas:android.graphics.Canvas){
                 super.onDraw(canvas)
                 val d=resources.displayMetrics.density
@@ -244,7 +246,7 @@ class StillCaptureActivity : ComponentActivity() {
                     canvas.drawCircle(x,y,8f*d,paint3250)
                     paint3250.style=android.graphics.Paint.Style.FILL
                     paint3250.textSize=11f*d;paint3250.textAlign=android.graphics.Paint.Align.CENTER
-                    canvas.drawText(listOf("Izquierda","Centro","Derecha")[i+1],x,36f*d,paint3250)
+                    canvas.drawText(directionLabels3250[i+1],x,36f*d,paint3250)
                 }
                 paint3250.color=if(sweepTrackValid3250)0xFF5EEAD4.toInt() else 0xFF9CA3AF.toInt()
                 val fraction=(sweepPositionMm3250/PrecalLateralMotionGuide3250.TARGET_LATERAL_MM3250).coerceIn(-1.0,1.0).toFloat()
@@ -282,10 +284,10 @@ class StillCaptureActivity : ComponentActivity() {
         btnCapturar.visibility=View.INVISIBLE;sweepPanel3250.visibility=View.VISIBLE
         positionSweep3250()
         sweepPanel3250.bringToFront()
-        sweepBar3250.progress=0;sweepStatus3250.text="ESPERÁ"
+        sweepBar3250.progress=0;sweepStatus3250.text=getString(R.string.sweep_wait)
         sweepStatus3250.setTextColor(0xFFFFB547.toInt())
         sweepBar3250.progressTintList=android.content.res.ColorStateList.valueOf(0xFFFFB547.toInt())
-        sweepDetail3250.text="Mantené el teléfono quieto"
+        sweepDetail3250.text=getString(R.string.capture_auto_hold_3250)
     }
     private fun refreshSweep3250(){
         val now=SystemClock.uptimeMillis()
@@ -296,20 +298,20 @@ class StillCaptureActivity : ComponentActivity() {
         val fresh=sweepLastTrack3250>0L&&now-sweepLastTrack3250<=1000L
         val valid=fresh&&sweepTrackValid3250
         sweepStatus3250.text=when{
-            precalVideo3dGuideComplete3250 -> "QUIETO"
-            sweepLastTrack3250==0L -> "BUSCANDO A4"
-            valid&&sweepMotion3250>=1f -> "QUIETO"
+            precalVideo3dGuideComplete3250 -> getString(R.string.sweep_hold)
+            sweepLastTrack3250==0L -> getString(R.string.sweep_find_a4)
+            valid&&sweepMotion3250>=1f -> getString(R.string.sweep_hold)
             valid -> when(sweepReason3250) {
-                "MOVE_LEFT" -> "← APENAS A LA IZQUIERDA"
-                "MOVE_RIGHT" -> "SUAVE A LA DERECHA →"
-                else -> "QUIETO"
+                "MOVE_LEFT" -> getString(R.string.sweep_move_left)
+                "MOVE_RIGHT" -> getString(R.string.sweep_move_right)
+                else -> getString(R.string.sweep_hold)
             }
-            !fresh -> "RECUPERÁ EL A4"
-            sweepReason3250=="BOTH_ZONES_REQUIRED" -> "ENCUADRÁ AMBAS ZONAS"
-            sweepReason3250=="VERTICAL_DRIFT" -> "NO SUBAS NI BAJES"
-            sweepReason3250=="DISTANCE_DRIFT" -> "MISMA DISTANCIA"
-            sweepReason3250=="EXCESSIVE_CAMERA_ROTATION" -> "NO GIRES"
-            else -> "RECUPERÁ EL A4"
+            !fresh -> getString(R.string.sweep_recover_a4)
+            sweepReason3250=="BOTH_ZONES_REQUIRED" -> getString(R.string.sweep_both_zones)
+            sweepReason3250=="VERTICAL_DRIFT" -> getString(R.string.sweep_vertical)
+            sweepReason3250=="DISTANCE_DRIFT" -> getString(R.string.sweep_distance)
+            sweepReason3250=="EXCESSIVE_CAMERA_ROTATION" -> getString(R.string.sweep_no_rotate)
+            else -> getString(R.string.sweep_recover_a4)
         }
         val color=when{
             precalVideo3dGuideComplete3250||(valid&&sweepMotion3250>=1f)->0xFF39D9A1.toInt()
@@ -318,11 +320,11 @@ class StillCaptureActivity : ComponentActivity() {
         }
         sweepStatus3250.setTextColor(color)
         sweepBar3250.progressTintList=android.content.res.ColorStateList.valueOf(color)
-        sweepDetail3250.text="${sweepBar3250.progress} % · Sin inclinar el teléfono"
+        sweepDetail3250.text=getString(R.string.sweep_progress_fmt, sweepBar3250.progress)
         sweepRail3250.invalidate()
-        if(precalVideo3dGuideComplete3250)tvHint.text="Desplazamiento validado. Mantené el teléfono quieto hasta terminar."
-        else if(!fresh)tvHint.text="Mantené visibles los cuatro cuadrados A4. Esperá el seguimiento."
-        else if(valid&&sweepMotion3250>=1f)tvHint.text="Recorrido completo. Terminando la captura."
+        if(precalVideo3dGuideComplete3250)tvHint.text=getString(R.string.sweep_validated)
+        else if(!fresh)tvHint.text=getString(R.string.sweep_markers)
+        else if(valid&&sweepMotion3250>=1f)tvHint.text=getString(R.string.sweep_finishing)
     }
     private fun hideSweep3250(){
         tvHint.removeCallbacks(sweepTick3250);sweepStart3250=0L
@@ -330,12 +332,12 @@ class StillCaptureActivity : ComponentActivity() {
     }
     private fun finishSweepUi3250(ok:Boolean,frames:Int){
         tvHint.removeCallbacks(sweepTick3250)
-        sweepStatus3250.text=if(ok)"LISTO" else "INCOMPLETO"
+        sweepStatus3250.text=if(ok)getString(R.string.sweep_ready) else getString(R.string.sweep_incomplete)
         sweepStatus3250.setTextColor(android.graphics.Color.parseColor(if(ok)"#39D9A1" else "#FFD166"))
         sweepBar3250.progressTintList=android.content.res.ColorStateList.valueOf(if(ok)0xFF39D9A1.toInt() else 0xFFFF6666.toInt())
         if(ok)sweepBar3250.progress=100
-        sweepDetail3250.text="$frames vistas · finalizando iluminación"
-        tvHint.text=if(ok)"Listo. No sigas moviendo el teléfono." else "Barrido incompleto."
+        sweepDetail3250.text=getString(R.string.sweep_views_fmt, frames)
+        tvHint.text=if(ok)getString(R.string.sweep_done) else getString(R.string.sweep_failed)
     }
     @Volatile private var precalVideo3dPendingExport3250:Video3dControlledWindow3250.Session3250?=null
     @Volatile private var captureBusy3250 = false
@@ -701,7 +703,7 @@ class StillCaptureActivity : ComponentActivity() {
                 autoArmedAt3250 = now3250
                 readyConfirmedAfterArm3250 = false
                 tvHint.text = if (pendingFilForFront3250 != null)
-                    "Hoja alineada. Mantené el teléfono quieto hasta iniciar el barrido." else
+                    getString(R.string.sweep_aligned) else
                     getString(R.string.capture_precal_alignment_stable_auto)
                 tvHint.postDelayed(autoShotRunnable3250, AUTO_SHOT_DELAY_MS3250)
             } else if (!stable3250) {
@@ -717,7 +719,7 @@ class StillCaptureActivity : ComponentActivity() {
                 getString(R.string.capture_precal_circle_ready_manual)
             } else {
                 if (pendingFilForFront3250 != null)
-                    "Alineá la hoja y mantené el armazón a la vista."
+                    getString(R.string.sweep_align_frame)
                 else getString(R.string.capture_precal_frame_sheet_free)
             }
             if (tvHint.text.toString() != hint3250) tvHint.text = hint3250
@@ -1139,7 +1141,7 @@ class StillCaptureActivity : ComponentActivity() {
             onDismiss3250 = {
                 if (!isFinishing && !isDestroyed) {
                     resetCaptureGuide3250(true)
-                    tvHint.text=if(pendingFilForFront3250!=null)"Centrá la hoja para el barrido."
+                    tvHint.text=if(pendingFilForFront3250!=null)getString(R.string.sweep_center_sheet)
                     else getString(R.string.capture_precal_frame_sheet_free)
                     retryPending3250 = false
                     btnCapturar.isEnabled = imageCapture != null &&
@@ -1161,7 +1163,7 @@ class StillCaptureActivity : ComponentActivity() {
         previewView.layoutParams=frontParams3250
         resetCaptureGuide3250(true)
         showProcessing(false)
-        tvHint.text = "FIL guardado. Centrá la hoja. Luego mové el teléfono a la izquierda y después a la derecha."
+        tvHint.text = getString(R.string.sweep_fil_saved)
         previewView.post {
             if(!isFinishing && !isDestroyed && pendingFilForFront3250!=null)
                 startCamera() // rebind FRONT-only preview/FOV/analysis
@@ -1241,9 +1243,9 @@ class StillCaptureActivity : ComponentActivity() {
                 sweepTarget3250=nextTarget3250
             }
             tvHint.text=when(update3250.reason3250){
-                "MOVE_LEFT" -> "Deslizá apenas el teléfono hacia la izquierda."
-                "MOVE_RIGHT" -> "Ahora deslizalo suavemente hacia la derecha."
-                else -> update3250.message3250
+                "MOVE_LEFT" -> getString(R.string.sweep_hint_left)
+                "MOVE_RIGHT" -> getString(R.string.sweep_hint_right)
+                else -> getString(update3250.messageRes3250)
             }
             refreshSweep3250()
             val sensorToView3250=previewView.sensorToViewTransform
@@ -1266,8 +1268,7 @@ class StillCaptureActivity : ComponentActivity() {
                 refreshSweep3250()
                 val samples3250=precalVideo3dWindow3250.capturedPrecalFrameCount3250()
                 if(samples3250<minPrecalVideo3dFrames3250) {
-                    tvHint.text="Barrido validado. Mantené el teléfono quieto. Vistas: "+
-                        "$samples3250/$minPrecalVideo3dFrames3250"
+                    tvHint.text=getString(R.string.sweep_validated_views_fmt, samples3250, minPrecalVideo3dFrames3250)
                 } else precalVideo3dEndCallback3250?.let { end3250 ->
                     tvHint.removeCallbacks(end3250)
                     end3250.run()
@@ -1282,7 +1283,7 @@ class StillCaptureActivity : ComponentActivity() {
         if (captureBusy3250 || retryPending3250 || isFinishing || isDestroyed ||
             imageCapture==null || precalVideo3dPending3250) return
         if(!captureReady3250){
-            tvHint.text="Alineá el círculo de 100 mm y mantené visibles los cuatro cuadrados."
+            tvHint.text=getString(R.string.sweep_align)
             return
         }
         Log.i(TAG,"PRECAL_SWEEP_START trigger=$trigger3250 front=FRAME_00")
@@ -1291,7 +1292,7 @@ class StillCaptureActivity : ComponentActivity() {
         precalLightSample3250=null
         precalVideo3dPending3250=true
         showSweep3250()
-        tvHint.text="Preparando iluminación. No muevas el teléfono todavía."
+        tvHint.text=getString(R.string.sweep_light)
         precalVideo3dTorch3250.start3250(
             cameraInput3250=camera,
             onReady3250={
@@ -1309,7 +1310,7 @@ class StillCaptureActivity : ComponentActivity() {
                     overlay.clearTargetCircle3250()
                     overlay.clearDetectedCircle3250()
                     sweepStart3250=SystemClock.uptimeMillis()
-                    tvHint.text="Grabando. Esperá la referencia A4."
+                    tvHint.text=getString(R.string.sweep_recording)
                     val done3250=Runnable {
                         precalVideo3dEndCallback3250=null
                         if(precalVideo3dPending3250) {
@@ -1350,8 +1351,8 @@ class StillCaptureActivity : ComponentActivity() {
                                         }
                                         resetCaptureGuide3250(true)
                                         tvHint.text=if(!lateralAudit3250.optBoolean("guidanceCompleted",false))
-                                            "Barrido incompleto. Volvé a barrer hacia la izquierda y luego hacia la derecha."
-                                            else "Captura incompleta: menos de 15 fotogramas reales"
+                                            getString(R.string.sweep_retry)
+                                            else getString(R.string.sweep_few_frames)
                                         Log.w("VIDEO3D_CONTROL3250",
                                             "stage=PRECAL_SWEEP_NOT_ACCEPTED reason="+
                                                 lateralAudit3250.optString("lastReason")+
@@ -1383,7 +1384,7 @@ class StillCaptureActivity : ComponentActivity() {
                                         Video3dControlledWindow3250.exportAsync3250(this,it)
                                     }
                                     resetCaptureGuide3250(true)
-                                    tvHint.text="Error: no se pudo apagar la linterna al finalizar el barrido"
+                                    tvHint.text=getString(R.string.sweep_torch_off)
                                 }
                             )
                         }
@@ -1409,7 +1410,7 @@ class StillCaptureActivity : ComponentActivity() {
                     Log.e("VIDEO3D_CONTROL3250",
                         "stage=PRECAL_LIT_VIDEO_ABORTED reason=$reason3250 frames=${failed3250.frames3250.size}")
                     resetCaptureGuide3250(true)
-                    tvHint.text="Video 3D sin evidencia: linterna falló ($reason3250)"
+                    tvHint.text=getString(R.string.video_torch_failed)
                 }
             }
         )
@@ -1465,7 +1466,7 @@ class StillCaptureActivity : ComponentActivity() {
                     else {
                         pendingFilForFront3250=fil
                         showCaptureRetry3250(R.string.capture_precal_front_geometry_invalid,
-                            "FRAME_00_REJECTED", "Se conservó el FIL. Centrá la hoja con los cuatro cuadrados y el armazón a la vista. Repetí solo el barrido.")
+                            "FRAME_00_REJECTED", getString(R.string.sweep_fil_retry))
                     }
                 }
                 return@execute

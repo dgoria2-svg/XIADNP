@@ -3,7 +3,7 @@
     <string name="app_name">Precal DNP</string>
     <string name="common_back">Geh zurück</string>
     <string name="common_continue">Weitermachen</string>
-    <string name="common_share">Aktie</string>
+    <string name="common_share">Teilen</string>
     <string name="common_not_reported">Daten nicht gemeldet</string>
     <string name="common_unknown">Unbekannter Wert</string>
     <string name="common_clipboard_results_label">Ergebnisse</string>
@@ -16,7 +16,7 @@
     <string name="instructions_step1" formatted="false">Drucken Sie die A4-Vorlage mit 100 % aus und prüfen Sie die 100-mm-Linie.</string>
     <string name="instructions_step2">Färben Sie den Umriss der Demolens. Legen Sie sie in den Kreis und die Fassung in das Rechteck.</string>
     <string name="instructions_step3">Richten Sie die weißen Kreise aus. Sobald sie türkis sind, wird das erste Foto ohne Blitz automatisch aufgenommen.</string>
-    <string name="instructions_step4">Richten Sie die Kreise erneut aus. Das zweite Foto erfolgt automatisch mit Blitz.</string>
+    <string name="instructions_step4">Blatt erneut zentrieren und der seitlichen Scanführung folgen: zuerst links, dann rechts.</string>
     <string name="instructions_step5">Prüfen Sie die Messwerte auf dem Bildschirm.</string>
     <string name="instructions_body" formatted="false">Drucken Sie die A4-Vorlage mit 100 % aus und prüfen Sie die 100-mm-Linie. Färben Sie den Umriss der Demolens. Legen Sie sie in den Kreis und die Fassung in das Rechteck. Richten Sie die weißen Kreise aus. Sobald sie türkis sind, wird das erste Foto ohne Blitz automatisch aufgenommen. Richten Sie die Kreise erneut aus. Das zweite Foto erfolgt automatisch mit Blitz. Prüfen Sie die Messwerte auf dem Bildschirm. Vergeben Sie eine Auftragsnummer. Fotografieren Sie das Gesicht des Patienten mit der Fassung in Trageposition. Prüfen Sie die BOX und korrigieren Sie sie bei Bedarf. Auftragsdaten sind optional. Teilen Sie die OMA- und PDF-Dateien.</string>
     <string name="instructions_download_pdf">Anleitung ansehen/ausdrucken</string>
@@ -30,7 +30,7 @@
     <string name="capture_processing">Verarbeitungsdiagramm…</string>
     <string name="capture_no_ref_guide">Der Guide für 100 mm wurde nicht gefunden.</string>
     <string name="capture_trace_failed">Die Linse konnte nicht mehr aufgefunden werden.</string>
-    <string name="capture_face_hint">Positionieren Sie das Telefon etwa 60 cm vom Gesicht des Patienten entfernt, sodass dieser geradeaus schaut. Sobald sich die Kontur türkis färbt, wird das Foto automatisch aufgenommen.</string>
+    <string name="capture_face_hint">Halten Sie das Telefon etwa 60 cm vom Gesicht des Patienten entfernt. Der Patient blickt geradeaus. Bei korrekter Ausrichtung startet die Aufnahme automatisch.</string>
     <string name="capture_face_cd_capture">Gesichtsfoto aufnehmen</string>
     <string name="capture_face_order_label">Bestellung: %1$s</string>
     <string name="capture_face_debug_placeholder">Hier werden die Objektiv- und Skalierungsinformationen angezeigt (Debug-Modus).</string>
@@ -152,7 +152,7 @@
     <string name="results_row_diam">Nutzbarer Durchmesser</string>
     <string name="results_row_vertex_estimated">Vertikale Distanz (geschätzt)</string>
     <string name="results_section_frame">Rahmen</string>
-    <string name="results_frame_a">ZU</string>
+    <string name="results_frame_a">A</string>
     <string name="results_frame_b">B</string>
     <string name="results_frame_diag">Diag</string>
     <string name="results_frame_bridge">Brücke</string>
@@ -258,7 +258,7 @@
     <string name="manual_bar_top_short">Sup.</string>
     <string name="manual_bar_bottom_short">Info.</string>
     <string name="manual_bar_nasal_short">Nas.</string>
-    <string name="manual_bar_temporal_short">Temperatur.</string>
+    <string name="manual_bar_temporal_short">Temp.</string>
     <string name="manual_arrow_left_symbol">◀</string>
     <string name="manual_arrow_right_symbol">▶</string>
     <string name="manual_arrow_up_symbol">▲</string>
@@ -271,7 +271,7 @@
     <string name="manual_bar_top">Vorgesetzter</string>
     <string name="manual_bar_bottom">Untere</string>
     <string name="manual_bar_nasal">Nasal</string>
-    <string name="manual_bar_temporal">Vorübergehend</string>
+    <string name="manual_bar_temporal">Temporal</string>
     <string name="manual_status_automatic">BOX automatisch</string>
     <string name="manual_status_mirrored">XY-Spiegel: Nur Brücke</string>
     <string name="manual_status_requires_adjust">Manuelle Justierung erforderlich</string>
@@ -342,14 +342,14 @@
     <string name="plans_open">Tarife und Nutzungen</string>
     <string name="plans_title">Precal DNP Tarife</string>
     <string name="plans_trial_remaining_fmt">Gratisnutzungen: Precal %1$d/5 · DNP %2$d/5</string>
-    <string name="plans_trial_placeholder">Gratisnutzungen: Precal 5/5 · DNP 5/5</string>
+    <string name="plans_trial_placeholder">Anmelden, um kostenlose Nutzungen abzurufen</string>
     <string name="plans_precal_title">Precal</string>
     <string name="plans_full_title">Precal + Face + Labor</string>
     <string name="plans_precal_month_ref">US$ 5 / Monat</string>
     <string name="plans_precal_year_ref">US$ 48 / Jahr (−20 %)</string>
     <string name="plans_full_month_ref">US$ 15 / Monat</string>
     <string name="plans_full_year_ref">US$ 90 / Jahr (−50 %)</string>
-    <string name="plans_play_missing">Produkte in Google Play noch nicht eingerichtet.</string>
+    <string name="plans_play_missing">Google Play hat für diese Installation keine Tarife geliefert.</string>
     <string name="plans_play_prices_loaded">Offizielle Preise von Google Play geladen.</string>
     <string name="plans_price_note">USD nur als Richtwert; Google Play berechnet lokale Währung und Steuern.</string>
     <string name="plans_not_purchasable">Käufe bis zur serverseitigen Abo-Prüfung deaktiviert.</string>

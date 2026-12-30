@@ -16,7 +16,7 @@
     <string name="instructions_step1">Cetak panduan A4 pada 100 % dan periksa garis 100 mm.</string>
     <string name="instructions_step2">Warnai garis tepi Demolens. Letakkan di dalam lingkaran dan bingkai di dalam kotak.</string>
     <string name="instructions_step3">Sejajarkan lingkaran putih. Saat berubah menjadi biru muda, foto pertama otomatis diambil tanpa lampu kilat.</string>
-    <string name="instructions_step4">Sejajarkan kembali lingkaran untuk foto otomatis kedua, dengan lampu kilat.</string>
+    <string name="instructions_step4">Posisikan kembali kertas di tengah dan ikuti panduan pemindaian lateral: ke kiri lalu ke kanan.</string>
     <string name="instructions_step5">Periksa hasil pengukuran pada layar.</string>
     <string name="instructions_body" formatted="false">Cetak panduan A4 pada 100 % dan periksa garis 100 mm. Warnai garis tepi Demolens. Letakkan di dalam lingkaran dan bingkai di dalam kotak. Sejajarkan lingkaran putih. Saat berubah menjadi biru muda, foto pertama otomatis diambil tanpa lampu kilat. Sejajarkan kembali lingkaran untuk foto otomatis kedua, dengan lampu kilat. Periksa hasil pengukuran pada layar. Masukkan nomor pekerjaan. Foto wajah pasien dengan bingkai dalam posisi pemakaian normal. Periksa BOX dan sesuaikan jika perlu. Detail pesanan dapat diisi bila diperlukan. Bagikan file OMA dan PDF.</string>
     <string name="instructions_download_pdf">Lihat/cetak panduan</string>
@@ -30,7 +30,7 @@
     <string name="capture_processing">Memproses plot…</string>
     <string name="capture_no_ref_guide">Panduan untuk 100 mm tidak terdeteksi.</string>
     <string name="capture_trace_failed">Lensa tersebut tidak dapat dilacak.</string>
-    <string name="capture_face_hint">Arahkan ponsel sekitar 60 cm dari wajah pasien, dengan pasien menghadap lurus ke depan. Saat garis luar berubah menjadi biru kehijauan, foto akan diambil secara otomatis.</string>
+    <string name="capture_face_hint">Posisikan ponsel sekitar 60 cm dari wajah pasien yang menghadap lurus ke depan. Pengambilan dimulai otomatis saat sejajar.</string>
     <string name="capture_face_cd_capture">Ambil foto wajah</string>
     <string name="capture_face_order_label">Pesanan: %1$s</string>
     <string name="capture_face_debug_placeholder">Di sini Anda akan melihat informasi lensa dan skala (mode debug).</string>
@@ -342,14 +342,14 @@
     <string name="plans_open">Paket dan penggunaan</string>
     <string name="plans_title">Paket Precal DNP</string>
     <string name="plans_trial_remaining_fmt">Pemakaian gratis: Precal %1$d/5 · DNP %2$d/5</string>
-    <string name="plans_trial_placeholder">Pemakaian gratis: Precal 5/5 · DNP 5/5</string>
+    <string name="plans_trial_placeholder">Masuk untuk melihat penggunaan gratis</string>
     <string name="plans_precal_title">Precal</string>
     <string name="plans_full_title">Precal + Face + lab</string>
     <string name="plans_precal_month_ref">US$ 5 / bulan</string>
     <string name="plans_precal_year_ref">US$ 48 / tahun (−20 %)</string>
     <string name="plans_full_month_ref">US$ 15 / bulan</string>
     <string name="plans_full_year_ref">US$ 90 / tahun (−50 %)</string>
-    <string name="plans_play_missing">Produk belum diatur di Google Play.</string>
+    <string name="plans_play_missing">Google Play tidak mengembalikan paket untuk instalasi ini.</string>
     <string name="plans_play_prices_loaded">Harga resmi diterima dari Google Play.</string>
     <string name="plans_price_note">USD hanya acuan; Google Play memakai mata uang dan pajak setempat.</string>
     <string name="plans_not_purchasable">Pembelian dinonaktifkan hingga langganan diverifikasi di server.</string>

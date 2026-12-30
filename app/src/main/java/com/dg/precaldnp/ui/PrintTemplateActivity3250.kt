@@ -121,7 +121,7 @@ class PrintTemplateActivity3250 : ComponentActivity() {
                                 callback.onWriteFinished(arrayOf(PageRange.ALL_PAGES))
                             }
                         } catch (e: Exception) {
-                            callback.onWriteFailed(e.message ?: "PDF")
+                            callback.onWriteFailed(getString(R.string.print_first_prepare_error))
                         }
                     }
                 },

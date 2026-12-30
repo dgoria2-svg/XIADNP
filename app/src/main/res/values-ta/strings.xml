@@ -16,7 +16,7 @@
     <string name="instructions_step1">A4 வழிகாட்டியை 100 % அளவில் அச்சிட்டு 100 mm கோட்டைச் சரிபார்க்கவும்.</string>
     <string name="instructions_step2">Demolens விளிம்பை வண்ணமிடவும். அதை வட்டத்திலும் சட்டகத்தை செவ்வகத்திலும் வைக்கவும்.</string>
     <string name="instructions_step3">வெள்ளை வட்டங்களைச் சீரமைக்கவும். அவை வெளிர் நீலமாக மாறியதும் முதல் படம் ஃபிளாஷ் இல்லாமல் தானாக எடுக்கப்படும்.</string>
-    <string name="instructions_step4">ஃபிளாஷ் உடனான இரண்டாவது தானியங்கி படத்திற்கு வட்டங்களை மீண்டும் சீரமைக்கவும்.</string>
+    <string name="instructions_step4">தாளை மீண்டும் மையப்படுத்தி பக்கவாட்டு ஸ்கேன் வழிகாட்டியைப் பின்பற்றவும்: முதலில் இடது, பின்னர் வலது.</string>
     <string name="instructions_step5">திரையில் உள்ள அளவுகளைச் சரிபார்க்கவும்.</string>
     <string name="instructions_body">A4 வழிகாட்டியை 100 % அளவில் அச்சிட்டு 100 mm கோட்டைச் சரிபார்க்கவும். Demolens விளிம்பை வண்ணமிடவும். அதை வட்டத்திலும் சட்டகத்தை செவ்வகத்திலும் வைக்கவும். வெள்ளை வட்டங்களைச் சீரமைக்கவும். அவை வெளிர் நீலமாக மாறியதும் முதல் படம் ஃபிளாஷ் இல்லாமல் தானாக எடுக்கப்படும். ஃபிளாஷ் உடனான இரண்டாவது தானியங்கி படத்திற்கு வட்டங்களை மீண்டும் சீரமைக்கவும். திரையில் உள்ள அளவுகளைச் சரிபார்க்கவும். வேலை எண்ணை உள்ளிடவும். சட்டகத்தை வழக்கமாக அணிந்துள்ள நோயாளியின் முகத்தைப் படம்பிடிக்கவும். BOX-ஐச் சரிபார்த்து தேவையெனில் திருத்தவும். ஆர்டர் விவரங்கள் விருப்பமானவை. OMA மற்றும் PDF கோப்புகளைப் பகிரவும்.</string>
     <string name="instructions_download_pdf">வழிகாட்டியைப் பார்க்கவும்/அச்சிடவும்</string>
@@ -30,7 +30,7 @@
     <string name="capture_processing">வரைபடத்தைச் செயலாக்குகிறது…</string>
     <string name="capture_no_ref_guide">100 mm க்கான வழிகாட்டி கண்டறியப்படவில்லை.</string>
     <string name="capture_trace_failed">லென்ஸின் தடயத்தைக் கண்டறிய முடியவில்லை.</string>
-    <string name="capture_face_hint">நோயாளியின் முகத்திலிருந்து சுமார் 60 செ.மீ. தொலைவில், அவர் நேராகப் பார்த்தவாறு கைபேசியை வைக்கவும். முகத்தின் வெளிக்கோடு நீலப்பச்சை நிறமாக மாறும்போது, ​​புகைப்படம் தானாகவே எடுக்கப்படும்.</string>
+    <string name="capture_face_hint">நோயாளியின் முகத்திலிருந்து சுமார் 60 cm தொலைவில் கைப்பேசியை வைக்கவும். நோயாளி நேராகப் பார்க்க வேண்டும். சீரமைந்ததும் படப்பிடிப்பு தானாகத் தொடங்கும்.</string>
     <string name="capture_face_cd_capture">முகப் புகைப்படத்தை எடுக்கவும்</string>
     <string name="capture_face_order_label">ஆர்டர்: %1$s</string>
     <string name="capture_face_debug_placeholder">இங்கே நீங்கள் லென்ஸ் மற்றும் அளவுகோல் தகவல்களைக் காண்பீர்கள் (பிழைத்திருத்தப் பயன்முறை).</string>
@@ -342,14 +342,14 @@
     <string name="plans_open">திட்டங்கள் மற்றும் பயன்பாடுகள்</string>
     <string name="plans_title">Precal DNP திட்டங்கள்</string>
     <string name="plans_trial_remaining_fmt">இலவச பயன்பாடுகள்: Precal %1$d/5 · DNP %2$d/5</string>
-    <string name="plans_trial_placeholder">இலவச பயன்பாடுகள்: Precal 5/5 · DNP 5/5</string>
+    <string name="plans_trial_placeholder">இலவசப் பயன்பாடுகளைக் காண உள்நுழையவும்</string>
     <string name="plans_precal_title">Precal</string>
     <string name="plans_full_title">Precal + Face + ஆய்வகம்</string>
     <string name="plans_precal_month_ref">US$ 5 / மாதம்</string>
     <string name="plans_precal_year_ref">US$ 48 / ஆண்டு (−20 %)</string>
     <string name="plans_full_month_ref">US$ 15 / மாதம்</string>
     <string name="plans_full_year_ref">US$ 90 / ஆண்டு (−50 %)</string>
-    <string name="plans_play_missing">Google Play-இல் தயாரிப்புகள் அமைக்கப்படவில்லை.</string>
+    <string name="plans_play_missing">இந்த நிறுவலுக்கான திட்டங்களை Google Play வழங்கவில்லை.</string>
     <string name="plans_play_prices_loaded">Google Play-இலிருந்து அதிகாரப்பூர்வ விலைகள் பெறப்பட்டன.</string>
     <string name="plans_price_note">USD குறிப்பு விலை மட்டுமே; Google Play உள்ளூர் நாணயம், வரி பயன்படுத்துகிறது.</string>
     <string name="plans_not_purchasable">சேவையகத்தில் சந்தா சரிபார்க்கப்படும் வரை வாங்க முடியாது.</string>

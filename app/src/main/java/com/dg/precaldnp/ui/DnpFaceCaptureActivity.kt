@@ -1473,7 +1473,7 @@ class DnpFaceCaptureActivity : ComponentActivity() {
         if (FacePoseReview3250.enabled(this) && !faceVideo3dReadyForStill3250) {
             if (busyCapture3250 || imageCapture==null || !hasCaptureHintForAuto3250()) return
             faceVideo3dPending3250=true
-            tvInfo.text="Video 3D Face: encendiendo linterna"
+            tvInfo.text=getString(R.string.face_torch_on)
             faceVideo3dTorch3250.start3250(
                 cameraInput3250=camera,
                 onReady3250={
@@ -1483,7 +1483,7 @@ class DnpFaceCaptureActivity : ComponentActivity() {
                         check(faceVideo3dWindow3250.begin3250()) {
                             "VIDEO3D_FACE_WINDOW_ALREADY_RUNNING"
                         }
-                        tvInfo.text="Video 3D Face: 1 segundo con linterna encendida"
+                        tvInfo.text=getString(R.string.face_torch_one_second)
                         val done3250=Runnable {
                             faceVideo3dEndCallback3250=null
                             if(faceVideo3dPending3250) {
@@ -1519,7 +1519,7 @@ class DnpFaceCaptureActivity : ComponentActivity() {
                                             faceVideo3dPendingExport3250=null
                                             Video3dControlledWindow3250.exportAsync3250(this,it)
                                         }
-                                        tvInfo.text="Error: no se pudo apagar la linterna del video"
+                                        tvInfo.text=getString(R.string.sweep_torch_off)
                                         // Block until lifecycle cleanup: OFF is unconfirmed.
                                     }
                                 )
@@ -1540,7 +1540,7 @@ class DnpFaceCaptureActivity : ComponentActivity() {
                         }
                         Log.e("VIDEO3D_CONTROL3250",
                             "stage=FACE_LIT_VIDEO_ABORTED reason=$reason3250 frames=${failed3250.frames3250.size}")
-                        tvInfo.text="Video 3D sin evidencia: linterna falló ($reason3250)"
+                        tvInfo.text=getString(R.string.video_torch_failed)
                         if(reason3250=="TORCH_HARDWARE_UNAVAILABLE") {
                             faceVideo3dReadyForStill3250=true
                             resetAutoCapture3250("video3d_no_torch_hardware")
@@ -1557,7 +1557,7 @@ class DnpFaceCaptureActivity : ComponentActivity() {
                             },
                             onOffFailed3250={ offReason3250 ->
                                 Log.e("VIDEO3D_CONTROL3250","stage=FACE_BURST_BLOCKED torchOffUnconfirmed=$offReason3250")
-                                tvInfo.text="Error: no se pudo confirmar el apagado de la linterna"
+                                tvInfo.text=getString(R.string.face_torch_unconfirmed)
                                 // Keep capture blocked until lifecycle cleanup.
                             }
                         )

@@ -16,7 +16,7 @@
     <string name="instructions_step1" formatted="false">Print the A4 guide at 100 % and check the 100 mm line.</string>
     <string name="instructions_step2">Color the Demolens outline. Place it in the circle and the frame in the rectangle.</string>
     <string name="instructions_step3">Align the white circles. When they turn cyan, the first photo is taken automatically without flash.</string>
-    <string name="instructions_step4">Realign the circles for the second automatic capture, with flash.</string>
+    <string name="instructions_step4">Center the sheet again and follow the lateral sweep guide: left first, then right.</string>
     <string name="instructions_step5">Check the measurements on screen.</string>
     <string name="instructions_body" formatted="false">Print the A4 guide at 100 % (100 mm circle). Check that the guide measurement (100 mm) is to scale. Place the Demolens inside the circle and take the photo. The app will use that reference to trace the shape. It is very important to use indirect lighting and avoid reflections. Lights or shadows on the Demolens prevent proper tracing. Check the visible information on the Demolens to verify measurements and, if needed, correct the horizontal orientation with the axis slider. You can then measure nasopupillary distance (DNP), fitting height, bridge and useful diameter needed to process the lens.</string>
     <string name="instructions_download_pdf">View / print guide</string>
@@ -30,7 +30,7 @@
     <string name="capture_processing">Processing trace…</string>
     <string name="capture_no_ref_guide">The 100 mm guide was not detected.</string>
     <string name="capture_trace_failed">The lens could not be traced.</string>
-    <string name="capture_face_hint">Hold the phone about 60 cm from the patient’s face, looking straight ahead. When the outline turns teal, the photo is taken automatically.</string>
+    <string name="capture_face_hint">Hold the phone about 60 cm from the patient’s face, with the patient looking straight ahead. Capture starts automatically when aligned.</string>
     <string name="capture_face_cd_capture">Capture face photo</string>
     <string name="capture_face_order_label">Order: %1$s</string>
     <string name="capture_face_debug_placeholder">Lens and scale information will be shown here (debug mode).</string>

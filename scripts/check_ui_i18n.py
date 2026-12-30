@@ -16,7 +16,7 @@ ANDROID = "{http://schemas.android.com/apk/res/android}"
 # 20 idiomas con tabla completa; pt-rBR es una variante regional adicional.
 REQUIRED_LOCALES = (
     "", "-es", "-en", "-pt", "-pt-rBR", "-fr", "-hi", "-ar", "-zh-rCN",
-    "-bn", "-id", "-ur", "-ru", "-de", "-ja", "-mr", "-vi", "-te",
+    "-bn", "-in", "-ur", "-ru", "-de", "-ja", "-mr", "-vi", "-te",
     "-sw", "-ha", "-tr", "-ta",
 )
 UI_ATTRS = {"text", "hint", "title", "subtitle", "label", "summary",
@@ -29,10 +29,15 @@ HARD_CODE = [
     re.compile(r'\.contentDescription\s*=\s*"'),
     re.compile(r'\bsetText\(\s*"'),
     re.compile(r'\bdrawText\(\s*"'),
+    re.compile(r'\bdrawText\(\s*listOf\(\s*"'),
+    re.compile(r'\.text\s*=\s*if[^\n]*?\)\s*"'),
+    re.compile(r'\bcontentDescription\s*=\s*"'),
     re.compile(r'\bmakeButton3250\(\s*"'),
 ]
 USER_UI = (
     "app/src/main/java/com/dg/precaldnp/ui/StillCaptureActivity.kt",
+    "app/src/main/java/com/dg/precaldnp/ui/PrecalLateralMotionGuide3250.kt",
+    "app/src/main/java/com/dg/precaldnp/ui/share/DnpLabSinglePagePdf3250.kt",
     "app/src/main/java/com/dg/precaldnp/ui/DnpFaceCaptureActivity.kt",
     "app/src/main/java/com/dg/precaldnp/ui/ResultsPrecalActivity.kt",
     "app/src/main/java/com/dg/precaldnp/ui/ResultsActivity.kt",
@@ -52,7 +57,7 @@ def extract(path: Path) -> dict[str, str]:
         if item.tag != "string":
             continue
         key = item.get("name")
-        if not key:
+        if not key or item.get("translatable") == "false":
             continue
         if key in result:
             raise ValueError(f"{path}: duplicate string resource {key}")
@@ -68,9 +73,18 @@ def check() -> list[str]:
     errors: list[str] = []
     values: dict[str, dict[str, str]] = {}
     for locale in REQUIRED_LOCALES:
-        path = RES / f"values{locale}/strings.xml"
+        folder = RES / f"values{locale}"
         try:
-            values[locale] = extract(path)
+            if not folder.is_dir():
+                raise ValueError(f"Missing resource directory: {folder}")
+            table: dict[str, str] = {}
+            for path in sorted(folder.glob("*.xml")):
+                entries = extract(path)
+                duplicate = table.keys() & entries.keys()
+                if duplicate:
+                    raise ValueError(f"{folder}: duplicate keys across files: {sorted(duplicate)}")
+                table.update(entries)
+            values[locale] = table
         except (OSError, ValueError, ET.ParseError) as exc:
             errors.append(str(exc))
     if "" in values:
@@ -83,6 +97,8 @@ def check() -> list[str]:
             if extra:
                 errors.append(f"values{locale}: extra keys: {extra}")
             for key in base.keys() & table.keys():
+                if re.search(r"@TERM\d+@", table[key]):
+                    errors.append(f"values{locale}/{key}: untranslated token")
                 if placeholders(base[key]) != placeholders(table[key]):
                     errors.append(f"values{locale}/{key}: format argument mismatch")
 
@@ -124,5 +140,5 @@ if __name__ == "__main__":
         for failure in failures:
             print(f"FAIL: {failure}")
         raise SystemExit(1)
-    print("UI i18n gate passed: all 22 resource tables match, formats agree, "
+    print("UI i18n gate passed: all 22 merged resource tables match, formats agree, "
           "XML labels and primary UI text have no direct literals.")

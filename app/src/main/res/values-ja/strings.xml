@@ -16,7 +16,7 @@
     <string name="instructions_step1">A4ガイドを 100 % で印刷し、100 mm の基準線を確認します。</string>
     <string name="instructions_step2">Demolens の輪郭を塗ります。円内に置き、フレームを長方形の枠に置きます。</string>
     <string name="instructions_step3">白い円を合わせます。水色になると、フラッシュなしで1枚目を自動撮影します。</string>
-    <string name="instructions_step4">円をもう一度合わせ、フラッシュありで2枚目を自動撮影します。</string>
+    <string name="instructions_step4">用紙を再び中央に合わせ、横方向のガイドに従って左、次に右へ動かしてください。</string>
     <string name="instructions_step5">画面に表示された測定値を確認します。</string>
     <string name="instructions_body">A4ガイドを 100 % で印刷し、100 mm の基準線を確認します。 Demolens の輪郭を塗ります。円内に置き、フレームを長方形の枠に置きます。 白い円を合わせます。水色になると、フラッシュなしで1枚目を自動撮影します。 円をもう一度合わせ、フラッシュありで2枚目を自動撮影します。 画面に表示された測定値を確認します。 作業番号を入力します。 フレームを通常の装用位置にかけた患者の顔を撮影します。 BOXを確認し、必要なら調整します。注文情報の入力は任意です。 OMA と PDF を共有します。</string>
     <string name="instructions_download_pdf">ガイドの表示/印刷</string>
@@ -30,7 +30,7 @@
     <string name="capture_processing">プロットを処理中…</string>
     <string name="capture_no_ref_guide">100 mm のガイドが検出されませんでした。</string>
     <string name="capture_trace_failed">レンズの所在は特定できなかった。</string>
-    <string name="capture_face_hint">患者の顔から約60cm離し、患者が正面を向くようにしてください。輪郭がターコイズ色に変わったら、自動的に写真が撮影されます。</string>
+    <string name="capture_face_hint">患者の顔から約60 cmの位置にスマートフォンを構え、患者は正面を向いてください。位置が合うと自動で撮影が始まります。</string>
     <string name="capture_face_cd_capture">顔写真を撮影</string>
     <string name="capture_face_order_label">注文: %1$s</string>
     <string name="capture_face_debug_placeholder">ここでは、レンズとスケールの情報が表示されます（デバッグモード）。</string>
@@ -342,14 +342,14 @@
     <string name="plans_open">プランと利用回数</string>
     <string name="plans_title">Precal DNP のプラン</string>
     <string name="plans_trial_remaining_fmt">無料残数：Precal %1$d/5 · DNP %2$d/5</string>
-    <string name="plans_trial_placeholder">無料残数：Precal 5/5 · DNP 5/5</string>
+    <string name="plans_trial_placeholder">ログインして無料利用回数を確認</string>
     <string name="plans_precal_title">Precal</string>
     <string name="plans_full_title">Precal + Face + ラボ</string>
     <string name="plans_precal_month_ref">US$ 5 / 月</string>
     <string name="plans_precal_year_ref">US$ 48 / 年 (−20 %)</string>
     <string name="plans_full_month_ref">US$ 15 / 月</string>
     <string name="plans_full_year_ref">US$ 90 / 年 (−50 %)</string>
-    <string name="plans_play_missing">Google Play の商品は未設定です。</string>
+    <string name="plans_play_missing">Google Playからこのインストール用のプランが返されませんでした。</string>
     <string name="plans_play_prices_loaded">Google Play の正式価格を取得しました。</string>
     <string name="plans_price_note">USDは参考価格です。Google Playが現地通貨と税額を適用します。</string>
     <string name="plans_not_purchasable">サーバーで購入確認ができるまで決済は無効です。</string>

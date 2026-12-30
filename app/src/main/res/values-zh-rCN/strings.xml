@@ -16,7 +16,7 @@
     <string name="instructions_step1">以 100 % 比例打印 A4 参考纸，并核对 100 mm 标线。</string>
     <string name="instructions_step2">给 Demolens 的轮廓着色。将其放入圆圈，镜架放入矩形框。</string>
     <string name="instructions_step3">对齐白色圆圈。圆圈变成青色时，会自动拍摄第一张无闪光灯照片。</string>
-    <string name="instructions_step4">重新对齐圆圈，自动拍摄第二张照片，此次使用闪光灯。</string>
+    <string name="instructions_step4">重新将纸张居中，按横向扫描引导先向左再向右移动。</string>
     <string name="instructions_step5">检查屏幕上的测量结果。</string>
     <string name="instructions_body" formatted="false">请以 100% 打印 A4 指南（100 mm 圆）。确认指南测量值（100 mm）符合比例。将 Demolens 放在圆内并拍照。应用将使用该参考来追踪形状。请务必使用间接照明并避免反光。Demolens 上的强光或阴影会影响正确追踪。请检查 Demolens 上可见的信息以核对测量值；如有需要，请使用轴位滑块校正水平方向。之后可测量鼻瞳距 (DNP)、装配高度、鼻梁和处理镜片所需的有效直径。</string>
     <string name="instructions_download_pdf">查看 / 打印指南</string>
@@ -30,7 +30,7 @@
     <string name="capture_processing">正在处理轨迹…</string>
     <string name="capture_no_ref_guide">未检测到 100 mm 指南。</string>
     <string name="capture_trace_failed">无法追踪镜片。</string>
-    <string name="capture_face_hint">将手机放在距患者面部约 60 cm 处，患者直视前方。轮廓变为青绿色时将自动拍照。</string>
+    <string name="capture_face_hint">将手机放在距离患者面部约60 cm处，让患者直视前方。对齐后自动开始拍摄。</string>
     <string name="capture_face_cd_capture">采集面部照片</string>
     <string name="capture_face_order_label">订单：%1$s</string>
     <string name="capture_face_debug_placeholder">镜片和比例信息将显示在这里（debug 模式）。</string>
@@ -350,14 +350,14 @@
     <string name="plans_open">套餐与使用次数</string>
     <string name="plans_title">Precal DNP 套餐</string>
     <string name="plans_trial_remaining_fmt">免费次数：Precal %1$d/5 · DNP %2$d/5</string>
-    <string name="plans_trial_placeholder">免费次数：Precal 5/5 · DNP 5/5</string>
+    <string name="plans_trial_placeholder">登录以查看免费使用次数</string>
     <string name="plans_precal_title">Precal</string>
     <string name="plans_full_title">Precal + Face + 实验室</string>
     <string name="plans_precal_month_ref">US$ 5 / 月</string>
     <string name="plans_precal_year_ref">US$ 48 / 年 (−20 %)</string>
     <string name="plans_full_month_ref">US$ 15 / 月</string>
     <string name="plans_full_year_ref">US$ 90 / 年 (−50 %)</string>
-    <string name="plans_play_missing">Google Play 尚未配置商品。</string>
+    <string name="plans_play_missing">Google Play未返回适用于此次安装的方案。</string>
     <string name="plans_play_prices_loaded">已读取 Google Play 官方价格。</string>
     <string name="plans_price_note">美元仅供参考；Google Play 按当地货币及税费计价。</string>
     <string name="plans_not_purchasable">服务器完成订阅验证之前，暂不开放购买。</string>

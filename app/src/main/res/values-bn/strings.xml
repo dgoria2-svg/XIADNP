@@ -16,7 +16,7 @@
     <string name="instructions_step1">A4 গাইড 100 % আকারে প্রিন্ট করুন এবং 100 mm রেখাটি যাচাই করুন।</string>
     <string name="instructions_step2">Demolens-এর বাইরের রেখা রঙ করুন। সেটি বৃত্তে এবং ফ্রেমটি আয়তক্ষেত্রে রাখুন।</string>
     <string name="instructions_step3">সাদা বৃত্তগুলো মেলান। নীলাভ হলে ফ্ল্যাশ ছাড়া প্রথম ছবি স্বয়ংক্রিয়ভাবে তোলা হবে।</string>
-    <string name="instructions_step4">ফ্ল্যাশসহ দ্বিতীয় স্বয়ংক্রিয় ছবির জন্য বৃত্তগুলো আবার মেলান।</string>
+    <string name="instructions_step4">কাগজ আবার মাঝখানে রাখুন এবং পাশের স্ক্যান নির্দেশনা অনুসরণ করুন: প্রথমে বামে, তারপর ডানে।</string>
     <string name="instructions_step5">স্ক্রিনে মাপ যাচাই করুন।</string>
     <string name="instructions_body">A4 গাইড 100 % আকারে প্রিন্ট করুন এবং 100 mm রেখাটি যাচাই করুন। Demolens-এর বাইরের রেখা রঙ করুন। সেটি বৃত্তে এবং ফ্রেমটি আয়তক্ষেত্রে রাখুন। সাদা বৃত্তগুলো মেলান। নীলাভ হলে ফ্ল্যাশ ছাড়া প্রথম ছবি স্বয়ংক্রিয়ভাবে তোলা হবে। ফ্ল্যাশসহ দ্বিতীয় স্বয়ংক্রিয় ছবির জন্য বৃত্তগুলো আবার মেলান। স্ক্রিনে মাপ যাচাই করুন। কাজের নম্বর দিন। রোগীর মুখের ছবি তুলুন, ফ্রেমটি স্বাভাবিক পরার অবস্থায় রাখুন। BOX যাচাই করুন এবং প্রয়োজনে ঠিক করুন। ইচ্ছা হলে অর্ডারের তথ্য পূরণ করুন। OMA ও PDF ফাইল শেয়ার করুন।</string>
     <string name="instructions_download_pdf">নির্দেশিকা দেখুন/প্রিন্ট করুন</string>
@@ -30,7 +30,7 @@
     <string name="capture_processing">প্লট প্রক্রিয়াকরণ…</string>
     <string name="capture_no_ref_guide">100 mm এর জন্য নির্দেশিকাটি সনাক্ত করা যায়নি।</string>
     <string name="capture_trace_failed">লেন্সটির অবস্থান শনাক্ত করা যায়নি।</string>
-    <string name="capture_face_hint">ফোনটি রোগীর মুখ থেকে প্রায় ৬০ সেমি দূরে রাখুন এবং রোগী যেন সোজা সামনের দিকে তাকিয়ে থাকে। যখন ফোনের বাইরের রূপরেখা ফিরোজা রঙে পরিণত হবে, তখন ছবিটি স্বয়ংক্রিয়ভাবে তোলা হয়ে যাবে।</string>
+    <string name="capture_face_hint">রোগীর মুখ থেকে প্রায় 60 cm দূরে ফোন রাখুন। রোগী সরাসরি সামনে তাকাবেন। সারিবদ্ধ হলে ক্যাপচার স্বয়ংক্রিয়ভাবে শুরু হবে।</string>
     <string name="capture_face_cd_capture">মুখের ছবি তুলুন</string>
     <string name="capture_face_order_label">অর্ডার: %1$s</string>
     <string name="capture_face_debug_placeholder">এখানে আপনি লেন্স এবং স্কেলের তথ্য দেখতে পাবেন (ডিবাগ মোড)।</string>
@@ -342,14 +342,14 @@
     <string name="plans_open">প্ল্যান ও ব্যবহার</string>
     <string name="plans_title">Precal DNP প্ল্যান</string>
     <string name="plans_trial_remaining_fmt">বিনামূল্যে ব্যবহার: Precal %1$d/5 · DNP %2$d/5</string>
-    <string name="plans_trial_placeholder">বিনামূল্যে ব্যবহার: Precal 5/5 · DNP 5/5</string>
+    <string name="plans_trial_placeholder">বিনামূল্যে ব্যবহার দেখতে সাইন ইন করুন</string>
     <string name="plans_precal_title">Precal</string>
     <string name="plans_full_title">Precal + Face + ল্যাব</string>
     <string name="plans_precal_month_ref">US$ 5 / মাস</string>
     <string name="plans_precal_year_ref">US$ 48 / বছর (−20 %)</string>
     <string name="plans_full_month_ref">US$ 15 / মাস</string>
     <string name="plans_full_year_ref">US$ 90 / বছর (−50 %)</string>
-    <string name="plans_play_missing">Google Play-তে পণ্য সেট করা নেই।</string>
+    <string name="plans_play_missing">Google Play এই ইনস্টলেশনের জন্য কোনো প্ল্যান ফেরত দেয়নি।</string>
     <string name="plans_play_prices_loaded">Google Play থেকে আসল মূল্য পাওয়া গেছে।</string>
     <string name="plans_price_note">USD শুধু ধারণার জন্য; Google Play স্থানীয় মুদ্রা ও কর ব্যবহার করে।</string>
     <string name="plans_not_purchasable">সার্ভারে সাবস্ক্রিপশন যাচাই না হওয়া পর্যন্ত ক্রয় বন্ধ।</string>

@@ -1,6 +1,8 @@
 package com.dg.precaldnp.ui
 
 import android.util.Log
+import androidx.annotation.StringRes
+import com.dg.precaldnp.R
 import org.json.JSONArray
 import org.json.JSONObject
 import org.opencv.core.Point
@@ -30,7 +32,7 @@ internal class PrecalLateralMotionGuide3250 {
         val dxMm3250:Double,val dyMm3250:Double,val dzMm3250:Double,
         val rotationDeg3250:Double,
         val circlesValid3250:Boolean,val geometricValid3250:Boolean,
-        val completed3250:Boolean,val reason3250:String,val message3250:String,
+        val completed3250:Boolean,val reason3250:String,@StringRes val messageRes3250:Int,
         val waypoint3250:String?=null
     )
     private val lock3250=Any()
@@ -88,14 +90,14 @@ internal class PrecalLateralMotionGuide3250 {
             return@synchronized Update3250(null,null,
                 sweep.progress(),
                 0.0,0.0,0.0,0.0,false,false,false,finalReason3250,
-                "Precal 3D: mantené los cuatro cuadrados A4 visibles")
+                R.string.sweep_markers)
         }
         if(!obs3250.bothZonesVisible3250){
             lost3250++
             sweep.lost()
             finalReason3250="BOTH_ZONES_REQUIRED"
             return@synchronized Update3250(null,null,sweep.progress(),0.0,0.0,0.0,0.0,false,false,false,
-                finalReason3250,"Mantené la demolens arriba y el armazón completo abajo, dentro del A4.")
+                finalReason3250,R.string.sweep_zones_hint)
         }
         validPairs3250++
         val base3250=origin3250
@@ -123,12 +125,12 @@ internal class PrecalLateralMotionGuide3250 {
         }
         val progress3250=sweep.progress()
         val hint3250=when(finalReason3250) {
-            "EXCESSIVE_CAMERA_ROTATION" -> "Volvé a orientar el teléfono hacia el A4."
-            "VERTICAL_DRIFT" -> "Mové el teléfono sin subir ni bajar."
-            "DISTANCE_DRIFT" -> "Conservá la distancia inicial al A4."
-            "MOVE_LEFT" -> "Deslizá el teléfono a la izquierda sin girarlo."
-            "MOVE_RIGHT" -> "Ahora barré hacia la derecha sin detenerte en el centro."
-            else -> "Mantené el teléfono quieto."
+            "EXCESSIVE_CAMERA_ROTATION" -> R.string.sweep_rotate_hint
+            "VERTICAL_DRIFT" -> R.string.sweep_vertical_hint
+            "DISTANCE_DRIFT" -> R.string.sweep_distance_hint
+            "MOVE_LEFT" -> R.string.sweep_hint_left
+            "MOVE_RIGHT" -> R.string.sweep_hint_right
+            else -> R.string.capture_auto_hold_3250
         }
         val result3250=Update3250(obs3250.leftCircle3250,obs3250.rightCircle3250,
             progress3250,dx3250,dy3250,dz3250,rot3250,

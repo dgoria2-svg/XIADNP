@@ -206,8 +206,8 @@ internal object DnpLabSinglePagePdf3250 {
             "HBOX" to decimal3250(value3250(rec3250,"HBOX")),
             "VBOX" to decimal3250(value3250(rec3250,"VBOX")),
             "FED" to decimal3250(value3250(rec3250,"FED")),
-            "BRGSIZ · declarado" to decimal3250(value3250(rec3250,"BRGSIZ")),
-            "DBL · físico" to decimal3250(value3250(rec3250,"DBL"))
+            ("BRGSIZ · "+ctx3250.getString(R.string.lab_bridge_nominal)) to decimal3250(value3250(rec3250,"BRGSIZ")),
+            ctx3250.getString(R.string.lab_pdf_physical_dbl) to decimal3250(value3250(rec3250,"DBL"))
         )
         val total3250=rec3250["IPD"]?.let { _ ->
             val od3250=pairValue3250(rec3250,"IPD",0).toDoubleOrNull()
@@ -217,15 +217,15 @@ internal object DnpLabSinglePagePdf3250 {
         } ?: "-"
         val right3250=listOf(
             ctx3250.getString(R.string.pdf_dnp_total) to decimal3250(total3250),
-            "DNP OD / OI" to
+            (ctx3250.getString(R.string.lab_dnp)+" "+ctx3250.getString(R.string.v6_od)+" / "+ctx3250.getString(R.string.v6_oi)) to
                 (decimal3250(pairValue3250(rec3250,"IPD",0))+" / "+
                  decimal3250(pairValue3250(rec3250,"IPD",1))),
             ctx3250.getString(R.string.lab_pdf_vertex_abbr) to
                 (decimal3250(format3250(result3250.vertexCalculatedOdMm3250))+" / "+
                  decimal3250(format3250(result3250.vertexCalculatedOiMm3250))),
-            (ctx3250.getString(R.string.lab_pdf_diam)+" OD") to
+            (ctx3250.getString(R.string.lab_pdf_diam)+" "+ctx3250.getString(R.string.v6_od)) to
                 decimal3250(format3250(result3250.diamUtilOdMm)),
-            (ctx3250.getString(R.string.lab_pdf_diam)+" OI") to
+            (ctx3250.getString(R.string.lab_pdf_diam)+" "+ctx3250.getString(R.string.v6_oi)) to
                 decimal3250(format3250(result3250.diamUtilOiMm))
         )
         for(i3250 in 0..4) {
