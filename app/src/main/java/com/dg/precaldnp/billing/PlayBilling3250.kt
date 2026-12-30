@@ -2,6 +2,8 @@ package com.dg.precaldnp.billing
 
 import android.content.Context
 import android.util.Log
+import android.os.Handler
+import android.os.Looper
 import com.android.billingclient.api.AcknowledgePurchaseParams
 import com.android.billingclient.api.BillingClient
 import com.android.billingclient.api.BillingClientStateListener
@@ -43,13 +45,20 @@ object PlayBilling3250 {
             .enableAutoServiceReconnection()
             .build()
 
+        val handler3250 = Handler(Looper.getMainLooper())
+        lateinit var timeout3250: Runnable
         fun complete3250(entitled3250: Boolean?) {
             if (completed3250.compareAndSet(false, true)) {
-                client3250.endConnection()
-                callback3250(entitled3250)
+                handler3250.removeCallbacks(timeout3250)
+                handler3250.post {
+                    client3250.endConnection()
+                    callback3250(entitled3250)
+                }
             }
         }
 
+        timeout3250 = Runnable { complete3250(null) }
+        handler3250.postDelayed(timeout3250, 10000L)
         client3250.startConnection(object : BillingClientStateListener {
             override fun onBillingSetupFinished(result3250: BillingResult) {
                 if (result3250.responseCode != BillingClient.BillingResponseCode.OK) {
