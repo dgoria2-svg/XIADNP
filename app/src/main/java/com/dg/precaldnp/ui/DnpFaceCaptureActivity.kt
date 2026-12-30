@@ -114,13 +114,13 @@ class DnpFaceCaptureActivity : ComponentActivity() {
         ActivityResultContracts.StartActivityForResult()
     ) { result3250 ->
         if (result3250.resultCode == RESULT_OK) checkMeasurementAccess3250()
-        else finish()
+        else returnToWelcome3250()
     }
     private val plansLauncher3250 = registerForActivityResult(
         ActivityResultContracts.StartActivityForResult()
     ) { result3250 ->
         if (result3250.resultCode == RESULT_OK) initializeCapture3250()
-        else finish()
+        else returnToWelcome3250()
     }
 
     // --- FIL
@@ -212,6 +212,7 @@ class DnpFaceCaptureActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        showAccessWaiting3250()
         checkMeasurementAccess3250()
     }
 
@@ -233,9 +234,33 @@ class DnpFaceCaptureActivity : ComponentActivity() {
                 }
             }.onFailure {
                 Toast.makeText(this, R.string.billing_error_generic, Toast.LENGTH_LONG).show()
-                finish()
+                returnToWelcome3250()
             }
         }
+    }
+
+    private fun returnToWelcome3250() {
+        startActivity(Intent(this, WelcomeActivity::class.java)
+            .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP))
+        finish()
+    }
+
+    private fun showAccessWaiting3250() {
+        val panel = android.widget.LinearLayout(this).apply {
+            orientation = android.widget.LinearLayout.VERTICAL
+            gravity = android.view.Gravity.CENTER
+            setPadding(32,32,32,32)
+        }
+        panel.addView(android.widget.ProgressBar(this))
+        panel.addView(android.widget.TextView(this).apply {
+            setText(R.string.results_ai_processing_wait)
+            gravity = android.view.Gravity.CENTER
+        })
+        panel.addView(android.widget.Button(this).apply {
+            setText(android.R.string.cancel)
+            setOnClickListener { returnToWelcome3250() }
+        })
+        setContentView(panel)
     }
 
     private fun checkPlayEntitlement3250() {
