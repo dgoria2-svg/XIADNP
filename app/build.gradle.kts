@@ -59,31 +59,8 @@ android {
             )
         }
         debug {
-            // Instalable junto a la version firmada por Google Play.
-            // No reemplaza ni elimina datos de Precal DNP testers.
-            applicationIdSuffix = ".uitest"
-            versionNameSuffix = "-UI"
             isDebuggable = true
             isPseudoLocalesEnabled = true
-        }
-        create("r8Qa") {
-            // Binario RELEASE optimizado, firmado exclusivamente con la
-            // clave DEBUG local y con identificador distinto al publicado.
-            // Permite comprobar optica + Firebase sin pisar Play.
-            initWith(getByName("release"))
-            signingConfig = signingConfigs.getByName("debug")
-            applicationIdSuffix = ".uitest"
-            versionNameSuffix = "-R8-QA"
-            isDebuggable = false
-            matchingFallbacks += listOf("release", "debug")
-        }
-    }
-
-    // La variante QA usa el mismo registro Firebase que la app debug
-    // com.dg.precaldnp.uitest, nunca las credenciales publicas release.
-    sourceSets {
-        getByName("r8Qa") {
-            res.srcDir("src/debug/res")
         }
     }
 
@@ -235,13 +212,6 @@ val fetchDemolensModel3250 = tasks.register<FetchDemolensModel3250>("fetchDemole
     outputDirectory.set(layout.buildDirectory.dir("generated/demolensDepthAssets3250"))
 }
 androidComponents {
-    // Keep both UI builds at code 6 so testers can switch branches without a downgrade.
-    listOf("debug", "r8Qa").forEach { uiType ->
-        onVariants(selector().withBuildType(uiType)) { variant ->
-            variant.outputs.forEach { output -> output.versionCode.set(6) }
-        }
-    }
-
     onVariants(selector().all()) { variant ->
         variant.sources.assets?.addGeneratedSourceDirectory(fetchDemolensModel3250, FetchDemolensModel3250::outputDirectory)
     }
